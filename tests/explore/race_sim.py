@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import numpy as np
 from alasio.base.timer import Timer
 
-from tasks.explore.minigames import race, race_pilot
+from tasks.explore.minigames import race, race_look, race_pilot
 from tasks.explore.minigames.data import minigame_spec
-from tasks.explore.minigames.race_pilot import Marker
+from tasks.explore.minigames.race_look import Marker
 
 # 10041, between seeds 6 and 7: a trunk across the way, from x to x at z, its half width by height. Out of the places of
 # five recorded rounds (12-18 to 12-24). Pushed against it the mount stands still, or goes along it at SLIDE m/s with
@@ -54,13 +54,13 @@ class Mount:
     def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, upright=1.6,
                  noise=.3, rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None,
                  blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None, stray=0.,
-                 wings=0., statue=None, begun=0, place=None):
+                 wings=0., statue=None, begun=0, place=None, dead=0., kept=0.):
         self.clock, self.framed = clock, clock.now
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.random = random.Random(seed)
         # Seconds from frame to frame, `slow` of them take twice as long, and until the pilot acts on it
         self.look, self.think, self.slow = look, think, slow
-        self.pace, self.tilt = pace, pitch or race_pilot.CAMERA_PITCH
+        self.pace, self.tilt = pace, pitch or race_look.CAMERA_PITCH
         self.delay, self.ease, self.noise = delay, self.EASE * ease, noise
         # How near a seed counts, metres aside, and above or below
         self.pickup, self.upright = pickup, upright
@@ -79,6 +79,9 @@ class Mount:
         self.wings = wings
         # The seed that stands over a STATUE, counted from 1
         self.statue = statue
+        # Of the presses of a flight button that are held, and of the releases: the game never sees it (12061, 12-25
+        # 05:39:32 and 06:57:46)
+        self.dead, self.kept = dead, kept
         # Where the minimap finds her only by a search of the whole map, every fourth look, unconfirmed: x, z, radius
         self.plain = plain
         # Of a look: the minimap takes a place 50 m on that looks the same for hers, until it is told otherwise
@@ -129,6 +132,9 @@ class Mount:
         monkeypatch.setattr(race_pilot, 'read_speed', self.hud_speed)
         monkeypatch.setattr(race_pilot, 'read_markers', self.markers)
         monkeypatch.setattr(race_pilot, 'fly_pulse', self.pulse)
+        if hasattr(race_pilot, 'read_button'):
+            monkeypatch.setattr(race_pilot, 'read_button', self.held_button)
+            monkeypatch.setattr(race_pilot, 'fly_wait', lambda device, seconds: self.clock.tick(seconds))
         if hasattr(race_pilot, 'Scene'):
             monkeypatch.setattr(race_pilot.Scene, 'still', self.still)
         timer = Timer(self.course.limit).start()
@@ -170,17 +176,22 @@ class Mount:
         self.held = False
 
     def fly_up_hold(self):
-        self.lift = 1
+        self.lift = 0 if self.random.random() < self.dead else 1
         self._send()
 
     def fly_down_hold(self):
-        self.lift = -1
+        self.lift = 0 if self.random.random() < self.dead else -1
         self._send()
 
     def fly_vertical_release(self):
-        if self.lift:
+        if self.lift and self.random.random() >= self.kept:
             self.lift = 0
             self._send()
+
+    def held_button(self, image):
+        """The flight button held down in the game as the picture shows it, .1 to .2 s until that is clear"""
+        states = {[i for i in self.inputs if i[0] <= self.time - ago][-1][2] for ago in (0., .15)}
+        return states.pop() if len(states) == 1 else None
 
     def action_keepalive(self):
         pass
@@ -386,7 +397,7 @@ class Mount:
         y = 360 - 623.5 * up / abs(depth) + self.random.uniform(-15, 15)
         # Out of the view: on the edge ellipse towards the seed, behind the camera on its true side (157 degrees to the
         # left of the view it was drawn at (235, 418), 10041 12-24 15:45:47-46:22)
-        cx, cy, a, b = race_pilot.MARKER_EDGE
+        cx, cy, a, b = race_look.MARKER_EDGE
         radius = math.hypot((x - cx) / a, (y - cy) / b)
         if radius > 1. or depth < 0:
             x, y = cx + (x - cx) / radius, cy + (y - cy) / radius

@@ -14,6 +14,8 @@ import numpy as np
 
 # Seconds from an input until it shows in the picture
 DELAY = .29
+# A button is shown held down this much later than it takes effect at most, seconds: it fades in
+SHOWN_LATE = .35
 # Part of the angle between the travel and the inputs that goes in a second, exponential
 EASE = 2.56
 # m/s per second with an input, and with none
@@ -162,6 +164,21 @@ class Motion:
     def acting(self, time):
         """The inputs in effect then: the angle of the stick on the screen or None, and the flight button"""
         return next((stick, button) for begun, stick, button in reversed(self.inputs) if begun <= time)
+
+    def showed(self, now, button):
+        """
+        Which flight button the picture shows held down. A press or a release can get lost on its way to the game.
+
+        Returns:
+            bool: If another one is, long after the one sent has taken effect. The model goes on with the one shown
+        """
+        k = max(i for i, (begun, _, _) in enumerate(self.inputs) if begun <= now)
+        sent = self.inputs[k][2]
+        changes = [i for i in range(k + 1) if i and self.inputs[i - 1][2] != sent and self.inputs[i][2] == sent]
+        if sent == button or changes and now - self.inputs[changes[-1]][0] < SHOWN_LATE:
+            return False
+        self.inputs[k:] = [(when, push, button if held == sent else held) for when, push, held in self.inputs[k:]]
+        return True
 
     def stand(self):
         """The picture says that she does not move, whatever the inputs are"""

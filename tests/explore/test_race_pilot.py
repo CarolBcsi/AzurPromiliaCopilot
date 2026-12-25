@@ -13,10 +13,11 @@ import numpy as np
 import pytest
 from alasio.base.timer import Timer
 
-from tasks.explore.minigames import race, race_motion, race_pilot
+from tasks.explore.minigames import race, race_look, race_motion, race_pilot
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.race_motion import Motion, best_inputs, wrap
-from tasks.explore.minigames.race_pilot import Altitude, Marker, Pilot
+from tasks.explore.minigames.race_look import Marker
+from tasks.explore.minigames.race_pilot import Altitude, Pilot
 from tests.explore.race_sim import Mount
 
 ALL_COURSES = [10053, 12081, 10048, 10077, 10039, 10041, 10107, 10117, 12061, 20017, 20018, 20039, 20040,
@@ -179,15 +180,15 @@ def test_the_speed_of_the_mount_is_read_twice():
 def test_the_speed_is_read_once_for_every_picture_of_it(monkeypatch):
     image = np.zeros((720, 1280, 3), np.uint8)
     read = MagicMock(return_value=926)
-    monkeypatch.setattr(race_pilot.OCR_SPEED, 'ocr_single_line', read)
-    monkeypatch.setattr(race_pilot, '_SPEEDS', {})
-    assert [race_pilot.read_speed(image) for _ in range(3)] == [9.26] * 3 and read.call_count == 1
+    monkeypatch.setattr(race_look.OCR_SPEED, 'ocr_single_line', read)
+    monkeypatch.setattr(race_look, '_SPEEDS', {})
+    assert [race_look.read_speed(image) for _ in range(3)] == [9.26] * 3 and read.call_count == 1
     # The ground moving on behind the white digits is no other picture
     image[514:540, 538:600] = 200
-    race_pilot.read_speed(image)
+    race_look.read_speed(image)
     assert read.call_count == 1
     image[520:530, 550:560] = 255
-    race_pilot.read_speed(image)
+    race_look.read_speed(image)
     assert read.call_count == 2
 
 
@@ -361,8 +362,8 @@ def test_marker_on_the_bottom_edge_puts_the_seed_under_the_rider():
     (11.8, -.3, 277), (24.9, 0., 299),
 ])
 def test_the_row_of_the_marker_shows_the_height_of_the_seed(planar, rise, row):
-    _, v = race_pilot.marker_place((0., 0.), (0., planar), rise, 0.)
-    assert race_pilot.MARKER_EDGE[1] + v * race_pilot.MARKER_EDGE[3] == pytest.approx(row, abs=26.)
+    _, v = race_look.marker_place((0., 0.), (0., planar), rise, 0.)
+    assert race_look.MARKER_EDGE[1] + v * race_look.MARKER_EDGE[3] == pytest.approx(row, abs=26.)
 
 
 def test_range_corrects_an_underestimated_climb():
@@ -391,8 +392,8 @@ def test_held_under_a_canopy_for_long_her_height_can_still_be_found():
     # model. After 60 m her height was not on it any more
     seed, here, camera = (0., 0., 101.6), (0., -13.6), 0.
     altitude = Altitude(105.)
-    u, v = race_pilot.marker_place(here, seed, seed[2] - 105., camera)
-    cx, cy, a, b = race_pilot.MARKER_EDGE
+    u, v = race_look.marker_place(here, seed, seed[2] - 105., camera)
+    cx, cy, a, b = race_look.MARKER_EDGE
     for n in range(100):
         altitude.move(.9, .3)
         altitude.measure(Marker(int(cx + a * u), int(cy + b * v), 13), here, seed, camera, .3 * n)
@@ -420,8 +421,8 @@ def test_a_seed_out_of_the_view_corrects_the_height_although_it_still_moves():
     altitude, height = Altitude(232.7), 260.
     for n in range(7):
         # Behind the camera on the left, drawn on the lower edge
-        u, v = race_pilot.marker_place(here, seed, seed[2] - height, camera)
-        cx, cy, a, b = race_pilot.MARKER_EDGE
+        u, v = race_look.marker_place(here, seed, seed[2] - height, camera)
+        cx, cy, a, b = race_look.MARKER_EDGE
         marker = Marker(int(cx + a * u), int(cy + b * v), int(math.hypot(6.4, height - 2.75 - seed[2])))
         assert marker.bottom and marker.x < 600
         altitude.measure(marker, here, seed, camera, .2 * n)
