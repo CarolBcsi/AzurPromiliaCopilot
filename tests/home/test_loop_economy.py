@@ -11,8 +11,8 @@ from tasks.home.loop.catalog import (
     Catalog, Crop, Recipe, base_key, by_base, home_catalog, order_demand, recipe_key, seed_crops, station_speed)
 from tasks.home.loop.day import loop_day, week_start
 from tasks.home.loop.economy import (
-    DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start, sale_rules,
-    simplex)
+    WEEK_SALES, DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start,
+    sale_rules, simplex)
 from tasks.home.loop.state import HomeState
 
 HOUR = 3600
@@ -167,14 +167,30 @@ class TestVisit:
         assert catalog.sold('toy') and not catalog.sold('plank') and not catalog.sold('sand')
 
     def test_sale(self, small):
-        # one order's worth stays, seven days of 120 wait for a marked-up day
+        # one order's worth stays, the rest waits for a marked-up day however much it is, to the end of the week too
         assert sale_rules(HomeStock(stock={TOY: 500}), small, PLAN) == {TOY: SaleRule(440, 0)}
-        assert sale_rules(HomeStock(stock={TOY: 1000}), small, PLAN) == {TOY: SaleRule(940, 100)}
-        # the week ends
-        assert sale_rules(HomeStock(stock={TOY: 500}, week_hour=155), small, PLAN) == {TOY: SaleRule(440, 440)}
+        assert sale_rules(HomeStock(stock={TOY: 5000}, week_hour=155), small, PLAN) == {TOY: SaleRule(4940, 0)}
         assert sale_rules(HomeStock(stock={TOY: 500}), small, PLAN, held={TOY: 499}) == {TOY: SaleRule(1, 0)}
         # a material and a food are not sold
         assert sale_rules(HomeStock(stock={INGOT: 999, BISCUIT: 999}), small, PLAN) == {}
+
+    def test_sale_of_what_no_day_marks_up(self, small):
+        small.chance = {}
+        assert sale_rules(HomeStock(stock={TOY: 500}), small, PLAN) == {TOY: SaleRule(440, 440)}
+
+    def test_sale_before_the_week_ends(self, small):
+        # what waits and a week of the plan fill the next week to the last coin: 100 more than that
+        price, week = small.best_price(TOY), 7 * 120
+        fits = int(WEEK_SALES / price) - week
+        home = HomeStock(stock={TOY: 60 + fits + 100}, week_hour=149)
+        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(fits + 100, 0)}
+        home.week_hour = 151
+        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(fits + 100, pytest.approx(100, abs=1))}
+        # as far as this week has room
+        home.sold = WEEK_SALES - 10 * small.price[TOY]
+        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(fits + 100, 10)}
+        home.sold = WEEK_SALES
+        assert sale_rules(home, small, PLAN) == {TOY: SaleRule(fits + 100, 0)}
 
     def test_furthest_behind_first(self, small):
         home = HomeStock(stock={WHEAT: 400, ORE: 1000, INGOT: 40}, free={POT: 4, FURNACE: 4, WORKSHOP: 4})

@@ -11,6 +11,7 @@ from collections import Counter
 
 from alasio.logger import logger
 
+from module.base.server_day import server_day
 from tasks.home.base import home_loop_leads
 from tasks.home.cook import GUIDE_GOLD_DISHES
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct
@@ -422,12 +423,26 @@ class HomeLoopRun(HomeLoopNotes):
     Sale
     """
 
+    def loop_surplus_due(self):
+        """
+        Returns:
+            bool: If the stock list is read to its end for the goods only for sale (Home.SellSurplus). No record counts
+                them, and a visit to the page is 45 s: with the loop once a game day, again if it was cut short
+        """
+        return not self.loop_leads() or self.loop_state.surplus_day != server_day()
+
+    def sell_guide_goods(self, guide=True, surplus=False, goods=None):
+        total = super().sell_guide_goods(guide=guide, surplus=surplus, goods=goods)
+        if surplus and self.sale_list_read and self.loop_state is not None:
+            self.loop_state.surplus_day = server_day()
+        return total
+
     def loop_sale_goods(self):
         """
         Returns:
             dict[str, tuple[HomeSellPrice, bool]]: See tasks/home/sale.py sale_goods(): the handicrafts the day plan
-                lets go, at the base price too if they will not see their day before the week ends or lie there for
-                more than a week. Of the food only the gold dishes of the guide
+                lets go, at the base price too if no 行情 marks them up or the next week has no room for them. Of the
+                food only the gold dishes of the guide
         """
         day = self.loop_work()
         if day is None:

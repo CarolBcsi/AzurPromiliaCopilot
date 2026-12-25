@@ -43,7 +43,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - With "Enable Exception Handling" off, it stops at the first error.
 
 **Taking Turns**
-- Exploration, gathering, field chests, particles, the map stroll, kibo farming and the side quests have no fixed end. They take turns once everything else is done. "Share of World Exploration" sets how much more time exploration gets.
+- Exploration, gathering, field chests, particles, the map stroll, kibo farming and the side quests have no fixed end. They take turns once everything else is done. "Share of Exploration" sets how much more time world exploration and kibo collection (until every kibo was star-linked once) get; one that found nothing for 30 minutes gets the normal share that day.
 - The main story comes last.
 - When you press stop, these tasks and the main story finish only the step they are at (one spot, one fight) instead of the rest of their time, and go on after the next start. So do the longer daily tasks (kibo duels, commissions, crisis hunts, the abyss, training, growth, affinity, shops, home): they stop after the fight, character or shop they are at. Other tasks run to their end first.
 
@@ -194,7 +194,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - "Dry run": after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
 - It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
 - A dry run clicks and spends nothing. The homestead tasks and the coin guide run as before.
-- "Run" (experimental, not yet tested in the game): rows left free by orders, star bond cards and saddles are filled by the plan of the day; cooking and milling follow it as well. With "Sell boosted finished goods" on, handicrafts and gold dishes are sold by it too.
+- "Run" (experimental; production, cooking and milling went through one round in the game, the sale has not yet): rows left free by orders, star bond cards and saddles are filled by the plan of the day; cooking and milling follow it as well. With "Sell boosted finished goods" on, handicrafts and gold dishes are sold by it too: what is marked up today goes, the rest waits for its day.
 - Farming and feeding stay with the mode you use now.
 
 **Sell the goods only for sale** (off by default)
@@ -291,7 +291,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Looks through every box once a week and lists the 20 kibo most worth keeping in the log: why, and in which box, row and column.
 - Locks kibo worth keeping: special ones, crowns, gold factors, high grades in the recommended stats, and training partners for the kibo you use. It never unlocks any.
 - "Auto Release" is not available yet, for now it only lists: the kibo that could go by your highest grade, how many of a species stay and the most per run.
-- Kibo that are locked, special, valuable, in use, still planned or not read clearly are never on that list.
+- Kibo that are locked, special, crowned, valuable, in use, still planned or not read clearly are never on that list.
 
 **Kibo Codex**
 - Reads the codex every week. Hatching, catching and the shops use it to fill gaps.

@@ -13,6 +13,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field, fields
 from typing import Dict, Iterable, List, Sequence, Tuple
 
+from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from tasks.kibo.box_rules import KiboRecord
 from tasks.kibo.value import (
@@ -24,6 +25,9 @@ REPORT_VERDICTS = (SPECIAL, COMBAT, PARTNER)
 RAISED_LEVEL = 20
 # Released kibo kept in the record
 RELEASED_LIMIT = 500
+# Kibo a day that give the reward of a release. Live 12-25 (CN): 26 kibo on five pages gave one each, the next page of
+# ten showed 4. The texts have 今日奇波放生额外奖励已达上限 and 当日放生可获得星结徽记已达上限, the tables no number
+RELEASE_REWARDS = 30
 
 
 @dataclass
@@ -42,6 +46,8 @@ class BoxKibo:
     starlight: bool = False
     rare: bool = False
     crown: bool = False
+    # A crown of any colour. False in records before 12-25: a kibo is read again before a release
+    any_crown: bool = False
     locked: bool = False
     # Carried by a character, or on duty in the homestead
     used: bool = False
@@ -58,7 +64,8 @@ class BoxKibo:
         return cls(
             house=house, row=row, col=col, score=score, species_id=record.species_id, name=record.species_name,
             level=record.level, stats=dict(record.stats), genes=list(record.genes), shiny=record.is_shiny,
-            starlight=record.is_starlight, rare=record.is_rare, crown=record.has_crown, locked=record.is_locked,
+            starlight=record.is_starlight, rare=record.is_rare, crown=record.has_crown, any_crown=record.any_crown,
+            locked=record.is_locked,
             used=record.is_in_team, working=record.is_working, unread=list(record.unread), reads=1)
 
     @property
@@ -68,14 +75,15 @@ class BoxKibo:
     def kibo_record(self) -> KiboRecord:
         return KiboRecord(
             species_id=self.species_id, species_name=self.name, is_shiny=self.shiny, is_starlight=self.starlight,
-            is_rare=self.rare, has_crown=self.crown, is_locked=self.locked, is_in_team=self.used,
-            is_working=self.working, stats=dict(self.stats), genes=list(self.genes), level=self.level,
-            unread=tuple(self.unread))
+            is_rare=self.rare, has_crown=self.crown, any_crown=self.any_crown, is_locked=self.locked,
+            is_in_team=self.used, is_working=self.working, stats=dict(self.stats), genes=list(self.genes),
+            level=self.level, unread=tuple(self.unread))
 
     def same_read(self, other: 'BoxKibo') -> bool:
         """If two reads tell the same kibo: everything a decision rests on"""
         return all(getattr(self, name) == getattr(other, name) for name in (
-            'score', 'species_id', 'name', 'level', 'stats', 'genes', 'shiny', 'starlight', 'rare', 'crown', 'unread'))
+            'score', 'species_id', 'name', 'level', 'stats', 'genes', 'shiny', 'starlight', 'rare', 'crown',
+            'any_crown', 'unread'))
 
     def text(self) -> str:
         return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level}: '
@@ -102,6 +110,11 @@ class BoxRecord:
                                        for kibo in row.get('kibo') or []]
         # What 自动放生 let go: {'time', 'species_id', 'text'}, newest last
         self.gone: List[dict] = list(data.get('released') or [])
+        # The game day on which 放生确认 gave less than one reward a kibo
+        self.reward_day: str = str(data.get('reward_day') or '')
+        # The last count of every house: {'time', 'occupied', 'capacity'}, {} if there is none. 'time' is from before
+        # the first house, so whatever came in later, caught or hatched or given, is not in it
+        self.fill: Dict[str, int] = dict(data.get('fill') or {})
 
     @classmethod
     def for_config(cls, config) -> 'BoxRecord':
@@ -110,7 +123,8 @@ class BoxRecord:
     def save(self):
         self.file.save({'houses': {
             str(house): {'time': self.times.get(house, 0), 'kibo': [asdict(k) for k in kibo]}
-            for house, kibo in sorted(self.houses.items())}, 'released': self.gone[-RELEASED_LIMIT:]})
+            for house, kibo in sorted(self.houses.items())}, 'released': self.gone[-RELEASED_LIMIT:],
+            'reward_day': self.reward_day, 'fill': self.fill})
 
     @property
     def kibo(self) -> List[BoxKibo]:
@@ -136,18 +150,12 @@ class BoxRecord:
         late = [h for h in houses if now - self.times.get(h, 0) >= days * 86400]
         return sorted(late, key=lambda h: (self.times.get(h, 0), h))
 
-    def keep_houses(self, houses: Iterable[int]):
-        """Forget the houses that are not there"""
-        houses = set(houses)
-        self.houses = {h: kibo for h, kibo in self.houses.items() if h in houses}
-        self.times = {h: t for h, t in self.times.items() if h in houses}
-
     def replace(self, new: BoxKibo):
         """The kibo of a slot read again"""
         self.houses[new.house] = [new if k.slot == new.slot else k for k in self.houses[new.house]]
 
     def released(self, house: int, kibo: Iterable[BoxKibo], now=None):
-        """Kibo gone from a house; it is due again, the others may have moved up"""
+        """Kibo gone from a house. Their slots stay empty, the others keep their places (live 12-25)"""
         kibo = list(kibo)
         if not kibo:
             return
@@ -155,7 +163,39 @@ class BoxRecord:
         self.gone += [{'time': now, 'species_id': k.species_id, 'text': k.full_text()} for k in kibo]
         slots = {k.slot for k in kibo}
         self.houses[house] = [k for k in self.houses[house] if k.slot not in slots]
-        self.times[house] = 0
+
+    def look_again(self, houses: Iterable[int]) -> Dict[int, int]:
+        """
+        Forget when these houses were looked through, on disk as well: before a release, which may break off with kibo
+        gone that are still recorded here.
+
+        Returns:
+            dict[int, int]: The times, to put back when all of them are as planned
+        """
+        times = {house: self.times.get(house, 0) for house in houses}
+        self.times.update(dict.fromkeys(times, 0))
+        self.save()
+        return times
+
+    def filled(self, fill: Dict[int, int], capacity: int, start: float):
+        """
+        Args:
+            fill: House -> kibo in it, of a count that left no house out
+            capacity: Slots of all of them
+            start: Unix time before the first house was counted
+        """
+        self.fill = {'time': int(start), 'occupied': sum(fill.values()), 'capacity': int(capacity)}
+
+    def rewards_left(self, now=None) -> int:
+        """Kibo that may still go today with a reward each, as far as APC knows: the player releases by hand as well"""
+        today = server_day(now)
+        if self.reward_day == today:
+            return 0
+        return max(RELEASE_REWARDS - sum(server_day(row.get('time', 0)) == today for row in self.gone), 0)
+
+    def rewards_over(self, now=None):
+        """The game gives no more for today"""
+        self.reward_day = server_day(now)
 
     def mains(self) -> List[BoxKibo]:
         """

@@ -20,15 +20,15 @@ BASE_SATIETY = 100
 SATIETY_WORTH = 40
 # Part of the day a station and a plot can work
 STATION_USE, PLOT_USE = 0.95, 0.97
-# A stock above the orders' share is used up over this many days, and goods wait this long for a marked-up day
+# A stock above the orders' share is used up over this many days
 HOLD_DAYS = 7
 # Visits a day the rows are planned for
 VISITS = 6
-# Marked up +35 %
-MARKUP = 0.35
 # Orders' worth of 高级 goods that lie ready
 SENIOR_READY = 1.5
-# Hours before Monday 04:00 the goods that waited are sold too, if the weekly cap has room
+# Coins the sale of a week brings at most (the counter of the page of 货品出售), and hours before Monday 04:00 the goods
+# go that the next week has no room for
+WEEK_SALES = 10_000_000
 WEEK_END = 18
 WEEK_HOURS = 168
 # Open orders whose chains are started first
@@ -182,6 +182,8 @@ def day_plan(home, catalog, keep=None, hold=HOLD_DAYS):
         DayPlan:
     """
     keep = keep or {}
+    # Without the weekly limit of the sale: a home does less than its plan, one that stops at 10 million a week brought
+    # a sixth less in six simulated weeks
     program = Program()
     program.limit('plots', home.plots * 24 * PLOT_USE - home.queue_hours / 2)
     program.limit('satiety', 0)
@@ -214,8 +216,7 @@ def day_plan(home, catalog, keep=None, hold=HOLD_DAYS):
         if item in catalog.foods:
             program.column(('feed', item), 0., {('item', item): 1., 'satiety': -catalog.foods[item]})
         if catalog.sold(item):
-            coins = catalog.price[item] * (1 + MARKUP * catalog.chance.get(item, 0.))
-            program.column(('sell', item), coins, {('item', item): 1.})
+            program.column(('sell', item), catalog.best_price(item), {('item', item): 1.})
     program.column(('base', ''), SATIETY_WORTH, {'satiety': 1., 'base': 1.})
     units = program.solve()
 
@@ -300,17 +301,18 @@ class SaleRule:
     usual: int
 
 
-def sale_rules(home, catalog, plan, held=None, hold=HOLD_DAYS):
+def sale_rules(home, catalog, plan, held=None):
     """
-    A marked-up good goes at once, another waits for its day until `hold` days of it lie there or the week ends. What
-    recipes and the table use is not sold: a rate of theirs takes it.
+    A marked-up good goes at once, another waits for its day: a stock costs nothing, 1 to 4 of the 7 行情 mark it up and
+    that is worth a third. Only what waits and a week of the plan do not fit in the next week goes at the base price, in
+    the last hours of this one and as far as it has room. What recipes and the table use is not sold: a rate of theirs
+    takes it.
 
     Args:
         home (HomeStock):
         catalog (Catalog):
         plan (DayPlan):
         held (dict[str, int] | None): Of the open orders, see pick_orders(), and of the player's reserves
-        hold (int): Days
 
     Returns:
         dict[str, SaleRule]: key -> pieces, without the goods nothing may go of
@@ -329,10 +331,21 @@ def sale_rules(home, catalog, plan, held=None, hold=HOLD_DAYS):
         free = int(stock - max(held.get(item, 0), catalog.demand.get(item, 0)))
         if free <= 0:
             continue
-        usual = free
-        if catalog.chance.get(item) and home.week_hour < WEEK_HOURS - WEEK_END:
-            usual = max(int(free - made[item] * hold), 0)
-        out[item] = SaleRule(free, usual)
+        out[item] = SaleRule(free, 0 if catalog.chance.get(item) else free)
+    if home.week_hour < WEEK_HOURS - WEEK_END:
+        return out
+    waiting = [item for item, rule in out.items() if not rule.usual]
+    over = sum(out[item].marked_up * catalog.best_price(item) for item in waiting) - WEEK_SALES
+    over += 7 * sum(amount * catalog.best_price(item) for item, amount in made.items() if catalog.sold(item))
+    room = WEEK_SALES - home.sold
+    # the ones that wait the longest first
+    for item in sorted(waiting, key=catalog.chance.get):
+        price = catalog.price[item]
+        pieces = min(math.ceil(over / catalog.best_price(item)), int(room // price), out[item].marked_up)
+        if pieces > 0:
+            out[item] = SaleRule(out[item].marked_up, pieces)
+            over -= pieces * catalog.best_price(item)
+            room -= pieces * price
     return out
 
 

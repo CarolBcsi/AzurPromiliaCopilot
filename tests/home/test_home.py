@@ -416,17 +416,19 @@ class TestHubSatiety:
 
 
 class TestHomeOrder:
-    def run(self, monkeypatch, loop=None, sell=False):
+    def run(self, monkeypatch, loop=None, sell=False, surplus=False, due=True):
         """
         Args:
             loop (dict | None): What 家园循环模式 would sell if it leads
             sell (bool): Home.SellBoosted
+            surplus (bool): Home.SellSurplus
+            due (bool): If the list was not read for these goods today
         """
         from types import SimpleNamespace
 
         from tasks.home import home
         done = []
-        on = SimpleNamespace(Enable=True, Day='', Buy=True, MaxSubmit=15, SellBoosted=sell, SellSurplus=False,
+        on = SimpleNamespace(Enable=True, Day='', Buy=True, MaxSubmit=15, SellBoosted=sell, SellSurplus=surplus,
                              RunInterval=4)
         config = SimpleNamespace(
             HomeCollect=on, HomeFeed=on, HomeLabour=on, HomeRanch=on, HomeBuild=on, HomeFarm=on, HomeTech=on,
@@ -447,6 +449,7 @@ class TestHomeOrder:
         main.home_needs_save = lambda *_, **__: None
         main.loop_leads = lambda: loop is not None
         main.loop_sale_goods = lambda: done.append('LoopSale') or loop
+        main.loop_surplus_due = lambda: due
         main.sell_guide_goods = lambda **kwargs: done.append(('sale', kwargs))
         for name in ('collect_all', 'feed', 'labour', 'ranch', 'construct', 'farm', 'tech', 'totem_buy', 'forge',
                      'order_submit_all', 'expand', 'build', 'totem_scene', 'fruit_trees'):
@@ -469,3 +472,11 @@ class TestHomeOrder:
         done = self.run(monkeypatch, loop=goods, sell=True)
         assert ('sale', {'guide': False, 'surplus': False, 'goods': goods}) in done
         assert 'LoopSale' not in self.run(monkeypatch)
+
+    def test_surplus_when_due(self, monkeypatch):
+        goods = {'森镜木鼓': (None, True)}
+        assert ('sale', {'guide': False, 'surplus': True, 'goods': None}) in self.run(
+            monkeypatch, loop=goods, surplus=True)
+        assert ('sale', {'guide': False, 'surplus': False, 'goods': goods}) in self.run(
+            monkeypatch, loop=goods, sell=True, surplus=True, due=False)
+        assert not any(step[0] == 'sale' for step in self.run(monkeypatch, loop=goods, surplus=True, due=False))

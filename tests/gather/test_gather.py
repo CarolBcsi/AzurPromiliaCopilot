@@ -11,11 +11,13 @@ from alasio.testing.screenshot import image
 
 from module.config.config_file import ConfigFile
 from tasks.gather.gather import (GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, Gather, egg_worth, gather_groups,
-                                 gather_options, gather_selection, leg_value)
+                                 gather_options, gather_selection, leg_value, nest_values)
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
 from tasks.home.needs import needs_save
+from tasks.kibo.keywords import KiboSpecies
 from tasks.map.keywords import Teleport
+from tasks.map.route.extra import nest_hatch_chances
 from tasks.map.route.planner import RouteStop, plan_route
 from tasks.map.route.record import WILD_EGG_CYCLE
 from tasks.map.route.target import select_targets
@@ -129,6 +131,16 @@ def test_egg_worth(tmp_path):
     # A nest that had an egg is drawn anew like the others
     record.done(first, now=0)
     assert egg_worth(first, record) == 20 / 51
+
+
+def test_nest_values():
+    # 蓝宝刺 and 粒粒蜥 are in the eggs of 弗利斯城邦 only, 燃喵 in one of 2000 of 新芽山谷 too
+    ids = {s.cn: i for i, s in KiboSpecies.instances.items()}
+    gains = {ids['蓝宝刺']: 1.07, ids['粒粒蜥']: .53, ids['燃喵']: .82, ids['稚牙虎']: 1.07}
+    values = nest_values([100000, 101000], gains)
+    assert values[101000] > 5 * values[100000] >= 5
+    # Every species star-linked once, or the codex was never read: by the eggs a minute only
+    assert nest_values([100000, 101000], {}) == {100000: 1, 101000: 1}
 
 
 def test_needs(tmp_path, monkeypatch):
@@ -281,6 +293,7 @@ class TestGatherRun:
             return run
 
         main.route_run = route_run
+        main.gather_egg_gains = lambda: {}
         record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         assert main.gather_eggs([100000, 101000], record, time.time() + 60) == len(ran)
         # The best leg first, whatever its map: 弗利斯城邦 has more filled nests, it gets its turn
@@ -289,6 +302,13 @@ class TestGatherRun:
         assert values == sorted(values, reverse=True)
         assert ran[0].plane == 101000 and {plan.plane for plan in ran} == {100000, 101000}
         assert all(a.plane != b.plane for a, b in zip(ran, ran[1:]))
+        # Species missing that hatch from the eggs of 弗利斯城邦: its nests first. Then the others
+        ran.clear()
+        main.gather_egg_gains = lambda: {s: 1. for s in nest_hatch_chances(101000)}
+        main.gather_eggs([100000, 101000], record, time.time() + 60)
+        planes = [t.plane for plan in ran for leg in plan.legs for t in leg.targets if t.reborn == WILD_EGG_CYCLE]
+        assert planes.index(100000) >= .9 * planes.count(101000) and planes.count(100000) > 20
+        main.gather_egg_gains = lambda: {}
         # A map that gave up does not end the other one, the time does
         ran.clear()
         aborted[101000] = 'failures'
@@ -305,7 +325,7 @@ class TestGatherRun:
         for plan in ran:
             values = [leg_value(leg, record) for leg in plan.legs]
             assert values == sorted(values, reverse=True)
-        del main.nav_condition, main.bigmap_plane_set, main.route_run
+        del main.nav_condition, main.bigmap_plane_set, main.route_run, main.gather_egg_gains
 
     def test_gather_lazy_state_without_run(self):
         from tasks.gather.gather import Gather

@@ -1414,15 +1414,15 @@
     "EggTimeLimit": {
       "zh-CN": {
         "name": "奇波蛋时间上限（分钟）",
-        "help": "每次最多花多久去捡野外的奇波蛋，算在时间上限里。所选地图的蛋一起排，每分钟能捡到最多的路线先走。蛋窝每 3 天的 04:00 换一批。"
+        "help": "每次最多花多久去捡野外的奇波蛋，算在时间上限里。所选地图的蛋一起排，每分钟能捡到最多的路线先走。还有没星结过、又能从野外的蛋里孵出的奇波时，优先去能孵出它们的地图。蛋窝每 3 天的 04:00 换一批。"
       },
       "en-US": {
         "name": "Egg time limit (minutes)",
-        "help": "How long one run may spend on wild kibo eggs, within the time limit. The eggs of all chosen maps share one order, the routes with the most eggs per minute first. The nests are filled anew every 3 days at 04:00."
+        "help": "How long one run may spend on wild kibo eggs, within the time limit. The eggs of all chosen maps share one order, the routes with the most eggs per minute first. While a kibo you never star-linked can hatch from wild eggs, the map with those eggs is preferred. The nests are filled anew every 3 days at 04:00."
       },
       "ja-JP": {
         "name": "キボのタマゴ採集上限（分）",
-        "help": "1回にフィールドのキボのタマゴを拾いに行く時間の上限です（上の制限時間に含まれます）。選んだマップのタマゴをまとめて並べ、1分あたりに拾える数が最も多いルートから回ります。タマゴの巣は3日ごとの 05:00 に入れ替わります。"
+        "help": "1回にフィールドのキボのタマゴを拾いに行く時間の上限です（上の制限時間に含まれます）。選んだマップのタマゴをまとめて並べ、1分あたりに拾える数が最も多いルートから回ります。まだスターリンクしていないキボがフィールドのタマゴから孵化できる間は、そのタマゴがあるマップを優先します。タマゴの巣は3日ごとの 05:00 に入れ替わります。"
       }
     }
   },

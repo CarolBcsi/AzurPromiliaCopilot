@@ -23,7 +23,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
-from module.turns import TurnLimit, time_up, turn_delay
+from module.turns import TurnLimit, time_up, turn_delay, turn_found
 from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
 from tasks.combat.squad_record import team_level
@@ -498,6 +498,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         record = RouteRecord.for_config(self.config.config_name)
         if result == 'done':
             self.nest_eggs += 1
+            turn_found(self.config, 1)
             record.done(nest)
         elif result == 'failed':
             record.failed(nest, reached=True)
@@ -530,8 +531,9 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
                               for s, chance in sorted(chances.items(), key=lambda pair: -pair[1]))
             logger.info(f'[KiboCollect] {MapPlane.find(plane).cn} {level_name(level)}: {len(self.nests_open([plane]))} '
                         f'nests to look at, {sum(chances.values()):.0%} of their eggs hatch a new species: {names}')
-        self.nest_eggs += self.gather_eggs(
-            planes, RouteRecord.for_config(self.config.config_name), self.kibo_collect_deadline)
+        eggs = self.gather_eggs(planes, RouteRecord.for_config(self.config.config_name), self.kibo_collect_deadline)
+        self.nest_eggs += eggs
+        turn_found(self.config, eggs)
         self.world_teleports_save(teleports)
 
     @alasio_task('KiboCollect')
@@ -542,6 +544,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             out: page_main
         """
         config = self.config.KiboCollect
+        turn_found(self.config, 0)
         if not getattr(self.config, 'is_template_config', False):
             ConfigFile(self.config, 'kibo_collect_settings').save({key: getattr(config, key) for key in self.SETTINGS})
         species = collect_species(config.Scope)

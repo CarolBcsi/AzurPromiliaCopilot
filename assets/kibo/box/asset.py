@@ -52,3 +52,13 @@ RELEASE_PAGE_CHECK = Asset(
         ),
     )
 )
+# 放生确认: what every kibo gives on top of its materials, about 30 a day; the number stands under it
+RELEASE_PAGE_REWARD = Asset(
+    path=_path_, name='RELEASE_PAGE_REWARD',
+    template=lambda: (
+        Template(
+            area=(710, 320, 776, 390), color=(209, 202, 179)
+            # source='~jp_release_confirm.webp'
+        ),
+    )
+)

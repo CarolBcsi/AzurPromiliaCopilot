@@ -35,6 +35,8 @@ EXTRA_HARVEST = (2205001, 2007501)
 TECH_FOOD = 2007601
 FURNACES = (2004, 2020)
 POTS = (10001, 2027)
+# Marked up +35 %
+MARKUP = 0.35
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,13 @@ class Catalog:
     def sold(self, key):
         """If an item brings coins by itself"""
         return bool(self.price.get(key)) and (self.sells is None or key in self.sells)
+
+    def best_price(self, key):
+        """
+        Returns:
+            float: Coins of an item on the day it waits for, the base price if no 行情 marks it up
+        """
+        return self.price.get(key, 0) * (1 + MARKUP * bool(self.chance.get(key)))
 
     def maker(self, key):
         """

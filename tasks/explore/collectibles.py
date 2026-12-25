@@ -38,7 +38,7 @@ from module.base.imread import imread
 from module.base.words import has_any_word, has_word, row_word
 from module.exception import SCHEDULER_ERRORS
 from module.ocr.ocr import Ocr
-from module.turns import TurnLimit, turn_delay, turn_stopped
+from module.turns import TurnLimit, turn_delay, turn_found, turn_stopped
 from tasks.base.popup import PUZZLE_GRID_EDITOR_CLOSE
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.boss_catch import BossCatchMixin, boss_bar, is_boss_catchable
@@ -905,6 +905,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if self.nav_fly_has_stamina is True:
             return False
         return True
+
+    def on_route_stop_done(self, stop, record=None):
+        super().on_route_stop_done(stop, record=record)
+        # A nest or a daily chest is filled again: not what a bigger share of the time is for
+        if stop.target is not None and not stop.target.reborn:
+            turn_found(getattr(self, 'config', None), 1)
 
     def collectible_targets(
         self,
@@ -5908,6 +5914,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         from tasks.explore.reset import consume_pending_region_reset
 
         self._boss_card_unreadable = False
+        turn_found(self.config, 0)
         planes, categories, minutes = self._run_options()
         pure_categories = tuple(c for c in categories if c != 'minigame')
         core_categories = tuple(c for c in pure_categories if c != 'kibo_egg')

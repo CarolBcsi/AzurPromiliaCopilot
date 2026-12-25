@@ -1,3 +1,6 @@
+import json
+import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,7 +14,8 @@ from module.config.config_file import ConfigFile
 from tasks.base.page import page_kibo
 from tasks.base.ui import UI
 from tasks.kibo import box as box_module
-from tasks.kibo.box import KiboBox, species_named
+from tasks.kibo import box_inspector
+from tasks.kibo.box import INVENTORY_DAYS, KiboBox, species_named
 from tasks.kibo.box_inspector import KIBO_BOX_NEXT, KIBO_BOX_PREV, KiboBoxInspector
 from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.box_record import BoxRecord
@@ -21,6 +25,7 @@ from tests.home.test_sale import collection
 from tests.kibo.test_box_inspector import BoxSim, SimBox, plain
 from tests.sim import SimDevice
 
+ROOT = Path(__file__).resolve().parents[2]
 WOLF = KiboSpecies.find('迅狼').id
 
 
@@ -33,15 +38,17 @@ class HouseSim(BoxSim):
         self.houses = {n: {slot: list(p) for slot, p in rows.items()} for n, rows in houses.items()}
         self.scores = {}
         self.locks = []
+        # The game forgets the selection when the house is turned
+        self.forgets = False
+        monkeypatch.setattr('tasks.kibo.box_inspector.box_occupied_slots', lambda img: sorted(self.kibo))
         for module in ('tasks.kibo.box_inspector.', 'tasks.kibo.box.'):
-            monkeypatch.setattr(module + 'box_occupied_slots', lambda img: sorted(self.kibo))
             monkeypatch.setattr(module + 'kibo_slot_is_locked', lambda img, r, c: (self.house, r, c) in self.locks)
             monkeypatch.setattr(module + 'kibo_slot_score', lambda img, r, c: self.score(r, c))
             monkeypatch.setattr(module + 'kibo_slot_has_crown', lambda img, r, c: False)
         monkeypatch.setattr('tasks.kibo.box_inspector.kibo_panel_score',
                             lambda img: self.score(*self.shown) if self.shown else 0)
         monkeypatch.setattr('tasks.kibo.box_inspector.release_page_scores',
-                            lambda img: sorted(self.score(*slot) for slot in self.picked))
+                            lambda img: sorted(self.score_of(*key) for key in self.picked))
 
     @property
     def kibo(self):
@@ -51,8 +58,19 @@ class HouseSim(BoxSim):
     def kibo(self, value):
         pass
 
+    def key(self, slot):
+        return self.house, *slot
+
+    def let_go(self):
+        for house, *slot in self.picked:
+            self.houses[house].pop(tuple(slot))
+        self.picked, self.release, self.dialog = [], False, 'reward'
+
     def score(self, row, col):
-        return self.scores.get((self.house, row, col), 1000 + 10 * row + col)
+        return self.score_of(self.house, row, col)
+
+    def score_of(self, house, row, col):
+        return self.scores.get((house, row, col), 1000 + 10 * row + col)
 
 
 class Box(SimBox, KiboBox):
@@ -62,6 +80,8 @@ class Box(SimBox, KiboBox):
     def box_turn(self, button, index):
         self.device.house += 1 if button.name == 'KIBO_BOX_NEXT' else -1
         self.device.shown = self.device.selected = None
+        if self.device.forgets:
+            self.device.picked = []
         return self.device.house
 
     def box_fill_scan(self):
@@ -189,6 +209,239 @@ class TestStrategy:
         # the page 放生确认 was seen and left by 取消
         assert main.device.confirm_taps and count(main) == 10
         assert not BoxRecord.for_config(main.config).gone and not main.device.stray
+
+    def test_one_page_for_several_houses(self, make):
+        main = make({1: row(3), 2: row(3), 3: row(3)}, ReleaseMode='always')
+        main.releases = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2, 3) for c in range(3)}
+        main.run()
+        main.run()
+        assert main.device.ok_taps == 1 and count(main) == 1 and not main.device.stray
+        record = BoxRecord.for_config(main.config)
+        assert len(record.gone) == 8 and len(record.kibo) == 1
+
+    def test_a_selection_that_is_lost_cancels(self, make):
+        main = make({1: row(2), 2: row(2)}, ReleaseMode='always')
+        main.releases = main.device.forgets = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(2)}
+        main.run()
+        main.run()
+        assert not main.device.confirm_taps and count(main) == 4 and not main.device.release
+
+    def test_no_more_a_day_than_rewards(self, make, monkeypatch):
+        monkeypatch.setattr('tasks.kibo.box_record.RELEASE_REWARDS', 3)
+        main = make({1: row(6)}, ReleaseMode='always')
+        main.releases = True
+        for left in (6, 3, 3):
+            main.run()
+            assert count(main) == left
+        assert main.device.ok_taps == 1 and main.device.confirm_taps == 1
+        # The next day
+        monkeypatch.setattr('tasks.kibo.box_record.server_day', lambda now=None: '2099-01-01' if now is None else '')
+        main.run()
+        assert count(main) == 1
+
+    def test_a_page_with_less_rewards_ends_the_day(self, make):
+        main = make({1: row(6)}, ReleaseMode='always')
+        main.releases, main.device.rewards = True, 2
+        for _ in range(3):
+            main.run()
+        # The first run lists, the second one sees the page, the third one does not open it any more
+        assert count(main) == 6 and main.device.confirm_taps == 1 and not main.device.ok_taps
+        assert BoxRecord.for_config(main.config).reward_day
+        main.config.KiboBox.ReleaseRewardLimit = False
+        for left in (6, 1):
+            # Another setting: listed once more before it counts
+            main.run()
+            assert count(main) == left
+
+    def test_the_day_it_is_opened_only_lists(self, make):
+        main = make({1: row(4)}, ReleaseMode='always')
+        for _ in range(2):
+            main.run()
+        assert main.device.confirm_taps == 1
+        main.releases = True
+        main.run()
+        assert count(main) == 4 and main.device.confirm_taps == 1
+        main.run()
+        assert count(main) == 1
+
+    def test_nothing_more_after_another_kibo_was_gone(self, make):
+        rows = {(r, c): [plain()] for r in range(3) for c in range(6)}
+        main = make({1: rows}, ReleaseMode='always', ReleasePerRun=15)
+        main.releases = True
+        main.device.let_go, let_go = lambda: (main.device.houses[1].pop((2, 5)), let_go()), main.device.let_go
+        main.run()
+        main.run()
+        assert main.device.ok_taps == 1 and count(main) == 7
+        assert len(BoxRecord.for_config(main.config).gone) == 11
+
+    def test_a_release_that_breaks_off(self, make):
+        """An exception behind 确认: the next run looks through the house first, nothing gone is still counted"""
+        main = make({1: row(3), 2: row(3)}, ReleaseMode='always')
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(3)}
+        main.releases, main.device.breaks = True, RuntimeError('lost')
+        main.run()
+        with pytest.raises(RuntimeError):
+            main.run()
+        assert count(main) == 1
+        record = BoxRecord.for_config(main.config)
+        assert len(record.kibo) == 6 and sorted(record.due([1, 2], INVENTORY_DAYS)) == [1, 2]
+        main.run()
+        assert len(BoxRecord.for_config(main.config).kibo) == 1 and main.device.ok_taps == 1
+
+    def test_a_house_not_reached_after_a_release(self, make):
+        main = make({1: row(3), 2: row(3)}, ReleaseMode='always')
+        main.releases = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(3)}
+        goto = main.box_goto
+        main.box_goto = lambda house: not (main.device.ok_taps and house == 1) and goto(house)
+        main.run()
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        assert main.release_state == 'wrong' and count(main) == 1
+        # House 1 was not seen, so its three are still recorded, and both houses are due
+        assert [k.house for k in record.kibo] == [1, 1, 1, 2]
+        assert set(record.due([1, 2], INVENTORY_DAYS)) == {1, 2}
+        main.box_goto = goto
+        main.run()
+        assert len(BoxRecord.for_config(main.config).kibo) == 1 and main.device.ok_taps == 1
+
+    def test_every_house_is_looked_through_before_a_release(self, make):
+        """The best one was given away since the last look: what stays in its place does not go"""
+        good = {(0, 0): [plain(stats={k: 'B' for k in ('hp', 'atk', 'def', 'mdef', 'crit', 'spd')})]}
+        main = make({1: good, 2: row(1), 3: row(3)}, ReleaseMode='always', ReservePerSpecies=4)
+        main.releases = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2, 3) for c in range(3)}
+        main.run()
+        assert main.config.KiboBox.ReleasePreviewed
+        main.device.houses[1].clear()
+        reads = len(main.device.reads)
+        main.run()
+        assert count(main) == 4 and not main.device.confirm_taps
+        # Known by their scores, nothing was read again
+        assert len(main.device.reads) == reads
+
+    def test_a_house_that_was_not_counted(self, make):
+        """The count ended early, or left one out in the middle"""
+        for out in (3, 2):
+            main = make({1: row(3), 2: row(3), 3: row(3)}, ReleaseMode='always', ReservePerSpecies=1)
+            main.releases = True
+            main.run()
+            scan = main.box_fill_scan
+            main.box_fill_scan = lambda: {n: c for n, c in scan().items() if n != out}
+            for _ in range(2):
+                main.run()
+            assert count(main) == 9 and not main.device.confirm_taps
+            # What is recorded of it is not lost either
+            assert set(BoxRecord.for_config(main.config).houses) == {1, 2, 3}
+
+    def test_the_count_is_kept(self, make):
+        """The free places are asked for elsewhere: only a whole count, and what surely went taken off"""
+        def filled():
+            return BoxRecord.for_config(main.config).fill
+        main = make({1: row(3), 2: row(3)}, ReleaseMode='always')
+        main.releases = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(3)}
+        before = int(time.time())
+        main.run()
+        first = filled()
+        assert (first['occupied'], first['capacity']) == (6, 60) and before <= first['time'] <= time.time()
+        scan = main.box_fill_scan
+        main.box_fill_scan = lambda: {1: 3}
+        main.run()
+        assert filled() == first, 'house 2 was left out'
+        main.box_fill_scan = scan
+        main.run()
+        assert count(main) == 1 and filled()['occupied'] == 1 and filled()['capacity'] == 60
+
+    def test_a_house_counted_short(self, make):
+        """12-23: houses of 30 counted as 17, 18 and 25. That is no room"""
+        def occupied():
+            return BoxRecord.for_config(main.config).fill.get('occupied')
+        # Known: fewer than recorded
+        main = make({1: row(3), 2: row(4)})
+        main.run()
+        main.box_fill_scan = lambda: {1: 1, 2: 4}
+        main.run()
+        assert occupied() == 7
+        # Really fewer
+        main.device.houses[1].popitem()
+        main.run()
+        assert occupied() == 6
+        # Not known: more of them on the look at the house
+        main = make({1: row(3), 2: row(4), 3: row(5)})
+        main.box_fill_scan = lambda: {1: 3, 2: 4, 3: 2}
+        main.run()
+        assert occupied() == 12
+
+    def test_a_house_that_does_not_stand_still(self, make):
+        main = make({1: row(3)}, BoxPages=1)
+        main.box_unsteady, main.box_fill_scan = {1}, lambda: {1: 2}
+        for still in (False, True):
+            def slots():
+                main.slots_steady = still
+                return [(0, 0), (0, 1), (0, 2)]
+            main.box_slots_still = slots
+            main.run()
+            # Not kept as long as nobody can tell
+            assert BoxRecord.for_config(main.config).fill.get('occupied') == (3 if still else None)
+
+    def test_the_count_after_a_release_nobody_understands(self, make):
+        rows = {(r, c): [plain()] for r in range(2) for c in range(6)}
+        main = make({1: rows}, ReleaseMode='always')
+        main.releases = True
+        main.device.let_go, let_go = lambda: (main.device.houses[1].pop((1, 5)), let_go()), main.device.let_go
+        main.run()
+        main.run()
+        assert main.release_state == 'wrong' and count(main) == 1
+        assert BoxRecord.for_config(main.config).fill['occupied'] == 12
+
+    def test_pills_of_the_whole_house(self, make):
+        main = make({1: row(4)}, ReleaseMode='always', ReleasePerRun=1)
+        main.device.pills = {(0, 3): '编队中', (0, 2): '家园中'}
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        assert [(k.used, k.working) for k in record.kibo] == [
+            (False, False), (False, False), (False, True), (True, False)]
+
+    def test_a_house_that_is_not_reached_before_a_release(self, make):
+        main = make({1: row(2), 2: row(2)}, ReleaseMode='always')
+        main.releases = True
+        main.run()
+        goto = main.box_goto
+        main.box_goto = lambda house: house != 2 and goto(house)
+        main.run()
+        assert count(main) == 4 and not main.device.confirm_taps
+
+    def test_another_limit_lists_again(self, make):
+        main = make({1: row(3)}, ReleaseMode='always')
+        main.releases = True
+        main.run()
+        main.config.KiboBox.ReleaseRewardLimit = False
+        main.run()
+        assert count(main) == 3
+        main.run()
+        assert count(main) == 1
+
+    def test_the_texts_say_if_anything_goes(self):
+        """Who opens RELEASE_LANGS changes the help too: a player must not read that nothing goes when something does"""
+        texts = json.loads((ROOT / 'module/config/kibo/kibo_i18n.json').read_text(encoding='utf-8'))
+        texts = texts['KiboBox']['ReleaseMode']
+        closed = not box_inspector.RELEASE_LANGS
+        said = {'zh-CN': '放生功能还没有开放', 'en-US': 'not available yet', 'ja-JP': 'まだ開放されていません'}
+        for lang, words in said.items():
+            assert (words in ''.join(texts[lang]['help'])) == closed, lang
+        said = {'FEATURES.md': '「自动放生」还没有开放', 'FEATURES_en.md': '"Auto Release" is not available yet'}
+        for name, words in said.items():
+            assert (words in (ROOT / 'docs' / name).read_text(encoding='utf-8')) == closed, name
+
+    def test_a_crown_of_any_colour_stays(self, make):
+        main = make({1: {**row(4), (1, 0): [plain(any_crown=True)]}}, ReleaseMode='always')
+        main.releases = True
+        for _ in range(3):
+            main.run()
+        assert set(main.device.houses[1]) == {(1, 0)}
 
     def test_the_old_switch_becomes_a_preview(self, make):
         main = make({1: row(5)}, AutoRelease=True)
@@ -381,6 +634,16 @@ class TestTurning:
 
         main.box_turn = turn
         assert main.box_fill_scan() == {n: device.count(n) for n in range(1, 21)}
+
+    def test_a_box_that_does_not_stand_still_is_named(self, clock, monkeypatch):
+        main, device = self.make(clock, monkeypatch, lag=1.)
+        slots, seen = box_inspector.box_occupied_slots, []
+
+        def flicker(image):
+            seen.append(1)
+            return slots(image)[len(seen) % 2:] if device.box == 8 else slots(image)
+        monkeypatch.setattr(box_inspector, 'box_occupied_slots', flicker)
+        assert set(main.box_fill_scan()) == set(range(1, 21)) and main.box_unsteady == {8}
 
     def test_no_number_no_count(self, clock, monkeypatch):
         main, device = self.make(clock, monkeypatch)

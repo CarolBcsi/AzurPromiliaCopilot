@@ -415,6 +415,7 @@ class HomeLoopNotes:
         sold = super().sale_one(offer, used)
         if sold and self.loop_state is not None:
             self.loop_income += offer.proceeds
+            self.loop_state.note_used(key_of(offer.item), offer.count)
         return sold
 
     def order_demands(self):
