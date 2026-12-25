@@ -503,14 +503,17 @@ def test_the_second_reading_stops_at_the_first_name(monkeypatch):
         assert ui.particle_fight_plates(plates) == plates and read == plates[:1]
 
 
-def test_a_name_beside_a_plate_that_is_not_read(monkeypatch):
+@pytest.mark.parametrize('inside', [False, True])
+def test_a_name_beside_a_plate_that_is_not_read(monkeypatch, inside):
+    """The one with the name inside the camp, where the gate alone lets it be, or not"""
     ui, _ = _fight(monkeypatch, [])
     plates = [KiboPlate(place, 1., level=True) for place in ((300, 200), (500, 200))]
     monkeypatch.setattr(challenge_plates, 'plate_reading',
                         lambda image, plate, names: (0, '小白', 'text') if plate is plates[0] else BAR)
     monkeypatch.setattr(ui, 'particle_calm_over', lambda: '')
+    monkeypatch.setattr(farm, 'in_corridor', lambda ui, target, guard, plate: inside and plate is plates[0])
     with ui.particle_gate(CAMP):
-        assert ui.particle_fight_plates(plates) == plates
+        assert sorted(plate.icon for plate in ui.particle_fight_plates(plates)) == [(300, 200), (500, 200)]
 
 
 def test_a_kibo_of_the_camp_read_in_the_fight_counts(monkeypatch):
