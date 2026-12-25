@@ -435,3 +435,65 @@ class TestDuelMapGuide:
     @image('kiboduel/map_tier1.webp')
     def test_no_bubble(self, main: KiboDuel):
         assert not main.duel_map_guide_deselect()
+
+
+class TestDuelDifficultyPicker:
+    @staticmethod
+    def _picker_frame(selected='normal'):
+        import numpy as np
+        img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+        # Gold confirm button at (460, 620, 820, 668) in RGB (~(240, 200, 90))
+        img[620:668, 460:820] = (240, 205, 95)
+        # Left card (easy): x=500..605, right card (normal): x=675..780
+        img[260:540, 500:605] = (235, 235, 235) if selected == 'easy' else (88, 91, 91)
+        img[220:500, 675:780] = (235, 235, 235) if selected == 'normal' else (88, 91, 91)
+        return img
+
+    @image('kiboduel/prep_ready.webp')
+    def test_match_and_handle_difficulty_select_then_confirm(self, main: KiboDuel, monkeypatch):
+        from types import SimpleNamespace
+        from tasks.kiboduel.duel import (
+            OCR_DUEL_DIFFICULTY, duel_difficulty_card_selected, has_duel_difficulty_confirm,
+            match_duel_difficulty_card,
+        )
+        from tasks.kiboduel.keywords import DuelStage_1001, DuelStage_1079
+
+        boxes = [
+            ((522, 355, 582, 375), '简单难度'),
+            ((699, 318, 756, 336), '普通难度'),
+            ((511, 510, 592, 529), '推荐等级:20'),
+            ((685, 474, 766, 494), '推荐等级:70'),
+        ]
+        # CN and JP difficulty matching
+        assert match_duel_difficulty_card(boxes, stage=DuelStage_1001) == ((522, 355, 582, 375), '简单难度')
+        assert match_duel_difficulty_card(boxes, stage=DuelStage_1079) == ((699, 318, 756, 336), '普通难度')
+        jp_boxes = [
+            ((522, 355, 582, 375), '難易度：簡単'),
+            ((699, 318, 756, 336), '難易度：普通'),
+        ]
+        assert match_duel_difficulty_card(jp_boxes, stage=DuelStage_1001)[0] == (522, 355, 582, 375)
+        assert match_duel_difficulty_card(jp_boxes, stage=DuelStage_1079)[0] == (699, 318, 756, 336)
+
+        monkeypatch.setattr(
+            OCR_DUEL_DIFFICULTY, 'detect_and_ocr',
+            lambda img: [SimpleNamespace(box=b, ocr_text=t) for b, t in boxes],
+        )
+
+        # Frame 1: 普通难度 is pre-selected, target is 简单难度 (DuelStage_1001) -> clicks left card
+        main.device.image = self._picker_frame(selected='normal')
+        assert has_duel_difficulty_confirm(main.device.image)
+        assert not duel_difficulty_card_selected(main.device.image, (522, 355, 582, 375))
+        assert duel_difficulty_card_selected(main.device.image, (699, 318, 756, 336))
+        assert main.handle_duel_difficulty(stage=DuelStage_1001) is True
+        assert clicks(main) == ['DUEL_DIFFICULTY_CARD']
+        assert 500 <= main.device.clicks[0].area[0] <= 550
+
+        # Frame 2: 简单难度 is now selected -> clicks gold confirm button
+        main.device.image = self._picker_frame(selected='easy')
+        main.device.clicks.clear()
+        assert main.handle_duel_difficulty(stage=DuelStage_1001) is True
+        assert clicks(main) == ['DUEL_DIFFICULTY_CONFIRM']
+
+    @image('kiboduel/prep_ready.webp')
+    def test_no_false_positive_on_prep_page(self, main: KiboDuel):
+        assert main.handle_duel_difficulty() is False
