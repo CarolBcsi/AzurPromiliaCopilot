@@ -78,6 +78,16 @@ NAME_MIDDLE_JP = {True: -14.9}
 NAME_GLYPH = 7.5
 NAME_GLYPH_JP = 6.5
 NAME_WIDE = 3.
+# Flowers and the text of a tracker beside the name are white strokes too and make the line wider: then the glyphs of
+# the name alone tell where it stands, on 23 of the 32 plates refused for the place at 12-25 19:23. Middle of the first
+# and the last one, how far it may be off as NAME_OFF_LEFT and NAME_OFF: on 357 plates that were read -3.3 to 2.6, half
+# of them within .6. With a hidden tag before it 5.9 and more to the right (201 plates, 6 species), and 2.4 on a plate
+# without the icon that has a light where that would be. And px from one glyph to the next, 6.2 to 9.2 on those plates
+NAME_OFF_GLYPHS = (-3.6, 1.)
+NAME_PITCH = (6., 9.2)
+# Languages with recorded plates of both words that can stand before a name, 异色 and 星彩: covered by hand, none of
+# them passed (test_name_glyphs.py)
+NAME_GLYPHS_PROVEN = ('cn',)
 # The name is white, whatever shines through: difference of the channels
 NAME_COLOUR = 70
 # How much the plate is enlarged, and the widest gap between two glyphs then
@@ -210,9 +220,9 @@ def _name_line(image, plate):
     The name line of a plate enlarged, its glyphs are 8 px high on a far one and read badly as they are.
 
     Returns:
-        tuple[tuple, float, float, bool]: Where the glyphs of the line are on the screen, their width, how far their
-            middle is off the middle of a plate, both on a plate of normal size, and if the icon is proven or surely
-            not there
+        tuple[tuple, float, float, bool, float]: Where the glyphs of the line are on the screen, their width, how far
+            their middle is off the middle of a plate, both on a plate of normal size, if the icon is proven or surely
+            not there, and that middle from the icon
         str: Why there is none: no glyphs, or the icon or the colour of the name is not that of an ordinary kibo
     """
     x, y = plate.icon
@@ -251,7 +261,7 @@ def _name_line(image, plate):
         return 'colour'
     box = [int(round(value / NAME_ZOOM * plate.scale)) for value in (first - 6, line.start, last + 7, line.stop)]
     box = (x + left + max(box[0], 0), y + top + box[1], x + left + box[2], y + top + box[3])
-    return box, (last - first + 1) / NAME_ZOOM, ((first + last) / 2 - centre) / NAME_ZOOM, sure
+    return box, (last - first + 1) / NAME_ZOOM, ((first + last) / 2 - centre) / NAME_ZOOM, sure, middle
 
 
 class OcrPlateSpecies(Ocr):
@@ -282,6 +292,58 @@ class OcrPlateSpecies(Ocr):
         fit, sure = float(fits[order[0]]), float(fits[order[0]] - next(others))
         self._log(f'{text}, {best} {fit:.1f}, {own - fit:.1f} behind the text, {sure:.1f} before the next', start)
         return text, best, fit, own - fit, sure
+
+
+def name_glyphs(image, plate, box, name, middle):
+    """
+    Where the glyphs of a name stand, whatever is beside them.
+
+    Args:
+        image: Screenshot, RGB
+        plate (KiboPlate): Its scale is that of plate_scale()
+        box (tuple): Of the line, by _name_line()
+        name (str): That fits it best
+        middle (float): Where the middle of a name is on such a plate, from the icon
+
+    Returns:
+        tuple[float, float]: How far the middle of the first and the last glyph is off that, and px from one glyph to
+            the next, both on a plate of normal size. None if they are not found
+    """
+    line = OcrPlateSpecies(box, plate.scale)
+    places = OCR_MODEL.rec_places(line.pre_process(crop(image, box, copy=False)), name)
+    if len(places) < 2:
+        return None
+    first, last = ((box[0] + place / line.zoom - plate.icon[0]) / plate.scale for place in (places[0], places[-1]))
+    return (first + last) / 2 - middle, (last - first) / (len(places) - 1)
+
+
+def _is_name_in_place(image, plate, box, text, name, middle, sure):
+    """
+    If the whole name was read, and its glyphs themselves stand where those of a name without a tag do.
+
+    Args:
+        image: Screenshot, RGB
+        plate (KiboPlate): Its scale is that of plate_scale()
+        box (tuple): Of the line, by _name_line()
+        text (str): Read there
+        name (str): That fits it best
+        middle (float): Where the middle of a name is on such a plate, from the icon
+        sure (bool): If the icon is proven or surely not there
+
+    Returns:
+        bool: Never in a language without NAME_GLYPHS_PROVEN, the measure is only written down there
+    """
+    found = name_glyphs(image, plate, box, name, middle)
+    if found is None:
+        return False
+    off, pitch = found
+    inside = (_clean(text) == _clean(name)
+              and NAME_OFF_GLYPHS[0] <= off <= (NAME_OFF_GLYPHS[1] if sure else NAME_OFF_ICON)
+              and NAME_PITCH[0] <= pitch <= NAME_PITCH[1])
+    proven = game_lang() in NAME_GLYPHS_PROVEN
+    logger.info(f'Plate {name}: read as {text}, its glyphs {off:+.1f} off the middle, {pitch:.1f} apart, '
+                f'{"in place" if inside else "not in place"}{"" if proven else ", only written down"}')
+    return inside and proven
 
 
 @lru_cache(maxsize=4)
@@ -370,7 +432,7 @@ def plate_reading(image, plate, names):
     found = _name_line(image, plate)
     if isinstance(found, str):
         return 0, '', found
-    box, width, off, sure = found
+    box, width, off, sure, middle = found
     text, name, fit, behind, before = OcrPlateSpecies(box, plate.scale).ocr_among(image, names)
     if fit < NAME_FIT or before < NAME_SURE:
         return 0, text, 'text'
@@ -384,8 +446,8 @@ def plate_reading(image, plate, names):
         return 0, name, 'text'
     glyph = NAME_GLYPH_JP if jp else NAME_GLYPH
     left = NAME_OFF if jp else NAME_OFF_LEFT
-    if (not -left <= off <= (NAME_OFF if sure else NAME_OFF_ICON)
-            or abs(width - len(name) * glyph) > NAME_WIDE):
+    if (not (-left <= off <= (NAME_OFF if sure else NAME_OFF_ICON) and abs(width - len(name) * glyph) <= NAME_WIDE)
+            and not _is_name_in_place(image, plate, box, text, name, middle, sure)):
         logger.info(f'Plate {name}: {width:.0f} wide, {off:+.1f} off the middle, icon proven: {sure}, something may '
                     f'stand before the name')
         return 0, name, 'place'

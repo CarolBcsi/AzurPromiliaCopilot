@@ -18,7 +18,8 @@ from tasks.kibo.plate import KiboPlate, guard_plates
 from tasks.kibo.shiny import RARE_SPECIES, WORD_SECONDS, plate_reading, plate_word
 
 WIDTH, HEIGHT, ICON, ROW = 180, 104, (130, 64), 10
-KUKUER, YINGYING, FIRE_SHEEP, PINE_DEER, STARRY_IO, TREE_BUD = 500305, 500365, 500038, 500208, 500220, 500046
+KUKUER, YINGYING, FIRE_SHEEP, PINE_DEER, STARRY_IO, TREE_BUD, CLOUD = (
+    500305, 500365, 500038, 500208, 500220, 500046, 500399)
 # (x, y, scale) of the plates on their screenshots, in the order of the sheet
 FLASH = [
     (818, 80, 1.12), (990, 318, 1.12), (433, 385, .98), (1138, 186, 1.12), (829, 103, 1.12), (538, 319, .98),
@@ -39,7 +40,7 @@ OTHERS = [
     # One 星彩 kibo twice, .5 and .7 s apart: the word comes after its plate. The first is under a button besides
     ((920, 37, 1.12), 'special', 'word'), ((920, 43, 1.12), 'special', 'special'),
     ((528, 366, .98), 'special', ''), ((552, 350, .98), 'special', 'special'),
-    ((679, 210, 1.12), FIRE_SHEEP, ''), ((332, 267, 1.12), 'place', ''),
+    ((679, 210, 1.12), FIRE_SHEEP, ''), ((332, 267, 1.12), CLOUD, ''),
     # An ordinary 萤萤 comes closer, the last one is behind the portraits of the team
     ((801, 325, 1.12), YINGYING, ''), ((942, 260, 1.29), YINGYING, ''), ((1139, 177, 1.49), 'word', 'word'),
     # White flowers

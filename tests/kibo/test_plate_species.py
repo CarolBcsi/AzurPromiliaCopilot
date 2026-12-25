@@ -5,9 +5,11 @@ The species a plate surely names. collection/kibo/plate_names.webp: plates cut o
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 
 from tasks.explore.minigames.challenge_plates import PlateGate
+from tasks.kibo import shiny
 from tasks.kibo.plate import KiboPlate, guard_plates
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.shiny import NAME_BEHIND, OcrPlateSpecies, plate_reading, plate_species
@@ -64,6 +66,101 @@ def test_a_tag_that_does_not_show(image, at, dot):
     assert plate_species(shifted, found, NAMES) == 0
 
 
+def flowers(image, found, *sides):
+    """
+    White strokes as of the flowers and tracker texts of 12-25 19:23 in the rows of the name, some px beside it
+
+    Args:
+        sides (tuple[int, int]): From and to, px from the icon on a plate of normal size
+    """
+    x, y = found.icon
+    drawn = image.copy()
+    for first, last in sides:
+        for number, off in enumerate(range(first, last, 4)):
+            at = [(int(round(x + (off + dx) * found.scale)), int(round(y + dy * found.scale)))
+                  for dx, dy in ((0, 8 + number % 3), (3, 14 - number % 2))]
+            cv2.line(drawn, *at, (225, 232, 240), max(int(round(found.scale)), 1), cv2.LINE_AA)
+    return drawn
+
+
+def moved(image, found, glyphs):
+    """The name line of a plate `glyphs` farther to the right, half of the glyphs that are hidden before it"""
+    x, y = found.icon
+    line = slice(max(y + int(5 * found.scale), 0), y + int(20 * found.scale))
+    move, left, right = int(round(7.5 * glyphs * found.scale)), max(x - 100, 0), min(x + 60, image.shape[1])
+    shifted = image.copy()
+    shifted[line, left + move:right] = image[line, left:right - move]
+    return shifted
+
+
+PLAIN = [(230, 120), (450, 120), (670, 120), (890, 120), (450, 260), (670, 260)]
+LEFT, RIGHT = (-62, -30), (8, 26)
+
+
+@pytest.mark.parametrize('sides', [(LEFT,), (RIGHT,), (LEFT, RIGHT)])
+def test_flowers_beside_the_name(image, sides):
+    """Its own glyphs tell where it stands, whatever makes the line wider. No name with a hidden tag is read, and none
+    with a flower that is read as a letter"""
+    read = 0
+    for at in PLAIN:
+        found = plate(image, *at)
+        species = plate_species(image, found, NAMES)
+        read += plate_species(flowers(image, found, *sides), found, NAMES) == species
+        for glyphs in (.5, 1., 1.5):
+            shown = moved(image, found, glyphs)
+            assert not plate_species(shown, found, NAMES), (at, glyphs)
+            assert not plate_species(flowers(shown, found, *sides), found, NAMES), (at, glyphs)
+    assert read >= (4 if LEFT not in sides else 2)
+
+
+@pytest.mark.parametrize('case', ['first letter', 'last letter', 'another letter', 'one more', 'only written down'])
+def test_when_the_glyphs_do_not_count(image, monkeypatch, case):
+    """A name that was not read whole, and a language without recorded plates of every tag"""
+    shown = [(flowers(image, found, LEFT), found) for found in (plate(image, *at) for at in PLAIN)]
+    read = OcrPlateSpecies.ocr_among
+    by_glyphs = [plate_species(*one, NAMES) for one in shown]
+    with monkeypatch.context() as patch:
+        patch.setattr(shiny, '_is_name_in_place', lambda *args: False)
+        by_strokes = [plate_species(*one, NAMES) for one in shown]
+    assert by_glyphs != by_strokes
+    change = {'first letter': lambda name: name[1:], 'last letter': lambda name: name[:-1],
+              'another letter': lambda name: '火' + name[1:], 'one more': lambda name: '彩' + name}.get(case)
+    if change is None:
+        monkeypatch.setattr(shiny, 'NAME_GLYPHS_PROVEN', ())
+    else:
+        monkeypatch.setattr(OcrPlateSpecies, 'ocr_among', lambda self, *args: (
+            lambda text, name, *rest: (change(name), name, *rest))(*read(self, *args)))
+    assert [plate_species(*one, NAMES) for one in shown] == by_strokes
+
+
+@pytest.mark.parametrize('hidden', [(-36, -17), (-36, -25)])
+@pytest.mark.parametrize('at', [(890, 260), (1110, 260), (230, 400)])
+def test_a_special_kibo_whose_tag_is_covered(image, at, hidden):
+    """星彩松野鹿 behind a leaf, 星彩 or 星 alone, with flowers on it and without"""
+    found = plate(image, *at)
+    x, y = found.icon
+    covered = image.copy()
+    first, last = (int(round(x + off * found.scale)) for off in hidden)
+    rows = slice(y + int(4 * found.scale), y + int(20 * found.scale))
+    covered[rows, first:last] = (40, 78, 46)
+    for shown in (covered, flowers(covered, found, LEFT), flowers(covered, found, LEFT, RIGHT)):
+        assert not plate_species(shown, found, NAMES)
+
+
+@pytest.mark.parametrize('cut', range(-30, 31, 6))
+@pytest.mark.parametrize('right', [False, True])
+def test_a_name_at_the_edge_of_the_screen(image, right, cut):
+    """Whatever the edge leaves of a name that a hidden tag moved, it is not sure"""
+    for at in ((230, 120), (450, 260)):
+        found = plate(image, *at)
+        x = found.icon[0]
+        edge = x + cut if right else x - 66 + cut
+        for shown in (moved(image, found, 1.), flowers(moved(image, found, 1.), found, LEFT, RIGHT)):
+            part = shown[:, :edge] if right else shown[:, edge:]
+            there = KiboPlate((x if right else x - edge, found.icon[1]), 1., scale=found.scale, level=True)
+            assert not plate_species(np.ascontiguousarray(part), there, NAMES)
+
+
 @pytest.fixture
 def jp(monkeypatch):
     """Plates cut out of frames of the JP client, of 12-23: narrower glyphs, and a tag of three"""
@@ -93,6 +190,15 @@ def test_a_jp_tag_that_does_not_show(jp, at):
     move = int(round(9 * found.scale))
     shifted[line, x - 100 + move:x + 60] = jp[line, x - 100:x + 60 - move]
     assert plate_species(shifted, found, NAMES) == 0
+
+
+@pytest.mark.parametrize('at', [(230, 120), (450, 120), (670, 120), (890, 120), (1110, 120), (450, 260)])
+def test_a_jp_name_with_flowers_beside_it(jp, at):
+    """Where its glyphs stand is not asked on JP: as before it is not sure, with a hidden tag or without one"""
+    found = plate(jp, *at)
+    for shown in (jp, moved(jp, found, 1.2), moved(jp, found, .6)):
+        species = plate_species(flowers(shown, found, LEFT, RIGHT), found, NAMES)
+        assert not species or shown is jp and species == plate_species(jp, found, NAMES)
 
 
 def test_no_jp_plate_without_the_icon(image, monkeypatch):
