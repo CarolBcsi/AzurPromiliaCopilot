@@ -286,7 +286,7 @@ class StubController(FieldCombat):
     def combat_enemy_elements(self):
         return ()
 
-    def control_tap(self, button):
+    def control_tap(self, button, wait_ms=0):
         self.inputs.append(('tap', str(button)))
 
     def control_hold(self):

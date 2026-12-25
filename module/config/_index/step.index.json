@@ -764,6 +764,10 @@
       "zh-CN": "顺路的野外奇波蛋",
       "en-US": "Wild kibo egg on the way"
     },
+    "Kibo collect boss {} {}": {
+      "zh-CN": "抓野外头目的奇波：{}",
+      "en-US": "Kibo of a world boss: {}"
+    },
     "Codex star-link counts of {} species": {
       "zh-CN": "读取 {} 种奇波的星结次数",
       "en-US": "Read the star-link counts of {} species"

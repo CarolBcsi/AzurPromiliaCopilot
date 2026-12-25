@@ -83,7 +83,8 @@ class Inputs:
     def __init__(self, main):
         self.taps = []
         self.holds = []
-        main.control_tap = lambda button: self.taps.append(button if isinstance(button, tuple) else str(button))
+        main.control_tap = lambda button, wait_ms=0: self.taps.append(
+            button if isinstance(button, tuple) else str(button))
         main.control_hold = lambda: self.holds.append('hold')
         main.control_release = lambda: None
         main.joystick_hold = lambda dx, dy, duration=2.0: self.holds.append((dx, dy))
@@ -305,7 +306,7 @@ class FakeGame:
         lit = 0.8 if charges == self.most[self.active] else 0.75 if charges else 0.1
         return {hero: (0.8, lit) if hero == on else (0.3, 0.2) for hero in heroes}
 
-    def tap(self, button):
+    def tap(self, button, wait_ms=0):
         name = button if isinstance(button, tuple) else str(button)
         self.taps.append(name)
         if name in ('TEAM_SIDE_TOP', 'TEAM_SIDE_BOTTOM'):

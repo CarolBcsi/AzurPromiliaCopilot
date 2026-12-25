@@ -560,8 +560,7 @@ class AbyssUI(Combat):
     """
     combat_manual_reason = '日渡尘影 has no auto battle, not even on a cleared stage: fight by hand'
     combat_auto_exists = False
-    # Stars are time goals: a 完美闪避 at a wind-up keeps the member on the attack, 星结合击 bursts a broken stance
-    control_wind_up = True
+    # Stars are time goals: 星结合击 bursts a broken stance
     control_joint = True
     # Current stage / room / season clock context for dual-team stages and Mode 3 rotations
     _abyss_stage = None

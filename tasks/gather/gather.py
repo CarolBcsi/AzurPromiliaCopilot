@@ -29,7 +29,7 @@ from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.route.extra import nest_hatch_chances, reborn_egg_targets, reborn_fill, snap_egg_height
 from tasks.map.route.planner import plan_route
 from tasks.map.route.roads import OFFROAD
-from tasks.map.route.record import RouteRecord
+from tasks.map.route.record import WILD_EGG_CYCLE, RouteRecord
 from tasks.map.route.target import RouteTarget, select_targets
 from tasks.map.world.world import World
 
@@ -335,7 +335,7 @@ class Gather(World, GatherInteract):
             logger.attr('GatherEggValues', {MapPlane.find(plane).cn: round(v, 1) for plane, v in values.items()})
 
         def worth(target, record=None):
-            return egg_worth(target, record) * (values[target.plane] if target.region in reborn_fill() else 1)
+            return egg_worth(target, record) * (values[target.plane] if target.reborn == WILD_EGG_CYCLE else 1)
         legs = []
         for plane in planes:
             # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
