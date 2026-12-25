@@ -26,6 +26,8 @@ from module.config.config_file import ConfigFile
 DAYS_KEPT = 30
 # Production is measured over a week: what is made changes with the plan of the day
 MEASURED_DAYS = 7
+# A longer gap between two visits is none of the hours the loop led: with the mode off nothing is written here
+LED_GAP = 24 * 3600
 
 
 def game_days(start, end):
@@ -91,7 +93,7 @@ class HomeDaily:
                 entry = self.day(day)
                 entry['hours'] = round(entry.get('hours', 0.) + hours, 3)
                 entry['planned'] = round(entry.get('planned', 0) + planned * hours / 24)
-                if ran and self.ran:
+                if ran and self.led(now):
                     run = self.run(day)
                     run['hours'] = round(run['hours'] + hours, 3)
             for building, (name, until, cause, *lacks) in before.items():
@@ -124,6 +126,10 @@ class HomeDaily:
                 entry['eaten_worst'] = [round(n, 2) for n in eaten]
         self.time = int(now)
 
+    def led(self, now):
+        """If the loop led since the last count"""
+        return self.ran and self.time > 0 and 0 <= now - self.time <= LED_GAP
+
     def run(self, name):
         return self.day(name).setdefault('run', {'hours': 0., 'begun': {}, 'handed': {}})
 
@@ -142,7 +148,7 @@ class HomeDaily:
         started, taken = Counter(), Counter(handed or {})
         for key, amount in begun:
             started[key] += amount
-        hours = max(now - self.time, 0) / 3600 if self.ran and self.time else 0.
+        hours = (now - self.time) / 3600 if self.led(now) else 0.
         for run in (entry['run'] for name, entry in self.days.items() if name > since and 'run' in entry):
             started.update(run['begun'])
             taken.update(run['handed'])

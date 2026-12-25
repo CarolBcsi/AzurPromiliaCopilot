@@ -422,6 +422,17 @@ class TestDaily:
         assert daily.measured(T + 7 * 24 * HOUR)[0]['304003'] == 200
         assert daily.measured(T + 30 * 24 * HOUR) == ({}, {}, 0.)
 
+    def test_mode_off_for_days(self, tmp_path):
+        # nothing is written with the mode off, the record still says the loop led: the days between are not its own
+        daily = HomeDaily('test', folder=str(tmp_path))
+        daily.count(T, {}, ran=True)
+        daily.count(T + 6 * HOUR, {}, ran=True)
+        assert daily.measured(T + 10 * HOUR)[2] == pytest.approx(10 / 24)
+        assert daily.measured(T + 100 * HOUR)[2] == pytest.approx(6 / 24)
+        daily.count(T + 100 * HOUR, {}, ran=True)
+        daily.count(T + 101 * HOUR, {}, ran=True)
+        assert daily.measured(T + 101 * HOUR)[2] == pytest.approx(7 / 24)
+
     def test_kept(self, tmp_path):
         daily = HomeDaily('test', folder=str(tmp_path))
         for i in range(1, 32):

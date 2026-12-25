@@ -35,6 +35,8 @@ WEEK_HOURS = 168
 WAIT_SURE = 0.9
 # Days of measured production without which nobody knows if the next week has room
 MEASURED_LEAST = 3
+# From so many on the measured days are a whole week, HomeDaily.measured() has six of them and today
+MEASURED_WHOLE = 6
 # Open orders whose chains are started first
 ORDERS_FIRST = 4
 
@@ -379,10 +381,10 @@ def sale_rules(home, catalog, plan, held=None):
     return out
 
 
-def goods_made(home, catalog, begun, handed):
+def goods_made(rows, catalog, begun, handed):
     """
     Args:
-        home (HomeStock):
+        rows (dict[int, list[tuple[str, int]]]): HomeStock.rows
         catalog (Catalog):
         begun (dict[str, int]): Recipe key -> pieces started
         handed (dict[str, int]): Item key -> pieces the orders took
@@ -392,7 +394,7 @@ def goods_made(home, catalog, begun, handed):
             make and what the orders took
     """
     made = defaultdict(float)
-    for queue in home.rows.values():
+    for queue in rows.values():
         for key, amount in queue:
             made[key] -= amount
     goods = defaultdict(float)
@@ -417,8 +419,11 @@ def next_week(rules, home, catalog, begun, handed, days):
         NextWeek:
     """
     waiting = sum(rule.marked_up * catalog.best_price(item) for item, rule in rules.items() if not rule.usual)
-    made = goods_made(home, catalog, begun, handed) / days if days >= MEASURED_LEAST else None
-    return NextWeek(waiting, made, days)
+    if days < MEASURED_LEAST:
+        return NextWeek(waiting, None, days)
+    # over a whole week the rows were as full when it began: what they made then stands for what they still make now
+    rows = home.rows if days < MEASURED_WHOLE else {}
+    return NextWeek(waiting, goods_made(rows, catalog, begun, handed) / days, days)
 
 
 def sell_early(rules, home, catalog, week):

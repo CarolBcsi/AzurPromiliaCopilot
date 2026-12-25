@@ -442,7 +442,7 @@ class HomeLoopNotes:
         for x, y, order, _, _ in self.order_cards():
             if abs(button.area[0] - x) <= 12 and abs(button.area[1] - y - ORDER_SUBMIT_DY) <= 12:
                 return order
-        logger.warning('The order handed in is not read, its coins are missing in the income')
+        logger.warning('The order handed in is not read, its coins and pieces are missing in the record')
         return None
 
     def sale_one(self, offer, used):

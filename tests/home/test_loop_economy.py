@@ -224,9 +224,13 @@ class TestVisit:
         price = small.best_price(TOY)
         # still in the rows, the ingots are no good for sale, a recipe that is gone, and what the orders took
         home = HomeStock(rows={WORKSHOP: [('t', 40), ('t', 10)], FURNACE: [('i', 99)]})
-        assert goods_made(home, small, {'t': 250, 'i': 500, 'x': 9}, {TOY: 60}) == pytest.approx(140 * price)
-        assert goods_made(home, small, {'t': 30}, {}) == 0
-        assert goods_made(home, small, {'t': 100}, {TOY: 500}) == 0
+        begun = {'t': 250, 'i': 500, 'x': 9}
+        assert goods_made(home.rows, small, begun, {TOY: 60}) == pytest.approx(140 * price)
+        assert goods_made(home.rows, small, {'t': 30}, {}) == 0
+        assert goods_made(home.rows, small, {'t': 100}, {TOY: 500}) == 0
+        # a whole week: the rows were full at its start as well
+        assert next_week({}, home, small, begun, {TOY: 60}, 5).made == pytest.approx(140 * price / 5)
+        assert next_week({}, home, small, begun, {TOY: 60}, 6.5).made == pytest.approx(190 * price / 6.5)
 
     def test_furthest_behind_first(self, small):
         home = HomeStock(stock={WHEAT: 400, ORE: 1000, INGOT: 40}, free={POT: 4, FURNACE: 4, WORKSHOP: 4})
