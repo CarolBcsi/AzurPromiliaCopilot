@@ -789,6 +789,21 @@ def test_another_house_on_screen_is_not_recorded(clock, monkeypatch, tmp_path):
     assert not main.box_house_look(2, record, False) and 2 not in record.houses
 
 
+@pytest.mark.parametrize('wanted, is_open, training', [
+    (False, True, False), (True, False, False), (True, True, True)])
+def test_partners_stay_unlocked_only_for_a_training(clock, monkeypatch, tmp_path, wanted, is_open, training):
+    """As long as 潜能训练 is not open its setting changes nothing: training partners get their lock"""
+    asked = []
+    monkeypatch.setattr('tasks.kibo.box.worth_locking', lambda kibo, context, on: asked.append(on) or ())
+    monkeypatch.setattr('tasks.kibo.box.training_open', lambda config: is_open)
+    main = Box(config=Config('template'), device=HouseSim(clock, {1: {(0, 0): [plain()]}}, monkeypatch))
+    monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default: (
+        wanted if arg == 'Training' else default))
+    main.device.screenshot()
+    record = BoxRecord(ConfigFile('apc', 'kibo_box', folder=str(tmp_path)))
+    assert main.box_house_look(1, record, True) and asked == [training]
+
+
 @pytest.mark.parametrize('boxes', [20, 80])
 def test_the_number_of_boxes_is_seen_not_assumed(boxes, monkeypatch):
     main = object.__new__(KiboBoxInspector)

@@ -33,6 +33,7 @@ from tasks.kibo.release import (
     release_plan)
 from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import PARTNER, judge
+from tasks.kibo_grow.train import training_open
 
 # A house is looked through once in this many days
 INVENTORY_DAYS = 7
@@ -125,7 +126,7 @@ class KiboBox(KiboBoxInspector):
         image = self.device.image
         out, read = [], 0
         context = record.context()
-        training = self.config.cross_get('KiboGrow', 'KiboGrow', 'Training', False)
+        training = self.config.cross_get('KiboGrow', 'KiboGrow', 'Training', False) and training_open(self.config)
         for row, col in slots:
             score = kibo_slot_score(image, row, col)
             locked = kibo_slot_is_locked(image, row, col)

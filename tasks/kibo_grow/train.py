@@ -19,19 +19,25 @@ The pages are in tasks/kibo_grow/train_page.py.
 import time
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
+from module.base.lang import game_lang
+from module.config.config_file import ConfigFile
 from tasks.kibo.box_record import BoxKibo
 from tasks.kibo.box_rules import STAT_GRADE_RANK, parse_kibo_genes
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.classes import KiboTrainCost
 from tasks.kibo.release import READS, protected, worth
 from tasks.kibo.value import FACTOR_PURPLE, STAT_ATTR, grade_rank, judge
+from tasks.kibo_planner.catalog import family_chain
+from tasks.kibo_planner.model import KiboPlan
 
 ATTACK, HP = 1, 5
 ATTR_STAT = {attr: key for key, attr in STAT_ATTR.items()}
 GRADES = {rank: grade for grade, rank in STAT_GRADE_RANK.items()}
 SUPPLY = ('common_item', 1760000)
+# Game languages whose 确认 is tapped. None: seen by hand on JP (12-25), never done by APC
+TRAIN_LANGS = ()
 # Seconds for which KiboBox's look at who carries a kibo and who works holds, a day and a half
 MARKS_AGE = 129600
 
@@ -54,6 +60,15 @@ class TrainPick:
     # Grade -> chance
     odds: Dict[str, float]
     supplies: int
+
+
+def training_open(config) -> bool:
+    """
+    If 潜能训练 uses partners up at all: in the languages of TRAIN_LANGS, or for the one config that has a file
+    config/<config name>.train_open.json, made by hand, with {"config": "<config name>"}. APC never writes it.
+    """
+    file = ConfigFile(config, 'train_open')
+    return game_lang() in TRAIN_LANGS or file.exists() and file.load().get('config') == file.config_name
 
 
 def train_cost(species: KiboSpecies, stat: str) -> int:
@@ -116,6 +131,17 @@ def _best(rarity: int, start: int, offers: Tuple[int, ...], left: int) -> Tuple[
         if (round(rank, 6), -round(count, 6)) > (round(best[0], 6), -round(best[1], 6)):
             best = (rank, count, offer)
     return best
+
+
+def wanted_families(plan: KiboPlan) -> FrozenSet[int]:
+    """
+    Species the growth plan counts on, with their whole evolution lines: for the codex, for the homestead, for a factor,
+    and the ones for a fight that are not there yet. A battle kibo the player has does not keep its own line: it is
+    the one that is trained, and who carries it is known.
+    """
+    ids = {goal.species_id for goal in plan.goals if goal.species_id and not (
+        goal.kind == 'combat_build' and goal.current_species_id and goal.target_count == 1)}
+    return frozenset(s.id for ident in ids for s in family_chain(ident)) | ids
 
 
 def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:

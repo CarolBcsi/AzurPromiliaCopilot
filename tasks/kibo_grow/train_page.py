@@ -14,7 +14,7 @@ Off by default, and on it still trains only where training_open() says so, asked
 import time
 from collections import Counter
 from dataclasses import replace
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -27,24 +27,24 @@ from assets.grow.kibo.asset import FEED_BUTTON, FEED_CHECK
 from assets.kibo.box.asset import RELEASE_PAGE_CANCEL, RELEASE_PAGE_CHECK
 from assets.kibo_grow.asset import ITEM_TIP, PARTNER_CHECK, TRAIN_HELP
 from module.base.button import ClickButton
-from module.base.lang import game_lang
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
-from tasks.kibo.box import KiboBox
+from tasks.kibo.box import KiboBox, species_named
 from tasks.kibo.box_inspector import (
     RELEASE_PAGE_OK, kibo_factor_chip, kibo_factor_names, kibo_gold_pixels, kibo_parse_stat_grade, kibo_score_bars,
     kibo_stat_grade, release_page_rewards, release_page_scores)
 from tasks.kibo.box_record import BoxKibo, BoxRecord
+from tasks.kibo.release import specials_unseen
+from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import ATTR_NAME, STAT_ATTR
+from tasks.kibo_planner.model import kibo_plan_load
 
 from .feed import TIP_CLOSE, KiboFeed
 from .plan import GrowLog
-from .train import TrainPick, TrainRules, partner_stays, train_next, train_series
+from .train import TrainPick, TrainRules, partner_stays, train_next, train_series, training_open, wanted_families
 
-# Game languages whose 确认 is tapped. None: seen by hand on JP (12-25), never done by APC
-TRAIN_LANGS = ()
 # The name of the item in the game
 SUPPLY_NAME = '潜能训练补给'
 # 奇波喂食: 潜能, and its red mark when a kibo of the box could train this one
@@ -83,15 +83,6 @@ REFUND_MORE = (830, 310, 1240, 425)
 # Trainings of one kibo, trainings kept in the record file
 TRAIN_MOST = 12
 TRAIN_LOG = 200
-
-
-def training_open(config) -> bool:
-    """
-    If 潜能训练 uses partners up at all: in the languages of TRAIN_LANGS, or for the one config that has a file
-    config/<config name>.train_open.json, made by hand, with {"config": "<config name>"}. APC never writes it.
-    """
-    file = ConfigFile(config, 'train_open')
-    return game_lang() in TRAIN_LANGS or file.exists() and file.load().get('config') == file.config_name
 
 
 def flat(image, area) -> bool:
@@ -389,7 +380,7 @@ class KiboTrain(KiboFeed):
             in: Any
             out: page_kibo, or as before if None
         """
-        read, out, opened = set(), self.train_kept(record.kibo), False
+        read, out, opened = set(), set(self.train_kept(record.kibo)), False
         # One that was read once has its second time here
         first = replace(rules, reads=1)
         box = KiboBox(self.config, device=self.device)
@@ -513,25 +504,50 @@ class KiboTrain(KiboFeed):
     def train_rules(self) -> TrainRules:
         return TrainRules(grade_ceiling=self.config.KiboGrow.TrainingGrade)
 
-    def train_kept(self, box: Sequence[BoxKibo]) -> Set[Tuple[int, int, int]]:
+    def train_kept(self, box: Sequence[BoxKibo]) -> Dict[Tuple[int, int, int], str]:
         """
         Returns:
-            set[tuple]: The slots that are no partner whoever is trained: the leveling queue of TeamSet (ten a row
-                there, six a row in the box), and what 选择陪练奇波 cannot tell: two of a species with the same score,
-                and more factors than the panel has room for
+            dict[tuple, str]: Slot -> why it is no partner whoever is trained, all of them if nobody knows what the
+                player wants to keep:
+                - the species he keeps (a setting of 自动放生), and what the growth plan counts on
+                - a line with fewer special ones marked in the box than the player got by the record, as for a release
+                - the leveling queue of TeamSet, ten a row there and six a row in the box
+                - what 选择陪练奇波 cannot tell: two of a species with the same score, more factors than it shows
         """
+        species, wrong = species_named(self.config.cross_get('KiboBox', 'KiboBox', 'ReleaseKeepSpecies', ''))
+        plan = kibo_plan_load(self.config)
+        if wrong or not plan.goals:
+            why = f'自动放生的保留种类里有认不出的名字 {wrong}' if wrong else '没有奇波规划，不知道哪些种类还要用'
+            logger.warning(f'潜能训练：{why}，不训练')
+            return {kibo.slot: why for kibo in box}
+        unseen = specials_unseen(box, ShinyRecord.for_config(self.config).got())
+        wanted = wanted_families(plan)
+        queue = {(int(row.get('house') or 0), *divmod(int(row.get('row') or 0) * 10 + int(row.get('col') or 0), 6))
+                 for row in ConfigFile(self.config, 'team').load().get('kibo_targets') or []}
         scores = Counter((kibo.species_id, kibo.score) for kibo in box)
         room = len(PARTNER_FACTOR_X) * len(PARTNER_FACTOR_Y)
-        return {(int(row.get('house') or 0), *divmod(int(row.get('row') or 0) * 10 + int(row.get('col') or 0), 6))
-                for row in ConfigFile(self.config, 'team').load().get('kibo_targets') or []} | {
-            kibo.slot for kibo in box if scores[kibo.species_id, kibo.score] > 1 or len(kibo.genes) > room}
+        out = {}
+        for kibo in box:
+            if kibo.species_id in species:
+                out[kibo.slot] = '保留的种类'
+            elif kibo.species_id in wanted:
+                out[kibo.slot] = '养成 / 图鉴目标的种类'
+            elif kibo.species_id in unseen:
+                out[kibo.slot] = '小屋里的特殊奇波比记录的少'
+            elif kibo.slot in queue:
+                out[kibo.slot] = '编队的升级队列'
+            elif scores[kibo.species_id, kibo.score] > 1:
+                out[kibo.slot] = '有一只评分相同'
+            elif len(kibo.genes) > room:
+                out[kibo.slot] = '因子太多，陪练页显示不全'
+        return out
 
     def train_spares(self, species, score: int, box: Sequence[BoxKibo]) -> bool:
         """If a kibo of the box may be used up for one of this species, whatever its grades are"""
         trained = BoxKibo(house=0, row=0, col=0, score=score, species_id=species.id)
         rules, kept = replace(self.train_rules(), reads=1), self.train_kept(box)
-        stay = Counter(partner_stays(kibo, trained, rules) for kibo in box
-                       if kibo.species_id == species.id and kibo.slot not in kept)
+        stay = Counter(kept.get(kibo.slot) or partner_stays(kibo, trained, rules) for kibo in box
+                       if kibo.species_id == species.id)
         spare = stay.pop('', 0)
         logger.info(f'潜能训练 {species.cn}：可当陪练 {spare} 只，留下 {dict(stay)}')
         return spare > 0

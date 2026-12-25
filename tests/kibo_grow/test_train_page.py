@@ -18,10 +18,14 @@ from module.config.config_file import ConfigFile
 from tasks.kibo import box_record
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo_grow import grow, train, train_page
 from tasks.kibo_grow.grow import KiboGrow
 from tasks.kibo_grow.plan import GrowLog
-from tasks.kibo_grow.train_page import SUPPLY_NAME, TRAIN_LANGS, training_open
+from tasks.kibo_grow.train import TRAIN_LANGS, training_open
+from tasks.kibo_grow.train_page import SUPPLY_NAME
+from tasks.kibo_planner import model
+from tasks.kibo_planner.model import KiboGoal, KiboPlan, kibo_plan_save
 from tests.sim import SimDevice
 
 ROOT = Path(__file__).parents[2]
@@ -53,9 +57,19 @@ def frame(name):
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
     """The side files of the config in a folder of the test"""
-    for module in (box_record, grow, train_page):
+    for module in (box_record, grow, model, train, train_page):
         monkeypatch.setattr(module, 'ConfigFile', lambda config, name: ConfigFile(config, name, folder=str(tmp_path)))
     return tmp_path
+
+
+def goal(name, kind='combat_build', **kwargs):
+    species = KiboSpecies.find(name)
+    return KiboGoal(goal_id=name, pillar=1, kind=kind, species_id=species.id, species_name=name, owner='', **kwargs)
+
+
+def plan_save(config, *goals):
+    """The growth plan of a player whose 小浮蝶 fights, and more goals"""
+    kibo_plan_save(config, KiboPlan(goals=[goal('森彩灵蝶', current_species_id=BUG.id), *goals]))
 
 
 class TestPages:
@@ -146,14 +160,14 @@ class TestOpen:
     def test_nobody_writes_the_file(self):
         names = [path.name for part in ('module', 'tasks', 'deploy') for path in (ROOT / part).rglob('*.py')
                  if re.search(r"""['"./]train_open\b['".]""", path.read_text(encoding='utf-8'))]
-        assert names == ['train_page.py']
+        assert names == ['train.py']
 
     def test_run(self, clock, monkeypatch, folder):
         main = KiboGrow(Config('template'), device=SimDevice(clock))
         assert not main.training_on()
         main.config.KiboGrow.Training = True
         assert not main.training_on()
-        monkeypatch.setattr(train_page, 'TRAIN_LANGS', ('jp',))
+        monkeypatch.setattr(train, 'TRAIN_LANGS', ('jp',))
         assert main.training_on()
 
 
@@ -166,12 +180,14 @@ class TestRun:
         monkeypatch.setattr(main, 'feed_kibo_read', lambda: (BUG, 40, 6012))
         monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: None)
         self.queue = True
-        monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default: self.queue)
+        monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default: (
+            self.queue if arg == 'QueueKibo' else default))
         monkeypatch.setattr(main, 'train_kibo', lambda species, score, house, log: self.trained.append(
             (species.cn, score, house)) or True)
         record = BoxRecord.for_config(main.config)
         record.house_set(3, [bug()])
         record.save()
+        plan_save(main.config)
         rows = [{'kibo': name, 'house': 5, 'row': 1, 'col': 2, 'member': '末音'} for name in ('星云伊欧', '小浮蝶')]
         train_page.ConfigFile(main.config, 'team').save({'kibo_targets': rows})
         return main
@@ -198,7 +214,7 @@ class TestRun:
         monkeypatch.setattr(grow, 'grow_targets', lambda plan, carry: [])
         main.config.KiboGrow.Training = True
         if opened:
-            monkeypatch.setattr(train_page, 'TRAIN_LANGS', ('jp',))
+            monkeypatch.setattr(train, 'TRAIN_LANGS', ('jp',))
         main.record.save({'trained': ['before']})
         main.run()
         assert len(self.trained) == opened and main.record.load()['trained'] == ['before']
@@ -258,8 +274,9 @@ class TestTraining:
     def main(self, clock, monkeypatch, folder):
         """Everything but the way through the box, with the crit rate as the only stat worth a training"""
         monkeypatch.setattr(train, 'train_stats', lambda species: ['crit'])
-        monkeypatch.setattr(train_page, 'TRAIN_LANGS', ('jp',))
+        monkeypatch.setattr(train, 'TRAIN_LANGS', ('jp',))
         main = KiboGrow(Config('template'), device=Training(clock))
+        plan_save(main.config)
         monkeypatch.setattr(main, 'ui_ensure', lambda page: setattr(main.device, 'page', 'box'))
         monkeypatch.setattr(main, 'train_return', lambda *args: setattr(main.device, 'page', 'feed') or True)
 
@@ -354,7 +371,7 @@ class TestTraining:
 
     def test_not_open(self, main, monkeypatch):
         """However the page with 确认 was reached, it is not tapped where 潜能训练 is not open"""
-        monkeypatch.setattr(train_page, 'TRAIN_LANGS', ())
+        monkeypatch.setattr(train, 'TRAIN_LANGS', ())
         self.box(main, bug())
         self.run(main)
         names = main.device.names
@@ -370,6 +387,43 @@ class TestTraining:
     def test_late_tap(self):
         """A second tap on 训练 cannot meet 确认 of the page behind it, which ends at y 659"""
         assert train_page.TRAIN_START.area[1] > 662
+
+    @pytest.mark.parametrize('text, used', [
+        ('', 1), ('火花雀', 1), ('火花雀\n小浮蝶', 0), ('浮蝶', 1), ('小浮蝶，没有这种', 0), ('没有这种', 0)])
+    def test_species_kept(self, main, monkeypatch, text, used):
+        """The species the player never releases. With a name in it that is no kibo nobody knows what he keeps"""
+        monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default: (
+            text if (task, arg) == ('KiboBox', 'ReleaseKeepSpecies') else default))
+        self.box(main, bug())
+        assert len(self.run(main)) == main.device.names.count('RELEASE_PAGE_OK') == used
+
+    @pytest.mark.parametrize('goals, used', [
+        ([goal('幻蝶', 'codex')], 0), ([goal('小浮蝶', 'labour_build')], 0), ([goal('小浮蝶', 'factor_farm')], 0),
+        ([goal('浮蝶')], 0), ([goal('火花雀', 'codex')], 1)])
+    def test_goals(self, main, goals, used):
+        """What the growth plan still counts on, any stage of the line. The kibo that fights is the trained one"""
+        plan_save(main.config, *goals)
+        self.box(main, bug())
+        assert len(self.run(main)) == main.device.names.count('RELEASE_PAGE_OK') == used
+
+    def test_no_plan(self, main):
+        kibo_plan_save(main.config, KiboPlan())
+        self.box(main, bug())
+        assert self.run(main) == [] and main.device.names == []
+
+    @pytest.mark.parametrize('species, seen, used', [
+        ('小浮蝶', False, 0), ('幻蝶', False, 0), ('小浮蝶', True, 1), ('火花雀', False, 1)])
+    def test_special_not_seen(self, main, monkeypatch, species, seen, used):
+        """By the record the player got a special one of the line, and no mark shows it in the box: it may be anyone"""
+        monkeypatch.setattr(ShinyRecord, 'got', lambda self: {KiboSpecies.find(species).id: 1})
+        self.box(main, bug(), *[bug(score=5555, col=2, shiny=True)] * seen)
+        assert len(self.run(main)) == main.device.names.count('RELEASE_PAGE_OK') == used
+
+    def test_place_given(self, main):
+        """A task of APC put a kibo of the species somewhere after the look"""
+        self.box(main, bug())
+        box_record.marks_drop(main.config, '小浮蝶')
+        assert self.run(main) == [] and main.device.names == []
 
     def test_waiting(self, main):
         """A kibo in the leveling queue of TeamSet is no partner"""

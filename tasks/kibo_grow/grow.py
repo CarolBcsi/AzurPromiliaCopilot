@@ -50,7 +50,8 @@ from .plan import (
     mutation_keep, evolve_items as evolve_items_of, evolve_next,
     grow_targets, kibo_replaced,
     target_of, vein_cost, vein_presses, vein_target, vein_track, vein_unlock_level)
-from .train_page import KiboTrain, training_open
+from .train import training_open
+from .train_page import KiboTrain
 
 # 奇波喂食: the evolution badge on the portrait
 EVOLVE_BADGE = ClickButton((1212, 158, 1246, 194), name='EVOLVE_BADGE')

@@ -55,7 +55,8 @@ class BoxKibo:
     # Carried by a character, or on duty in the homestead
     used: bool = False
     working: bool = False
-    # Unix time of the look that told these two, 0 if there was none: only the 放生 mode shows them
+    # Unix time of the look that told these two, 0 if there was none since a task of APC last gave a kibo of this
+    # species a place, see marks_drop(): only the 放生 mode shows them
     marked: int = 0
     # Parts of the panel that were not read (KiboRecord.unread)
     unread: List[str] = field(default_factory=list)
@@ -111,6 +112,27 @@ class BoxKibo:
         stats = ' '.join(f'{ATTR_NAME[attr]}{self.stats.get(key, "?")}' for key, attr in STAT_ATTR.items())
         return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level} '
                 f'评分{self.score} {stats} 因子 {"、".join(self.genes) or "无"}')
+
+
+def marks_drop(config, species: int | str = 0):
+    """
+    To be called before a kibo is put in a squad, a duel deck, on the ranch or to work: nobody knows any more who of its
+    species is free, until KiboBox looks at the pills again.
+
+    Args:
+        config:
+        species: Its KiboSpecies id or CN name. If it is not known no kibo of the box counts as looked at
+    """
+    file = ConfigFile(config, 'kibo_box')
+    if not file.exists():
+        return
+    record = BoxRecord(file)
+    ids = {s.id for s in KiboSpecies.instances.values() if species in (s.id, s.cn)}
+    kibo = [k for k in record.kibo if k.marked and (not ids or k.species_id in ids)]
+    for k in kibo:
+        k.marked = 0
+    if kibo:
+        record.save()
 
 
 class BoxRecord:

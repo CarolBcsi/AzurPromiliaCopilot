@@ -10,7 +10,9 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import protected
 from tasks.kibo.value import ValueContext
 from tasks.kibo_grow.train import (
-    MARKS_AGE, TrainRules, partner_stays, train_cost, train_next, train_odds, train_series, train_stats)
+    MARKS_AGE, TrainRules, partner_stays, train_cost, train_next, train_odds, train_series, train_stats,
+    wanted_families)
+from tasks.kibo_planner.model import KiboGoal, KiboPlan
 
 IO = KiboSpecies.find('星云伊欧').id
 RULES = TrainRules()
@@ -48,6 +50,21 @@ class TestData:
         assert train_odds(9, rank['B'], rank['A']) == {rank['A']: 1}
         assert train_odds(9, rank['A'], rank['SS']) == {rank['S']: 1}
         assert train_odds(9, rank['A'], rank['A']) == {}
+
+
+@pytest.mark.parametrize('kind, now, count, line', [
+    ('combat_build', '小浮蝶', 1, False), ('combat_build', '', 1, True), ('combat_build', '小浮蝶', 2, True),
+    ('codex', '', 1, True), ('labour_build', '小浮蝶', 1, True), ('factor_farm', '小浮蝶', 1, True)])
+def test_wanted_families(kind, now, count, line):
+    """The whole line, but not the one of a kibo that fights already"""
+    names = ('小浮蝶', '浮蝶', '幻蝶', '森彩灵蝶')
+    goal = KiboGoal(
+        goal_id='', pillar=1, kind=kind, species_id=KiboSpecies.find('幻蝶').id, species_name='', owner='',
+        target_count=count, current_species_id=KiboSpecies.find(now).id if now else 0)
+    # The kibo of a member that was not read has no species
+    empty = replace(goal, species_id=0)
+    assert wanted_families(KiboPlan(goals=[goal, empty])) == (
+        {KiboSpecies.find(name).id for name in names} if line else set())
 
 
 class TestPartner:
