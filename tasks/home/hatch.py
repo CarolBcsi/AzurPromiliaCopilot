@@ -621,26 +621,25 @@ class HomeHatch(HomeBuildingList):
         Args:
             options (list): hatch_egg_options()
             titles (dict[int, list[KiboEgg]]): Of the places that were tapped, those are known to be free
-            others (list[list[int]]): HatchRows.others(), without those found in this visit
+            others (list[list[int]]): HatchRows.others()
 
         Returns:
-            tuple[list, list, set[int]]: The options in the order to tap them, those of the labels that all lie in other
-                hatcheries, for when nothing else is left, and the places of the eggs taken for one of `others`
+            tuple[list, list]: The options in the order to tap them, and those of the labels that all lie in other
+                hatcheries, for when nothing else is left
         """
-        labels, known = {}, set()
+        labels = {}
         for index, (_, button, eggs) in enumerate(options):
             if eggs and nest_place(button.nest) not in titles:
                 labels.setdefault(tuple(egg.id for egg in eggs), []).append(index)
         out, late = list(options), []
         for label, places in labels.items():
             count = sum(any(egg in label for egg in eggs) for eggs in others)
-            known |= {nest_place(options[index][1].nest) for index in places[:count]}
             if count >= len(places):
                 late += places
                 continue
             for index, source in zip(places, places[count:] + places[:count]):
                 out[index] = options[source]
-        return [out[i] for i in range(len(out)) if i not in late], [options[i] for i in sorted(late)], known
+        return [out[i] for i in range(len(out)) if i not in late], [options[i] for i in sorted(late)]
 
     def hatch_pick(self, options, busy, titles, wanted=None, others=None):
         """
@@ -654,7 +653,7 @@ class HomeHatch(HomeBuildingList):
             titles (dict[int, list[KiboEgg]]): Place -> the eggs it can be, added to
             wanted (set[int] | None): KiboEgg ids, hatch_wanted(): then an egg has to be one of them, by the title of
                 its card if the label leaves it open
-            others (list[list[int]] | None): HatchRows.others(), those that were tapped are taken out
+            others (list[list[int]] | None): HatchRows.others()
 
         Returns:
             tuple: The option that is selected, None if there is no free egg, or none that is wanted
@@ -663,8 +662,7 @@ class HomeHatch(HomeBuildingList):
             in: page_home_hatch
             out: page_home_hatch
         """
-        others = [] if others is None else others
-        options, late, known = self.hatch_order(options, titles, others)
+        options, late = self.hatch_order(options, titles, others or [])
         while options or late:
             if not options:
                 options, late = late, []
@@ -679,10 +677,6 @@ class HomeHatch(HomeBuildingList):
                 continue
             if not self.hatch_select(option):
                 busy.add(place)
-                # One behind the known ones is one more. An egg of the record may count for two labels
-                row = next((row for row in others if any(egg.id in row for egg in eggs)), None)
-                if place in known and row is not None:
-                    others.remove(row)
                 continue
             # The last part of a rank is the id of the egg, that is no reason for another tap
             if not unclear and (not options or place in titles or self.hatch_title_taps >= TITLE_TAPS

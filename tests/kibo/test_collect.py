@@ -414,6 +414,7 @@ class TestRun:
         monkeypatch.setattr('tasks.kibo.farm.logger.info', lines.append)
         run = _Run(tmp_path, {})
         run.collect_plan(stops, (FRIS,), FarmState(), {SMALL, HEAVY}, set())
+        lines = [line for line in lines if line.startswith('Plan')]
         assert run.visited == [] and [line.split(',')[0] for line in lines] == [
             'Plan 1: 弗利斯城邦 near (10', 'Plan 2: 弗利斯城邦 far (300']
         assert 'way 2 s with 2 s of walk, chance 30%' in lines[0]

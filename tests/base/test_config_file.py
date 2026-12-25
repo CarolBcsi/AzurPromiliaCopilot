@@ -15,6 +15,7 @@ def test_missing(tmp_path):
 def test_missing_is_told_once(tmp_path, monkeypatch):
     # Every new config has none of them: 46 warnings on its first day (JP 12-25)
     lines = []
+    monkeypatch.setattr('module.config.config_file.MISSING_TOLD', set())
     monkeypatch.setattr('module.config.config_file.logger.info', lines.append)
     monkeypatch.setattr('module.config.config_file.logger.warning', lambda text: pytest.fail(text))
     for _ in range(3):

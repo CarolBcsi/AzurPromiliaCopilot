@@ -57,6 +57,19 @@ def drag_list_speed(monkeypatch):
     monkeypatch.setattr(DragList, 'slow', Timer(1800))
 
 
+class EveryFile:
+    """Every file was told to be missing before"""
+
+    def __contains__(self, file):
+        return True
+
+
+@pytest.fixture(autouse=True)
+def missing_files_told(monkeypatch):
+    """A line of a missing file comes once per process: which test gets it would depend on their order"""
+    monkeypatch.setattr('module.config.config_file.MISSING_TOLD', EveryFile())
+
+
 class MemoryFile:
     """A ConfigFile that is no file"""
 
