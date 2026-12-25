@@ -129,6 +129,32 @@ class TestRiding:
         assert bool(special_markers(load_screenshot('kibo/marker_ride_far.webp'))) == seen
 
 
+class TestNextToHer:
+    """Live 12-25 13:34: 8 m from her on the minimap, on top of her arrow, nine seconds long. It was told gone"""
+
+    @pytest.fixture(autouse=True)
+    def on_the_mount(self, monkeypatch):
+        monkeypatch.setattr(marker_module, 'is_riding', lambda image: True)
+
+    @pytest.mark.parametrize('dx, dy', [(12, -2), (-9, 5), (-5, 3), (2, -14)])
+    @pytest.mark.parametrize('scene', ['base/world_day.webp', 'base/world_night.webp', 'chest/above.webp'])
+    def test_on_her_arrow(self, monkeypatch, scene, dx, dy):
+        (cx, cy), (ox, oy) = marker_module.MINIMAP_CENTER, marker_module.MINIMAP_CENTER_OFFSET
+        x, y = round(cx + ox), round(cy + oy)
+        image = draw(load_screenshot(scene), (x + dx, y + dy), scale=.29, text='')
+        # The tip of the arrow lies over it
+        cv2.fillPoly(image, [np.array([(x - 6, y - 4), (x + 6, y), (x - 6, y + 4)])], (250, 205, 105), cv2.LINE_AA)
+        found = minimap_special(image, near=True)
+        assert found is not None and math.dist(found.offset, (dx, dy)) <= 3
+        # On foot the minimap never shows it
+        monkeypatch.setattr(marker_module, 'is_riding', lambda image: False)
+        assert found.similarity >= marker_module.MINIMAP_SIMILARITY or minimap_special(image, near=True) is None
+
+    @pytest.mark.parametrize('scene', SCENES)
+    def test_nothing_there(self, scene):
+        assert minimap_special(load_screenshot(scene), near=True) is None
+
+
 class TestSide:
     @pytest.mark.parametrize('point, side', [
         ((640, 360), ''), ((800, 200), ''), ((502, 141), 'up'), ((227, 360), 'left'), ((1053, 340), 'right'),
