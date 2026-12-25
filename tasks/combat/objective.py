@@ -520,6 +520,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
                 if nothing is read
         """
         image, top = self.device.image, self._objective_top
+        # The second goal, if that is the one being done
+        second = self.objective if top is not None and not top.same_step(self.objective) else None
         if top is None:
             objective = read_objective(image)
             if objective is None:
@@ -531,8 +533,6 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             if not objective.full or objective_action(objective.words) is None:
                 return objective
             top = self._objective_top = objective
-        # The second goal, if that is the one being done
-        second = self.objective if self.objective is not None and not self.objective.same_step(top) else None
         goals = read_goals(image)
         if not goals:
             # A line without a counter that is no row of the table: a step misread or of a newer client

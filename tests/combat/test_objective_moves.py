@@ -162,6 +162,11 @@ class TestGoals:
         assert read(self.REFILL[:2], '1/1') == ('138', 1, 1)
         assert read(self.REFILL[:2], '1/1') == ('138', 1, 1)
 
+    def test_full_when_first_read(self, read):
+        # the step before it is over, its move is not done again
+        assert read(self.HEAVY[1:], '0/1') == ('63', 0, 1)
+        assert read(self.REFILL[:2], '1/1') == ('138', 1, 1)
+
     def test_step_that_is_no_row(self, read):
         # without a counter it has to be a row to be a goal, its words tell the move all the same
         assert read(self.REFILL, '1/1', '1/1') == ('139', 1, 1)
