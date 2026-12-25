@@ -57,7 +57,8 @@ class TestFeed:
         spent = []
         bat = species_by_name('小夜蝠')
         target = SimpleNamespace(goal=SimpleNamespace(owner='末音'), final=bat)
-        for name, value in (('kibo_enter', 5), ('feed_kibo_read', (bat, 80, 6367)), ('vein_grow', 0),
+        for name, value in (('character_detail', (70, 0, '末音', 9000, 80)), ('kibo_enter', 5),
+                            ('feed_kibo_read', (bat, 80, 6367)), ('vein_grow', 0),
                             ('tab_set', None), ('kibo_house_goto', True), ('box_select', True), ('ui_ensure', None)):
             monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
         monkeypatch.setattr(grow, 'target_of', lambda targets, species: target)
@@ -69,6 +70,31 @@ class TestFeed:
         monkeypatch.setattr(main, 'factors_read', lambda: [])
         main.grow_one(0, [target])
         assert spent == ['fruit', 'mutation']
+
+    @pytest.mark.parametrize('owner, kibo, grown', [
+        ('末音', '小夜蝠', True),
+        # Swapped by hand since the plan: the planned kibo is with a character it is not planned for
+        ('佩拉', '小夜蝠', False),
+        ('末音', '星云伊欧', False),
+    ])
+    def test_owner(self, clock, monkeypatch, owner, kibo, grown):
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        bat = species_by_name('小夜蝠')
+        target = GrowTarget(goal=SimpleNamespace(owner='末音'), species=bat, final=bat)
+        opened = []
+        monkeypatch.setattr(main, 'character_detail', lambda row: (70, 0, owner, 9000, 80))
+        monkeypatch.setattr(main, 'kibo_enter', lambda: opened.append(owner) or 5)
+        monkeypatch.setattr(main, 'feed_kibo_read', lambda: (species_by_name(kibo), 80, 6367))
+        monkeypatch.setattr(main, 'factors_read', lambda: [])
+        monkeypatch.setattr(main, 'tab_set', lambda vein: None)
+        vein = []
+        monkeypatch.setattr(main, 'vein_grow', lambda target, species, log: vein.append(species.cn))
+        main.config.KiboGrow.Vein = True
+        main.config.KiboGrow.FactorFruit = main.config.KiboGrow.Mutation = False
+        log = main.grow_one(1, [target])
+        assert (log is not None) == grown and vein == ([kibo] if grown else [])
+        # Whose kibo is not planned is not even opened
+        assert opened == ([owner] if owner == '末音' else [])
 
     def test_factors_read_twice(self, clock, monkeypatch):
         # The cards fade in one after the other
@@ -103,6 +129,38 @@ class TestVein:
     def test_break(self, main: KiboGrow):
         assert main.vein_state() == (1, 'break', 842)
         assert not main.appear(VEIN_INFUSE)
+
+    @pytest.mark.parametrize('highest, presses', [(1, 4), (2, 8)])
+    def test_last_stage(self, clock, monkeypatch, highest, presses):
+        # The screen keeps showing the stage that is done: no press of the next one
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        main.config.KiboGrow.VeinStage = highest
+        nodes, pressed = (['infuse'] * 3 + ['break']) * 5, [0]
+        reads = []
+
+        def state():
+            reads.append(pressed[0])
+            return min(pressed[0] // 4 + 1, highest), nodes[pressed[0]], pressed[0]
+
+        main.device.on_click = lambda button: pressed.__setitem__(0, pressed[0] + 1)
+        monkeypatch.setattr(grow, 'panel_changed', lambda before, after: before != after)
+        for name, value in (('vein_panel', lambda: pressed[0]), ('vein_stable', state), ('uni_read', lambda: 10 ** 9),
+                            ('tab_set', lambda vein: None), ('screen_settle', lambda *_: None)):
+            monkeypatch.setattr(main, name, value)
+        species = species_by_name('星云伊欧')
+        target = GrowTarget(goal=None, species=species, final=species)
+        assert main.vein_grow(target, species, GrowLog(kibo='')) == presses
+        assert max(reads) == presses - 1
+
+    def test_level_needed(self, clock, monkeypatch):
+        # 前往升级 of stage II: Lv50, not the Lv60 of the stage after it
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        monkeypatch.setattr(main, 'vein_stable', lambda: (2, 'level', 0))
+        monkeypatch.setattr(main, 'tab_set', lambda vein: None)
+        species = species_by_name('星云伊欧')
+        log = GrowLog(kibo='')
+        assert main.vein_grow(GrowTarget(goal=None, species=species, final=species), species, log) == 0
+        assert log.actions == ['源脉 阶段2: 需奇波等级 50']
 
     @image('kibo_grow/vein_level.webp')
     def test_level(self, main: KiboGrow):

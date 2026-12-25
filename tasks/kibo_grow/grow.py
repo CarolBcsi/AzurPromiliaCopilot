@@ -36,6 +36,7 @@ from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
 from tasks.grow.kibo import KIBO_SPRITE, OCR_FEED_LEVEL, GrowKibo
 from tasks.kibo_planner.model import kibo_plan_load
+from tasks.planner.scan import PlannerScan
 from tasks.planner.model import UNI
 
 from .plan import (
@@ -112,7 +113,7 @@ def leading_number(text):
     return int(found.group(1)) if found else 0
 
 
-class KiboGrow(GrowKibo):
+class KiboGrow(GrowKibo, PlannerScan):
     """
     Pages:
         in: Any
@@ -227,20 +228,17 @@ class KiboGrow(GrowKibo):
             if timer.reached():
                 break
 
-    def kibo_enter(self, row):
+    def kibo_enter(self):
         """
-        Open 奇波喂食 of the kibo of a team member through 编队, reading on the way the box it lives in.
+        Open 奇波喂食 of the kibo of the selected character through 编队, reading on the way the box it lives in.
 
         Returns:
             int: Box number of the kibo (05 of 05奇波小屋5号), 0 if not read
 
         Pages:
-            in: Any
-            out: 奇波喂食 of that kibo
+            in: page_character, tab 详情, the character selected
+            out: 奇波喂食 of its kibo
         """
-        logger.info(f'Kibo of character {row}')
-        self.character_enter()
-        self.character_select(row)
         box = 0
         # The box label fades in with 编队; without it after a while the kibo is still grown, only not mutated
         box_wait = Timer(3, count=5)
@@ -451,7 +449,7 @@ class KiboGrow(GrowKibo):
         stage, button, atk = self.vein_stable()
         logger.attr('Vein', f'stage {stage}/{STAGES_TEXT} {button}, plan stage {stop_stage} break {stop_break}')
         if button not in ('infuse', 'break'):
-            need = vein_unlock_level(track, stage + 1)
+            need = vein_unlock_level(track, stage)
             log.add(f'源脉 阶段{stage}: ' + (f'需奇波等级 {need}' if button == 'level' else '无可注能'))
             return 0
         # 尤尼 from the tip of the material (a 注能 node shows it; the skills of a 源脉蜕变 cover the materials),
@@ -468,7 +466,7 @@ class KiboGrow(GrowKibo):
                 break
             if button not in ('infuse', 'break'):
                 if button == 'level':
-                    log.add(f'源脉 阶段{stage}: 需奇波等级 {vein_unlock_level(track, stage + 1)}')
+                    log.add(f'源脉 阶段{stage}: 需奇波等级 {vein_unlock_level(track, stage)}')
                 break
             cost = vein_cost(track, stage)
             if not budget.allows(cost):
@@ -494,6 +492,10 @@ class KiboGrow(GrowKibo):
             self.device.click_record_remove(VEIN_INFUSE)
             self.device.click_record_remove(VEIN_BREAK)
             log.add(f'源脉 阶段{stage} {what} (尤尼至多 {cost})')
+            if stage == stop_stage and button == 'break':
+                # The last press of the last stage: what the screen says next is not needed to know it
+                logger.info('源脉 at the plan')
+                break
             stage, button, atk = self.vein_stable()
         return done
 
@@ -712,11 +714,29 @@ class KiboGrow(GrowKibo):
     """
 
     def grow_one(self, row, targets):
-        box = self.kibo_enter(row)
+        """
+        Args:
+            row (int): Roster row of a team member
+            targets (list[GrowTarget]):
+
+        Returns:
+            GrowLog | None: None if the plan has no goal for this character, or for another kibo of it
+
+        Pages:
+            in: Any
+            out: 奇波喂食 of its kibo, or page_kibo after 因子突变, page_character if it has no goal
+        """
+        owner = self.character_detail(row)[2]
+        targets = [target for target in targets if target.goal.owner == owner]
+        if not targets:
+            logger.info(f'Row {row} {owner}: no kibo of it to grow by the plan and KiboGrow.Members')
+            return None
+        box = self.kibo_enter()
         species, level, score = self.feed_kibo_read()
         target = target_of(targets, species)
         if target is None:
-            logger.info(f'{species.cn if species else "?"} is not in the plan or not of KiboGrow.Members, not grown')
+            logger.info(f'{owner} has {species.cn if species else "?"} with it, the plan is for '
+                        f'{" / ".join(t.name for t in targets)}: not grown')
             return None
         log = GrowLog(kibo=f'{target.goal.owner}:{species.cn}')
         logger.hr(f'{target.goal.owner}: {species.cn} Lv{level} -> {target.final.cn}', level=2)
