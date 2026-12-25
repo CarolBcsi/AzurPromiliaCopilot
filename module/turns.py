@@ -37,10 +37,11 @@ from module.config.config_file import ConfigFile
 OPEN_ENDED = ('Chest', 'Gather', 'WorldExplore', 'KiboRare', 'ParticleFarm', 'Stroll', 'BossDaily', 'KiboCatch',
               'KiboCollect', 'EventSim', 'SideQuest', 'StoryQuest')
 # Ordinary tasks that took more than 10 minutes in the logs of 12-2026, or do one fight or one walk after the other. A
-# unit is a duel, a fight, a lesson, a visit, a shop. HomeProduce is not here: it works through one plan, and what it
-# notes at its end is only right for all of it
+# unit is a duel, a fight, a lesson, a visit, a shop. Not here:
+# - HomeProduce works through one plan, and what it notes at its end is only right for all of it
+# - KiboGrow may roll KiboGrow.MutationBudget 因子突变 on a kibo each run: due again on the same day it would roll more
 BY_UNITS = ('KiboDuel', 'Abyss', 'Training', 'Dungeon', 'Crisis', 'Weekly', 'MainQuestClear', 'WorldTrial', 'KiboSkill',
-            'KiboGrow', 'Grow', 'Affinity', 'Explore', 'Shop', 'Home')
+            'Grow', 'Affinity', 'Explore', 'Shop', 'Home')
 # Of OPEN_ENDED, the one that waits for all others
 LAST = 'StoryQuest'
 RESET = '04:00'

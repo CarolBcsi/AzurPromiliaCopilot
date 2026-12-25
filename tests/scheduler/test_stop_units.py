@@ -10,7 +10,7 @@ from alasio.base.timer import getnow
 
 from module.config.config import Config
 from module.turns import BY_UNITS, OPEN_ENDED, Turn
-from tests.scheduler.test_graceful_stop import Work, logs, project, schedule, stopping  # noqa: F401
+from tests.scheduler.test_graceful_stop import Work, project, schedule  # noqa: F401
 from tests.sim import SimDevice
 
 NOTHING = ('ui_ensure', 'ui_goto', 'ui_goto_main', 'combat_leftover', 'combat_call_quests')
@@ -267,18 +267,6 @@ def skill(work, monkeypatch):
     return main
 
 
-def kibo_grow(work, monkeypatch):
-    from tasks.kibo_grow import grow as module
-    target = SimpleNamespace(goal=SimpleNamespace(owner=''), name='', final=SimpleNamespace(cn=''))
-    monkeypatch.setattr(module, 'kibo_plan_load', lambda config: None)
-    monkeypatch.setattr(module, 'grow_targets', lambda plan: [target])
-    main = task(module.KiboGrow, 'KiboGrow', ('character_enter', 'kibo_leave'))
-    main.roster_team_rows = lambda: [0, 1, 2]
-    monkeypatch.setattr(module.KiboGrow, 'record', SimpleNamespace(save=lambda data: None))
-    main.grow_one = unit(work)
-    return main
-
-
 def grow(work, monkeypatch):
     from tasks.grow import grow as module
     main = task(module.Grow, 'Grow')
@@ -357,7 +345,7 @@ TASKS = [
     ('Abyss', abyss_stage), ('Abyss', abyss_mode), ('Training', training),
     ('Dungeon', dungeon), ('Dungeon', dungeon_weekly), ('Dungeon', dungeon_event),
     ('Crisis', crisis), ('Crisis', crisis_surprise), ('Weekly', weekly), ('MainQuestClear', main_quest),
-    ('WorldTrial', trial), ('KiboSkill', skill), ('KiboGrow', kibo_grow), ('Grow', grow), ('Affinity', affinity),
+    ('WorldTrial', trial), ('KiboSkill', skill), ('Grow', grow), ('Affinity', affinity),
     ('Explore', explore), ('Shop', shop), ('Home', home)]
 
 
@@ -439,3 +427,16 @@ def test_kibo_of_grow(stopping, monkeypatch, tmp_path, queue):
         monkeypatch.setattr('tasks.grow.grow.team_target', lambda *args, **kwargs: 40)
         assert main.grow_team_kibo(60)
     assert len(fed) == 1
+
+
+@pytest.mark.parametrize('stop', [False, True])
+def test_event_wins_left_out(stopping, monkeypatch, stop):
+    """Noted without a bonus the event is not opened again today: only once its wins of the day are made"""
+    main = dungeon_event(Work(stopping, stop_at=None), monkeypatch)
+    main.config.turn = Turn('Dungeon')
+    noted = []
+    main.event_read_bonus = lambda: 0
+    main.event_stage_record = lambda event, bonus: noted.append(bonus)
+    main.event_clears_run = lambda event: stopping.set() if stop else None
+    main.event_stage_run(0)
+    assert noted == ([] if stop else [0])
