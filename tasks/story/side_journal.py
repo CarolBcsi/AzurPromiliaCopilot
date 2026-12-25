@@ -678,16 +678,17 @@ class SideJournal(UI):
             logger.warning(f'Side quest tracked before: {e!r}')
         else:
             try:
-                if done:
-                    note.clear()
-                elif done is None and (later or self.track_done):
-                    # Done by the player meanwhile, or a row not seen: two runs have to say so
-                    note.miss()
                 self.ui_goto_main()
             except SCHEDULER_ERRORS:
                 raise
             except Exception as e:
                 logger.warning(f'Side quest tracked before: {e!r}')
+            else:
+                if done:
+                    note.clear()
+                elif done is None and (later or self.track_done):
+                    # Done by the player meanwhile, or a row not seen: two runs have to say so
+                    note.miss()
         if note.name is None:
             logger.info(f'Side quest tracked before: {name}, settled')
         else:
