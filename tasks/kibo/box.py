@@ -23,8 +23,8 @@ from module import notify
 from tasks.base.page import page_kibo
 from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.box_inspector import (
-    KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, kibo_slot_has_crown, kibo_slot_is_locked, kibo_slot_score,
-    release_open, release_open_alone)
+    KIBO_BOX_NEXT, KIBO_BOX_PREV, KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, kibo_slot_has_crown,
+    kibo_slot_is_locked, kibo_slot_score, release_open, release_open_alone)
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
@@ -226,6 +226,42 @@ class KiboBox(KiboBoxInspector):
         record.filled(fill, capacity, start)
         record.save()
         return capacity - occupied
+
+    def box_free_least(self, enough: int):
+        """
+        If at least `enough` places are free, by the first house and the last ones: a new kibo goes into the first free
+        place, so the last houses fill last. Ends at the first house of them that is more than half full: then the
+        places have to be counted, see box_count(). 12-26: with 130 free places a count of all 20 houses took 67-80 s.
+
+        Returns:
+            int | None: So many are free or more, None if that was not seen
+
+        Pages:
+            in: page_kibo
+            out: page_kibo, the first house if the places have to be counted
+        """
+        record = BoxRecord.for_config(self.config)
+        self.box_goto_first()
+        house, free, seen = self.box_index_still(), 0, []
+        while house is not None and house not in seen:
+            seen.append(house)
+            count = len(self.box_slots_still())
+            # A house counted short looks like room
+            if not self.slots_steady or count < len(record.houses.get(house, ())) or not self.box_is(house):
+                break
+            free += PET_BOX_LIMIT - count
+            if free >= enough:
+                logger.info(f'KiboBox: {free} free places in the houses {sorted(seen)}, the others are not counted')
+                return free
+            if house != 1 and count > PET_BOX_LIMIT // 2:
+                break
+            house = self.box_turn(KIBO_BOX_PREV, house)
+        # The count starts at the first house, and goes there backwards
+        for _ in seen[1:]:
+            if house in (None, seen[0]):
+                break
+            house = self.box_turn(KIBO_BOX_NEXT, house)
+        return None
 
     def box_inventory(self, record: BoxRecord, fill: dict, houses: int, auto_lock: bool) -> set:
         """
