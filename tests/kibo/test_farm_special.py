@@ -128,6 +128,19 @@ def test_a_plain_one_is_the_farm_s(main, monkeypatch):
     main.catch.assert_called_once()
 
 
+def test_the_number_of_a_lock_is_not_written_for_the_plate(main, monkeypatch):
+    # The lock may be on the kibo beside it: 普隆 with 5/5 next to a 磐甲兽 that was never caught (live 12-25 07:39)
+    monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '磐甲兽')
+    main.catch = Mock(return_value='full')
+    main.aim_progress = 5
+    plate, species = main.kibo_sighted_plate, KiboSpecies.find('磐甲兽')
+    assert main.collect_plate_wanted(plate, 5)
+    assert main.farm_wild_spot(camp(), goal=5) == 'full'
+    assert main.kibo_catch_record().count(species) is None
+    # Passed over for this run only
+    assert not main.collect_plate_wanted(plate, 5) and not KiboCatch._farm_full
+
+
 def test_the_farm_leaves_the_spot_alone_for_a_while(tmp_path, monkeypatch):
     ui = StubFarmKibo(tmp_path, wild_results=['special', 'caught'])
     monkeypatch.setattr('tasks.kibo.farm.resolve_farm_spots', lambda *args, **kwargs: [

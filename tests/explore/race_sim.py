@@ -49,7 +49,7 @@ class Mount:
 
     def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, upright=1.6,
                  noise=.3, rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None,
-                 blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0.):
+                 blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None):
         self.clock, self.framed = clock, clock.now
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.random = random.Random(seed)
@@ -69,6 +69,8 @@ class Mount:
         self.wall = wall or (CRATE if pl == 20039 else None)
         # Of the looks with the marker on the lower edge: the stars of a chest cover it
         self.hide = hide
+        # Where the minimap finds her only by a search of the whole map, every fourth look, unconfirmed: x, z, radius
+        self.plain = plain
         # The cone reads up to this far off the view and drifts, and the other way round on some frames, from to
         self.cone, self.cone_error, self.flip = cone, 0., flip
         # A stick held from the countdown on does nothing until it is pressed again (20134)
@@ -97,7 +99,7 @@ class Mount:
         self.frame = 0
         self.ui = SimpleNamespace(
             device=SimpleNamespace(image=None, stuck_record_clear=lambda: None),
-            minimap=SimpleNamespace(update=self.fix),
+            minimap=SimpleNamespace(update=self.fix, pending=None),
             is_in_main=lambda: True, is_field_combat=lambda: False, appear=lambda *a, **k: False,
             match_white=lambda *a, **k: False, is_flying=lambda: True,
             _mg_is_challenge_hud=lambda: self.count < len(self.course.seeds),
@@ -294,6 +296,11 @@ class Mount:
         if self.blind and self.misreads('place', lambda: True, self.blind):
             return SimpleNamespace(position=None, plane=100000, camera=None, local=False, similarity=.3, inlier=.1)
         noise = self.random.uniform(-self.noise, self.noise), self.random.uniform(-self.noise, self.noise)
+        self.ui.minimap.pending = None
+        if self.plain is not None and math.dist(self.pos[:2], self.plain[:2]) < self.plain[2]:
+            if self.frame % 4 == 0:
+                self.ui.minimap.pending = self.pos[0] + noise[0], self.pos[1] + noise[1]
+            return SimpleNamespace(position=None, plane=100000, camera=None, local=False, similarity=0., inlier=0.)
         if self.cone:
             self.cone_error = max(-self.cone, min(self.cone, self.cone_error + self.random.uniform(-8., 8.)))
         camera = (self.view + self.random.uniform(-4., 4.) + self.cone_error) % 360

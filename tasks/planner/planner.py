@@ -38,22 +38,6 @@ def stock_partial(stock, old):
     return old.stock | {UNI: stock.get(UNI, 0)}
 
 
-def bag_covers(config):
-    """
-    What BagBox may use of the bag for the runes a plan lacks, see allocate().
-
-    Returns:
-        tuple[bool, bool, str]: (select boxes, 星赐合成, what keeps the rest in the bag, for the log)
-    """
-    if not config.cross_get('BagBox', 'Scheduler', 'Enable', False):
-        return False, False, 'BagBox leaves them, the task is off'
-    if config.cross_get('BagBox', 'BagBox', 'Select', 'never') != 'plan':
-        return False, False, 'BagBox leaves them, see its setting Select'
-    if not config.cross_get('BagBox', 'BagBox', 'RuneCraft', True):
-        return True, False, 'BagBox does not make it, see its setting RuneCraft'
-    return True, True, 'BagBox makes only a rune the bag shows'
-
-
 def plan_sources(config, player_level):
     """
     The stages the stamina goes to: the daily commissions at the difficulty of Dungeon.Difficulty, and what is claimed
@@ -204,10 +188,25 @@ class Planner(PlannerStock, PlannerScan):
         now = getnow()
         with self.config.batch_set():
             for group, fields in values.items():
-                record = getattr(self.config, group)
-                for key, value in fields.items():
-                    setattr(record, key, value)
-                record.Time = now
+                for key, value in {**fields, 'Time': now}.items():
+                    # BagBox is another task, there the groups are not its own
+                    self.config.cross_set('Planner', group, key, value)
+
+    def planner_farm(self, plan):
+        """
+        What the plan takes to farm, with the dashboard by it.
+
+        Args:
+            plan (Plan):
+
+        Returns:
+            tuple[list[Source], list[float]]: The stages, and farm.farm_days() of plan.needs
+        """
+        daily, weekly, stamina = plan_sources(self.config, plan.player_level)
+        days = farm_days(daily, plan.needs, stamina_day=stamina, weekly=weekly)
+        sources = daily + [source for source, _ in weekly]
+        self.planner_dashboard(dashboard_values(plan, sources, days))
+        return sources, days
 
     @alasio_task('Planner')
     def run(self):
@@ -224,29 +223,31 @@ class Planner(PlannerStock, PlannerScan):
             stock.update({item: n for item, n in old.stock.items() if item[0] == 'pet_egg'})
         for currency, amount in (particle_amounts(self.config) or {}).items():
             stock['currency', currency] = amount
-        boxes, craft, kept = bag_covers(self.config)
         needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock,
-                           order=self.config.cross_get('Grow', 'Grow', 'GearOrder', 'guide'), boxes=boxes, craft=craft)
+                           order=self.config.cross_get('Grow', 'Grow', 'GearOrder', 'guide'))
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock,
                     partial=not full or bool(self.unread), stock_full=full,
-                    unread={**self.unsure, **self.unread}, absent=self.absent)
+                    unread={**self.unsure, **self.unread}, absent=self.absent,
+                    missed=old.missed if old is not None else {})
         plan_save(self.config, plan)
 
-        daily, weekly, stamina = plan_sources(self.config, player_level)
-        days = farm_days(daily, plan.needs, stamina_day=stamina, weekly=weekly)
-        self.planner_dashboard(dashboard_values(plan, daily + [s for s, _ in weekly], days))
+        sources, days = self.planner_farm(plan)
         logger.hr('Growth plan', level=2)
         for state, target in zip(states, targets):
             logger.info(level_text(state, target, player_level))
         logger.attr('PlanStock', stock_text(stock))
         for line in plan_lines(plan, days):
             logger.info(line)
-        missing = unfarmable(plan, daily + [s for s, _ in weekly])
+        missing = unfarmable(plan, sources)
         if missing:
             logger.info(f'No stage of the stamina gives: {missing}')
-        for line in locked_lines(plan, daily + [s for s, _ in weekly]) + held_lines(plan, boxes, kept):
+        for line in locked_lines(plan, sources):
             logger.info(line)
+        # Else it says itself what it left in the bag, and why
+        if not self.config.cross_get('BagBox', 'Scheduler', 'Enable', False):
+            for line in held_lines(plan, lambda item, ways: 'BagBox leaves them, the task is off'):
+                logger.info(line)
         logger.attr('PlanShort', {item_text(item): n for item, n in plan.shortfall().items()})
 
         self.ui_goto_main()

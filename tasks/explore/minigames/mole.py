@@ -40,10 +40,10 @@ from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
 from tasks.kibo.plate import kibo_plates
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.explore.minigames.mole_sight import question_left, screen_angle, visible_moles
 from tasks.explore.minigames.mole_stance import (
     REACH, STOP_MAX, STOP_SHORT, run_and_strike, run_pulse, stance_for, stance_key, strike_tap)
-from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
@@ -171,23 +171,6 @@ def _locked(ui):
     return not _reticle_idle(image)
 
 
-def _riding(ui):
-    """The saddle of the mount button turns yellow when riding, its middle included.
-
-    PL12056 19:14 and PL20015 22:47 stood on foot over yellow grass and sand: 260-300 yellow pixels behind the
-    white saddle (489-532 white, 0-3 yellow in the middle 30 px). Riding in the race recordings: 270-363 yellow
-    in the middle, 156-210 white.
-    """
-    if not ui.is_mounted():
-        return False
-    image = ui.device.image
-    if getattr(image, 'shape', None) != (720, 1280, 3):
-        return True
-    x1, y1, x2, y2 = MOUNT_AREA
-    r, g, b = cv2.split(image[y1 + 15:y2 - 15, x1 + 15:x2 - 15].astype(np.int16))
-    return np.count_nonzero((r > 220) & (g > 180) & (b < 170) & (r - b > 60)) >= 100
-
-
 def _at_sign(ui, spec, pos):
     fix = ui.minimap.update(ui.device.image, rotation=False)
     return (getattr(fix, 'local', True) and getattr(fix, 'plane', spec.plane) == spec.plane
@@ -295,11 +278,15 @@ def _after_complete(ui, spec, stars):
 
     ui._mg_stars = stars
     frames = Timer(1., count=1)
+    again = SinceTouch(ui.device, EXIT_AGAIN).start()
     for _ in ui.loop(skip_first=False, timeout=10.):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
         if not ui.is_in_main() or ui._mg_is_challenge_hud():
             frames.clear()
+            if again.reached() and (page := _complete_exit(ui.device.image)):
+                ui.device.click(ClickButton(page[0], name='T24_RESULT_EXIT'))
+                again.reset()
         elif frames.start().reached():
             return collect_result(ui, spec, gold=stars == 3)
     return FAILED
@@ -370,6 +357,7 @@ def _wait_result(ui, spec):
     next_sample = 0.
     clock = previous = None
     exited = getattr(ui, '_mole_exit_sent', None) == spec.id
+    again = SinceTouch(ui.device, EXIT_AGAIN).start()
     sent_at = None
     stars = 0
     for _ in ui.loop(skip_first=False, timeout=8. if exited else limit + 14.):
@@ -389,7 +377,7 @@ def _wait_result(ui, spec):
                 # The chests of the earned tiers stand by the sign
                 ui._mg_claim_all_rewards(spec, require_chest=True)
             return True
-        if not exited:
+        if not exited or again.reached():
             page = _complete_exit(ui.device.image)
             button = page[0] if page else _failure_exit(ui.device.image)
             if button and previous == button:
@@ -399,7 +387,8 @@ def _wait_result(ui, spec):
                 ui._mole_exit_sent = spec.id
                 ui.device.click(ClickButton(button, name='T24_RESULT_EXIT'))
                 exited = True
-                sent_at = time.monotonic()
+                again.reset()
+                sent_at = sent_at or time.monotonic()
             previous = button
     return False
 
@@ -714,7 +703,7 @@ def _rounds(ui, spec, holes, stance, pace):
         # ended the round. 16:11: two seconds after a strike, among slash effects and a red -2, an enemy, mount
         # or flight check fired once and ended a running round. Hold every input while one shows, end the round
         # on one that stays 2 s.
-        alarm = ('kibo plate' if plate else 'enemy bar' if enemy_bars(image) else 'mount' if _riding(ui)
+        alarm = ('kibo plate' if plate else 'enemy bar' if enemy_bars(image) else 'mount' if ui.is_mounted()
                  else 'flight' if ui.is_flying() else None)
         if alarm:
             blocked = blocked or now

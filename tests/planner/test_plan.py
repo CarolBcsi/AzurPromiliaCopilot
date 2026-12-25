@@ -3,11 +3,9 @@ The growth plan from fixtures of the account (the team of 2026-12-04: 涂山小�
 星识等级 30) and of the stages, without a device.
 """
 import json
-from types import SimpleNamespace
 
 import pytest
 
-from module.config.config import Config
 from tasks.dungeon.keywords import DailyDungeon
 from tasks.grow.keywords import Gear, GearQuality, GrowLine, RuneBox, RuneRecipe, Soul, TalentRank, TalentRune
 from tasks.planner.farm import (
@@ -15,17 +13,14 @@ from tasks.planner.farm import (
     need_reason, prices, source_of)
 from tasks.planner.model import (
     AVATAR, EXP, FRUIT, UNI, CharacterState, GearState, Need, Plan, SoulState, StarState, Targets, allocate,
-    auto_order, bill_gear, bill_level, bill_star, character_bill, character_steps, item_amount, item_key,
+    auto_order, bill_gear, bill_level, bill_star, character_bill, character_steps, held_covers, item_amount, item_key,
     level_cap, next_level_cap,
     order_needs, plan_needs, soul_target)
-from tasks.planner.planner import bag_covers
 from tasks.planner.report import dashboard_values, held_lines
 from tasks.planner.stock import stock_scan_items
 from tasks.weekly.keywords import WeeklyBoss
 
 ESSENCE = ('common_item', 1600033)
-# BagBox opens select boxes by the plan and makes runes
-BAG = {'boxes': True, 'craft': True}
 
 
 def soul_of(rarity):
@@ -129,7 +124,7 @@ class TestBill:
         assert ('common_item', 1505002) in at_80       # Lv80 enters rank 7 via 6->7 breakthrough cost
         assert ('common_item', ranks[7].rune_keywords[0].item) in at_80
 
-        # Allocate satisfies rune needs via direct stock, selectable RuneBox, and RuneRecipe upward craft
+        # What the bag has for a rune: selectable RuneBox and RuneRecipe upward craft
         wolf_mid = TalentRune.find('狼神之影·烁')
         wolf_low = TalentRune.find('狼神之影·荧')
         assert RuneRecipe.find(wolf_mid.item).materials == (('common_item', wolf_low.item, 5),)
@@ -137,33 +132,27 @@ class TestBill:
         assert ('common_item', wolf_low.item, 1) in box.contents
 
         needs = [Need(item=('common_item', wolf_mid.item), amount=2, owner='末音', part='star')]
-        # Direct 1x 狼神之影·烁 + craft 1x from (3x 荧 + 2x 初级礼盒) -> both covered!
+        # Direct 1x 狼神之影·烁 + craft 1x from (3x 荧 + 2x 初级礼盒)
         stock = {('common_item', wolf_mid.item): 1, ('common_item', wolf_low.item): 3, ('common_item', box.id): 2}
-        allocate(needs, stock, True, True)
-        assert needs[0].short == 0
+        allocate(needs, stock)
+        assert needs[0].short == 1 and held_covers(needs, stock)[needs[0].item][0] == 1
 
         # Incomplete craft materials leave stock untouched for downstream needs
         needs2 = [
             Need(item=('common_item', wolf_mid.item), amount=1, owner='末音', part='star'),
             Need(item=('common_item', wolf_low.item), amount=4, owner='末音', part='star'),
         ]
-        allocate(needs2, {('common_item', wolf_low.item): 4}, True, True)
+        allocate(needs2, {('common_item', wolf_low.item): 4})
         assert needs2[0].short == 1
         assert needs2[1].short == 0
+        assert held_covers(needs2, {('common_item', wolf_low.item): 4}) == {}
 
-    # 12-25: 铁鬃统御·辉 for two characters, 6 高级首领星赐秘礼 and 6 铁鬃统御·烁 in the bag, none of the rune itself
-    @pytest.mark.parametrize('boxes, craft, owned, short', [
-        (True, True, {}, [0, 0]),
-        (False, False, {}, [1, 1]),
-        # 星赐合成 is reached from the rune in the bag: one the bag does not show is not made
-        (False, True, {}, [1, 1]),
-        # One is there, the other one is made
-        (False, True, {'铁鬃统御·辉': 1}, [0, 0]),
-        (False, False, {'铁鬃统御·辉': 1}, [0, 1]),
-    ])
-    def test_cover_only_as_used(self, boxes, craft, owned, short):
+    # 12-25: 铁鬃统御·辉 for two characters, 6 高级首领星赐秘礼 and 6 铁鬃统御·烁 in the bag. What becomes of them is up
+    # to BagBox, only the rune itself counts
+    @pytest.mark.parametrize('owned, short', [({}, [1, 1]), ({'铁鬃统御·辉': 1}, [0, 1]), ({'铁鬃统御·辉': 2}, [0, 0])])
+    def test_cover_only_what_is_there(self, owned, short):
         needs, stock = self.boar(owned)
-        allocate(needs, stock, boxes, craft)
+        allocate(needs, stock)
         assert [n.short for n in needs] == short
 
     def boar(self, owned):
@@ -175,48 +164,32 @@ class TestBill:
 
     def test_held_lines(self):
         needs, stock = self.boar({})
-        allocate(needs, stock, False, False)
-        plan = Plan(needs=needs, stock=stock)
-        assert held_lines(plan, False, 'Kept') == [
+        allocate(needs, stock)
+        asked = []
+
+        def why(item, ways):
+            asked.append((item, [way for way, _, _ in ways]))
+            return 'Kept'
+        assert held_lines(Plan(needs=needs, stock=stock), why) == [
             '铁鬃统御·辉: 2 could come from the bag, 高级首领星赐秘礼 (1 for one, 6 owned) or 铁鬃统御·烁 '
             '(6 for one, 6 owned). Kept']
+        box = 'common_item', RuneBox.find('高级首领星赐秘礼').id
+        small = 'common_item', TalentRune.find('铁鬃统御·烁').item
+        assert asked == [(needs[0].item, [box, small])]
         # One box and too few smaller runes: promised to one character only
-        stock[('common_item', RuneBox.find('高级首领星赐秘礼').id)] = 1
-        stock[('common_item', TalentRune.find('铁鬃统御·烁').item)] = 5
-        allocate(needs, stock, False, False)
-        assert held_lines(plan, False, 'Kept') == [
+        stock.update({box: 1, small: 5})
+        allocate(needs, stock)
+        assert held_lines(Plan(needs=needs, stock=stock), why) == [
             '铁鬃统御·辉: 1 could come from the bag, 高级首领星赐秘礼 (1 for one, 1 owned). Kept']
-        # Nothing of it there, or all covered
-        allocate(needs, {}, False, False)
-        assert held_lines(Plan(needs=needs, stock={}), False, 'Kept') == []
-        needs, stock = self.boar({})
-        allocate(needs, stock, True, True)
-        assert held_lines(Plan(needs=needs, stock=stock), True, 'Kept') == []
-
-    def test_held_lines_craft_off(self):
-        needs, stock = self.boar({})
-        del stock[('common_item', RuneBox.find('高级首领星赐秘礼').id)]
-        allocate(needs, stock, True, False)
-        line, = held_lines(Plan(needs=needs, stock=stock), True, 'Kept')
-        assert line == '铁鬃统御·辉: 1 could come from the bag, 铁鬃统御·烁 (6 for one, 6 owned). Kept'
-
-    @pytest.mark.parametrize('enable, select, craft, covers', [
-        (True, 'plan', True, (True, True, 'a rune the bag shows')), (True, 'plan', False, (True, False, 'RuneCraft')),
-        (True, 'never', True, (False, False, 'Select')), (False, 'plan', True, (False, False, 'the task is off')),
-        (False, 'never', True, (False, False, 'the task is off'))])
-    def test_bag_covers(self, enable, select, craft, covers):
-        values = {('Scheduler', 'Enable'): enable, ('BagBox', 'Select'): select, ('BagBox', 'RuneCraft'): craft}
-        config = SimpleNamespace(cross_get=lambda task, group, arg, default=None: (
-            values.get((group, arg), default) if task == 'BagBox' else default))
-        boxes, makes, kept = bag_covers(config)
-        assert (boxes, makes) == covers[:2] and kept.endswith(covers[2])
-
-    def test_bag_covers_default(self):
-        # The names above are those of the config, and as it comes no select box is opened
-        config = Config('template')
-        assert [config.cross_get('BagBox', *key) for key in (
-            ('Scheduler', 'Enable'), ('BagBox', 'Select'), ('BagBox', 'RuneCraft'))] == [True, 'never', True]
-        assert bag_covers(config)[:2] == (False, False)
+        # Smaller ones only
+        stock.update({box: 0, small: 6})
+        assert held_lines(Plan(needs=needs, stock=stock), why) == [
+            '铁鬃统御·辉: 1 could come from the bag, 铁鬃统御·烁 (6 for one, 6 owned). Kept']
+        # Nothing of it there, or nothing short
+        assert held_lines(Plan(needs=needs, stock={}), why) == []
+        needs, stock = self.boar({'铁鬃统御·辉': 2})
+        allocate(needs, stock)
+        assert held_lines(Plan(needs=needs, stock=stock), why) == []
 
     def test_items(self):
         assert item_key(('common_item', 400002, 4)) == EXP
@@ -233,7 +206,7 @@ class TestOrder:
 
     def test_auto_parts_first(self):
         states = team()
-        needs = plan_needs(states, [Targets()] * 3, 30, 'auto', stock={}, **BAG)
+        needs = plan_needs(states, [Targets()] * 3, 30, 'auto', stock={})
         # The levels of the team before any 灵子, the 灵子 before the kibo, the next cap last
         parts = [(n.part, n.owner) for n in needs if n.item == EXP]
         assert parts[:2] == [('level', AVATAR), ('level', '末音')]
@@ -244,14 +217,14 @@ class TestOrder:
         assert weights == sorted(weights, reverse=True) or all(n.part == 'next' for n in needs if n.weight < 0.01)
 
     def test_custom_character_first(self):
-        needs = plan_needs(team(), [Targets(next_cap=False)] * 3, 30, 'custom', stock={}, **BAG)
+        needs = plan_needs(team(), [Targets(next_cap=False)] * 3, 30, 'custom', stock={})
         owners = [n.owner for n in needs]
         # One character's whole bill before the next one
         assert owners.index('末音') > max(i for i, o in enumerate(owners) if o == AVATAR)
 
     def test_allocate(self):
         needs = order_needs([('a', {'level': [(EXP, 1000)]}), ('b', {'level': [(EXP, 3000)]})], 'auto')
-        allocate(needs, {EXP: 1500}, True, True)
+        allocate(needs, {EXP: 1500})
         assert [n.short for n in needs] == [0, 2500]
 
 
@@ -296,7 +269,7 @@ class TestFarm:
     def test_exp_short(self):
         # The account on 12-04: the team needs 94860 exp to Lv60, the bag has 4500
         needs = plan_needs(team(), [Targets(soul=False, kibo=False, next_cap=False)] * 3, 30, 'auto',
-                           stock={EXP: 4500, UNI: 937161}, **BAG)
+                           stock={EXP: 4500, UNI: 937161})
         assert sum(n.short for n in needs if n.item == EXP) == 94860 - 4500
         assert all(n.short == 0 for n in needs if n.item == UNI)
         source, value = best_source(sources(), needs)
@@ -361,7 +334,7 @@ class TestFarm:
 
 class TestPlanFile:
     def test_round_trip(self):
-        needs = plan_needs(team(), [Targets()] * 3, 30, 'auto', stock={EXP: 4500, UNI: 937161}, **BAG)
+        needs = plan_needs(team(), [Targets()] * 3, 30, 'auto', stock={EXP: 4500, UNI: 937161})
         plan = Plan(time=1, player_level=30, mode='auto', characters=team(), needs=needs,
                     stock={EXP: 4500, UNI: 937161})
         again = Plan.from_json(plan.to_json())
@@ -371,10 +344,14 @@ class TestPlanFile:
     def test_take(self):
         needs = [Need(item=EXP, amount=6000, owner='a', part='level', short=6000),
                  Need(item=EXP, amount=6000, owner='b', part='level', short=6000)]
-        plan = Plan(needs=needs)
+        plan = Plan(needs=needs, stock={EXP: 500})
         plan.take(EXP, 10400)
         assert [n.short for n in plan.needs] == [0, 1600]
         assert plan.shortfall() == {EXP: 1600}
+        # All of it is in the bag, also what closed a need
+        assert plan.stock == {EXP: 10900}
+        plan.take(EXP, 2000)
+        assert plan.shortfall() == {} and plan.stock == {EXP: 12900}
         rows = plan.rows()
         assert rows[EXP].need == 12000
 
@@ -384,7 +361,7 @@ class TestPlanFile:
         chars[0].star = StarState(rank=3, slotted=(True, False, True, False, True))
         chars[0].gear = (GearState(slot=5, gear=ring.id, level=2, quality=3),)
         targets = [Targets()] * 3
-        needs = plan_needs(chars, targets, 30, 'auto', stock={}, **BAG)
+        needs = plan_needs(chars, targets, 30, 'auto', stock={})
         plan = Plan(time=1, player_level=30, mode='auto', characters=chars, targets=targets, needs=needs, stock={})
         again = Plan.from_json(plan.to_json())
         assert again == plan
@@ -497,7 +474,7 @@ class TestGuideOrder:
     def test_order(self, mode):
         states = [self.member('兰香子', [GearState(slot=5, gear=self.RING)], soul=70),
                   self.member('源千代', [GearState(slot=5, gear=self.RING)], soul=70, row=1)]
-        needs = plan_needs(states, [Targets(next_cap=False, squad=self.SQUAD)] * 2, 55, mode, {}, order='guide', **BAG)
+        needs = plan_needs(states, [Targets(next_cap=False, squad=self.SQUAD)] * 2, 55, mode, {}, order='guide')
         groups = list(dict.fromkeys((n.weight, n.owner, n.part) for n in needs))
         assert [w for w, _, _ in groups] == sorted((w for w, _, _ in groups), reverse=True)
         a, b = '兰香子', '源千代'

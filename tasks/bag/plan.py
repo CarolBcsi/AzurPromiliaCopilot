@@ -15,9 +15,12 @@ want from it: the choice is final. So here:
   anything of stays closed: 旅伴邀约 (a character), the gear 自选箱, the 特别记忆礼盒 of BattlePass, and the rune
   boxes beyond the plans keep their value for later characters.
 - "Not read" is not "needs nothing" and not "has none", a box cannot be closed again. All select boxes wait while the
-  Planner lacks the gear of a character or the end of the bag, the rune boxes while it lacks a 星赐. Behind a member of
-  the next team that was not read nothing is opened, and what the Planner did not look for in the bag is looked for
-  before a box is opened for it.
+  Planner lacks the gear of a character or the end of the bag, the rune boxes while it lacks a 星赐. No box is opened
+  for what ranks after a member of the next team that was not read, however long that takes. Runes can be farmed again:
+  for ABSENT_DAYS server days none is made, then it goes on without what that member needs. What the Planner did not
+  look for in the bag is looked for before a box is opened for it.
+- The Planner counts a rune as there once it is, not when a box or smaller runes could give it: what is opened or made
+  here is counted into its plan, all else stays short and is farmed.
 - No box of the client grows with the account (the contents are fixed rows of giftBagReward and the drop table, no
   level scaling), so nothing is kept back for that.
 """
@@ -51,6 +54,8 @@ class Want:
     amount: int
     # Who wants it, for the log: '兰香子 star', 'kibo 拱拱'
     owner: str
+    # False: served from the bag and by making runes only, no box is opened for it
+    boxes: bool = True
 
 
 @dataclass
@@ -114,6 +119,8 @@ class Ledger:
         self.opens: Dict[tuple, list] = {}
         # Item -> runes made, in the order they are made (materials first)
         self.crafts: Dict[tuple, int] = {}
+        # (box, item) -> boxes that may be opened for it, None for no limit but those owned
+        self.most: Optional[Dict[tuple, int]] = None
 
     def copy(self):
         new = Ledger.__new__(Ledger)
@@ -123,6 +130,7 @@ class Ledger:
         new.offers = self.offers
         new.opens = {k: list(v[:2]) + [list(v[2])] for k, v in self.opens.items()}
         new.crafts = dict(self.crafts)
+        new.most = self.most
         return new
 
     def update(self, other):
@@ -137,10 +145,12 @@ class Ledger:
     def from_boxes(self, item, amount, owner):
         got = 0
         for box, each in self.offers.get(item, ()):
-            have = self.boxes.get(box, 0)
-            if have <= 0:
+            have = most = self.boxes.get(box, 0)
+            if self.most is not None:
+                most = min(have, self.most.get((box, item), 0) - self.opens.get((box, item), [0])[0])
+            if most <= 0:
                 continue
-            count = min(have, -(-(amount - got) // each))
+            count = min(most, -(-(amount - got) // each))
             self.boxes[box] = have - count
             gained = count * each
             row = self.opens.setdefault((box, item), [0, 0, []])
@@ -192,6 +202,8 @@ def serve(wants, stock, boxes, craft=True):
     """
     Serve the wants in their order: everyone from the bag first, then what is still short by making it from spare
     runes, then from select boxes (and making it from runes the boxes give when no box gives it).
+    A want that no box may be opened for opens none for the others either: where it keeps the smaller runes that one
+    before it would be made of, that one stays short.
 
     Args:
         wants (list[Want]): In the order they are served
@@ -211,8 +223,11 @@ def serve(wants, stock, boxes, craft=True):
     for index, want in enumerate(wants):
         if short[index] > 0:
             short[index] -= ledger.take(want.item, short[index], want.owner, boxes=False, craft=craft)
+    if not all(want.boxes for want in wants):
+        alone, _, _ = serve([want for want in wants if want.boxes], stock, boxes, craft=craft)
+        ledger.most = {(choice.box, choice.item): choice.count for choice in alone}
     for index, want in enumerate(wants):
-        if short[index] > 0:
+        if short[index] > 0 and want.boxes:
             short[index] -= ledger.take(want.item, short[index], want.owner, boxes=True, craft=craft)
     rest = {}
     for want, left in zip(wants, short):
@@ -350,24 +365,24 @@ def plan_stock(stock) -> Dict[tuple, int]:
     return {item: n for item, n in stock.items() if not (item[0] == 'common_item' and item[1] in GiftBox.instances)}
 
 
-def plan_opened(stock, choice: Choice):
-    """Count opened boxes in a plan's stock: the boxes gone, the items there"""
+def plan_opened(plan, choice: Choice):
+    """Count opened boxes in a plan: the boxes gone, the items there"""
     key = ('common_item', choice.box.id)
-    if key in stock:
-        stock[key] = max(stock[key] - choice.count, 0)
+    if key in plan.stock:
+        plan.stock[key] = max(plan.stock[key] - choice.count, 0)
     if choice.item is not None:
-        stock[choice.item] = stock.get(choice.item, 0) + choice.amount
+        plan.take(choice.item, choice.amount)
 
 
-def plan_crafted(stock, item, count):
-    """Count made runes in a plan's stock: the materials gone, the runes there"""
+def plan_crafted(plan, item, count):
+    """Count made runes in a plan: the materials gone, the runes there"""
     recipe = RuneRecipe.find_or_none(item[1])
     if recipe is None:
         return
     for table, ident, amount in recipe.materials:
         key = (table, ident)
-        stock[key] = max(stock.get(key, 0) - amount * count, 0)
-    stock[item] = stock.get(item, 0) + count
+        plan.stock[key] = max(plan.stock.get(key, 0) - amount * count, 0)
+    plan.take(item, count)
 
 
 def stock_boxes(stock) -> Dict[GiftBox, int]:

@@ -59,6 +59,7 @@ class Walker:
         main.nav_link = self.link
         main.NAV_FLY = False
         main.device.screenshot_interval_set = lambda interval=None: None
+        main.device.stuck_record_clear = lambda: None
         self.backed = 0.5
         self.links = []
 
@@ -108,6 +109,23 @@ class TestGotoAround:
         assert main.goto(Waypoint((-220., -596.6))) == ['arrive']
         assert walker.visited == [(-220., -596.6)]
         assert walker.mounts == []
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_stuck_clock_starts_with_the_walk(self, main: MapControl):
+        """A loading of 51 s and a plan of 20 s, then `Wait too long` at the first screenshot of the takeoff (12-25)"""
+        walker = Walker(main, (-220., -612.))
+        order = []
+        main.device.stuck_record_clear = lambda: order.append('clear')
+        walked = main._goto
+
+        def goto(*args, **kwargs):
+            order.append('walk')
+            return walked(*args, **kwargs)
+
+        main._goto = goto
+        assert main.goto(Waypoint((-220., -596.6))) == ['arrive']
+        assert order[:2] == ['clear', 'walk']
+        assert walker.visited == [(-220., -596.6)]
 
     @image('map/minimap/landing_wolf_icons.webp')
     def test_around_unknown_wall(self, main: MapControl):

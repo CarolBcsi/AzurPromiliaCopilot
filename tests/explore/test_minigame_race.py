@@ -904,6 +904,119 @@ def test_t02_closed_loop_replays_require_every_pickup(clock, monkeypatch, pl, fr
     model.ui.device.screenshot_interval_set.assert_called_with()
 
 
+class AnyOrderReplay(MountReplay):
+    """
+    The game counts every seed, whatever the order (10041, 12-24: seed 15 was taken as the fourteenth). `miss` are the
+    seeds not taken on the first pass, `delay` the seconds the counter comes later.
+    """
+
+    def __init__(self, clock, pl, *, miss=(), delay=0., **kwargs):
+        super().__init__(clock, pl, **kwargs)
+        self.miss, self.passing, self.delay = {i - 1 for i in miss}, set(), delay
+        self.taken, self.counts, self.time = [], [(0., 0)], 0.
+
+    def _move(self, dt, heading):
+        if heading is None:
+            self.time += dt
+            return
+        steps = max(1, math.ceil(dt * self.speed / .25))
+        a, length = math.radians(heading), dt * self.speed / steps
+        for _ in range(steps):
+            self.time += dt / steps
+            self.pos = self.pos[0] + math.sin(a) * length, self.pos[1] + math.cos(a) * length
+            for i, seed in enumerate(self.course.seeds):
+                near = math.dist(self.pos, seed[:2]) <= 2.4
+                if i in self.miss:
+                    if near:
+                        self.passing.add(i)
+                    elif i in self.passing:
+                        self.miss.discard(i)
+                elif near and i not in self.taken:
+                    self.taken.append(i)
+                    self.counts.append((self.time, len(self.taken)))
+            self.count = len(self.taken)
+
+    def read(self, image):
+        total = len(self.course.seeds)
+        count = max(n for t, n in self.counts if not n or t <= self.time - self.delay)
+        return count, total - count, total
+
+
+@pytest.mark.parametrize('pl, frame, speed, delay, miss', [
+    # Lost before 12-24: she went back to the seed after the one left behind, which was taken already
+    (10041, .3, 8., 0., [2]), (10041, .4, 8., 0., [5]), (10041, .55, 8., 0., [12]), (10041, .4, 8., 0., [15]),
+    (20039, .4, 8., 0., [6]), (20039, .3, 8., 0., [7]), (20117, .3, 8., 0., [3]), (20117, .4, 8., 0., [11]),
+    # Two of them, on a boost, with a counter that comes late
+    (10039, .4, 13.4, 0., [1, 6]), (12081, .55, 13.4, 0., [5, 10]), (20039, .3, 13.4, .3, [3, 5]),
+    (10041, .3, 13.4, .3, [8, 12]), (20041, .55, 13.4, .3, [3, 14]),
+])
+def test_t02_a_seed_left_behind_is_the_one_she_goes_back_to(clock, monkeypatch, pl, frame, speed, delay, miss):
+    model = AnyOrderReplay(clock, pl, frame=frame, speed=speed, delay=delay, miss=miss)
+    assert model.run(monkeypatch)
+    assert sorted(model.taken) == list(range(len(model.course.seeds)))
+    # Out of the order of the course, and all of them
+    assert model.taken != sorted(model.taken) or not model.miss
+    model.ui.joystick.__exit__.assert_called_once()
+
+
+def test_t02_the_counter_tells_which_seeds_are_taken():
+    seeds = tuple((0., 10. * k, 0.) for k in range(1, 6))
+    course = race.Course((0, 0, 0), (0, 0, 0), seeds, 2, 30, 50, frozenset({1, 3}))
+    pickups = race.Pickups(course)
+
+    def look(now, z, score=None, confirm=True):
+        pickups.ridden((0., z), now)
+        pickups.seen(score, now)
+        if confirm and score is not None:
+            pickups.confirmed(score)
+
+    look(0., 0., 0)
+    look(1., 11., 1)
+    # Seed 2 went by without a count, 3 counts as the second
+    look(2., 21.)
+    look(2.5, 25., 1)
+    look(3., 31., 2)
+    assert pickups.taken == {0, 2}
+    # Read once is not taken, and a lower reading changes nothing
+    look(3.2, 33., 4, confirm=False)
+    look(3.4, 33., 1)
+    assert pickups.taken == {0, 2}
+    back = pickups.back()
+    assert pickups.order == [0, 2, 1, 3, 4]
+    assert [seed[1] for seed in back.seeds] == [10., 30., 20., 40., 50.] and back.boosts == {2, 3}
+    # Two at once, those next to the way
+    look(5., 41.)
+    look(6., 24.)
+    look(7., 12., 4)
+    assert pickups.taken == {0, 1, 2, 3}
+
+
+@pytest.mark.parametrize('late', [0., .3, .6])
+def test_t02_a_counter_that_comes_late_still_names_the_right_seed(late):
+    # 11 m apart at 13.4 m/s: .6 s after a seed the next one is nearer. Seed 4 is missed
+    seeds = tuple((0., 11. * k, 0.) for k in range(1, 9))
+    pickups = race.Pickups(race.Course((0, 0, 0), (0, 0, 0), seeds, 2, 30, 50))
+    for k in range(50):
+        now = .15 * k
+        taken = [i for i in range(8) if i != 3 and 11. * (i + 1) - 2.4 <= 13.4 * (now - late)]
+        pickups.ridden((0., 13.4 * now), now)
+        pickups.seen(len(taken), now)
+        pickups.confirmed(len(taken))
+        if 3 not in taken and len(taken) <= 3:
+            assert pickups.taken == set(taken)
+    assert len(pickups.taken) == 7
+
+
+def test_t02_a_jump_of_the_reading_passes_no_seed():
+    seeds = tuple((0., 10. * k, 0.) for k in range(1, 6))
+    pickups = race.Pickups(race.Course((0, 0, 0), (0, 0, 0), seeds, 2, 30, 50))
+    for now, z, joined in ((0., 0., True), (.4, 28., False), (.8, 31., True)):
+        pickups.ridden((0., z), now, joined)
+        pickups.seen(int(now == .8), now)
+    pickups.confirmed(1)
+    assert pickups.taken == {2}
+
+
 @pytest.mark.parametrize('pl', [10048, 10039, 20117])
 @pytest.mark.parametrize('speed', [11., 13.4, 15.])
 def test_t02_boost_can_cover_two_nearby_seeds_in_one_slow_frame(clock, monkeypatch, pl, speed):

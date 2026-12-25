@@ -619,6 +619,18 @@ class TestPlaceFields:
         day[0] = '2026-12-29'
         assert main.build() == 0 and looks == ['2026-12-29']
 
+    def test_building_placed(self, clock, tmp_path, layout, monkeypatch):
+        # the next visit of the hatcheries reads the whole list
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: PlaceMemory('alas', folder=str(tmp_path)))
+        main = home(SimHome(clock, layout['expansion']), None, expanded=layout['expansion'] == 2)
+        main.build_buildings = lambda: 1
+        main.building_list_enter = main.building_collect = lambda: None
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        memory.waiting, memory.crafted = 1, [2004]
+        memory.save(main.place_key(0))
+        assert not main.building_layout().outdated
+        assert main.build() == 1 and main.building_layout().outdated
+
     def test_red_ground(self, clock, tmp_path, layout, monkeypatch):
         # live 12-23: the hoe is lit on red ground and makes nothing: a tap at two spots tells, the search goes on
         device = SimHome(clock, layout['expansion'], taken=layout['taken'], red=True)

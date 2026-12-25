@@ -1,4 +1,5 @@
 """T02 finish: the world after the last pickup, the CLEARED screen, and finish chests left for a later visit."""
+import itertools
 import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -7,6 +8,7 @@ import pytest
 
 from tasks.explore.minigames import race, race_finish
 from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.solver_versions import solver_version
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.record import RouteRecord
@@ -87,6 +89,11 @@ class Finish:
         self.here, self.facing, self.camera, self.walks = (x + start[0], z + start[1]), 180., 40., []
         # Closed chests of other challenges, and looks until their distance can be read
         self.foreign, self.unreadable = [], 0
+        # Looks for which the indicator of an opened chest stays, and those still there: [place, looks]
+        self.fades, self.fading = 0, []
+        # Metres she stands under the chests, and whether the flight up to them arrives
+        self.under, self.flies, self.flights = 0., True, []
+        self.high = spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
         ui = self.ui = MagicMock()
         ui.chest_count = ui._mg_stars_before = 0
         ui._mg_stars = None
@@ -94,9 +101,13 @@ class Finish:
         ui.is_in_main.return_value = True
         ui.is_field_combat.return_value = ui.is_flying.return_value = ui.appear.return_value = False
         ui.loop.side_effect = lambda **kw: iter(range(8))
+        # Two looks from one place are some 10 cm apart
+        self.shift = itertools.cycle([(0., 0.), (.15, -.1), (-.1, .2), (.05, .1)])
         ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
-            position=self.here, camera=self.camera, local=True, similarity=.95, inlier=.8)
+            position=tuple(a + b for a, b in zip(self.here, next(self.shift))),
+            camera=self.camera, local=True, similarity=.95, inlier=.8)
         ui._mg_move_to.side_effect = self.walk
+        ui._goto_fly.side_effect = self.fly
         ui._mg_face_nearby.side_effect = self.face
         ui.interact_row.side_effect = lambda _: self.rows()[0] if self.rows() else None
         ui.interact_until_gone.side_effect = self.open
@@ -111,26 +122,36 @@ class Finish:
             self.here = tuple(a + part * (b - a) for a, b in zip(self.here, target))
         return True
 
+    def fly(self, waypoint, end):
+        self.flights.append((self.here, waypoint))
+        if self.flies:
+            self.here, self.under = tuple(waypoint.position), 0.
+        return ['arrive']
+
     def face(self, place):
         if .2 <= math.dist(self.here, place[:2]) <= 1.6:
             self.facing = bearing(self.here, place[:2])
 
     def rows(self):
-        return [tag for tag in self.closed if math.dist(self.here, self.places[tag]) <= 2.4
+        return [tag for tag in self.closed if math.hypot(math.dist(self.here, self.places[tag]), self.under) <= 2.4
                 and abs(angle_diff(bearing(self.here, self.places[tag]), self.facing)) <= 80.]
 
     def open(self, *args, **kwargs):
         taken = [tag for tag in self.rows() if tag not in self.stuck]
         self.closed = [tag for tag in self.closed if tag not in taken]
+        self.fading += [[self.places[tag], self.fades] for tag in taken]
         return bool(taken)
 
     def indicators(self, _):
         view = self.camera + GotoController.CONE_OFFSET
         self.unreadable -= 1
+        self.fading = [[place, looks - 1] for place, looks in self.fading if looks > 0]
+        # An indicator shows within 30 m on the ground (stroll.py)
         return [SimpleNamespace(distance=0 if place in self.foreign and self.unreadable >= 0
-                                else int(math.dist(self.here, place)), held=False,
-                                bearing=angle_diff(bearing(self.here, place), view))
-                for place in [*(self.places[tag] for tag in self.closed), *self.foreign]]
+                                else int(math.hypot(math.dist(self.here, place), self.under)), held=self.under > 5.,
+                                bearing=0. if self.under > 5. else angle_diff(bearing(self.here, place), view))
+                for place in [*(self.places[tag] for tag in self.closed), *(f[0] for f in self.fading), *self.foreign]
+                if place in self.foreign or math.hypot(math.dist(self.here, place), self.under) <= 30.]
 
 
 @pytest.mark.usefixtures('slow_looks')
@@ -200,6 +221,17 @@ def test_a_far_chest_with_an_unreadable_distance_is_not_at_the_finish(monkeypatc
 
 
 @pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('closed', [('chest_2',), race_finish.TIERS])
+def test_the_indicator_of_an_opened_chest_that_stays_a_while_is_none(monkeypatch, closed):
+    # 20039, 12-25 06:05:09: it stood there for 3 s, and she walked round it for 40 s
+    spec = minigame_spec(20039)
+    finish = Finish(monkeypatch, spec, closed=closed)
+    finish.fades = 8
+    assert race_finish.open_finish_chests(finish.ui, spec) == (len(closed), True)
+    assert not finish.closed and len(finish.walks) <= len(closed)
+
+
+@pytest.mark.usefixtures('slow_looks')
 def test_a_chest_that_does_not_open_waits_for_another_visit(monkeypatch):
     spec = minigame_spec(12081)
     finish = Finish(monkeypatch, spec, stuck=('chest_0',))
@@ -239,6 +271,53 @@ def test_finished_race_with_chests_left_is_claimed_without_racing(monkeypatch):
     started.assert_not_called()
     assert finish.walks[0] == spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
     assert race_finish.pending_finish(finish.ui, spec) is None
+
+
+@pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('pl, floor', [(20042, 206.), (10117, 201.), (20134, 235.)])
+@pytest.mark.parametrize('flies', [True, False])
+def test_chests_on_a_platform_over_her_are_not_gone(monkeypatch, pl, floor, flies):
+    # 20042, 12-25 05:36: at the foot of the tower, the chests 24 m over her, "none left" and the finish forgotten
+    spec = minigame_spec(pl)
+    finish = Finish(monkeypatch, spec)
+    finish.under, finish.flies = finish.high[2] - floor, flies
+    race_finish.remember_finish(finish.ui, spec, 'gold')
+    result = race_finish.claim_finish(finish.ui, spec, 'gold')
+    (start, up), = finish.flights
+    assert up.height == finish.high[2] and up.precise
+    # She knows her floor, and is out from under the platform before she takes off
+    height, _ = finish.ui.nav_height_set.call_args.args
+    assert abs(height - floor) < 1.6
+    assert math.dist(start, finish.high[:2]) > 6.
+    if flies:
+        assert result == DONE and finish.ui.chest_count == 3
+        assert race_finish.pending_finish(finish.ui, spec) is None
+    else:
+        assert result == FAILED and not finish.ui.chest_count
+        assert race_finish.pending_finish(finish.ui, spec) == 'gold'
+
+
+@pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('pl, floor', [(10107, 101.), (12061, 106.)])
+def test_chests_too_far_over_her_for_an_indicator_are_kept(monkeypatch, pl, floor):
+    spec = minigame_spec(pl)
+    finish = Finish(monkeypatch, spec)
+    finish.under = finish.high[2] - floor
+    race_finish.remember_finish(finish.ui, spec, 'gold')
+    assert race_finish.claim_finish(finish.ui, spec, 'gold') == FAILED
+    assert not finish.flights and race_finish.pending_finish(finish.ui, spec) == 'gold'
+
+
+@pytest.mark.usefixtures('slow_looks')
+def test_a_chest_far_off_is_not_over_her(monkeypatch):
+    # None is left at the finish, and one of the world stands 60 m away: no flight for it
+    spec = minigame_spec(20042)
+    finish = Finish(monkeypatch, spec, closed=())
+    x, z, _ = finish.high
+    finish.foreign = [(x + 60., z)]
+    race_finish.remember_finish(finish.ui, spec, 'gold')
+    assert race_finish.claim_finish(finish.ui, spec, 'gold') == FAILED
+    assert not finish.flights and race_finish.pending_finish(finish.ui, spec) == 'gold'
 
 
 def test_the_stop_of_a_finished_race_is_at_its_chests(monkeypatch):
@@ -320,6 +399,107 @@ def test_only_a_race_without_a_new_star_drops_the_claim_at_once(monkeypatch, sec
     monkeypatch.setattr(race_finish, 'wait_finish', lambda *a: True)
     assert race.mount_race(ui, spec) == FAILED
     assert race_finish.pending_finish(ui, spec) == kept
+
+
+def _won(ui, *stars, status=DONE):
+    """Races with a finish on a platform, won earlier"""
+    targets = [minigame_spec(pl).to_route_target() for pl in PLATFORMS[:len(stars)]]
+    for target, n in zip(targets, stars):
+        # Its solver has done what it can
+        ui._active_route_record.entries[target.key] = {
+            'status': status, 'time': 1, 'until': None, 'fails': 0, 'stars': n, 'tries': 3, 'solver': solver_version(2)}
+    return targets
+
+
+PLATFORMS = 12081, 10077, 10107, 12061, 20017, 20042, 20134, 10117
+
+
+@pytest.mark.usefixtures('slow_looks')
+@pytest.mark.parametrize('stars', [3, 2])
+@pytest.mark.parametrize('closed', [(), ('chest_2',), race_finish.TIERS])
+def test_a_race_won_earlier_gets_one_look_at_its_finish(monkeypatch, stars, closed):
+    finish = Finish(monkeypatch, minigame_spec(PLATFORMS[0]), closed=closed)
+    ui, record = finish.ui, finish.ui._active_route_record
+    ui._mg_stars_before = None
+    started = MagicMock(return_value=False)
+    monkeypatch.setattr(race, '_start', started)
+    target, = _won(ui, stars)
+    assert not record.filter([target])
+    race_finish.choose_finish_look(record, [target])
+    assert record.filter([target]) == [target]
+    stop = race_finish.finish_stop(record, target)
+    assert stop.position == tuple(finish.high[:2]) and stop.height == finish.high[2]
+    assert race.mount_race(ui, minigame_spec(target.ref)) == (DONE if stars == 3 else FAILED)
+    started.assert_not_called()
+    assert not finish.closed and ui.chest_count == len(closed)
+    assert (ui._mg_stars, ui._mg_stars_before) == (3 if stars == 3 else None, stars)
+    assert not record.finish_look_due(target) and not record.to_claim(target)
+    # Neither today nor later
+    for day in range(3):
+        monkeypatch.setattr('tasks.map.route.record.time.time', lambda now=2e9 + day * 86400: now)
+        race_finish.choose_finish_look(record, [target])
+        assert not record.finish_look_due(target)
+
+
+@pytest.mark.usefixtures('slow_looks')
+def test_chests_found_by_the_look_but_not_opened_are_claimed_like_others(monkeypatch):
+    finish = Finish(monkeypatch, minigame_spec(PLATFORMS[0]), stuck=('chest_0',))
+    ui, record = finish.ui, finish.ui._active_route_record
+    target, = _won(ui, 3)
+    race_finish.choose_finish_look(record, [target])
+    assert race.mount_race(ui, minigame_spec(target.ref)) == FAILED
+    assert record.to_claim(target) and race_finish.pending_finish(ui, minigame_spec(target.ref)) == 'gold'
+
+
+def test_one_finish_a_day_and_one_not_reached_comes_after_the_others(monkeypatch):
+    ui = Finish(monkeypatch, minigame_spec(12081)).ui
+    record, now = ui._active_route_record, [2e9]
+    monkeypatch.setattr('tasks.map.route.record.time.time', lambda: now[0])
+    targets = _won(ui, 3, 1, 0, 3)
+    record.entries[targets[3].key]['rewards'] = {'race': 'gold'}
+    seen = []
+    for _ in range(5):
+        race_finish.choose_finish_look(record, targets)
+        race_finish.choose_finish_look(record, targets)
+        due = [t for t in targets if record.finish_look_due(t)]
+        seen.append([t.ref for t in due])
+        for target in due:
+            if len(seen) == 1:
+                # No way to it today
+                record.failed(target)
+                assert not record.finish_look_due(target) and record.entries[target.key]['status'] == DONE
+            else:
+                record.finish_looked(target)
+        now[0] += 86400.
+    first, second, third, *rest = seen
+    assert len(first) == len(second) == 1 and first != second and third == first and rest == [[], []]
+    # Neither the one without a star nor the one with an open claim
+    assert {*first, *second} == {12081, 10077}
+
+
+def test_the_look_goes_to_the_finish_nearest_to_another_stop(monkeypatch):
+    ui = Finish(monkeypatch, minigame_spec(12081)).ui
+    record = ui._active_route_record
+    targets = [t for t in _won(ui, *[3] * len(PLATFORMS)) if t.plane == minigame_spec(20042).plane]
+    finish = minigame_spec(20042).object_world_pos(minigame_spec(20042).objects_by_tag('chest_2')[0])
+    other = SimpleNamespace(key='other', kind='minigame', spawner=12, ref=0, plane=targets[0].plane,
+                            position=(finish[0] + 30., finish[1]), reborn='')
+    race_finish.choose_finish_look(record, [*targets, other])
+    assert [t.ref for t in targets if record.finish_look_due(t)] == [20042]
+
+
+def test_a_finish_on_open_ground_or_one_claimed_by_now_needs_no_look(monkeypatch):
+    spec = minigame_spec(20116)
+    ui = Finish(monkeypatch, spec).ui
+    record, target = ui._active_route_record, spec.to_route_target()
+    record.entries[target.key] = {'status': DONE, 'stars': 3}
+    race_finish.choose_finish_look(record, [target])
+    assert not record.finish_look_due(target)
+    spec, (target,) = minigame_spec(PLATFORMS[0]), _won(ui, 2, status=FAILED)
+    race_finish.remember_finish(ui, spec, 'cleared')
+    race_finish.forget_finish(ui, spec)
+    race_finish.choose_finish_look(record, [target])
+    assert not record.finish_look_due(target)
 
 
 def test_done_entry_or_no_record_has_nothing_pending(monkeypatch):

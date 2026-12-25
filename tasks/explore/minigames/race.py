@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -178,6 +178,100 @@ class Course:
         return cls(spec.object_world_pos(entrances[0]), spec.object_world_pos(starts[0]),
                    seeds, kind, gold, limit, boosts, OBSTACLES.get(spec.id, ()),
                    tuple((x, z, y + RING_UP) for x, z, y in map(spec.object_world_pos, spec.objects_by_tag('acc'))))
+
+
+# Metres off her track up to which a seed counts as passed: 2.4 are its size, the rest is the reading
+BY_THE_SEED = 3.
+
+
+class Pickups:
+    """
+    Which seeds the counter of the HUD stands for. Every seed can be taken at any time and the counter only says how
+    many are (race_pilot, 10041 12-24): 5/16 after a miss at seed 4 are the seeds 1, 2, 3, 5 and 6, and she went back to
+    seed 6 until the round was over.
+    """
+
+    def __init__(self, course):
+        self.course = course
+        # Numbers of the seeds in the order they are ridden to
+        self.order = list(range(len(course.seeds)))
+        # The seed of every count, and how many of them were read twice
+        self.counted, self.sure = [], 0
+        # (time, place) of the last looks, the time of the last reading, and the seconds after which seeds were counted
+        self.track, self.low, self.late = [], 0., []
+
+    @property
+    def taken(self):
+        return set(self.counted[:self.sure])
+
+    def ridden(self, here, now, joined=True):
+        """
+        Every look with a place.
+
+        Args:
+            joined: Whether she came here from the place before, not after a jump of the reading
+        """
+        self.track = [(t, p) for t, p in self.track if now - t < 4.] if joined else []
+        self.track.append((now, here))
+
+    def _passed(self, seed, now):
+        """
+        Returns:
+            tuple: To sort the seeds a higher reading can stand for. First those she came by since the last lower
+                reading, as much earlier as the counter was late so far; then the last one she came by before that; then
+                the nearest one
+        """
+        late = sorted(self.late)[len(self.late) // 2] if self.late else 0.
+        legs = list(zip(self.track, self.track[1:])) or [(self.track[-1], self.track[-1])]
+        metres = [_beside(a, b, seed) for (_, a), (_, b) in legs]
+        since = [m for m, ((t0, _), (t1, _)) in zip(metres, legs) if t1 > self.low - late and t0 <= now - late]
+        if since and min(since) <= BY_THE_SEED:
+            return 0, min(since)
+        before = [now - t1 for m, (_, (t1, _)) in zip(metres, legs) if m <= BY_THE_SEED]
+        return (1, min(before)) if before else (2, metres[-1])
+
+    def seen(self, score, now):
+        """A reading, each time one is made"""
+        if score is None:
+            return
+        # One misread as higher is gone with the next reading
+        self.counted = self.counted[:max(score, self.sure)]
+        if score > len(self.counted):
+            left = [i for i in self.order if i not in self.counted]
+            if self.track:
+                left.sort(key=lambda i: self._passed(self.course.seeds[i], now))
+            new = left[:score - len(self.counted)]
+            self.counted += new
+            by = [t for t, p in self.track if math.dist(p, self.course.seeds[new[0]][:2]) <= BY_THE_SEED]
+            if len(new) == 1 and by:
+                self.late = [*self.late, max(0., (self.low + now) / 2 - by[0])][-9:]
+                logger.info(f'T02: seed {new[0] + 1} counted {now - by[0]:.1f}s after she was there')
+        self.low = now
+
+    def confirmed(self, score):
+        """The same reading twice"""
+        self.sure = max(self.sure, min(score, len(self.counted)))
+
+    def back(self):
+        """
+        The seeds taken first, then those left behind, then the rest.
+
+        Returns:
+            Course: In the new order
+        """
+        taken = self.taken
+        self.order.sort(key=lambda i: (i not in taken, i))
+        course = self.course
+        return replace(course, seeds=tuple(course.seeds[i] for i in self.order),
+                       boosts=frozenset(k for k, i in enumerate(self.order) if i in course.boosts))
+
+
+def _beside(a, b, seed):
+    """Metres from a seed to the line from a to b"""
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    along = ((seed[0] - a[0]) * dx + (seed[1] - a[1]) * dz) / max(dx * dx + dz * dz, 1e-9)
+    along = max(0., min(1., along))
+    return math.dist((a[0] + along * dx, a[1] + along * dz), seed[:2])
 
 
 def crossed(previous, here, target, radius=2.4, *, max_span=12.):
@@ -765,9 +859,12 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     dash = Timer(1.5)
     last_score = confirmed = 0
     pair_seen = None
+    pickups = Pickups(course)
+    # Seeds by their number in the course: `index` and `confirmed` count along the order they are ridden to
+    order = pickups.order
     flanked = set()
     missed = Timer(1.3)
-    # Seed index -> returns for it. PL10039 gave up at 14/15 after one return with 76 s left.
+    # Seed -> returns for it. PL10039 gave up at 14/15 after one return with 76 s left.
     retried = {}
     approaches = {}
     final = None
@@ -819,6 +916,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     continue
                 lost.clear()
                 here = fix.position
+                pickups.ridden(here, elapsed, fix.local)
                 ui.device.stuck_record_clear()
                 if not fix.local:
                     previous = None
@@ -833,42 +931,49 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     score = _score(ui, len(course.seeds))
                     stable = score is not None and score == last_score
                     last_score = score
+                    pickups.seen(score, elapsed)
+                    if stable:
+                        pickups.confirmed(score)
                     if stable and score == len(course.seeds):
                         return True
                     waited = elapsed - final
                     if waited <= 3.5 and (not stable or waited < 1.3):
                         continue
-                    if (waited <= 3.5 and index in retried and score == index
-                            and _late_finish(course, here, score, fix)):
+                    if (waited <= 3.5 and order[index] in retried and score == index
+                            and _late_finish(pickups.course, here, score, fix)):
                         # At 03:58:50 the HUD was still 14/15 after 1.6 s.
                         # When the player stopped by the penultimate orb three
                         # finish indicators appeared. Wait up to 3.5 s for an
                         # actual count or world transition, then return again.
                         continue
-                    if score != index or retried.get(index, 0) >= SEED_RETRIES or not fix.local:
+                    if score is None or score > index or score < index and not stable or not fix.local:
                         return False
-                    retried[index] = retried.get(index, 0) + 1
+                    # Not always the last one is missing
+                    course, index = pickups.back(), score
+                    if retried.get(order[index], 0) >= SEED_RETRIES:
+                        return False
+                    retried[order[index]] = retried.get(order[index], 0) + 1
                     if (math.dist(here, course.seeds[index][:2]) <= 2.4
-                            and not _recross(stick, ui, course, index, approaches.get(index), timer)):
+                            and not _recross(stick, ui, course, index, approaches.get(order[index]), timer)):
                         return False
-                    logger.info(f'T02: HUD {score}/{len(course.seeds)}, retrying the final seed '
-                                f'({retried[index]}/{SEED_RETRIES})')
+                    logger.info(f'T02: HUD {score}/{len(course.seeds)} at the end, returning for seed '
+                                f'{order[index] + 1} ({retried[order[index]]}/{SEED_RETRIES})')
                     final = previous = controller = braking = None
                     confirmed = score
                     missed.clear()
                     continue
                 distance = math.dist(here, course.seeds[index][:2])
                 if fix.local and 2.4 < distance <= 12.:
-                    approaches[index] = here
+                    approaches[order[index]] = here
                 drift = math.dist(previous, here) if previous is not None else 0.
                 # PL10039: the fifth pickup accelerates into a 49 degree turn,
                 # with just 9 m to seed six. Don't hold through a slow OCR call.
-                if (active and braking is None and index not in brakes and _tight_bend(course, index)
+                if (active and braking is None and order[index] not in brakes and _tight_bend(course, index)
                         and _coasting_to_seed(previous, here, course.seeds[index], interval)):
                     stick.release()
                     braking = elapsed
-                    brakes[index] = 1
-                    logger.info(f'T02: coasting into bend at seed {index + 1} from {here}')
+                    brakes[order[index]] = 1
+                    logger.info(f'T02: coasting into bend at seed {order[index] + 1} from {here}')
                 # Only sample around crossings. A cloud frame may miss a 2.4 m seed even on a
                 # straight line. Confirm the game count before driving past a missed seed.
                 score = None
@@ -877,6 +982,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 if active and (boost or braking is not None or pair_seen is not None
                                or confirmed < index or distance <= 6 or (index == 0 and first_at_start)):
                     score = _score(ui, len(course.seeds))
+                    pickups.seen(score, elapsed)
                     # PL10048: 0/8 became 2/8 between two frames. The first
                     # seed was 9.1m behind, so a retry at the old waypoint
                     # ran back into a rock. Do not extrapolate to the finish.
@@ -894,6 +1000,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                                 and math.dist(point, here) <= dt * motion.SPEED_MAX + 1.):
                             index += 2
                             confirmed = index
+                            pickups.confirmed(score)
                             logger.info(f'T02: two pickups confirmed at {here}, HUD {score}/{len(course.seeds)}')
                             pair_seen = previous = controller = braking = None
                             missed.clear()
@@ -902,20 +1009,21 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     pair_seen = None
                     if score is not None and score == last_score and confirmed <= score <= index + 1:
                         confirmed = score
+                        pickups.confirmed(score)
                         if confirmed < index and missed.start().reached():
-                            if retried.get(confirmed, 0) >= SEED_RETRIES:
-                                logger.warning(f'T02: seed {confirmed + 1} still missing on the HUD')
+                            course, index = pickups.back(), confirmed
+                            if retried.get(order[index], 0) >= SEED_RETRIES:
+                                logger.warning(f'T02: seed {order[index] + 1} still missing on the HUD')
                                 return False
-                            logger.info(f'T02: HUD {confirmed}/{len(course.seeds)}, returning for seed {confirmed + 1} '
-                                        f'from {here}')
-                            retried[confirmed] = retried.get(confirmed, 0) + 1
-                            index = confirmed
+                            logger.info(f'T02: HUD {confirmed}/{len(course.seeds)}, returning for seed '
+                                        f'{order[index] + 1} from {here}')
+                            retried[order[index]] = retried.get(order[index], 0) + 1
                             controller = previous = None
                             braking = None
                             missed.clear()
                             if math.dist(here, course.seeds[index][:2]) <= 2.4:
                                 if not fix.local or not _recross(
-                                        stick, ui, course, index, approaches.get(index), timer):
+                                        stick, ui, course, index, approaches.get(order[index]), timer):
                                     return False
                                 continue
                         elif confirmed >= index:
@@ -956,7 +1064,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     # PL10039's short 14 -> 15 stretch can go from the previous
                     # pickup to inside the final circle in one slow frame.
                     if fix.local and 2.4 < math.dist(here, seed[:2]) <= 12.:
-                        approaches[index] = here
+                        approaches[order[index]] = here
                     if math.dist(here, seed[:2]) <= 2.4:
                         # PL10048: the first two seeds are only 7.64 m apart.
                         # One fast frame may cross the first and end inside the
@@ -982,13 +1090,13 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                                and 6. <= drift / interval <= motion.SPEED_MAX)
                     pending_pickup = last_score == index + 1 and delay < 2.
                     if delay > 3.5:
-                        logger.warning(f'T02: unresolved drift at seed {index + 1}, HUD={confirmed}, fix={here}')
+                        logger.warning(f'T02: unresolved drift at seed {order[index] + 1}, HUD={confirmed}, fix={here}')
                         return False
                     if (pending_pickup or previous is None or delay < .45
                             or (not boosted and drift > .45) or (confirmed < index and delay < 1.3)):
                         previous = here
                         continue
-                    if (ground and not boosted and brakes.get(index) == 1 and index not in flanked
+                    if (ground and not boosted and brakes.get(order[index]) == 1 and order[index] not in flanked
                             and fix.local and confirmed == score == index and not advanced):
                         from tasks.map.control.joystick import walk_pulse
 
@@ -1003,16 +1111,16 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                         if side is not None and not timer.reached() and now - elapsed < .75:
                             stick.release()
                             angle = bearing(here, side) - fix.camera - GotoController.CONE_OFFSET
-                            logger.info(f'T02: blocked approach to seed {index + 1}, step towards {side}')
+                            logger.info(f'T02: blocked approach to seed {order[index] + 1}, step towards {side}')
                             walk_pulse(ui.device, angle, 350)
-                            flanked.add(index)
+                            flanked.add(order[index])
                             braking = controller = previous = None
                             continue
                     # Two stable fixes after release. Recompute the heading from the stopped
                     # mount rather than carrying a turn from the previous leg into the retry.
                     braking = controller = previous = None
                     if boosted:
-                        logger.info(f'T02: steering into seed {index + 1} during boost from {here}')
+                        logger.info(f'T02: steering into seed {order[index] + 1} during boost from {here}')
                 overshot = not advanced and _overshot(previous, here, seed)
                 travel = bearing(previous, here) if previous and math.dist(previous, here) > 1 else None
                 aim = _intercept(previous, here, seed, interval) if ground and fix.local else None
@@ -1024,12 +1132,13 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 command = controller.step(here, elapsed, local=fix.local)
                 # PL10039: 6/15 was visible 24.8 m away from the sixth location.
                 # A stall outside the 6 m OCR window needs a stationary counter check.
-                if (overshot or command.action == 'stuck') and brakes.get(index, 0) < 2:
+                if (overshot or command.action == 'stuck') and brakes.get(order[index], 0) < 2:
                     # PL10039 ran 12.7 m past seed 4, then circled 6–14 m to either side.
-                    logger.info(f'T02: braking before retrying seed {index + 1} from {math.dist(here, seed[:2]):.1f}m')
+                    logger.info(f'T02: braking before retrying seed {order[index] + 1} '
+                                f'from {math.dist(here, seed[:2]):.1f}m')
                     stick.release()
                     braking = elapsed
-                    brakes[index] = brakes.get(index, 0) + 1
+                    brakes[order[index]] = brakes.get(order[index], 0) + 1
                     continue
                 if command.action == 'steer':
                     stick.camera = command.camera
@@ -1037,7 +1146,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     # PL20018 is 432 m in 40 seconds. Save the mount sprint for straight
                     # approaches and retain the standard terrain, food and cooldown checks.
                     if (course.kind == 0 and command.run and travel is not None
-                            and math.dist(here, seed[:2]) >= 30 and index not in brakes
+                            and math.dist(here, seed[:2]) >= 30 and order[index] not in brakes
                             and controller.start_distance - math.dist(here, seed[:2]) > 2
                             and abs(angle_diff(command.bearing, travel)) < 10
                             and dash.reached() and ui._nav_mount_dash_due(waypoint, here)):
@@ -1046,7 +1155,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 elif command.action == 'release':
                     stick.release()
                 elif command.is_end:
-                    logger.warning(f'T02: stopped before seed {index + 1} ({command.action})')
+                    logger.warning(f'T02: stopped before seed {order[index] + 1} ({command.action})')
                     return False
     finally:
         ui.device.screenshot_interval_set()
@@ -1059,7 +1168,7 @@ CLOCK_OFF = 1.
 
 def mount_race(ui, spec: MinigameSpec) -> str:
     from tasks.explore.minigames.race_finish import (
-        claim_finish, land_at_finish, pending_finish, remember_finish, wait_finish,
+        claim_finish, land_at_finish, look_at_finish, look_due, pending_finish, remember_finish, wait_finish,
     )
 
     course = Course.from_spec(spec)
@@ -1069,6 +1178,8 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     if pending:
         logger.info(f'T02 pl={spec.id}: race finished earlier ({pending}), claiming the finish chests')
         return claim_finish(ui, spec, pending)
+    if look_due(ui, spec):
+        return look_at_finish(ui, spec)
     ui._mg_sign_climbed = None
     started = _start(ui, spec, course)
     if not started and _sign_fight(ui, spec):

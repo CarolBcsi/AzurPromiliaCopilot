@@ -4094,6 +4094,9 @@ class MapControl(MountSnackMixin, NavState):
         logger.hr('Goto', level=1)
         waypoints = ensure_waypoints(waypoints)
         logger.info(f'Go along {len(waypoints)} waypoints')
+        # The loading before (51 s) and the plan of the way (20 s) are no waiting on a page: a takeoff ended in
+        # `Wait too long` with its first screenshot (12-25 07:09)
+        self.device.stuck_record_clear()
         self.device.screenshot_interval_set(self.GOTO_SCREENSHOT_INTERVAL)
         results = []
         try:

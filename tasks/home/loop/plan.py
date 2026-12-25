@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from functools import cache
 
 from tasks.home.keywords import HomeBuilding, HomeProduct, HomeSeed
+from tasks.home.loop.catalog import CRAFT_SATIETY
+from tasks.home.loop.economy import BASE_SATIETY
 from tasks.home.loop.state import key_of
 
 # 耕作小屋, the station of the plots
@@ -20,8 +22,8 @@ FARM = 2017
 @dataclass(frozen=True)
 class HomeParams:
     """Open numbers, provisional: the home model replaces them"""
-    # Satiety an hour the stations use beside the crafts (68-98 measured over intervals without crafts, 12-15..22)
-    drain: float = 100
+    # Satiety an hour the kibo eat beside the crafts
+    drain: float = BASE_SATIETY
     # Bounds of the horizon in hours, and the one used while too few visits are known
     horizon: tuple = (8, 24)
     horizon_unknown: float = 12
@@ -198,19 +200,11 @@ def farm_until(queue, plots, read, params=HomeParams()):
 def food_need(state, now, hours, params=HomeParams()):
     """
     Returns:
-        int: Satiety used in the next hours: the stations, and the crafts in the queues
+        int: Satiety used in the next hours: beside the crafts, and by them. The visits until then start more than the
+            queues hold now, as much as the visits of the last day did
     """
-    crafts = 0
-    for station in state.stations.values():
-        if station.until <= now:
-            continue
-        crafts += sum(_satiety(product) * amount for product, amount in station.queue)
-    return int(params.drain * hours + crafts)
-
-
-def _satiety(product):
-    recipe = HomeProduct.find_or_none(product)
-    return recipe.satiety if recipe is not None else 0
+    crafts = max(state.crafted(now, now + hours * 3600), (state.crafts_pace(now) or 0) * hours)
+    return int(params.drain * hours + CRAFT_SATIETY * crafts)
 
 
 def loop_plan(state, now, buildings=(), plots=0, player_level=0, reset=None, keep=None, params=HomeParams()):

@@ -327,6 +327,12 @@ class TestBuildingList:
         reloaded.mark_absent([2015], now=1000)
         reloaded.invalidate()
         assert reloaded.known_absent(2015, now=1060) is False
+        # HomeBuild placed a building: that lasts until the names of the whole list are read, a sweep for one building
+        # reads none of them
+        assert not rec.outdated and reloaded.outdated
+        reloaded.mark_scanned({1: 2004}, max_seen=1)
+        reloaded.save()
+        assert BuildingLayoutRecord(file).outdated
 
     def test_building_inventory_counts_multi_copy_instances(self, tmp_path, monkeypatch):
         from collections import Counter
@@ -381,7 +387,9 @@ class TestBuildingList:
         bld.building_list_enter = lambda: None
         bld.building_collect = lambda: False
 
+        bld._building_layout.outdated = True
         inv = bld.building_inventory()
+        assert not bld._building_layout.outdated
         counts = Counter(b.cn for b in inv)
         assert counts == {'工作台': 1, '孵化桩': 3, '纺车': 2, '熔炉': 2, '烹饪锅': 2}
 

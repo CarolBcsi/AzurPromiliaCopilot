@@ -460,4 +460,4 @@ class KiboCollectMixin:
         kibo = KiboSpecies.find_ocr(name) if name else None
         if kibo is None:
             return True
-        return (self.kibo_catch_record().count(kibo) or 0) < goal
+        return kibo.id not in self._farm_full and (self.kibo_catch_record().count(kibo) or 0) < goal

@@ -20,6 +20,7 @@ from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.bowling_opening import SWEEP
 from tasks.explore.minigames.data import best_bowling_angles
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
@@ -429,6 +430,7 @@ def _leave_bowling(ui, spec=None):
 
         return leave_20009(ui, spec)
     opened = confirmed = False
+    again = SinceTouch(ui.device, EXIT_AGAIN)
     seen = 0
     for _ in ui.loop(skip_first=False, timeout=(12., 2)):
         if ui.is_in_main():
@@ -436,6 +438,9 @@ def _leave_bowling(ui, spec=None):
         if ui.appear(POPUP_CONFIRM):
             return False
         if confirmed:
+            if again.reached() and ui.appear(MG_BOWLING_LEAVE_CHECK) and _leave_dialog(ui.device.image):
+                ui.device.click(MG_BOWLING_LEAVE)
+                again.reset()
             continue
         if not opened:
             # A stale prompt, a replay without controls or another challenge
@@ -447,9 +452,13 @@ def _leave_bowling(ui, spec=None):
                 ui.device.click(MG_EXIT)
                 seen = 0
                 opened = True
+                again.reset()
             continue
         if not (ui.appear(MG_BOWLING_LEAVE_CHECK) and ui.appear(MG_BOWLING_LEAVE) and ui.appear(POPUP_CANCEL)):
             seen = 0
+            if again.reached() and ui.appear(MG_BOWLING_ROLL) and ui.appear(MG_EXIT):
+                ui.device.click(MG_EXIT)
+                again.reset()
             continue
         seen += 1
         if seen >= 2:
@@ -458,13 +467,27 @@ def _leave_bowling(ui, spec=None):
                 return False
             ui.device.click(MG_BOWLING_LEAVE)
             confirmed = True
+            again.reset()
     return False
 
 
-def finish_bowling(ui, spec, total, knocked):
-    """A low score, an unknown score or the return to the world alone cannot award gold."""
+# Seconds from the third release to the world. A round played to its end comes back after 12.3 to 12.8 (20009, 20203,
+# 12035 on 12-24), one whose roll left the challenge area after 3.5 to 5.7 (4 rounds), and that one is lost whatever
+# was down before (20202 12-21 21:14: 8/10, no stars, no chest)
+ROUND_ENDS = 9.
+
+
+def finish_bowling(ui, spec, total, knocked, third=None):
+    """
+    A low score, an unknown score or the return to the world alone cannot award gold.
+
+    Args:
+        third (Timer): ROUND_ENDS, started when the third roll was released. None when it was not: the round only ends
+            before it with all barrels down
+    """
     previous = None
     markers = 0
+    back = False
     misses = Timer(2., count=2)
     for _ in ui.loop(skip_first=False, timeout=(14., 2)):
         if ui.appear(POPUP_CONFIRM):
@@ -480,6 +503,12 @@ def finish_bowling(ui, spec, total, knocked):
         if not ui.is_in_main():
             markers = 0
             continue
+        if not back:
+            back = True
+            if 0 < knocked < total and (third is None or not third.reached()):
+                logger.info(f'T19 pl={spec.id}: the roll left the challenge area, the round is lost with '
+                            f'{knocked}/{total} down')
+                knocked = 0
         if knocked >= spec.scores[0]:
             from tasks.explore.minigames.rewards import collect_result
 
@@ -819,6 +848,7 @@ def _planned_turns(ui, spec, total, plan):
     yaw = ui._bowling_yaw
     reference = None
     knocked = 0
+    third = None
     from tasks.explore.minigames.bowling_plan import PROBE_ARROWS, arrow_lane
 
     # Three rolls are always taken: the challenge only ends after the last one
@@ -839,7 +869,7 @@ def _planned_turns(ui, spec, total, plan):
         logger.info(f'T19 pl={spec.id}: roll 1 probes the arrow at {probe:.1f}° (planned {rolls[0][0]:.1f}°)')
         rolls[0] = (probe, 0, 0., rolls[0][3])
     for turn, (lane, hits, _, far) in enumerate(rolls):
-        aim = aim_planned(ui, yaw, lane, total, 3 - turn, knocked, reference)
+        aim = aim_planned(ui, yaw, lane, total, 3 - turn, knocked, reference, spec)
         if aim is None:
             logger.warning(f'T19 pl={spec.id}: no settled rear view for roll {turn + 1}')
             if ui.is_in_main():
@@ -854,6 +884,8 @@ def _planned_turns(ui, spec, total, plan):
             yaw, reference = lane, None
             if turn < 2:
                 ui._mg_settle(3.0)
+            else:
+                third = Timer(ROUND_ENDS).start()
             continue
         knocked, yaw, reference = aim
         if knocked == total:
@@ -864,7 +896,9 @@ def _planned_turns(ui, spec, total, plan):
         ui.device.stuck_record_clear()
         if turn < 2:
             ui._mg_settle(3.0)
-    return finish_bowling(ui, spec, total, knocked)
+        else:
+            third = Timer(ROUND_ENDS).start()
+    return finish_bowling(ui, spec, total, knocked, third)
 
 
 def _play_turns(ui, spec, lanes, plan=()):
@@ -883,7 +917,7 @@ def _play_turns(ui, spec, lanes, plan=()):
     if plan and getattr(ui, '_bowling_yaw', None) is not None:
         return _planned_turns(ui, spec, total, plan)
     knocked = 0
-    bank = None
+    bank = third = None
     if spec.id == 20095 and game_lang() == 'cn':
         from tasks.explore.minigames.bowling_bank import BankAim
 
@@ -914,4 +948,6 @@ def _play_turns(ui, spec, lanes, plan=()):
             # The reset camera can point at the wall after the roll, then move
             # through an overhead replay. Reacquire from the active view only.
             ui._mg_settle(3.0)
-    return finish_bowling(ui, spec, total, knocked)
+        else:
+            third = Timer(ROUND_ENDS).start()
+    return finish_bowling(ui, spec, total, knocked, third)

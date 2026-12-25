@@ -171,7 +171,7 @@ class RouteRecord:
         until = respawn_time(target.reborn, now, target.kind)
         taken = self.entries.get(target.key, {}).get('taken', 0) + 1
         seen = self._spot_days(target, now, 1)
-        kept = {k: v for k, v in self.entries.get(target.key, {}).items() if k in ('stars', 'counted')}
+        kept = {k: v for k, v in self.entries.get(target.key, {}).items() if k in ('stars', 'counted', 'finish')}
         self.entries[target.key] = {'status': 'done', 'time': int(now), 'until': None if until == NEVER else int(until),
                                     'fails': 0, 'taken': taken, **seen, **kept}
         if stars is not None:
@@ -275,6 +275,43 @@ class RouteRecord:
             self.entries[target.key]['look'] = today
         return chosen
 
+    def finish_look_due(self, target, now=None):
+        """If the finish chests of a won race are to be looked for today, see look_at_finish()"""
+        finish = self.entries.get(target.key, {}).get('finish') if target.kind == 'minigame' else None
+        return bool(finish) and finish == {'day': server_day(time.time() if now is None else now), 'look': 'due'}
+
+    def look_at_finish(self, targets, now=None):
+        """
+        0.3.84 to 0.4.27 dropped the claim of finish chests that stood on a platform over her. The record does not tell
+        which: every won race that may have some is looked at once, one a day.
+
+        Args:
+            targets: Races with a finish on a platform, the likeliest first
+
+        Returns:
+            RouteTarget | None: The chosen one
+        """
+        today = server_day(time.time() if now is None else now)
+        if any(e.get('finish', {}).get('day') == today for e in self.entries.values()):
+            return None
+        waiting = [t for t in targets if self.entries.get(t.key, {}).get('stars', 0) > 0 and not self.to_claim(t)
+                   and self.entries[t.key].get('finish', {}).get('look') != 'done']
+        if not waiting:
+            return None
+        # One that was not reached comes after the others
+        target = min(waiting, key=lambda t: self.entries[t.key].get('finish', {}).get('day', 0))
+        self.entries[target.key]['finish'] = {'day': today, 'look': 'due'}
+        return target
+
+    def finish_looked(self, target, look='done'):
+        """
+        Args:
+            look: 'done' at the finish, whatever stood there: not again. 'late' if she did not get there: another day
+        """
+        finish = self.entries.get(target.key, {}).get('finish', {})
+        if finish.get('look') == 'due':
+            finish['look'] = look
+
     def confirm(self, target, ticked, now=None):
         """
         The tent of a challenge was seen
@@ -309,6 +346,7 @@ class RouteRecord:
         """
         now = time.time() if now is None else now
         entry = self.entries.get(target.key, {})
+        self.finish_looked(target, 'late')
         if self._stays_done(target):
             if self.below_three_stars(target):
                 entry.update(self._solver_tries(target, entry, tried), until=int(now + FAILED_RETRY_LONG))
@@ -325,7 +363,7 @@ class RouteRecord:
         days = sorted(days)
         out = {'status': 'failed', 'time': int(now), 'fails': fails}
         if target.kind == 'minigame':
-            out.update({k: entry[k] for k in ('rewards', 'stars') if k in entry})
+            out.update({k: entry[k] for k in ('rewards', 'stars', 'finish') if k in entry})
             out.update(self._solver_tries(target, entry, tried))
         if days:
             out['days'] = days
@@ -406,6 +444,7 @@ class RouteRecord:
             seen (bool): False if nobody looked at a daily chest spot, its group was finished
         """
         now = time.time() if now is None else now
+        self.finish_looked(target, 'late')
         if self._stays_done(target):
             return
         empty = set(self.entries.get(target.key, {}).get('empty', []))
@@ -431,7 +470,8 @@ class RouteRecord:
         entry = self.entries.get(target.key, {})
         out = {'status': 'skipped', 'time': int(now), 'until': until}
         if getattr(target, 'kind', '') == 'minigame':
-            out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level') if k in entry})
+            out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level', 'finish')
+                        if k in entry})
         if entry.get('days'):
             out['days'] = list(entry['days'])
         if entry.get('taken'):
@@ -450,6 +490,8 @@ class RouteRecord:
         """
         entry = self.entries.get(target.key)
         if entry is None:
+            return True
+        if self.finish_look_due(target, now):
             return True
         if self.waits_for_solver(target):
             return False

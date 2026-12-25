@@ -584,10 +584,10 @@ def _rune_box_index():
     return index
 
 
-def _consume_item(left, item, amount, box_index, makes=None, stack=()):
+def _consume_item(left, item, amount, box_index, stack=()):
     """
     Consume up to `amount` of `item` from `left`: direct stock first, then selectable RuneBox (`use_type == 3`),
-    then upward RuneRecipe crafting from lower-tier runes, of a rune in `makes` only (None for every rune).
+    then upward RuneRecipe crafting from lower-tier runes.
     """
     direct = min(left.get(item, 0), amount)
     if direct:
@@ -616,14 +616,14 @@ def _consume_item(left, item, amount, box_index, makes=None, stack=()):
 
     ident = item[1]
     recipe = RuneRecipe.find_or_none(ident)
-    if recipe is not None and recipe.materials and ident not in stack and (makes is None or item in makes):
+    if recipe is not None and recipe.materials and ident not in stack:
         while used < amount:
             trial = dict(left)
             ok = True
             for t, mat_id, mat_qty in recipe.materials:
                 if not mat_qty:
                     continue
-                if _consume_item(trial, (t, mat_id), mat_qty, box_index, makes, stack + (ident,)) < mat_qty:
+                if _consume_item(trial, (t, mat_id), mat_qty, box_index, stack + (ident,)) < mat_qty:
                     ok = False
                     break
             if not ok:
@@ -634,32 +634,30 @@ def _consume_item(left, item, amount, box_index, makes=None, stack=()):
     return used
 
 
-def allocate(needs, stock, boxes, craft):
+def allocate(needs, stock):
     """
-    Give the bag to the needs in their order: what is left of each need is `short`. Select boxes and 星赐合成 cover a
-    need only as far as BagBox uses them: on 12-25 the 铁鬃统御·辉 of two characters counted as covered by 6 boxes and 6
-    smaller runes in the bag, BagBox opened and made nothing (select boxes: never), and no stage was farmed for it.
+    Give the bag to the needs in their order: what is left of each need is `short`. A select box or smaller runes in the
+    bag cover nothing: what becomes of them is up to BagBox, which counts it into the plan once it is there. On 12-25
+    the 铁鬃统御·辉 of two characters counted as covered by 6 boxes and 6 smaller runes, BagBox opened and made nothing,
+    and no stage was farmed for it.
 
     Args:
         needs (list[Need]):
         stock (dict[tuple, int]): Item -> amount owned (above the reserves)
-        boxes (bool): If the select boxes in it are opened for a rune
-        craft (bool): If runes are made from smaller ones. BagBox makes only a rune the bag shows, it gets to 星赐合成
-            from there
 
     Returns:
         list[Need]: The same needs
     """
     left = dict(stock)
-    box_index = _rune_box_index() if boxes else {}
-    makes = {item for item, n in stock.items() if n > 0} if craft else ()
     for need in needs:
-        used = _consume_item(left, need.item, need.amount, box_index, makes)
+        used = min(left.get(need.item, 0), need.amount)
         need.short = need.amount - used
+        if used:
+            left[need.item] -= used
     return needs
 
 
-def held_covers(needs, stock, boxes):
+def held_covers(needs, stock):
     """
     What the bag has for runes still short: the select boxes and the smaller runes that would give them. Counted for all
     needs in their order, a box two characters want is not promised to both.
@@ -667,7 +665,6 @@ def held_covers(needs, stock, boxes):
     Args:
         needs (list[Need]): After allocate()
         stock (dict[tuple, int]): The stock it had
-        boxes (bool): As allocate() had it: with the boxes counted there, only 星赐合成 is left
 
     Returns:
         dict[tuple, tuple[int, list[tuple[tuple, int, int]]]]: Item -> how many of the short ones the bag covers, and
@@ -680,9 +677,8 @@ def held_covers(needs, stock, boxes):
         got = _consume_item(left, need.item, need.amount, box_index) - (need.amount - need.short)
         if got <= 0:
             continue
-        ways = [] if boxes else [
-            (('common_item', box.id), 1, stock[('common_item', box.id)])
-            for box, _ in box_index.get(need.item, ()) if stock.get(('common_item', box.id), 0) > 0]
+        ways = [(('common_item', box.id), 1, stock[('common_item', box.id)])
+                for box, _ in box_index.get(need.item, ()) if stock.get(('common_item', box.id), 0) > 0]
         recipe = RuneRecipe.find_or_none(need.item[1])
         made = [((t, ident), n, stock.get((t, ident), 0)) for t, ident, n in recipe.materials if n] if recipe else []
         if not ways or all(owned >= n for _, n, owned in made):
@@ -730,6 +726,9 @@ class Plan:
     # Name -> server days with a look through the whole roster that did not find them, none since that did. See
     # scan.ABSENT_DAYS
     absent: Dict[str, List[str]] = field(default_factory=dict)
+    # Name of a member of the next team -> server days BagBox could not read all of them, none since it did. See
+    # scan.ABSENT_DAYS
+    missed: Dict[str, List[str]] = field(default_factory=dict)
 
     def rows(self):
         """
@@ -768,6 +767,7 @@ class Plan:
             'stock_full': self.stock_full,
             'unread': dict(self.unread),
             'absent': dict(self.absent),
+            'missed': dict(self.missed),
         }
 
     @classmethod
@@ -802,7 +802,8 @@ class Plan:
                    # A list of the names in 0.4.23
                    unread=dict(unread) if isinstance(unread, dict) else dict.fromkeys(unread, ''),
                    # Only days count: a number does not say when the looks were
-                   absent={name: days for name, days in data.get('absent', {}).items() if isinstance(days, list)})
+                   absent={name: days for name, days in data.get('absent', {}).items() if isinstance(days, list)},
+                   missed=dict(data.get('missed', {})))
 
     def target_level(self, index):
         """
@@ -814,12 +815,14 @@ class Plan:
 
     def take(self, item, amount):
         """
-        Count drops against the needs in their order, e.g. the claims of a stage since the read.
+        Count what came in since the read: the claims of a stage, what BagBox opened and made. All of it is in the bag,
+        and the needs are closed in their order.
 
         Args:
             item (tuple): Plan item
             amount (int):
         """
+        self.stock[item] = self.stock.get(item, 0) + amount
         for need in self.needs:
             if amount <= 0:
                 break
@@ -827,10 +830,9 @@ class Plan:
                 used = min(need.short, amount)
                 need.short -= used
                 amount -= used
-        self.stock[item] = self.stock.get(item, 0) + amount
 
 
-def plan_needs(states, targets, player_level, mode, stock, order='all', *, boxes, craft):
+def plan_needs(states, targets, player_level, mode, stock, order='all'):
     """
     Args:
         states (list[CharacterState]): Planned characters in the order they are served
@@ -839,7 +841,6 @@ def plan_needs(states, targets, player_level, mode, stock, order='all', *, boxes
         mode (str): 'auto' or 'custom', see order_needs()
         stock (dict[tuple, int]): Items owned above the reserves
         order (str): Grow.GearOrder, 'guide' for the STEPS of the guides, 'all' for one part to its end after the other
-        boxes (bool), craft (bool): See allocate()
 
     Returns:
         list[Need]: Ordered, weighted and allocated
@@ -847,9 +848,9 @@ def plan_needs(states, targets, player_level, mode, stock, order='all', *, boxes
     if order == 'guide':
         steps = [(state.name, character_steps(state, target, player_level)) for state, target in zip(states, targets)]
         carries = [state.name for state, target in zip(states, targets) if is_carry(state.name, target.squad)]
-        return allocate(order_steps(steps, mode, carries), stock, boxes, craft)
+        return allocate(order_steps(steps, mode, carries), stock)
     bills = [(state.name, character_bill(state, target, player_level)) for state, target in zip(states, targets)]
-    return allocate(order_needs(bills, mode), stock, boxes, craft)
+    return allocate(order_needs(bills, mode), stock)
 
 
 def auto_order(states):

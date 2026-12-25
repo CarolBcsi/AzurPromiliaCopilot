@@ -26,6 +26,7 @@ from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import MinigameObject, MinigameSpec, load_minigames
 from tasks.explore.minigames.drawer import note_stars
+from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.world.world import FAILED, SKIP
 
 # Interior of the board frame, excluding the clock and the reset control. Card centres are measured.
@@ -371,26 +372,11 @@ class ExtraMinigameSolversMixin:
         if len(bases) != 1:
             return SKIP
         self._mg_dismount()
-        if not self._t16_start(spec, spec.object_world_pos(bases[0])):
-            from tasks.explore.minigames.totem import standing_tower
-            from tasks.explore.minigames.totem_demolish import chests_checked, demolish, may_demolish
+        base = spec.object_world_pos(bases[0])
+        if not self._t16_start(spec, base):
+            from tasks.explore.minigames.totem_demolish import clear_tower
 
-            # 10221 09:09, 10223 12:31, 10224 12:32 (d14): the earlier round's tower still stood with only
-            # 拆除 and 宝箱 offered. Phase 1: open the chests it left (walking to their known places when no
-            # row is in reach, once per tower), never 拆除. Phase 2: a gated demolish, then a full round.
-            tower, chest = standing_tower(self)
-            from tasks.explore.minigames.totem_demolish import round_claimed
-
-            if chest or (tower and not chests_checked(self, spec) and not round_claimed(self, spec)):
-                from tasks.explore.minigames.rewards import collect_result
-                from tasks.explore.minigames.totem_demolish import mark_chests_checked
-
-                logger.info(f'T16 pl={spec.id}: a standing tower left its chests, opening them')
-                collect_result(self, spec, gold=False)
-                mark_chests_checked(self, spec)
-                return FAILED
-            if not (tower and may_demolish(self, spec) and demolish(self, spec)
-                    and self._t16_start(spec, spec.object_world_pos(bases[0]))):
+            if not clear_tower(self, spec, base):
                 return FAILED
         pillow = spec.id == 20100 and game_lang() == 'cn'
         if pillow:
@@ -497,6 +483,7 @@ class ExtraMinigameSolversMixin:
 
         previous = None
         completion = None
+        again = SinceTouch(self.device, EXIT_AGAIN)
         for _ in self.loop(skip_first=False, timeout=18.0):
             if self.is_in_main():
                 # Claim unlocked lower tiers, but do not let an iron chest picked
@@ -511,6 +498,9 @@ class ExtraMinigameSolversMixin:
             if self.appear_then_click(GET_REWARD):
                 continue
             if completion is not None:
+                if again.reached() and self.appear(MG_MUSIC_RESULT_END):
+                    self.device.click(MG_MUSIC_RESULT_END)
+                    again.reset()
                 continue
             # PL20213 at dusk: translucent score labels match at 0.835–0.842
             # even on a settled frame. Keep the opaque exit button at full confidence.
@@ -522,6 +512,7 @@ class ExtraMinigameSolversMixin:
                     logger.info(f'T18 pl={spec.id}: completion {value:.2f}%')
                     self.device.click(MG_MUSIC_RESULT_END)
                     completion = value
+                    again.reset()
                 previous = value
             else:
                 previous = None

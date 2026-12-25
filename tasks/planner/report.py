@@ -112,20 +112,20 @@ def plan_lines(plan, days):
     return lines
 
 
-def held_lines(plan, boxes, kept) -> List[str]:
+def held_lines(plan, why) -> List[str]:
     """
     Args:
         plan (Plan):
-        boxes (bool): If BagBox opens select boxes
-        kept (str): What keeps the rest in the bag, planner.bag_covers()
+        why (Callable[[tuple, list], str]): What keeps an item in the bag in its other form, by the item and its ways as
+            in held_covers()
 
     Returns:
         list[str]: A line per rune short that lies in the bag in another form, for the player to decide:
             '桃华迷梦·耀: 2 could come from the bag, 特级星赐启辉礼盒 (1 for one, 62 owned). BagBox leaves them, ...'
     """
     return [f'{item_text(item)}: {count} could come from the bag, ' + ' or '.join(
-        f'{item_text(way)} ({each} for one, {owned} owned)' for way, each, owned in ways) + f'. {kept}'
-        for item, (count, ways) in held_covers(plan.needs, plan.stock, boxes).items()]
+        f'{item_text(way)} ({each} for one, {owned} owned)' for way, each, owned in ways) + f'. {why(item, ways)}'
+        for item, (count, ways) in held_covers(plan.needs, plan.stock).items()]
 
 
 def unfarmable(plan, sources) -> Dict[str, int]:
