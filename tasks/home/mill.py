@@ -120,6 +120,8 @@ class MillCard:
     stock: int
     owned: int
     need: int = 3
+    # the card shows the best star owned (优先高品质食材), else the lowest
+    high: bool = False
 
     @property
     def crop(self):
@@ -180,7 +182,9 @@ def mill_plan(cards, rows, target, keep, blocked=(), satiety=None, filler=True, 
     # 1. the flours under their target, the furthest below first
     wanted = [card for card in spare if short(card) > 0]
     if guide:
-        wanted.sort(key=lambda card: (-card.quality, GUIDE_FLOUR_ORDER.index(card.recipe.outputs[0])))
+        # of the two plain ones the flour there is less of: hundreds of crops of one would take every row for days
+        wanted.sort(key=lambda card: (
+            -card.quality, card.stock if card.quality == 1 else 0, GUIDE_FLOUR_ORDER.index(card.recipe.outputs[0])))
     else:
         wanted.sort(key=lambda card: -short(card))
     for card in wanted:
@@ -324,8 +328,13 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         self.panel_collect()
         return True
 
-    def mill_card(self, recipe, guide=False):
+    def mill_card(self, recipe, guide=False, high=True):
         """
+        Args:
+            recipe (MillRecipe):
+            guide (bool): For the guide: at the star asked for, a plain crop only of GUIDE_PLAIN_FLOURS
+            high (bool): With guide, the best star owned, else the lowest
+
         Returns:
             MillCard | None: The card of a recipe at the quality the game picks (优先低品质食材: the lowest owned),
                 None if it is not shown, locked or unreadable
@@ -336,8 +345,9 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         if not self.panel_select(recipe.cn, grid=False):
             return None
         if guide:
-            # if it stays on 优先低品质食材 the card is taken as it is: its name says the quality, that decides below
-            self.panel_quality_preference(high=True)
+            # if it stays on the other one the card is taken as it is: its name says the quality, that decides below
+            if not self.panel_quality_preference(high=high):
+                high = not high
         card = self.panel_card([recipe.need])
         if card is None or self.panel_is_locked():
             return None
@@ -346,9 +356,42 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         if guide and (quality <= 0 or (quality == 1 and recipe.outputs[0] not in GUIDE_PLAIN_FLOURS)):
             return None
         owned, need = materials[0]
-        out = MillCard(recipe=recipe, quality=quality, stock=stock, owned=owned, need=need)
+        out = MillCard(recipe=recipe, quality=quality, stock=stock, owned=owned, need=need, high=guide and high)
         logger.attr('MillCard', f'Q{quality} {recipe.cn} stock {stock}, crops {owned}/{need}')
         return out
+
+    def mill_guide_cards(self, recipes, blocked=()):
+        """
+        The flours of the guide at the best star of their crop. A best star with nothing above HomeMill.CropReserve
+        (each star keeps its own) would hold the mill up for good (12-22 to 12-25: 31 派派 of ★5 in front of 3,128
+        plain ones): 红茄酱 and 派派粉, which the guide takes plain too, are then read at the lowest star as well. The
+        switch of the game offers the best and the lowest star, none between.
+
+        Args:
+            recipes (list[MillRecipe]):
+            blocked (Iterable[int]): Crop item ids something else is short of
+
+        Returns:
+            list[MillCard]:
+
+        Pages:
+            in: page_home_produce
+        """
+        reserve = self.config.HomeMill.CropReserve
+        cards = []
+        for recipe in recipes:
+            best = self.mill_card(recipe, guide=True)
+            if best is None:
+                continue
+            cards.append(best)
+            if recipe.outputs[0] not in GUIDE_PLAIN_FLOURS or best.quality == 1:
+                continue
+            if best.crop not in blocked and best.owned - reserve >= best.need:
+                continue
+            lowest = self.mill_card(recipe, guide=True, high=False)
+            if lowest is not None and lowest.quality < best.quality:
+                cards.append(lowest)
+        return cards
 
     def mill(self):
         """
@@ -382,8 +425,11 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
                 needs_save(self.config, 'mill', {})
                 return finish
             recipes = [recipe for recipe in recipes if recipe.outputs[0] in GUIDE_FLOUR_ORDER]
-        cards = [self.mill_card(recipe, guide=True) if guide else self.mill_card(recipe) for recipe in recipes]
-        cards = [card for card in cards if card is not None]
+        blocked = other_needs(self.config)
+        if guide:
+            cards = self.mill_guide_cards(recipes, blocked)
+        else:
+            cards = [card for card in map(self.mill_card, recipes) if card is not None]
         if guide:
             target = {c.flour: c.stock + c.owned // c.need for c in cards}
             keep = {c.crop: conf.CropReserve for c in cards}
@@ -397,7 +443,7 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         for c in cards:
             if c.crop not in CROPS:
                 keep[c.crop] += produce + reserved.get(('common_item', c.crop), 0)
-        blocked = other_needs(self.config) & {c.crop for c in cards}
+        blocked &= {c.crop for c in cards}
         current, total = self.hub_satiety
         if not total:
             # the counter of the hub unreadable (live: "1600/"), the last one recorded
@@ -418,14 +464,18 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         for card, n in plan:
             planned[card] = planned.get(card, 0) + n
         for card in cards:
+            if guide and card.quality == 1:
+                # a backlog of plain crops takes the rows of the visits there are, none of its own
+                continue
             self.mill_more |= sum(n for c, n in rest if c is card) > planned.get(card, 0)
         needs_save(self.config, 'mill', {} if guide else mill_crop_short(cards, target, keep, blocked))
         logger.attr('MillPlan', [(f'Q{c.quality} {c.recipe.cn}', n) for c, n in plan])
         for card, n in plan:
             if guide:
-                live = self.mill_card(card.recipe, guide=True)
+                live = self.mill_card(card.recipe, guide=True, high=card.high)
                 if live is None or live.quality != card.quality or live.owned - live.need * n < keep[live.crop]:
-                    logger.info(f'Mill stock or quality changed: {card.recipe.cn}')
+                    seen = None if live is None else (live.quality, live.owned)
+                    logger.info(f'Mill stock or quality changed: Q{card.quality} {card.recipe.cn}, now {seen}')
                     continue
             elif not self.panel_select(card.recipe.cn, grid=False):
                 break

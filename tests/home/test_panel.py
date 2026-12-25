@@ -104,6 +104,26 @@ class SimQuality(SimDevice):
             self.high = not self.high
 
 
+class SimQualityBusy(SimQuality):
+    """A busy host (live 12-23): the card turns over 0.7 s after the tap, its words take 1.9 s to read"""
+    seen = False
+    tapped = 0
+
+    def screenshot(self):
+        super().screenshot()
+        if self.clock.now - self.tapped >= 0.7:
+            self.seen = self.high
+        return self.image
+
+    def on_click(self, button):
+        super().on_click(button)
+        self.tapped = self.clock.now
+
+    def read(self):
+        self.clock.tick(1.9)
+        return self.seen
+
+
 class SimRecipes(SimDevice):
     """
     A grid of recipes longer than the panel, put together from two of them; a tap on a cell shows its card
@@ -467,6 +487,27 @@ class TestQualityPreference:
         device = SimQuality(clock, switch=False)
         assert panel(device).panel_quality_preference(True) is False
         # card after card without effect must not add up to GameTooManyClickError
+        assert names(device) == ['PANEL_QUALITY_LABEL'] * 2
+
+    def test_slow_read_does_not_turn_it_back(self, clock, monkeypatch):
+        device = SimQualityBusy(clock)
+        main = panel(device)
+        monkeypatch.setattr(main, 'panel_quality_high', device.read)
+        assert main.panel_quality_preference(True) is True
+        assert names(device) == ['PANEL_QUALITY_LABEL']
+        assert device.high is True
+
+    def test_lost_tap_is_repeated(self, clock, monkeypatch):
+        device = SimQualityBusy(clock, switch=False)
+        main = panel(device)
+
+        def second_tap(button):
+            device.switch = len(device.clicks) >= 2
+            SimQualityBusy.on_click(device, button)
+
+        monkeypatch.setattr(main, 'panel_quality_high', device.read)
+        monkeypatch.setattr(device, 'on_click', second_tap)
+        assert main.panel_quality_preference(True) is True
         assert names(device) == ['PANEL_QUALITY_LABEL'] * 2
 
     def test_card_without_preference(self, clock):
