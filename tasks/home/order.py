@@ -432,6 +432,8 @@ class HomeOrder(HomeUI):
         changed = False
         # without a count nothing tells that the card is gone but its button
         gone = count is None
+        # with it the button is waited for only a moment, the next ready card may have moved into its place
+        moved = Timer(1.5, count=3)
         refused = False
         for _ in self.loop(skip_first=False):
             if timeout.reached():
@@ -454,10 +456,12 @@ class HomeOrder(HomeUI):
                     timeout.reset()
             if not gone:
                 now = self.order_count()
-                if now is not None and now < count:
+                # one tap takes one order, any other number is a misread
+                if now is not None and now == count - 1:
                     logger.info(f'Orders on the board {count} -> {now}')
                     changed = gone = True
-            if changed and gone and not self.is_order_submit_at(button):
+                    moved.start()
+            if changed and gone and (not self.is_order_submit_at(button) or moved.started() and moved.reached()):
                 break
         # Each card has its own button, the same position may be clicked again for another card
         self.device.click_record_clear()

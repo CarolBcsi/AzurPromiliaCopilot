@@ -311,7 +311,7 @@ class TestOrderOnce:
         main = ReadHome(Config('template', task='Home'), device=device)
         monkeypatch.setattr(OCR_ORDER_COIN, 'ocr_single_line', lambda _: device.coin)
         monkeypatch.setattr(OCR_ORDER_COUNT, 'ocr_single_line',
-                            count or (lambda _: (device.orders, 15 - device.orders, 15)))
+                            lambda _: count(device) if count else (device.orders, 15 - device.orders, 15))
         monkeypatch.setattr(type(main.config.HomeOrderWeek), 'update', lambda self: None)
         main.ui_ensure = lambda page: None
         main.order_top = lambda: None
@@ -326,9 +326,22 @@ class TestOrderOnce:
         done, device = self.visit(clock, monkeypatch, orders)
         assert (done, device.orders, len(device.clicks)) == (orders, 0, orders)
 
+    def test_next_card_in_its_place(self, clock, monkeypatch):
+        # the button of the next order is where the last one was, that is no reason to wait to the end
+        warned = []
+        monkeypatch.setattr('tasks.home.order.logger.warning', warned.append)
+        self.visit(clock, monkeypatch, 3)
+        assert not warned
+
+    def test_count_misread_before_the_tap(self, clock, monkeypatch):
+        # 4 read as 14: the right number on the next look is no order that left
+        done, device = self.visit(clock, monkeypatch, 1, count=lambda device: (
+            device.orders if device.clicks else 14, 1, 15))
+        assert (done, len(device.clicks)) == (1, 1)
+
     def test_count_unread(self, clock, monkeypatch):
         # without the count the coins and the button tell it, as before
-        done, _ = self.visit(clock, monkeypatch, 1, count=lambda _: (0, 0, 0))
+        done, _ = self.visit(clock, monkeypatch, 1, count=lambda device: (0, 0, 0))
         assert done
 
 
