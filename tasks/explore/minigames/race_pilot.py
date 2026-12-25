@@ -266,9 +266,13 @@ class Pilot:
     # A place by the marker costs no more than this, or it is a misread or the marker of another seed
     # And one of another seed than the one flown to costs so much more
     UNLIKELY, OTHER = 16., 4.
+    # Any height is this likely at least then, to 1 of the best: a flight button that hung had her 5 m higher than
+    # believed, and 11 m aside (12061, 12-25 11:02:27)
+    ANY_HEIGHT = .02
+    LINE = 10.
     # A seed counts from this near, metres, and the counter shows it a little later
     TOOK = 3.
-    # Neither of the two: she goes back and up for BACK_OFF of every BACK_TIME seconds
+    # Neither of the two: she goes back or up for BACK_OFF of every BACK_TIME seconds
     BACK_TIME, BACK_OFF = 2.5, 1.
     # Metres from her last place a place the minimap finds twice but does not confirm may be
     FOUND_NEAR = 12.
@@ -1038,7 +1042,7 @@ class Pilot:
         rise = height - self.altitude.height
         camera = self.motion.view_at(now) - GotoController.CONE_OFFSET
         looks = [(place_by_marker(m, self.seeds[i], camera, (x, z), self.off,
-                                  lambda heights: self.altitude.likely(heights - rise)), i, m)
+                                  lambda heights: self.ANY_HEIGHT + self.altitude.likely(heights - rise)), i, m)
                  for m in markers if m.metres is not None for i in range(min(self.count + 2, self.total))]
         costs = {i: look.cost + self.OTHER * (i != self.index) for look, i, _ in looks}
         if not costs:
@@ -1051,14 +1055,15 @@ class Pilot:
         look, _, marker = min((n for n in looks if n[1] == best), key=lambda n: n[0].cost)
         if best != self.index:
             return None, None
-        self.known, self.off = now, look.off
+        # On the edge of the view it only gives a line of places, and the same one on every look
+        self.known, self.off = now, look.off if marker.edge is None else max(look.off, min(self.off, self.LINE))
         return look.place, marker
 
     def _back_off(self, now):
         """
         Neither the minimap nor the marker shows where she is, and holding still both stay as they are: up to 12-25 she
-        waited for the minimap to the end of the round. Back the way she came and up, and the view aside: the marker
-        can be behind her.
+        waited for the minimap to the end of the round. By turns back the way she came, and up with the view aside: the
+        marker can be behind her.
         """
         lost = now - self.known - self.LOST
         if lost < 0 or self.motion.time is None or lost % self.BACK_TIME > self.BACK_OFF or not self.ui.is_flying():
@@ -1068,12 +1073,13 @@ class Pilot:
         if turn == self.backing:
             return
         self.backing = turn
-        logger.warning(f'T02: lost the position at {self.count}/{self.total}, back and up')
-        here = self.motion.ahead(self.altitude.height, now - self.motion.time)[:2]
-        back = next((p for p in reversed(self.trail) if math.dist(p, here) >= self.OUT), None)
-        self._push(bearing(here, back) if back else self.motion.yaw + 180.)
-        self._set_vertical(1)
-        if turn % 2:
+        logger.warning(f'T02: lost the position at {self.count}/{self.total}, {"up" if turn % 2 else "back"}')
+        if not turn % 2:
+            here = self.motion.ahead(self.altitude.height, now - self.motion.time)[:2]
+            back = next((p for p in reversed(self.trail) if math.dist(p, here) >= self.OUT), None)
+            self._push(bearing(here, back) if back else self.motion.yaw + 180.)
+        else:
+            self._set_vertical(1)
             self.motion.turn_view(self.timer.current_time(), 90.)
             self._turn_view(self.camera.camera, 90., now)
 
