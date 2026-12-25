@@ -393,6 +393,13 @@ class TestRun:
             run.kibo_collect({SMALL, HEAVY}, goal=1, planes=(FRIS, 100000), fastest=fastest)
             assert run.visited == visited
 
+    def test_stops_with_the_last_places(self, tmp_path, stops, monkeypatch):
+        import tasks.kibo.collect as collect
+        run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY]})
+        monkeypatch.setattr(collect, 'kibo_room_special', lambda config: run.cards > 0)
+        assert run.kibo_collect({SMALL, HEAVY}, goal=1) == 1
+        assert run.visited == ['near'] and run.kibo_box_full
+
     def test_plan_in_the_log(self, tmp_path, stops, monkeypatch):
         lines = []
         monkeypatch.setattr('tasks.kibo.farm.logger.info', lines.append)

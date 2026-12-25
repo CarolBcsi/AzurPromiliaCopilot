@@ -14,7 +14,8 @@ from tasks.home.home import HomeHatchTask
 from tasks.kibo import box_full, catch, collect, collector, farm, kibo
 from tasks.kibo.box import KiboBox
 from tasks.kibo.box_full import (
-    BOX_FULL_DELAY, FILL_HOURS, KiboBoxFull, kibo_box_free, kibo_box_room, kibo_room_kept)
+    BOX_FULL_DELAY, FILL_HOURS, KiboBoxFull, kibo_box_free, kibo_box_room, kibo_room_kept,
+    kibo_room_special)
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.farm import species_family
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
@@ -307,6 +308,27 @@ class TestTasks:
         asked.clear()
         monkeypatch.setattr(main, 'kibo_codex_missing', set)
         assert list(main.kibo_plans(record, 3)) == [] and asked == []
+
+    def test_kibo_collect_leaves_two(self, monkeypatch, houses, kibo_box_file):
+        # Counted a minute ago: 3 of 600 places free, a first catch takes one of them
+        houses.save({'fill': {'time': int(time.time()) - 60, 'occupied': 597, 'capacity': 600}})
+        task = _Task(wanted=({3}, set()))
+        task.config.SpecialKibo = SimpleNamespace(KeepRoom=5)
+        assert kibo_room_kept(task.config) and not kibo_room_special(task.config)
+        task.run()
+        assert [species for species, _ in task.runs] == [{3}]
+        KiboBoxFull(kibo_box_file).came_in()
+        assert kibo_room_special(task.config)
+        task.run()
+        assert [species for species, _ in task.runs] == [{3}, set()]
+        assert task.delays[-1] == {'minute': BOX_FULL_DELAY, 'server_update': True}
+        # The player keeps none
+        task.config.SpecialKibo.KeepRoom = 0
+        assert not kibo_room_special(task.config)
+        # Not counted: the game tells when it is full
+        task.config.SpecialKibo.KeepRoom = 5
+        houses.save({})
+        assert not kibo_room_special(task.config)
 
     @pytest.mark.parametrize('kept_now, goal', [(True, 1), (False, 5)])
     def test_kibo_collect(self, monkeypatch, kept_now, goal):

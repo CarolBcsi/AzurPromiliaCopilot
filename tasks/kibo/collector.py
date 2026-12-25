@@ -34,9 +34,9 @@ from tasks.daily.keywords import ActivityQuest_6, ActivityQuest_7, ActivityQuest
 from tasks.explore.region_plan import ExplorePanelStore
 from tasks.gather.gather import EGG_THRESHOLD, Gather
 from tasks.home.cards import needs_card_crafting
-from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room, kibo_room_kept
+from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room, kibo_room_kept, kibo_room_special
 from tasks.kibo.catch_record import first_catches
-from tasks.kibo.collect import collect_blockers, collect_stops, stops_for_team
+from tasks.kibo.collect import SPECIAL_ROOM_TEXT, collect_blockers, collect_stops, stops_for_team
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.kibo import KiboCatch
@@ -687,9 +687,14 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             return
 
         # Without room no camp is worth the way. The nests are: eggs have a bag of their own
-        full = bool(catchable or bosses) and not (room or kibo_box_room(self))
+        full = bool(catchable or bosses) and not (
+            room or kibo_box_room(self, kept=kibo_room_special(self.config)))
         if full:
             logger.warning('[KiboCollect] 奇波小屋满了，不去营地，只看蛋窝 / no room for kibo, only the nests')
+        elif (catchable or bosses) and kibo_room_special(self.config):
+            logger.info(SPECIAL_ROOM_TEXT)
+            full = True
+        if full:
             catchable, bosses = set(), []
         self.map_level_restore()
         self.ui_goto_main()

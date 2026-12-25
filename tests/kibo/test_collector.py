@@ -432,7 +432,7 @@ class TestNests:
 
     def test_no_room_and_nests_left(self, task, monkeypatch):
         """The time is up at the nests: the next slice goes on with them, still without a camp"""
-        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: False)
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: False)
         monkeypatch.setattr(collector, 'turn_delay', lambda config, more: config.task_delay(more=more))
         task.kibo_collect = lambda species, **kwargs: (task.runs.append(species), setattr(task, 'kibo_box_full', False))
         nests, task.collect_nests = task.collect_nests, lambda first: setattr(task.kibo_collect_deadline, 'limit', 0)
@@ -482,7 +482,7 @@ class TestBosses:
                 self.runs.append(('camps', species))
 
         monkeypatch.setattr(collector, 'team_level', lambda config: 80)
-        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: True)
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: True)
         task = Task(blocked={self.MONKEY: 'boss'}, wanted=({self.MONKEY, 3}, set()))
         task.state, task.levels_read = FarmState(), 0
         task.config.KiboCollect.Bosses = True
@@ -561,7 +561,7 @@ class TestBosses:
         assert task.levels_read == reads and [run[0] for run in task.runs].count('boss') == fights
 
     def test_no_room(self, task, monkeypatch):
-        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: False)
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: False)
         task.run()
         assert task.runs == [('camps', set())]
 

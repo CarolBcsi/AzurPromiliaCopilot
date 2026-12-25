@@ -24,7 +24,7 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_found
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
-from tasks.kibo.box_full import kibo_room_kept
+from tasks.kibo.box_full import kibo_room_kept, kibo_room_special
 from tasks.kibo.farm import (
     FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
@@ -58,6 +58,8 @@ ROUTES_PLANNED = 6
 COMPARE_SECONDS = 1800
 # Kibo caught at one stop
 STOP_CATCHES = 6
+SPECIAL_ROOM_TEXT = ('[KiboCollect] 奇波小屋只剩最后几个空位，留给特殊奇波和珍迹，不去营地 / '
+                     'the last places are left to special and 珍迹 kibo, no more camps')
 # Seconds before a stop is looked at again: found empty, and a kibo that got away from the throws
 EMPTY_RETRY = 2700
 MISSED_RETRY = 300
@@ -352,7 +354,7 @@ class KiboCollectMixin:
                 caught += self.caught_times
                 full = 0
                 self.kibo_caught_add(stop.target, self.caught_times)
-                if caught >= STOP_CATCHES or not any(self.collect_left(stop, goal)):
+                if caught >= STOP_CATCHES or not any(self.collect_left(stop, goal)) or kibo_room_special(self.config):
                     # Nothing to look for: a look round is 13 to 15 s, and others of the camp may fight her
                     break
                 continue
@@ -570,6 +572,10 @@ class KiboCollectMixin:
         while first or more:
             if time_up(self.kibo_collect_deadline):
                 logger.info('Kibo collect: time is up')
+                break
+            if kibo_room_special(self.config):
+                logger.info(SPECIAL_ROOM_TEXT)
+                self.kibo_box_full = True
                 break
             # Not for those a lock showed as done: their codex page is read after the run
             # Held in a fight every stop is a teleport away, the ones beside her too

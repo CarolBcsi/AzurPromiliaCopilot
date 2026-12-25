@@ -285,6 +285,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - 尖牙虎, 炎豹 and others attack by themselves: they are star-linked from outside the range at which they notice you.
 - Keeps 20 cards of each kind by default. Once done it stays home; what is left and why is in the log.
 - Kibo far too strong for your team are left until it has grown or the map level is lower.
+- Stops with 2 free slots left in the kibo boxes, they are for special and 珍迹 kibo. APC only knows how many are left while Kibo Box Organizer is on.
 - Leaves out species that are only a world boss, and 珍迹 kibo.
 
 **Rare Kibo (珍迹)**

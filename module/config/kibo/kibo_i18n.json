@@ -2204,15 +2204,15 @@
     "KeepRoom": {
       "zh-CN": {
         "name": "给特殊奇波留的空位",
-        "help": "奇波小屋只剩这么多空位时，不再抓星结过的普通奇波，它们的蛋孵好了也先不领。特殊奇波、珍迹和第一次抓的种类照常。要开启「奇波小屋整理」，APC 才知道还剩几个空位。填 0 不留"
+        "help": "奇波小屋只剩这么多空位时，不再抓星结过的普通奇波，它们的蛋孵好了也先不领。特殊奇波、珍迹和第一次抓的种类照常，「奇波收集」抓到只剩 2 个空位为止。要开启「奇波小屋整理」，APC 才知道还剩几个空位。填 0 不留"
       },
       "en-US": {
         "name": "Free slots kept for special kibo",
-        "help": "With this many slots left in the kibo boxes, ordinary kibo you have star-linked before are no longer caught, and their hatched eggs are not taken yet. Special kibo, 珍迹 and the first catch of a species go on. APC only knows how many slots are left while Kibo Box Organizer is on. 0 keeps none"
+        "help": "With this many slots left in the kibo boxes, ordinary kibo you have star-linked before are no longer caught, and their hatched eggs are not taken yet. Special kibo, 珍迹 and the first catch of a species go on, Kibo Collection stops with 2 slots left. APC only knows how many slots are left while Kibo Box Organizer is on. 0 keeps none"
       },
       "ja-JP": {
         "name": "特殊キボのために空けておく枠",
-        "help": "キボ小屋の空きがこの数まで減ると、捕獲したことのある普通のキボは捕獲せず、孵化したタマゴも受け取りません。特殊キボ・珍種と、初めて捕獲する種類は続けます。空きの数は「キボ小屋整理」をオンにしているときだけ分かります。0 にすると空けておきません。"
+        "help": "キボ小屋の空きがこの数まで減ると、捕獲したことのある普通のキボは捕獲せず、孵化したタマゴも受け取りません。特殊キボ・珍種と、初めて捕獲する種類は続けます（「キボ収集」は空きが残り2枠になると止まります）。空きの数は「キボ小屋整理」をオンにしているときだけ分かります。0 にすると空けておきません。"
       }
     },
     "Unproven": {
