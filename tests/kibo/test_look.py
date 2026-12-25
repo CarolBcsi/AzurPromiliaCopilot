@@ -120,7 +120,7 @@ def test_after_a_catch_ahead_and_one_view_to_each_side(look):
         assert abs(angle_diff(found, at)) < 6
 
 
-def test_the_first_view_after_star_link_mode(look):
+def test_the_first_view_after_star_link_mode(look, monkeypatch):
     """Live 12-26 01:06: 焰灵偶 read right ahead of her before the minimap had her place, and the view turned away"""
     for blind in (1, 3):
         for pack in (False, True):
@@ -131,6 +131,9 @@ def test_the_first_view_after_star_link_mode(look):
         assert found is None and len(shots) == 1 and abs(angle_diff(bar, 30)) < 6
     # No bearing at all, as on a map without its picture: the look goes round as before
     assert len(look(None, blind=99)[2]) >= 5
+    # Each frame searches the whole map for her: no second one with a kibo beside her
+    monkeypatch.setattr(kibo, 'KIBO_BEARING_SECONDS', 0)
+    assert len(look(30, blind=1)[2]) > 1
 
 
 def test_the_look_after_a_catch_ends_at_an_hp_bar(look):

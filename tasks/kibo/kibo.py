@@ -79,6 +79,8 @@ PACK_TURNS = (KIBO_LOOK_STEP, -2 * KIBO_LOOK_STEP)
 # where she is again and the second one confirms it. Without a bearing the view was passed over, the one that faces the
 # kibo: 54 looks of 12-24 to 12-26, 14 with a plate there, 4 of those never seen again
 KIBO_LOOK_FRAMES = 4
+# Seconds for them at most: a frame that searches the whole map for her takes 1 to 7 s, with a kibo beside her
+KIBO_BEARING_SECONDS = 3
 # Taps on the lock button until the view is free, and seconds each has to show
 LOCK_OFF_TAPS = 3
 LOCK_OFF_SECONDS = 2
@@ -637,12 +639,13 @@ class KiboCatch(
             self.kibo_stand_into()
         # The first step is not measured yet, a bit less
         turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
+        bearing_timer = Timer(KIBO_BEARING_SECONDS).start()
         for k in range(KIBO_LOOKS):
             if k:
                 self.joystick.camera_rest()
             for _ in range(1 if k else KIBO_LOOK_FRAMES):
                 camera = self.minimap.update(self.device.screenshot()).camera
-                if camera is not None:
+                if camera is not None or bearing_timer.reached():
                     break
             if k:
                 # What the view really turned: more views if it was less than asked, the next one closer if it was more
