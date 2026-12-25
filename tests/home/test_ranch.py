@@ -1,12 +1,15 @@
+import time
+from types import SimpleNamespace
+
 import pytest
 from alasio.testing.screenshot import image
 
 from tasks.home.home import Home
 from tasks.home.labour import tile_center
 from tasks.home.ranch import (
-    GUIDE_RANCH_SPECIES, RanchKibo, RanchRecord, kibo_value, mine_on_ranch, order_sizes, plan_guide, plan_ranch,
-    protect_snapshot, protect_text, ranch_goods, ranch_policy, ranch_protected, ranch_removable, ranch_wants,
-    species_products, tile_species)
+    GUIDE_RANCH_SPECIES, HomeRanch, RanchKibo, RanchRecord, kibo_value, mine_on_ranch, order_sizes, plan_guide,
+    plan_ranch, protect_snapshot, protect_text, ranch_goods, ranch_policy, ranch_protected, ranch_removable,
+    ranch_wants, species_products, tile_species)
 from tasks.kibo.keywords import KiboSpecies
 
 PARTS = ('common_item', 302017)
@@ -268,6 +271,100 @@ class TestRun:
         home = ranch_home([kibo('火花雀')], guide, used=1, total=1, guide=True, replace='any')
         assert home.ranch() == 1
         assert [(k.name, c) for k, c in home.taps] == [('火花雀', -1), (guide[0].name, 1)]
+
+
+class TestExchange:
+    """HomeLoop.Ranch exchange: the kibo APC put there make way for what the loop has more use for"""
+    LIZARD, GOLEM, HEN = '穿甲蜥', '水灵偶', '菜鸡'
+
+    @pytest.fixture
+    def loop(self, tmp_path, monkeypatch):
+        from tasks.home import ranch as module
+        from tasks.home.loop import run
+        from tasks.home.loop.catalog import home_catalog
+        from tasks.home.loop.day import sold_goods
+        from tasks.home.loop.economy import HomeStock
+        from tasks.home.loop.state import HomeState
+        monkeypatch.setattr(module.RANCH_GRID_DRAG, 'drag_to_start', lambda main: None)
+        monkeypatch.setattr(run, 'home_arg', lambda config, group, arg, default=None: 'exchange')
+        saved = {}
+        monkeypatch.setattr(RanchRecord, 'save', lambda self, wants: saved.update(mine=self.mine))
+        catalog = home_catalog(59, dict.fromkeys(
+            (1000, 2004, 2007, 2008, 2009, 2014, 2020, 2021, 2022, 2023, 2027, 10001), 1), sells=sold_goods())
+        # plenty of everything the ranch does not make
+        inflow = {item: 3000. for recipe in catalog.recipes.values() for item, _ in recipe.materials
+                  if catalog.maker(item) is None and item not in catalog.crops and ':302' not in item}
+        day = SimpleNamespace(home=HomeStock(plots=94, inflow=inflow), stock={}, catalog=catalog)
+
+        def loop(ranch, idle, mine, guide=True, **kwargs):
+            home = ranch_home([kibo(cn) for cn in ranch], [kibo(cn) for cn in idle], len(ranch), len(ranch),
+                              guide=guide, **kwargs)
+            monkeypatch.setattr(RanchRecord, '__init__', lambda self, config: setattr(
+                self, 'mine', saved.get('mine', [species(cn) for cn in mine])))
+            home.ranch_wants = lambda orders=True: {}
+            home.ranch_codex = lambda: {species(cn) for cn in (self.LIZARD, self.GOLEM, self.HEN)}
+            home.loop_state = HomeState('test', folder=str(tmp_path))
+            home.loop_state.ranch_time = 0
+            home.loop_leads, home.loop_work = (lambda: True), (lambda: day)
+            home.saved = saved
+            return home
+
+        return loop
+
+    def test_only_what_apc_put_there(self, loop):
+        home = loop([self.LIZARD] * 3, [self.GOLEM, self.HEN], mine=[self.LIZARD] * 2)
+        assert home.loop_ranch() == 2
+        taps = [(k.name, c) for k, c in home.taps]
+        assert taps[:2] == [(self.LIZARD, -1)] * 2 and set(taps[2:]) == {(self.GOLEM, 1), (self.HEN, 1)}
+        # they are APC's now, the third 穿甲蜥 is the player's
+        assert sorted(home.saved['mine']) == sorted([species(self.GOLEM), species(self.HEN)])
+        assert home.loop_state.ranch_time
+
+    @pytest.mark.parametrize('kwargs', [{'mine': []}, {'mine': ['穿甲蜥'], 'protected': '穿甲蜥'}])
+    def test_not_theirs(self, loop, kwargs):
+        home = loop([self.LIZARD], [self.GOLEM], **kwargs)
+        assert home.loop_ranch() == 0 and home.taps == []
+
+    def test_not_looked_through_for_nothing(self, loop):
+        # nothing in the codex is better than what is there
+        home = loop([self.GOLEM], [self.LIZARD], mine=[self.GOLEM])
+        home.ranch_codex = lambda: {species(self.LIZARD)}
+        home.ranch_scan = lambda *args, **kwargs: pytest.fail('100 s for nothing')
+        assert home.loop_ranch() == 0
+
+    def test_the_next_best(self, loop):
+        # 菜鸡 brings more, none is idle
+        home = loop([self.LIZARD], [self.GOLEM], mine=[self.LIZARD])
+        assert home.loop_ranch() == 1 and home.saved['mine'] == [species(self.GOLEM)]
+
+    def test_open_order(self, loop):
+        home = loop([self.LIZARD], [self.GOLEM], mine=[self.LIZARD])
+        home.loop_state.board_needs = lambda: {'common_item:302014': 167}
+        assert home.loop_ranch() == 0 and home.taps == []
+
+    def test_wrong_kibo(self, loop):
+        home = loop([self.LIZARD], [self.GOLEM], mine=[self.LIZARD])
+        home.ranch_card = lambda: KiboSpecies.find(self.LIZARD)
+        assert home.loop_ranch() == 0
+        assert [c for _, c in home.taps] == [-1, 1, -1] and home.saved['mine'] == []
+
+    def test_when(self, loop, monkeypatch):
+        home = loop([self.LIZARD], [self.GOLEM], mine=[self.LIZARD])
+        looked = []
+        monkeypatch.setattr(HomeRanch, 'ranch', lambda self: 0)
+        home.loop_ranch = lambda: looked.append(1) or 1
+        # the chore of the guide leaves the kibo of the loop alone
+        assert home.ranch_policy() == 'empty_only'
+        assert home.ranch() == 1
+        home.loop_state.ranch_time = int(time.time()) - 6 * 86400
+        assert home.ranch() == 0
+        home.loop_state.ranch_time = 0
+        home.config.HomeRanch.Replace = 'empty_only'
+        assert home.ranch() == 0
+        home.config.HomeRanch.Replace = 'any'
+        assert home.ranch() == 1 and home.ranch_policy() == 'empty_only'
+        home.loop_leads = lambda: False
+        assert home.ranch() == 0 and home.ranch_policy() == 'any'
 
 
 class TestPage:

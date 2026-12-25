@@ -11,12 +11,13 @@ from module.base.server_day import SERVER_TZ, server_day
 from tasks.home.keywords import HomeBuilding
 from tasks.home.loop.catalog import home_catalog
 from tasks.home.loop.daily import HomeDaily
-from tasks.home.loop.day import loop_day
+from tasks.home.loop.day import loop_day, sold_goods
 from tasks.home.loop.economy import HomeStock, day_plan
 from tasks.home.loop.gather import (
-    coins_lost, gathering, gathering_day, gathering_placed, labour_gaps, main_good, ranch_worth)
+    coins_lost, gathering, gathering_day, gathering_placed, labour_gaps, main_good, ranch_swaps, ranch_worth)
 from tasks.home.loop.plan import loop_plan
 from tasks.home.loop.state import HomeState
+from tasks.kibo.keywords import KiboSpecies
 
 HOUR = 3600
 T = int(datetime(2026, 12, 23, 12, tzinfo=SERVER_TZ).timestamp())
@@ -28,6 +29,44 @@ PLACED = {1000: 2, 2004: 2, 2007: 2, 2008: 2, 2009: 1, 2014: 1, 2020: 1, 2021: 1
 @pytest.fixture
 def state(tmp_path):
     return HomeState('test', folder=str(tmp_path))
+
+
+class TestRanchSwaps:
+    # 穿甲蜥 makes 幽光鳞片 and 鳞光薄膜, no recipe takes them; 水灵偶 本质之砂, 菜鸡 锋锐利喙
+    LIZARD, GOLEM, HEN = (KiboSpecies.find(cn).id for cn in ('穿甲蜥', '水灵偶', '菜鸡'))
+    SCALE = 'common_item:302014'
+
+    @pytest.fixture
+    def home(self):
+        catalog = home_catalog(59, dict.fromkeys(PLACED, 1), sells=sold_goods())
+        # plenty of everything the ranch does not make
+        inflow = {item: 3000. for r in catalog.recipes.values() for item, _ in r.materials
+                  if catalog.maker(item) is None and item not in catalog.crops and ':302' not in item}
+        return HomeStock(plots=94, inflow=inflow), catalog
+
+    def test_the_most_coins(self, home):
+        swaps, coins = ranch_swaps(*home, [self.LIZARD] * 3, [self.LIZARD] * 2, [self.GOLEM, self.HEN, self.LIZARD])
+        assert swaps == [(self.LIZARD, self.HEN), (self.LIZARD, self.GOLEM)] and coins > 10000
+        for leaves, comes in (([self.LIZARD], [self.LIZARD]), ([], [self.GOLEM]), ([self.LIZARD], [])):
+            assert ranch_swaps(*home, [self.LIZARD], leaves, comes) == ([], 0)
+
+    def test_the_second_brings_less(self, home):
+        lizards = [self.LIZARD] * 12
+        _, one = ranch_swaps(*home, lizards, lizards, [self.HEN])
+        swaps, many = ranch_swaps(*home, lizards, lizards, [self.HEN] * 12)
+        assert 1 < len(swaps) and one < many < one * len(swaps)
+        assert many >= 1000 * len(swaps)
+
+    def test_last_of_what_is_wanted(self, home):
+        wanted = {self.SCALE}
+        assert ranch_swaps(*home, [self.LIZARD], [self.LIZARD], [self.GOLEM], wanted=wanted) == ([], 0)
+        swaps, _ = ranch_swaps(*home, [self.LIZARD] * 2, [self.LIZARD] * 2, [self.GOLEM, self.HEN], wanted=wanted)
+        assert len(swaps) == 1
+
+    def test_no_room_in_the_week(self, home, monkeypatch):
+        # what cannot be sold brings no coin
+        monkeypatch.setattr('tasks.home.loop.economy.WEEK_SALES', 0)
+        assert ranch_swaps(*home, [self.LIZARD], [self.LIZARD], [self.HEN]) == ([], 0)
 
 
 class TestGathering:

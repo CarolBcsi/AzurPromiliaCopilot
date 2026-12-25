@@ -201,6 +201,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - The food table is kept fuller than in the other modes, with one full table of food in reserve. If the table would run empty before the next visit, it comes back as soon as the food is cooked.
 - With "Food for the table" set to "Pick by itself", it picks the dishes that pay best for the kibo, and the farm sows some more of the crops they take. By default it only uses "Foods to use".
 - The rest of the farming stays with the mode you use now.
+- With "Exchange kibo on the ranch" set to "Only kibo APC put there", it looks through the ranch about once a week and exchanges APC's own kibo for ones that bring more home coins. Off by default.
 
 **Sell the goods only for sale** (off by default)
 - Sells mutated crops that cannot be eaten. Does not need the coin guide.

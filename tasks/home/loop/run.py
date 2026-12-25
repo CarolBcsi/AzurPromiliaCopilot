@@ -5,7 +5,8 @@ same lists, cards and drags as the other modes, nothing here reads a picture of 
 The production buildings (HomeProduce), the kitchen (HomeCook), the mill (HomeMill) and the sale (Home) go by it, and no
 order is left out as too much work. Farming stays with the mode the player has on; so does feeding, but the table is
 kept fuller: see feed_target(). With HomeLoop.Foods auto the plan picks the food, its cards are opened for the
-ingredients nobody read, and the farm sows what it takes beside the crops of the guide.
+ingredients nobody read, and the farm sows what it takes beside the crops of the guide. With HomeLoop.Ranch exchange the
+kibo APC put on the ranch make way for idle ones the plan has more use for.
 """
 import math
 import time
@@ -14,7 +15,7 @@ from collections import Counter
 from alasio.logger import logger
 
 from module.base.server_day import server_day
-from tasks.home.base import home_loop_leads, known_player_level
+from tasks.home.base import home_arg, home_loop_leads, known_player_level
 from tasks.home.cook import GUIDE_GOLD_DISHES
 from tasks.home.farm import GUIDE_CROPS
 from tasks.home.feed import food_options
@@ -22,13 +23,16 @@ from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct, HomeSeed
 from tasks.home.loop.catalog import base_key, seed_crops
 from tasks.home.loop.day import item_name
 from tasks.home.loop.economy import PLOT_USE, SaleRule
+from tasks.home.loop.gather import ranch_swaps
 from tasks.home.loop.notes import MILL, STATION_TASKS, HomeLoopNotes
 from tasks.home.loop.plan import raw_goods
 from tasks.home.loop.state import key_of
 from tasks.home.mill import mill_recipes
 from tasks.home.needs import needs_load, needs_ref, needs_save
 from tasks.home.produce import material_keys
+from tasks.home.ranch import RanchRecord, mine_on_ranch, ranch_protected, ranch_removable, species_products
 from tasks.home.sale import guide_dishes, sale_goods
+from tasks.kibo.keywords import KiboSpecies
 
 
 # A stack an open order wants some of goes only if it is worth this many of the order
@@ -44,6 +48,8 @@ FOOD_VISIT = 2
 LOOKS = 4
 # Seconds until such a number is read again: of any ingredient, and of one the food of the plan lacks
 LOOK_AGE, LOOK_SHORT = 7 * 86400, 8 * 3600
+# Seconds until the ranch is looked through again for exchanges, the 20 boxes take 100 s
+RANCH_AGE = 7 * 86400
 
 
 class HomeLoopRun(HomeLoopNotes):
@@ -568,6 +574,79 @@ class HomeLoopRun(HomeLoopNotes):
         return most
 
     """
+    Ranch
+    """
+
+    def loop_swaps(self):
+        """
+        Returns:
+            bool: If the loop exchanges kibo on the ranch (HomeLoop.Ranch). HomeRanch.Replace empty_only, chosen by
+                name, forbids it for every mode
+        """
+        return (self.loop_leads() and home_arg(self.config, 'HomeLoop', 'Ranch', 'keep') == 'exchange'
+                and self.config.HomeRanch.Replace != 'empty_only')
+
+    def ranch_policy(self):
+        # the chore only fills free places, with exchanges of its own the two would undo each other's
+        return 'empty_only' if self.loop_swaps() else super().ranch_policy()
+
+    def ranch(self):
+        added = super().ranch()
+        if self.loop_swaps() and time.time() - self.loop_state.ranch_time >= RANCH_AGE:
+            added += self.loop_ranch()
+        return added
+
+    def loop_ranch(self):
+        """
+        Exchange kibo APC put on the ranch for idle ones that bring more coins, see ranch_swaps(). The boxes are only
+        looked through if the species of the codex have one. A place that stays free is filled by the chore of the
+        next day.
+
+        Returns:
+            int: Kibo put on the ranch
+
+        Pages:
+            in: Any
+            out: page_home_ranch_manage if the boxes were looked through, else unchanged
+        """
+        day, record = self.loop_work(), RanchRecord(self.config)
+        if day is None or day.home is None:
+            return 0
+        self.loop_state.ranch_time = int(time.time())
+        # what the characters, the homestead and the open orders lack
+        wanted = {f'{table}:{item}' for table, item in self.ranch_wants(orders=False)}
+        wanted |= {key for key, amount in self.loop_state.board_needs().items() if amount > day.stock.get(key, 0)}
+
+        def swaps(ranch, leaves, comes):
+            pairs, coins = ranch_swaps(day.home, day.catalog, ranch, leaves, comes, wanted=wanted)
+            logger.attr('LoopRanchSwaps', f'{[(_kibo(a), _kibo(b)) for a, b in pairs]}, {coins:.0f} coins a day more')
+            return pairs
+
+        # with one of every species the codex has: the kinds it would take, and the next best if none of those is idle
+        kinds = {species: frozenset(goods) for species, goods in species_products().items()}
+        wants = set()
+        for _ in range(2):
+            wants |= {kinds[species] for _, species in swaps(record.mine, record.mine, [
+                species for species, kind in kinds.items() if species in self.ranch_codex() and kind not in wants])}
+        if not wants:
+            return 0
+        useful = {species for species, kind in kinds.items() if kind in wants}
+        self.ranch_open()
+        ranch, idle = self.ranch_scan(useful)
+        logger.attr('Ranch', sorted(kibo.name for kibo in ranch))
+        record.mine = mine_on_ranch(record.mine, ranch)
+        leaves = ranch_removable(ranch, 'mine_only', record.mine, ranch_protected(self.config.HomeRanch.Protected))
+        off, on = [], []
+        for pair in swaps(*[[kibo.species for kibo in part] for part in (ranch, leaves, idle)]):
+            for species, part, out in zip(pair, (leaves, idle), (off, on)):
+                out.append(next(kibo for kibo in part if kibo.species == species))
+                part.remove(out[-1])
+        added = self.ranch_exchange(off, on, record, lambda species: species is not None and species.id in useful)
+        record.save(self.ranch_wanted)
+        logger.attr('LoopRanchAdded', added)
+        return added
+
+    """
     Sale
     """
 
@@ -620,6 +699,10 @@ def _dish(recipe):
         HomeCooking | None: The card of a recipe of the plan
     """
     return next((d for d in HomeCooking.all() if d.variants and d.variants[0][1] == recipe.product), None)
+
+
+def _kibo(species):
+    return KiboSpecies.find(species).cn
 
 
 def _ref(key):

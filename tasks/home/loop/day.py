@@ -52,6 +52,7 @@ class LoopDay:
     catalog: Catalog = field(default_factory=Catalog)
     # What was read, and the hours the table has to last
     stock: dict = field(default_factory=dict)
+    home: 'HomeStock | None' = None
     hours: float = 0.
     # Hours the food on the table lasts with the rows of this visit, and satiety they use in `hours`
     lasts: float = 0.
@@ -230,7 +231,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     rules = sale_rules(home, catalog, plan, held)
     out.week = next_week(rules, home, catalog, *measured)
     out.sales = sell_early(rules, home, catalog, out.week)
-    out.catalog, out.stock, out.hours = catalog, home.stock, hours
+    out.catalog, out.home, out.stock, out.hours = catalog, home, home.stock, hours
     spare = {item: max(amount - (keep or {}).get(item, 0), 0) for item, amount in home.stock.items()}
     out.start = rows_to_start(replace(home, stock=spare), catalog, plan, state.credit, LEAD_HOURS,
                               first=food_to_make(home, catalog, plan, hours))

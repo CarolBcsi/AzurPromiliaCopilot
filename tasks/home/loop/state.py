@@ -133,6 +133,8 @@ class HomeState:
         self.seedless = data.get('seedless') or {}
         # Game day the seeds of the plan were bought
         self.seeds_day = data.get('seeds_day') or ''
+        # Unix seconds the ranch was looked through for exchanges
+        self.ranch_time = int(data.get('ranch_time') or 0)
         # Game day the stock list was read to its end for the goods only for sale
         self.surplus_day = data.get('surplus_day') or ''
         # key -> unix seconds since when a good that may be sold is there
@@ -166,7 +168,7 @@ class HomeState:
             'locked': self.locked, 'looks': self.looks, 'sown': self.sown,
             'seedless': self.seedless,
             'seeds_day': self.seeds_day, 'table_max': self.table_max,
-            'surplus_day': self.surplus_day, 'waits': self.waits,
+            'surplus_day': self.surplus_day, 'waits': self.waits, 'ranch_time': self.ranch_time,
             'empty': self.empty, 'visits': list(self.visits),
             'crafts': [list(v) for v in self.crafts], 'crafts_since': self.crafts_since,
             'costs': {k: list(v) for k, v in sorted(self.costs.items())},
