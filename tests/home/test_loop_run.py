@@ -9,9 +9,9 @@ import pytest
 
 from tasks.home.base import home_guide_leads
 from tasks.home.keywords import HomeProduct
-from tasks.home.loop import notes
+from tasks.home.loop import notes, run
 from tasks.home.loop.day import home_stock
-from tasks.home.loop.run import HomeLoop
+from tasks.home.loop.run import HomeLoopRun
 from tasks.home.loop.state import HomeState
 from tasks.home.sale import sale_name
 
@@ -69,7 +69,7 @@ class Hands:
         if self.most is None:
             return None, None, []
         self.free[self.open] = self.panel_idle_rows() - 1
-        return min(amount, self.most), None, []
+        return min(amount, self.most), None, [(5000, need) for _, _, need in recipe.materials]
 
     def ui_goto(self, page):
         self.done.append('back')
@@ -81,13 +81,13 @@ def make(tmp_path, monkeypatch):
     monkeypatch.setattr(notes, 'known_player_level', lambda config, default=0: 55)
     monkeypatch.setattr('tasks.home.building.BuildingLayoutRecord.for_config',
                         lambda config: SimpleNamespace(slots={5: SMELTER, 2: WORKSHOP}))
-    monkeypatch.setattr(HomeLoop, 'loop_records', lambda self: None)
+    monkeypatch.setattr(HomeLoopRun, 'loop_records', lambda self: None)
     # without a kitchen and a farm there is no food, and nothing is made
-    monkeypatch.setattr(HomeLoop, 'loop_placed', lambda self: {SMELTER: 1, WORKSHOP: 1, 2027: 1})
-    monkeypatch.setattr(HomeLoop, 'loop_plots', lambda self: 80)
-    monkeypatch.setattr(HomeLoop, 'loop_foods', lambda self: None)
+    monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: {SMELTER: 1, WORKSHOP: 1, 2027: 1})
+    monkeypatch.setattr(HomeLoopRun, 'loop_plots', lambda self: 80)
+    monkeypatch.setattr(HomeLoopRun, 'loop_foods', lambda self: None)
 
-    class Task(HomeLoop, Hands):
+    class Task(HomeLoopRun, Hands):
         pass
 
     def make(mode='run', guide=False, **switches):
@@ -135,6 +135,15 @@ class TestProduction:
         # what the orders still take, and what the player keeps of every good no building makes
         assert main.reserves[('common_item', ORE)] == 38
         assert main.reserves[('common_item', BEAK)] == 100
+
+    def test_what_a_batch_takes(self, make, monkeypatch):
+        lines = []
+        monkeypatch.setattr(run.logger, 'attr', lambda name, text: lines.append(f'[{name}] {text}'))
+        main = make()
+        stock(main, PLENTY)
+        main.produce_rest({('common_item', ORE): 38}, 100)
+        lines = [line for line in lines if line.startswith('[LoopBatch]')]
+        assert len(lines) == main.rows and any('镜铁矿 5000 - ' in line and 'keeps 38' in line for line in lines)
 
     @pytest.mark.parametrize('beaks, crafts', [(138, False), (5000, True)])
     def test_reserve_is_kept(self, make, beaks, crafts):

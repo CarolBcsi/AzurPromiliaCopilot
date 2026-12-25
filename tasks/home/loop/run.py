@@ -5,14 +5,18 @@ same lists, cards and drags as the other modes, nothing here reads a picture of 
 So far the production buildings (HomeProduce) and the sale (Home) go by it, and no order is left out as too much work.
 Cooking, milling, farming and feeding stay with the mode the player has on.
 """
+import time
+
 from alasio.logger import logger
 
 from tasks.home.base import home_coin_guide, home_loop_leads
 from tasks.home.keywords import HomeBuilding, HomeProduct
 from tasks.home.loop.catalog import base_key
+from tasks.home.loop.day import item_name
 from tasks.home.loop.notes import STATION_TASKS, HomeLoopNotes
 from tasks.home.loop.plan import raw_goods
 from tasks.home.loop.state import key_of
+from tasks.home.produce import material_keys
 from tasks.home.sale import guide_dishes, sale_goods
 
 
@@ -20,7 +24,7 @@ from tasks.home.sale import guide_dishes, sale_goods
 ORDERS_WORTH = 4
 
 
-class HomeLoop(HomeLoopNotes):
+class HomeLoopRun(HomeLoopNotes):
     # Raw goods HomeProduce keeps (MaterialReserve) and what the orders, the forge and the cards take, of this visit
     loop_reserves = {}
 
@@ -116,11 +120,16 @@ class HomeLoop(HomeLoopNotes):
             for recipe, amount in batches:
                 if not self.panel_idle_rows():
                     break
-                made, _, _ = self.produce_recipe(building, recipe, None, 0, reserves=kept, guide=True, amount=amount)
+                made, _, goods = self.produce_recipe(building, recipe, None, 0, reserves=kept, guide=True,
+                                                     amount=amount)
                 if made is None:
                     # not confirmed: no second tap on a start that may have gone through
                     break
                 started += made
+                if made:
+                    logger.attr('LoopBatch', f'{made} {recipe.cn}: ' + ', '.join(
+                        f'{item_name(key_of(ref))} {owned} - {need * made}, keeps {kept.get(ref, 0)}'
+                        for ref, (owned, need) in zip(material_keys(recipe, goods), goods)))
             self.produce_made += started
             if started:
                 self.device.screenshot()
@@ -144,20 +153,23 @@ class HomeLoop(HomeLoopNotes):
         day = self.loop_work()
         if day is None:
             return {}
-        wanted = self.loop_state.board_needs()
-        out = {}
+        now, wanted = time.time(), self.loop_state.board_needs()
+        out, shown = {}, {}
         for name, (price, _) in sale_goods(guide=True).items():
             if price.item in guide_dishes():
                 if home_coin_guide(self.config):
                     out[name] = price, False
+                    shown[price.cn] = 'marked up'
                 continue
             key = base_key(key_of(price.item))
             rule = day.sales.get(key)
             # a stack goes as a whole, with what the orders on the board want of it
             if rule is not None and rule.marked_up >= ORDERS_WORTH * wanted.get(key, 0):
                 # at the base price only if most of it may go
-                out[name] = price, rule.usual * 2 > rule.marked_up
-        logger.attr('LoopSale', {price.cn: usual for price, usual in out.values()})
+                usual = rule.usual * 2 > rule.marked_up
+                out[name] = price, usual
+                shown[price.cn] = f'{self.loop_state.expected(key, now)} {"at any price" if usual else "marked up"}'
+        logger.attr('LoopSale', shown)
         return out
 
 

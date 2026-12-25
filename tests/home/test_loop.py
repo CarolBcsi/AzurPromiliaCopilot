@@ -577,9 +577,9 @@ def test_tasks_note():
     # the notes wrap the readers of every home task, and the readers they wrap exist
     from tasks.home import home
     from tasks.home.loop.notes import HomeLoopNotes
-    from tasks.home.loop.run import HomeLoop
+    from tasks.home.loop.run import HomeLoopRun
     for cls in (home.Home, home.HomeCookTask, home.HomeMillTask, home.HomeHatchTask, home.HomeProduceTask):
-        assert cls.__mro__[1:3] == (HomeLoop, HomeLoopNotes)
+        assert cls.__mro__[1:3] == (HomeLoopRun, HomeLoopNotes)
     wraps = {'get_food_satiety': home.Home, 'farm_plant': home.Home, 'seed_stocks': home.Home,
              'seed_queue': home.Home, 'order_demands': home.HomeProduceTask, 'produce_recipe': home.HomeProduceTask,
              'produce_building': home.HomeProduceTask, 'cook_open': home.HomeCookTask, 'mill_card': home.HomeMillTask,

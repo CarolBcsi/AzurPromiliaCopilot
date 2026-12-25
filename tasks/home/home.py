@@ -18,7 +18,7 @@ from tasks.home.forge import HomeForge
 from tasks.home.fruit_tree import HomeFruitTree
 from tasks.home.hatch import HomeHatch
 from tasks.home.labour import HomeLabour
-from tasks.home.loop.run import HomeLoop
+from tasks.home.loop.run import HomeLoopRun
 from tasks.home.mill import HomeMill
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
@@ -78,7 +78,7 @@ def chore_delay(config, finish, *, food_hours=None):
     config.task_delay(target=target, server_update=True)
 
 
-class Home(HomeLoop, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, HomeForge, HomeConstruct,
+class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, HomeForge, HomeConstruct,
            HomeOrder, HomeTech, HomeTotem, HomeSale, HomeFruitTree):
     @alasio_task('Home')
     def run(self):
@@ -136,8 +136,11 @@ class Home(HomeLoop, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, Ho
         for ref, amount in self.construct_reserve.items():
             reserve[ref] = reserve.get(ref, 0) + amount
         self.home_needs_save('home', make=make, reserve=reserve)
-        goods = self.loop_sale_goods() if self.config.Home.SellBoosted and self.loop_leads() else None
-        guide_sale = home_guide_leads(self.config) and self.config.Home.SellBoosted
+        goods = self.loop_sale_goods() if self.loop_leads() else None
+        if goods and not self.config.Home.SellBoosted:
+            logger.info('出售涨价成品 is off: the goods of LoopSale stay')
+            goods = None
+        guide_sale = self.config.Home.SellBoosted and home_guide_leads(self.config)
         if guide_sale or goods or self.config.Home.SellSurplus:
             self.sell_guide_goods(guide=guide_sale, surplus=self.config.Home.SellSurplus, goods=goods)
         if quest:
@@ -159,7 +162,7 @@ class Home(HomeLoop, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, Ho
         self.config.task_delay(minute=minutes, server_update=True)
 
 
-class HomeCookTask(HomeLoop, HomeCook):
+class HomeCookTask(HomeLoopRun, HomeCook):
     @alasio_task('HomeCook')
     def run(self):
         """
@@ -187,7 +190,7 @@ class HomeCookTask(HomeLoop, HomeCook):
         chore_delay(self.config, finish, food_hours=self.table_hours() if feeding else None)
 
 
-class HomeMillTask(HomeLoop, HomeMill):
+class HomeMillTask(HomeLoopRun, HomeMill):
     @alasio_task('HomeMill')
     def run(self):
         """
@@ -211,7 +214,7 @@ class HomeMillTask(HomeLoop, HomeMill):
         self.config.task_delay(target=target, server_update=True)
 
 
-class HomeHatchTask(HomeLoop, HomeHatch):
+class HomeHatchTask(HomeLoopRun, HomeHatch):
     @alasio_task('HomeHatch')
     def run(self):
         """
@@ -229,7 +232,7 @@ class HomeHatchTask(HomeLoop, HomeHatch):
         chore_delay(self.config, [])
 
 
-class HomeProduceTask(HomeLoop, HomeProduce):
+class HomeProduceTask(HomeLoopRun, HomeProduce):
     @alasio_task('HomeProduce')
     def run(self):
         """
