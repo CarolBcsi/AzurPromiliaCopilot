@@ -11,11 +11,13 @@ from assets.home.hatch.asset import (
     SHOWCASE_CLOSE)
 from module.base.button import get_button
 from module.config.config import Config
+from module.config.config_file import ConfigFile
 from tasks.base.page import page_home_building, page_home_cook, page_home_hatch
 from tasks.home.building import BUILDING_LIST_DRAG, LIST_LABEL
 from tasks.home.hatch import (
     BADGE_COLORS, HATCHERY, NEST_COLUMNS, NEST_ORIGIN, NEST_PITCH, OCR_EGG_TITLE, OCR_HATCH_NAME, UNKNOWN_EGG,
     egg_candidates, nest_place)
+from tasks.home.hatch_rows import HatchRows
 from tasks.home.home import HomeHatchTask
 from tasks.kibo.keywords import KiboEgg
 from tests.sim import SimDevice
@@ -214,9 +216,12 @@ class EggGrid(SimDevice):
 
 class TestIncubate:
     @staticmethod
-    def incubate(clock, monkeypatch, eggs):
+    def incubate(clock, monkeypatch, eggs, elsewhere=()):
+        """`elsewhere`: names of the eggs that lie in the rows of another hatchery by the record"""
         main = HomeHatchTask.__new__(HomeHatchTask)
         main.config = Config('template', task='HomeHatch')
+        main._hatch_rows, main.hatch_number = HatchRows(), 10
+        main._hatch_rows.left(11, 0, [[egg.id for egg in KiboEgg.find_all(name)] for name in elsewhere])
         main.interval_timer = {}
         main.device = device = EggGrid(clock, eggs)
         main.hatch_idle_rows = lambda: 4 - len(device.started)
@@ -271,6 +276,31 @@ class TestIncubate:
         eggs = {element: KiboEgg.find_all(f'普通奇波蛋·{element}') for element in elements}
         assert all(len(found) == 2 for found in eggs.values())
         return {egg.id: elements[element] for element, found in eggs.items() for egg in found}
+
+    @pytest.mark.parametrize('noted, taps', [
+        # All known: none of them is tapped
+        (5, 0),
+        # Some, or none: those behind the known ones, each once
+        (3, 2), (0, 5),
+        # More than there are, as after eggs taken out by hand: a free one waits for the others
+        (6, 5), (8, 5),
+    ])
+    def test_eggs_known_from_other_hatcheries(self, clock, monkeypatch, noted, taps):
+        eggs = [('pale', 'busy', f'busy{i}') for i in range(5)] + [('pale', 'free', f'free{i}') for i in range(3)]
+        started, device = self.incubate(clock, monkeypatch, eggs, ['普通的恩赞奇波蛋'] * noted)
+        # Whatever is noted, no free egg stays behind, and a busy one is tapped once at most
+        assert started == 3 and sorted(device.started) == ['free0', 'free1', 'free2']
+        busy = [tap for tap in device.taps if 'busy' in tap]
+        assert len(busy) == len(set(busy))
+        # The end, when no other egg is left, takes the ones that are left over
+        first = device.taps[:device.taps.index(device.started[-1]) + 1]
+        assert len([tap for tap in first if 'busy' in tap]) == taps
+
+    def test_known_eggs_of_another_kind(self, clock, monkeypatch):
+        # The one egg of the better kind lies elsewhere: it is not tapped before the free ones
+        eggs = [('dark', 'busy', 'dawn'), ('pale', 'free', 'free0'), ('pale', 'free', 'free1')]
+        started, device = self.incubate(clock, monkeypatch, eggs, ['曦光之蛋'])
+        assert started == 2 and device.taps.index('dawn') > device.taps.index('free1')
 
     def test_the_element_the_exploration_wants_first(self, clock, monkeypatch):
         eggs = [('dark', 'busy', 'a水'), ('dark', 'free', 'b水'), ('dark', 'free', 'c冰'), ('dark', 'free', 'd火'),
@@ -364,6 +394,29 @@ class TestIncubate:
     def test_none_left(self, clock, monkeypatch):
         started, device = self.incubate(clock, monkeypatch, [('pale', 'busy', 'a'), ('dark', 'busy', 'b')])
         assert started == 0 and sorted(set(device.taps)) == ['a', 'b']
+
+
+class TestRows:
+    def test_left_and_others(self, tmp_path):
+        file = ConfigFile('apc', 'hatch_rows', folder=str(tmp_path))
+        rows = HatchRows(file)
+        rows.left(10, 0, [[1], [2], [3], [4]], now=1000)
+        rows.left(19, 0, [[5, 6], [7]], now=1000)
+        # The first two hatched and were taken, one was started; read by the next run
+        rows = HatchRows(file)
+        rows.left(10, 2, [[8]], now=2000)
+        rows = HatchRows(file)
+        assert rows.others(19, now=2000) == [[3], [4], [8]]
+        assert rows.others(10, now=2000) == [[5, 6], [7]]
+        # On screen is a hatchery whose number is not read: nothing is noted, all count
+        rows.left(0, 0, [[9]], now=2000)
+        assert rows.others(0, now=2000) == [[3], [4], [8], [5, 6], [7]]
+        # All taken, and one not seen for days
+        rows.left(10, 0, [], now=2000)
+        assert rows.others(19, now=2000) == [] and rows.others(10, now=1000 + 48 * 3600) == []
+
+    def test_the_template_keeps_none(self):
+        assert HatchRows.for_config(Config('template')).file is None
 
 
 class TestCard:

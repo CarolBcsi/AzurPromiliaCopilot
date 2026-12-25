@@ -20,6 +20,7 @@ from tasks.codex.record import CodexRecord
 from tasks.home.building import (
     BUILDING_LIST, BUILDING_LIST_DRAG, LABEL_NUMBER, LIST_COLUMN_DX, LIST_COLUMNS, LIST_LABEL, LIST_ROW_DY,
     LIST_ROW_PITCH, TILE_LABEL_NEAR, HomeBuildingList)
+from tasks.home.hatch_rows import HatchRows
 from tasks.home.keywords import HomeBuilding
 from tasks.kibo.box_full import LAST_ROOM_TEXT, NUMBER_ROOM, KiboBoxFull, kibo_room_kept, kibo_room_special
 from tasks.kibo.card import CARDS
@@ -159,6 +160,11 @@ class HomeHatch(HomeBuildingList):
     _hatch_egg_priority = None
     # What an egg may bring for the 探索度 (tasks/codex/plan.egg_gains)
     _hatch_egg_gains = None
+    # The eggs in the rows of the hatcheries, and the NO.x of the one on screen, 0 if not known
+    _hatch_rows = None
+    hatch_number = 0
+    # The eggs started in this visit of a hatchery, by the eggs their labels can be
+    hatch_started = ()
     hatch_title_taps = 0
 
     def hatch_egg_priority(self):
@@ -597,7 +603,46 @@ class HomeHatch(HomeBuildingList):
         out.sort(key=lambda option: option[0])
         return out
 
-    def hatch_pick(self, options, busy, titles, wanted=None):
+    def hatch_rows_record(self):
+        """
+        Returns:
+            HatchRows: The eggs in the rows of the hatcheries, loaded once a run
+        """
+        if self._hatch_rows is None:
+            self._hatch_rows = HatchRows.for_config(self.config)
+        return self._hatch_rows
+
+    @staticmethod
+    def hatch_order(options, titles, others):
+        """
+        The eggs that are free by the record come first: APC starts the first egg of a kind, so of the eggs with one
+        label the first ones are those in the slots of the other hatcheries.
+
+        Args:
+            options (list): hatch_egg_options()
+            titles (dict[int, list[KiboEgg]]): Of the places that were tapped, those are known to be free
+            others (list[list[int]]): HatchRows.others(), without those found in this visit
+
+        Returns:
+            tuple[list, list, set[int]]: The options in the order to tap them, those of the labels that all lie in other
+                hatcheries, for when nothing else is left, and the places of the eggs taken for one of `others`
+        """
+        labels, known = {}, set()
+        for index, (_, button, eggs) in enumerate(options):
+            if eggs and nest_place(button.nest) not in titles:
+                labels.setdefault(tuple(egg.id for egg in eggs), []).append(index)
+        out, late = list(options), []
+        for label, places in labels.items():
+            count = sum(any(egg in label for egg in eggs) for eggs in others)
+            known |= {nest_place(options[index][1].nest) for index in places[:count]}
+            if count >= len(places):
+                late += places
+                continue
+            for index, source in zip(places, places[count:] + places[:count]):
+                out[index] = options[source]
+        return [out[i] for i in range(len(out)) if i not in late], [options[i] for i in sorted(late)], known
+
+    def hatch_pick(self, options, busy, titles, wanted=None, others=None):
         """
         Select the best egg. The grid cuts 普通奇波蛋·冰 and 普通奇波蛋·火 to the same label, which ranks as the best
         egg it can be. Such an egg is started if the title of its card is no worse than the next egg, else the next
@@ -609,6 +654,7 @@ class HomeHatch(HomeBuildingList):
             titles (dict[int, list[KiboEgg]]): Place -> the eggs it can be, added to
             wanted (set[int] | None): KiboEgg ids, hatch_wanted(): then an egg has to be one of them, by the title of
                 its card if the label leaves it open
+            others (list[list[int]] | None): HatchRows.others(), those that were tapped are taken out
 
         Returns:
             tuple: The option that is selected, None if there is no free egg, or none that is wanted
@@ -617,8 +663,11 @@ class HomeHatch(HomeBuildingList):
             in: page_home_hatch
             out: page_home_hatch
         """
-        options = list(options)
-        while options:
+        others = [] if others is None else others
+        options, late, known = self.hatch_order(options, titles, others)
+        while options or late:
+            if not options:
+                options, late = late, []
             option = options.pop(0)
             rank, button, eggs = option
             place = nest_place(button.nest)
@@ -630,6 +679,10 @@ class HomeHatch(HomeBuildingList):
                 continue
             if not self.hatch_select(option):
                 busy.add(place)
+                # One behind the known ones is one more. An egg of the record may count for two labels
+                row = next((row for row in others if any(egg.id in row for egg in eggs)), None)
+                if place in known and row is not None:
+                    others.remove(row)
                 continue
             # The last part of a rank is the id of the egg, that is no reason for another tap
             if not unclear and (not options or place in titles or self.hatch_title_taps >= TITLE_TAPS
@@ -871,6 +924,8 @@ class HomeHatch(HomeBuildingList):
         # Places of the eggs found in a slot of another hatchery in this visit: nothing on them tells, so each is
         # tapped once and remembered
         busy, titles = set(), {}
+        others = self.hatch_rows_record().others(self.hatch_number)
+        self.hatch_started = []
         wanted = self.hatch_wanted()
         for _ in range(HATCH_ROWS):
             if self.hatch_cards_out:
@@ -880,7 +935,8 @@ class HomeHatch(HomeBuildingList):
             logger.attr('HatchIdle', idle)
             if not idle:
                 break
-            option = self.hatch_pick(self.hatch_egg_options(skip=busy, titles=titles), busy, titles, wanted=wanted)
+            option = self.hatch_pick(
+                self.hatch_egg_options(skip=busy, titles=titles), busy, titles, wanted=wanted, others=others)
             if option is None and wanted is not None:
                 logger.info('奇波小屋空位不多了，只孵可能孵出没星结过的种类的蛋，其他蛋先留着 / Few places are left in '
                             'the kibo house, only eggs that can hatch a first star-link are started')
@@ -893,6 +949,7 @@ class HomeHatch(HomeBuildingList):
             if not self.hatch_start():
                 break
             started += 1
+            self.hatch_started.append([egg.id for egg in option[2]])
             place, used = nest_place(option[1].nest), HATCH_ROWS - idle
             busy = {place_after_start(egg, place, used) for egg in busy}
             titles = {place_after_start(egg, place, used): eggs for egg, eggs in titles.items() if egg != place}
@@ -932,6 +989,7 @@ class HomeHatch(HomeBuildingList):
             out: page_home_building, the list where it was
         """
         self.hatch_open(tile)
+        self.hatch_started = []
         taken = self.hatch_collect()
         # The hatcheries share the eggs: once none is left to start, a visit only takes the kibo
         if self.config.HomeHatch.Incubate and not (
@@ -942,6 +1000,8 @@ class HomeHatch(HomeBuildingList):
         self.device.screenshot()
         eggs = len(self.match_multi(HATCH_NEST, search=None))
         busy = HATCH_ROWS - self.hatch_idle_rows()
+        before = max(busy - len(self.hatch_started), 0)
+        self.hatch_rows_record().left(self.hatch_number, before, list(self.hatch_started))
         queue = self.hatch_queue_text()
         self.ui_goto(page_home_building)
         return taken, eggs, busy, queue
@@ -1114,6 +1174,7 @@ class HomeHatch(HomeBuildingList):
                 fill = (incubate and (has_word(state, '空闲') or has_word(state, '工作'))
                         and not self.hatch_cards_out and not self.hatch_eggs_out)
                 if has_word(state, '待收取') or fill:
+                    self.hatch_number = number
                     got, eggs, used, queue = self.hatchery_visit(tile)
                     taken += got
                     if self.hatch_collect_blocked:
