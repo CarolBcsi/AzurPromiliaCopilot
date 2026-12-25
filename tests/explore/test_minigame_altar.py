@@ -374,21 +374,25 @@ def test_t14_four_position_path_covers_every_combination():
     assert len(T14_PILLAR_HAMILTONIAN_4) == 63 and len(seen4) == 64 and len(seen3) == 27
 
 
-def test_t14_6040900_pillars_take_the_four_position_path(monkeypatch):
+def test_t14_rotary_pillars_take_their_own_presses_first_then_every_combination(monkeypatch):
     from tasks.explore.minigames.solvers_extra import T14_PILLAR_HAMILTONIAN, T14_PILLAR_HAMILTONIAN_4
 
     spec = minigame_spec(10194)
     paths = {}
-    def rotary(ui, child, pos, *a, path=None):
-        paths.setdefault(child.id, path)
+
+    def rotary(ui, child, pos, path, known=0):
+        paths[child.id, pos[:2]] = path[:known], path[known:]
         return 'locked'
 
     monkeypatch.setattr(altar, '_rotary', rotary)
-    monkeypatch.setattr(altar, '_count', lambda *a, **k: 2)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [])
     for cid in (10217, 10218):
         altar._child(_ui(spec), child_playable_spec(spec, cid), 2)
-    assert paths == {10217: T14_PILLAR_HAMILTONIAN, 10218: T14_PILLAR_HAMILTONIAN_4}
+    assert paths == {
+        (10217, (272.133, -212.514)): ((0, 0, 1), T14_PILLAR_HAMILTONIAN),
+        (10217, (278.593, -217.874)): ((0, 0, 1, 2, 2), T14_PILLAR_HAMILTONIAN),
+        (10218, (88.27, -390.54)): ((0, 0, 0, 1, 1, 2, 2), T14_PILLAR_HAMILTONIAN_4),
+        (10218, (80.01, -394.21)): ((0, 0, 1, 1, 1), T14_PILLAR_HAMILTONIAN_4)}
 
 
 @pytest.mark.usefixtures('slow_looks')

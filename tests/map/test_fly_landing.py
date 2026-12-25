@@ -343,6 +343,37 @@ def test_every_flight_tells_how_it_landed(monkeypatch):
     assert any('flies on after the release (stick at' in line for line in lines)
 
 
+def _hangs(monkeypatch, radius):
+    """Closing in on a ledge: metres from its middle at every look from hovering, and whether she got off there"""
+    looks, off = [], []
+    close = control.MapControl._fly_hover_in
+
+    def spy(self, target, speed, stands):
+        def look(position):
+            looks.append((distance(position, target), stands(position)))
+            return looks[-1][1]
+        return close(self, target, speed, look)
+
+    monkeypatch.setattr(control.MapControl, '_fly_hover_in', spy)
+    for seed in range(20):
+        off.append(land(monkeypatch, 0.6, seed, ledge=radius)[0])
+    return looks, sorted(off)
+
+
+def test_over_a_wide_platform_she_gets_off_and_walks(monkeypatch):
+    # 12-25 16:53:10-23 altar 10194: eight pushes for the last 9 m to the middle of a platform 14 m wide
+    looks, off = _hangs(monkeypatch, 7.)
+    assert any(ok and metres > 3.5 for metres, ok in looks)
+    # 1.3 m of floor all round her is enough
+    assert all(ok == (metres <= 6.4) for metres, ok in looks if metres <= 5.7 or metres > 6.4), looks
+    assert off[17] <= 7., off
+
+
+def test_a_narrow_ledge_is_closed_in_on_as_before(monkeypatch):
+    looks, _ = _hangs(monkeypatch, 1.25)
+    assert looks and all(metres <= 1.3 for metres, ok in looks if ok), looks
+
+
 def test_closing_in_has_a_time_limit(monkeypatch):
     monkeypatch.setattr(control.MapControl, 'FLY_HOVER_LIMIT', 0.)
     asked = []
