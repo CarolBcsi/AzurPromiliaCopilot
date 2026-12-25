@@ -27,6 +27,7 @@ class _Walk(SpecialWatch):
         self.plain = True
         monkeypatch.setattr(special, 'is_minimap_plain', lambda image: self.plain)
         monkeypatch.setattr(special, 'game_lang', lambda: 'cn')
+        monkeypatch.setattr(special, 'LOOK_CLIENTS', ('cn',))
         self._special_seen_once = lambda: None
 
     def look(self, x, z, seconds=1., read=0., new=True):
@@ -152,3 +153,14 @@ def test_no_proof_on_a_client_whose_marker_was_never_seen(monkeypatch):
     walk.way(98.)
     monkeypatch.setattr(special, 'game_lang', lambda: 'jp')
     assert not walk.is_special_seen_clear()
+
+
+@pytest.mark.parametrize('lang', ['cn', 'jp'])
+def test_no_way_here_proves_anything_as_shipped(monkeypatch, lang):
+    """12-25 13:24: flown to within 35 m of a special kibo without its marker, it came up when she got on again"""
+    shipped = special.LOOK_CLIENTS
+    walk = _Walk(monkeypatch)
+    monkeypatch.setattr(special, 'LOOK_CLIENTS', shipped)
+    monkeypatch.setattr(special, 'game_lang', lambda: lang)
+    walk.way(98.)
+    assert walk._special_looks and not walk.is_special_seen_clear()
