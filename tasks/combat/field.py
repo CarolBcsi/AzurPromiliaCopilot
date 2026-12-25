@@ -338,7 +338,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._field_gold = gold and on
             self._field_idle = not on
             return True
-        if self._field_own and self.field_plates_stay():
+        if self._field_own and not self.field_start_held():
             self._field_turned = False
             self.field_attack()
         return True
@@ -380,31 +380,32 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         return False
 
-    def field_plates_stay(self):
+    def field_start_held(self):
         """
-        The last look before a hit on something that does not fight yet: field_special_now(), and the plates again. The
-        word SPECIAL comes a moment after the plate of a special kibo, and the name of a 闪光 one is the plain one.
+        The last looks before a hit on something that does not fight yet. The word SPECIAL comes a moment after its
+        plate, and the name of a 闪光 kibo is the plain one: every plate on screen has to be there for WORD_SECONDS and
+        have nothing written above it. field_special_now() comes last, right before the hit.
 
         Returns:
-            bool: If nothing special shows, and every plate on screen was there WORD_SECONDS before and has nothing
-                written above it
+            str: What holds the hit back, '' if nothing does
         """
         before = self.field_plates_shown()
         rest = WORD_SECONDS - time.time() + (getattr(self.device, 'frame_time', None) or time.time())
         if rest > 0:
             for _ in self.loop(timeout=Timer(rest)):
                 pass
-        if self.field_special_now():
-            self._field_kibo_at = self._field_special_at = time.time()
-            return False
+        self.device.screenshot()
         for plate in self.field_plates_shown():
             if all(math.dist(plate.icon, other.icon) > KIBO_PLATE_PERSIST_PX for other in before):
                 logger.info(f'{plate} was not there a moment ago, another look before the first hit')
-                return False
+                return 'new plate'
             if plate_word(self.device.image, plate):
                 logger.info(f'Something is written above {plate}, another look before the first hit')
-                return False
-        return True
+                return 'word'
+        if self.field_special_now():
+            self._field_kibo_at = self._field_special_at = time.time()
+            return 'special'
+        return ''
 
     def field_special_kibo(self):
         """

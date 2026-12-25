@@ -1,4 +1,5 @@
 """Plates at a particle camp: the camp's own kibo are targets, other kibo pause, a special kibo stops the camp."""
+from collections import Counter
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -38,7 +39,7 @@ def cn(monkeypatch):
 def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=(), unproven='usual', clear=False):
     ui = ParticleFarm.__new__(ParticleFarm)
     ui.config = SimpleNamespace(SpecialKibo=SimpleNamespace(Unproven=unproven))
-    ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), frame_time=None)
+    ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), frame_time=None, screenshot=lambda: None)
     ui.raw = list(plates)
     ui.special = special
     monkeypatch.setattr(challenge_plates, 'read_labels', Mock(side_effect=lambda image, area=None: list(labels)))
@@ -150,7 +151,8 @@ def test_what_is_judged_after_a_lock_on_is_a_picture_of_after_the_turn(monkeypat
             yield
 
     monkeypatch.setattr(field, 'time', SimpleNamespace(time=lambda: now[0]))
-    ui.loop, ui.is_field_locked_on = loop, lambda: False
+    ui.loop, ui.is_field_locked_on, ui.device.screenshot = loop, lambda: False, screenshot
+    ui._particle_held = Counter()
     ui.field_special_now = lambda: turned_to == 'special' and turned.at > 101.
     ui.field_tap = lambda *args: done.append(('lock', now[0]))
     ui.field_attack = lambda *args: done.append(('attack', turned.at))
@@ -846,6 +848,8 @@ def test_a_line_of_every_visit(monkeypatch):
     def fight(target, provoke):
         with camp.ui.particle_gate(target):
             camp.looks()
+            assert camp.ui._particle_held_seconds > 0
+            camp.ui._particle_held_seconds = 1.5
         return 'none'
 
     camp.ui.particle_team_ok, camp.ui.particle_camp_fight = lambda: True, fight
@@ -854,7 +858,17 @@ def test_a_line_of_every_visit(monkeypatch):
     line = camp.lines['ParticleVisit']
     assert ', none, ' in line and line.endswith(
         "s, 3 attacks to start it, 0 turns, nothing special near: False (0 from the mount), "
-        "0 pauses in the fight, 0 of them by a second reading, 0 passed, looks {'its own': 4}")
+        "0 pauses in the fight, 0 of them by a second reading, 0 passed, last looks {'hit': 3} in 1.5s, "
+        "looks {'its own': 4}")
+
+
+def test_what_held_the_first_hit_back(monkeypatch):
+    camp = _Camp(monkeypatch, {OVER: READ_OWN}, STAR)
+    held = iter(('word', 'new plate', '', 'word'))
+    monkeypatch.setattr(FieldCombat, 'field_start_held', lambda ui: next(held))
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(5)
+        assert camp.done.count('attack') == 1 and camp.ui._particle_held == {'word': 2, 'new plate': 1, 'hit': 1}
 
 
 def test_a_star_without_a_plate_is_not_waited_for(monkeypatch):

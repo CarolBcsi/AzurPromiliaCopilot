@@ -366,6 +366,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     # What each look before the fight told (ParticleVisit), and the bursts of attacks that were to start it
     _particle_why = None
     _particle_attacks = 0
+    # What the last looks before a hit said (field_start_held), and how long they took
+    _particle_held = None
+    _particle_held_seconds = 0.
 
     """
     Settings
@@ -613,6 +616,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_shot_at, self._particle_shots = 0., []
         self._particle_turns = self._particle_attacks = 0
         self._particle_why = Counter()
+        self._particle_held, self._particle_held_seconds = Counter(), 0.
         camp = target_camp(target) if target is not None else None
         if camp is None:
             yield None
@@ -944,6 +948,13 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_step = time.time(), self._particle_looks
         return True
 
+    def field_start_held(self):
+        began = time.time()
+        held = super().field_start_held()
+        self._particle_held[held or 'hit'] += 1
+        self._particle_held_seconds += time.time() - began
+        return held
+
     def field_attack(self, taps=3):
         if not self._field_starting:
             super().field_attack(taps)
@@ -955,10 +966,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             # Away from what is locked on, to the kibo that was read
             self.particle_let_go()
             self.particle_go(*aim, least=AIM_SECONDS)
-            if self.field_special_now():
-                self._field_kibo_at = self._field_special_at = time.time()
-                return
-            if not self.field_plates_stay():
+            self.device.screenshot()
+            if self.field_start_held():
                 return
         self._particle_attacks += 1
         self._particle_step = time.time(), self._particle_looks
@@ -1513,7 +1522,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
                                      f'({len(self._special_looks)} from the mount), '
                                      f'{self._particle_pauses} pauses in the fight, {self._particle_second} of them by '
                                      f'a second reading, {self._particle_passed} passed, '
-                                     f'looks {dict(self._particle_why or {})}')
+                                     f'last looks {dict(self._particle_held or {})} in '
+                                     f'{self._particle_held_seconds:.1f}s, looks {dict(self._particle_why or {})}')
         # Nothing is written while the team is low and enemies may still be near
         self.particle_sheet_keep(target, write=result != 'retreat')
         looked = (self.particle_looked or {}).pop(target.key, None)
