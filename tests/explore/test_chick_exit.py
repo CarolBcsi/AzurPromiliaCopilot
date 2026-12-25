@@ -13,7 +13,7 @@ from tests.explore.test_minigame_chick import _ui
 @pytest.mark.parametrize('bad', [
     None, 'header', 'flight', 'other_course', 'jp', 'weak', 'wrong_total', 'only_one',
 ])
-def test_11027_white_label_on_a_tree_needs_both_controls_and_an_exact_count(monkeypatch, bad):
+def test_11027_white_label_on_a_tree_needs_the_flight_button_and_an_exact_count(monkeypatch, bad):
     ui = _ui()
     ui._mg_chick_course = 10101 if bad == 'other_course' else 11027
     available = {chick.CHICK_FLIGHT, chick.MG_SUBMAP_CHALLENGE_CHECK}
@@ -26,9 +26,10 @@ def test_11027_white_label_on_a_tree_needs_both_controls_and_an_exact_count(monk
     ui.loop.side_effect = lambda **kw: range(1 if bad == 'only_one' else 2)
     monkeypatch.setattr(chick, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(chick.OCR_WORLD_SEEDS, 'ocr_single_line', lambda _: '0/19' if bad == 'wrong_total' else '0/18')
-    # Without the white label (other course, jp, weak match) the flight button, the heading and the exact
-    # seed counter still identify the running course (12-19 20011 16:32: label and restart row over white)
-    assert chick._start(ui, 18) == (bad in (None, 'other_course', 'jp', 'weak'))
+    # Without the white label (other course, jp, weak match) and without the heading (12-25 10104 14:45: grass behind
+    # it) the flight button and the exact seed counter still identify the running course (12-19 20011 16:32: label and
+    # restart row over white)
+    assert chick._start(ui, 18) == (bad in (None, 'header', 'other_course', 'jp', 'weak'))
     if bad is None:
         ui.match_white.assert_called_with(chick.CHICK_SEED_LABEL, threshold=190, similarity=.85)
     ui.device.click.assert_not_called()

@@ -54,16 +54,17 @@ def _active(ui):
     # while the flight button, the heading and the restart row matched; the course never got another stride.
     # 16:32:19-34: a white wall behind the label and a pale trunk behind 重新挑战: then the seed counter itself,
     # the value _score reads anyway. The flight button only exists in the transformation.
-    if not check:
-        return False
-    return restart or re.fullmatch(r'\d{1,2}[/／17]\d{1,2}',
+    # Live 12-25 14:45:27-14:46:24 10104: grass behind all three, label .73, heading .84, restart row .72, while the
+    # flight button stood at .96 and the counter read 0/19. So the heading is not asked for either.
+    return restart or re.fullmatch(r'\d{1,2}[/／17]\d{2}1?',
                                    OCR_WORLD_SEEDS.ocr_single_line(ui.device.image).replace(' ', '')) is not None
 
 
 def _parse_seeds(text, total):
     # PL10101 0/18 reads as 0118 or 0718 on the moving background.
     # Only repair the slash immediately before the exact goal from this course.
-    match = re.fullmatch(rf'(0|[1-9]\d?)[/／17]{total}', text.replace(' ', ''))
+    # 10104 14:45:27 on: a grass blade behind the goal, 0/19 reads as 0/191 on two of three looks.
+    match = re.fullmatch(rf'(0|[1-9]\d?)[/／17]{total}1?', text.replace(' ', ''))
     if match and int(match[1]) <= total:
         return int(match[1])
     return None
