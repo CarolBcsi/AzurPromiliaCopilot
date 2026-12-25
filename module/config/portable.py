@@ -18,7 +18,7 @@ _ROOT = Path(__file__).resolve().parent
 # counters and records, and even a visible card can contain dashboard values.
 # New fields in the groups below still need a supported, bounded control type.
 _GROUPS = {
-    'Dungeon', 'StaminaPotion', 'Weekly', 'Crisis', 'Abyss', 'WorldFight',
+    'Dungeon', 'StaminaPotion', 'Weekly', 'Crisis', 'Abyss', 'BossDaily', 'WorldFight',
     'WorldExplore', 'MountFeed', 'Chest', 'Gather', 'Explore', 'Stroll',
     'Grow', 'Planner', *(f'PlannerCharacter{i}' for i in range(1, 5)),
     'KiboPlanner', *KIBO_PLANNER_SLOT_GROUPS, 'KiboCatch', 'KiboCollect', 'KiboRare', 'KiboDuel',
@@ -64,7 +64,7 @@ _LOCAL_ARGS = {
 _LATE_CARDS = {
     'MainQuestClear': ('MainQuestClear',), 'WorldTrial': ('WorldTrial',), 'ParticleFarm': ('ParticleFarm',),
     'BagBox': ('BagBox',), 'KiboGrow': ('KiboGrow',), 'KiboSkill': ('KiboSkill',), 'Affinity': ('Affinity',),
-    'HomeMill': ('HomeMill',), 'WorldShop': ('WorldShop',),
+    'HomeMill': ('HomeMill',), 'WorldShop': ('WorldShop',), 'BossDaily': ('BossDaily',),
     'Home': ('HomeFruitTree', 'HomeRanch', 'HomeTech', 'HomeTotem'),
 }
 # Switches of what buys by itself, on by default up to v0.4.19 (issue #72). An export has the defaults too, so
