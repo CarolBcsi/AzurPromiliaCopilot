@@ -249,6 +249,8 @@ class Ways:
 
 # Heights she flies at are kept in steps of this many metres
 LEVEL = .5
+# Seconds it takes to come back to a group of seeds
+BACK = 5.
 # Every how many cells she may take off
 COARSE = 3
 
@@ -266,6 +268,7 @@ class Planner:
         self.layers = field.layers
         self.ways = Ways(field, things)
         self.low = [self._beside(s) for s in seeds]
+        self.groups = self._groups()
         f = field
         # Where she can take off, and at which level she flies then
         cells = np.zeros((f.rows, f.columns), bool)
@@ -282,6 +285,19 @@ class Planner:
         for node, level in self.rises.items():
             by.setdefault(level, []).append(node)
         self.by_level = {k: np.array(v) for k, v in by.items()}
+
+    def _groups(self):
+        """The seeds that are taken together, as bits: rows and stacks"""
+        out = []
+        for q, (x, z, y) in enumerate(self.seeds):
+            near = [g for g in out if any(g >> p & 1 and math.dist((x, z), s[:2]) < 6 and abs(y - s[2]) < 3.5
+                                          for p, s in enumerate(self.seeds))]
+            out = [g for g in out if g not in near] + [sum(near) | 1 << q]
+        return out
+
+    def _worth(self, way):
+        """What the ways are told by: a group left half full costs the way back."""
+        return way.time + BACK * sum(way.left & g != 0 for g in self.groups)
 
     def _beside(self, seed):
         """The node on the ground a seed is taken from: under it, or as near as there is room."""
@@ -480,7 +496,10 @@ class Planner:
         place = lambda cell: self.field.place(divmod(cell, self.field.columns))  # noqa: E731
         for how, at, to, height, took in way.steps:
             points = ()
-            if how == 'run' and at != to:
+            if how == 'run' and at == to and not out:
+                # She is there, but not exactly
+                points = (*place(self.cell(at)), height),
+            elif how == 'run' and at != to:
                 nodes = self.ways.corners(self.ways.ground(at)[1], to, self.ways.next, self.ways.cells)
                 points = tuple((*place(self.cell(n)), self.height(n)) for n in nodes)
             elif how == 'glide' and at != to:
@@ -517,7 +536,7 @@ class Planner:
         layers = {start.left.bit_count(): {(start.node, start.left): start}}
         best = start
         for count in range(start.left.bit_count(), 0, -1):
-            ways = sorted(layers.pop(count, {}).values(), key=lambda w: w.time)[:beam]
+            ways = sorted(layers.pop(count, {}).values(), key=self._worth)[:beam]
             for way in ways:
                 for new in self._moves(way):
                     if new.time > limit:

@@ -139,6 +139,8 @@ class Pilot:
         self.height = 0.
         # How near she was to each seed, and when
         self.near = {}
+        # How often she was at a seed that did not count
+        self.tries = [0] * len(planner.seeds)
         self.looks = 0
         self.gone = 0
         self.frames = None
@@ -371,6 +373,7 @@ class Pilot:
                     if way is None:
                         self.wait(.5)
                         continue
+                self.look()
                 steps, way = self.planner.steps(way), None
                 for step, seeds in steps:
                     if not self.do(step):
@@ -388,13 +391,21 @@ class Pilot:
     def plan(self):
         node = self.node()
         begun = self.clock()
-        way = None if node is None else self.planner.search(node, self.left, beam=2)
+        for q, (gap, when) in list(self.near.items()):
+            if begun - when > LATE:
+                self.tries[q] += gap < REACH
+                del self.near[q]
+        left = [q for q in range(self.total) if self.left >> q & 1]
+        # What does not count again and again comes last
+        few = min(self.tries[q] for q in left) + 2
+        left = sum(1 << q for q in left if self.tries[q] <= few)
+        way = None if node is None else self.planner.search(node, left, beam=2)
         if way is None or not way.steps:
             logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
             # What was blocked may have been a mistake
             self.planner.ways.unblock()
             return None
         logger.info(f'T05 pl={self.spec.id}: a new way from {self.motion.place}, feet {self.height:.1f}: '
-                    f'{way.time:.0f}s for {(self.left & ~way.left).bit_count()} seeds, '
+                    f'{way.time:.0f}s for {(left & ~way.left).bit_count()} seeds, '
                     f'found in {self.clock() - begun:.1f}s')
         return way
