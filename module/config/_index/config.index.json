@@ -88,11 +88,12 @@
     "file": "reward/reward_config.json",
     "i18n": [
       "alasio/alasio_i18n.json",
+      "alasio/store_i18n.json",
       "reward/reward_i18n.json"
     ],
     "config": {
       "task": ["DailyQuest", "BattlePass", "Freebies", "Redeem", "EventSim"],
-      "group": []
+      "group": [["Dashboard", "DailyLeft"]]
     }
   },
   "shop": {

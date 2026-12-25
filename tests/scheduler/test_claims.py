@@ -99,7 +99,7 @@ class Day:
                 self.unclaimed['BattlePass'] += 1
                 self.points = min(100, self.points + 20)
                 calls.quests_seen([QuestRow('', 0, 1, self.random.choice(('claimed', 'goto')), button=None, quest=q)
-                                   for q in (ActivityQuest_6, ActivityQuest_9, ActivityQuest_10)])
+                                   for q in calls.daily_quests()])
                 calls.quests_delay(self, retry=self.points < 100)
             else:
                 calls.quests_delay(self)

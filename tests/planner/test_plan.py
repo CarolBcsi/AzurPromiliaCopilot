@@ -4,6 +4,7 @@ The growth plan from fixtures of the account (the team of 2026-12-04: 涂山小�
 """
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,7 +18,7 @@ from tasks.planner.model import (
     auto_order, bill_gear, bill_level, bill_star, character_bill, character_steps, held_covers, item_amount, item_key,
     level_cap, next_level_cap,
     order_needs, plan_needs, plan_unsure, soul_target, uni_ahead)
-from tasks.planner.report import dashboard_values, held_lines
+from tasks.planner.report import dashboard_values, grow_off, held_lines
 from tasks.planner.stock import stock_scan_items
 from tasks.weekly.keywords import WeeklyBoss
 
@@ -426,6 +427,19 @@ class TestPlanFile:
         dash = dashboard_values(plan, srcs, days)
         assert dash['PlanOverall']['Eta'] == '-'
         assert dash['PlanCharacter1']['Eta'] == '末音 -'
+
+    def test_said_while_grow_is_off(self):
+        # Off in a new config: JP 12-25 showed a whole plan, and nothing told that nobody carries it out
+        def said(**values):
+            return grow_off(SimpleNamespace(
+                cross_get=lambda task, group, arg, default=None: values.get(f'{task}_{arg}', default)))
+
+        assert said(Grow_Enable=True) == ('', '')
+        line, card = said(Grow_Enable=False)
+        assert line.startswith('「养成」没有开启') and line.endswith('请开启任务「养成」')
+        assert card == ' · 「养成」没有开启，只作规划'
+        line, card = said(Grow_Enable=False, Notify_Language='en-US')
+        assert line.startswith('"Growth" is off') and card == ' · "Growth" is off, only a plan'
 
     def test_daily_sources_unlocks_lower_tier_gear_essence_before_higher_tiers(self):
         # At 星识 38, 千锤百炼 IV unlocks (`凝聚/涌动/萦光`, zero `普通的灵粹 1600031`).

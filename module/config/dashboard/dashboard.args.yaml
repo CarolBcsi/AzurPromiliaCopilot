@@ -21,6 +21,11 @@ DailyActivity:
       dt: static-hide
       value: "04:00"
 
+# What keeps the daily activity below 100: tasks that are off and would do the open quests (tasks/daily/left.py)
+DailyLeft:
+  parent: DashboardPlanner
+  dashboard_color: "#f2c14e"
+
 WeeklyActivity:
   parent: DashboardTotal
   dashboard_color: "#e9743f"

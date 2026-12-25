@@ -138,6 +138,7 @@
     "group": {
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
+      "DailyLeft": {"file": "dashboard/dashboard_model.py", "cls": "DailyLeft", "task": "Dashboard"},
       "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
       "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
       "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"},
@@ -551,6 +552,7 @@
       "SpecialKibo": {"file": "kibo/kibo_model.py", "cls": "SpecialKibo", "task": "SpecialKibo"},
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
+      "DailyLeft": {"file": "dashboard/dashboard_model.py", "cls": "DailyLeft", "task": "Dashboard"},
       "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
       "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
       "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"},
