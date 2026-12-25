@@ -145,6 +145,16 @@ def test_a_count_given_to_the_wrong_seed_gives_its_height_back(clock):
     assert pilot.taken == [0, 1, 2] and abs(pilot.altitude.height - pilot.seeds[2][2]) < 3.
 
 
+def test_a_seed_taken_after_the_wrong_one_keeps_her_height(clock):
+    # Seed 4 was booked for seed 3 as above, then seed 6 at its own height: that one was taken last, and she is there
+    pilot = pilot_of(12061, 5)
+    pilot.altitude = Altitude(151.)
+    pilot.taken = [0, 1, 3, 5]
+    pilot.altitude.correct(pilot.seeds[5][2])
+    pilot._shows(3)
+    assert pilot.taken == [0, 1, 2, 5] and abs(pilot.altitude.height - pilot.seeds[5][2]) < .1
+
+
 def test_lost_for_long_she_is_not_at_the_finish(clock):
     pilot = pilot_of(12061, 7)
     pilot.last, pilot.known, pilot.off, pilot.motion.place = 60., 20., 80., (-460., 441.)
