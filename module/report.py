@@ -2,6 +2,7 @@
 The daily report in words, 今日收获: what a game day brought and what stayed undone, with the reason. From the rows of
 module/history.py and the records the tasks keep, it looks at nothing on the screen.
 """
+from collections import Counter
 from datetime import datetime, timedelta
 
 from alasio.base.timer import getnow
@@ -457,6 +458,35 @@ def _item(key, lang):
     return text(lang, item.cn, item.en or item.cn)
 
 
+def _released(data, row, lang):
+    """
+    What 自动放生 let go that day, and the free places after it
+
+    Args:
+        data (dict): config/<config>.kibo_box.json
+        row (dict): The day
+
+    Returns:
+        list[str]:
+    """
+    from tasks.kibo.keywords import KiboSpecies
+    gone = Counter(k.get('species_id') for k in data.get('released') or []
+                   if server_day(int(k.get('time') or 0)) == row['day'])
+    if not gone:
+        return []
+    names = []
+    for ident, count in gone.most_common():
+        species = KiboSpecies.instances.get(ident)
+        name = text(lang, species.cn, species.en or species.cn) if species else text(lang, '未识别', 'unknown')
+        names.append(f'{name} ×{count}' if count > 1 else name)
+    out = text(lang, f'放生奇波 {gone.total()} 只：{"、".join(names)}',
+               f'{gone.total()} kibo released: {", ".join(names)}')
+    box = row['level'].get('box')
+    if box and len(box) == 2:
+        out += text(lang, f'。奇波小屋还空 {box[1] - box[0]} 格', f'. {box[1] - box[0]} places free in the kibo house')
+    return [out]
+
+
 def _home_income(day, lang):
     """
     What the homestead earned, beside what the plan of 家园循环模式 would have earned in the same hours. The plan is an
@@ -540,6 +570,7 @@ def report(config, row, lang='zh-CN', current=True, folder=None, now=None):
             for name in GAIN_TEXT if row['gain'].get(name)]
     if done:
         lines.append(text(lang, '完成：', 'Done: ') + text(lang, '、', ', ').join(done))
+    lines += _released(_side_file(config, 'kibo_box', folder), row, lang)
     owned = []
     for name, names in AMOUNT_TEXT.items():
         first, last = row['amount'].get(name, (0, 0))

@@ -5,7 +5,7 @@ detection straight into `tasks.kibo.box_rules` (`KiboRecord`, `evaluate_kibo`). 
 Safety invariant:
     - NEVER unlocks a locked kibo. `box_lock_current()` only transitions unlocked -> locked on precious specimens
       (shiny/starlight/rare, gold or rainbow crown, gold gene, 6SSS, or policy-protected).
-    - Releases nothing as long as `RELEASE_LANGS` is empty: `box_safe_release()` takes the kibo tasks/kibo/release.py
+    - Releases nothing as long as `release_open()` is False: `box_safe_release()` takes the kibo tasks/kibo/release.py
       chose, reads each one again, keeps every one that differs or that the game marks or asks about, and goes as far
       as the page 放生确认. It compares that page with the plan and leaves by 取消. The way behind 确认 was proven by
       hand on CN (12-25, 26 kibo); if APC may tap it is the owner's decision.
@@ -40,6 +40,7 @@ from assets.kibo.box.asset import (
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.base.words import has_any_word, has_word, new_kanji, variants
+from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_kibo
 from tasks.base.ui import UI
@@ -382,6 +383,21 @@ def kibo_parse_release_count(text: str) -> int | None:
     """Parse `'已选:3'` / `'已选：0'` from `OCR_KIBO_RELEASE_COUNT`."""
     m = _RELEASE_COUNT_RE.search(str(text or '').replace(' ', ''))
     return int(m.group(1)) if m else None
+
+
+def release_open_alone(config) -> bool:
+    """
+    If 自动放生 is open for this config alone: config/<config name>.release_open.json, made by hand, holds
+    {"config": "<config name>"}. CN only, as the way behind 确认. APC reads that file and never writes one, and it is
+    in no export and no feedback pack. A copy under the name of another config opens nothing.
+    """
+    file = ConfigFile(config, 'release_open')
+    return game_lang() == 'cn' and file.exists() and file.load().get('config') == file.config_name
+
+
+def release_open(config) -> bool:
+    """If 自动放生 lets kibo go, else a run stops at the page 放生确认"""
+    return game_lang() in RELEASE_LANGS or release_open_alone(config)
 
 
 def kibo_read_release_count(image: np.ndarray, ocr_fn=None) -> int | None:
@@ -937,7 +953,7 @@ class KiboBoxInspector(UI):
         if respect and rewards < len(scores):
             logger.warning(f'放生：{len(scores)} 只奇波只给 {rewards} 份返还奖励，今天的奖励快拿满了，取消')
             return 'rewards'
-        if game_lang() not in RELEASE_LANGS:
+        if not release_open(self.config):
             logger.warning('放生功能还没有开放，取消，一只也没有放生')
             return ''
         return self._box_release_ok(respect)
