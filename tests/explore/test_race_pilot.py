@@ -121,6 +121,24 @@ def test_the_seed_that_counts_is_the_one_she_is_at(clock):
     assert pilot._count(3, 5.) and pilot.taken == [0, 1, 2]
 
 
+def test_a_count_given_to_the_wrong_seed_gives_its_height_back(clock):
+    # Taken for seed 4 of 12061, the marker then shows that one still there: it was seed 3 after all, 21 m lower
+    pilot = pilot_of(12061, 2)
+    pilot.altitude = Altitude(151.)
+    pilot.motion.time, pilot.motion.place, pilot.off = 5., (-460., 441.), 5.
+    assert pilot._count(3, 5.) and pilot.taken == [0, 1, 3]
+    pilot._shows(3)
+    assert pilot.taken == [0, 1, 2] and abs(pilot.altitude.height - pilot.seeds[2][2]) < 3.
+
+
+def test_lost_for_long_she_is_not_at_the_finish(clock):
+    pilot = pilot_of(12061, 7)
+    pilot.last, pilot.known, pilot.off, pilot.motion.place = 60., 20., 80., (-460., 441.)
+    assert not pilot._near_last()
+    pilot.previous = 60., pilot.seeds[7][:2]
+    assert pilot._near_last()
+
+
 def test_with_neither_the_minimap_nor_the_marker_she_goes_back_then_up(clock):
     # Held still she has what she sees now to the end of the round: her wings over the marker
     mount = Mount(clock, 12061)

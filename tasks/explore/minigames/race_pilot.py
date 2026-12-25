@@ -417,7 +417,7 @@ class Pilot:
         """The seed to fly to once the next one is taken, None at the last one"""
         return next((self.seeds[i] for i in self.left[1:]), None)
 
-    def _count(self, score, now):
+    def _count(self, score, now, here=None):
         """
         Book the counter: one more at once, a larger jump only when read twice and the rider is by its
         last seed. PL20040 10:10:24: 1/15 read as 10/15 on two frames 1 s into the round, and the pilot
@@ -455,7 +455,7 @@ class Pilot:
                 return False
         self.pending = None
         if not jump:
-            took = [self._at(now, took[0])]
+            took = [self._at(here or self._here(now), took[0])]
         self.taken += took
         self.shown = []
         self.altitude.anchor(self.seeds[took[-1]][2])
@@ -470,12 +470,11 @@ class Pilot:
         """Her place by the model"""
         return self.motion.place and self.motion.ahead(self.altitude.height, now - self.motion.time)[:2]
 
-    def _at(self, now, expected):
+    def _at(self, here, expected):
         """
         The seed that counted just now: where she missed one she can have taken another one after it, and the counter
         shows the same. The marker tells as well, but not before it is read three times.
         """
-        here = self._here(now)
         if here is None:
             return expected
         # It counted on the way since the counter was read last
@@ -529,8 +528,8 @@ class Pilot:
             later += sorted((k for k in range(i + 1, self.total) if k not in later),
                             key=lambda k: (k != first, math.dist(place, self.seeds[k][:2])))
         later = later[:count - i]
-        new = [k for k in later if k not in self.taken]
-        self.taken = [*range(i), *later]
+        booked, self.taken = self.taken, [*range(i), *later]
+        new = [k for k in self.taken if k not in booked]
         if new:
             self.altitude.correct(self.seeds[new[-1]][2])
         logger.info(f'T02: the marker shows seed {i + 1}, not {first + 1}, taken instead: '
@@ -540,19 +539,23 @@ class Pilot:
         self.stalls = 0
         self.detour, self.escape, self.escapes = [], None, []
 
-    def _read_count(self, planar, now):
+    def _read_count(self, here, now):
         """
+        Args:
+            here: Her place by the minimap, else by the model, None if there is none
+
         Returns:
             bool: If the counter shows a seed more
         """
         image = self.ui.device.image
+        planar = math.dist(here, self.seeds[self.index][:2]) if here else None
         score = self.counter.read(image, now)
         if score is not None:
             self.unread = 0
-            more = self._count(score, now)
+            more = self._count(score, now, here)
         elif self._counter_due(planar):
             score = _score(self.ui, self.total)
-            more = self._count(score, now)
+            more = self._count(score, now, here)
             if score is not None and score == self.count:
                 self.counter.learn(image, now, score)
         else:
@@ -562,7 +565,6 @@ class Pilot:
             off = self.TOOK + (0. if self.read is None else self.motion.speed * (now - self.read[0]))
             if self.off > off and self.motion.place is not None:
                 self.took = self.seeds[self.taken[-1]][:2], off
-        here = self._here(now)
         if score is not None and here is not None:
             self.read = now, here
         return more
@@ -1025,7 +1027,8 @@ class Pilot:
             # Over a plain roof the model is what tells one place from the next, but not for long. A place that stands
             # out is hers however long ago the last one was: 12061, 12-25 11:02:27 to the end of the round 42 s at a
             # standstill 16 m off the model, and nobody looked there
-            near = there, radius, radius <= self.STRAY and now - self.sure <= self.NEAR_TIME
+            plain = self.off <= self.STRAY and now - self.sure <= self.NEAR_TIME
+            near = there, radius, min(radius, self.STRAY) if plain else 0.
             if 1. < blind and now - self.known <= self.LOST:
                 # She is known otherwise. The minimap would look further round her last place on every look, then on the
                 # whole map, .9 s each time
@@ -1074,7 +1077,8 @@ class Pilot:
         if best != self.index:
             return None, None
         # On the edge of the view it only gives a line of places, and the same one on every look
-        self.known, self.off = now, look.off if marker.edge is None else max(look.off, min(self.off, self.LINE))
+        line = 0. if marker.edge is None else self.LINE
+        self.known, self.off = now, min(self.off, max(look.off, line))
         return look.place, marker
 
     def _back_off(self, now):
@@ -1190,10 +1194,8 @@ class Pilot:
                 continue
             place, fix = self._find(now)
             valid, shown = place is not None, None
-            here = place or self._here(now)
-            planar = math.dist(here, self.seeds[self.index][:2]) if here else None
             self.took = None
-            if self._read_count(planar, now):
+            if self._read_count(place or self._here(now), now):
                 logger.info(f'T02: HUD {self.count}/{total} in {now:.1f}s, height {self.altitude.height:.1f}m')
                 if self.count >= total:
                     return True
@@ -1300,11 +1302,11 @@ class Pilot:
 
     def _near_last(self):
         place = self.motion.place if self.previous is None else self.previous[1]
-        if place is None:
+        if place is None or self.previous is None and self.last - self.known > self.LOST:
             return False
         # The HUD goes on the frame of the last pickup, a frame or two after the last fix, which
         # at full speed on a slow frame is 15-20 m before the seed
-        reach = max(20., 5. + 2. * self.frame * self.motion.speed) + self.off
+        reach = max(20., 5. + 2. * self.frame * self.motion.speed) + min(self.off, self.LINE)
         return any(math.dist(place, self.seeds[i][:2]) <= reach for i in self.left or [self.total - 1])
 
 

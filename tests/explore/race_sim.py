@@ -365,7 +365,7 @@ class Mount:
                 self.faint and near is not None and math.dist(self.pos[:2], near[0]) < max(12., near[1])):
             return SimpleNamespace(position=None, plane=100000, camera=None, local=False, similarity=.4, inlier=.8)
         plain = self.plain is not None and math.dist(self.pos[:2], self.plain[:2]) < self.plain[2]
-        if plain and near is not None and near[2] and math.dist(self.pos[:2], near[0]) < near[1]:
+        if plain and near is not None and math.dist(self.pos[:2], near[0]) < near[2]:
             # The best place of those near is hers, or some metres along the roof
             noise = 5. * noise[0], 5. * noise[1]
         elif plain:
