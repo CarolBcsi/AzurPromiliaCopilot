@@ -258,10 +258,11 @@ class TestRest:
         stick.steer(0., run=True)
         assert phone.rest() >= control.TOUCH_LIFT_REST and list(phone.down) == [CONTACT_JOYSTICK]
 
-    @pytest.mark.parametrize('lift', ['release', 'push'])
+    @pytest.mark.parametrize('lift', [Joystick.release, Joystick.rest, lambda stick: stick.push(0., 0.5)],
+                             ids=['release', 'rest', 'push'])
     def test_own_lift(self, device, phone, stick, lift):
         # Turned round at once, e.g. away from a cliff: the push is not lost
-        stick.release() if lift == 'release' else stick.push(0., 0.5)
+        lift(stick)
         stick.steer(180., run=True)
         assert phone.rest() >= control.TOUCH_LIFT_REST and list(phone.down) == [CONTACT_JOYSTICK]
 
@@ -311,10 +312,12 @@ class TestRest:
         assert not phone.held()
 
     def test_usual_touch_does_not_wait(self, device, phone, stick):
+        # A turn with the finger down, a lift and another finger right after it
         start = phone.now
+        stick.steer(90., run=True)
         stick.release()
-        stick.steer(0., run=True)
-        assert phone.now - start < 0.2
+        stick.jump()
+        assert phone.now - start < control.TOUCH_LIFT_REST / 1000
 
 
 def test_threads_do_not_mix(device, phone):

@@ -105,7 +105,7 @@ class Joystick:
         self._action_point = None
         self.run = False
         self.down_time = 0.
-        # When release() or push() had the finger up
+        # When release(), rest() or push() had the finger up
         self._lift_time = -math.inf
         # Last picture check() has looked at, and the time of the first one with the stick at rest
         self._checked = None
@@ -251,6 +251,7 @@ class Joystick:
             builder.move(*angle_to_point(90, RADIUS_RUN * scale)).commit().wait(20)
         builder.wait(150).up().commit()
         builder.send()
+        self._lift_time = time.time()
         self.device.stuck_record_clear()
 
     def push(self, bearing, seconds, run=False):
