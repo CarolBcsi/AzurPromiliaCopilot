@@ -35,6 +35,12 @@ class TestParticleNeed:
     def test_nothing_needed(self, monkeypatch):
         assert self.need(monkeypatch, plan([('a', 702, 500)]), held(c702=500)) == {}
 
+    def test_given_since(self, monkeypatch):
+        # 5 runes of 40 given after the Planner ran: 443 were held, 500 needed. 57 are missing, not 257
+        saved = plan([('a', 702, 500), ('b', 704, 40)])
+        saved.spend([('currency', 702, 40)] * 5 + [('currency', 704, 40), ('common_item', 1531006, 5)])
+        assert self.need(monkeypatch, saved, held(c702=243)) == {702: 57}
+
     def test_unknown(self, monkeypatch):
         monkeypatch.setattr(particle, 'particle_amounts', lambda config, now=None: None)
         saved = plan([('a', 702, 500)])

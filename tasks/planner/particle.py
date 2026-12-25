@@ -2,8 +2,8 @@
 元素微粒 of the growth plan: how many each 星赐 rune still to give costs, against what the account holds.
 
 The counts are read where the game shows them all, at the 元素石炉 (tasks/particle/ui.py particle_read), and kept in
-config/<name>.particle.json: 'amounts' {'700': 443, ...} and 'read', the unix time of that read. What Grow gives with
-the runes is taken off them, the time stays.
+config/<name>.particle.json: 'amounts' {'700': 443, ...} and 'read', the unix time of that read. What Grow gives for
+runes and gear is taken off them, the time stays.
 """
 import time
 
@@ -58,9 +58,12 @@ def particle_take(config, refs):
 
 def plan_particle_need(plan, amounts):
     """
+    What the plan needs, less what Grow gave for it since the Planner ran: its needs still hold that, the counts do
+    not. What Grow gave a character that is not planned counts as well, until the next Planner.
+
     Args:
         plan (Plan):
-        amounts (dict[int, int]): currency id -> amount held
+        amounts (dict[int, int]): currency id -> amount held now
 
     Returns:
         dict[int, int] | None: currency id -> amount missing for the whole plan, those with nothing missing left out;
@@ -70,7 +73,7 @@ def plan_particle_need(plan, amounts):
     for item, row in plan.rows().items():
         table, currency = item
         if table == 'currency' and currency in PARTICLES:
-            missing = row.need - amounts.get(currency, 0)
+            missing = row.need - plan.spent.get(item, 0) - amounts.get(currency, 0)
             if missing > 0:
                 need[currency] = missing
     if not need and any(t.star and c.star is None for c, t in zip(plan.characters, plan.targets)):

@@ -19,7 +19,7 @@ from tasks.grow.gear import UNI_ABBREVIATED
 from tasks.grow.keywords import TalentRank
 from tasks.planner.model import (
     AVATAR, UNI, CharacterState, StarState, Targets, bill_star, item_key, item_text, level_cap, plan_load, plan_save)
-from tasks.planner.particle import particle_amounts, particle_take
+from tasks.planner.particle import particle_amounts
 from tasks.planner.scan import OCR_CHAR_NAME, STAR_TABLE_ORDER, PlannerScan, parse_star_state, star_key
 
 # 临阶 goes up to XII
@@ -187,7 +187,7 @@ class GrowStar(PlannerScan):
         for item, amount in [*self.star_given.items(), (UNI, self.spending.uni)]:
             if item in stock:
                 stock[item] = max(stock[item] - amount, 0)
-        # star_book() lowered these already
+        # spending_book() lowered these already
         for currency, amount in (particle_amounts(self.config) or {}).items():
             stock['currency', currency] = amount
         return stock
@@ -202,7 +202,6 @@ class GrowStar(PlannerScan):
         for ref in refs:
             self.star_given[item_key(ref)] += ref[2]
         self.spending_book(refs, plan)
-        particle_take(self.config, refs)
 
     def star_confirm_take(self, cost, plan=None):
         """
