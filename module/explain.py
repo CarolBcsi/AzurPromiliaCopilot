@@ -121,8 +121,8 @@ EXPLAIN = _table({
     ),
     'emulator_admin': (
         ('模拟器要用管理员身份打开', 'The emulator needs administrator rights'),
-        ('这个模拟器设成了以管理员身份运行，APC 没有这个权限，打不开它',
-         'This emulator is set to run as administrator, APC has no such rights and can not open it'),
+        ('模拟器是以管理员身份运行的，APC 没有这个权限，打不开它，也看不出开着的是哪一个',
+         'The emulator runs as administrator, APC has no such rights: it can not open it, nor see which one is open'),
         ('用管理员身份运行 APC，或者取消模拟器的「以管理员身份运行」；也可以自己先打开模拟器。' + AGAIN[0],
          'Run APC as administrator, or turn that off for the emulator; or open the emulator yourself. ' + AGAIN[1]),
     ),
