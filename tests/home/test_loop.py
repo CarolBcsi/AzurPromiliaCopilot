@@ -498,6 +498,8 @@ class TestNotes:
         assert len(main.loop_state.counts) == 1
         main.cook_card_seen(HomeCooking.find(1051), [(6215, 4)], [1])
         main.cook_card_seen(HomeCooking.find(1051), [(101, 4)], [5])
+        # 新鲜的兽肉 comes in one star, a second one seen on its picture is none
+        main.cook_card_seen(HomeCooking.find(1018), [(0, 4), (22, 6), (147, 4), (5452, 1)], [0, 0, 0, 2])
         main.cook_card_seen(HomeCooking.find(1051), [(77, 4)], [0])
         assert main.loop_state.count('common_item:400101') == 6215
         assert main.loop_state.count('common_item:400105') == 101 and len(main.loop_state.counts) == 3

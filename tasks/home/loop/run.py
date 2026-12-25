@@ -12,7 +12,7 @@ from collections import Counter
 from alasio.logger import logger
 
 from tasks.home.base import home_loop_leads
-from tasks.home.cook import GUIDE_GOLD_DISHES, KITCHEN_ID
+from tasks.home.cook import GUIDE_GOLD_DISHES
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct
 from tasks.home.loop.catalog import base_key
 from tasks.home.loop.day import item_name
@@ -20,7 +20,7 @@ from tasks.home.loop.notes import MILL, STATION_TASKS, HomeLoopNotes
 from tasks.home.loop.plan import raw_goods
 from tasks.home.loop.state import key_of
 from tasks.home.mill import mill_recipes
-from tasks.home.needs import needs_load, needs_save
+from tasks.home.needs import needs_load, needs_ref, needs_save
 from tasks.home.produce import material_keys
 from tasks.home.sale import sale_goods
 
@@ -162,15 +162,17 @@ class HomeLoopRun(HomeLoopNotes):
 
         Returns:
             dict[int, list[tuple[Recipe, int]]] | None: HomeBuilding id -> what to start there, the most wanted first.
-                None if the loop does not lead or its plan failed: the mode the player has on does the work
+                None if the loop does not lead, its plan failed or knows nothing to make: the mode the player has on
+                does the work
         """
         if not self.loop_leads():
             return None
         # what the forge and the buildings to place take
         self.loop_reserves = {key_of(ref): amount for ref, amount in needs_load(self.config, 'reserve').items()}
-        self.loop_doing = day = self.loop_work()
-        if day is None:
+        day = self.loop_work()
+        if day is None or not day.plan.rate:
             return None
+        self.loop_doing, self.loop_spent = day, Counter()
         out = {}
         for key, amount in day.start:
             recipe = day.catalog.recipes[key]
@@ -261,18 +263,34 @@ class HomeLoopRun(HomeLoopNotes):
             station = self.loop_state.stations.get(ident)
             # an empty queue may have left food there
             done = station is not None and station.queue and not self.loop_left(ident)
-            if not (done or ident in batches or looks and ident == KITCHEN_ID) or not self.cook_open(ident):
+            if not (done or ident in batches or ident in looks) or not self.cook_open(ident):
                 finish += self.loop_left(ident)
                 continue
             self.panel_collect()
-            started += self.loop_rows(batches.get(ident, ()), self.loop_dish)
-            while looks:
-                dish = looks.pop()
+            for dish in looks.get(ident, ()):
                 if self.cook_select(dish.cn) and (card := self.panel_card([m.amount for m in dish.materials])):
                     self.cook_card_seen(dish, card[1], self.panel_material_stars(len(card[1])))
+            if ident in looks:
+                # with these numbers the plan may cook them now
+                batches = self.loop_batches('HomeCook') or batches
+            started += self.loop_rows(batches.get(ident, ()), self.loop_dish)
             finish += self.panel_finish_times()
-        needs_save(self.config, 'cook', {})
+        needs_save(self.config, 'cook', self.loop_crops())
         return started, finish
+
+    def loop_crops(self):
+        """
+        Returns:
+            dict[tuple[str, int], int]: Crops a day of the plan takes and the bag lacks: the farm of a player without
+                the guide mode sows them, that mode goes by its own seed plan
+        """
+        day, need = self.loop_doing, Counter()
+        for key, amount in day.plan.rate.items():
+            for item, each in day.catalog.recipes[key].materials:
+                if item in day.catalog.crops:
+                    need[item] += each * amount
+        return {needs_ref(item): math.ceil(short) for item, amount in need.items()
+                if (short := amount - day.stock.get(item, 0)) > 0}
 
     def loop_dish(self, recipe, amount):
         """
@@ -284,7 +302,7 @@ class HomeLoopRun(HomeLoopNotes):
         Pages:
             in: page_home_cook of the station
         """
-        dish = next((d for d in HomeCooking.all() if d.variants and d.variants[0][1] == recipe.product), None)
+        dish = _dish(recipe)
         if dish is None or not self.cook_select(dish.cn) or self.panel_is_locked():
             return 0
         if recipe.output in self.loop_doing.plan.feed:
@@ -304,12 +322,17 @@ class HomeLoopRun(HomeLoopNotes):
     def loop_looks(self):
         """
         Returns:
-            list[HomeCooking]: The gold dishes with an ingredient nobody read: 新鲜的兽肉 and 糖心包菜 are in no other
-                card, and without their numbers the plan never cooks the dish
+            dict[int, list[HomeCooking]]: HomeBuilding id -> the gold dishes and the food of the table with an
+                ingredient nobody read: 新鲜的兽肉, 糖心包菜 and 金麦 are in no other card, and without their numbers
+                the plan never cooks the dish
         """
-        blind = set(self.loop_doing.blind)
-        return [dish for dish in map(HomeCooking.find, GUIDE_GOLD_DISHES)
-                if blind & {base_key(f'common_item:{m.items[0]}') for m in dish.materials}]
+        day, out = self.loop_doing, {}
+        gold = {HomeCooking.find(dish).variants[0][1] for dish in GUIDE_GOLD_DISHES}
+        for recipe in day.catalog.recipes.values():
+            if (recipe.product in gold or recipe.output in day.plan.feed) and any(
+                    item in day.blind for item, _ in recipe.materials):
+                out.setdefault(recipe.building, []).append(_dish(recipe))
+        return {building: dishes for building, dishes in out.items() if building in STATION_TASKS}
 
     def loop_mill(self, batches):
         """
@@ -399,6 +422,14 @@ class HomeLoopRun(HomeLoopNotes):
                 shown[price.cn] = f'{self.loop_state.expected(key, now)} {"at any price" if usual else "marked up"}'
         logger.attr('LoopSale', shown)
         return out
+
+
+def _dish(recipe):
+    """
+    Returns:
+        HomeCooking | None: The card of a recipe of the plan
+    """
+    return next((d for d in HomeCooking.all() if d.variants and d.variants[0][1] == recipe.product), None)
 
 
 def _ref(key):

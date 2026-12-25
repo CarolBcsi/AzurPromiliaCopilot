@@ -496,8 +496,9 @@ class HomeLoopNotes:
             return
         self.loop_seen = []
         for material, (owned, need), star in zip(recipe.materials, materials, stars):
-            if len(material.items) == 1 or star:
-                item = material.items[star - 1 if star else 0]
+            # an ingredient that comes in one star has no stars on its picture
+            item = material.items[0] if len(material.items) == 1 else material.items[star - 1] if star else None
+            if item is not None:
                 self.loop_state.note_count(f'common_item:{item}', owned, comes=True)
                 self.loop_seen.append((item, owned, need))
 

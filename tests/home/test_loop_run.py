@@ -318,14 +318,51 @@ class TestKitchen:
         assert cook({best: 130}, tomato, amount=400).started == [('红茄酱', 5, 10)]
         assert cook({first: 100}, tomato, amount=400).started == []
 
-    def test_dish_nobody_read(self, make):
-        # 糖心包菜 is in no card of the mill: the plan knows none until the card of the stew was open once
+    def kitchen(self, make, monkeypatch, counts):
+        """A homestead of a pot, a kitchen and a mill, its bag as `counts` has it and the record as `stock()` left it"""
+        monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: dict.fromkeys((10001, KITCHEN_ID, MILL_ID), 1))
+        monkeypatch.setattr(HomeLoopRun, 'loop_foods', lambda self: [9002901])
+        monkeypatch.setattr(OCR_PANEL_NAME, 'ocr_single_line',
+                            lambda panel: DISH_QUALITIES[panel.quality() - 1] + panel.dish.cn)
         main = make(hands=Stove)
-        cabbage = self.STEW.materials[3].items[0]
-        main.loop_doing = SimpleNamespace(blind=[f'common_item:{cabbage}'])
-        assert main.loop_looks() == [self.STEW]
-        main.loop_doing.blind = ['common_item:301001']
-        assert main.loop_looks() == []
+        main.bag.update(counts)
+        main.opened, main.cook_open = [], lambda ident: main.opened.append(ident) or setattr(
+            main, 'loop_station', ident) or setattr(main, 'idle', 4) or True
+        main.panel_collect = lambda: 0
+        monkeypatch.setattr(run, 'needs_save', lambda config, source, short: setattr(main, 'asked', short))
+        return main
+
+    def test_dish_nobody_read(self, make, monkeypatch):
+        # 糖心包菜 and 金麦 are in no card of the mill: the plan knows none until the card of the dish was open once.
+        # Then it cooks on the same visit
+        wheat, cabbage = 400101, self.STEW.materials[3].items[0]
+        main = self.kitchen(make, monkeypatch, {**self.PLAIN, wheat: 400})
+        stock(main, {item: 400 for item in self.PLAIN if item != cabbage})
+        for building in (10001, KITCHEN_ID, MILL_ID):
+            main.loop_state.note_rows(building, [], 4)
+        batches = main.loop_batches('HomeCook')
+        looks = main.loop_looks()
+        assert [dish.id for dish in looks[10001]] == [GUIDE_BISCUIT] and self.STEW in looks[KITCHEN_ID]
+        assert not {GUIDE_BISCUIT, self.STEW.id} & {
+            run._dish(recipe).id for rows in batches.values() for recipe, _ in rows}
+        main.loop_cook(batches)
+        assert main.opened == [10001, KITCHEN_ID]
+        assert {'小份波波饼', '暖洋洋炖菜'} <= {name for name, _, _ in main.started}
+        assert not {f'common_item:{item}' for item in (wheat, cabbage)} & set(main.loop_doing.blind)
+
+    def test_crops_of_the_plan(self, make, monkeypatch):
+        # a farm without the guide mode sows what is short
+        main = self.kitchen(make, monkeypatch, {})
+        stock(main, {400101: 40, 400301: 10 ** 6})
+        assert main.loop_batches('HomeCook') is not None
+        crops = main.loop_crops()
+        assert crops['common_item', 400101] > 100 and ('common_item', 400301) not in crops
+
+    def test_nothing_to_plan(self, make, monkeypatch):
+        # a plan without the level makes nothing: the mode the player has on cooks
+        monkeypatch.setattr(notes, 'known_player_level', lambda config, default=0: 0)
+        main = self.kitchen(make, monkeypatch, {})
+        assert main.loop_batches('HomeCook') is None and main.loop_doing is None
 
     @pytest.mark.parametrize('mode', ['off', 'dry_run'])
     def test_not_on(self, make, mode):

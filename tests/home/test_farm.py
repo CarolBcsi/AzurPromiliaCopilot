@@ -237,6 +237,7 @@ class TestCookWheatNeedAndPlayerLevel:
         cook.panel_collect = lambda: 0
         cook.cook_select = lambda name: True
         cook.panel_card = lambda needs: (0, [(1138, 2), (439, 4), (277, 2), (142, 2)])
+        cook.panel_material_stars = lambda count: [1] * count
         cook.panel_idle_rows = lambda: 4
         cook.cook_target = lambda recipe: 71
         cook.panel_set_quantity = lambda qty: (batches.append(qty), qty <= 50)[1]
