@@ -525,7 +525,7 @@ class TestOneKey:
         plan.stock.update({('common_item', rune.item): 3, ('currency', 703): 500, ('currency', 704): 7})
         amounts = {703: 90}
         monkeypatch.setattr(star, 'particle_amounts', lambda config: amounts)
-        monkeypatch.setattr(star, 'particle_take', lambda config, refs: [
+        monkeypatch.setattr('tasks.grow.character.particle_take', lambda config, refs: [
             amounts.__setitem__(ident, amounts[ident] - n) for table, ident, n in refs if table == 'currency'])
         main.star_book([rune], plan)
         assert main.star_stock(plan) == {
