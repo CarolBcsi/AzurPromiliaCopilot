@@ -16,8 +16,8 @@ BOX_FULL_MINUTES = (30, 60, 120)
 BOX_FULL_TRY = 3
 # Minutes until a task that wants to catch asks again
 BOX_FULL_DELAY = 120
-# Hours the count of all houses by 奇波盘点 tells how many places are free, with what came in since. It counts once a
-# day, and what the player or a gift of the game put in is not known
+# Hours a count of all houses tells how many places are free, with what came in since: that of 奇波盘点, once a day,
+# else that of the first run that asks (kibo_room_unknown). What the player or a gift of the game put in is not known
 FILL_HOURS = 30
 # Places of SpecialKibo.KeepRoom that the first catches of KiboCollect leave free as well: it takes a species after the
 # other until none is left
@@ -188,6 +188,17 @@ def kibo_room_special(config) -> bool:
     return free is not None and free <= keep
 
 
+def kibo_room_unknown(config) -> bool:
+    """
+    Returns:
+        bool: If places are kept and it is not known how many are left: kibo_box_room(kept=True) counts them then. Only
+            奇波盘点 did before, and with that task off nothing was ever kept: on 12-25 20:38 the house was full, and a
+            星彩 one was left standing three times
+    """
+    return bool(getattr(getattr(config, 'SpecialKibo', None), 'KeepRoom', 0)) and kibo_box_free(config) is None \
+        and not KiboBoxFull.for_config(config).full
+
+
 def kibo_box_room(ui, kept=False, least=0) -> bool:
     """
     Before a run that wants to catch. Costs nothing unless the house is known to be full.
@@ -195,7 +206,8 @@ def kibo_box_room(ui, kept=False, least=0) -> bool:
     Args:
         ui (UI):
         kept (bool): For a run that leaves the last places to special kibo, see kibo_room_kept(). While they are kept
-            all houses are counted anew every BOX_FULL_DELAY minutes: the player may have made room
+            all houses are counted anew every BOX_FULL_DELAY minutes: the player may have made room. They are counted
+            too if there is no count of the last FILL_HOURS
         least (int): See kibo_room_kept()
 
     Returns:
@@ -211,7 +223,7 @@ def kibo_box_room(ui, kept=False, least=0) -> bool:
         logger.warning('奇波小屋满了，不去抓奇波，等你腾出位置 / '
                        'The kibo house is full, nothing is caught until there is room')
         return False
-    kept = kept and kibo_room_kept(ui.config, least)
+    kept = kept and (kibo_room_kept(ui.config, least) or kibo_room_unknown(ui.config))
     if not record.full:
         counted = max(kibo_box_fill(ui.config).get('time', 0), record.looked) if kept else 0
         if not kept or time.time() - counted < BOX_FULL_DELAY * 60:
@@ -219,13 +231,12 @@ def kibo_box_room(ui, kept=False, least=0) -> bool:
     from tasks.base.page import page_kibo
     from tasks.kibo.box import KiboBox
     box = KiboBox(ui.config, device=ui.device)
-    ui.ui_ensure(page_kibo)
     if kept:
+        # Before the way: a page that does not open is not tried again by the next run either, no catch needs it
         record.looked = int(time.time())
         record.save()
-        free = box.box_count()
-    else:
-        free = box.box_free_look()
+    ui.ui_ensure(page_kibo)
+    free = box.box_count() if kept else box.box_free_look()
     ui.ui_goto_main()
     if free is None:
         logger.warning('KiboBox: the houses could not be looked through, the next throw tells if there is room')

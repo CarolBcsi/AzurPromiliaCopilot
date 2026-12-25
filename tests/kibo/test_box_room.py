@@ -16,7 +16,7 @@ from tasks.kibo import box_full, catch, collect, collector, farm, kibo
 from tasks.kibo.box import KiboBox
 from tasks.kibo.box_full import (
     BOX_FULL_DELAY, FILL_HOURS, NUMBER_ROOM, KiboBoxFull, kibo_box_free, kibo_box_room, kibo_room_kept,
-    kibo_room_special)
+    kibo_room_special, kibo_room_unknown)
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.farm import species_family
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
@@ -140,6 +140,47 @@ class TestCountedAnew:
         assert kibo_box_free(config) == 20 and not kibo_room_kept(config)
         assert kibo_box_room(look, kept=True) and len(look.pages) == 1
 
+    @pytest.mark.parametrize('hours', [None, FILL_HOURS + 1])
+    def test_nobody_counted(self, look, houses, kibo_box_file, config, hours):
+        """12-25 20:38, 奇波盘点 was off: nobody knew how many places were left, and nothing was kept"""
+        houses.save({}) if hours is None else self.filled(houses, hours=hours, free=4)
+        look.free = 4
+        assert not kibo_room_kept(config) and kibo_room_unknown(config)
+        # Not for a run that may use the last places
+        assert kibo_box_room(look) and not look.pages
+        assert kibo_box_room(look, kept=True) and look.pages == ['main']
+        assert kibo_room_kept(config) and not kibo_room_unknown(config)
+
+    def test_nobody_has_to_count(self, houses, kibo_box_file, config):
+        houses.save({})
+        config.override(SpecialKibo_KeepRoom=0)
+        assert not kibo_room_unknown(config)
+        # Full by a toast, or a throw is to tell
+        config.override(SpecialKibo_KeepRoom=5)
+        record = KiboBoxFull(kibo_box_file)
+        record.add(now=time.time() - 86400)
+        assert not kibo_room_unknown(config)
+
+    def test_nobody_counted_and_the_look_fails(self, look, houses, config):
+        houses.save({})
+        look.free = None
+        for _ in range(3):
+            assert kibo_box_room(look, kept=True)
+        # Not at every task
+        assert len(look.pages) == 1
+
+    def test_a_page_that_does_not_open(self, look, houses, config):
+        """One run ends in that error, not each of them"""
+        houses.save({})
+
+        def ensure(page):
+            raise RuntimeError(page)
+
+        look.ui_ensure = ensure
+        with pytest.raises(RuntimeError):
+            kibo_box_room(look, kept=True)
+        assert kibo_box_room(look, kept=True)
+
     def test_a_fresh_count(self, look, houses, config):
         self.filled(houses, hours=1, free=4)
         assert kibo_box_room(look, kept=True) and not look.pages and kibo_room_kept(config)
@@ -180,9 +221,11 @@ class TestCountedAnew:
             rooms.append(kibo_box_room(look, kept=True))
         assert rooms == [False, False, True] and not kibo_room_kept(config)
 
-    @pytest.mark.parametrize('kept_now, full, looks', [(True, False, 1), (True, True, 1), (False, False, 0)])
-    def test_before_the_hatcheries(self, monkeypatch, config, kibo_box_file, kept_now, full, looks):
+    @pytest.mark.parametrize('kept_now, unknown, full, looks', [
+        (True, False, False, 1), (True, False, True, 1), (False, False, False, 0), (False, True, False, 1)])
+    def test_before_the_hatcheries(self, monkeypatch, config, kibo_box_file, kept_now, unknown, full, looks):
         asked = []
+        monkeypatch.setattr(home_module, 'kibo_room_unknown', lambda config: unknown)
         monkeypatch.setattr(home_module, 'kibo_room_kept', lambda config, least: kept_now)
         monkeypatch.setattr(home_module, 'kibo_box_room', lambda ui, kept, least: asked.append(kept))
         monkeypatch.setattr(home_module, 'chore_delay', lambda *args: None)
@@ -347,7 +390,25 @@ class TestTasks:
         # Not counted: the game tells when it is full
         task.config.SpecialKibo.KeepRoom = 5
         houses.save({})
-        assert not kibo_room_special(task.config)
+        assert not kibo_room_special(task.config) and kibo_room_unknown(task.config)
+
+    @pytest.mark.parametrize('goal', [1, 5])
+    def test_kibo_collect_counts_first(self, monkeypatch, houses, goal):
+        """Nobody counted: before the plan with a goal of more than one, before the way in any case"""
+        houses.save({})
+        asked = []
+
+        def look(ui, kept=False):
+            asked.append(kept)
+            houses.save({'fill': {'time': int(time.time()), 'occupied': 596, 'capacity': 600}})
+            return True
+
+        monkeypatch.setattr(collector, 'kibo_box_room', look)
+        task = _Task(wanted=({3}, set()))
+        task.config.SpecialKibo = SimpleNamespace(KeepRoom=5)
+        task.config.KiboCollect.Goal = goal
+        task.run()
+        assert asked == [True] and [kwargs['goal'] for _, kwargs in task.runs] == [1]
 
     @pytest.mark.parametrize('kept_now, goal', [(True, 1), (False, 5)])
     def test_kibo_collect(self, monkeypatch, kept_now, goal):
