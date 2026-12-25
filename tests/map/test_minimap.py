@@ -10,7 +10,7 @@ from alasio.testing.screenshot import image
 
 from tasks.base.ui import UI
 from tasks.map.keywords import Teleport
-from tasks.map.minimap.minimap import MinimapTracker
+from tasks.map.minimap.minimap import MINIMAP_CENTER, MinimapTracker
 from tasks.map.resource.resource import angle_diff, distance, load_map
 
 PLANE = 100000
@@ -298,3 +298,39 @@ class TestTurnedMaps:
             tracker._locate = orig_locate
         assert res.position == (-499.7, 470.8)
         assert tracker.pending is None
+
+
+class TestMinimapNear:
+    """
+    12061, 12-25 06:58: over the tower of the bridge the pilot knew about where she was, the minimap did not for 45 s.
+    The map as it is drawn there, with the bright sky on one side and dark trees on the other shining through.
+    """
+    PLACE = -504.1, 461.2
+
+    def looks(self, monkeypatch, place, scene, **kwargs):
+        monkeypatch.setattr(MinimapTracker, 'minimap_visible', lambda *_: True)
+        tracker = MinimapTracker(PLANE)
+        r, (cx, cy) = tracker.RADIUS + 12, MINIMAP_CENTER
+        x, y = (int(round(v)) for v in tracker.map.world_to_image(*place))
+        screen = np.full((720, 1280, 3), 90.)
+        screen[cy - r:cy + r + 1, cx - r:cx + r + 1] = tracker.map.image[y - r:y + r + 1, x - r:x + r + 1]
+        ys, xs = np.mgrid[0:720, 0:1280]
+        sky = (xs - cx > ys - cy)[..., None]
+        light = np.clip(np.hypot(xs - cx, ys - cy) / r, 0, 1)[..., None] ** 2 * scene * np.where(sky, 1., .3)
+        screen = screen * (1 - light) + np.where(sky, (235, 225, 235), (40, 90, 40)) * light
+        screen = np.clip(screen + np.random.default_rng(1).normal(0, 4, screen.shape), 0, 255).astype(np.uint8)
+        return [tracker.update(screen, now=now, rotation=False, **kwargs) for now in (10., 10.3)]
+
+    def test_the_scene_shines_through(self, monkeypatch):
+        x, z = self.PLACE
+        assert [r.position for r in self.looks(monkeypatch, self.PLACE, .52)] == [None, None]
+        for dx, dz in ((0, 0), (6, 4), (-7, 3), (2, -8)):
+            for result in self.looks(monkeypatch, self.PLACE, .52, near=((x + dx, z + dz), 4.)):
+                assert_near(result.position, self.PLACE, 1.)
+                assert result.local and result.near
+
+    def test_a_wrong_idea_of_where_she_is_finds_nothing(self, monkeypatch):
+        x, z = self.PLACE
+        for angle in range(0, 360, 60):
+            there = x + 30 * np.sin(np.radians(angle)), z + 30 * np.cos(np.radians(angle))
+            assert self.looks(monkeypatch, self.PLACE, .52, near=(there, 8.))[0].position is None
