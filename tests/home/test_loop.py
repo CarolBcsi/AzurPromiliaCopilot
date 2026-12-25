@@ -471,16 +471,17 @@ class TestNotes:
         plan = Plan(time=now - HOUR, stock={('common_item', 302011): 902, ('common_item', 302024): 9803,
                                             ('common_item', 1520005): 24},
                     needs=[Need(('common_item', ident), amount, 'a', 'gear')
-                           for ident, amount in ((302024, 40), (302024, 32), (1520005, 9))])
+                           for ident, amount in ((302024, 40), (302024, 32), (1520005, 9), (353005, 6))],
+                    spent={('common_item', 302011): 2})
         plan_save(main.config, plan)
         main.loop_begin()
         main.loop_state.note_count('common_item:302024', 9500, now=now)
         main.loop_records()
         counts = {key: main.loop_state.count(key) for key in main.loop_state.counts}
         # an ingot is made here, its cards know it better; what was read after the record stays
-        assert counts == {'common_item:305901': 82, 'common_item:302011': 902, 'common_item:302024': 9500}
-        # the gear of the characters takes some
-        assert main.loop_needs == {'common_item:302024': 72}
+        assert counts == {'common_item:305901': 82, 'common_item:302011': 900, 'common_item:302024': 9500}
+        # the gear of the characters takes some, of what a building makes as well
+        assert main.loop_needs == {'common_item:302024': 72, 'common_item:353005': 6}
         # a bag not read to its end
         plan.time, plan.stock_full = now + HOUR, False
         plan_save(main.config, plan)

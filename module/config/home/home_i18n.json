@@ -1973,7 +1973,8 @@
         "name": "模式",
         "help": [
           "试算：每次家园任务结束时，在日志里写出各建筑能运转到几点、会先缺什么，并统计每天的停工小时数。不点击、不花费，也不改变现有的家园任务和家园币攻略模式。",
-          "运行（试验中，尚未实机验证）：需要开启「生产订单材料」任务。订单、星结卡和鞍具排完后，空着的生产栏按当天计划补满；家园币攻略模式会换掉的空铁锭、空铁工艺订单也会做。再打开「出售涨价成品」，手工艺品就按计划出售，等不到涨价日的按原价卖。"
+          "运行（试验中，尚未实机验证）：需要开启「生产订单材料」任务。订单、星结卡和鞍具排完后，空着的生产栏按当天计划补满。家园币攻略模式会换掉的空铁锭、空铁工艺订单不再换掉，照常制作和提交。",
+          "再打开「出售涨价成品」，手工艺品就按计划出售，等不到涨价日的按原价卖。游戏里一次卖掉整堆，其中想留到涨价日的一小部分也会一起卖掉，卖出后不能撤回。"
         ],
         "option_i18n": {
           "off": "关闭",
@@ -1985,7 +1986,8 @@
         "name": "Mode",
         "help": [
           "Dry run: at the end of each homestead task the log says how long each building runs and what it will lack first, and the hours each one stood still are counted per day. It clicks nothing, spends nothing, and changes neither the homestead tasks nor the coin guide.",
-          "Run (experimental, not yet tested in the game): needs the task \"Make order goods\". Rows left free by the orders, the star bond cards and the saddles are filled by the plan of the day; it also takes the 空铁 orders the coin guide swaps out. With \"Sell boosted finished goods\" on, handicrafts are sold by the plan, at the base price if no boosted day comes in time."
+          "Run (experimental, not yet tested in the game): needs the task \"Make order goods\". Rows left free by the orders, the star bond cards and the saddles are filled by the plan of the day. The 空铁 orders the coin guide swaps out are no longer swapped, they are made and handed in like the others.",
+          "With \"Sell boosted finished goods\" on, handicrafts are sold by the plan, at the base price if no boosted day comes in time. The game sells a stack as a whole: a smaller part that was to wait for a boosted day goes with it, and a sale cannot be undone."
         ],
         "option_i18n": {
           "off": "Off",
@@ -1997,7 +1999,8 @@
         "name": "動作モード",
         "help": [
           "試算：農園タスクが終わるたびに、各施設が何時まで動くか、何が最初に足りなくなるかをログに書き、1日の停止時間を集計します。タップも消費もせず、今の農園タスクと農園コイン金策モードも変更しません。",
-          "実行（試験中、実機では未確認）：「オーダー素材の生産」タスクが必要です。オーダー・ステラカード・サドルの予約が済んだあと、空いている生産枠をその日の計画で埋めます。農園コイン金策モードでは入れ替える空鉄インゴット・空鉄細工のオーダーも作ります。「高騰中の完成品を売却」も有効にすると工芸品を計画どおりに売り、値上がりの日を待てないものは通常価格で売ります。"
+          "実行（試験中、実機では未確認）：「オーダー素材の生産」タスクが必要です。オーダー・ステラカード・サドルの予約が済んだあと、空いている生産枠をその日の計画で埋めます。農園コイン金策モードでは入れ替える空鉄インゴット・空鉄細工のオーダーも、入れ替えずに作って提出します。",
+          "「高騰中の完成品を売却」も有効にすると工芸品を計画どおりに売り、値上がりの日を待てないものは通常価格で売ります。ゲームでは1スタックをまとめて売るため、値上がりを待つはずだった少量も一緒に売れます。売却は取り消せません。"
         ],
         "option_i18n": {
           "off": "オフ",

@@ -20,7 +20,7 @@ from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.day import MINED, item_name, loop_day
 from tasks.home.loop.economy import BASE_SATIETY
 from tasks.home.loop.gather import gathering_placed, labour_gaps, main_good, ranch_worth
-from tasks.home.loop.plan import horizon_hours, loop_plan, raw_goods, station_recipes
+from tasks.home.loop.plan import horizon_hours, loop_plan, raw_goods, station_goods, station_recipes
 from tasks.home.loop.state import HomeState, key_of
 from tasks.home.order import ORDER_RANKS, ORDER_SUBMIT_DY
 
@@ -71,7 +71,7 @@ class HomeLoopNotes:
     loop_came = None
     # Of the reads of this visit: hours since the last one, satiety gone from the table, and what was expected
     loop_eaten = (0., 0, 0)
-    # key -> amount of the raw goods the characters need, see loop_records()
+    # key -> amount of the goods of the stations the characters need, see loop_records()
     loop_needs = {}
     # [(recipe key, amount)] started on this visit
     loop_begun = ()
@@ -176,9 +176,10 @@ class HomeLoopNotes:
                 key = key_of(item)
                 # a bag not read to its end keeps the counts of an older day
                 if key in raw_goods() and plan.stock_full and plan.time > read.get(key, (0, 0))[1]:
-                    read[key] = amount, plan.time
+                    # what Grow used up since is still in the stock of the plan
+                    read[key] = max(amount - plan.spent.get(item, 0), 0), plan.time
             self.loop_needs = {key_of(item): row.need for item, row in plan.rows().items()
-                              if key_of(item) in raw_goods()}
+                              if key_of(item) in station_goods()}
         for key, (amount, seen) in read.items():
             last = self.loop_state.counts.get(key)
             if last is None or last.time < seen:
