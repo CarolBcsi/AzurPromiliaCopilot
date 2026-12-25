@@ -1,3 +1,4 @@
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.bag.asset import (
@@ -93,6 +94,38 @@ class TestBoxExchange:
     def test_eggs_scrolled(self, main: BagBox):
         names = {r.matched_keyword.cn for r in options(main, EGGS)}
         assert {'恒光的甘霖之蛋', '恒光的金穗之蛋', '恒光的冰鳞之蛋'} <= names
+
+
+class TestPicked:
+    HIGH_BOSS = GiftBox.find('高级首领星赐秘礼')
+
+    @image('bag/s04_pick_wuyue.webp')
+    def test_page(self, main: BagBox):
+        card = next(B.option_card(r.button) for r in options(main, HIGH) if r.matched_keyword.cn == '雾月之心·辉')
+        for owned in ({HIGH: 25}, {HIGH: 24}, {}):
+            # The slash is read here, the count of the bag is not needed
+            main.owned = owned
+            assert main.box_picked(Choice(box=HIGH, count=1), card) == (1, 25)
+
+    @pytest.mark.parametrize('picked, quantity, owned, taken', [
+        # Live 12-25: 2/6 came as 216, two boxes stayed closed
+        (['216'], ['2'], 6, (2, 6)), (['276'], ['2'], 6, (2, 6)), (['2/6'], ['2'], 6, (2, 6)),
+        # The number still changes, or one frame is not readable
+        (['1/6', '2/6'], ['2'], 6, (2, 6)), (['', '216'], ['1', '2'], 6, (2, 6)), (['21162'], ['21'], 62, (21, 62)),
+        # Something else is picked as well, more than wanted, or never a number that fits: nothing is exchanged
+        (['3/6'], ['2'], 6, (0, 0)), (['316'], ['2'], 6, (0, 0)), (['3/6'], ['3'], 6, (0, 0)),
+        (['216'], ['2'], 5, (0, 0)), (['26'], ['2'], 6, (0, 0)), ([''], [''], 6, (0, 0))])
+    def test_misread(self, clock, monkeypatch, picked, quantity, owned, taken):
+        main = BagBox(Config('template'), device=SimDevice(clock))
+        main.owned = {self.HIGH_BOSS: owned}
+        seen = {B.OCR_BOX_PICKED.name: list(picked), B.OCR_BOX_QUANTITY.name: list(quantity)}
+
+        def read(ocr, image, direct_ocr=False):
+            texts = seen[ocr.name]
+            return ocr.format_result(texts.pop(0) if len(texts) > 1 else texts[0])
+        monkeypatch.setattr(B.Ocr, 'ocr_single_line', read)
+        monkeypatch.setattr(B, 'is_option_picked', lambda image, card: True)
+        assert main.box_picked(Choice(box=self.HIGH_BOSS, count=21 if owned == 62 else 2), None) == taken
 
 
 class TestNoReward:

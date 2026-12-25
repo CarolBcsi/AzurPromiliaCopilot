@@ -1,9 +1,7 @@
-import re
-
 import cv2
 import numpy as np
 
-from module.ocr.ocr import DigitCounter
+from module.ocr.ocr import DigitCounter, TotalCounter
 
 
 class MaterialCounter(DigitCounter):
@@ -32,7 +30,7 @@ class MaterialCounter(DigitCounter):
 
 
 
-class NeedCounter(MaterialCounter):
+class NeedCounter(MaterialCounter, TotalCounter):
     """
     A counter whose needed amount is one of known ones, of the order or the recipe. Even cut out
     tightly the slash may come back as one digit ("7/7" -> "717", "6437/3" -> "643713"), the owned
@@ -40,22 +38,4 @@ class NeedCounter(MaterialCounter):
     """
 
     def __init__(self, button, needs, name=None):
-        super().__init__(button, name=name)
-        self.needs = tuple(needs)
-
-    def format_result(self, result):
-        text = result.replace(' ', '')
-        slash = re.fullmatch(r'(\d+)[iIl|](\d+)', text)
-        if slash and int(slash.group(2)) in self.needs:
-            have, need = int(slash.group(1)), int(slash.group(2))
-            return have, need - have, need
-        if '/' not in text and text.isdigit():
-            found = []
-            for need in set(self.needs):
-                n = str(need)
-                if text.endswith(n) and len(text) > len(n) + 1 and text[-len(n) - 1] in '17':
-                    found.append((int(text[:-len(n) - 1]), need))
-            if len(found) == 1:
-                have, need = found[0]
-                return have, need - have, need
-        return super().format_result(result)
+        super().__init__(button, totals=needs, name=name)

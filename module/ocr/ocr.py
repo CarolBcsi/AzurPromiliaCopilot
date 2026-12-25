@@ -386,6 +386,39 @@ class DigitCounter(Ocr):
         return 0, 0, 0
 
 
+class TotalCounter(DigitCounter):
+    """
+    A counter whose total is known from elsewhere: the need of a recipe, the boxes the bag holds. The small slash may
+    come back as one digit ("7/7" -> "717", "6437/3" -> "643713", "2/6" -> "216"): what comes before it and the total
+    is the count. As a letter or a bar ("0/2" -> "0i2") it can be nothing else.
+    """
+
+    def __init__(self, button, totals, name=None):
+        """
+        Args:
+            totals (Iterable[int]): What may come after the slash
+        """
+        super().__init__(button, name=name)
+        self.totals = tuple(totals)
+
+    def format_result(self, result):
+        text = result.replace(' ', '')
+        slash = re.fullmatch(r'(\d+)[iIl|](\d+)', text)
+        if slash and int(slash.group(2)) in self.totals:
+            current, total = int(slash.group(1)), int(slash.group(2))
+            return current, total - current, total
+        if '/' not in text and text.isdigit():
+            found = []
+            for total in set(self.totals):
+                n = str(total)
+                if text.endswith(n) and len(text) > len(n) + 1 and text[-len(n) - 1] in '17':
+                    found.append((int(text[:-len(n) - 1]), total))
+            if len(found) == 1:
+                current, total = found[0]
+                return current, total - current, total
+        return super().format_result(result)
+
+
 class Duration(Ocr):
     """
     A duration, e.g. "18小时5分钟", "05:32", "2天3小时", "01:25:30", on JP "1時間34分", "2日3時間"
