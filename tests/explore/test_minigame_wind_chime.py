@@ -223,7 +223,10 @@ def test_t06_pl10113_an_open_tent_is_played_as_every_other_board(monkeypatch):
                         lambda *a, **k: ('调查', 'sign') if ui.device.click.called else None)
     monkeypatch.setattr(wind_contact, 'read_lower_tick', lambda ui_: False)
     assert wind.start_trail(ui, spec, starter) is True
-    assert ui._mg_move_to.call_args.args[1] == spec.object_world_pos(starter)
+    # 22.4 m back: a walk of 1.3 m/s would run out of time 7 m before the sign
+    back = ui._mg_move_to.call_args
+    assert back.args[1] == spec.object_world_pos(starter)
+    assert back.kwargs.get('speed') != 'walk' and back.kwargs['timeout'] >= 12.
     assert [a.args[0] for a in ui.device.click.call_args_list] == [wind.FIGHT_KIBO, 'sign']
 
 

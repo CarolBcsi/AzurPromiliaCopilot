@@ -1379,10 +1379,10 @@ def _herd_round(ui, spec, points, animals, params, total, driver=None):
         ui.minimap.reckon(here, 6.)
     pen = points['trigger']
     if HERD_PLAN:
-        from tasks.explore.minigames.dulu_herd import HerdRound, prepare
+        from tasks.explore.minigames.dulu_herd import HerdRound
 
         duration = float(params['gameDuration'])
-        play = HerdRound(ui, spec, pen, animals, duration, driver or prepare(spec, pen, animals))
+        play = HerdRound(ui, spec, pen, animals, duration, driver)
         if not play.play():
             return FAILED
         elapsed = duration - play.left
