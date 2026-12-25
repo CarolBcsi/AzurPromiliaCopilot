@@ -354,6 +354,19 @@ def regional_explore_kibos(plane=None, region_id: Optional[int] = None) -> list[
     return out
 
 
+def regional_egg_chances(species) -> list[tuple[int, float]]:
+    """
+    Args:
+        species (int): KiboSpecies id of regional_explore_kibos()
+
+    Returns:
+        list[tuple[int, float]]: (KiboEgg id, chance 0..1) of the eggs that can hatch it, the best chance first.
+            A hatched kibo counts for 星结奇波 like a caught one
+    """
+    return [(int(egg), float(chance))
+            for egg, chance in load_explore_extra().get('regional_eggs', {}).get(str(int(species)), ())]
+
+
 @lru_cache(maxsize=8)
 def story_object_ids(plane) -> frozenset[int]:
     """
