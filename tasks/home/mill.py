@@ -29,7 +29,7 @@ from alasio.logger import logger
 
 from module.ocr.keyword import normalize
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
-from tasks.home.base import GUIDE_GOLD_LEVEL, home_coin_guide, known_player_level
+from tasks.home.base import GUIDE_GOLD_LEVEL, home_coin_guide, home_plain_dishes, known_player_level
 from tasks.home.building import HomeBuildingList
 from tasks.home.feed import PRODUCTION_SATIETY_BUFFER, HomeFeed
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct, HomeSeed, HomeSellPrice
@@ -44,6 +44,8 @@ CROPS = frozenset(seed.harvest[0] for seed in HomeSeed.all() if seed.harvest)
 # Red tomato and pai-pai are the bottlenecks. Their plain-quality flour also goes into gold dishes.
 GUIDE_FLOUR_ORDER = (1400401, 1400601, 1400201, 1400101, 1400301, 1400501)
 GUIDE_PLAIN_FLOURS = frozenset(GUIDE_FLOUR_ORDER[:2])
+# With Home.PlainDishes: the plain flour of so many 金麦腿扒千层 and 暖洋洋炖菜 in stock, two rows of each
+PLAIN_DISHES = 100
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,21 @@ def mill_recipes():
             table, item, amount = product.materials[0]
             out.append(MillRecipe(cn=product.cn, inputs=(item,), outputs=(product.output[1],), need=amount,
                                   time=product.time))
+    return out
+
+
+@cache
+def plain_flour_use():
+    """
+    Returns:
+        dict[int, int]: Plain flour item id -> what one 金麦腿扒千层 and one 暖洋洋炖菜 take of it
+    """
+    from tasks.home.cook import GUIDE_GOLD_DISHES
+    out = {}
+    for ident in GUIDE_GOLD_DISHES:
+        for material in HomeCooking.find(ident).materials:
+            if material.items[0] in GUIDE_FLOUR_ORDER:
+                out[material.items[0]] = out.get(material.items[0], 0) + material.amount
     return out
 
 
@@ -182,9 +199,10 @@ def mill_plan(cards, rows, target, keep, blocked=(), satiety=None, filler=True, 
     # 1. the flours under their target, the furthest below first
     wanted = [card for card in spare if short(card) > 0]
     if guide:
-        # of the two plain ones the flour there is less of: hundreds of crops of one would take every row for days
+        # of the plain ones the flour for the fewest dishes: hundreds of crops of one would take every row for days
         wanted.sort(key=lambda card: (
-            -card.quality, card.stock if card.quality == 1 else 0, GUIDE_FLOUR_ORDER.index(card.recipe.outputs[0])))
+            -card.quality, card.stock / plain_flour_use()[card.flour] if card.quality == 1 else 0,
+            GUIDE_FLOUR_ORDER.index(card.recipe.outputs[0])))
     else:
         wanted.sort(key=lambda card: -short(card))
     for card in wanted:
@@ -291,8 +309,24 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         if not self.config.cross_get('HomeCook', 'Scheduler', 'Enable', default=False):
             return {}
         recipe = HomeCooking.find_or_none(self.config.cross_get('HomeCook', 'HomeCook', 'Recipe', default=''))
-        if recipe is None:
-            return {}
+        return {} if recipe is None else self.mill_dish_need(recipe)
+
+    def mill_biscuit_need(self):
+        """
+        Returns:
+            dict[int, int]: Item id of the plain 金麦 -> what the biscuits of the guide take until they are cooked again
+        """
+        from tasks.home.cook import GUIDE_BISCUIT
+        return self.mill_dish_need(HomeCooking.find(GUIDE_BISCUIT))
+
+    def mill_dish_need(self, recipe):
+        """
+        Args:
+            recipe (HomeCooking): Cooked to HomeCook.TargetStock, or for two feeds if it feeds the kibo
+
+        Returns:
+            dict[int, int]: Item id of the plain quality -> amount
+        """
         target = self.config.cross_get('HomeCook', 'HomeCook', 'TargetStock', default=20)
         food = HomeFood.find_or_none(recipe.variants[0][2]) if recipe.variants else None
         if food is not None and food.pet_satiety:
@@ -332,7 +366,7 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         """
         Args:
             recipe (MillRecipe):
-            guide (bool): For the guide: at the star asked for, a plain crop only of GUIDE_PLAIN_FLOURS
+            guide (bool): For the guide: at the star asked for, a plain crop only of mill_plain_flours()
             high (bool): With guide, the best star owned, else the lowest
 
         Returns:
@@ -353,12 +387,37 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
             return None
         stock, materials = card
         quality = card_quality(OCR_PANEL_NAME.ocr_single_line(self.device.image), default=0 if guide else 1)
-        if guide and (quality <= 0 or (quality == 1 and recipe.outputs[0] not in GUIDE_PLAIN_FLOURS)):
+        if guide and (quality <= 0 or (quality == 1 and recipe.outputs[0] not in self.mill_plain_flours())):
             return None
         owned, need = materials[0]
         out = MillCard(recipe=recipe, quality=quality, stock=stock, owned=owned, need=need, high=guide and high)
         logger.attr('MillCard', f'Q{quality} {recipe.cn} stock {stock}, crops {owned}/{need}')
         return out
+
+    def mill_plain_flours(self):
+        """
+        Returns:
+            Iterable[int]: Plain flours (item ids) the guide grinds: every one if it cooks dishes of one star too
+        """
+        return GUIDE_FLOUR_ORDER if home_plain_dishes(self.config) else GUIDE_PLAIN_FLOURS
+
+    def mill_guide_targets(self, cards):
+        """
+        Everything above the reserve is ground, only of plain crops no more than the dishes of one star need, if the
+        guide cooks them: 金麦 is what the biscuits are made of, and 玉米 is worth no satiety beyond the dishes.
+
+        Returns:
+            tuple[dict[int, int], dict[int, int]]: Flour item id -> flours to have, crop item id -> crops kept
+        """
+        target = {c.flour: c.stock + c.owned // c.need for c in cards}
+        keep = {c.crop: self.config.HomeMill.CropReserve for c in cards}
+        if home_plain_dishes(self.config):
+            biscuits = self.mill_biscuit_need()
+            for card in cards:
+                if card.quality == 1:
+                    target[card.flour] = PLAIN_DISHES * plain_flour_use()[card.flour]
+                    keep[card.crop] += biscuits.get(card.crop, 0)
+        return target, keep
 
     def mill_guide_cards(self, recipes, blocked=()):
         """
@@ -384,7 +443,7 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
             if best is None:
                 continue
             cards.append(best)
-            if recipe.outputs[0] not in GUIDE_PLAIN_FLOURS or best.quality == 1:
+            if recipe.outputs[0] not in self.mill_plain_flours() or best.quality == 1:
                 continue
             if best.crop not in blocked and best.owned - reserve >= best.need:
                 continue
@@ -431,8 +490,7 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         else:
             cards = [card for card in map(self.mill_card, recipes) if card is not None]
         if guide:
-            target = {c.flour: c.stock + c.owned // c.need for c in cards}
-            keep = {c.crop: conf.CropReserve for c in cards}
+            target, keep = self.mill_guide_targets(cards)
         else:
             cook = self.mill_cook_need()
             target = {c.flour: max(conf.TargetStock, cook.get(c.recipe.outputs[0], 0)) for c in cards}

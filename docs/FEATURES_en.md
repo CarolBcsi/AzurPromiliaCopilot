@@ -187,6 +187,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Homestead coin guide** (off by default)
 - Plants, mills and produces to earn homestead coins with gold dishes instead.
+- It cooks them from two stars on. "One-star gold dishes too" is off by default: it grinds plain crops as well and sells one-star dishes, an estimated 180,000 coins more a day.
 - "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
 
 **Homestead loop mode** (in development, off by default)

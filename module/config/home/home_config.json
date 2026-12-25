@@ -18,6 +18,13 @@
         "dt": "checkbox",
         "value": false
       },
+      "PlainDishes": {
+        "task": "Home",
+        "group": "Home",
+        "arg": "PlainDishes",
+        "dt": "checkbox",
+        "value": false
+      },
       "SellBoosted": {
         "task": "Home",
         "group": "Home",

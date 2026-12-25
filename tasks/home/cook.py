@@ -12,7 +12,7 @@ from alasio.logger import logger
 from module.base.words import has_word
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
-from tasks.home.base import GUIDE_GOLD_LEVEL, home_arg, known_player_level
+from tasks.home.base import GUIDE_GOLD_LEVEL, home_arg, home_plain_dishes, known_player_level
 from tasks.home.building import BUILDING_LIST_DRAG, LAYOUT_RESCAN_TTL, LIST_COLUMNS, HomeBuildingList
 from tasks.home.feed import HomeFeed, food_icons
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct
@@ -301,12 +301,34 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         return max(conf.TargetStock, math.ceil(2 * self.feed_target() / food.pet_satiety))
 
     def cook_guide_batch(self, recipe, target=None):
-        """Start one verified batch. None signals an unconfirmed start and ends this visit."""
-        from tasks.home.mill import card_quality
+        """
+        Start one verified batch: biscuits up to `target`, else a gold dish of the best ingredients. With
+        Home.PlainDishes the lowest ones make a dish of one star once those do not reach two.
 
+        Returns:
+            int | None: Dishes started, None signals an unconfirmed start and ends this visit
+        """
         if not self.cook_select(recipe.cn) or self.panel_is_locked():
             return 0
-        high = target is None
+        if target is not None:
+            return self.cook_guide_card(recipe, high=False, target=target)
+        batch = self.cook_guide_card(recipe, high=True)
+        if batch == 0 and home_plain_dishes(self.config):
+            batch = self.cook_guide_card(recipe, high=False)
+        return batch
+
+    def cook_guide_card(self, recipe, high, target=None):
+        """
+        Args:
+            recipe (HomeCooking): Selected
+            high (bool): Take the best ingredients, else the lowest
+            target (int | None): Biscuits to have, None for a gold dish
+
+        Returns:
+            int | None: See cook_guide_batch()
+        """
+        from tasks.home.mill import card_quality
+
         # the name of the card decides, whether the switch took the tap or not
         self.panel_quality_preference(high)
         card = self.panel_card([material.amount for material in recipe.materials])
@@ -314,16 +336,16 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             return 0
         stock, materials = card
         quality = card_quality(OCR_PANEL_NAME.ocr_single_line(self.device.image), default=0)
-        if (high and quality < 2) or (not high and quality != 1):
+        if quality < (2 if high else 1) or (target is not None and quality != 1):
             logger.info(f'Skip guide cooking: {recipe.cn} at quality {quality}')
             return 0
         reserve = self.config.HomeCook.MaterialReserve
         batch = min([cook_batch_limit(recipe, quality)] + [(owned - reserve) // need for owned, need in materials])
-        if not high:
+        if target is not None:
             batch = min(batch, target - stock)
             self.config.HomeWheat.set(materials[0][0])
         if batch <= 0:
-            self.cook_settled |= not high
+            self.cook_settled |= target is not None
             return 0
         if not self.panel_set_quantity(batch):
             return 0
