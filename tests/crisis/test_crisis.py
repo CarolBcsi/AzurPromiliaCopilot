@@ -23,6 +23,8 @@ class TestCrisis:
         assert main.crisis_tier_selected() == 'III'
         assert 'II' in main.crisis_tiers()
         main.crisis_stage = CrisisStage.find('CrisisStage_10302')
+        # One frame: the list stands still
+        main.crisis_rows_still = True
         assert main.crisis_stage_set(main.crisis_stage)
         assert main.ticket_get() == 10
         assert not main.combat_won_before
