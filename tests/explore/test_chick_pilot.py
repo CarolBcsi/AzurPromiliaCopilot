@@ -10,7 +10,7 @@ from tasks.explore.minigames import chick, chick_field
 from tasks.explore.minigames.chick_feet import Feet
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
 from tasks.explore.minigames.chick_pilot import LATE, ROUND, Compass, Motion, Pilot
-from tasks.explore.minigames.chick_plan import EDGE, Planner
+from tasks.explore.minigames.chick_plan import EDGE, RUN, Planner
 from tasks.explore.minigames.data import minigame_specs
 
 SPEC = SimpleNamespace(id=1, plane=100000, pos=(0., 0., 50.))
@@ -524,6 +524,21 @@ def test_where_she_goes_is_the_judge():
     compass.went(25.)
     assert compass.view == pytest.approx(25.)
     assert math.isclose(compass.last, 25.)
+
+
+@pytest.mark.parametrize('speed, view', ((1., 317.), (.76, 0.)))
+def test_a_slide_along_a_wall_does_not_turn_the_view(plan, speed, view):
+    # 10106, simulated: sent 43 degrees into a wall she slid along it for two looks, and all later pushes went askew
+    pilot = _pilot(plan, [0.])
+    pilot.compass.view = pilot.compass.last = 0.
+    pilot.sent = [(-1., 0.)]
+    way = math.radians(317.)
+    for k in range(3):
+        now, far = 1. + .5 * k, .5 * k * RUN * speed
+        old, before = pilot.motion.place, pilot.motion.time
+        pilot.motion.time, pilot.motion.place = now, (far * math.sin(way), far * math.cos(way))
+        pilot._went(old if k else None, before)
+    assert pilot.compass.view == pytest.approx(view)
 
 
 def _went(feet, places, seconds=.3, pushes=None):

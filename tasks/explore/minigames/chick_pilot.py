@@ -156,6 +156,8 @@ class Compass:
     STEADY = 4
     # Degrees two readings differ, and she goes another way than she was sent
     SAME, WRONG = 20., 35.
+    # Along a wall she goes another way too, but only as fast as the push goes along it. This much faster is no wall
+    WALL = .12
 
     def __init__(self):
         self.view = self.last = None
@@ -186,9 +188,10 @@ class Compass:
         near = [sum(abs(angle_diff(v, w)) < self.SAME for w in self.reads) for v in self.reads]
         return self.reads[near.index(max(near))] if max(near, default=0) > 1 else None
 
-    def went(self, view):
-        """The view by her way since the last picture"""
-        if self.view is None or abs(angle_diff(view, self.view)) < self.WRONG:
+    def went(self, view, speed=1.):
+        """The view by her way since the last picture, `speed` is what she did of her full speed"""
+        off = 0. if self.view is None else abs(angle_diff(view, self.view))
+        if off < self.WRONG or speed < math.cos(math.radians(off)) + self.WALL:
             self.walked = []
             return
         self.walked = [*self.walked[-1:], view]
@@ -320,9 +323,10 @@ class Pilot:
             return
         angles = held[-1 - len(since):]
         far = (GLIDE if self.flying else RUN) * (now - before)
-        if any(abs(angle_diff(a, angles[-1])) > 15 for a in angles) or not .7 * far < math.dist(old, here) > 1.:
+        gone = math.dist(old, here)
+        if any(abs(angle_diff(a, angles[-1])) > 15 for a in angles) or not .7 * far < gone > 1.:
             return
-        self.compass.went((bearing(old, here) - angles[-1]) % 360.)
+        self.compass.went((bearing(old, here) - angles[-1]) % 360., gone / far)
 
     def _pass(self, a, b):
         """How near the way since the last picture came to the seeds."""
