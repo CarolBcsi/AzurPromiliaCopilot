@@ -12,7 +12,7 @@ from tasks.planner.model import (
     AVATAR, PLANNER_SLOTS, UNI, GearState, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_load,
     plan_needs, plan_save, stock_text)
 from tasks.planner.particle import particle_amounts
-from tasks.planner.report import dashboard_values, held_lines, locked_lines, plan_lines, unfarmable
+from tasks.planner.report import dashboard_values, grow_off, held_lines, locked_lines, plan_lines, unfarmable
 from tasks.planner.scan import ROSTER_LIST, PlannerScan
 from tasks.planner.stock import PlannerStock, kibo_scan_items, stock_needs_boxes, stock_scan_items
 from tasks.weekly.boss import boss_planned
@@ -231,7 +231,9 @@ class Planner(PlannerStock, PlannerScan):
         daily, weekly, stamina = plan_sources(self.config, plan.player_level)
         days = farm_days(daily, plan.needs, stamina_day=stamina, weekly=weekly)
         sources = daily + [source for source, _ in weekly]
-        self.planner_dashboard(dashboard_values(plan, sources, days))
+        values = dashboard_values(plan, sources, days)
+        values['PlanOverall']['Eta'] += grow_off(self.config)[1]
+        self.planner_dashboard(values)
         return sources, days
 
     @alasio_task('Planner')
@@ -276,6 +278,8 @@ class Planner(PlannerStock, PlannerScan):
             for line in held_lines(plan, lambda item, ways: 'BagBox leaves them, the task is off'):
                 logger.info(line)
         logger.attr('PlanShort', {item_text(item): n for item, n in plan.shortfall().items()})
+        if off := grow_off(self.config)[0]:
+            logger.info(off)
 
         self.ui_goto_main()
         if plan.partial and not (old is not None and old.partial):

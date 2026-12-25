@@ -61,6 +61,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Daily Activity, Battle Pass**
 - Claims quests, activity chests, battle pass experience and level rewards.
+- Below 100 daily activity it tells which quests are open, which task that is off would do them, and whether the tasks that are on are enough. Nothing is switched on for you.
 - The 5-star 灵子 selector box of level 30 is left to you. With "Choose the battle pass 灵子" on, APC picks for the class most of your team has.
 
 **Freebies**
@@ -317,7 +318,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 ## Growth & Planning
 
 **Growth Plan**
-- Works out what your team still needs and how many days that takes. Daily Commissions, Weekly Remnant and the shops go by it. It only reads and spends nothing.
+- Works out what your team still needs and how many days that takes. Daily Commissions, Weekly Remnant and the shops go by it. It only reads and spends nothing; while Growth is off it says that nobody carries the plan out.
 - Plans the current team by default, or up to four characters you choose.
 - "Plan the better squad" is off by default. With it on, materials are also gathered for the characters Team Setup suggests raising.
 

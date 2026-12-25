@@ -8,6 +8,7 @@ log names them. The experience of the next 星识 cap (part 'next') is farmed la
 """
 from typing import Dict, List
 
+from module.config.texts import player_lang, task_name, words
 from tasks.planner.farm import closed_text, eta_text, item_days, locked_text, prices, sources_of
 from tasks.planner.model import EXP, FRUIT, UNI, Need, held_covers, item_text
 
@@ -98,6 +99,28 @@ def dashboard_values(plan, sources, days):
                       'Eta': f'{state.name} {eta_text(max_eta(days_left))}',
                       'Value': state.level, 'Total': plan.target_level(index)}
     return out
+
+
+def grow_off(config):
+    """
+    Nothing of the plan is done while 养成 (Grow) is off, as it is in a new config, and the plan looks the same.
+
+    Returns:
+        tuple[str, str]: The line of the log and the end of the text of the card, both '' while it is on
+    """
+    if config.cross_get('Grow', 'Scheduler', 'Enable', default=False) is True:
+        return '', ''
+    lang = player_lang(config)
+    name = task_name('Grow', lang)
+    line = words(
+        lang,
+        f'「{name}」没有开启：规划只供查看，以及给日常委托、周本和商店参考，不会替你升级角色。要自动养成，请开启任务「{name}」',
+        f'"{name}" is off: the plan is only shown and used to choose stages and goods, no character is raised by it. '
+        f'For that switch on the task "{name}"',
+        f'「{name}」がオフです：計画は表示と、ステージやショップの商品選びにだけ使われ、キャラは育ちません。'
+        f'自動で育てるには、タスク「{name}」をオンにしてください')
+    return line, words(lang, f' · 「{name}」没有开启，只作规划', f' · "{name}" is off, only a plan',
+                       f' · 「{name}」がオフ、計画のみ')
 
 
 def plan_lines(plan, days):
