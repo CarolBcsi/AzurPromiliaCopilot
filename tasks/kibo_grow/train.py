@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
-from tasks.grow.keywords import GrowLine
+from tasks.grow.keywords import ExpItem, GrowLine
 from tasks.kibo.box_record import RAISED_LEVEL, BoxKibo
 from tasks.kibo.box_rules import STAT_GRADE_RANK, parse_kibo_genes
 from tasks.kibo.keywords import KiboSource, KiboSpecies
@@ -29,6 +29,7 @@ from tasks.kibo.keywords.classes import KiboTrainCost
 from tasks.kibo.release import READS, protected, worth
 from tasks.kibo.target import camp_fights
 from tasks.kibo.value import FACTOR_PURPLE, STAT_ATTR, found_factors, grade_rank, judge
+from tasks.kibo_planner.catalog import family_chain
 
 ATTACK, HP = 1, 5
 ATTR_STAT = {attr: key for key, attr in STAT_ATTR.items()}
@@ -120,16 +121,25 @@ def _best(rarity: int, start: int, offers: Tuple[int, ...], left: int) -> Tuple[
     return best
 
 
+def _camp_levels(species_id: int) -> FrozenSet[int]:
+    return frozenset(
+        level for fight in camp_fights(KiboSource.instances.get(species_id)) for level in fight.levels if level)
+
+
 @lru_cache(maxsize=None)
 def caught_levels(species_id: int) -> FrozenSet[int]:
     """
-    The levels a species is caught at, those of its camps. Without the ones a kibo is raised to until the 星识 of the
-    player allows more (30, 50, 60, ...): there it has no exp as well.
+    The levels of its camps at which a kibo without exp was not raised. A raised one stands at 0 exp as well where it
+    waits for the 星识 of the player (30, 50, 60, ...), and where whole 星语果 end from a level it may have had before:
+    one 淡味星语果 makes a Lv.6 with 0 / 35 of a Lv.1 (live 12-03).
     """
     line = GrowLine.kibo()
     ends = {line.level_limit(step.player_level) for step in line.levels}
-    return frozenset(level for fight in camp_fights(KiboSource.instances.get(species_id))
-                     for level in fight.levels if level) - ends
+    fruit = min(item.exp for item in ExpItem.instances.values() if item.target == 'kibo' and item.exp)
+    before = {1}.union(*(_camp_levels(species.id) for species in family_chain(species_id)))
+    return frozenset(
+        level for level in _camp_levels(species_id) - ends
+        if all(line.exp_to(start, 0, level) % fruit for start in before if start < level))
 
 
 def as_caught(kibo: BoxKibo) -> bool:

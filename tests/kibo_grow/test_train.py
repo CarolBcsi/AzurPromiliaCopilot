@@ -2,6 +2,7 @@ from dataclasses import replace
 
 import pytest
 
+from tasks.grow.keywords import GrowLine
 from tasks.kibo.box import worth_locking
 from tasks.kibo.box_record import BoxKibo
 from tasks.kibo.box_rules import STAT_GRADE_RANK, evaluate_kibo
@@ -105,7 +106,10 @@ class TestPartner:
         assert partner_stays(other, trained, RULES, {partner.slot: 0})
         # 0 exp is also what a kibo has that waits for the next 星识
         levels = {level for species in KiboSpecies.instances for level in caught_levels(species)}
-        assert {23, 40} < levels and not levels & {30, 50, 60, 70, 80}
+        assert levels and not levels & {30, 50, 60, 70, 80}
+        # A 清甜星语果 takes a Lv.23 to 27 without a rest: 27 is a level of its camps too and tells nothing
+        assert GrowLine.kibo().exp_to(23, 0, 27) == 2000
+        assert 23 in caught_levels(bug) and 27 not in caught_levels(bug)
 
     def test_itself(self):
         assert partner_stays(main(), main(), RULES)
