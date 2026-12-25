@@ -45,7 +45,7 @@ from tasks.kibo.box_full import KiboBoxFull, kibo_room_kept
 from tasks.kibo.card import CARDS, FAMILIES, family_cards
 from tasks.kibo.card_picture import card_kind, card_similarities, is_card_above, is_ordinary_card
 from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
-from tasks.kibo.name_votes import read_name, split_tag
+from tasks.kibo.name_votes import read_name
 from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 from tasks.kibo.shut import KEEP_FRAMES, RIDING, StarlinkShut
@@ -1833,8 +1833,8 @@ class KiboCatchUI(UI):
             self.caught_kibo, self.caught_name, new = read_name(OCR_GET_PET_NAME, self.device.image)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {self.caught_name!r}')
-            elif new and not split_tag(self.caught_name)[0]:
-                # Never had one before: its first catch, whatever was written down
+            elif new:
+                # Never had one before, 异色 or not: its first catch, whatever was written down
                 self.caught_count = 1
             logger.attr('KiboCaught', self.caught_kibo)
         # Tap the blank area at the bottom, 一键放生 of the button row above must never be hit.
@@ -1993,11 +1993,16 @@ class KiboCatchUI(UI):
         if count is None:
             record.caught(self.caught_kibo)
         else:
-            for row in self._throws_with('caught'):
+            # The number on the notice is the one after the first catch of this species. What was caught before that is
+            # another one
+            first = next((i + 1 for i, row in enumerate(rows) if noted and (row['panel'] or 0) == noted - 1), 0)
+            for row in rows[first:]:
                 # Another number is another species, its own is set right at its next lock
-                count += int(row['panel'] == count)
+                count += int(row['result'] == 'caught' and row['panel'] == count)
             # A 5 stays open for its codex page: that was one look at a notice
-            record.set(self.caught_kibo, count, sure=count == noted and count < LIMIT)
+            if noted:
+                record.set(self.caught_kibo, noted, sure=noted < LIMIT)
+            record.set(self.caught_kibo, count)
         record.save()
         self.kibo_codex_add(self.caught_kibo)
         logger.attr('KiboProgress', f'{self.caught_kibo} {record.count(self.caught_kibo)}/{LIMIT}')
