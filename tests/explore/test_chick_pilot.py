@@ -193,9 +193,11 @@ def test_ways_that_lead_elsewhere_stay_known_when_something_blocks_one():
     assert ways._grounds and ways._skies
     kept = set(ways._grounds), set(ways._skies)
     x, z = plan.steps(way)[0][0].points[0][:2]
+    # What the steps needed more
+    more = set(ways._skies)
     # In the corner behind everything
     ways.block((-17., -17.), 0.)
-    assert start not in ways._grounds and set(ways._skies) == kept[1]
+    assert start not in ways._grounds and set(ways._skies) == more
     ways.block((x / 2, z / 2), 0., radius=1.)
     new = plan.search(('ground', start), beam=10)
     fresh = Planner(course(), SEEDS)
@@ -203,7 +205,8 @@ def test_ways_that_lead_elsewhere_stay_known_when_something_blocks_one():
     fresh.ways.block((x / 2, z / 2), 0., radius=1.)
     assert new.time == pytest.approx(fresh.search(('ground', start), beam=10).time) and new.time > way.time
     ways.unblock()
-    assert set(ways._grounds) == kept[0] and plan.search(('ground', start), beam=10).time == pytest.approx(way.time)
+    assert (set(ways._grounds), set(ways._skies)) == kept
+    assert plan.search(('ground', start), beam=10).time == pytest.approx(way.time)
 
 
 def test_hops_are_the_same_when_they_were_kept():
