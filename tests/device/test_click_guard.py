@@ -444,22 +444,15 @@ class TestHouses:
         assert len(main.device.clicks) == MANY
 
     def test_release_mode(self, clock, monkeypatch):
-        # Opened and closed again for the pills of each house of a plan
+        # Opened and closed again for the marks, once a list and once a release
         from assets.kibo.box.asset import RELEASE_MODE_CHECK
         from tasks.kibo.box import KiboBox
         from tasks.kibo.box_inspector import KIBO_RELEASE_BUTTON
         main = make(KiboBox, clock, 'KiboBox')
-
-        def pills():
-            main.device.click(KIBO_RELEASE_BUTTON)
-            main.device.click(RELEASE_MODE_CHECK)
-            return {}
-
-        monkeypatch.setattr(main, 'box_goto', lambda house: True)
-        monkeypatch.setattr(main, 'box_is', lambda house: True)
-        monkeypatch.setattr(main, 'box_pills', pills)
-        for house in range(1, MANY):
-            assert main.box_confirm_reads(house, [], SimpleNamespace(houses={}))
+        monkeypatch.setattr(main, 'box_release_open', lambda: main.device.click(KIBO_RELEASE_BUTTON) or True)
+        monkeypatch.setattr(main, 'box_release_close', lambda: main.device.click(RELEASE_MODE_CHECK))
+        for _ in range(MANY):
+            assert main.box_marks([], SimpleNamespace(houses={})) == {}
 
 
 class TestGrowth:

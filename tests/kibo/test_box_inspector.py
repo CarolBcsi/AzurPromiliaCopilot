@@ -496,12 +496,39 @@ class TestRelease:
         assert self.release(main, [(0, 0), (0, 1)]) == 0
         assert len(main.device.kibo) == 2 and not main.device.confirm_taps
 
-    def test_pill_and_question_of_the_game_keep_the_kibo(self, box):
-        main = box({(0, 0): [plain()], (0, 1): [plain()], (0, 2): [plain()]}, asks=[(0, 1)])
+    def test_a_pill_keeps_the_kibo(self, box):
+        main = box(self.ROW)
         main.device.pills = {(0, 0): UNKNOWN_PILL}
         main.releases = True
-        assert self.release(main, [(0, 0), (0, 1), (0, 2)]) == 1
-        assert sorted(main.device.kibo) == [(0, 0), (0, 1)]
+        assert self.release(main, [(0, 0), (0, 1), (0, 2)]) == 2 and main.release_state == 'released'
+        assert sorted(main.device.kibo) == [(0, 0)]
+
+    def test_a_question_about_a_kibo_ends_the_release(self, box):
+        """It was taken for an ordinary one, and so were the others"""
+        for asks in ([(0, 0)], [(0, 1)], [(0, 2)]):
+            main = box(self.ROW, asks=asks)
+            main.releases = True
+            assert self.release(main, [(0, 0), (0, 1), (0, 2)]) == 0
+            assert main.release_state == 'asked' and '特殊个体' in main.release_question
+            assert len(main.device.kibo) == 3 and not main.device.confirm_taps
+
+    def test_read_moments_ago(self, box):
+        """No second round through the panels, each one is still compared after it was selected"""
+        reads = {}
+        for again in (True, False):
+            main = box(self.ROW)
+            main.releases = True
+            assert self.release(main, [(0, 0)], again=again) == 1
+            reads[again] = len(main.device.reads)
+        assert reads[True] == reads[False] + 1
+        for change in (dict(is_shiny=True), dict(level=9), dict(is_locked=True), dict(any_crown=True)):
+            main = box({(0, 0): [plain(), plain(**change)]})
+            main.releases = True
+            assert self.release(main, [(0, 0)], again=False) == 0 and not main.device.confirm_taps
+        # What was read then counts as well
+        main = box({(0, 0): [plain(is_working=True)]})
+        main.releases = True
+        assert self.release(main, [(0, 0)], again=False) == 0 and not main.device.confirm_taps
 
     def test_a_panel_whose_letters_never_show_is_read_all_the_same(self, box):
         main = box({(0, 0): [plain()]})
