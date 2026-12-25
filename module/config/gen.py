@@ -63,6 +63,10 @@ SHOP_FILTER_I18N = {
                  '潜在能力訓練の補給（危機討伐で週間限定・ご自身の訓練用）'),
 }
 
+# ShopEvent.First: the token GROWTH of tasks/shop/planner.py
+SHOP_GROWTH_I18N = ('养成规划还缺的材料（缺多少买多少）', 'What the growth plan is short of (no more than that)',
+                    '育成計画で足りない素材（足りない分だけ）')
+
 
 def _species_i18n(species, lang, farmable):
     from tasks.kibo_planner.catalog import species_origin
@@ -290,15 +294,15 @@ class Generator(IndexGenerator):
     @args_yaml_postprocess('shop')
     def shop_options(cls, data):
         from tasks.shop.planner import (
-            CRISIS_FILTER_DEFAULT, EVENT_FILTER_DEFAULT, FILTER_DEFAULT, FILTER_OPTIONS, SHINY_FILTER_DEFAULT,
-            WORLD_FILTER_DEFAULT)
+            CRISIS_FILTER_DEFAULT, EVENT_FILTER_DEFAULT, FILTER_DEFAULT, FILTER_OPTIONS, GROWTH,
+            SHINY_FILTER_DEFAULT, WORLD_FILTER_DEFAULT)
         defaults = {'ShopCrisis': CRISIS_FILTER_DEFAULT, 'ShopShiny': SHINY_FILTER_DEFAULT,
                     'WorldShop': WORLD_FILTER_DEFAULT, 'ShopEvent': EVENT_FILTER_DEFAULT}
         for group in SHOP_FILTER_GROUPS:
             default = defaults.get(group, FILTER_DEFAULT)
             data = deep_set(data, keys=f'{group}.args.Filter.option', value=list(FILTER_OPTIONS))
             data = deep_set(data, keys=f'{group}.args.Filter.value', value=default)
-        data = deep_set(data, keys='ShopEvent.args.First.option', value=[g.cn for g in event_shop_goods()])
+        data = deep_set(data, keys='ShopEvent.args.First.option', value=[GROWTH, *(g.cn for g in event_shop_goods())])
         data = deep_set(data, keys='ShopStarTrack.args.ReturnGoods.option', value=[g.cn for g in star_return_goods()])
         return data
 
@@ -308,6 +312,8 @@ class Generator(IndexGenerator):
             for name, texts in SHOP_FILTER_I18N.items():
                 for lang, text in zip(LANGS, texts):
                     data = deep_set(data, keys=[group, 'Filter', lang, 'option_i18n', name], value=text)
+        for lang, text in zip(LANGS, SHOP_GROWTH_I18N):
+            data = deep_set(data, keys=['ShopEvent', 'First', lang, 'option_i18n', 'growth'], value=text)
         for goods in event_shop_goods():
             for lang in LANGS:
                 data = deep_set(data, keys=['ShopEvent', 'First', lang, 'option_i18n', goods.cn],

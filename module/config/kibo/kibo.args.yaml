@@ -216,6 +216,11 @@ SpecialKibo:
     CatchMinutes:
       value: 15
       range: 0~60
+    # Places of 奇波小屋 kept for special kibo, 珍迹 and the first catch of a species (tasks/kibo/box_full.py
+    # kibo_room_kept). They are counted by KiboBox, without its count nothing is kept. 0 keeps none
+    KeepRoom:
+      value: 5
+      range: 0~60
     # Enemies that may be a special kibo and look ordinary (tasks/kibo/shiny.py enemy_proof), for every task that fights
     # in the open world. usual: fought with the checks of names, plates and markers. strict: never attacked
     Unproven:

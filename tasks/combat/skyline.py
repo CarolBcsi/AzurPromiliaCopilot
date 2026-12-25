@@ -8,8 +8,8 @@ Where the sky shows between the ground, the trees and the rocks of a dungeon tel
 
 The marker of 前往调查 tells how far she is, but not from which side she comes: on 12-24 she thought she was 16 m
 further round the third place of 10402 than she was, and ran off the root there. On 17 pictures of that day, with her
-place worked out from the marker and the big tree, the sky is 0.3 to 2 % wrong at that place and more than 6 % where she
-thought she was.
+place worked out from the marker and the big tree, the sky is 0.4 to 2.4 % wrong at that place and more than 6 % where
+she thought she was.
 
 `assets/combat/route/<scene>_sky.npz` comes from dev_tools/combat_skyline_extract.py: what of the view the scene fills,
 in cells of 2 x 2 degrees, seen from points 2 m apart round a way beside a drop. The scene there are the colliders, so

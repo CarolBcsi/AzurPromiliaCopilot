@@ -133,11 +133,14 @@ class TestVotes:
 
     def test_where_it_lives(self, monkeypatch):
         monkeypatch.setattr(name_votes, 'line_fits', lambda line, lang: line)
-        # 库库 and 库库尔 fit nearly as well: 库库尔 lives there
-        line = fits_of(库库尔=(-1, -30, -30), 库库=(-6, -30, -30))
+        # One look is sure, the others are not: 库库尔 lives there
+        lines = [fits_of(库库尔=(-1, -30, -30), 库库=(-10, -30, -30)),
+                 fits_of(库库尔=(-4, -30, -30), 库库=(-1, -30, -30))]
         place, level, _ = looks('库库尔')
-        assert votes([line], level).name(*place) == '库库尔'
-        assert votes([line], level).name() == '' and votes([line], 20).name(*place) == ''
+        assert votes(lines, level).name(*place) == '库库尔'
+        assert votes(lines, level).name() == '' and votes(lines, 20).name(*place) == ''
+        # Living there makes no look sure
+        assert votes([fits_of(库库尔=(-1, -30, -30), 库库=(-6, -30, -30))] * 4, level).name(*place) == ''
 
     def test_the_word_before_it(self, monkeypatch):
         monkeypatch.setattr(name_votes, 'line_fits', lambda line, lang: line)
@@ -276,6 +279,9 @@ class TestRelease:
         kibo = [BoxKibo(house=1, row=0, col=0, species_id=base.evo_next, shiny=True)]
         assert not specials_unseen(kibo, {base.id: 1})
         assert specials_unseen(kibo, {base.id: 2}) >= {base.id, base.evo_next}
+        # One of the stage before is no evolved one: that was overlooked
+        kibo[0].species_id = base.id
+        assert specials_unseen(kibo, {base.evo_next: 1}) >= {base.id, base.evo_next}
 
     @pytest.mark.parametrize('marked, got, go', [
         (0, {}, True), (0, {500365: 1}, False), (1, {500365: 1}, True), (1, {500365: 2}, False),

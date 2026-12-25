@@ -32,11 +32,13 @@ from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.combat.squad_record import team_level
 from tasks.daily.calls import quests_call
 from tasks.home.cards import needs_card_crafting
-from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room
+from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room, kibo_room_kept
+from tasks.kibo.catch_record import first_catches
 from tasks.kibo.catch import CROSSHAIR, KNOCK_OUTS, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
 from tasks.kibo.farm import (
-    KiboFarmMixin, farm_nowhere, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught)
+    KiboFarmMixin, farm_nowhere, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught,
+    species_family)
 from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, kibo_plates_fast, plate_level, plate_scale
@@ -54,6 +56,7 @@ from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget
 from tasks.map.world.world import DONE, FAILED, World
 from tasks.trial.level import MAP_LEVEL_BUTTON, MapLevel, map_level_species
+from tasks.world.keywords import WorldBoss
 
 # A leg walks at most this far from its landing point
 LEG_LENGTH = 300.
@@ -154,6 +157,8 @@ class KiboCatch(
     kibo_boss_no_card = False
     kibo_card_unreadable = False
     kibo_box_full = False
+    # If this hunt only wants first catches: the last places of the house are kept, see kibo_room_kept()
+    kibo_first_only = False
     kibo_record: RouteRecord = None
     # If the follower kibo was out before the hunt put it away, None before the first spot
     kibo_follower_was_out = None
@@ -226,6 +231,49 @@ class KiboCatch(
         # 珍迹 kibo stand at one of many places, KiboRare looks for them
         return missing - RARE_SPECIES
 
+    @staticmethod
+    def kibo_queue_species(entry):
+        """
+        Args:
+            entry (dict): Of load_planner_catch_queue()
+
+        Returns:
+            set[int]: KiboSpecies ids it may catch
+        """
+        bosses = {boss.id: boss.pet for boss in WorldBoss.instances.values()}
+        return {s.id for s in species_family(entry['species'] or bosses.get(entry['boss_id']), entry['family'])}
+
+    def kibo_run_species(self, mode):
+        """
+        Args:
+            mode (str): KiboCatch.Mode
+
+        Returns:
+            set[int]: KiboSpecies ids this run may catch
+        """
+        if mode == 'planner' and (queue := load_planner_catch_queue(self.config)):
+            return set().union(*map(self.kibo_queue_species, queue))
+        if mode == 'farm':
+            species = self.config.KiboCatch.FarmSpecies
+            species = farm_rotation(species) if self.config.KiboCatch.FarmRotation else [species]
+            return {s.id for spec in species for s in species_family(spec, self.config.KiboCatch.FarmFamily)}
+        missing, species = self.kibo_codex_missing(), self.kibo_species()
+        return missing if species is None else missing & {s.id for s in species}
+
+    def kibo_room_for(self, mode):
+        """
+        Args:
+            mode (str): KiboCatch.Mode
+
+        Returns:
+            bool: False if the last places of the house are kept and nothing of this run would be a first catch
+        """
+        if not kibo_room_kept(self.config) or first_catches(self.config, self.kibo_run_species(mode)):
+            return True
+        logger.warning('奇波小屋剩下的空位留给特殊奇波，要抓的都星结过了，等你腾出位置 / '
+                       'The last places are kept for special kibo, and what is wanted was caught before')
+        return False
+
     def kibo_map_level(self, plane):
         """
         The level of a map, read only where it decides: not for a team that is strong enough for every camp at the
@@ -272,7 +320,11 @@ class KiboCatch(
         log = self.kibo_log
         # Any species counts for the quests; one the codex lacks or that was never star-linked also
         # moves the codex, 探索度 and 奇波侦查队, its spots first
-        missing = self.kibo_codex_missing() if species is None else set()
+        missing = self.kibo_codex_missing() if species is None or self.kibo_first_only else set()
+        if self.kibo_first_only:
+            species = [s for s in species or KiboSpecies.instances.values() if s.id in missing]
+            if not species:
+                return
         self.kibo_team = team_level(self.config)
         self.kibo_map_levels = {}
 
@@ -733,13 +785,16 @@ class KiboCatch(
         card = self.config.KiboCatch.Card
         reserve = self.config.KiboCatch.CardReserve
         extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+        if self.kibo_first_only:
+            extra['goal'] = 1
         res = self.catch(card=card, reserve=reserve, sweep=wild_fly_sweep, use_plates=False, **extra)
         if card == 'cheapest':
             min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
         if res == 'none' and hasattr(self, 'joystick'):
             self.joystick.camera_turn(180)
             self.joystick.camera_rest()
-            extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+            if min_idx > 0:
+                extra['card_min_index'] = min_idx
             res = self.catch(card=card, reserve=reserve, sweep=wild_fly_sweep, use_plates=False, **extra)
         return res
 
@@ -951,6 +1006,8 @@ class KiboCatch(
                     steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y, plate_y=plate_y)
                     self.kibo_sighted['runs'] = steps
                     extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+                    if self.kibo_first_only:
+                        extra['goal'] = 1
                     if self._kibo_spot_has_aggro_bar():
                         if hasattr(self, 'field_tap'):
                             self.field_tap(FIGHT_LOCKON)
@@ -978,8 +1035,8 @@ class KiboCatch(
                     raise KiboHuntOver('Star-link card selection unconfirmed')
                 if result == 'box_full':
                     self.kibo_box_full = True
-                    logger.warning('奇波小屋已满，停止星结（不会自动放生）')
-                    raise KiboHuntOver('奇波小屋已满')
+                    logger.warning('奇波小屋没有空位可用，停止星结（不会自动放生）')
+                    raise KiboHuntOver('奇波小屋没有空位可用')
                 if self.kibo_seen:
                     self.kibo_seen_add(spot)
                 if result == 'refused':
@@ -1027,6 +1084,7 @@ class KiboCatch(
         self.kibo_record = record
         self.kibo_follower_was_out = None
         self._kibo_card_min = {}
+        self.kibo_first_only = kibo_room_kept(self.config)
         on_way = self.kibo_on_way
         self.kibo_on_way = on_way or 'catch'
         try:
@@ -1047,6 +1105,7 @@ class KiboCatch(
         finally:
             self.kibo_on_way = on_way
             self._farm_target_spot = None
+            self.kibo_first_only = False
         if self.kibo_follower_was_out:
             # The follower as the player had it
             self.ui_goto_main()
@@ -1148,13 +1207,16 @@ class KiboCatch(
             logger.warning('刷种目标奇波 is set, but 运行模式 is 图鉴补漏: it catches what the codex lacks, '
                            'all over the map. Choose 定点刷种 to farm one species')
 
-        if not (mode == 'farm' and self.config.KiboCatch.FarmAction == 'hunt') and not kibo_box_room(self):
+        if not (mode == 'farm' and self.config.KiboCatch.FarmAction == 'hunt') and not (
+                kibo_box_room(self, kept=True) and self.kibo_room_for(mode)):
             self.ui_goto_main()
             self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
             return
 
         if mode == 'planner':
             queue = load_planner_catch_queue(self.config)
+            if queue and kibo_room_kept(self.config):
+                queue = [entry for entry in queue if first_catches(self.config, self.kibo_queue_species(entry))]
             if queue:
                 logger.info(f'KiboCatch planner mode: {len(queue)} queued target(s)')
                 self.kibo_caught = 0

@@ -67,10 +67,10 @@ RISE_METRES = 8
 # locked on turns it), the degrees are taken from the marker then
 RISE_LOOKS = 4
 RISE_LEAST = 0.05
-# Share of the view that is not as the scene is there (tasks/combat/skyline.py). 17 pictures of 12-24: 0.3 to 2 % where
-# she was, 4 to 8 % for the best place of those where she was not. More than SKY_MOST at every place of that distance
-# tells nothing. How much more than at the best place makes a spot count a third, and the least one counts: one picture
-# alone does not move her, the next one has to agree
+# Share of the view that is not as the scene is there (tasks/combat/skyline.py). 17 pictures of 12-24: 0.4 to 2.4 %
+# where she was, 4 to 8 % for the best place of those where she was not. More than SKY_MOST at every place of that
+# distance tells nothing. How much more than at the best place makes a spot count a third, and the least one counts:
+# one picture alone does not move her, the next one has to agree
 SKY_MOST, SKY_OFF, SKY_LEAST = 0.03, 0.01, 0.05
 # Seconds between two, and metres she went or degrees the view turned: what a picture has wrong the same one has again
 SKY_EVERY, SKY_MOVED, SKY_TURNED = 0.7, 1.5, 15.

@@ -41,6 +41,7 @@ from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.combat.enemy import enemy_bars
+from tasks.kibo.box_full import KiboBoxFull, kibo_room_kept
 from tasks.kibo.card import CARDS, FAMILIES, family_cards
 from tasks.kibo.card_picture import card_kind, card_similarities, is_card_above, is_ordinary_card
 from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
@@ -1962,7 +1963,6 @@ class KiboCatchUI(UI):
         Returns:
             KiboBoxFull: If the house is full, as far as is known
         """
-        from tasks.kibo.box_full import KiboBoxFull
         return KiboBoxFull.for_config(self.config)
 
     def is_kibo_box_full_toast(self):
@@ -2000,6 +2000,7 @@ class KiboCatchUI(UI):
         min_rate=0.,
         level=0,
         throws_more=0,
+        keep_room=True,
     ):
         """
         Catch the kibo in front of the player.
@@ -2021,6 +2022,8 @@ class KiboCatchUI(UI):
                 card hits and breaks free (`hit_failed`), so the caller can re-check boss HP and shiny guard
             goal (int): Star-link catches of the species wanted: no card goes on a kibo whose lock panel shows that
                 many already. None for a farm target or a special kibo, any number is wanted
+            keep_room (bool): If the last places of the house are kept from this one, see kibo_room_kept(): then a card
+                only goes on a kibo whose lock panel shows no star-link catch. False for a special kibo
 
         Returns:
             str: 'caught', also if a throw after it was not: `caught_times` tells how many;
@@ -2033,7 +2036,8 @@ class KiboCatchUI(UI):
                 'card_unreadable' if the selected card could not be verified;
                 'box_full' if the 奇波小屋 is full. Told by the toast 奇波小屋已满 after a release or instead of
                     star-link mode, no card is used and that throw is not in `throws_log`; at once and without
-                    star-link mode while the house is known to be full, see KiboBoxFull;
+                    star-link mode while the house is known to be full, see KiboBoxFull. Without a `goal` also if
+                    the last places are kept for others than this kibo;
                 'refused' if star-link mode does not open, e.g. in a fight
 
         Pages:
@@ -2053,6 +2057,10 @@ class KiboCatchUI(UI):
         if box.full and box.is_recent():
             logger.warning('奇波小屋满了，不星结 / The kibo house is full, no star-link')
             return 'box_full'
+        kept = keep_room and kibo_room_kept(self.config)
+        if kept:
+            logger.info('奇波小屋剩下的空位留给特殊奇波，只抓没星结过的种类 / '
+                        'The last places are kept for special kibo, only a first catch gets a card')
         result = None
         knocked = False
         thrown = 0
@@ -2333,7 +2341,7 @@ class KiboCatchUI(UI):
                 'offset': offset,
                 'use_plates': aim_use_plates,
                 'adsorb': not boss,
-                'goal': goal,
+                'goal': 1 if kept else goal,
             }
             if sweep is not None and not boss:
                 aim_kwargs['move_wait'] = 40
@@ -2398,6 +2406,10 @@ class KiboCatchUI(UI):
             box.add()
         elif result == 'caught':
             box.room(caught=True)
+        elif result == 'full' and goal is None:
+            result = 'box_full'
+        if came := max(len(self._throws_with('caught', 'likely')), int(result == 'caught')):
+            box.came_in(came)
         if result == 'caught' and self.throws_log:
             if self.throws_log[-1]['result'] == 'unknown' and not knocked:
                 # Star-link mode closed by itself

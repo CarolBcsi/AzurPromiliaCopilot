@@ -350,6 +350,15 @@ EXPLAIN = _table({
         ('打开「家园 → 劳作管理」，换一只会这个工种的奇波进来；也可以开启「平衡各工种」让 APC 换',
          'Open 家园 > 劳作管理 and put in a kibo that knows the work, or switch on "Balance the work types"'),
     ),
+    'kibo_room_kept': (
+        ('奇波小屋快满了，剩下的空位留给特殊奇波',
+         'The kibo boxes are nearly full, the last slots are kept for special kibo'),
+        ('星结过的普通奇波先不抓，它们的蛋孵好了也先不领；特殊奇波、珍迹和第一次抓的种类照常',
+         'Ordinary kibo star-linked before are not caught and their hatched eggs not taken; special kibo, 珍迹 and '
+         'first catches go on'),
+        ('腾出一些位置就会继续；不想留，把「特殊奇波」里的「给特殊奇波留的空位」填 0',
+         'Make some room and it goes on; to keep none, set "Free slots kept for special kibo" of Special Kibo to 0'),
+    ),
     'kibo_box_full': (
         ('奇波小屋满了', 'The kibo box is full'),
         ('没有空位了：抓不了奇波，也孵不了蛋', 'There is no room: no kibo can be caught and no egg hatched'),

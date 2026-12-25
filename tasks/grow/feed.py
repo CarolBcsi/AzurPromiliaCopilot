@@ -31,10 +31,24 @@ def stage_drops(stage):
     Returns:
         set[str]: What Grow spends among what a claim gives, kinds of KINDS
     """
+    kinds = item_kinds(stage.rewards)
+    if getattr(stage, 'gear', None):
+        kinds.add('gear')
+    return kinds
+
+
+def item_kinds(refs):
+    """
+    Args:
+        refs (Iterable[tuple]): (table, id, ...) of the game data
+
+    Returns:
+        set[str]: What Grow spends among them, kinds of KINDS
+    """
     from tasks.item.keywords import Item
     kinds = set()
-    for reward in stage.rewards:
-        table, item_id = reward[0], reward[1]
+    for ref in refs:
+        table, item_id = ref[0], ref[1]
         if (table, item_id) == UNI:
             kinds.add('uni')
         elif table == 'common_item':
@@ -45,8 +59,6 @@ def stage_drops(stage):
                 kinds.add('crystal')
             elif item.type == ESSENCE_TYPE:
                 kinds.add('gear')
-    if getattr(stage, 'gear', None):
-        kinds.add('gear')
     return kinds
 
 

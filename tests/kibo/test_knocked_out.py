@@ -78,6 +78,8 @@ class Hud:
 
 
 class Player(Hud, KiboCatchUI):
+    config = None
+
     def __init__(self, looks):
         self.hud_init(looks)
 

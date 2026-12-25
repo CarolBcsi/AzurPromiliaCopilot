@@ -491,6 +491,7 @@ class _StubStock:
 class _StubCatchUI(KiboCatchUI):
     def __init__(self, *, aim_rate=100.0, card_counts=(25, 24), locked_seq=(), notice_species=None, progress=None):
         self.progress = progress
+        self.config = None
         self._record = KiboCatchRecord(SimpleNamespace(load=dict, save=lambda data: None))
         self.in_starlink = True
         self.aim_rate_val = aim_rate
@@ -1285,6 +1286,8 @@ class TestStarlinkCardScrollAndBoxFull:
         monkeypatch.setattr(catch_mod, 'Ocr', _FakeOcr)
 
         class _BoxFullStub(KiboCatchUI):
+            config = None
+
             def __init__(self):
                 self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
                 self.enter_clicks = 0

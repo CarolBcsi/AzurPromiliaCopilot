@@ -16,6 +16,22 @@ from module.config.config_file import ConfigFile
 from tasks.kibo.progress import LIMIT
 
 
+def first_catches(config, species):
+    """
+    Args:
+        config (Config | str): The config or its name
+        species (iterable[int]): KiboSpecies ids
+
+    Returns:
+        set[int]: Those never star-linked: by their number, or because the codex does not have them. One that is in the
+            codex and whose number was never read is left out
+    """
+    from tasks.codex.record import CodexRecord
+    record, codex = KiboCatchRecord.for_config(config), CodexRecord.for_config(config)
+    counts = {s: record.count(s) for s in species}
+    return {s for s, count in counts.items() if count == 0 or count is None and codex.known and not codex.has(s)}
+
+
 class KiboCatchRecord:
     def __init__(self, file):
         """

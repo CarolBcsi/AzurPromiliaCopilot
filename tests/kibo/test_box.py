@@ -355,6 +355,22 @@ class TestStrategy:
         main.run()
         assert count(main) == 1 and filled()['occupied'] == 1 and filled()['capacity'] == 60
 
+    def test_only_counted(self, make):
+        """For the places kept for special kibo: no kibo is looked at"""
+        def filled():
+            return BoxRecord.for_config(main.config).fill
+        main = make({1: row(3), 2: row(3)})
+        main.run()
+        reads = len(main.device.reads)
+        # The player let one go
+        main.device.houses[1].popitem()
+        assert main.box_count() == 55 and (filled()['occupied'], filled()['capacity']) == (5, 60)
+        assert len(main.device.reads) == reads and len(BoxRecord.for_config(main.config).houses[1]) == 3
+        first = filled()
+        for scan in ({}, {1: 1}):
+            main.box_fill_scan = lambda: scan
+            assert main.box_count() is None and filled() == first
+
     def test_a_house_counted_short(self, make):
         """12-23: houses of 30 counted as 17, 18 and 25. That is no room"""
         def occupied():

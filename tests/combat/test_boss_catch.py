@@ -471,8 +471,9 @@ class StubBossCatch(BossCatchMixin):
         self.fight_catch_hp = kwargs['catch_hp']
         return self.fight_results.pop(0)
 
-    def catch(self, card='boss', reserve=5, throws=5, boss=True, stop_on_escape=True):
+    def catch(self, card='boss', reserve=5, throws=5, boss=True, stop_on_escape=True, keep_room=True):
         self.catch_calls += 1
+        self.keep_room = keep_room
         res, log, kibo, post_img = self.catch_runs.pop(0)
         self.throws_log = list(log)
         self.caught_kibo = kibo
@@ -822,6 +823,13 @@ class TestBossWeakenAndCatch:
         out = stub.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
         assert out.status == 'box_full'
         assert stub.fight_calls == 1 and stub.catch_calls == 1 and stub.retreated == 0
+
+    @pytest.mark.parametrize('fight, keep_room', [('catch_ready', True), ('shiny_starlink', False)])
+    def test_the_kept_places_are_for_a_special_boss(self, tmp_path, fight, keep_room):
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        stub = StubBossCatch(tmp_path, fight_results=[fight], catch_runs=[('box_full', [], None, None)])
+        stub.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
+        assert stub.keep_room is keep_room
 
     def test_uncatchable_and_no_cards(self, tmp_path):
         bird = WorldBoss.find('WorldBoss_1001001')

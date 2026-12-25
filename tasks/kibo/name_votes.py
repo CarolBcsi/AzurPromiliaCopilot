@@ -169,9 +169,9 @@ class NameVotes:
         lives = np.array([NEAR * (name in near_names) for name in names])
         together = sum(self.looks)
         best = int(np.argmax(together.max(axis=1) + lives))
-        # Of all together, and of the look that is surest of it
+        # Of all together, and of the look that is surest of it: by its picture alone, another one may live there too
         if min(ahead(together.max(axis=1) + lives, best),
-               max(ahead(look.max(axis=1) + lives, best) for look in self.looks)) < SURE:
+               max(ahead(look.max(axis=1), best) for look in self.looks)) < SURE:
             return None, None
         same = [s for s in KiboSpecies.instances.values() if s.catchable and getattr(s, self.lang) == names[best]]
         # Two species can have one name

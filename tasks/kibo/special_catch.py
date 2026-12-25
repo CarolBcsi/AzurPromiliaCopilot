@@ -2261,7 +2261,7 @@ class SpecialKiboCatch(KiboCatch):
         self.special_hands_on()
         group = self.config.SpecialKibo
         return self.catch(card=CARD_ORDER[group.Card], reserve=group.CardReserve, throws=throws, min_rate=min_rate,
-                          **extra)
+                          keep_room=False, **extra)
 
     def special_gone(self):
         """

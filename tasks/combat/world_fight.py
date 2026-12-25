@@ -297,7 +297,7 @@ class WorldFight(BossCatchMixin, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 raise WorldFightOver('retreat')
             if outcome.status != 'box_full' or outcome.shiny_name:
                 return FAILED
-            logger.warning(f'奇波小屋已满，{boss.cn} 只打败不抓（不会自动放生）')
+            logger.warning(f'奇波小屋没有空位可用，{boss.cn} 只打败不抓（不会自动放生）')
 
         # The elite stands at its spot: provoked if it does not come, never with a kibo plate in sight
         self.combat_enemies = elite_elements(elite)
