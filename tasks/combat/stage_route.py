@@ -67,10 +67,10 @@ RISE_METRES = 8
 # locked on turns it), the degrees are taken from the marker then
 RISE_LOOKS = 4
 RISE_LEAST = 0.05
-# Share of the view that is not as the scene is there (tasks/combat/skyline.py). 17 pictures of 12-24: 0.3 to 2 % where
-# she was, 4 to 8 % for the best place of those where she was not. More than SKY_MOST at every place of that distance
-# tells nothing. How much more than at the best place makes a spot count a third, and the least one counts: one picture
-# alone does not move her, the next one has to agree
+# Share of the view that is not as the scene is there (tasks/combat/skyline.py). 17 pictures of 12-24: 0.4 to 2.4 %
+# where she was, 4 to 8 % for the best place of those where she was not. More than SKY_MOST at every place of that
+# distance tells nothing. How much more than at the best place makes a spot count a third, and the least one counts:
+# one picture alone does not move her, the next one has to agree
 SKY_MOST, SKY_OFF, SKY_LEAST = 0.03, 0.01, 0.05
 # Seconds between two, and metres she went or degrees the view turned: what a picture has wrong the same one has again
 SKY_EVERY, SKY_MOVED, SKY_TURNED = 0.7, 1.5, 15.
@@ -109,8 +109,10 @@ AHEAD_JUMP = 1.5
 # not tell a slope from a step, 85 to 97 % of those between LEDGE and here are slopes (620, 637). The way still jumps
 # from LEDGE on: a step of 0.7 m she did not get up (12-23), and a jump up a slope is no harm
 SLOPE = 0.52
-# Metres to a drop that is near, degrees to both sides of the way it counts
-EDGE = 10.
+# Metres to a drop that is near, from there on she goes in steps, and degrees to both sides of the way it counts. A run
+# lasts until the next look, 4 s on a slow host are 17 m: with 10 m she ran past the corner of the root of 620 (12-25,
+# 720 simulated walks each: 78 with a fall, 20 with 14 m, 9 with 18 m, and as many or more arrive in time)
+EDGE = 18.
 EDGE_OFF = 25
 # Degrees beside the way a step may go to keep off an edge. Not back: between two drops, on the stairs of 637, she would
 # go up and down

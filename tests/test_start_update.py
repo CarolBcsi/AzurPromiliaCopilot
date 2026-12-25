@@ -1,3 +1,4 @@
+import sys
 import threading
 from types import SimpleNamespace
 
@@ -36,11 +37,13 @@ class Manager:
         self.update_check = SimpleNamespace(mods={'apc': self.mod}, names=lambda: ['apc'])
         self.workers = {'main': SimpleNamespace(state='idle')}
         self.lines = []
-        self.worker_manager = SimpleNamespace(
-            state=self.workers, on_worker_info=lambda name, line: self.lines.append((name, line)))
+        self.worker_manager = SimpleNamespace(state=self.workers, on_worker_info=self.line)
         self.spawned = []
         self.noted = 0
         self.daily = SimpleNamespace(note_full_update=self.note)
+
+    def line(self, name, line):
+        self.lines.append((name, line))
 
     def note(self):
         self.noted += 1
@@ -67,6 +70,18 @@ def langs(monkeypatch):
         return ['zh-CN']
     monkeypatch.setattr(start_update, 'page_langs', page_langs)
     return real
+
+
+@pytest.fixture(autouse=True)
+def lines_take_no_time(monkeypatch):
+    """The clock of run_update() jumps on while a thread works, the end of an update would overtake its last line"""
+    in_thread = trio.to_thread.run_sync
+
+    async def run_sync(func, *args, **kwargs):
+        if getattr(func, '__func__', None) is Manager.line:
+            return func(*args)
+        return await in_thread(func, *args, **kwargs)
+    monkeypatch.setattr(trio.to_thread, 'run_sync', run_sync)
 
 
 def run_update(update, *steps, flow='startup'):
@@ -504,17 +519,21 @@ def test_download_is_tried_again(download, monkeypatch):
 
 def test_the_update_page_says_that_the_source_is_down(download, monkeypatch):
     import httpx2
-    check, seen = download.job.check, []
+    check, seen, hints = download.job.check, [], []
 
     async def down():
         raise httpx2.ReadTimeout('')
 
     def on_wait():
         seen.append(download.mod.info)
-        monkeypatch.setattr(download.job, 'check', check)
+        if len(seen) == 3:
+            monkeypatch.setattr(download.job, 'check', check)
     monkeypatch.setattr(download.job, 'check', down)
-    assert fetch_later(download, monkeypatch, on_wait) == [start_update.FETCH_RETRY]
+    monkeypatch.setattr(start_update.MIRROR, 'hint', hints.append)
+    assert fetch_later(download, monkeypatch, on_wait) == [start_update.FETCH_RETRY] * 3
     assert seen[0].state == 'error' and 'ReadTimeout' in seen[0].error
+    # Mirror酱 is asked once, not every half hour
+    assert hints == [download.mod]
     # Back again
     assert download.mod.info.state == 'available'
 
@@ -530,10 +549,37 @@ def test_an_old_install_has_no_pack(download, monkeypatch):
 
 
 def test_backend_goes_on_without_the_limits(monkeypatch):
+    from module import gui
     from module.gui import api, update_watch
 
     def changed_alasio():
         raise ImportError
     monkeypatch.setattr(start_update, 'install', changed_alasio)
     monkeypatch.setattr(update_watch.UPDATE_WATCH, 'start', lambda: None)
-    assert api.get_routers()
+    routers = api.get_routers()
+    # Nor does Mirror酱 take the other routes with it
+    monkeypatch.setitem(sys.modules, 'module.gui.mirror_api', None)
+    monkeypatch.delattr(gui, 'mirror_api', raising=False)
+    assert len(api.get_routers()) == len(routers) - 1 >= 2
+
+
+def test_mirror_download_is_enough(download, monkeypatch):
+    # Mirror酱 still downloads as the start is given up: GitHub is not asked for the same meanwhile
+    source, seen = start_update.MIRROR, []
+
+    async def finished():
+        seen.append(download.asked)
+        monkeypatch.setattr(source, 'fresh', lambda: True)
+    monkeypatch.setattr(source, 'finished', finished)
+    assert fetch_later(download, monkeypatch) == []
+    assert seen == [0] and download.asked == 0 and download.mod.info.state == 'available'
+
+
+def test_a_bad_cdk_is_told_where_the_player_looks(monkeypatch):
+    monkeypatch.setattr(start_update.MIRROR, 'result', ('7001', '', 7001))
+    manager, _, _ = run_update(lasts(3), (1, 'resuming'))
+    assert [line for _, line in manager.lines if 'CDK 已过期' in line] == [start_update.MIRROR.message('zh-CN')]
+    # What needs nobody is on the update page alone
+    monkeypatch.setattr(start_update.MIRROR, 'result', ('network', '', 0))
+    manager, _, _ = run_update(lasts(3), (1, 'resuming'))
+    assert not [line for _, line in manager.lines if 'Mirror' in line]

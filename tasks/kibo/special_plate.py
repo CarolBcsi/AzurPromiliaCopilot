@@ -8,8 +8,9 @@ The same letters in the CN and JP client, they are no text of the language. The 
 are read there: 7 px high at 10 m, a template of them is not told apart from grass.
 """
 import math
+import re
 import threading
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 
 import cv2
@@ -45,6 +46,9 @@ WIDTH_METRES = 360.
 # plates seen). The plate of another kibo may stand in front of it (12-24, 摩空球 before a 辣鸡)
 NAME_ASIDE = 0.35
 NAME_DOWN = (0.35, 0.8)
+# Room around the line of the name: to the sides in heights of it, above and below in px
+LINE_ROOM = (0.5, 1)
+LEVEL_TEXT = re.compile(r'L[vy]\.?\s?(\d\d?)(?!\d)', re.I)
 # px around the word to read it alone, and around the last place to find its glow again
 WORD_REACH = (60, 16)
 TRACK_REACH = (170, 110)
@@ -71,6 +75,12 @@ class SpecialPlate:
     side: str = ''
     # What was read below the word, '' if nothing
     name: str = ''
+    # Read between them, 0 if not
+    level: int = 0
+    # Picture of the line that name was read from, None without a name
+    line: np.ndarray | None = field(default=None, repr=False, compare=False)
+    # How far that name is to the right of the middle, in widths of the word
+    aside: float = 0.
 
     @property
     def body(self):
@@ -154,39 +164,76 @@ def read_special(image, point, reach=READ_REACH):
         # The box is in px of the larger picture, from the corner of the area
         left, top, right, bottom = row.box
         middle = x1 + ((left + right) // 2 - x1) // READ_SCALE, y1 + ((top + bottom) // 2 - y1) // READ_SCALE
-        rows.append((middle, max(int((right - left) / READ_SCALE), 30), row.ocr_text))
-    for middle, width, text in rows:
+        rows.append((middle, max(int((right - left) / READ_SCALE), 30), row.ocr_text, (bottom - top) / READ_SCALE))
+    for middle, width, text, _ in rows:
         if is_special_word(text):
-            return SpecialPlate(middle, width, text, name=name_below(middle, width, rows))
+            row = name_row(middle, width, rows)
+            return SpecialPlate(
+                middle, width, text, level=level_below(middle, width, rows), name=row[2].strip() if row else '',
+                line=name_line(image, middle, row), aside=(row[0][0] - middle[0]) / width if row else 0.)
     return None
 
 
-def name_below(point, width, rows):
+def name_row(point, width, rows):
     """
     Args:
         point (tuple[int, int]): Middle of the word
         width (int): Of the word
-        rows (list[tuple]): (middle, width, text) of what was read around it
+        rows (list[tuple]): (middle, width, text, height) of what was read around it
 
     Returns:
-        str: Name on the same plate, '' if none was read
+        tuple | None: The row with the name on the same plate
     """
-    names = [(y, text) for (x, y), _, text in rows
-             if abs(x - point[0]) <= NAME_ASIDE * width and NAME_DOWN[0] * width <= y - point[1] <= NAME_DOWN[1] * width
-             and not text.isascii()]
-    return min(names)[1].strip() if names else ''
+    return min((row for row in rows if abs(row[0][0] - point[0]) <= NAME_ASIDE * width
+                and NAME_DOWN[0] * width <= row[0][1] - point[1] <= NAME_DOWN[1] * width
+                and not row[2].isascii()), key=lambda row: row[0][1], default=None)
 
 
-def special_plate_name(image, plate):
+def name_line(image, point, row):
+    """
+    Args:
+        image: Screenshot, RGB
+        point (tuple[int, int]): Middle of the word
+        row (tuple | None): Of name_row()
+
+    Returns:
+        np.ndarray | None: The line of the name, as far to both sides of the word: what stands before a name may have
+            been missed
+    """
+    if row is None:
+        return None
+    (x, y), wide, _, high = row
+    half = abs(x - point[0]) + wide / 2 + high * LINE_ROOM[0]
+    x1, x2 = max(int(point[0] - half), 0), int(point[0] + half) + 1
+    y1, y2 = max(int(y - high / 2 - LINE_ROOM[1]), 0), int(y + high / 2 + LINE_ROOM[1]) + 1
+    return image[y1:y2, x1:x2].copy()
+
+
+def level_below(point, width, rows):
+    """
+    Args: as name_row()
+
+    Returns:
+        int: Level on the same plate, 0 if it was not read. The icon behind it may be read as a third digit
+    """
+    for (x, y), _, text, _ in rows:
+        level = LEVEL_TEXT.search(text)
+        if level and abs(x - point[0]) <= NAME_ASIDE * width and 0 < y - point[1] < NAME_DOWN[1] * width:
+            return int(level.group(1))
+    return 0
+
+
+def special_plate_read(image, plate):
     """
     Returns:
-        str: Name on the plate with this word. Close by the plate is larger than what is read around a glow
+        SpecialPlate: The plate with this word, read once more if it has no name yet. Close by it is larger than what is
+            read around a glow
     """
     if plate.name:
-        return plate.name
+        return plate
     (x, y), width = plate.point, plate.width
     near = read_special(image, (x, int(y + width * 0.35)), reach=(max(width * 1.1, READ_REACH[0]), width * 0.6))
-    return near.name if near is not None else ''
+    return near if near is not None and near.name else plate
 
 
 def track_special(image, plate):

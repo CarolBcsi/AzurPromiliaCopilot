@@ -252,7 +252,14 @@ def get_routers():
     except Exception as e:
         # Another Alasio than the one it was written for: its update runs without limits
         logger.warning(f'No limits for the update at the start: {type(e).__name__}: {e}')
-    return [router, transfer_router]
+    routers = [router, transfer_router]
+    try:
+        from module.gui import mirror_api, mirror_source
+        mirror_source.install()
+        routers.append(mirror_api.router)
+    except Exception as e:
+        logger.warning(f'No updates from Mirror酱: {type(e).__name__}: {e}')
+    return routers
 
 
 def shutdown():

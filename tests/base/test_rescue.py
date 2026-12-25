@@ -216,7 +216,7 @@ class TestScheduler:
         (GameStuckError('Wait too long'), GameNotRunningError('gone'), ['RestartGame']),
         # a fight that can not be left, and a bug the game reports itself, end with a restart only
         (FieldCombatBlockedError('Menu entry still blocked'), True, ['RestartGame']),
-        # The known way out of its popup is 不领取结算, that asks again
+        # The rescue never presses 不领取结算, and nothing else leaves that popup
         (ChestKeptError('The chest of a stage not known to be won before is left'), True, ['RestartGame']),
         (GameBugError('bug'), True, ['RestartGame']),
     ])

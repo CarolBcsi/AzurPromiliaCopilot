@@ -21,7 +21,7 @@ from module.config.config_file import ConfigFile
 from tasks.kibo.box_record import RAISED_LEVEL, BoxKibo
 from tasks.kibo.box_rules import parse_kibo_genes
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.value import FACTOR_GOLD, FACTOR_PURPLE, ORDINARY, STAT_ATTR, grade_rank
+from tasks.kibo.value import FACTOR_GOLD, FACTOR_PURPLE, ORDINARY, SPECIAL, STAT_ATTR, grade_rank
 from tasks.kibo_planner.catalog import family_chain
 from tasks.kibo_planner.model import kibo_plan_load
 
@@ -121,6 +121,24 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS) -
     return ''
 
 
+def specials_unseen(kibo: Sequence[BoxKibo], got: Dict[int, int]) -> FrozenSet[int]:
+    """
+    The second sign beside the mark of a kibo: the record of the special ones caught and hatched.
+
+    Args:
+        kibo: every kibo of the box
+        got: {species id: how many}, ShinyRecord.got()
+
+    Returns:
+        frozenset[int]: Species whose line has fewer marked in the box than there are by the record: one was overlooked
+            or is gone. None of that line goes then
+    """
+    marked = Counter(k.species_id for k in kibo if k.shiny or k.starlight or k.rare or k.verdict == SPECIAL)
+    lines = {frozenset(s.id for s in family_chain(ident)) | {ident} for ident in got}
+    return frozenset(s for line in lines if sum(marked[s] for s in line) < sum(got.get(s, 0) for s in line)
+                     for s in line)
+
+
 def worth(kibo: BoxKibo) -> tuple:
     """The order among the kibo of one species: purple factors, then the recommended stats, then all grades"""
     species = KiboSpecies.instances.get(kibo.species_id)
@@ -131,7 +149,8 @@ def worth(kibo: BoxKibo) -> tuple:
 
 
 def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Iterable[int] = (), reads: int = READS,
-                 only: Optional[Iterable[Tuple[int, int, int]]] = None) -> ReleasePlan:
+                 only: Optional[Iterable[Tuple[int, int, int]]] = None,
+                 specials: Optional[Dict[int, int]] = None) -> ReleasePlan:
     """
     Args:
         kibo: every kibo of the box, the counts of a species rest on all of them
@@ -139,6 +158,7 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
         families: species ids (whole evolution lines) that goals still count on
         reads: reads with the same result a kibo needs; 1 for the list of the ones to read a second time
         only: slots that were looked at again in this run, every other kibo stays
+        specials: special kibo the player got by the record, see specials_unseen()
 
     Returns:
         ReleasePlan: at most policy.per_run kibo, the worst first
@@ -150,9 +170,12 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
     only = None if only is None else frozenset(only)
     ceiling = grade_rank(policy.grade_ceiling)
     keep = max(policy.keep_count, 1)
+    unseen = specials_unseen(kibo, specials or {})
     able = []
     for k in kibo:
         reason = protected(k, families, reads)
+        if not reason and k.species_id in unseen:
+            reason = '得到过这种的特殊奇波，盘点里没有全部认出来'
         if not reason and only is not None and k.slot not in only:
             reason = '这次没有复核'
         if not reason and k.species_id in policy.keep_species:

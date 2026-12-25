@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 from tasks.combat import objective as module
-from tasks.combat.objective import (AFTER_VARY, CHAIN_FULL, CHAIN_SHOTS, FULL_WAIT, HOLD_KEEP, MOVE_EVERY,
-                                    OBJECTIVE_READ_REACT, Objective, ObjectiveFight, match_objective,
-                                    match_objective_cut)
+from tasks.combat.objective import (AFTER_VARY, CHAIN_FULL, CHAIN_SHOTS, FULL_WAIT, GOAL_MISSED, HOLD_KEEP,
+                                    MOVE_EVERY, OBJECTIVE_READ_REACT, Objective, ObjectiveFight, match_objective,
+                                    match_objective_cut, objective_action)
 
 AMMO = '施放星鸣技造成超限伤害后，可填充弹药'
 SHOTS = '连按或长按攻击键，施放整套强化普攻连段'
@@ -58,6 +58,18 @@ class TestMoves:
         lesson.show(AMMO)
         assert lesson.play(1)[1] == [('heavy', 0), ('skill', 0)]
 
+    def test_ammunition_of_the_ultimate(self, lesson):
+        lesson.show('施放星决技造成超限伤害后，可填充弹药')
+        assert lesson.play(1)[1] == [('heavy', 0), ('ultimate', 0)]
+        # not before it is ready, she fights until then
+        lesson.fight.is_ultimate_ready = lambda: False
+        lesson.show('施放星决技造成超限伤害后，可填充弹药')
+        assert lesson.play(1) == ([''], [])
+
+    def test_one_shot(self, lesson):
+        lesson.show('按攻击键，施放1次强化普攻')
+        assert lesson.play(1)[1] == [('chain', CHAIN_FULL)]
+
     def test_shots(self, lesson):
         # Its rounds are there the first time, the tries after it fill them first
         lesson.show(SHOTS)
@@ -70,7 +82,7 @@ class TestMoves:
         lesson.show(HOLD_THIRD)
         lesson.play(60)
         assert held[:len(AFTER_VARY)] == [(3 + vary, HOLD_KEEP) for vary in AFTER_VARY]
-        assert held[0] == held[1] == held[2] == (3, HOLD_KEEP) and {after for after, _ in held} == {2, 3, 4}
+        assert held[0] == held[2] == (3, HOLD_KEEP) and {after for after, _ in held} == {2, 3, 4}
 
     def test_a_count_starts_the_tries_again(self, lesson):
         lesson.show(HOLD_THIRD, 0, 2)
@@ -81,6 +93,131 @@ class TestMoves:
     def test_first_attack_stays_one(self, lesson):
         lesson.show('施放普攻第一段后，长按攻击键施放重击')
         assert {after for _, after in lesson.play(60)[1]} == {1, 2}
+
+
+class TestGoals:
+    """A step with a second goal below the first one (红宝石, live 12-25), its lines as they were read"""
+    HEAVY = ('施放重击后填充弹药{}', '按攻击键,施放1次强化普攻{}', '重新观看引导')
+    REFILL = ('施放星鸣技造成超限伤害后,可填充弹药', '{}', '连按或长按攻击键,施放整套强化普攻连', '段{}',
+              '重新观看引导')
+
+    @pytest.fixture
+    def read(self, monkeypatch):
+        lines, now = [], [0.]
+        monkeypatch.setattr(module, 'time', SimpleNamespace(time=lambda: 1000. + now[0]))
+        monkeypatch.setattr(module.OCR_OBJECTIVE, 'ocr_single_line', lambda image: lines[0])
+        monkeypatch.setattr(module.OCR_OBJECTIVE_NEXT, 'ocr_single_line', lambda image: lines[1])
+        monkeypatch.setattr(module.OCR_OBJECTIVE_ALL, 'detect_and_ocr', lambda image: [
+            SimpleNamespace(box=(24, 110 + 23 * i, 300, 132 + 23 * i), ocr_text=line)
+            for i, line in enumerate(lines)])
+        fight = ObjectiveFight()
+        fight.device = SimpleNamespace(image=None)
+        fight.steps = []
+        monkeypatch.setattr(fight, 'match_white', lambda asset: True, raising=False)
+        monkeypatch.setattr(fight, 'objective_advanced', lambda: fight.steps.append(str(fight.objective)))
+        fight.objective_reset()
+
+        def read(step, *counts):
+            counts = iter(counts)
+            lines[:] = [line.format(next(counts)) if '{}' in line else line for line in step]
+            now[0] += 7
+            found = fight.objective_update()
+            return found.keyword.key.rsplit('_')[-1], found.done, found.total
+
+        def show(*shown):
+            lines[:] = shown
+            now[0] += 7
+            fight.objective_update()
+
+        read.fight, read.lines, read.now = fight, show, now
+        return read
+
+    def test_both_steps(self, read):
+        assert read(self.HEAVY, '0/1', '0/1') == ('62', 0, 1)
+        assert read(self.HEAVY, '1/1', '0/1') == ('63', 0, 1)
+        assert read(self.HEAVY, '1/1', '1/1') == ('63', 1, 1)
+        assert read(self.REFILL, '0/1', '0/1') == ('138', 0, 1)
+        assert read(self.REFILL, '1/1', '0/1') == ('139', 0, 1)
+        assert objective_action(read.fight.objective.words).hold == CHAIN_SHOTS
+        assert read(self.REFILL, '1/1', '1/1') == ('139', 1, 1)
+        # each of them got the lesson on
+        assert len(read.fight.steps) == 6
+        assert read(['使用传送阵,继续前进', ''])[0] == '19'
+
+    @pytest.mark.parametrize('top', ['171', '11', '1/1', 'UI1', ''])
+    def test_first_counter_spoilt(self, read, top):
+        assert read(self.REFILL, '1/1', '0/1') == ('139', 0, 1)
+        for _ in range(3):
+            assert read(self.REFILL, top, '0/1') == ('139', 0, 1)
+        assert objective_action(read.fight.objective.words).move == 'chain'
+        assert len(read.fight.steps) == 1
+
+    def test_first_goal_misread(self, read):
+        # its words are no row then, they stand before those of the second one (a privacy mask over them, 12-25)
+        assert read(self.REFILL, '1/1', '0/1') == ('139', 0, 1)
+        assert read(('很伤害后,可填充弹药', *self.REFILL[1:]), '171', '0/1') == ('139', 0, 1)
+        assert objective_action(read.fight.objective.words).move == 'chain'
+
+    def test_nothing_below(self, read):
+        assert read(self.REFILL[:2], '1/1') == ('138', 1, 1)
+        assert read(self.REFILL[:2], '1/1') == ('138', 1, 1)
+
+    def test_step_that_is_no_row(self, read):
+        # without a counter it has to be a row to be a goal, its words tell the move all the same
+        assert read(self.REFILL, '1/1', '1/1') == ('139', 1, 1)
+        read.lines('使用传送阵,继续前迸', '')
+        assert objective_action(read.fight.objective.words).move == 'walk'
+        read.lines('进入指定位置,完成教桯', '')
+        assert '进入指定位置' in read.fight.objective.words
+
+    @pytest.mark.parametrize('count', ['0/1', '01'])
+    def test_first_goal_not_full_after_all(self, read, count):
+        assert read(self.REFILL[:2], '1/1') == ('138', 1, 1)
+        assert read(self.REFILL[:2], count)[0] == '138' and not read.fight.objective.full
+        assert objective_action(read.fight.objective.words).move == 'heavy'
+
+    def test_second_goal_missed(self, read):
+        assert read(self.REFILL, '1/1', '0/1') == ('139', 0, 1)
+        read.fight._objective_tries = 1
+        for _ in range(GOAL_MISSED):
+            assert read(self.REFILL[:2], '1/1') == ('139', 0, 1)
+        assert read(self.REFILL, '1/1', '0/1') == ('139', 0, 1)
+        # its tries go on
+        assert read.fight._objective_tries == 1
+        for _ in range(GOAL_MISSED + 1):
+            found = read(self.REFILL[:2], '1/1')
+        assert found == ('138', 1, 1)
+
+    def test_no_goal_right_after_the_first(self, read, monkeypatch):
+        # the move that is done is not done again
+        assert read(self.REFILL, '0/1', '0/1') == ('138', 0, 1)
+        monkeypatch.setattr(module, 'read_goals', lambda image: [])
+        assert read(self.REFILL, '1/1', '0/1') == ('138', 1, 1)
+
+    def test_read_every(self, read, monkeypatch):
+        reads, goals = [], module.read_goals
+        monkeypatch.setattr(module, 'read_goals', lambda image: reads.append(read.now[0]) or goals(image))
+        read(self.REFILL, '1/1', '0/1')
+        for _ in range(6):
+            read.now[0] += 1
+            read.fight.objective_update()
+        assert [at - reads[0] for at in reads] == [0, 3, 6]
+
+    def test_nothing_read(self, read):
+        # the page of a guide card over it
+        assert read(self.REFILL, '1/1', '0/1') == ('139', 0, 1)
+        assert read(['', '']) == ('139', 0, 1)
+
+
+class TestReactFirst:
+    @pytest.mark.parametrize('text, taps', [('敌人攻击时，在恰当的时机进行闪避，触发完美闪避', []),
+                                            ('触发完美闪避后，按攻击键进行极限反击', [('chain', 3)])])
+    def test_wind_up_on_the_frame(self, lesson, monkeypatch, text, taps):
+        # the goal is not read while a wind-up is on the frame
+        monkeypatch.setattr(lesson.fight, 'tech_react', lambda mode: 'evade' if mode == 'dodge' else '')
+        monkeypatch.setattr(lesson.fight, 'objective_update', lambda: pytest.fail('read'))
+        lesson.show(text)
+        assert lesson.play(1) == (['evade'], taps)
 
 
 class TestFull:
@@ -107,6 +244,7 @@ class TestFull:
             return Objective(text, done, 1, match_objective(f'{text} 0/1'), f'{done}/1')
 
         monkeypatch.setattr(module, 'read_objective', read)
+        monkeypatch.setattr(module, 'read_goals', lambda image: [read(image)])
         fight = ObjectiveFight()
         fight.device = SimpleNamespace(image=None)
         monkeypatch.setattr(fight, 'match_white', lambda asset: True, raising=False)
@@ -115,7 +253,7 @@ class TestFull:
         while now[0] < 13:
             fight.objective_update()
             now[0] += 1
-        assert reads == list(range(0, 13, int(every)))
+        assert sorted(set(reads)) == list(range(0, 13, int(every)))
 
     def test_not_full(self, lesson):
         lesson.show(AMMO, 1, 2)

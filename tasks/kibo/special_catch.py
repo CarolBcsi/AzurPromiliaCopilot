@@ -29,6 +29,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.kibo.catch.asset import STARLINK_ENTER
+from module.base.lang import game_lang
 from module.base.server_day import RESET_HOUR, server_now
 from module.device.control import TouchBuilder
 from module.exception import RequestHumanTakeover
@@ -45,6 +46,7 @@ from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.marker import (
     MARKER_RANGE, MARKER_RANGE_RIDE, MINIMAP_SIMILARITY, SpecialMarker, marker_bearing, marker_over_crosshair,
     marker_turn, minimap_special, rare_markers, special_markers)
+from tasks.kibo.name_votes import ASIDE, NameVotes
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import RareRecord
 from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_name, plate_width
@@ -52,7 +54,7 @@ from tasks.kibo.special import (
     FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, special_kind, special_left_add,
     special_left_forget, special_reaction, special_where, species_cut)
 from tasks.kibo.special_plate import (
-    WORD_REACH, read_special, special_fight_plates, special_plate_name, special_plates, track_special)
+    WORD_REACH, read_special, special_fight_plates, special_plate_read, special_plates, track_special)
 from tasks.kibo.special_record import SpecialPlaces
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.state import is_riding
@@ -565,7 +567,52 @@ class SpecialKiboCatch(KiboCatch):
         """
         image = self.device.image
         return self.sign_markers() or (
-            (rare_plates(image) or self.rare_bar_sign()) if self._rare else special_plates(image))
+            (rare_plates(image) or self.rare_bar_sign()) if self._rare else self.special_heard(special_plates(image)))
+
+    @cached_property
+    def special_votes(self):
+        """
+        Returns:
+            NameVotes: All looks at the plate of this one, special_run() begins anew
+        """
+        return NameVotes(game_lang())
+
+    def special_heard(self, plates):
+        """
+        Each look at its plate has a vote for its name, see NameVotes. Not with two such plates in the picture: which
+        one is its own is not known.
+
+        Args:
+            plates (list[SpecialPlate]): As read on one screenshot
+
+        Returns:
+            list[SpecialPlate]: `plates`
+        """
+        if len(plates) == 1:
+            self.special_votes.add(plates[0])
+        return plates
+
+    @staticmethod
+    def special_told(sign):
+        """
+        Args:
+            sign (SpecialMarker | SpecialPlate):
+
+        Returns:
+            str: Its name if this one look tells its kind. A plain one has to stand in the middle of its plate: beside
+                it is a 异色 or 星彩 one with that word hidden, no 闪光
+        """
+        name = species_cut(getattr(sign, 'name', ''))
+        return name if is_shiny_name(name) or special_kind(name) and sign.aside <= ASIDE else ''
+
+    def special_voted(self):
+        """
+        Returns:
+            tuple[KiboSpecies | None, str]: What all looks together tell, and its name with the word before it, '' if
+                that word is not told
+        """
+        place = self.minimap.plane, self._special_at or self.minimap.position
+        return self.special_votes.told(*place)[0], self.special_votes.name(*place)
 
     """
     Record
@@ -616,8 +663,12 @@ class SpecialKiboCatch(KiboCatch):
         from tasks.kibo.shiny import ShinyRecord
         from tasks.map.keywords import MapPlane
         label = f'{KIND_CN[kind]}奇波'
-        if self.special_name:
-            label += f' {self.special_name}'
+        name = self.special_name
+        if not name and status == 'caught' and self.caught_kibo is not None:
+            # Its species is known, the word before the name is not
+            name = getattr(self.caught_kibo, game_lang())
+        if name:
+            label += f' {name}'
         position = self.minimap.position if plane is None else None
         plane = plane or self.minimap.plane
         record = ShinyRecord.for_config(self.config)
@@ -625,8 +676,8 @@ class SpecialKiboCatch(KiboCatch):
         if status == 'caught':
             species = self.caught_kibo.id if self.caught_kibo is not None else self.rare_species if self._rare else 0
         record.add(status, label, plane=plane, position=position, screenshot=self.special_shot, species=species,
-                   unread=not self.special_name)
-        if status == 'caught' and self.special_name:
+                   unread=not name)
+        if status == 'caught' and name:
             record.name_seen(label, since=self._special_since, species=species)
         record.save()
         with self.config.batch_set():
@@ -1858,8 +1909,7 @@ class SpecialKiboCatch(KiboCatch):
                 (12-22 乐乐蛙), so a plain name without the word is that of an ordinary kibo near (12-25: 小黑小白 for
                 a 星彩黑白无安 17 m off). '' if not
         """
-        name = species_cut(getattr(sign, 'name', ''))
-        if special_kind(name):
+        if name := self.special_told(sign):
             return name
         self.special_sign()
         word = False
@@ -1868,12 +1918,11 @@ class SpecialKiboCatch(KiboCatch):
             if not plates and not word:
                 break
             word = True
-            name = next((read for plate in plates if special_kind(read := species_cut(
-                special_plate_name(self.device.image, plate)))), '')
-            if name:
+            plates = self.special_heard([special_plate_read(self.device.image, plate) for plate in plates])
+            if name := next(filter(None, map(self.special_told, plates)), ''):
                 return name
         if word:
-            return ''
+            return self.special_voted()[1]
         sign = next((s for s in self.signs() if not s.side and not self.special_far(s)), None)
         name = self.special_read_name(sign) if sign is not None else ''
         return name if is_shiny_name(name) else ''
@@ -1886,8 +1935,9 @@ class SpecialKiboCatch(KiboCatch):
         thrown, self._special_thrown = self._special_thrown, None
         if thrown is None or self.special_name:
             return
-        name = species_cut(special_plate_name(*thrown))
-        if special_kind(name):
+        plate, = self.special_heard([special_plate_read(*thrown)])
+        name = self.special_told(plate) or self.special_voted()[1]
+        if name:
             logger.attr('SpecialKibo', f'{special_kind(name)} {name!r}, read at the throw')
             self.special_name = name
 
@@ -1932,6 +1982,7 @@ class SpecialKiboCatch(KiboCatch):
             plate = min(plates, key=lambda p: math.dist(p.body, CROSSHAIR)) if plates else None
         if plate is None:
             return None
+        self.special_heard([plate])
         self._special_word = plate
         return plate.body, 'plate'
 
@@ -2535,6 +2586,21 @@ class SpecialKiboCatch(KiboCatch):
     珍迹
     """
 
+    def special_caught_voted(self):
+        """
+        Neither its showcase nor its notice told which one was caught: its plate did, over all looks. Written down for
+        its species as any other catch.
+        """
+        self.caught_kibo, name = self.special_voted()
+        logger.attr('SpecialCaught', f'{self.caught_kibo} {name!r}, by the plate: {dict(self.special_votes.reads)}')
+        if self.caught_kibo is None:
+            return
+        # What its showcase read is no species
+        self.caught_name = ''
+        self._catch_record_add(panel=False)
+        # One look can take 库库尔 for 库库, all together do not
+        self.special_name = name or self.special_name
+
     def is_special_caught(self):
         """
         Returns:
@@ -2878,6 +2944,7 @@ class SpecialKiboCatch(KiboCatch):
             # Seen on two looks
             self._special_read = tuple(here), marker.distance, 1
         self.special_name = ''
+        self.special_votes = NameVotes(game_lang())
         self.special_place = None
         self.special_shot = self.special_frame('marker')
         every = self.special_reactions()
@@ -2977,6 +3044,9 @@ class SpecialKiboCatch(KiboCatch):
                 '名字看不清，按特殊奇波处理：正在用星结卡抓，绝不攻击',
                 'its name could not be read, taken as a special one: catching it with cards, never attacked'))
             result = self.special_catch(marker, kind)
+            if result == 'caught' and self.caught_kibo is None:
+                self.special_caught_voted()
+                kind = special_kind(self.special_name) or kind
             # What the player set ended it, that is the same at the next try
             self._special_again = result not in ('limit', 'no_card', 'box_full')
             self._special_no_room = result == 'box_full'
@@ -3096,7 +3166,7 @@ class SpecialKiboCatch(KiboCatch):
             self.special_name = self.caught_name
             if is_shiny_name(self.caught_name) or not kind:
                 kind = special_kind(self.caught_name)
-        elif result == 'caught' and not self.special_name:
+        elif result == 'caught' and not self.special_name and self.caught_kibo is None:
             actions[result] = '已用星结卡抓到，名字看不清', 'caught with a star-link card, its name could not be read'
         if result == 'box_full':
             self.kibo_box_full_record().wait(f'{KIND_CN[kind]}奇波 {self.special_name}'.strip())

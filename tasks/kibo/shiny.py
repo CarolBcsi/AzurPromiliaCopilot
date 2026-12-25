@@ -25,6 +25,7 @@ Odds from the client data (pet.petDailyRefreshProb / petOnceRefreshProb, pet_spe
 import difflib
 import re
 import time
+from collections import Counter
 from dataclasses import replace
 from functools import lru_cache
 
@@ -40,6 +41,7 @@ from module.ocr.models import OCR_MODEL
 from module.ocr.ocr import Ocr
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.ordinary import ORDINARY_GROUPS
+from tasks.kibo.name_votes import split_tag
 from tasks.kibo.plate import PLATE_AREA, guard_levels, has_label, kibo_plates_fast, plate_icon, plate_scale
 
 # CN words of the special variants, has_any_word() matches their JP words too
@@ -98,7 +100,7 @@ FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})
 PROOF_ORDINARY = 'ordinary'
 PROOF_SPECIAL = 'special'
 PROOF_UNPROVEN = 'unproven'
-# Rows kept in the record
+# Rows kept in the record of those that were only seen or left
 SHINY_RECORD_LIMIT = 200
 
 
@@ -421,7 +423,10 @@ class ShinyRecord:
         if unread:
             row['unread'] = True
         self.rows.append(row)
-        self.rows = self.rows[-SHINY_RECORD_LIMIT:]
+        # Those the player got stay, got() counts them
+        passed = [row for row in self.rows if row.get('status') not in ('caught', 'hatched')]
+        for old in passed[:-SHINY_RECORD_LIMIT]:
+            self.rows.remove(old)
         logger.warning(f'[KiboShiny] {status}: {name} at {plane} {row["position"]}')
         return row
 
@@ -440,6 +445,22 @@ class ShinyRecord:
                 del row['unread']
                 if species:
                     row['species'] = int(species)
+
+    def got(self):
+        """
+        Returns:
+            Counter: {KiboSpecies id: special ones caught or hatched}, without those whose species is not known
+        """
+        got = Counter()
+        for row in self.rows:
+            if row.get('status') not in ('caught', 'hatched'):
+                continue
+            # 「星彩奇波 星彩尾火羊」 of a caught one, 「异色火花雀」 of a hatched one
+            name = row['name'].split(' ', 1)[-1]
+            species = None if name.endswith('奇波') else KiboSpecies.find_ocr(split_tag(name)[1])
+            if ident := row.get('species') or getattr(species, 'id', 0):
+                got[ident] += 1
+        return got
 
     def count(self, status, since=0):
         return sum(1 for r in self.rows if r.get('status') == status and r.get('time', 0) >= since)

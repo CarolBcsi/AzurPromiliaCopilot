@@ -14,7 +14,7 @@ from dev_tools.combat_route_extract import drops
 from tasks.chest.indicator import ChestIndicator
 from tasks.combat import marker_walk, stage_route
 from tasks.combat.indicator_walk import frame_age
-from tasks.combat.marker_walk import ApproachWalk, DistanceReader, MarkerPoint
+from tasks.combat.marker_walk import ROUTE_EDGE, ApproachWalk, DistanceReader, MarkerPoint
 from tasks.combat.skyline import ACROSS, ROWS, scene_part
 from tasks.combat.stage_route import COAST, SPOTS, StagePosition, StageRoute
 from tasks.crisis.keywords import CrisisStage
@@ -196,6 +196,13 @@ class TestEdges:
         position.steer(position.at - 1, 90, MotionModel.RUN_SPEED)
         assert position.drop(90, 5) < 0.1
         assert position.drop(90, 5, now=position.at + 1) > 0.9
+
+    def test_no_run_a_slow_look_before_a_drop(self):
+        # A look can take 4 s, she runs on until the next one
+        position = StagePosition(StageRoute.of(3003), 2)
+        x, z = self.drop(position)
+        on_ground(position, x - 9, z)
+        assert position.drop(90, 10) < 0.1 and position.drop(90) > ROUTE_EDGE
 
     def test_back_the_way_she_came(self):
         position = StagePosition(StageRoute.of(3003), 2)
