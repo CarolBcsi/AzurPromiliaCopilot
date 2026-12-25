@@ -12,7 +12,9 @@ from alasio.testing.screenshot import image
 from module.base.imread import imread
 from tasks.kibo import catch
 from tasks.kibo.card import CARDS
-from tasks.kibo.card_picture import CARD_PICTURES, CORNERS_BIG, CORNERS_SMALL, PICTURE, card_kind
+from tasks.kibo.card_picture import (
+    CARD_PICTURES, CORNERS_BIG, CORNERS_SMALL, PICTURE, SIMILARITY, card_kind, card_similarities, is_card_above,
+    is_ordinary_card)
 from tasks.kibo.catch import CardSlot, KiboCatchUI, card_family
 from tasks.kibo.keywords import StarlinkCardKind
 from tasks.kibo.special_catch import CARD_ORDER
@@ -66,8 +68,9 @@ def test_live_columns(main: KiboCatchUI):
 def test_every_card_on_every_place(main: KiboCatchUI):
     for card in StarlinkCardKind.instances.values():
         for corner in SMALL:
-            assert card_kind(draw(main.device.image, card, corner), corner, False) is card
-        assert card_kind(draw(main.device.image, card, (49, 182), True), (49, 182), True) is card
+            assert card_kind(card_similarities(draw(main.device.image, card, corner), corner, False)) is card
+        big = card_similarities(draw(main.device.image, card, (49, 182), True), (49, 182), True)
+        assert card_kind(big) is card and is_ordinary_card(big) is (card is not CHROMATIC)
 
 
 @image('kibo/starlink_day.webp')
@@ -103,18 +106,54 @@ def test_one_kind_of_gold_and_the_chromatic_card(main: KiboCatchUI):
 
 @image('kibo/starlink_day.webp')
 def test_a_last_card_without_a_known_picture_is_not_thrown(main: KiboCatchUI):
-    # Gold by its colour, but only a grey ring in the middle is that of a card
-    x, y = SMALL[3]
-    screen = main.device.image.copy()
-    ring = screen[y:y + 35, x:x + 27].copy()
-    screen[y - 25:y + 54, x - 16:x + 42] = (150, 110, 40)
-    screen[y:y + 35, x:x + 27] = ring.mean(axis=2, keepdims=True)
-    assert card_family(screen, (x - 9, y - 17, x + 35, y + 47)) == 'gold'
+    # Half of each: gold by its picture and by its colour, that is no proof as long as it looks like the other one too
+    faded = draw(main.device.image, CHROMATIC, SMALL[3])
+    screen = cv2.addWeighted(main.device.image, .5, faded, .5, 0)
     show(main, screen)
     slots = main.starlink_cards()
     assert len(slots) == 5
     assert slots[-1].kind is None and slots[-1].family == 'chromatic' and main._card_unread
     assert main.card_choose(slots, card='gold') is None
+
+
+@image('kibo/starlink_day.webp')
+def test_a_blurred_last_card_is_still_an_ordinary_one(main: KiboCatchUI):
+    # It takes less to tell that a card is not 幻彩的星结卡 than which one it is: no farm ends by one card
+    x, y = SMALL[3]
+    area = slice(y - 27, y + 57), slice(x - 18, x + 45)
+    noise = np.random.default_rng(1).integers(0, 255, (84, 63, 3))
+    for card, ordinary in ((kind('鎏光'), True), (CHROMATIC, False)):
+        screen = draw(main.device.image, card, SMALL[3])
+        screen[area] = (screen[area] * .4 + noise * .6).astype(np.uint8)
+        seen = card_similarities(screen, SMALL[3], False)
+        assert seen[0][0] < SIMILARITY and seen[0][1] is card
+        assert card_kind(seen) is None and is_ordinary_card(seen) is ordinary
+
+
+@image('kibo/starlink_day.webp')
+def test_a_card_above_is_seen_without_its_marker(main: KiboCatchUI):
+    screen = main.device.image
+    # The first one is the big one here
+    assert not is_card_above(screen, (49, 182))
+    assert all(is_card_above(screen, corner) for corner in SMALL)
+    slots = main.starlink_cards()
+    assert [main._is_card_above(slot) for slot in slots] == [False, True, True, True, True]
+
+
+def test_the_count_after_a_throw_is_looked_at_again():
+    # One bad look ended the farm
+    ui = _Column([])
+    unread = column(('闪耀', 4, False), ('鎏光', 7, True))
+    unread[-1].kind, unread[-1].family = None, 'chromatic'
+    good = column(('闪耀', 4, False), ('鎏光', 6, True))
+    ui.loop = lambda skip_first=True, timeout=None: range(5)
+    ui.frames = [unread, [], good]
+    assert KiboCatchUI.starlink_card_count(ui) == 6
+    ui.frames = [unread]
+    assert KiboCatchUI.starlink_card_count(ui) is None and ui.reads == 8
+    # Used up: the game went on to the next card
+    ui.frames = [column(('幻彩', 2, True)), good]
+    assert KiboCatchUI.starlink_card_count(ui) is None and len(ui.frames) == 1
 
 
 def column(*entries):
@@ -136,7 +175,7 @@ class Column(_Column):
         self._card_stock = self._stock = CardStockRecord.for_config('column', folder=stock[1])
         self._stock.update_counts({kind(name).item: count for name, count in stock[0].items()}, full=True)
         self._stock.save = Mock()
-        self.device = SimpleNamespace(click=self.click)
+        self.device = SimpleNamespace(click=self.click, image=np.zeros((720, 1280, 3), np.uint8))
 
     def kibo_card_stock(self):
         return self._stock
@@ -194,20 +233,34 @@ def test_the_cheapest_card_is_above_a_column_that_opens_scrolled_down(tmp_path, 
     assert ui._stock.count(kind('珍贵')) == 12
 
 
+def test_a_cheaper_card_that_is_only_not_matched_keeps_its_count(tmp_path, drags):
+    # A white card before a bright sky
+    ui = drags(Column([('珍贵', 12, True), ('闪耀', 26, False)],
+                      ({'普通': 30, '珍贵': 12, '闪耀': 26}, str(tmp_path))))
+    ui._is_card_above = lambda slot: True
+    assert ui.starlink_card_set(card='cheapest', reserve=5).kind is kind('珍贵')
+    assert ui._stock.count(kind('普通')) == 30 and ui.drags == ['up', 'up']
+    # Once for one catch()
+    assert ui.starlink_card_set(card='cheapest', reserve=5).kind is kind('珍贵')
+    assert ui.drags == ['up', 'up']
+
+
 def test_a_cheaper_card_that_is_used_up_is_0_in_the_record(tmp_path, drags):
     # Thrown by hand since the last look into the bag. HomeProduce would not make new ones
     cards = [('珍贵', 12, True), ('闪耀', 26, False)]
     ui = drags(Column(cards, ({'普通': 30, '奇特': 8, '珍贵': 12, '闪耀': 26}, str(tmp_path))))
     assert ui.starlink_card_set(card='cheapest', reserve=5).kind is kind('珍贵')
-    assert ui.drags == ['up']
+    assert ui.drags == ['up', 'up']
     assert [ui._stock.count(card) for card in CARDS[:6]] == [0, 0, 0, 12, 0, 26]
     # Told once
+    ui._card_top_seen = False
     assert ui.starlink_card_set(card='cheapest', reserve=5).kind is kind('珍贵')
-    assert ui.drags == ['up']
+    assert ui.drags == ['up', 'up']
 
 
-def test_an_unread_last_card_is_no_shortage(tmp_path, drags):
-    ui = drags(Column([('闪耀', 4, True), ('幻彩', 2, False)], ({'闪耀': 4, '鎏光': 9}, str(tmp_path))))
+@pytest.mark.parametrize('stock', [{'闪耀': 4, '鎏光': 9}, {'闪耀': 4, '卓然': 9}])
+def test_an_unread_last_card_is_no_shortage(tmp_path, drags, stock):
+    ui = drags(Column([('闪耀', 4, True), ('幻彩', 2, False)], (stock, str(tmp_path))))
     read = ui.starlink_cards
 
     def unread():
@@ -218,7 +271,9 @@ def test_an_unread_last_card_is_no_shortage(tmp_path, drags):
     ui.starlink_cards = unread
     with pytest.raises(catch._CardSelectionUnconfirmed):
         ui.starlink_card_set(card=CARD_ORDER['best'], reserve=5)
-    assert ui._stock.count(kind('鎏光')) == 9
+    # With a card to throw it goes on, and nothing that does not show is 0 for sure
+    assert ui.starlink_card_set(card=CARD_ORDER['best'], reserve=3).kind is kind('闪耀')
+    assert {name: ui._stock.count(kind(name)) for name in stock} == stock
 
 
 def test_one_card_of_a_colour_is_told_by_its_picture(tmp_path):

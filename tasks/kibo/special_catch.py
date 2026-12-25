@@ -2075,7 +2075,8 @@ class SpecialKiboCatch(KiboCatch):
                 elif result == 'card_unreadable':
                     unreadable += 1
                     if unreadable >= 3:
-                        return 'no_card'
+                        # No shortage: it is tried again another time
+                        return 'left'
                     logger.warning(f'Special kibo: card_unreadable ({unreadable}/3), retrying')
                 elif not self._rare and max_cards > 0 and cards >= max_cards:
                     logger.warning(f'Special kibo: {cards} cards thrown, the most the player set')

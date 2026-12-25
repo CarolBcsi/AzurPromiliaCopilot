@@ -6,8 +6,9 @@ not enough coloured pixels for passes as white (measured on the texture, 12-25).
 and gold cards it would be the second blue one, the first choice of a player who wants the best card thrown.
 
 CARD_PICTURES are the ten pictures of the client (pet_catchitem.cardBgImg, tex_battle_bg_card_<n>), weakest card first.
-On the 78 cards of 16 screenshots, day and night, the right one has 0.83 to 0.94, the next one of the same colour at
-least 0.03 less, 幻彩的星结卡 0.56 at most. Drawn into such a screenshot that one has 0.91, any other card 0.62 there.
+On 3100 cards of 620 screenshots, CN and JP, the right one has 0.83 to 0.94 and 幻彩的星结卡 0.57 at most, 0.27
+below it or more. Softened to 640x360 the right one still has 0.79. No screenshot with 幻彩的星结卡 is kept: drawn into
+one, it has 0.91 there and any other card 0.62.
 """
 import os
 from functools import lru_cache
@@ -29,6 +30,12 @@ PART = (slice(10, 66), slice(9, 51))
 CORNERS_SMALL = ((-14.8, -24.), (36.8, -25.6), (41.9, 52.6), (-9.7, 54.4))
 CORNERS_BIG = ((-15.5, -29.9), (50.8, -31.7), (57.7, 70.7), (-8.6, 72.5))
 SIMILARITY = 0.72
+# Less than that: surely not 幻彩的星结卡 with this similarity to an ordinary card, and so much more than to that one.
+# Where there is no card the best one has 0.35
+ORDINARY = 0.55
+ORDINARY_LEAD = 0.15
+# Px from a card up to the one above it, and if that is the big one. The column has the same steps on every screenshot
+PLACES_ABOVE = ((84, False), (85, False), (103, False), (116, True))
 
 
 @lru_cache(maxsize=1)
@@ -68,15 +75,44 @@ def card_similarities(image, corner, selected):
                   key=lambda row: row[0], reverse=True)
 
 
-def card_kind(image, corner, selected):
+def card_kind(similarities):
     """
     Args:
-        image: Screenshot, RGB
-        corner (tuple[int, int]): Upper left one of CARD_SMALL or CARD_BIG on the card
-        selected (bool): If it is the big one
+        similarities (list): card_similarities()
 
     Returns:
         StarlinkCardKind | None: None if no picture fits, such as while the column fades in
     """
-    similarity, kind = card_similarities(image, corner, selected)[0]
+    similarity, kind = similarities[0]
     return kind if similarity >= SIMILARITY else None
+
+
+def is_ordinary_card(similarities):
+    """
+    That a card is not 幻彩的星结卡 takes less than to tell which one it is.
+
+    Args:
+        similarities (list): card_similarities()
+
+    Returns:
+        bool: If an ordinary card fits, and that much better than 幻彩的星结卡 does
+    """
+    similarity, kind = similarities[0]
+    if kind.fixed or similarity < ORDINARY:
+        return False
+    return similarity - next(value for value, other in similarities if other.fixed) >= ORDINARY_LEAD
+
+
+def is_card_above(image, corner):
+    """
+    A card whose marker was not matched, e.g. a white one before a bright sky.
+
+    Args:
+        image: Screenshot, RGB
+        corner (tuple[int, int]): Upper left one of CARD_SMALL or CARD_BIG on the first card that was found
+
+    Returns:
+        bool: If the picture of a card is in the place above it
+    """
+    x, y = corner
+    return any(card_similarities(image, (x, y - up), big)[0][0] >= ORDINARY for up, big in PLACES_ABOVE)
