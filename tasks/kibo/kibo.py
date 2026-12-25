@@ -81,6 +81,8 @@ LOCK_OFF_SECONDS = 2
 KIBO_APPROACH_STEPS = 4
 KIBO_APPROACH_SECONDS = 0.6
 KIBO_FACE_SECONDS = 0.15
+# At a Stand: frames looked at, and seconds for the walk into the camp when nothing is seen from there
+STAND_LOOKS = 3
 # A plate whose icon is above this screen y belongs to a kibo still >~9 m away; approach closer before star-link.
 # Note: floating plates of ~1.3-1.8 m tall wild kibos (`猪古力`, `红宝虫`, `迅狼`, `霜刃狼`) project at y=250..310
 # even at 5-8 m (ideal Star-link throw range); setting this to 320 caused 4 blind runs (~13.5 m) past every kibo.
@@ -421,6 +423,12 @@ class KiboCatch(
         # A kibo that comes at her near its camp is caught, FieldWorldGuard would fight it (_farm_engaged_target_boss)
         target = getattr(stop, 'target', None)
         self._farm_target_spot = target if target is not None and target.kind == 'kibo' else None
+        self.kibo_stand = self.kibo_stand_next = None
+        if self._farm_target_spot is not None:
+            # Outside of the alarm of kibo that attack by themselves, the target stays what it is
+            stand = self.kibo_stand_plan(target.plane or plane, target.position, target)
+            if stand is not None:
+                stop.position = stand.position
         return super().on_route_stop_begin(stop, record=record, plane=plane)
 
     def route_walk(self, via, stop, threshold=None, height=None):
@@ -561,7 +569,8 @@ class KiboCatch(
         Turn the camera round in steps until the name plate of a kibo shows on the world HUD.
 
         Args:
-            wanted (callable): plate -> bool, plates it refuses are passed over; None to take any
+            wanted (callable): plate -> bool or int, plates it refuses are passed over, and of the others those with the
+                highest number come first; None to take any
             pack (bool): After a catch. The others of a camp (1 to 3 kibo) stand near and mostly fight her, with an HP
                 bar instead of the plate: the look ends at the first bar, `kibo_bar_bearing`. In 6 of 6 looks round
                 after a catch (12-25) nothing had a plate, 13 to 15 s each, and a kibo with a bar hit her in 5.
@@ -575,6 +584,14 @@ class KiboCatch(
         """
         self.kibo_lock_off()
         self.kibo_bar_bearing = None
+        stand = self.kibo_stand_here()
+        if stand is not None:
+            bearing = self._kibo_look_stand(stand, wanted)
+            if bearing is not None or pack or self.kibo_bar_bearing is not None:
+                return bearing
+            # Behind something, or nobody there: only from the middle an empty camp is one. With a special kibo here she
+            # stays and looks round for it
+            self.kibo_stand_into()
         # The first step is not measured yet, a bit less
         turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
         for k in range(KIBO_LOOKS):
@@ -593,9 +610,7 @@ class KiboCatch(
                 # kibo_approach() faces the kibo anyway
                 self.joystick.camera_turn(PACK_TURNS[k] if pack else ask)
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
-            plates = catch_plates(self.device.image)
-            if wanted is not None:
-                plates = [p for p in plates if wanted(p)]
+            plates = self._kibo_plates_wanted(wanted)
             if not plates and camera is not None and self.kibo_bar_bearing is None and (bars := self._kibo_spot_bars()):
                 bar = bars[0]
                 self.kibo_bar_bearing = self._kibo_bearing(camera, bar.x + bar.w / 2)
@@ -607,18 +622,74 @@ class KiboCatch(
                 if not more:
                     break
                 continue
-            plate = min(self.kibo_plates_new(plates), key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
-            bearing, metres = self.kibo_place(camera, plate)
-            logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}'
-                        + (f', {metres:.0f} m away' if metres is not None else '')
-                        + (f', {plate.name} by its name' if plate.level else ''))
-            self.kibo_sighted = {'plate_y': plate.icon[1], 'bearing': round(bearing),
-                                 'metres': None if metres is None else round(metres, 1),
-                                 'screen': round(self._kibo_bearing(camera, plate.body[0]))}
-            self.kibo_sighted_plate = plate
-            self.kibo_bar_bearing = None
-            return bearing
+            return self._kibo_sight_set(camera, plates)
         logger.info('No kibo in sight')
+        self.kibo_sighted_plate = None
+        if self.kibo_stand is not None and not pack and self.kibo_bar_bearing is None and self.kibo_stand_into():
+            # Stopped short of the place outside of their alarm, or gone from it
+            return self.kibo_look(wanted)
+        return None
+
+    def _kibo_plates_wanted(self, wanted=None):
+        """
+        Args:
+            wanted (callable): plate -> bool or int, see kibo_look(): 0 is passed over, of the others the highest are
+                taken
+
+        Returns:
+            list[KiboPlate]: On this screenshot
+        """
+        plates = catch_plates(self.device.image)
+        if wanted is None:
+            return plates
+        ranks = [int(wanted(plate)) for plate in plates]
+        return [plate for plate, rank in zip(plates, ranks) if rank and rank == max(ranks)]
+
+    def _kibo_sight_set(self, camera, plates):
+        """
+        Args:
+            camera (float): Bearing of the view of this screenshot
+            plates (list[KiboPlate]): On it, the one nearest to the middle is taken
+
+        Returns:
+            float: World bearing of its kibo
+        """
+        plate = min(self.kibo_plates_new(plates), key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
+        bearing, metres = self.kibo_place(camera, plate)
+        logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}'
+                    + (f', {metres:.0f} m away' if metres is not None else '')
+                    + (f', {plate.name} by its name' if plate.level else ''))
+        self.kibo_sighted = {'plate_y': plate.icon[1], 'bearing': round(bearing),
+                             'metres': None if metres is None else round(metres, 1),
+                             'screen': round(self._kibo_bearing(camera, plate.body[0]))}
+        self.kibo_sighted_plate = plate
+        self.kibo_bar_bearing = None
+        return bearing
+
+    def _kibo_look_stand(self, stand, wanted=None):
+        """
+        The look at a camp from outside of its alarm: one view holds the 6 m its kibo walk about, no look round.
+
+        Args:
+            stand (Stand): Where she is
+            wanted (callable): See kibo_look()
+
+        Returns:
+            float | None: See kibo_look()
+        """
+        here = self.minimap.position
+        bearing = math.degrees(math.atan2(stand.camp[0] - here[0], stand.camp[1] - here[1])) % 360
+        self.camera_set(bearing, threshold=10)
+        # A plate is missed on a frame now and then
+        for _ in range(STAND_LOOKS):
+            camera = self.minimap.update(self.device.screenshot()).camera
+            if camera is None:
+                continue
+            if plates := self._kibo_plates_wanted(wanted):
+                return self._kibo_sight_set(camera, plates)
+            if self.kibo_bar_bearing is None and (bars := self._kibo_spot_bars()):
+                self.kibo_bar_bearing = self._kibo_bearing(camera, bars[0].x + bars[0].w / 2)
+                logger.info(f'HP bar at bearing {self.kibo_bar_bearing:.0f}: {bars}')
         self.kibo_sighted_plate = None
         return None
 
@@ -698,7 +769,8 @@ class KiboCatch(
         sighted = self.kibo_sighted or {}
         near = sighted.get('metres') is not None
         far = far and not near
-        max_steps = self._kibo_approach_cap(plate_y) if far else 0
+        # From outside of their alarm it is thrown from where she stands
+        max_steps = self._kibo_approach_cap(plate_y) if far and self.kibo_stand_here() is None else 0
         last_y = plate_y
         for _ in range(max_steps):
             if not far:
@@ -819,6 +891,8 @@ class KiboCatch(
         self._farm_target_spot = None
         kibo = target_species(spot) if spot is not None else None
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
+        if self.kibo_stand_next is not None:
+            self.kibo_stand_at(self.kibo_stand_next)
         caught = self.kibo_try_here(spot)
         return DONE if caught else FAILED
 

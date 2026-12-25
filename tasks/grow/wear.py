@@ -26,7 +26,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.grow.soul.asset import SOUL_REPLACE_CHECK
-from assets.planner.asset import REPLACE_EQUIP
+from assets.planner.asset import REPLACE_EQUIP, REPLACE_SWAP
 from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.base.words import has_word
@@ -76,11 +76,12 @@ EDGE_COLORS = np.array([(228, 230, 230), (220, 236, 229), (221, 233, 238), (230,
 EDGE_NEAR = 6
 # The highest Gear.rarity
 RARITY = 4
-# From the center of a cell, (x1, y1, x2, y2). The portrait stands on the right end of the bar
+# From the center of a cell, (x1, y1, x2, y2). The portrait stands on the right end of the bar: a tenth of
+# the pixels there are 223 or brighter. Without it 82, 104 on the selected cell, where the shine of its frame reaches in
 CELL_LEVEL = (-32, 33, 27, 53)
 CELL_QUALITY = (-4, -54, 46, -31)
 CELL_WEARER = (29, 36, 41, 48)
-WEARER_BRIGHT = 120
+WEARER_BRIGHT = 160
 # Taps on the cell of one piece, and presses on 替换 for it
 CELL_TAPS = 3
 # 此装备已被其他角色穿戴，是否替换？ after 替换, and how long another text of the dialog may be one that still slides in
@@ -217,7 +218,7 @@ def cell_worn(image, cell):
         bool: If the cell has the portrait of somebody who wears the piece
     """
     x1, y1, x2, y2 = cell_area(cell, CELL_WEARER)
-    return int(rgb2gray(image[y1:y2, x1:x2]).max()) > WEARER_BRIGHT
+    return float(np.percentile(rgb2gray(image[y1:y2, x1:x2]), 90)) > WEARER_BRIGHT
 
 
 def cell_rarity(image, cell):
@@ -391,7 +392,10 @@ class GrowWear(PlannerScan):
         self.gear_choices_log(wearers, choices, time.perf_counter() - start)
         if not wear or not choices or not choices[0].outlook.better:
             return self.gear_left(wearers, loose, stock, choices, outside, keep=wear and guide)
-        if self.gear_wear_choice(wearers, choices[0], outside):
+        if not self.gear_wear_choice(wearers, choices[0], outside):
+            # Not for the next best use: it goes on in a later run
+            self.gear_keep(wearers, choices[0], stock)
+        else:
             outside = [piece for piece in outside if piece not in [move.piece for move in choices[0].moves]]
             gears, loose = gear_moved([wearer.gear for wearer in wearers], loose, choices[0].moves)
             wearers = [wearer_changed(wearer, gear) for wearer, gear in zip(wearers, gears)]
@@ -466,15 +470,23 @@ class GrowWear(PlannerScan):
                     'missing': {item_text(item): amount for item, amount in missing.items() if item in stock},
                     'unread': [item_text(item) for item in missing if item not in stock]}
                 if keep:
-                    kept = gear_kept(wearers, after, stock)
-                    logger.info(f'Kept for {pieces}: {[item_text(item) for item in kept]}')
-                    # The order of the guide: the damage dealer, then by slot
-                    first = min(after.moves, key=lambda move: (move.who, move.piece.slot))
-                    self.gear_wait = wearers[first.who].row, first.piece.slot, kept
+                    self.gear_keep(wearers, after, stock)
                     # Drops of a commission call Grow again
                     self.grow_short.update('uni' if item == UNI else 'gear' for item in missing)
         logger.attr('GearLeft', out)
         return out
+
+    def gear_keep(self, wearers, choice, stock):
+        """
+        A change that is not on in this run: the gear behind it in the order of GearOrder leaves its materials alone,
+        see grow_team_gear().
+        """
+        kept = gear_kept(wearers, choice, stock)
+        pieces = [f'{Gear.find(move.piece.gear).cn} +{level}' for move, level in zip(choice.moves, choice.levels)]
+        logger.info(f'Kept for {pieces}: {[item_text(item) for item in kept]}')
+        # The order of the guide: the damage dealer, then by slot
+        first = min(choice.moves, key=lambda move: (move.who, move.piece.slot))
+        self.gear_wait = wearers[first.who].row, first.piece.slot, kept
 
     def gear_choices_log(self, wearers, choices, seconds):
         logger.attr('GearChoices', f'{len(choices)} in {seconds:.1f} s')
@@ -708,8 +720,8 @@ class GrowWear(PlannerScan):
 
     def gear_put_on(self, piece, old, worn=False):
         """
-        Put a piece on. 替换 is pressed only with its name on the right and no portrait on its cell, and no question is
-        agreed to: the one known, 此装备已被其他角色穿戴，是否替换, would take it from somebody.
+        Put a piece on. 替换 or 装备 is pressed only with its name on the right and no portrait on its cell, and no
+        question is agreed to: the one known, 此装备已被其他角色穿戴，是否替换, would take it from somebody.
 
         Args:
             piece (GearState):
@@ -735,6 +747,8 @@ class GrowWear(PlannerScan):
         if old is None and self.replace_is_equipped():
             logger.warning(f'The slot of {gear.cn} was read as empty, but has a piece')
             return False
+        # One button for the call: on JP both have the same text, and after a press 卸下 comes up in the same place
+        button = REPLACE_EQUIP if old is None else REPLACE_SWAP
         taps = presses = 0
         refused = False
         tap = Timer(2, count=3)
@@ -766,7 +780,7 @@ class GrowWear(PlannerScan):
                     # The name comes before the button: that is the 卸下 of the piece before
                     continue
                 if presses < WEAR_PRESSES and (worn or not cell_worn(self.device.image, offer.cell)) \
-                        and self.appear_then_click(REPLACE_EQUIP, interval=4):
+                        and self.appear_then_click(button, interval=4):
                     presses += 1
                 continue
             if not presses and tap.reached_and_reset():

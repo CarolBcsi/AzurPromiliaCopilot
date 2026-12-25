@@ -788,6 +788,9 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         reserve = self.config.Grow.UniReserve
         for row in rows:
             for slot in range(len(GEAR_SLOTS)):
+                if self.gear_wait is not None and self.gear_wait[:2] == (row, GEAR_SLOT_IDS[slot]):
+                    logger.info(f'Character {row} slot {slot + 1} waits for a piece not put on, no gear from here on')
+                    return
                 if self.gear_enhance(row, slot, reserve):
                     self.raised.add(row)
 

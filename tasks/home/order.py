@@ -430,7 +430,9 @@ class HomeOrder(HomeUI):
     def order_submit_one(self, button):
         """
         Submit the order of a 提交订单 button and wait until it is gone.
-        A submitted order leaves the board (订单上限 N/15 one less) and pays its coins, either tells it.
+        A submitted order pays its coins and leaves the board (订单上限 N/15 one less), either tells it. The coins come
+        up to two seconds before the card is gone: its button fades for a moment and is back a little lower, and a tap
+        on it there counted an order of 260000 twice (12-25 14:04). So the count of the board is waited for.
 
         Returns:
             bool | None: If the order left the board, False for a button that was fading out with its card, None if
@@ -446,6 +448,10 @@ class HomeOrder(HomeUI):
         self.device.click(button)
         timeout = Timer(5, count=10).start()
         changed = False
+        # without a count nothing tells that the card is gone but its button
+        gone = count is None
+        # with it the button is waited for only a moment, the next ready card may have moved into its place
+        moved = Timer(1.5, count=3)
         refused = False
         for _ in self.loop(skip_first=False):
             if timeout.reached():
@@ -465,12 +471,15 @@ class HomeOrder(HomeUI):
                     logger.info(f'Home coin {coin} -> {new}')
                     self.config.HomeCoin.set(new)
                     changed = True
+                    timeout.reset()
+            if not gone:
                 now = self.order_count()
-                if None not in (now, count) and now < count:
+                # one tap takes one order, any other number is a misread
+                if now is not None and now == count - 1:
                     logger.info(f'Orders on the board {count} -> {now}')
-                    changed = True
-            # the card fades out after the coins change
-            if changed and not self.is_order_submit_at(button):
+                    changed = gone = True
+                    moved.start()
+            if changed and gone and (not self.is_order_submit_at(button) or moved.started() and moved.reached()):
                 break
         # Each card has its own button, the same position may be clicked again for another card
         self.device.click_record_clear()

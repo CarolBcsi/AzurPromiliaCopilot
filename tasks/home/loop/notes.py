@@ -275,11 +275,13 @@ class HomeLoopNotes:
         """
         state = self.loop_state
         now = int(time.time()) if now is None else now
+        daily = HomeDaily(self.config)
         return loop_day(state, now, placed=self.loop_placed(), plots=self.loop_plots(),
                         player_level=known_player_level(self.config, default=0),
                         hours=horizon_hours(state.gaps()), began=self.loop_begun, keep=self.loop_kept(),
                         foods=self.loop_foods(), ranks=self.loop_ranks(), own=self.loop_own_food(),
-                        measured=HomeDaily(self.config).measured(now, self.loop_begun, self.loop_handed))
+                        measured=daily.measured(now, self.loop_begun, self.loop_handed),
+                        eats=daily.eats(now), gathers=self.loop_slots())
 
     def loop_group_on(self, task, group):
         """If the task and the group of a chore are on"""

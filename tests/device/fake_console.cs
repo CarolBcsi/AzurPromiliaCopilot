@@ -15,7 +15,10 @@ class FakeConsole
         string exe = Path.GetFileName(Process.GetCurrentProcess().MainModule.FileName);
         string line = string.Join(" ", args);
         string key = Path.Combine(folder, exe + "." + Regex.Replace(line, "[^A-Za-z0-9]+", "_"));
-        File.AppendAllText(Path.Combine(folder, "calls.txt"), exe + " " + line + "\n");
+        // Two of them at the same time: the file is locked while the other one writes
+        for (int trial = 0; ; trial++)
+            try { File.AppendAllText(Path.Combine(folder, "calls.txt"), exe + " " + line + "\n"); break; }
+            catch (IOException) { if (trial == 100) throw; Thread.Sleep(20); }
         if (File.Exists(key + ".out"))
         {
             byte[] data = File.ReadAllBytes(key + ".out");

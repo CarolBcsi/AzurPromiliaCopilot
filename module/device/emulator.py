@@ -51,6 +51,8 @@ OPEN_TIMEOUT = 120
 ADB_TIMEOUT = 60
 # Seconds to close an emulator, and until it is done by force
 CLOSE_TIMEOUT, CLOSE_FORCE = 60, 20
+# Looks at the processes until one that can not be read stays unreadable, and the seconds between them
+READS, READ_PAUSE = 5, 0.2
 # ERROR_ELEVATION_REQUIRED, the emulator is set to run as administrator and APC does not
 NEEDS_ADMIN = 740
 
@@ -96,6 +98,13 @@ class ConsoleTimeout(EmulatorStartError):
 
     def __init__(self, detail):
         super().__init__('emulator_fails', detail)
+
+
+class PlayerUnread(EmulatorStartError):
+    """A player runs and does not tell which instance it is: it may be the wanted one, open and booting"""
+
+    def __init__(self, detail):
+        super().__init__('emulator_admin', detail)
 
 
 class Emulator:
@@ -341,13 +350,14 @@ class NoxPlayer(Emulator):
 
     def look(self):
         # name, title, three windows, pid. The document has a full-width comma before the last one
-        for row in self.run('list').splitlines():
-            row = re.split('[,，]', row.strip())
-            if row[0] == self.name and re.fullmatch(r'-?\d+', row[-1]):
-                pid = int(row[-1])
-                return Look(OPEN, pid) if pid > 0 else Look(STOPPED)
-        # Of some versions the list only has the running ones
-        return Look(STOPPED)
+        text = self.run('list')
+        rows = [row for row in (re.split('[,，]', line.strip()) for line in text.splitlines())
+                if len(row) > 1 and re.fullmatch(r'-?\d+', row[-1])]
+        if text.strip() and not rows:
+            # Nobody knows what those versions say that list only the running ones, when there is none
+            logger.warning(f'NoxConsole.exe list: {" ".join(text.split())[:200]!r}')
+        pid = next((int(row[-1]) for row in rows if row[0] == self.name), 0)
+        return Look(OPEN, pid) if pid > 0 else Look(STOPPED)
 
     def open(self):
         self.spawn('Nox.exe', f'-clone:{self.name}')
@@ -361,32 +371,82 @@ class BlueStacks5(Emulator):
     ALASIO_TYPES = ('BlueStacks5',)
     EXE = 'HD-Player.exe'
 
+    def __init__(self, serial, name, path):
+        super().__init__(serial, name, path)
+        # psutil.Process of the instance, None until it was found
+        self.process = None
+
     @property
     def index(self):
         """Pie64_1 is not the first one of anything the player sees"""
         return None
 
-    def look(self):
+    def is_elsewhere(self, process):
+        """
+        Returns:
+            bool: If this player is of another BlueStacks. Its file may be known where its command line is not
+        """
+        try:
+            return not os.path.samefile(os.path.dirname(process.exe()), self.folder)
+        except (psutil.Error, OSError):
+            return False
+
+    def find(self):
+        """
+        Returns:
+            tuple[psutil.Process | None, str]: The process of the instance, and why one that may be it was not read
+        """
+        unread = ''
         for process in psutil.process_iter(['name']):
             if str(process.info['name']).lower() != self.EXE.lower():
                 continue
             try:
                 cmd = [arg.strip('"') for arg in process.cmdline()]
-            except (psutil.Error, OSError):
-                # Of an administrator, APC may not know which one it is
+            except psutil.NoSuchProcess:
                 continue
-            folder = os.path.dirname(cmd[0].replace('\\', '/')) if cmd else ''
+            except (psutil.Error, OSError) as e:
+                cmd, reason = [], type(e).__name__
+            else:
+                reason = 'no command line'
+            if not cmd:
+                if self.is_elsewhere(process):
+                    continue
+                unread = f'{self.EXE} {process.pid}: {reason}'
+                continue
+            folder = os.path.dirname(cmd[0].replace('\\', '/'))
             if folder and folder.lower() != self.folder.replace('\\', '/').lower():
                 continue
             if '--instance' in cmd and cmd[cmd.index('--instance') + 1:][:1] == [self.name]:
-                return Look(OPEN, process.pid)
-        return Look(STOPPED)
+                return process, ''
+        return None, unread
+
+    def look(self):
+        """
+        Raises:
+            PlayerUnread:
+        """
+        # Its command line is read once, then it is this one until it ends
+        if self.process is not None and self.process.is_running():
+            return Look(OPEN, self.process.pid)
+        for trial in range(READS):
+            if trial:
+                time.sleep(READ_PAUSE)
+            self.process, unread = self.find()
+            if self.process is not None:
+                return Look(OPEN, self.process.pid)
+            if not unread:
+                return Look(STOPPED)
+        raise PlayerUnread(f'{unread}, it is not known which instance it is')
 
     def open(self):
         self.spawn(self.EXE, '--instance', self.name)
 
     def close(self, force=False):
-        look = self.look()
+        try:
+            look = self.look()
+        except PlayerUnread as e:
+            logger.warning(f'{self} not closed: {e}')
+            return
         if not look.pid:
             return
         # Without /F it is asked to close like by a click on its X
@@ -616,7 +676,12 @@ class EmulatorStarter:
             TaskStop: If the player stops APC meanwhile
         """
         self.is_down()
-        look = emulator.look()
+        try:
+            look = emulator.look()
+        except PlayerUnread as e:
+            # Opened by the player as administrator, it may boot now
+            logger.warning(e)
+            look = Look(OPEN)
         logger.info(f'{emulator} does not answer, its console says: {look.state}')
         opened = self.opened.find(emulator, look)
         worked = self.worked or opened.get('up', False)
