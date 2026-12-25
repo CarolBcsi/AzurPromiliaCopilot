@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from dev_tools.chick_sim import play
+from tests.explore.chick_sim import play
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
 from tasks.explore.minigames.chick_pilot import Compass, Motion
 from tasks.explore.minigames.chick_plan import Planner

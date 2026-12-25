@@ -2,7 +2,7 @@
 Plays the T05 courses without the game: the pilot of tasks/explore/minigames/chick_pilot.py against a chick on the
 same floors, with late pictures, a minimap that is a little off and things in the way the data does not know.
 
-    python -m dev_tools.chick_sim 10104 --look .3 --rounds 10
+    python -m tests.explore.chick_sim 10104 --look .3 --rounds 10
 """
 import argparse
 import logging

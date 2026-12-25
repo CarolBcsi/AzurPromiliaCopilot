@@ -1,5 +1,4 @@
 """T05. Reconcile transformation and seed pickup with the actual challenge HUD."""
-import math
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock
