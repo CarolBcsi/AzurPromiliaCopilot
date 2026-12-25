@@ -1,4 +1,5 @@
 """Sell the guide's boosted finished goods through 货品出售 (JP 商品の売却)."""
+import math
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -154,6 +155,8 @@ class SaleOffer:
     count: int
     unit_price: int
     button: ClickButton
+    # (table, id) of the good
+    item: tuple = ()
 
     @property
     def proceeds(self):
@@ -219,11 +222,14 @@ def sale_offers(rows, remaining, goods=None, keep=None):
         units = [sale_boosted_price(price.price)] + ([price.price] if base_ok else [])
         unit_price = next((unit for unit in units if str(unit) in shown), 0)
         if unit_price and 0 < count * unit_price <= remaining:
-            offers.append(SaleOffer(price.cn, count, unit_price, ClickButton(row.box, name='HOME_SALE_ITEM')))
+            offers.append(SaleOffer(price.cn, count, unit_price, ClickButton(row.box, name='HOME_SALE_ITEM'),
+                                    tuple(price.item[:2])))
     return sorted(offers, key=lambda offer: -offer.proceeds)
 
 
 class HomeSale(HomeUI):
+    sale_list_read = False
+
     def is_in_sale(self):
         return self.appear(SALE_CHECK) and self.appear(SALE_TITLE)
 
@@ -347,14 +353,19 @@ class HomeSale(HomeUI):
         Args:
             guide (bool): Sell the guide's boosted gold dishes and handicrafts
             surplus (bool): Sell the goods only for sale (耀目 crops), Home.SellSurplus
-            goods (dict | None): More of them, as sale_goods() gives them
+            goods (dict | None): More of them, as sale_goods() gives them. Alone they are goods known to be in stock:
+                the list ends once each was read, sold or not
 
         Returns:
-            int: Coins of the verified sales
+            int: Coins of the verified sales. `sale_list_read` tells if nothing is left to look for: the list was read
+                to its end, or the week is full
         """
+        self.sale_list_read = False
         if not self.sale_open():
             return 0
+        unread = None if guide or surplus else {price.cn for price, _ in (goods or {}).values()}
         goods = {**sale_goods(guide=guide, surplus=surplus), **(goods or {})}
+        any_price = {name: (price, True) for name, (price, _) in goods.items()}
         keep = order_goods(known_player_level(getattr(self, 'config', None), default=0))
         sold = 0
         total = 0
@@ -366,7 +377,10 @@ class HomeSale(HomeUI):
         for _ in range(GUIDE_SALE_VIEWS + GUIDE_SALE_STACKS):
             used = self.sale_used(skip_first=False, expected=used)
             image = self.device.image
-            if not self.is_in_sale() or used is None or used >= WEEKLY_SALE_CAP:
+            if not self.is_in_sale() or used is None:
+                break
+            if used >= WEEKLY_SALE_CAP:
+                self.sale_list_read = True
                 break
             if OCR_SALE_INCOME.ocr_single_line(image) != 0 or not self.appear(SALE_MAX_MODE):
                 logger.info('Guide sale needs an empty cart in 最大模式')
@@ -375,7 +389,10 @@ class HomeSale(HomeUI):
                 sorted_by_boost = True
                 if self.sale_sort_by_boost():
                     continue
-            offers = sale_offers(OCR_SALE_STOCK.detect_and_ocr(image), WEEKLY_SALE_CAP - used, goods, keep)
+            rows = OCR_SALE_STOCK.detect_and_ocr(image)
+            if unread is not None:
+                unread -= {offer.name for offer in sale_offers(rows, math.inf, any_price)}
+            offers = sale_offers(rows, WEEKLY_SALE_CAP - used, goods, keep)
             if offers:
                 if not self.sale_one(offers[0], used):
                     break
@@ -388,6 +405,11 @@ class HomeSale(HomeUI):
                 continue
             if view >= GUIDE_SALE_VIEWS:
                 logger.info('No guide goods to sell in the stock list')
+                self.sale_list_read = True
+                break
+            if unread is not None and not unread:
+                logger.info('Every good that may go was read')
+                self.sale_list_read = True
                 break
             x = (SALE_STOCK.area[0] + SALE_STOCK.area[2]) // 2
             self.device.drag((x, 520), (x, 300), name='HOME_SALE_DRAG')
