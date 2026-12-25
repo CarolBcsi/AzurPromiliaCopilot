@@ -7,7 +7,7 @@ from alasio.base.timer import Timer
 
 from module.base.button import ClickButton
 from module.base.lang import game_lang
-from module.exception import GameStuckError
+from module.exception import ChestKeptError, GameStuckError
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_weekly_remnant
@@ -280,17 +280,17 @@ class Weekly(Combat, CombatDifficulty):
                 return
             self._weekly_selected = boss, difficulty
             cost = self.weekly_get_cost(boss, difficulty)
-            climb = (difficulty not in climbed and not tiers.climb_stuck(key, difficulty)
+            climb = (difficulty not in climbed and tiers.climb_left(key, difficulty)
                      and self.weekly_climb(boss, difficulty, tiers.cap(key)))
             if climb:
                 climbed.add(difficulty)
                 logger.info(f'Clear {boss.cn} {DIFFICULTY_NAMES[difficulty - 1]} without its chest for the next one')
                 try:
                     self.combat(cost=cost, limit=1, claim=False)
-                except GameStuckError:
+                except GameStuckError as e:
                     # The run after the restart would come back to the same fight. The page may ask before a chest is
                     # given up, a first clear is not (Combat.combat_won_before)
-                    tiers.leave_climb(key, difficulty)
+                    tiers.leave_climb(key, difficulty, always=isinstance(e, ChestKeptError))
                     raise
             elif self.combat(cost=cost, limit=remain or WEEKLY_TOTAL):
                 self.combat_call_quests()

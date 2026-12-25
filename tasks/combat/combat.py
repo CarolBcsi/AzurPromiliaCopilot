@@ -26,7 +26,7 @@ from assets.combat.state.asset import (
 from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.base.words import variants
-from module.exception import GameStuckError
+from module.exception import ChestKeptError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import Page
@@ -603,7 +603,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             bool: If the question is up and answered with 确认
 
         Raises:
-            GameStuckError: The stage may be a first clear, its chest is not given up. The question would come again
+            ChestKeptError: The stage may be a first clear, its chest is not given up. The question would come again
                 after each 不领取结算, so the game is opened anew
         """
         from module.base.private import privacy_mask
@@ -616,7 +616,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             logger.warning('Asked to give up a chest of what may be a first clear: 取消, neither claimed nor given up')
             save_frame(privacy_mask(self.device.image), 'combat', 'chest_question')
             self.device.click(POPUP_CANCEL)
-            raise GameStuckError('The chest of a stage not known to be won before is left')
+            raise ChestKeptError('The chest of a stage not known to be won before is left')
         if self.appear_then_click(POPUP_CONFIRM, interval=3):
             logger.info('Give up the chest, the stage was won before')
         return True

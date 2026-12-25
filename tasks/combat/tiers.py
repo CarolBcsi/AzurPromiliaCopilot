@@ -2,7 +2,7 @@
 Difficulties that were lost, so that a fight the team cannot win is not tried again every day (日常委托, 往厄残影,
 危机讨伐), and the limits of every loop that fights. config/<config>.tiers.json:
 {"tiers": {key: {"won": highest one won, "open": highest one open, "open_level": 星识等级 then,
-"lost": {tier: row}, "reached": row, "climb": {"tier", "week"}}},
+"lost": {tier: row}, "reached": row, "climb": {"tier", "week", "times"}}},
 "fights": {group: {"day", "calls", "unpaid"}},
 "unproven": {key: {"day", "stages"}}}.
 
@@ -16,8 +16,8 @@ A win at the difficulty forgets its losses.
 - open: the highest tier the page showed without a lock. The one above opens with a win.
 - reached: where the limit of fights ended a run, before the losses told which tier the team wins. The next days go on
   from there, also with a difficulty the player chose, until the team is stronger or RETRY_DAYS.
-- climb: the week a win without the chest was tried at a tier to open the next one and the game got stuck. The claims of
-  that week are made at the tier.
+- climb: how often in a week a win without the chest was tried at a tier to open the next one and the game got stuck.
+  After CLIMB_TRIES, or one question that comes each time, the claims of that week are made at the tier.
 - unproven: the stages that were left out that day as no fight has walked their way yet, for the daily report.
 """
 from datetime import date
@@ -34,6 +34,8 @@ STRENGTH_STEP = 10
 RETRY_DAYS = 14
 # Losses in a row that give up a tier this team won before: one may be bad luck
 LOSSES_WON = 2
+# Climbs that got stuck at a tier in a week: the first one may have been the network
+CLIMB_TRIES = 2
 # Calls of combat() for one group ('dungeon', 'weekly', 'crisis') in a run of its task and in a game day, all of them
 # and those that claimed nothing. No rule needs that many, they end a loop whose rule is wrong.
 FIGHTS_RUN, FIGHTS_DAY = 40, 120
@@ -209,13 +211,31 @@ class TierMemory:
     def climb_stuck(self, key, tier):
         """
         Returns:
-            bool: If a climb at the tier got stuck this week
+            int: How often a climb at the tier got stuck this week
         """
-        return self.tiers.get(key, {}).get('climb') == {'tier': tier, 'week': server_week()}
+        row = self.tiers.get(key, {}).get('climb')
+        return row.get('times', CLIMB_TRIES) if row and (row['tier'], row['week']) == (tier, server_week()) else 0
 
-    def leave_climb(self, key, tier):
-        logger.warning(f'Tier memory: the climb at {key} {tier} got stuck, no other one this week')
-        self.entry(key)['climb'] = {'tier': tier, 'week': server_week()}
+    def climb_left(self, key, tier):
+        """
+        Returns:
+            bool: If the tier may be climbed from this week
+        """
+        return self.climb_stuck(key, tier) < CLIMB_TRIES
+
+    def leave_climb(self, key, tier, always=False):
+        """
+        A climb ended with the game stuck
+
+        Args:
+            key (str):
+            tier (int):
+            always (bool): If it would end like that each time
+        """
+        times = CLIMB_TRIES if always else self.climb_stuck(key, tier) + 1
+        self.entry(key)['climb'] = {'tier': tier, 'week': server_week(), 'times': times}
+        logger.warning(f'Tier memory: the climb at {key} {tier} got stuck, '
+                       f'{"another try" if times < CLIMB_TRIES else "no other one this week"}')
         self.save()
 
     def leave_unproven(self, key, stages):

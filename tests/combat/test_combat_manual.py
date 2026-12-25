@@ -8,7 +8,7 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 
 from assets.combat.finish.asset import CRISIS_STATISTICS
 from module.config.config import Config
-from module.exception import GameStuckError
+from module.exception import ChestKeptError
 from module.ocr.ocr import BoxedResult
 from tasks.chest.indicator import ChestIndicator
 from tasks.combat import chest_goal, combat
@@ -628,7 +628,7 @@ class TestClosedPopup:
 
     def test_question_of_a_first_clear(self, monkeypatch):
         main, clicks = self.left(monkeypatch, frame('crisis/chest_question'), frame('combat/chest'), won=False)
-        with pytest.raises(GameStuckError):
+        with pytest.raises(ChestKeptError):
             main.combat_finish()
         assert clicks == ['CHEST_DECLINE', 'POPUP_CANCEL']
 

@@ -208,6 +208,23 @@ class TestStageList:
         assert main.combat_won_before == won
         assert len(main.device.clicks) == (not selected)
 
+    def test_won_before_of_a_list_that_moved(self, main):
+        """The row remembered for a stage that is selected already shows another one by now"""
+        render = main.device.render
+
+        def graded():
+            image = render()
+            # Every stage was won but the third one
+            for i in range(8):
+                image[165 + 60 * i:180 + 60 * i, 160:184] = 150 if main.device.start + i == 2 else (60, 90, 220)
+            return image
+        main.device.render = graded
+        main.crisis_rows(5)
+        main.device.selected, main.device.start = 2, 1
+        main.device.screenshot()
+        assert main.crisis_stage_set(main.stages[2])
+        assert not main.combat_won_before and not main.device.clicks
+
     def test_select_above(self, main):
         """The numbers of the rows tell the direction, not to the end of the list first"""
         main.device.start = 2

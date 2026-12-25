@@ -207,9 +207,9 @@ class Crisis(Combat):
             if any(name in normalize_name(r.ocr_text) for r in title for name in names):
                 logger.info(f'Stage selected: {stage.name}')
                 if won is None:
-                    # Selected already, no click told its row
+                    # Selected already: no click proved the row remembered for it, the list may have moved since
                     self.crisis_rows_wait()
-                    row = place or self.crisis_rows_match(self.crisis_rows_read(), [stage]).get(stage)
+                    row = self.crisis_rows_match(self.crisis_rows_read(), [stage]).get(stage)
                     won = row is not None and self.crisis_row_won(row)
                 self.combat_won_before = won
                 return True
