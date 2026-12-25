@@ -373,6 +373,14 @@
         "dt": "select",
         "value": "allowed",
         "option": ["allowed", "auto"]
+      },
+      "Ranch": {
+        "task": "Home",
+        "group": "HomeLoop",
+        "arg": "Ranch",
+        "dt": "select",
+        "value": "keep",
+        "option": ["keep", "exchange"]
       }
     }
   },

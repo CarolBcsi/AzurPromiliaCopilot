@@ -204,3 +204,8 @@ HomeLoop:
     Foods:
       value: allowed
       option: [ allowed, auto ]
+    # exchange: the kibo APC put on the ranch make way for idle ones that bring more coins, see loop_ranch() in
+    # tasks/home/loop/run.py. keep: the loop takes none off
+    Ranch:
+      value: keep
+      option: [ keep, exchange ]

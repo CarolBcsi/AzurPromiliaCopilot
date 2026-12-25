@@ -2049,6 +2049,47 @@
           "auto": "自動で選ぶ"
         }
       }
+    },
+    "Ranch": {
+      "zh-CN": {
+        "name": "牧场换奇波",
+        "help": [
+          "「运行」时，牧场满了要不要换奇波，让计划缺的产物多一些。",
+          "不换：循环模式不换下任何奇波。",
+          "只换 APC 放的：大约每周看一次牧场，每换一只算下来每天至少多 1000 家园币才换。最多换下 APC 自己放过的只数；同一种奇波认不出是哪一只，所以按只数算。「保留的奇波」不换，角色养成、家园和当前订单还缺的产物至少留一只会产的奇波。换下的奇波回到奇波小屋。",
+          "「替换牧场里的奇波」选「只放空位」时，这里选什么都不换；选其他时，牧场的替换由循环模式来做。"
+        ],
+        "option_i18n": {
+          "keep": "不换",
+          "exchange": "只换 APC 放的"
+        }
+      },
+      "en-US": {
+        "name": "Exchange kibo on the ranch",
+        "help": [
+          "With \"Run\", whether kibo on a full ranch make way for others, so the plan gets more of the goods it lacks.",
+          "No: the loop mode takes no kibo off.",
+          "Only kibo APC put there: about once a week it looks through the ranch and exchanges a kibo if that brings at least 1,000 home coins a day more by its plan. It never takes off more kibo of a species than APC put there; which one of a species it is cannot be told, so a count is kept. \"Kept kibo\" stay, and so does the last kibo that makes something your characters, the homestead or an open order still lack. A kibo taken off goes back to 奇波小屋.",
+          "With \"Replace kibo on the ranch\" set to free places only, nothing is exchanged whatever is chosen here. With its other options the loop mode does the exchanging."
+        ],
+        "option_i18n": {
+          "keep": "No",
+          "exchange": "Only kibo APC put there"
+        }
+      },
+      "ja-JP": {
+        "name": "牧場のキボの交換",
+        "help": [
+          "「実行」のとき、満員の牧場のキボを入れ替えて、計画に足りない産出物を増やすかどうかです。",
+          "交換しない：ループモードはどのキボも外しません。",
+          "APC が入れたキボのみ：約1週間に1回牧場を確認し、計算上1体につき1日 1000 農園コイン以上増える場合だけ交換します。外す数は、種類ごとに APC が入れた数までです（同じ種類の中でどの個体かは見分けられないため、数で管理します）。「保護するキボ」は外しません。キャラクターの育成、農園、受注中のオーダーにまだ足りない産出物は、産出するキボを少なくとも1体残します。外したキボはキボ小屋に戻ります。",
+          "「牧場のキボの入れ替え」が「空き枠のみ」のときは、ここの設定にかかわらず交換しません。それ以外のときは、入れ替えはループモードが行います。"
+        ],
+        "option_i18n": {
+          "keep": "交換しない",
+          "exchange": "APC が入れたキボのみ"
+        }
+      }
     }
   }
 }

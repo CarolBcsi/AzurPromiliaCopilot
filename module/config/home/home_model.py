@@ -207,8 +207,10 @@ class HomeOrder(a.GroupBase):
 
 LITERAL_HomeLoop_Mode = t.Literal['off', 'dry_run', 'run']
 LITERAL_HomeLoop_Foods = t.Literal['allowed', 'auto']
+LITERAL_HomeLoop_Ranch = t.Literal['keep', 'exchange']
 
 
 class HomeLoop(a.GroupBase):
     Mode: LITERAL_HomeLoop_Mode = 'off'
     Foods: LITERAL_HomeLoop_Foods = 'allowed'
+    Ranch: LITERAL_HomeLoop_Ranch = 'keep'
