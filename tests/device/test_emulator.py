@@ -120,12 +120,14 @@ class Players:
     def __init__(self):
         self.rows, self.killed = {}, []
 
-    def add(self, pid, *answers, name='HD-Player.exe'):
+    def add(self, pid, *answers, name='HD-Player.exe', exe=''):
         """
         Args:
             answers (list[str] | Exception): Its command line at the first look, at the second, and so on
+            exe (str): '' if that is not known either
         """
-        row = SimpleNamespace(pid=pid, info={'name': name}, reads=0, is_running=lambda: self.rows.get(pid) is row)
+        row = SimpleNamespace(
+            pid=pid, info={'name': name}, reads=0, exe=lambda: exe, is_running=lambda: self.rows.get(pid) is row)
 
         def cmdline():
             row.reads += 1
@@ -263,12 +265,12 @@ class TestConsoles:
         assert folder.calls[1:] == [f'Nox.exe -clone:{name}', f'Nox.exe -clone:{name} -quit']
 
     def test_nox_without_a_list(self, folder, windows):
-        """A failure is not taken for a list of running ones that is empty"""
+        """What the versions say that list only the running ones, when there is none, is not known"""
         folder.program('NoxConsole.exe')
         nox = NoxPlayer('127.0.0.1:62001', 'nox', folder.path / 'Nox.exe')
         assert nox.look() == Look(STOPPED)
-        folder.file('NoxConsole.exe', 'list', 'out', 'can not connect, error 5\n')
-        fails('emulator_fails', nox.look)
+        folder.file('NoxConsole.exe', 'list', 'out', 'no instance is running\n')
+        assert nox.look() == Look(STOPPED)
 
     def test_bluestacks(self, folder, windows, players):
         """There is no console, the player itself says in its command line which instance it is"""
@@ -321,6 +323,14 @@ class TestConsoles:
         # The one it is looked for is there
         players.add(8, mine)
         assert blue.look() == Look(OPEN, 8)
+        # Of another BlueStacks, its file tells
+        other = folder.path.parent / 'BlueStacks_cn'
+        other.mkdir()
+        del players.rows[8]
+        players.add(6, nothing, exe=str(other / 'HD-Player.exe'))
+        assert blue.look() == Look(STOPPED)
+        players.add(6, nothing, exe=path)
+        fails('emulator_admin', blue.look)
 
     @pytest.mark.skipif(not WINDOWS, reason='real processes with the command line of Windows')
     def test_bluestacks_processes(self, folder):
@@ -333,6 +343,11 @@ class TestConsoles:
                 player.open()
             assert wait_for(lambda: all(player.look().state == OPEN for player in players))
             looks = [player.look() for player in players]
+            other = folder.path.parent / 'BlueStacks_cn'
+            other.mkdir()
+            process = psutil.Process(looks[0].pid)
+            assert not players[1].is_elsewhere(process)
+            assert BlueStacks5('', 'Pie64', other / 'HD-Player.exe').is_elsewhere(process)
             players[1].close(force=True)
             assert wait_for(lambda: players[1].look().state == STOPPED)
             assert players[0].look() == looks[0]
@@ -609,15 +624,19 @@ class TestStarter:
         monkeypatch.setattr(BlueStacks5, 'open', opened.append)
         path = 'C:/Program Files/BlueStacks_nxt/HD-Player.exe'
         mine, refused = [path, '--instance', 'Pie64'], psutil.AccessDenied(6)
-        blue, up = BlueStacks5('127.0.0.1:5555', 'Pie64', path), []
-        starter = EmulatorStarter(up.append, config_name=self.config)
+        for answers in ((refused,), (refused, mine)):
+            players.add(6, *answers)
+            # The player opened it a moment ago
+            blue, up_at = BlueStacks5('127.0.0.1:5555', 'Pie64', path), clock.now + 60
+            starter = EmulatorStarter(lambda serial: clock.now > up_at, config_name=self.config)
+            assert starter.open(blue) == '127.0.0.1:5555'
+            assert opened == players.killed == [] and starter.starts == 0
+        # Nothing answers, and still nobody knows which one it is
         players.add(6, refused)
-        fails('emulator_admin', starter.open, blue)
-        assert up == opened == players.killed == [] and starter.starts == 0
-        # Refused once: it is open, and waited for
-        players.add(6, refused, mine)
-        starter = EmulatorStarter(lambda serial: up.append(serial) or len(up) > 3, config_name=self.config)
-        assert starter.open(blue) == '127.0.0.1:5555'
+        blue, start = BlueStacks5('127.0.0.1:5555', 'Pie64', path), clock.now
+        starter = EmulatorStarter(lambda serial: False, config_name=self.config)
+        fails('emulator_admin', starter.open, blue, minutes=5, restart_opened=True)
+        assert clock.now - start >= 300
         assert opened == players.killed == [] and starter.starts == 0
 
     def test_its_port_moved(self, clock):

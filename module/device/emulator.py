@@ -100,6 +100,13 @@ class ConsoleTimeout(EmulatorStartError):
         super().__init__('emulator_fails', detail)
 
 
+class PlayerUnread(EmulatorStartError):
+    """A player runs and does not tell which instance it is: it may be the wanted one, open and booting"""
+
+    def __init__(self, detail):
+        super().__init__('emulator_admin', detail)
+
+
 class Emulator:
     """
     One instance of an installed emulator. Of this class itself: one APC can not open, it counts as installed
@@ -347,8 +354,8 @@ class NoxPlayer(Emulator):
         rows = [row for row in (re.split('[,，]', line.strip()) for line in text.splitlines())
                 if len(row) > 1 and re.fullmatch(r'-?\d+', row[-1])]
         if text.strip() and not rows:
-            raise EmulatorStartError('emulator_fails', f'NoxConsole.exe list: {" ".join(text.split())[:200]!r}')
-        # Of some versions the list only has the running ones
+            # Nobody knows what those versions say that list only the running ones, when there is none
+            logger.warning(f'NoxConsole.exe list: {" ".join(text.split())[:200]!r}')
         pid = next((int(row[-1]) for row in rows if row[0] == self.name), 0)
         return Look(OPEN, pid) if pid > 0 else Look(STOPPED)
 
@@ -374,6 +381,16 @@ class BlueStacks5(Emulator):
         """Pie64_1 is not the first one of anything the player sees"""
         return None
 
+    def is_elsewhere(self, process):
+        """
+        Returns:
+            bool: If this player is of another BlueStacks. Its file may be known where its command line is not
+        """
+        try:
+            return not os.path.samefile(os.path.dirname(process.exe()), self.folder)
+        except (psutil.Error, OSError):
+            return False
+
     def find(self):
         """
         Returns:
@@ -392,6 +409,8 @@ class BlueStacks5(Emulator):
             else:
                 reason = 'no command line'
             if not cmd:
+                if self.is_elsewhere(process):
+                    continue
                 unread = f'{self.EXE} {process.pid}: {reason}'
                 continue
             folder = os.path.dirname(cmd[0].replace('\\', '/'))
@@ -404,7 +423,7 @@ class BlueStacks5(Emulator):
     def look(self):
         """
         Raises:
-            EmulatorStartError: If a player can not be read. It may be this instance: open, and not known to be
+            PlayerUnread:
         """
         # Its command line is read once, then it is this one until it ends
         if self.process is not None and self.process.is_running():
@@ -417,7 +436,7 @@ class BlueStacks5(Emulator):
                 return Look(OPEN, self.process.pid)
             if not unread:
                 return Look(STOPPED)
-        raise EmulatorStartError('emulator_admin', f'{unread}, it is not known which instance it is')
+        raise PlayerUnread(f'{unread}, it is not known which instance it is')
 
     def open(self):
         self.spawn(self.EXE, '--instance', self.name)
@@ -425,7 +444,7 @@ class BlueStacks5(Emulator):
     def close(self, force=False):
         try:
             look = self.look()
-        except EmulatorStartError as e:
+        except PlayerUnread as e:
             logger.warning(f'{self} not closed: {e}')
             return
         if not look.pid:
@@ -657,7 +676,12 @@ class EmulatorStarter:
             TaskStop: If the player stops APC meanwhile
         """
         self.is_down()
-        look = emulator.look()
+        try:
+            look = emulator.look()
+        except PlayerUnread as e:
+            # Opened by the player as administrator, it may boot now
+            logger.warning(e)
+            look = Look(OPEN)
         logger.info(f'{emulator} does not answer, its console says: {look.state}')
         opened = self.opened.find(emulator, look)
         worked = self.worked or opened.get('up', False)
