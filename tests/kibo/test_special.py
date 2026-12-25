@@ -290,6 +290,18 @@ class TestSeenOnce:
         special.special_left_add(world.minimap.plane, (190., 100.), stood=[(100., 100.)])
         assert special.special_left_again(world.minimap.plane, (190., 100.))
 
+    def test_left_on_its_own_map(self, world, monkeypatch):
+        """The try ended in a revive on another map"""
+        def run(self, sight):
+            self._special_at = 190., 100.
+            world.minimap.plane, world.minimap.position = 101000, (5., 5.)
+            return 'left'
+        monkeypatch.setattr(SpecialKiboCatch, 'special_run', run)
+        world.special_sight = SpecialSight(marker=None, plane=100000, here=(100., 100.), camera=None, on_minimap=None)
+        special._LEFT.clear()
+        assert not world.handle_special_marker()
+        assert [row[:3] for row in special._LEFT] == [(100000, 190., 100.)]
+
     def test_the_figure_of_the_look_before(self, world, monkeypatch):
         """Live 12-25 11:50:22: a ring ran over it on the second look, the marker at the edge told the side only"""
         icons = [MinimapSpecial((77.5, 120.), .89), None]

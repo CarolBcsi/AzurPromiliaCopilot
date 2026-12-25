@@ -383,6 +383,39 @@ def test_an_old_place_is_no_fix():
     assert marker.side == 'right' and main.special_ride_fix(marker) is None and main._special_at == (50., 50.)
 
 
+def test_a_direction_without_a_place(on_the_minimap):
+    """In the picture, its distance not read: on in its direction, the place known before is kept and not gone to"""
+    main = on_the_minimap.place = Place(around(10, 60), camera=10.)
+    main.mount_set(True)
+    main._special_at, main._special_guess = (50., 50.), True
+    fix = main.special_ride_fix(SpecialMarker((640, 300), 0))
+    assert not fix.told and (main._special_at, main._special_guess) == ((50., 50.), True)
+    assert main.special_ride_from_here(fix)[0] == pytest.approx(10, abs=1)
+
+    def search(ride=False):
+        main.ensure_on_foot()
+        main._special_at, main._special_ridden = (50., 50.), fix
+        return SpecialMarker((640, 300), 0)
+    main.special_marker = main.special_sign = lambda seconds=1.2: None
+    main.special_search, main._special_at = search, None
+    main.special_approach()
+    assert angle_diff(bearing((100., 100.), main.walks[0]), 10) == pytest.approx(0, abs=6)
+
+
+def test_a_guess_stays_a_guess(monkeypatch):
+    """A look that told no place says nothing about the one before"""
+    main = Place(around(100, 60), camera=10.)
+    main.mount_set(True)
+    main._special_at, main._special_guess = (50., 50.), True
+
+    def nothing(sign, steep=''):
+        main._special_guess = False
+        return 100., 60, 10.
+    main.special_locate = nothing
+    assert main.special_ride_fix(main.special_marker()) is None
+    assert main.special_found() is None and main._special_at == (50., 50.)
+
+
 def test_the_view_after_a_teleport(monkeypatch):
     main = Place(around(0, 30))
     monkeypatch.setattr(MapControl, 'map_init', lambda self, plane, position=None: None)

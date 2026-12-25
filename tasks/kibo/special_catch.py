@@ -251,6 +251,8 @@ class RideFix:
     bearing: float
     metres: float
     camera: float
+    # If it told where it is (_special_at), not only the direction
+    told: bool = True
 
 
 @dataclass
@@ -841,13 +843,15 @@ class SpecialKiboCatch(KiboCatch):
             # Below her, not behind her
             marker = replace(marker, side='')
         # An old place is no fix, this look has to tell one
-        known, self._special_at = self._special_at, None
+        known, self._special_at = (self._special_at, self._special_guess), None
         bearing, metres, camera = self.special_locate(marker, steep=steep)
-        if camera is None or self._special_at is None and not steep and marker.side:
-            self._special_at = known
-            logger.info(f'Special kibo: {marker} does not come into the picture')
-            return None
-        return RideFix(steep, bearing, metres, camera)
+        told = self._special_at is not None
+        if camera is None or not told and not steep:
+            self._special_at, self._special_guess = known
+            if camera is None or marker.side:
+                logger.info(f'Special kibo: {marker} does not come into the picture')
+                return None
+        return RideFix(steep, bearing, metres, camera, told)
 
     def special_ride_from_here(self, fix):
         """
@@ -862,7 +866,7 @@ class SpecialKiboCatch(KiboCatch):
         """
         self.special_here()
         here, at = self.minimap.position, self._special_at
-        if None in (here, at) or distance(here, at) <= 1:
+        if not fix.told or None in (here, at) or distance(here, at) <= 1:
             return fix.bearing, fix.metres, fix.camera
         return (math.degrees(math.atan2(at[0] - here[0], at[1] - here[1])) % 360,
                 math.hypot(distance(here, at), self._special_height), fix.camera)
@@ -1729,7 +1733,7 @@ class SpecialKiboCatch(KiboCatch):
                 self.ensure_on_foot()
             else:
                 # A distance in the air or down a cliff is longer than the way on the map: at most what is left of it
-                step = min(metres, self.special_metres()) if ridden else metres
+                step = min(metres, self.special_metres()) if ridden and ridden.told else metres
                 step -= RIDE_SHORT if ridden and metres > MARKER_RANGE else CATCH_METRES * 0.7
                 target = (here[0] + step * math.sin(math.radians(bearing)),
                           here[1] + step * math.cos(math.radians(bearing)))

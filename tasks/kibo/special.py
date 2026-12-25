@@ -913,8 +913,12 @@ class SpecialWatch:
         if result in ('caught', 'gone'):
             return True
         (stood, found), now = self._special_tried, time.time()
-        for known in ((sight.position if sight is not None else None) or self.minimap.position, found):
-            special_left_add(self.minimap.plane, known, now=now, stood=stood)
+        plane, place = (sight.plane, sight.position) if sight is not None else (self.minimap.plane, None)
+        if self.minimap.plane == plane:
+            # Not after a revive on another map
+            place = place or self.minimap.position
+        for known in (place, found):
+            special_left_add(plane, known, now=now, stood=stood)
         return False
 
     def special_clear_scan(self):
