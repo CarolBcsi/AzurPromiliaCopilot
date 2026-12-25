@@ -151,7 +151,7 @@ class Pilot:
     def look(self):
         """The next picture: her place, the counter where it can change."""
         ui, before = self.ui, self.clock()
-        if next(self.frames, None) is None:
+        if next(self.frames, self) is self:
             raise Over('no time left')
         self.looks += 1
         ui.device.stuck_record_clear()
