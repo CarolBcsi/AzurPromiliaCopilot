@@ -280,6 +280,15 @@ class TestEggSplash:
         assert main.handle_click_blank() is True
         assert clicks == ['CLICK_BLANK_CONTINUE']
 
+    @image('base/egg_obtained_long_name.webp')
+    def test_long_name(self, main: UI, monkeypatch):
+        # 12-25 20:54 stuck frame: 普通的丰壤奇波蛋 covers so much of its pill that the mean was 205 of 215
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is True
+        assert clicks == ['CLICK_BLANK_CONTINUE']
+
 
 class TestTradeError:
     @image('home/order_trade_error.webp')
