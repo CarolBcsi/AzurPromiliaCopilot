@@ -27,6 +27,7 @@ from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
     marker_turn, minimap_special, special_markers)
+from tasks.kibo.shiny import RARE_SPECIES
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.kibo.special_ride import SpecialRideLog
 from tasks.map.control.state import is_riding
@@ -115,8 +116,6 @@ _FOLLOWER_DUE = []
 # Kinds, the settings of the same name, and the reactions
 OFF_COLOR, FLASH, STAR_COLOR, RARE = 'OffColor', 'Flash', 'StarColor', 'Rare'
 KIND_CN = {OFF_COLOR: '异色', FLASH: '闪光', STAR_COLOR: '星彩', RARE: '珍迹', '': '特殊'}
-# KiboSpecies ids of the 珍迹 kibo of the open world, pet.petrare 9: 星云伊欧, 绒心布里尼
-RARE_SPECIES = frozenset({500220, 500313})
 
 # (plane, x, z, time, places she stood at on the way) of the special kibo that were left, for all tasks of the process
 _LEFT = []

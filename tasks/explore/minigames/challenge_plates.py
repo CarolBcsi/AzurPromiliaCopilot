@@ -11,6 +11,8 @@ with Lv.61 凶兽 around the character, a 0.70 icon match at (1029, 146) ended t
   its attackers. A tag that names something else pauses the challenge (no input). A plate without a readable tag,
   such as the icon left of the bare `Lv.N` of a monster's bar, does not block.
 - A special kibo near (census, FieldWorldGuard.field_special_kibo) always stops.
+- A 闪光 kibo has the plain name of its species: with the word SPECIAL above a plate, or something there that is not
+  read (shiny.plate_word), no name lets it through (12-26).
 
 T03 and T29 install a PlateGate while their objective HUD runs (camps.clear_camp, stronghold.clear_stronghold);
 WorldMinigames.field_kibo_plates() and camps._close_plate() then hide the attackers' plates from every check, the
@@ -24,7 +26,7 @@ from alasio.logger import logger
 from tasks.explore.minigames.camp_labels import NEAR_TAG, name_of, plate_part, read_labels, species_names
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import plate_over, plate_scale
-from tasks.kibo.shiny import plate_reading
+from tasks.kibo.shiny import plate_reading, plate_word
 from tasks.kibo.special_plate import special_plates
 
 CLEAR, PAUSE, STOP = 'clear', 'pause', 'stop'
@@ -146,14 +148,32 @@ class PlateGate:
             tuple[int, str, str]: plate_reading(), once per screenshot. No plate is sure while one with the word SPECIAL
                 is on screen
         """
-        if self._readings[0] is not image:
-            self._readings = (image, None if special_plates(image) else {})
-        read = self._readings[1]
-        if read is None:
+        if self._is_word_shown(image):
             return 0, '', 'special'
+        read = self._readings[1]
         if plate.icon not in read:
             read[plate.icon] = plate_reading(image, plate, self.known)
         return read[plate.icon]
+
+    def _is_word_shown(self, image):
+        if self._readings[0] is not image:
+            self._readings = (image, None if special_plates(image) else {})
+        return self._readings[1] is None
+
+    def _is_word_near(self, image, plate, named):
+        """
+        A name that is one of the group tells the species only, a 闪光 kibo of it has the same.
+
+        Args:
+            named (bool): If a name was read on the plate. What has none is mostly the bar of a monster
+
+        Returns:
+            bool: If the word SPECIAL is above the plate, or could be above a name
+        """
+        why = self.reading(image, plate)[2]
+        if why not in ('special', 'word'):
+            why = plate_word(image, plate)
+        return why == 'special' or bool(why) and named
 
     def is_own(self, image, plate):
         return self.species(image, plate) in self.names.values()
@@ -199,6 +219,8 @@ class PlateGate:
             tags = self._tags(image, plate)
             if not tags or not all(self.resolves(label.name) for label in tags):
                 return False
+            if self._is_word_near(image, plate, named=True):
+                return False
         return True
 
     def _read(self, image, plates, close, star=None, tags=True):
@@ -210,7 +232,7 @@ class PlateGate:
                 continue
             if kibo and self.bystanders:
                 continue
-            if self.reading(image, plate)[2] == 'special':
+            if self.reading(image, plate)[2] in ('special', 'word'):
                 others.append(plate)
                 continue
             named = self._tags(image, plate) if tags else []
@@ -218,6 +240,8 @@ class PlateGate:
                 others.append(plate)
             elif not named and self.corridor is not None and not self.corridor(plate):
                 # T12 bouts: a plate without a readable tag must lie in the camp's spawn corridor
+                others.append(plate)
+            elif self._is_word_near(image, plate, named=bool(named)):
                 others.append(plate)
         # Whatever is let through above, only plates that were read are surely no special kibo
         names = {kibo: name for name, kibo in self.known.items()}
@@ -230,7 +254,8 @@ class PlateGate:
                 self.locked = kibo = 0 if off == math.inf else kibo
             self.own = self.sure and kibo in self.names.values()
         # A close plate has no position: any readable name that is not of the group keeps it
-        mismatch = bool(others) or (close and any(not self.resolves(label.name) for label in self._labels(image)))
+        mismatch = bool(others) or (close and (self._is_word_shown(image) or any(
+            not self.resolves(label.name) for label in self._labels(image))))
         verdict = PAUSE if mismatch else CLEAR
         read = [names.get(kibo) or '?{1} ({2})'.format(*self.reading(image, plate))
                 for plate, kibo in zip(plates, species)]

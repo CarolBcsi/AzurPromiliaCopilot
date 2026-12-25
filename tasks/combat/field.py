@@ -20,7 +20,7 @@ from tasks.combat.pauses import FightPauses
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
 from tasks.kibo.plate import guard_levels, guard_plates
-from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof, unproven_strict
+from tasks.kibo.shiny import PROOF_ORDINARY, WORD_SECONDS, enemy_proof, plate_word, unproven_strict
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
 from tasks.stroll.census import special_kibo_near
@@ -265,6 +265,17 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 without the icon a species gets with its first catch. A creature that is not fighting: the plate of a
                 kibo enemy gives way to its HP bar once it fights
         """
+        self._field_own = False
+        return self.field_plates_shown(starting=self._field_starting)
+
+    def field_plates_shown(self, starting=True):
+        """
+        Args:
+            starting (bool): If a fight may be started: all over the screen, those without an icon too
+
+        Returns:
+            list[KiboPlate]: As field_kibo_plates(), whatever they are to the task
+        """
         x1, y1, x2, y2 = KIBO_GUARD_HUD
         mx1, my1, mx2, my2 = KIBO_GUARD_MINIMAP
         plates = [
@@ -273,9 +284,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             if not (x1 <= plate.icon[0] <= x2 and y1 <= plate.icon[1] <= y2)
             and not (mx1 <= plate.icon[0] <= mx2 and my1 <= plate.icon[1] <= my2)
         ]
-        if self._field_starting:
+        if starting:
             plates += guard_levels(self.device.image, area=KIBO_START_AREA, known=plates)
-        self._field_own = False
         return plates
 
     def field_start(self, plates, locked):
@@ -302,7 +312,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if not self._field_gold and self.is_field_locked_on():
                     self.field_tap(FIGHT_LOCKON)
             return False
-        if (not locked or self._field_own) and self.field_special_now():
+        if not locked and self.field_special_now():
             self._field_kibo_at = self._field_special_at = time.time()
             return False
         if not locked and self.field_lock_face():
@@ -328,7 +338,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._field_gold = gold and on
             self._field_idle = not on
             return True
-        if self._field_own:
+        if self._field_own and self.field_plates_stay():
             self._field_turned = False
             self.field_attack()
         return True
@@ -369,6 +379,32 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             bool: If a special kibo shows on a new screenshot
         """
         return False
+
+    def field_plates_stay(self):
+        """
+        The last look before a hit on something that does not fight yet: field_special_now(), and the plates again. The
+        word SPECIAL comes a moment after the plate of a special kibo, and the name of a 闪光 one is the plain one.
+
+        Returns:
+            bool: If nothing special shows, and every plate on screen was there WORD_SECONDS before and has nothing
+                written above it
+        """
+        before = self.field_plates_shown()
+        rest = WORD_SECONDS - time.time() + (getattr(self.device, 'frame_time', None) or time.time())
+        if rest > 0:
+            for _ in self.loop(timeout=Timer(rest)):
+                pass
+        if self.field_special_now():
+            self._field_kibo_at = self._field_special_at = time.time()
+            return False
+        for plate in self.field_plates_shown():
+            if all(math.dist(plate.icon, other.icon) > KIBO_PLATE_PERSIST_PX for other in before):
+                logger.info(f'{plate} was not there a moment ago, another look before the first hit')
+                return False
+            if plate_word(self.device.image, plate):
+                logger.info(f'Something is written above {plate}, another look before the first hit')
+                return False
+        return True
 
     def field_special_kibo(self):
         """

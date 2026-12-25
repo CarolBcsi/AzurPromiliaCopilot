@@ -1,12 +1,14 @@
 """What the name on a wild plate says. It never proves that a kibo is ordinary.
 
 异色 and 星彩 carry a word in the name. A 闪光 kibo has no name of its own for 192 of the 196 species that can be one
-and most likely shows the plain one, the name of a 珍迹 kibo is unknown (game data, 12-22). So `ordinary` below is the
-name of a species, not a permission to strike.
-- special: a word of 异色 / 闪光 / 星彩 / 珍迹 (JP 異彩 / 星彩). One read is enough, the visit ends.
+and shows the plain one (12-25), only the word SPECIAL above its plate tells. So `ordinary` below is the name of a
+species, not a permission to strike.
+- special: a word of 异色 / 闪光 / 星彩 / 珍迹 (JP 異彩 / 星彩), the name of a 珍迹 kibo, or SPECIAL above any name. One
+  read is enough, the visit ends.
 - attacker: a species of the challenge's own enemy group, one wrong glyph allowed when no other species is as near.
 - ordinary: the exact name of another species, read twice alike on two frames.
-- unknown: everything else, also a species read once. A special name that lost part of its prefix is no species.
+- unknown: everything else, also a species read once, or with something above the plate that may be that word
+  (shiny.plate_word). A special name that lost part of its prefix is no species.
 An unknown plate that sits where an attacker was read a moment ago keeps that identity, nothing else is inherited.
 """
 import math
@@ -19,7 +21,8 @@ from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import Ocr
 from tasks.kibo.plate import KiboPlate
-from tasks.kibo.shiny import PLATE_NAME_OFFSET, SHINY_WORDS, _clean, is_shiny_name
+from tasks.kibo.shiny import PLATE_NAME_OFFSET, SHINY_WORDS, _clean, is_shiny_name, plate_word
+from tasks.kibo.special import is_rare_name
 
 SPECIAL, ATTACKER, ORDINARY, UNKNOWN = 'special', 'attacker', 'ordinary', 'unknown'
 # A plate this near to where one was, this short after, is the same one
@@ -90,7 +93,7 @@ def name_kind(text, attackers, lang=None):
     Returns:
         str: SPECIAL, ATTACKER, ORDINARY (a species, to be read twice) or UNKNOWN
     """
-    if is_shiny_name(text):
+    if is_shiny_name(text) or is_rare_name(text):
         return SPECIAL
     clean = _clean(text)
     if len(clean) < 2:
@@ -149,6 +152,9 @@ class PlateReader:
         self.tracks, self.result = [], []
         for plate in plates:
             text, kind = self._read(image, plate)
+            word = plate_word(image, plate) if kind != SPECIAL else ''
+            if word:
+                kind = SPECIAL if word == 'special' else UNKNOWN
             old = min(before, key=lambda t: math.dist(t.icon, plate.icon), default=None)
             if old is not None and math.dist(old.icon, plate.icon) > SAME_PX:
                 old = None

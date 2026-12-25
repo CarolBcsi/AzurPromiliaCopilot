@@ -1552,13 +1552,13 @@ class KiboFarmMixin(WalkLimitMixin):
     def farm_plates_plain(self, names):
         """
         Every kibo plate on this screenshot reads as a plain kibo of `names` (shiny.name_is_plain: name and glyph
-        width), and there is at least one.
+        width) without the word SPECIAL above it, and there is at least one.
 
         Returns:
             list[KiboPlate] | None: The plates, None if a plate is not surely plain or there is none
         """
         from tasks.kibo.plate import guard_plates, has_label
-        from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width
+        from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width, plate_word
         image = self.device.image
         plates = [p for p in guard_plates(image) if has_label(image, p)]
         if not plates:
@@ -1568,6 +1568,9 @@ class KiboFarmMixin(WalkLimitMixin):
             width = plate_name_width(image, plate)
             if not name_is_plain(name, width, names):
                 logger.info(f'Plate {plate} not surely plain: {name!r} {width}px')
+                return None
+            if plate_word(image, plate):
+                logger.info(f'Plate {plate} not surely plain: something is written above it')
                 return None
         return plates
 

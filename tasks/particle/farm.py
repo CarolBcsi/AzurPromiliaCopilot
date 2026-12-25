@@ -220,7 +220,7 @@ def is_plate_named(text, why):
     Returns:
         bool: If there is a name on it, or the picture ends where it would be
     """
-    return why in ('special', 'place', 'edge') or why == 'text' and any(
+    return why in ('special', 'place', 'word', 'edge') or why == 'text' and any(
         '\u3040' <= char <= '\u9fff' and char not in NO_NAME  # cn-only: strokes of a level tag, no word of the game
         for char in text)
 
@@ -957,6 +957,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             self.particle_go(*aim, least=AIM_SECONDS)
             if self.field_special_now():
                 self._field_kibo_at = self._field_special_at = time.time()
+                return
+            if not self.field_plates_stay():
                 return
         self._particle_attacks += 1
         self._particle_step = time.time(), self._particle_looks

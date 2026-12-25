@@ -29,6 +29,7 @@ from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camp_labels import CONFIRMED, DUPLICATE, EMPTY, PENDING, CampLabels, unlabelled_plates
 from tasks.explore.minigames.camp_roster import KIBO_CHASER
+from tasks.kibo.shiny import plate_word
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -145,7 +146,8 @@ def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None):
     """
     Returns:
         Reading: CONFIRMED (only roster tags, on two different screenshots), EMPTY on two in a row, or the last
-            other reading when the time is up. Plates without a tag of their own make a reading unknown
+            other reading when the time is up. Plates without a tag of their own make a reading unknown, and so does
+            one with the word SPECIAL above its name, or with something there that may be it
     """
     from tasks.explore.minigames.camp_labels import UNKNOWN, Reading
 
@@ -160,11 +162,13 @@ def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None):
         reading = reader.observe(ui.device.image)
         if reading.status == DUPLICATE:
             continue
-        stray = unlabelled_plates(ui.field_kibo_plates(), reading) if reading.status in (PENDING, CONFIRMED) else []
+        plates = ui.field_kibo_plates() if reading.status in (PENDING, CONFIRMED) else []
+        stray = unlabelled_plates(plates, reading)
+        named = [plate for plate in plates if plate not in stray]
         if corridor is not None:
             # Plates whose tag was not read, standing where the camp's guards patrol (camp_defeat.in_corridor)
             stray = [plate for plate in stray if not corridor(plate)]
-        if stray:
+        if stray or any(plate_word(ui.device.image, plate) for plate in named):
             reader.reset()
             reading = Reading(UNKNOWN)
         last = reading

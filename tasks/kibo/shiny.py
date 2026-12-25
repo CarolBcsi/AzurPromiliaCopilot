@@ -7,8 +7,8 @@ Variants of a species in the client data (numbers of pet.petDailyRefreshProb, te
 for 星彩; JP「異彩のハルウ」/「星彩のハルウ」. A name with one of SHINY_WORDS (JP: words_jp.json) is a special kibo.
 
 The other way round is NOT true: of the 196 species that can be 闪光 only the four of FLASH_NAMED have a name for it
-(it says 异色), the other 192 most likely show their plain name, and no name of a 珍迹 kibo is in the data. No frame of
-any special kibo has been seen yet (12-22).
+(it says 异色). 库库尔 and 萤萤, seen as 闪光 on 12-25, had their plain name on the plate without any word, only SPECIAL
+above it (plate_word()). A 珍迹 kibo has the plain name of its species too, and that species is what tells it.
 
 So a plain name is no proof, and neither is a big map without a marker (the markers 9901-9905 look like those of the
 呱呱 letters, not of every special kibo). What proves an ordinary enemy is its group: world_enemy_group.groupType 1 says
@@ -43,6 +43,7 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.ordinary import ORDINARY_GROUPS
 from tasks.kibo.name_votes import split_tag
 from tasks.kibo.plate import PLATE_AREA, guard_levels, has_label, kibo_plates_fast, plate_icon, plate_scale
+from tasks.kibo.special_plate import PURPLE, read_special
 
 # CN words of the special variants, has_any_word() matches their JP words too
 SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
@@ -104,6 +105,29 @@ NAME_BEHIND = {
     '电锯螳': 7, '椒鸡': 7, '薇薇安的狮鹫': 7, '三角蜥': 6, '覆甲犰': 6, '竖耳蝠': 6, '烈豹': 6, '蓬尾狐': 6,
     '阿兹莱霆': 6, '角斗蜥': 5, '小芽狐': 5,
 }
+# A 闪光 kibo says its plain name in the middle of its plate, no tag (12-25: 库库尔, 萤萤): only the word SPECIAL above
+# tells. Where that is, px of a plate of normal size: half its width from the middle of the plate, rows from the icon
+WORD_HALF = 22
+WORD_ROWS = (-19, -8)
+# Something is written there from this share of px on that are light in every channel and lighter than what is around
+# them: .027 and more on 151 plates with the word, 16 of 238 ordinary ones have more than .01 (white flowers, buttons)
+WORD_WHITE = 140
+WORD_STROKES = .01
+# Or the right end of its glow shows, a share of the right half with some room around it: up to .02 on ordinary ones. Or
+# it is so light all over that white letters do not show
+WORD_GLOW = .03
+WORD_LIGHT = .3
+WORD_ROOM = (6, 5)
+# The word is read this far around its middle
+WORD_REACH = (55, 22)
+# It comes a moment after its plate: twice a 星彩 one had none, and .5 and .7 s later it had (12-23 17:31 and 17:32).
+# Every plate is looked at that long before the first hit
+WORD_SECONDS = 1.
+# Buttons and pictures of the world HUD, what stands behind them is not seen: map, scan, menu, team, card, fight
+WORD_HUD = ((0, 0, 245, 205), (275, 22, 332, 78), (680, 22, 1255, 78), (1090, 120, 1255, 312), (1170, 350, 1240, 412),
+            (800, 350, 1240, 690))
+# KiboSpecies ids of the 珍迹 kibo of the open world, pet.petrare 9: 星云伊欧, 绒心布里尼
+RARE_SPECIES = frozenset({500220, 500313})
 # KiboSpecies ids whose 闪光 variant has a name of its own (pet.nameSp, second entry): 小浮蝶 浮蝶 幻蝶 森彩灵蝶. Only
 # for these a plain name means a plain kibo
 FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})
@@ -267,12 +291,64 @@ def _name_lines(names):
     return names + tuple(word + name for word in (*words, *(f'{word}の' for word in words)) for name in names)
 
 
+def plate_word(image, plate):
+    """
+    The word SPECIAL above a plate, the only thing that tells a 闪光 kibo from an ordinary one of its species. Asked
+    wherever a plain name is to mean an ordinary kibo: not looked at is not the same as not there.
+
+    Args:
+        image: Screenshot of the world HUD, RGB
+        plate (KiboPlate):
+
+    Returns:
+        str: 'special' if the word is read there. 'word' if it is not sure: its place is not in the picture or behind a
+            button, or something light is there that is not read. '' if surely nothing is written there
+    """
+    scale = plate_scale(image, plate) or plate.scale
+    x, y = plate.icon
+    x += NAME_MIDDLE[plate_icon(image, replace(plate, scale=scale))] * scale
+    left, right, up, down = x - WORD_HALF * scale, x + WORD_HALF * scale, *(y + row * scale for row in WORD_ROWS)
+    if (left >= 0 and up >= 0 and right <= image.shape[1] and down <= image.shape[0]
+            and not any(left < x2 and right > x1 and up < y2 and down > y1 for x1, y1, x2, y2 in WORD_HUD)
+            and not _is_word_like(image, x, y, scale)):
+        return ''
+    word = read_special(image, (x, (up + down) / 2), reach=[int(size * scale) for size in WORD_REACH])
+    return 'word' if word is None else 'special'
+
+
+def _is_word_like(image, x, y, scale):
+    """
+    Args:
+        image: Screenshot, RGB
+        x (float): Middle of a plate on the screen
+        y (float): Of its icon
+        scale (float): Of the plate
+
+    Returns:
+        bool: If something is written above it, or could be
+    """
+    wide, high = WORD_ROOM
+    half, top = WORD_HALF + wide, WORD_ROWS[0] - high
+    size = 2 * half * NAME_ZOOM, (WORD_ROWS[1] + high - top) * NAME_ZOOM
+    step = scale / NAME_ZOOM
+    place = np.float32([[step, 0, x - half * scale], [0, step, y + top * scale]])
+    area = cv2.warpAffine(image, place, size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                          borderMode=cv2.BORDER_REPLICATE)
+    white = area.min(axis=2)
+    strokes = (cv2.morphologyEx(white, cv2.MORPH_TOPHAT, np.ones((15, 15), np.uint8)) > 45) & (white > WORD_WHITE)
+    word = np.s_[high * NAME_ZOOM:-high * NAME_ZOOM, wide * NAME_ZOOM:-wide * NAME_ZOOM]
+    glow = cv2.inRange(cv2.cvtColor(area[:, half * NAME_ZOOM:], cv2.COLOR_RGB2HSV), *PURPLE) > 0
+    return bool(strokes[word].mean() >= WORD_STROKES or glow.mean() >= WORD_GLOW
+                or (white[word] > 200).mean() >= WORD_LIGHT)
+
+
 def plate_reading(image, plate, names):
     """
     The species of a plate that surely names an ordinary kibo. A name stands in the middle of its plate, so 「异色」 or
     「星彩」 before it makes the line two glyphs wider, and one glyph off the middle if something hides them: the line
     has to be as wide as the name and in the middle, and no other name, nor one with such a word, may fit the picture
-    nearly as well.
+    nearly as well. A 闪光 kibo has no such word: plate_word() has to find nothing above the plate. A 珍迹 one is told
+    by its name.
 
     Args:
         image: Screenshot, RGB
@@ -281,7 +357,7 @@ def plate_reading(image, plate, names):
 
     Returns:
         tuple[int, str, str]: KiboSpecies id, 0 if it is not sure, the text read, and why it is not sure: 'size',
-            'edge', 'icon', 'no name', 'colour', 'text', 'special' or 'place', '' if it is
+            'edge', 'icon', 'no name', 'colour', 'text', 'special', 'place' or 'word', '' if it is
     """
     from tasks.explore.minigames.camp_labels import name_of
     scale = plate_scale(image, plate)
@@ -295,7 +371,7 @@ def plate_reading(image, plate, names):
     text, name, fit, behind, before = OcrPlateSpecies(box, plate.scale).ocr_among(image, names)
     if fit < NAME_FIT or before < NAME_SURE:
         return 0, text, 'text'
-    if name not in names:
+    if name not in names or names[name] in RARE_SPECIES:
         return 0, name, 'special'
     if behind > NAME_OFF_TEXT + NAME_BEHIND.get(name, 0):
         return 0, text, 'text'
@@ -310,6 +386,10 @@ def plate_reading(image, plate, names):
         logger.info(f'Plate {name}: {width:.0f} wide, {off:+.1f} off the middle, icon proven: {sure}, something may '
                     f'stand before the name')
         return 0, name, 'place'
+    word = plate_word(image, plate)
+    if word:
+        logger.info(f'Plate {name}: {"SPECIAL is" if word == "special" else "something may be"} written above it')
+        return 0, name, word
     return names[name], name, ''
 
 

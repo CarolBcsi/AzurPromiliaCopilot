@@ -27,6 +27,12 @@ STARS = [
 LOCKON = (784, 484, 878, 552)
 
 
+@pytest.fixture(autouse=True)
+def nothing_above(monkeypatch):
+    """The names alone. What is above a plate: test_plate_word.py"""
+    monkeypatch.setattr(shiny, 'plate_word', lambda image, plate: '')
+
+
 @pytest.fixture(scope='module')
 def image():
     return image_load(str(COLLECTION / 'camp_plates.webp'))

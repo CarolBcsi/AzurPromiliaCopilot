@@ -14,9 +14,17 @@ from tasks.map.world.world import FAILED, SKIP
 BIRDS = {'cn': ('柔风鹰', '风剪鹰')}
 
 
+@pytest.fixture(autouse=True)
+def word(monkeypatch):
+    """What plate_word() finds above every plate"""
+    word = ['']
+    monkeypatch.setattr(identity, 'plate_word', lambda image, plate: word[0])
+    return word
+
+
 @pytest.mark.parametrize('text, kind', [
     ('柔风鹰', ATTACKER), ('柔风膺', ATTACKER), ('小岩蹄', ORDINARY),
-    ('异色小岩蹄', SPECIAL), ('星彩柔风鹰', SPECIAL),
+    ('异色小岩蹄', SPECIAL), ('星彩柔风鹰', SPECIAL), ('星云伊欧', SPECIAL),
     # A part of the prefix lost
     ('色小岩蹄', UNKNOWN), ('色柔风鹰', UNKNOWN),
     # 20354 and 20351 live: parts and garbled names
@@ -89,6 +97,20 @@ def test_only_an_attacker_read_there_just_before_lends_its_name(monkeypatch):
     assert look(1., (530, 300)) == [ATTACKER]
     assert look(1.5, (530, 300)) == [UNKNOWN]  # 1.5 s after the name itself was read
     assert look(1.8, (530, 300)) == [SPECIAL]
+
+
+def test_a_plain_name_below_the_word_special(monkeypatch, word):
+    ui, reader, look = _reader(monkeypatch, ['柔风鹰', '柔风鹰', '小岩蹄', '小岩蹄', '小岩蹄', '小岩'])
+    word[0] = 'word'
+    assert look(0., (500, 300)) == [UNKNOWN]
+    word[0] = 'special'
+    assert look(.3, (500, 300)) == [SPECIAL]
+    word[0] = ''
+    assert look(.6, (900, 300)) == [UNKNOWN] and look(.9, (900, 300)) == [ORDINARY]
+    word[0] = 'word'
+    assert look(1.2, (900, 300)) == [UNKNOWN]
+    word[0] = 'special'
+    assert look(1.5, (900, 300)) == [SPECIAL]
 
 
 def test_frames_of_unreadable_plates_are_kept_but_not_many(monkeypatch):
