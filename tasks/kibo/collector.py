@@ -608,7 +608,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             ):
                 self.config.task_call('HomeProduce', force_call=False)
         if self.kibo_box_full:
-            self.config.task_call('KiboBox')
+            self.config.task_call('KiboBox', force_call=False)
         nests_left = nests_left and time_up(self.kibo_collect_deadline)
         if self.kibo_box_full or ((self.kibo_no_card or rest) and not nests_left):
             self.config.task_delay(server_update=True)

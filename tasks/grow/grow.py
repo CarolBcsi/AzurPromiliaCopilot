@@ -898,8 +898,8 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         if not stopped:
             grow_record(self.config, self.grow_short, loose=self.gear_loose, kibo=self.kibo_ready())
         self.ui_goto_main()
-        self.config.task_call('DailyQuest')
-        self.config.task_call('BattlePass')
+        self.config.task_call('DailyQuest', force_call=False)
+        self.config.task_call('BattlePass', force_call=False)
         self.config.task_delay(server_update=True)
 
 
