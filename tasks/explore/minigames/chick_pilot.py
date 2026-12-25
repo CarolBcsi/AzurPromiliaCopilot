@@ -8,6 +8,7 @@ should be on.
 import math
 import time
 
+import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -156,6 +157,8 @@ class Compass:
     STEADY = 4
     # Degrees two readings differ, and she goes another way than she was sent
     SAME, WRONG = 20., 35.
+    # Along a wall she goes another way too, but only as fast as the push goes along it. This much faster is no wall
+    WALL = .12
 
     def __init__(self):
         self.view = self.last = None
@@ -186,9 +189,10 @@ class Compass:
         near = [sum(abs(angle_diff(v, w)) < self.SAME for w in self.reads) for v in self.reads]
         return self.reads[near.index(max(near))] if max(near, default=0) > 1 else None
 
-    def went(self, view):
-        """The view by her way since the last picture"""
-        if self.view is None or abs(angle_diff(view, self.view)) < self.WRONG:
+    def went(self, view, speed=1.):
+        """The view by her way since the last picture, `speed` is what she did of her full speed"""
+        off = 0. if self.view is None else abs(angle_diff(view, self.view))
+        if off < self.WRONG or speed < math.cos(math.radians(off)) + self.WALL:
             self.walked = []
             return
         self.walked = [*self.walked[-1:], view]
@@ -241,6 +245,8 @@ class Pilot:
         self.blocked = [0] * len(planner.seeds)
         # Where and when something was in her way
         self.held = []
+        # Of the speed she should have on the ground, look by look where she goes the way she was sent
+        self.speeds = []
         # The counter as read last
         self.read = None
         self.begun = 0.
@@ -320,9 +326,15 @@ class Pilot:
             return
         angles = held[-1 - len(since):]
         far = (GLIDE if self.flying else RUN) * (now - before)
-        if any(abs(angle_diff(a, angles[-1])) > 15 for a in angles) or not .7 * far < math.dist(old, here) > 1.:
+        gone = math.dist(old, here)
+        if any(abs(angle_diff(a, angles[-1])) > 15 for a in angles) or not far or gone < .3:
             return
-        self.compass.went((bearing(old, here) - angles[-1]) % 360.)
+        view, speed = (bearing(old, here) - angles[-1]) % 360., gone / far
+        if (not self.flying and far > 1.5 and self.compass.view is not None
+                and abs(angle_diff(view, self.compass.view)) < Compass.WRONG):
+            self.speeds.append(speed)
+        if gone > 1. and speed > .7:
+            self.compass.went(view, speed)
 
     def _pass(self, a, b):
         """How near the way since the last picture came to the seeds."""
@@ -665,6 +677,10 @@ class Pilot:
             logger.info(f'T05 pl={self.spec.id}: {e}, {self.count}/{self.total}')
         finally:
             self.ui.joystick.release()
+        if self.speeds:
+            tenth, half, most = np.percentile(self.speeds, (10, 50, 90))
+            logger.info(f'T05 pl={self.spec.id}: {tenth:.2f} {half:.2f} {most:.2f} of the speed expected in '
+                        f'{len(self.speeds)} looks, a push shows after {self.motion.delay:.2f}s')
         return self.count
 
     def plan(self):
