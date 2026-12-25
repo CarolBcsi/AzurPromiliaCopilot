@@ -127,6 +127,17 @@ def test_the_ground_does_not_matter(monkeypatch, ground, lang):
 
 
 @pytest.mark.parametrize('checked', [True, False])
+@pytest.mark.parametrize('ground', [(66, 128, 122), (200, 160, 80), (117, 85, 28)])
+def test_another_tent_beside_it_is_seen_on_any_ground(ground, checked):
+    from tasks.explore.minigames.purification_entry import _other_tent
+
+    image, spec = _on(ground, checked), minigame_spec(10179)
+    assert not _other_tent(image, _fix(), spec)
+    image[90:111, 141:158] = image[81:102, 121:138].copy()
+    assert _other_tent(image, _fix(), spec)
+
+
+@pytest.mark.parametrize('checked', [True, False])
 def test_the_arrow_of_a_tent_on_another_height_covers_no_tick(checked):
     image = _image(checked)
     # Above in place of the flag, below in place of the lower edge
@@ -144,6 +155,9 @@ def test_a_tent_behind_another_one_shows_no_open_leg():
     crop = _image(False)[79:104, 119:140]
     assert marker._classify(crop) is False and marker._classify(crop, hidden=True) is None
     assert marker._classify(_image()[79:104, 119:140], hidden=True) is True
+    # The tents of challenges that are not in the catalogue count too, the two rows at (400, 300, 200) do not
+    assert marker._neighbours(minigame_spec(10186)) == marker._neighbours(minigame_spec(20114)) == (True, False)
+    assert marker._neighbours(minigame_spec(10117))[1] and marker._neighbours(minigame_spec(20203)) == (False, False)
     # Two challenges at the same place: nobody knows whose tick it is
     assert marker._neighbours(minigame_spec(20102))[1] and marker._neighbours(minigame_spec(20133))[1]
 
