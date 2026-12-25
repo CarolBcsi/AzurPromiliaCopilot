@@ -2,7 +2,7 @@
 Difficulties that were lost, so that a fight the team cannot win is not tried again every day (日常委托, 往厄残影,
 危机讨伐), and the limits of every loop that fights. config/<config>.tiers.json:
 {"tiers": {key: {"won": highest one won, "open": highest one open, "open_level": 星识等级 then,
-"lost": {tier: row}, "reached": row}},
+"lost": {tier: row}, "reached": row, "climb": {"tier", "week"}}},
 "fights": {group: {"day", "calls", "unpaid"}},
 "unproven": {key: {"day", "stages"}}}.
 
@@ -16,13 +16,15 @@ A win at the difficulty forgets its losses.
 - open: the highest tier the page showed without a lock. The one above opens with a win.
 - reached: where the limit of fights ended a run, before the losses told which tier the team wins. The next days go on
   from there, also with a difficulty the player chose, until the team is stronger or RETRY_DAYS.
+- climb: the week a win without the chest was tried at a tier to open the next one and the game got stuck. The claims of
+  that week are made at the tier.
 - unproven: the stages that were left out that day as no fight has walked their way yet, for the daily report.
 """
 from datetime import date
 
 from alasio.logger import logger
 
-from module.base.server_day import server_day
+from module.base.server_day import server_day, server_week
 from module.config.config_file import ConfigFile
 
 # What the strength must grow by before a lost difficulty is tried again: about one character raised by a level cap,
@@ -203,6 +205,18 @@ class TierMemory:
         """
         entry = self.tiers.get(key, {})
         return entry.get('open', 0) > entry.get('won', 0)
+
+    def climb_stuck(self, key, tier):
+        """
+        Returns:
+            bool: If a climb at the tier got stuck this week
+        """
+        return self.tiers.get(key, {}).get('climb') == {'tier': tier, 'week': server_week()}
+
+    def leave_climb(self, key, tier):
+        logger.warning(f'Tier memory: the climb at {key} {tier} got stuck, no other one this week')
+        self.entry(key)['climb'] = {'tier': tier, 'week': server_week()}
+        self.save()
 
     def leave_unproven(self, key, stages):
         """
