@@ -22,7 +22,7 @@ from assets.map.bigmap.asset import BIGMAP_BOSS_COUNT, BIGMAP_DETAIL_CHECK, BIGM
 from module.base.button import ClickButton, get_button
 from module.base.frames import save_frame
 from module.base.server_day import server_day
-from module.ocr.ocr import DigitCounter, Ocr
+from module.ocr.ocr import Ocr, TotalCounter
 from tasks.base.page import BIGMAP_PANEL_CLOSE
 from tasks.combat.boss_catch import boss_name_fits
 
@@ -82,7 +82,8 @@ class BossCountMixin:
             return None
         x, y = get_button(BIGMAP_BOSS_COUNT).area[:2]
         area = (x + COUNT_BOX[0], y + COUNT_BOX[1], x + COUNT_BOX[2], y + COUNT_BOX[3])
-        left, _, total = DigitCounter(area, name='OCR_BIGMAP_BOSS_COUNT').ocr_single_line(self.device.image)
+        counter = TotalCounter(area, totals=[BOSS_DAILY_LIMIT], name='OCR_BIGMAP_BOSS_COUNT')
+        left, _, total = counter.ocr_single_line(self.device.image)
         if total != BOSS_DAILY_LIMIT or not 0 <= left <= total:
             return None
         return left

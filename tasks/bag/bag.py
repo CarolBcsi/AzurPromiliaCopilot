@@ -146,8 +146,8 @@ def cell_count_area(cell):
 def parse_material(text, each):
     """
     Args:
-        text (str): The material count of 星赐合成, "39/6"; drawn over the material's picture, the slash is read as 1
-            at times ('3916', '916' live 12-17)
+        text (str): The material count of 星赐合成, "39/6"; drawn over the material's picture, the slash is read as a
+            digit at times ('3916', '916' live 12-17)
         each (int): Materials one rune takes, from the recipe
 
     Returns:
@@ -156,10 +156,9 @@ def parse_material(text, each):
     text = text.replace(' ', '').replace('\\', '/').replace('|', '/')
     tail = f'/{each}'
     if not text.endswith(tail):
-        slashed = f'1{each}'
-        if not text.endswith(slashed):
+        if not text.endswith((f'1{each}', f'7{each}')):
             return 0
-        text = text[:-len(slashed)] + tail
+        text = text[:-len(tail)] + tail
     owned = text[:-len(tail)]
     return int(owned) if owned.isdigit() else 0
 

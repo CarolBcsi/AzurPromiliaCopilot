@@ -377,11 +377,16 @@ class DigitCounter(Ocr):
         """
         result = result.replace(',', '').replace(' ', '')
         result = result.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1')
+        # what is seen through a thin slash: 9./13, 0/-13
+        result = re.sub(r'[.\-_]*/[.\-_]*', '/', result)
         # the owned part may be abbreviated: 2.1万 (CN), 1.7K (JP)
         res = re.search(AMOUNT + r'/(\d+)', result)
         if res:
             current, total = int(float(res.group(1)) * scale(res.group(2))), int(res.group(3))
             return current, total - current, total
+        if result == 'MAX':
+            # the exp of a level that is the highest
+            return 0, 0, 0
         logger.warning(f'No digit counter found in {result!r}')
         return 0, 0, 0
 

@@ -1,7 +1,9 @@
+import pytest
 from alasio.testing.screenshot import image
 
 from module.base.button import ClickButton
-from module.ocr.ocr import Ocr, OcrResultButton
+from module.ocr import ocr as ocr_module
+from module.ocr.ocr import DigitCounter, Ocr, OcrResultButton, TotalCounter
 from tasks.dungeon.dungeon import OCR_DUNGEON_CARDS, Dungeon
 from tasks.dungeon.keywords import DailyDungeon
 
@@ -70,3 +72,30 @@ class TestMatchedOcr:
         # Restricted to one keyword
         results = Ocr(OCR_DUNGEON_CARDS).matched_ocr(main.device.image, DailyDungeon, candidates=[CRYSTAL])
         assert [r.matched_keyword for r in results] == [CRYSTAL]
+
+
+class TestCounter:
+    @pytest.mark.parametrize('text, counter', [
+        ('47/300', (47, 253, 300)), ('2.1万/3', (21000, -20997, 3)),
+        # What shows through the slash of a counter over the world, live 12-24
+        ('9./13', (9, 4, 13)), ('0/-13', (0, 13, 13)), ('2-/13', (2, 11, 13)),
+        # Without a total from elsewhere a slash that is lost stays lost
+        ('216', (0, 0, 0)), ('', (0, 0, 0))])
+    def test_counter(self, text, counter):
+        assert DigitCounter((0, 0, 10, 10), name='T').format_result(text) == counter
+
+    def test_highest_level(self, monkeypatch):
+        # 灵子 at 80/80 show MAX for their exp: nothing was misread
+        said = []
+        monkeypatch.setattr(ocr_module.logger, 'warning', said.append)
+        counter = DigitCounter((0, 0, 10, 10), name='T')
+        assert counter.format_result('MAX') == (0, 0, 0) and not said
+        assert counter.format_result('1') == (0, 0, 0) and len(said) == 1
+
+    @pytest.mark.parametrize('text, totals, counter', [
+        ('216', [6], (2, 4, 6)), ('276', [6], (2, 4, 6)), ('0i2', [2], (0, 2, 2)), ('315', [5], (3, 2, 5)),
+        ('10110', [10], (10, 0, 10)), ('0110', [10], (0, 10, 10)), ('2/3', [3], (2, 1, 3)), ('9./13', [13], (9, 4, 13)),
+        # Two totals fit, or none does
+        ('2113', [3, 13], (0, 0, 0)), ('216', [5], (0, 0, 0)), ('16', [6], (0, 0, 0))])
+    def test_known_total(self, text, totals, counter):
+        assert TotalCounter((0, 0, 10, 10), totals=totals, name='T').format_result(text) == counter
