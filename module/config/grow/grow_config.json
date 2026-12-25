@@ -90,6 +90,14 @@
         "ge": 0,
         "le": 100
       },
+      "TargetAuto": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "TargetAuto",
+        "dt": "select",
+        "value": "content",
+        "option": ["content", "cap"]
+      },
       "CrystalReserve": {
         "task": "Grow",
         "group": "Grow",

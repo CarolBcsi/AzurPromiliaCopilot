@@ -233,10 +233,25 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
     Team strength
     """
 
+    def team_target(self, levels, cap, player_level):
+        """
+        Args:
+            levels (list[int]): Levels of the team members, or of their kibo
+            cap (int): Highest level they can have
+            player_level (int): 星识等级, 0 if it was not read: `cap` is the end of the game's table then, no target
+
+        Returns:
+            int: Level to raise them to, settings TargetLevel and TargetAuto
+        """
+        if self.config.Grow.TargetAuto == 'cap' and player_level:
+            recommended = cap
+        else:
+            recommended = content_level(self.config, player_level)
+        return min(team_target(levels, recommended=recommended, target=self.config.Grow.TargetLevel), cap)
+
     def grow_team(self, player_level):
         """
-        Raise the characters of the team, the lowest first, towards the highest one and the recommended level of the
-        stages the config runs.
+        Raise the characters of the team, the lowest first, towards the target level.
 
         Returns:
             bool: If a level went up
@@ -251,9 +266,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         if not members:
             logger.warning('No team found on 角色')
             return False
-        target = team_target([m.level for m in members], recommended=content_level(self.config, player_level),
-                             target=self.config.Grow.TargetLevel)
-        target = min(target, max(m.cap for m in members))
+        target = self.team_target([m.level for m in members], max(m.cap for m in members), player_level)
         logger.attr('TeamTarget', f'{[m.level for m in members]} -> {target}')
         leveled = False
         for member in sorted(members, key=lambda m: (m.level, m.index)):
@@ -279,7 +292,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
 
     def grow_team_kibo(self, player_level):
         """
-        Raise the kibo of the team, the lowest first, towards the highest one.
+        Raise the kibo of the team, the lowest first, towards the target level.
 
         Returns:
             bool: If a level went up
@@ -295,12 +308,7 @@ class Grow(GrowKibo, GrowStar, GrowSoul, ActivityUI):
         if not kibo:
             return False
         cap = line.level_limit(player_level) if player_level else line.max_level
-        target = team_target(
-            list(kibo.values()),
-            recommended=content_level(self.config, player_level),
-            target=self.config.Grow.TargetLevel,
-        )
-        target = min(target, cap)
+        target = self.team_target(list(kibo.values()), cap, player_level)
         logger.attr('TeamKibo', f'{kibo} -> {target}')
         leveled = False
         for row, level in sorted(kibo.items(), key=lambda x: (x[1], x[0])):

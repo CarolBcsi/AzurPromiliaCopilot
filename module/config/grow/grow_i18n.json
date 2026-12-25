@@ -3,15 +3,15 @@
     "_info": {
       "zh-CN": {
         "name": "养成",
-        "help": "完成每日「提升1次角色等级」「提升1次灵子等级」「提升1次奇波等级」，并把当前编队里等级低的成员（一般是主角）升到队伍里最高的等级或所打关卡的推荐等级。只用背包里已有的经验道具，按下面的数量留存；不花秘虹晶，不购买，不分解、不放生任何东西"
+        "help": "完成每日「提升1次角色等级」「提升1次灵子等级」「提升1次奇波等级」，并把当前编队的角色和出战奇波升到目标等级，等级低的先升。只用背包里已有的经验道具，按下面的数量留存；不花秘虹晶，不购买，不分解、不放生任何东西"
       },
       "en-US": {
         "name": "Growth",
-        "help": "Does the daily 提升1次角色等级 / 灵子等级 / 奇波等级 and raises the weakest members of the current team (usually the avatar) to the highest level in the team or the recommended level of the stages you run. Uses only the experience items already in the bag, keeping the amounts below; never spends 秘虹晶, never buys, decomposes or releases anything"
+        "help": "Does the daily 提升1次角色等级 / 灵子等级 / 奇波等级 and raises the characters and the kibo of the current team to the target level, the weakest first. Uses only the experience items already in the bag, keeping the amounts below; never spends 秘虹晶, never buys, decomposes or releases anything"
       },
       "ja-JP": {
         "name": "キャラ・キボ育成",
-        "help": "デイリークエスト「キャラクターを1回レベルアップする」「アニマを1回レベルアップする」「キボを1回レベルアップする」を達成し、現在の編成でレベルの低いメンバー（多くは主人公）を、チームで最も高いレベルまたは挑戦中のステージの推奨レベルまで上げます。バッグにある経験値アイテムだけを使い、下の数だけ残します。秘虹晶は使わず、購入も分解もお別れも一切しません。"
+        "help": "デイリークエスト「キャラクターを1回レベルアップする」「アニマを1回レベルアップする」「キボを1回レベルアップする」を達成し、現在の編成のキャラとキボを、レベルの低い順に目標レベルまで上げます。バッグにある経験値アイテムだけを使い、下の数だけ残します。秘虹晶は使わず、購入も分解もお別れも一切しません。"
       }
     },
     "DailyQuest": {
@@ -45,15 +45,15 @@
     "TeamKibo": {
       "zh-CN": {
         "name": "提升队伍奇波等级",
-        "help": "用星语果把当前编队成员携带的奇波升到其中最高的等级，从等级最低的开始，星语果用到保留数量为止"
+        "help": "用星语果把当前编队成员携带的奇波升到目标等级，从等级最低的开始，星语果用到保留数量为止"
       },
       "en-US": {
         "name": "Level the Team Kibo",
-        "help": "Levels the kibo of the current team members with 星语果 up to the highest of them, the lowest first, until the 星语果 are down to the amounts kept"
+        "help": "Levels the kibo of the current team members with 星语果 up to the target level, the lowest first, until the 星语果 are down to the amounts kept"
       },
       "ja-JP": {
         "name": "編成キボのレベル強化",
-        "help": "星満の果実を使い、現在の編成のメンバーが連れているキボを、その中で最も高いレベルまで上げます。最もレベルの低いキボから始め、星満の果実が保留数まで減ったら止まります。"
+        "help": "星満の果実を使い、現在の編成のメンバーが連れているキボを、目標レベルまで上げます。最もレベルの低いキボから始め、星満の果実が保留数まで減ったら止まります。"
       }
     },
     "QueueKibo": {
@@ -228,15 +228,53 @@
     "TargetLevel": {
       "zh-CN": {
         "name": "目标等级",
-        "help": "队伍升到的等级。0 = 自动：队伍里最高的等级或所打关卡的推荐等级，取较高的，不超过等级上限"
+        "help": "队伍角色和出战奇波升到的等级，不超过等级上限。0 = 自动，升到哪里由下面的「自动目标」决定"
       },
       "en-US": {
         "name": "Target Level",
-        "help": "Level the team is raised to. 0 = automatic: the highest level in the team or the recommended level of the stages you run, whichever is higher, within the level cap"
+        "help": "Level the characters and the kibo of the team are raised to, within the level cap. 0 = automatic, where to is up to Automatic Target below"
       },
       "ja-JP": {
         "name": "目標レベル",
-        "help": "チームを上げる目標レベルです。0 = 自動：チームで最も高いレベルと、挑戦中のステージの推奨レベルのうち高いほう（レベル上限まで）。"
+        "help": "編成のキャラとキボを上げる目標レベルです（レベル上限まで）。0 = 自動：どこまで上げるかは、下の「自動の目標」で決まります。"
+      }
+    },
+    "TargetAuto": {
+      "zh-CN": {
+        "name": "自动目标",
+        "help": [
+          "「目标等级」为 0 时队伍角色和出战奇波升到哪里。",
+          "推荐等级：队伍里最高的等级或所打关卡的推荐等级，取较高的。",
+          "当前上限：星识等级允许的最高等级，星识提高、上限变高后继续升。经验道具和尤尼会花得更多（一个角色从 80 级到 90 级约 4 万尤尼），各项保留数量照样留下"
+        ],
+        "option_i18n": {
+          "content": "推荐等级",
+          "cap": "当前上限"
+        }
+      },
+      "en-US": {
+        "name": "Automatic Target",
+        "help": [
+          "Where the characters and the kibo of the team are raised to while Target Level is 0.",
+          "Recommended level: the highest level in the team or the recommended level of the stages you run, whichever is higher.",
+          "Current cap: the highest level your 星识等级 allows, and on when a higher 星识等级 lifts it. It spends more experience items and 尤尼 (about 40,000 尤尼 for a character from level 80 to 90); the amounts to keep stay as they are"
+        ],
+        "option_i18n": {
+          "content": "Recommended level",
+          "cap": "Current cap"
+        }
+      },
+      "ja-JP": {
+        "name": "自動の目標",
+        "help": [
+          "「目標レベル」が 0 のとき、編成のキャラとキボをどこまで上げるかを選びます。",
+          "推奨レベル：チームで最も高いレベルと、挑戦中のステージの推奨レベルのうち高いほうまで上げます。",
+          "現在の上限：星識レベルで決まるレベル上限まで上げ、上限が上がればさらに上げます。経験値アイテムとユニを多く使います（キャラ1人をレベル80から90まで上げるのに約4万ユニ）。設定した保留数は必ず残します。"
+        ],
+        "option_i18n": {
+          "content": "推奨レベル",
+          "cap": "現在の上限"
+        }
       }
     },
     "CrystalReserve": {

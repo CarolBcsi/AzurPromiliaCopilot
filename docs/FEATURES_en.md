@@ -312,7 +312,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece. For what ranks after a member of the next team that was not read they wait as long as that takes; making runes waits 3 days at most.
 
 **Growth** (off by default, spends experience items and 尤尼)
-- Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.
+- Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team to the target level, the lowest first. Automatic aims for the recommended level of your stages (default) or for the current level cap.
 - Gear, 灵子 and 星赐 have their own switches, all off by default. 星赐 gives the runes of the current rank only. While one of them is not in the bag it gives none and never presses the game's button 补齐材料; the log names the rune. With "Team 临阶" also on, a character with all five runes rises to the next rank, its reward is claimed and the next runes follow. This cannot be undone and spends 尤尼 and boss materials. Ranks after VI also take boss materials, spent only with "临阶 with Boss Materials" on.
 - Gear is raised in the order guides advise: weapon, earring and ring of the damage dealer and the rings of the others first, the rest later. Pieces the recommended set will replace are not raised all the way. The growth plan gathers materials in the same order.
 - Always keeps the amounts you set.

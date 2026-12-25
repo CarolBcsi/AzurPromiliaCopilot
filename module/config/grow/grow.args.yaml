@@ -2,9 +2,9 @@ Grow:
   args:
     # The activity quests 提升1次角色等级 / 灵子等级 / 奇波等级: one cheap level-up of each a day
     DailyQuest: true
-    # Level the commission team, weakest member first, towards the highest member and the content the config runs
+    # Level the characters of the team, the weakest first, towards the target level
     TeamLevel: true
-    # Level the kibo of the team members, the lowest first, towards the highest one, with 星语果
+    # Level the kibo of the team members, the lowest first, towards the target level, with 星语果
     TeamKibo: true
     # Then the kibo on TeamSet's leveling queue (the guide's pick waiting below the level of the kibo it is to
     # replace), raised from 奇波小屋 to that level with the same fruit rules
@@ -31,10 +31,15 @@ Grow:
     TeamRankUp: false
     # The ranks that take a boss material too (VI to VII and on)
     RankUpBoss: false
-    # Level the team is raised to, 0: automatic (highest member, recommended level of the configured stages)
+    # Level the characters and the kibo of the team are raised to, 0: automatic, see TargetAuto
     TargetLevel:
       value: 0
       range: 0~100
+    # Automatic is: content: the highest member or the recommended level of the configured stages, whichever is higher;
+    # cap: as far as the 星识等级 allows, what the Planner counts with too
+    TargetAuto:
+      value: content
+      option: [ content, cap ]
     # Kept of each 星脉结晶 (characters, 灵子) and of each 星语果 (kibo)
     CrystalReserve:
       value: 2
