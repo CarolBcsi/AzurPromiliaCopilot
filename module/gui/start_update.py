@@ -11,6 +11,7 @@ that costs nothing: the jobs of Alasio do every request before their one replace
 the background and installed at the next start, see fetch_later().
 """
 import threading
+import time
 from contextlib import asynccontextmanager
 
 import trio
@@ -47,11 +48,18 @@ TEXTS = {
         'ja-JP': 'アップデートをインストール中です。完了後に自動で開始します。APC を閉じないでください',
     },
     'given_up': {
-        'zh-CN': '更新没有及时完成，先启动。之后会自动补上，也可以随时在「更新」页手动更新',
-        'en-US': 'The update was not done in time, the scheduler starts without it. It is made up for later, '
-                 'or at any time on the update page',
-        'ja-JP': 'アップデートが時間内に終わらなかったため、先に開始します。'
+        'zh-CN': '更新没有及时完成，先用现在的版本启动。之后会自动补上，也可以随时在「更新」页手动更新',
+        'en-US': 'The update was not done in time, the scheduler starts with the present version. It is made up for '
+                 'later, or at any time on the update page',
+        'ja-JP': 'アップデートが時間内に終わらなかったため、現在のバージョンで開始します。'
                  '後で自動的に適用されます。「更新」ページからいつでも手動で更新できます',
+    },
+    'failed': {
+        'zh-CN': '更新没有成功，先用现在的版本启动。原因见「更新」页，之后会自动重试',
+        'en-US': 'The update failed, the scheduler starts with the present version. The update page shows why, '
+                 'APC tries again by itself',
+        'ja-JP': 'アップデートに失敗したため、現在のバージョンで開始します。'
+                 '原因は「更新」ページで確認できます。後で自動的に再試行します',
     },
 }
 
@@ -60,23 +68,28 @@ class UpdateGivenUp(Exception):
     pass
 
 
-async def page_lang():
+async def page_langs():
     """
     Returns:
-        str: Language of the page that was opened last, without one the language of the app
+        list[str]: Language of the page that was opened last, else the one of the app. Both of autorun.py if neither
+            is known: every connection begins with en-US, that of gui.py --run and a page without a config stay at it
     """
     from alasio.backend.ws.ws_server import WebsocketTopicServer
     from alasio.deploy.config.model import DeployConfig
+    lang = DeployConfig().config.data.Webapp.Lang
     for server in reversed(list(WebsocketTopicServer.active.values())):
         topic = server.subscribed.get('ConnState')
-        if topic is not None:
-            lang = (await topic.nav_state).lang
+        if topic is None:
+            continue
+        nav = await topic.nav_state
+        if nav.config_name or nav.lang != 'en-US':
+            lang = nav.lang
             break
-    else:
-        lang = DeployConfig().config.data.Webapp.Lang
-    if lang in ('zh-TW', 'system'):
-        return 'zh-CN'
-    return lang if lang in TEXTS['wait'] else 'en-US'
+    if lang == 'system':
+        return ['zh-CN', 'en-US']
+    if lang == 'zh-TW':
+        return ['zh-CN']
+    return [lang if lang in TEXTS['wait'] else 'en-US']
 
 
 class UpdateRun:
@@ -102,6 +115,8 @@ class UpdateRun:
         self.since = None
         self.skip = False
         self.told = set()
+        # In the order they were said
+        self._tell_lock = trio.Lock()
         # replace() of a job runs in a thread
         self._lock = threading.Lock()
         self.writing = False
@@ -163,15 +178,17 @@ class UpdateRun:
             self.written_at = trio.current_time()
 
     async def tell(self, text):
-        """One line in the log of every config that waits, once"""
+        """Once in the log of every config that waits"""
         new = [name for name in self.waiting if (name, text) not in self.told]
         if not new:
             return
         self.told.update((name, text) for name in new)
         try:
-            message = TEXTS[text][await page_lang()].format(self.wait)
-            for name in new:
-                await trio.to_thread.run_sync(self.manager.worker_manager.on_worker_info, name, message)
+            async with self._tell_lock:
+                for lang in await page_langs():
+                    message = TEXTS[text][lang].format(self.wait)
+                    for name in new:
+                        await trio.to_thread.run_sync(self.manager.worker_manager.on_worker_info, name, message)
         except Exception as e:
             logger.warning(f'[Update] Waiting configs were not told "{text}": {type(e).__name__}: {e}')
 
@@ -215,10 +232,11 @@ async def full_update(manager, flow, update):
                 mod.set_state('idle')
         if run.written:
             return manager.update_check.names()
+    if not changed and (given_up or any(mod.info.state == 'error' for mod in mods)):
         run.look()
-        await run.tell('given_up')
-    if not changed and not run.daily and (given_up or any(mod.info.state == 'error' for mod in mods)):
-        manager.spawn(fetch_later, manager)
+        await run.tell('given_up' if given_up else 'failed')
+        if not run.daily:
+            manager.spawn(fetch_later, manager)
     return changed
 
 
@@ -230,17 +248,20 @@ async def fetch_later(manager):
     """
     import httpx2
     while True:
-        try:
-            for mod in manager.update_check.mods.values():
-                if mod.mirrors is not None:
-                    await fetch(mod)
+        again = False
+        for mod in manager.update_check.mods.values():
+            if mod.mirrors is None:
+                continue
+            try:
+                await fetch(mod)
+            except Exception as e:
+                logger.info(f'[Update] The download in the background failed: {type(e).__name__}: {e}')
+                if mod.info.state in ('idle', 'error'):
+                    # No answer at all: the update page says so, or nobody would know
+                    mod.set_state('error', error=f'{type(e).__name__}: {e}')
+                again = again or not isinstance(e, httpx2.HTTPStatusError)
+        if not again:
             return
-        except httpx2.HTTPStatusError as e:
-            logger.info(f'[Update] No download in the background: {e}')
-            return
-        except Exception as e:
-            logger.info(f'[Update] The download in the background failed, again in {FETCH_RETRY // 60} min: '
-                        f'{type(e).__name__}: {e}')
         await trio.sleep(FETCH_RETRY)
 
 
@@ -253,11 +274,16 @@ async def fetch(mod):
 
     job = await mod.job()
     found = await job.check()
-    if not found.local or found.uptodate():
+    versions = {'current': found.local, 'latest': found.info.version, 'checked_at': int(time.time())}
+    if found.uptodate():
+        if mod.info.state == 'idle':
+            mod.set_state('uptodate', **versions)
         return
     if mod.info.state in ('idle', 'error'):
         # The update page offers it at once
-        mod.set_state('available', current=found.local, latest=found.info.version)
+        mod.set_state('available', **versions)
+    if not found.local:
+        return
     pack, kept = await job._get_update_pack(found.local, found.info.version)
 
     def keep():

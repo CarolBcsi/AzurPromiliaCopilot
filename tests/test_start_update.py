@@ -53,10 +53,13 @@ class Job:
 
 
 @pytest.fixture(autouse=True)
-def lang(monkeypatch):
-    async def page_lang():
-        return 'zh-CN'
-    monkeypatch.setattr(start_update, 'page_lang', page_lang)
+def langs(monkeypatch):
+    real = start_update.page_langs
+
+    async def page_langs():
+        return ['zh-CN']
+    monkeypatch.setattr(start_update, 'page_langs', page_langs)
+    return real
 
 
 def run_update(update, *steps, flow='startup'):
@@ -129,6 +132,15 @@ def test_a_failed_update_is_made_up_for():
     assert manager.mod.info.state == 'error'
 
 
+def test_a_failed_update_is_told():
+    async def update(manager, flow):
+        await trio.sleep(2)
+        manager.mod.set_state('error')
+        return []
+    manager, *_ = run_update(update, (0, 'resuming'))
+    assert manager.lines[-1] == ('main', TEXTS['failed']['zh-CN'])
+
+
 def test_daily_restart_has_an_end():
     # The schedulers were stopped for it, they wait even if they are in no queue
     manager, changed, seconds = run_update(lasts(5000), flow='daily')
@@ -185,11 +197,39 @@ def test_a_check_without_a_change_is_no_update():
 
 
 def test_the_limit_does_not_need_the_words(monkeypatch):
-    async def page_lang():
+    async def page_langs():
         raise RuntimeError
-    monkeypatch.setattr(start_update, 'page_lang', page_lang)
+    monkeypatch.setattr(start_update, 'page_langs', page_langs)
     manager, changed, seconds = run_update(lasts(1000), (0, 'resuming'))
     assert seconds == pytest.approx(START_WAIT, abs=0.3) and not manager.lines
+
+
+@pytest.mark.parametrize('app, pages, expected', [
+    # gui.py --run is a connection without a language
+    ('system', [], ['zh-CN', 'en-US']), ('system', [('en-US', '')], ['zh-CN', 'en-US']),
+    ('ja-JP', [('en-US', '')], ['ja-JP']),
+    # The page that shows the config, or one that chose a language. The last one counts
+    ('zh-CN', [('en-US', 'main')], ['en-US']), ('system', [('ja-JP', ''), ('en-US', '')], ['ja-JP']),
+    ('system', [('zh-CN', 'main'), ('ja-JP', 'jp')], ['ja-JP']),
+    ('zh-TW', [], ['zh-CN']), ('system', [('es-ES', 'main')], ['en-US']),
+])
+def test_page_langs(langs, monkeypatch, app, pages, expected):
+    from alasio.backend.topic.state import NavState
+    from alasio.backend.ws.ws_server import WebsocketTopicServer
+    from alasio.deploy.config import model
+
+    class Topic:
+        def __init__(self, lang, config):
+            self.nav = NavState(lang=lang, config_name=config)
+
+        @property
+        async def nav_state(self):
+            return self.nav
+    monkeypatch.setattr(WebsocketTopicServer, 'active', {
+        str(i): SimpleNamespace(subscribed={'ConnState': Topic(*page)}) for i, page in enumerate(pages)})
+    monkeypatch.setattr(model, 'DeployConfig', lambda: SimpleNamespace(
+        config=SimpleNamespace(data=SimpleNamespace(Webapp=SimpleNamespace(Lang=app)))))
+    assert trio.run(langs) == expected
 
 
 def test_texts():
@@ -313,28 +353,77 @@ def test_download_is_kept_for_the_next_start(download):
     assert (info.state, info.current, info.latest) == ('available', OLD, NEW)
 
 
-def test_download_is_tried_again(download, monkeypatch):
+@pytest.mark.parametrize('before, after', [('idle', 'uptodate'), ('error', 'error')])
+def test_nothing_to_download(download, monkeypatch, before, after):
+    async def check():
+        return DeployCheck(local=NEW, info=LatestInfo(version=NEW, checksum=''))
+    monkeypatch.setattr(download.job, 'check', check)
+    download.mod.set_state(before)
+    trio.run(start_update.fetch, download.mod)
+    # An error is one of the dependencies then, the check of the version says nothing about them
+    assert download.mod.info.state == after and not download.asked
+
+
+def fetch_later(download, monkeypatch, on_wait=lambda: None):
+    """
+    Returns:
+        list[int]: Seconds waited between the tries
+    """
     waits = []
 
     async def sleep(seconds):
         waits.append(seconds)
-        done.set()
-        thread.join()
+        on_wait()
+    monkeypatch.setattr(start_update.trio, 'sleep', sleep)
+    trio.run(start_update.fetch_later, SimpleNamespace(update_check=SimpleNamespace(
+        mods={'apc': download.mod, 'other': SimpleNamespace(mirrors=None)})))
+    return waits
+
+
+def test_download_is_tried_again(download, monkeypatch):
     held, done = threading.Event(), threading.Event()
 
     def update():
         with download.job.locked():
             held.set()
             done.wait(10)
+
+    def on_wait():
+        done.set()
+        thread.join()
     thread = threading.Thread(target=update)
     thread.start()
     held.wait(10)
-    monkeypatch.setattr(start_update.trio, 'sleep', sleep)
-    manager = SimpleNamespace(update_check=SimpleNamespace(
-        mods={'apc': download.mod, 'other': SimpleNamespace(mirrors=None)}))
-    trio.run(start_update.fetch_later, manager)
     # An update held the lock at first
-    assert waits == [start_update.FETCH_RETRY] and download.asked == 2
+    assert fetch_later(download, monkeypatch, on_wait) == [start_update.FETCH_RETRY]
+    assert download.asked == 2
+
+
+def test_the_update_page_says_that_the_source_is_down(download, monkeypatch):
+    import httpx2
+    check, seen = download.job.check, []
+
+    async def down():
+        raise httpx2.ReadTimeout('')
+
+    def on_wait():
+        seen.append(download.mod.info)
+        monkeypatch.setattr(download.job, 'check', check)
+    monkeypatch.setattr(download.job, 'check', down)
+    assert fetch_later(download, monkeypatch, on_wait) == [start_update.FETCH_RETRY]
+    assert seen[0].state == 'error' and 'ReadTimeout' in seen[0].error
+    # Back again
+    assert download.mod.info.state == 'available'
+
+
+def test_an_old_install_has_no_pack(download, monkeypatch):
+    import httpx2
+
+    async def missing(old, new):
+        raise httpx2.HTTPStatusError('404', request=None, response=None)
+    monkeypatch.setattr(download.job, '_get_update_pack', missing)
+    assert not fetch_later(download, monkeypatch)
+    assert download.mod.info.state == 'available'
 
 
 def test_backend_goes_on_without_the_limits(monkeypatch):
