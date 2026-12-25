@@ -37,6 +37,8 @@ class HomeLoopRun(HomeLoopNotes):
     # LoopDay of the batches of this visit, and what they took so far: key -> amount
     loop_doing = None
     loop_spent = {}
+    # If the station has a row to spare for a few pieces of a better star
+    loop_room = False
 
     def loop_leads(self):
         """
@@ -192,9 +194,11 @@ class HomeLoopRun(HomeLoopNotes):
             int: Pieces started
         """
         started = 0
-        for recipe, amount in batches:
-            # a row holds one star
-            while amount > 0 and self.panel_idle_rows():
+        for at, (recipe, amount) in enumerate(batches):
+            # a row holds one star of each ingredient; every batch gets one before any gets a second
+            rest, rows = len(batches) - at - 1, 0
+            while amount > 0 and (idle := self.panel_idle_rows()) > (rest if rows else 0):
+                self.loop_room = idle > rest + 1
                 made = start(recipe, amount)
                 if made is None:
                     # no second tap on a start that may have gone through
@@ -203,6 +207,7 @@ class HomeLoopRun(HomeLoopNotes):
                     break
                 started += made
                 amount -= made
+                rows += 1
         return started
 
     def loop_spare(self, item, owned, reserve):
@@ -295,7 +300,10 @@ class HomeLoopRun(HomeLoopNotes):
 
     def loop_dish(self, recipe, amount):
         """
-        A row of a dish: food of the lowest star, 100 satiety is the most a piece gives, for the sale of the best.
+        A row of a dish: food of the lowest star, 100 satiety is the most a piece gives, for the sale of the best. The
+        star of a dish is the average of its ingredients, the rest is the chance of the next one, and every star is
+        worth more than the one before: the best go together, and what is left of them comes first, the game shows no
+        other star until they are gone.
 
         Returns:
             int | None: Dishes started, None if the start is not confirmed
@@ -309,7 +317,7 @@ class HomeLoopRun(HomeLoopNotes):
         if recipe.output in self.loop_doing.plan.feed:
             tries = ((False, 1),)
         else:
-            tries = ((True, math.ceil(amount / ROW_PART)), (False, 1), (True, 1))
+            tries = ((True, 1 if self.loop_room else math.ceil(amount / ROW_PART)), (False, 1), (True, 1))
         for high, least in tries:
             made = self.cook_guide_card(dish, high=high, amount=amount, least=least)
             if made is None:
@@ -358,7 +366,7 @@ class HomeLoopRun(HomeLoopNotes):
 
     def loop_flour(self, recipe, amount):
         """
-        A row of a flour, of the best star that fills its part of the row.
+        A row of a flour, of the best star that fills its part of the row, or of what is left of it if that can wait.
 
         Returns:
             int | None: Flours started, None if the start is not confirmed
@@ -369,7 +377,10 @@ class HomeLoopRun(HomeLoopNotes):
         flour = next((r for r in mill_recipes() if f'common_item:{r.outputs[0]}' == recipe.output), None)
         if flour is None:
             return 0
-        best, most = None, 0
+        best, most, day = None, 0, self.loop_doing
+        # the flour in the bag lasts until the next visit: the better crops first, a few of them are a row
+        small = self.loop_room or (day.stock.get(recipe.output, 0) * 24
+                                   >= day.plan.rate.get(recipe.key, 0) * recipe.amount * day.hours)
         for high in (True, False):
             card = self.mill_card(flour, guide=True, high=high, plain=True)
             if card is None:
@@ -378,7 +389,7 @@ class HomeLoopRun(HomeLoopNotes):
                       self.loop_spare(card.crop, card.owned, self.config.HomeMill.CropReserve) // card.need)
             if can > most:
                 best, most = card, can
-            if card.quality == 1 or can * ROW_PART >= amount:
+            if card.quality == 1 or can * ROW_PART >= amount or small and can > 0:
                 break
         if best is None:
             return 0
