@@ -2,6 +2,7 @@
 The day plan of 家园循环模式 on the state record: made once a game day, compared with what a visit started. In the dry
 run it is only logged.
 """
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from functools import cache
@@ -13,9 +14,9 @@ from tasks.home.keywords import HomeBuilding, HomeOrder, HomeSeed
 from tasks.home.loop.catalog import Catalog, base_key, by_base, home_catalog, recipe_key
 from tasks.home.loop.daily import game_days
 from tasks.home.loop.economy import (
-    DayPlan, HomeStock, NextWeek, day_plan, food_to_lay, food_to_make, next_week, owe, pick_orders, rows_to_start,
-    sale_rules, sell_early, table_hours, table_use)
-from tasks.home.loop.gather import coins_lost
+    HOLD_DAYS, DayPlan, HomeStock, NextWeek, day_plan, food_to_lay, food_to_make, next_week, owe, pick_orders,
+    rows_to_start, sale_rules, sell_early, table_hours, table_use)
+from tasks.home.loop.gather import coins_lost, gathering_day
 from tasks.home.loop.state import key_of
 from tasks.item.keywords import Item
 
@@ -67,7 +68,9 @@ class LoopDay:
             logger.info('[LoopDay] No plan of the day: nothing to make it from was read')
             return
         name = self.names.get
-        logger.info(f'[LoopDay] {self.plan.coins:.0f} coins and {self.plan.satiety:.0f} satiety a day')
+        logger.info(f'[LoopDay] {self.plan.coins:.0f} coins a day while the stock goes over {HOLD_DAYS} days, '
+                    f'{self.plan.lasting or 0:.0f} from what comes in alone, and {self.plan.satiety:.0f} satiety a day')
+        logger.attr('LoopLimit', f'{self.plan.room:.0f} coins a day of new goods can still be sold')
         logger.attr('LoopSeeds', {name(k): n for k, n in self.plan.seeds.items()})
         if self.plan.lost:
             logger.warning('[LoopLost] Without a kibo: ' + ', '.join(
@@ -96,7 +99,7 @@ def week_start(now):
     return int(monday.timestamp())
 
 
-def home_stock(state, now, placed, plots, ranks=None):
+def home_stock(state, now, placed, plots, ranks=None, brought=None):
     """
     Args:
         state (HomeState):
@@ -104,13 +107,16 @@ def home_stock(state, now, placed, plots, ranks=None):
         placed (dict[int, int]): Stations in use -> how many
         plots (int):
         ranks (Container[int] | None): Levels of the orders goods are made for, all if None
+        brought (dict[str, float] | None): Key -> amount a day the gathering buildings bring by the game data, for the
+            goods without a measured flow: from ten thousand on the game shows a rounded count, and that tells none
 
     Returns:
         HomeStock: What the rules can count on, a number in doubt is left out
     """
     counts = {k: state.expected(k, now) for k in state.counts if k.startswith('common_item:')}
     out = HomeStock(stock=by_base({k: n for k, n in counts.items() if n is not None}), plots=plots)
-    out.inflow = by_base({k: flow for k in counts if (flow := state.flow(k))})
+    out.inflow = {k: n for k, n in (brought or {}).items() if state.flow(k) is None}
+    out.inflow.update(by_base({k: flow for k in counts if (flow := state.flow(k))}))
     out.queue_hours = sum(HomeSeed.find(s).grow_seconds / 3600 * n for s, n in state.seed_queue if s)
     out.table = state.count('satiety') or 0
     out.table_max = state.table_max
@@ -154,7 +160,7 @@ def food_coming(state, now, home, catalog, plan):
 
 
 def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None, foods=None,
-             ranks=None, own=frozenset(), measured=({}, {}, 0.)):
+             ranks=None, own=frozenset(), measured=({}, {}, 0.), eats=1., gathers=()):
     """
     Args:
         state (HomeState): Its day plan and credit are updated
@@ -169,6 +175,8 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         ranks (Container[int] | None): Levels of the orders goods are made for, all if None
         own (set[str]): Keys of the food the player keeps, it is not sold
         measured (tuple[dict, dict, float]): HomeDaily.measured()
+        eats (float): HomeDaily.eats()
+        gathers (Iterable[int]): HomeBuilding ids of the home, one for each copy: what the gathering ones bring
 
     Returns:
         LoopDay:
@@ -180,8 +188,12 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     speeds = {b: s.speed for b, s in state.stations.items() if s.speed != 1}
     locked = [key for key, seen in state.locked.items() if now - seen < LOCKED_DAYS * 86400]
     catalog = home_catalog(player_level, placed, speeds, foods=foods, locked=locked, ingredients=False,
-                           sells=sold_goods() - own)
-    home = home_stock(state, now, placed, plots, ranks=ranks)
+                           sells=sold_goods() - own, eats=eats)
+    brought = Counter()
+    for building in gathers:
+        if str(building) not in state.empty:
+            brought.update(by_base(gathering_day(building, player_level)))
+    home = home_stock(state, now, placed, plots, ranks=ranks, brought=brought)
     materials = {item for recipe in catalog.recipes.values() for item, _ in recipe.materials}
     known = len(materials & set(home.stock))
 
@@ -189,16 +201,21 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     day = game_days(now, now + 1)[0][0]
     stations = {str(b): n for b, n in sorted(placed.items())}
     stations.update({f'own:{key}': 1 for key in sorted(own & sold_goods())})
+    # so does another choice of 可用食物, it waited for the next day before
+    stations.update({f'food:{key}': 1 for key in sorted(catalog.foods) if foods is not None})
     # a mine that lost its kibo, or got one, makes another day
     mines = [int(b) for b, (_, cause, _) in sorted(state.empty.items()) if cause == 'worker']
     stations.update({f'empty:{b}': 1 for b in mines})
-    if (saved.pop('day', ''), saved.pop('stations', None)) != (day, stations) or known > saved.pop('known', 0):
+    # `lasting` is not in a plan of 0.4.41
+    if (saved.pop('day', ''), saved.pop('stations', None)) != (day, stations) or known > saved.pop('known', 0) or (
+            saved.get('lasting') is None):
         plan = day_plan(home, catalog, keep=keep)
+        plan.lasting = day_plan(replace(home, stock={}, queue_hours=0.), catalog).coins
         plan.lost = coins_lost(home, catalog, plan, mines, player_level, keep=keep)
         state.day_plan = {'day': day, 'stations': stations, 'known': known, **vars(plan)}
     else:
         saved.pop('known', None)
-        plan = DayPlan(**saved)
+        plan = DayPlan(**{k: v for k, v in saved.items() if k in DayPlan.__dataclass_fields__})
         # a recipe of an update that is gone
         plan.rate = {k: v for k, v in plan.rate.items() if k in catalog.recipes}
     state.credit = owe(state.credit, plan, (now - state.credit_time) / 3600 if state.credit_time else 0)

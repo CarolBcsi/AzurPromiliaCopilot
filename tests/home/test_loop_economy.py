@@ -1,6 +1,7 @@
 """
 The day plan of 家园循环模式: the catalog of the game data, the linear program and the rules of a visit.
 """
+from dataclasses import replace
 from datetime import datetime
 
 import numpy as np
@@ -9,7 +10,7 @@ import pytest
 from module.base.server_day import SERVER_TZ
 from tasks.home.loop.catalog import (
     Catalog, Crop, Recipe, base_key, by_base, home_catalog, order_demand, recipe_key, seed_crops, station_speed)
-from tasks.home.loop.day import loop_day, week_start
+from tasks.home.loop.day import home_stock, loop_day, week_start
 from tasks.home.loop.economy import (
     WEEK_SALES, DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start,
     goods_made, next_week, sale_rules, sell_early, simplex, table_hours, table_use, wait_days)
@@ -75,6 +76,25 @@ class TestCatalog:
         assert home_catalog(55, PLACED, {WORKSHOP: .25}).recipes['800017'].seconds < usual
         assert station_speed(FURNACE, 55) < station_speed(FURNACE, 20)
 
+    @pytest.mark.parametrize('speeds', [{}, {2023: .599}, {1000: .601}, {2023: .2, 2020: .2}])
+    def test_goods_two_benches_make(self, speeds):
+        # the 工作室 makes all the 工作台 does and ten goods of its own, four rows are all it has: a kibo that was a bit
+        # better there moved every good of the 工作台 to it, for 72000 coins a day less
+        recipes = home_catalog(55, PLACED, speeds).recipes
+        # 软木板, 苗鸡木雕 and 木炭; 彩窗装饰 and 空铁锭 have one place alone
+        assert [recipes[key].building for key in ('302001', '800001', '301002')] == [1000, 1000, 2004]
+        assert (recipes['800017'].building, recipes['304005'].building) == (2023, 2020)
+
+    def test_two_pots(self):
+        # what is sold is made in the kitchen, the food in the pot
+        recipes = home_catalog(55, PLACED, sells={'common_item:9002601'}).recipes
+        assert (recipes['9101801'].building, recipes['9102001'].building) == (2027, POT)
+
+    def test_kibo_that_eat_more(self):
+        usual, more = home_catalog(55, PLACED), home_catalog(55, PLACED, eats=1.2)
+        assert more.recipes['800017'].satiety == pytest.approx(1.2 * usual.recipes['800017'].satiety)
+        assert (table_use(usual, DayPlan(), {}, 10), table_use(more, DayPlan(), {}, 10)) == (1000, 1200)
+
     def test_missing_station(self):
         assert not any(r.building == WORKSHOP for r in home_catalog(55, {1000: 1, 2004: 1}).recipes.values())
 
@@ -119,6 +139,25 @@ class TestProgram:
         assert plan.rate['i'] == pytest.approx(200, abs=1)
         assert plan.rate['t'] == pytest.approx(100, abs=1)
         assert plan.satiety > 85 * 24 and plan.seeds[WHEAT] > 0 and plan.feed[BISCUIT] > 0
+
+    def test_kibo_that_eat_more(self, small):
+        home = HomeStock(inflow={ORE: 1000}, plots=10)
+        small.eats = 1.5
+        assert day_plan(home, small).satiety > day_plan(home, replace(small, eats=1.)).satiety + 1000
+
+    def test_more_than_the_weeks_can_sell(self, small):
+        # a stock of ore goes over the days as long as its goods find a week that takes them
+        small.price[TOY], home = 10000, HomeStock(inflow={ORE: 1000}, plots=10)
+        best = small.best_price(TOY)
+        plan = day_plan(home, small)
+        assert plan.room == 2 * WEEK_SALES / 7 and plan.rate['t'] == pytest.approx(100, abs=1)
+        # a week and a half of sales lies ready: half a week may still come, over seven days
+        home.stock[TOY] = 1.5 * WEEK_SALES / best + 60
+        assert day_plan(home, small).rate['t'] * best == pytest.approx(.5 * WEEK_SALES / 7, rel=.01)
+        # nothing is worth making above two weeks
+        home.stock[TOY] = 3 * WEEK_SALES / best
+        plan = day_plan(home, small)
+        assert plan.room == 0 and 't' not in plan.rate
 
     def test_nothing_read(self, small):
         # only the toys the 高级 orders may ask for are wanted, they start when there is something to make them of
@@ -341,6 +380,70 @@ class TestDay:
         state.note_count('common_item:301000', 3000, now=T + 20 * HOUR)
         self.visit(state, now=T + 20 * HOUR)
         assert state.day_plan['day'] == '2026-12-24'
+
+    def test_income_that_lasts(self, tmp_path, monkeypatch):
+        # the stock of today is used up over a week and is no income to count on
+        state = HomeState('test', folder=str(tmp_path))
+        for item, amount in ((301000, 90000), (400101, 6000), (303007, 9000)):
+            state.note_count(f'common_item:{item}', amount, now=T)
+        day = self.visit(state)
+        bare = self.visit(HomeState('bare', folder=str(tmp_path)))
+        assert day.plan.lasting == pytest.approx(bare.plan.coins, rel=.01)
+        assert day.plan.coins > day.plan.lasting + 100000
+        said = []
+        monkeypatch.setattr('tasks.home.loop.day.logger.info', said.append)
+        day.log()
+        assert said[0].startswith(f'[LoopDay] {day.plan.coins:.0f} coins a day ')
+        assert f' {day.plan.lasting:.0f} from what comes in alone' in said[0]
+
+    def test_foods_chosen_in_the_day(self, tmp_path):
+        # 可用食物 changed at noon: the plan of the day is made again with them, not the next morning
+        state = HomeState('test', folder=str(tmp_path))
+        state.note_count('common_item:400201', 90000, now=T)
+        biscuits, potatoes = 9002901, 9001701
+
+        def feed(*foods):
+            return set(loop_day(state, T, PLACED, 80, 55, 12, foods=foods).plan.feed)
+        assert feed(biscuits) == {'common_item:9002901'}
+        assert feed(potatoes) == {'common_item:9001701'}
+        # the order they are ticked in makes no other day
+        feed(biscuits, potatoes)
+        state.day_plan['feed'] = {'common_item:9001701': 7.}
+        assert feed(potatoes, biscuits) == {'common_item:9001701'}
+        assert feed(biscuits) == {'common_item:9002901'}
+
+    def test_goods_of_the_mines(self, tmp_path):
+        # from ten thousand on a count is rounded and tells no inflow, the game data do
+        state = HomeState('test', folder=str(tmp_path))
+        state.note_count('common_item:303007', 30000, now=T)
+        alone = self.visit(state).plan.lasting
+        state.day_plan = {}
+        mines = {'gathers': [13013, 13013, 1000]}
+        two = loop_day(state, T, PLACED, 80, 55, 12, **mines).plan.lasting
+        assert two > alone + 10000
+        state.day_plan = {}
+        state.empty['13013'] = [T, 'worker', '']
+        assert loop_day(state, T, PLACED, 80, 55, 12, **mines).plan.lasting == pytest.approx(alone, abs=1)
+
+    def test_measured_inflow_first(self, tmp_path):
+        state = HomeState('test', folder=str(tmp_path))
+        iron = 'common_item:303007'
+        for day in range(3):
+            state.note_count(iron, 1000 + 200 * day, now=T + (day - 2) * 24 * HOUR, comes=True)
+        brought = {iron: 5000., 'common_item:301000': 700.}
+        inflow = home_stock(state, T, PLACED, 80, brought=brought).inflow
+        assert inflow == {iron: 200., 'common_item:301000': 700.}
+
+    def test_plan_of_an_older_version(self, tmp_path):
+        # 0.4.41 knew no `lasting`, and a later one may know more
+        state = HomeState('test', folder=str(tmp_path))
+        state.note_count('common_item:301000', 5000, now=T)
+        first = self.visit(state).plan
+        del state.day_plan['lasting']
+        state.day_plan['coins'] = 1
+        assert self.visit(state).plan.coins == first.coins
+        state.day_plan['later'] = 5
+        assert self.visit(state).plan.coins == first.coins
 
     def test_week(self):
         # Wednesday 12-23: the week began on Monday 04:00

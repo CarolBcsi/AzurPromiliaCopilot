@@ -4,6 +4,7 @@ takes, crops of the daily seed packs, prices, foods, what the orders of the leve
 
 All amounts are kept under the key of the first star ('common_item:400101' for every 金麦), see base_key().
 """
+from collections import Counter
 from dataclasses import dataclass, field
 from functools import cache
 
@@ -93,6 +94,8 @@ class Catalog:
     # key -> the most one order asks for; the same for the 高级 orders alone
     demand: dict = field(default_factory=dict)
     senior: dict = field(default_factory=dict)
+    # Satiety the kibo eat for one that is counted here, see HomeDaily.eats()
+    eats: float = 1.
 
     def sold(self, key):
         """If an item brings coins by itself"""
@@ -340,7 +343,7 @@ def food_boost(player_level):
 
 
 def home_catalog(player_level, buildings, speeds=None, wild_satiety=5, foods=None, locked=(), ingredients=True,
-                 sells=None):
+                 sells=None, eats=1.):
     """
     Args:
         player_level (int): 星识等级
@@ -348,28 +351,32 @@ def home_catalog(player_level, buildings, speeds=None, wild_satiety=5, foods=Non
         speeds (dict[int, float] | None): HomeBuilding id -> measured pace, see Station.speed
         wild_satiety (int): Foods below it are left out: a wild fruit gives 1, and 500 of them are an order
         sells (Container[str] | None): Keys of the goods that are sold, None if everything with a price is
+        eats (float): Measured satiety over the expected one, see HomeDaily.eats()
 
     Returns:
         Catalog:
     """
     speeds = speeds or {}
-    out = Catalog(buildings={b: n for b, n in buildings.items() if n > 0})
+    out = Catalog(buildings={b: n for b, n in buildings.items() if n > 0}, eats=eats)
     pace = {b: speeds.get(b) or station_speed(b, player_level) for b in out.buildings}
     of_group = {}
     for building in out.buildings:
         of_group.setdefault(HomeBuilding.find(building).production_group, building)
-    for key, product, output, amount, materials, groups, seconds, satiety, limit in raw_recipes(player_level):
-        places = [of_group[g] for g in groups if g in of_group]
+    recipes = [(row, [of_group[g] for g in row[5] if g in of_group]) for row in raw_recipes(player_level)]
+    alone = Counter(places[0] for _, places in recipes if len(places) == 1)
+    for (key, product, output, amount, materials, _, seconds, satiety, limit), places in recipes:
         if not places or key.partition('#')[0] in locked:
             continue
-        # the quickest of the stations that make it, two pots work beside each other
-        building = min(places, key=lambda b: (pace[b] / out.buildings[b], b))
+        # the station with the fewest recipes of its own: the 工作室 makes all the 工作台 does and ten goods more, the
+        # 熔炼铺 likewise, and four rows are all they have. By the quicker one, a kibo that is a bit better in the
+        # 工作室 moved every good of the 工作台 there: 72000 to 427000 coins a day less
+        building = min(places, key=lambda b: (alone[b], pace[b] / out.buildings[b], b))
         if sells is not None and set(POTS) <= set(places):
             # the pot makes the food and the kitchen what is sold: four rows would not hold both
             building = POTS[output in sells]
         out.recipes[key] = Recipe(
             key=key, product=product, output=output, amount=amount, materials=materials, building=building,
-            seconds=max(seconds * pace[building], 0.2), satiety=satiety * CRAFT_SATIETY, limit=limit or 100,
+            seconds=max(seconds * pace[building], 0.2), satiety=satiety * CRAFT_SATIETY * eats, limit=limit or 100,
             extra=station_extra(building, player_level))
     out.crops = seed_crops(player_level)
     for price in HomeSellPrice.all():

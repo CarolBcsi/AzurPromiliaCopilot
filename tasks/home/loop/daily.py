@@ -26,6 +26,9 @@ from module.config.config_file import ConfigFile
 DAYS_KEPT = 30
 # Production is measured over a week: what is made changes with the plan of the day
 MEASURED_DAYS = 7
+# Hours of table reads that tell how much the kibo eat, and the least and most of it
+EATEN_LEAST = 12
+EATS = (0.8, 1.5)
 # A longer gap between two visits is none of the hours the loop led: with the mode off nothing is written here
 LED_GAP = 24 * 3600
 
@@ -154,6 +157,22 @@ class HomeDaily:
             taken.update(run['handed'])
             hours += run['hours']
         return started, taken, hours / 24
+
+    def eats(self, now):
+        """
+        Args:
+            now (int): Unix seconds
+
+        Returns:
+            float: Satiety the table lost in the last week for one that was expected, 1. if watched for too short. It
+                was 1.15 on 12-25: a plan that takes less eats a full table in a week
+        """
+        since = game_days(now - MEASURED_DAYS * 86400, now)[0][0]
+        rows = [entry['eaten'] for name, entry in self.days.items() if name > since and entry.get('eaten')]
+        hours, gone, expected = (sum(column) for column in zip(*rows)) if rows else (0., 0, 0)
+        if hours < EATEN_LEAST or expected <= 0:
+            return 1.
+        return min(max(gone / expected, EATS[0]), EATS[1])
 
     def save(self, plan):
         """
