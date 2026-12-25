@@ -4,9 +4,11 @@ from collections import Counter
 
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
+from alasio.testing.screenshot_device import ScreenshotDevice
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.battle_pass.asset import BAG_OPEN, BAG_SOUL_BOX, MENU_GOTO_TEAM, SOUL_CHOICE_CHECK, SOUL_CONFIRM
+from assets.battle_pass.asset import (
+    BAG_OPEN, BAG_SOUL_BOX, MENU_GOTO_TEAM, SOUL_CHOICE_CHECK, SOUL_CHOICE_CLOSE, SOUL_CONFIRM)
 from module.config.config import Config
 from module.ocr.keyword import normalize
 from tasks.base.page import page_bag, page_battle_pass, page_team
@@ -257,3 +259,18 @@ class TestJapanese:
     def test_owned(self):
         assert SOUL_OWNED.search('已拥有:0').group(1) == '0'
         assert SOUL_OWNED.search('所持済み：12').group(1) == '12'
+
+    def test_the_page_is_not_the_pass(self):
+        # Its picture was the title of 游记 itself: the pass was closed by its X whenever the title was bright enough,
+        # and the run waited for it until the game was restarted (12-25)
+        from module.base import lang
+        lang.set_game_lang('jp')
+        try:
+            for name, choice in (('jp_page', False), ('jp_task_daily', False), ('soul_choice', True)):
+                main = BattlePass(Config('template'), device=ScreenshotDevice(frame(f'battle_pass/{name}')))
+                assert main.appear(SOUL_CHOICE_CHECK) == main.appear(SOUL_CHOICE_CLOSE) == choice, name
+                # Neither shape nor colour is near on the pass
+                if not choice:
+                    assert not main.appear(SOUL_CHOICE_CHECK, similarity=0.7)
+        finally:
+            lang.set_game_lang('cn')
