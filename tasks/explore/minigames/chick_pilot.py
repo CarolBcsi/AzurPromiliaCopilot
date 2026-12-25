@@ -13,8 +13,8 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.chick.asset import CHICK_FLIGHT
 from tasks.explore.minigames.chick_plan import DROP, GLIDE, LAND, LEVEL, LIFT_TIME, MIDDLE, REACH, RUN
-from tasks.explore.minigames.chick_start import CourseCamera
-from tasks.map.resource.resource import bearing
+from tasks.map.control.waypoint import GotoController
+from tasks.map.resource.resource import angle_diff, bearing
 
 # Seconds from an input until it shows in the picture
 DELAY = .3
@@ -70,6 +70,49 @@ class Motion:
         return sum(math.dist(a[1:], b[1:]) for a, b in zip(track, track[1:])) / (self.time - track[0][0])
 
 
+class Compass:
+    """
+    Which way the view looks. Nothing turns it on most courses, but the cone of the minimap is read wrong beside other
+    icons, for up to 24 s (10104, 10101). So a reading that jumps away does not count, and where she really went is
+    the judge: her bearing less the angle of the stick is the view.
+    """
+    STEADY = 4
+    # Degrees two readings differ, and she goes another way than she was sent
+    SAME, WRONG = 20., 35.
+
+    def __init__(self):
+        self.view = self.last = None
+        self.reads = []
+        self.walked = []
+
+    def read(self, cone):
+        if cone is None:
+            return
+        view = (cone + GotoController.CONE_OFFSET) % 360.
+        if self.view is None:
+            self.reads = [*self.reads[1 - self.STEADY:], view]
+            near = [v for v in self.reads if abs(angle_diff(v, view)) < self.SAME / 2]
+            if len(near) == self.STEADY:
+                self.view = view
+            self.last = view
+        elif abs(angle_diff(view, self.view)) <= self.SAME:
+            self.view, self.last = (self.view + .3 * angle_diff(view, self.view)) % 360., view
+        elif abs(angle_diff(view, self.last)) <= self.SAME:
+            # It swings (20011: 56, 46, 32, 22)
+            self.view = self.last = view
+
+    def went(self, view):
+        """The view by her way since the last picture"""
+        if self.view is None or abs(angle_diff(view, self.view)) < self.WRONG:
+            self.walked = []
+            return
+        self.walked = [*self.walked[-1:], view]
+        if len(self.walked) == 2 and abs(angle_diff(*self.walked)) < self.SAME:
+            logger.info(f'T05: she goes as if the view was {view:.0f}, not {self.view:.0f}')
+            self.view = self.last = view
+            self.walked = []
+
+
 class Over(Exception):
     """The round is over, or something stands on the screen"""
 
@@ -86,7 +129,9 @@ class Pilot:
         self.ui, self.spec, self.planner = ui, spec, planner
         self.read_score, self.steady, self.clock = score, steady, clock
         self.motion = Motion()
-        self.camera = CourseCamera(spec.id)
+        self.compass = Compass()
+        # The angles of the stick as they show in the pictures
+        self.sent = []
         self.left = (1 << len(planner.seeds)) - 1
         self.count = 0
         self.flying = False
@@ -113,22 +158,42 @@ class Pilot:
         image = ui.device.image
         now = self.clock()
         self.took += .3 * (min(now - before, 1.) - self.took)
-        if self.looks % 6 == 0:
+        if self.looks % 6 == 0 or self.gone:
             if ui.appear(POPUP_CONFIRM):
                 raise Over('a question on the screen')
             self.gone = 0 if ui.appear(CHICK_FLIGHT) else self.gone + 1
             if self.gone >= 3:
-                raise Over('the flight button is gone')
+                if all(q in self.near and self.near[q][0] < 1.5 for q in range(self.total) if self.left >> q & 1):
+                    # The last seed ends the round before the counter shows it
+                    self.left, self.count = 0, self.total
+                raise Over('the round is over')
         fix = ui.minimap.update(image, rotation=False)
         if fix.position is not None and fix.local and fix.plane == self.spec.plane and self.steady(fix):
-            self.camera.observe(fix.camera)
             taken = getattr(ui.device, 'frame_time', None)
-            old = self.motion.place
+            old, before = self.motion.place, self.motion.time
             self.motion.fix(fix.position, taken if isinstance(taken, float) else now - .1)
+            self.compass.read(fix.camera)
+            self._went(old, before)
+            view = self.compass.view if self.compass.view is not None else self.compass.last
+            if view is not None:
+                ui.joystick.camera = view
             self._pass(old or fix.position, fix.position)
         fresh = [q for q, (gap, when) in self.near.items() if gap < 1.8 and now - when < 2.]
         if fresh or self.looks % 5 == 0:
             self._counted(self.read_score())
+
+    def _went(self, old, before):
+        """Checks the view by the way since the picture before."""
+        now, here = self.motion.time, self.motion.place
+        held = [a for begun, a in self.sent if begun <= now]
+        since = [a for begun, a in self.sent if before is not None and before < begun <= now]
+        if old is None or not held or None in (held[-1 - len(since)] if len(held) > len(since) else None, *since):
+            return
+        angles = held[-1 - len(since):]
+        far = (GLIDE if self.flying else RUN) * (now - before)
+        if any(abs(angle_diff(a, angles[-1])) > 15 for a in angles) or not .7 * far < math.dist(old, here) > 1.:
+            return
+        self.compass.went((bearing(old, here) - angles[-1]) % 360.)
 
     def _pass(self, a, b):
         """How near the way since the last picture came to the seeds."""
@@ -167,12 +232,12 @@ class Pilot:
     def stop(self, after=0.):
         self.ui.joystick.release(after=after)
         self.motion.push(self.clock() + after)
+        self.sent = [*self.sent[-20:], (self.clock() + after + DELAY, None)]
 
     def go(self, angle):
         joystick = self.ui.joystick
-        if self.camera.locked is not None:
-            joystick.camera = self.camera.locked
         joystick.steer(angle, radius=40)
+        self.sent = [*self.sent[-20:], (self.clock() + DELAY, (angle - joystick.camera) % 360.)]
         self.motion.push(self.clock(), angle, GLIDE if self.flying else RUN)
 
     def tap(self):
@@ -288,16 +353,15 @@ class Pilot:
             self.look()
         return self.left & expected
 
-    def fly(self, way, frames):
+    def fly(self, frames):
         """
         Args:
-            way (Way): The first plan
             frames: The pictures, until the round is over
 
         Returns:
             int: Seeds counted
         """
-        self.frames = frames
+        self.frames, way = iter(frames), None
         try:
             while self.motion.place is None:
                 self.look()

@@ -8,10 +8,11 @@ stand on roofs or in the air, three above each other where the game wants her to
 import math
 from dataclasses import dataclass
 from dataclasses import field as members
+from functools import lru_cache
 
 import numpy as np
 
-from tasks.explore.minigames.chick_field import BODY, CELL, STEP
+from tasks.explore.minigames.chick_field import BODY, CELL, STEP, field
 
 # Metres a second on the ground and with her leaves spread: 142 and 86 strides of 12-13..12-21
 RUN = 5.7
@@ -52,9 +53,12 @@ class Ways:
     The least ways over the floors and through the air of a course.
 
     A node of the ground is a cell and one of its floors, a node of the air a cell at one height.
+
+    Args:
+        things: (x, z, height) of who stands on the course and is not in its data
     """
 
-    def __init__(self, field):
+    def __init__(self, field, things=()):
         self.field = field
         f = field
         self.size = f.rows * f.columns
@@ -96,8 +100,10 @@ class Ways:
                 to[:, -1 if di > 0 else 0] = -1
             self.next.append(to.ravel()[used])
         self.costs = [CELL * math.hypot(*m) for m in MOVES]
-        self.data = [t.copy() for t in self.next]
         self.blocked = np.zeros(self.size, bool)
+        for x, z, height in things:
+            self.block((x, z), height, radius=.7)
+        self.data = [t.copy() for t in self.next], self.blocked.copy()
         self._forget()
 
     def _forget(self):
@@ -116,7 +122,7 @@ class Ways:
         self._forget()
 
     def unblock(self):
-        self.next, self.blocked[:] = [t.copy() for t in self.data], False
+        self.next, self.blocked = [t.copy() for t in self.data[0]], self.data[1].copy()
         self._forget()
 
     def _fits(self, heights):
@@ -252,12 +258,13 @@ class Planner:
     Args:
         field (Field): The floors of the course
         seeds: (x, z, height over the challenge) of all seeds
+        things: The same of who stands there
     """
 
-    def __init__(self, field, seeds, lift=LIFT):
+    def __init__(self, field, seeds, things=(), lift=LIFT):
         self.field, self.seeds, self.lift = field, tuple(seeds), lift
         self.layers = field.layers
-        self.ways = Ways(field)
+        self.ways = Ways(field, things)
         self.low = [self._beside(s) for s in seeds]
         f = field
         # Where she can take off, and at which level she flies then
@@ -408,6 +415,14 @@ class Planner:
                     yield self._go(way, total[n] + STOP + LIFT_TIME + (y - low) / DROP + LAND, ('ground', end), took,
                                    *steps, ('fold', goal, goal, low))
 
+    def first(self, point):
+        """
+        Returns:
+            Way: From a place at the challenge through all seeds
+        """
+        node = self.ways.node(point, 1.)
+        return None if node is None else self.search(('ground', node), beam=10)
+
     def height(self, node):
         return self.ways.height(node)
 
@@ -515,3 +530,17 @@ class Planner:
                     if (n, new.time) < (best.left.bit_count(), best.time):
                         best = new
         return best
+
+
+@lru_cache(maxsize=1)
+def planner(spec):
+    """
+    Returns:
+        Planner | None: None for a course without data
+    """
+    course = field(spec)
+    if course is None:
+        return None
+    seeds, people = ([(x, z, y - spec.pos[2]) for x, z, y in map(spec.object_world_pos, spec.objects_by_tag(*tags))]
+                     for tags in (('zz',), ('npc', 'qb')))
+    return Planner(course, seeds, people)

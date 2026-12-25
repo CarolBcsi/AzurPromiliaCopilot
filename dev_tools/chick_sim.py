@@ -11,10 +11,11 @@ import random
 import time
 from types import SimpleNamespace
 
-from tasks.explore.minigames.chick_field import BODY, STEP, field
+from tasks.explore.minigames.chick_field import BODY, STEP
 from tasks.explore.minigames.chick_pilot import Pilot
-from tasks.explore.minigames.chick_plan import MOVES, Planner
+from tasks.explore.minigames.chick_plan import MOVES, planner
 from tasks.explore.minigames.data import minigame_spec
+from tasks.map.control.waypoint import GotoController
 
 TICK = .02
 
@@ -105,11 +106,11 @@ class Chick:
 class Screen:
     """What the pilot has of the game: pictures, the minimap, the stick and the button"""
 
-    def __init__(self, chick, camera=30.):
-        self.chick, self.view = chick, camera
+    def __init__(self, chick, view=30.):
+        self.chick, self.view = chick, view
         self.device = self.minimap = self.joystick = self
         self.image = None
-        self.camera = camera
+        self.camera = 0.
         self.seen = [(0., chick.x, chick.z, 0)]
         self.frame_time = 0.
 
@@ -134,11 +135,13 @@ class Screen:
     def update(self, image, rotation=True):
         r, n = self.chick.random, self.chick.noise
         _, x, z, _ = self.shown
+        # The cone reads 3 degrees off the view, and now and then something beside it is read for it
+        cone = r.uniform(0, 360) if r.random() < .03 else self.view - GotoController.CONE_OFFSET + r.gauss(0, 2)
         return SimpleNamespace(position=(x + r.gauss(0, n), z + r.gauss(0, n)), local=True, plane=self.plane,
-                               camera=self.view + r.gauss(0, 2))
+                               camera=cone % 360.)
 
     def steer(self, angle, radius=40):
-        off = math.radians(angle + self.chick.random.gauss(0, 2))
+        off = math.radians(angle - self.camera + self.view + self.chick.random.gauss(0, 2))
         self.chick.send('stick', math.sin(off), math.cos(off))
 
     def release(self, after=0.):
@@ -157,12 +160,7 @@ class Screen:
         return button.name == 'CHICK_FLIGHT'
 
 
-def planner(spec):
-    seeds = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz')]
-    return Planner(field(spec), [(x, z, y - spec.pos[2]) for x, z, y in seeds])
-
-
-def play(plan, spec, way, plan_time=0., **kwargs):
+def play(plan, spec, plan_time=0., **kwargs):
     """
     Returns:
         tuple[int, float, Chick]: Seeds, seconds, the round
@@ -188,7 +186,7 @@ def play(plan, spec, way, plan_time=0., **kwargs):
         return out
 
     pilot.plan = timed
-    pilot.fly(way, ui.frames())
+    pilot.fly(ui.frames())
     plan.ways.unblock()
     return len(chick.taken), chick.taken[-1][0] if chick.taken else 0., chick
 
@@ -199,7 +197,6 @@ def main():
     parser.add_argument('--rounds', type=int, default=5)
     parser.add_argument('--look', type=float, default=.3)
     parser.add_argument('--things', type=int, default=0, help='things on the way the data does not know')
-    parser.add_argument('--beam', type=int, default=10)
     parser.add_argument('--slow', type=float, default=1., help='seconds a search takes for each it takes here')
     parser.add_argument('--log', action='store_true')
     for name, value in (('late', .3), ('noise', .12), ('run', 5.7), ('glide', 2.5), ('lift', 7.), ('reach', 1.2)):
@@ -210,16 +207,17 @@ def main():
     for pl in args.ids:
         spec = minigame_spec(pl)
         plan = planner(spec)
-        node = 'ground', plan.ways.node(spec.pos[:2], .5)
-        way = plan.search(node, beam=args.beam)
+        begun = time.perf_counter()
+        way = plan.first(spec.pos[:2])
         total = len(plan.seeds)
-        print(f'{pl}: planned {total - way.left.bit_count()}/{total} in {way.time:.1f}s')
+        took = time.perf_counter() - begun
+        print(f'{pl}: planned {total - way.left.bit_count()}/{total} in {way.time:.1f}s, found in {took:.1f}s')
         spots = [p for step, _ in plan.steps(way) if step.how == 'run' for p in step.points[:-1]]
         for n in range(args.rounds):
             picked = random.Random(n).sample(spots, min(args.things, len(spots)))
             things = [(x, z, .5) for x, z, _ in picked if math.dist((x, z), spec.pos[:2]) > 2]
             world = {k: getattr(args, k) for k in ('look', 'late', 'noise', 'run', 'glide', 'lift', 'reach')}
-            got, seconds, chick = play(plan, spec, way, plan_time=args.slow, things=things, seed=n, **world)
+            got, seconds, chick = play(plan, spec, plan_time=args.slow, things=things, seed=n, **world)
             print(f'{pl} round {n}: {got}/{total} at {seconds:.1f}s, left {sorted(chick.left)}', flush=True)
 
 
