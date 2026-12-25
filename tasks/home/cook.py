@@ -350,7 +350,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             return 0
         if not self.panel_set_quantity(batch):
             return 0
-        logger.info(f'Guide cooking: {batch} x {recipe.cn}, quality {quality}')
+        logger.info(f'Guide cooking: {batch} x {recipe.cn}, quality {quality}, of {materials}')
         return batch if self.panel_start(retry=False) else None
 
     def cook_card_seen(self, recipe, materials):
