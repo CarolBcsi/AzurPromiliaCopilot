@@ -163,7 +163,13 @@ def start_trail(ui, spec, starter):
         ui._mg_move_to(spec.plane, (293.54, -338.08, 144.73), threshold=2., allow_fly=False, timeout=12.)
         tick = read_lower_tick(ui)
         logger.info(f'T06 pl=10113: the tent on the minimap has a tick: {tick}')
-        return DONE if tick is True else SKIP
+        if tick is not False:
+            return DONE if tick else SKIP
+        # Open after all: back to the sign, and on as at every other board
+        ui._mg_move_to(spec.plane, start, threshold=1.05, allow_fly=False, speed='walk', timeout=12.)
+        fix = _position(ui)
+        if not fix or math.dist(fix.position, start[:2]) > 2.5:
+            return FAILED
     if starter.tag != 'qikbo' or not safe_sprite_action(ui, start):
         return SKIP
     if not ui.follower_set(True) or not safe_sprite_action(ui, start):
