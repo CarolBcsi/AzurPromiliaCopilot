@@ -91,7 +91,8 @@ def test_places_in_batches(monkeypatch):
     scene = np.random.default_rng(4).integers(0, 256, (60, 80), np.uint8)
     whole = best_matches(scene, [scene[5:13, 5:13]], .1)
     monkeypatch.setattr(match, 'BATCH', 7)
-    assert (best_matches(scene, [scene[5:13, 5:13]], .1) == whole).all()
+    # The sums of a product may be rounded otherwise by its size
+    assert np.abs(best_matches(scene, [scene[5:13, 5:13]], .1) - whole).max() < 1e-5
 
 
 def test_nothing_to_see():
