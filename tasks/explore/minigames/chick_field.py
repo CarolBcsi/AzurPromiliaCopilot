@@ -80,7 +80,6 @@ class Field:
             out &= np.roll(free, (dj, di), (0, 1))
         return out
 
-    @lru_cache(maxsize=64)
     def air(self, height):
         """bool (rows, columns): where she can fly with her feet at a height"""
         return self.wide(self.room(height))

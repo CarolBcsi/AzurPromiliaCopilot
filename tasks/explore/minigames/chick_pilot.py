@@ -1,0 +1,335 @@
+"""
+T05 变身菜鸡: flies the way chick_plan finds.
+
+She never waits for the seed counter: it is read while she goes on, and what did not count stays in the plan. The plan
+is made again from where she stands when a seed was missed, something is in the way, or she is not on the floor she
+should be on.
+"""
+import math
+import time
+
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.chick.asset import CHICK_FLIGHT
+from tasks.explore.minigames.chick_plan import DROP, GLIDE, LAND, LEVEL, LIFT_TIME, MIDDLE, REACH, RUN
+from tasks.explore.minigames.chick_start import CourseCamera
+from tasks.map.resource.resource import bearing
+
+# Seconds from an input until it shows in the picture
+DELAY = .3
+# Metres to a corner of the way at which she turns, and to the end of it at which she is there
+CORNER, THERE = .5, .45
+# Metres a second between hers in the air and on the ground
+FLYING = 4.
+# Seconds without a metre before something is in the way
+HELD = 1.
+# Seconds the counter may be late
+LATE = 1.2
+
+
+class Motion:
+    """Her place from the last picture and the pushes on their way."""
+
+    def __init__(self):
+        self.place = self.time = None
+        self.pushes = [(-math.inf, 0., 0.)]
+        self.track = []
+
+    def push(self, now, angle=None, speed=0.):
+        """A push towards a bearing as sent, None for the stick let go"""
+        turn = math.radians(angle or 0.)
+        x, z = (0., 0.) if angle is None else (speed * math.sin(turn), speed * math.cos(turn))
+        self.pushes = [*self.pushes[-12:], (now + DELAY, x, z)]
+
+    def fix(self, place, taken):
+        if self.time is not None and taken <= self.time:
+            return
+        self.place, self.time = place, taken
+        self.track = [*self.track[-12:], (taken, *place)]
+
+    def at(self, when):
+        """Where she is at a time, if nothing is in her way."""
+        x, z = self.place
+        for (begun, vx, vz), end in zip(self.pushes, [p[0] for p in self.pushes[1:]] + [math.inf]):
+            seconds = min(end, when) - max(begun, self.time)
+            if seconds > 0:
+                x, z = x + vx * seconds, z + vz * seconds
+        return x, z
+
+    def pushed(self, since):
+        """If the stick was held without a break in the time of the pictures since then."""
+        return not any(vx == vz == 0. and end > since and begun < self.time for (begun, vx, vz), end in
+                       zip(self.pushes, [p[0] for p in self.pushes[1:]] + [math.inf]))
+
+    def speed(self, seconds=.7):
+        """Metres a second over the last pictures she was pushed in, None if they are too few."""
+        track = [t for t in self.track if t[0] >= self.time - seconds - .3]
+        if len(track) < 3 or self.time - track[0][0] < seconds - .2 or not self.pushed(track[0][0]):
+            return None
+        return sum(math.dist(a[1:], b[1:]) for a, b in zip(track, track[1:])) / (self.time - track[0][0])
+
+
+class Over(Exception):
+    """The round is over, or something stands on the screen"""
+
+
+class Pilot:
+    """
+    Args:
+        planner (Planner): Of this course
+        score: () -> int | None, the seeds counted on screen
+        steady: (fix) -> bool, if a place read from the minimap counts
+    """
+
+    def __init__(self, ui, spec, planner, score, steady, clock=time.time):
+        self.ui, self.spec, self.planner = ui, spec, planner
+        self.read_score, self.steady, self.clock = score, steady, clock
+        self.motion = Motion()
+        self.camera = CourseCamera(spec.id)
+        self.left = (1 << len(planner.seeds)) - 1
+        self.count = 0
+        self.flying = False
+        # Of her feet over the challenge
+        self.height = 0.
+        # How near she was to each seed, and when
+        self.near = {}
+        self.looks = 0
+        self.gone = 0
+        self.frames = None
+        self.took = .3
+
+    @property
+    def total(self):
+        return len(self.planner.seeds)
+
+    def look(self):
+        """The next picture: her place, the counter where it can change."""
+        ui, before = self.ui, self.clock()
+        if next(self.frames, None) is None:
+            raise Over('no time left')
+        self.looks += 1
+        ui.device.stuck_record_clear()
+        image = ui.device.image
+        now = self.clock()
+        self.took += .3 * (min(now - before, 1.) - self.took)
+        if self.looks % 6 == 0:
+            if ui.appear(POPUP_CONFIRM):
+                raise Over('a question on the screen')
+            self.gone = 0 if ui.appear(CHICK_FLIGHT) else self.gone + 1
+            if self.gone >= 3:
+                raise Over('the flight button is gone')
+        fix = ui.minimap.update(image, rotation=False)
+        if fix.position is not None and fix.local and fix.plane == self.spec.plane and self.steady(fix):
+            self.camera.observe(fix.camera)
+            taken = getattr(ui.device, 'frame_time', None)
+            old = self.motion.place
+            self.motion.fix(fix.position, taken if isinstance(taken, float) else now - .1)
+            self._pass(old or fix.position, fix.position)
+        fresh = [q for q, (gap, when) in self.near.items() if gap < 1.8 and now - when < 2.]
+        if fresh or self.looks % 5 == 0:
+            self._counted(self.read_score())
+
+    def _pass(self, a, b):
+        """How near the way since the last picture came to the seeds."""
+        now = self.clock()
+        for q, (x, z, y) in enumerate(self.planner.seeds):
+            if not self.left >> q & 1:
+                continue
+            dx, dz = b[0] - a[0], b[1] - a[1]
+            span = dx * dx + dz * dz
+            t = 0. if span < 1e-6 else min(1., max(0., ((x - a[0]) * dx + (z - a[1]) * dz) / span))
+            gap = math.dist((a[0] + t * dx, a[1] + t * dz, self.height + MIDDLE), (x, z, y))
+            if gap < self.near.get(q, (99., 0.))[0] or gap < REACH:
+                self.near[q] = min(gap, self.near.get(q, (99., 0.))[0]), now
+
+    def _counted(self, count):
+        if count is None or not self.count < count <= self.total:
+            return
+        for _ in range(count - self.count):
+            # The nearest she passed lately, else any the plan is at
+            near = [(gap, q) for q, (gap, when) in self.near.items() if self.left >> q & 1]
+            if not near:
+                break
+            self._took(min(near)[1])
+        self.count = count
+        logger.info(f'T05 pl={self.spec.id}: {count}/{self.total} at {self.motion.place}, feet {self.height:.1f}')
+
+    def _took(self, q):
+        self.left &= ~(1 << q)
+        self.near.pop(q, None)
+
+    def wait(self, seconds):
+        until = self.clock() + seconds
+        while self.clock() < until:
+            self.look()
+
+    def stop(self, after=0.):
+        self.ui.joystick.release(after=after)
+        self.motion.push(self.clock() + after)
+
+    def go(self, angle):
+        joystick = self.ui.joystick
+        if self.camera.locked is not None:
+            joystick.camera = self.camera.locked
+        joystick.steer(angle, radius=40)
+        self.motion.push(self.clock(), angle, GLIDE if self.flying else RUN)
+
+    def tap(self):
+        logger.info(f'T05 pl={self.spec.id}: flight button at {self.motion.place}, feet {self.height:.1f}')
+        self.ui.device.click(CHICK_FLIGHT)
+        self.ui.device.click_record_remove(CHICK_FLIGHT)
+
+    def follow(self, points):
+        """
+        Along a way without a stop between.
+
+        Args:
+            points: (x, z, feet) of its corners
+
+        Returns:
+            bool: False if something is in the way or she is not in the air, or on the ground, as she should be
+        """
+        speed = GLIDE if self.flying else RUN
+        since, furthest, best = self.clock(), 0, math.inf
+        n = 0
+        while True:
+            now = self.clock()
+            here = self.motion.at(now + DELAY)
+            while n < len(points) - 1 and (math.dist(here, points[n][:2]) < CORNER or self._behind(here, points, n)):
+                self.height = points[n][2]
+                n += 1
+            gap = math.dist(here, points[n][:2])
+            last = n == len(points) - 1
+            if last and (gap < THERE or self._behind(here, points, n)):
+                self.stop()
+                self.height = points[n][2]
+                return True
+            self.go(bearing(here, points[n][:2]))
+            if last and gap / speed < 1.3 * self.took:
+                self.stop(after=gap / speed)
+                self.height = points[n][2]
+                self.look()
+                return True
+            self.look()
+            if n > furthest or gap < best - .5:
+                since, furthest, best = self.clock(), n, gap
+            elif self.clock() - since > HELD + DELAY:
+                self.stop()
+                logger.info(f'T05 pl={self.spec.id}: held at {self.motion.place} on the way to {points[n]}')
+                self._block(points[n])
+                return False
+            real = self.motion.speed()
+            if real is not None and (real > FLYING + .4 and self.flying):
+                self.stop()
+                logger.info(f'T05 pl={self.spec.id}: {real:.1f} m/s, she is not in the air')
+                self.flying = False
+                return False
+
+    @staticmethod
+    def _behind(here, points, n):
+        """If she is past a corner of the way."""
+        if not n:
+            return False
+        a, b = points[n - 1][:2], points[n][:2]
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        return (here[0] - b[0]) * dx + (here[1] - b[1]) * dz > 0 and math.dist(here, b) < 1.5
+
+    def _block(self, towards):
+        """Something stands there that is not in the data."""
+        x, z = self.motion.place
+        gap = max(math.dist((x, z), towards[:2]), .1)
+        ahead = x + (towards[0] - x) * .7 / gap, z + (towards[1] - z) * .7 / gap
+        self.planner.ways.block(ahead, self.height)
+
+    def node(self):
+        """Where the plan starts from, for the planner"""
+        ways = self.planner.ways
+        if self.flying:
+            j, i = self.planner.field.cell(self.motion.place)
+            return 'air', j * self.planner.field.columns + i, round(self.height / LEVEL)
+        node = ways.node(self.motion.place, self.height)
+        return None if node is None else ('ground', node)
+
+    def do(self, step):
+        """
+        Returns:
+            bool: If it went as planned
+        """
+        if step.how in ('run', 'glide'):
+            return self.follow(step.points)
+        if step.how == 'lift':
+            self.wait(.15)
+            self.tap()
+            begun, floor = self.clock(), self.height
+            self.flying = True
+            while self.clock() - begun < LIFT_TIME:
+                self.look()
+                share = min(1., max(0., self.clock() - begun - .6) / (LIFT_TIME - .6))
+                self.height = floor + (step.height - floor) * share
+                self._pass(self.motion.place, self.motion.place)
+            self.height = step.height
+            return True
+        self.tap()
+        fall = (self.height - step.height) / DROP + LAND
+        begun, high = self.clock(), self.height
+        self.flying = False
+        while self.clock() - begun < fall:
+            self.look()
+            self.height = max(step.height, high - DROP * max(0., self.clock() - begun - .2))
+            self._pass(self.motion.place, self.motion.place)
+        self.height = step.height
+        return True
+
+    def missed(self, expected):
+        """The seeds of the steps done that did not count, once the counter had its time."""
+        begun = self.clock()
+        while self.left & expected and self.clock() - begun < LATE:
+            self.look()
+        return self.left & expected
+
+    def fly(self, way, frames):
+        """
+        Args:
+            way (Way): The first plan
+            frames: The pictures, until the round is over
+
+        Returns:
+            int: Seeds counted
+        """
+        self.frames = frames
+        try:
+            while self.motion.place is None:
+                self.look()
+            while self.left:
+                if way is None:
+                    way = self.plan()
+                    if way is None:
+                        self.wait(.5)
+                        continue
+                steps, way = self.planner.steps(way), None
+                for step, seeds in steps:
+                    if not self.do(step):
+                        break
+                    if self.left & seeds and step.how in ('lift', 'fold') and self.missed(seeds):
+                        # Up here everything beside her is a long way back later
+                        break
+            self.wait(1.)
+        except Over as e:
+            logger.info(f'T05 pl={self.spec.id}: {e}, {self.count}/{self.total}')
+        finally:
+            self.ui.joystick.release()
+        return self.count
+
+    def plan(self):
+        node = self.node()
+        begun = self.clock()
+        way = None if node is None else self.planner.search(node, self.left, beam=2)
+        if way is None or not way.steps:
+            logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
+            # What was blocked may have been a mistake
+            self.planner.ways.unblock()
+            return None
+        logger.info(f'T05 pl={self.spec.id}: a new way from {self.motion.place}, feet {self.height:.1f}: {way.time:.0f}s '
+                    f'for {(self.left & ~way.left).bit_count()} seeds, found in {self.clock() - begun:.1f}s')
+        return way

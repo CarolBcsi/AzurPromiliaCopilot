@@ -6,8 +6,8 @@ the place she stood on and stays there, slowly to be steered. The second tap fol
 stand on roofs or in the air, three above each other where the game wants her to take off.
 """
 import math
-from dataclasses import dataclass, field as members
-from functools import lru_cache
+from dataclasses import dataclass
+from dataclasses import field as members
 
 import numpy as np
 
@@ -32,11 +32,10 @@ MOVES = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 
 @dataclass(frozen=True)
 class Step:
-    """`how`: run, lift, glide, fold. `points`: the way there, `height` of her feet at its end"""
+    """`how`: run, lift, glide, fold. `points`: (x, z, feet) of the corners. `height`: of her feet at its end"""
     how: str
     points: tuple
     height: float
-    seeds: tuple = ()
 
 
 @dataclass
@@ -45,7 +44,6 @@ class Way:
     time: float
     node: tuple
     left: int
-    gain: float = 0.
     steps: list = members(default_factory=list)
 
 
@@ -92,6 +90,28 @@ class Ways:
                 to[:, -1 if di > 0 else 0] = -1
             self.next.append(to.ravel())
         self.costs = [CELL * math.hypot(*m) for m in MOVES]
+        self.data = [t.copy() for t in self.next]
+        self.blocked = np.zeros(self.size, bool)
+        self._forget()
+
+    def _forget(self):
+        self._grounds, self._skies, self._tables = {}, {}, {}
+
+    def block(self, point, height, radius=.4):
+        """Something stands there that is not in the data."""
+        f = self.field
+        rows, columns = np.indices((f.rows, f.columns))
+        x, z = f.place((rows, columns))
+        cells = np.hypot(x - point[0], z - point[1]) <= radius
+        nodes = np.flatnonzero((cells[..., None] & (np.abs(f.floors - height) < 1.5)).ravel())
+        for table in self.next:
+            table[np.isin(table, nodes)] = -1
+        self.blocked |= cells.ravel()
+        self._forget()
+
+    def unblock(self):
+        self.next, self.blocked[:] = [t.copy() for t in self.data], False
+        self._forget()
 
     def _fits(self, heights):
         """bool (rows, columns): all of her has room where her feet are at these heights"""
@@ -138,13 +158,16 @@ class Ways:
     def height(self, node):
         return float(self.field.floors.ravel()[node])
 
-    @lru_cache(maxsize=256)
     def ground(self, start):
-        return self._spread(start, self.next)
+        if start not in self._grounds:
+            self._grounds[start] = self._spread(start, self.next)
+        return self._grounds[start]
 
-    @lru_cache(maxsize=64)
-    def _sky(self, height):
-        free = self.field.air(height)
+    def table(self, height):
+        """The neighbours of each cell in the air, by direction"""
+        if height in self._tables:
+            return self._tables[height]
+        free = self.field.air(height) & ~self.blocked.reshape(self.field.rows, self.field.columns)
         nodes = np.arange(self.size).reshape(free.shape)
         tables = []
         for dj, di in MOVES:
@@ -154,19 +177,62 @@ class Ways:
             if di:
                 to[:, -1 if di > 0 else 0] = -1
             tables.append(to.ravel())
+        self._tables[height] = tables
         return tables
 
-    @lru_cache(maxsize=512)
     def sky(self, cell, height):
-        return self._spread(cell, self._sky(height))
+        if (cell, height) not in self._skies:
+            self._skies[cell, height] = self._spread(cell, self.table(height))
+        return self._skies[cell, height]
 
-    def way(self, parent, node, layers=1):
-        """The cells from the start to a node, as places."""
-        cells = []
+    def straight(self, node, point, tables, layers):
+        """
+        Straight from a node to a place.
+
+        Returns:
+            int: The node she ends on, None if something is in the way
+        """
+        f = self.field
+        begin = f.place(divmod(node // layers, f.columns))
+        steps = max(1, math.ceil(math.dist(begin, point) / CELL * 3))
+        at = divmod(node // layers, f.columns)
+        for n in range(1, steps + 1):
+            cell = f.cell((begin[0] + (point[0] - begin[0]) * n / steps, begin[1] + (point[1] - begin[1]) * n / steps))
+            if cell == at:
+                continue
+            node = int(tables[MOVES.index((cell[0] - at[0], cell[1] - at[1]))][node])
+            if node < 0:
+                return None
+            at = cell
+        return node
+
+    def corners(self, parent, node, tables, layers):
+        """
+        The way from the start to a node with as few turns as there can be.
+
+        Returns:
+            list: Nodes after the start
+        """
+        nodes = []
         while node >= 0:
-            cells.append(self.field.place(divmod(node // layers, self.field.columns)))
+            nodes.append(node)
             node = int(parent[node])
-        return cells[::-1]
+        nodes.reverse()
+        out, at = [], 0
+        while at < len(nodes) - 1:
+            to = at + 1
+            # Twice as far while it goes straight, then back by halves
+            jump = 4
+            while jump:
+                far = min(to + jump, len(nodes) - 1)
+                place = self.field.place(divmod(nodes[far] // layers, self.field.columns))
+                if far > to and self.straight(nodes[at], place, tables, layers) == nodes[far]:
+                    to, jump = far, jump * 2
+                else:
+                    jump //= 2
+            out.append(nodes[to])
+            at = to
+        return out
 
 
 # Heights she flies at are kept in steps of this many metres
@@ -184,8 +250,8 @@ class Planner:
 
     def __init__(self, field, seeds, lift=LIFT):
         self.field, self.seeds, self.lift = field, tuple(seeds), lift
-        layers = self.layers = field.layers
-        self.ways = ways = Ways(field)
+        self.layers = field.layers
+        self.ways = Ways(field)
         self.low = [self._beside(s) for s in seeds]
         f = field
         # Where she can take off, and at which level she flies then
@@ -242,11 +308,9 @@ class Planner:
 
     def taken(self, left, x, z, low, high):
         """The seeds (bits) she takes going up or down at a place."""
-        out = 0
-        for q, s in enumerate(self.seeds):
-            if left >> q & 1 and math.dist(s[:2], (x, z)) < REACH * .85 and low - .4 <= s[2] <= high + MIDDLE + REACH * .7:
-                out |= 1 << q
-        return out
+        top = high + MIDDLE + REACH * .7
+        return sum(1 << q for q, s in enumerate(self.seeds) if left >> q & 1 and low - .4 <= s[2] <= top
+                   and math.dist(s[:2], (x, z)) < REACH * .85)
 
     def flown(self, q, level):
         """If a seed is taken flying through its column at a level."""
@@ -276,7 +340,8 @@ class Planner:
                             end = self.height(node)
                             took = self.taken(way.left, *f.place(divmod(cell, f.columns)), end, y)
                             if took:
-                                yield self._go(way, dist[cell] / GLIDE + (y - end) / DROP + LAND, ('ground', node), took,
+                                seconds = dist[cell] / GLIDE + (y - end) / DROP + LAND
+                                yield self._go(way, seconds, ('ground', node), took,
                                                ('glide', at, cell, y), ('fold', cell, cell, end))
             node = w.node(f.place(divmod(at, f.columns)), y)
             if node is None:
@@ -291,7 +356,8 @@ class Planner:
         for q in left:
             node = self.low[q]
             if node is not None and way.left >> q & 1 and np.isfinite(dist[node]):
-                yield self._go(way, dist[node] / RUN + STOP, ('ground', node), 1 << q, ('run', at, node, self.height(node)))
+                yield self._go(way, dist[node] / RUN + STOP, ('ground', node), 1 << q,
+                               ('run', at, node, self.height(node)))
         for level, nodes in self.by_level.items():
             far = dist[nodes]
             if not np.isfinite(far).any():
@@ -358,7 +424,7 @@ class Planner:
                 cells = np.unique(nodes[seen[nodes]] // self.layers)
                 cells = cells[~sky[cells]]
                 if len(cells):
-                    sky |= np.isfinite(ways._spread(cells, ways._sky(y))[0])
+                    sky |= np.isfinite(ways._spread(cells, ways.table(y))[0])
                 under = f.under(y).ravel()
                 over = np.flatnonzero(sky & (under >= 0))
                 new[over * self.layers + under[over]] = True
@@ -383,8 +449,35 @@ class Planner:
     def _near_free(self, cell, y):
         return self._near(np.where(self.field.air(y).ravel(), 0., np.inf), cell)
 
+    def steps(self, way):
+        """
+        Returns:
+            list[tuple[Step, int]]: What to do for a way that was found, and the seeds (bits) that should count by it
+        """
+        out = []
+        place = lambda cell: self.field.place(divmod(cell, self.field.columns))  # noqa: E731
+        for how, at, to, height, took in way.steps:
+            points = ()
+            if how == 'run' and at != to:
+                nodes = self.ways.corners(self.ways.ground(at)[1], to, self.ways.next, self.layers)
+                points = tuple((*place(n // self.layers), self.height(n)) for n in nodes)
+            elif how == 'glide' and at != to:
+                cells = self.ways.corners(self.ways.sky(at, height)[1], to, self.ways.table(height), 1)
+                points = tuple((*place(c), height) for c in cells)
+            if not points and how in ('run', 'glide'):
+                if out:
+                    out[-1] = out[-1][0], out[-1][1] | took
+                continue
+            if out and points and out[-1][0].how == how:
+                # No stop at the seeds on the way
+                before, seeds = out.pop()
+                points, took = before.points + points, seeds | took
+            out.append((Step(how, points, height), took))
+        return out
+
     @staticmethod
     def _go(way, seconds, node, took, *steps):
+        steps = [(*step, took if step is steps[-1] else 0) for step in steps]
         return Way(way.time + float(seconds), node, way.left & ~took, steps=[*way.steps, *steps])
 
     def search(self, node, left=None, beam=60, limit=150.):
