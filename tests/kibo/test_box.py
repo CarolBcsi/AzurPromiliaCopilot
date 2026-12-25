@@ -485,6 +485,28 @@ class TestStrategy:
         assert BoxRecord.for_config(main.config).at(1, 0, 0).reads == 1
         assert [k.reads for k in BoxRecord.for_config(main.config).kibo] == [1, 2, 2, 1, 1]
 
+    def test_a_page_with_somebody_else_ends_the_run(self, make):
+        """Also the pages after it: the next run looks at everything again"""
+        rows = {(r, c): [plain()] for r in range(3) for c in range(6)}
+        main = make({1: rows}, ReleaseMode='always', ReleasePerRun=15)
+        main.releases = True
+        main.run()
+        was = box_inspector.release_page_scores
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(box_inspector, 'release_page_scores', lambda image: [*was(image), 1025])
+            main.run()
+        assert count(main) == 18 and main.device.confirm_taps == 1 and not main.device.ok_taps
+        assert main.release_state == 'differs' and main.config.KiboBox.ReleaseMode == 'always'
+        main.run()
+        assert count(main) == 3
+
+    def test_a_question_instead_of_the_page(self, make):
+        main = make({1: row(5)}, ReleaseMode='always')
+        main.releases, main.device.asks_first = True, '其中包括高等级奇波'
+        main.run()
+        main.run()
+        assert count(main) == 5 and main.config.KiboBox.ReleaseMode == 'preview'
+
     def test_a_question_ends_it_until_the_player_looks(self, make):
         main = make({1: row(5)}, ReleaseMode='always')
         main.releases = True
