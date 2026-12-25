@@ -146,6 +146,30 @@ class KiboBox(KiboBoxInspector):
             logger.warning(f'KiboBox: box {now} is on screen, not {house}, what was read of it is not kept')
         return now == house
 
+    def box_recount(self, record: BoxRecord, fill: dict) -> bool:
+        """
+        Look once more at the houses whose kibo did not stand still, and at those with fewer than recorded: a house
+        counted short looks like room. The larger number goes into `fill`.
+
+        Returns:
+            bool: If every house was counted while its kibo stood still
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        steady = True
+        for house, count in fill.items():
+            if house not in self.box_unsteady and count >= len(record.houses.get(house, ())):
+                continue
+            if not self.box_goto(house):
+                steady = False
+                continue
+            fill[house] = max(count, len(self.box_slots_still()))
+            steady = steady and self.slots_steady
+            logger.info(f'KiboBox: box {house} counted again, {count} and now {fill[house]} kibo')
+        return steady
+
     def box_inventory(self, record: BoxRecord, fill: dict, houses: int, auto_lock: bool, days=INVENTORY_DAYS) -> set:
         """
         Look through the houses not seen for `days`, at most `houses` of them, the longest ago first.
@@ -381,6 +405,8 @@ class KiboBox(KiboBoxInspector):
             self.ui_goto_main()
             self.config.task_delay(minute=60, server_update=True)
             return
+        record = BoxRecord.for_config(self.config)
+        steady = self.box_recount(record, fill)
         occupied, capacity = sum(fill.values()), len(fill) * PET_BOX_LIMIT
         self.config.KiboBoxFill.set(occupied, capacity)
         full = capacity > 0 and occupied >= capacity
@@ -394,14 +420,23 @@ class KiboBox(KiboBoxInspector):
         elif capacity > 0 and occupied * 100 >= NEARLY_FULL * capacity:
             logger.warning(f'奇波小屋快满了 ({occupied}/{capacity})')
 
-        record = BoxRecord.for_config(self.config)
         # The count may end early or leave a house out. What is recorded of it stays: the game has no fewer houses than
         # it had, and the next count may be short as well
         uncounted = (set(record.houses) | set(range(1, max(fill) + 1))) - set(fill)
-        if not uncounted:
+        if steady and not uncounted:
             record.filled(fill, capacity, start)
             record.save()
-        self.box_inventory(record, fill, houses=len(fill) if full else cfg.BoxPages, auto_lock=cfg.AutoLockPrecious)
+        seen = self.box_inventory(
+            record, fill, houses=len(fill) if full else cfg.BoxPages, auto_lock=cfg.AutoLockPrecious)
+        more = {house: len(record.houses[house]) for house in seen if len(record.houses[house]) > fill[house]}
+        if more:
+            # The second look at a house saw more of them
+            fill.update(more)
+            occupied = sum(fill.values())
+            self.config.KiboBoxFill.set(occupied, capacity)
+            if steady and not uncounted:
+                record.filled(fill, capacity, start)
+                record.save()
         self.box_report(record, fill)
         if uncounted:
             logger.warning(f'KiboBox: boxes {sorted(uncounted)} were not counted, no 自动放生 in this run')

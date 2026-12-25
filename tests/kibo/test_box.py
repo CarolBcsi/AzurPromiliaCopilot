@@ -355,6 +355,38 @@ class TestStrategy:
         main.run()
         assert count(main) == 1 and filled()['occupied'] == 1 and filled()['capacity'] == 60
 
+    def test_a_house_counted_short(self, make):
+        """12-23: houses of 30 counted as 17, 18 and 25. That is no room"""
+        def occupied():
+            return BoxRecord.for_config(main.config).fill.get('occupied')
+        # Known: fewer than recorded
+        main = make({1: row(3), 2: row(4)})
+        main.run()
+        main.box_fill_scan = lambda: {1: 1, 2: 4}
+        main.run()
+        assert occupied() == 7
+        # Really fewer
+        main.device.houses[1].popitem()
+        main.run()
+        assert occupied() == 6
+        # Not known: more of them on the look at the house
+        main = make({1: row(3), 2: row(4), 3: row(5)})
+        main.box_fill_scan = lambda: {1: 3, 2: 4, 3: 2}
+        main.run()
+        assert occupied() == 12
+
+    def test_a_house_that_does_not_stand_still(self, make):
+        main = make({1: row(3)}, BoxPages=1)
+        main.box_unsteady, main.box_fill_scan = {1}, lambda: {1: 2}
+        for still in (False, True):
+            def slots():
+                main.slots_steady = still
+                return [(0, 0), (0, 1), (0, 2)]
+            main.box_slots_still = slots
+            main.run()
+            # Not kept as long as nobody can tell
+            assert BoxRecord.for_config(main.config).fill.get('occupied') == (3 if still else None)
+
     def test_the_count_after_a_release_nobody_understands(self, make):
         rows = {(r, c): [plain()] for r in range(2) for c in range(6)}
         main = make({1: rows}, ReleaseMode='always')
@@ -602,6 +634,16 @@ class TestTurning:
 
         main.box_turn = turn
         assert main.box_fill_scan() == {n: device.count(n) for n in range(1, 21)}
+
+    def test_a_box_that_does_not_stand_still_is_named(self, clock, monkeypatch):
+        main, device = self.make(clock, monkeypatch, lag=1.)
+        slots, seen = box_inspector.box_occupied_slots, []
+
+        def flicker(image):
+            seen.append(1)
+            return slots(image)[len(seen) % 2:] if device.box == 8 else slots(image)
+        monkeypatch.setattr(box_inspector, 'box_occupied_slots', flicker)
+        assert set(main.box_fill_scan()) == set(range(1, 21)) and main.box_unsteady == {8}
 
     def test_no_number_no_count(self, clock, monkeypatch):
         main, device = self.make(clock, monkeypatch)
