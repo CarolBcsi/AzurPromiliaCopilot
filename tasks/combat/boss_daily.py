@@ -848,6 +848,9 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, BossCountMixin, FieldWorldGuard, 
             return
 
         limit = min(max(int(cfg.ClearsPerBoss), 1), BOSS_DAILY_LIMIT)
+        if cfg.Action == 'look_only':
+            # Nothing is beaten: one that somebody else beat today is looked at as well, while it still comes back
+            limit = BOSS_DAILY_LIMIT
         boss_daily = BossDailyRecord.for_config(self.config)
         boss_state = BossDailyState.for_config(self.config)
         farmed_by_kibo = self.boss_daily_kibo_farm_species()

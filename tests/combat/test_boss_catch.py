@@ -547,14 +547,13 @@ class TestBossWeakenAndCatch:
         # Written by catch() itself
         ('caught', {'result': 'caught', 'panel': 2, 'rate': 60}, False, 500185, None),
         # Caught, but no name was read
-        ('caught', {'result': 'caught', 'panel': 2, 'rate': 60}, False, None, 3),
-        # The notice came after catch() was over
-        ('missed', {'result': 'unknown', 'panel': 2, 'rate': 60}, True, None, 3),
-        ('missed', {'result': 'unknown', 'panel': 4, 'rate': 60}, True, None, 5),
-        # No number on the lock panel: one more, and never the last one
-        ('missed', {'result': 'unknown', 'panel': None, 'rate': 60}, True, None, 2),
+        ('caught', {'result': 'caught', 'panel': 4, 'rate': 60}, False, None, 2),
+        # The notice came after catch() was over: with its name the number of the lock panel counts
+        ('missed', {'result': 'unknown', 'panel': 4, 'rate': 60}, '森彩灵蝶', None, 5),
+        # Without, it may be the number of the kibo beside the boss: one more
+        ('missed', {'result': 'unknown', 'panel': 4, 'rate': 60}, True, None, 2),
         # Gone after a card that cannot fail
-        ('escaped', {'result': 'hit_failed', 'panel': 2, 'rate': 99.5}, False, None, 3),
+        ('escaped', {'result': 'hit_failed', 'panel': 4, 'rate': 99.5}, False, None, 2),
     ])
     def test_every_catch_is_in_the_record_once(self, tmp_path, monkeypatch, result, row, notice, name, count):
         from module.config.config_file import ConfigFile
@@ -570,9 +569,9 @@ class TestBossWeakenAndCatch:
             _throws_with, _is_one_species = KiboCatchUI._throws_with, KiboCatchUI._is_one_species
             _catches_close, _hit_close = KiboCatchUI._catches_close, staticmethod(KiboCatchUI._hit_close)
 
-            def _catch_record_add(self):
+            def _catch_record_add(self, panel=True):
                 writes.append(self.caught_kibo.id)
-                KiboCatchUI._catch_record_add(self)
+                KiboCatchUI._catch_record_add(self, panel=panel)
 
             def kibo_catch_record(self):
                 return record
@@ -581,7 +580,9 @@ class TestBossWeakenAndCatch:
                 pass
 
             def handle_catch_notice(self):
-                return notice
+                if isinstance(notice, str):
+                    self.caught_kibo = KiboSpecies.find(notice)
+                return bool(notice)
 
         record = KiboCatchRecord(ConfigFile('apc', 'kibo_catch', folder=str(tmp_path)))
         record.set(500185, 1)

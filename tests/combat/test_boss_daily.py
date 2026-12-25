@@ -1,10 +1,12 @@
 """Unit tests for BossDaily standalone daily WorldBoss sweep."""
 from datetime import datetime, timezone
+import time
 from types import SimpleNamespace
 
 import pytest
 
 from module.config.config_file import ConfigFile
+from tasks.combat import boss_daily
 from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.combat.boss_daily import (
     BossDaily,
@@ -541,11 +543,16 @@ def test_only_lost_fights_pause_for_a_week(tmp_path, second, paused):
         state.save()
 
 
-@pytest.mark.parametrize('kind, looks', [('boss', ['away', 'walk']), ('fight', ['walk'])])
-def test_the_own_kibo_is_put_away_before_the_walk_to_a_boss(monkeypatch, kind, looks):
+@pytest.mark.parametrize('kind, in_main, looks', [
+    ('boss', True, ['away', 'walk']), ('fight', True, ['walk']),
+    # The big map is still open after a teleport that failed: nothing there is the button of the kibo
+    ('boss', False, ['walk']),
+])
+def test_the_own_kibo_is_put_away_before_the_walk_to_a_boss(monkeypatch, kind, in_main, looks):
     runner = BossDaily.__new__(BossDaily)
     calls = []
     monkeypatch.setattr(runner, 'farm_is_at_spot', lambda spot: False)
+    monkeypatch.setattr(runner, 'is_in_main', lambda: in_main)
     monkeypatch.setattr(runner, 'kibo_follower_away', lambda: calls.append('away'))
     monkeypatch.setattr(runner, 'kibo_goto', lambda *args, **kwargs: calls.append('walk') or True)
     boss = WorldBoss.instances[1001004]
@@ -554,3 +561,24 @@ def test_the_own_kibo_is_put_away_before_the_walk_to_a_boss(monkeypatch, kind, l
     assert calls == looks
     # The kibo farm walks the same way
     assert BossDaily.farm_goto_spot is KiboCatch.farm_goto_spot
+
+
+@pytest.mark.parametrize('action, status, by_hand, visited', [
+    ('kill', 'died', 1, 0),
+    # Only looked at: how often it is to be beaten says nothing, but after the fifth it does not come back
+    ('look_only', 'looked', 1, 1), ('look_only', 'looked', BOSS_DAILY_LIMIT, 0),
+])
+def test_look_only_goes_to_a_boss_beaten_by_hand(tmp_path, monkeypatch, action, status, by_hand, visited):
+    clock = [time.time()]
+    runner, _, daily, _, _, visits = _make_runner(
+        tmp_path, monkeypatch, {1001002: [BossCatchOutcome(status=status)]}, clock)
+    daily.add(1001002, delta=by_hand, now=clock[0])
+    runner.config.BossDaily = SimpleNamespace(
+        Bosses=('WorldBoss_1001002',), ClearsPerBoss=1, Action=action, CatchGoal=5, CatchCard='boss', CardReserve=5,
+        MaxThrows=5, MaxLosses=2, TimeLimit=30)
+    ends = []
+    monkeypatch.setattr(boss_daily, 'turn_delay', lambda config, more: ends.append(more))
+    monkeypatch.setattr(runner, 'ui_goto_main', lambda: None)
+    runner.run()
+    assert len(visits) == visited
+    assert ends == [False]

@@ -524,13 +524,14 @@ class BossCatchMixin:
     def boss_catch_record(self, boss):
         """
         Write a catch into the record that catch() did not write: it showed only after catch() was over, or its name was
-        not read. What was weakened and caught here is `boss`.
+        not read. Then it is `boss` that was weakened and caught here, most likely.
         """
-        if self.caught_kibo is None:
+        named = self.caught_kibo is not None
+        if not named:
             self.caught_kibo = boss.pet_keyword
         if self.throws_log:
             self._catches_close(None)
-        self._catch_record_add()
+        self._catch_record_add(panel=named)
 
     def boss_weaken_and_catch(
         self,
