@@ -30,7 +30,7 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
     OFF, PAGE_MOST, PREVIEW, ReleasePolicy, needed_families, release_due, release_page, release_plan)
 from tasks.kibo.shiny import ShinyRecord
-from tasks.kibo.value import PARTNER, judge
+from tasks.kibo.value import PARTNER, found_factors, judge
 
 # A house is looked through once in this many days
 INVENTORY_DAYS = 7
@@ -74,12 +74,15 @@ def release_open() -> bool:
 def worth_locking(kibo: BoxKibo, context, training: bool = False) -> tuple:
     """
     Why a kibo is locked, () if it is not worth it. With `training` KiboGrow uses the training partners up, and never
-    one with a lock: they stay open. A release passes them by their verdict
+    one with a lock: they stay open, also those whose only gold factor is the one of their species. A release passes
+    them by their verdict or that factor
     """
     record = kibo.kibo_record()
     value = judge(record, context)
     if value.lock and not (training and value.verdict == PARTNER):
         return value.reasons
+    if training:
+        record.genes = found_factors(kibo.species_id, record.genes)
     decision = evaluate_kibo(record, BoxReleasePolicy())
     return decision.reasons if decision.lock else ()
 

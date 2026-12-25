@@ -127,6 +127,16 @@ def _good_factors(species, genes) -> List[str]:
         or species is not None and g.rarity >= FACTOR_PURPLE and g.dna_id in species.dna_recommend)]
 
 
+def found_factors(species_id: int, factors: Iterable[str]) -> List[str]:
+    """
+    The factors of a kibo without the one every kibo of its species has: 锐不可当 of 小浮蝶 is gold and tells nothing.
+    A species with several innate factors gets one of them at random, there a gold one was found.
+    """
+    species = KiboSpecies.instances.get(species_id)
+    own = species.innate_dna if species is not None and len(species.innate_dna) == 1 else ()
+    return [text for text in factors if not any(gene.dna_id in own for gene in parse_kibo_genes(text))]
+
+
 def _combat(record, species, genes) -> List[str]:
     recommended = [(key, attr) for key, attr in STAT_ATTR.items() if attr in species.attr_recommend]
     top, good = [], []
