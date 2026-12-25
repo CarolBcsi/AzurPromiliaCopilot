@@ -635,10 +635,12 @@ class HomeBuildingList(HomeUI):
             return False
         logger.hr('Building collect', level=2)
         # Click once: goods still in production bring the label back every few seconds.
-        # The receipt comes a moment after the click, a level up popup may follow it.
+        # The receipt comes a moment after the click, a level up popup may follow it. 7-9 s on a slow device: left
+        # after 5 s it opened over the list, and the mill was not found (JP 12-26). It is only waited for in full when
+        # none comes, once in 245 visits (CN)
         clicked = False
         collected = False
-        receipt = Timer(3, count=6)
+        receipt = Timer(12, count=6)
         confirm = Timer(1.5, count=3)
         for _ in self.loop(skip_first=False):
             if self.handle_home_popup():
@@ -969,6 +971,11 @@ class HomeBuildingList(HomeUI):
             if tile is None:
                 BUILDING_LIST_DRAG.drag_to_start(self)
         if tile is None:
+            tile = sweep(False)
+        if tile is None and not self.ui_page_appear(page_home_building):
+            # Whatever covers it was dragged on: a receipt that came late, a level up
+            logger.info(f'The building list is covered, look for {building.cn} again')
+            self.building_list_enter()
             tile = sweep(False)
         if tile is None:
             # a sprite that scores under the threshold (锻造铺 0.62 against 0.65 since the 12-17 update, live

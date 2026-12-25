@@ -1,6 +1,7 @@
 import time
 
 import numpy as np
+import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
@@ -51,6 +52,66 @@ class LongList(SimDevice):
     def on_drag(self, p1, p2):
         end = len(self.content) - (BUILDING_LIST[3] - BUILDING_LIST[1])
         self.offset = min(max(self.offset + p1[1] - p2[1], 0), end)
+
+
+class LateReceipt(LongList):
+    """The receipt of 一键收取 comes `late` seconds after the click and covers the list until it is closed"""
+
+    def __init__(self, clock, late, clicked=False):
+        self.receipt = image_load('collection/home/harvest.webp')
+        self.ready = image_load('collection/home/building.webp')
+        self.late = late
+        self.since = clock.now if clicked else None
+        self.closed = False
+        super().__init__(clock)
+
+    def is_covered(self):
+        return self.since is not None and not self.closed and self.clock.now - self.since >= self.late
+
+    def render(self):
+        if self.is_covered():
+            return self.receipt
+        return self.ready if self.since is None else super().render()
+
+    def on_click(self, button):
+        if button.name == 'BUILDING_COLLECT' and self.since is None:
+            self.since = self.clock.now
+        elif button.name == 'HARVEST_CLOSE' and self.is_covered():
+            self.closed = True
+
+    def on_drag(self, p1, p2):
+        if not self.is_covered():
+            super().on_drag(p1, p2)
+
+
+class TestLateReceipt:
+    """JP 12-26: the receipt came 7-9 s after the click, the list below it was dragged for 25 s and had no mill"""
+
+    def main(self, clock, tmp_path, **kwargs):
+        main = Home(Config('template'), device=LateReceipt(clock, **kwargs))
+        main._building_layout = BuildingLayoutRecord.for_config('receipt_test', folder=str(tmp_path))
+        BUILDING_LIST_DRAG.offset = 0
+        return main
+
+    @pytest.mark.parametrize('late', [0.5, 4, 9])
+    def test_waited_for(self, clock, tmp_path, late):
+        main = self.main(clock, tmp_path, late=late)
+        start = clock.now
+        assert main.building_collect() is True
+        assert main.device.closed
+        # and no longer than it takes
+        assert clock.now - start < late + 5
+
+    def test_none_comes(self, clock, tmp_path):
+        main = self.main(clock, tmp_path, late=10 ** 6)
+        start = clock.now
+        assert main.building_collect() is False
+        assert clock.now - start < 16
+
+    def test_closed_when_it_covers_the_list(self, clock, tmp_path):
+        main = self.main(clock, tmp_path, late=0, clicked=True)
+        assert main.building_find(HomeBuilding.find('风铜矿场')) is not None
+        assert main.device.closed
 
 
 class TestGoto:
