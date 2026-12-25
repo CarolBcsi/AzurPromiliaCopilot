@@ -49,6 +49,8 @@ from tasks.combat.field import FIELD_RETREAT_HP, KIBO_QUIET, FieldCombat, FieldW
 from tasks.combat.keywords import CharacterKit
 from tasks.combat.state import JOYSTICK_RADIUS
 from tasks.combat.world_fight import elite_boss, elite_options
+from tasks.daily.calls import quests_call
+from tasks.daily.keywords import ActivityQuest_7, ActivityQuest_11
 from tasks.explore.minigames.camp_defeat import in_corridor
 from tasks.explore.minigames.challenge_plates import PlateGate
 from tasks.home.base import home_coin_guide
@@ -1670,8 +1672,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             logger.warning('Still in a fight: the squad and the particles wait for the next run')
         self.particle_dashboard(gain=gain)
         if self.particle_gain.cleared:
-            self.config.task_call('DailyQuest', force_call=False)
-            self.config.task_call('BattlePass', force_call=False)
+            quests_call(self.config, ActivityQuest_7, ActivityQuest_11)
         if self.particle_amounts and particles_reached(self.particle_amounts, self.particle_caps,
                                                        self.particle_target, self.particle_chosen):
             self.config.task_delay(server_update=True)
