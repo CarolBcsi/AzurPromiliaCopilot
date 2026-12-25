@@ -11,6 +11,7 @@ from alasio.ext import env
 
 from module.config.config import Config
 from module.config.config_file import ConfigFile
+from module.exception import GameStuckError
 from module.main import Scheduler
 from module.turns import Turn
 from tasks.explore.panel import RegionExploreStats
@@ -19,7 +20,7 @@ from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collector import (
     CITY, KiboCollect, VALLEY, area_species, collect_planes, collect_species, hatch_text, panel_differences,
     species_gains)
-from tasks.kibo.farm import FarmState
+from tasks.kibo.farm import FarmState, FarmStats
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboSpecies
 from tasks.map.route.extra import nest_hatch_chances, reborn_egg_targets, regional_explore_kibos
@@ -455,10 +456,19 @@ class TestBosses:
             def kibo_farm(self, species, **kwargs):
                 self.runs.append(('boss', species, kwargs))
                 assert self.farm_cards_only and self.kibo_farm_deadline.limit == collector.BOSS_SECONDS
-                caught = self.results.pop(0)
-                if caught:
+                # Written before the fight
+                assert self.state.missed == {'boss:1011012': collector.BOSS_TRIES}
+                result = self.results.pop(0)
+                if result == 'error':
+                    raise GameStuckError
+                if result == 'no way':
+                    return 0
+                self._farm_stats = FarmStats(
+                    start=0, visits=int(result != 'no card'), shiny_seen=int(result == 'shiny'))
+                self.kibo_boss_no_card = result == 'no card'
+                if result == 'caught':
                     self.wanted[0].discard(species)
-                return caught
+                return int(result in ('caught', 'misread'))
 
             def kibo_collect(self, species, **kwargs):
                 self.runs.append(('camps', species))
@@ -489,23 +499,25 @@ class TestBosses:
         assert task.collect_bosses(every, blocked) == []
 
     def test_caught_before_the_camps(self, task):
-        task.results = [1]
+        task.results = ['caught']
         task.run()
         (_, species, kwargs), camps = task.runs
         assert species == self.MONKEY and camps == ('camps', {3})
         assert kwargs == dict(count=1, method='boss_only', family=False, boss_id=1011012, boss_reserve=5,
-                              shiny_action='abort')
-        assert task.config.turn.found == 1 and not task.state.missed and task.kibo_farm_deadline is None
+                              shiny_action='abort', max_wait=0)
+        assert task.config.turn.found == 1 and task.kibo_farm_deadline is None
         # Once is enough
         task.run()
         assert task.runs[2:] == [('camps', {3})]
 
-    def test_two_tries_a_day(self, task):
-        task.results = [0, 0]
+    @pytest.mark.parametrize('result', ['missed', 'misread'])
+    def test_two_tries_a_day(self, task, result):
+        """Also with a catch whose name was read as another species: the cards are not paid for all day"""
+        task.results = [result] * 2
         for _ in range(3):
             task.run()
         assert [run[0] for run in task.runs] == ['boss', 'camps', 'boss', 'camps', 'camps']
-        assert task.config.turn.found == 0
+        assert task.config.turn.found == 2 * (result == 'misread')
         # Nothing else is left: tomorrow again, not on Monday
         task.wanted = ({self.MONKEY}, set())
         task.runs.clear(), task.delays.clear()
@@ -515,12 +527,28 @@ class TestBosses:
         task.run()
         assert task.delays[1:] == [{'server_update': 'weekday1-04:00'}]
 
+    def test_an_error_in_the_fight(self, task):
+        """The next run begins with the camps, three errors in a row would end the scheduler"""
+        task.results = ['error']
+        with pytest.raises(GameStuckError):
+            task.run()
+        task.run()
+        assert [run[0] for run in task.runs] == ['boss', 'camps']
+
+    @pytest.mark.parametrize('result, tries', [('shiny', 2), ('no card', 0), ('no way', 0), ('missed', 1)])
+    def test_what_counts_as_a_try(self, task, result, tries):
+        task.results = [result]
+        task.run()
+        assert task.state.missed == {'boss:1011012': tries}
+        # Purple and gold cards are made at home
+        assert ('HomeProduce' in task.calls) is (result == 'no card')
+
     @pytest.mark.parametrize('team, map_level, reads, fights', [
-        # Lv.54 / 64 / 74 on the map levels 1 to 3
-        (80, 3, 0, 1), (60, 1, 1, 1), (60, 2, 1, 1), (58, 2, 1, 0), (None, 3, 0, 1)])
+        # Lv.54 / 64 / 74 on the map levels 1 to 3, 100 on the highest: what a level not read counts as
+        (80, 3, 1, 1), (60, 1, 1, 1), (60, 2, 1, 1), (58, 2, 1, 0), (80, 0, 1, 0), (None, 3, 0, 1)])
     def test_far_above_the_team(self, task, monkeypatch, team, map_level, reads, fights):
         monkeypatch.setattr(collector, 'team_level', lambda config: team)
-        task.results, task.map_level = [1], map_level
+        task.results, task.map_level = ['caught'], map_level
         task.run()
         assert task.levels_read == reads and [run[0] for run in task.runs].count('boss') == fights
 
@@ -624,8 +652,12 @@ def test_changed_settings_make_it_due(tmp_path, monkeypatch):
     assert [collector.collect_settings_changed(config) for _ in range(3)] == [True, False, False]
     # The file of a release that had no such setting yet
     file = ConfigFile('t', 'kibo_collect_settings', folder=str(tmp_path))
-    file.save({key: value for key, value in file.load().items() if key != 'Bosses'})
+    old = {key: value for key, value in file.load().items() if key != 'Bosses'}
+    file.save(old)
     assert collector.collect_settings_changed(config) is False
+    # Switched on before the first run with this release
+    settings['Bosses'] = True
+    assert [collector.collect_settings_changed(config) for _ in range(2)] == [True, False]
     settings.update(Area='valley', Enable=False)
     assert collector.collect_settings_changed(config) is False
 

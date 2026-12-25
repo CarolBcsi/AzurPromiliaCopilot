@@ -44,7 +44,7 @@ from tasks.map.route.extra import (
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.record import RouteRecord
 from tasks.kibo.target import LEVEL_MARGIN
-from tasks.trial.level import MAP_LEVEL_BUTTON, level_name
+from tasks.trial.level import level_name
 from tasks.world.keywords import WorldBoss
 
 VALLEY, VILLAGE, CITY = 100000, 200000, 101000
@@ -67,7 +67,7 @@ NEST_NEAR_M = 60.
 # Share of the eggs of a map that hatch a species never star-linked, with less its nests are left alone: 燃喵 is in one
 # egg of 2000 of 新芽山谷
 NEST_CHANCE = 0.01
-# One try at a world boss for its species: seconds with the way there, and tries a day. A fight is two minutes
+# One try at a world boss for its species: seconds after which no new visit is started, and tries a day
 BOSS_SECONDS = 600
 BOSS_TRIES = 2
 # Why a species is not to be had now, for the log
@@ -245,8 +245,8 @@ def collect_settings_changed(config):
         return False
     now = {key: config.cross_get('KiboCollect', 'KiboCollect', key) for key in KiboCollect.SETTINGS}
     before = file.load()
-    # A setting this release brought is not one the player changed
-    if all(before.get(key, value) == value for key, value in now.items()):
+    # In the file of a release before the setting it was off
+    if all(before.get(key, False) == value for key, value in now.items()):
         return False
     file.save(now)
     return True
@@ -468,16 +468,17 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
     def collect_boss_fits(self, boss):
         """
         Returns:
-            bool: False for one far above the team. The level of its map is read only where it decides
+            bool: False for one far above the team. A team whose level was never read goes, as it does to the camps
 
         Pages:
             in: Any
-            out: page_bigmap if it was read
+            out: page_bigmap if the level of its map was read
         """
         team = team_level(self.config)
-        if not team or boss.level(max(MAP_LEVEL_BUTTON)) <= team + LEVEL_MARGIN:
+        if not team:
             return True
-        level = boss.level(self.map_level_get(boss.plane_id))
+        # Not readable: the highest it has
+        level = boss.level(self.map_level_get(boss.plane_id)) or max(level for _, level in boss.levels)
         if level <= team + LEVEL_MARGIN:
             return True
         logger.info(f'[KiboCollect] {boss.cn} Lv.{level} 比队伍 Lv.{team} 强太多，不去 / too strong for the team')
@@ -486,7 +487,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
     def collect_boss(self, boss):
         """
         One try at a boss over the farm: the way, the look for a special kibo, the fight down to its catch HP, the
-        cards, the clears of the day.
+        cards, the clears of the day. A visit counts as a try whatever came of it, one that ends in an error or meets
+        a special one closes the boss for the day.
 
         Args:
             boss (WorldBoss):
@@ -499,24 +501,34 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             out: page_main
         """
         logger.hr(f'Kibo collect boss {boss.cn} {boss.position}', level=2)
+        state, key = self.kibo_collect_state(), f'boss:{boss.id}'
+        tries = state.missed.get(key, 0)
+        # Taken back below. Without it an error in the fight would come first in the next run again
+        state.missed[key] = BOSS_TRIES
+        state.save()
         caught = 0
         if self.collect_boss_fits(boss):
             # On the way only what is proven ordinary is fought, for the boss itself the setting decides
             self.farm_cards_only = True
             self.kibo_farm_deadline = self.kibo_collect_deadline.part(BOSS_SECONDS)
+            self._farm_stats = None
             caught = self.kibo_farm(
                 boss.pet, count=1, method='boss_only', family=False, boss_id=boss.id,
+                # One visit: not again after a minute if it died, or if it stands there no more
+                max_wait=0,
                 boss_reserve=self.config.cross_get('KiboCatch', 'KiboCatch', 'BossCardReserve', default=5),
                 shiny_action=self.config.cross_get('KiboCatch', 'KiboCatch', 'ShinyBossAction', default='abort'))
             self.kibo_farm_deadline = None
             self.ui_goto_main()
-        state = self.kibo_collect_state()
+            stats = self._farm_stats
+            if stats is None or not stats.shiny_seen:
+                # Not visited: no way there, no cards, no clear left, or it respawns
+                state.missed[key] = tries + int(stats is not None and stats.visits > 0)
+        else:
+            state.missed[key] = tries + 1
+        state.save()
         if caught:
             turn_found(self.config, 1)
-        else:
-            key = f'boss:{boss.id}'
-            state.missed[key] = state.missed.get(key, 0) + 1
-            state.save()
         logger.info(f'[KiboCollect] {boss.cn}: {"caught" if caught else "not caught"}')
         return bool(caught)
 
@@ -660,6 +672,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         self.ui_goto_main()
         self.kibo_caught = 0
         self.nest_eggs, self.nests_missed = 0, frozenset()
+        self.kibo_boss_no_card = False
         self.kibo_follower_was_out = None
         self.collect_gains = species_gains(ExplorePanelStore.for_config(self.config))
         self.kibo_collect_deadline = TurnLimit(self.config, config.TimeLimit * 60).start()
@@ -702,7 +715,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
         if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
-            if self.kibo_no_card or (
+            if self.kibo_no_card or self.kibo_boss_no_card or (
                 self.kibo_caught and not self.kibo_card_unreadable
                 and needs_card_crafting(self.config, stock_record=CardStockRecord.for_config(self.config))
             ):
