@@ -26,6 +26,7 @@ from module.base.lang import game_lang
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
 from tasks.kibo_planner import catalog
 from tasks.kibo_planner.model import KiboGoal, KiboPlan
+from tasks.planner.gear import is_carry
 
 # Factors a kibo holds at most (奇波因子果 系统说明: 每只奇波最多拥有8个因子)
 FACTOR_SLOTS = 8
@@ -55,11 +56,12 @@ class GrowTarget:
         return tuple(s.id for s in catalog.family_chain(self.species.id))
 
 
-def grow_targets(plan: KiboPlan) -> List[GrowTarget]:
+def grow_targets(plan: KiboPlan, carry: bool = False) -> List[GrowTarget]:
     """
     The kibo KiboPlanner names for growing: its combat goals with an owned kibo, in the plan's order (the active
     squad first). Codex and labour goals are kibo to catch, not to grow: 源脉, factors and potential are combat
-    stats, a labour kibo works by its home talents.
+    stats, a labour kibo works by its home talents. `carry`: only the one the damage dealer of the
+    squad has with it now.
     """
     out = []
     for goal in plan.goals:
@@ -74,6 +76,11 @@ def grow_targets(plan: KiboPlan) -> List[GrowTarget]:
             target_dna=tuple(int(d) for d in goal.dna_ids or ()),
             recommend_dna=tuple(final.dna_recommend or species.dna_recommend or ()),
         ))
+    if carry:
+        # TeamSet's queue is of kibo that nobody carries yet
+        out = [target for target in out if ':queue:' not in target.goal.goal_id]
+        squad = [target.goal.owner for target in out]
+        out = [target for target in out if is_carry(target.goal.owner, squad)]
     return out
 
 
@@ -140,12 +147,13 @@ def vein_track(species: KiboSpecies) -> Optional[KiboStarSoul]:
     return KiboStarSoul.instances.get(species.starsoul_id) if species.starsoul_id else None
 
 
-def vein_target(track: Optional[KiboStarSoul], nodes: int) -> Tuple[int, bool]:
+def vein_target(track: Optional[KiboStarSoul], nodes: int, highest: int = 5) -> Tuple[int, bool]:
     """
     Where 源脉 stops for a plan of `nodes` nodes: (stage, whether its 源脉蜕变 is pressed too).
 
     The screen shows the stage, not the node inside it, so the target is in stages: the stage of the last node
-    planned, and its 源脉蜕变 only if that node is the stage's last. (0, False) grows nothing.
+    planned, and its 源脉蜕变 only if that node is the stage's last. (0, False) grows nothing. `highest`: no stage
+    beyond this one, which is finished.
     """
     if track is None or nodes <= 0:
         return 0, False
@@ -153,6 +161,8 @@ def vein_target(track: Optional[KiboStarSoul], nodes: int) -> Tuple[int, bool]:
     if not real:
         return 0, False
     last = real[min(nodes, len(real)) - 1]
+    if last.group > highest:
+        return highest, True
     return last.group, last.type == 2
 
 
@@ -177,6 +187,8 @@ class VeinBudget:
     uni: int
     reserve: int
     spent: int = 0
+    # From the screen, not from the stock of an earlier read
+    read: bool = False
 
     def allows(self, cost: int) -> bool:
         return self.uni - self.spent - cost >= self.reserve

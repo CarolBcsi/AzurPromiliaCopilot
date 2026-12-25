@@ -105,7 +105,8 @@ def egg_gains(gains):
 def egg_rank(egg, record, order=LABOUR_PRIORITY, priority=None, gains=None):
     """
     Sort key of an egg in the hatchery, the smallest first:
-    1. eggs that always hatch a species the codex lacks, the larger the share of such species the earlier;
+    1. eggs that always hatch a species the codex lacks, the larger the share of such species the earlier; then those
+       of a species the 探索度 still wants (`gains`): one that was only evolved is owned, and has no star-link yet;
     2. when `priority` (`egg_id -> bonus`) is supplied, KiboPlanner goal eggs rank ahead of generic eggs (0.5 vs 1..4)
        while keeping `tier == 0` for codex-completing sure eggs;
     3. eggs that always hatch a species with a strong labour score (LABOUR_WANTED), the best score first;
@@ -133,7 +134,8 @@ def egg_rank(egg, record, order=LABOUR_PRIORITY, priority=None, gains=None):
     )
     labour = max((labour_best(s) for s in species), default=0)
     need = min((labour_need(s, order) for s in species), default=len(order))
-    if sure and missing > 0:
+    gain = gains.get(egg.id, 0.) if gains else 0.
+    if sure and (missing > 0 or gain > 0):
         tier = 0
     elif sure and labour >= LABOUR_WANTED:
         tier = 1
@@ -143,7 +145,6 @@ def egg_rank(egg, record, order=LABOUR_PRIORITY, priority=None, gains=None):
         tier = 3
     else:
         tier = 4
-    gain = gains.get(egg.id, 0.) if gains else 0.
     if priority is None:
         return tier, -missing, -labour, need, -egg.rarity, -gain, egg.id
     bonus = float(priority.get(egg.id, 0.0)) if priority else 0.0

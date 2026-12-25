@@ -11,6 +11,8 @@ import random
 import time
 from types import SimpleNamespace
 
+import numpy as np
+
 from tasks.explore.minigames.chick_field import BODY, STEP
 from tasks.explore.minigames.chick_pilot import Pilot
 from tasks.explore.minigames.chick_plan import MOVES, planner
@@ -32,6 +34,10 @@ class Chick:
                  run=5.7, glide=2.5, lift=7., reach=1.2):
         self.planner, self.ways, self.field = planner, planner.ways, planner.field
         self.tables = [t.copy() for t in self.ways.next]
+        # If all of her has room at a node
+        self.room = np.zeros(len(self.ways.cells), bool)
+        used = self.ways.nodes >= 0
+        self.room[self.ways.nodes[used]] = self.ways.fits[used]
         self.air = {}
         self.random = random.Random(seed)
         self.look, self.late, self.noise, self.seconds, self.things = look, late, noise, seconds, things
@@ -49,8 +55,8 @@ class Chick:
         self.track = []
         self.pictures = []
 
-    def send(self, what, *values, after=0.):
-        self.inputs.append((self.now + after + self.late, what, values))
+    def send(self, what, *values):
+        self.inputs.append((self.now + self.late, what, values))
 
     def step(self):
         self.now += TICK
@@ -107,7 +113,8 @@ class Chick:
                     return False
                 if floor > self.y - STEP and self.y - self.ways.height(self.node) < .5:
                     way = MOVES.index((new[0] - old[0], new[1] - old[1]))
-                    if self.tables[way][self.node] < 0:
+                    # Down a bank she slides to where the cells leave her no room, and comes out as she came in
+                    if self.tables[way][self.node] < 0 and self.room[self.node]:
                         return False
         self.x, self.z = x, z
         return True
@@ -122,19 +129,24 @@ class Screen:
         self.image = None
         self.camera = 0.
         self.seen = [(0., chick.x, chick.z, 0)]
-        self.frame_time = 0.
+        self.frame_time = self.last = 0.
 
     def frames(self):
         chick = self.chick
         while chick.now < chick.seconds and chick.left:
-            until = chick.now + chick.look * chick.random.uniform(.8, 1.3)
-            while chick.now < until:
-                chick.step()
-                self.seen.append((chick.now, chick.x, chick.z, len(chick.taken)))
+            # The time a touch took is a part of it
+            self.run(max(self.last + chick.look * chick.random.uniform(.8, 1.3), chick.now + .1))
+            self.last = chick.now
             chick.track.append((round(chick.now, 2), chick.x, chick.z, chick.y))
             self.frame_time = chick.now - .1
             self.shown = self.at(self.frame_time)
             yield self.image
+
+    def run(self, until):
+        chick = self.chick
+        while chick.now < until:
+            chick.step()
+            self.seen.append((chick.now, chick.x, chick.z, len(chick.taken)))
 
     def at(self, when):
         return self.seen[max(0, len(self.seen) - 1 - round((self.chick.now - when) / TICK))]
@@ -150,12 +162,15 @@ class Screen:
         return SimpleNamespace(position=(x + r.gauss(0, n), z + r.gauss(0, n)), local=True, plane=self.plane,
                                camera=cone % 360.)
 
-    def steer(self, angle, radius=40):
+    def steer(self, angle, radius=40, after=0.):
+        # The device waits, and so does who sent it
+        self.run(self.chick.now + after)
         off = math.radians(angle - self.camera + self.view + self.chick.random.gauss(0, 2))
         self.chick.send('stick', math.sin(off), math.cos(off))
 
     def release(self, after=0.):
-        self.chick.send('stick', 0., 0., after=after)
+        self.run(self.chick.now + after)
+        self.chick.send('stick', 0., 0.)
 
     def click(self, button):
         self.chick.send('tap')
@@ -191,6 +206,18 @@ def mix_up(pilot, wrong):
     pilot._which = another
 
 
+def beside(plan, point, seed):
+    """Where she stands when the round begins: somewhere beside who was talked to (10104 12-25: 2.4 m)"""
+    rand, ways = random.Random(seed), plan.ways
+    for _ in range(200):
+        turn, far = rand.uniform(0, 2 * math.pi), rand.uniform(1.4, 2.6)
+        place = point[0] + far * math.sin(turn), point[1] + far * math.cos(turn)
+        node = ways.node(place, .8)
+        if node is not None and ways.weight[node] == 1. and ways.height(node) > -1.:
+            return place
+    return point
+
+
 def play(plan, spec, plan_time=0., screen=Screen, wrong=(), **kwargs):
     """
     Args:
@@ -199,7 +226,7 @@ def play(plan, spec, plan_time=0., screen=Screen, wrong=(), **kwargs):
     Returns:
         tuple[int, float, Chick]: Seeds, seconds, the round
     """
-    chick = Chick(plan, spec.pos[:2], **kwargs)
+    chick = Chick(plan, beside(plan, spec.pos[:2], kwargs.get('seed', 0)), **kwargs)
     ui = screen(chick)
     ui.plane = spec.plane
 
@@ -214,10 +241,7 @@ def play(plan, spec, plan_time=0., screen=Screen, wrong=(), **kwargs):
         # The search takes its time in the game too
         begun = time.perf_counter()
         out = first()
-        until = chick.now + (time.perf_counter() - begun) * plan_time
-        while chick.now < until:
-            chick.step()
-            ui.seen.append((chick.now, chick.x, chick.z, len(chick.taken)))
+        ui.run(chick.now + (time.perf_counter() - begun) * plan_time)
         return out
 
     pilot.plan = timed

@@ -209,6 +209,30 @@ class TestReport:
         self._file(account, 'events', {'version': 1, 'events': records})
         assert '没有落下的' in self._report(account)[1]
 
+    def test_event_rewards_left(self, account):
+        account.config.get_all_tasks = lambda: []
+        account.set(NOON, DailyActivity=100)
+        account.done(NOON)
+        end = int((NOON + timedelta(days=2, hours=5)).timestamp())
+        tabs = {'栗栗花的大计划': {'since': '2026-12-21', 'day': '2026-12-22', 'end': end}}
+
+        def report():
+            self._file(account, 'event_waits', {'version': 1, 'tabs': tabs})
+            return self._report(account)[1]
+
+        assert '要你自己去做：栗栗花的大计划：还剩 3 天（' in report()
+        # A task that is off would play it
+        tabs['花会缘结之约'] = dict(tabs['栗栗花的大计划'], end=end - 3600)
+        account.config.cross_set('EventSim', 'Scheduler', 'Enable', False)
+        content = report()
+        assert '要你自己去做：花会缘结之约：还剩 3 天（' in content
+        assert '，打开「养成活动」后 APC 也会做；栗栗花的大计划：' in content
+        account.config.cross_set('EventSim', 'Scheduler', 'Enable', True)
+        assert '花会缘结之约' not in report()
+        # Done since: the last sweep has not seen its dot
+        tabs['栗栗花的大计划']['day'] = '2026-12-21'
+        assert '没有落下的' in report()
+
     def test_crisis_stages_left_out(self, account):
         account.config.get_all_tasks = lambda: []
         account.done(NOON)
@@ -226,9 +250,9 @@ class TestReport:
                  'next': {'damage': 1.08, 'who': '源千代', 'hp': 1.0, 'pieces': ['暗华缭乱 +8'],
                           'missing': {'普通的灵粹': 10}, 'unread': ['移形软壳']}}
 
-        def report(data, hours=0):
+        def report(data, hours=0, refused=()):
             when = int((NOON + timedelta(hours=hours)).timestamp())
-            self._file(account, 'grow', {'time': when, 'short': [], 'loose': data})
+            self._file(account, 'grow', {'time': when, 'short': [], 'loose': data, 'refused': list(refused)})
             return self._report(account)[1]
 
         content = report(loose)
@@ -240,6 +264,12 @@ class TestReport:
         assert '可以手动换上' in report(better) and '按规划穿戴' in report(better)
         account.config.cross_set('Grow', 'Grow', 'GearEquip', 'plan')
         assert '这次没换上' in report(better)
+        # Given up after two runs: named on that day, and not again
+        row = {'who': '源千代', 'name': '暗华缭乱', 'gear': 1, 'level': 0, 'runs': 2, 'day': '2026-12-22', 'apc': '1.0'}
+        assert '暗华缭乱没能换到源千代身上' in report(better, refused=[row])
+        assert '下次养成再试' not in report(better, refused=[{**row, 'name': '暗华缭乱 +8'}])
+        assert '没能换到' not in report(better, refused=[{**row, 'day': '2026-12-21'}])
+        assert '没能换到' not in report(better, refused=[{**row, 'runs': 1}])
         # Nothing known but that they are there
         assert report({'pieces': loose['pieces']}).count('背包里有规划的装备没穿') == 1
         # Somebody outside the team wears one

@@ -166,9 +166,11 @@ def undone(config, row, lang, current=True, folder=None, now=None):
                         f'Kibo duel: the next region level opens with the side quest {names}'
                         f'{f" ({why[1]})" if why else ""}'))
     out += _loose_gear(config, _side_file(config, 'grow', folder), row['day'], lang)
+    out += _refused_gear(_side_file(config, 'grow', folder), row['day'], lang)
     out += _ready_kibo(_side_file(config, 'grow', folder), _side_file(config, 'team', folder), row['day'], lang)
     out += _side_quests(_side_file(config, 'side_story', folder), row['day'], lang)
     out += _events(config, _side_file(config, 'events', folder).get('events') or {}, row['day'], lang, now)
+    out += _event_waits(config, _side_file(config, 'event_waits', folder).get('tabs') or {}, row['day'], lang, now)
     unproven = (_side_file(config, 'tiers', folder).get('unproven') or {}).get('crisis') or {}
     if unproven.get('day') == row['day'] and unproven.get('stages'):
         names = '、'.join(f'「{name}」' for name in unproven['stages'])
@@ -262,9 +264,14 @@ def _loose_gear(config, data, day, lang):
     if better:
         out += text(lang, f'按计算换上{listed(better["pieces"])}后{does(better)}，',
                     f'By calculation, with {listed(better["pieces"])} on: {does(better)}. ')
-        out += text(lang, '这次没换上，下次养成再试', 'It was not put on this time, the next Growth run tries again') \
-            if wear else text(lang, '可以手动换上，或把养成的「一键装备」改为「按规划穿戴」',
-                              'Put it on by hand, or set 一键装备 of Growth to "Wear the plan"')
+        if not wear:
+            out += text(lang, '可以手动换上，或把养成的「一键装备」改为「按规划穿戴」',
+                        'Put it on by hand, or set 一键装备 of Growth to "Wear the plan"')
+        elif {row['name'] for row in _given_up(data)} & set(better['pieces']):
+            out += text(lang, '这次没换上', 'It was not put on this time')
+        else:
+            out += text(lang, '这次没换上，下次养成再试',
+                        'It was not put on this time, the next Growth run tries again')
         return [out]
     if whole:
         out += text(lang, f'按计算现在换上还不划算（{does(whole)}），先不换。',
@@ -280,6 +287,35 @@ def _loose_gear(config, data, day, lang):
                         f'; still missing: {missing}. Smelting gear you no longer use, by hand, gives back all of its '
                         f'enhancement materials')
     return [out.rstrip('。 ')]
+
+
+def _given_up(data):
+    """
+    Args:
+        data (dict): config/<config>.grow.json, of the last Grow run. `refused` is of GrowWear.gear_tried()
+
+    Returns:
+        list[dict]: Pieces Grow does not try to put on again with this version
+    """
+    from tasks.grow.feed import REFUSED_RUNS
+    return [row for row in data.get('refused') or [] if row['runs'] >= REFUSED_RUNS]
+
+
+def _refused_gear(data, day, lang):
+    """
+    Args:
+        data (dict): As _given_up()
+        day (str): Of the report. A piece is named on the day it was given up, and not again
+        lang (str):
+
+    Returns:
+        list[str]:
+    """
+    return [text(lang, f'{row["name"]}没能换到{row["who"]}身上（连续 {row["runs"]} 次养成都没换成），材料先给别的装备。'
+                       f'可以手动换上，APC 更新后会再试',
+                 f'{row["name"]} could not be put on {row["who"]} ({row["runs"]} Growth runs in a row), its materials '
+                 f'go to other gear for now. Put it on by hand, or APC tries again after its next update')
+            for row in _given_up(data) if row['day'] == day]
 
 
 def _side_quests(data, day, lang):
@@ -359,6 +395,46 @@ def _events(config, records, day, lang, now):
             out.append(text(lang, f'活动商店在为还没解锁的商品留着货币：{goods}',
                             f'The event shop keeps its currency for locked goods: {goods}'))
     return out
+
+
+def event_wait_text(wait, lang, now=None):
+    """
+    Args:
+        wait (EventWait):
+        lang (str):
+        now (datetime): Default now
+
+    Returns:
+        str: 栗栗花的大计划：还剩 3 天（01-05 03:59 结束）
+    """
+    days, until = wait.days_left(now), _clock(wait.end)
+    out = text(lang, f'{wait.name(lang)}：还剩 {days} 天（{until} 结束）',
+               f'{wait.name(lang)}: {days} {"day" if days == 1 else "days"} left (ends {until})')
+    if wait.task:
+        name = task_name(wait.task, lang)
+        out += text(lang, f'，打开「{name}」后 APC 也会做', f', APC plays it with {name} on')
+    return out
+
+
+def _event_waits(config, tabs, day, lang, now):
+    """
+    Args:
+        config (Config):
+        tabs (dict): config/<config>.event_waits.json, of the claim sweep of Freebies
+        day (str): Of the report
+        lang (str):
+        now (datetime):
+
+    Returns:
+        list[str]:
+    """
+    from tasks.event.waiting import event_waits
+    waits = event_waits(config, tabs, day, now)
+    if not waits:
+        return []
+    listed = text(lang, '；', '; ').join(event_wait_text(wait, lang, now) for wait in waits)
+    return [text(lang, f'限时活动还有奖励没拿到，要你自己去做：{listed}',
+                 f'Events with rewards left that wait for you: {listed}')]
 
 
 def _due(config, task, now):

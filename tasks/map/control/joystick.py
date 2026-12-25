@@ -147,7 +147,7 @@ class Joystick:
     def screen_angle(self, bearing):
         return (bearing - self.camera) % 360
 
-    def steer(self, bearing, run=False, radius=None):
+    def steer(self, bearing, run=False, radius=None, after=0.):
         """
         Push the joystick towards a world bearing, put the finger down if it is not.
 
@@ -155,6 +155,9 @@ class Joystick:
             bearing (float): World bearing, degrees
             run (bool): Push to the run radius, on a mount that is the walk radius
             radius (float): Override the push radius, pixels
+            after (float): Seconds the push there is now goes on before, part of the touch: finer than a frame. The
+                call returns when they are over, so "now + after" needs the clock from before it. A push that does not
+                change returns at once
         """
         if radius is None:
             radius = RADIUS_RUN if run and not self.mounted() else RADIUS_WALK
@@ -164,10 +167,12 @@ class Joystick:
         self.camera_drag.moved()
         builder = self._builder(CONTACT_JOYSTICK)
         held = self.point
+        if after > 0:
+            builder.wait(int(after * 1000))
         if held is None:
             x, y = JOYSTICK_CENTER
             # What is left of the rest after the last lift
-            rest = TOUCH_LIFT_REST - max(time.time() - self._lift_time, 0.) * 1000
+            rest = TOUCH_LIFT_REST - max(time.time() + max(after, 0.) - self._lift_time, 0.) * 1000
             if rest > 0:
                 builder.wait(int(rest))
             builder.down(x, y).commit().wait(30)

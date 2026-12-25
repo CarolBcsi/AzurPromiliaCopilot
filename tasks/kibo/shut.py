@@ -17,6 +17,9 @@ class StarlinkShut:
     """
     What the screen shows while the star-link button is tapped and the mode does not open. The game says nothing: no
     toast, and the button looks as ever, in a fight too (four frames of 12-25 05:24 and 10:43).
+    A fight as such does not shut it: a boss being fought is thrown at every day. Single taps go unheard. Counted did 8
+    of 28 with an HP bar on screen, 89 of 141 at a boss, 285 of 358 else (logs of December). On the three frames known
+    of it she had a foot off the ground, hit, or swaying next to a big kibo.
     """
 
     def __init__(self):
@@ -76,9 +79,23 @@ class StarlinkShut:
         Returns:
             str: The frame in log/bug, '' if there is none
         """
-        if self.image is None:
+        return self._keep(self.image, f'starlink_shut_{self.reason}')
+
+    def keep_tap(self, image):
+        """
+        Args:
+            image (np.ndarray): After a tap without an answer
+
+        Returns:
+            str: As for keep()
+        """
+        return self._keep(image, 'starlink_ignored')
+
+    @staticmethod
+    def _keep(image, name):
+        if image is None:
             return ''
-        file = save_frame(self.image, 'bug', f'starlink_shut_{self.reason}', quick=True)
+        file = save_frame(image, 'bug', name, quick=True)
         if file:
             logger.info(f'Kept: {file}')
         return file

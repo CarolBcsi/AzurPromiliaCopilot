@@ -70,6 +70,20 @@ class TestEggGains:
                                                                               gains=gains)
 
 
+    def test_a_sure_egg_of_an_owned_species(self):
+        # 焰翎龙 came by evolution: the codex has it, the 探索度 has no star-link of it
+        dragon = KiboEgg.find('焰翎龙蛋')
+        ident = EggHatch.instances[dragon.id].species[0]
+        r = record([500258, 500156, ident])
+        gains = egg_gains({ident: 1.})
+        eggs = [RANDOM, dragon, SPARROW, FOX, BEAVER]
+        assert sorted(eggs, key=lambda e: egg_rank(e, r))[:2] == [BEAVER, FOX]
+        # After the species the codex lacks, before every other egg, the plan of the player included
+        for priority in (None, {FOX.id: 5.}):
+            ranked = sorted(eggs, key=lambda e: egg_rank(e, r, priority=priority, gains=gains))
+            assert ranked[:3] == [BEAVER, dragon, FOX]
+
+
 class TestEggRank:
     def test_order(self):
         # the codex has 小芽狐 and 火花雀 but not 河狸仔 nor 小雪狼

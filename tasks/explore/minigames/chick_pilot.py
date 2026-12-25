@@ -8,6 +8,7 @@ should be on.
 import math
 import time
 
+import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -18,15 +19,28 @@ from tasks.explore.minigames.chick_plan import DROP, FLIGHT, GLIDE, LAND, LIFT, 
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 
-# Seconds from an input until it shows in the picture
+# Seconds from an input until it shows in the picture, until her own way tells it better, and what that may be: another
+# emulator, or a phone over the network
 DELAY = .3
+DELAYS = tuple(n / 100 for n in range(10, 65, 5))
+# How much a reading of the place that is far off can count against a delay, metres, from which on no delay explains it,
+# and what is kept of the older ones
+OFF, HOLDS, OLD = .8, .5, .97
 # Metres to a corner of the way at which she turns, on the ground and in the air, and to the end of it at which she is
 # there
 CORNER, TURN, THERE = .5, .25, .45
 # Metres a second between hers in the air and on the ground
 FLYING = 4.
+# Seconds the pushes are kept: longer than a picture and the delay
+KEPT = 4.
+# Ways that are kept at each step of the search when the best two do not lead to all seeds
+WIDE = 10
+# Looks until a view is taken that no two readings agree on
+PATIENT = 8
 # Seconds without a metre before something is in the way
 HELD = 1.
+# Corners back at which she may be when something holds her
+AROUND = 4
 # Seconds aside and forward again where something is in the way: around most things without a new plan
 ASIDE, AGAIN = .25, .3
 # Seconds the counter may be late, and metres to a seed that will count
@@ -46,6 +60,8 @@ class Motion:
 
     def __init__(self):
         self.place = self.time = None
+        self.delay = DELAY
+        self.errors = {late: 4. * (late - DELAY) ** 2 for late in DELAYS}
         self.pushes = [(-math.inf, 0., 0.)]
         self.track = []
 
@@ -53,35 +69,76 @@ class Motion:
         """A push towards a bearing as sent, None for the stick let go"""
         turn = math.radians(angle or 0.)
         x, z = (0., 0.) if angle is None else (speed * math.sin(turn), speed * math.cos(turn))
-        self.pushes = [*self.pushes[-12:], (now + DELAY, x, z)]
+        # What shows by now at the latest, and all after it. One look sends several
+        old = [p for p in self.pushes if p[0] < now - KEPT]
+        self.pushes = [*old[-1:], *(p for p in self.pushes if p[0] >= now - KEPT), (now, x, z)]
+
+    def legs(self, delay=None):
+        """What the pictures show of the pushes: (begin, end, x, z), metres a second"""
+        late = self.delay if delay is None else delay
+        ends = [p[0] + late for p in self.pushes[1:]] + [math.inf]
+        return [(begun + late, end, x, z) for (begun, x, z), end in zip(self.pushes, ends)]
 
     def fix(self, place, taken):
         if self.time is not None and taken <= self.time:
             return
+        if self.time is not None:
+            self._learn(place, taken)
         self.place, self.time = place, taken
         self.track = [*self.track[-12:], (taken, *place)]
+
+    def _learn(self, place, taken):
+        """
+        The delay by which the pushes tell best how far she went between two pictures. Where none changed all do, and
+        none does where something holds her
+        """
+        gone = place[0] - self.place[0], place[1] - self.place[1]
+        off = {late: min(math.dist(gone, self.way(self.time, taken, late)), OFF) ** 2 for late in DELAYS}
+        if max(off.values()) - min(off.values()) < .02 or min(off.values()) > HOLDS ** 2:
+            return
+        self.errors = {late: OLD * error + off[late] for late, error in self.errors.items()}
+        best = min(DELAYS, key=lambda late: (self.errors[late], abs(late - DELAY)))
+        if best != self.delay:
+            logger.info(f'T05: a push shows after {best:.2f}s')
+            self.delay = best
 
     def at(self, when):
         """Where she is at a time, if nothing is in her way."""
         x, z = self.place
-        for (begun, vx, vz), end in zip(self.pushes, [p[0] for p in self.pushes[1:]] + [math.inf]):
+        for begun, end, vx, vz in self.legs():
             seconds = min(end, when) - max(begun, self.time)
             if seconds > 0:
                 x, z = x + vx * seconds, z + vz * seconds
         return x, z
 
-    def way(self, begin, end):
+    def way(self, begin, end, delay=None):
         """Metres the stick pushed her between two times of pictures, (x, z)"""
         x = z = 0.
-        for (begun, vx, vz), until in zip(self.pushes, [p[0] for p in self.pushes[1:]] + [math.inf]):
+        for begun, until, vx, vz in self.legs(delay):
             seconds = max(0., min(end, until) - max(begun, begin))
             x, z = x + vx * seconds, z + vz * seconds
         return x, z
 
+    def path(self, place, begin):
+        """
+        Her way from a place at a time to where she is now: round the corners she was sent round in between, for on the
+        straight line she misses the seed that stands at one.
+        """
+        end, here = self.time, self.place
+        if end - begin < .01:
+            return [place, here]
+        x, z = self.way(begin, end)
+        off = here[0] - place[0] - x, here[1] - place[1] - z
+        out = [place]
+        for turn in sorted(t for t, *_ in self.legs() if begin < t < end):
+            x, z = self.way(begin, turn)
+            part = (turn - begin) / (end - begin)
+            out.append((place[0] + x + part * off[0], place[1] + z + part * off[1]))
+        return [*out, here]
+
     def pushed(self, since):
         """If the stick was held without a break in the time of the pictures since then."""
-        return not any(vx == vz == 0. and end > since and begun < self.time for (begun, vx, vz), end in
-                       zip(self.pushes, [p[0] for p in self.pushes[1:]] + [math.inf]))
+        return not any(vx == vz == 0. and end > since and begun < self.time for begun, end, vx, vz in self.legs())
 
     def speed(self, seconds=.7):
         """Metres a second over the last pictures she was pushed in, None if they are too few."""
@@ -100,6 +157,8 @@ class Compass:
     STEADY = 4
     # Degrees two readings differ, and she goes another way than she was sent
     SAME, WRONG = 20., 35.
+    # Along a wall she goes another way too, but only as fast as the push goes along it. This much faster is no wall
+    WALL = .12
 
     def __init__(self):
         self.view = self.last = None
@@ -122,9 +181,18 @@ class Compass:
             # It swings (20011: 56, 46, 32, 22)
             self.view = self.last = view
 
-    def went(self, view):
-        """The view by her way since the last picture"""
-        if self.view is None or abs(angle_diff(view, self.view)) < self.WRONG:
+    @property
+    def best(self):
+        """The view, or what most readings say until it is sure. None as long as no two of them agree"""
+        if self.view is not None:
+            return self.view
+        near = [sum(abs(angle_diff(v, w)) < self.SAME for w in self.reads) for v in self.reads]
+        return self.reads[near.index(max(near))] if max(near, default=0) > 1 else None
+
+    def went(self, view, speed=1.):
+        """The view by her way since the last picture, `speed` is what she did of her full speed"""
+        off = 0. if self.view is None else abs(angle_diff(view, self.view))
+        if off < self.WRONG or speed < math.cos(math.radians(off)) + self.WALL:
             self.walked = []
             return
         self.walked = [*self.walked[-1:], view]
@@ -151,7 +219,7 @@ class Pilot:
         self.read_score, self.steady, self.clock = score, steady, clock
         self.motion = Motion()
         self.compass = Compass()
-        # The angles of the stick as they show in the pictures
+        # When the stick was turned, and its angle
         self.sent = []
         self.left = (1 << len(planner.seeds)) - 1
         self.count = 0
@@ -177,6 +245,8 @@ class Pilot:
         self.blocked = [0] * len(planner.seeds)
         # Where and when something was in her way
         self.held = []
+        # Of the speed she should have on the ground, look by look where she goes the way she was sent
+        self.speeds = []
         # The counter as read last
         self.read = None
         self.begun = 0.
@@ -215,10 +285,14 @@ class Pilot:
             self.compass.read(fix.camera)
             self._went(old, before)
             self._climbed(before)
-            view = self.compass.view if self.compass.view is not None else self.compass.last
+            view = self.compass.best
+            if view is None and self.looks >= PATIENT:
+                view = self.compass.last
             if view is not None:
                 ui.joystick.camera = view
-            self._pass(old or fix.position, fix.position)
+            way = [fix.position] * 2 if old is None else self.motion.path(old, before)
+            for a, b in zip(way, way[1:]):
+                self._pass(a, b)
         fresh = [q for q, (gap, when) in self.near.items() if gap < 1.8 and now - when < 2.]
         if fresh or self.looks % 5 == 0:
             self._counted(self.read_score())
@@ -226,7 +300,7 @@ class Pilot:
     def _had_all(self, now):
         """If the round ended with the last seed: it does before the counter shows it. Not by its clock"""
         # The button was missed on three looks
-        late = LATE + DELAY + 4 * self.took
+        late = LATE + self.motion.delay + 4 * self.took
         return now - self.begun < ROUND - 5 and all(
             q in self.near and self.near[q][0] < REACH + .3 and now - self.near[q][1] < late
             for q in range(self.total) if self.left >> q & 1)
@@ -245,15 +319,22 @@ class Pilot:
     def _went(self, old, before):
         """Checks the view by the way since the picture before."""
         now, here = self.motion.time, self.motion.place
-        held = [a for begun, a in self.sent if begun <= now]
-        since = [a for begun, a in self.sent if before is not None and before < begun <= now]
+        late = self.motion.delay
+        held = [a for begun, a in self.sent if begun + late <= now]
+        since = [a for begun, a in self.sent if before is not None and before < begun + late <= now]
         if old is None or not held or None in (held[-1 - len(since)] if len(held) > len(since) else None, *since):
             return
         angles = held[-1 - len(since):]
         far = (GLIDE if self.flying else RUN) * (now - before)
-        if any(abs(angle_diff(a, angles[-1])) > 15 for a in angles) or not .7 * far < math.dist(old, here) > 1.:
+        gone = math.dist(old, here)
+        if any(abs(angle_diff(a, angles[-1])) > 15 for a in angles) or not far or gone < .3:
             return
-        self.compass.went((bearing(old, here) - angles[-1]) % 360.)
+        view, speed = (bearing(old, here) - angles[-1]) % 360., gone / far
+        if (not self.flying and far > 1.5 and self.compass.view is not None
+                and abs(angle_diff(view, self.compass.view)) < Compass.WRONG):
+            self.speeds.append(speed)
+        if gone > 1. and speed > .7:
+            self.compass.went(view, speed)
 
     def _pass(self, a, b):
         """How near the way since the last picture came to the seeds."""
@@ -278,15 +359,22 @@ class Pilot:
         for _ in range(count - self.count):
             gap, q = self._which(now)
             self.booked.append([q, gap, [t[1:] for t in self.motion.track
-                                         if t[0] > self.motion.time - LATE - DELAY] or [self.motion.place]])
+                                         if t[0] > self.motion.time - LATE - self.motion.delay] or [self.motion.place]])
             self._took(q)
         self.count = count
         logger.info(f'T05 pl={self.spec.id}: {count}/{self.total} at {self.motion.place}, feet {self.height:.1f}')
 
     def _which(self, now):
-        """The seed that counts now, and metres to it: the nearest she passed lately, else the nearest to her now"""
+        """
+        The seed that counts now, and metres to it: the first of those she surely took lately, for the counter is late
+        and shows them in turn. Else the nearest she passed, else the nearest to her now
+        """
         left = [q for q in range(self.total) if self.left >> q & 1]
-        near = [(self.near[q][0], q) for q in left if q in self.near and now - self.near[q][1] < LATE + DELAY]
+        late = LATE + self.motion.delay
+        near = [(self.near[q][0], q) for q in left if q in self.near and now - self.near[q][1] < late]
+        sure = [(self.inside[q], gap, q) for gap, q in near if gap < NEAR and q in self.inside]
+        if sure:
+            return min(sure)[1:]
         here = (*self.motion.place, self.height + MIDDLE)
         return min(near) if near else min((math.dist(here, self.planner.seeds[q]), q) for q in left)
 
@@ -328,15 +416,26 @@ class Pilot:
             self.look()
 
     def stop(self, after=0.):
+        # Who sends a touch waits as long as it takes
+        then = self.clock() + max(after, 0.)
         self.ui.joystick.release(after=after)
-        self.motion.push(self.clock() + after)
-        self.sent = [*self.sent[-20:], (self.clock() + after + DELAY, None)]
+        self.motion.push(then)
+        self._note(then, None)
 
-    def go(self, angle):
-        joystick = self.ui.joystick
-        joystick.steer(angle, radius=40)
-        self.sent = [*self.sent[-20:], (self.clock() + DELAY, (angle - joystick.camera) % 360.)]
-        self.motion.push(self.clock(), angle, GLIDE if self.flying else RUN)
+    def _note(self, when, angle):
+        old = [s for s in self.sent if s[0] < when - KEPT]
+        self.sent = [*old[-1:], *(s for s in self.sent if s[0] >= when - KEPT), (when, angle)]
+
+    def go(self, angle, after=0.):
+        """
+        Args:
+            angle: Bearing
+            after: Seconds she goes on before as she does now, finer than a picture
+        """
+        joystick, then = self.ui.joystick, self.clock() + max(after, 0.)
+        joystick.steer(angle, radius=40, after=after)
+        self._note(then, (angle - joystick.camera) % 360.)
+        self.motion.push(then, angle, GLIDE if self.flying else RUN)
 
     def tap(self):
         # In the world an attack lies where this button is: never without it
@@ -347,7 +446,7 @@ class Pilot:
         self.ui.device.click(CHICK_FLIGHT)
         self.ui.device.click_record_remove(CHICK_FLIGHT)
         self.flying = not self.flying
-        self.leaves.append((self.clock() + DELAY, self.flying))
+        self.leaves.append((self.clock() + self.motion.delay, self.flying))
         if self.flying:
             self.up = self.clock()
 
@@ -363,11 +462,14 @@ class Pilot:
         """
         speed, corner = (GLIDE, TURN) if self.flying else (RUN, CORNER)
         since, furthest, best = self.clock(), 0, math.inf
-        n = tried = 0
+        n = m = tried = 0
         self.beside = None
         while True:
             now = self.clock()
-            here = self.motion.at(now + DELAY)
+            here = self.motion.at(now + self.motion.delay)
+            if m > n:
+                # The corners she was sent round already
+                n = min(range(n, m + 1), key=lambda k: (round(self._beside(here, points, k), 1), -k))
             while n < len(points) - 1 and (math.dist(here, points[n][:2]) < corner or self._behind(here, points, n)):
                 n += 1
             gap = math.dist(here, points[n][:2])
@@ -376,15 +478,23 @@ class Pilot:
                 self.stop()
                 return True
             self.go(bearing(here, points[n][:2]))
-            if last and gap / speed < 1.3 * self.took:
-                self.stop(after=gap / speed)
+            # Before the next picture she may be round some corners or at the end
+            m, there, picture = n, now + gap / speed, now + 1.3 * self.took
+            while m < len(points) - 1 and there < picture:
+                a, b = points[m][:2], points[m + 1][:2]
+                self.go(bearing(a, b), after=there - self.clock())
+                m, there = m + 1, there + math.dist(a, b) / speed
+            if m == len(points) - 1 and there < picture:
+                self.stop(after=there - self.clock())
                 self.look()
                 return True
             self.look()
             if n > furthest or gap < best - .5:
                 since, furthest, best = self.clock(), n, gap
-            elif self.clock() - since > HELD + DELAY:
+            elif self.clock() - since > HELD + self.motion.delay:
                 tried += 1
+                # Not the corner she would be at by now, but the one ahead of where she is
+                n = m = self._ahead(self.motion.place, points, max(n - AROUND, 0), n)
                 logger.info(f'T05 pl={self.spec.id}: held at {self.motion.place} on the way to {points[n]}, {tried}')
                 ahead = bearing(self.motion.place, points[n][:2])
                 sides = [a for a in ((ahead + 80) % 360, (ahead - 80) % 360) if self._safe(a)]
@@ -418,6 +528,20 @@ class Pilot:
             return False
         logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} at {self.motion.place}, not {low:.1f}..{high:.1f}')
         return True
+
+    def _ahead(self, here, points, n, m):
+        """The next corner from where she stands, of some"""
+        k = min(range(n, m + 1), key=lambda k: (round(self._beside(here, points, k), 1), k))
+        return k + 1 if k < m and math.dist(here, points[k][:2]) < CORNER else k
+
+    @staticmethod
+    def _beside(here, points, n):
+        """Metres to the way between a corner and the one before it."""
+        (x, z), b = points[max(n - 1, 0)][:2], points[n][:2]
+        dx, dz = b[0] - x, b[1] - z
+        t = ((here[0] - x) * dx + (here[1] - z) * dz) / max(dx * dx + dz * dz, 1e-6)
+        t = min(1., max(0., t))
+        return math.dist(here, (x + t * dx, z + t * dz))
 
     @staticmethod
     def _behind(here, points, n):
@@ -462,7 +586,7 @@ class Pilot:
         self.go(sides[again // 2 % len(sides)])
         self.wait(.7)
         self.stop()
-        self.wait(DELAY)
+        self.wait(self.motion.delay)
 
     def _landed(self):
         """Her leaves are folded without a tap."""
@@ -496,9 +620,11 @@ class Pilot:
             self._pass(self.motion.place, self.motion.place)
         if self.sure > SURE and abs(self.height - step.height) > BESIDE:
             # The picture may be late
-            self.wait(DELAY)
+            self.wait(self.motion.delay)
         if self.sure > SURE and abs(self.height - step.height) > BESIDE:
             logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} after the {step.how}, not {step.height:.1f}')
+            if step.how == 'fold':
+                self.planner.missed(self.motion.place, step.points[0][:2])
             return False
         return True
 
@@ -524,7 +650,8 @@ class Pilot:
         self.frames, way = iter(frames), None
         self.begun = self.clock()
         try:
-            while self.motion.place is None:
+            # Sent the wrong way in the first second she ran into the rocks (10106)
+            while self.motion.place is None or self.compass.best is None and self.looks < PATIENT:
                 self.look()
             while self.left:
                 if way is None:
@@ -550,6 +677,10 @@ class Pilot:
             logger.info(f'T05 pl={self.spec.id}: {e}, {self.count}/{self.total}')
         finally:
             self.ui.joystick.release()
+        if self.speeds:
+            tenth, half, most = np.percentile(self.speeds, (10, 50, 90))
+            logger.info(f'T05 pl={self.spec.id}: {tenth:.2f} {half:.2f} {most:.2f} of the speed expected in '
+                        f'{len(self.speeds)} looks, a push shows after {self.motion.delay:.2f}s')
         return self.count
 
     def plan(self):
@@ -571,6 +702,10 @@ class Pilot:
         few = min((self.tries[q] for q in left if not self.planner.never >> q & 1), default=0) + 2
         left = sum(1 << q for q in left if self.tries[q] <= few)
         way = None if node is None else self.planner.search(node, left, beam=2, aloft=begun - self.up)
+        if way is not None and way.left & ~self.planner.never:
+            # The two best of each step end where she does not come out any more (20010, the last but one)
+            way = min(way, self.planner.search(node, left, beam=WIDE, aloft=begun - self.up),
+                      key=lambda w: (w.left.bit_count(), w.time))
         if way is None or not way.steps:
             logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
             if not self.left & ~self.planner.never:

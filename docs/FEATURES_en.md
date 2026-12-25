@@ -50,12 +50,12 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Notifications** (nothing is sent until you choose a Channel)
 - Bark, ServerChan, PushPlus, WeCom, DingTalk, Lark, Telegram, Discord and ntfy. Start sends a test message.
-- Five kinds of messages, each with its own switch: APC Stopped, Task Paused / Maintenance, Needs You (the kibo box is full, a mine at home has no kibo; at most once a day), Special Kibo and Daily Report.
+- Five kinds of messages, each with its own switch: APC Stopped, Task Paused / Maintenance, Needs You (the kibo box is full, a mine at home has no kibo; at most once a day; an event with rewards left that APC does not play for: once 3 days and once 1 day before it ends), Special Kibo and Daily Report.
 - The key stays on your computer.
 
 **Daily Report**
 - At the "Hour" you set (22 by default), the log gets the day's activity, runs, income and spending, and what was not done and why. It can be sent to your phone too. Start shows it at any time.
-- It also names what waits for you: a full kibo box, duelists APC cannot beat, steps of side quests you have to do, events that are not open yet and locked goods the event shop saves for.
+- It also names what waits for you: a full kibo box, duelists APC cannot beat, steps of side quests you have to do, events that are not open yet, locked goods the event shop saves for, and events with rewards left and the days they still run (noted when Freebies looks at the events page each day).
 
 ## Daily & Rewards
 
@@ -279,6 +279,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Goes first where the most species never star-linked are for the least travel, those that raise 探索度 most before others. On the way it only hits back at enemies it can confirm as ordinary.
 - While wild kibo eggs can still hatch a species never star-linked, it picks up those close to a stop, and the others in the time left ("Pick Up Wild Kibo Eggs", can be turned off).
 - 环影猴, 暗夜守望者 and a few others exist in the wild only as a world elite. With "Catch Kibo Only World Bosses Have" on, one never star-linked is fought down to the HP it can be caught at and then caught: once per species, two tries a day at most (off by default).
+- 尖牙虎, 炎豹 and others attack by themselves: they are star-linked from outside the range at which they notice you.
 - Keeps 20 cards of each kind by default. Once done it stays home; what is left and why is in the log.
 - Kibo far too strong for your team are left until it has grown or the map level is lower.
 - Leaves out species that are only a world boss, and 珍迹 kibo.
@@ -324,14 +325,14 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team to the target level, the lowest first. Automatic aims for the recommended level of your stages (default) or for the current level cap.
 - Gear, 灵子 and 星赐 have their own switches, all off by default. 星赐 gives the runes of the current rank only. While one of them is not in the bag it gives none and never presses the game's button 补齐材料; the log names the rune. With "Team 临阶" also on, a character with all five runes rises to the next rank, its reward is claimed and the next runes follow. This cannot be undone and spends 尤尼 and boss materials. Ranks after VI also take boss materials, spent only with "临阶 with Boss Materials" on.
 - Gear is raised in the order guides advise: weapon, earring and ring of the damage dealer and the rings of the others first, the rest later. Pieces the recommended set will replace are not raised all the way. The growth plan gathers materials in the same order.
-- With 一键装备 set to "Wear the plan", team members put on recommended pieces from the bag when, by calculation, the squad is no weaker for it. A set taken off goes to the member who can use it. This costs nothing and never smelts. A piece worn by a character outside the team is only named in the daily report, unless "Planned gear worn outside the team" is set to "Give it to the team". By default nothing is changed; the daily report names the pieces left in the bag, roughly what they would bring and which materials are missing.
+- With 一键装备 set to "Wear the plan", team members put on recommended pieces from the bag when, by calculation, the squad is no weaker for it. A set taken off goes to the member who can use it. This costs nothing and never smelts. When a change brings next to nothing now and the next step is clearly worth more, the materials are kept for that step. If a piece cannot be put on in two runs in a row, its materials go to other gear and the daily report says so. A piece worn by a character outside the team is only named in the daily report, unless "Planned gear worn outside the team" is set to "Give it to the team". By default nothing is changed; the daily report names the pieces left in the bag, roughly what they would bring and which materials are missing.
 - Always keeps the amounts you set.
 
 **Kibo Plan**
 - Lists which kibo to catch and raise next and what that takes. It only calculates.
 
 **Kibo growth** (off by default, spends 尤尼 and growth items)
-- Does 源脉, factor fruits and factor mutation for your battle kibo by the plan, keeping at least 200,000 尤尼.
+- Does 源脉, factor fruits and factor mutation for your battle kibo by the plan, keeping at least 200,000 尤尼. You can limit it to the kibo of the damage dealer, and set the last 源脉 stage.
 - "Evolve" is off by default because it cannot be undone.
 - Never does potential training, because that uses up the partner kibo.
 

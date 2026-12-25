@@ -66,6 +66,22 @@ REPLACE_EQUIP = Asset(
         ),
     )
 )
+# 装备替换 bottom-right 替换 button: another piece than the one the slot has
+REPLACE_SWAP = Asset(
+    path=_path_, name='REPLACE_SWAP',
+    search=(934, 646, 1048, 699),
+    button=(915, 652, 1065, 692),
+    template=lambda: (
+        Template(
+            area=(968, 659, 1014, 685), color=(115, 116, 118)
+            # source='~gear_replace_swap.webp'
+        ),
+        Template(
+            lang='jp', area=(946, 658, 1036, 687), color=(96, 97, 99)
+            # source='~jp_replace_swap.webp'
+        ),
+    )
+)
 # 装备替换 left-panel active slot title: 下装
 REPLACE_TAB_BOTTOM = Asset(
     path=_path_, name='REPLACE_TAB_BOTTOM',

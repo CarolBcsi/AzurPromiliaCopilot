@@ -121,8 +121,8 @@ EXPLAIN = _table({
     ),
     'emulator_admin': (
         ('模拟器要用管理员身份打开', 'The emulator needs administrator rights'),
-        ('这个模拟器设成了以管理员身份运行，APC 没有这个权限，打不开它',
-         'This emulator is set to run as administrator, APC has no such rights and can not open it'),
+        ('模拟器是以管理员身份运行的，APC 没有这个权限，打不开它，也看不出开着的是哪一个',
+         'The emulator runs as administrator, APC has no such rights: it can not open it, nor see which one is open'),
         ('用管理员身份运行 APC，或者取消模拟器的「以管理员身份运行」；也可以自己先打开模拟器。' + AGAIN[0],
          'Run APC as administrator, or turn that off for the emulator; or open the emulator yourself. ' + AGAIN[1]),
     ),
@@ -397,6 +397,14 @@ EXPLAIN = _table({
          'Buying from the event shop is off, and what is left of the currency is worth nothing after the event'),
         ('进游戏看看还剩多少，自己换掉；或者在「商店」页打开「商店」和「活动商店」',
          'Look in the game what is left and trade it, or turn on Shops and the event shop on the page Shops'),
+    ),
+    'event_reward_left': (
+        ('限时活动还有奖励没拿到，要你自己去做', 'An event has rewards left that wait for you'),
+        ('活动页上还有红点，但没有能直接领取的奖励：要先完成活动里的内容。活动一结束就拿不到了',
+         'Its tab on the events page has a red dot and nothing to claim: something in the event has to be done first. '
+         'After the event the rewards are gone'),
+        ('在结束前进游戏打开活动页看一看，做完下面的活动',
+         'Open the events page in the game before the end and finish the events named below'),
     ),
     'event_shop_locked': (
         ('活动商店里你点名先买的商品还没解锁', 'Goods you want first from the event shop are locked'),

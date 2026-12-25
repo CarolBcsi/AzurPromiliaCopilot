@@ -21,6 +21,8 @@ UNI = ('currency', 2)
 # What Grow can run short of: crystal (characters, 灵子), gear (灵粹, the pieces), uni, fruit (kibo, no commission gives
 # it)
 KINDS = ('crystal', 'gear', 'uni', 'fruit')
+# A piece of gear that could not be put on in so many runs in a row waits for the next version, its materials go on
+REFUSED_RUNS = 2
 
 
 def stage_drops(stage):
@@ -66,7 +68,7 @@ def grow_file(config):
     return ConfigFile(config, 'grow')
 
 
-def grow_record(config, short, now=None, loose=None, kibo=None):
+def grow_record(config, short, now=None, loose=None, kibo=None, refused=None):
     """
     Note the end of a Grow run and what it ran short of.
 
@@ -76,12 +78,13 @@ def grow_record(config, short, now=None, loose=None, kibo=None):
         loose (dict | None): GrowWear.gear_left(), planned gear that lies in the bag, for the report of the day; None if
             this run did not look
         kibo (list[dict] | None): Grow.kibo_ready(), queued kibo that can replace one of the team now, for the report
+        refused (list[dict] | None): GrowWear.gear_refused
         now (float): Epoch seconds
     """
     now = time.time() if now is None else now
     logger.attr('GrowShort', sorted(short))
     grow_file(config).save({'time': int(now), 'short': sorted(short), 'loose': loose or {},
-                            'kibo': kibo or []})
+                            'kibo': kibo or [], 'refused': refused or []})
 
 
 def grow_wanted(config, drops, now=None):
