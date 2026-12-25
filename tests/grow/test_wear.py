@@ -30,6 +30,8 @@ WEAPONS = 'planner/gear_replace_weapon.webp'
 SHINE = np.array([
     [75, 77, 82, 82, 84], [75, 78, 83, 86, 94], [79, 82, 86, 108, 125], [84, 86, 112, 120, 122],
     [84, 108, 117, 119, 111], [94, 116, 114, 108, 86], [112, 111, 111, 86, 80]], dtype=np.uint8)
+# 普通的灵粹
+SMALL = 'common_item', 1600031
 JP_HEAD, JP_HAND = 'planner/jp_replace_swap.webp', 'planner/jp_replace_tab_HAND.webp'
 
 
@@ -153,6 +155,8 @@ class WearSim(GuardDevice):
     selected = on = asking = False
     # Screenshots the button 卸下 of the piece before stays after the tap
     late = 0
+    # Screenshots the button stays after it was pressed
+    slow = 0
     # The slot has no piece: the button says 装备, not 替换
     empty = False
 
@@ -182,6 +186,9 @@ class WearSim(GuardDevice):
         if self.selected and self.late:
             self.late -= 1
             return self.list
+        if self.on and self.slow:
+            self.slow -= 1
+            return self.offer
         if self.empty and not self.on:
             return self.equip
         return self.offer if self.selected and not self.on else self.list
@@ -190,9 +197,10 @@ class WearSim(GuardDevice):
         if button.name == 'REPLACE_CELL':
             assert button.area == ((359, 153, 409, 203) if self.outsider else (133, 273, 183, 323))
             self.selected = not self.dead
-        elif button.name == ('REPLACE_EQUIP' if self.empty else 'REPLACE_SWAP'):
+        elif button.name in ('REPLACE_EQUIP', 'REPLACE_SWAP'):
             self.asking = self.asks
-            self.on = not self.asks and not self.stays
+            # With the piece on it says 卸下 there
+            self.on = not self.on and not self.asks and not self.stays
         elif button.name in ('POPUP_CANCEL', 'POPUP_CONFIRM'):
             self.asking = False
             self.on = button.name == 'POPUP_CONFIRM'
@@ -235,6 +243,8 @@ class TestWear:
         assert main.gear_worn[0] == (RING,)
         assert main.raised == {0} and main.opened == [0, 'left']
         assert clicks(main) == ['REPLACE_CELL', 'REPLACE_SWAP']
+        # Nothing waits, the piece is raised in its turn
+        assert main.gear_wait is None
 
     def test_only_noted(self, main, monkeypatch):
         # The default: nothing is opened for it
@@ -246,11 +256,10 @@ class TestWear:
 
     def test_weaker(self, main, monkeypatch):
         # Nothing changes, and what the next step lacks is not spent on other gear
-        small = 'common_item', 1600031
         monkeypatch.setattr(wear, 'gear_choices', choices(better=False))
         monkeypatch.setattr(wear, 'next_choice', lambda wearers, loose: Choice(
             moves=(Move(0, loose[0]),), levels=(3,), outlook=Outlook(1.1, {'源千代': 1.0})))
-        monkeypatch.setattr(main, 'gear_stock', lambda: {small: 4})
+        monkeypatch.setattr(main, 'gear_stock', lambda: {SMALL: 4})
         left = main.grow_gear_wear([0], 60)
         assert left['whole']['damage'] == 0.9 and 'better' not in left
         assert left['next']['pieces'] == ['截岳力 +3'] and left['next']['missing'] == {'普通的灵粹': 10}
@@ -259,17 +268,17 @@ class TestWear:
         assert 'gear' in main.grow_short
         assert main.opened == [] and clicks(main) == []
         row, slot, kept = main.gear_wait
-        assert (row, slot) == (0, 4) and small in kept
+        assert (row, slot) == (0, 4) and SMALL in kept
 
     def test_its_turn(self, main, monkeypatch):
         # Only what comes behind the waiting piece leaves its materials alone
-        small, raised = ('common_item', 1600031), []
+        raised = []
         plan = GearPlan(pieces={1: named('暗华缭乱'), 4: named('彼岸之影')}, set=9, weapons=(named('暗华缭乱').id,))
         monkeypatch.setattr('tasks.grow.grow.gear_plan', lambda name, squad, level: plan)
         monkeypatch.setattr(main, 'grow_gear_read', lambda rows: {
             0: ('源千代', (piece('暗华缭乱'), piece('激流'))), 1: ('兰香子', (piece('汹潮'),))})
         monkeypatch.setattr(main, 'gear_enhance', lambda row, slot, *a, **k: raised.append((row, slot)) or 0)
-        main.gear_wait = 0, 4, {small}
+        main.gear_wait = 0, 4, {SMALL}
         order = [(row, own and own.slot, goal) for row, own, goal in main.grow_gear_plan([0, 1], 60)]
         assert order[:4] == [(0, 1, 8), (0, None, 0), (0, 4, 8), (1, 5, 8)]
         main.grow_gear_guide([0, 1], 60)
@@ -285,6 +294,23 @@ class TestWear:
         main.grow_gear_guide([0, 1], 60)
         assert raised == [(row, GEAR_SLOT_IDS.index(slot)) for row, slot in ((0, 1), (0, 4), (1, 5))]
 
+    def test_its_turn_all(self, main, monkeypatch):
+        # Every piece to its end: at the turn of the one that was not put on it is over
+        raised = []
+        monkeypatch.setattr(main.config.Grow, 'GearOrder', 'all')
+        monkeypatch.setattr(main, 'character_enter', lambda: None)
+        monkeypatch.setattr(main, 'roster_team_rows', lambda: [0, 1])
+        monkeypatch.setattr(main, 'gear_equip', lambda row: False)
+        monkeypatch.setattr(main, 'gear_worn_read', lambda row: None)
+        monkeypatch.setattr(main, 'grow_gear_wear', lambda rows, level: {})
+        monkeypatch.setattr(main, 'gear_enhance', lambda row, slot, *a, **k: raised.append((row, slot)) or 0)
+        main.grow_team_gear(60)
+        assert raised == [(row, slot) for row in (0, 1) for slot in range(5)]
+        main.gear_wait = 1, GEAR_SLOT_IDS[2], {SMALL}
+        raised.clear()
+        main.grow_team_gear(60)
+        assert raised == [(0, slot) for slot in range(5)] + [(1, 0), (1, 1)]
+
     def test_member_not_read(self, main, monkeypatch):
         monkeypatch.setattr(main, 'grow_gear_read', lambda rows: {0: ('源千代', (WORN,)), 1: ('末音', None)})
         assert main.grow_gear_wear([0, 1], 60) == {} and main.opened == []
@@ -294,11 +320,14 @@ class TestWear:
 
     @pytest.mark.parametrize('wrong, taps, presses', [
         ('asks', 1, 1), ('stays', 1, wear.WEAR_PRESSES), ('dead', wear.CELL_TAPS, 0), ('taken', 1, 0)])
-    def test_not_put_on(self, main, wrong, taps, presses):
+    def test_not_put_on(self, main, monkeypatch, wrong, taps, presses):
         setattr(main.device, wrong, True)
+        monkeypatch.setattr(main, 'gear_stock', lambda: {SMALL: 4})
         left = main.grow_gear_wear([0], 60)
-        # It lies there still, for the next run
+        # It lies there still, for the next run, and what it takes is not spent on the gear behind it
         assert left['pieces'] == {'源千代': ['截岳力']} and left['better']
+        row, slot, kept = main.gear_wait
+        assert (row, slot) == (0, 4) and SMALL in kept
         names = clicks(main)
         assert (names.count('REPLACE_CELL'), names.count('REPLACE_SWAP')) == (taps, presses)
         assert 'POPUP_CONFIRM' not in names
@@ -347,6 +376,20 @@ class TestWear:
         # The name is the new one already, the button still 卸下 of the piece before: not worn yet
         main.device.late = 2
         assert main.gear_put_on(RING, WORN) and clicks(main) == ['REPLACE_CELL', 'REPLACE_SWAP']
+
+    def test_pressed_once(self, main):
+        main.device.slow = 3
+        assert main.gear_put_on(RING, WORN) and clicks(main) == ['REPLACE_CELL', 'REPLACE_SWAP']
+
+    def test_pressed_once_jp(self, main, monkeypatch, jp):  # noqa: F811
+        # 入れ替え is what both buttons say in the pictures there are: a second press would take the piece off again
+        device = main.device
+        device.list, device.offer = frame('planner/jp_replace_equipped.webp'), frame(JP_HEAD)
+        device.slow = 3
+        monkeypatch.setattr(main, 'gear_title_read', lambda: ('裂隙', 0) if device.selected else ('朝雾蒸', 0))
+        rift = piece('裂隙')
+        monkeypatch.setattr(main, 'gear_offer_find', lambda own, worn: GearOffer(rift, (158, 298), False))
+        assert main.gear_put_on(rift, WORN) and clicks(main) == ['REPLACE_CELL', 'REPLACE_SWAP'] and device.on
 
     def test_into_an_empty_slot(self, main):
         main.device.empty = True
