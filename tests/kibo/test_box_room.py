@@ -320,7 +320,7 @@ class TestTasks:
         KiboBoxFull(kibo_box_file).came_in()
         assert kibo_room_special(task.config)
         task.run()
-        assert [species for species, _ in task.runs] == [{3}, set()]
+        assert [species for species, _ in task.runs] == [{3}]
         assert task.delays[-1] == {'minute': BOX_FULL_DELAY, 'server_update': True}
         # The player keeps none
         task.config.SpecialKibo.KeepRoom = 0

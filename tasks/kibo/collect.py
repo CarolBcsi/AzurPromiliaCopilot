@@ -58,8 +58,8 @@ ROUTES_PLANNED = 6
 COMPARE_SECONDS = 1800
 # Kibo caught at one stop
 STOP_CATCHES = 6
-SPECIAL_ROOM_TEXT = ('[KiboCollect] 奇波小屋只剩最后几个空位，留给特殊奇波和珍迹，不去营地 / '
-                     'the last places are left to special and 珍迹 kibo, no more camps')
+SPECIAL_ROOM_TEXT = ('[KiboCollect] 奇波小屋只剩最后几个空位，留给特殊奇波和珍迹，这一轮结束 / '
+                     'the last places are left to special and 珍迹 kibo, the round ends')
 # Seconds before a stop is looked at again: found empty, and a kibo that got away from the throws
 EMPTY_RETRY = 2700
 MISSED_RETRY = 300
@@ -280,6 +280,8 @@ class KiboCollectMixin:
     collect_closed = False
     # KiboSpecies id -> what its first catch is worth, see collect_value()
     collect_gains = None
+    # New species a minute the last stop was good for, the way to it counted: the next one is about as good
+    collect_pace = 0.
 
     def kibo_collect_state(self):
         if getattr(self.config, 'is_template_config', False):
@@ -587,6 +589,9 @@ class KiboCollectMixin:
                 logger.info(f'Kibo collect: no stop ready{", none before tomorrow" if self.collect_closed else ""}')
                 break
             logger.hr(f'Kibo stop {stop.detail} {stop.position}', level=2)
+            self.collect_pace = 60 * collect_value(
+                stop, first - self._farm_full, set(), self.collect_chance(stop, state),
+                stop.way(self.minimap.plane, here, self.kibo_pace())[0])
             if not self.farm_goto_spot(stop):
                 state.ready[stop.key] = time.time() + EMPTY_RETRY
                 if self.walk_given_up:

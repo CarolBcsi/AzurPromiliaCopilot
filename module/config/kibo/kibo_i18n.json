@@ -1500,15 +1500,15 @@
     "WildEggs": {
       "zh-CN": {
         "name": "顺路捡野外奇波蛋",
-        "help": "孵化出来的奇波也算星结过一次。所选地图的野外奇波蛋还能孵出没星结过的种类时，抓捕点附近的蛋顺路捡，点位都看过后剩下的时间也用来捡。蛋每三天重新刷新一次，由家园的孵化任务去孵"
+        "help": "孵化出来的奇波也算星结过一次。所选地图的野外奇波蛋还能孵出没星结过的种类时，抓捕点附近的蛋顺路捡，点位都看过后剩下的时间也用来捡。能孵出的新种类太少、不值这些时间时就不去捡，奇波小屋满了也不去。蛋每三天重新刷新一次，由家园的孵化任务去孵"
       },
       "en-US": {
         "name": "Pick Up Wild Kibo Eggs",
-        "help": "A hatched kibo counts as a star-link too. While the wild eggs of the chosen maps can still hatch a species never star-linked, those close to a stop are picked up on the way, and the time left after the last stop goes to the others. The nests are filled anew every three days; the hatchery of the homestead hatches the eggs"
+        "help": "A hatched kibo counts as a star-link too. While the wild eggs of the chosen maps can still hatch a species never star-linked, those close to a stop are picked up on the way, and the time left after the last stop goes to the others. They are left alone once they hatch too few new species for the time they take, and while the kibo box is full. The nests are filled anew every three days; the hatchery of the homestead hatches the eggs"
       },
       "ja-JP": {
         "name": "フィールドのキボのタマゴを拾う",
-        "help": "孵化したキボもスターリンク1回と数えます。選んだマップのフィールドのタマゴから、まだスターリンクしたことのないキボが生まれる可能性がある間は、捕獲地点の近くにあるタマゴをついでに拾い、すべての地点を見た後の残り時間もタマゴ集めに使います。タマゴは3日ごとに再配置され、孵化は農園の孵化タスクが行います。"
+        "help": "孵化したキボもスターリンク1回と数えます。選んだマップのフィールドのタマゴから、まだスターリンクしたことのないキボが生まれる可能性がある間は、捕獲地点の近くにあるタマゴをついでに拾い、すべての地点を見た後の残り時間もタマゴ集めに使います。かかる時間に対して新しい種類がほとんど生まれなくなった場合と、キボ小屋が満員の場合は拾いません。タマゴは3日ごとに再配置され、孵化は農園の孵化タスクが行います。"
       }
     },
     "Bosses": {
