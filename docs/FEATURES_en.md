@@ -271,6 +271,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short.
 - With a full kibo box nothing can be caught and no egg hatched: no task throws cards any more, bosses are only beaten, the collecting task goes to the egg nests alone, a special kibo is left where it is, and a message asks you to make room. APC looks again every two hours and goes on once there is room.
+- When the kibo box is nearly full, the last slots are kept for special kibo ("Special Kibo > Free slots kept for special kibo", 5 by default, 0 keeps none): only special kibo, 珍迹 and the first catch of a species go in. From 20 free slots on, what only fills a number stops first: the daily and weekly catch targets, and eggs that cannot hatch a new species. This needs Kibo Box Organizer, which counts the slots.
 - Before going to a boss, APC reads on the big map how many fights are left today, so your own kills count too. A boss with none left is skipped for the day. The particle sweep and Field Elites do the same.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
 

@@ -19,6 +19,9 @@ BOX_FULL_DELAY = 120
 # Hours the count of all houses by 奇波盘点 tells how many places are free, with what came in since. It counts once a
 # day, and what the player or a gift of the game put in is not known
 FILL_HOURS = 30
+# With this many places left nothing goes in any more that only makes a number: the catches of the daily and the weekly
+# target, and eggs of species star-linked before. On 12-25 they took the places the first catches of the evening needed
+NUMBER_ROOM = 20
 # The player may have been in the game before APC was started
 STARTED = time.time()
 
@@ -152,10 +155,14 @@ def kibo_box_free(config, now=None):
     return max(fill['capacity'] - fill['occupied'] - came, 0)
 
 
-def kibo_room_kept(config) -> bool:
+def kibo_room_kept(config, least=0) -> bool:
     """
     SpecialKibo.KeepRoom: the last places of the house are for special kibo, 珍迹 and the first catch of a species. On
     12-25 a full house cost two hours for a 闪光.
+
+    Args:
+        config (Config):
+        least (int): Places kept from this one if the setting is lower, NUMBER_ROOM. With the setting at 0 none are
 
     Returns:
         bool: If no more than those are left. False if it is not known how many are
@@ -164,10 +171,10 @@ def kibo_room_kept(config) -> bool:
     if not keep:
         return False
     free = kibo_box_free(config)
-    return free is not None and free <= keep
+    return free is not None and free <= max(keep, least)
 
 
-def kibo_box_room(ui, kept=False) -> bool:
+def kibo_box_room(ui, kept=False, least=0) -> bool:
     """
     Before a run that wants to catch. Costs nothing unless the house is known to be full.
 
@@ -175,6 +182,7 @@ def kibo_box_room(ui, kept=False) -> bool:
         ui (UI):
         kept (bool): For a run that leaves the last places to special kibo, see kibo_room_kept(). While they are kept
             all houses are counted anew every BOX_FULL_DELAY minutes: the player may have made room
+        least (int): See kibo_room_kept()
 
     Returns:
         bool: False if the house is full. True also if the houses could not be looked at, and at every BOX_FULL_TRY-th
@@ -189,7 +197,7 @@ def kibo_box_room(ui, kept=False) -> bool:
         logger.warning('奇波小屋满了，不去抓奇波，等你腾出位置 / '
                        'The kibo house is full, nothing is caught until there is room')
         return False
-    kept = kept and kibo_room_kept(ui.config)
+    kept = kept and kibo_room_kept(ui.config, least)
     if not record.full:
         counted = max(kibo_box_fill(ui.config).get('time', 0), record.looked) if kept else 0
         if not kept or time.time() - counted < BOX_FULL_DELAY * 60:
