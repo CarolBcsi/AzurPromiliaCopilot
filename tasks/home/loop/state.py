@@ -53,8 +53,10 @@ class Station:
     until: int = 0
     # Rows free when it was left, None if not read
     free: 'int | None' = None
-    # When it was read
+    # When its panel was read, 0 if no chore opens it
     time: int = 0
+    # When its ribbon in the building list said 空闲中
+    seen: int = 0
     # Seconds a piece takes over the seconds of the game data, the work of its kibo
     speed: float = 1.
     # Started and not known to be done: (HomeProduct id, amount)
@@ -345,6 +347,30 @@ class HomeState:
             station.until = max(station.until, now + max(seconds))
         station.free = max(rows - len(seconds), 0)
         station.time = now
+
+    def note_ribbon(self, building, idle, rows, now=None):
+        """
+        The ribbon of a building in the list, read in passing. It says if the queue is empty, not for how long a
+        working one lasts: of a station known to work its panel said more.
+
+        Args:
+            building (int):
+            idle (bool): 空闲中, else 工作中
+            rows (int): Rows of the building
+            now (float):
+        """
+        now = _now(now)
+        station = self.stations.get(building)
+        if station is not None and station.until > now:
+            return
+        if idle:
+            station = self.stations.setdefault(building, Station())
+            station.until = station.until or now
+            station.free, station.seen = rows, now
+            station.queue.clear()
+        elif station is not None:
+            # something the player began
+            station.until = now
 
     def note_empty(self, building, cause='', key='', now=None):
         """

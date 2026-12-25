@@ -223,11 +223,14 @@ class TestReport:
         account.done(NOON)
         stations = {'1': {'name': {'zh-CN': '磨坊', 'en-US': 'Mill'}, 'stopped_h': 3.5,
                           'causes': {'material': 2., 'not_visited': 1.5}},
-                    '2': {'name': '烹饪锅', 'stopped_h': 0.2, 'causes': {}}}
+                    '2': {'name': '烹饪锅', 'stopped_h': 0.2, 'causes': {}},
+                    '3': {'name': '料理铺', 'stopped_h': 9., 'causes': {'not_started': 9.}},
+                    '4': {'name': '元素石炉', 'stopped_h': 24., 'causes': {'not_used': 24.}}}
         with open(f'{account.folder}/{account.config.config_name}.home_loop.json', 'w', encoding='utf-8') as f:
             json.dump({'version': 1, 'days': {'2026-12-22': {'stations': stations, 'income': 326000}}}, f)
         content = self._report(account)[1]
         assert '磨坊停工 3.5 小时：缺材料' in content and '烹饪锅' not in content
+        assert '料理铺停工 9.0 小时：去过但没有开工' in content and '元素石炉' not in content
         assert '326,000' in content
 
     def test_home_income_beside_the_plan(self, account):
