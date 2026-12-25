@@ -161,10 +161,10 @@ class TestSaves:
     def test_after_the_commissions(self):
         """
         12-26 as computed the evening before: 星临者 has got the materials of the weapon that was refused, three claims
-        of 千锤百炼 V come in. Alone they go into 朝雾蒸, for half a percent
+        of 千锤百炼 V come in. Alone they go into 未竟的征途 and 朝雾蒸, for 0.2 percent
         """
-        gear = {**GEAR, '星临者': (piece('逐风惊岚', 8), piece('未竟的征途', 11), piece('夜幕终曲', 2),
-                                piece('朝雾蒸', 8), piece('汹潮', 12))}
+        gear = {**GEAR, '星临者': (piece('逐风惊岚', 8), piece('未竟的征途', 8), piece('夜幕终曲', 2),
+                                piece('朝雾蒸', 11), piece('汹潮', 12))}
         wearers = wearers_of([(row, name, gear[name], gear_plan(name, SQUAD, 59), STATS[name])
                               for row, name in enumerate(SQUAD)], SQUAD)
         loose = [*NEW, piece('未尽的荒路', 0, 4), piece('激流', 0, 4)]
@@ -176,7 +176,7 @@ class TestSaves:
         assert kept == {SMALL, ('common_item', 1600033)}
         raised = gear_raised(wearers, [wearer.gear for wearer in wearers],
                              {item: amount for item, amount in stock.items() if item not in kept})
-        assert raised[2][4].level == 8 < gear_raised(wearers, [wearer.gear for wearer in wearers], stock)[2][4].level
+        assert raised[2][2].level == 8 < gear_raised(wearers, [wearer.gear for wearer in wearers], stock)[2][2].level
 
     def test_goes_on_now(self):
         weapon, outlook = Move(0, piece('暗华缭乱')), Outlook(1.075, {'源千代': 1.0})
