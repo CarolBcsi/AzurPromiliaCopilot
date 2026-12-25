@@ -15,13 +15,14 @@ from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
 from tasks.home.building import idle_stations
+from tasks.home.feed import food_options
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeLaborType
 from tasks.home.loop.catalog import CRAFT_SATIETY, base_key, by_base, food_boost, item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily, game_days
-from tasks.home.loop.day import MINED, item_name, loop_day
+from tasks.home.loop.day import MINED, item_name, loop_day, sold_goods
 from tasks.home.loop.economy import BASE_SATIETY
 from tasks.home.loop.gather import gathering_placed, labour_gaps, main_good, ranch_worth
-from tasks.home.loop.plan import horizon_hours, loop_plan, raw_goods, station_goods, station_recipes
+from tasks.home.loop.plan import HomeParams, horizon_hours, loop_plan, raw_goods, station_goods, station_recipes
 from tasks.home.loop.state import HomeState, key_of
 from tasks.home.order import ORDER_RANKS, ORDER_SUBMIT_DY
 
@@ -144,7 +145,7 @@ class HomeLoopNotes:
         plan = loop_plan(
             state, now, buildings=self.loop_buildings(), plots=plots,
             player_level=known_player_level(self.config, default=0),
-            reset=next_reset(now),
+            reset=next_reset(now), params=HomeParams(eats=HomeDaily(self.config).eats(now)),
         )
         day = self.loop_planned = self.loop_today(now)
         state.note_waiting(day.sales, day.stock, now)
@@ -236,10 +237,26 @@ class HomeLoopNotes:
             return self.farm_plots()
         return int(self.config.cross_get('Dashboard', 'HomePlots', 'Value', default=0) or 0)
 
+    def loop_picks_food(self):
+        """If the plan picks the food by itself (HomeLoop.Foods auto)"""
+        return home_arg(self.config, 'HomeLoop', 'Foods', 'allowed') == 'auto'
+
     def loop_foods(self):
         """
         Returns:
-            list[int]: HomeFood ids the player allows on the table, none with the feeding off
+            list[int]: HomeFood ids for the table, none with the feeding off. If the plan picks them, every food but
+                what is sold and the dish the player picked by name (HomeCook.Recipe)
+        """
+        foods = self.loop_table_foods()
+        if not self.loop_picks_food() or not self.loop_group_on('Home', 'HomeFeed'):
+            return foods
+        kept = sold_goods() | self.loop_own_food()
+        return foods + [food.id for food in food_options() if base_key(f'common_item:{food.id}') not in kept]
+
+    def loop_table_foods(self):
+        """
+        Returns:
+            list[int]: HomeFood ids the player allows on the table (HomeFeed.Foods), none with the feeding off
         """
         if not self.loop_group_on('Home', 'HomeFeed'):
             return []
@@ -256,7 +273,7 @@ class HomeLoopNotes:
         """
         recipe = HomeCooking.find_or_none(self.config.cross_get('HomeCook', 'HomeCook', 'Recipe', default='') or '')
         items = [item for _, _, item in recipe.variants] if recipe is not None else []
-        return {base_key(f'common_item:{item}') for item in [*items, *(self.loop_foods() or ())]}
+        return {base_key(f'common_item:{item}') for item in [*items, *self.loop_table_foods()]}
 
     def loop_ranks(self):
         """

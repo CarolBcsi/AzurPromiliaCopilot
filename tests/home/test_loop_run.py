@@ -10,7 +10,7 @@ import pytest
 
 from tasks.home.base import home_guide_leads
 from tasks.home.cook import GUIDE_BISCUIT, KITCHEN_ID, HomeCook
-from tasks.home.keywords import HomeCooking, HomeFood, HomeProduct
+from tasks.home.keywords import HomeCooking, HomeFood, HomeProduct, HomeSeed
 from tasks.home.loop import notes, run
 from tasks.home.loop.day import home_stock
 from tasks.home.loop.economy import SaleRule
@@ -92,7 +92,8 @@ class Hands:
 @pytest.fixture
 def make(tmp_path, monkeypatch):
     monkeypatch.setattr(notes, 'HomeState', lambda config: HomeState('test', folder=str(tmp_path)))
-    monkeypatch.setattr(notes, 'known_player_level', lambda config, default=0: 55)
+    for module in (notes, run):
+        monkeypatch.setattr(module, 'known_player_level', lambda config, default=0: 55)
     monkeypatch.setattr('tasks.home.building.BuildingLayoutRecord.for_config',
                         lambda config: SimpleNamespace(slots={5: SMELTER, 2: WORKSHOP}))
     monkeypatch.setattr(HomeLoopRun, 'loop_records', lambda self: None)
@@ -244,7 +245,7 @@ class TestSale:
     @pytest.mark.parametrize('own', [{'recipe': 'HomeCooking_1010'}, {'foods': [9001402]}])
     def test_dishes_of_the_player(self, make, own, monkeypatch):
         # the dish picked by name and the food of the table are not sold and not made for the sale, counted or not
-        monkeypatch.setattr(HomeLoopRun, 'loop_foods', lambda self: own.get('foods'))
+        monkeypatch.setattr(HomeLoopRun, 'loop_table_foods', lambda self: own.get('foods', []))
         main = make(recipe=own.get('recipe'))
         for count in (None, 400):
             if count:
@@ -502,6 +503,118 @@ class TestKitchen:
             main.loop_state.note_rows(building, [], 4)
         main.loop_cook(main.loop_batches('HomeCook'))
         assert main.opened == [KITCHEN_ID, 10001]
+
+    def picks(self, make, monkeypatch, counts, **settings):
+        """kitchen() with HomeLoop.Foods auto"""
+        main = self.kitchen(make, monkeypatch, counts)
+        monkeypatch.setattr(HomeLoopRun, 'loop_foods', notes.HomeLoopNotes.loop_foods)
+        monkeypatch.setattr(HomeLoopRun, 'loop_group_on', lambda self, task, group: settings.get('feed', True))
+        values = {'HomeLoop': settings.get('foods', 'auto'), 'HomeFeed': settings.get('table', ('HomeFood_9002901',)),
+                  'HomeCook': settings.get('recipe', 'HomeCooking_1051')}
+        get = main.config.cross_get
+        main.config.cross_get = lambda task, group, arg, default=None: values[group] if arg in (
+            'Foods', 'Recipe') else get(task, group, arg, default)
+        for building in (10001, KITCHEN_ID, MILL_ID):
+            main.loop_state.note_rows(building, [], 4)
+        return main
+
+    def test_foods(self, make, monkeypatch):
+        biscuit, bread, gold = 9002901, 9000101, 9001401
+        foods = self.picks(make, monkeypatch, {}).loop_foods()
+        assert foods[0] == biscuit and bread in foods
+        # 暖洋洋炖菜 is for the sale
+        assert gold not in foods and len(foods) == len(set(foods)) > 100
+        # the dish the player cooks by name is theirs, unless it is for the table too
+        name = next(dish.name for dish in HomeCooking.all() if dish.variants[0][2] == bread)
+        assert bread not in self.picks(make, monkeypatch, {}, recipe=name).loop_foods()
+        assert bread in self.picks(make, monkeypatch, {}, recipe=name, table=('HomeFood_9000101',)).loop_foods()
+        assert self.picks(make, monkeypatch, {}, foods='allowed').loop_foods() == [biscuit]
+        assert self.picks(make, monkeypatch, {}, feed=False).loop_foods() == []
+        # what is picked is no reason to keep a gold dish from the sale
+        assert f'common_item:{gold}' not in self.picks(make, monkeypatch, {}).loop_own_food()
+
+    def test_cards_of_what_nobody_read(self, make, monkeypatch):
+        main = self.picks(make, monkeypatch, {})
+        stock(main, {item: 400 for item in self.PLAIN})
+        main.loop_doing = main.loop_work()
+        shown = [{item for item, _ in recipe.materials} for recipe in main.loop_food_looks()]
+        assert len(shown) == run.LOOKS
+        # each of them shows something the ones before did not
+        seen = set(f'common_item:{item}' for item in self.PLAIN) | {
+            recipe.output for recipe in main.loop_doing.catalog.recipes.values()}
+        for items in shown:
+            assert items - seen
+            seen |= items
+
+        # a card that could not be read is not opened again at once
+        first = main.loop_food_looks()[0]
+        main.loop_state.looks[str(run._dish(first).id)] = int(time.time())
+        assert first not in main.loop_food_looks()
+        # three or four visits read them all
+        opened, visits = set(), 0
+        while cards := main.loop_food_looks():
+            visits += 1
+            for item in {item for recipe in cards for item, _ in recipe.materials}:
+                main.loop_state.note_count(item, 5)
+                opened.add(item)
+        # 醇厚的奶, 新鲜的禽肉, 白糖: on the cards of food alone
+        assert {'common_item:308010', 'common_item:308003', 'common_item:360004'} <= opened and visits < 5
+        assert self.picks(make, monkeypatch, {}, foods='allowed').loop_food_looks() == []
+
+    def test_card_of_what_was_sown(self, make, monkeypatch):
+        # 0 金沙南瓜 at the first look: the plan makes no 圆滚滚南瓜包 without, and sown ones are on no other card
+        main = self.picks(make, monkeypatch, {})
+        pumpkin, buns = 'common_item:400901', 'common_item:9003601'
+        day = main.loop_doing = main.loop_work()
+        now = int(time.time())
+        items = {item for recipe in day.catalog.recipes.values() for item, _ in recipe.materials}
+        for item in items:
+            main.loop_state.note_count(item, 0 if item == pumpkin else 500, now=now - 3 * HOUR)
+            day.stock[item] = 0 if item == pumpkin else 500
+        day.plan.feed = {buns: 100}
+        assert main.loop_food_looks() == []
+        main.loop_state.counts[pumpkin].time -= 6 * HOUR
+        assert [recipe.output for recipe in main.loop_food_looks()] == [buns]
+        day.stock[pumpkin] = 200
+        assert main.loop_food_looks() == []
+
+    def test_food_of_the_plan_on_the_table(self, make, monkeypatch):
+        main = self.picks(make, monkeypatch, {})
+        main.loop_state.day_plan = {'feed': {'common_item:9003601': 80., 'common_item:9002901': 200.}}
+        biscuit = HomeFood.find(9002901)
+        monkeypatch.setattr(Stove, 'feed_allowed_foods', lambda self: [biscuit], raising=False)
+        foods = [food.id for food in main.feed_allowed_foods()]
+        # every quality of it, after what the player allows
+        assert foods[0] == 9002901 and set(range(9003601, 9003606)) <= set(foods) and len(foods) == 10
+        main = self.picks(make, monkeypatch, {}, foods='allowed')
+        main.loop_state.day_plan = {'feed': {'common_item:9003601': 80.}}
+        assert main.feed_allowed_foods() == [biscuit]
+
+    def test_seeds_of_the_plan(self, make, monkeypatch):
+        main = self.picks(make, monkeypatch, {})
+        pumpkin = next(seed for seed in HomeSeed.all() if seed.cn == '普通金沙南瓜种子')
+        monkeypatch.setattr(Stove, 'farm_sown', lambda self, seed, amount: None, raising=False)
+        main.loop_state.day_plan = {'seeds': {'common_item:400901': 32, 'common_item:400101': 250}}
+        # 金麦 is a crop of the guide, which sows all it has
+        assert main.farm_extra_crops() == {pumpkin.crop_id: 32}
+        main.farm_sown(pumpkin, 30)
+        assert main.farm_extra_crops() == {pumpkin.crop_id: 2}
+        main.farm_sown(pumpkin, 2)
+        assert main.farm_extra_crops() == {}
+        # the next game day wants its own
+        main.loop_state.sown = {'2026-12-01': main.loop_state.sown[run.server_day()]}
+        assert main.farm_extra_crops()[pumpkin.crop_id] == 32
+        # the crops of the guide take most of a small farm, and all of a smaller one
+        for plots, most in ((68, range(1, 31)), (40, range(0, 1)), (0, range(0, 1))):
+            monkeypatch.setattr(HomeLoopRun, 'loop_plots', lambda self, plots=plots: plots)
+            assert main.farm_extra_crops().get(pumpkin.crop_id, 0) in most
+        monkeypatch.setattr(HomeLoopRun, 'loop_plots', lambda self: 80)
+        for settings in ({'foods': 'allowed'}, {'mode': 'dry_run'}):
+            other = self.picks(make, monkeypatch, {}, **settings)
+            other.loop_state.day_plan = main.loop_state.day_plan
+            if 'mode' in settings:
+                monkeypatch.setattr(HomeLoopRun, 'loop_leads', lambda self: False)
+            assert other.farm_extra_crops() == {}
 
     def test_crops_of_the_plan(self, make, monkeypatch):
         # a farm without the guide mode sows what is short

@@ -365,6 +365,14 @@
         "dt": "select",
         "value": "off",
         "option": ["off", "dry_run", "run"]
+      },
+      "Foods": {
+        "task": "Home",
+        "group": "HomeLoop",
+        "arg": "Foods",
+        "dt": "select",
+        "value": "allowed",
+        "option": ["allowed", "auto"]
       }
     }
   },

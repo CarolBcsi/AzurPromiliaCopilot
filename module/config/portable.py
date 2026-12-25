@@ -53,7 +53,7 @@ _LOCAL_ARGS = {
     # Opens an event before the story it comes after: the player's own choice on each account
     ('EventSim', 'EarlyUnlock'),
     # A plan that will spend and sell by itself: only the player switches it on, on this PC
-    ('HomeLoop', 'Mode'),
+    ('HomeLoop', 'Mode'), ('HomeLoop', 'Foods'),
     # Where the main story of this account stands, and a switch for one try of its step
     ('StoryQuest', 'Status'), ('StoryQuest', 'TryAgain'),
     # Where the messages of this player go; the switches of the events travel

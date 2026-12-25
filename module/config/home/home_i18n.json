@@ -2011,6 +2011,44 @@
           "run": "実行（試験中）"
         }
       }
+    },
+    "Foods": {
+      "zh-CN": {
+        "name": "餐桌食物",
+        "help": [
+          "「运行」时按计划做什么食物、放什么食物上餐桌。",
+          "只用可用食物：只用「奇波餐桌」的「可用食物」里选中的。",
+          "自动挑选：从所有料理里挑让家园币最多的，「可用食物」选中的也照用。背包里已有的同种料理会一起放上餐桌；要出售的两种金料理和「食谱」选的那道不会。每次到访最多多看 4 张料理卡片，读还不知道数量的食材，一周重读一次；农田多种一些这些料理要用的作物，种子用仓库里的。"
+        ],
+        "option_i18n": {
+          "allowed": "只用可用食物",
+          "auto": "自动挑选"
+        }
+      },
+      "en-US": {
+        "name": "Food for the table",
+        "help": [
+          "What the plan of \"Run\" cooks and lays on the table.",
+          "Foods to use only: the ones chosen under \"Foods to use\" of \"Food table\".",
+          "Pick by itself: of all dishes the ones that bring the most home coins, and the \"Foods to use\" as well. Dishes of the same kind you already have go on the table with them; the two gold dishes that are sold and the one chosen as \"Recipe\" do not. On each visit up to 4 more dish cards are opened to read ingredients whose number is not known, again after a week, and the farm also sows some of the crops these dishes take, with seeds from the warehouse."
+        ],
+        "option_i18n": {
+          "allowed": "Foods to use only",
+          "auto": "Pick by itself"
+        }
+      },
+      "ja-JP": {
+        "name": "食堂に置く料理",
+        "help": [
+          "「実行」の計画で作り、食堂に置く料理です。",
+          "使用する料理・食材のみ：「キボの食堂」の「使用する料理・食材」で選んだものだけを使います。",
+          "自動で選ぶ：すべての料理から農園コインが最も多くなるものを選びます。「使用する料理・食材」で選んだものも使います。すでに持っている同じ料理も一緒に置きます。売却する2種類の金品質料理と「レシピ」で選んだ料理は置きません。訪問ごとに最大4枚まで料理カードを追加で開いて、所持数が分からない食材を読み取り、1週間後に読み直します。畑では、これらの料理に使う作物も倉庫の種で少し育てます。"
+        ],
+        "option_i18n": {
+          "allowed": "使用する料理・食材のみ",
+          "auto": "自動で選ぶ"
+        }
+      }
     }
   }
 }

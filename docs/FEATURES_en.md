@@ -199,7 +199,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - "Run" (experimental; production, cooking, milling and the sale of marked-up goods have all run in the game): rows left free by orders, star bond cards and saddles are filled by the plan of the day; cooking and milling follow it as well. With "Sell boosted finished goods" on, handicrafts and gold dishes are sold by it too: what is marked up today goes, the rest waits for its day.
 - What waited for days without a mark-up goes at the base price. So does, before the week ends, what next week's allowance has no room for, judged by what was really made in the last days. The dish picked for cooking and the foods allowed on the table are not sold.
 - The food table is kept fuller than in the other modes, with one full table of food in reserve. If the table would run empty before the next visit, it comes back as soon as the food is cooked.
-- Farming stays with the mode you use now.
+- With "Food for the table" set to "Pick by itself", it picks the dishes that pay best for the kibo, and the farm sows some more of the crops they take. By default it only uses "Foods to use".
+- The rest of the farming stays with the mode you use now.
 
 **Sell the goods only for sale** (off by default)
 - Sells mutated crops that cannot be eaten. Does not need the coin guide.

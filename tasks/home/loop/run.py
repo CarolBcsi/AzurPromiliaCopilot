@@ -4,7 +4,8 @@ same lists, cards and drags as the other modes, nothing here reads a picture of 
 
 The production buildings (HomeProduce), the kitchen (HomeCook), the mill (HomeMill) and the sale (Home) go by it, and no
 order is left out as too much work. Farming stays with the mode the player has on; so does feeding, but the table is
-kept fuller: see feed_target().
+kept fuller: see feed_target(). With HomeLoop.Foods auto the plan picks the food, its cards are opened for the
+ingredients nobody read, and the farm sows what it takes beside the crops of the guide.
 """
 import math
 import time
@@ -13,12 +14,14 @@ from collections import Counter
 from alasio.logger import logger
 
 from module.base.server_day import server_day
-from tasks.home.base import home_loop_leads
+from tasks.home.base import home_loop_leads, known_player_level
 from tasks.home.cook import GUIDE_GOLD_DISHES
-from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct
-from tasks.home.loop.catalog import base_key
+from tasks.home.farm import GUIDE_CROPS
+from tasks.home.feed import food_options
+from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct, HomeSeed
+from tasks.home.loop.catalog import base_key, seed_crops
 from tasks.home.loop.day import item_name
-from tasks.home.loop.economy import SaleRule
+from tasks.home.loop.economy import PLOT_USE, SaleRule
 from tasks.home.loop.notes import MILL, STATION_TASKS, HomeLoopNotes
 from tasks.home.loop.plan import raw_goods
 from tasks.home.loop.state import key_of
@@ -37,6 +40,10 @@ ROW_PART = 4
 TABLE_PART = .75
 # Food for so many hours is worth a visit of its own when the table does not last
 FOOD_VISIT = 2
+# Cards of food opened on a visit for their ingredients alone, about 5 s each
+LOOKS = 4
+# Seconds until such a number is read again: of any ingredient, and of one the food of the plan lacks
+LOOK_AGE, LOOK_SHORT = 7 * 86400, 8 * 3600
 
 
 class HomeLoopRun(HomeLoopNotes):
@@ -291,6 +298,8 @@ class HomeLoopRun(HomeLoopNotes):
                 continue
             self.panel_collect()
             for dish in looks.get(ident, ()):
+                if dish is not None:
+                    self.loop_state.looks[str(dish.id)] = int(time.time())
                 if dish and self.cook_select(dish.cn) and (card := self.panel_card([m.amount for m in dish.materials])):
                     self.cook_card_seen(dish, card[1], self.panel_material_stars(len(card[1])))
             if ident in looks:
@@ -361,7 +370,80 @@ class HomeLoopRun(HomeLoopNotes):
             if (recipe.product in gold or recipe.output in day.plan.feed) and any(
                     item in day.blind for item, _ in recipe.materials):
                 out.setdefault(recipe.building, []).append(_dish(recipe))
+        for recipe in self.loop_food_looks():
+            if (dish := _dish(recipe)) not in out.setdefault(recipe.building, []):
+                out[recipe.building].append(dish)
         return {building: dishes for building, dishes in out.items() if building in STATION_TASKS}
+
+    def loop_food_looks(self):
+        """
+        The plan takes an ingredient nobody read for none at all, so it would never pick its food: only the cards of
+        food show 醇厚的奶 or 新鲜的禽肉. What the farm sowed for a food of the plan is on no other card either.
+
+        Returns:
+            list[Recipe]: Food whose cards show the most of what was not read for LOOK_AGE, or lacked LOOK_SHORT ago
+        """
+        if not self.loop_picks_food():
+            return []
+        day, state, now = self.loop_doing, self.loop_state, time.time()
+        read = Counter()
+        for key, count in state.counts.items():
+            read[base_key(key)] = max(read[base_key(key)], count.time)
+        made = {recipe.output for recipe in day.catalog.recipes.values()}
+        cards = []
+        for recipe in day.catalog.recipes.values():
+            if recipe.output not in day.catalog.foods or (dish := _dish(recipe)) is None:
+                continue
+            looked, fed = now - state.looks.get(str(dish.id), 0), day.plan.feed.get(recipe.output, 0)
+            items = {item for item, each in recipe.materials if item not in made and (
+                min(looked, now - read[item]) > LOOK_AGE
+                or min(looked, now - read[item]) > LOOK_SHORT and day.stock.get(item, 0) < fed * each)}
+            cards.append((items, recipe))
+        out = []
+        while len(out) < LOOKS and cards:
+            items, recipe = max(cards, key=lambda card: len(card[0]))
+            if not items:
+                break
+            out.append(recipe)
+            cards = [(rest - items, other) for rest, other in cards if other is not recipe]
+        return out
+
+    def feed_allowed_foods(self):
+        foods = super().feed_allowed_foods()
+        if not self.loop_leads() or not self.loop_picks_food():
+            return foods
+        wanted = self.loop_state.day_plan.get('feed') or {}
+        return foods + [food for food in food_options()
+                        if food not in foods and base_key(f'common_item:{food.id}') in wanted]
+
+    def farm_extra_crops(self):
+        """
+        Returns:
+            dict[int, int]: Crop id -> seeds the plan still wants today for the food it picks, as many as grow on the
+                plots the crops of the guide leave free
+        """
+        if not self.loop_leads() or not self.loop_picks_food():
+            return {}
+        sown = self.loop_state.sown.get(server_day()) or {}
+        wanted = self.loop_state.day_plan.get('seeds') or {}
+        crops = {HomeSeed.find(crop.seed).crop_id: (key, crop)
+                 for key, crop in seed_crops(known_player_level(self.config, default=0)).items()}
+        room = self.loop_plots() * 24 * PLOT_USE - sum(
+            crop.seeds * crop.hours for ident, (_, crop) in crops.items() if ident in GUIDE_CROPS)
+        out = {}
+        for ident, (key, crop) in crops.items():
+            more = min(wanted.get(key, 0) - sown.get(str(ident), 0), int(room / crop.hours))
+            if ident not in GUIDE_CROPS and more > 0:
+                out[ident] = more
+                room -= more * crop.hours
+        return out
+
+    def farm_sown(self, seed, amount):
+        super().farm_sown(seed, amount)
+        if self.loop_state is not None and amount:
+            sown = self.loop_state.sown.get(server_day()) or {}
+            sown[str(seed.crop_id)] = sown.get(str(seed.crop_id), 0) + amount
+            self.loop_state.sown = {server_day(): sown}
 
     def feed_target(self):
         target = super().feed_target()
