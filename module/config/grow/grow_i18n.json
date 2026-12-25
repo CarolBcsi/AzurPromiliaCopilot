@@ -436,15 +436,15 @@
     "SelectEgg": {
       "zh-CN": {
         "name": "恒光之蛋·自选也按规划开",
-        "help": "只在自选礼盒设为「按规划」时有效。开启（和以前一样）：选奇波规划里排在最前的蛋，每种一个；关闭：这种礼盒一直留着，由你自己选。选好的蛋不能换"
+        "help": "只在自选礼盒设为「按规划」时有效。开启：只为从没拥有过、野外、营地、首领都遇不到的奇波开，稀有度高的先开，每种一个；别的蛋也能孵出的（包括商店里保底必出的蛋，例如六次之内必得），只有你在奇波规划的自定义目标里设为战斗或打工目标才开，不会只为图鉴开。以目前的游戏数据，礼盒里的奇波都有别的来路，没有设这样的目标就一个都不开，日志写明原因。开之前会再翻一遍图鉴。关闭：这种礼盒一直留着，由你自己选。选好的蛋不能换"
       },
       "en-US": {
         "name": "Open 恒光之蛋·自选 by Plan Too",
-        "help": "Only with Select Boxes on By plan. On, as before: picks the eggs the kibo plan ranks highest, one of each. Off: this box stays closed for you to pick from. A picked egg cannot be exchanged"
+        "help": "Only with Select Boxes on By plan. On: opened only for a kibo you never owned that no wild spot, camp or boss gives, the rarest first, one of each. One that other eggs hatch too, those a shop sells with a guarantee (such as within six hatches) included, is picked only if you set it as a combat or labour goal in a custom slot of the kibo plan, never for the codex alone. With the present game data every kibo of this box has another way, so without such a goal none is opened and the log says why. The codex is read again before a box is opened. Off: this box stays closed for you to pick from. A picked egg cannot be exchanged"
       },
       "ja-JP": {
         "name": "「恒光のタマゴ・選択」もプランで開封",
-        "help": "「選択ボックスの開封方針」が「プラン準拠で開封」のときだけ有効です。オン（これまでどおり）：キボプランで優先度の高いタマゴを1種類につき1個選びます。オフ：このボックスは開けずに残すので、自分で選べます。選んだタマゴは交換できません。"
+        "help": "「選択ボックスの開封方針」が「プラン準拠で開封」のときだけ有効です。オン：一度も所持したことがなく、野外・拠点・ボスでは出会えないキボのためだけに、レア度の高い順に1種類につき1個開けます。ほかのタマゴからも孵化するキボ（「6回以内に必ず獲得」のような保証つきのショップのタマゴを含む）は、キボプランのカスタム目標で戦闘または労働の目標に設定した場合だけ選び、図鑑のためだけには開けません。現在のゲームデータでは、このボックスのキボにはすべてほかの入手方法があるため、そのような目標がなければ1個も開けず、理由をログに書きます。開ける前に図鑑をもう一度読みます。オフ：このボックスは開けずに残すので、自分で選べます。選んだタマゴは交換できません。"
       }
     },
     "NextTeam": {

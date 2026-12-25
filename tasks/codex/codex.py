@@ -218,6 +218,7 @@ class KiboCodexUI(UI):
         collected |= {s for s in record.collected if s not in seen}
         record.update(collected)
         record.save()
+        record.read = set(seen)
         logger.attr('KiboCodex', f'{len(collected)}/{total}')
         self.config.KiboCodex.set(len(collected), total)
         return record

@@ -29,9 +29,11 @@ from tasks.grow.keywords import RuneRecipe
 from tasks.item.icon import SCALE_BAG, ItemIcon
 from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import (
-    HELD_BAG, HELD_PLAN, Want, describe, egg_boxes_left, held_text, kibo_wants, open_all, picks_without_crafts,
-    plan_crafted, plan_opened, plan_stock, plan_wants, serve, star_boxes_left)
+    HELD_BAG, HELD_PLAN, Want, describe, egg_boxes_left, egg_wants, held_text, kibo_wants, open_all,
+    picks_without_crafts, plan_crafted, plan_opened, plan_stock, plan_wants, serve, star_boxes_left)
 from tasks.base.page import page_bag
+from tasks.codex.codex import KiboCodex
+from tasks.codex.record import CodexRecord
 from tasks.item.keywords import Item
 from tasks.planner.model import AVATAR, Targets, character_bill, held_covers, item_text, plan_load, plan_save
 from tasks.planner.planner import Planner
@@ -464,7 +466,6 @@ class BagBox(Planner):
             in: page_bag
             out: Any
         """
-        from tasks.kibo_planner.catalog import selectable_egg_ids
         from tasks.kibo_planner.model import kibo_plan_load
         conf = self.config.BagBox
         self.to_read += len({state.name for state in plan.characters} | set(plan.unread))
@@ -497,9 +498,11 @@ class BagBox(Planner):
         if known:
             kibo_plan = kibo_plan_load(self.config)
             if time.time() - kibo_plan.time <= PLAN_MAX_AGE:
-                more += kibo_wants(kibo_plan, selectable_egg_ids())
+                more += kibo_wants(kibo_plan)
             else:
-                logger.info('No kibo plan of today, no select box is opened for the kibo')
+                logger.info('No kibo plan of today, no select box is opened for its goals')
+                kibo_plan = None
+            more += self.select_egg_wants(select, kibo_plan)
         if more:
             served = serve(team + more, stock, select, craft=craft)
             if served[:2] != (picked, crafts):
@@ -515,6 +518,37 @@ class BagBox(Planner):
                            'ones')
             return picks_without_crafts(served[0], serve(team + more, stock, select, craft=False)[0]), {}
         return served[:2]
+
+    @cached_property
+    def select_egg_record(self):
+        """
+        Returns:
+            ConfigFile: {'opened': {'<KiboEgg id>': server day}}, the eggs taken from 恒光之蛋·自选
+        """
+        return ConfigFile(self.config, 'select_egg')
+
+    def select_egg_wants(self, select, kibo_plan):
+        """
+        Args:
+            select (dict[GiftBox, int]): Select boxes in the bag that may be opened
+            kibo_plan (KiboPlan | None): The kibo plan of today
+
+        Returns:
+            list[Want]: What 恒光之蛋·自选 is opened for, with a line in the log for the boxes that stay closed
+        """
+        boxes = {box: n for box, n in select.items() if box not in egg_boxes_left(select)}
+        if not boxes:
+            return []
+        name, count = next(iter(boxes)).cn, sum(boxes.values())
+        opened = {int(egg) for egg in self.select_egg_record.load().get('opened', {})}
+        wants, left = egg_wants(CodexRecord.for_config(self.config), opened, kibo_plan)
+        if wants:
+            # The pick is for good and KiboCodex reads once a week: what came in since then is owned
+            wants, left = egg_wants(KiboCodex(self.config, device=self.device).codex_read(), opened, kibo_plan)
+        if len(wants) < count:
+            why = '; '.join(f'{", ".join(names)}: {why}' for why, names in left.items())
+            logger.info(f'{name} x{count - len(wants)} stays closed. {why}')
+        return wants
 
     def stock_look(self, stock, team, more):
         """
@@ -686,6 +720,11 @@ class BagBox(Planner):
             self.box_select_close()
             return 0
         logger.info(f'Exchange {choice.box.cn} x{quantity} -> {item_text(choice.item)} (owned boxes {owned})')
+        if choice.item[0] == 'pet_egg':
+            # Before the exchange: if its end is not seen, no second box may be opened for the same egg tomorrow
+            data = self.select_egg_record.load()
+            data.setdefault('opened', {})[str(choice.item[1])] = server_day()
+            self.select_egg_record.save(data)
         done = False
         for _ in self.loop(timeout=30):
             if self.handle_reward():

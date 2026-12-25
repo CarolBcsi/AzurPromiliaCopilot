@@ -13,8 +13,9 @@ def teleport(ident, x, z, kind='simple_node', region=1, plane=100000):
     return SimpleNamespace(id=ident, kind=kind, landing=(x, z), arrival_plane_id=plane, region_id=region)
 
 
-def source(ident, name, fights=(), bosses=(), egg_shops=(), egg_wild=(), hint_region=0, catchable=True):
-    return SimpleNamespace(id=ident, cn=name, fights=tuple(fights), bosses=tuple(bosses),
+def source(ident, name, fights=(), bosses=(), egg_shops=(), egg_wild=(), hint_region=0, catchable=True,
+           rarity=5):
+    return SimpleNamespace(id=ident, cn=name, rarity=rarity, fights=tuple(fights), bosses=tuple(bosses),
                            egg_shops=tuple(egg_shops), egg_wild=tuple(egg_wild), catchable=catchable,
                            hint_region=hint_region, hint_plane=100000 if hint_region else 0, hint=f'hint {name}')
 
@@ -89,6 +90,16 @@ def test_hatching_eggs():
     plan = planner.plan(collected=())
     assert [(t.species, t.kind) for t in plan] == [(18, 'egg_shop'), (19, 'egg')]
     assert 'shop 130100' in plan[0].detail and plan[1].detail == 'eggs 3001, 3002'
+
+
+def test_rarest_first():
+    # KiboPlanner makes goals of the first few. What is walked to stays in the order of the way
+    fight = (100000, 50, 0, 'enemy_fixed', 5), (100000, 990, 0, 'enemy_fixed', 7)
+    sources = [source(18, '普通', rarity=5), source(19, '稀有', rarity=8), source(20, '稀有2', rarity=8),
+               source(21, '近', fights=fight[1:], rarity=3), source(22, '远', fights=fight[:1], rarity=9)]
+    planner = HuntPlanner(sources, TELEPORTS, walker=straight, shop_eggs={3000: (130100001, 130100)},
+                          hatch={ident: [3000] for ident in (18, 19, 20)})
+    assert [t.species for t in planner.plan(collected=())] == [21, 22, 19, 20, 18]
 
 
 def test_missing_species():

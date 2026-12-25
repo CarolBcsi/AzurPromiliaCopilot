@@ -314,7 +314,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Open Boxes**
 - Opens all random and fixed boxes.
 - Select boxes stay closed by default, because the choice is final. Set to "By plan", they are opened for what you lack. Boxes that offer a character or gear are never opened.
-- 恒光之蛋·自选 is opened by the kibo plan as well. To pick those eggs yourself, turn off "Open 恒光之蛋·自选 by Plan Too".
+- 恒光之蛋·自选 is opened only for a kibo you never owned that you cannot get another way. One that other eggs hatch too is picked only if you set it as a combat or labour goal in the kibo plan yourself. If nothing fits, the box stays closed. To pick those eggs yourself, turn off "Open 恒光之蛋·自选 by Plan Too".
 - A 星赐 that no box was opened for and that was not made still counts as missing in the growth plan and is farmed. The log names the box, or the smaller 星赐, that would give it, and why that was not done.
 - When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece. For what ranks after a member of the next team that was not read they wait as long as that takes; making runes waits 3 days at most.
 

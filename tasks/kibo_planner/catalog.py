@@ -530,6 +530,22 @@ def species_routes(
     return routes
 
 
+def select_egg_source(species_id: int) -> str:
+    """
+    How else an account comes to a species of 恒光之蛋·自选, or to what it evolves from.
+
+    Returns:
+        'wild': a camp, a boss or a wild egg gives it; 'egg': another egg hatches it, for certain, within six hatches or
+        by chance, of a shop or not; '' if nothing else does
+    """
+    chain = [s.id for s in family_chain(species_id)]
+    kinds = {route['kind'] for ident in chain[:chain.index(species_id) + 1]
+             for route in species_routes(ident, include_family=False)}
+    if kinds & {'fight', 'boss', 'egg_wild'}:
+        return 'wild'
+    return 'egg' if kinds & {'egg', 'egg_shop'} else ''
+
+
 def species_origin(species) -> Tuple[str, Optional[KiboSpecies], Tuple[str, ...]]:
     """
     Where a species comes from that cannot be caught in the open world.
