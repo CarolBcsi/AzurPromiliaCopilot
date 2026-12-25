@@ -4,6 +4,7 @@ from alasio.testing.screenshot import image
 from assets.home.hatch.asset import HATCH_CANCEL, HATCH_CHECK, HATCH_IDLE, HATCH_START
 from module.base.lang import set_game_lang
 from module.base.words import has_word
+from module.ocr.keyword import normalize
 from tasks.base.page import page_home_hatch
 from tasks.home.hatch import HomeHatch, egg_candidates, nest_place
 from tasks.home.home import HomeHatchTask
@@ -62,7 +63,6 @@ class TestHatchJP:
         # 使用するステラカードを選択 with 特殊なステラカード selected: its name is longer than the read (JP 12-18,
         # the tile was tapped over and over)
         from assets.home.hatch.asset import HATCH_CARDS_CHECK, HATCH_CARDS_USE
-        from module.ocr.keyword import normalize
         from tasks.home.hatch import OCR_CARD_NAME
         from tasks.kibo.card import CARDS
         assert main.appear(HATCH_CARDS_CHECK) and main.appear(HATCH_CARDS_USE)
@@ -77,6 +77,25 @@ def test_cut_egg_labels_name_every_language():
     assert {'普通奇波蛋·火', '普通奇波蛋·水'} <= names
     assert [egg.cn for egg in egg_candidates('ホークルの…')] == ['柔风鹰蛋']
     assert 'HomeHatch' in HomeHatch.__name__
+
+
+@pytest.mark.parametrize('text, whole', [
+    # the decoration in front of the name read as a letter
+    ('ゴホークルの…', 'ホークルの…'), ('ゴ普通のキボ…', '普通のキボ…'), ('ゴハルウのタ…', 'ハルウのタ…'),
+    # one character for another
+    ('普通のキポ…', '普通のキボ…'), ('希少な恩惠…', '希少な恩恵…'), ('… 希少な豊穰…', '希少な豊穣…'),
+    ('ゴ普通のキポ…', '普通のキボ…')])
+def test_misread_cut_egg_labels(text, whole):
+    # 58 of 398 labels of JP 12-25 and 12-26 named no egg, an egg of the best rank was looked at in the fourth round
+    assert egg_candidates(text) and egg_candidates(text) == egg_candidates(whole)
+    assert egg_candidates('ゴ…') == [] and egg_candidates('ゴシュウ…') == []
+
+
+def test_no_two_eggs_differ_by_a_lookalike():
+    from tasks.home.hatch import EGG_LOOKALIKES
+    from tasks.kibo.keywords import KiboEgg
+    names = {normalize(n) for egg in KiboEgg.instances.values() for n in (egg.cn, egg.jp) if n}
+    assert len({name.translate(EGG_LOOKALIKES) for name in names}) == len(names)
 
 
 class TestHatchReadyJP:

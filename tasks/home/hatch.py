@@ -89,13 +89,32 @@ def area_overlap(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
+# Characters the OCR takes for each other in the egg labels of the Japanese client. No two names of eggs differ by them
+EGG_LOOKALIKES = str.maketrans('惠穰ポ', '恵穣ボ')
+# What the decoration in front of a label is read as when not as dots
+EGG_DECORATION = 'ゴ'
+
+
+def eggs_of_start(name):
+    """
+    Args:
+        name (str): normalize() of a cut label
+
+    Returns:
+        list[KiboEgg]: Every egg whose name starts with it
+    """
+    name = name.translate(EGG_LOOKALIKES)
+    return [e for e in KiboEgg.instances.values()
+            if any(normalize(n).translate(EGG_LOOKALIKES).startswith(name) for n in (e.cn, e.jp) if n)]
+
+
 def egg_candidates(text):
     """
     Eggs a label of the egg grid can be. The grid cuts a long name to five characters (普通的恩赞...): a cut
     label is every egg whose name starts with it, eggs of one family that rank alike.
 
     Args:
-        text (str): OCR of the label, the decoration in front of it reads as dots
+        text (str): OCR of the label, the decoration in front of it reads as dots or as EGG_DECORATION
 
     Returns:
         list[KiboEgg]:
@@ -105,8 +124,9 @@ def egg_candidates(text):
     if not name:
         return []
     if text.endswith(('..', '…')):
-        return [e for e in KiboEgg.instances.values()
-                if any(normalize(n).startswith(name) for n in (e.cn, e.jp) if n)]
+        # 58 of 398 labels named no egg on JP, 12-25 and 12-26, and came after every other one
+        rest = name.removeprefix(EGG_DECORATION)
+        return eggs_of_start(name) or (eggs_of_start(rest) if rest else [])
     found = KiboEgg.find_all(text)
     if found:
         return found
