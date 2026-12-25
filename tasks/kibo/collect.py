@@ -28,6 +28,7 @@ from tasks.kibo.farm import (
     FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.keywords.pack import PACKS
 from tasks.kibo.progress import LIMIT
 from tasks.kibo.special import LEFT_SECONDS, RARE_SPECIES
 from tasks.kibo.target import (
@@ -66,8 +67,9 @@ MISSED_VISITS = 3
 @dataclass
 class CollectStop(FarmSpot):
     """A stop of the collection; `species` is the one looked for first, `wants` all that may stand here"""
-    # KiboSpecies id -> expected kibo of it here at a full camp (a placement shared by two species counts half)
+    # KiboSpecies id -> camps here with that species, and -> kibo of it in them: all of a camp stand there at once
     wants: dict = field(default_factory=dict)
+    members: dict = field(default_factory=dict)
     occupancy: float = 0.3
     # The landings nearest to it, the first one is `teleport`
     landings: tuple = ()
@@ -93,14 +95,17 @@ class CollectStop(FarmSpot):
 def _placements(species, planes):
     """
     Returns:
-        dict: (plane, x, z) -> (kind, set of all species standing there), of the placements of the wanted species
+        dict: (plane, x, z) -> (kind, dict of all species standing there -> how many of it), of the placements of the
+            wanted species
     """
     out = {}
     for src in KiboSource.instances.values():
-        for plane, x, z, kind in (f[:4] for f in camp_fights(src)):
+        for plane, x, z, kind, group in (f[:5] for f in camp_fights(src)):
             if plane in planes:
-                out.setdefault((plane, x, z), (kind, set()))[1].add(src.id)
-    return {k: v for k, v in out.items() if v[1] & species}
+                there = sum(m[1] for m in PACKS.get(group, ()) if m[0] == src.id) or 1
+                here = out.setdefault((plane, x, z), (kind, {}))[1]
+                here[src.id] = max(here.get(src.id, 0), there)
+    return {k: v for k, v in out.items() if species & set(v[1])}
 
 
 def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
@@ -127,11 +132,12 @@ def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
             if g['plane'] == plane and g['kind'] == kind and math.dist(g['points'][0], (x, z)) <= SPOT_LINK:
                 break
         else:
-            g = {'plane': plane, 'kind': kind, 'points': [], 'wants': {}}
+            g = {'plane': plane, 'kind': kind, 'points': [], 'wants': {}, 'members': {}}
             groups.append(g)
         g['points'].append((x, z))
-        for s in there:
-            g['wants'][s] = g['wants'].get(s, 0.) + 1. / len(there)
+        for s, count in there.items():
+            g['wants'][s] = g['wants'].get(s, 0) + 1
+            g['members'][s] = g['members'].get(s, 0) + count
     out = []
     for g in groups:
         points = g['points']
@@ -158,6 +164,7 @@ def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
             metres=round(math.dist(near[0].landing[:2], pos) * DETOUR, 1),
             detail='/'.join(KiboSpecies.instances[s].cn for s in sorted(g['wants'])) + f' ({len(points)})',
             wants=g['wants'],
+            members=g['members'],
             occupancy=OCCUPANCY.get(g['kind'], OCCUPANCY_OTHER),
             landings=tuple(near),
         ))
@@ -205,10 +212,11 @@ def collect_value(stop, first, more, occupancy, travel=0., gains=None):
     Returns:
         float: Wanted species met per second. The seconds of a catch are not counted, they are what the way is for
     """
-    def met(species, worth=None):
-        return sum((1 - (1 - occupancy) ** stop.wants[s]) * (worth.get(s, UNCOUNTED_WORTH) if worth else 1.)
-                   for s in stop.wants if s in species)
-    found = met(first, gains) + MORE_WORTH * met(more)
+    def there(s):
+        return 1 - (1 - occupancy) ** stop.wants[s]
+    found = sum(there(s) * (gains.get(s, UNCOUNTED_WORTH) if gains else 1.) for s in stop.wants if s in first)
+    # Of these each one counts, and a camp has up to three
+    found += MORE_WORTH * sum(there(s) * stop.members.get(s, 1) / stop.wants[s] for s in stop.wants if s in more)
     if (first | more) & PLATELESS_SPECIES & set(stop.wants):
         travel += SWEEP_SECONDS
     return found / (travel + LOOK_SECONDS)
@@ -292,7 +300,8 @@ class KiboCollectMixin:
                 a plate before others (only a sweep finds it)
         """
         first, more = self.collect_left(stop, goal)
-        ident = max(stop.wants, key=lambda s: (s in first, s in more, s in PLATELESS_SPECIES, stop.wants[s]))
+        ident = max(stop.wants, key=lambda s: (
+            s in first, s in more, s in PLATELESS_SPECIES, stop.members.get(s, stop.wants[s])))
         return KiboSpecies.instances[ident]
 
     def collect_visit(self, stop, card, reserve, goal, max_throws=5):
