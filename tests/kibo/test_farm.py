@@ -653,9 +653,10 @@ class TestKiboFarmLoop:
             return ['is_world_combat']
 
         main.goto = fake_goto
+        main.is_in_main, main.kibo_follower_away = lambda: True, lambda: goto_calls.append('away')
         assert main.farm_goto_spot(spot) is True
         # Must NOT loop back into goto() after handle_world_combat() returns False!
-        assert len(goto_calls) == 1
+        assert goto_calls[0] == 'away' and len(goto_calls) == 2
 
 
 class TestPlannerQueueAndModeDispatch:
