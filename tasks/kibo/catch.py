@@ -1572,18 +1572,18 @@ class KiboCatchUI(UI):
             def moved(x1, y1, x2, y2):
                 return max(0, x1 + dx), max(0, y1 + dy), min(1280, x2 + dx), min(720, y2 + dy)
             name = Ocr(moved(110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME').ocr_single_line(self.device.image)
-            if not name:
-                # The name is drawn a moment after the notice
+            kibo = KiboSpecies.find_ocr(name) if name else None
+            if kibo is None:
+                # The name is drawn a moment after the notice, and that glows at first: 'e' for 水岩灵, twice within
+                # 0.3 s (live 12-25 10:55). Only the name of a kibo is one
+                if name:
+                    logger.info(f'Not the name of a kibo: {name!r}')
                 return True
-            self.caught_name, self.caught_notice = name, True
-            self.caught_kibo = KiboSpecies.find_ocr(name)
-            if self.caught_kibo is None:
-                logger.warning(f'Unknown kibo caught: {name!r}')
-            else:
-                count, _, total = DigitCounter(moved(*CATCH_NOTICE_COUNT),
-                                               name='OCR_CATCH_NOTICE_COUNT').ocr_single_line(self.device.image)
-                self.caught_count = count if total == LIMIT and 0 < count <= LIMIT else None
-            logger.attr('KiboCaught', self.caught_kibo)
+            self.caught_name, self.caught_notice, self.caught_kibo = name, True, kibo
+            count, _, total = DigitCounter(moved(*CATCH_NOTICE_COUNT),
+                                           name='OCR_CATCH_NOTICE_COUNT').ocr_single_line(self.device.image)
+            self.caught_count = count if total == LIMIT and 0 < count <= LIMIT else None
+            logger.attr('KiboCaught', kibo)
         return True
 
     def catch_notice_name(self):
@@ -1842,14 +1842,14 @@ class KiboCatchUI(UI):
                 result = 'caught'
             if result is not None and self.is_in_main():
                 if result == 'caught' and self.caught_kibo is None:
-                    name = self.caught_name
                     if not self.handle_catch_notice():
                         self.catch_notice_name()
-                    if self.caught_kibo is None and (not name or name != self.caught_name):
-                        # An unknown name counts once it is read twice the same
+                    if self.caught_kibo is None:
+                        # Looked at while the notice is up: a kibo APC does not know costs these seconds
                         name_timer.start()
                         if not name_timer.reached():
                             continue
+                        logger.warning(f'Caught, and no name was read: {self.caught_name!r}')
                 if result == 'missed' and thrown:
                     if self.handle_catch_notice() or self.appear(STARLINK_SUCCESS):
                         # The StarLink banner of the world HUD too (live 12-21: 14 of 18 catches read as missed)
