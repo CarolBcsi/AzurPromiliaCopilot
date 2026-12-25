@@ -368,12 +368,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if arrival is not None:
                 return arrival
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 6 and target.ref == 10113
-                and game_lang() == 'cn' and threshold is None and height is None):
-            from tasks.explore.minigames.wind_contact import checked_by_node, read_lower_tick
+                and threshold is None and height is None):
+            from tasks.explore.minigames.wind_contact import read_lower_tick
 
             here = self.minimap.position
-            at_node = here is not None and math.dist(here, (293.54, -338.08)) <= 2.5
-            if checked_by_node(self, stop) or (at_node and read_lower_tick(self) is True):
+            if here is not None and math.dist(here, (293.54, -338.08)) <= 2.5 and read_lower_tick(self) is True:
                 # The check is visible at this leg's own teleport. The handler
                 # will need another pair here before recording a prior clear.
                 self._wind_node_review = stop, time.monotonic()
@@ -2815,10 +2814,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             fire_review = False
 
             if spec.id == 10113 and wind_review is not None and wind_review[0] is stop:
-                from tasks.explore.minigames.wind_contact import checked_by_node, read_lower_tick
+                from tasks.explore.minigames.wind_contact import read_lower_tick
 
-                if 0. <= time.monotonic() - wind_review[1] <= 6. and (
-                        checked_by_node(self, stop) or read_lower_tick(self) is True):
+                if 0. <= time.monotonic() - wind_review[1] <= 6. and read_lower_tick(self) is True:
                     self._mg_checked_wind = spec.id
                     logger.info('T06 pl=10113: verified the prior completion tick from the lower bank')
                     res = DONE

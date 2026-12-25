@@ -154,7 +154,7 @@ def start_trail(ui, spec, starter):
     row = _read_entry(ui, spec, start, 2.5)
     if row is not None:
         return row
-    if spec.id == 10113 and game_lang() == 'cn':
+    if spec.id == 10113:
         # Four arrivals (12-14 22:00, 12-15 06:02 / 06:37, 12-16 13:10): no sprite, no row and no world tent
         # above the sign, unlike every open board. 15:40 from 18 m out the radar showed its tent ticked.
         # Read it from the 倚风林地 node landing the route came from, 22 m south-east.
@@ -162,7 +162,7 @@ def start_trail(ui, spec, starter):
 
         ui._mg_move_to(spec.plane, (293.54, -338.08, 144.73), threshold=2., allow_fly=False, timeout=12.)
         tick = read_lower_tick(ui)
-        logger.info(f'T06 pl=10113: radar tent beside 10194 reads ticked={tick}')
+        logger.info(f'T06 pl=10113: the tent on the minimap has a tick: {tick}')
         return DONE if tick is True else SKIP
     if starter.tag != 'qikbo' or not safe_sprite_action(ui, start):
         return SKIP
