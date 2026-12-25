@@ -19,3 +19,10 @@ def logs(monkeypatch):
     lines = []
     monkeypatch.setattr('module.turns.logger', SimpleNamespace(info=lines.append))
     return lines
+
+
+@pytest.fixture(autouse=True)
+def no_claims_owed(monkeypatch):
+    """What another test ran is nothing to claim here before a wait, see tasks/daily/calls.py and test_claims.py"""
+    monkeypatch.setattr('tasks.daily.calls._owed', set())
+    monkeypatch.setattr('tasks.daily.calls._ran', {})
