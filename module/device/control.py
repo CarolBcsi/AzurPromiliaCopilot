@@ -20,10 +20,10 @@ MAATOUCH_REMOTE = '/data/local/tmp/maatouch'
 CONTACT_JOYSTICK = 1
 # Where a finger the touch program has lost is put down once more to lift it. No button is there
 TOUCH_LIFT_POINT = (640, 2)
-# Milliseconds the touch program rests after a lift that nobody asked for (a new connection, no picture): the game
-# missed a stick pushed 20 ms after one, she stood for 9 s while it counted as pushed (JP client, 12-25). How short it
-# may be is not measured yet
-TOUCH_LIFT_REST = 300
+# Milliseconds between a lift of the stick and the next push, in the same frame the game misses the push: she stands
+# while it counts as pushed. JP client, 12-25, host load 7: right behind the lift 6 of 6 missed, after 50 ms and more
+# 12 of 12 taken. Three times that, a frame takes longer on a slow host
+TOUCH_LIFT_REST = 150
 # Android key codes
 KEYCODE_BACK = 4
 KEYCODE_ENTER = 66

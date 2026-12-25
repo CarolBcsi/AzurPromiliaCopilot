@@ -105,6 +105,8 @@ class Joystick:
         self._action_point = None
         self.run = False
         self.down_time = 0.
+        # When release() or push() had the finger up
+        self._lift_time = -math.inf
         # Last picture check() has looked at, and the time of the first one with the stick at rest
         self._checked = None
         self._idle_time = 0.
@@ -164,6 +166,10 @@ class Joystick:
         held = self.point
         if held is None:
             x, y = JOYSTICK_CENTER
+            # What is left of the rest after the last lift
+            rest = TOUCH_LIFT_REST - max(time.time() - self._lift_time, 0.) * 1000
+            if rest > 0:
+                builder.wait(int(rest))
             builder.down(x, y).commit().wait(30)
             # Move out in steps, a jump to the edge is not always taken as a drag
             for step in (0.35, 0.7, 1.0):
@@ -230,6 +236,7 @@ class Joystick:
         builder.up().commit()
         builder.send()
         self.point = None
+        self._lift_time = time.time()
         self.device.stuck_record_clear()
 
     def rest(self):
@@ -262,6 +269,7 @@ class Joystick:
         builder.wait(int(seconds * 1000)).up().commit()
         builder.send()
         self.point = None
+        self._lift_time = time.time()
         self.device.stuck_record_clear()
 
     def hold(self, bearing, seconds, run=False):

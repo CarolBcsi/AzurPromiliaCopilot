@@ -244,7 +244,7 @@ def test_touch_program_ends_by_itself(device, phone):
 
 
 class TestRest:
-    """The game misses a finger that goes down right after a lift it did not expect"""
+    """The game misses a finger that goes down right after a lift"""
 
     @pytest.fixture
     def stick(self, device, phone):
@@ -257,6 +257,21 @@ class TestRest:
         device.adb_reconnect()
         stick.steer(0., run=True)
         assert phone.rest() >= control.TOUCH_LIFT_REST and list(phone.down) == [CONTACT_JOYSTICK]
+
+    @pytest.mark.parametrize('lift', ['release', 'push'])
+    def test_own_lift(self, device, phone, stick, lift):
+        # Turned round at once, e.g. away from a cliff: the push is not lost
+        stick.release() if lift == 'release' else stick.push(0., 0.5)
+        stick.steer(180., run=True)
+        assert phone.rest() >= control.TOUCH_LIFT_REST and list(phone.down) == [CONTACT_JOYSTICK]
+
+    def test_lift_long_ago(self, device, phone, stick):
+        # Most pushes come a picture or more after the lift, they do not wait
+        stick.release()
+        phone.sleep(control.TOUCH_LIFT_REST / 1000)
+        begin = phone.now
+        stick.steer(180.)
+        assert phone.moments[-1][:2] == (begin, 'down')
 
     def test_no_picture(self, device, phone, stick):
         device.on_blind()
