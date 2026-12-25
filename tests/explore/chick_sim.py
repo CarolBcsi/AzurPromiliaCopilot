@@ -206,6 +206,18 @@ def mix_up(pilot, wrong):
     pilot._which = another
 
 
+def beside(plan, point, seed):
+    """Where she stands when the round begins: somewhere beside who was talked to (10104 12-25: 2.4 m)"""
+    rand, ways = random.Random(seed), plan.ways
+    for _ in range(200):
+        turn, far = rand.uniform(0, 2 * math.pi), rand.uniform(1.4, 2.6)
+        place = point[0] + far * math.sin(turn), point[1] + far * math.cos(turn)
+        node = ways.node(place, .8)
+        if node is not None and ways.weight[node] == 1. and ways.height(node) > -1.:
+            return place
+    return point
+
+
 def play(plan, spec, plan_time=0., screen=Screen, wrong=(), **kwargs):
     """
     Args:
@@ -214,7 +226,7 @@ def play(plan, spec, plan_time=0., screen=Screen, wrong=(), **kwargs):
     Returns:
         tuple[int, float, Chick]: Seeds, seconds, the round
     """
-    chick = Chick(plan, spec.pos[:2], **kwargs)
+    chick = Chick(plan, beside(plan, spec.pos[:2], kwargs.get('seed', 0)), **kwargs)
     ui = screen(chick)
     ui.plane = spec.plane
 
