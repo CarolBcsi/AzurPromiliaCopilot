@@ -605,6 +605,157 @@
       }
     }
   },
+  "card-BossDaily-BossDaily": {
+    "_info": {"group": "BossDaily", "arg": "_info", "card": "card-BossDaily-BossDaily"},
+    "BossDaily": {
+      "Bosses": {
+        "task": "BossDaily",
+        "group": "BossDaily",
+        "arg": "Bosses",
+        "dt": "filter-order",
+        "value": ["WorldBoss_1001001", "WorldBoss_1001002", "WorldBoss_1001003", "WorldBoss_1001004", "WorldBoss_1001005", "WorldBoss_1011001", "WorldBoss_1011004"],
+        "option": ["WorldBoss_1001001", "WorldBoss_1001002", "WorldBoss_1001003", "WorldBoss_1001004", "WorldBoss_1001005", "WorldBoss_1011001", "WorldBoss_1011004"],
+        "layout": "vert"
+      },
+      "ClearsPerBoss": {
+        "task": "BossDaily",
+        "group": "BossDaily",
+        "arg": "ClearsPerBoss",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 1,
+        "le": 5
+      },
+      "Action": {
+        "task": "BossDaily",
+        "group": "BossDaily",
+        "arg": "Action",
+        "dt": "select",
+        "value": "kill",
+        "option": ["kill", "catch_then_kill", "look_only"]
+      },
+      "CatchGoal": {
+        "task": "BossDaily",
+        "group": "BossDaily",
+        "arg": "CatchGoal",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 1,
+        "le": 5
+      },
+      "CatchCard": {
+        "task": "BossDaily",
+        "group": "BossDaily",
+        "arg": "CatchCard",
+        "dt": "select",
+        "value": "boss",
+        "option": ["boss", "purple", "gold"]
+      },
+      "CardReserve": {
+        "task": "BossDaily",
+        "group": "BossDaily",
+        "arg": "CardReserve",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 0,
+        "le": 999
+      },
+      "MaxThrows": {
+        "task": "BossDaily",
+        "group": "BossDaily",
+        "arg": "MaxThrows",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 1,
+        "le": 20
+      },
+      "MaxLosses": {
+        "task": "BossDaily",
+        "group": "BossDaily",
+        "arg": "MaxLosses",
+        "dt": "input-int",
+        "value": 2,
+        "ge": 1,
+        "le": 10
+      },
+      "TimeLimit": {
+        "task": "BossDaily",
+        "group": "BossDaily",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 5,
+        "le": 120
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "BossDaily",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BossDaily",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "BossDailyToday": {
+      "_info": {"group": "BossDailyToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#d9822b"},
+      "Time": {
+        "task": "BossDaily",
+        "group": "BossDailyToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "BossDaily",
+        "group": "BossDailyToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-BossDaily-MountFeed": {
+    "_info": {"group": "MountFeed", "arg": "_info", "card": "card-BossDaily-MountFeed"},
+    "MountFeed": {
+      "Enable": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SatietyThreshold": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "SatietyThreshold",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 10,
+        "le": 80
+      },
+      "SkipIfOnlyRaw": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "SkipIfOnlyRaw",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
   "card-WorldFight-WorldFight": {
     "_info": {"group": "WorldFight", "arg": "_info", "card": "card-WorldFight-WorldFight"},
     "WorldFight": {
