@@ -242,6 +242,13 @@ class TestReport:
         assert '这次没换上' in report(better)
         # Nothing known but that they are there
         assert report({'pieces': loose['pieces']}).count('背包里有规划的装备没穿') == 1
+        # Somebody outside the team wears one
+        outside = {'pieces': {'源千代': ['暗华缭乱']}, 'better': loose['next']}
+        content = report({'pieces': {}, 'outside': outside})
+        assert '规划的装备正被队伍以外的角色穿着（源千代：暗华缭乱），按计算换过来后全队伤害约 ×1.08；' in content
+        assert '「换给队伍」' in content and '背包里有规划的装备没穿' not in content
+        content = report({**loose, 'outside': {'pieces': outside['pieces']}})
+        assert '（源千代：暗华缭乱）。背包里有规划的装备没穿（源千代：' in content and '「换给队伍」' not in content
         # A run of days ago, and one that found nothing
         assert '规划的装备' not in report(loose, hours=-48) and '规划的装备' not in report({})
 
