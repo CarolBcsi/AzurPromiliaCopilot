@@ -54,10 +54,11 @@ WORD_REACH = (60, 16)
 TRACK_REACH = (170, 110)
 # Skill buttons glow in the same colours, also left of them
 HUD_AREAS = ((880, 340, 1280, 720), (750, 500, 880, 720))
-# The same in star-link mode: nothing at the top and the right edge, only the throw button and what is around it. A kibo
-# at arm's length has its plate there (12-25: the word at 148 and 1147 px across, neither was looked at)
+# Star-link mode has nothing at the top and the right edge, and no button there glows so. A kibo at arm's length has its
+# plate there (12-25: the word at 148 and 1147 px across, neither was looked at). More places are read: the card in her
+# hand takes two of them. Of 296 pictures of 12-25 the word was found on 63 so, on 49 with those of the world HUD
 STAR_AREA = (110, 10, 1270, 600)
-STAR_HUD_AREAS = ((950, 430, 1280, 720),)
+STAR_CANDIDATES = 6
 # Around the HP bar of an enemy: the word is above its level, px left and right of the bar's middle, above its top
 BAR_SIDES = 95
 BAR_ABOVE = 62
@@ -121,13 +122,13 @@ def is_special_word(text):
     return same >= 4 and 2 * same / (len(text) + len(WORD)) >= 0.6
 
 
-def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE, hud=HUD_AREAS):
+def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE, star=False):
     """
     Args:
         image: Screenshot, RGB
         area (tuple): Where to look
         share (float): Of both ends that has to be coloured
-        hud (tuple[tuple]): Areas in it that are left out
+        star (bool): If it shows star-link mode, not the world HUD
 
     Returns:
         list[tuple[int, int]]: Points with teal to the left and purple to the right, best first
@@ -145,10 +146,10 @@ def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE, hud=HUD_AREAS):
         left, right = cv2.boxFilter(teal, -1, size), cv2.boxFilter(purple, -1, size)
         part = best[:, reach:-reach]
         np.maximum(part, np.minimum(left[:, :-2 * reach], right[:, 2 * reach:]), out=part)
-    for hx1, hy1, hx2, hy2 in hud:
+    for hx1, hy1, hx2, hy2 in () if star else HUD_AREAS:
         best[max(hy1 - y1, 0):max(hy2 - y1, 0), max(hx1 - x1, 0):max(hx2 - x1, 0)] = 0
     points = []
-    while len(points) < GLOW_CANDIDATES:
+    while len(points) < (STAR_CANDIDATES if star else GLOW_CANDIDATES):
         _, value, _, (x, y) = cv2.minMaxLoc(best)
         if value < share:
             break
@@ -263,22 +264,21 @@ def track_special(image, plate):
             min(x + dx, STAR_AREA[2]), min(y + dy, STAR_AREA[3]))
     if area[2] - area[0] < 120 or area[3] - area[1] < 60:
         return None
-    points = glow_candidates(image, area, hud=STAR_HUD_AREAS)
+    points = glow_candidates(image, area, star=True)
     return replace(plate, point=min(points, key=lambda p: math.dist(p, plate.point))) if points else None
 
 
-def special_plates(image, area=PLATE_AREA, hud=HUD_AREAS):
+def special_plates(image, star=False):
     """
     Args:
         image: Screenshot, RGB
-        area (tuple): Where to look, STAR_AREA in star-link mode
-        hud (tuple[tuple]): Areas in it that are left out, STAR_HUD_AREAS there
+        star (bool): If it shows star-link mode, not the world HUD
 
     Returns:
         list[SpecialPlate]:
     """
     plates = []
-    for point in glow_candidates(image, area, hud=hud):
+    for point in glow_candidates(image, STAR_AREA if star else PLATE_AREA, star=star):
         plate = read_special(image, point)
         # Two glows can belong to one word
         if plate is not None and all(math.dist(plate.point, other.point) > plate.width for other in plates):

@@ -21,7 +21,7 @@ from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special import special_kind
 from tasks.kibo.special_catch import AIM_ABOVE, AIM_ABOVES, AIM_ASIDE, AIM_LOOK, SpecialKiboCatch
 from tasks.kibo.special_plate import (
-    STAR_AREA, STAR_HUD_AREAS, SpecialPlate, glow_candidates, is_special_word, name_row, read_special,
+    STAR_AREA, SpecialPlate, glow_candidates, is_special_word, name_row, read_special,
     special_fight_plates, special_plate_read, special_plates, track_special)
 
 
@@ -77,21 +77,21 @@ class TestPlate:
         self.glow(image, *point)
         assert glow_candidates(image)[0] == pytest.approx(point, abs=8)
 
-    @pytest.mark.parametrize('point', [(149, 101), (1149, 202), (1220, 60), (900, 400), (930, 556)])
+    @pytest.mark.parametrize('point', [(149, 101), (1149, 202), (1220, 60), (900, 400), (1040, 556)])
     def test_in_star_link_mode(self, point):
         """12-25: the word of one at arm's length at 149 and 1149 px across, neither was looked at"""
         image = np.zeros((720, 1280, 3), np.uint8)
         self.glow(image, *point)
-        assert glow_candidates(image, STAR_AREA, hud=STAR_HUD_AREAS)[0] == pytest.approx(point, abs=8)
+        assert glow_candidates(image, STAR_AREA, star=True)[0] == pytest.approx(point, abs=8)
         followed = track_special(image, SpecialPlate((point[0] - 20, point[1] + 15), 67))
         assert followed is not None and followed.point == pytest.approx(point, abs=8)
 
     def test_an_aim_looks_there(self, monkeypatch):
         areas, plate = [], SpecialPlate((149, 101), 57)
-        monkeypatch.setattr(special_catch, 'special_plates', lambda image, *area: areas.append(area) or [plate])
+        monkeypatch.setattr(special_catch, 'special_plates', lambda image, **kwargs: areas.append(kwargs) or [plate])
         main = Aimer([(None, False)])
         assert SpecialKiboCatch.special_target(main) == (plate.body, 'plate')
-        assert areas == [(STAR_AREA, STAR_HUD_AREAS)]
+        assert areas == [{'star': True}]
 
     def test_distance(self):
         assert SpecialPlate((640, 300), 36).distance == 10

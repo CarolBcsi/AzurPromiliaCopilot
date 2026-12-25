@@ -54,8 +54,7 @@ from tasks.kibo.special import (
     FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, special_kind, special_left_add,
     special_left_forget, special_reaction, special_where, species_cut)
 from tasks.kibo.special_plate import (
-    STAR_AREA, STAR_HUD_AREAS, WORD_REACH, read_special, special_fight_plates, special_plate_read, special_plates,
-    track_special)
+    WORD_REACH, read_special, special_fight_plates, special_plate_read, special_plates, track_special)
 from tasks.kibo.special_record import SpecialPlaces
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.state import is_riding
@@ -2007,7 +2006,7 @@ class SpecialKiboCatch(KiboCatch):
             return self.rare_target()
         plate = read_special(image, AIM_WORD, reach=AIM_WORD_REACH)
         if plate is None:
-            plates = special_plates(image, STAR_AREA, STAR_HUD_AREAS)
+            plates = special_plates(image, star=True)
             plate = min(plates, key=lambda p: math.dist(p.body, CROSSHAIR)) if plates else None
         if plate is None:
             return None
