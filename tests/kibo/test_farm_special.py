@@ -55,6 +55,45 @@ def test_the_special_path_takes_over(main, monkeypatch, name, ended, result):
     main.kibo_approach.assert_not_called()
 
 
+@pytest.mark.parametrize('special, result, log', [(False, 'none', []), (True, 'special', [('SPECIAL', 20.)])])
+def test_what_fights_her_after_a_catch_is_left(main, special, result, log):
+    # Star-link mode stays shut in a fight. A bar has no name, so the sign of a special kibo comes first
+    looks, asked = [], []
+
+    def look(**kwargs):
+        looks.append(kwargs)
+        main.kibo_bar_bearing = 20.
+        return None
+
+    main.kibo_look, main._kibo_spot_has_aggro_bar = look, lambda: True
+    main.is_special_here = lambda: special
+    main.farm_special_spot = lambda name, bearing: asked.append((name, bearing)) or 'special'
+    assert main.farm_wild_spot(camp(), pack=True) == result and asked == log
+    assert looks == [{'pack': True}]
+    main.catch.assert_not_called()
+
+
+@pytest.mark.parametrize('goal, team, ended', [(5, 40, 'strong'), (5, None, 'missed'), (None, 40, 'missed')])
+@pytest.mark.parametrize('bar', [False, True])
+def test_too_strong_for_the_team_gets_no_card(main, bar, goal, team, ended):
+    # The collection only: the farm has the species the player chose
+    main.kibo_team, main.kibo_beatable = team, Mock(return_value=False)
+    if bar:
+        main.kibo_look = lambda **look: None
+        main._kibo_spot_has_aggro_bar = lambda: True
+        main.field_tap = Mock()
+    assert main.farm_wild_spot(camp(), goal=goal) == ended
+    assert main.catch.called == (ended == 'missed')
+
+
+def test_what_comes_at_her_beside_a_special_one_is_not_swept(main):
+    main._kibo_spot_has_aggro_bar = main.is_special_here = lambda: True
+    main.farm_special_spot = Mock(return_value='special')
+    assert main.farm_wild_spot(camp()) == 'special'
+    main.farm_special_spot.assert_called_once_with('SPECIAL', 10.)
+    main.catch.assert_not_called()
+
+
 def test_one_that_was_left_gets_no_second_round_of_cards(main, monkeypatch):
     # Seen by code-b 12-25: three visits with no marker in sight, CatchCards for each
     runs = []

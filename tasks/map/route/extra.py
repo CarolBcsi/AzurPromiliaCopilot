@@ -367,6 +367,27 @@ def regional_egg_chances(species) -> list[tuple[int, float]]:
             for egg, chance in load_explore_extra().get('regional_eggs', {}).get(str(int(species)), ())]
 
 
+def nest_hatch_chances(plane, level=0) -> dict[int, float]:
+    """
+    Args:
+        plane: MapPlane keyword or id
+        level (int): 地图等级 of the map, better eggs from level to level; 0 if not known, the lowest then
+
+    Returns:
+        dict[int, float]: Species of regional_explore_kibos() -> chance that the egg of a filled nest hatches it, {} for
+            a map without nests
+    """
+    extra = load_explore_extra()
+    levels = extra.get('nest_eggs', {}).get(str(_pid(plane)), {})
+    shares = dict(levels.get(str(level)) or levels.get('1') or ())
+    out = {}
+    for species in extra.get('regional_eggs', {}):
+        chance = sum(shares.get(egg, 0.) * hatch for egg, hatch in regional_egg_chances(species))
+        if chance:
+            out[int(species)] = chance
+    return out
+
+
 @lru_cache(maxsize=8)
 def story_object_ids(plane) -> frozenset[int]:
     """

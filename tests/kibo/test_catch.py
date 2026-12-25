@@ -68,6 +68,25 @@ class TestStarlinkMode:
         assert main.is_in_main()
         assert main.handle_catch_notice()
         assert main.caught_kibo == KiboSpecies.find('嘟噜')
+        # Name and number in one place
+        assert main.caught_count == 3
+
+    @image('kibo/world_catch_notice.webp')
+    def test_catch_notice_without_the_progress(self, main: KiboCatchUI):
+        # The line is missing for a species with all catches done and after the showcase of a special kibo (live 12-25,
+        # in the log as 'caught, None')
+        main.device.image = main.device.image.copy()
+        main.device.image[425:470, 40:260] = 90
+        assert not main.handle_catch_notice() and main.caught_kibo is None
+        assert main.catch_notice_name() and main.caught_kibo == KiboSpecies.find('嘟噜')
+        assert main.caught_notice and main.caught_count is None
+        # What the showcase said stays: only that has the word of a special kibo
+        main.caught_name, main.caught_notice = '星彩嘟噜', False
+        assert main.catch_notice_name() and main.caught_name == '星彩嘟噜' and not main.caught_notice
+
+    @image('kibo/world_after_catch.webp')
+    def test_no_name_without_its_white_bar(self, main: KiboCatchUI):
+        assert not main.catch_notice_name() and main.caught_kibo is None
 
     @image('kibo/world_after_catch.webp')
     def test_world(self, main: KiboCatchUI):
@@ -415,6 +434,9 @@ class _StubCatchUI(KiboCatchUI):
         if not self.in_starlink and self.notice_species is not None:
             self.caught_kibo = self.notice_species
             return True
+        return False
+
+    def catch_notice_name(self):
         return False
 
     def handle_starlink_exit(self):

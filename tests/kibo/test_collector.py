@@ -1,3 +1,4 @@
+import math
 import os
 import uuid
 from types import SimpleNamespace
@@ -19,7 +20,8 @@ from tasks.kibo.collector import (
     species_gains)
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboSpecies
-from tasks.map.route.extra import regional_explore_kibos
+from tasks.map.route.extra import nest_hatch_chances, reborn_egg_targets, regional_explore_kibos
+from tasks.map.route.record import RouteRecord
 
 
 class TestPlan:
@@ -49,6 +51,15 @@ class TestPlan:
         # 燃喵, its next stage is in no egg
         assert hatch_text(500214).startswith('燃喵 (普通奇波蛋·火 [弗利斯城邦] 23%, ')
         assert hatch_text(500215) == '' and hatch_text(1) == ''
+
+    def test_nest_chances(self):
+        """Better eggs on a higher level; the nests of a map have eggs of its own kibo only"""
+        five = {500713, 500254, 500516, 500419, 500214}
+        low, high = (sum(nest_hatch_chances(CITY, level)[s] for s in five) for level in (2, 7))
+        assert 0.10 < low < 0.11 and 0.15 < high < 0.16
+        assert nest_hatch_chances(CITY) == nest_hatch_chances(CITY, 1)
+        # The two maps share the rare eggs 灼华之蛋 and 绒雪之蛋 only
+        assert nest_hatch_chances(VALLEY, 2).get(500214, 0) < 0.01 and nest_hatch_chances(200000) == {}
 
     def test_area(self):
         assert collect_planes('valley', {}.get, 'city') == (CITY,)
@@ -114,9 +125,9 @@ class _Task(KiboCollect):
     def __init__(self, blocked=None, wanted=(set(), set())):
         self.delays, self.calls = [], []
         self.config = SimpleNamespace(
-            is_template_config=True,
+            is_template_config=True, config_name='t',
             KiboCollect=SimpleNamespace(Scope='explore', Goal=5, MapOrder='lowest', Area='all', Card='cheapest',
-                                        CardReserve=20, TimeLimit=30),
+                                        CardReserve=20, TimeLimit=30, WildEggs=False),
             task_delay=lambda **kw: self.delays.append(kw),
             task_call=lambda task, force_call=True: self.calls.append(task),
             cross_get=lambda *args, default=None: True,
@@ -259,6 +270,116 @@ class TestCounts:
         # Not explained by any page: looked at once
         store.counts[LAKE], codex.time = (3, len(species)), 200.
         assert check() == [set(species) - {species[1], species[2]}] and check() == []
+        # A file of 0.4.35 has two numbers: written after all the pages were read
+        file = ConfigFile('t', 'kibo_collect_panel', folder=str(tmp_path))
+        file.save({'regions': {region: seen[:2] for region, seen in file.load()['regions'].items()}})
+        assert file.load()['regions'] and check() == []
+        # One page that can never be read is no reason to read the others in every run
+        store.counts[LAKE] = (4, len(species))
+        task.codex_stars_read = lambda wanted, limit=None: read(wanted) - 1
+        assert [bool(check()) for _ in range(collector.PANEL_TRIES + 2)] == [True] * collector.PANEL_TRIES + [False] * 2
+
+
+class TestNests:
+    @pytest.fixture
+    def task(self, monkeypatch, tmp_path):
+        """燃喵 was never star-linked, an egg of 弗利斯城邦 can hatch it"""
+        monkeypatch.setattr(collector.RouteRecord, 'for_config', lambda config: RouteRecord(
+            ConfigFile('t', 'route', folder=str(tmp_path))))
+
+        class Task(_Task):
+            nests = {}
+            visited = ()
+            walks = True
+
+            def kibo_goto(self, plane, position, threshold=None, height=None, allow_teleport=True):
+                assert not allow_teleport
+                self.visited += (position,)
+                self.minimap.position = position
+                return self.walks
+
+            def gather_stop(self, stop):
+                return self.nests.get(stop.object_id, 'skip')
+
+            def world_teleports_load(self):
+                pass
+
+            def world_teleports_save(self, record):
+                pass
+
+            def map_level_get(self, plane):
+                return 2
+
+            def gather_eggs(self, planes, record, deadline, guide=False):
+                self.gathered = planes
+                for nest in record.filter(reborn_egg_targets(planes[0])):
+                    record.done(nest)
+                record.save()
+                return 7
+        task = Task(wanted=({500214}, set()))
+        task.minimap = SimpleNamespace(plane=CITY, position=None)
+        task.config.KiboCollect.WildEggs = True
+        task.config.KiboCollect.Area = 'city'
+        return task
+
+    def test_maps(self, task):
+        assert task.nest_planes({500214}) == [CITY]
+        # 炎豹 is in no egg. 燃喵 is in a rare one of 新芽山谷, that is no reason to go there
+        assert task.nest_planes({500215}) == [] and 0 < nest_hatch_chances(VALLEY)[500214] < collector.NEST_CHANCE
+        task.config.KiboCollect.Area = 'valley'
+        assert task.nest_planes({500214}) == []
+        task.config.KiboCollect.Area, task.config.KiboCollect.WildEggs = 'city', False
+        assert task.nest_planes({500214}) == []
+
+    def test_close_to_a_stop(self, task):
+        nests = reborn_egg_targets(CITY)
+        # Two nests of 丰饶谷地, 60 m apart at most, and the others far from there
+        first = nests[0]
+        near = sorted((n for n in nests if math.dist(n.position, first.position) <= collector.NEST_NEAR_M),
+                      key=lambda n: math.dist(n.position, first.position))
+        task.minimap.position = first.position
+        task.nests = {first.object_id: 'done'}
+        task.collect_stop_left(SimpleNamespace(plane=CITY))
+        assert task.visited == tuple(n.position for n in near) and task.nest_eggs == 1
+        # Looked at once until they are filled anew
+        task.collect_stop_left(SimpleNamespace(plane=CITY))
+        assert len(task.visited) == len(near)
+        # No walk there from the stop: nothing written, the round after the last stop gets there by teleport
+        task.walks, task.minimap.position, task.visited = False, nests[10].position, ()
+        task.collect_stop_left(SimpleNamespace(plane=CITY))
+        assert nests[10].position in task.visited and nests[10] in task.nests_open([CITY])
+        assert nests[10].key not in collector.RouteRecord.for_config('t').entries
+        # Once a run is enough
+        task.minimap.position, task.visited = nests[10].position, ()
+        task.collect_stop_left(SimpleNamespace(plane=CITY))
+        assert task.visited == ()
+
+    def test_not_taken(self, task):
+        """She stood at it and did not get the egg: tried again later, as in Gather"""
+        nest = reborn_egg_targets(CITY)[0]
+        task.nests = {nest.object_id: 'failed'}
+        assert task.nest_visit(nest) == 'failed'
+        assert collector.RouteRecord.for_config('t').entries[nest.key]['status'] == 'failed'
+
+    def test_after_the_last_stop(self, task):
+        task.run()
+        assert task.runs and task.gathered == [CITY] and task.calls[0] == 'Home'
+        assert task.delays == [{'minute': collector.NEXT_RUN, 'server_update': True}]
+
+    def test_only_nests_left(self, task):
+        """燃喵 can not be caught now: the nests are looked at, then the next day looks again"""
+        task.blocked = {500214: 'boss'}
+        task.run()
+        assert task.runs[0][0] == set() and task.gathered == [CITY] and task.delays == [{'server_update': True}]
+        task.gathered = None
+        task.run()
+        assert len(task.runs) == 1 and task.gathered is None and task.delays == [{'server_update': True}] * 2
+
+    def test_box_full(self, task):
+        task.kibo_collect = lambda species, **kwargs: setattr(task, 'kibo_box_full', True)
+        task.gathered = None
+        task.run()
+        assert task.gathered is None and task.delays == [{'server_update': True}]
 
 
 class TestSchedule:
@@ -272,6 +393,34 @@ class TestSchedule:
         task.run()
         # A region may open any day
         assert task.runs == [] and task.delays == [{'server_update': True}]
+
+    def test_too_strong_ones_left(self):
+        # The team may have grown by tomorrow
+        task = _Task(blocked={1: 'boss', 2: 'level'}, wanted=({1, 2}, set()))
+        task.run()
+        assert task.runs == [] and task.delays == [{'server_update': True}]
+
+    def test_level_of_the_map_read_in_the_run(self):
+        # By the lowest level it looked possible: not every 45 minutes again
+        task = _Task(wanted=({3}, set()))
+        task.kibo_collect = lambda species, **kwargs: task.blocked.update({3: 'level'})
+        task.run()
+        assert task.delays == [{'server_update': True}]
+
+    def test_every_stop_closed_for_the_day(self):
+        task = _Task(wanted=({3}, set()))
+        task.kibo_collect = lambda species, **kwargs: setattr(task, 'collect_closed', True)
+        task.run()
+        assert task.delays == [{'server_update': True}]
+
+    def test_closed_for_the_day_and_nests_left(self, monkeypatch):
+        """Nests need no stop: they go on with the next slice"""
+        monkeypatch.setattr(collector, 'turn_delay', lambda config, more: config.task_delay(more=more))
+        task = _Task()
+        task.kibo_collect_deadline = 1.
+        task.collect_schedule(rest=True, nests_left=True)
+        task.collect_schedule(rest=True)
+        assert task.delays == [{'more': True}, {'server_update': True}]
 
     def test_run(self):
         task = _Task(blocked={1: 'boss'}, wanted=({1, 3}, {4}))
@@ -303,7 +452,7 @@ class TestSchedule:
 
 def test_changed_settings_make_it_due(tmp_path, monkeypatch):
     """Nothing left on the chosen map: the task rests until Monday, not after the player chose another one"""
-    settings = {'Scope': 'all', 'Goal': 5, 'Area': 'city', 'Enable': True, 'TimeLimit': 30}
+    settings = {'Scope': 'all', 'Goal': 5, 'Area': 'city', 'Enable': True, 'TimeLimit': 30, 'WildEggs': False}
     monkeypatch.setattr(collector, 'ConfigFile', lambda config, name: ConfigFile('t', name, folder=str(tmp_path)))
     config = SimpleNamespace(cross_get=lambda task, group, arg, default=None: settings[arg])
     assert collector.collect_settings_changed(config) is False

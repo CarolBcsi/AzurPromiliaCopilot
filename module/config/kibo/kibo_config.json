@@ -316,6 +316,13 @@
         "value": "cheapest",
         "option": ["cheapest", "white", "green", "blue", "purple", "gold"]
       },
+      "WildEggs": {
+        "task": "KiboCollect",
+        "group": "KiboCollect",
+        "arg": "WildEggs",
+        "dt": "checkbox",
+        "value": true
+      },
       "CardReserve": {
         "task": "KiboCollect",
         "group": "KiboCollect",
