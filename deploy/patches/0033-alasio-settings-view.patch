@@ -1,0 +1,96 @@
+A mod leaves out settings that mean nothing on this computer or for a config
+
+`settings_view(config_name, nav_name, view)` of module/gui/api.py gets the view
+of a settings page and returns the one to show; `settings_view.depends` names
+the settings (task, group, arg) that decide it, an open page is sent again when
+one of them is set. APC hides the settings for opening an emulator from the
+cloud game, Docker and everything that is not Windows. A mod without it, and one
+whose function fails, shows everything.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/backend/app/app.py b/alasio/backend/app/app.py
+index 7a492cb..8f395d3 100644
+--- a/alasio/backend/app/app.py
++++ b/alasio/backend/app/app.py
+@@ -101,7 +101,8 @@ def restore_context_cls():
+ def _mount_mod_api(app, mod):
+     """
+     Mount optional HTTP API routers exported by a mod's `module/gui/api.py` (`get_routers()`)
+-    under `/api/mod/<mod.name>`, protected by DeploymentGateMiddleware.
++    under `/api/mod/<mod.name>`, protected by DeploymentGateMiddleware, and take its optional
++    `settings_view()`, see ModLoader.gui_view_filter().
+     """
+     mod_root = str(mod.entry.root)
+     api_path = os.path.join(mod_root, 'module', 'gui', 'api.py')
+@@ -120,6 +121,9 @@ def _mount_mod_api(app, mod):
+         if callable(get_routers):
+             for router in get_routers():
+                 app.add_router(f'/api/mod/{mod.name}', router)
++        settings_view = getattr(mod_api, 'settings_view', None)
++        if callable(settings_view):
++            MOD_LOADER.dict_view_filter[mod.name] = settings_view
+         shutdown_fn = getattr(mod_api, 'shutdown', None)
+         if callable(shutdown_fn) and shutdown_fn not in _MOD_API_SHUTDOWN_HOOKS:
+             _MOD_API_SHUTDOWN_HOOKS.append(shutdown_fn)
+diff --git a/alasio/backend/topic/config.py b/alasio/backend/topic/config.py
+index 37686e4..80c5492 100644
+--- a/alasio/backend/topic/config.py
++++ b/alasio/backend/topic/config.py
+@@ -146,6 +146,11 @@ async def set(self, task: str, group: str, arg: str, value: Any):
+             # unified event entry: viewport sources of every nav + Dashboard
+             # + TaskQueue linkage (sync, thread safe)
+             _config_event.on_config_event(config_name, responses)
++            if MOD_LOADER.gui_view_depends(mod_name, task, group, arg):
++                # other settings come or go with this one
++                source = ConfigArgSource.get(mod_name, config_name, nav_name, lang)
++                if source is not None:
++                    await source.reinit()
+         else:
+             # there always be one rollback_event; convert it directly into a
+             # set response for this connection (values are not re-read from
+diff --git a/alasio/config/entry/loader.py b/alasio/config/entry/loader.py
+index 040801b..3ccc04d 100644
+--- a/alasio/config/entry/loader.py
++++ b/alasio/config/entry/loader.py
+@@ -30,6 +30,8 @@ def __init__(self, root=None, mod_folders=None):
+             # dynamic use, just maybe someone want to monkeypatch it
+             mod_folders = MOD_FOLDERS
+         self.mod_folders = mod_folders
++        # {mod_name: callable}, see gui_view_filter()
++        self.dict_view_filter = {}
+ 
+     @cached_property
+     def self_mod(self):
+@@ -250,7 +252,30 @@ def get_gui_config(self, mod_name, config_name, nav_name, lang):
+                     continue
+                 arg_data['value'] = value
+ 
+-        return out
++        return self.gui_view_filter(mod_name, config_name, nav_name, out)
++
++    def gui_view_filter(self, mod_name, config_name, nav_name, view):
++        """
++        A mod may leave out settings that mean nothing on this computer or for this config:
++        `settings_view(config_name, nav_name, view)` of its module/gui/api.py returns the view to show.
++        One that fails changes nothing.
++        """
++        func = self.dict_view_filter.get(mod_name)
++        if func is None:
++            return view
++        try:
++            return func(config_name, nav_name, view)
++        except Exception as e:
++            logger.warning(f'settings_view of mod "{mod_name}" failed: {type(e).__name__}: {e}')
++            return view
++
++    def gui_view_depends(self, mod_name, task_name, group_name, arg_name):
++        """
++        Returns:
++            bool: If the setting decides what gui_view_filter() leaves out, `settings_view.depends` of the mod
++        """
++        func = self.dict_view_filter.get(mod_name)
++        return (task_name, group_name, arg_name) in getattr(func, 'depends', ())
+ 
+     def gui_config_set(self, mod_name, config_name, task_name, group_name, arg_name, value):
+         """
