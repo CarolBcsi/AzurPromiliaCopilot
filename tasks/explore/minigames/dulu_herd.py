@@ -416,14 +416,14 @@ class HerdRound:
         self.total = len(animals)
         self.far = max(FAR, max(math.dist(a[:2], pen[:2]) for a in animals) + 5.)
         self.count = 0
-        self.left = float(duration)
+        self.duration = self.left = float(duration)
         self.clock = Timer(duration + 20.).start()
         # Between two readings of the clock its seconds are counted
         self.counter, self.clocked = Timer(1.5), Timer(CLOCK)
         self.track = CameraTrack()
         self.target = None
         self.here = None
-        self.now = self.seen = time.monotonic()
+        self.now = self.seen = self.begun = time.monotonic()
         # (bearing seen from the camera, time) of the run going on
         self.run = None
         # (time, bearing seen from the camera or None to stand) of the last orders
@@ -529,7 +529,8 @@ class HerdRound:
         if self.clocked.reached():
             self.clocked.reset()
             left = clock_left(OCR_HERD_CLOCK.ocr_single_line(self.ui.device.image))
-            if left is not None and left <= self.left + 2:
+            # 3 of 1572 were read 4 s too low (12-24, 12-25): the next one puts that right
+            if left is not None and left <= self.duration - (self.now - self.begun) + 2:
                 self.left = float(left)
         count = _herd_count(self.ui, self.total)
         if count is not None and count > self.count:

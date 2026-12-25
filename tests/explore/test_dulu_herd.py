@@ -334,6 +334,23 @@ def test_the_order_goes_out_before_the_counter_is_read(monkeypatch, driver):
     assert len(clocks) > 5 and min(b - a for a, b in zip(clocks, clocks[1:])) >= dulu_herd.CLOCK
 
 
+def test_a_clock_misread_is_put_right_by_the_next_reading(monkeypatch, driver):
+    # 12-25: 00:35 read at 39 s, 02:35 at 159 s. Too much is never taken
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver), errors=Errors(posts=0, steps=0, slow=0.))
+    clock, off, shown = game.clock, {3: -4, 5: 60}, []
+
+    def read(image):
+        clock(image)
+        shown.append((game.now, game.round.left, game.picture.left))
+        left = int(game.picture.left) + off.get(len(shown), 0)
+        return f'{left // 60:02d}:{left % 60:02d}:00'
+
+    monkeypatch.setattr(dulu_herd, 'OCR_HERD_CLOCK', SimpleNamespace(ocr_single_line=read))
+    assert game.play() and len(shown) > 6
+    wrong = [abs(left - right) > 2. for _, left, right in shown]
+    assert wrong[3] and not any(wrong[:3] + wrong[4:])
+
+
 @pytest.mark.parametrize('shot', [.07, .6])
 @pytest.mark.parametrize('gap, over', [(1.1, False), (3.5, True)])
 def test_a_panel_hidden_for_a_moment_does_not_end_the_round(monkeypatch, driver, shot, gap, over):
