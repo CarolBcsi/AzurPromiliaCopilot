@@ -114,6 +114,7 @@ def test_reference_does_not_authorise_a_walk_from_one_or_unstable_marker(monkeyp
 def test_distant_marker_is_never_a_destination_or_added_without_a_request(monkeypatch):
     here = (753.06, -113.18)
     monkeypatch.setattr(dulu, 'marker_centres', lambda _: [(494, 257), (764, 269)])
+    monkeypatch.setattr(dulu, '_drawn', lambda *_: None)
     monkeypatch.setattr(dulu, 'arrow_side', lambda *args: '')
     distances = iter([56, 9, 56, 9])
     monkeypatch.setattr(dulu.Digit, 'ocr_single_line', lambda *a: next(distances))

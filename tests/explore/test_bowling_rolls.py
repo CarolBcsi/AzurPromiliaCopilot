@@ -274,6 +274,25 @@ def test_a_push_is_chosen_by_where_it_ends(pid):
         assert share > .6 and stays >= rolls.STAYS - .05, (pid, place, bearing, share, stays)
 
 
+def test_what_is_worked_out_in_the_countdown_changes_no_roll(monkeypatch):
+    ready, late = rolls.spec_rolls(minigame_spec(20009)), rolls.spec_rolls(minigame_spec(20009))
+    worked_out = []
+    monkeypatch.setattr(rolls, 'roll', lambda *args, roll=rolls.roll, **kw: worked_out.append(1) or roll(*args, **kw))
+    ready.prepare()
+    for knocked in (0, 2, 4):
+        for chooser in ready, late:
+            chooser.start(knocked)
+        before = len(worked_out)
+        push = ready.push((0., 0.))
+        # Nothing is left to work out for a push, at any roll
+        assert len(worked_out) == before
+        assert late.push((0., 0.)) == push
+        place = ready.pushed((0., 0.), push[0])
+        assert ready.share(place, push[0]) == late.share(place, push[0])
+        for chooser in ready, late:
+            chooser.rolled(place, push[0])
+
+
 def test_the_barrels_that_are_gone_count_not_only_how_many():
     chooser = rolls.spec_rolls(minigame_spec(12036))
     all_there = np.full(10, .7)

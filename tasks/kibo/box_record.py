@@ -48,6 +48,8 @@ class BoxKibo:
     crown: bool = False
     # A crown of any colour. False in records before 12-25: a kibo is read again before a release
     any_crown: bool = False
+    # A factor on a gold chip, whatever name was read on it. False in records before 12-26, as above
+    gold: bool = False
     locked: bool = False
     # Carried by a character, or on duty in the homestead
     used: bool = False
@@ -65,7 +67,7 @@ class BoxKibo:
             house=house, row=row, col=col, score=score, species_id=record.species_id, name=record.species_name,
             level=record.level, stats=dict(record.stats), genes=list(record.genes), shiny=record.is_shiny,
             starlight=record.is_starlight, rare=record.is_rare, crown=record.has_crown, any_crown=record.any_crown,
-            locked=record.is_locked,
+            gold=record.has_gold_factor, locked=record.is_locked,
             used=record.is_in_team, working=record.is_working, unread=list(record.unread), reads=1)
 
     @property
@@ -77,13 +79,13 @@ class BoxKibo:
             species_id=self.species_id, species_name=self.name, is_shiny=self.shiny, is_starlight=self.starlight,
             is_rare=self.rare, has_crown=self.crown, any_crown=self.any_crown, is_locked=self.locked,
             is_in_team=self.used, is_working=self.working, stats=dict(self.stats), genes=list(self.genes),
-            level=self.level, unread=tuple(self.unread))
+            has_gold_factor=self.gold, level=self.level, unread=tuple(self.unread))
 
     def same_read(self, other: 'BoxKibo') -> bool:
         """If two reads tell the same kibo: everything a decision rests on"""
         return all(getattr(self, name) == getattr(other, name) for name in (
             'score', 'species_id', 'name', 'level', 'stats', 'genes', 'shiny', 'starlight', 'rare', 'crown',
-            'any_crown', 'unread'))
+            'any_crown', 'gold', 'unread'))
 
     def text(self) -> str:
         return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level}: '
@@ -112,6 +114,8 @@ class BoxRecord:
         self.gone: List[dict] = list(data.get('released') or [])
         # The game day on which 放生确认 gave less than one reward a kibo
         self.reward_day: str = str(data.get('reward_day') or '')
+        # Runs in a row that ended because the kibo selected were not those of the list
+        self.differs: int = int(data.get('differs') or 0)
         # The last count of every house: {'time', 'occupied', 'capacity'}, {} if there is none. 'time' is from before
         # the first house, so whatever came in later, caught or hatched or given, is not in it
         self.fill: Dict[str, int] = dict(data.get('fill') or {})
@@ -124,7 +128,7 @@ class BoxRecord:
         self.file.save({'houses': {
             str(house): {'time': self.times.get(house, 0), 'kibo': [asdict(k) for k in kibo]}
             for house, kibo in sorted(self.houses.items())}, 'released': self.gone[-RELEASED_LIMIT:],
-            'reward_day': self.reward_day, 'fill': self.fill})
+            'reward_day': self.reward_day, 'differs': self.differs, 'fill': self.fill})
 
     @property
     def kibo(self) -> List[BoxKibo]:

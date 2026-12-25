@@ -327,7 +327,8 @@ git push -f https://github.com/X-Zero-L/AzurPromiliaCopilot.git packs
 [Mirror酱](https://mirrorchyan.com) 是第三方下载服务，给连 GitHub 慢或连不上的玩家用。代码已经齐了，但 `module/gui/mirror_source.py`
 的 `RID` 是空的：不发任何请求，更新页也没有设置。拿到资源 ID（RID）以后：
 
-1. 把 RID 填进 `RID`。只能填给更新包的那个 RID：一个 zip，不分系统（不带 `os` / `arch`），版本名用标签（`v0.4.40`），通道 `stable`。
+1. 把 RID 填进 `RID`。更新包和安装包共用一个 RID（12-25 和他们定的）：更新包是 `os`、`arch` 都为空的那一份，客户端查询时不带这两个参数；
+   安装包按 `windows` / `amd64`、`darwin` / `arm64`、`linux` / `amd64`、`linux` / `arm64` 上传。版本名都用标签（`v0.4.40`），通道 `stable`。
 2. 在 `release.yml` 的 `mirror-zip` 任务末尾加上他们的上传步骤，只在正式发布时跑，令牌只放在仓库的 Secrets 里。
 3. 用真的 CDK 走一遍：没填 CDK、增量包、CDK 填错。这些目前只用本地假服务器测过（`tests/test_mirror_source.py`）。
 

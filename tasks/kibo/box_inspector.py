@@ -5,7 +5,7 @@ detection straight into `tasks.kibo.box_rules` (`KiboRecord`, `evaluate_kibo`). 
 Safety invariant:
     - NEVER unlocks a locked kibo. `box_lock_current()` only transitions unlocked -> locked on precious specimens
       (shiny/starlight/rare, gold or rainbow crown, gold gene, 6SSS, or policy-protected).
-    - Releases nothing as long as `RELEASE_LANGS` is empty: `box_safe_release()` takes the kibo tasks/kibo/release.py
+    - Releases nothing as long as `release_open()` is False: `box_safe_release()` takes the kibo tasks/kibo/release.py
       chose, reads each one again, keeps every one that differs or that the game marks or asks about, and goes as far
       as the page 放生确认. It compares that page with the plan and leaves by 取消. The way behind 确认 was proven by
       hand on CN (12-25, 26 kibo); if APC may tap it is the owner's decision.
@@ -40,6 +40,7 @@ from assets.kibo.box.asset import (
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.base.words import has_any_word, has_word, new_kanji, variants
+from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_kibo
 from tasks.base.ui import UI
@@ -384,6 +385,21 @@ def kibo_parse_release_count(text: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def release_open_alone(config) -> bool:
+    """
+    If 自动放生 is open for this config alone: config/<config name>.release_open.json, made by hand, holds
+    {"config": "<config name>"}. CN only, as the way behind 确认. APC reads that file and never writes one, and it is
+    in no export and no feedback pack. A copy under the name of another config opens nothing.
+    """
+    file = ConfigFile(config, 'release_open')
+    return game_lang() == 'cn' and file.exists() and file.load().get('config') == file.config_name
+
+
+def release_open(config) -> bool:
+    """If 自动放生 lets kibo go, else a run stops at the page 放生确认"""
+    return game_lang() in RELEASE_LANGS or release_open_alone(config)
+
+
 def kibo_read_release_count(image: np.ndarray, ocr_fn=None) -> int | None:
     """Read the selected count in `放生` selection mode from `OCR_KIBO_RELEASE_COUNT`."""
     if ocr_fn is not None:
@@ -619,6 +635,10 @@ class KiboBoxInspector(UI):
     # If the last box_slots_still() saw all of them stand still, and the boxes of the last box_fill_scan() where not
     slots_steady = True
     box_unsteady = frozenset()
+    # Boxes of the game once a count went round from the last one to the first, 0 before: box_goto() takes the short way
+    boxes = 0
+    # The question of the game about a kibo box_release_select() tapped, '' if there was none
+    release_question = ''
 
     def box_inspect_slot(self, row: int, col: int, slot_index: int = 0) -> KiboRecord:
         """
@@ -825,19 +845,23 @@ class KiboBoxInspector(UI):
             bool: If the counter went up by one. The game asks about a special, starlight or locked kibo: cancelled
         """
         button = kibo_slot_button(row, col)
+        self.release_question = ''
         asked = tapped = False
         for _ in self.loop(timeout=(RELEASE_WAIT, 10)):
             if self.appear(POPUP_CONFIRM):
+                self.release_question = self.release_question or self.dialog_text() or '?'
                 asked = True
                 self.handle_popup_cancel()
                 continue
             if asked:
-                logger.warning(f'KiboBox: the game asks about the kibo of slot ({row},{col}), it stays')
+                logger.warning(f'KiboBox: the game asks about the kibo of slot ({row},{col}), it stays: '
+                               f'{self.release_question}')
                 return False
             now = kibo_read_release_count(self.device.image)
             if tapped and now == count + 1:
                 return True
-            # one tap: a second one would take it out of the selection again
+            # One tap, whatever comes of it. A second one does not take a kibo out again, only the minus on its slot
+            # does (JP, live 12-25): what is selected by mistake goes by leaving the mode, see box_release_close()
             if not tapped and now == count:
                 self.device.click(button)
                 tapped = True
@@ -852,9 +876,9 @@ class KiboBoxInspector(UI):
             score: Its score
 
         Returns:
-            bool: If the panel shows this kibo: name, level, grades and score, and the factors if all of them fit in it,
-                and two screenshots show no lock and no badge of a special one. The page 放生确认 shows no name and no
-                level, here is the place to compare them
+            bool: If the panel shows this kibo: name, level, grades, score and factors (those that fit in it, if it has
+                more), and two screenshots show no lock, no badge of a special one, no crown and no gold factor. The
+                page 放生确认 shows no name and no level, here is the place to compare them
 
         Pages:
             in: page_kibo, 放生 mode
@@ -870,7 +894,9 @@ class KiboBoxInspector(UI):
             if again.is_locked or again.is_shiny or again.is_starlight or again.is_rare:
                 break
             if (again.species_name, again.level, again.stats) == (record.species_name, record.level, record.stats) \
-                    and ('factors' in again.unread or again.genes == record.genes) and not again.any_crown:
+                    and (again.genes == record.genes
+                         or 'factors' in again.unread and set(again.genes) <= set(record.genes)) \
+                    and not again.any_crown and not again.has_gold_factor:
                 # The panel fades in, the badge may be the last of it
                 looks += 1
                 if looks >= 2:
@@ -882,7 +908,7 @@ class KiboBoxInspector(UI):
         """
         放生 of the bar, tapped once, and the page 放生确认 it opens (the kibo, what they give). The page is compared
         with the plan, its 确认 lets the kibo go without another question: one tap, only on a page that shows exactly
-        them, and only where RELEASE_LANGS opens it. box_release_close() leaves by 取消 what is still open.
+        them, and only where release_open() says so. box_release_close() leaves by 取消 what is still open.
 
         Args:
             scores: The scores of the kibo selected
@@ -890,7 +916,8 @@ class KiboBoxInspector(UI):
 
         Returns:
             str: 'released' if 确认 was tapped and nothing is open any more, 'unclear' if it was tapped and the way back
-                was not seen, 'rewards' if the day's rewards are used up, '' otherwise. `release_tapped` tells if
+                was not seen, 'rewards' if the day's rewards are used up, 'asked' if the game asks something else
+                instead, 'differs' if the page shows others or another number, '' otherwise. `release_tapped` tells if
                 kibo may be gone.
 
         Pages:
@@ -907,7 +934,10 @@ class KiboBoxInspector(UI):
                 text = self.dialog_text()
                 logger.warning(f'放生：游戏另有提示，取消：{text}')
                 # Never confirmed here: it may let the kibo go without the page
-                return 'rewards' if respect and has_any_word(text, *RELEASE_REWARD_USED) else ''
+                if respect and has_any_word(text, *RELEASE_REWARD_USED) or release_only_rewards(text):
+                    return 'rewards'
+                self.release_question = text or '?'
+                return 'asked'
             if not self.appear(RELEASE_PAGE_CHECK):
                 continue
             if shown is None:
@@ -922,13 +952,13 @@ class KiboBoxInspector(UI):
         if same < 2:
             logger.warning(f'放生：确认页与名单不符，取消。多出 {list((Counter(shown) - Counter(scores)).elements())}，'
                            f'缺少 {list((Counter(scores) - Counter(shown)).elements())}')
-            return ''
+            return 'differs'
         rewards = release_page_rewards(self.device.image)
         logger.info(f'放生：确认页上的 {len(shown)} 只与名单一致 {shown}，返还奖励 {rewards}')
         if respect and rewards < len(scores):
             logger.warning(f'放生：{len(scores)} 只奇波只给 {rewards} 份返还奖励，今天的奖励快拿满了，取消')
             return 'rewards'
-        if game_lang() not in RELEASE_LANGS:
+        if not release_open(self.config):
             logger.warning('放生功能还没有开放，取消，一只也没有放生')
             return ''
         return self._box_release_ok(respect)
@@ -978,26 +1008,31 @@ class KiboBoxInspector(UI):
         policy: BoxReleasePolicy | None = None,
         dry_run: bool = True,
         respect: bool = True,
+        again: bool = True,
     ) -> dict[int, set[tuple[int, int]]]:
         """
         Release kibo of one or more boxes with one page 放生确认, as far as box_release_confirm() goes:
         1. Every candidate is read again, any difference or protection keeps it.
-        2. In the 放生 mode any status pill, lock or crown under or on its slot keeps it, and any question of the
-           game about it. The selection holds while the boxes are turned, the counter is compared after every turn.
+        2. In the 放生 mode any status pill, lock or crown under or on its slot keeps it. A question of the game about
+           it ends all: they were all taken for ordinary ones, and the game knows better. The selection holds while the
+           boxes are turned, the counter is compared after every turn.
         3. The kibo selected has to be the planned one on the panel, the game's own counter has to match, and so do
-           the scores of the page 放生确认. Any difference cancels all of it. With `dry_run` (default) the page is not
-           opened.
+           the scores of the page 放生确认. Any difference cancels all of it, and leaving the mode drops the selection.
+           With `dry_run` (default) the page is not opened.
         4. Every box has to lack exactly its own afterwards.
 
         Args:
             candidates: Box -> (row, col, record, score) of each kibo, ten in all at most
             respect: Not without a reward for each, see box_release_confirm()
+            again: False if every candidate was read in this very run already: step 1 only looks at what was read then.
+                Each one is still compared on the panel right after it is selected, see box_release_shows()
 
         Returns:
             dict[int, set[tuple[int, int]]]: Box -> slots that are empty now, without a box that was not reached after
                 the tap. `release_state` tells how it ended:
                 'released', 'rewards', 'wrong' if a box lacks others than the planned ones or the way back was not
-                seen, '' if nothing was released
+                seen, 'asked' if the game asks about one of them, 'differs' if others than the planned ones were
+                selected or shown, '' if nothing was released
 
         Pages:
             in: page_kibo
@@ -1006,23 +1041,30 @@ class KiboBoxInspector(UI):
         self.release_state, self.release_tapped = '', False
         policy = policy or BoxReleasePolicy()
         verified = {}
-        for house, rows in sorted(candidates.items()):
-            if self.box_goto(house) and (rows := self.box_verify_release(rows, policy)):
+        for house in self.box_tour(candidates) if again else candidates:
+            rows = candidates[house]
+            if again:
+                rows = self.box_goto(house) and self.box_verify_release(rows, policy)
+            else:
+                rows = [row for row in rows if not evaluate_kibo(row[2], policy=policy).keep]
+            if rows:
                 verified[house] = rows
         if not verified:
             return {}
         before, picked, scores = {}, {}, []
         state = ''
         try:
-            if not self.box_goto(min(verified)) or not self.box_release_open():
+            if not self.box_release_open():
                 return {}
-            for house, rows in verified.items():
+            for house in self.box_tour(verified):
+                rows = verified[house]
                 if not self.box_goto(house) or not self.appear(RELEASE_MODE_CHECK):
                     logger.warning(f'KiboBox: box {house} not reached in the 放生 mode, cancelling')
                     return {}
                 count = kibo_read_release_count(self.device.image)
                 if count != len(scores):
                     logger.warning(f'KiboBox: release count {count} on box {house}, selected {len(scores)}, cancelling')
+                    self.release_state = 'differs'
                     return {}
                 before[house], picked[house] = set(self.box_slots_still()), set()
                 pills = self.box_pills_read()
@@ -1037,10 +1079,15 @@ class KiboBoxInspector(UI):
                         scores.append(score)
                         picked[house].add((row, col))
                         if not self.box_release_shows(row, col, rec, score):
+                            self.release_state = 'differs'
                             return {}
+                    elif self.release_question:
+                        self.release_state = 'asked'
+                        return {}
             count = kibo_read_release_count(self.device.image)
             if not scores or count != len(scores):
                 logger.warning(f'KiboBox: release count {count}, selected {len(scores)}, cancelling')
+                self.release_state = '' if count == len(scores) else 'differs'
                 return {}
             if dry_run:
                 logger.info(f'KiboBox: dry run, {len(scores)} kibo could go')
@@ -1062,8 +1109,7 @@ class KiboBoxInspector(UI):
             out: page_kibo
         """
         gone, right = {}, self.release_state != 'unclear'
-        now = self.box_index_still() or min(before)
-        for house in sorted(before, key=lambda h: abs(h - now)):
+        for house in self.box_tour(before):
             if not self.box_goto(house):
                 logger.error(f'KiboBox: box {house} not reached after a release')
                 right = False
@@ -1234,9 +1280,38 @@ class KiboBoxInspector(UI):
                 if now == index:
                     return True
                 continue
-            now = self.box_turn(KIBO_BOX_NEXT if now < index else KIBO_BOX_PREV, now)
+            # Over the last box to the first one or back, if that is shorter
+            short = max(now, index) <= self.boxes < 2 * abs(index - now)
+            now = self.box_turn(KIBO_BOX_NEXT if (now < index) != short else KIBO_BOX_PREV, now)
+            if now is None and short:
+                self.boxes = 0
+                now = self.box_index_still()
         logger.warning(f'KiboBox: box {index} not reached, box {now} is on screen')
         return False
+
+    def box_steps(self, start: int, end: int) -> int:
+        """Turns from one box to another, see box_goto()"""
+        steps = abs(end - start)
+        return min(steps, self.boxes - steps) if max(start, end) <= self.boxes else steps
+
+    def box_tour(self, boxes) -> list[int]:
+        """
+        Args:
+            boxes (Iterable[int]):
+
+        Returns:
+            list[int]: The order with the fewest turns from the box on screen: up or down through all of them, from
+                whichever is near
+
+        Pages:
+            in: page_kibo
+        """
+        up = sorted(boxes)
+        if len(up) < 2:
+            return up
+        now = self.box_index_still() or up[0]
+        tours = [row[at:] + row[:at] for row in (up, up[::-1]) for at in range(len(up))]
+        return min(tours, key=lambda tour: sum(map(self.box_steps, [now, *tour], tour)))
 
     def box_free_look(self) -> bool | None:
         """
@@ -1292,8 +1367,10 @@ class KiboBoxInspector(UI):
         if index is None:
             logger.warning('KiboBox: no number of a box to be read, nothing is counted')
             return fill
+        around = 0
         for _ in range(PET_BOX_MAX):
             if index in fill:
+                around = max(fill) if index == min(fill) == 1 else 0
                 break
             fill[index] = len(self.box_slots_still())
             if not self.slots_steady:
@@ -1309,5 +1386,6 @@ class KiboBoxInspector(UI):
                 if not self.slots_steady:
                     unsteady.add(index)
         fill = dict(sorted(fill.items()))
+        self.boxes = around if around == len(fill) else 0
         logger.attr('KiboBoxFill', fill)
         return fill
