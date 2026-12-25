@@ -1290,13 +1290,17 @@ class KiboCatchUI(UI):
         if frames is not None and sum(row[0] == what for row in frames) < AIM_FRAMES[what]:
             frames.append((what, time.time(), self.device.image.copy()))
 
-    def aim_frames_save(self):
+    def aim_frames_save(self, result):
         """
         Write the frames of a star-link at a boss that ended without a card, for the question why: on 12-25 four in a
-        row left nothing but their log lines. Of one that threw or caught none is written.
+        row left nothing but their log lines. None of one that threw, or where no card was to be thrown (enough of the
+        species, the house full, no card left).
+
+        Args:
+            result (str): Of catch()
         """
         frames, self.aim_frames = self.aim_frames, None
-        if frames is None or self.throws_log:
+        if frames is None or self.throws_log or result not in ('none', 'refused', 'card_unreadable'):
             return
         if not frames:
             # The mode did not open or closed before the aim
@@ -1604,8 +1608,9 @@ class KiboCatchUI(UI):
             quick (bool): No sweep, unless an HP bar is in sight. After a hit: a kibo that broke free fights her, and
                 star-link mode does not open again in a fight. Without one the sweep ended with nothing in 31 of 54
                 cases, 36 s after the hit; the look round of the world HUD finds the next kibo by its plate
-            go_on (bool): A lock that turns out to be none does not end the aim, the rest of the sweep follows. For a
-                boss: out of star-link mode and in again takes 6 to 10 s, and it hits her meanwhile
+            go_on (bool): A lock that turns out to be none does not end the aim, the rest of the sweep follows, unless
+                AIM_DOWN_SECONDS are over by then: locks that come and go at a bright sky start aim_check() anew each.
+                For a boss: out of star-link mode and in again takes 6 to 10 s, and it hits her meanwhile
 
         Returns:
             bool: If thrown at a kibo
@@ -1627,6 +1632,7 @@ class KiboCatchUI(UI):
         if go_on:
             # Gone through once, over all locks of this aim
             sweep = iter(aim_sweep() if sweep is None else sweep)
+        go_on_timer = Timer(AIM_DOWN_SECONDS).start()
         hold = self.aim_hold()
         if hold is None:
             return False
@@ -1685,6 +1691,7 @@ class KiboCatchUI(UI):
                     f'Star-link lock without a rate and its bonus rows ({self.aim_how}) '
                     f'at {hold.offset[0]:+d},{hold.offset[1]:+d}, no throw'
                 )
+                go_on = go_on and not go_on_timer.reached()
                 self.aim_how = 'sweep' if go_on and self.aim_find(hold, sweep) else ''
         except AimStopped as e:
             stopped = e
@@ -2422,7 +2429,7 @@ class KiboCatchUI(UI):
             stock.save()
         if result == 'caught' and self.caught_kibo is not None:
             self._catch_record_add()
-        self.aim_frames_save()
+        self.aim_frames_save(result)
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
         return result
