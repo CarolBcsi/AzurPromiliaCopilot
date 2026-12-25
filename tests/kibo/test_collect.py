@@ -12,6 +12,7 @@ from tasks.kibo.collect import (
 from tasks.kibo.farm import WALK_RETRY, FarmState
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
+from tasks.kibo.special import LEFT_SECONDS
 from tasks.kibo.target import FIGHT_REBORN_SECONDS, LEVEL_MARGIN, LEVEL_UNSURE, near_camps
 
 FRIS = 101000
@@ -342,6 +343,18 @@ class TestRun:
         assert visit(('none', True, 0), ('full', True, 0), ('full', True, 0)) == 'none' and not looks
         # Nobody there, or she is down: one look
         assert visit(('none', False, 0)) == 'none' and visit(('none', True, 1)) == 'missed'
+
+    def test_a_special_kibo_left_beside_the_stop(self, tmp_path, stops):
+        run, state = _Run(tmp_path, {}), FarmState()
+        run.kibo_collect_state = lambda: state
+        run.farm_wild_spot = lambda *args, **kwargs: 'special'
+        state.missed['near'] = 1
+        before = time.time()
+        run.kibo_collect({SMALL, HEAVY})
+        # No missed visit and no empty camp, back once the special one no longer rests
+        assert run.visited == ['near', 'far'] and state.missed == {'near': 1, 'far': 0} and not state.learned
+        assert all(before + LEFT_SECONDS <= ready <= time.time() + LEFT_SECONDS for ready in state.ready.values())
+        assert not run.collect_closed
 
     def test_too_strong_by_its_plate(self, tmp_path, stops):
         run, state = _Run(tmp_path, {}), FarmState()

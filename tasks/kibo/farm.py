@@ -1291,8 +1291,12 @@ class KiboFarmMixin(WalkLimitMixin):
         elif pack and self.kibo_bar_bearing is not None:
             # A bar has no name: a special kibo is up to its own settings
             return self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) if self.is_special_here() else 'none'
-        elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
+        elif (bar := self._kibo_spot_has_aggro_bar()) or (
+                spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
+            if self.is_special_here(census=bar):
+                # What comes at her has no name, and the sweep takes what is under the crosshair
+                return self.farm_special_spot('SPECIAL', None)
             if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target):
                 return 'strong'
             if self._kibo_spot_has_aggro_bar():
@@ -1318,7 +1322,7 @@ class KiboFarmMixin(WalkLimitMixin):
 
         Args:
             name (str): As read off the plate
-            bearing (float): World bearing of the plate
+            bearing (float | None): World bearing of the plate, None if it has none in sight
 
         Returns:
             str: 'missed' if it is caught or gone, another kibo may stand here; 'special' if it was left
@@ -1336,7 +1340,8 @@ class KiboFarmMixin(WalkLimitMixin):
             self._farm_stats.shiny('seen', name)
         # The look round turned on while the plate was read
         self.joystick.camera_rest()
-        self.camera_set(bearing, threshold=10)
+        if bearing is not None:
+            self.camera_set(bearing, threshold=10)
         self.device.screenshot()
         # One left on the way here is another one, and nobody took it
         self.special_sight = None

@@ -126,6 +126,14 @@ class TestLook:
             assert not world.special_clear_scan()
 
 
+def test_what_the_big_map_showed(world, monkeypatch):
+    # No sign on the screen, only a row of the big map
+    world.shown = []
+    assert not world.is_special_here()
+    monkeypatch.setattr('tasks.stroll.census.special_kibo_near', lambda *args, **kwargs: (0, 0))
+    assert world.is_special_here() and not world.is_special_here(census=False)
+
+
 class TestSeenOnce:
     """12-24 08:03: the marker twice for one look each, 115 m off, and she rode past"""
     FAR = SpecialMarker((640, 300), 115)
