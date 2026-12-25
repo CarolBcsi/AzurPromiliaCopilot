@@ -48,6 +48,8 @@ from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
 from tasks.kibo.name_votes import split_tag
 from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
+from tasks.kibo.shut import KEEP_FRAMES, RIDING, StarlinkShut
+from tasks.map.control.state import is_riding
 
 # Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526). The attack button of the
 # world HUD lies under all of it: knocked out of the mode between the frame and the press she attacked the kibo (12-23
@@ -557,6 +559,9 @@ class KiboCatchUI(UI):
     # The throws of the last catch(): dict(how, plate, offset, rate, panel: catches of the species before it, result
     # 'caught' / 'likely': used its card up and nothing told more / 'hit_failed' / 'miss_refunded' / 'unknown')
     throws_log = []
+    # What the screen showed when star-link mode did not open the last time, None if it always did; frames kept of it
+    starlink_shut: 'StarlinkShut | None' = None
+    _shut_frames = 0
     _card_stock = None
     _catch_record = None
     _last_slot_cards = None
@@ -657,6 +662,29 @@ class KiboCatchUI(UI):
             int | None: Star-link catches of the locked species so far, None if the panel does not show it
         """
         return lock_progress(self.device.image)
+
+    def starlink_shut_signs(self):
+        """
+        Returns:
+            list[str]: What on this frame may keep star-link mode shut, see StarlinkShut
+        """
+        signs = ['HP bars'] if enemy_bars(self.device.image, near=True) else []
+        return signs + [RIDING] if is_riding(self.device.image) else signs
+
+    def starlink_shut_hp(self):
+        """
+        Returns:
+            float | None: HP of the member on the field, None if it is not told here
+        """
+
+    def starlink_shut_look(self, shut):
+        if self.device.image is not None:
+            shut.look(self.device.image, self.starlink_shut_signs(), self.starlink_shut_hp())
+
+    def starlink_shut_keep(self, shut):
+        self.starlink_shut = shut
+        if self._shut_frames < KEEP_FRAMES and shut.keep():
+            self._shut_frames += 1
 
     def handle_starlink_enter(self, interval=ENTER_SECONDS):
         """
@@ -2085,6 +2113,7 @@ class KiboCatchUI(UI):
         # The star-link button tapped this long without star-link mode opening: refused, e.g. in a fight. The
         # button is tapped every 3 s
         refuse_timer = Timer(8, count=3)
+        shut = StarlinkShut()
         toast_timer = Timer(1, count=1)
         toast_read = False
         # After a hit the star-link plays 6 s or more with the rate gone for a while, a kibo caught before
@@ -2162,6 +2191,7 @@ class KiboCatchUI(UI):
                         break
                     continue
                 if refuse_timer.started():
+                    self.starlink_shut_look(shut)
                     if not toast_read and (not toast_timer.started() or toast_timer.reached()):
                         if self.is_kibo_box_full_toast():
                             result = 'box_full'
@@ -2176,7 +2206,8 @@ class KiboCatchUI(UI):
                         if self.is_kibo_box_full_toast():
                             result = 'box_full'
                             break
-                        logger.warning('Star-link mode does not open')
+                        logger.warning(f'Star-link mode does not open: {shut}')
+                        self.starlink_shut_keep(shut)
                         result = 'refused'
                         break
                 if self.handle_starlink_enter():

@@ -499,8 +499,10 @@ class KiboCollectMixin:
                 logger.info('Kibo collect: time is up')
                 break
             # Not for those a lock showed as done: their codex page is read after the run
+            # Held in a fight every stop is a teleport away, the ones beside her too
+            here = None if self.world_held else self.minimap.position
             stop = self.collect_pick(stops, planes, state, first - self._farm_full, more - self._farm_full,
-                                     self.minimap.plane, self.minimap.position)
+                                     self.minimap.plane, here)
             if stop is None:
                 self.collect_closed = self.collect_all_closed(stops, state, (first | more) - self._farm_full)
                 logger.info(f'Kibo collect: no stop ready{", none before tomorrow" if self.collect_closed else ""}')

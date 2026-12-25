@@ -118,6 +118,22 @@ def test_a_fight_that_goes_on_ends_the_spot():
     assert main.log == ['look', 'catch', 'fight']
 
 
+@pytest.mark.parametrize('looks, results, over, held', [
+    # Fought back: on from where she stands
+    ([1, 'kibo'], ['refused', 'caught'], True, ''),
+    # The fight goes on, before star-link or after it: the next camp is a teleport away
+    ([1], ['refused'], False, 'unseen'),
+    ([2], [], False, 'fight'),
+    # Nothing in sight that could be fought
+    (['kibo'], ['refused'], True, 'unseen'),
+    (['kibo'], ['caught'], True, ''),
+])
+def test_the_next_camp_is_a_teleport_away(looks, results, over, held):
+    main = Attacked(looks, results, over=over)
+    main.kibo_try_here(None)
+    assert main.world_held == held
+
+
 def test_strict_protection_hits_nothing():
     main = Attacked([2, 'kibo'], ['refused'], strict=True)
     assert main.kibo_try_here(None) == 0

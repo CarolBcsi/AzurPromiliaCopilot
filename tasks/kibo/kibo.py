@@ -43,6 +43,7 @@ from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, kibo_plates_fast, plate_level, plate_scale
 from tasks.kibo.shiny import catch_plates, is_shiny_name, plate_name
+from tasks.kibo.shut import FIGHT
 from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import (
@@ -987,6 +988,7 @@ class KiboCatch(
                     if self.kibo_defend():
                         continue
                     refused = True
+                    self.world_held = FIGHT
                     break
                 if attacked:
                     # A single one: star-link mode stays shut in a fight, 3 of 32 tries at an HP bar were a catch. The
@@ -1016,6 +1018,7 @@ class KiboCatch(
                     result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve,
                                         level=self.kibo_level, **extra)
                     _remember_card()
+                self.kibo_held(result)
                 if result == 'caught':
                     caught += self.caught_times
                     self.kibo_caught_add(spot, self.caught_times)
@@ -1044,6 +1047,7 @@ class KiboCatch(
                     if not defended and self._kibo_spot_has_aggro_bar():
                         defended = True
                         if self.kibo_defend():
+                            self.world_held = ''
                             continue
                     refused = True
                     break

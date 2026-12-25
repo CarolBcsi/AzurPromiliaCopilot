@@ -65,7 +65,8 @@ class Script:
         if not real_start:
             world.world_start = self.world_start
 
-    def world_start(self, plane, position, standing=None, radius=None, landing=False, height=None):
+    def world_start(self, plane, position, standing=None, radius=None, landing=False, height=None,
+                    allow_teleport=True):
         self.calls.append(('start', tuple(position), landing))
         if not self.starts:
             return None
@@ -298,6 +299,50 @@ class TestWorldGoto:
         assert not main.world_goto(100000, (5000., 5000.))
         assert walks == []
         del main.route_walk, main.world_position
+
+    @image('base/world_day.webp')
+    def test_held_in_a_fight(self, main: World):
+        # Live 12-25 15:55 to 16:00: star-link mode shut at five camps in a row, all of them walked to from the last one
+        wolf, near = Teleport.find(1000001), (-252.3, -627.9)
+        main.world_teleports = lambda plane: [wolf]
+        script = Script(main, real_start=True)
+        walks = []
+        main.route_walk = lambda via, stop, threshold=None, height=None: walks.append(stop.position) or 'arrive'
+        main.world_position = lambda toward=None: (MapPlane.find(100000), wolf.landing)
+        main.world_held = 'fight'
+        # 36 m to walk, and a teleport all the same
+        assert main.world_goto(100000, near)
+        assert script.calls == [('teleport', wolf.id), ('init', wolf.landing)] and walks == [near]
+        # Not where the caller wants none
+        script.calls.clear()
+        assert main.world_goto(100000, near, allow_teleport=False)
+        assert script.calls == []
+        # No landing to be had: on foot as before
+        script.locked = {wolf.id}
+        assert main.world_goto(100000, near)
+        assert {c[0] for c in script.calls} == {'teleport', 'main'} and len(walks) == 3
+        # A plane without a walk grid
+        script.calls.clear()
+        script.locked, main.world_start = set(), script.world_start
+        assert main.world_goto(100000, near)
+        assert ('nearest', near) in script.calls
+        del main.route_walk, main.world_position, main.world_teleports, main.world_held
+
+    @image('base/world_day.webp')
+    def test_held_on_a_leg(self, main: World):
+        script = Script(main)
+
+        def handler(stop):
+            # Star-link mode stays shut at the first one
+            main.world_held = 'fight' if stop.object_id == 1 else ''
+            return DONE
+        plan = RoutePlan(plane=100000, legs=[RouteLeg(
+            teleport=FakeTeleport(1, 'one', (0., 0.)),
+            stops=stops(target(1, 10, 10), target(2, 20, 20), target(3, 30, 30)))], unreachable=[])
+        assert main.route_run(plan, handler).done == 3
+        assert [c[1:] for c in script.calls if c[0] == 'start'] == [
+            ((10, 10), False), ((20, 20), True), ((30, 30), False)]
+        del main.world_held
 
     @image('base/world_day.webp')
     def test_no_route_points(self, main: World, monkeypatch):

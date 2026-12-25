@@ -2922,6 +2922,8 @@ class SpecialKiboCatch(KiboCatch):
             out: page_main, on foot
         """
         logger.hr('Special kibo', level=1)
+        # A fight around it is left by the steps below, not by a teleport away from it
+        self.world_held = ''
         if sight is None:
             seen = 'called without a sight'
         elif sight.marker is None:

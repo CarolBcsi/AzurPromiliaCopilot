@@ -110,6 +110,10 @@ class World(SpecialWatch, MapControl, BigmapScan):
     # On a plane without a walk grid: walk instead of teleporting when the target is this close (with a grid,
     # world_start() chooses)
     WALK_LIMIT = 80.
+    # What holds her here, as a word for the log, '' for nothing: star-link mode stayed shut. On foot and in the air the
+    # fight comes along to the next stop (live 12-25 15:55 to 16:00: shut at five camps in a row), a teleport ends it.
+    # Set by the kibo tasks, their teleport() takes it back
+    world_held = ''
     # Metres from a stop that count as arrived; blocked this close counts too, a node on a bush or a ledge is
     # within the 3 m of its 采集 row
     STOP_THRESHOLD = 2.
@@ -232,6 +236,15 @@ class World(SpecialWatch, MapControl, BigmapScan):
             out.append(teleport)
         return out
 
+    def world_is_held(self):
+        """
+        Returns:
+            bool: If a fight holds her, see world_held: the next way starts at a landing
+        """
+        if self.world_held:
+            logger.info(f'Held here ({self.world_held}), on by a teleport')
+        return bool(self.world_held)
+
     def world_goto(self, plane, position, threshold=None, height=None, allow_teleport=True):
         """
         Go to a position: walk from where the player stands or teleport to a landing first, as world_start()
@@ -261,11 +274,14 @@ class World(SpecialWatch, MapControl, BigmapScan):
             return False
         here = self.world_position(toward=(plane, position))
         standing = here[1] if here is not None and here[0].id == plane.id else None
+        held = allow_teleport and self.world_is_held()
         choice = self.world_start(plane, position, standing, radius=self.route_radius(threshold or self.STOP_THRESHOLD),
-                                  height=height, allow_teleport=allow_teleport)
+                                  height=height, allow_teleport=allow_teleport, landing=held)
         if choice is None:
             # No walk grid on the plane: walk when it is close, else from the nearest activated landing
-            start = standing if standing is not None and math.dist(standing, position) <= self.WALK_LIMIT else None
+            start = None if held else standing
+            if start is not None and math.dist(start, position) > self.WALK_LIMIT:
+                start = None
             if start is None:
                 if not allow_teleport:
                     return False
@@ -1189,7 +1205,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     continue
                 # On from where the stop before left her, or at a landing: where the mesh has no way on (a rock top,
                 # below a one-way drop; bench 12-03: 5 of 7 failed walks), where a landing is sooner, and after stuck
-                begin = self.route_start(teleport, stop, trapped=trapped)
+                begin = self.route_start(teleport, stop, trapped=trapped or self.world_is_held())
                 if begin is None:
                     via, trapped = [], False
                     run.unresolved += 1
