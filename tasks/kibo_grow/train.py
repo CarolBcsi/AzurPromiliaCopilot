@@ -8,35 +8,29 @@ Rules of the game (「潜能训练」功能说明, pet_train, pet_train_cost; th
   How far is random up to S by the weights of pet_train, from S on it is one grade.
 
 What APC adds: a partner is an ordinary kibo by the rules of 自动放生, only that the best ones of its species may go
-too, they are what a training is for. See partner_stays(). A kibo caught at a high level counts as never raised, but
-only once 奇波喂食 showed it without any exp:
+too, they are what a training is for. See partner_stays().
 
-    exp = {}
-    while kibo := train_look(trained, box, rules, supplies, exp):
-        exp[kibo.slot] = ...    # as 奇波喂食 shows it
-    pick = train_next(trained, box, rules, supplies, exp)
+    train_series(trained, box, rules, supplies)         # the partners to look at again before the first training
+    pick = train_next(trained, box, rules, supplies)
     pick.stat, pick.partners, pick.odds
+
+The pages are in tasks/kibo_grow/train_page.py.
 """
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
-from tasks.grow.keywords import ExpItem, GrowLine
-from tasks.kibo.box_record import RAISED_LEVEL, BoxKibo
+from tasks.kibo.box_record import BoxKibo
 from tasks.kibo.box_rules import STAT_GRADE_RANK, parse_kibo_genes
-from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.classes import KiboTrainCost
 from tasks.kibo.release import READS, protected, worth
-from tasks.kibo.target import camp_fights
 from tasks.kibo.value import FACTOR_PURPLE, STAT_ATTR, grade_rank, judge
-from tasks.kibo_planner.catalog import family_chain
 
 ATTACK, HP = 1, 5
 ATTR_STAT = {attr: key for key, attr in STAT_ATTR.items()}
 GRADES = {rank: grade for grade, rank in STAT_GRADE_RANK.items()}
 SUPPLY = ('common_item', 1760000)
-# (house, row, col) of a kibo -> its exp on 奇波喂食
-KiboExp = Dict[Tuple[int, int, int], int]
 
 
 @dataclass(frozen=True)
@@ -121,49 +115,21 @@ def _best(rarity: int, start: int, offers: Tuple[int, ...], left: int) -> Tuple[
     return best
 
 
-def _camp_levels(species_id: int) -> FrozenSet[int]:
-    return frozenset(
-        level for fight in camp_fights(KiboSource.instances.get(species_id)) for level in fight.levels if level)
-
-
-@lru_cache(maxsize=None)
-def caught_levels(species_id: int) -> FrozenSet[int]:
-    """
-    The levels of its camps at which a kibo without exp was not raised. A raised one stands at 0 exp as well where it
-    waits for the 星识 of the player (30, 50, 60, ...), and where whole 星语果 end from a level it may have had before:
-    one 淡味星语果 makes a Lv.6 with 0 / 35 of a Lv.1 (live 12-03).
-    """
-    line = GrowLine.kibo()
-    ends = {line.level_limit(step.player_level) for step in line.levels}
-    fruit = min(item.exp for item in ExpItem.instances.values() if item.target == 'kibo' and item.exp)
-    before = {1}.union(*(_camp_levels(species.id) for species in family_chain(species_id)))
-    return frozenset(
-        level for level in _camp_levels(species_id) - ends
-        if all(line.exp_to(start, 0, level) % fruit for start in before if start < level))
-
-
-def as_caught(kibo: BoxKibo) -> bool:
-    """If a kibo above the level of a raised one may still be as it was caught, its exp tells"""
-    return kibo.level >= RAISED_LEVEL and kibo.level in caught_levels(kibo.species_id)
-
-
-def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules, exp: Optional[KiboExp] = None) -> str:
+def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
     """
     Why a kibo of the box is no partner for `trained`, '' if it may be used up. As for a release: ordinary, read
-    completely and twice, without a lock, a crown or a purple factor, with nobody and not at work, never raised. Two
-    things are told closer than there: the gold factor every kibo of the species has does not count, and one at a
-    level it is caught at was never raised if it has no exp.
+    completely and twice, without a lock, a crown or a purple factor, with nobody and not at work, below the level of a
+    raised one. Only the gold factor every kibo of the species has does not count here.
     """
-    if kibo.slot == trained.slot:
+    # The trained one is known by its score where nobody knows its slot. Of two with the same score both stay
+    if kibo.slot == trained.slot or kibo.score == trained.score:
         return '就是要训练的那只'
     if kibo.species_id != trained.species_id:
         return '形态不同'
     # What makes it a partner is no reason to keep it here, everything else that makes it more than ordinary is
     value = judge(kibo.kibo_record())
     found = kibo.found()
-    level = 1 if as_caught(kibo) and (exp or {}).get(kibo.slot) == 0 else kibo.level
-    reason = protected(
-        replace(found, verdict=value.verdict, reasons=list(value.reasons), level=level), reads=rules.reads)
+    reason = protected(replace(found, verdict=value.verdict, reasons=list(value.reasons)), reads=rules.reads)
     if reason:
         return reason
     if max((grade_rank(kibo.stats.get(stat, '')) for stat in STAT_ATTR), default=0) > grade_rank(rules.grade_ceiling):
@@ -180,16 +146,13 @@ def better_elsewhere(kibo: BoxKibo, trained: BoxKibo, stat: str) -> bool:
     return sum(grade_rank(kibo.stats.get(key, '')) - grade_rank(trained.stats.get(key, '')) for key in others) > 0
 
 
-def train_next(trained: BoxKibo, box: Sequence[BoxKibo], rules: TrainRules, supplies: int,
-               exp: Optional[KiboExp] = None, stats: Optional[Sequence[str]] = None) -> Optional[TrainPick]:
+def train_next(trained: BoxKibo, box: Sequence[BoxKibo], rules: TrainRules, supplies: int) -> Optional[TrainPick]:
     """
     Args:
         trained: The kibo that is raised, its grades as they are now
         box: Every kibo of the box
         rules:
         supplies: 潜能训练补给 that may be spent
-        exp: What 奇波喂食 showed of kibo caught at a high level, see train_look()
-        stats: The stats that may be trained, None for train_stats()
 
     Returns:
         TrainPick | None: The next training, one only: its result decides on the one after it
@@ -197,8 +160,8 @@ def train_next(trained: BoxKibo, box: Sequence[BoxKibo], rules: TrainRules, supp
     species = KiboSpecies.instances.get(trained.species_id)
     if species is None:
         return None
-    partners = [kibo for kibo in box if not partner_stays(kibo, trained, rules, exp)]
-    order = train_stats(species) if stats is None else list(stats)
+    partners = [kibo for kibo in box if not partner_stays(kibo, trained, rules)]
+    order = train_stats(species)
     for stat in order:
         start, cost = grade_rank(trained.stats.get(stat, '')), train_cost(species, stat)
         able = [kibo for kibo in partners
@@ -209,25 +172,27 @@ def train_next(trained: BoxKibo, box: Sequence[BoxKibo], rules: TrainRules, supp
         offer = _best(species.rarity, start, offers, supplies // cost)[2]
         if not offer:
             continue
-        # One that is good for a stat trained later as well is used last, one whose exp has to be looked at late
+        # One that is good for a stat trained later as well is used last
         later = [other for other in order[order.index(stat) + 1:]]
         use = sorted((kibo for kibo in able if grade_rank(kibo.stats[stat]) == offer), key=lambda kibo: (
             sum(max(grade_rank(kibo.stats.get(o, '')) - grade_rank(trained.stats.get(o, '')), 0) for o in later),
-            kibo.level >= RAISED_LEVEL, worth(kibo), kibo.slot))
+            worth(kibo), kibo.slot))
         return TrainPick(
             stat=stat, start=GRADES[start], partners=tuple(use), supplies=cost,
             odds={GRADES[rank]: chance for rank, chance in train_odds(species.rarity, start, offer).items()})
     return None
 
 
-def train_look(trained: BoxKibo, box: Sequence[BoxKibo], rules: TrainRules, supplies: int, exp: KiboExp,
-               stats: Optional[Sequence[str]] = None) -> Optional[BoxKibo]:
+def train_series(trained: BoxKibo, box: Sequence[BoxKibo], rules: TrainRules, supplies: int) -> List[BoxKibo]:
     """
     Returns:
-        BoxKibo | None: The kibo whose exp has to be read before the next training is known: it would be the partner
-            if it has none
+        list[BoxKibo]: The partners the trainings to come would take if each of them gives the least it can, in order
     """
-    hoped = {**{kibo.slot: 0 for kibo in box if as_caught(kibo)}, **exp}
-    pick = train_next(trained, box, rules, supplies, hoped, stats)
-    first = pick.partners[0] if pick else None
-    return first if first is not None and as_caught(first) and first.slot not in exp else None
+    out = []
+    while pick := train_next(trained, box, rules, supplies):
+        partner = pick.partners[0]
+        out.append(partner)
+        supplies -= pick.supplies
+        box = [kibo for kibo in box if kibo.slot != partner.slot]
+        trained = replace(trained, stats={**trained.stats, pick.stat: min(pick.odds, key=grade_rank)})
+    return out
