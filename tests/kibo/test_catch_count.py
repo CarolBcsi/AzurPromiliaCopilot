@@ -168,6 +168,17 @@ def test_nothing_caught_stays_nothing():
     assert ui._record.counts == {}
 
 
+@pytest.mark.parametrize('rate, thrown', [(44.6, 8), (30., 8), (29.9, 5), (0.7, 5)])
+def test_a_good_rate_is_worth_more_throws(rate, thrown):
+    # Live 12-25 10:46: 落星猫 left after five throws, two of them came back, at 44.6 % and rising
+    ui = PackStub([(None, rate)] * 12, notice=None, refunded=(0, 1))
+    ui.loop = lambda skip_first=True: range(400)
+    assert ui.run(throws_more=3)[0] == 'missed' and len(ui.throws_log) == thrown
+    ui = PackStub([(None, rate)] * 12, notice=None)
+    ui.loop = lambda skip_first=True: range(400)
+    assert ui.run()[0] == 'missed' and len(ui.throws_log) == 5
+
+
 def test_a_kibo_that_stands_alone_is_never_judged_by_the_next_lock():
     # A 珍迹 kibo at the same rate again: it broke free
     ui = PackStub([(0, 97.), (0, 97.), (0, 97.)], notice=None)

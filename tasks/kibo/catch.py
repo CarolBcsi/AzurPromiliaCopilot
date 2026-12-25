@@ -1745,6 +1745,7 @@ class KiboCatchUI(UI):
         goal=None,
         min_rate=0.,
         level=0,
+        throws_more=0,
     ):
         """
         Catch the kibo in front of the player.
@@ -1753,6 +1754,8 @@ class KiboCatchUI(UI):
             card (str | tuple[str, ...]): 'cheapest', 'boss', or card family, see card_choose()
             reserve (int): Cards of a kind to keep
             throws (int): Throws at a kibo before giving up
+            throws_more (int): So many on top while the rate is RATE_TELLS or more. Each card that breaks free raises
+                it, 1.14 to 1.2 times with the stronger blue one, the next kibo starts from the bottom again
             boss (bool): True for plate-less open-world boss/elite catching (`boss_aim_sweep`, `use_plates=False`)
             step_up (bool): False to keep the card that `card` selects even when its rate is low. With
                 'cheapest' a rate under WILD_MIN_RATE otherwise moves up to a stronger white / green / blue card, the
@@ -1996,7 +1999,7 @@ class KiboCatchUI(UI):
                     logger.info('Boss escaped Star-link hit, exiting Star-link to re-check HP')
                     result = 'escaped'
                     continue
-                if thrown >= throws:
+                if thrown >= throws + (throws_more if last_rate >= RATE_TELLS else 0):
                     logger.warning(f'Kibo not caught after {thrown} throws')
                     result = 'missed'
                     continue
