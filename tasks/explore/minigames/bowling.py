@@ -541,20 +541,65 @@ def play_bowling(ui, spec):
             logger.warning(f'T19 pl={spec.id}: the round could not be left, no further challenge now')
 
 
+def _aimed_roll(ui, spec, rolls, yaw, knocked, weak):
+    """
+    Turn her onto the best lane from where she stands and roll. The push for the turn moves her, so the place is read
+    from the barrels after it, and the line on the ground tells if the roll from there is a good one.
+
+    Args:
+        yaw (float): Bearing of the view
+        weak (bool): Roll no further than a few metres
+    """
+    from tasks.explore.minigames.bowling_plan import ENOUGH, PUSH, PUSH_GOES, SAFE_CHARGE, charged_roll, turn_to
+    from tasks.explore.minigames.bowling_view import barrel_place
+
+    if weak:
+        charged_roll(ui, charge=SAFE_CHARGE)
+        return
+    place = 0., 0.
+    for enough in ENOUGH:
+        lane, after, stays = rolls.lane(place)
+        logger.info(f'T19 pl={spec.id}: from {place[0]:+.1f}, {place[1]:+.1f} m along {lane:.1f}°, view {yaw:.1f}°, '
+                    f'{after:.1f} down after it, {stays:.0%} inside')
+        turn_to(ui, lane, yaw, PUSH)
+        ui._mg_settle(.5)
+        angle = math.radians(lane)
+        place = place[0] + PUSH_GOES * math.sin(angle), place[1] + PUSH_GOES * math.cos(angle)
+        seen = barrel_place(ui.device.image, spec, yaw, place, knocked)
+        place = place if seen is None else seen[0]
+        way = lane
+
+        def fits(line, place=place, enough=enough):
+            nonlocal way
+            way = (yaw + line) % 360.
+            share = rolls.share(place, way)
+            logger.info(f'T19 pl={spec.id}: the line on the ground goes along {way:.0f}°, {share:.0%} of the best roll')
+            return share >= enough
+
+        # Work it out before the charge
+        rolls.share(place, lane)
+        if charged_roll(ui, fits=fits):
+            break
+        ui._mg_settle(.5)
+        if not _launch_shown(ui):
+            logger.warning(f'T19 pl={spec.id}: the cancelled roll went')
+            break
+    rolls.rolled(place, way)
+
+
 def _planned_turns(ui, spec, total, rolls):
     """
     Three rolls along the lanes of bowling_rolls. All three are always taken: the challenge only ends after the last
     one, and only a round played to its end counts for the region.
     """
-    from tasks.explore.minigames.bowling_plan import (NOT_TAKEN, PUSH, PUSHES, SAFE_CHARGE, charged_roll, rear_view,
-                                                      turn_to)
+    from tasks.explore.minigames.bowling_plan import NOT_TAKEN, SAFE_CHARGE, charged_roll, rear_view
     from tasks.explore.minigames.bowling_rolls import view_bearing
+    from tasks.explore.minigames.bowling_view import barrel_place
 
     # Without a clear minimap at the tap: the view was turned to the barrels before it
     yaw = view_bearing(spec) if ui._bowling_yaw is None else ui._bowling_yaw
     reference = released = None
     knocked, left = 0, 3
-    needed = 1
     # With three stars down a roll can only lose them: a weak one, unless the game turns out not to take such rolls
     weak, taken = False, True
     # Rolls the game does not take come again, but not for ever
@@ -578,23 +623,11 @@ def _planned_turns(ui, spec, total, rolls):
             if left > ours:
                 logger.warning(f'T19 pl={spec.id}: the game did not take the last roll{", a weak one" if weak else ""}')
                 taken = taken and not weak
-            lane, after, stays = rolls.next(3 - left, knocked)
             weak = taken and knocked >= spec.target_3star_score
-            logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {4 - left} along {lane:.1f}°, view {yaw:.1f}°, '
-                        f'{after:.1f} down after it, {stays:.0%} inside{", a weak one" if weak else ""}')
-            for push in range(needed, PUSHES + 1):
-                # The line on the ground was only seen at the first roll: the others are pushed as long as that one
-                needed = push
-                turn_to(ui, lane, yaw, PUSH * push)
-                ui._mg_settle(.5)
-                # The last one goes, whatever the line on the ground says
-                if charged_roll(ui, charge=SAFE_CHARGE if weak else None,
-                                wanted=None if push == PUSHES else angle_diff(lane, yaw)):
-                    break
-                ui._mg_settle(.5)
-                if not _launch_shown(ui):
-                    logger.warning(f'T19 pl={spec.id}: the cancelled roll went')
-                    break
+            seen = barrel_place(ui.device.image, spec, yaw, (0., 0.), knocked)
+            rolls.start(knocked, None if seen is None else seen[1], went=left <= ours)
+            logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {4 - left}{", a weak one" if weak else ""}')
+            _aimed_roll(ui, spec, rolls, yaw, knocked, weak)
         released = Timer(NOT_TAKEN).start()
         left -= 1
         if not left:

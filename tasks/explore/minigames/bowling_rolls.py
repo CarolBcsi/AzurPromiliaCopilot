@@ -7,6 +7,10 @@ The armadillo rolls the way it looks, not the way the camera looks. It keeps the
 hit, 8 of 10 on 20202 at 288° with the camera at 339°, goes through 7 to 9. 12036 on 12-25 left the area at 82° from the
 launch, the character had looked to 81°, the camera to 68.5°.
 
+A push of the stick turns her, and she walks 1 to 2 m with it. 12036 on 12-25 11:05: three pushes before the roll had
+moved her 4.2 m, along the lane planned from the launch she went past every barrel and left the area. So a roll is
+planned from the place where she stands, and the line on the ground tells the way it goes.
+
 A roll comes off the fences like a ball, up to six times inside a pen, and goes on for 40 to 60 m. One that gets out of
 the challenge area loses the round with all that is down.
 """
@@ -21,17 +25,23 @@ HIT_RADIUS = .9
 # (barrel radius 0.49 in world_item 602164, about the same) plus the half width of the fence box
 BODY_RADIUS = .5
 # Bearings looked at, degrees
-STEP = .5
+STEP = 1.
 # How far a roll goes, metres, released at .58 of the gauge. Seen: under 50 on 12035 (it came back over the launch and
 # lay inside), over 40 on 12036, about 60 down the slope of 20202
 TRAVELS = 30., 37., 45., 52., 60.
 BOUNCES = 10
-# Degrees a roll may start beside the bearing asked, and come off a fence beside the angle of a ball (middle error)
+# Degrees the rolls of a round may go beside the line read on the ground, all by the same, at most, and each by itself
+# (middle error). And off a fence beside the angle of a ball (middle error)
+ALL_OFF = 5.
 AIM_ERROR = 1.5
 BOUNCE_ERROR = 5.
 # Sets of such rebounds, and rounds played for a decision
 VARIANTS = 4
-ROUNDS = 240
+ROUNDS = 600
+# How much a place without a barrel looks like one: the middle of 66 places beside the barrels of 12036
+NO_BARREL = .2
+# The same barrel looks the same within this much from view to view
+SAME_LOOK = .06
 
 
 def _rail_ends(rail):
@@ -146,52 +156,110 @@ def roll(origin, bearings, barrels, rails, *, area=None, travel=TRAVELS[-1], bou
 
 class Rolls:
     """
-    The three rolls of a round, each chosen when it comes up: the bearing with the most stars over ROUNDS simulated
-    rounds that have as many barrels down as the screen shows.
+    The three rolls of a round, each chosen from the place where she stands: the bearing with the most stars over ROUNDS
+    simulated rounds, that have as many barrels down as the screen shows.
     """
 
-    def __init__(self, origin, barrels, rails, area, scores, seed=1):
-        self.scores = scores
+    def __init__(self, launch, barrels, rails, area, scores, seed=1):
+        self.launch, self.barrels, self.rails, self.area = launch, barrels, rails, area
         self.bearings = np.arange(0., 360., STEP)
-        rng = np.random.default_rng(seed)
-        turned = rng.normal(0., BOUNCE_ERROR, (VARIANTS, BOUNCES))
-        down, out = roll(origin, np.tile(self.bearings, VARIANTS), barrels, rails, area=area,
-                         turned=np.repeat(turned, len(self.bearings), 0))
-        bits = 1 << np.arange(len(barrels))
-        shape = VARIANTS, len(self.bearings), len(TRAVELS)
-        # Which barrels fall, one bit each, and if the roll stays in the area: variant x bearing x travel
-        self.falls = np.stack([(down <= t) @ bits for t in TRAVELS], 1).reshape(shape)
-        self.stays = np.stack([out > t for t in TRAVELS], 1).reshape(shape)
-        counts = np.array([bin(i).count('1') for i in range(1 << len(barrels))])
-        self.counts = counts
-        stars = sum((counts >= score).astype(float) for score in scores)
+        self.random = np.random.default_rng(seed)
+        self.turned = np.repeat(self.random.normal(0., BOUNCE_ERROR, (VARIANTS, BOUNCES)), len(self.bearings), 0)
+        self.bits = 1 << np.arange(len(barrels))
+        self.counts = np.array([bin(i).count('1') for i in range(1 << len(barrels))])
+        stars = sum((self.counts >= score).astype(float) for score in scores)
         # A round played to its end counts for the region, every star has its chest, and more barrels help the next roll
-        self.worth = 1. + stars + .5 * np.minimum(counts, scores[-1]) / scores[-1]
-        self.beside = np.rint(rng.normal(0., AIM_ERROR / STEP, (3, ROUNDS))).astype(int)
-        self.variant = rng.integers(VARIANTS, size=(3, ROUNDS))
-        self.travel = rng.integers(len(TRAVELS), size=(3, ROUNDS))
+        self.worth = 1. + stars + .5 * np.minimum(self.counts, scores[-1]) / scores[-1]
+        # The simulated rounds: how far their rolls go beside the line, and which barrels are down
+        self.off = self.random.uniform(-ALL_OFF, ALL_OFF, ROUNDS)
         self.down = np.zeros(ROUNDS, int)
+        self.gone = None
+        self.looks = None
+        self._draw()
 
-    def next(self, turn, knocked):
+    def _draw(self):
+        """What the next roll does by chance, the same for all bearings"""
+        self.beside = np.rint((self.off + self.random.normal(0., AIM_ERROR, ROUNDS)) / STEP).astype(int)
+        self.variant = self.random.integers(VARIANTS, size=ROUNDS)
+        self.travel = self.random.integers(len(TRAVELS), size=ROUNDS)
+        self.places = {}
+
+    def _from(self, place):
         """
         Args:
-            turn (int): 0 to 2
-            knocked (int): Barrels down
+            place: Metres east and north of the launch
 
         Returns:
-            tuple[float, float, float]: Bearing, barrels down after it, and how likely it stays in the area
+            tuple: For each bearing which barrels are down after it and if it stays in the area (bearings, ROUNDS),
+                and what it is worth (bearings)
         """
-        far = np.abs(self.counts[self.down] - knocked)
-        self.down = np.resize(self.down[far == far.min()], ROUNDS)
-        index = (np.arange(len(self.bearings))[:, None] + self.beside[turn]) % len(self.bearings)
-        after = self.falls[self.variant[turn], index, self.travel[turn]] | self.down
-        stays = self.stays[self.variant[turn], index, self.travel[turn]]
-        value = np.where(stays, self.worth[after], 0.).mean(1)
+        place = round(place[0], 1), round(place[1], 1)
+        if place not in self.places:
+            origin = self.launch[0] + place[0], self.launch[1] + place[1]
+            down, out = roll(origin, np.tile(self.bearings, VARIANTS), self.barrels, self.rails, area=self.area,
+                             turned=self.turned)
+            shape = VARIANTS, len(self.bearings), len(TRAVELS)
+            falls = np.stack([(down <= t) @ self.bits for t in TRAVELS], 1).reshape(shape)
+            stays = np.stack([out > t for t in TRAVELS], 1).reshape(shape)
+            index = (np.arange(len(self.bearings))[:, None] + self.beside) % len(self.bearings)
+            after = falls[self.variant, index, self.travel] | self.down
+            stays = stays[self.variant, index, self.travel]
+            self.places[place] = after, stays, np.where(stays, self.worth[after], 0.).mean(1)
+        return self.places[place]
+
+    def start(self, knocked, looks=None, went=True):
+        """
+        Before each roll.
+
+        Args:
+            knocked (int): Barrels down
+            looks: How much each barrel looks like one from the launch (bowling_view.barrel_place), None: not known
+            went (bool): If the game took the last roll
+        """
+        down, off = self.down, self.off
+        if self.gone is not None and went:
+            after, stays = self.gone
+            if stays.any():
+                down, off = after[stays], off[stays]
+        self.gone = None
+        far = np.abs(self.counts[down] - knocked)
+        down, off = down[far == far.min()], off[far == far.min()]
+        chance = np.ones(len(down))
+        if looks is not None and not knocked:
+            self.looks = looks
+        elif looks is not None and self.looks is not None:
+            # It looks as it did, or like a place without one
+            middle = (self.looks + NO_BARREL) / 2
+            less = np.nan_to_num(np.clip((middle - looks) * (self.looks - NO_BARREL) / SAME_LOOK ** 2 / 4, -1.5, 1.5))
+            is_down = (down[:, None] & self.bits) > 0
+            evidence = np.where(is_down, less, -less).sum(1)
+            chance = np.exp(evidence - evidence.max())
+        chosen = self.random.choice(len(down), ROUNDS, p=chance / chance.sum())
+        self.down, self.off = down[chosen], off[chosen]
+        self._draw()
+
+    def lane(self, place):
+        """
+        Returns:
+            tuple[float, float, float]: The best bearing from a place, barrels down after it, and how likely the roll
+                stays in the area
+        """
+        after, stays, value = self._from(place)
         # The middle of bearings that are as good
-        around = np.stack([np.roll(value, k) for k in range(-4, 5)]).mean(0)
+        around = np.stack([np.roll(value, k) for k in range(-2, 3)]).mean(0)
         best = int((value + .1 * around).argmax())
-        self.down = after[best][stays[best]] if stays[best].any() else self.down
         return float(self.bearings[best]), float(self.counts[after[best]].mean()), float(stays[best].mean())
+
+    def share(self, place, bearing):
+        """What a roll along a bearing is worth, as part of the best one from there"""
+        value = self._from(place)[2]
+        return float(value[round(bearing / STEP) % len(value)] / max(value.max(), 1e-6))
+
+    def rolled(self, place, bearing):
+        """A roll was let go"""
+        after, stays, _ = self._from(place)
+        row = round(bearing / STEP) % len(after)
+        self.gone = after[row], stays[row]
 
 
 @lru_cache(maxsize=8)

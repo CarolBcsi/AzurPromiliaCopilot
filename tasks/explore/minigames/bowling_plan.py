@@ -23,11 +23,14 @@ from tasks.map.control.joystick import CONTACT_ACTION, JOYSTICK_CENTER, RADIUS_W
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff
 
-# Seconds the stick is pushed to turn the armadillo. While the line on the ground is off the lane by more degrees than
-# it may be misread, the roll is cancelled and she is pushed again, longer
-PUSH = .3
-PUSHES = 3
-OFF_LANE = 10.
+# Seconds the stick is pushed to turn the armadillo. 12036 12-25 11:05: she looked 5° beside the way asked after .6 s,
+# 29° after .3 s
+PUSH = .6
+# Metres she goes with it: 1.8 and 2.2, and .7 on the way she already looked
+PUSH_GOES = 1.4
+# A roll goes when its line on the ground is worth this part of the best one from there, else it is cancelled and she is
+# pushed again. The last one goes whatever it is worth
+ENOUGH = .92, .92, .85, .75, 0.
 # The charge gauge: an arc right of the roll button, filled from the bottom (blue under 115) over a pale track
 # (blue about 150). Rows of the arc and its left edge on 720p.
 GAUGE_TOP, GAUGE_BOTTOM = 405, 690
@@ -135,7 +138,7 @@ def _cancel(device):
     builder.send()
 
 
-def charged_roll(ui, timeout=6., charge=None, wanted=None):
+def charged_roll(ui, timeout=6., charge=None, fits=None):
     """
     Hold the roll button until the gauge is where the charge belongs, or turns back down, then release.
 
@@ -143,8 +146,8 @@ def charged_roll(ui, timeout=6., charge=None, wanted=None):
     then 0.72.
 
     Args:
-        wanted (float): Degrees from the view to the lane. The roll is cancelled if the line on the ground shows another
-            way. None: it goes whatever that shows
+        fits (Callable[[float], bool]): Asked once with the degrees from the view to the line on the ground, the roll is
+            cancelled if it says no. None: it goes whatever the line shows
 
     Returns:
         bool: If it was released, False if it was cancelled
@@ -176,12 +179,11 @@ def charged_roll(ui, timeout=6., charge=None, wanted=None):
             peak = max(peak, fill)
             if not fill:
                 continue
-            if wanted is not None:
+            if fits is not None:
                 line = aim_line(before, ui.device.image)
                 if line is not None:
-                    logger.info(f'T19: the line on the ground goes {line:+.0f}° from the view, the lane {wanted:+.0f}°')
-                    cancelled = abs(angle_diff(line, wanted)) > OFF_LANE
-                    wanted = None
+                    cancelled = not fits(line)
+                    fits = None
                     if cancelled:
                         break
             left = _release_in(ui.device, fill, target)
@@ -200,7 +202,7 @@ def charged_roll(ui, timeout=6., charge=None, wanted=None):
             builder.send()
         ui.device.stuck_record_clear()
     if cancelled:
-        logger.info('T19: the roll is cancelled, she looks another way')
+        logger.info('T19: the roll is cancelled')
         return False
     logger.info(f'T19: released the roll {wait:.2f}s after gauge {fill if fill is None else round(fill, 2)}, '
                 f'peak {peak:.2f}, a look every {look:.2f}s')
@@ -209,8 +211,8 @@ def charged_roll(ui, timeout=6., charge=None, wanted=None):
 
 def turn_to(ui, lane, yaw, seconds=PUSH):
     """
-    Turn the armadillo onto a lane with a short push of the stick. It goes a little way along the lane then, that is the
-    same line. The camera stays.
+    Turn the armadillo onto a lane with a short push of the stick. She goes a little way with it, and the camera with
+    her, that keeps its direction.
 
     Args:
         lane (float): Bearing

@@ -2,6 +2,7 @@
 import math
 import random
 from dataclasses import replace
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -129,40 +130,112 @@ def _path(origin, bearing, ends, travel, rng, scatter):
     return points
 
 
-def _played(board, rng, aim, scatter):
-    """A round: the lanes are asked for as in the game, with the count on the screen only"""
-    spec, origin, barrels = board
-    ends = [(*rolls._rail_ends(rail), rolls.BODY_RADIUS + rail[3]) for rail in rolls.spec_rails(spec)]
-    chooser = rolls.spec_rolls(spec)
-    down = set()
-    for turn in range(3):
-        lane = chooser.next(turn, len(down))[0]
-        points = _path(origin, lane + rng.gauss(0., aim), ends, rng.uniform(32., 58.), rng, scatter)
+class Meadow:
+    """A round as the game plays it: pushes that move her, a line on the ground, and rolls a little beside it"""
+
+    def __init__(self, monkeypatch, pid, seed, *, off=5., blind=.1):
+        self.spec, self.origin, self.barrels = _board(pid)
+        self.rng = random.Random(seed)
+        self.ends = [(*rolls._rail_ends(rail), rolls.BODY_RADIUS + rail[3]) for rail in rolls.spec_rails(self.spec)]
+        self.off, self.blind = self.rng.uniform(-off, off), blind
+        self.yaw = rolls.view_bearing(self.spec)
+        # She looks as she walked to the sign
+        self.place, self.faces = (0., 0.), self.rng.uniform(0., 360.)
+        self.down, self.left, self.lost, self.log = set(), 3, False, []
+        # Barrels behind a fence look less like one
+        self.looks = [self.rng.uniform(.35, .9) for _ in self.barrels]
+        self.ui = MagicMock()
+        self.ui._bowling_yaw = self.yaw
+        self.ui.is_in_main.return_value = False
+        self.ui.appear.return_value = True
+        self.ui._mg_is_challenge_hud.return_value = True
+        for name in ('rear_view', 'turn_to', 'charged_roll'):
+            monkeypatch.setattr(f'tasks.explore.minigames.bowling_plan.{name}', getattr(self, name))
+        monkeypatch.setattr('tasks.explore.minigames.bowling_view.barrel_place', self.barrel_place)
+        monkeypatch.setattr(bowling, 'finish_bowling', lambda *args: None)
+
+    def play(self):
+        """Stars, or -1 for a round lost by a roll out of the area"""
+        bowling._planned_turns(self.ui, self.spec, len(self.barrels), rolls.spec_rolls(self.spec))
+        return -1 if self.lost else sum(len(self.down) >= score for score in self.spec.scores)
+
+    def rear_view(self, *args):
+        self.place = 0., 0.
+        return None if self.lost else (len(self.down), self.left, self.yaw + self.rng.gauss(0., .7), 'scene')
+
+    def turn_to(self, ui, lane, yaw, seconds):
+        turn = (lane - self.faces + 180.) % 360. - 180.
+        # After .6 s she looks nearly there, and the further she turned the longer she stood
+        goes = max(.7, self.rng.uniform(1.4, 2.3) - abs(turn) / 180.)
+        self.faces = lane - turn * self.rng.uniform(0., .08) + self.rng.gauss(0., 2.)
+        angle = math.radians(self.faces - turn * .15)
+        self.place = self.place[0] + goes * math.sin(angle), self.place[1] + goes * math.cos(angle)
+
+    def barrel_place(self, image, spec, yaw, expected, missing=0):
+        far = math.dist(expected, self.place) > 2.4 or len(self.barrels) - missing < 4
+        if far or self.rng.random() < self.blind:
+            return None
+        looks = [(self.rng.gauss(.2, .12) if i in self.down else look) + self.rng.gauss(0., .03)
+                 for i, look in enumerate(self.looks)]
+        return tuple(v + self.rng.gauss(0., .15) for v in self.place), np.array(looks)
+
+    def charged_roll(self, ui, charge=None, fits=None):
+        if fits is not None and self.rng.random() > .05 and not fits(self.faces - self.yaw + self.rng.gauss(0., 1.5)):
+            return False
+        self.left -= 1
+        start = self.origin[0] + self.place[0], self.origin[1] + self.place[1]
+        travel = 4. if charge else self.rng.uniform(32., 58.)
+        points = _path(start, self.faces + self.off + self.rng.gauss(0., 1.), self.ends, travel, self.rng, 6.)
         for a, b in zip(points, points[1:]):
             length = max(math.dist(a, b), 1e-6)
-            for i, (x, z) in enumerate(barrels):
+            for i, (x, z) in enumerate(self.barrels):
                 t = max(0., min(1., ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / length ** 2))
                 if math.dist((x, z), (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))) < rolls.HIT_RADIUS:
-                    down.add(i)
-            if math.dist(b, spec.pos[:2]) > spec.range:
-                return -1
-    return sum(len(down) >= score for score in spec.scores)
+                    self.down.add(i)
+            self.lost = self.lost or math.dist(b, self.spec.pos[:2]) > self.spec.range
+        self.log.append((tuple(round(v, 1) for v in self.place), round(self.faces) % 360, len(self.down)))
+        return True
 
 
 @pytest.mark.parametrize('pid', BOARDS)
-def test_every_board_is_won_from_the_launch(pid):
-    board = _board(pid)
-    stars = [_played(board, random.Random(100 * pid + n), 2., 6.) for n in range(12)]
+def test_every_board_is_won(monkeypatch, pid):
+    stars = [Meadow(monkeypatch, pid, 100 * pid + n).play() for n in range(8)]
     # Never out of the area: that loses the round
     assert min(stars) >= 0
-    assert sum(s == 3 for s in stars) >= 10, stars
+    assert sum(s == 3 for s in stars) >= 6, stars
+
+
+def test_from_where_she_stood_at_1106_the_lane_of_the_launch_hits_nothing():
+    # 12036 12-25 11:06: planned along 57.5° from the launch, let go 4.2 m east of it along 60.6°
+    chooser = rolls.spec_rolls(minigame_spec(12036))
+    chooser.start(0)
+    assert chooser.lane((0., 0.))[1] > 4.
+    after, stays, _ = chooser._from((4.2, -.6))
+    assert not after[61].any() and stays[61].mean() < .1
+    assert chooser.share((4.2, -.6), 60.6) < .1
+    # There is a good one from there, too
+    assert chooser.lane((4.2, -.6))[1] > 4.
+
+
+def test_the_barrels_that_are_gone_count_not_only_how_many():
+    chooser = rolls.spec_rolls(minigame_spec(12036))
+    all_there = np.full(10, .7)
+    chooser.start(0, all_there)
+    chooser.rolled((0., 0.), chooser.lane((0., 0.))[0])
+    after, stays = chooser.gone
+    masks, often = np.unique(after[stays], return_counts=True)
+    mask = int(masks[often.argmax()])
+    down = np.array([bool(mask >> i & 1) for i in range(10)])
+    chooser.start(int(down.sum()), np.where(down, .2, all_there))
+    assert (chooser.down == mask).mean() > .9
 
 
 def test_with_three_stars_down_the_roll_stays_inside():
     for pid in BOARDS:
         chooser = rolls.spec_rolls(minigame_spec(pid))
-        chooser.next(0, 0)
-        assert chooser.next(1, minigame_spec(pid).target_3star_score)[2] >= .99
+        chooser.rolled((0., 0.), chooser.lane((0., 0.))[0])
+        chooser.start(minigame_spec(pid).target_3star_score)
+        assert chooser.lane((0., 0.))[2] >= .99
 
 
 def test_a_board_without_barrels_has_no_rolls():

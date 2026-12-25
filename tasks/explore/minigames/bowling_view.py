@@ -52,52 +52,113 @@ def _tops():
     return tuple(imread(str(root / f'MG_BOWLING_TOP_{name}.webp'), cv2.IMREAD_GRAYSCALE) for name in ('DAY', 'NIGHT'))
 
 
-def project(origin, points, yaw):
+def project(origin, points, yaw, moved=(0., 0.)):
     """
     Args:
         origin: The launch, (x, z, height)
         points: Barrels, (x, z, height)
-        yaw (float): Bearing of the view, degrees
+        yaw: Bearing of the view, degrees, a number or an array
+        moved: Metres east and north of the launch where she stands, numbers or arrays
 
     Returns:
-        list[tuple[float, float, float]]: Screen x and y of the rims, and the depth in metres
+        np.ndarray: (..., barrels, 3) screen x and y of the rims and the depth in metres, nan where it is under 3 m
     """
-    sin, cos = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
-    x0, z0 = origin[0] - BACK * sin + SIDE * cos, origin[1] - BACK * cos - SIDE * sin
+    yaw, east, north = np.broadcast_arrays(np.radians(yaw), *moved)
+    sin, cos = np.sin(yaw)[..., None], np.cos(yaw)[..., None]
+    points = np.asarray(points, float)
+    dx = points[:, 0] - (origin[0] + east[..., None] - BACK * sin + SIDE * cos)
+    dz = points[:, 1] - (origin[1] + north[..., None] - BACK * cos - SIDE * sin)
     tilt = math.tan(math.radians(PITCH))
-    out = []
-    for x, z, height in points:
-        dx, dz = x - x0, z - z0
-        depth = dx * sin + dz * cos
-        if depth < 3.:
-            continue
-        down = HEIGHT - (height - origin[2])
-        out.append((640 + FOCAL * (dx * cos - dz * sin) / depth,
-                    360 + FOCAL * (down - depth * tilt) / (depth + down * tilt), depth))
-    return out
+    depth = dx * sin + dz * cos
+    depth = np.where(depth < 3., np.nan, depth)
+    down = HEIGHT - (points[:, 2] - origin[2])
+    return np.stack([640 + FOCAL * (dx * cos - dz * sin) / depth,
+                     360 + FOCAL * (down - depth * tilt) / (depth + down * tilt), depth], -1)
 
 
-def _likeness(gray, first, top, places, maps):
-    """Mean likeness of the barrels at their places, the worst quarter left out: a post or a bush stands before some."""
-    rows = []
-    for x, y, depth in places:
-        width = BARREL * FOCAL / depth
-        if not width < x < 1280 - width:
-            continue
-        scale = max(2, round(width / TEMPLATE_WIDTH * 20)) / 20
-        if scale not in maps:
-            face = cv2.resize(top, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-            scores = cv2.matchTemplate(gray, face, cv2.TM_CCOEFF_NORMED)
+class _Picture:
+    """How much the places of the barrels on a picture look like barrels"""
+
+    def __init__(self, gray, first, top):
+        """
+        Args:
+            gray: Part of the picture
+            first (int): Its first row on the screen
+            top: The template
+        """
+        self.gray, self.first, self.top = gray, first, top
+        self.maps = {}
+
+    def _map(self, step):
+        if step not in self.maps:
+            face = cv2.resize(self.top, None, fx=step / 20, fy=step / 20, interpolation=cv2.INTER_AREA)
+            scores = cv2.matchTemplate(self.gray, face, cv2.TM_CCOEFF_NORMED)
             # Each barrel may be 3 px up or down and 2 px aside by itself
-            maps[scale] = cv2.dilate(scores, np.ones((7, 5), np.uint8)), face.shape[1]
-        scores, face_width = maps[scale]
-        left, upper = round(x - face_width / 2), round(y - ABOVE * width) - first
-        if 0 <= left < scores.shape[1] and ROW <= upper < scores.shape[0] - ROW:
-            rows.append(scores[upper - ROW:upper + ROW + 1:4, left])
-    if len(rows) < VISIBLE:
-        return 0.
-    rows = np.sort(np.array(rows), axis=0)[len(rows) // 4:]
-    return float(rows.mean(0).max())
+            self.maps[step] = cv2.dilate(scores, np.ones((7, 5), np.uint8)), face.shape[1]
+        return self.maps[step]
+
+    def each(self, places):
+        """
+        Args:
+            places: See project, (views, barrels, 3)
+
+        Returns:
+            np.ndarray: (views, barrels, px the whole row is up or down), nan for a barrel out of the view
+        """
+        offsets = np.arange(-ROW, ROW + 1, 4)
+        out = np.full((*places.shape[:2], len(offsets)), np.nan, np.float32)
+        x, y, depth = np.moveaxis(np.nan_to_num(places, nan=1e6), -1, 0)
+        width = BARREL * FOCAL / depth
+        inside = (width < x) & (x < 1280 - width) & (depth < 1e5)
+        steps = np.maximum(2, np.rint(width / TEMPLATE_WIDTH * 20)).astype(int)
+        for step in np.unique(steps[inside]):
+            scores, face = self._map(int(step))
+            left = np.rint(x - face / 2)
+            upper = np.rint(y - ABOVE * width) - self.first
+            here = (inside & (steps == step) & (left >= 0) & (left < scores.shape[1])
+                    & (upper >= ROW) & (upper < scores.shape[0] - ROW))
+            out[here] = scores[upper[here].astype(int)[:, None] + offsets, left[here].astype(int)[:, None]]
+        return out
+
+    def mean(self, places, missing=0):
+        """
+        Mean likeness of the barrels, the worst quarter left out: a post or a bush stands before some.
+
+        Args:
+            missing (int): Barrels knocked over: they are among the worst
+
+        Returns:
+            tuple[np.ndarray, np.ndarray]: The means (views), 0 with less than VISIBLE in the view, and the best offset
+        """
+        each = self.each(places)
+        count = np.isfinite(each[..., 0]).sum(1)
+        without = np.maximum(count // 4, np.minimum(missing, count - 3))
+        rank = np.arange(each.shape[1])[None]
+        # nan is sorted to the end
+        taken = ((rank >= without[:, None]) & (rank < count[:, None]))[..., None]
+        means = np.where(taken, np.sort(each, axis=1), 0.).sum(1) / np.maximum(1, count - without)[:, None]
+        means = np.where(count[:, None] < VISIBLE, 0., means)
+        return means.max(1), means.argmax(1)
+
+
+def _board(spec):
+    """The launch and the barrels, None for a board without enough of them"""
+    from tasks.explore.minigames.bowling import _barrels
+
+    starts = spec.objects_by_tag('start')
+    barrels = [spec.object_world_pos(o) for o in _barrels(spec)]
+    if len(starts) != 1 or len(barrels) < VISIBLE:
+        return None
+    return spec.object_world_pos(starts[0]), barrels
+
+
+def _band(image, places):
+    """The rows of the picture with the barrels: (gray, first), None without any"""
+    if not np.isfinite(places).any():
+        return None
+    first = max(0, int(np.nanmin(places[..., 1])) - ROW - 10)
+    last = min(720, int(np.nanmax(places[..., 1])) + ROW + 60)
+    return None if last - first < 100 else (cv2.cvtColor(image[first:last], cv2.COLOR_RGB2GRAY), first)
 
 
 def barrel_yaw(image, spec, expected):
@@ -109,24 +170,17 @@ def barrel_yaw(image, spec, expected):
     Returns:
         float | None: Bearing of the view, None if the barrels do not tell it clearly or it is not NEAR the expected one
     """
-    from tasks.explore.minigames.bowling import _barrels
-
-    starts = spec.objects_by_tag('start')
-    barrels = [spec.object_world_pos(o) for o in _barrels(spec)]
-    if getattr(image, 'shape', None) != (720, 1280, 3) or len(starts) != 1 or len(barrels) < VISIBLE:
+    board = _board(spec)
+    if getattr(image, 'shape', None) != (720, 1280, 3) or board is None:
         return None
-    origin = spec.object_world_pos(starts[0])
     yaws = expected + np.arange(-REACH, REACH + STEP / 2, STEP)
-    places = [project(origin, barrels, yaw) for yaw in yaws]
-    rims = [y for p in places for _, y, _ in p]
-    if not rims:
+    places = project(*board, yaws)
+    band = _band(image, places)
+    if band is None:
         return None
-    first, last = max(0, int(min(rims)) - ROW - 10), min(720, int(max(rims)) + ROW + 60)
-    gray = cv2.cvtColor(image[first:last], cv2.COLOR_RGB2GRAY)
     best = None
     for top in _tops():
-        maps = {}
-        scores = np.array([_likeness(gray, first, top, p, maps) for p in places])
+        scores = _Picture(*band, top).mean(places)[0]
         i = int(scores.argmax())
         beside = scores[abs(yaws - yaws[i]) > APART].max()
         if best is None or scores[i] - beside > best[1] - best[2]:
@@ -138,6 +192,64 @@ def barrel_yaw(image, spec, expected):
     logger.info(f'T19: the barrels show a view of {yaw % 360:.1f}° ({like:.2f}, beside it {beside:.2f}), '
                 f'expected {expected % 360:.1f}°{"" if clear else ", not clear"}')
     return yaw % 360. if clear else None
+
+
+# Metres from the expected place that are looked at, the first step and the last one
+AROUND = 1.8
+FIRST_STEP, LAST_STEP = .3, .1
+# Metres from the best place on, others have to be less like the picture. 12036 12-25 11:05, seven pictures: .72 or
+# more at the right one and .45 or less at the others, .45 and .34 with the right one out of reach
+SAME_PLACE = 1.2
+PLACE_LIKE, PLACE_BETTER = .5, .1
+
+
+def barrel_place(image, spec, yaw, expected, missing=0):
+    """
+    Where she stands after a push of the stick, from the barrels: the camera goes with her and keeps its direction.
+
+    Args:
+        yaw (float): Bearing of the view
+        expected: Metres east and north of the launch she may have come to
+        missing (int): Barrels down
+
+    Returns:
+        tuple[tuple[float, float], np.ndarray] | None: Metres east and north of the launch, and how much each barrel
+            looks like one there, nan out of the view. None if the barrels do not tell it
+    """
+    board = _board(spec)
+    if getattr(image, 'shape', None) != (720, 1280, 3) or board is None:
+        return None
+
+    def around(x, z, reach, step):
+        steps = np.arange(-round(reach / step), round(reach / step) + 1) * step
+        east, north = (v.ravel() for v in np.meshgrid(steps, steps))
+        near = np.hypot(east, north) <= reach * 1.42
+        return x + east[near], z + north[near]
+
+    east, north = around(*expected, AROUND, FIRST_STEP)
+    places = project(*board, yaw, (east, north))
+    band = _band(image, places)
+    if band is None:
+        return None
+    best = None
+    for top in _tops():
+        picture = _Picture(*band, top)
+        scores = picture.mean(places, missing)[0]
+        if best is None or scores.max() > best[1].max():
+            best = picture, scores
+    picture, scores = best
+    i = int(scores.argmax())
+    beside = scores[np.hypot(east - east[i], north - north[i]) > SAME_PLACE].max()
+    east, north = around(east[i], north[i], 2 * LAST_STEP, LAST_STEP)
+    places = project(*board, yaw, (east, north))
+    scores, offsets = picture.mean(places, missing)
+    i = int(scores.argmax())
+    clear = scores[i] >= PLACE_LIKE and scores[i] - beside >= PLACE_BETTER
+    logger.info(f'T19: the barrels show her {east[i]:+.1f} m east and {north[i]:+.1f} m north of the launch '
+                f'({scores[i]:.2f}, beside it {beside:.2f}){"" if clear else ", not clear"}')
+    if not clear:
+        return None
+    return (float(east[i]), float(north[i])), picture.each(places[i:i + 1])[0, :, offsets[i]]
 
 
 # The line on the ground (trajectory of PlayableBowlingNode): a blue band 2 m wide from the armadillo the way it will
