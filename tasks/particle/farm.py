@@ -612,9 +612,10 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     def particle_camps_around(target):
         """
         Returns:
-            list[ParticleCamp]: The camps within CAMPS_AROUND metres, elites are none
+            list[ParticleCamp]: The camps within CAMPS_AROUND metres, elites are none. A random one stands there every
+                day too, with one of its kibo
         """
-        near = (other for other in select_targets(target.plane, categories=('enemy_fixed',))
+        near = (other for other in select_targets(target.plane, categories=('enemy_fixed', 'enemy_random'))
                 if math.dist(other.position, target.position) <= CAMPS_AROUND)
         return [camp for other in near if not is_elite(other) and (camp := target_camp(other)) is not None]
 
@@ -1662,11 +1663,12 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
                                              enough=lambda: self.is_particle_leg_empty() or self.particle_enough())
                 except BossUsedUp:
                     continue
-                if self.particle_resting:
-                    # The route gave the place she stood at the short rest of an empty camp
-                    self.particle_wrong_rest()
-                    self.particle_record.save()
-                    self.particle_resting = ()
+                finally:
+                    if self.particle_resting:
+                        # The route gave the place she stood at the short rest of an empty camp
+                        self.particle_wrong_rest()
+                        self.particle_record.save()
+                        self.particle_resting = ()
                 self.ui_goto_main()
                 empty = self.is_particle_leg_empty()
                 if run.done:
