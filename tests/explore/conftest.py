@@ -20,3 +20,11 @@ def measured_herd(request, monkeypatch):
         from tasks.explore.minigames import escort
 
         monkeypatch.setattr(escort, 'HERD_PLAN', False)
+
+
+@pytest.fixture(autouse=True)
+def moles_everywhere(monkeypatch):
+    """The recorded rounds are from the fields with wild kibo beside a hole too, that are not played for now"""
+    from tasks.explore.minigames import mole
+
+    monkeypatch.setattr(mole, 'KIBO_BESIDE', {})
