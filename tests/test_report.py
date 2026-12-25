@@ -249,7 +249,7 @@ class TestReport:
         assert '「换给队伍」' in content and '背包里有规划的装备没穿' not in content
         account.config.cross_set('Grow', 'Grow', 'GearOutside', 'take')
         content = report({'pieces': {}, 'outside': outside})
-        assert '有两名角色穿着一样的，分不清该换谁的，请手动换。' in content and '「换给队伍」' not in content
+        assert '有两名角色穿着一样的，分不清该换谁的，请手动换' in content and '「换给队伍」' not in content
         content = report({**loose, 'outside': {'pieces': outside['pieces']}})
         assert '（源千代：暗华缭乱）。背包里有规划的装备没穿（源千代：' in content and '「换给队伍」' not in content
         # A run of days ago, and one that found nothing
