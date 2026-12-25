@@ -87,8 +87,12 @@ LOOK_REACH = 60.
 LOOK_APART = .5
 LOOK_PLACE = 1.
 LOOK_SPEED = 12.
-# Clients on which the marker was seen and recognised: on no other one its absence proves anything
-LOOK_CLIENTS = ('cn',)
+# Clients on which the absence of the marker on the way here proves anything. None: on 12-25 13:24 she got on 156 m from
+# where a special kibo stood and flew there. At 79, 59, 47 and 35 m neither the marker nor the figure on the minimap
+# showed; she got off and on again, 8 s after the last of these, and the marker was there on the first picture, at 28 m.
+# The proof comes back when it is known what makes the marker show, and when no recording with one within LOOK_REACH
+# counts as clear. On JP the marker was never seen
+LOOK_CLIENTS = ()
 # A 珍迹 kibo has a marker of its own, no look is kept for that. It only stands at its places (RARE_SPOTS): nothing is
 # proven this close to one, metres
 RARE_AROUND = 50.
