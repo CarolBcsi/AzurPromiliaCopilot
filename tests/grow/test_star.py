@@ -500,6 +500,45 @@ class TestOneKey:
         assert lines[-1] == '兰香子 stays at 临阶度 3, short of: 轰鸣雷霆·烁 (not in the bag the Planner read)'
         assert sorted(main.star_given.values()) == [1, 1, 2, 40, 40, 80]
         assert main.star_stock(plan)[UNI] == 898000 and plan.stock[UNI] == 900000
+        assert plan.spent == main.star_given
+
+    @pytest.mark.parametrize('on, states', [
+        # Without TeamRankUp nobody asks who it is
+        (False, []),
+        # The runes on the tab not read, before or after
+        (True, [None]), (True, [StarState(rank=3, slotted=(False,) * 5), None])])
+    def test_runes_by_the_confirm(self, clock, monkeypatch, on, states):
+        warned, plan = [], planned({UNI: 900000}, (LAN, 3))
+        monkeypatch.setattr(star.logger, 'warning', lambda line: warned.append(line))
+        monkeypatch.setattr(Grow, 'star_state', lambda self, name: states.pop(0))
+        # With it the plan at hand is the one saved after a 临阶, another copy of it would be lost
+        monkeypatch.setattr('tasks.grow.character.plan_load', lambda config: None if on else plan)
+        _, main, _ = raised(clock, monkeypatch, [GIVE, ASK, GIVEN, FULL], plan=plan, on=on, state=False)
+        rune = TalentRune.find('披荆斩棘·烁')
+        assert plan.spent == {('common_item', rune.item): 1, ('currency', 703): 40} == main.star_given
+        assert not states and not [line for line in warned if 'on the page' in line]
+
+    def test_runes_of_another_cost(self, clock, monkeypatch):
+        # Names that do not add up to the 尤尼 on the page: said, what was read is booked
+        main, _, warned = self.asked(clock, monkeypatch, [GIVE], 0)
+        plan = planned({})
+        main.star_confirm_runes = [TalentRune.find('披荆斩棘·烁')]
+        main.star_confirm_take(5000, plan)
+        assert warned == ['The runes read on the confirm cost 2000 尤尼 by the game data, 5000 on the page']
+        assert len(plan.spent) == 2
+        # Refused for the reserve, nothing to give: no runes of the confirm before
+        for cost in (0, None):
+            main.star_confirm_take(cost, plan)
+        assert sum(plan.spent.values()) == 41
+
+    def test_confirm_gone(self, clock, monkeypatch):
+        # A press the game took late: nothing on the page is unknown
+        main, kept, warned = self.asked(clock, monkeypatch, [GIVE, DARK, FULL], 0)
+        main.device.names.pop(0)
+        monkeypatch.setattr(main, 'wait_until_stable', lambda area: (
+            main.device.names.pop(0), main.device.screenshot()))
+        main.star_confirm_left(1)
+        assert not kept and not warned
 
     def test_uni_named(self, clock, monkeypatch):
         monkeypatch.setitem(StarSim.LEAVE, ASK, 'STAR_CANCEL')

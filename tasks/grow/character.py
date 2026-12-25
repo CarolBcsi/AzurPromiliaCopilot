@@ -20,6 +20,7 @@ from tasks.base.ui import UI
 from tasks.grow.cells import LEVEL_CELLS, Cell, stock_of
 from tasks.grow.keywords import ExpItem
 from tasks.grow.plan import stock_exp
+from tasks.planner.model import plan_load, plan_save
 from tasks.planner.stock import OcrBagUni
 
 # 星识等级 on the main menu, "Lv.25" right of the player name; the name itself is never read
@@ -197,6 +198,29 @@ class GrowCharacter(UI):
     @cached_property
     def spending(self):
         return Spending()
+
+    def spending_add(self, what, before, after, given, uni=0, refs=()):
+        """
+        Spending.add(), and the items into the growth plan.
+
+        Args:
+            refs (Iterable[tuple]): (table, id, amount) used beside `given`
+        """
+        self.spending.add(what, before, after, given, uni)
+        self.spending_book([('common_item', item.item, n) for item, n in given.items()] + list(refs))
+
+    def spending_book(self, refs, plan=None):
+        """
+        Note in the growth plan what was used up, for a Planner that does not get to the end of the bag the next time.
+
+        Args:
+            refs (list[tuple]): (table, id, amount)
+            plan (Plan | None): The one the caller holds and saves again, None for the saved one
+        """
+        plan = (plan or plan_load(self.config)) if refs else None
+        if plan is not None:
+            plan.spend(refs)
+            plan_save(self.config, plan)
 
     @cached_property
     def grow_short(self):
@@ -657,7 +681,7 @@ class GrowCharacter(UI):
             self.device.screenshot()
             last = panel
             panel = self.level_panel_read()
-            self.spending.add(f'{what}', last.level, panel.level, given, given_uni(given))
+            self.spending_add(f'{what}', last.level, panel.level, given, given_uni(given))
             if (panel.level, panel.exp) != (last.level, last.exp):
                 # Taken, and the crystals are out of the record already
                 self.device.click_record_remove(LEVEL_CONFIRM)
