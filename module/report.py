@@ -166,6 +166,7 @@ def undone(config, row, lang, current=True, folder=None, now=None):
                         f'Kibo duel: the next region level opens with the side quest {names}'
                         f'{f" ({why[1]})" if why else ""}'))
     out += _loose_gear(config, _side_file(config, 'grow', folder), row['day'], lang)
+    out += _refused_gear(_side_file(config, 'grow', folder), row['day'], lang)
     out += _ready_kibo(_side_file(config, 'grow', folder), _side_file(config, 'team', folder), row['day'], lang)
     out += _side_quests(_side_file(config, 'side_story', folder), row['day'], lang)
     out += _events(config, _side_file(config, 'events', folder).get('events') or {}, row['day'], lang, now)
@@ -263,9 +264,14 @@ def _loose_gear(config, data, day, lang):
     if better:
         out += text(lang, f'按计算换上{listed(better["pieces"])}后{does(better)}，',
                     f'By calculation, with {listed(better["pieces"])} on: {does(better)}. ')
-        out += text(lang, '这次没换上，下次养成再试', 'It was not put on this time, the next Growth run tries again') \
-            if wear else text(lang, '可以手动换上，或把养成的「一键装备」改为「按规划穿戴」',
-                              'Put it on by hand, or set 一键装备 of Growth to "Wear the plan"')
+        if not wear:
+            out += text(lang, '可以手动换上，或把养成的「一键装备」改为「按规划穿戴」',
+                        'Put it on by hand, or set 一键装备 of Growth to "Wear the plan"')
+        elif {row['name'] for row in _given_up(data)} & set(better['pieces']):
+            out += text(lang, '这次没换上', 'It was not put on this time')
+        else:
+            out += text(lang, '这次没换上，下次养成再试',
+                        'It was not put on this time, the next Growth run tries again')
         return [out]
     if whole:
         out += text(lang, f'按计算现在换上还不划算（{does(whole)}），先不换。',
@@ -281,6 +287,35 @@ def _loose_gear(config, data, day, lang):
                         f'; still missing: {missing}. Smelting gear you no longer use, by hand, gives back all of its '
                         f'enhancement materials')
     return [out.rstrip('。 ')]
+
+
+def _given_up(data):
+    """
+    Args:
+        data (dict): config/<config>.grow.json, of the last Grow run. `refused` is of GrowWear.gear_tried()
+
+    Returns:
+        list[dict]: Pieces Grow does not try to put on again with this version
+    """
+    from tasks.grow.feed import REFUSED_RUNS
+    return [row for row in data.get('refused') or [] if row['runs'] >= REFUSED_RUNS]
+
+
+def _refused_gear(data, day, lang):
+    """
+    Args:
+        data (dict): As _given_up()
+        day (str): Of the report. A piece is named on the day it was given up, and not again
+        lang (str):
+
+    Returns:
+        list[str]:
+    """
+    return [text(lang, f'{row["name"]}没能换到{row["who"]}身上（连续 {row["runs"]} 次养成都没换成），材料先给别的装备。'
+                       f'可以手动换上，APC 更新后会再试',
+                 f'{row["name"]} could not be put on {row["who"]} ({row["runs"]} Growth runs in a row), its materials '
+                 f'go to other gear for now. Put it on by hand, or APC tries again after its next update')
+            for row in _given_up(data) if row['day'] == day]
 
 
 def _side_quests(data, day, lang):
