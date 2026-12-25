@@ -435,6 +435,8 @@ class Planner:
         # From how far each seed is planned to be taken
         self.planned = [REACH - .05] * len(seeds)
         self.reach = list(self.planned)
+        # Bits of the seeds without a way from the start, see first()
+        self.never = 0
         f = field
         # Where she can take off, and at which level she flies then
         cells = np.zeros((f.rows, f.columns), bool)
@@ -798,6 +800,7 @@ class Planner:
         # Later there is no time for it
         self.hops()
         way = self.search(node, beam=10)
+        self.never = way.left
         self.ways.keep()
         return way
 

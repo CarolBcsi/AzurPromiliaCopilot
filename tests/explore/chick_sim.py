@@ -45,6 +45,7 @@ class Chick:
         self.inputs = []
         self.left = set(range(len(planner.seeds)))
         self.taken = []
+        self.taps = []
         self.track = []
         self.pictures = []
 
@@ -57,7 +58,9 @@ class Chick:
             self.inputs.remove(one)
             if one[1] == 'stick':
                 self.stick = one[2]
-            elif self.level is None:
+                continue
+            self.taps.append(round(self.now, 2))
+            if self.level is None:
                 self.level, self.up = self.y + self.lift, self.now
             else:
                 self.level = None
@@ -167,8 +170,32 @@ class Screen:
         return button.name == 'CHICK_FLIGHT'
 
 
-def play(plan, spec, plan_time=0., screen=Screen, **kwargs):
+def mix_up(pilot, wrong):
     """
+    Crosses out another seed than the one she took, the nearest to her that is left. 10104 12-25: the last one was
+    under a roof, she took it on the way down, and one on the roof was crossed out.
+
+    Args:
+        wrong: Which of the seeds, in the order they count
+    """
+    which, counted = pilot._which, []
+
+    def another(now):
+        gap, q = which(now)
+        counted.append(q)
+        here = (*pilot.motion.place, pilot.height + .6)
+        others = [(math.dist(here, pilot.planner.seeds[i]), i) for i in range(pilot.total)
+                  if pilot.left >> i & 1 and i != q]
+        return min(others) if len(counted) in wrong and others else (gap, q)
+
+    pilot._which = another
+
+
+def play(plan, spec, plan_time=0., screen=Screen, wrong=(), **kwargs):
+    """
+    Args:
+        wrong: See mix_up
+
     Returns:
         tuple[int, float, Chick]: Seeds, seconds, the round
     """
@@ -180,6 +207,7 @@ def play(plan, spec, plan_time=0., screen=Screen, **kwargs):
         return chick.now
 
     pilot = Pilot(ui, spec, plan, ui.score, lambda fix: True, clock)
+    mix_up(pilot, wrong)
     first = pilot.plan
 
     def timed():
@@ -204,6 +232,7 @@ def main():
     parser.add_argument('--rounds', type=int, default=5)
     parser.add_argument('--look', type=float, default=.3)
     parser.add_argument('--things', type=int, default=0, help='things on the way the data does not know')
+    parser.add_argument('--wrong', type=int, nargs='*', default=[], help='seeds that cross out another one, 1 the first')
     parser.add_argument('--slow', type=float, default=1., help='seconds a search takes for each it takes here')
     parser.add_argument('--log', action='store_true')
     for name, value in (('late', .3), ('noise', .12), ('run', 5.7), ('glide', 2.5), ('lift', 7.), ('reach', 1.2)):
@@ -224,7 +253,8 @@ def main():
             picked = random.Random(n).sample(spots, min(args.things, len(spots)))
             things = [(x, z, .5, y) for x, z, y, *_ in picked if math.dist((x, z), spec.pos[:2]) > 2]
             world = {k: getattr(args, k) for k in ('look', 'late', 'noise', 'run', 'glide', 'lift', 'reach')}
-            got, seconds, chick = play(plan, spec, plan_time=args.slow, things=things, seed=n, **world)
+            got, seconds, chick = play(plan, spec, plan_time=args.slow, things=things, seed=n,
+                                       wrong=args.wrong, **world)
             print(f'{pl} round {n}: {got}/{total} at {seconds:.1f}s, left {sorted(chick.left)}', flush=True)
 
 

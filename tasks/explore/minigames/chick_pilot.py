@@ -31,6 +31,9 @@ HELD = 1.
 ASIDE, AGAIN = .25, .3
 # Seconds the counter may be late, and metres to a seed that will count
 LATE, NEAR = 1.2, .9
+# Times she was at a seed that did not count until another one may have been crossed out for it, metres beside her way at
+# which she may have taken it then, and what one more try of a seed is worth against a metre
+TRIES, ASTRAY, AGAINST = 2, 2.5, 1.
 # Seconds of a round, and seeds counted at once that are believed without a second reading
 ROUND, ONCE = 150., 3
 # Metres her feet may be over or under the way, how likely they have to be there, and for how many seconds, until she is
@@ -164,6 +167,10 @@ class Pilot:
         self.beside = None
         # How near she was to each seed, and when
         self.near = {}
+        # Since when she is so near to a seed that it should count
+        self.inside = {}
+        # What was crossed out: [seed, metres she was from it, her way before the counter showed it]
+        self.booked = []
         # How often she was at a seed that did not count
         self.tries = [0] * len(planner.seeds)
         # Where and when something was in her way
@@ -258,6 +265,8 @@ class Pilot:
             gap = math.dist((a[0] + t * dx, a[1] + t * dz, self.height + MIDDLE), (x, z, y))
             if gap < self.near.get(q, (99., 0.))[0] or gap < REACH:
                 self.near[q] = min(gap, self.near.get(q, (99., 0.))[0]), now
+            if gap < REACH:
+                self.inside.setdefault(q, now)
 
     def _counted(self, count):
         last, self.read = self.read, count
@@ -265,17 +274,47 @@ class Pilot:
             return
         now = self.clock()
         for _ in range(count - self.count):
-            # The nearest she passed lately, else the nearest to her now
-            left = [q for q in range(self.total) if self.left >> q & 1]
-            near = [(self.near[q][0], q) for q in left if q in self.near and now - self.near[q][1] < LATE + DELAY]
-            here = (*self.motion.place, self.height + MIDDLE)
-            self._took(min(near)[1] if near else min(left, key=lambda q: math.dist(here, self.planner.seeds[q])))
+            gap, q = self._which(now)
+            self.booked.append([q, gap, [t[1:] for t in self.motion.track
+                                         if t[0] > self.motion.time - LATE - DELAY] or [self.motion.place]])
+            self._took(q)
         self.count = count
         logger.info(f'T05 pl={self.spec.id}: {count}/{self.total} at {self.motion.place}, feet {self.height:.1f}')
+
+    def _which(self, now):
+        """The seed that counts now, and metres to it: the nearest she passed lately, else the nearest to her now"""
+        left = [q for q in range(self.total) if self.left >> q & 1]
+        near = [(self.near[q][0], q) for q in left if q in self.near and now - self.near[q][1] < LATE + DELAY]
+        here = (*self.motion.place, self.height + MIDDLE)
+        return min(near) if near else min((math.dist(here, self.planner.seeds[q]), q) for q in left)
 
     def _took(self, q):
         self.left &= ~(1 << q)
         self.near.pop(q, None)
+        self.inside.pop(q, None)
+
+    def _mixed_up(self):
+        """
+        She was at every seed that is left and none counts: one of them she took before, and another one was crossed out
+        for it. 10104 12-25: she took one on the way down through a roof, one on the roof was crossed out, and she
+        stood 68 s where nothing was any more. The most likely of them is there again.
+        """
+        left = [q for q in range(self.total) if self.left & ~self.planner.never & 1 << q]
+        if min((self.tries[q] for q in left), default=0) < TRIES:
+            return
+        swaps = []
+        for q in left:
+            for n, (other, gap, way) in enumerate(self.booked):
+                beside = min(math.dist(p, self.planner.seeds[q][:2]) for p in way)
+                if beside < ASTRAY:
+                    swaps.append((beside - gap + AGAINST * (self.tries[other] - self.tries[q]), beside, q, n))
+        if not swaps:
+            return
+        _, beside, q, n = min(swaps)
+        other, self.booked[n][:2] = self.booked[n][0], (q, beside)
+        logger.info(f'T05 pl={self.spec.id}: seed {q} is not here any more, seed {other} may still be there')
+        self._took(q)
+        self.left |= 1 << other
 
     def wait(self, seconds):
         until = self.clock() + seconds
@@ -512,12 +551,15 @@ class Pilot:
         if self.flying and begun - self.up > FLIGHT + 6:
             self._landed()
         node = self.planner.start(self.motion.place, self.height, self.flying)
-        for q, (gap, when) in list(self.near.items()):
-            if begun - when > LATE:
-                if gap < REACH:
+        for q, (_, when) in list(self.near.items()):
+            # As long as she stands at a seed the last time is now
+            if begun - self.inside.get(q, when) > LATE:
+                if q in self.inside:
                     self.tries[q] += 1
                     self.planner.closer(q)
-                del self.near[q]
+                self.near.pop(q)
+                self.inside.pop(q, None)
+        self._mixed_up()
         left = [q for q in range(self.total) if self.left >> q & 1]
         # What does not count again and again comes last
         few = min(self.tries[q] for q in left) + 2
@@ -525,6 +567,11 @@ class Pilot:
         way = None if node is None else self.planner.search(node, left, beam=2, aloft=begun - self.up)
         if way is None or not way.steps:
             logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
+            if not self.left & ~self.planner.never:
+                # None from the start either (20010: one of 26). The round ends by its clock
+                self.stop()
+                self.wait(1.)
+                return None
             # What was blocked may have been a mistake, and so may the floor she is thought to be on
             if self.planner.ways.changed:
                 self.planner.ways.unblock()
