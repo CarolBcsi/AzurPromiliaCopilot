@@ -22,6 +22,7 @@ import numpy as np
 from alasio.base.image.color import rgb2gray
 from alasio.base.timer import Timer
 from alasio.ext import env
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -29,14 +30,17 @@ from assets.grow.soul.asset import SOUL_REPLACE_CHECK
 from assets.planner.asset import REPLACE_EQUIP, REPLACE_SWAP
 from module.base.button import ClickButton
 from module.base.frames import save_frame
+from module.base.server_day import server_day
 from module.base.words import has_word
 from module.ocr.ocr import Digit, Ocr
+from module.pause import apc_version
 from module.ui.draggable_list import DragList
+from tasks.grow.feed import REFUSED_RUNS, grow_file
 from tasks.grow.keywords import Gear, GearQuality
 from tasks.item.icon import ItemIcon
 from tasks.planner.gear import WEAPON, gear_plan
 from tasks.planner.gear_value import (
-    gear_choices, gear_kept, gear_missing, gear_moved, next_choice, wearer_changed, wearers_of)
+    gear_choices, gear_kept, gear_missing, gear_moved, gear_saves, next_choice, wearer_changed, wearers_of)
 from tasks.planner.model import UNI, GearState, item_text, plan_load
 from tasks.planner.scan import PlannerScan
 
@@ -386,24 +390,71 @@ class GrowWear(PlannerScan):
         if wear and self.config.Grow.GearOutside == 'take':
             # Of two alike it could not be told which one is on the team later: these are left to the player
             loose += [piece for piece in outside if sum(gear_same(piece, other) for other in outside) == 1]
-        stock = self.gear_stock()
+        given_up = [piece for piece in loose if wear and self.gear_given_up(piece)]
+        if given_up:
+            logger.info(f'Refused in {REFUSED_RUNS} runs, left to the next version: '
+                        f'{[gear_text(piece) for piece in given_up]}')
+            loose = [piece for piece in loose if piece not in given_up]
+        stock = free = self.gear_stock()
         start = time.perf_counter()
         choices = gear_choices(wearers, loose, stock, guide=guide)
         self.gear_choices_log(wearers, choices, time.perf_counter() - start)
-        if not wear or not choices or not choices[0].outlook.better:
-            return self.gear_left(wearers, loose, stock, choices, outside, keep=wear and guide)
-        if not self.gear_wear_choice(wearers, choices[0], outside):
-            # Not for the next best use: it goes on in a later run
-            self.gear_keep(wearers, choices[0], stock)
-        else:
-            outside = [piece for piece in outside if piece not in [move.piece for move in choices[0].moves]]
-            gears, loose = gear_moved([wearer.gear for wearer in wearers], loose, choices[0].moves)
-            wearers = [wearer_changed(wearer, gear) for wearer, gear in zip(wearers, gears)]
-            choices = gear_choices(wearers, loose, stock, guide=guide)
-        # The materials of this run go into what was put on
-        return self.gear_left(wearers, loose, stock, choices, outside)
+        keep = wear and guide
+        if keep and choices and choices[0].outlook.better:
+            after = next_choice(wearers, loose)
+            keep = gear_saves(after, choices[0])
+            if keep:
+                # The rest of the materials may still do something now
+                kept = gear_kept(wearers, after, stock)
+                free = {item: amount for item, amount in stock.items() if item not in kept}
+                choices = gear_choices(wearers, loose, free, guide=guide)
+                logger.info(f'x{after.outlook.damage:.2f} is worth saving for, without its materials:')
+                self.gear_choices_log(wearers, choices, 0)
+        if wear and choices and choices[0].outlook.better:
+            if self.gear_wear_choice(wearers, choices[0], outside):
+                outside = [piece for piece in outside if piece not in [move.piece for move in choices[0].moves]]
+                gears, loose = gear_moved([wearer.gear for wearer in wearers], loose, choices[0].moves)
+                wearers = [wearer_changed(wearer, gear) for wearer, gear in zip(wearers, gears)]
+                # The materials of this run go into what was put on, if none are saved
+                choices = gear_choices(wearers, loose, free, guide=guide)
+            else:
+                # Not for the next best use: it goes on in a later run
+                self.gear_keep(wearers, choices[0], stock)
+        return self.gear_left(wearers, loose, stock, choices, outside, keep=keep, given_up=given_up)
 
-    def gear_left(self, wearers, loose, stock, choices, outside, keep=False):
+    @cached_property
+    def gear_refused(self):
+        """
+        Returns:
+            list[dict]: Pieces that could not be put on, with the runs in a row that failed. What another version of APC
+                failed at may work in this one
+        """
+        return [row for row in grow_file(self.config).load().get('refused') or [] if row.get('apc') == apc_version()]
+
+    def gear_given_up(self, piece):
+        return any((row['gear'], row['level']) == (piece.gear, piece.level) and row['runs'] >= REFUSED_RUNS
+                   for row in self.gear_refused)
+
+    def gear_tried(self, name, piece, on):
+        """
+        Args:
+            name (str): Of the member
+            piece (GearState):
+            on (bool): If it was put on
+        """
+        rows, before = [], 0
+        for row in self.gear_refused:
+            if (row['gear'], row['level']) == (piece.gear, piece.level):
+                before = row['runs']
+            else:
+                rows.append(row)
+        if not on:
+            # The day is for the report: it names the piece on the day it is given up
+            rows.append({'who': name, 'name': Gear.find(piece.gear).cn, 'gear': piece.gear, 'level': piece.level,
+                         'runs': before + 1, 'day': server_day(), 'apc': apc_version()})
+        self.gear_refused = rows
+
+    def gear_left(self, wearers, loose, stock, choices, outside, keep=False, given_up=()):
         """
         What is still in the bag, and the next change to save for.
 
@@ -414,6 +465,7 @@ class GrowWear(PlannerScan):
             choices (list[Choice]): gear_choices() as things are now
             outside (list[GearState]): gear_outside(), some may be on the team by now
             keep (bool): Keep the materials of the next change from the gear behind it in the order of the guide
+            given_up (list[GearState]): Not in `loose`, but in the bag all the same
 
         Returns:
             dict: As grow_gear_wear()
@@ -428,7 +480,7 @@ class GrowWear(PlannerScan):
                     names[wearer.name] = pieces
             return names
 
-        ids = {piece.gear for piece in loose if piece not in outside}
+        ids = {piece.gear for piece in [*loose, *given_up] if piece not in outside}
         names, others = lying(ids), lying({piece.gear for piece in outside} - ids)
         if not names and not others:
             return {}
@@ -444,7 +496,7 @@ class GrowWear(PlannerScan):
 
         if others:
             out['outside'] = {'pieces': others}
-            if not any(piece in loose for piece in outside):
+            if not any(piece in loose or piece in given_up for piece in outside):
                 guide = self.config.Grow.GearOrder == 'guide'
                 taken = next(iter(gear_choices(wearers, [*loose, *outside], stock, guide=guide)), None)
                 if taken is not None and taken.outlook.better and any(move.piece in outside for move in taken.moves):
@@ -456,6 +508,7 @@ class GrowWear(PlannerScan):
             out['better'] = note(choices[0])
         elif choices:
             out['whole'] = note(max(choices, key=lambda choice: (planned(choice), choice.outlook.damage)))
+        if choices and (keep or not choices[0].outlook.better):
             after = next_choice(wearers, loose)
             if after is not None:
                 pieces = [f'{Gear.find(move.piece.gear).cn} +{level}' for move, level in zip(after.moves, after.levels)]
@@ -479,14 +532,19 @@ class GrowWear(PlannerScan):
     def gear_keep(self, wearers, choice, stock):
         """
         A change that is not on in this run: the gear behind it in the order of GearOrder leaves its materials alone,
-        see grow_team_gear().
+        see grow_team_gear(). With two of them the first turn counts for both.
         """
         kept = gear_kept(wearers, choice, stock)
         pieces = [f'{Gear.find(move.piece.gear).cn} +{level}' for move, level in zip(choice.moves, choice.levels)]
         logger.info(f'Kept for {pieces}: {[item_text(item) for item in kept]}')
         # The order of the guide: the damage dealer, then by slot
-        first = min(choice.moves, key=lambda move: (move.who, move.piece.slot))
-        self.gear_wait = wearers[first.who].row, first.piece.slot, kept
+        turns = [(move.who, move.piece.slot) for move in choice.moves]
+        if self.gear_wait is not None:
+            row, slot, before = self.gear_wait
+            turns += [(who, slot) for who, wearer in enumerate(wearers) if wearer.row == row]
+            kept |= before
+        who, slot = min(turns)
+        self.gear_wait = wearers[who].row, slot, kept
 
     def gear_choices_log(self, wearers, choices, seconds):
         logger.attr('GearChoices', f'{len(choices)} in {seconds:.1f} s')
@@ -706,7 +764,10 @@ class GrowWear(PlannerScan):
                 break
             done.append((wearer, piece, old))
         whole = len(done) == len(moves)
+        for wearer, piece, _ in done:
+            self.gear_tried(wearer.name, piece, on=True)
         if not whole:
+            self.gear_tried(moves[len(done)][0].name, moves[len(done)][1], on=False)
             logger.warning(f'{gear_text(moves[len(done)][1])} not put on, back to the gear before')
             for wearer, piece, old in reversed(done):
                 # There is nothing to put on again over a slot that was empty

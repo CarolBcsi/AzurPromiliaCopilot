@@ -226,9 +226,9 @@ class TestReport:
                  'next': {'damage': 1.08, 'who': '源千代', 'hp': 1.0, 'pieces': ['暗华缭乱 +8'],
                           'missing': {'普通的灵粹': 10}, 'unread': ['移形软壳']}}
 
-        def report(data, hours=0):
+        def report(data, hours=0, refused=()):
             when = int((NOON + timedelta(hours=hours)).timestamp())
-            self._file(account, 'grow', {'time': when, 'short': [], 'loose': data})
+            self._file(account, 'grow', {'time': when, 'short': [], 'loose': data, 'refused': list(refused)})
             return self._report(account)[1]
 
         content = report(loose)
@@ -240,6 +240,12 @@ class TestReport:
         assert '可以手动换上' in report(better) and '按规划穿戴' in report(better)
         account.config.cross_set('Grow', 'Grow', 'GearEquip', 'plan')
         assert '这次没换上' in report(better)
+        # Given up after two runs: named on that day, and not again
+        row = {'who': '源千代', 'name': '暗华缭乱', 'gear': 1, 'level': 0, 'runs': 2, 'day': '2026-12-22', 'apc': '1.0'}
+        assert '暗华缭乱没能换到源千代身上' in report(better, refused=[row])
+        assert '下次养成再试' not in report(better, refused=[{**row, 'name': '暗华缭乱 +8'}])
+        assert '没能换到' not in report(better, refused=[{**row, 'day': '2026-12-21'}])
+        assert '没能换到' not in report(better, refused=[{**row, 'runs': 1}])
         # Nothing known but that they are there
         assert report({'pieces': loose['pieces']}).count('背包里有规划的装备没穿') == 1
         # Somebody outside the team wears one

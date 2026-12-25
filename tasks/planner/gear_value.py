@@ -517,6 +517,21 @@ def next_choice(wearers, loose):
     return min(choices, key=lambda choice: (choice_cost(choice)[UNI], -choice.outlook.worth), default=None)
 
 
+def gear_saves(after, now):
+    """
+    Args:
+        after (Choice | None): next_choice()
+        now (Choice): The best with the materials of this run
+
+    Returns:
+        bool: If the change to save for is worth so much more than the best of now that its materials are not to be
+            spent on that. Not if the pieces it raises go on now anyway: from then on they have the first turn
+    """
+    if after is None or after.outlook.worth - now.outlook.worth < NEXT_GAIN - 1:
+        return False
+    return any(move not in now.moves for move, level in zip(after.moves, after.levels) if level > move.piece.level)
+
+
 def wearers_of(members, squad: List[str]):
     """
     Args:
