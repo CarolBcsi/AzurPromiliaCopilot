@@ -6,6 +6,7 @@ import pytest
 from alasio.base.timer import Timer
 
 from module.config.config_file import ConfigFile
+from tasks.combat import boss_count
 from tasks.combat.world_fight import elite_boss, elite_options
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord
 from tasks.map.route.record import RouteRecord
@@ -172,6 +173,8 @@ def test_sweep_goes_from_elite_to_elite(main, monkeypatch, camps):
 def test_the_game_says_how_often_an_elite_can_be_fought(main, monkeypatch, left, own):
     clock = FakeClock(1_800_000_000.)
     monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: clock.now))
+    # The minutes after 04:00, the game is not asked then
+    monkeypatch.setattr(boss_count, 'RESET_QUIET', 0)
     monkeypatch.setattr(main, 'particle_plan', lambda plane: None)
     monkeypatch.setattr(main, 'particle_wait', lambda seconds, deadline: clock.tick(seconds))
     main.bigmap_detail_close = lambda: None
