@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from tasks.combat import objective as module
-from tasks.combat.objective import (AFTER_VARY, CHAIN_FULL, CHAIN_SHOTS, FULL_WAIT, HOLD_KEEP, MOVE_EVERY,
-                                    OBJECTIVE_READ_REACT, Objective, ObjectiveFight, match_objective,
+from tasks.combat.objective import (AFTER_VARY, CHAIN_FULL, CHAIN_SHOTS, FULL_WAIT, GOAL_MISSED, HOLD_KEEP,
+                                    MOVE_EVERY, OBJECTIVE_READ_REACT, Objective, ObjectiveFight, match_objective,
                                     match_objective_cut, objective_action)
 
 AMMO = '施放星鸣技造成超限伤害后，可填充弹药'
@@ -124,7 +124,12 @@ class TestGoals:
             found = fight.objective_update()
             return found.keyword.key.rsplit('_')[-1], found.done, found.total
 
-        read.fight = fight
+        def show(*shown):
+            lines[:] = shown
+            now[0] += 7
+            fight.objective_update()
+
+        read.fight, read.lines, read.now = fight, show, now
         return read
 
     def test_both_steps(self, read):
@@ -156,6 +161,47 @@ class TestGoals:
     def test_nothing_below(self, read):
         assert read(self.REFILL[:2], '1/1') == ('138', 1, 1)
         assert read(self.REFILL[:2], '1/1') == ('138', 1, 1)
+
+    def test_step_that_is_no_row(self, read):
+        # without a counter it has to be a row to be a goal, its words tell the move all the same
+        assert read(self.REFILL, '1/1', '1/1') == ('139', 1, 1)
+        read.lines('使用传送阵,继续前迸', '')
+        assert objective_action(read.fight.objective.words).move == 'walk'
+        read.lines('进入指定位置,完成教桯', '')
+        assert '进入指定位置' in read.fight.objective.words
+
+    @pytest.mark.parametrize('count', ['0/1', '01'])
+    def test_first_goal_not_full_after_all(self, read, count):
+        assert read(self.REFILL[:2], '1/1') == ('138', 1, 1)
+        assert read(self.REFILL[:2], count)[0] == '138' and not read.fight.objective.full
+        assert objective_action(read.fight.objective.words).move == 'heavy'
+
+    def test_second_goal_missed(self, read):
+        assert read(self.REFILL, '1/1', '0/1') == ('139', 0, 1)
+        read.fight._objective_tries = 1
+        for _ in range(GOAL_MISSED):
+            assert read(self.REFILL[:2], '1/1') == ('139', 0, 1)
+        assert read(self.REFILL, '1/1', '0/1') == ('139', 0, 1)
+        # its tries go on
+        assert read.fight._objective_tries == 1
+        for _ in range(GOAL_MISSED + 1):
+            found = read(self.REFILL[:2], '1/1')
+        assert found == ('138', 1, 1)
+
+    def test_no_goal_right_after_the_first(self, read, monkeypatch):
+        # the move that is done is not done again
+        assert read(self.REFILL, '0/1', '0/1') == ('138', 0, 1)
+        monkeypatch.setattr(module, 'read_goals', lambda image: [])
+        assert read(self.REFILL, '1/1', '0/1') == ('138', 1, 1)
+
+    def test_read_every(self, read, monkeypatch):
+        reads, goals = [], module.read_goals
+        monkeypatch.setattr(module, 'read_goals', lambda image: reads.append(read.now[0]) or goals(image))
+        read(self.REFILL, '1/1', '0/1')
+        for _ in range(6):
+            read.now[0] += 1
+            read.fight.objective_update()
+        assert [at - reads[0] for at in reads] == [0, 3, 6]
 
     def test_nothing_read(self, read):
         # the page of a guide card over it

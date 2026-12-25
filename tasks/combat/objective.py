@@ -37,6 +37,10 @@ OCR_OBJECTIVE = Ocr((24, 108, 640, 134), name='OCR_OBJECTIVE')
 OBJECTIVE_READ_EVERY = 1.0
 # ... and while a dodge / parry step waits for the enemy's wind-up
 OBJECTIVE_READ_REACT = 6.0
+# ... and while the second goal of a step is done: all its lines take 1-2 s
+OBJECTIVE_READ_GOALS = 3.0
+# Reads in a row without the second goal until it is given up
+GOAL_MISSED = 2
 # The first characters of a line that name its step
 STEP_CHARS = 10
 PROGRESS = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
@@ -465,6 +469,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
     _objective_totals = None
     # The first goal of the step on screen once it is full, the one below it is the step to do
     _objective_top = None
+    _objective_missed = 0
     # Steps seen: the highest count, and how many steps were known when it was last on screen
     _objective_seen = None
 
@@ -477,6 +482,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         self._objective_walking = False
         self._objective_totals = Counter()
         self._objective_top = None
+        self._objective_missed = 0
         self._objective_seen = {}
         self.marker_walk_reset()
 
@@ -513,8 +519,9 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             Objective | None: The goal to do on this frame: the first one, or the one below it once that is full. None
                 if nothing is read
         """
-        if self._objective_top is None:
-            objective = read_objective(self.device.image)
+        image, top = self.device.image, self._objective_top
+        if top is None:
+            objective = read_objective(image)
             if objective is None:
                 return None
             if self._objective_seen is None:
@@ -523,18 +530,33 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             objective = self.objective_follow(objective)
             if not objective.full or objective_action(objective.words) is None:
                 return objective
-            self._objective_top = objective
-        goals = read_goals(self.device.image)
+            top = self._objective_top = objective
+        # The second goal, if that is the one being done
+        second = self.objective if self.objective is not None and not self.objective.same_step(top) else None
+        goals = read_goals(image)
         if not goals:
-            return self.objective or self._objective_top
-        below = [goal for goal in goals if not goal.same_step(self._objective_top)]
+            # A line without a counter that is no row of the table: a step misread or of a newer client
+            objective = read_objective(image)
+            if objective is None or objective.same_step(top):
+                return second or top
+            self._objective_top = None
+            return self.objective_follow(objective)
+        first = next((goal for goal in goals if goal.same_step(top)), None)
+        if first is not None:
+            done = count_done(first.count, top.total)
+            if done is not None and done < top.total:
+                # It was misread as full, or it is there again as a new step
+                self._objective_top = None
+                return self.objective_follow(first)
+        below = [goal for goal in goals if not goal.same_step(top)]
         if not below:
-            return self._objective_top
-        if len(below) == len(goals):
+            self._objective_missed += 1
+            return second if second is not None and self._objective_missed <= GOAL_MISSED else top
+        self._objective_missed = 0
+        if first is None and (second is None or not any(goal.same_step(second) for goal in below)):
             # The next step
             self._objective_top = None
-        goal = next((goal for goal in below if not goal.full), below[-1])
-        return self.objective_follow(goal)
+        return self.objective_follow(next((goal for goal in below if not goal.full), below[-1]))
 
     def objective_is_progress(self, objective):
         """
@@ -570,9 +592,11 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         """
         now = time.time()
         every = OBJECTIVE_READ_EVERY
-        if self.objective is not None:
+        if self.objective is not None and not self.objective.full:
+            if self._objective_top is not None:
+                every = OBJECTIVE_READ_GOALS
             action = objective_action(self.objective.words)
-            if action is not None and action.move == 'react' and not self.objective.full:
+            if action is not None and action.move == 'react':
                 # Waiting for a wind-up: a read of the line takes 0.3-1 s, the ring shows for ~0.5 s
                 every = OBJECTIVE_READ_REACT
         if now - self._objective_read_at < every:
