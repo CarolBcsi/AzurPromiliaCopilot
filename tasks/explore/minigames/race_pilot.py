@@ -340,6 +340,8 @@ class Pilot:
         # How far off the model may be, metres, and until when she backs off
         self.off = 1.
         self.backing = None
+        # When and where the counter was read last, and the place of a seed just taken if that is known better than hers
+        self.read = self.took = None
         self.pending_since = self.lower_since = 0.
         # (seed, when, metres moved in height) she went through by the estimate, the counter does not show it yet
         self.passed = None
@@ -463,15 +465,21 @@ class Pilot:
         self.detour = []
         return True
 
+    def _here(self, now):
+        """Her place by the model"""
+        return self.motion.place and self.motion.ahead(self.altitude.height, now - self.motion.time)[:2]
+
     def _at(self, now, expected):
         """
         The seed that counted just now: where she missed one she can have taken another one after it, and the counter
         shows the same. The marker tells as well, but not before it is read three times.
         """
-        if self.motion.place is None:
+        here = self._here(now)
+        if here is None:
             return expected
-        here = self.motion.ahead(self.altitude.height, now - self.motion.time)[:2]
-        off = {i: math.dist(here, self.seeds[i][:2]) for i in self.left}
+        # It counted on the way since the counter was read last
+        then = here if self.read is None else self.read[1]
+        off = {i: _line_distance(self.seeds[i][:2], then, here) for i in self.left}
         near = min(off, key=off.get)
         if off[near] < self.TOOK + self.off and off[expected] > off[near] + self.TOOK + 2. * self.off:
             logger.info(f'T02: at seed {near + 1} when it counted, not at {expected + 1}')
@@ -540,13 +548,22 @@ class Pilot:
         score = self.counter.read(image, now)
         if score is not None:
             self.unread = 0
-            return self._count(score, now)
-        if not self._counter_due(planar):
+            more = self._count(score, now)
+        elif self._counter_due(planar):
+            score = _score(self.ui, self.total)
+            more = self._count(score, now)
+            if score is not None and score == self.count:
+                self.counter.learn(image, now, score)
+        else:
             return False
-        score = _score(self.ui, self.total)
-        more = self._count(score, now)
-        if score is not None and score == self.count:
-            self.counter.learn(image, now, score)
+        if more:
+            # She is so far from the seed by now, at most
+            off = self.TOOK + (0. if self.read is None else self.motion.speed * (now - self.read[0]))
+            if self.off > off and self.motion.place is not None:
+                self.took = self.seeds[self.taken[-1]][:2], off
+        here = self._here(now)
+        if score is not None and here is not None:
+            self.read = now, here
         return more
 
     def _counter_due(self, planar):
@@ -1166,16 +1183,19 @@ class Pilot:
                 continue
             place, fix = self._find(now)
             valid, shown = place is not None, None
-            if not valid:
-                place, shown = self._by_marker(read_markers(ui.device.image), now)
-            planar = math.dist(place, self.seeds[self.index][:2]) if place else None
+            here = place or self._here(now)
+            planar = math.dist(here, self.seeds[self.index][:2]) if here else None
+            self.took = None
             if self._read_count(planar, now):
                 logger.info(f'T02: HUD {self.count}/{total} in {now:.1f}s, height {self.altitude.height:.1f}m')
                 if self.count >= total:
                     return True
-                if not valid and self.motion.place is not None and self.off > self.TOOK:
+            if not valid:
+                # After the counter: with a seed taken the marker is at the next one
+                place, shown = self._by_marker(read_markers(ui.device.image), now)
+                if place is None and self.took is not None:
                     # Nothing shows better where she is
-                    place, self.known, self.off = self.seeds[self.taken[-1]][:2], now, self.TOOK
+                    (place, self.off), self.known = self.took, now
             camera = None
             if valid:
                 camera = self.camera.update(fix.camera, now)
@@ -1272,12 +1292,12 @@ class Pilot:
         logger.info(f'T02: no count at seed {self.index + 1}, passed at {here}, {self.altitude.height:.1f}m')
 
     def _near_last(self):
-        place, off = (self.motion.place, self.off) if self.previous is None else (self.previous[1], 0.)
+        place = self.motion.place if self.previous is None else self.previous[1]
         if place is None:
             return False
         # The HUD goes on the frame of the last pickup, a frame or two after the last fix, which
         # at full speed on a slow frame is 15-20 m before the seed
-        reach = max(20., 5. + 2. * self.frame * self.motion.speed) + off
+        reach = max(20., 5. + 2. * self.frame * self.motion.speed) + self.off
         return any(math.dist(place, self.seeds[i][:2]) <= reach for i in self.left or [self.total - 1])
 
 
