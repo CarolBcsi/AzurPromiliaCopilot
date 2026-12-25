@@ -432,11 +432,12 @@ class TestRelease:
 
     def test_a_question_instead_of_the_page_is_never_confirmed(self, box):
         for text, respect, state in (
-                (REWARDS, True, 'rewards'), (REWARDS, False, ''), ('高等级奇波', True, '')):
+                (REWARDS, True, 'rewards'), (REWARDS, False, 'asked'), ('高等级奇波', True, 'asked')):
             main = box(self.ROW)
             main.releases, main.device.asks_first = True, text
             assert self.release(main, [(0, 0), (0, 1)], respect=respect) == 0, text
             assert len(main.device.kibo) == 3 and main.release_state == state
+            assert main.release_question == (text if state == 'asked' else '')
 
     def test_what_is_gone_is_counted_when_the_way_back_was_not_seen(self, box):
         main = box(self.ROW)
@@ -473,8 +474,32 @@ class TestRelease:
         main.device.page_scores = scores
         lines = []
         monkeypatch.setattr('tasks.kibo.box_inspector.logger.warning', lines.append)
-        assert self.release(main, [(0, 0), (0, 1)]) == 0
+        assert self.release(main, [(0, 0), (0, 1)]) == 0 and main.release_state == 'differs'
         assert '不符' in lines[-1]
+
+    @pytest.mark.parametrize('before', [0, 1, 2])
+    def test_one_more_is_selected(self, box, before):
+        """Left from another time, or by a tap that went elsewhere: nothing goes, and nothing stays selected"""
+        main = box(self.ROW)
+        main.releases = True
+        slots = [(0, 0), (0, 1)]
+        cands = [(r, c, main.box_inspect_slot(r, c), 1000 + 10 * r + c) for r, c in slots]
+        tap, taps = main.device.on_click, []
+
+        def one_more(button):
+            tap(button)
+            taps.append((main.device.release, button.name))
+            queued = [state['picked'] for _, state in main.device.queue if 'picked' in state]
+            if len((queued or [main.device.picked])[-1]) >= before and (0, 2) not in main.device.picked \
+                    and button.name != 'RELEASE_MODE_CHECK':
+                main.device.after(picked=[*(queued or [main.device.picked])[-1], (0, 2)])
+        main.device.on_click = one_more
+        assert not main.box_safe_release({1: cands}, dry_run=False)
+        assert main.release_state == 'differs' and not main.device.ok_taps and len(main.device.kibo) == 3
+        assert not main.device.release and not main.device.picked and not main.device.dialog
+        # Nor is a slot tapped again to take its kibo out
+        names = [name for release, name in taps if release and name.startswith('KIBO_SLOT')]
+        assert len(names) == len(set(names))
 
     def test_a_second_read_that_differs_keeps_the_kibo(self, box):
         main = box({(0, 0): [plain(), plain(genes=['勇敢·普通', '全能'])], (0, 1): [plain()]})

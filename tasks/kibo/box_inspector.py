@@ -860,7 +860,8 @@ class KiboBoxInspector(UI):
             now = kibo_read_release_count(self.device.image)
             if tapped and now == count + 1:
                 return True
-            # one tap: a second one would take it out of the selection again
+            # One tap, whatever comes of it. A second one does not take a kibo out again, only the minus on its slot
+            # does (JP, live 12-25): what is selected by mistake goes by leaving the mode, see box_release_close()
             if not tapped and now == count:
                 self.device.click(button)
                 tapped = True
@@ -915,7 +916,8 @@ class KiboBoxInspector(UI):
 
         Returns:
             str: 'released' if 确认 was tapped and nothing is open any more, 'unclear' if it was tapped and the way back
-                was not seen, 'rewards' if the day's rewards are used up, '' otherwise. `release_tapped` tells if
+                was not seen, 'rewards' if the day's rewards are used up, 'asked' if the game asks something else
+                instead, 'differs' if the page shows others or another number, '' otherwise. `release_tapped` tells if
                 kibo may be gone.
 
         Pages:
@@ -932,7 +934,10 @@ class KiboBoxInspector(UI):
                 text = self.dialog_text()
                 logger.warning(f'放生：游戏另有提示，取消：{text}')
                 # Never confirmed here: it may let the kibo go without the page
-                return 'rewards' if respect and has_any_word(text, *RELEASE_REWARD_USED) else ''
+                if respect and has_any_word(text, *RELEASE_REWARD_USED):
+                    return 'rewards'
+                self.release_question = text or '?'
+                return 'asked'
             if not self.appear(RELEASE_PAGE_CHECK):
                 continue
             if shown is None:
@@ -947,7 +952,7 @@ class KiboBoxInspector(UI):
         if same < 2:
             logger.warning(f'放生：确认页与名单不符，取消。多出 {list((Counter(shown) - Counter(scores)).elements())}，'
                            f'缺少 {list((Counter(scores) - Counter(shown)).elements())}')
-            return ''
+            return 'differs'
         rewards = release_page_rewards(self.device.image)
         logger.info(f'放生：确认页上的 {len(shown)} 只与名单一致 {shown}，返还奖励 {rewards}')
         if respect and rewards < len(scores):
@@ -1012,8 +1017,8 @@ class KiboBoxInspector(UI):
            it ends all: they were all taken for ordinary ones, and the game knows better. The selection holds while the
            boxes are turned, the counter is compared after every turn.
         3. The kibo selected has to be the planned one on the panel, the game's own counter has to match, and so do
-           the scores of the page 放生确认. Any difference cancels all of it. With `dry_run` (default) the page is not
-           opened.
+           the scores of the page 放生确认. Any difference cancels all of it, and leaving the mode drops the selection.
+           With `dry_run` (default) the page is not opened.
         4. Every box has to lack exactly its own afterwards.
 
         Args:
@@ -1026,7 +1031,8 @@ class KiboBoxInspector(UI):
             dict[int, set[tuple[int, int]]]: Box -> slots that are empty now, without a box that was not reached after
                 the tap. `release_state` tells how it ended:
                 'released', 'rewards', 'wrong' if a box lacks others than the planned ones or the way back was not
-                seen, 'asked' if the game asks about one of them, '' if nothing was released
+                seen, 'asked' if the game asks about one of them, 'differs' if others than the planned ones were
+                selected or shown, '' if nothing was released
 
         Pages:
             in: page_kibo
@@ -1058,6 +1064,7 @@ class KiboBoxInspector(UI):
                 count = kibo_read_release_count(self.device.image)
                 if count != len(scores):
                     logger.warning(f'KiboBox: release count {count} on box {house}, selected {len(scores)}, cancelling')
+                    self.release_state = 'differs'
                     return {}
                 before[house], picked[house] = set(self.box_slots_still()), set()
                 pills = self.box_pills_read()
@@ -1072,6 +1079,7 @@ class KiboBoxInspector(UI):
                         scores.append(score)
                         picked[house].add((row, col))
                         if not self.box_release_shows(row, col, rec, score):
+                            self.release_state = 'differs'
                             return {}
                     elif self.release_question:
                         self.release_state = 'asked'
@@ -1079,6 +1087,7 @@ class KiboBoxInspector(UI):
             count = kibo_read_release_count(self.device.image)
             if not scores or count != len(scores):
                 logger.warning(f'KiboBox: release count {count}, selected {len(scores)}, cancelling')
+                self.release_state = '' if count == len(scores) else 'differs'
                 return {}
             if dry_run:
                 logger.info(f'KiboBox: dry run, {len(scores)} kibo could go')

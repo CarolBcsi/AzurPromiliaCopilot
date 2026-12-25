@@ -481,7 +481,9 @@ class KiboBox(KiboBoxInspector):
             record.save()
             if self.release_state in ('asked', 'wrong'):
                 self.box_release_stop()
-            if self.release_state in ('rewards', 'asked', 'wrong'):
+            if self.release_state == 'differs':
+                logger.warning('自动放生：选中的和名单不一样，已经取消，这次不再放生')
+            if self.release_state in ('rewards', 'asked', 'wrong', 'differs'):
                 break
         return total
 
