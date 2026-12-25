@@ -107,6 +107,9 @@ OCR_KIBO_NAME_LVL = (830, 100, 1035, 134)
 KIBO_NAME_X = (843, 861)
 KIBO_CROWN_ICON_AREA = (832, 104, 860, 128)
 KIBO_LOCK_BUTTON = ClickButton((1034, 103, 1060, 130), name='KIBO_LOCK_BUTTON')
+# Right of the total score: the badge of a special kibo (star of 闪光, palette of 星彩, rabbit of 异色; 闪光 comes first
+# and the other one stands right of it). Bare ground on any other kibo
+KIBO_SPECIAL_AREA = (1006, 76, 1027, 96)
 KIBO_TAB_COMBAT = ClickButton((816, 434, 1020, 470), name='KIBO_TAB_COMBAT')
 KIBO_TAB_BASIC = ClickButton((1020, 434, 1226, 470), name='KIBO_TAB_BASIC')
 # The chips of the factors, two a row. The panel shows two rows and the upper edge of a third one; a kibo holds up to 8
@@ -182,15 +185,13 @@ def _gold_pixel_count(patch: np.ndarray) -> int:
     return int(mask.sum())
 
 
-def kibo_slot_is_locked(image: np.ndarray, row: int, col: int, threshold: int = 22) -> bool:
+def kibo_slot_is_locked(image: np.ndarray, row: int, col: int, threshold: int = 25) -> bool:
     """
-    Detect the golden padlock icon at the bottom-right corner of grid cell (row, col).
-    Calibrated on live page_kibo: unlocked cells have 0-9 gold px; locked cells have 37-47 gold px.
+    The golden padlock at the lower right of grid cell (row, col): 33 gold px and more in each of the five rows, 18 at
+    most on the other slots (109 locks and 1660 slots without one, CN and JP).
     """
     cx, cy = kibo_slot_center(row, col)
-    y1, y2 = max(0, cy + 8), min(image.shape[0], cy + 34)
-    x1, x2 = max(0, cx + 24), min(image.shape[1], cx + 50)
-    return _gold_pixel_count(image[y1:y2, x1:x2]) >= threshold
+    return _gold_pixel_count(image[cy - 4:cy + 24, cx + 26:cx + 52]) >= threshold
 
 
 def kibo_slot_has_crown(image: np.ndarray, row: int, col: int, threshold: int = 80) -> bool:
@@ -222,6 +223,16 @@ def kibo_panel_crown(image: np.ndarray) -> bool:
     hidden behind a tall kibo.
     """
     return float(image[110:123, 834:842].max(axis=2).mean()) >= 115
+
+
+def kibo_panel_special(image: np.ndarray) -> bool:
+    """
+    The badge of a 闪光, 星彩 or 异色 kibo beside the score of the selected one. A 闪光 kibo has the plain name of its
+    species, and a lock only as long as the player leaves it on. std 31 and more on 55 special kibo of the JP box, 1.1
+    at most on 111 others.
+    """
+    x1, y1, x2, y2 = KIBO_SPECIAL_AREA
+    return float(cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY).std()) >= 10
 
 
 def _factor_chip(patch: np.ndarray) -> str:
@@ -534,7 +545,7 @@ def kibo_read_inspector(
     return KiboRecord(
         species_id=species.id if species is not None else 0,
         species_name=species_name,
-        is_shiny=is_shiny and not has_any_word(species_name, '星彩', '珍迹'),
+        is_shiny=(is_shiny or kibo_panel_special(image)) and not has_any_word(species_name, '星彩', '珍迹'),
         is_starlight=has_word(species_name, '星彩'),
         is_rare=has_word(species_name, '珍迹') or pill == '特殊',
         has_crown=has_crown,
@@ -841,22 +852,29 @@ class KiboBoxInspector(UI):
             score: Its score
 
         Returns:
-            bool: If the panel shows this kibo: name, level, grades and score, and the factors if all of them fit in it.
-                The page 放生确认 shows no name and no level, here is the place to compare them
+            bool: If the panel shows this kibo: name, level, grades and score, and the factors if all of them fit in it,
+                and two screenshots show no lock and no badge of a special one. The page 放生确认 shows no name and no
+                level, here is the place to compare them
 
         Pages:
             in: page_kibo, 放生 mode
         """
         shown = again = None
+        looks = 0
         for _ in self.loop(timeout=(8, 8)):
             image = self.device.image
             shown = kibo_panel_score(image)
             if not kibo_slot_is_selected(image, row, col) or shown != score:
                 continue
             again = kibo_read_inspector(image, row=row, col=col)
+            if again.is_locked or again.is_shiny or again.is_starlight or again.is_rare:
+                break
             if (again.species_name, again.level, again.stats) == (record.species_name, record.level, record.stats) \
                     and ('factors' in again.unread or again.genes == record.genes) and not again.any_crown:
-                return True
+                # The panel fades in, the badge may be the last of it
+                looks += 1
+                if looks >= 2:
+                    return True
         logger.warning(f'KiboBox: slot ({row},{col}) shows {shown} {again}, planned {score} {record}')
         return False
 
