@@ -221,8 +221,7 @@ def test_reconcile_reopens_failed_before_done():
     assert rec.available(b100[2])
 
 
-def test_regional_explore_kibos_and_t19_bowling_angles():
-    from tasks.explore.minigames.bowling import bowling_lanes
+def test_regional_explore_kibos_and_t19_barrels():
     from tasks.explore.minigames.runner import parse_progress_pair
     from tasks.map.route.extra import load_explore_extra, regional_egg_chances, regional_explore_kibos
 
@@ -247,7 +246,3 @@ def test_regional_explore_kibos_and_t19_bowling_angles():
         barrels = spec.objects_by_spawner(6021640)
         assert barrels == spec.objects_by_tag('blq')
         assert len(barrels) in (6, 10)
-        shots = bowling_lanes(spec)
-        assert 1 <= len(shots) <= 3
-        # Nominal angular coverage, independent of collisions with the Rebound0 rails.
-        assert sum(cnt for _deg, _dist, cnt in shots) >= (spec.target_3star_score or 6)

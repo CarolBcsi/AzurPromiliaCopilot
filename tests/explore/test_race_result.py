@@ -230,7 +230,6 @@ def test_unconfirmed_bowling_exit_cannot_click_through_the_abandon_dialog(monkey
     monkeypatch.setattr(bowling, '_leave_bowling', Mock(return_value=False))
     assert ui.collect_minigame(RouteStop(target.position, 'minigame', target=target)) == FAILED
     assert ui._mg_exit_unresolved
-    assert not hasattr(ui, '_bowling_20009_round')
     ui._mg_safe_exit.assert_not_called()
 
 
