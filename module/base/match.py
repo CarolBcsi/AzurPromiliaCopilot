@@ -21,7 +21,8 @@ import numpy as np
 # Products of a template that are looked at everywhere: with 3 the full comparison has 30 times the places, with 5 the
 # filters cost more than it does
 PARTS = 4
-# Below the limit by so much the full comparison is still made: rounding of the filters
+# Below the limit by so much the full comparison is still made: rounding of the filters. Not less: on a nearly black or
+# white place with a contrast of .5 float32 is off by about this much
 SLACK = .002
 # Grey levels (standard deviation) a place needs. In the noise of a clear sky anything is like a template
 CONTRAST = .5
