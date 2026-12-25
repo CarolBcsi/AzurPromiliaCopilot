@@ -187,6 +187,29 @@ class TestSale:
         main.loop_state.note_board([(STATUES, [100], [38])])
         assert set(self.names(main)) == {'新芽塔香'}
 
+    def test_surplus_once_a_day(self, make, monkeypatch):
+        def sell(self, **kwargs):
+            self.sale_list_read = self.whole
+            return 0
+
+        monkeypatch.setattr(Hands, 'sell_guide_goods', sell, raising=False)
+        monkeypatch.setattr(Hands, 'whole', True, raising=False)
+        assert make('off').loop_surplus_due()
+        main = make()
+        main.sell_guide_goods(guide=False, surplus=False, goods={})
+        assert main.loop_surplus_due()
+        # the page did not open, or the visit ended before the list did: the next one tries again
+        main.whole = False
+        main.sell_guide_goods(guide=False, surplus=True)
+        assert main.loop_surplus_due()
+        main.whole = True
+        main.sell_guide_goods(guide=False, surplus=True)
+        assert not main.loop_surplus_due()
+        main.loop_state.save()
+        assert not make().loop_surplus_due()
+        monkeypatch.setattr(run, 'server_day', lambda: '2099-01-01')
+        assert make().loop_surplus_due()
+
     def test_dishes(self, make):
         # the gold dishes of every star, with the guide mode or without; the food of the player stays
         main = make()

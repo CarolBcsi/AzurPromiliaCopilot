@@ -17,7 +17,7 @@ from tasks.home.loop.economy import BASE_SATIETY
 from tasks.home.loop.plan import (
     HomeParams, Ledger, LoopPlan, Outlook, farm_until, food_need, horizon_hours, idle_cause, loop_plan, next_visit,
     station_cause, station_recipes)
-from tasks.home.loop.state import Count, HomeState, Station, fits
+from tasks.home.loop.state import Count, HomeState, Station, fits, output_key
 from tasks.home.order_plan import OrderRecord
 from tasks.planner.model import Need, Plan, plan_save
 
@@ -109,6 +109,17 @@ class TestCounts:
         state.note_used(IRON_ORE, 990)
         assert state.note_count(IRON_ORE, 10, now=T + 60)
         assert state.count(IRON_ORE) == 10
+
+    def test_use_of_done_batches(self, state):
+        # more than was read went out: the rest came from the batches done since, the row still at work stays
+        rock, piece = output_key(305001), HomeProduct.find(305001).time
+        state.note_count(rock, 100, now=T)
+        state.note_started(2009, 305001, 100, piece, now=T)
+        state.note_started(2009, 305001, 50, piece, now=T)
+        assert state.expected(rock, T + 100 * piece) == 200
+        state.note_used(rock, 200)
+        assert state.expected(rock, T + 100 * piece) == 0
+        assert state.expected(rock, T + 150 * piece) == 50
 
     def test_flow_of_ore_used_every_visit(self, state):
         state.note_count(IRON_ORE, 0, now=T)
@@ -506,11 +517,15 @@ class TestNotes:
 
     def test_income(self, tmp_path, monkeypatch):
         # past a million the balance says 1m before and after: orders and sales are counted by their own amounts
-        button, offer = SimpleNamespace(area=(601, 456, 700, 480)), SimpleNamespace(proceeds=49950)
+        button = SimpleNamespace(area=(601, 456, 700, 480))
+        offer = SimpleNamespace(proceeds=49950, item=('common_item', 1200008), count=185)
         main = task('dry_run', tmp_path, monkeypatch)
         main.loop_begin()
+        main.loop_state.note_count('common_item:1200008', 200)
         assert main.order_submit_one(button) and main.sale_one(offer, 0)
         assert main.loop_income == 260000 + 49950
+        # the stack is gone from the record, no card has to be read for that
+        assert main.loop_state.count('common_item:1200008') == 15
         main.done = False
         assert not main.order_submit_one(button) and not main.sale_one(offer, 0)
         assert main.loop_income == 260000 + 49950
