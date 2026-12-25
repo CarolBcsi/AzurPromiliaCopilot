@@ -1,3 +1,4 @@
+import sys
 import threading
 from types import SimpleNamespace
 
@@ -504,17 +505,21 @@ def test_download_is_tried_again(download, monkeypatch):
 
 def test_the_update_page_says_that_the_source_is_down(download, monkeypatch):
     import httpx2
-    check, seen = download.job.check, []
+    check, seen, hints = download.job.check, [], []
 
     async def down():
         raise httpx2.ReadTimeout('')
 
     def on_wait():
         seen.append(download.mod.info)
-        monkeypatch.setattr(download.job, 'check', check)
+        if len(seen) == 3:
+            monkeypatch.setattr(download.job, 'check', check)
     monkeypatch.setattr(download.job, 'check', down)
-    assert fetch_later(download, monkeypatch, on_wait) == [start_update.FETCH_RETRY]
+    monkeypatch.setattr(start_update.MIRROR, 'hint', hints.append)
+    assert fetch_later(download, monkeypatch, on_wait) == [start_update.FETCH_RETRY] * 3
     assert seen[0].state == 'error' and 'ReadTimeout' in seen[0].error
+    # Mirror酱 is asked once, not every half hour
+    assert hints == [download.mod]
     # Back again
     assert download.mod.info.state == 'available'
 
@@ -530,13 +535,18 @@ def test_an_old_install_has_no_pack(download, monkeypatch):
 
 
 def test_backend_goes_on_without_the_limits(monkeypatch):
+    from module import gui
     from module.gui import api, update_watch
 
     def changed_alasio():
         raise ImportError
     monkeypatch.setattr(start_update, 'install', changed_alasio)
     monkeypatch.setattr(update_watch.UPDATE_WATCH, 'start', lambda: None)
-    assert api.get_routers()
+    routers = api.get_routers()
+    # Nor does Mirror酱 take the other routes with it
+    monkeypatch.setitem(sys.modules, 'module.gui.mirror_api', None)
+    monkeypatch.delattr(gui, 'mirror_api', raising=False)
+    assert len(api.get_routers()) == len(routers) - 1 >= 2
 
 
 def test_mirror_download_is_enough(download, monkeypatch):

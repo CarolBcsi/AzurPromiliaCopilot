@@ -8,7 +8,8 @@ first, which answers for the update server out of the ZIP of Mirror酱 (module/g
 Mirror酱 is asked at a start, at the daily restart and by 检查更新, one call each, never by the checks every 5 minutes.
 A CDK has a number of downloads per day, and a call that returns a url may be one. So its file is fetched at once, on
 one connection, by a task no update flow can cancel, and kept until it is installed. A version whose url was handed out
-is not asked for again by itself, only by 检查更新.
+is not asked for again by itself, only by 检查更新. Without a CDK a call is free: where a url could be handed out for
+nothing, that one comes first.
 
 Whatever goes wrong the update comes from GitHub. A CDK and the urls Mirror酱 hands out are secrets: neither is in a
 log, and no text of an HTTP error is, it has the url in it.
@@ -84,15 +85,17 @@ RESULTS = {
     'content': {'zh-CN': '从 Mirror酱 下载的 {version} 不是 APC 的更新包，已丢弃',
                 'en-US': '{version} from MirrorChyan is no update of APC and was thrown away',
                 'ja-JP': 'MirrorChyan からダウンロードした {version} は APC の更新ファイルではないため破棄しました'},
-    'disk': {'zh-CN': '{version} 无法保存到硬盘', 'en-US': '{version} could not be saved on the disk',
-             'ja-JP': '{version} をディスクに保存できませんでした'},
-    'lacks': {'zh-CN': '更新包里缺少你电脑上被改动过的文件，GitHub 也连不上。再点「检查更新」会下载完整的更新包，'
-                       '算一次当日下载次数',
-              'en-US': 'Files on this PC were changed that are not in the update, and GitHub cannot be reached. "Check '
-                       'for updates" downloads the whole update, that counts as one of the downloads of the day',
-              'ja-JP': 'この PC で変更されたファイルが更新ファイルに含まれておらず、GitHub にも接続できません。'
-                       '「更新を確認」を押すと完全な更新ファイルをダウンロードします'
-                       '（1 日のダウンロード回数を 1 回使います）'},
+    'disk': {'zh-CN': 'Mirror酱 的更新包无法保存到硬盘',
+             'en-US': 'The update from MirrorChyan cannot be saved on the disk',
+             'ja-JP': 'MirrorChyan の更新ファイルをディスクに保存できません'},
+    'lacks': {'zh-CN': '更新包里没有这次需要的全部文件（你电脑上有文件被改动过或不见了），从 GitHub '
+                       '也没有拿到。再点「检查更新」会下载完整的更新包，算一次当日下载次数',
+              'en-US': 'The update does not have all files that are needed (files on this PC were changed or are '
+                       'gone), and they did not come from GitHub. "Check for updates" downloads the whole update, '
+                       'that counts as one of the downloads of the day',
+              'ja-JP': '必要なファイルの一部が更新ファイルに含まれておらず（この PC のファイルが変更されたか、'
+                       'なくなっています）、GitHub からも取得できませんでした。「更新を確認」を押すと完全な'
+                       '更新ファイルをダウンロードします（1 日のダウンロード回数を 1 回使います）'},
     '7001': {'zh-CN': 'Mirror酱 CDK 已过期，请续期或换一个',
              'en-US': 'The MirrorChyan CDK has expired, renew or replace it',
              'ja-JP': 'MirrorChyan の CDK の有効期限が切れています。更新するか、別の CDK を入力してください'},
@@ -289,7 +292,7 @@ class MirrorSource:
         # The ZIP that is kept, and its version
         self.package = None
         self.version = ''
-        # If the update asked for a file the ZIP does not have
+        # If the update asked for a file of the release that the ZIP does not have
         self.missed = False
         # Version of APC that Mirror酱 called the newest in this process
         self.current = ''
@@ -302,7 +305,7 @@ class MirrorSource:
         self.expires = 0
         self._settings = None
         # What outlives the process. asked: version whose url was handed out. full: own version that needs the whole
-        # ZIP. version, sha256: of the kept ZIP
+        # ZIP. behind: own version that was given a url though nothing is newer. version, sha256: of the kept ZIP
         self.state = {}
 
     @property
@@ -377,28 +380,31 @@ class MirrorSource:
         except OSError:
             pass
 
-    def open_kept(self):
+    # Reading a ZIP takes a thread. self.package only changes in the event loop, where everybody else looks at it
+
+    async def open_kept(self):
         """
         The ZIP of an earlier process. The one of the version that runs is kept as well: the components of APC are
         updated after APC itself, that may be in the next process
         """
-        if self.package is not None:
-            return
         self.state = read_json(self.state_file)
         version = str(self.state.get('version', ''))
         if not version_tuple(version) or newer(own_version(), version):
             self.drop()
             return
-        try:
+
+        def read():
             with open(self.zip_file, 'rb') as f:
                 if hashlib.file_digest(f, 'sha256').hexdigest() != self.state.get('sha256'):
                     raise MirrorZipError('checksum')
-            self.package, self.version = MirrorZip(self.zip_file), version
+            return MirrorZip(self.zip_file)
+        try:
+            self.package, self.version = await trio.to_thread.run_sync(read), version
         except (OSError, MirrorZipError) as e:
             logger.info(f'[Mirror] The kept download is not usable: {type(e).__name__}')
             self.drop()
 
-    def keep(self, part, answer):
+    async def keep(self, part, answer):
         """
         Args:
             part (str): The finished download
@@ -407,16 +413,26 @@ class MirrorSource:
         Raises:
             MirrorZipError: If it is no update of APC, or another version than Mirror酱 says: APC never goes back
         """
-        package = MirrorZip(part)
-        try:
-            if version_tuple(package.release) != version_tuple(answer.version):
-                raise MirrorZipError('another version')
-        finally:
-            package.close()
+        from alasio.ext.path.atomic import atomic_replace
+
+        def examine():
+            package = MirrorZip(part)
+            try:
+                if version_tuple(package.release) != version_tuple(answer.version):
+                    raise MirrorZipError('another version')
+                package.check_data()
+            finally:
+                package.close()
+
+        def move():
+            # It tries again on Windows, where a virus scanner may hold a new file
+            atomic_replace(part, self.zip_file)
+            return MirrorZip(self.zip_file)
+        await trio.to_thread.run_sync(examine)
         self.drop()
-        os.replace(part, self.zip_file)
         self.remember(version=answer.version, sha256=answer.sha256)
-        self.package, self.version, self.missed = MirrorZip(self.zip_file), answer.version, False
+        self.package = await trio.to_thread.run_sync(move)
+        self.version, self.missed = answer.version, False
 
     def remember(self, **state):
         self.state.update(state)
@@ -464,10 +480,13 @@ class MirrorSource:
 
     async def run(self, mod, settings, clicked):
         ASK.set(None)
+        ready = False
         try:
-            await trio.to_thread.run_sync(self.open_kept)
+            if self.package is None:
+                await self.open_kept()
             if not self.fresh():
                 await self.fetch(settings, clicked)
+            ready = self.fresh()
         except MirrorError as e:
             self.say(e.key, self.result[1], e.code)
         except Exception as e:
@@ -477,7 +496,7 @@ class MirrorSource:
         finally:
             self.work.set()
             self.work = None
-        if self.fresh():
+        if ready:
             self.say('ready', self.version)
             try:
                 await self.show(mod)
@@ -488,17 +507,25 @@ class MirrorSource:
         own, cdk = own_version(), settings.cdk
         self.current = ''
         self.result = ('', '', 0)
-        asked = str(self.state.get('asked', ''))
-        if cdk and not clicked and newer(asked, own):
-            # Without a CDK a call is free. Only a version that came after that one is worth another url
+        asked, whole = str(self.state.get('asked', '')), self.state.get('full') == own
+        once = not clicked and newer(asked, own)
+        if cdk and (once or whole or self.state.get('behind') == own):
             answer = await self.ask(own, '')
-            if not newer(answer.version, asked):
+            if once and not newer(answer.version, asked):
+                # Only a version that came after that one is worth another url
                 raise self.failed('once', asked)
-        answer = await self.ask('' if self.state.get('full') == own else own, cdk)
+            if not newer(answer.version, own):
+                self.up_to_date(own)
+                return
+        if cdk:
+            # A disk that cannot be written shows now, not after a url was handed out
+            self.remember()
+        answer = await self.ask('' if whole else own, cdk)
         self.expires = answer.expires
         if not newer(answer.version, own):
-            self.current = own
-            self.say('uptodate', own)
+            if answer.url:
+                self.remember(behind=own)
+            self.up_to_date(own)
             return
         save_newest(answer.version.removeprefix('v'))
         if not cdk:
@@ -510,6 +537,10 @@ class MirrorSource:
         self.progress = 0
         self.say('fetching', answer.version)
         await self.download(answer)
+
+    def up_to_date(self, own):
+        self.current = own
+        self.say('uptodate', own)
 
     def failed(self, key, version):
         self.result = (key, version, 0)
@@ -580,7 +611,7 @@ class MirrorSource:
                                 self.progress = size * 100 // answer.size if answer.size else 0
             if digest.hexdigest() != answer.sha256:
                 raise MirrorError('checksum')
-            await trio.to_thread.run_sync(self.keep, part, answer)
+            await self.keep(part, answer)
             logger.info(f'[Mirror] Downloaded {answer.version}, {answer.kind}, {size / 1e6:.1f} MB')
         except (httpx2.HTTPError, httpx2.InvalidURL, httpx2.StreamError, trio.TooSlowError):
             raise MirrorError('broken') from None
@@ -602,9 +633,9 @@ class MirrorSource:
         if mod.info.state in shown and not found.uptodate():
             mod.set_state('available', current=found.local, latest=found.latest, checked_at=int(time.time()))
 
-    def after(self, mod):
-        """After an update flow of Alasio: one that failed for a file the ZIP lacks would fail with it every time"""
-        if mod.info.state == 'error' and self.package is not None and self.missed:
+    def after(self):
+        """After an update flow of Alasio: one that did not get what the ZIP lacks would not get it the next time"""
+        if self.missed and self.fresh():
             version = self.version
             self.drop()
             self.remember(full=own_version(), version='', sha256='')
@@ -635,8 +666,22 @@ class MirrorSource:
         except MirrorZipError as e:
             logger.warning(f'[Mirror] The kept download: {e}')
             reply = None
-        self.missed = self.missed or reply is None
+        # It is also asked for things that are never in a ZIP, and for the releases of GitHub
+        self.missed = self.missed or (reply is None and path == f'packrepo/{self.package.commit}/full.pack')
         return reply
+
+    def holds(self, index, block):
+        """
+        Args:
+            index (PackDecodeBase): Of what is being installed
+            block (StoredBlock): Of Alasio, a part of its full.pack
+
+        Returns:
+            bool: If it needs no network
+        """
+        package = self.package
+        return package is not None and self.settings.source != 'github' and \
+            package.holds(index, block.data_start, block.data_size)
 
     def local_latest(self):
         """
@@ -681,13 +726,14 @@ def install():
     from alasio.backend.app.restart.restart_flow import FlowUpdate
     from alasio.backend.app.restart.restart_step import RestartStep
     from alasio.backend.app.restart.update_check import ModUpdateCheck, UpdateCheck
+    from alasio.deploy.pack.local_probe import LocalProbe
 
     if not RID or hasattr(RestartStep.update_mods, 'apc_mirror'):
         return
     # It writes every url at the level INFO, in case anything ever listens
     logging.getLogger('httpx2').setLevel(logging.WARNING)
-    get_job, check, update, flow_run = \
-        ModUpdateCheck.job, ModUpdateCheck.update_check, RestartStep.update_mods, FlowUpdate.run
+    get_job, check, update, flow_run, probe = \
+        ModUpdateCheck.job, ModUpdateCheck.update_check, RestartStep.update_mods, FlowUpdate.run, LocalProbe.presence
 
     def client(self):
         if self._client is None:
@@ -718,9 +764,7 @@ def install():
             return await update(self, names, flow=flow)
         finally:
             ASK.reset(token)
-            mod = self.update_check.mods.get(MOD)
-            if mod is not None:
-                MIRROR.after(mod)
+            MIRROR.after()
 
     async def run(self):
         # It looks if there still is an update before it stops the schedulers: the same question
@@ -730,9 +774,16 @@ def install():
         finally:
             ASK.reset(token)
 
+    def presence(self, root):
+        # It counts the files that are missing and takes the whole full.pack from the server if they are over 100. Only
+        # those that need the server count
+        self.blocks = [block for block in self.blocks if not MIRROR.holds(self.decoder, block)]
+        return probe(self, root)
+
     update_mods.apc_mirror = True
     UpdateCheck.client = client
     ModUpdateCheck.job = job
     ModUpdateCheck.update_check = update_check
     RestartStep.update_mods = update_mods
     FlowUpdate.run = run
+    LocalProbe.presence = presence

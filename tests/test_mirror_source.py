@@ -28,6 +28,7 @@ from alasio.deploy.httpclient.probe_mirrors import Mirrors
 from alasio.deploy.pack.decode_base import PackDecodeBase
 from alasio.deploy.pack.job import DeployJob
 from alasio.deploy.pack.job_base import JobBase
+from alasio.deploy.pack.local_probe import REQUEST_BUDGET, LocalProbe
 from alasio.ext import env
 from alasio.ext.path import PathStr
 from alasio.ext.starapi.router import StarAPI
@@ -37,7 +38,7 @@ from starlette.testclient import TestClient
 from deploy import build_mirror_zip
 from module.gui import mirror_api, mirror_source, start_update, update_watch
 from module.gui.mirror_source import ASK, MIRROR, RESULTS, Ask, MirrorSource, Settings
-from module.gui.mirror_zip import CHANGES, MirrorZip, MirrorZipError
+from module.gui.mirror_zip import CHANGES, MirrorZip, MirrorZipError, data_name
 
 CDK = 'cdk-7f3a9c-secret'
 TOKEN = 'one-time-token-51c2'
@@ -46,6 +47,9 @@ FILES = {
     '0.4.39': {'gui.py': 'print(1)\n', 'module/a.py': 'a = 1\n', 'module/gone.py': 'old\n', 'README.md': 'same\n'},
     '0.4.40': {'gui.py': 'print(2)\n', 'module/a.py': 'a = 1\n', 'module/new.py': 'b = 2\n' * 500,
                'README.md': 'same\n'},
+    # More new files than the updater of Alasio fetches one by one, and one that only moved
+    '0.4.41': {'gui.py': 'print(3)\n', 'module/moved.py': 'a = 1\n', 'README.md': 'same\n',
+               **{f'assets/{i}.txt': f'{i}\n' for i in range(REQUEST_BUDGET + 30)}},
 }
 
 
@@ -303,7 +307,7 @@ def world(tmp_path, monkeypatch, server, releases):
     monkeypatch.setattr(HttpClientBase, 'RETRY_BACKOFF', 0.01, raising=False)
     monkeypatch.setattr(restart_step, 'logger', start_update.StepLogger())
     for cls, name in ((UpdateCheck, 'client'), (ModUpdateCheck, 'job'), (ModUpdateCheck, 'update_check'),
-                      (RestartStep, 'update_mods'), (FlowUpdate, 'run')):
+                      (RestartStep, 'update_mods'), (FlowUpdate, 'run'), (LocalProbe, 'presence')):
         monkeypatch.setattr(cls, name, getattr(cls, name))
     mirror_source.install()
     World.restart()
@@ -432,6 +436,38 @@ def test_whole_zip_and_moved_url(small, tmp_path):
     assert small.version() == '0.4.40' and small.server.github == [] and len(small.server.fetched) == 2
 
 
+@pytest.mark.parametrize('kind', ['incremental', 'whole', 'almost nothing here'])
+def test_many_new_files(small, tmp_path, releases, kind):
+    # Alasio takes the whole pack from the server when over 100 files are missing. That one is on GitHub
+    new = releases['0.4.41']
+    if kind == 'almost nothing here':
+        for name in ('gui.py', 'module/a.py', 'module/gone.py'):
+            os.remove(os.path.join(small.root, name))
+    files = incremental(small.old, new) if kind == 'incremental' else new.files
+    small.server.mirror_has('v0.4.41', zip_bytes(tmp_path, files))
+    mod = small.run(small.start)
+    assert mod.info.state == 'uptodate' and small.version() == '0.4.41' and small.server.github == []
+
+
+def test_what_counts_as_missing(small, tmp_path, releases):
+    def one_large_download(version):
+        index = PackDecodeBase(releases[version].packs['packrepo'])
+        return LocalProbe(index).presence(small.root).prefer_full_pack()
+    assert one_large_download('0.4.41')
+    small.run(small.check)
+    # The update page asks for what is never in a ZIP. That says nothing about the ZIP
+    for path in ('manifest.json', f'packrepo/{MIRROR.package.commit}/history.pack', 'packdep/alasio/2/full.pack'):
+        assert MIRROR.reply(f'{small.server.url}/github/{path}') is None and not MIRROR.missed
+    # The ZIP of 0.4.40 is here, it is no help for another release
+    assert MIRROR.version == 'v0.4.40' and one_large_download('0.4.41')
+    small.server.mirror_has('v0.4.41', zip_bytes(tmp_path, incremental(small.old, releases['0.4.41'])))
+    MIRROR.drop()
+    small.run(small.check)
+    assert MIRROR.version == 'v0.4.41' and not one_large_download('0.4.41')
+    small.settings('github')
+    assert one_large_download('0.4.41')
+
+
 @pytest.mark.parametrize('source', ['mirror', 'auto'])
 def test_already_installed(small, source):
     small.settings(source)
@@ -450,6 +486,11 @@ def test_mirror_is_behind(small, tmp_path):
     small.server.mirror_has('v0.4.39', zip_bytes(tmp_path, small.old.files))
     small.run(small.start)
     assert small.version() == '0.4.40' and len(small.server.fetched) == 1
+    # It gave a url for the older version, that may have been one of the downloads of the day. Not a second time
+    assert MIRROR.result[0] == 'uptodate' and small.cdks() == [CDK, CDK]
+    for flow in (small.start, small.check):
+        small.run(flow)
+        assert small.cdks()[-1] == '' and MIRROR.result[0] == 'uptodate'
 
 
 def test_wrong_version_in_the_zip(small, tmp_path):
@@ -466,6 +507,29 @@ def test_components_come_from_the_zip(small):
     # Not those of a release that does not run: the same version may have other files there
     mirror.version = 'v0.4.41'
     assert mirror.reply(url, 'bytes=0-63') is None
+
+
+def test_a_component_that_fails_costs_no_download(small):
+    # APC itself is new, a component needs GitHub and GitHub is away
+    small.run(small.start)
+    url = f'{small.server.url}/github/packdep/alasio/{small.commit["0.4.40"]}/full.pack'
+    assert MIRROR.reply(url, 'bytes=1-2') is None
+    MIRROR.after()
+    MIRROR.missed = True
+    MIRROR.after()
+    small.run(small.start)
+    assert 'full' not in MIRROR.state and small.cdks() == [CDK, CDK] and len(small.server.fetched) == 1
+    assert small.server.asked[-1]['current_version'] == 'v0.4.40'
+
+
+def test_github_breaks_off_while_a_zip_is_kept(small, releases):
+    # The ZIP of the version that runs has nothing to do with the update from GitHub
+    small.run(small.start)
+    small.server.reply = refuses(7001)
+    small.server.online = {'packrepo/latest.pack': releases['0.4.41'].latest}
+    mod = small.run(small.start)
+    assert mod.info.state == 'error' and small.server.github and small.version() == '0.4.40'
+    assert MIRROR.result[0] == '7001' and 'full' not in MIRROR.state and MIRROR.package is not None
 
 
 # What a player changed
@@ -500,6 +564,26 @@ def test_changed_file_without_github(small, tmp_path):
     assert mod.info.state == 'available'
     small.run(small.start, restart=False)
     assert small.version() == '0.4.40' and len(small.server.fetched) == 2
+
+
+def test_changed_file_and_github_too_slow(small, monkeypatch):
+    # A start gives up while it waits for the one file. The next start must not wait for it again
+    edit(small)
+    serve, gate = small.server.serve, threading.Event()
+
+    def slow(handler, url):
+        if url.path.startswith('/github/'):
+            gate.wait(20)
+        serve(handler, url)
+    small.server.serve = slow
+
+    async def give_up(step, mod):
+        with trio.move_on_after(3) as scope:
+            await step.update_mods(['apc'])
+        assert scope.cancelled_caught
+        gate.set()
+    small.run(give_up)
+    assert small.version() != '0.4.40' and MIRROR.result[0] == 'lacks' and MIRROR.package is None
 
 
 @pytest.mark.parametrize('kept', [True, False])
@@ -670,6 +754,30 @@ def test_download_fails_once(small, monkeypatch, kind, result):
     assert small.cdks()[-1] == CDK and mod.info.state == 'available' and MIRROR.result[0] == 'ready'
 
 
+@pytest.mark.parametrize('kind', ['no pack', 'too long', 'another file'])
+def test_a_file_that_does_not_unpack(small, tmp_path, kind):
+    # The ZIP and its checksum are right, a file in it is not. It would stop every update from here on
+    files = incremental(small.old, small.new)
+    name = data_name('packrepo', 'module/new.py')
+    files[name] = {'no pack': bytes(len(files[name])), 'too long': files[name] + b'\0',
+                   'another file': files[data_name('packrepo', 'gui.py')]}[kind]
+    small.server.mirror_has('v0.4.40', zip_bytes(tmp_path, files))
+    small.server.github_has(small.new)
+    mod = small.run(small.start)
+    assert MIRROR.result[0] == 'content' and MIRROR.package is None
+    assert mod.info.state == 'uptodate' and small.version() == '0.4.40' and small.server.github
+
+
+def test_no_question_if_nothing_can_be_saved(small, monkeypatch):
+    # Without the note that a url was handed out, every start would ask for another
+    def full(file, data):
+        raise OSError('disk full')
+    monkeypatch.setattr(mirror_source, 'write_json', full)
+    small.server.github_has(small.new)
+    small.run(small.start)
+    assert small.server.asked == [] and MIRROR.result[0] == 'disk' and small.version() == '0.4.40'
+
+
 def test_a_newer_version_is_asked_for(small, monkeypatch, releases, tmp_path):
     small.server.mode = 'cut'
     small.run(small.start)
@@ -735,7 +843,7 @@ def test_kept_zip_damaged_or_old(small, tmp_path):
     with open(os.path.join(small.root, 'deploy', 'VERSION'), 'w') as f:
         f.write('0.4.41\n')
     World.restart()
-    MIRROR.open_kept()
+    trio.run(MIRROR.open_kept)
     assert MIRROR.package is None and not os.path.exists(MIRROR.zip_file)
 
 

@@ -331,8 +331,8 @@ git push -f https://github.com/X-Zero-L/AzurPromiliaCopilot.git packs
 2. 在 `release.yml` 的 `mirror-zip` 任务末尾加上他们的上传步骤，只在正式发布时跑，令牌只放在仓库的 Secrets 里。
 3. 用真的 CDK 走一遍：没填 CDK、增量包、CDK 填错。这些目前只用本地假服务器测过（`tests/test_mirror_source.py`）。
 
-包由 `deploy/build_mirror_zip.py` 从发布用的更新包切出来：每个文件存成 `data/<sha1>`，内容没变文件名就不变，他们按文件比较，
-增量就很小（0.4.39 整包 47.7 MB，从 0.4.38 更新只有 0.8 MB）。客户端不解压到硬盘，安装的还是 Alasio 的更新器，只是它要的数据从这个 zip 里读。
+包由 `deploy/build_mirror_zip.py` 从发布用的更新包切出来：每个文件存成 `data/<路径的 sha1>`，他们按文件比较，只给变了、新加或挪了位置的，
+增量就很小（0.4.39 整包 47.8 MB，从 0.4.38 更新只有 0.8 MB）。客户端不解压到硬盘，安装的还是 Alasio 的更新器，只是它要的数据从这个 zip 里读。
 CDK 和下载地址不能进日志：HTTP 错误的文字里带着地址，只记错误的类型。
 
 ## 提交前

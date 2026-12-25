@@ -4,16 +4,18 @@ deploy/build_mirror_zip.py, read by module/gui/mirror_source.py.
 
     packrepo/latest.pack            as the update server has it: commit and index checksum of the release
     packrepo/index.pack             front part of packrepo/<commit>/full.pack
-    packrepo/data/<sha1>            the bytes full.pack stores for a file of that content
+    packrepo/data/<sha1>            the bytes full.pack stores for a file, sha1 of its path in the release
     packdep/<name>/index.pack       the same for the components
     packdep/<name>/data/<sha1>
 
 Mirror酱 compares two uploads file by file and hands out the difference. A pack is one file and always changes, 45 MB;
-cut like this the difference is as small as the one of the program files. Its changes.json says what was removed, the
-index knows that as well.
+cut like this the difference is as small as the one of the program files. Named by path and not by content: a file that
+was moved is new at its place, the updater needs it there. The changes.json of Mirror酱 says what was removed, the index
+knows that as well.
 
 Nothing in here is unpacked to the disk. The updater of Alasio asks for ranges of full.pack, MirrorZip answers them.
 """
+import hashlib
 import json
 import re
 import zipfile
@@ -35,6 +37,18 @@ MAX_TOTAL = 512 * 1024 * 1024
 
 class MirrorZipError(ValueError):
     """The ZIP is none of ours. The text names what is wrong, never a path out of the ZIP"""
+
+
+def data_name(channel, path):
+    """
+    Args:
+        channel (str): 'packrepo'
+        path (str): Of a file in the release
+
+    Returns:
+        str: Its name in the ZIP
+    """
+    return f'{channel}/data/{hashlib.sha1(path.encode()).hexdigest()}'
 
 
 class MirrorZip:
@@ -124,13 +138,17 @@ class MirrorZip:
     def _read_index(self, channel):
         """
         Returns:
-            tuple[PackDecodeBase, dict[tuple[int, int], str]]: And the content sha1 of every range of full.pack
+            tuple[PackDecodeBase, dict[tuple[int, int], str]]: And the file the ZIP has for a range of full.pack,
+                offset and size. Files of the same content share a range
         """
         try:
             index = PackDecodeBase(self._read(f'{channel}/index.pack'))
             index.validate_index()
-            ranges = {(info.data_start, info.data_size): info.sha1.hex() for info in index.fileinfo.values()
-                      if info.data_size}
+            ranges = {}
+            for path, info in index.fileinfo.items():
+                name = data_name(channel, path)
+                if info.data_size and name in self._files:
+                    ranges[(info.data_start, info.data_size)] = name
         except PackDecodeError:
             raise MirrorZipError('unreadable index') from None
         return index, ranges
@@ -164,10 +182,43 @@ class MirrorZip:
         if info is None:
             raise MirrorZipError('no version')
         try:
-            data = PackDecodeBase.decode_content(info, self._read(f'packrepo/data/{info.sha1.hex()}'))
+            data = PackDecodeBase.decode_content(info, self._read(data_name('packrepo', 'deploy/VERSION')))
             return bytes(data).decode('ascii').strip()
         except (PackDecodeError, UnicodeDecodeError):
             raise MirrorZipError('unreadable version') from None
+
+    def check_data(self):
+        """
+        Unpack every file once. One that is not what the index says would stop each update that uses this ZIP
+
+        Raises:
+            MirrorZipError:
+        """
+        for channel, (index, _) in self._index.items():
+            for path, info in index.fileinfo.items():
+                name = data_name(channel, path)
+                if not info.data_size or name not in self._files:
+                    continue
+                data = self._read(name)
+                try:
+                    PackDecodeBase.decode_content(info, data)
+                except PackDecodeError:
+                    data = b''
+                if len(data) != info.data_size:
+                    raise MirrorZipError('a file is not what the index says')
+
+    def holds(self, index, start, size):
+        """
+        Args:
+            index (PackDecodeBase): Of a release of APC or of a component
+            start (int): Offset in its full.pack
+            size (int):
+
+        Returns:
+            bool: If the ZIP has these bytes. Another thread may ask while the ZIP is closed
+        """
+        return any((start, size) in ranges for own, ranges in self._index.values()
+                   if (own.current_version, own.index_checksum) == (index.current_version, index.index_checksum))
 
     def reply(self, path, header=None):
         """
@@ -195,7 +246,5 @@ class MirrorZip:
         start, end = int(match.group(1)), int(match.group(2)) + 1
         if start == 0 and end <= len(index.data):
             return 206, bytes(index.data[:end])
-        name = f'{channel}/data/{ranges.get((start, end - start))}'
-        if name not in self._files:
-            return None
-        return 206, self._read(name)
+        name = ranges.get((start, end - start))
+        return None if name is None else (206, self._read(name))

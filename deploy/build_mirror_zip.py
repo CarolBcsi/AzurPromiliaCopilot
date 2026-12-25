@@ -26,7 +26,7 @@ sys.path[:0] = [HERE, REPO_ROOT]
 from assemble import PRODUCT  # noqa: E402
 
 from alasio.deploy.pack.decode_base import PackDecodeBase  # noqa: E402
-from module.gui.mirror_zip import MirrorZip  # noqa: E402
+from module.gui.mirror_zip import MirrorZip, data_name  # noqa: E402
 
 
 def log(msg):
@@ -65,12 +65,9 @@ def cut(packs, latest_pack):
         pack = PackDecodeBase(data)
         pack.validate()
         files[f'{channel}/index.pack'] = bytes(pack.extract_index_pack())
-        for info in pack.fileinfo.values():
-            if not info.data_size:
-                continue
-            name, stored = f'{channel}/data/{info.sha1.hex()}', bytes(pack.catdata(info))
-            if files.setdefault(name, stored) != stored:
-                raise SystemExit(f'Two different files are both called {name}')
+        for path, info in pack.fileinfo.items():
+            if info.data_size:
+                files[data_name(channel, path)] = bytes(pack.catdata(info))
     return files
 
 
@@ -87,6 +84,7 @@ def write_zip(file, files):
 def check(file, packs):
     """What the client gets for each request of the updater must be what the update server would have sent"""
     mirror = MirrorZip(file)
+    mirror.check_data()
     count = 0
     for channel, data in packs.items():
         pack = PackDecodeBase(data)
@@ -118,9 +116,9 @@ def new_since(site, packs, files):
         if not name.startswith('update_'):
             continue
         pack = PackDecodeBase(read(folder, name))
-        # The update pack has data for what the old release lacks. Its index is in the ZIP under a name of its own
-        new = {f'packrepo/data/{full.fileinfo[info.path].sha1.hex()}' for info in pack.fileinfo.values()
-               if info.data_size and info.path in full.fileinfo}
+        # Everything the update pack writes, also what it only moves. Its index is in the ZIP under a name of its own
+        new = {data_name('packrepo', path) for path, info in pack.fileinfo.items()
+               if info.edit != 2 and path in full.fileinfo and full.fileinfo[path].data_size}
         new |= {'packrepo/index.pack', 'packrepo/latest.pack'}
         yield pack.old_version, len(new), sum(len(files[path]) for path in new)
 

@@ -289,6 +289,7 @@ async def fetch_later(manager):
     import httpx2
     # Two downloads of the same would share the bad line
     await MIRROR.finished()
+    hinted = False
     while True:
         again = False
         for mod in manager.update_check.mods.values():
@@ -301,7 +302,9 @@ async def fetch_later(manager):
                 if mod.info.state in ('idle', 'error'):
                     # No answer at all: the update page says so, or nobody would know
                     mod.set_state('error', error=f'{type(e).__name__}: {e}')
-                    MIRROR.hint(mod)
+                    if not hinted:
+                        hinted = True
+                        MIRROR.hint(mod)
                 again = again or not isinstance(e, httpx2.HTTPStatusError)
         if not again:
             return
