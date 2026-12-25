@@ -261,9 +261,11 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     particle_beaten_on_way = None
     # Targets of the leg that is run
     particle_leg_targets = ()
-    # Camps in a row without a fight, and how many places of a group had none of its kibo: {ParticleCamp id: n}
+    # Camps in a row without a fight, how many places of a group had none of its kibo: {(kind, ParticleCamp id): n}, and
+    # the places of the leg that rest for it
     particle_empty = ()
     particle_wrong: Counter = None
+    particle_resting = ()
     # RouteTarget.key -> what the look at a camp next to one just won gave, until it is visited
     particle_looked: dict = None
     # The plate gate of the camp being fought (challenge_plates.PlateGate), None elsewhere
@@ -309,8 +311,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     # (ATTACK_UNREAD)
     _particle_blind = False
     _particle_unread = None
-    # Looks with plates that all name kibo of no camp here, and if she went closer before the first attack
-    _particle_others = 0
+    # When looks showed plates that all name kibo of no camp here, and if she went closer before the first attack
+    _particle_others = ()
     _particle_closer = False
     _particle_same = 0
     _particle_same_at = 0.
@@ -570,8 +572,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_since, self._particle_step, self._particle_own_read = 0., (0., 0), (0., 0)
         self._particle_clear = self._particle_blind = False
         self._particle_aim = self._particle_unread = None
-        self._particle_same = self._particle_star_walks = self._particle_faces = self._particle_others = 0
-        self._particle_closer = False
+        self._particle_same = self._particle_star_walks = self._particle_faces = 0
+        self._particle_others, self._particle_closer = (), False
         self._particle_same_at = self._particle_cleared_at = 0.
         self._particle_own = self._particle_target = self._particle_target_star = None
         self._particle_unsure, self._particle_unsure_most = (), 0
@@ -690,8 +692,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         if any(gate.is_own(self.device.image, plate) for plate in seen):
             self._particle_own_read = self._particle_step = now, self._particle_looks
             self._particle_star_walks = 0
-        elif seen and gate.sure:
-            self._particle_others += 1
+        elif seen and gate.sure and (not self._particle_others
+                                     or self.particle_shown_at() - self._particle_others[-1] >= SAME_APART):
+            self._particle_others += self.particle_shown_at(),
         self.particle_same_look(seen, star)
         self._field_own = self.particle_own_look(seen, star)
         self.particle_unsure_look(seen, unsure)
@@ -888,7 +891,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         Returns:
             bool: If the camp is not here: plates of other kibo were read, none of its own
         """
-        return self._particle_others >= WRONG_LOOKS and not self._particle_own_read[1]
+        return len(self._particle_others) >= WRONG_LOOKS and not self._particle_own_read[1]
 
     def particle_closer(self):
         """
@@ -1490,15 +1493,19 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         places rest
         """
         self.particle_wrong = self.particle_wrong or Counter()
-        self.particle_wrong[target.ref] += 1
+        self.particle_wrong[target.kind, target.ref] += 1
         wrong = [target]
-        if self.particle_wrong[target.ref] >= WRONG_PLACES:
+        if self.particle_wrong[target.kind, target.ref] >= WRONG_PLACES:
             wrong = [other for other in select_targets(target.plane, categories=(target.kind,))
                      if other.ref == target.ref]
         logger.attr('ParticleWrongPlace', f'camp {target.ref} {target_camp(target).cn} is not at {target.position}, '
                                           f'{len(wrong)} places of it rest')
-        for other in wrong:
-            self.particle_record.skipped(other, cooldown=WRONG_REST)
+        self.particle_resting = (*self.particle_resting, *wrong)
+        self.particle_wrong_rest()
+
+    def particle_wrong_rest(self):
+        for target in self.particle_resting:
+            self.particle_record.skipped(target, cooldown=WRONG_REST)
 
     def is_particle_leg_empty(self):
         """
@@ -1518,10 +1525,10 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             list[tuple[MapPlane, RouteLeg]]: Those near the camps without a fight, or with the same groups, last
         """
         empty, self.particle_empty = self.particle_empty, ()
-        groups = {target.ref for target in empty}
+        groups = {(target.kind, target.ref) for target in empty}
 
         def same(row):
-            return any(target.ref in groups or target.plane == other.plane
+            return any((target.kind, target.ref) in groups or target.plane == other.plane
                        and math.dist(target.position, other.position) <= EMPTY_METRES
                        for target in row[1].targets for other in empty)
 
@@ -1653,6 +1660,11 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
                                              enough=lambda: self.is_particle_leg_empty() or self.particle_enough())
                 except BossUsedUp:
                     continue
+                if self.particle_resting:
+                    # The route gave the place she stood at the short rest of an empty camp
+                    self.particle_wrong_rest()
+                    self.particle_record.save()
+                    self.particle_resting = ()
                 self.ui_goto_main()
                 empty = self.is_particle_leg_empty()
                 if run.done:

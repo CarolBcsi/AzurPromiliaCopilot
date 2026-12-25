@@ -434,7 +434,7 @@ class TestRun:
         near, far = SimpleNamespace(cn='近', landing=(0, 0)), SimpleNamespace(cn='远', landing=(900, 900))
 
         def target(ref, x):
-            return SimpleNamespace(ref=ref, plane=100000, position=(x, 0))
+            return SimpleNamespace(kind='enemy_fixed', ref=ref, plane=100000, position=(x, 0))
 
         def leg(teleport, *targets):
             return SimpleNamespace(teleport=teleport, targets=targets, stops=targets)
@@ -475,8 +475,28 @@ class TestRun:
         assert not stub.particle_record.available(first) and stub.particle_record.available(second)
         stub.particle_stop(SimpleNamespace(target=second))
         assert not any(stub.particle_record.available(target) for target in (second, *others))
-        # Not for the day
+        # The route writes the short rest over it, the sweep puts it back. Not for the day
+        stub.particle_record.skipped(second)
+        stub.particle_wrong_rest()
+        assert not stub.particle_record.available(second, now=time.time() + farm.WRONG_REST - 60)
         assert stub.particle_record.available(second, now=time.time() + farm.WRONG_REST + 60)
+
+    def test_the_rest_after_the_route(self, stub, tmp_path, monkeypatch):
+        target = stops_of(stub, tmp_path)[0].target
+        leg = SimpleNamespace(teleport=SimpleNamespace(cn='近', landing=(0, 0)), targets=(target,), stops=(target,))
+
+        def route_run(plan, handler, record=None, deadline=None, enough=None):
+            stub.particle_wrong_place(target)
+            record.skipped(target)
+            return RouteRun()
+
+        legs = [(MapPlane.find(target.plane), leg)]
+        for name, value in (('route_run', route_run), ('particle_enough', lambda: False),
+                            ('ui_goto_main', lambda: None), ('particle_legs', lambda: legs)):
+            monkeypatch.setattr(stub, name, value)
+        monkeypatch.setattr(farm, 'particle_leg_elites', lambda leg: [])
+        assert stub.particle_sweep(Timer(600)) == 'camps' and not stub.particle_resting
+        assert not stub.particle_record.available(target, now=time.time() + farm.WRONG_REST - 60)
 
     def test_scan_fresh(self, stub):
         fris, valley = MapPlane.find(101000), MapPlane.find(100000)

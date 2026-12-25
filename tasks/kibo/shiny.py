@@ -96,7 +96,8 @@ NAME_OFF_TEXT = 9.
 # So much more for names with a glyph the model hardly knows (啵 啪 鳐 蜥 鹫 鸮 ...): how far each was behind the text
 # when it was drawn as on a far plate, the middle of six drawings, all of them the best fit. 8 of 26 plates of 啵啵丁
 # were given up as 「酸酸丁」 and the like (12-19 to 12-25). With its own name left out of the list, no drawing of one
-# of the 248 species passes because of this
+# of the 248 species passes because of this. One glyph of a tag before one of them may pass (色小暮鸮, 彩烈豹): only
+# NAME_WIDE and NAME_OFF refuse it then. From 11 on NAME_FIT is the limit
 NAME_BEHIND = {
     '飞鳐': 13, '兔耳鳐': 12, '噼啪丁': 11, '穿甲蜥': 10, '啵啵丁': 10, '小狮鹫': 9, '焰翎龙': 8, '星鳐': 8,
     '小暮鸮': 8, '夜猫鸮': 8, '晶晶萤': 8, '幽幽稻草人': 8, '岩甲蜥': 7, '钻山蜥': 7, '风翼狮鹫': 7, '导电螳': 7,

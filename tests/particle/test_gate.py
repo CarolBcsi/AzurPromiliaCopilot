@@ -873,10 +873,11 @@ def test_no_kibo_of_the_camp_is_here(monkeypatch):
     """12-25 19:46, camps 4002 and 4001: 秋日守望者 and 跳跳稻草人, read on 6 looks"""
     camp = _Camp(monkeypatch, {OVER: READ_OTHER}, STAR)
     with camp.ui.particle_gate(CAMP):
-        camp.looks(1)
-        assert not camp.ui.is_particle_elsewhere()
-        camp.looks(1)
-        assert camp.ui.is_particle_elsewhere()
+        # Two pictures of one moment are one look
+        for shown, elsewhere in ((50., False), (50.4, False), (51.2, True)):
+            camp.ui.device.frame_time = shown
+            camp.looks(1)
+            assert camp.ui.is_particle_elsewhere() is elsewhere, shown
         # No walk to one of them, only a look behind her
         camp.done.clear()
         assert camp.ui.field_look_on() and any(step.startswith('turn') for step in camp.done)
