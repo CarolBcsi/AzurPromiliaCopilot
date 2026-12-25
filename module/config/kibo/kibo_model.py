@@ -142,6 +142,7 @@ class KiboBox(a.GroupBase):
     ReservePerSpecies: e.Annotated[int, m.Meta(ge=1, le=10)] = 3
     ReleaseKeepSpecies: str = ''
     ReleasePerRun: e.Annotated[int, m.Meta(ge=1, le=30)] = 10
+    ReleaseRewardLimit: bool = True
     ReleasePreviewed: str = ''
     AutoRelease: bool = False
 

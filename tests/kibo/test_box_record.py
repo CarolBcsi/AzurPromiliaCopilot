@@ -1,9 +1,9 @@
 import pytest
 
 from module.config.config_file import ConfigFile
-from tasks.kibo.box_record import BoxKibo, BoxRecord
+from tasks.kibo.box_record import RELEASE_REWARDS, BoxKibo, BoxRecord
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.release import ReleasePolicy, protected, release_due, release_plan
+from tasks.kibo.release import PAGE_MOST, ReleasePolicy, protected, release_due, release_page, release_plan
 
 GRADES = ('hp', 'atk', 'def', 'mdef', 'crit', 'spd')
 BIRD = KiboSpecies.find('火花雀').id
@@ -50,6 +50,34 @@ class TestBoxRecord:
         assert [k.verdict for k in record.kibo] == ['ordinary', 'partner', 'combat', 'ordinary', 'ordinary']
         assert [k.col for k in record.best()] == [2, 1]
         assert '01号小屋 1排3列 星云伊欧' in best.text()
+
+    def test_rewards_of_the_day(self, tmp_path):
+        """The day of the game starts at 04:00 (UTC+8), what went before does not count"""
+        four = 1766606400
+        record = judged(tmp_path, [kibo(i, row=r) for r in range(5) for i in range(6)])
+        record.released(1, [kibo(0)], now=four - 60)
+        assert record.rewards_left(now=four - 30) == RELEASE_REWARDS - 1
+        record.released(1, [kibo(i) for i in range(1, 6)], now=four + 60)
+        # Their slots stay empty, no reason to look through the house again
+        assert len(record.kibo) == 24 and record.times.get(1) is None
+        assert record.rewards_left(now=four + 90) == RELEASE_REWARDS - 5
+        # The page gave less: the player released some by hand
+        record.rewards_over(now=four + 90)
+        record.save()
+        record = BoxRecord(record.file)
+        assert record.rewards_left(now=four + 9000) == 0
+        assert record.rewards_left(now=four + 86400) == RELEASE_REWARDS
+
+    def test_a_page(self):
+        rows = [kibo(i, house=h, row=r) for h in (3, 1, 2) for r in range(2) for i in range(3)]
+        page = release_page(rows)
+        # 4000 + column is the score: each only once
+        assert [k.slot for k in page] == [(1, 0, 0), (1, 0, 1), (1, 0, 2)]
+        for i, k in enumerate(rows):
+            k.score = i + 1
+        page = release_page(rows, most=30)
+        assert len(page) == PAGE_MOST and [k.house for k in page] == [1] * 6 + [2] * 4
+        assert len(release_page(rows, most=4)) == 4 and release_page(rows, most=0) == [] == release_page([])
 
 
 class TestRelease:

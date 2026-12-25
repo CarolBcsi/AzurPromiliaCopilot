@@ -127,6 +127,8 @@ KiboBox:
     ReleasePerRun:
       value: 10
       range: 1~30
+    # Not more a day than the game gives a reward for, about 30 (tasks/kibo/box_record.py)
+    ReleaseRewardLimit: true
     # State, not shown: the release settings of the last preview, a run with others only lists
     ReleasePreviewed:
       dt: input

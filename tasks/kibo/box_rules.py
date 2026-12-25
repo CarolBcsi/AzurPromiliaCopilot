@@ -99,7 +99,10 @@ class KiboRecord:
     is_shiny: bool = False
     is_starlight: bool = False
     is_rare: bool = False
+    # Gold or rainbow
     has_crown: bool = False
+    # A crown of any colour, bronze and silver too
+    any_crown: bool = False
     is_locked: bool = False
     is_in_team: bool = False
     is_working: bool = False

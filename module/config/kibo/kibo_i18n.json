@@ -1614,8 +1614,8 @@
         "name": "自动放生",
         "help": [
           "放生功能还没有开放：选哪一项 APC 都不会放生任何奇波。「只预览」只在日志里列出会放生哪些、其他的为什么留下。「快满时放生」和「每次都放生」第一次运行（或改动下面任何一项后）也只列名单，之后会在游戏里选中名单上的奇波，核对放生确认页，然后取消，结果写进日志。",
-          "名单里永远不会有：上锁的，异色 / 闪光 / 星彩 / 珍迹，带金色或彩色皇冠或金色因子的，盘点认为有价值的，角色带着、编队中或在家园工作的，20 级以上的，奇波规划和编队设置还要用的种类（整条进化线），名字、评级或因子没看全的，两次读数不一致的。",
-          "自己在游戏里放生会得到奇波徽记，投入源脉的材料会退回一部分；每只给多少游戏数据里没有写，以游戏显示为准。放生的奇波找不回来。"
+          "名单里永远不会有：上锁的，异色 / 闪光 / 星彩 / 珍迹，带皇冠（什么颜色都算）或金色因子的，盘点认为有价值的，角色带着、编队中或在家园工作的，20 级以上的，奇波规划和编队设置还要用的种类（整条进化线），名字、评级或因子没看全的，两次读数不一致的。",
+          "自己在游戏里放生，每只给 1 份返还奖励，一天大约 30 份（12-25 实测，游戏数据里没有写），投入源脉的材料会退回一部分。放生的奇波找不回来。"
         ],
         "option_i18n": {
           "off": "不放生",
@@ -1628,8 +1628,8 @@
         "name": "Auto Release",
         "help": [
           "Releasing is not available yet: whatever you choose, APC releases no kibo. \"Preview only\" lists in the log what would go and why the others stay. \"When nearly full\" and \"Every run\" only list too on the first run and after a change of any setting below; later runs select the listed kibo in the game, compare the release page with the list, cancel, and write the result to the log.",
-          "These are never on the list: locked; shiny, starlight or rare; a gold or rainbow crown or a gold factor; anything the check finds valuable; carried by a character, in a team or working in the homestead; level 20 and up; species that Kibo Planner and Team Setup still need (the whole evolution line); name, grades or factors not fully read; two reads that differ.",
-          "Releasing by hand in the game gives 奇波徽记 and part of the materials put into 源脉 back; the game data does not say how much a kibo gives, the game shows it. A released kibo cannot be brought back."
+          "These are never on the list: locked; shiny, starlight or rare; a crown of any colour or a gold factor; anything the check finds valuable; carried by a character, in a team or working in the homestead; level 20 and up; species that Kibo Planner and Team Setup still need (the whole evolution line); name, grades or factors not fully read; two reads that differ.",
+          "Releasing by hand in the game gives one reward for each kibo, about 30 a day (seen live, the game data does not say it), and part of the materials put into 源脉 back. A released kibo cannot be brought back."
         ],
         "option_i18n": {
           "off": "Off",
@@ -1642,8 +1642,8 @@
         "name": "自動お別れ",
         "help": [
           "お別れの機能はまだ開放されていません：どれを選んでも、APC がキボとお別れすることはありません。「プレビューのみ」は、お別れの対象になるキボと、ほかのキボを残す理由をログに出すだけです。「満杯間近のとき」と「毎回」も、初回の実行（または下の設定を変えた直後）はリストを出すだけです。その後はゲーム内でリストのキボを選択し、お別れ確認の画面と照合してからキャンセルし、結果をログに書きます。",
-          "リストに絶対に入らないもの：ロック中、異彩／輝く個体／星彩／珍種、金または虹の王冠か金の因子を持つもの、点検で価値があると判断したもの、キャラが連れている・編成中・農園で作業中のもの、Lv.20以上のもの、キボプランナーやチーム編成ツールでまだ使う種類（進化系統全体）、名前・評価・因子を読み切れなかったもの、2回の読み取り結果が一致しないもの。",
-          "ゲーム内でご自身でお別れするとキボのネームタグがもらえ、源脈に使った素材の一部が戻ります。1体あたりの量はゲームデータに書かれていないため、ゲームの表示に従ってください。お別れしたキボは取り戻せません。"
+          "リストに絶対に入らないもの：ロック中、異彩／輝く個体／星彩／珍種、王冠（色を問わず）か金の因子を持つもの、点検で価値があると判断したもの、キャラが連れている・編成中・農園で作業中のもの、Lv.20以上のもの、キボプランナーやチーム編成ツールでまだ使う種類（進化系統全体）、名前・評価・因子を読み切れなかったもの、2回の読み取り結果が一致しないもの。",
+          "ゲーム内でご自身でお別れすると1体につき報酬が1つ、1日およそ30個までもらえ（CN版の実測。ゲームデータには書かれていません）、源脈に使った素材の一部が戻ります。お別れしたキボは取り戻せません。"
         ],
         "option_i18n": {
           "off": "お別れしない",
@@ -1753,6 +1753,20 @@
       "ja-JP": {
         "name": "1回の最大お別れ数",
         "help": "1回の実行でお別れする最大数です（評価の低い順）。"
+      }
+    },
+    "ReleaseRewardLimit": {
+      "zh-CN": {
+        "name": "返还奖励拿满就停",
+        "help": "放生每只给 1 份返还奖励，一天大约 30 份。开着时，当天的奖励拿满就停，剩下的第二天再放；关掉则没有奖励也继续放生。"
+      },
+      "en-US": {
+        "name": "Stop at the Daily Reward Limit",
+        "help": "Each released kibo gives one reward, about 30 a day. On: stops for the day once they are used up and goes on the next day. Off: goes on without a reward."
+      },
+      "ja-JP": {
+        "name": "1日の報酬上限で止める",
+        "help": "お別れすると1体につき報酬が1つ、1日およそ30個までもらえます。オン：その日の報酬がなくなったら止め、残りは翌日に続けます。オフ：報酬がなくても続けます。"
       }
     }
   },

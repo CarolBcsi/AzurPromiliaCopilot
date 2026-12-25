@@ -5,9 +5,11 @@ A run counts the kibo of every house, looks through the houses that were not loo
 a run, all of them on a full 奇波小屋), locks what is worth keeping and reports the best kibo with house and slot. Slots
 that still show the score they had are not read again, so only the first round takes time.
 
-自动放生 releases nothing yet: a run stops at the page 放生确认 and leaves by 取消. It is off by default. What may go is
-decided by tasks/kibo/release.py on the record of the whole 奇波小屋; here every kibo of the plan is read a second time,
-the status pills of the 放生 mode are looked at, and the first run with new settings only lists what would go.
+自动放生 is off by default, and releases nothing as long as RELEASE_LANGS (tasks/kibo/box_inspector.py) is empty: then a
+run stops at the page 放生确认 and leaves by 取消. What may go is decided by tasks/kibo/release.py on the record of the
+whole 奇波小屋; here every kibo of the plan is read a second time, the status pills of the 放生 mode are looked at, and
+the first run with new settings only lists what would go. The game gives a reward for about 30 released kibo a day: the
+rest of a plan waits for the next day (ReleaseRewardLimit).
 """
 import re
 
@@ -15,16 +17,17 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from assets.kibo.box.asset import RELEASE_MODE_CHECK
+from module.base.lang import game_lang
 from tasks.base.page import page_kibo
 from tasks.kibo.box_full import KiboBoxFull
+from tasks.kibo import box_inspector
 from tasks.kibo.box_inspector import (
-    KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, box_occupied_slots,
-    kibo_slot_has_crown, kibo_slot_is_locked, kibo_slot_score)
+    KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, kibo_slot_has_crown, kibo_slot_is_locked, kibo_slot_score)
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
-    OFF, PREVIEW, ReleasePolicy, needed_families, release_due, release_plan)
+    OFF, PAGE_MOST, PREVIEW, ReleasePolicy, needed_families, release_due, release_page, release_plan)
 from tasks.kibo.value import judge
 
 # A house is looked through once in this many days
@@ -59,6 +62,11 @@ def policy_of(config) -> ReleasePolicy:
         mode=cfg.ReleaseMode, threshold=cfg.ReleaseThreshold, grade_ceiling=cfg.ReleaseGrade,
         keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=cfg.ReservePerSpecies,
         per_run=cfg.ReleasePerRun, keep_purple=cfg.KeepPurpleGenes)
+
+
+def release_open() -> bool:
+    """If 自动放生 lets kibo go in this game language, else a run stops at 放生确认"""
+    return game_lang() in box_inspector.RELEASE_LANGS
 
 
 def worth_locking(kibo: BoxKibo, context) -> tuple:
@@ -232,14 +240,16 @@ class KiboBox(KiboBoxInspector):
             if cfg.ReleaseMode == OFF:
                 cfg.ReleaseMode = PREVIEW
             logger.warning('自动放生已改为策略：旧的开关是开着的，现在改成「只预览」。'
-                           '放生功能还没有开放，APC 不会放生任何奇波')
+                           '旧的开关不会放生任何奇波')
         policy = policy_of(self.config)
         if policy.mode == OFF:
             # Switched on again later, the first run lists again
             if cfg.ReleasePreviewed:
                 cfg.ReleasePreviewed = ''
             return 0
-        preview = policy.mode == PREVIEW or cfg.ReleasePreviewed != policy.key()
+        # The day 放生 is opened counts as new settings: what goes was listed before
+        key = policy.key() + ('/open' if release_open() else '')
+        preview = policy.mode == PREVIEW or cfg.ReleasePreviewed != key
         occupied, capacity = sum(fill.values()), len(fill) * PET_BOX_LIMIT
         if not preview and not release_due(policy, occupied, capacity):
             logger.info(f'自动放生：{occupied}/{capacity}，未到 {policy.threshold}%，不放生')
@@ -273,34 +283,44 @@ class KiboBox(KiboBoxInspector):
         logger.info(f'共 {len(plan.go)} 只')
         if preview:
             if policy.mode != PREVIEW:
-                logger.warning('放生设置改动后的第一次运行只列出名单；之后的运行会核对游戏的放生确认页再取消，放生功能还没有开放')
-                cfg.ReleasePreviewed = policy.key()
+                after = '下一次运行就会放生' if release_open() else '之后的运行核对放生确认页再取消，放生功能还没有开放'
+                logger.warning(f'放生设置改动后的第一次运行只列出名单；{after}')
+                cfg.ReleasePreviewed = key
             return 0
         return self.box_release_plan(plan.go, record)
 
     def box_release_plan(self, kibo: list, record: BoxRecord) -> int:
         """
+        Release the kibo of the plan, up to ten of several houses on one page 放生确认.
+
         Pages:
             in: page_kibo
             out: page_kibo
         """
         total = 0
+        respect = self.config.KiboBox.ReleaseRewardLimit
         rules = BoxReleasePolicy(min_purple_genes=1 if self.config.KiboBox.KeepPurpleGenes else 0)
-        for house in sorted({k.house for k in kibo}):
-            if not self.box_goto(house):
-                continue
-            rows = [k for k in kibo if k.house == house]
-            released = self.box_safe_release(
-                [(k.row, k.col, k.kibo_record(), k.score) for k in rows], policy=rules, dry_run=False)
-            if not released:
-                continue
-            total += released
-            left = set(box_occupied_slots(self.device.image))
-            gone = [k for k in rows if (k.row, k.col) not in left]
-            for k in gone:
-                logger.info(f'已放生：{k.full_text()}')
-            record.released(house, gone)
+        kibo = list(kibo)
+        while kibo:
+            page = release_page(kibo, most=record.rewards_left() if respect else PAGE_MOST)
+            if not page:
+                logger.info('自动放生：今天的返还奖励拿满了，剩下的明天再放')
+                break
+            kibo = [k for k in kibo if k not in page]
+            rows = {house: [(k.row, k.col, k.kibo_record(), k.score) for k in page if k.house == house]
+                    for house in sorted({k.house for k in page})}
+            gone = self.box_safe_release(rows, policy=rules, dry_run=False, respect=respect)
+            for house, slots in gone.items():
+                them = [k for k in record.houses.get(house, ()) if (k.row, k.col) in slots]
+                for k in them:
+                    logger.info(f'已放生：{k.full_text()}')
+                record.released(house, them)
+                total += len(them)
+            if self.release_state == 'rewards':
+                record.rewards_over()
             record.save()
+            if self.release_state in ('rewards', 'wrong'):
+                break
         return total
 
     @alasio_task('KiboBox')

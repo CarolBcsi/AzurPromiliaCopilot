@@ -33,15 +33,17 @@ class HouseSim(BoxSim):
         self.houses = {n: {slot: list(p) for slot, p in rows.items()} for n, rows in houses.items()}
         self.scores = {}
         self.locks = []
+        # The game forgets the selection when the house is turned
+        self.forgets = False
+        monkeypatch.setattr('tasks.kibo.box_inspector.box_occupied_slots', lambda img: sorted(self.kibo))
         for module in ('tasks.kibo.box_inspector.', 'tasks.kibo.box.'):
-            monkeypatch.setattr(module + 'box_occupied_slots', lambda img: sorted(self.kibo))
             monkeypatch.setattr(module + 'kibo_slot_is_locked', lambda img, r, c: (self.house, r, c) in self.locks)
             monkeypatch.setattr(module + 'kibo_slot_score', lambda img, r, c: self.score(r, c))
             monkeypatch.setattr(module + 'kibo_slot_has_crown', lambda img, r, c: False)
         monkeypatch.setattr('tasks.kibo.box_inspector.kibo_panel_score',
                             lambda img: self.score(*self.shown) if self.shown else 0)
         monkeypatch.setattr('tasks.kibo.box_inspector.release_page_scores',
-                            lambda img: sorted(self.score(*slot) for slot in self.picked))
+                            lambda img: sorted(self.score_of(*key) for key in self.picked))
 
     @property
     def kibo(self):
@@ -51,8 +53,19 @@ class HouseSim(BoxSim):
     def kibo(self, value):
         pass
 
+    def key(self, slot):
+        return self.house, *slot
+
+    def let_go(self):
+        for house, *slot in self.picked:
+            self.houses[house].pop(tuple(slot))
+        self.picked, self.release, self.dialog = [], False, 'reward'
+
     def score(self, row, col):
-        return self.scores.get((self.house, row, col), 1000 + 10 * row + col)
+        return self.score_of(self.house, row, col)
+
+    def score_of(self, house, row, col):
+        return self.scores.get((house, row, col), 1000 + 10 * row + col)
 
 
 class Box(SimBox, KiboBox):
@@ -62,6 +75,8 @@ class Box(SimBox, KiboBox):
     def box_turn(self, button, index):
         self.device.house += 1 if button.name == 'KIBO_BOX_NEXT' else -1
         self.device.shown = self.device.selected = None
+        if self.device.forgets:
+            self.device.picked = []
         return self.device.house
 
     def box_fill_scan(self):
@@ -189,6 +204,77 @@ class TestStrategy:
         # the page 放生确认 was seen and left by 取消
         assert main.device.confirm_taps and count(main) == 10
         assert not BoxRecord.for_config(main.config).gone and not main.device.stray
+
+    def test_one_page_for_several_houses(self, make):
+        main = make({1: row(3), 2: row(3), 3: row(3)}, ReleaseMode='always')
+        main.releases = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2, 3) for c in range(3)}
+        main.run()
+        main.run()
+        assert main.device.ok_taps == 1 and count(main) == 1 and not main.device.stray
+        record = BoxRecord.for_config(main.config)
+        assert len(record.gone) == 8 and len(record.kibo) == 1
+
+    def test_a_selection_that_is_lost_cancels(self, make):
+        main = make({1: row(2), 2: row(2)}, ReleaseMode='always')
+        main.releases = main.device.forgets = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(2)}
+        main.run()
+        main.run()
+        assert not main.device.confirm_taps and count(main) == 4 and not main.device.release
+
+    def test_no_more_a_day_than_rewards(self, make, monkeypatch):
+        monkeypatch.setattr('tasks.kibo.box_record.RELEASE_REWARDS', 3)
+        main = make({1: row(6)}, ReleaseMode='always')
+        main.releases = True
+        for left in (6, 3, 3):
+            main.run()
+            assert count(main) == left
+        assert main.device.ok_taps == 1 and main.device.confirm_taps == 1
+        # The next day
+        monkeypatch.setattr('tasks.kibo.box_record.server_day', lambda now=None: '2099-01-01' if now is None else '')
+        main.run()
+        assert count(main) == 1
+
+    def test_a_page_with_less_rewards_ends_the_day(self, make):
+        main = make({1: row(6)}, ReleaseMode='always')
+        main.releases, main.device.rewards = True, 2
+        for _ in range(3):
+            main.run()
+        # The first run lists, the second one sees the page, the third one does not open it any more
+        assert count(main) == 6 and main.device.confirm_taps == 1 and not main.device.ok_taps
+        assert BoxRecord.for_config(main.config).reward_day
+        main.config.KiboBox.ReleaseRewardLimit = False
+        main.run()
+        assert count(main) == 1
+
+    def test_the_day_it_is_opened_only_lists(self, make):
+        main = make({1: row(4)}, ReleaseMode='always')
+        for _ in range(2):
+            main.run()
+        assert main.device.confirm_taps == 1
+        main.releases = True
+        main.run()
+        assert count(main) == 4 and main.device.confirm_taps == 1
+        main.run()
+        assert count(main) == 1
+
+    def test_nothing_more_after_another_kibo_was_gone(self, make):
+        rows = {(r, c): [plain()] for r in range(3) for c in range(6)}
+        main = make({1: rows}, ReleaseMode='always', ReleasePerRun=15)
+        main.releases = True
+        main.device.let_go, let_go = lambda: (main.device.houses[1].pop((2, 5)), let_go()), main.device.let_go
+        main.run()
+        main.run()
+        assert main.device.ok_taps == 1 and count(main) == 7
+        assert len(BoxRecord.for_config(main.config).gone) == 11
+
+    def test_a_crown_of_any_colour_stays(self, make):
+        main = make({1: {**row(4), (1, 0): [plain(any_crown=True)]}}, ReleaseMode='always')
+        main.releases = True
+        for _ in range(3):
+            main.run()
+        assert set(main.device.houses[1]) == {(1, 0)}
 
     def test_the_old_switch_becomes_a_preview(self, make):
         main = make({1: row(5)}, AutoRelease=True)

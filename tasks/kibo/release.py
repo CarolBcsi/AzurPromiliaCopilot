@@ -4,8 +4,8 @@
 A kibo goes only if everything holds; what the settings say comes after what no setting changes (PROTECTED):
 - its verdict is 'ordinary' (tasks/kibo/value.py: no special, no combat or training value, not the last ones of its
   species, read completely) and it was read twice with the same result;
-- it is not locked, has no crown, is with no character, squad, duel deck or homestead job, is not raised (level) and
-  not of a family the growth plan, a codex goal or a five-of-each goal still counts on;
+- it is not locked, has no crown of any colour, is with no character, squad, duel deck or homestead job, is not raised
+  (level) and not of a family the growth plan, a codex goal or a five-of-each goal still counts on;
 - the player's choices: the best grade it may have, purple factors, the species kept, the number kept of a species,
   most a run.
 
@@ -30,6 +30,8 @@ OFF, PREVIEW, NEARLY_FULL, ALWAYS = 'off', 'preview', 'nearly_full', 'always'
 MODES = (OFF, PREVIEW, NEARLY_FULL, ALWAYS)
 # Reads with the same result before a kibo may go
 READS = 2
+# Kibo on one page 放生确认: ten were seen on it at once, in three rows (12-25). A longer list was never looked at
+PAGE_MOST = 10
 
 
 @dataclass
@@ -96,7 +98,7 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS) -
         return '已上锁'
     if kibo.shiny or kibo.starlight or kibo.rare:
         return '特殊奇波'
-    if kibo.crown:
+    if kibo.crown or kibo.any_crown:
         return '带皇冠'
     if any(g.rarity >= FACTOR_GOLD for g in parse_kibo_genes(kibo.genes)):
         return '有金色因子'
@@ -162,3 +164,15 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
             plan.go.append(k)
             left[k.species_id] -= 1
     return plan
+
+
+def release_page(kibo: Sequence[BoxKibo], most: int = PAGE_MOST) -> List[BoxKibo]:
+    """
+    The next kibo for one page 放生确认, by house: the selection holds while the houses are turned (live 12-25). The
+    page shows a picture and the score of each, so no score is on it twice.
+    """
+    page = []
+    for k in sorted(kibo, key=lambda k: k.slot):
+        if len(page) < min(most, PAGE_MOST) and all(k.score != other.score for other in page):
+            page.append(k)
+    return page

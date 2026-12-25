@@ -538,6 +538,13 @@
         "value": 10,
         "ge": 1,
         "le": 30
+      },
+      "ReleaseRewardLimit": {
+        "task": "KiboBox",
+        "group": "KiboBox",
+        "arg": "ReleaseRewardLimit",
+        "dt": "checkbox",
+        "value": true
       }
     },
     "Scheduler": {
