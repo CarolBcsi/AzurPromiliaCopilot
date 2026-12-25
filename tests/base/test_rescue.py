@@ -54,6 +54,13 @@ class TestStep:
         x, y = spot(clicks[0])
         assert 1000 < x < 1060 and 240 < y < 290
 
+    @image('kibo_grow/tip_uni.webp')
+    def test_info_card_of_an_item(self, main: UI, monkeypatch):
+        # BACK does not close it
+        clicks = record(main, monkeypatch)
+        assert step(main)
+        assert [b.name for b in clicks] == ['ITEM_DETAIL_CLOSE']
+
     @image('base/abyss_buff_anywhere_close.webp')
     def test_blank_hint_is_tapped(self, main: UI, monkeypatch):
         clicks = record(main, monkeypatch)
