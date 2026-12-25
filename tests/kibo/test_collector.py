@@ -461,7 +461,7 @@ class TestBosses:
                 result = self.results.pop(0)
                 if result == 'error':
                     raise GameStuckError
-                if result == 'no way':
+                if result == 'no landing':
                     return 0
                 self._farm_stats = FarmStats(
                     start=0, visits=int(result != 'no card'), shiny_seen=int(result == 'shiny'))
@@ -528,14 +528,14 @@ class TestBosses:
         assert task.delays[1:] == [{'server_update': 'weekday1-04:00'}]
 
     def test_an_error_in_the_fight(self, task):
-        """The next run begins with the camps, three errors in a row would end the scheduler"""
+        """The next run begins with the camps, else the camps wait as long as the fight ends that way"""
         task.results = ['error']
         with pytest.raises(GameStuckError):
             task.run()
         task.run()
         assert [run[0] for run in task.runs] == ['boss', 'camps']
 
-    @pytest.mark.parametrize('result, tries', [('shiny', 2), ('no card', 0), ('no way', 0), ('missed', 1)])
+    @pytest.mark.parametrize('result, tries', [('shiny', 2), ('no card', 1), ('no landing', 0), ('missed', 1)])
     def test_what_counts_as_a_try(self, task, result, tries):
         task.results = [result]
         task.run()

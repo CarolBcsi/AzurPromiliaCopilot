@@ -522,8 +522,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self.ui_goto_main()
             stats = self._farm_stats
             if stats is None or not stats.shiny_seen:
-                # Not visited: no way there, no cards, no clear left, or it respawns
-                state.missed[key] = tries + int(stats is not None and stats.visits > 0)
+                # No try: no landing for it, no clear left, or it respawns. Without cards it is one, HomeProduce is
+                # called for them and that is enough twice a day
+                visited = stats is not None and stats.visits > 0
+                state.missed[key] = tries + int(visited or self.kibo_boss_no_card)
         else:
             state.missed[key] = tries + 1
         state.save()
