@@ -671,7 +671,7 @@ class KiboCatch(
         self.camera_set(bearing, threshold=10)
         logger.info(f'Kibo approach: {steps} runs, then a turn to {bearing:.0f}')
         result = self.minimap.update(self.device.screenshot())
-        if near and not guard_plates(self.device.image) and not self._kibo_spot_has_aggro_bar():
+        if near and not self._kibo_in_view():
             # A wall behind her pushes the camera closer than CAMERA_BOOM, then kibo_place() is wrong
             bearing = sighted['screen']
             logger.info(f'Kibo approach: not there, a turn to {bearing} where the screen had it')
@@ -681,6 +681,18 @@ class KiboCatch(
         with self.joystick:
             self.joystick.hold(bearing, KIBO_FACE_SECONDS, run=False)
         return steps
+
+    def _kibo_in_view(self, seconds=1):
+        """
+        If a plate or an HP bar is on the screenshot or on one of the next `seconds`: a plate is missed on a frame now
+        and then, and the turn away from it is up to 78 degrees
+        """
+        timeout = Timer(seconds, count=2).start()
+        while not guard_plates(self.device.image) and not self._kibo_spot_has_aggro_bar():
+            if timeout.reached():
+                return False
+            self.device.screenshot()
+        return True
 
     def _kibo_spot_bars(self) -> list:
         img = getattr(getattr(self, 'device', None), 'image', None)

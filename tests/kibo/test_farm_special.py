@@ -90,7 +90,8 @@ def test_what_comes_at_her_beside_a_special_one_is_not_swept(main):
     main._kibo_spot_has_aggro_bar = main.is_special_here = lambda: True
     main.farm_special_spot = Mock(return_value='special')
     assert main.farm_wild_spot(camp()) == 'special'
-    main.farm_special_spot.assert_called_once_with('SPECIAL', 10.)
+    # She faces it after the approach
+    main.farm_special_spot.assert_called_once_with('SPECIAL', None)
     main.catch.assert_not_called()
 
 

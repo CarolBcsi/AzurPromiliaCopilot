@@ -1,6 +1,7 @@
 """The look round for a name plate, on a view that turns as the game's does"""
 import math
 import statistics
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -157,10 +158,15 @@ def test_no_runs_past_one_that_is_near(monkeypatch):
     class Near(MagicMock):
         _kibo_approach_cap = staticmethod(lambda y: caps.append(y) or 0)
 
-    for metres, plates, turns in ((None, [], [11.]), (2.4, ['plate'], [11.]), (2.4, [], [11., 89])):
-        monkeypatch.setattr(kibo, 'guard_plates', lambda image, plates=plates: plates)
+    monkeypatch.setattr(kibo, 'Timer', lambda seconds, count: MagicMock(
+        **{'start.return_value.reached.side_effect': [False] * count + [True]}))
+    # Plates on the first picture after the turn, then on the next ones
+    for metres, plates, turns in ((None, [0], [11.]), (2.4, [1], [11.]), (2.4, [0, 1], [11.]), (2.4, [0], [11., 89])):
+        shown = iter(plates)
+        monkeypatch.setattr(kibo, 'guard_plates', lambda image, shown=shown: next(shown, 0))
         ui = Near(kibo_sighted={'plate_y': 133, 'metres': metres, 'screen': 89})
         ui._kibo_spot_has_aggro_bar.return_value = False
+        ui._kibo_in_view = partial(kibo.KiboCatch._kibo_in_view, ui)
         kibo.KiboCatch.kibo_approach(ui, 11., far=True, plate_y=133)
         # Not in the view there: once where the screen had it
         assert [call.args[0] for call in ui.camera_set.call_args_list] == turns
