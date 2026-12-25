@@ -263,7 +263,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
 - With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short.
-- With a full kibo box nothing can be caught and no egg hatched: no task throws cards any more, bosses are only beaten, a special kibo is left where it is, and a message asks you to make room. APC looks again every two hours and goes on once there is room.
+- With a full kibo box nothing can be caught and no egg hatched: no task throws cards any more, bosses are only beaten, the collecting task goes to the egg nests alone, a special kibo is left where it is, and a message asks you to make room. APC looks again every two hours and goes on once there is room.
 - Before going to a boss, APC reads on the big map how many fights are left today, so your own kills count too. A boss with none left is skipped for the day. The particle sweep and Field Elites do the same.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
 

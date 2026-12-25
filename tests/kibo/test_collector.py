@@ -394,7 +394,27 @@ class TestNests:
         # Eggs have a bag of their own
         task.kibo_collect = lambda species, **kwargs: setattr(task, 'kibo_box_full', True)
         task.run()
-        assert task.gathered == [CITY] and task.delays == [{'server_update': True}]
+        assert task.gathered == [CITY] and task.delays == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
+
+    def test_no_camps_without_room(self, task, monkeypatch):
+        asked, room = [], []
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: asked.append(ui) or bool(room))
+        task.wanted = ({3, 500214}, set())
+        # The run begins with a clean state
+        task.kibo_collect = lambda species, **kwargs: (task.runs.append(species), setattr(task, 'kibo_box_full', False))
+        for _ in range(2):
+            # The nests are done by the second one
+            task.run()
+        retry = {'minute': collector.BOX_FULL_DELAY, 'server_update': True}
+        assert task.runs == [set()] * 2 and task.gathered == [CITY] and task.delays == [retry] * 2
+        assert 'KiboBox' not in task.calls and len(asked) == 2
+        room.append(1)
+        task.run()
+        assert task.runs[-1] == {3, 500214} and task.delays[-1] == {'minute': collector.NEXT_RUN, 'server_update': True}
+        # Nothing to catch: no look at the houses
+        task.blocked = {3: 'boss', 500214: 'boss'}
+        task.run()
+        assert len(asked) == 3
 
 
 class TestSchedule:
@@ -465,7 +485,8 @@ class TestSchedule:
         task.kibo_box_full = True
         task.collect_schedule()
         # A forced call would switch it on for a player who has it off
-        assert task.calls == [('KiboBox', False)] and task.delays == [{'server_update': True}]
+        assert task.calls == [('KiboBox', False)]
+        assert task.delays == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
         task.kibo_collect_deadline = 1.
         task.collect_schedule(nests_left=True)
         assert task.delays[1:] == [{'more': True}]
