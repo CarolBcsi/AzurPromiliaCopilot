@@ -454,6 +454,8 @@ class SpecialKiboCatch(KiboCatch):
     _special_guess = False
     _special_side = 0
     _special_from = 0.
+    # map_camera as it was when the game turned the view, see special_view()
+    _special_swung = None
     # Star-link throws at the sign of a special kibo only (special_aim)
     _special_only = False
     # What was done since when, special_step()
@@ -637,8 +639,36 @@ class SpecialKiboCatch(KiboCatch):
             return self.special_ride()
         return None
 
+    def mount_set(self, ride):
+        turned = ride != self.is_mounted() or ride != self.nav_riding
+        done = super().mount_set(ride)
+        if turned:
+            self._special_swung = self.map_camera
+        return done
+
+    def fly_land(self, *args, **kwargs):
+        done = super().fly_land(*args, **kwargs)
+        self._special_swung = self.map_camera
+        return done
+
+    def special_view(self):
+        """
+        The game turns the view back behind her when she gets on the mount, gets off it and lands. What was known before
+        is wrong then, by all the turns since her last walk (live 12-25: 9 by the turns of eight rides, 208 on the view
+        cone, and she flew away from a kibo 71 m off).
+
+        Returns:
+            float | None: map_camera, None since then until a walk or the view cone tells it anew
+        """
+        if self._special_swung is not None and self.map_camera == self._special_swung:
+            self.map_camera = None
+        self._special_swung = None
+        return self.map_camera
+
     def special_ride_ready(self):
-        return not self._rare and not self.is_field_combat() and self.mount_set(True)
+        ready = not self._rare and not self.is_field_combat() and self.mount_set(True)
+        self.special_view()
+        return ready
 
     def special_ride(self, seconds=4):
         """
@@ -817,10 +847,11 @@ class SpecialKiboCatch(KiboCatch):
         """
         Turn the camera, and remember where it looks now.
         """
+        known = self.special_view()
         self.joystick.camera_turn(turn)
         self.joystick.camera_rest()
-        if self.map_camera is not None:
-            self.map_camera = (self.map_camera + turn) % 360
+        if known is not None:
+            self.map_camera = (known + turn) % 360
 
     def special_lift_view(self):
         builder = TouchBuilder(self.device, contact=2)
@@ -843,7 +874,7 @@ class SpecialKiboCatch(KiboCatch):
         Returns:
             float | None: The bearing of the camera
         """
-        known = self.map_camera
+        known = self.special_view()
         if camera is None or (known is not None and abs(angle_diff(camera, known)) > 90):
             logger.info(f'Special kibo: view cone {camera}, by the turns {known}')
             return known
@@ -1712,7 +1743,7 @@ class SpecialKiboCatch(KiboCatch):
                 self.aim_stop(hold, stopped)
             else:
                 self.aim_cancel(hold)
-            if self.map_camera is not None:
+            if self.special_view() is not None:
                 # The view stays where the finger turned it, thrown or not
                 self.map_camera = (self.map_camera + hold.offset[0] / AIM_DEGREE) % 360
         if thrown:
@@ -1850,7 +1881,7 @@ class SpecialKiboCatch(KiboCatch):
             turn (float): Degrees off the direction straight away from it
         """
         here, kibo = self.minimap.position, self._special_at
-        if here is None:
+        if here is None or kibo is None:
             return
         angle = math.atan2(here[0] - kibo[0], here[1] - kibo[1]) + math.radians(turn)
         self.goto(Waypoint((here[0] + metres * math.sin(angle), here[1] + metres * math.cos(angle)),
