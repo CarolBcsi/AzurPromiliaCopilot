@@ -11,6 +11,7 @@ from assets.home.hatch.asset import (
 from module.base.button import get_button
 from module.config.config import Config
 from tasks.base.page import page_home_building, page_home_cook, page_home_hatch
+from tasks.home.building import BUILDING_LIST_DRAG, LIST_LABEL
 from tasks.home.hatch import (
     BADGE_COLORS, HATCHERY, NEST_COLUMNS, NEST_ORIGIN, NEST_PITCH, OCR_EGG_TITLE, OCR_HATCH_NAME, nest_place)
 from tasks.home.home import HomeHatchTask
@@ -148,9 +149,11 @@ class EggGrid(SimDevice):
     """
     The egg grid of a hatchery, put together from frames. The eggs: 'pale' ones, which look different once selected,
     and 'dark' ones, which do not; `busy` is in the queue of another hatchery, which only its card tells. A started egg
-    goes to the front of the grid.
+    goes behind the ones of this hatchery, which are the first of the grid.
     """
     BUTTON = (860, 590, 1150, 630)
+    # What a started egg is from then on: 'busy' if its pill is not seen
+    mark = 'own'
     TITLES = {'pale': '普通的恩赞奇波蛋', 'dark': '曦光之蛋'}
 
     def __init__(self, clock, eggs):
@@ -197,8 +200,8 @@ class EggGrid(SimDevice):
         kind, state, name = self.eggs.pop(self.selected)
         assert state == 'free'
         self.started.append(name)
-        self.eggs.insert(0, [kind, 'own', name])
-        self.selected = 0
+        self.selected = len(self.started) - 1
+        self.eggs.insert(self.selected, [kind, self.mark, name])
         return True
 
 
@@ -229,6 +232,15 @@ class TestIncubate:
         assert started == 3 and device.started == ['free0', 'free1', 'free2']
         assert sorted(tap for tap in device.taps if 'busy' in tap) == [f'busy{i}' for i in range(5)]
 
+    def test_started_egg_without_its_pill(self, clock, monkeypatch):
+        # production 12-25 08:46: the hatching egg looked free, it was tapped after the first start and again after the
+        # second one
+        monkeypatch.setattr(EggGrid, 'mark', 'busy')
+        eggs = [('pale', 'busy', 'other')] + [('pale', 'free', f'free{i}') for i in range(3)]
+        started, device = self.incubate(clock, monkeypatch, eggs)
+        assert started == 3
+        assert device.taps.count('other') == 1 and device.taps.count('free0') == 2
+
     def test_egg_without_the_look(self, clock, monkeypatch):
         # production 12-22: the title was still the one of the egg before, a free egg was taken for one in a slot
         eggs = [('dark', 'busy', 'busy'), ('dark', 'free', 'free'), ('pale', 'free', 'pale')]
@@ -257,15 +269,22 @@ class TestCard:
 class TestViews:
     """The hatcheries by their places in the building list, NO.11, 18 and 20 of 31 buildings as on 12-25"""
 
+    @pytest.fixture(autouse=True)
+    def place(self, monkeypatch):
+        monkeypatch.setattr(BUILDING_LIST_DRAG, 'offset', 0)
+
     @staticmethod
-    def views(known, standing=(11, 18, 20), end=31, complete=True, outdated=False, misread=None, lost=None):
+    def views(known, standing=(11, 18, 20), end=31, complete=True, outdated=False, misread=None, lost=None,
+              short=(), downs=3):
         """
         Args:
             known (list[int]): Hatcheries of the layout, which ends at NO.31
             standing (tuple[int]): Hatcheries of the homestead
             end (int): Last NO.x of the homestead
             misread (dict[int, int]): NO.x -> what its label is read as
-            lost (int): The place of the list is not known any more on the way to this NO.x
+            lost (int): The place of the list is not known any more on the way to this NO.x, never
+            short (list[int]): Rows the list went further than measured, on each of its first ways
+            downs (int): Drags from the top of the list to its end
 
         Returns:
             tuple[list, set[int]]: Where the list went, the hatcheries seen
@@ -285,13 +304,30 @@ class TestViews:
         main.building_layout = lambda: layout
         main.building_inventory = inventory
         main.building_list_open = lambda: None
-        main.building_list_enter = lambda: went.append('top')
-        main.building_row = lambda slot: slot != lost and (went.append(slot) or True)
-        main.building_scroll = lambda down: went.append('down') or went.count('down') < 3
+        main.building_list_enter = lambda: went.append('top') or at.__setitem__(0, 0)
+        short, at = list(short), [0]
+
+        def building_row(slot, near):
+            if slot == lost:
+                BUILDING_LIST_DRAG.offset = None
+                return False
+            went.append(slot)
+            # its row and the one after it are in view, at the end of the list the last two
+            row = min((slot - 1) // 3, (end - 1) // 3 - 1)
+            BUILDING_LIST_DRAG.offset = LIST_LABEL[1] + 256 * row - 200
+            at[0] = min(row + (short.pop(0) if short else 0), (end - 1) // 3 - 1)
+            return True
+
+        def scroll(down):
+            went.append('down')
+            at[0] += 1
+            return went.count('down') < downs
+
+        main.building_row = building_row
+        main.building_scroll = scroll
         for _ in main.hatch_views(seen):
-            if isinstance(went[-1], int):
-                # its row and the one after it are in view, at the end of the list the last two
-                row = min((went[-1] - 1) // 3, (end - 1) // 3 - 1)
+            if went[-1:] != ['inventory']:
+                row = at[0]
                 numbers = [no for no in range(1, end + 1) if row <= (no - 1) // 3 <= row + 1]
                 main.hatch_list_labels = [
                     ((misread or {}).get(no, no), (171 + 289 * ((no - 1) % 3), 200 + 255 * ((no - 1) // 3 - row)))
@@ -335,6 +371,31 @@ class TestViews:
     def test_end_not_shown(self):
         # the way to the end got lost, the labels are the ones of the row before
         assert self.views([11, 18, 20], lost=32)[0] == [11, 18]
+
+    def test_measured_short(self):
+        # production 12-25 08:46: a drag of 438 px measured as 158, NO.11 was not in view where it was looked for and
+        # the whole list was read, 26 drags and 60 s
+        assert self.views([11, 18, 20], short=[2]) == ([11, 11, 32], {11, 18, 20})
+        assert self.views([11, 18, 20], short=[0, -2]) == ([11, 18, 18, 32], {11, 18, 20})
+        # never where it is looked for: the whole list tells
+        assert self.views([11, 18, 20], short=[2, 2, 2])[0][:4] == [11, 11, 11, 'top']
+
+    def test_whole_list_ends_with_the_last_known(self):
+        # the place got lost: the hatcheries are found on the way down, then only the end is looked at
+        assert self.views([11, 18, 20], lost=11, downs=9) == (['top'] + ['down'] * 5 + [32], {11, 18, 20})
+        # several buildings were placed after it, one of them a hatchery
+        went, seen = self.views([11, 18, 20], standing=(11, 18, 20, 38), end=39, lost=11, downs=9)
+        assert went[6:8] == [32, 'down'] and seen == {11, 18, 20, 38}
+
+    def test_measured_a_little_off(self, monkeypatch):
+        # less than half a row: the place is corrected, and the row is gone to again only if it was not in view
+        main = HomeHatchTask.__new__(HomeHatchTask)
+        main.hatch_list_labels = [(16, (171, 100)), (17, (460, 100))]
+        place = LIST_LABEL[1] + 256 * 5 - 100
+        for measured, moved in ((place + 4, False), (place + 100, True), (None, True)):
+            monkeypatch.setattr(BUILDING_LIST_DRAG, 'offset', measured)
+            assert main.hatch_list_moved() == moved
+            assert BUILDING_LIST_DRAG.offset == place
 
     def test_whole_list(self):
         whole = ['top', 'down', 'down', 'down']
