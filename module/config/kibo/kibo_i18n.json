@@ -2132,15 +2132,15 @@
     "CatchMinutes": {
       "zh-CN": {
         "name": "每只最多抓几分钟",
-        "help": "它打起来的时候 APC 会先飞远，等平静了再回来扔下一张，所以比较花时间。到时间还没抓到就继续原来的任务，并告诉你它还在哪里；填 0 不设上限"
+        "help": "它打起来的时候 APC 会先飞远，等平静了再回来扔下一张，所以比较花时间。到时间还没抓到就继续原来的任务，并告诉你它还在哪里；填 0 不设上限，但连续很多轮一张卡都没用掉、停止运行或快到每日重置时，也会先离开"
       },
       "en-US": {
         "name": "Most minutes for one kibo",
-        "help": "When it fights, APC flies away and comes back for the next card once it is calm, which takes time. After this many minutes the task goes on, and you are told where the kibo still is; enter 0 for no limit"
+        "help": "When it fights, APC flies away and comes back for the next card once it is calm, which takes time. After this many minutes the task goes on, and you are told where the kibo still is; enter 0 for no limit, APC still leaves after many rounds in a row without a card used up, for a stop and shortly before the daily reset"
       },
       "ja-JP": {
         "name": "1体の捕獲にかける最大時間（分）",
-        "help": "キボが襲ってくると APC は一度遠くへ離れ、落ち着いてから戻って次のカードを投げるため、時間がかかります。この時間で捕獲できなければ元のタスクを続け、そのキボがまだどこにいるかを通知します。0 を指定すると上限なしになります。"
+        "help": "キボが襲ってくると APC は一度遠くへ離れ、落ち着いてから戻って次のカードを投げるため、時間がかかります。この時間で捕獲できなければ元のタスクを続け、そのキボがまだどこにいるかを通知します。0 を指定すると上限なしになりますが、カードを1枚も消費しない状態が何度も続いたとき、停止を指示したとき、毎日のリセット直前には一度離れます。"
       }
     },
     "Unproven": {
