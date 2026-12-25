@@ -1879,7 +1879,7 @@
     "ElementMode": {
       "zh-CN": {
         "name": "刷哪些元素",
-        "help": "自动：九种都刷，离目标最远的优先；按养成规划：只刷规划里的星赐还缺的元素，缺多少刷多少，规划还没有结果时同自动；自选：只刷下面选中的元素",
+        "help": "自动：九种都刷，离目标最远的优先（开了「家园币攻略模式」时，只刷规划里输出角色的元素和辅助用的光、木）；按养成规划：只刷规划里的星赐还缺的元素，缺多少刷多少，规划还没有结果时同自动；自选：只刷下面选中的元素",
         "option_i18n": {
           "auto": "自动（最缺的优先）",
           "plan": "按养成规划",
@@ -1888,7 +1888,7 @@
       },
       "en-US": {
         "name": "Elements to farm",
-        "help": "Auto: all nine, the one furthest from its target first; Growth plan: only what the planned 星赐 still lack and no more, as Auto while the plan has no result; Custom: only the elements chosen below",
+        "help": "Auto: all nine, the one furthest from its target first (with the Homestead coin guide on, only the elements of the planned attackers, and light and wood of the supports); Growth plan: only what the planned 星赐 still lack and no more, as Auto while the plan has no result; Custom: only the elements chosen below",
         "option_i18n": {
           "auto": "Auto (scarcest first)",
           "plan": "Growth plan",
@@ -1897,7 +1897,7 @@
       },
       "ja-JP": {
         "name": "周回する元素の選択方式",
-        "help": "自動：9種類すべてを対象に、目標から最も遠い元素を優先します。育成プラン準拠：プランの星祝に不足している元素だけを、足りない分だけ集めます（プランの結果がまだないときは「自動」と同じ）。カスタム選択：下で選んだ元素だけを集めます。",
+        "help": "自動：9種類すべてを対象に、目標から最も遠い元素を優先します（「農園コイン金策モード」がオンのときは、プランのアタッカーの元素と、サポートが使う光・木だけ）。育成プラン準拠：プランの星祝に不足している元素だけを、足りない分だけ集めます（プランの結果がまだないときは「自動」と同じ）。カスタム選択：下で選んだ元素だけを集めます。",
         "option_i18n": {
           "auto": "自動（最不足元素を優先）",
           "plan": "育成プラン準拠",

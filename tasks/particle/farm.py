@@ -66,9 +66,9 @@ from tasks.map.route.record import RouteRecord, respawn_time
 from tasks.map.route.target import select_targets
 from tasks.map.world.world import DONE, FAILED, SKIP, World
 from tasks.particle.plan import (
-    CURRENCY_PARTICLE, PARTICLE_OPTIONS, PARTICLE_PLANES, PROTECTED_CAMP_M, ParticleGain, camp_elements,
-    element_particles, elite_targets, is_elite, leg_seconds, leg_value, particle_targets, particle_targets_of,
-    particle_weights, particles_reached, sort_legs, target_camp,
+    CURRENCY_PARTICLE, PARTICLE_CURRENCY, PARTICLE_OPTIONS, PARTICLE_PLANES, PROTECTED_CAMP_M, ParticleGain,
+    camp_elements, element_particles, elite_targets, is_elite, leg_seconds, leg_value, particle_targets,
+    particle_targets_of, particle_weights, particles_reached, sort_legs, target_camp,
 )
 from tasks.particle.ui import ParticleUI
 from tasks.planner.particle import particle_need
@@ -313,20 +313,49 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     Settings
     """
 
-    @property
-    def particle_chosen(self):
-        if self.config.ParticleFarm.ElementMode == 'custom':
+    def particle_choice(self):
+        """
+        Returns:
+            tuple[tuple[str, ...], str]: Particles to farm; the setting that chose them, for the log
+        """
+        mode = self.config.ParticleFarm.ElementMode
+        if mode == 'custom':
             chosen = tuple(e for e in self.config.ParticleFarm.Elements if e in PARTICLE_OPTIONS)
             if chosen:
-                return chosen
+                return chosen, 'ParticleFarm.Elements'
             logger.warning('No particle chosen, farming all of them')
+        elif mode == 'plan' and self.particle_plan_goal is not None:
+            # What the plan is short of, whether or not the coin guide has a use for it
+            return tuple(e for e in PARTICLE_OPTIONS if PARTICLE_CURRENCY[e] in self.particle_plan_goal), \
+                'the growth plan'
         elif home_coin_guide(self.config):
             from tasks.planner.model import plan_load
             plan = plan_load(self.config)
             chosen = guide_particle_choices(plan.characters) if plan is not None else ()
             if chosen:
-                return chosen
-        return PARTICLE_OPTIONS
+                return chosen, 'Home.CoinGuide'
+        return PARTICLE_OPTIONS, 'ParticleFarm.ElementMode'
+
+    @property
+    def particle_chosen(self):
+        return self.particle_choice()[0]
+
+    def particle_nothing(self, amounts):
+        """
+        Args:
+            amounts (dict[int, int]): Of a run with nothing to do
+
+        Returns:
+            str: Why, for the log: the settings together can leave nothing to farm
+        """
+        chosen, by = self.particle_choice()
+        goals = particle_targets_of(self.particle_caps, self.particle_target)
+        reached = [f'{self.particle_name(c)} {amounts.get(c, 0)}/{goals[c]}'
+                   for c in map(PARTICLE_CURRENCY.get, chosen) if goals[c]]
+        if not reached:
+            return f'{by} is short of no particle'
+        left = '' if len(chosen) == len(PARTICLE_OPTIONS) else ', the others are not farmed'
+        return f'{", ".join(reached)} reached the target, chosen by {by}{left}'
 
     @property
     def particle_target(self):
@@ -1608,7 +1637,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self.particle_update()
         before = dict(self.particle_amounts or {})
         if before and particles_reached(before, self.particle_caps, self.particle_target, self.particle_chosen):
-            logger.info('Every chosen particle is at its target')
+            logger.info(f'Nothing to farm because {self.particle_nothing(before)}')
             self.config.task_delay(server_update=True)
             return
         weights = {CURRENCY_PARTICLE[c]: round(w, 2) for c, w in self.particle_weights.items()}
