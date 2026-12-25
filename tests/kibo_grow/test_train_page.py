@@ -164,6 +164,9 @@ class TestRun:
         self.trained = []
         monkeypatch.setattr(main, 'kibo_queue_enter', lambda row: True)
         monkeypatch.setattr(main, 'feed_kibo_read', lambda: (BUG, 40, 6012))
+        monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: None)
+        self.queue = True
+        monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default: self.queue)
         monkeypatch.setattr(main, 'train_kibo', lambda species, score, house, log: self.trained.append(
             (species.cn, score, house)) or True)
         record = BoxRecord.for_config(main.config)
@@ -183,6 +186,10 @@ class TestRun:
 
     def test_carry_only(self, main):
         main.config.KiboGrow.Members = 'carry'
+        assert main.train_queue() == [] == self.trained
+
+    def test_queue_not_raised(self, main):
+        self.queue = False
         assert main.train_queue() == [] == self.trained
 
     @pytest.mark.parametrize('opened', [True, False])
