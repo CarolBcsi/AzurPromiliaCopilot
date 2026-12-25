@@ -15,8 +15,8 @@ from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, Difficul
 from tasks.combat.stamina import STAMINA_MINUTES
 from tasks.combat.tiers import TierMemory
 from tasks.planner.farm import unlock_player_level
-from tasks.planner.model import plan_load
-from tasks.weekly.boss import boss_pick
+from tasks.planner.model import item_text, plan_load
+from tasks.weekly.boss import boss_material, boss_pick
 from tasks.weekly.keywords import WeeklyBoss
 
 WEEKLY_DIFFICULTY = DifficultyBar('WeeklyDifficulty', first=(891, 268))
@@ -241,6 +241,24 @@ class Weekly(Combat, CombatDifficulty):
             return False
         return super()._combat_chest_decide()
 
+    def weekly_call_growth(self, boss):
+        """
+        A character of the growth plan waited for the material just claimed: read the bag and let Grow make the 临阶
+        now. Both have run before this task on a Monday, and Grow presses only on what the Planner has read.
+
+        Args:
+            boss (WeeklyBoss): The one claimed
+        """
+        if not self.combat_claimed or not all(
+                self.config.cross_get('Grow', 'Grow', arg, False) for arg in ('TeamStar', 'TeamRankUp', 'RankUpBoss')):
+            return
+        plan = plan_load(self.config)
+        if plan is None or not any(need.short > 0 and tuple(need.item) == boss_material(boss) for need in plan.needs):
+            return
+        logger.info(f'The growth plan waited for {item_text(boss_material(boss))}, call Planner and Grow')
+        for task in ('Planner', 'Grow'):
+            self.config.task_call(task, force_call=False)
+
     def weekly_delay_monday(self):
         logger.info('No weekly claim left, wait for next week')
         self.config.task_delay(server_update='weekday1-04:00')
@@ -286,6 +304,7 @@ class Weekly(Combat, CombatDifficulty):
                 self.combat(cost=cost, limit=1, claim=False)
             elif self.combat(cost=cost, limit=remain or WEEKLY_TOTAL):
                 self.combat_call_quests()
+                self.weekly_call_growth(boss)
             # The one below was cleared, or this one would be locked
             tiers.mark(key, difficulty - 1)
             tiers.result(key, difficulty, self)
