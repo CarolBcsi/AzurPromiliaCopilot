@@ -479,7 +479,7 @@ class TestBosses:
                 self.runs.append(('boss', species, kwargs))
                 assert self.farm_cards_only and self.kibo_farm_deadline.limit == collector.BOSS_SECONDS
                 # Written before the fight
-                assert self.state.missed == {'boss:1011012': collector.BOSS_TRIES}
+                assert self.state.missed[f'boss:{kwargs["boss_id"]}'] == collector.BOSS_TRIES
                 result = self.results.pop(0)
                 if result == 'error':
                     raise GameStuckError
@@ -579,11 +579,28 @@ class TestBosses:
         task.run()
         assert task.runs == []
 
+    def two_bosses(self, task):
+        both = {self.MONKEY, self.NIGHT}
+        task.blocked, task.wanted, task.results = dict.fromkeys(both, 'boss'), (both | {3}, set()), ['caught'] * 2
+
+    def test_a_boss_after_the_other(self, task):
+        self.two_bosses(task)
+        task.run()
+        assert [run[0] for run in task.runs] == ['boss', 'boss', 'camps']
+
     def test_the_last_place_went_to_a_boss(self, task):
         """No camp and no second boss after it"""
         boss = task.collect_boss
         task.collect_boss = lambda b: (boss(b), setattr(task, 'kibo_box_full', True))
-        task.results = ['caught'] * 2
+        self.two_bosses(task)
+        task.run()
+        assert [run[0] for run in task.runs] == ['boss']
+        assert task.delays == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
+
+    def test_a_boss_took_the_third_last_place(self, task, monkeypatch):
+        """The last two are for special kibo: none for the second boss"""
+        monkeypatch.setattr(collector, 'kibo_room_special', lambda config: bool(task.runs))
+        self.two_bosses(task)
         task.run()
         assert [run[0] for run in task.runs] == ['boss']
         assert task.delays == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]

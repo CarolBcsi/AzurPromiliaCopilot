@@ -735,6 +735,9 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             if self.kibo_box_full or time_up(self.kibo_collect_deadline):
                 break
             self.collect_boss(boss)
+            if not self.kibo_box_full and kibo_room_special(self.config):
+                logger.info(SPECIAL_ROOM_TEXT)
+                self.kibo_box_full = True
         if not self.kibo_box_full:
             self.kibo_collect(
                 catchable, goal=goal, card=config.Card, reserve=config.CardReserve,
