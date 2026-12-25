@@ -43,7 +43,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - With "Enable Exception Handling" off, it stops at the first error.
 
 **Taking Turns**
-- Exploration, gathering, field chests, particles, the map stroll, kibo farming and the side quests have no fixed end. They take turns once everything else is done. "Share of World Exploration" sets how much more time exploration gets.
+- Exploration, gathering, field chests, particles, the map stroll, kibo farming and the side quests have no fixed end. They take turns once everything else is done. "Share of Exploration" sets how much more time world exploration and kibo collection (until every kibo was star-linked once) get; one that found nothing for 30 minutes gets the normal share that day.
 - The main story comes last.
 - When you press stop, these tasks and the main story finish only the step they are at (one spot, one fight) instead of the rest of their time, and go on after the next start. So do the longer daily tasks (kibo duels, commissions, crisis hunts, the abyss, training, growth, affinity, shops, home): they stop after the fight, character or shop they are at. Other tasks run to their end first.
 

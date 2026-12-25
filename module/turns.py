@@ -9,7 +9,10 @@ Here they come after every ordinary task and share the time that is left:
 - a run is a slice, it ends at the time limit of the task and then calls `turn_delay()`;
 - the next slice goes to the task that had the least time today for its share, on a tie in the order of OPEN_ENDED;
 - StoryQuest only runs when none of the others is due, whatever time they had;
-- WorldExplore gets twice the time of another one by default (setting TaskTurns.ExploreShare);
+- the tasks for the 探索度 get twice the time of another one by default (setting TaskTurns.ExploreShare): WorldExplore,
+  and KiboCollect until every species was star-linked once. One that found nothing in its last 30 minutes has the time
+  of any other task until it finds something or the day is over (12-22..12-25: 354 min of WorldExplore on challenges it
+  could not win, while KiboCollect, three new species in the 14 min of its only run, waited for a first turn);
 - one that can leave before its limit asks `turn_gives_way()`: an ordinary task that is due waits until the slice had
   its 30 minutes, except for the few that cannot wait.
 
@@ -33,9 +36,10 @@ from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
 
-# The short ones first: what is left of them after a slice is little
-OPEN_ENDED = ('Chest', 'Gather', 'WorldExplore', 'KiboRare', 'ParticleFarm', 'Stroll', 'BossDaily', 'KiboCatch',
-              'KiboCollect', 'EventSim', 'SideQuest', 'StoryQuest')
+# First what is there for a short time only and what brings the most 探索度 a minute, then the short ones: what is left
+# of them after a slice is little
+OPEN_ENDED = ('KiboRare', 'KiboCollect', 'Chest', 'Gather', 'WorldExplore', 'ParticleFarm', 'Stroll', 'BossDaily',
+              'KiboCatch', 'EventSim', 'SideQuest', 'StoryQuest')
 # Ordinary tasks that took more than 10 minutes in the logs of 12-2026, or do one fight or one walk after the other. A
 # unit is a duel, a fight, a lesson, a visit, a shop. Not here:
 # - HomeProduce works through one plan, and what it notes at its end is only right for all of it
@@ -51,6 +55,8 @@ SLICE_MINUTES = 30
 # report have the time the player chose. Near the reset none waits, what it claims may be gone after it
 URGENT = ('RestartDevice', 'RestartGame', 'DailyReport', 'Dungeon')
 RESET_NEAR_MINUTES = 60
+# An exploration task without a find for so long has no bigger share any more, see exploring()
+FRUITLESS_SECONDS = 30 * 60
 # A slice shorter than this that wants another one at once found nothing to do
 SHORT_SLICE_SECONDS = 60
 SHORT_SLICE_DELAY = 5
@@ -68,18 +74,38 @@ class TurnRecord:
         Returns:
             dict[str, float]:
         """
+        return self._today('used')
+
+    def fruitless(self):
+        """
+        Returns:
+            dict[str, float]: Seconds each task ran since it found something, only those that ran without
+        """
+        return self._today('fruitless')
+
+    def add(self, task, seconds, found=None):
+        """
+        Args:
+            task (str):
+            seconds (float):
+            found (int): Turn.found, None if the task does not tell
+        """
+        used, fruitless = self.load(), self.fruitless()
+        used[task] = round(used.get(task, 0) + seconds, 1)
+        if found:
+            fruitless.pop(task, None)
+        elif found is not None:
+            fruitless[task] = round(fruitless.get(task, 0) + seconds, 1)
+        self.file.save({'day': self._day(), 'used': used, 'fruitless': fruitless})
+
+    def _today(self, key):
         if not self.file.exists():
             return {}
         data = self.file.load()
-        used = data.get('used')
-        if data.get('day') != self._day() or not isinstance(used, dict):
+        rows = data.get(key)
+        if data.get('day') != self._day() or not isinstance(rows, dict):
             return {}
-        return {k: float(v) for k, v in used.items() if isinstance(v, (int, float))}
-
-    def add(self, task, seconds):
-        used = self.load()
-        used[task] = round(used.get(task, 0) + seconds, 1)
-        self.file.save({'day': self._day(), 'used': used})
+        return {k: float(v) for k, v in rows.items() if isinstance(v, (int, float))}
 
     def _day(self):
         return self.config.servertime.get_last_update(RESET).isoformat()
@@ -93,6 +119,8 @@ class Turn:
         self.start = time.perf_counter()
         # If the task was told to end because of a stop, see stop_requested()
         self.stopped = False
+        # What the task got done in this turn, None if it does not tell, see turn_found()
+        self.found = None
 
     def is_kept(self):
         return time.perf_counter() - self.start < SLICE_MINUTES * 60
@@ -122,6 +150,21 @@ def turn_stopped(config):
     """
     turn = getattr(config, 'turn', None)
     return turn is not None and turn.stop_requested()
+
+
+def turn_found(config, count):
+    """
+    Something is done in the turn that runs now: a place collected, a challenge won, an egg, a species caught for the
+    first time. A task that wants to be measured by it (exploring()) says 0 at its start: a turn that ends in an error
+    counts too.
+
+    Args:
+        config (Config):
+        count (int):
+    """
+    turn = getattr(config, 'turn', None)
+    if turn is not None:
+        turn.found = (turn.found or 0) + count
 
 
 class TurnLimit(Timer):
@@ -181,6 +224,23 @@ def open_ended_tasks(config, used):
     return out
 
 
+def exploring(config, fruitless):
+    """
+    Args:
+        config (Config):
+        fruitless (dict[str, float]): TurnRecord.fruitless()
+
+    Returns:
+        set[str]: Tasks with the bigger share: they are for the 探索度, and they get on with it
+    """
+    out = {'WorldExplore'}
+    value, total = (config.cross_get('Dashboard', 'KiboCollected', arg, default=0) or 0 for arg in ('Value', 'Total'))
+    # Afterwards it catches the same species again, for 星识经验. No total: it never ran
+    if not total or value < total:
+        out.add('KiboCollect')
+    return {task for task in out if fruitless.get(task, 0) < FRUITLESS_SECONDS}
+
+
 def sort_turns(config, tasks, turn=None):
     """
     Args:
@@ -193,14 +253,16 @@ def sort_turns(config, tasks, turn=None):
     """
     if not any(t.TaskName in OPEN_ENDED for t in tasks):
         return tasks
-    used = TurnRecord(config).load()
+    record = TurnRecord(config)
+    used = record.load()
     names = open_ended_tasks(config, used)
     explore = max(config.cross_get('Alas', 'TaskTurns', 'ExploreShare', default=2), 1)
+    bigger = exploring(config, record.fruitless())
 
     def key(item):
         name = item.TaskName
         kept = turn is not None and turn.task == name and turn.is_kept()
-        share = explore if name == 'WorldExplore' else 1
+        share = explore if name in bigger else 1
         return name == LAST, not kept, used.get(name, 0) / share, names.index(name)
 
     ordinary = [t for t in tasks if t.TaskName not in names]

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from module.config.config_file import ConfigFile
+from module.turns import Turn
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collect import (
     EMPTY_RETRY, LOOK_SECONDS, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops,
@@ -172,7 +173,9 @@ class TestRun:
 
     def test_each_once(self, tmp_path, stops):
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
+        run.config.turn = Turn('KiboCollect')
         assert run.kibo_collect({SMALL, HEAVY}, goal=1) == 2
+        assert run.config.turn.found == 2
         # 小岩蹄 had its catch at the first stop, no second card on it
         assert run.visited == ['near', 'far'] and run.cards == 2
         # Nothing left to look for at either, no look round after the catch
@@ -196,7 +199,10 @@ class TestRun:
 
     def test_more_on_the_way(self, tmp_path, stops):
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
+        run.config.turn = Turn('KiboCollect')
         assert run.kibo_collect({SMALL, HEAVY}, goal=5) == 2
+        # The second one of a species is no find
+        assert run.config.turn.found == 2 < run.cards
         assert run.cards == 3 and run._catch_record.count(SMALL) == 2
         # The short look after a catch
         assert run.looks == [False, True, False, True, True]

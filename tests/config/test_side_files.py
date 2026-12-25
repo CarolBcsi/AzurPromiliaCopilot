@@ -81,7 +81,7 @@ FILES = {
         'time': 1, 'scan_time': 1, 'slots': {'3': 5}, 'absent': {'3': 1}, 'gather_day': server_day(),
         'gather_idle': {'3': True}}),
     'recipes': (recipes, {'lists': {'cn:1:0': {'cells': [['a', 'b', [1, 2, 3, 4], 1, 1, 1, 1]], 'whole': ''}}}),
-    'turns': (turns, {'day': '', 'used': {'Chest': 3}}),
+    'turns': (turns, {'day': '', 'used': {'Chest': 3}, 'fruitless': {'Chest': 3}}),
     'boss_daily_state': (boss_daily_state, {
         'date': server_day(), 'losses': {'1001002': 1}, 'beaten': {'1001002': 1}, 'skipped': {'1001003': 'shiny'},
         'unreachable': {'1001001': 1},

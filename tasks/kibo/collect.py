@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, replace
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
-from module.turns import time_up
+from module.turns import time_up, turn_found
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
 from tasks.kibo.farm import (
@@ -552,6 +552,10 @@ class KiboCollectMixin:
             state.save()
             before = first
             first, more = self.kibo_collect_wanted(species, goal)
+            # One whose name was not read may be a first catch as well
+            unnamed = result == 'caught' and self.caught_kibo is None and before & set(stop.wants)
+            if before - first or unnamed:
+                turn_found(self.config, 1)
             for s in sorted(before - first):
                 logger.info(f'[KiboCollect] first catch of {KiboSpecies.instances[s].cn}, '
                             f'{len(species) - len(first)} / {len(species)}')

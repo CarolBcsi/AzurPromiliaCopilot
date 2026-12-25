@@ -228,7 +228,7 @@ class Scheduler(TaskEntryGenerated):
         if turn is not None and turn.stopped and success:
             turn_keep_due(self.config, task)
         if counted and task in OPEN_ENDED:
-            self._turn_result(task, success, seconds=time.perf_counter() - start)
+            self._turn_result(task, success, seconds=time.perf_counter() - start, found=turn.found)
         if waiting and isinstance(self._task_error, OtherDeviceError):
             self._other_device(task, self._task_error, seconds=time.perf_counter() - start)
             raise _RestartCalled('RestartGame')
@@ -251,11 +251,11 @@ class Scheduler(TaskEntryGenerated):
         from tasks.map.control.camera_drag import CameraDrag
         CameraDrag.save_all()
 
-    def _turn_result(self, task, success, seconds):
+    def _turn_result(self, task, success, seconds, found=None):
         """
         The time an open-ended task had, for the turns between them
         """
-        TurnRecord(self.config).add(task, seconds)
+        TurnRecord(self.config).add(task, seconds, found=found)
         if success and seconds < SHORT_SLICE_SECONDS and not BackendBridge().scheduler_stopping.is_set():
             next_run = self.config.cross_get(task, 'Scheduler', 'NextRun')
             if next_run is not None and next_run <= getnow():
