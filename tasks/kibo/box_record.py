@@ -112,6 +112,9 @@ class BoxRecord:
         self.gone: List[dict] = list(data.get('released') or [])
         # The game day on which 放生确认 gave less than one reward a kibo
         self.reward_day: str = str(data.get('reward_day') or '')
+        # The last count of every house: {'time', 'occupied', 'capacity'}, {} if there is none. 'time' is from before
+        # the first house, so whatever came in later, caught or hatched or given, is not in it
+        self.fill: Dict[str, int] = dict(data.get('fill') or {})
 
     @classmethod
     def for_config(cls, config) -> 'BoxRecord':
@@ -121,7 +124,7 @@ class BoxRecord:
         self.file.save({'houses': {
             str(house): {'time': self.times.get(house, 0), 'kibo': [asdict(k) for k in kibo]}
             for house, kibo in sorted(self.houses.items())}, 'released': self.gone[-RELEASED_LIMIT:],
-            'reward_day': self.reward_day})
+            'reward_day': self.reward_day, 'fill': self.fill})
 
     @property
     def kibo(self) -> List[BoxKibo]:
@@ -173,6 +176,15 @@ class BoxRecord:
         self.times.update(dict.fromkeys(times, 0))
         self.save()
         return times
+
+    def filled(self, fill: Dict[int, int], capacity: int, start: float):
+        """
+        Args:
+            fill: House -> kibo in it, of a count that left no house out
+            capacity: Slots of all of them
+            start: Unix time before the first house was counted
+        """
+        self.fill = {'time': int(start), 'occupied': sum(fill.values()), 'capacity': int(capacity)}
 
     def rewards_left(self, now=None) -> int:
         """Kibo that may still go today with a reward each, as far as APC knows: the player releases by hand as well"""

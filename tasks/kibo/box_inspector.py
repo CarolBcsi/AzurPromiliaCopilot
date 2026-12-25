@@ -605,6 +605,9 @@ class KiboBoxInspector(UI):
     # How the last box_safe_release() ended, and if 确认 of 放生确认 was tapped in it
     release_state = ''
     release_tapped = False
+    # If the last box_slots_still() saw all of them stand still, and the boxes of the last box_fill_scan() where not
+    slots_steady = True
+    box_unsteady = frozenset()
 
     def box_inspect_slot(self, row: int, col: int, slot_index: int = 0) -> KiboRecord:
         """
@@ -1169,6 +1172,7 @@ class KiboBoxInspector(UI):
             in: page_kibo
         """
         slots = None
+        self.slots_steady = True
         still = Timer(2, count=4)
         for _ in self.loop(timeout=(12, 12)):
             now = box_occupied_slots(self.device.image)
@@ -1177,6 +1181,7 @@ class KiboBoxInspector(UI):
                 still.reset()
             elif len(now) >= PET_BOX_LIMIT or still.reached():
                 return now
+        self.slots_steady = False
         logger.warning(f'KiboBox: the kibo of the box do not stand still, {len(slots or ())} seen')
         return slots or []
 
@@ -1264,7 +1269,8 @@ class KiboBoxInspector(UI):
         """
         self.box_goto_first()
         index = self.box_index_still()
-        fill = {}
+        fill, unsteady = {}, set()
+        self.box_unsteady = unsteady
         if index is None:
             logger.warning('KiboBox: no number of a box to be read, nothing is counted')
             return fill
@@ -1272,6 +1278,8 @@ class KiboBoxInspector(UI):
             if index in fill:
                 break
             fill[index] = len(self.box_slots_still())
+            if not self.slots_steady:
+                unsteady.add(index)
             turned = self.box_turn(KIBO_BOX_NEXT, index)
             if turned is None:
                 break
@@ -1280,6 +1288,8 @@ class KiboBoxInspector(UI):
         for index in range(1, max(fill)):
             if index not in fill and self.box_goto(index):
                 fill[index] = len(self.box_slots_still())
+                if not self.slots_steady:
+                    unsteady.add(index)
         fill = dict(sorted(fill.items()))
         logger.attr('KiboBoxFill', fill)
         return fill
