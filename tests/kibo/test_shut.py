@@ -7,6 +7,7 @@ import cv2
 import pytest
 
 from module.config.config import Config
+from tasks.combat.field import SHUT_STEP_RUN
 from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.shut import FIGHT, KEEP_FRAMES, RIDING, UNSEEN, StarlinkShut
@@ -142,3 +143,85 @@ def test_on_a_mount_she_gets_off(main):
     main.ensure_on_foot = lambda: calls.append('off')
     main.kibo_held('refused')
     assert calls == ['off'] and main.world_held == ''
+
+
+class Tapped(KiboCatchUI):
+    """The world HUD with a clock: the star-link button counts only in the `heard` try, from 0"""
+
+    def __init__(self, now, heard):
+        super().__init__(config=Config('template', task='KiboCatch'), device=Device())
+        self.device.image = frame('calm')
+        self.device.click = lambda button: None
+        self.now = now
+        self.heard = heard
+        self.did = []
+
+    def loop(self, skip_first=True, timeout=None):
+        for _ in range(300):
+            self.now[0] += .3
+            yield self.device.image
+        raise AssertionError('No end')
+
+    def is_in_main(self):
+        return self.did.count('tap') <= self.heard
+
+    def is_in_starlink(self, interval=0):
+        return not self.is_in_main()
+
+    def handle_starlink_enter(self, **kwargs):
+        tapped = super().handle_starlink_enter(**kwargs)
+        if tapped:
+            self.did.append('tap')
+        return tapped
+
+    def starlink_shut_step(self):
+        self.did.append('step')
+        self.now[0] += .8
+        return True
+
+    def is_kibo_box_full_toast(self):
+        return False
+
+    def starlink_card_set(self, *args, **kwargs):
+        # Open: that is all these tests are about
+        raise EOFError
+
+
+def tapped(monkeypatch, heard, **kwargs):
+    now = [1000.]
+    monkeypatch.setattr('time.perf_counter', lambda: now[0])
+    main = Tapped(now, heard)
+    try:
+        result = main.catch(card='blue', **kwargs)
+    except EOFError:
+        result = 'open'
+    return result, main.did
+
+
+def test_a_step_before_the_next_tap(monkeypatch, kept):
+    assert tapped(monkeypatch, 0) == ('open', ['tap']) and not kept
+    assert tapped(monkeypatch, 1) == ('open', ['tap', 'step', 'tap'])
+    assert [name for _, _, name in kept] == ['starlink_ignored']
+
+
+def test_refused_after_four_taps(monkeypatch, kept):
+    result, did = tapped(monkeypatch, 9)
+    assert result == 'refused' and did[:7] == ['tap', 'step'] * 3 + ['tap'] and did.count('tap') == 4
+    assert kept[-1][2] == 'starlink_shut_unseen'
+
+
+def test_a_weakened_boss_is_not_left(monkeypatch, kept):
+    result, did = tapped(monkeypatch, 9, boss=True)
+    assert result == 'refused' and set(did) == {'tap'} and did.count('tap') == 4
+
+
+def test_no_step_on_a_mount(monkeypatch, kept):
+    monkeypatch.setattr(Tapped, 'starlink_shut_signs', lambda self: [RIDING])
+    result, did = tapped(monkeypatch, 9)
+    assert result == 'refused' and set(did) == {'tap'}
+
+
+def test_the_step_is_back_from_the_kibo(main):
+    holds = []
+    main.joystick_hold = lambda dx, dy, duration: holds.append((dx, dy > 0, duration))
+    assert main.starlink_shut_step() and holds == [(0, True, SHUT_STEP_RUN)]

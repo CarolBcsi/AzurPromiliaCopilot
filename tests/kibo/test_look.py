@@ -20,7 +20,13 @@ class Look(Walker):
     kibo_is_new = kibo.KiboCatch.kibo_is_new
     _kibo_bearing = staticmethod(kibo.KiboCatch._kibo_bearing)
     kibo_place = kibo.KiboCatch.kibo_place
+    _kibo_plates_wanted = kibo.KiboCatch._kibo_plates_wanted
+    _kibo_sight_set = kibo.KiboCatch._kibo_sight_set
     bars = {}
+
+    def kibo_stand_here(self):
+        # In the middle of the camp, see test_stand.py
+        return None
 
     def _kibo_spot_bars(self):
         # View -> screen x of the HP bars there
@@ -157,6 +163,7 @@ def test_no_runs_past_one_that_is_near(monkeypatch):
 
     class Near(MagicMock):
         _kibo_approach_cap = staticmethod(lambda y: caps.append(y) or 0)
+        kibo_stand_here = staticmethod(lambda: None)
 
     monkeypatch.setattr(kibo, 'Timer', lambda seconds, count: MagicMock(
         **{'start.return_value.reached.side_effect': [False] * count + [True]}))

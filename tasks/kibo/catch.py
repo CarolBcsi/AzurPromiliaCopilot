@@ -123,6 +123,9 @@ NOTICE_BAR_WHITE = 200
 # Seconds before the star-link button is clicked once more. The mode took up to 1.9 s to open, and of three times with
 # two clicks 1.5 to 1.9 s apart it was closed twice (12-22 to 12-24)
 ENTER_SECONDS = 3.
+# A tap that counts opens the mode after 0.9 s, 2 of 382 took longer than this (logs of December). One without an answer
+# by then was ignored
+IGNORED_SECONDS = 2.2
 # Top-center system flyTip / toast band (covers standard flyTip y=100..145 and stacked notices down to y=260)
 OCR_STARLINK_TOAST_AREA = (320, 95, 960, 260)
 BOX_FULL_KEYWORDS = ('奇波小屋已满', '整理奇波小屋', '小屋已满', '奇波小屋容量已满')
@@ -562,6 +565,7 @@ class KiboCatchUI(UI):
     # What the screen showed when star-link mode did not open the last time, None if it always did; frames kept of it
     starlink_shut: 'StarlinkShut | None' = None
     _shut_frames = 0
+    _ignored_frames = 0
     _card_stock = None
     _catch_record = None
     _last_slot_cards = None
@@ -685,6 +689,23 @@ class KiboCatchUI(UI):
         self.starlink_shut = shut
         if self._shut_frames < KEEP_FRAMES and shut.keep():
             self._shut_frames += 1
+
+    def starlink_tap_ignored(self, shut):
+        """
+        A tap on the star-link button without an answer: how she stands then is kept, whatever the next one does
+        """
+        logger.info(f'Star-link tap ignored: {shut}')
+        if self._ignored_frames < KEEP_FRAMES and shut.keep_tap(self.device.image):
+            self._ignored_frames += 1
+
+    def starlink_shut_step(self):
+        """
+        The button was tapped and nothing opened: a few steps, for a tap at once after them
+
+        Returns:
+            bool: If she moved, False for a task that cannot walk
+        """
+        return False
 
     def handle_starlink_enter(self, interval=ENTER_SECONDS):
         """
@@ -2118,8 +2139,9 @@ class KiboCatchUI(UI):
         wait_settle = False
         stock_synced = False
         # The star-link button tapped this long without star-link mode opening: refused, e.g. in a fight. The
-        # button is tapped every 3 s
-        refuse_timer = Timer(8, count=3)
+        # button is tapped every 3 s, so four times
+        refuse_timer = Timer(11, count=4)
+        ignored_timer = Timer(IGNORED_SECONDS, count=2)
         shut = StarlinkShut()
         toast_timer = Timer(1, count=1)
         toast_read = False
@@ -2217,8 +2239,17 @@ class KiboCatchUI(UI):
                         self.starlink_shut_keep(shut)
                         result = 'refused'
                         break
+                    if not boss and ignored_timer.started() and ignored_timer.reached():
+                        ignored_timer.clear()
+                        self.starlink_tap_ignored(shut)
+                        # On a mount no step helps, and a weakened boss is not left
+                        if RIDING not in shut.signs and self.starlink_shut_step():
+                            # The next tap comes before anything hits her again
+                            toast_timer.reset()
+                            continue
                 if self.handle_starlink_enter():
                     refuse_timer.start()
+                    ignored_timer.reset()
                     toast_timer.clear()
                 continue
             notice_timer.clear()

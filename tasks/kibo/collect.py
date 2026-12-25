@@ -32,6 +32,7 @@ from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.keywords.pack import PACKS
 from tasks.kibo.progress import LIMIT
 from tasks.kibo.special import LEFT_SECONDS, RARE_SPECIES
+from tasks.kibo.stand import attackers_near
 from tasks.kibo.target import (
     LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_LINK, camp_fights, camp_reborn, near_camps)
 from tasks.kibo.walk_limit import DETOUR
@@ -344,8 +345,10 @@ class KiboCollectMixin:
                     break
                 continue
             if self.kibo_spot_bar and result in ('none', 'refused') and not self.kibo_seen and not self.knocked_out:
-                # A bar has no name, and a fight mostly keeps star-link mode shut: one try, 3 of 32 were a catch
-                result = 'bar'
+                # A bar has no name, and a fight mostly keeps star-link mode shut: one try, 3 of 32 were a catch. Where
+                # some attack by themselves they are the ones: back once in this round, their alarm is over by then. To
+                # beat them took 44 to 118 s at the camp of 笑面蝠 (six fights), and that is the one to catch
+                result = 'missed' if attackers_near(stop.plane, stop.position) else 'bar'
                 break
             if result == 'none' and self.kibo_spot_sighted and not sighted and not self.knocked_out:
                 # A plate, and nothing came under the crosshair: it is here. A second aim is 40 s, the next stop minutes
@@ -584,14 +587,15 @@ class KiboCollectMixin:
     def collect_plate_wanted(self, plate, goal):
         """
         Returns:
-            bool: False if the plate names a species that has its goal; an unreadable name may be a wanted one
+            int: 0 if the plate names a species that has its goal, 1 for an unreadable name, that may be a wanted one, 2
+                for the name of a wanted one: it comes before the others of its camp. 3 for a special kibo
         """
         from tasks.kibo.shiny import is_shiny_name, plate_name
         # Without the icon its name was read when it was found
         name = plate.name or plate_name(self.device.image, plate)
         if is_shiny_name(name):
-            return True
+            return 3
         kibo = KiboSpecies.find_ocr(name) if name else None
         if kibo is None:
-            return True
-        return kibo.id not in self._farm_full and (self.kibo_catch_record().count(kibo) or 0) < goal
+            return 1
+        return 2 if kibo.id not in self._farm_full and (self.kibo_catch_record().count(kibo) or 0) < goal else 0
