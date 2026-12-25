@@ -15,7 +15,7 @@ from tasks.planner.model import (
     AVATAR, EXP, FRUIT, UNI, CharacterState, GearState, Need, Plan, SoulState, StarState, Targets, allocate,
     auto_order, bill_gear, bill_level, bill_star, character_bill, character_steps, held_covers, item_amount, item_key,
     level_cap, next_level_cap,
-    order_needs, plan_needs, soul_target)
+    order_needs, plan_needs, soul_target, uni_ahead)
 from tasks.planner.report import dashboard_values, held_lines
 from tasks.planner.stock import stock_scan_items
 from tasks.weekly.keywords import WeeklyBoss
@@ -37,6 +37,26 @@ def team():
         CharacterState(name='涂山小玉', level=60, exp=0, kibo=50, row=0, hp=4500,
                        soul=SoulState(soul=soul_of(2).id, level=50, exp=0, cap=50)),
     ]
+
+
+class TestAhead:
+    @pytest.mark.parametrize('level, soul', [
+        # 星识 57: Lv90 is three levels away, only the needs count. From 58 on the 灵子 Lv80 -> 90 is saved for
+        (57, False), (58, True), (59, True)])
+    def test_next_cap(self, level, soul):
+        states = [CharacterState(name=AVATAR, level=80, exp=0, kibo=80, row=0, hp=9000,
+                                 soul=SoulState(soul=10253, level=80, exp=0, cap=80))]
+        needs = [Need(item=UNI, amount=41000, owner=AVATAR, part='next'), Need(item=EXP, amount=5, owner=AVATAR,
+                                                                              part='next'),
+                 # What the bag covers is still to be spent
+                 Need(item=UNI, amount=9000, owner=AVATAR, part='gear', short=0)]
+        plan = Plan(player_level=level, characters=states, targets=[Targets()], needs=needs)
+        assert uni_ahead(plan) == 50000 + 57800 * soul
+        plan.targets = [Targets(soul=False)]
+        assert uni_ahead(plan) == 50000
+
+    def test_highest_cap(self):
+        assert uni_ahead(Plan(player_level=80, characters=team(), targets=[Targets()] * 3)) == 0
 
 
 class TestBill:

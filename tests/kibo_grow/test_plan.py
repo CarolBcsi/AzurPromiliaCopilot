@@ -5,7 +5,7 @@ from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
 from tasks.kibo_grow.plan import (
     GrowTarget, MutationStop, VeinBudget, dna_by_name, evolve_next, factor_fruit_wanted, fruit_dna, grow_targets,
-    mutation_keep, species_by_name, target_of, vein_cost, vein_target)
+    kibo_replaced, mutation_keep, species_by_name, target_of, vein_cost, vein_presses, vein_target)
 from tasks.kibo_planner.auto import synthesize_plan
 from tasks.kibo_planner.model import KiboGoal, KiboPlan
 from tasks.planner.model import CharacterState, Plan, plan_save
@@ -47,6 +47,14 @@ class TestTargets:
             (KiboSpecies.instances[500557], 'pillar1:queue:500557', '源千代'))]
         assert len(grow_targets(KiboPlan(goals=goals))) == 4
         assert [t.species.id for t in grow_targets(KiboPlan(goals=goals), carry=True)] == [500573]
+
+    def test_replaced(self):
+        final = KiboSpecies.instances[500360]
+        queued = replace(goal(KiboSpecies.instances[500557], KiboSpecies.instances[500557]),
+                         goal_id='pillar1:queue:500557', owner='源千代')
+        plan = KiboPlan(goals=[replace(goal(BAT, final), goal_id='pillar1:500360', owner='源千代'), queued])
+        assert kibo_replaced(plan, '源千代') == queued.species_name
+        assert kibo_replaced(plan, '兰香子') == ''
 
     def test_species_by_name(self):
         assert species_by_name('小夜蝠') is BAT
@@ -102,6 +110,11 @@ class TestVein:
         # VeinStage: nothing beyond it, and it is finished
         assert vein_target(track, 21, highest=3) == (3, True)
         assert vein_target(track, 4, highest=2) == (2, False) and vein_target(track, 5, highest=3) == (2, True)
+
+    def test_presses(self):
+        track = KiboStarSoul.instances[2100]
+        assert vein_presses(track, 1, 3) == 9 and vein_presses(track, 4, 5) == 11
+        assert vein_presses(track, 4, 3) == 0
 
     def test_cost_and_budget(self):
         track = KiboStarSoul.instances[1000]

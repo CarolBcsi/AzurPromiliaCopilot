@@ -84,6 +84,14 @@ def grow_targets(plan: KiboPlan, carry: bool = False) -> List[GrowTarget]:
     return out
 
 
+def kibo_replaced(plan: KiboPlan, owner: str) -> str:
+    """
+    The kibo TeamSet puts in the place of the one `owner` carries as soon as it has the level, '' if none does: what
+    goes into the 源脉 of the one it carries does not come back.
+    """
+    return next((goal.species_name for goal in plan.goals if ':queue:' in goal.goal_id and goal.owner == owner), '')
+
+
 def target_of(targets: Sequence[GrowTarget], species: Optional[KiboSpecies]) -> Optional[GrowTarget]:
     """The target a kibo read on the device belongs to: the same evolution family."""
     if species is None:
@@ -179,6 +187,11 @@ def vein_unlock_level(track: Optional[KiboStarSoul], stage: int) -> int:
     if track is None:
         return 0
     return min((n.unlock_level for n in track.nodes if n.group == stage), default=0)
+
+
+def vein_presses(track: Optional[KiboStarSoul], stage: int, last: int) -> int:
+    """Presses there are at most from the first node of `stage` to the end of stage `last`."""
+    return sum(1 for n in track.nodes if stage <= n.group <= last and n.type in (1, 2)) if track is not None else 0
 
 
 @dataclass

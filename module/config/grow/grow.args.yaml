@@ -254,6 +254,8 @@ KiboGrow:
       range: 1~5
     FactorFruit: true
     Mutation: true
+    # The 尤尼 the characters of the growth plan (Planner) still take are kept as well, beside UniReserve
+    PlanFirst: true
     # 尤尼 kept: 源脉 stops before a press could take the account below it
     UniReserve:
       value: 200000

@@ -29,6 +29,8 @@ PARTS = ('level', 'soul', 'gear', 'star', 'kibo', 'next')
 STEPS = ('level', 'star_rank', 'soul_first', 'gear_first', 'star', 'soul', 'gear_carry', 'kibo', 'gear')
 # Steps behind those of every character, also in the custom plan that serves one character after the other
 STEPS_LAST = ('gear',)
+# 星识 levels before the next cap from which on it is saved for, see uni_ahead()
+NEXT_NEAR = 2
 # Level of the step soul_first
 SOUL_FIRST = 60
 # The avatar's name on 详情 is the player's: it is never read into the plan, the avatar is this
@@ -897,6 +899,28 @@ def plan_needs(states, targets, player_level, mode, stock, order='all'):
         return allocate(order_steps(steps, mode, carries), stock)
     bills = [(state.name, character_bill(state, target, player_level)) for state, target in zip(states, targets)]
     return allocate(order_needs(bills, mode), stock)
+
+
+def uni_ahead(plan):
+    """
+    The 尤尼 the plan still takes, what comes after it is for the rest: every part of its characters, and their 灵子 up
+    to the next cap once that is near. The levels up to it are in the needs, with Planner.NextCap.
+
+    Args:
+        plan (Plan):
+
+    Returns:
+        int:
+    """
+    total = sum(need.amount for need in plan.needs if need.item == UNI)
+    level = plan.player_level
+    step = min((step.player_level for step in GrowLine.hero().levels if step.player_level > level), default=0)
+    if not step or step - level > NEXT_NEAR:
+        return total
+    for state, targets in zip(plan.characters, plan.targets):
+        if targets.soul:
+            total += dict(bill_soul(state, step)).get(UNI, 0) - dict(bill_soul(state, level)).get(UNI, 0)
+    return total
 
 
 def auto_order(states):

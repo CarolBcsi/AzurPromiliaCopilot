@@ -5,7 +5,8 @@ Order for each kibo of the active squad (the plan's combat goals), all on 奇波
 TeamKibo, and on 奇波小屋 for 因子突变:
 1. 进化 to the next stage on the way to the plan's final species, when the level allows and the item is there.
 2. 源脉 (星魂) up to the plan's stage, a press only while 尤尼 stays above the reserve after the most the stage's
-   node can take; 前往升级 (the kibo level) or a press the game refuses (源脉果, 回响 short) ends it.
+   node can take, with PlanFirst also above what the characters of the growth plan still take; 前往升级 (the kibo
+   level) or a press the game refuses (源脉果, 回响 short) ends it. Not for a kibo that TeamSet is about to replace.
 3. 因子果实 of a planned or recommended factor the kibo does not hold as good, into a free slot.
 4. 因子突变 charges, while the plan's target factor is missing and up to the run's budget.
 Levels are Grow's (TeamKibo), 潜能训练 is never done (it releases its partner kibo).
@@ -13,6 +14,7 @@ Levels are Grow's (TeamKibo), 潜能训练 is never done (it releases its partne
 Follows Grow (tasks/grow/grow.py): one state loop per screen, the plan decides in tasks/kibo_grow/plan.py.
 """
 import re
+import time
 
 import numpy as np
 
@@ -36,14 +38,14 @@ from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
 from tasks.grow.kibo import KIBO_SPRITE, OCR_FEED_LEVEL, GrowKibo
 from tasks.kibo_planner.model import kibo_plan_load
+from tasks.planner.model import UNI, plan_load, uni_ahead
 from tasks.planner.scan import PlannerScan
-from tasks.planner.model import UNI
 
 from .plan import (
     FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, dna_by_name, factor_fruit_wanted, fruit_dna,
     mutation_keep, evolve_items as evolve_items_of, evolve_next,
-    grow_targets, species_by_name,
-    target_of, vein_cost, vein_target, vein_track, vein_unlock_level)
+    grow_targets, kibo_replaced, species_by_name,
+    target_of, vein_cost, vein_presses, vein_target, vein_track, vein_unlock_level)
 
 # 奇波喂食: name and score of the kibo, its evolution badge on the portrait
 OCR_FEED_NAME = Ocr((898, 104, 1030, 136), name='OCR_FEED_NAME')
@@ -85,6 +87,8 @@ BOX_SCORES = tuple(Digit((x - 12, y - 11, x + 38, y + 11), name='OCR_BOX_SCORE')
 OCR_MUTATION_FACTOR = Ocr((452, 364, 870, 394), name='OCR_MUTATION_FACTOR')
 OCR_MUTATION_OLD = Ocr((445, 248, 700, 276), name='OCR_MUTATION_OLD')
 OCR_MUTATION_NEW = Ocr((445, 428, 700, 456), name='OCR_MUTATION_NEW')
+# Days a growth plan tells what the characters take
+PLAN_DAYS = 3
 # The text of a 提示 dialog, read only once the dialog is there, to confirm only the dialog expected
 OCR_POPUP_TEXT = Ocr((300, 338, 980, 374), name='OCR_POPUP_TEXT')
 
@@ -450,6 +454,24 @@ class KiboGrow(GrowKibo, PlannerScan):
                 break
         return state
 
+    def vein_reserve(self):
+        """
+        Returns:
+            int: 尤尼 that 源脉 leaves: UniReserve, and with PlanFirst what the characters of the growth plan still
+                take. By the game data (12-25, three characters at Lv80) 10,000 尤尼 in a better piece of gear or in
+                levels give the squad 0.5 % to 3 %, in the 源脉 stages II to V 0.3 %, if a kibo does 5 % of the damage
+        """
+        reserve = self.config.KiboGrow.UniReserve
+        if not self.config.KiboGrow.PlanFirst:
+            return reserve
+        plan = plan_load(self.config)
+        if plan is None or time.time() - plan.time > PLAN_DAYS * 86400:
+            logger.info(f'No growth plan of the last {PLAN_DAYS} days, only UniReserve is kept')
+            return reserve
+        ahead = uni_ahead(plan)
+        logger.attr('VeinReserve', f'{reserve} + {ahead} for the growth plan')
+        return reserve + ahead
+
     def vein_grow(self, target: GrowTarget, species, log: GrowLog):
         """
         Press 注能 / 源脉蜕变 up to the plan's stage while 尤尼 stays above the reserve.
@@ -465,6 +487,10 @@ class KiboGrow(GrowKibo, PlannerScan):
         stop_stage, stop_break = vein_target(track, target.starsoul, self.config.KiboGrow.VeinStage)
         if not stop_stage:
             return 0
+        replaced = kibo_replaced(self.plan, target.goal.owner) if self.plan is not None else ''
+        if replaced:
+            log.add(f'源脉 不注能: 等级够了会换成 {replaced}')
+            return 0
         self.tab_set(vein=True)
         stage, button, atk = self.vein_stable()
         logger.attr('Vein', f'stage {stage}/{STAGES} {button}, plan stage {stop_stage} break {stop_break}')
@@ -475,8 +501,10 @@ class KiboGrow(GrowKibo, PlannerScan):
         # 尤尼 from the tip of the material on a 注能 node. The skills of a 源脉蜕变 cover the materials: one that comes
         # first goes by the stock Planner read last, Grow may have spent of that since
         budget = None
+        reserve = self.vein_reserve()
         done = 0
-        for _ in range(30):
+        # Never more than there are up to the last stage, whatever the screen says
+        for _ in range(max(vein_presses(track, stage, stop_stage), 1)):
             if not stage:
                 # Neither the last stage nor what a press takes is known then
                 log.add('源脉 阶段没读到，不再注能')
@@ -494,11 +522,11 @@ class KiboGrow(GrowKibo, PlannerScan):
                 if not uni:
                     log.add(f'源脉 停在阶段{stage}: 尤尼没读到，不动保留的尤尼')
                     break
-                budget = VeinBudget(uni=uni, reserve=self.config.KiboGrow.UniReserve, read=True)
+                budget = VeinBudget(uni=uni, reserve=reserve, read=True)
             elif budget is None:
                 uni = int(self.plan.stock.get(UNI, 0)) if self.plan is not None else 0
                 logger.attr('Uni', f'{uni} (planner stock)')
-                budget = VeinBudget(uni=uni, reserve=self.config.KiboGrow.UniReserve)
+                budget = VeinBudget(uni=uni, reserve=reserve)
             if not budget.allows(cost):
                 log.add(f'源脉 停在阶段{stage}: 尤尼 {budget.uni - budget.spent} 留 {budget.reserve}')
                 break
