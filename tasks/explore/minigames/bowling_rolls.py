@@ -222,6 +222,11 @@ class Rolls:
             if stays.any():
                 down, off = after[stays], off[stays]
         self.gone = None
+        if not (self.counts[down] == knocked).any():
+            # None of the simulated rounds went like this: whatever a roll along any way can have left
+            after, stays, _ = self._from((0., 0.))
+            row, one = np.nonzero(stays)
+            down, off = np.concatenate([down, after[row, one]]), np.concatenate([off, self.off[one]])
         far = np.abs(self.counts[down] - knocked)
         down, off = down[far == far.min()], off[far == far.min()]
         chance = np.ones(len(down))
@@ -255,11 +260,12 @@ class Rolls:
         value = self._from(place)[2]
         return float(value[round(bearing / STEP) % len(value)] / max(value.max(), 1e-6))
 
-    def rolled(self, place, bearing):
-        """A roll was let go"""
+    def rolled(self, place, bearing=None):
+        """A roll was let go, None: nobody knows which way"""
         after, stays, _ = self._from(place)
-        row = round(bearing / STEP) % len(after)
-        self.gone = after[row], stays[row]
+        one = np.arange(ROUNDS)
+        row = self.random.integers(len(after), size=ROUNDS) if bearing is None else round(bearing / STEP) % len(after)
+        self.gone = after[row, one], stays[row, one]
 
 
 @lru_cache(maxsize=8)

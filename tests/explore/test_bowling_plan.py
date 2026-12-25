@@ -173,10 +173,10 @@ def test_a_gauge_that_turns_back_down_is_released_at_once(clock, monkeypatch):
     assert gauge.up - gauge.down < 2.2
 
 
-def test_a_gauge_never_seen_ends_with_the_time(clock, monkeypatch):
+def test_without_a_gauge_the_finger_goes_to_the_cross(clock, monkeypatch):
     gauge = Gauge(clock, monkeypatch, .3, dark=99)
-    assert plan.charged_roll(gauge.ui, fits=lambda line: True) is True
-    assert gauge.up - gauge.down == pytest.approx(6., abs=.4)
+    assert plan.charged_roll(gauge.ui, fits=lambda line: True) is False
+    assert gauge.at == plan.CANCEL and gauge.up - gauge.down < 2.5
 
 
 @pytest.mark.parametrize('knocked, gold', [(2, False), (5, False), (6, True)])
@@ -396,7 +396,7 @@ class Round:
         # What a roll is worth: all along 57, nothing from 10 degrees beside it
         self.rolls.share.side_effect = lambda place, way: max(0., 1. - abs(way - 57.) / 10.)
         self.rolls.start.side_effect = lambda knocked, looks, went: self.calls.append(('start', knocked, went))
-        self.rolls.rolled.side_effect = lambda place, way: self.calls.append(('rolled', place, way))
+        self.rolls.rolled.side_effect = lambda place, way=None: self.calls.append(('rolled', place, way))
         monkeypatch.setattr(plan, 'rear_view', rear_view)
         monkeypatch.setattr(plan, 'charged_roll', charged_roll)
         monkeypatch.setattr(plan, 'turn_to', turn_to)
@@ -447,7 +447,24 @@ def test_without_a_line_the_second_push_the_same_way_is_right(monkeypatch):
     game = Round(monkeypatch, [(0, 3, 27., 'a'), None, None], [None] * 4)
     game.play()
     assert [went for _, went in game.of('roll')][:2] == [False, True]
-    assert game.of('rolled') == [(pytest.approx((2.348, 1.525), abs=.01), 57.)]
+    assert game.of('rolled')[0] == (pytest.approx((2.348, 1.525), abs=.01), 57.)
+
+
+def test_she_stays_where_she_was_when_the_game_did_not_take_the_roll(monkeypatch):
+    game = Round(monkeypatch, [(0, 3, 27., 'a'), (0, 3, 27., 'b'), (2, 2, 27., 'c'), None], [30.] * 4, [(3., 1.)] * 4)
+    game.play()
+    # Looked for there, and planned from there; on the launch again after a roll
+    looked = [expected for _, expected, missing in game.of('place')]
+    assert looked[0] == (0., 0.) and looked[2] == (3., 1.) and looked[4] == (0., 0.)
+    # Nobody saw which way the last one went
+    assert game.of('rolled')[-1][1] is None
+
+
+def test_no_charge_when_the_push_ended_the_round(monkeypatch):
+    game = Round(monkeypatch, [(0, 3, 27., 'a')], [30.])
+    game.ui._mg_is_challenge_hud.return_value = False
+    assert game.play() == ('finish', 0, None)
+    assert not game.of('roll')
 
 
 def test_all_down_ends_the_round(monkeypatch):
@@ -482,7 +499,7 @@ def test_without_a_view_three_stars_are_kept_by_a_weak_roll(monkeypatch):
 def test_no_push_and_no_charge_once_the_launch_is_gone(monkeypatch):
     # The cross did not cancel the roll
     game = Round(monkeypatch, [(0, 3, 27., 'a'), (4, 2, 27., 'b'), (5, 1, 27., 'c')], [50., 30., 30.])
-    shown = iter((False, True, True, True))
+    shown = iter((True, False, True, True, True, True))
     game.ui._mg_is_challenge_hud.side_effect = lambda: next(shown)
     assert game.play() == ('finish', 5, True)
     assert len(game.of('roll')) == 3 and game.of('rolled')[0][1] == 77.

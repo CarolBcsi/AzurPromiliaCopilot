@@ -48,6 +48,8 @@ CHARGE = .45
 ROLL_BUTTON = (1156, 610)
 # With three stars down a roll can only lose them: this much is no more than a few metres
 SAFE_CHARGE = .1
+# Seconds the button is held at most without a gauge: then it is not the launch that is on the screen
+NO_GAUGE = 1.5
 # The cross over the button while it is held: lifted there, the roll does not start
 CANCEL = (1152, 412)
 
@@ -175,6 +177,10 @@ def charged_roll(ui, timeout=6., charge=None, fits=None):
             last = now
             fill = gauge_fill(ui.device.image)
             if fill is None:
+                if not peak and now > NO_GAUGE:
+                    logger.warning('T19: no gauge while the button is held')
+                    cancelled = True
+                    break
                 continue
             if peak >= target - .1 and fill < peak - .1:
                 break
