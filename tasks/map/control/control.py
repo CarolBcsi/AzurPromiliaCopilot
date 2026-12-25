@@ -1324,12 +1324,30 @@ class MapControl(MountSnackMixin, NavState):
         # zero climb penalty and ignores terrain/fences/pads/slopes — fly any >=28m detour, climb, link, or faster leg.
         has_link = any(getattr(pt, 'kind', None) in self.LINK_HOLD for pt in points)
         v_ground = self._nav_effective_ground_speed()
-        air_eta = straight / max(v_fly, 1.5) + (0. if self.nav_flying else self.FLY_TAKEOFF_OVERHEAD_S)
+        air_eta = self._air_eta(straight)
         ground_eta = ground_len / max(v_ground, 1.5) + water_len * 0.35
         if self.nav_fly_has_stamina is False and (straight >= 28. or climb_need >= 5.0):
             if ground_len >= 1.25 * straight or climb_need >= 5.0 or has_link or air_eta + 1.5 < ground_eta:
                 return True
         return air_eta + max(6., 0.20 * ground_eta) < ground_eta
+
+    def _air_eta(self, metres):
+        return metres / max(self._nav_effective_fly_speed(), 1.5) + (
+            0. if self.nav_flying else self.FLY_TAKEOFF_OVERHEAD_S)
+
+    def _flies_whatever_the_way(self, here, target, height=None, allow_narrow_lip=False):
+        """
+        If _should_fly_shortcut() says yes to every way on the ground, even the straight line. Asked before that way is
+        planned: a plan takes 1 s and more, and every flight over 70 m or so needs none.
+        """
+        straight = distance(here, target)
+        if self.nav_fly_has_stamina is None and self.nav_fly_speed is None:
+            # The probe that finds out what the mount can do
+            sure = straight >= 35.
+        else:
+            sure = (self.nav_fly_has_stamina is False and straight >= 28.
+                    and self._air_eta(straight) + 1.5 < straight / max(self._nav_effective_ground_speed(), 1.5))
+        return sure and self._should_fly_shortcut(here, target, None, height=height, allow_narrow_lip=allow_narrow_lip)
 
     def _nav_is_cloud(self) -> bool:
         """True when running against CloudWeb (WebRTC video stream + CDP synthetic multi-touch)."""
@@ -3600,6 +3618,18 @@ class MapControl(MountSnackMixin, NavState):
                     road_tried = True
                     logger.info(f'Goto {waypoint}: around by the roads')
                     self._nav_count('road_detour')
+            if path is None and here is not None and (end or land) and _can_try_fly(here) \
+                    and self._flies_whatever_the_way(here, waypoint.position, height=waypoint.height,
+                                                     allow_narrow_lip=waypoint.fly_lip):
+                fly_tried_at = here
+                fly_attempts += 1
+                logger.info(f'Goto {waypoint}: flying shortcut ({distance(here, waypoint.position):.0f}m air), no plan')
+                self._nav_count('fly_shortcut')
+                fly_res = self._goto_fly(waypoint, end=True)
+                if fly_res not in (['no_fly'], ['stuck']):
+                    return fly_res
+                if fly_res == ['stuck']:
+                    continue
             if path is None and here is not None:
                 radius = max(waypoint.get_threshold(end), waypoint.blocked_threshold)
                 heights = self.nav_heights(here, waypoint)
