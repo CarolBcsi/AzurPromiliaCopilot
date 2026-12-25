@@ -23,6 +23,8 @@ from tests.sim import GuardDevice
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # 头饰: 截岳力 +0 史诗 is the first loose one, one more is worn
 SHORT = 'planner/gear_replace_short.webp'
+# 武器, only the list: 精良 covers the flower of the loose 暗华缭乱
+WEAPONS = 'planner/gear_replace_weapon.webp'
 JP_HEAD, JP_HAND = 'planner/jp_replace_swap.webp', 'planner/jp_replace_tab_HAND.webp'
 
 
@@ -45,6 +47,9 @@ class TestList:
     @pytest.mark.parametrize('name, pieces', [
         (SHORT, [('望月之芳', 1), ('断空印记', 1), ('截岳力', 1), ('截岳力', 0), ('卓行先锋耳饰', 1),
                  ('历战勇士耳饰', 0)]),
+        (WEAPONS, [('燃铁之响', 1), ('暗华缭乱', 0), ('霜雪万年', 1), ('云啸风吟', 0), ('云啸风吟', 0),
+                   ('洪流之怒', 1), ('逐风惊岚', 1), ('逐风惊岚', 1), ('洪流之怒', 1), ('深庭箴言', 1),
+                   ('深庭箴言', 1), ('燃铁之响', 0)]),
         (JP_HEAD, [('朝雾蒸', 1), ('树海同契', 1), ('翠华响', 1), ('裂隙', 0), ('赤焰融星', 0), ('望月之芳', 0),
                    ('激流', 0), ('断空印记', 0), ('激流', 0)]),
         (JP_HAND, [('云霞涌', 1), ('青藤礼赞', 1), ('琉璃卷云', 1), ('碎雪之晶', 0), ('寒日照', 0), ('火华之绽', 0),
@@ -71,6 +76,10 @@ class TestList:
         assert replace_page(image, [named('断空印记'), named('裂隙')]) == ([], True, 2)
         offers, _, below = replace_page(frame(JP_HAND), [named('青流华')])
         assert [offer.piece for offer in offers] == [piece('青流华', 8, 4), piece('青流华', 0, 4)] and below == 3
+        # 12-25 a run did not see it, it looked more like a 凌空 with the flower under the badge
+        offers, drawn, below = replace_page(frame(WEAPONS), [named('暗华缭乱')])
+        assert [offer.piece for offer in offers] == [piece('暗华缭乱')] and drawn and below == 3
+        assert replace_page(frame(WEAPONS), [named('凌空')])[0] == []
 
     def test_not_drawn(self):
         # The cells come before their pictures: not the same as not there
