@@ -31,7 +31,7 @@ from module.pause import apc_version
 from module.update import newer_version, save_newest, version_tuple
 
 # Resource id Mirror酱 gives us. Empty: Mirror酱 is not part of APC
-RID = ''
+RID = 'AzurPromiliaCopilot'
 API = 'https://mirrorchyan.com/api/resources/{}/latest'
 # Where a player gets a CDK. source: their statistics show which program sent him
 PAGE = 'https://mirrorchyan.com/?source=apc_update_page'

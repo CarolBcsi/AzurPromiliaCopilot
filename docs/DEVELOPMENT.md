@@ -322,15 +322,18 @@ git push -f https://github.com/X-Zero-L/AzurPromiliaCopilot.git packs
       <名字>: https://<国内地址>/packrepo
 ```
 
-### Mirror酱（还没有接通）
+### Mirror 酱
 
-[Mirror酱](https://mirrorchyan.com) 是第三方下载服务，给连 GitHub 慢或连不上的玩家用。代码已经齐了，但 `module/gui/mirror_source.py`
-的 `RID` 是空的：不发任何请求，更新页也没有设置。拿到资源 ID（RID）以后：
+[Mirror 酱](https://mirrorchyan.com) 是可选的第三方下载服务。首装和软件内更新共用 RID `AzurPromiliaCopilot` 和正式版标签（如 `v0.4.44`）。
+首装包按 `win/x64`、`macos/arm64`、`linux/x64`、`linux/arm64` 区分，分别对应
+`windows/amd64`、`darwin/arm64`、`linux/amd64`、`linux/arm64`。软件内更新只取 `stable` 通道的通用 ZIP，
+请求不带 `os` 和 `arch`。这个 ZIP 只能由更新器读取，不能直接运行。
 
-1. 把 RID 填进 `RID`。更新包和安装包共用一个 RID（12-25 和他们定的）：更新包是 `os`、`arch` 都为空的那一份，客户端查询时不带这两个参数；
-   安装包按 `windows` / `amd64`、`darwin` / `arm64`、`linux` / `amd64`、`linux` / `arm64` 上传。版本名都用标签（`v0.4.40`），通道 `stable`。
-2. 在 `release.yml` 的 `mirror-zip` 任务末尾加上他们的上传步骤，只在正式发布时跑，令牌只放在仓库的 Secrets 里。
-3. 用真的 CDK 走一遍：没填 CDK、增量包、CDK 填错。这些目前只用本地假服务器测过（`tests/test_mirror_source.py`）。
+仓库需配置 Actions Secret `MirrorChyanUploadToken`。正式发布后，`mirrorchyan_release.yml` 上传四个首装包，
+并用同一标签的 Alasio wheel 和 `packs` 分支重建并校验更新 ZIP 后上传。`packs` 只保留最新一版，
+手动补传更新包时标签必须与 `manifest.json` 里的 `label` 一致。`mirrorchyan_release_note.yml` 在发布或编辑正式版时同步更新日志。
+
+`tests/test_mirror_source.py` 使用本地模拟服务。发版后还需在客户端验证未填 CDK、有效 CDK 增量更新和无效 CDK 回退。
 
 包由 `deploy/build_mirror_zip.py` 从发布用的更新包切出来：每个文件存成 `data/<路径的 sha1>`，他们按文件比较，只给变了、新加或挪了位置的，
 增量就很小（0.4.39 整包 47.8 MB，从 0.4.38 更新只有 0.8 MB）。客户端不解压到硬盘，安装的还是 Alasio 的更新器，只是它要的数据从这个 zip 里读。

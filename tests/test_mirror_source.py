@@ -609,6 +609,7 @@ def test_update_that_was_cut_off(small, monkeypatch, kept):
     assert mod.info.state == 'error' and mirror_source.own_version() == 'v0.4.40'
     small.server.asked.clear()
     if not kept:
+        MIRROR.package.close()  # A power loss also closes the ZIP. Windows cannot remove an open file
         os.remove(MIRROR.zip_file)
         small.server.github_has(small.new)
     mod = small.run(small.start)
