@@ -510,8 +510,8 @@ class ApproachWalk:
             return
         position = StagePosition(route, self._approach_way, like=self._approach_like)
         position.at = time.time() - frame_age(self, self._approach_last_look)
-        # She stands. The walk before may have ended on the run, and the spots ran on with it: 12-25, 10402, 29 m while
-        # she stood for 7 s, and a fall
+        # The walk before may have ended on the run, and the spots ran on with it: 12-25, 10402, 29 m while she stood
+        # for 7 s, and a fall. She stands but for the first place, whose distance is read on the run: 4 m of 15
         position.steer(0., 0., 0.)
         self._approach_stick = (0., 0.)
         # Round the last place, or anywhere: she may have been put back at the start of the stage

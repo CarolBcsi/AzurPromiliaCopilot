@@ -12,7 +12,7 @@ from tasks.home.loop.catalog import (
 from tasks.home.loop.day import loop_day, week_start
 from tasks.home.loop.economy import (
     WEEK_SALES, DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start,
-    sale_rules, simplex)
+    sale_rules, simplex, table_hours, table_use)
 from tasks.home.loop.state import HomeState
 
 HOUR = 3600
@@ -205,7 +205,7 @@ class TestVisit:
         assert rows_to_start(home, small, DayPlan(), {}, 6) == [('t', 20), ('i', 80)]
 
     def test_food_before_orders(self, small):
-        home = HomeStock(stock={WHEAT: 120, INGOT: 200}, free={POT: 1, WORKSHOP: 4}, table_max=30000,
+        home = HomeStock(stock={WHEAT: 120, INGOT: 200}, free={POT: 1, WORKSHOP: 4}, table_max=2000,
                          orders=[order('b', 60, 260000)])
         first = food_to_make(home, small, PLAN, 12)
         assert first == {'b': 48}
@@ -213,6 +213,31 @@ class TestVisit:
         assert rows_to_start(home, small, PLAN, {}, 1, first=first)[:2] == [('b', 30), ('t', 60)]
         home.stock[BISCUIT] = 48
         assert food_to_make(home, small, PLAN, 12) == {}
+
+    def test_a_full_table_lies_ready(self, small):
+        # 2400 are eaten in 12 h of this plan: it is a table of 5000 that is kept, on it, in the bag and in the pot
+        home = HomeStock(stock={WHEAT: 9999}, free={POT: 4}, table_max=5000)
+        first = food_to_make(home, small, PLAN, 12)
+        assert first == {'b': 100}
+        # as many rows as it takes
+        assert rows_to_start(home, small, DayPlan(), {}, 1, first=first) == [('b', 50), ('b', 50)]
+        home.rows, home.free = {POT: [('b', 50), ('b', 20)]}, {POT: 2}
+        assert rows_to_start(home, small, DayPlan(), {}, 1, first=first) == [('b', 30)]
+        home.table, home.stock[BISCUIT] = 4000, 20
+        assert food_to_make(home, small, PLAN, 12) == {}
+
+    def test_rows_empty_the_table(self, small):
+        # 200 an hour by the plan; 500 ingots take 1500 in 2500 s, 100 toys 800 in 2000 s
+        assert table_use(small, PLAN, {}, 3) == 600
+        rows = {FURNACE: [('i', 500)], WORKSHOP: [('t', 100)]}
+        assert table_use(small, PLAN, rows, 3) == 300 + 1500 + 800
+        # half an hour of both
+        assert table_use(small, PLAN, rows, .5) == pytest.approx(50 + 1080 + 720)
+        assert table_hours(HomeStock(table=1850), small, PLAN, rows) == pytest.approx(.5, abs=.02)
+        assert table_hours(HomeStock(table=9600), small, PLAN, {}) == 48
+        assert table_hours(HomeStock(table=0), small, PLAN, rows) == 0
+        # a recipe the catalog lost
+        assert table_use(small, PLAN, {FURNACE: [('gone', 9)]}, 3) == 600
 
     def test_full_rows(self, small):
         home = HomeStock(stock={ORE: 1000}, free={FURNACE: 0}, rows={FURNACE: [('i', 9)] * 4})
@@ -229,6 +254,26 @@ class TestVisit:
 class TestDay:
     def visit(self, state, now=T, level=55):
         return loop_day(state, now, PLACED, 80, level, 12)
+
+    def test_food_that_cooks(self, tmp_path):
+        state = HomeState('test', folder=str(tmp_path))
+        state.table_max = 30700
+        state.note_count('satiety', 800, now=T)
+        for item, amount in ((301000, 5000), (400101, 6000), (302001, 3000)):
+            state.note_count(f'common_item:{item}', amount, now=T)
+        for building in PLACED:
+            state.note_rows(building, [], 4, now=T)
+        day = self.visit(state)
+        assert (day.coming, day.ready) == (0, 0)
+        # the table does not last to the next visit, and all of it has to be cooked
+        assert day.use >= day.plan.satiety / 24 * 12 and 0 < day.lasts < 12
+        biscuits = [amount for key, amount in day.start if day.names[key] == '普通小份波波饼']
+        assert sum(biscuits) >= 400 and len(biscuits) == 4
+        for amount in biscuits:
+            state.note_started(POT, 9102001, amount, 10, now=T)
+        after = self.visit(state, now=T + 60)
+        assert after.coming == pytest.approx(sum(biscuits) * 55 * 1.1, rel=.02)
+        assert after.ready == state.stations[POT].until - T - 60 > 0
 
     def test_level_unknown(self, tmp_path):
         state = HomeState('test', folder=str(tmp_path))

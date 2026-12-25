@@ -3,7 +3,8 @@
 same lists, cards and drags as the other modes, nothing here reads a picture of its own.
 
 The production buildings (HomeProduce), the kitchen (HomeCook), the mill (HomeMill) and the sale (Home) go by it, and no
-order is left out as too much work. Farming and feeding stay with the mode the player has on.
+order is left out as too much work. Farming stays with the mode the player has on; so does feeding, but the table is
+kept fuller: see feed_target().
 """
 import math
 import time
@@ -30,6 +31,11 @@ from tasks.home.sale import sale_goods
 ORDERS_WORTH = 4
 # The best star of a crop or flour gets a row of its own if it fills this part of the batch, else the lowest is asked
 ROW_PART = 4
+# The table is filled up when less than this part of it is left. What lies on it is not lost, and an empty one costs
+# every station two fifths of its pace
+TABLE_PART = .75
+# Food for so many hours is worth a visit of its own when the table does not last
+FOOD_VISIT = 2
 
 
 class HomeLoopRun(HomeLoopNotes):
@@ -273,7 +279,9 @@ class HomeLoopRun(HomeLoopNotes):
         logger.hr('Loop cooking', level=1)
         started, finish = 0, []
         looks = self.loop_looks()
-        for ident in (building for building, task in STATION_TASKS.items() if task == 'HomeCook'):
+        # a look changes the plan of both stations: first the one it is in
+        kitchens = [building for building, task in STATION_TASKS.items() if task == 'HomeCook']
+        for ident in sorted(kitchens, key=lambda b: b not in looks):
             station = self.loop_state.stations.get(ident)
             # an empty queue may have left food there
             done = station is not None and station.queue and not self.loop_left(ident)
@@ -353,6 +361,48 @@ class HomeLoopRun(HomeLoopNotes):
                     item in day.blind for item, _ in recipe.materials):
                 out.setdefault(recipe.building, []).append(_dish(recipe))
         return {building: dishes for building, dishes in out.items() if building in STATION_TASKS}
+
+    def feed_target(self):
+        target = super().feed_target()
+        if not self.loop_leads():
+            return target
+        target = max(target, int(self.loop_state.table_max * TABLE_PART))
+        logger.attr('LoopFeedTarget', target)
+        return target
+
+    def food_out(self, foods):
+        super().food_out(foods)
+        if self.loop_doing is not None:
+            # this visit emptied the pot before it fed
+            for food in foods:
+                self.loop_state.note_count(f'common_item:{food.id}', 0)
+
+    def table_hours(self):
+        if self.loop_doing is None or self.loop_planned is None:
+            return super().table_hours()
+        return self.loop_planned.lasts
+
+    def food_ready(self):
+        day = self.loop_planned
+        if self.loop_doing is None or day is None or day.coming * day.hours <= day.use * FOOD_VISIT:
+            return super().food_ready()
+        return day.ready
+
+    def loop_food_left(self):
+        """
+        Returns:
+            bool: False if no food for the table was in the bag at the last look and none was cooking before this
+                visit: a look at the whole strip for nothing is 17 s. The Home task looks all the same
+        """
+        if not self.loop_leads() or self.loop_doing is None or not (foods := self.feed_allowed_foods()):
+            return True
+        begun, recipes = Counter(), self.loop_doing.catalog.recipes
+        for key, amount in self.loop_begun:
+            if key in recipes:
+                begun[recipes[key].output] += amount
+        state = self.loop_state
+        return any(state.count(key) != 0 or state.pending.get(key, 0) > begun[key]
+                   for key in (f'common_item:{food.id}' for food in foods))
 
     def loop_mill(self, batches):
         """

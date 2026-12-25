@@ -349,16 +349,62 @@ def sale_rules(home, catalog, plan, held=None):
     return out
 
 
+def table_use(catalog, plan, rows, hours):
+    """
+    Satiety the table loses in the next hours: the average of the day, or what the rows at work and the ones of this
+    visit take if that is more. A visit starts half a day of them at once and each station works through its own without
+    a pause: on 12-25 the average was 1200 an hour, the rows took 4300, and the table was empty after 70 minutes.
+
+    Args:
+        catalog (Catalog):
+        plan (DayPlan):
+        rows (dict[int, list[tuple[str, int]]]): HomeBuilding id -> (recipe key, pieces), the one at work first
+        hours (float):
+
+    Returns:
+        float:
+    """
+    used = BASE_SATIETY * hours
+    for queue in rows.values():
+        left = hours * 3600
+        for key, amount in queue:
+            recipe = catalog.recipes.get(key)
+            if recipe is not None:
+                made = min(amount, left / recipe.seconds)
+                used += made * recipe.satiety
+                left -= made * recipe.seconds
+    return max(plan.satiety / 24 * hours, used)
+
+
+def table_hours(home, catalog, plan, rows):
+    """
+    Returns:
+        float: Hours the food on the table lasts with these rows, see table_use(), two days at most
+    """
+    low, high = 0., 48.
+    if table_use(catalog, plan, rows, high) <= home.table:
+        return high
+    for _ in range(12):
+        middle = (low + high) / 2
+        if table_use(catalog, plan, rows, middle) <= home.table:
+            low = middle
+        else:
+            high = middle
+    return low
+
+
 def food_to_make(home, catalog, plan, hours):
     """
-    The food the table lacks for the next hours, whatever the rates say: without it every station slows down.
+    The food that lacks for the next hours, whatever the rates say: without it every station slows down. A full table
+    is ready to be laid at the least: the food of a visit is there for the next one, and until then the rows it starts
+    may eat most of what lies on it.
 
     Returns:
         dict[str, int]: Recipe key -> pieces, the foods of the plan that give the most for what they sell for
     """
     foods = sorted((f for f in catalog.foods if f in plan.feed),
                    key=lambda f: catalog.price.get(f, 0) / catalog.foods[f])
-    want = min(plan.satiety / 24 * hours, home.table_max) - home.table
+    want = max(plan.satiety / 24 * hours, home.table_max) - home.table
     want -= sum(home.stock.get(food, 0) * catalog.foods[food] for food in foods)
     out = {}
     for food in foods:
@@ -412,7 +458,8 @@ def rows_to_start(home, catalog, plan, credit, lead, first=None):
         return amount
 
     for key, amount in (first or {}).items():
-        start(key, amount - queued[key])
+        while (more := amount - queued[key]) > 0 and start(key, more):
+            pass
     for _, needs, _ in sorted(home.orders, key=lambda o: -o[2])[:ORDERS_FIRST]:
         # down the chain, at most ore -> ingot -> good -> order
         for _ in range(4):

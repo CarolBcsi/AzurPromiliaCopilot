@@ -255,6 +255,7 @@ class HomeFeed(HomeStrip):
         """
         fed = 0
         satiety = None
+        food, seen = None, 0
         wait = Timer(5, count=10)
         for _ in self.loop(skip_first=False):
             if not self.on_page(page_home_food):
@@ -263,6 +264,9 @@ class HomeFeed(HomeStrip):
             if total <= 0:
                 # counter still fading in
                 continue
+            if food is not None and current > seen:
+                self.food_laid(food, current - seen)
+            seen = current
             if satiety is not None and current == satiety and not wait.reached():
                 # the last stack is still flying to the table
                 continue
@@ -272,6 +276,7 @@ class HomeFeed(HomeStrip):
             found = self.find_food(foods)
             if found is None:
                 logger.info('No allowed food left')
+                self.food_out(foods)
                 break
             food, button = found
             logger.info(f'Satiety {current}/{total} < {target}, feed {food.cn}')
@@ -282,6 +287,23 @@ class HomeFeed(HomeStrip):
         self.record_satiety(current, total)
         self.hub_satiety = current, total
         return fed
+
+    def food_laid(self, food, satiety):
+        """
+        For the record of the home loop: `food` of the bag gave the table so much.
+
+        Args:
+            food (HomeFood):
+            satiety (int):
+        """
+
+    def food_out(self, foods):
+        """
+        For the record of the home loop: none of them is in the bag.
+
+        Args:
+            foods (list[HomeFood]):
+        """
 
     def feed_workers(self):
         level = self.home_level()
@@ -332,6 +354,13 @@ class HomeFeed(HomeStrip):
         current, total = self.hub_satiety
         rate = self.feed_rate()
         return current / rate if total > 0 and rate > 0 else None
+
+    def food_ready(self):
+        """
+        Returns:
+            int | None: Seconds until the food at work is done, None if nobody knows or it is too little for a visit
+        """
+        return None
 
     def feed(self):
         """
