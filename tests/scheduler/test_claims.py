@@ -32,7 +32,7 @@ EXPLORE = {'Explore': (35, 0, None)}
 class Day:
     """A config, its tasks and the clock of the run"""
 
-    def __init__(self, tasks, seed, off=()):
+    def __init__(self, tasks, seed, off=(), week=100):
         self.random = random.Random(seed)
         self.now = datetime(2026, 12, 22, 5, 0, tzinfo=CST) + timedelta(minutes=self.random.randrange(1440))
         self.tasks = dict(tasks)
@@ -48,6 +48,7 @@ class Day:
         self.Error = SimpleNamespace(HandleError=True)
         self.servertime = SimpleNamespace(get_next_update=self.next_update)
         self.DailyActivity = SimpleNamespace(Value=0, update=self.activity_update)
+        self.WeeklyActivity = SimpleNamespace(Value=week, update=lambda: None)
         self.release = self.override_clear = self.init_task = lambda: None
 
     @contextmanager
@@ -115,11 +116,15 @@ class Day:
         Returns:
             list[str]: Claims that have to come before a wait
         """
-        full = self.points >= 100
-        pause = self.now - self.ran.get('BattlePass', datetime.min.replace(tzinfo=CST)) < timedelta(hours=4)
-        can_wait = {'DailyQuest': full, 'BattlePass': full and pause}
+        def can_wait(claim):
+            if self.points < 100:
+                return False
+            if claim == 'DailyQuest' and self.WeeklyActivity.Value >= 100:
+                return True
+            return claim in self.ran and self.now - self.ran[claim] < timedelta(hours=4)
+
         return [claim for claim, count in self.unclaimed.items()
-                if claim in self.enabled and count and not can_wait[claim]]
+                if claim in self.enabled and count and not can_wait(claim)]
 
 
 @pytest.fixture
@@ -164,10 +169,11 @@ def play(tmp_path, monkeypatch):
     return play
 
 
+@pytest.mark.parametrize('week', [100, 60])
 @pytest.mark.parametrize('busy', [False, True])
-@pytest.mark.parametrize('seed', range(12))
-def test_nothing_is_missed(play, seed, busy):
-    day = Day(TASKS | (EXPLORE if busy else {}), seed)
+@pytest.mark.parametrize('seed', range(8))
+def test_nothing_is_missed(play, seed, busy, week):
+    day = Day(TASKS | (EXPLORE if busy else {}), seed, week=week)
     if busy:
         day.next_run['Explore'] = day.now
     play(day, timedelta(days=4))
@@ -183,7 +189,7 @@ def test_nothing_is_missed(play, seed, busy):
             # None that could wait: the 100 points are there after five visits here
             rest = [start for start, _, name in day.log
                     if name == claim and reset - timedelta(hours=22) <= start < reset - timedelta(minutes=90)]
-            if claim == 'DailyQuest':
+            if claim == 'DailyQuest' and week == 100:
                 assert len(rest) <= 5
             else:
                 assert all(b - a >= timedelta(hours=4) for a, b in zip(rest[5:], rest[6:]))

@@ -5,8 +5,8 @@ When 日常委托 activity (DailyQuest) and 游记 (BattlePass) are claimed. Bot
 - after a task that may have finished a daily quest that is still open, at once: quests_call()
 - after any other task that can have raised activity or 游记 points at the latest before APC waits, when nothing else is
   due: quests_ran() keeps the claims owed, the scheduler asks quests_claim()
-- once the day has its 100 points nothing of it can be lost before the server update: DailyQuest rests until 02:30, 游记
-  is claimed every 4 hours at most
+- once the day has its 100 points every 4 hours at most: 游记, and DailyQuest for the points of the week. With 100 of
+  them as well DailyQuest rests until 02:30
 - once after 02:30 whatever else waits: quests_delay(). What ends between then and the server update is claimed at once
 """
 from datetime import timedelta
@@ -24,8 +24,8 @@ FIRST = '06:00'
 # Minutes to the next look while points are missing: in the day, and after the deadline
 RETRY = 120
 RETRY_LATE = 30
-# Between two claims of 游记 on a day that has its 100 points
-PASS_PAUSE = timedelta(hours=4)
+# Between two claims on a day that has its 100 points. Not one a day: at 02:30 many a PC is off
+PAUSE = timedelta(hours=4)
 CLAIMS = ('DailyQuest', 'BattlePass')
 # Tasks after which there is nothing new to claim: they do nothing in the game but look. A task missing here costs a
 # visit, one too many a claim that comes hours later. RestartGame is none of them, the login of the day counts
@@ -120,11 +120,14 @@ def can_wait(config, task):
         task (str): One of CLAIMS
 
     Returns:
-        bool: If the day has its 100 points and a later claim gets the same. The points of the week and 游记 stay
+        bool: If the day has its 100 points and a later claim gets the same
     """
     if is_late(config) or activity_open(config):
         return False
-    return task == 'DailyQuest' or task in _ran and getnow() - _ran[task] < PASS_PAUSE
+    config.WeeklyActivity.update()
+    if task == 'DailyQuest' and config.WeeklyActivity.Value >= ACTIVITY_FULL:
+        return True
+    return task in _ran and getnow() - _ran[task] < PAUSE
 
 
 def is_late(config):

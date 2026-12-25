@@ -21,10 +21,11 @@ class ServerTime:
         return at if at > self.now else at + timedelta(days=1)
 
 
-def config(points=0, now=datetime(2026, 12, 22, 12, 0)):
+def config(points=0, now=datetime(2026, 12, 22, 12, 0), week=100):
     calls, delays = [], []
     return SimpleNamespace(
-        DailyActivity=SimpleNamespace(Value=points, update=lambda: None), servertime=ServerTime(now),
+        DailyActivity=SimpleNamespace(Value=points, update=lambda: None),
+        WeeklyActivity=SimpleNamespace(Value=week, update=lambda: None), servertime=ServerTime(now),
         task_call=lambda task, force_call=True: calls.append((task, force_call)),
         task_delay=lambda minute=None, server_update=None: delays.append((minute, server_update)),
         calls=calls, delays=delays)
@@ -65,8 +66,9 @@ def test_the_activity_counts_for_the_pass(owed):
     assert not owed
 
 
-def test_a_day_with_its_points(owed, monkeypatch):
-    c = config(100)
+@pytest.mark.parametrize('week, claims', [(100, ['BattlePass']), (80, ['DailyQuest', 'BattlePass'])])
+def test_a_day_with_its_points(owed, monkeypatch, week, claims):
+    c = config(100, week=week)
     now = [datetime(2026, 12, 22, 12, 0)]
     monkeypatch.setattr(calls, 'getnow', lambda: now[0])
     c.task_call = lambda name, force_call: c.calls.append(name) or True
@@ -75,10 +77,10 @@ def test_a_day_with_its_points(owed, monkeypatch):
         now[0] = now[0].replace(hour=hour)
         c.calls.clear()
         calls.quests_ran(c, 'Dungeon')
-        assert calls.quests_claim(c) is called and c.calls == ['BattlePass'] * called
-        if called:
-            calls.quests_ran(c, 'BattlePass')
-    assert owed == {'DailyQuest'}
+        assert calls.quests_claim(c) is called and c.calls == claims * called
+        for claim in list(c.calls):
+            calls.quests_ran(c, claim)
+    assert owed == set(calls.CLAIMS) - set(claims)
     # The new day has none
     c.DailyActivity.Value = 0
     calls.quests_ran(c, 'Dungeon')
