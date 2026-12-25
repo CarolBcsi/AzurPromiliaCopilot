@@ -537,3 +537,25 @@ def test_backend_goes_on_without_the_limits(monkeypatch):
     monkeypatch.setattr(start_update, 'install', changed_alasio)
     monkeypatch.setattr(update_watch.UPDATE_WATCH, 'start', lambda: None)
     assert api.get_routers()
+
+
+def test_mirror_download_is_enough(download, monkeypatch):
+    # Mirror酱 still downloads as the start is given up: GitHub is not asked for the same meanwhile
+    source, seen = start_update.MIRROR, []
+
+    async def finished():
+        seen.append(download.asked)
+        monkeypatch.setattr(source, 'fresh', lambda: True)
+    monkeypatch.setattr(source, 'finished', finished)
+    assert fetch_later(download, monkeypatch) == []
+    assert seen == [0] and download.asked == 0 and download.mod.info.state == 'available'
+
+
+def test_a_bad_cdk_is_told_where_the_player_looks(monkeypatch):
+    monkeypatch.setattr(start_update.MIRROR, 'result', ('7001', '', 7001))
+    manager, _, _ = run_update(lasts(3), (1, 'resuming'))
+    assert [line for _, line in manager.lines if 'CDK 已过期' in line] == [start_update.MIRROR.message('zh-CN')]
+    # What needs nobody is on the update page alone
+    monkeypatch.setattr(start_update.MIRROR, 'result', ('network', '', 0))
+    manager, _, _ = run_update(lasts(3), (1, 'resuming'))
+    assert not [line for _, line in manager.lines if 'Mirror' in line]

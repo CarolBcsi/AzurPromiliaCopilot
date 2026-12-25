@@ -243,6 +243,7 @@ async def cloud_sms_submit(request: Request):
 def get_routers():
     """Hook discovered by Alasio backend (`create_app`) to mount mod routers under `/api/mod/<mod>`."""
     from module.gui.config_transfer import router as transfer_router
+    from module.gui.mirror_api import router as mirror_router
     from module.gui.update_watch import UPDATE_WATCH
 
     UPDATE_WATCH.start()
@@ -252,7 +253,12 @@ def get_routers():
     except Exception as e:
         # Another Alasio than the one it was written for: its update runs without limits
         logger.warning(f'No limits for the update at the start: {type(e).__name__}: {e}')
-    return [router, transfer_router]
+    try:
+        from module.gui.mirror_source import install
+        install()
+    except Exception as e:
+        logger.warning(f'No updates from Mirror酱: {type(e).__name__}: {e}')
+    return [router, transfer_router, mirror_router]
 
 
 def shutdown():

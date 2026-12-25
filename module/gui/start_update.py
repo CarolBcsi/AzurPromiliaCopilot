@@ -17,6 +17,8 @@ from contextlib import asynccontextmanager
 import trio
 from alasio.logger import logger
 
+from module.gui.mirror_source import MIRROR, PLAYER_ACTS
+
 # Seconds a config waits for each part of an update. The check and the download
 START_WAIT = 20
 # The same at the daily restart, every scheduler is stopped meanwhile. The largest download has 45 MB
@@ -200,8 +202,14 @@ class UpdateRun:
         if self.written:
             self.enter('rest')
 
-    async def tell(self, text):
-        """Once in the log of every config that waits"""
+    async def tell(self, text, words=None):
+        """
+        Once in the log of every config that waits
+
+        Args:
+            text (str): Key of TEXTS
+            words (Callable): Language to message, for a text that is none of TEXTS
+        """
         new = [name for name in self.waiting if (name, text) not in self.told]
         if not new:
             return
@@ -209,7 +217,7 @@ class UpdateRun:
         try:
             async with self._tell_lock:
                 for lang in await page_langs():
-                    message = TEXTS[text][lang].format(self.waits.get(text))
+                    message = words(lang) if words else TEXTS[text][lang].format(self.waits.get(text))
                     for name in new:
                         await trio.to_thread.run_sync(self.manager.worker_manager.on_worker_info, name, message)
         except Exception as e:
@@ -246,6 +254,9 @@ async def full_update(manager, flow, update):
             nursery.cancel_scope.cancel()
     finally:
         UpdateRun.current = None
+    if MIRROR.result[0] in PLAYER_ACTS:
+        run.look()
+        await run.tell('mirror', MIRROR.message)
     mods = manager.update_check.mods
     given_up = run.given_up and not changed
     if given_up:
@@ -276,6 +287,8 @@ async def fetch_later(manager):
     brought up to date by the daily restart or the update page.
     """
     import httpx2
+    # Two downloads of the same would share the bad line
+    await MIRROR.finished()
     while True:
         again = False
         for mod in manager.update_check.mods.values():
@@ -288,6 +301,7 @@ async def fetch_later(manager):
                 if mod.info.state in ('idle', 'error'):
                     # No answer at all: the update page says so, or nobody would know
                     mod.set_state('error', error=f'{type(e).__name__}: {e}')
+                    MIRROR.hint(mod)
                 again = again or not isinstance(e, httpx2.HTTPStatusError)
         if not again:
             return
@@ -311,7 +325,7 @@ async def fetch(mod):
     if mod.info.state in ('idle', 'error'):
         # The update page offers it at once
         mod.set_state('available', **versions)
-    if not found.local:
+    if not found.local or MIRROR.fresh():
         return
     pack, kept = await job._get_update_pack(found.local, found.info.version)
 
@@ -370,10 +384,15 @@ def install():
         return await update_dep(self, name)
 
     async def limited_pack(self, *args, **kwargs):
-        pack = await get_pack(self, *args, **kwargs)
-        if UpdateRun.current is not None:
-            UpdateRun.current.enter('install')
-        return pack
+        run, here = UpdateRun.current, MIRROR.fresh()
+        try:
+            pack = await get_pack(self, *args, **kwargs)
+            here = True
+            return pack
+        finally:
+            # From Mirror酱 it has another form, and is here as well
+            if run is not None and here:
+                run.enter('install')
 
     def limited_replace(self, commit=True):
         run = UpdateRun.current
