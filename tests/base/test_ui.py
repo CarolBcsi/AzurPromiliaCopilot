@@ -7,10 +7,10 @@ from alasio.testing.screenshot import image
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from module.base.button import get_button
 from module.config.config import Config
-from tasks.base.page import page_main, page_menu
+from tasks.base.page import page_main, page_menu, page_quest
 from tasks.base.ui import CLOSE_AGAIN, UI
 from tasks.login.login import Login
-from tests.sim import SimDevice
+from tests.sim import GuardDevice, SimDevice
 
 
 class TestPage:
@@ -181,3 +181,34 @@ class TestClose:
         assert [button.name for button in device.clicks] == ['MENU_CLOSE'] * taps
         # An upper limit, no wait: on as soon as the world shows
         assert clock.now - start < seconds + 2 + lost * (CLOSE_AGAIN + 1)
+
+
+class DeafCloud(GuardDevice):
+    """A cloud game that shows the world and takes no tap until its input is connected anew"""
+
+    def __init__(self, clock, is_cloud_web=True):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        self.world, self.quests = (image_load(os.path.join(root, 'collection', name))
+                                   for name in ('base/world_day.webp', 'story/journal_side.webp'))
+        self.is_cloud_web, self.recovered, self.opened = is_cloud_web, 0, False
+        super().__init__(clock)
+
+    def render(self):
+        return self.quests if self.opened else self.world
+
+    def on_click(self, button):
+        # Another client hears the fourth tap
+        self.opened = self.recovered > 0 or not self.is_cloud_web and len(self.clicks) >= 4
+
+    def recover_input_stream(self):
+        self.recovered += 1
+        return 'reconnected'
+
+
+class TestDeafCloud:
+    @pytest.mark.parametrize('cloud, recovered, taps', [(True, 1, 3), (False, 0, 4)])
+    def test_input_is_recovered_once(self, clock, cloud, recovered, taps):
+        device = DeafCloud(clock, is_cloud_web=cloud)
+        UI(Config('template'), device=device).ui_goto(page_quest)
+        assert device.recovered == recovered
+        assert [button.name for button in device.clicks] == ['MAIN_GOTO_QUEST'] * taps

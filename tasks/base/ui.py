@@ -248,7 +248,7 @@ class UI(RescueHandler):
                             and getattr(self.device, 'is_cloud_web', False)):
                         cloud_quest_attempts += 1
                         if cloud_quest_attempts >= 3:
-                            logger.warning('CloudWeb quest entry did not open after repeated taps, recovering input stream')
+                            logger.warning('CloudWeb quest entry did not open after repeated taps, recover the input')
                             self.device.click_record_clear()
                             recovery = self.device.recover_input_stream()
                             logger.info(f'CloudWeb quest entry input recovery: {recovery}')

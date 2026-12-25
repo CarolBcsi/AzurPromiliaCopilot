@@ -6,7 +6,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from module.exception import GameStuckError
+from module.exception import GameStuckError, GameTooManyClickError
 from tasks.story.keywords import Quest
 from tasks.story.side_journal import (
     OCR_JOURNAL_PANEL, SideJournal, TrackedNote, is_quest, names_missed, quests_listed, same_quest)
@@ -333,6 +333,19 @@ class TestNote:
         with pytest.raises(GameStuckError):
             self.left(main)
         assert main.track_note().name == self.PLAYER
+
+    def test_page_that_does_not_open_is_no_restart(self, monkeypatch):
+        # The task itself is done: the note stays, the next run puts the quest back
+        main = Log(monkeypatch, tracked=self.DUEL[0])
+        main.track_note().add(self.PLAYER, self.DUEL)
+        tracked = main.journal_tracked
+
+        def deaf():
+            raise GameTooManyClickError('Too many click for a button: MAIN_GOTO_QUEST')
+        main.journal_tracked = deaf
+        assert self.left(main) == self.PLAYER
+        main.journal_tracked = tracked
+        assert self.left(main) is None and main.now_tracked == self.PLAYER
 
     @pytest.mark.parametrize('player', [ROWS[0], ''])
     def test_dash_on_our_quest(self, monkeypatch, player):
