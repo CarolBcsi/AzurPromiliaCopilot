@@ -25,7 +25,7 @@ class Chick:
     The round itself. Heights are metres over the challenge.
 
     Args:
-        things: (x, z, radius) of what stands there and is not in the data
+        things: (x, z, radius[, height of its foot]) of what stands there and is not in the data, 2.5 m high
     """
 
     def __init__(self, planner, start, look=.3, late=.3, noise=.12, seconds=150., things=(), seed=0,
@@ -84,7 +84,7 @@ class Chick:
                 self.taken.append((self.now, q))
 
     def move(self, x, z):
-        if any(math.dist((x, z), t[:2]) < t[2] for t in self.things):
+        if any(math.dist((x, z), t[:2]) < t[2] and (len(t) < 4 or -1. < self.y - t[3] < 2.5) for t in self.things):
             return False
         old, new = self.field.cell((self.x, self.z)), self.field.cell((x, z))
         if old != new:
@@ -218,7 +218,7 @@ def main():
         spots = [p for step, _ in plan.steps(way) if step.how == 'run' for p in step.points[:-1]]
         for n in range(args.rounds):
             picked = random.Random(n).sample(spots, min(args.things, len(spots)))
-            things = [(x, z, .5) for x, z, _ in picked if math.dist((x, z), spec.pos[:2]) > 2]
+            things = [(x, z, .5, y) for x, z, y in picked if math.dist((x, z), spec.pos[:2]) > 2]
             world = {k: getattr(args, k) for k in ('look', 'late', 'noise', 'run', 'glide', 'lift', 'reach')}
             got, seconds, chick = play(plan, spec, plan_time=args.slow, things=things, seed=n, **world)
             print(f'{pl} round {n}: {got}/{total} at {seconds:.1f}s, left {sorted(chick.left)}', flush=True)

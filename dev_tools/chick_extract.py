@@ -19,7 +19,7 @@ import module  # noqa: F401
 from dev_tools.colliders import Colliders
 from dev_tools.keyword_extract import Data
 from dev_tools.route_extract import nav_raster
-from tasks.explore.minigames.chick_field import CELL, FOLDER, NONE, Field
+from tasks.explore.minigames.chick_field import CELL, FOLDER, NONE, STEP, Field
 from tasks.explore.minigames.chick_plan import Planner
 from tasks.explore.minigames.data import minigame_specs
 from tasks.map.keywords import MapPlane
@@ -79,6 +79,59 @@ def floors(top, bottom, surfaces, width, height, base):
     return out.reshape(height, width, LAYERS), over.reshape(height, width, LAYERS)
 
 
+def closed(low, high):
+    """
+    Gaps between two meshes that are too narrow for her get a floor: a cell or two wide, she is .7 m.
+
+    Args:
+        low, high: The floors and their ceilings, see `floors`
+
+    Returns:
+        np.ndarray, np.ndarray: The same with a floor more in such cells
+    """
+    rows, columns, layers = low.shape
+    step, deep = round(STEP * 100), 60
+    around = [(j, i) for j in range(-2, 3) for i in range(-2, 3)]
+    wide = np.pad(low, ((2, 2), (2, 2), (0, 0)), constant_values=NONE).astype(np.int32)
+
+    def under(j, i, height):
+        found = wide[j + 2, i + 2]
+        return np.where((found != NONE) & (found <= height[:, None] + step), found, NONE).max(1)
+
+    fill = np.full(rows * columns, NONE, np.int32)
+    own = np.full(rows * columns, NONE, np.int32)
+    for dj, di in [a for a in around if a != (0, 0) and max(map(abs, a)) == 1]:
+        beside = wide[2 + dj:2 + dj + rows, 2 + di:2 + di + columns]
+        for k in range(layers):
+            j, i = np.nonzero(beside[:, :, k] != NONE)
+            height = beside[j, i, k]
+            here = under(j, i, height)
+            # A wall has no floor at all there
+            hole = (here < height - deep) & (here != NONE)
+            j, i, height, here = j[hole], i[hole], height[hole], here[hole]
+            if not len(j):
+                continue
+            near = {a: under(j + a[0], i + a[1], height) for a in around}
+            # Wherever she stands over it, some of her is on a floor: the lowest of those
+            closing = np.min([np.max([near[p + a, q + b] for a in (-1, 0, 1) for b in (-1, 0, 1)], 0)
+                              for p in (-1, 0, 1) for q in (-1, 0, 1)], 0)
+            better = closing > np.maximum(here + deep, fill[j * columns + i])
+            at = j[better] * columns + i[better]
+            fill[at], own[at] = closing[better], here[better]
+    at = np.flatnonzero(fill != NONE)
+    low, high = (np.concatenate([v, np.full((rows, columns, 1), NONE, v.dtype)], 2).reshape(-1, layers + 1)
+                 for v in (low, high))
+    mine = low[at] == own[at][:, None]
+    # The room over the floor below goes on over the new one, and that is its roof. A wall over it leaves none
+    roof = np.where(mine, high[at], NONE).max(1)
+    room = roof > fill[at] + deep
+    at, roof, mine = at[room], roof[room], mine[room]
+    high[at] = np.where(mine, fill[at][:, None], high[at])
+    low[at, layers], high[at, layers] = fill[at], roof
+    order = np.argsort(np.where(low == NONE, 32767, low), 1, kind='stable')
+    return tuple(np.take_along_axis(v, order, 1).reshape(rows, columns, layers + 1) for v in (low, high))
+
+
 def _inside(ys, ups, solids, y):
     """If a height is inside of a closed collider: its next surface faces up, its last one down"""
     over, under = {}, {}
@@ -102,7 +155,8 @@ def extract(spec, data, meshes, colliders):
         parts.append(((j0 + pixel // w) * size[1] + i0 + pixel % w, y, up, owner))
     surfaces = [np.concatenate([p[k] for p in parts]) for k in range(4)]
     a, b = floors(top, bottom, surfaces, width, height, spec.pos[2])
-    return prune(a, b, np.float64(origin), spec)
+    # Twice: where two gaps meet, the first pass leaves single cells
+    return prune(*closed(*closed(a, b)), np.float64(origin), spec)
 
 
 def prune(low, high, origin, spec):
@@ -110,7 +164,7 @@ def prune(low, high, origin, spec):
     field = Field(low, high, origin, spec.pos[2])
     seeds = [(x, z, y - spec.pos[2]) for x, z, y in map(spec.object_world_pos, spec.objects_by_tag('zz'))]
     seen = low != NONE
-    seen[seen] = Planner(field, seeds).reached(spec.pos[:2])
+    seen[seen] = Planner(field, seeds, home=spec.pos[:2]).reached(spec.pos[:2])
     low, high = np.where(seen, low, NONE), np.where(seen, high, NONE)
     # What is left of a cell moves down
     order = np.argsort(low == NONE, 2, kind='stable')[:, :, :int(seen.sum(2).max())]

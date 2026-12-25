@@ -139,11 +139,14 @@ class Ways:
         clear = np.stack([self._fits(f.floors[:, :, k], f.clear, edge=1.) for k in range(layers)], 2)
         self.weight = np.where(clear.ravel()[used], 1., CLOSE)
         self.back = [self._reverse(table) for table in self.next]
-        self.blocked = np.zeros(self.size, bool)
+        # What stands in the way and is not in the data: (cells, height)
+        self.blocks = []
+        self._grounds, self._skies, self._tables, self._free = {}, {}, {}, {}
+        # Of the planner: its moves, and its places in the air
+        self.known, self.goals = {}, {}
         for x, z, height in things:
             self.block((x, z), height, radius=.7)
-        self.data = [t.copy() for t in self.next], self.blocked.copy()
-        self._forget()
+        self.keep()
 
     @staticmethod
     def _reverse(table):
@@ -189,27 +192,62 @@ class Ways:
         near = np.any([np.roll(beside, step, (0, 1)) for step in f.clear], axis=0)
         self.weight = np.where(near.ravel()[self.cells] & home, PIT, self.weight)
 
-    def _forget(self):
-        self._grounds, self._skies, self._tables, self._free = {}, {}, {}, {}
-        # Of the planner
+    def keep(self):
+        """What is known now is where `unblock` goes back to."""
+        self.kept = ([t.copy() for t in self.next], list(self.blocks), dict(self._grounds), dict(self._skies),
+                     dict(self._tables), dict(self._free), dict(self.known), dict(self.goals))
+
+    def unblock(self):
+        tables, blocks, *known = self.kept
+        self.next, self.blocks = [t.copy() for t in tables], list(blocks)
+        self._grounds, self._skies, self._tables, self._free, self.known, self.goals = map(dict, known)
+
+    @property
+    def changed(self):
+        """If something was blocked since `keep`"""
+        return len(self.blocks) > len(self.kept[1])
+
+    def forget_moves(self):
+        """The planner has to find its moves again, over the same ways."""
         self.known = {}
+        self.kept = *self.kept[:6], {}, self.kept[7]
 
     def block(self, point, height, radius=.4):
-        """Something stands there that is not in the data."""
+        """
+        Something stands there that is not in the data. All ways that do not lead there stay known: to find them again
+        takes seconds in which she stands still.
+        """
         f = self.field
         rows, columns = np.indices((f.rows, f.columns))
         x, z = f.place((rows, columns))
         gap = np.hypot(x - point[0], z - point[1]).ravel()
         there = (gap[self.cells] <= radius) & (np.abs(self.floors - height) < 1.5)
+        cuts = []
         for table in self.next:
             # Who is in it already comes out on the short way
-            table[(table >= 0) & there[table] & ~(there & (gap[self.cells[table]] > gap[self.cells]))] = -1
-        self.blocked |= gap <= radius
-        self._forget()
+            cut = np.flatnonzero((table >= 0) & there[table] & ~(there & (gap[self.cells[table]] > gap[self.cells])))
+            cuts.append((cut, table[cut]))
+            table[cut] = -1
+        inside = np.flatnonzero(gap <= radius)
+        self.blocks.append((inside, height))
+        grounds = {start for start, (_, parent) in self._grounds.items()
+                   if any((parent[to] == via).any() for via, to in cuts)}
+        skies = {key for key, (dist, _) in self._skies.items()
+                 if self._stops(height, key[1]) and np.isfinite(dist[inside]).any()}
+        for known, lost in ((self._grounds, grounds), (self._skies, skies),
+                            (self._free, [y for y in self._free if self._stops(height, y)]),
+                            (self._tables, [y for y in self._tables if self._stops(height, y)])):
+            for key in list(lost):
+                del known[key]
+        self.known = {key: moves for key, moves in self.known.items()
+                      if not any(how == 'run' and at in grounds or how == 'glide' and (at, y) in skies
+                                 for move in moves for how, at, _, y in move.steps)}
+        self.goals = {key: found for key, found in self.goals.items() if (found[0], key[1] * LEVEL) not in skies}
 
-    def unblock(self):
-        self.next, self.blocked = [t.copy() for t in self.data[0]], self.data[1].copy()
-        self._forget()
+    @staticmethod
+    def _stops(height, y):
+        """If something at a height is in the way of her in the air"""
+        return abs(y - height) < 2.
 
     def _fits(self, heights, body=None, edge=math.inf):
         """
@@ -270,8 +308,11 @@ class Ways:
     def free(self, height):
         """bool (rows, columns), where she can be in the air"""
         if height not in self._free:
-            blocked = self.blocked.reshape(self.field.rows, self.field.columns)
-            self._free[height] = self.field.air(height) & ~blocked
+            free = self.field.air(height)
+            for inside, y in self.blocks:
+                if self._stops(y, height):
+                    free.ravel()[inside] = False
+            self._free[height] = free
         return self._free[height]
 
     def table(self, height):
@@ -354,6 +395,10 @@ class Ways:
 LEVEL = .5
 # Seconds it takes to come back to a group of seeds
 BACK = 5.
+# Metres beside her way she may be
+ASIDE = .4
+# Seconds before her leaves fold in which she is over a floor
+LEAVE = 6.
 # Seconds a take-off beside a wall counts more
 TIGHT = 1.5
 # Every how many cells she may take off
@@ -379,6 +424,8 @@ class Planner:
         self.low = [self._beside(s) for s in seeds]
         self.groups = self._groups()
         self.far = {}
+        # From how far each seed is planned to be taken
+        self.reach = [REACH - .05] * len(seeds)
         f = field
         # Where she can take off, and at which level she flies then
         cells = np.zeros((f.rows, f.columns), bool)
@@ -450,11 +497,21 @@ class Planner:
         """The seeds (bits) she takes going up or down at a place."""
         top = high + MIDDLE + REACH * .7
         return sum(1 << q for q, s in enumerate(self.seeds) if low - .4 <= s[2] <= top
-                   and math.dist(s[:2], (x, z)) < REACH * .85)
+                   and math.dist(s[:2], (x, z)) < REACH * .75)
 
     def flown(self, q, level):
-        """If a seed is taken flying through its column at a level."""
-        return abs(self.seeds[q][2] - level * LEVEL - MIDDLE) <= REACH - .15
+        """Metres beside a seed she may be when she flies by at a level, None if that is too high or too low."""
+        up = abs(self.seeds[q][2] - level * LEVEL - MIDDLE)
+        side = math.sqrt(max(self.reach[q] ** 2 - up ** 2, 0.)) - ASIDE
+        return side if side >= 0 else None
+
+    def closer(self, q):
+        """A seed was not taken where it was planned to be: nearer to it the next time, if there is such a way."""
+        least = min((abs(self.seeds[q][2] - level * LEVEL - MIDDLE) for level in self.by_level), default=0.)
+        reach = max(self.reach[q] - .2, math.hypot(least, ASIDE) + .01)
+        if reach < self.reach[q]:
+            self.reach[q] = reach
+            self.ways.forget_moves()
 
     def _moves(self, node):
         """
@@ -484,12 +541,17 @@ class Planner:
         end = self.height(node)
         return node, (y - end) / DROP + LAND, self.taken(*self._spot(cell), end, y)
 
+    @staticmethod
+    def _over(node):
+        return node[1], node[2] * LEVEL
+
     def _glides(self, at, level):
         y = level * LEVEL
         dist, _ = self.ways.sky(at, y)
         for q in range(len(self.seeds)):
-            if self.flown(q, level):
-                cell = self._near(dist, self._seed_cell(q))
+            side = self.flown(q, level)
+            if side is not None:
+                cell = self._near(dist, self._seed_cell(q), side)
                 if cell is not None:
                     yield Move(dist[cell] / GLIDE, ('air', cell, level), 1 << q, (('glide', at, cell, y),))
             elif self.low[q] is not None and self.height(self.low[q]) < y:
@@ -564,10 +626,11 @@ class Planner:
                 yield Move(after + LIFT_TIME, ('air', self.cell(node), level), took,
                            (('run', at, node, self.height(node)), ('lift', node, node, y)), after)
             for q, low in enumerate(self.low):
-                fly = self.flown(q, level)
+                side = self.flown(q, level)
+                fly = side is not None
                 if not fly and (low is None or self.height(low) >= y or np.isfinite(dist[low])):
                     continue
-                goal, back = self._back(self._seed_cell(q) if fly else self.cell(low), level)
+                goal, back = self._back(self._seed_cell(q), level, side) if fly else self._back(self.cell(low), level)
                 if goal is None:
                     continue
                 total = far / RUN + back + self.tight[level]
@@ -608,8 +671,9 @@ class Planner:
             if self.low[q] is not None:
                 begin[self.low[q]] = 0.
             for level, nodes in self.by_level.items():
-                if self.flown(q, level):
-                    goal, back = self._back(self._seed_cell(q), level)
+                side = self.flown(q, level)
+                if side is not None:
+                    goal, back = self._back(self._seed_cell(q), level, side)
                     if goal is not None:
                         begin[nodes] = np.minimum(begin[nodes], (back + LIFT_TIME) * RUN)
         near = ways.toward(begin) / RUN
@@ -695,8 +759,17 @@ class Planner:
         Returns:
             Way: From a place at the challenge through all seeds
         """
+        # Of an earlier round
+        self.ways.unblock()
         node = self.start(point, .5)
-        return None if node is None else self.search(node, beam=10)
+        if node is None:
+            return None
+        # Later there is no time for it
+        for g in range(len(self.groups)):
+            self._far(g)
+        way = self.search(node, beam=10)
+        self.ways.keep()
+        return way
 
     def height(self, node):
         return self.ways.height(node)
@@ -743,16 +816,16 @@ class Planner:
                     best = gap, a * f.columns + b
         return None if best is None else best[1]
 
-    def _back(self, cell, level):
+    def _back(self, cell, level, reach=REACH * .7):
         """The free cell at a cell and a level, and the seconds to glide there from all take-off places of the level."""
-        known = self.ways.known
-        if (cell, level) not in known:
+        known, key = self.ways.goals, (cell, level, reach)
+        if key not in known:
             y = level * LEVEL
-            goal = self._near(np.where(self.ways.free(y).ravel(), 0., np.inf), cell)
+            goal = self._near(np.where(self.ways.free(y).ravel(), 0., np.inf), cell, reach)
             nodes = self.by_level[level]
             back = None if goal is None else self.ways.sky(goal, y)[0][self.ways.cells[nodes]] / GLIDE
-            known[cell, level] = goal, back
-        return known[cell, level]
+            known[key] = goal, back
+        return known[key]
 
     def steps(self, way):
         """
@@ -808,7 +881,11 @@ class Planner:
                     new = way.go(move)
                     # Up there her leaves fold by themselves
                     folds = move.steps[-1][0] == 'fold'
-                    if new.time > limit or (folds or new.node[0] == 'air') and new.time - new.up > FLIGHT + folds:
+                    aloft = new.time - new.up if folds or new.node[0] == 'air' else 0.
+                    if new.time > limit or aloft > FLIGHT + folds:
+                        continue
+                    # Over no floor at all they must not
+                    if not folds and new.left and aloft > FLIGHT - LEAVE and self._fold(*self._over(new.node)) is None:
                         continue
                     n = new.left.bit_count()
                     kept = layers.setdefault(n, {})

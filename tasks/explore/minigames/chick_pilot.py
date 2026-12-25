@@ -20,16 +20,17 @@ from tasks.map.resource.resource import angle_diff, bearing
 
 # Seconds from an input until it shows in the picture
 DELAY = .3
-# Metres to a corner of the way at which she turns, and to the end of it at which she is there
-CORNER, THERE = .5, .45
+# Metres to a corner of the way at which she turns, on the ground and in the air, and to the end of it at which she is
+# there
+CORNER, TURN, THERE = .5, .25, .45
 # Metres a second between hers in the air and on the ground
 FLYING = 4.
 # Seconds without a metre before something is in the way
 HELD = 1.
 # Seconds aside and forward again where something is in the way: around most things without a new plan
 ASIDE, AGAIN = .25, .3
-# Seconds the counter may be late
-LATE = 1.2
+# Seconds the counter may be late, and metres to a seed that will count
+LATE, NEAR = 1.2, .9
 # Metres her feet may be over or under the way, how likely they have to be there, and for how many seconds, until she is
 # taken to be on another floor
 BESIDE, SURE, STAYS = .9, .8, .7
@@ -298,14 +299,14 @@ class Pilot:
         Returns:
             bool: False if something is in the way or she is not in the air, or on the ground, as she should be
         """
-        speed = GLIDE if self.flying else RUN
+        speed, corner = (GLIDE, TURN) if self.flying else (RUN, CORNER)
         since, furthest, best = self.clock(), 0, math.inf
         n = tried = 0
         self.beside = None
         while True:
             now = self.clock()
             here = self.motion.at(now + DELAY)
-            while n < len(points) - 1 and (math.dist(here, points[n][:2]) < CORNER or self._behind(here, points, n)):
+            while n < len(points) - 1 and (math.dist(here, points[n][:2]) < corner or self._behind(here, points, n)):
                 n += 1
             gap = math.dist(here, points[n][:2])
             last = n == len(points) - 1
@@ -362,19 +363,20 @@ class Pilot:
         dx, dz = b[0] - a[0], b[1] - a[1]
         return (here[0] - b[0]) * dx + (here[1] - b[1]) * dz > 0 and math.dist(here, b) < 1.5
 
-    def _loose(self, angle):
+    def _loose(self, angle, up=False):
         """
         Held again at the same place: away from there first, another side each time, then up.
 
         Args:
             angle: Where she was pushed
+            up: If no way leads out on foot: up the second time already
         """
         now, place = self.clock(), self.motion.place
         self.held = [*(h for h in self.held if now - h[1] < 25 and math.dist(h[0], place) < 1.5), (place, now)]
         again = len(self.held) - 1
         if not again:
             return
-        if again % 4 == 0:
+        if again % 4 == 0 or up and again % 2:
             self.tap()
             self.wait(LIFT_TIME)
             return
@@ -421,8 +423,12 @@ class Pilot:
             return False
         return True
 
+    def _near_all(self, seeds):
+        """If she was near enough to all of these seeds that did not count yet."""
+        return all(self.near.get(q, (99., 0.))[0] < NEAR for q in range(self.total) if self.left & seeds & 1 << q)
+
     def missed(self, expected):
-        """The seeds of the steps done that did not count, once the counter had its time."""
+        """The seeds that did not count, once the counter had its time."""
         begun = self.clock()
         while self.left & expected and self.clock() - begun < LATE:
             self.look()
@@ -448,11 +454,16 @@ class Pilot:
                         continue
                 self.look()
                 steps, way = self.planner.steps(way), None
+                passed = []
                 for step, seeds in steps:
                     if not self.do(step):
                         break
-                    if self.left & seeds and step.how in ('lift', 'fold') and self.missed(seeds):
-                        # Up here everything beside her is a long way back later
+                    passed.append((self.clock(), seeds))
+                    # What she was not near to, and what she should have by now: later it is a long way back
+                    if self.left & seeds and (step.how in ('lift', 'fold') or not self._near_all(seeds)):
+                        if self.missed(seeds):
+                            break
+                    elif any(self.left & s and self.clock() - when > LATE for when, s in passed):
                         break
             self.wait(1.)
         except Over as e:
@@ -468,7 +479,9 @@ class Pilot:
         node = self.planner.start(self.motion.place, self.height, self.flying)
         for q, (gap, when) in list(self.near.items()):
             if begun - when > LATE:
-                self.tries[q] += gap < REACH
+                if gap < REACH:
+                    self.tries[q] += 1
+                    self.planner.closer(q)
                 del self.near[q]
         left = [q for q in range(self.total) if self.left >> q & 1]
         # What does not count again and again comes last
@@ -478,9 +491,10 @@ class Pilot:
         if way is None or not way.steps:
             logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
             # What was blocked may have been a mistake, and so may the floor she is thought to be on
-            self.planner.ways.unblock()
+            if self.planner.ways.changed:
+                self.planner.ways.unblock()
             self.feet.search(self.motion.place)
-            self._loose(0.)
+            self._loose(0., up=True)
             return None
         logger.info(f'T05 pl={self.spec.id}: a new way from {self.motion.place}, feet {self.height:.1f}: '
                     f'{way.time:.0f}s for {(left & ~way.left).bit_count()} seeds, '
