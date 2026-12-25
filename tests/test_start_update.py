@@ -1,0 +1,347 @@
+import threading
+from types import SimpleNamespace
+
+import pytest
+import trio
+import trio.testing
+from alasio.deploy.pack.job import DeployCheck, DeployJob
+from alasio.deploy.pack.job_base import JobBase
+from alasio.deploy.pack.job_reset import ResetJob
+from alasio.deploy.pack.server_file import LatestInfo
+from alasio.logger import logger
+
+from module.gui import start_update
+from module.gui.start_update import DAILY_WAIT, REST_WAIT, START_WAIT, TEXTS, UpdateGivenUp, UpdateRun
+
+OLD, NEW = 'a' * 40, 'b' * 40
+
+
+class Mod:
+    mirrors = 'mirrors'
+
+    def __init__(self):
+        self.info = SimpleNamespace(state='idle')
+
+    def set_state(self, state, **kwargs):
+        self.info = SimpleNamespace(state=state, **kwargs)
+
+
+class Manager:
+    """What the limits use of the RestartManager of Alasio"""
+
+    def __init__(self):
+        self.mod = Mod()
+        self.update_check = SimpleNamespace(mods={'apc': self.mod}, names=lambda: ['apc'])
+        self.workers = {'main': SimpleNamespace(state='idle')}
+        self.lines = []
+        self.worker_manager = SimpleNamespace(
+            state=self.workers, on_worker_info=lambda name, line: self.lines.append((name, line)))
+        self.spawned = []
+
+    def spawn(self, func, *args):
+        self.spawned.append(func)
+
+    async def press(self, *steps):
+        """steps: (seconds, state of the config from then on)"""
+        for at, state in steps:
+            await trio.sleep_until(self.begin + at)
+            self.workers['main'].state = state
+
+
+class Job:
+    changed = False
+
+
+@pytest.fixture(autouse=True)
+def lang(monkeypatch):
+    async def page_lang():
+        return 'zh-CN'
+    monkeypatch.setattr(start_update, 'page_lang', page_lang)
+
+
+def run_update(update, *steps, flow='startup'):
+    """
+    Returns:
+        tuple[Manager, list[str], float]: And what full_update() returned, after how many seconds
+    """
+    manager = Manager()
+
+    async def main():
+        manager.begin = trio.current_time()
+        async with trio.open_nursery() as nursery:
+            nursery.start_soon(manager.press, *steps)
+            changed = await start_update.full_update(manager, SimpleNamespace(name=flow), update)
+            seconds = trio.current_time() - manager.begin
+            nursery.cancel_scope.cancel()
+        return manager, changed, seconds
+    result = trio.run(main, clock=trio.testing.MockClock(autojump_threshold=0))
+    assert UpdateRun.current is None
+    return result
+
+
+def lasts(seconds, state='downloading', result=()):
+    async def update(manager, flow):
+        manager.mod.set_state(state)
+        await trio.sleep(seconds)
+        manager.mod.set_state('uptodate')
+        return list(result)
+    return update
+
+
+def test_nobody_waits():
+    manager, changed, seconds = run_update(lasts(1000, result=['apc']))
+    assert changed == ['apc'] and seconds == pytest.approx(1000)
+    assert not manager.lines and not manager.spawned
+
+
+def test_a_waiting_config_starts():
+    manager, changed, seconds = run_update(lasts(1000), (5, 'resuming'))
+    assert changed == []
+    assert seconds == pytest.approx(5 + START_WAIT, abs=0.3)
+    assert manager.lines == [('main', TEXTS['wait']['zh-CN'].format(START_WAIT)), ('main', TEXTS['given_up']['zh-CN'])]
+    assert manager.mod.info.state == 'idle'
+    assert manager.spawned == [start_update.fetch_later]
+
+
+def test_the_wait_ends_with_the_last_config():
+    # ✕ and nothing else: nobody waits any more, the next one that does has the whole time
+    manager, changed, seconds = run_update(lasts(60, result=['apc']), (5, 'resuming'), (15, 'idle'))
+    assert changed == ['apc'] and seconds == pytest.approx(60)
+
+
+def test_start_pressed_again_skips():
+    manager, changed, seconds = run_update(lasts(1000), (5, 'resuming'), (8, 'idle'), (9, 'resuming'))
+    assert changed == [] and seconds == pytest.approx(9, abs=0.3)
+
+
+def test_a_fast_update_is_applied():
+    manager, changed, seconds = run_update(lasts(10, result=['apc']), (0, 'resuming'))
+    assert changed == ['apc'] and seconds == pytest.approx(10)
+    assert not manager.spawned
+
+
+def test_a_failed_update_is_made_up_for():
+    async def update(manager, flow):
+        manager.mod.set_state('error')
+        return []
+    manager, changed, _ = run_update(update)
+    assert manager.spawned == [start_update.fetch_later]
+    assert manager.mod.info.state == 'error'
+
+
+def test_daily_restart_has_an_end():
+    # The schedulers were stopped for it, they wait even if they are in no queue
+    manager, changed, seconds = run_update(lasts(5000), flow='daily')
+    assert changed == [] and seconds == pytest.approx(DAILY_WAIT, abs=0.3)
+    # The process is replaced, its successor makes up for it
+    assert not manager.spawned
+
+
+def test_files_are_replaced_to_the_end():
+    begun, done = threading.Event(), threading.Event()
+    job = Job()
+
+    def replace(job, commit):
+        begun.set()
+        assert done.wait(10)
+        job.changed = True
+
+    async def update(manager, flow):
+        async with trio.open_nursery() as nursery:
+            nursery.start_soon(trio.to_thread.run_sync, UpdateRun.current.replace, job, True, replace)
+            await trio.to_thread.run_sync(begun.wait)
+            run = UpdateRun.current
+            run.since = trio.current_time() - START_WAIT - 1
+            assert run.limit < trio.current_time() and not run.give_up()
+            done.set()
+        assert not run.given_up and run.written
+        # The dependencies come after it, from a source that drips
+        await trio.sleep(5000)
+
+    manager, changed, seconds = run_update(update, (0, 'resuming'))
+    # The backend restarts into the new files
+    assert changed == ['apc'] and seconds >= REST_WAIT
+    assert manager.lines[-1] == ('main', TEXTS['write']['zh-CN'])
+    assert not manager.spawned
+
+
+def test_nothing_is_replaced_after_giving_up():
+    async def main():
+        run = UpdateRun(Manager())
+        assert run.give_up()
+        with pytest.raises(UpdateGivenUp):
+            run.replace(Job(), True, lambda job, commit: pytest.fail('replaced'))
+        assert not run.written
+    trio.run(main)
+
+
+def test_a_check_without_a_change_is_no_update():
+    async def main():
+        run = UpdateRun(Manager())
+        run.replace(Job(), True, lambda job, commit: None)
+        run.look()
+        assert not run.written and run.limit is None
+    trio.run(main)
+
+
+def test_the_limit_does_not_need_the_words(monkeypatch):
+    async def page_lang():
+        raise RuntimeError
+    monkeypatch.setattr(start_update, 'page_lang', page_lang)
+    manager, changed, seconds = run_update(lasts(1000), (0, 'resuming'))
+    assert seconds == pytest.approx(START_WAIT, abs=0.3) and not manager.lines
+
+
+def test_texts():
+    for text in TEXTS.values():
+        assert set(text) == {'zh-CN', 'en-US', 'ja-JP'}
+    for name in ('wait', 'daily'):
+        assert all('20' in line.format(20) for line in TEXTS[name].values())
+
+
+@pytest.fixture
+def installed(monkeypatch):
+    from alasio.backend.app.restart import restart_step
+    for owner, name in ((restart_step.RestartStep, 'full_update'), (JobBase, 'replace'), (ResetJob, '_validate_file'),
+                        (DeployJob, 'alocked'), (restart_step, 'logger')):
+        # Put back after the test
+        monkeypatch.setattr(owner, name, getattr(owner, name))
+    start_update.install()
+    return restart_step.RestartStep
+
+
+def test_install(installed, monkeypatch):
+    update = installed.full_update
+    start_update.install()
+    assert installed.full_update is update
+    # Every job of Alasio replaces files through the one that is guarded
+    from alasio.deploy.pack.job_rebuild import RebuildJob
+    from alasio.deploy.pack.job_update import UpdateJob
+    assert all(cls.replace is JobBase.replace for cls in (ResetJob, RebuildJob, UpdateJob))
+
+
+def test_updates_switched_off(installed):
+    manager = SimpleNamespace(update_check=SimpleNamespace(auto=False))
+    assert trio.run(installed.full_update, manager) == []
+
+
+def test_given_up_while_the_folder_is_in_use(installed, tmp_path):
+    held, done = threading.Event(), threading.Event()
+
+    def other_apc():
+        with DeployJob(root=str(tmp_path)).locked():
+            held.set()
+            done.wait(10)
+    thread = threading.Thread(target=other_apc)
+    thread.start()
+    held.wait(10)
+    entered = []
+
+    async def update(manager, flow):
+        async with DeployJob(root=str(tmp_path)).alocked():
+            entered.append(True)
+    try:
+        manager, changed, seconds = run_update(update, (0, 'resuming'))
+        assert changed == [] and not entered and seconds == pytest.approx(START_WAIT, abs=0.3)
+    finally:
+        done.set()
+        thread.join()
+    # Free again: taken, and given back
+    run_update(update, (0, 'resuming'))
+    run_update(update, (0, 'resuming'))
+    assert len(entered) == 2
+
+
+def test_check_of_the_files_ends(installed, monkeypatch, tmp_path):
+    async def main():
+        run = UpdateRun(Manager())
+        monkeypatch.setattr(UpdateRun, 'current', run)
+        run.give_up()
+        # Without the limit it would read the record that is not there
+        assert ResetJob._validate_file(None, 'gui.py', None) is None
+    trio.run(main)
+
+
+@pytest.mark.parametrize('source', ['refuses', 'no mirror', 'broken'])
+def test_a_failed_request_is_one_line(installed, source):
+    import httpx2
+    from alasio.deploy.httpclient.probe_mirrors import AllMirrorsFailedError
+    error = {'refuses': httpx2.ConnectError('refused'), 'no mirror': AllMirrorsFailedError('none'),
+             'broken': ValueError('a bug')}[source]
+
+    async def job():
+        raise error
+    states = []
+    mod = SimpleNamespace(mirrors='mirrors', job=job, set_state=lambda state, error='': states.append((state, error)))
+    manager = SimpleNamespace(update_check=SimpleNamespace(mods={'apc': mod}))
+    with logger.mock_capture_writer() as capture:
+        assert trio.run(installed.update_mod_repo, manager, 'apc') is None
+        assert capture.fd.any_contains(type(error).__name__)
+        # What is no matter of the network keeps its traceback
+        assert capture.fd.any_contains('Traceback') == (source == 'broken')
+    assert states == [('error', str(error))]
+
+
+@pytest.fixture
+def download(monkeypatch, tmp_path):
+    """A mod whose server has a newer release"""
+    job = DeployJob(root=str(tmp_path))
+    state = SimpleNamespace(job=job, kept=False, asked=0)
+
+    async def check():
+        return DeployCheck(local=OLD, info=LatestInfo(version=NEW, checksum=''))
+
+    async def get_pack(old, new):
+        assert (old, new) == (OLD, NEW)
+        state.asked += 1
+        return SimpleNamespace(data=b'pack'), state.kept
+    monkeypatch.setattr(job, 'check', check)
+    monkeypatch.setattr(job, '_get_update_pack', get_pack)
+
+    async def get_job():
+        return job
+    state.mod = Mod()
+    state.mod.job = get_job
+    return state
+
+
+def test_download_is_kept_for_the_next_start(download):
+    trio.run(start_update.fetch, download.mod)
+    with open(download.job.job_file, 'rb') as f:
+        assert f.read() == b'pack'
+    info = download.mod.info
+    assert (info.state, info.current, info.latest) == ('available', OLD, NEW)
+
+
+def test_download_is_tried_again(download, monkeypatch):
+    waits = []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+        done.set()
+        thread.join()
+    held, done = threading.Event(), threading.Event()
+
+    def update():
+        with download.job.locked():
+            held.set()
+            done.wait(10)
+    thread = threading.Thread(target=update)
+    thread.start()
+    held.wait(10)
+    monkeypatch.setattr(start_update.trio, 'sleep', sleep)
+    manager = SimpleNamespace(update_check=SimpleNamespace(
+        mods={'apc': download.mod, 'other': SimpleNamespace(mirrors=None)}))
+    trio.run(start_update.fetch_later, manager)
+    # An update held the lock at first
+    assert waits == [start_update.FETCH_RETRY] and download.asked == 2
+
+
+def test_backend_goes_on_without_the_limits(monkeypatch):
+    from module.gui import api, update_watch
+
+    def changed_alasio():
+        raise ImportError
+    monkeypatch.setattr(start_update, 'install', changed_alasio)
+    monkeypatch.setattr(update_watch.UPDATE_WATCH, 'start', lambda: None)
+    assert api.get_routers()
