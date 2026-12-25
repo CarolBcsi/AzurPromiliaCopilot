@@ -324,6 +324,22 @@ class TestSeenOnce:
         assert world.special_look() is None
         assert world.special_look().position == pytest.approx((-184, 650), abs=2)
 
+    def test_a_ring_between_two_looks(self, world, monkeypatch):
+        """12-23 17:35: right over her, the ring on every other picture. After more than a ring it was one look only"""
+        icon, now, once = MinimapSpecial((139.5, 109.5), .69), [1000.], []
+        monkeypatch.setattr(special.time, 'time', lambda: now[0])
+        monkeypatch.setattr(world, '_special_seen_once', lambda: once.append(now[0]))
+        world.shown, world.minimap.map = [], None
+        for gap, sights in ((.5, 1), (1.5, 0)):
+            icons, world._special_time = [icon, None, icon], 0
+            monkeypatch.setattr(special, 'minimap_special', lambda image: icons.pop(0))
+            found = []
+            for _ in range(3):
+                found.append(world.special_look())
+                now[0] += gap
+            assert sum(sight is not None for sight in found) == sights and len(once) == 1 - sights
+            world._special_hits, world._special_last, world._special_first = 0, None, None
+
     def test_confirmed_on_the_way(self, seen):
         assert seen.is_special_marker()
         seen.shown = [MARKER]

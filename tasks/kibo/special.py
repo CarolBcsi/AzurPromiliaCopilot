@@ -25,8 +25,8 @@ from module.base.lang import game_lang
 from module.base.words import has_any_word
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import (
-    MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, SpecialMarker, is_minimap_plain, marker_bearing, marker_turn,
-    minimap_special, special_markers)
+    MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
+    marker_turn, minimap_special, special_markers)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.map.control.state import is_riding
 
@@ -34,6 +34,9 @@ from tasks.map.control.state import is_riding
 # frame, two in a row count
 LOOK_INTERVAL = 1.
 LOOK_CONFIRM = 2
+# A yellow ring runs over the figure on the minimap about once a second and hides it for half of that: so long the
+# second look is waited for
+RING_SECONDS = 1.
 # A fight hides the marker, the word SPECIAL above the HP bar tells it then (tasks/kibo/special_plate.py). Without a
 # bar in sight the whole screen is looked at for it, at most every so many seconds
 PLATE_INTERVAL = 3.
@@ -567,6 +570,10 @@ class SpecialWatch:
         small = None if markers else minimap_special(self.device.image)
         if small is not None:
             markers = [small]
+        if (not markers and isinstance(self._special_last, MinimapSpecial)
+                and now - self._special_sign_at < RING_SECONDS):
+            # The ring runs over it: the picture after that tells
+            return None
         if not markers:
             if self._special_hits:
                 self._special_seen_once()
