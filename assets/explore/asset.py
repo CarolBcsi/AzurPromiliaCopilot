@@ -21,32 +21,6 @@ EXPLORE_PANEL_CHECK = Asset(
         ),
     )
 )
-# Top of a shaded barrel above the fence at dusk
-MG_BOWLING_DUSK_RIM = Asset(
-    path=_path_, name='MG_BOWLING_DUSK_RIM',
-    search=(80, 250, 1230, 480),
-    match=Template.match_template_luma,
-    similarity=0.83,
-    template=lambda: (
-        Template(
-            area=(634, 316, 680, 344), color=(73, 85, 89)
-            # source='~bowling_dusk_masked.webp'
-        ),
-    )
-)
-# Top of a shaded barrel partially obscured by tall grass
-MG_BOWLING_GRASS_RIM = Asset(
-    path=_path_, name='MG_BOWLING_GRASS_RIM',
-    search=(80, 250, 1230, 480),
-    match=Template.match_template_luma,
-    similarity=0.83,
-    template=lambda: (
-        Template(
-            area=(422, 318, 466, 348), color=(55, 68, 73)
-            # source='~bowling_grass_masked.webp'
-        ),
-    )
-)
 # T19 abandon challenge button in the rolling armadillo dialog
 MG_BOWLING_LEAVE = Asset(
     path=_path_, name='MG_BOWLING_LEAVE',

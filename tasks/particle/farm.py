@@ -686,8 +686,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             self._particle_second += bool(named)
         if calm:
             self._particle_passed += bool(unsure and not named)
-            # With a name on one of them she keeps away from all that are not read, not only from that one
-            unsure = (unsure or named) if named else []
+            # With a name on one of them she keeps away from all that are not read, not only from that one. One inside
+            # the camp is not listed by the gate
+            unsure = unsure + [plate for plate in named if plate not in unsure] if named else []
         self._particle_pauses += bool(unsure)
         if not named and not gate.sure:
             self.particle_fight_shot('paused' if unsure else 'passed', seen)

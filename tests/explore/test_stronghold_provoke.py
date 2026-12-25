@@ -52,7 +52,7 @@ def _session(monkeypatch, *, state=(0, 0), verdict='clear', bars=(HOVER,), level
 
     labels = [camp_labels.Label(level, '', 780, 30, 14) for level in levels]
     monkeypatch.setattr(camp_labels, 'read_labels', lambda image: labels)
-    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [])
+    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image, area=None: [])
     bout = Mock(return_value='win')
     monkeypatch.setattr(stronghold_edge, 'guard_bout', bout)
 
@@ -166,7 +166,7 @@ def _sweep(monkeypatch, *, tags=(), bars=(), special=None, verdict='clear', comb
     monkeypatch.setattr(camps, '_close_plate', lambda image: False)
     # The tag or bar shows after two steps of the sweep
     monkeypatch.setattr(camp_labels, 'read_labels', lambda image: list(tags) if ui.steps >= 2 else [])
-    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [])
+    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image, area=None: [])
     monkeypatch.setattr(provoke, 'enemy_bars', lambda image: list(bars) if ui.steps >= 2 else [])
     return ui, spec, state
 
