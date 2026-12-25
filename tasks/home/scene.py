@@ -75,8 +75,8 @@ FIELD_STEPS = {'right': (370, 520), 'left': (230, 520), 'down': (300, 590), 'up'
 FIELD_STEP_SECONDS = 0.45
 # The character digs a field for about 2 s
 FIELD_DIG_SECONDS = 1.8
-# The message of the game over the farm mode, about a second after a tap that makes nothing, for a few seconds
-OCR_FIELD_MESSAGE = Ocr((280, 107, 1000, 140), name='OCR_FIELD_MESSAGE')
+# The message of the game at the top, about a second after a tap that makes nothing, for a few seconds
+OCR_SCENE_MESSAGE = Ocr((280, 107, 1000, 140), name='OCR_SCENE_MESSAGE')
 # 当前摆放数量已达上限，请收回部分建筑后再试: fields, buildings and decorations of the home share one limit. The hoe is
 # lit and the ghost red on any ground then, below the limit of the soil card too (live 12-23 to 12-25, 42 of 44 良田)
 HOME_FULL = '摆放数量已达上限'
@@ -370,20 +370,23 @@ class HomeScene(World, HomeUI):
         """
         return self.home_full or self.field_idle >= FIELD_IDLE
 
-    def field_message(self, images):
+    def is_told_full(self, images):
         """
         Args:
-            images (list[np.ndarray]): Screenshots after a tap that made nothing
+            images (list[np.ndarray]): OCR_SCENE_MESSAGE.area of the screenshots after a tap that made nothing
 
         Returns:
-            str: What the game said, '' if nothing
+            bool: If the game said that the home is full
         """
+        said = ''
         for image in images:
-            text = OCR_FIELD_MESSAGE.ocr_single_line(image)
-            if text:
+            text = OCR_SCENE_MESSAGE.ocr_single_line(image, direct_ocr=True)
+            if text and text != said:
                 logger.info(f'The game says: {text}')
-                return text
-        return ''
+                said = text
+            if has_word(text, HOME_FULL):
+                return True
+        return False
 
     def is_field_red(self):
         """
@@ -509,8 +512,8 @@ class HomeScene(World, HomeUI):
                 if good:
                     self.field_ground_capture(ground, 'field_made_on_red' if red else 'field_made_on_free')
                 return True
-            shown.append(self.device.image)
-        if has_word(self.field_message(shown), HOME_FULL):
+            shown.append(self.image_crop(OCR_SCENE_MESSAGE.area))
+        if self.is_told_full(shown):
             self.home_full = True
             return False
         if red and self.field_red_spots is not None:
@@ -605,9 +608,11 @@ def shortcut_cell(index):
     return ClickButton((x - 32, 602, x + 32, 676), name=f'SHORTCUT_{index}')
 
 
-# 建造模式: its X, the status line (建筑重合 / 离开建设区域 / 超出放置区域 while it does not fit)
+# 建造模式: its X, the status line (建筑重合 / 离开建设区域 / 超出放置区域 while it does not fit). No ground helps with
+# 超出放置数量限制: by the texts of the game too many of the building stand, or the home is full
 BUILD_CANCEL = ClickButton((980, 380, 1026, 426), name='BUILD_CANCEL')
 OCR_BUILD_STATUS = Ocr((360, 82, 930, 108), name='OCR_BUILD_STATUS')
+OVER_LIMIT = '超出放置数量限制'
 # Seconds after which an empty 快捷栏 is looked at again while crafted buildings are missing
 BENCH_RECHECK = 3600
 # Metres from a spot that count as standing on it: a 2x4 building in a quarter of a cell has 0.2-0.5 m each side
@@ -626,6 +631,8 @@ class HomeBuild(HomeScene, HomeBuildingList):
     search_limit = Timer(SEARCH_MINUTES * 60)
     # The search ended without a look at every spot: not again on this game day
     search_over = False
+    # The game takes no more of the building in hand, see OVER_LIMIT
+    over_limit = False
 
     def is_search_late(self):
         """
@@ -732,6 +739,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
             out: page_main in the open world if anything was placed, else unchanged
         """
         memory = self.place_memory = PlaceMemory(self.config)
+        self.home_full = self.over_limit = False
         plots = self.hub_chips.get('plots', 0)
         if self.home_level_up:
             # the hub counts the fields of the new level, the level itself is on the next receipt
@@ -748,6 +756,9 @@ class HomeBuild(HomeScene, HomeBuildingList):
         if buildings and not self.build_spots(footprint_high(memory.sizes()), skip=footprint_low(memory.sizes())):
             logger.info(f'{memory.waiting} buildings wait, every spot is full for them')
             buildings = False
+        if plots > 0 and memory.home_full is None and not self.build_spots(FIELD_SIZE):
+            # marked while nobody read that the home is full (12-23 to 12-25): the hoe is asked once
+            memory.forget()
         fields = plots > 0 and bool(self.build_spots(FIELD_SIZE))
         if fields and memory.home_full:
             # one tap on the hoe tells if there is room again, a building looks for ground for minutes: the next run
@@ -764,12 +775,11 @@ class HomeBuild(HomeScene, HomeBuildingList):
             self.search_limit = Timer(SEARCH_MINUTES * 60).start()
             self.search_over = False
             self.field_idle = 0
-            self.home_full = False
             self.field_red_spots = self.field_ground_kept = frozenset()
             # In guide mode a field-only visit should leave stored buildings in the shortcut bar.
             if buildings or not (memory.home_full or home_coin_guide(self.config)):
                 placed = self.build_buildings()
-            if fields:
+            if fields and not self.home_full:
                 made = self.build_fields(plots)
             self.search_limit.clear()
             self.scene_leave()
@@ -780,12 +790,12 @@ class HomeBuild(HomeScene, HomeBuildingList):
             memory.room()
         elif fields:
             # looked and not told that it is full: the buildings that wait are tried again
-            memory.home_full = None
+            memory.home_full = ''
         if self.home_full:
             memory.full_home()
             logger.warning(f'The home is full: its fields, buildings and decorations share one limit of the game. '
-                           f'{plots - made} more fields are allowed, take buildings or decorations back to have them '
-                           f'made. The next look is on {memory.home_full}')
+                           f'{plots - made} more fields are allowed and {memory.waiting} buildings wait, take '
+                           f'decorations or buildings back to make room. The next look is on {memory.home_full}')
         elif plots > made and not self.build_spots(FIELD_SIZE):
             self.build_no_ground(plots - made)
             if not memory.waiting or not self.build_spots(
@@ -794,8 +804,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
         # the fields made are no more 未开垦 on the hub
         memory.save(self.place_key(plots - made))
         if placed:
-            from tasks.home.building import BuildingLayoutRecord
-            layout = BuildingLayoutRecord.for_config(self.config)
+            layout = self.building_layout()
             layout.invalidate()
             layout.save()
         return placed + made
@@ -878,6 +887,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
             out: the homestead scene if placed, else 建造模式
         """
         clicked = False
+        shown = []
         nofit = Timer(1, count=3)
         for _ in self.loop(skip_first=False, timeout=10):
             if clicked and not self.is_build_mode():
@@ -887,10 +897,12 @@ class HomeBuild(HomeScene, HomeBuildingList):
                 clicked = True
                 continue
             if clicked:
+                shown.append(self.image_crop(OCR_SCENE_MESSAGE.area))
                 continue
             nofit.start()
             if nofit.reached():
                 break
+        self.home_full |= self.is_told_full(shown)
         return False
 
     def build_nudge(self, spot, size):
@@ -965,8 +977,10 @@ class HomeBuild(HomeScene, HomeBuildingList):
         # ✓ lights up where the ghost fits, the status line tells why it does not
         if self.build_confirm():
             return True
-        logger.info(f'No fit: {OCR_BUILD_STATUS.ocr_single_line(self.device.image)}')
-        if spot is not None and size is not None:
+        status = OCR_BUILD_STATUS.ocr_single_line(self.device.image)
+        logger.info(f'No fit: {status}')
+        self.over_limit = has_word(status, OVER_LIMIT)
+        if spot is not None and size is not None and not (self.over_limit or self.home_full):
             placed = self.build_nudge(spot, size)
             if placed is not None:
                 return placed
@@ -1011,6 +1025,10 @@ class HomeBuild(HomeScene, HomeBuildingList):
                 empty = True
                 break
             fit = self.build_try(min(cells), spot=spot, size=high)
+            if self.over_limit or self.home_full:
+                logger.warning('The game takes no more of this building, no spot is to blame')
+                self.search_over = True
+                break
             if fit is None:
                 continue
             if fit is True:

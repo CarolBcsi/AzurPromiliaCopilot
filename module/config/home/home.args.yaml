@@ -4,6 +4,8 @@ Home:
       value: 4
       range: 1~24
     CoinGuide: false
+    # Gold dishes of one star too; the author of the guide cooks them from two stars on
+    PlainDishes: false
     SellBoosted: false
     SellSurplus: false
 

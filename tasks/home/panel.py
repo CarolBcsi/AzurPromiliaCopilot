@@ -158,6 +158,8 @@ class QueueRowDuration(Duration):
 
 # Taps on the switch of the ingredient preference before the card is taken as it is
 QUALITY_TAPS = 2
+# Seconds the card gets to turn over before the words are tapped again
+QUALITY_TURN = 2
 # The words left of the icon, from its corner: they take the tap, the icon does nothing (12-22, 109 taps on it)
 QUALITY_LABEL = (-86, 2, -31, 16)
 
@@ -248,22 +250,26 @@ class ProductionPanel(HomeUI):
             bool: If the card shows the preference asked for
         """
         taps = 0
-        for _ in self.loop(skip_first=False, timeout=8):
+        turning = Timer(QUALITY_TURN)
+        for _ in self.loop(skip_first=False, timeout=12):
+            # asked before the words are read, that takes up to 2 s on a busy host: by then a picture from the moment
+            # of the tap was old enough for a second tap, and that one turned the card back (20 times 12-22 to 12-25)
+            turned = turning.reached()
             current = self.panel_quality_high()
             if current is high:
                 return True
             # only a card read with the other preference is switched, a card fading in is not
-            if current is not None and self.appear(PANEL_QUALITY_SWITCH):
+            if current is not None and turned and self.appear(PANEL_QUALITY_SWITCH):
                 if taps >= QUALITY_TAPS:
                     break
                 x, y = get_button(PANEL_QUALITY_SWITCH).button[:2]
                 dx1, dy1, dx2, dy2 = QUALITY_LABEL
                 label = ClickButton((x + dx1, y + dy1, x + dx2, y + dy2), name='PANEL_QUALITY_LABEL')
-                if self.click_interval(label, interval=2):
-                    taps += 1
-                    # taps without effect on card after card must not add up to GameTooManyClickError
-                    self.device.click_record_remove(label)
-                    continue
+                self.device.click(label)
+                taps += 1
+                turning.reset()
+                # taps without effect on card after card must not add up to GameTooManyClickError
+                self.device.click_record_remove(label)
         logger.warning(f'Ingredient preference not verified: {"high" if high else "low"}')
         return False
 

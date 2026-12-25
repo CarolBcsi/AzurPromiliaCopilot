@@ -2928,11 +2928,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def _mg_playable(self, targets) -> list:
         """
-        The targets without the scarecrow, as long as its defence has not been won once (scarecrow.PLAYED). Nothing is
-        recorded.
+        The targets without the scarecrow, as long as its defence has not been won once (scarecrow.PLAYED), and without
+        the pens of 嘟噜回巢 there is no plan for. Nothing is recorded.
         """
-        from tasks.explore.minigames import scarecrow
+        from tasks.explore.minigames import dulu_plan, escort, scarecrow
 
+        if escort.HERD_PLAN:
+            unplanned = [t.ref for t in targets if minigame_spec(t.ref).type == 26 and not dulu_plan.planned(t.ref)]
+            if unplanned:
+                logger.info(f'嘟噜回巢 {unplanned}：这处的打法输多赢少，先不打 / '
+                            f'Dulu herding {unplanned}: lost more often than won so far, left out for now')
+                targets = [t for t in targets if t.ref not in unplanned]
         if scarecrow.PLAYED or not any(minigame_spec(t.ref).type == 23 for t in targets):
             return targets
         scarecrow.unplayed_log()
@@ -3128,6 +3134,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                    and (not panel_only or minigame_spec(t.ref).counts_for_exploration)]
             if eff_regions is not None or eff_mode is not None:
                 raw = filter_targets_by_regions(pid, raw, region_mode=eff_mode, configured_regions=eff_regions)
+            if 2 in t_list:
+                from tasks.explore.minigames.race_finish import choose_finish_look
+
+                choose_finish_look(rec, raw)
             targets = rec.filter(raw)
             if 8 in t_list:
                 from tasks.explore.minigames.tiles import tile_route_target

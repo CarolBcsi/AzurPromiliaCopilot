@@ -13,8 +13,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-# Satiety an hour the stations use without crafts
-BASE_SATIETY = 85
+# Satiety an hour the kibo eat beside the crafts: the mines, the farm and the ranch pay theirs by the hour. 75 to 120
+# with CRAFT_SATIETY over 65 h of table reads, 12-21..25
+BASE_SATIETY = 100
 # What a satiety is worth to the stations, coins: without food they work 40 % of the bonus of their kibo
 SATIETY_WORTH = 40
 # Part of the day a station and a plot can work

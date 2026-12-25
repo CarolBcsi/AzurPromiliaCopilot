@@ -9,7 +9,7 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
 from tasks.combat.tiers import TierMemory
-from tasks.dungeon.dungeon import DIFFICULTY_NAMES, Dungeon
+from tasks.dungeon.dungeon import Dungeon
 from tasks.dungeon.keywords import DailyDungeon
 from tasks.item.keywords import Item
 from tasks.planner import dungeon as planner_dungeon
@@ -137,7 +137,10 @@ class TestMemory:
 
 
 class Catalog(Dungeon):
-    """The catalog with the difficulties open in `page`, every fight is won and gives what the data says"""
+    """
+    The catalog with the difficulties open in `page`. Every fight is won and gives what the data says, but those in
+    `too_strong` (name, difficulty), which are lost and cost nothing.
+    """
 
     def __init__(self, page, folder):
         super().__init__(config=Config('template', task='Dungeon'),
@@ -145,6 +148,7 @@ class Catalog(Dungeon):
         self.dungeon_tiers = TierMemory(self.config, folder=str(folder))
         self.page = page
         self.fought = []
+        self.too_strong = set()
         self.stamina = 240
         # The bar stands still, and a clear opens the next difficulty
         self.stands = self.opens = True
@@ -165,9 +169,14 @@ class Catalog(Dungeon):
         return selected and (*selected, 30)
 
     def combat(self, cost, limit=0, reserve=0, claim=True):
-        difficulty = DIFFICULTY_NAMES.index(self._dungeon_target_difficulty or 'I') + 1
+        stage, difficulty = self._dungeon_selected
+        self.fought.append((stage.cn, difficulty))
+        if (stage.cn, difficulty) in self.too_strong:
+            self.combat_claimed = self.combat_done = 0
+            self.combat_defeated = True
+            self.combat_result = 'lost'
+            return 0
         self.stamina -= cost
-        self.fought.append((self.stage.cn, difficulty))
         self.combat_claimed = self.combat_done = 1
         self.combat_defeated = False
         self.combat_result = 'won'
@@ -261,3 +270,94 @@ class TestRun:
 
 def test_item_keyword():
     assert Item.find(SPIKE_3[1]).cn == '角斗尖刺·耀'
+
+
+# 12-25: 铁鬃统御·辉 comes from 吞噬之渊 II alone, 猩红魅影·耀 from 深巢梦魇 III and IV, neither II nor IV won so far
+ABYSS, NIGHTMARE = DailyDungeon.find('吞噬之渊'), DailyDungeon.find('深巢梦魇')
+MANE, SHADOW = drop(ABYSS, 2), drop(NIGHTMARE, 4)
+
+
+class TestLost:
+    """A planned difficulty that is lost: the plan is asked again, the lower one is claimed only for what it gives"""
+
+    @staticmethod
+    def build(catalog, needs, stamina=240):
+        main, plan = catalog({206: 2, 204: 4, 201: 2}, needs, stamina=stamina)
+        main.opens = False
+        for stage, won in ((ABYSS, 1), (NIGHTMARE, 3), (ANVIL, 1)):
+            main.dungeon_tiers.won(f'dungeon:{stage.id}', won)
+            main.dungeon_tiers.mark_open(f'dungeon:{stage.id}', won + 1, 56)
+        return main, plan
+
+    def test_items(self):
+        assert [item_text(i) for i in (MANE, SHADOW)] == ['铁鬃统御·辉', '猩红魅影·耀']
+        assert MANE not in dict((i[:2], i[2]) for i in ABYSS.stage(1).rewards)
+        assert SHADOW in dict((i[:2], i[2]) for i in NIGHTMARE.stage(3).rewards)
+
+    def test_lower_one_gives_nothing(self, catalog):
+        # A claim of 吞噬之渊 I is 30 stamina for 铁鬃统御·烁
+        main, plan = self.build(catalog, [need(MANE, 2), need(SHADOW)], stamina=60)
+        main.too_strong = {('吞噬之渊', 2)}
+        main.dungeon_auto_run(reserve=0)
+        assert main.fought == [('吞噬之渊', 2), ('深巢梦魇', 4), ('银光闪闪', 1)]
+        assert plan.shortfall() == {MANE: 2} and main.stamina == 0
+        assert main.config.DungeonLossesToday.Value == 1
+
+    def test_lower_one_gives_it_too(self, catalog):
+        main, plan = self.build(catalog, [need(SHADOW)], stamina=30)
+        main.too_strong = {('深巢梦魇', 4)}
+        main.dungeon_auto_run(reserve=0)
+        assert main.fought == [('深巢梦魇', 4), ('深巢梦魇', 3)]
+        assert plan.shortfall() == {} and main.stamina == 0
+
+    def test_not_asked_the_next_time(self, catalog):
+        # Remembered until the team is stronger: no fight of it in the next run
+        main, _ = self.build(catalog, [need(MANE)], stamina=30)
+        main.too_strong = {('吞噬之渊', 2)}
+        main.dungeon_auto_run(reserve=0)
+        main.fought.clear()
+        main.stamina = 30
+        main.dungeon_auto_run(reserve=0)
+        assert main.fought == [('银光闪闪', 1)]
+
+    def test_losses_before_it_is_given_up(self, catalog):
+        main, _ = self.build(catalog, [need(MANE)], stamina=30)
+        main.config.Dungeon.FallbackLosses = 3
+        main.too_strong = {('吞噬之渊', 2)}
+        main.dungeon_auto_run(reserve=0)
+        assert main.fought == [('吞噬之渊', 2)] * 3 + [('银光闪闪', 1)]
+
+    def test_every_difficulty_lost(self, catalog):
+        # What else the plan lacks, not the next stage of the tab: 吞噬之渊, which nobody asked for
+        main, plan = self.build(catalog, [need(SHADOW, 2), need(SPIKE_2)], stamina=30)
+        main.too_strong = {('深巢梦魇', difficulty) for difficulty in NIGHTMARE.difficulties}
+        main.dungeon_auto_run(reserve=0)
+        # III was won before, it takes two losses
+        assert main.fought == [('深巢梦魇', 4), ('深巢梦魇', 3), ('深巢梦魇', 3), ('无惧之战砧', 2)]
+        assert plan.shortfall() == {SHADOW: 2}
+
+    def test_nothing_is_won(self, catalog):
+        # Each one is lost: it ends, without a claim
+        main, _ = self.build(catalog, [need(MANE), need(SHADOW)])
+        main.too_strong = {(stage.cn, d) for stage in DailyDungeon.all() for d in stage.difficulties}
+        assert main.dungeon_auto_run(reserve=0) == 'lost'
+        assert main.stamina == 240 and len(main.fought) <= 10
+
+    def test_fallback_off(self, catalog):
+        main, _ = self.build(catalog, [need(MANE, 2), need(SHADOW)])
+        main.config.Dungeon.Fallback = False
+        main.too_strong = {('吞噬之渊', 2)}
+        assert main.dungeon_auto_run(reserve=0) == 'lost'
+        assert main.fought == [('吞噬之渊', 2)]
+
+    def test_stage_of_the_player(self, catalog):
+        # Not auto: the lower difficulty, then the next stage of the tab, as before
+        main, _ = self.build(catalog, [need(MANE)])
+        main.too_strong = {('吞噬之渊', 2)}
+        assert main.dungeon_run(ABYSS, 0, limit=1) == 'limit'
+        assert main.fought == [('吞噬之渊', 2), ('吞噬之渊', 1)]
+        main.fought.clear()
+        main.too_strong.add(('吞噬之渊', 1))
+        assert main.dungeon_run(ABYSS, 0, limit=1) == 'limit'
+        # I was won before, it takes two losses
+        assert main.fought == [('吞噬之渊', 1)] * 2 + [('焚灼之域', 1)]

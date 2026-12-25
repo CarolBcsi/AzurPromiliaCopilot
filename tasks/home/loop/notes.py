@@ -14,9 +14,10 @@ from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeLaborType
-from tasks.home.loop.catalog import item_products, recipe_key
+from tasks.home.loop.catalog import CRAFT_SATIETY, item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.day import MINED, item_name, loop_day
+from tasks.home.loop.economy import BASE_SATIETY
 from tasks.home.loop.gather import gathering_placed, labour_gaps, main_good, ranch_worth
 from tasks.home.loop.plan import horizon_hours, loop_plan, station_recipes
 from tasks.home.loop.state import HomeState, key_of
@@ -67,6 +68,8 @@ class HomeLoopNotes:
     loop_hatching = False
     # Satiety on the table when this visit came, None if not read
     loop_came = None
+    # Of the reads of this visit: hours since the last one, satiety gone from the table, and what was expected
+    loop_eaten = (0., 0, 0)
     # key -> amount the orders, the forge, the buildings and the cards still take
     loop_keep = {}
     # [(recipe key, amount)] started on this visit
@@ -83,6 +86,7 @@ class HomeLoopNotes:
         self.loop_income = 0
         self.loop_week = None
         self.loop_came = None
+        self.loop_eaten = (0., 0, 0)
         self.loop_begun = []
         self.loop_keep = {}
         self.loop_hatching = False
@@ -245,7 +249,7 @@ class HomeLoopNotes:
                 before[outlook.building] = (outlook.name, int(last['until']), last.get('cause', 'not_visited'),
                                             last.get('stops_by', ''))
         daily.count(now, before, table_empty=daily.satiety == 0 and self.loop_came == 0, income=self.loop_income,
-                    planned=planned)
+                    planned=planned, eaten=self.loop_eaten)
         daily.satiety = state.count('satiety')
         daily.save(plan)
         self.loop_empty = daily.day(game_days(now, now + 1)[0][0])['table_empty_h']
@@ -263,6 +267,9 @@ class HomeLoopNotes:
             state = 'stands still since' if o.stopped(plan.now) else 'until'
             logger.info(f'[Loop] {o.name} {state} {until}, {o.cause} {o.stops_by}'.rstrip())
         logger.attr('LoopFood', f'{plan.food_have} on the table, {plan.food_need} used in {plan.horizon:.1f} h')
+        hours, eaten, expected = self.loop_eaten
+        if hours >= 0.1:
+            logger.attr('LoopEaten', f'{eaten} in {hours:.1f} h, {expected:.0f} expected')
         logger.attr('LoopTable', f'at 0 for {self.loop_empty:.1f} h of the game day')
         # what the mines brought since the counts before, an ore no card showed on this visit is not in it
         logger.attr('LoopMines', {item_name(k): f'+{n} in {hours:.1f} h' for k, (n, hours) in
@@ -312,9 +319,25 @@ class HomeLoopNotes:
         # food is put on it by hand and by us: any amount within the capacity fits
         if self.loop_came is None:
             self.loop_came = current
+        self.loop_count_eaten(current)
         self.loop_state.table_max = total
         self.loop_state.counts.pop('satiety', None)
         self.loop_state.note_count('satiety', current)
+
+    def loop_count_eaten(self, current):
+        """
+        What the table lost since its last read beside what the plan expects of these hours, to judge its numbers by.
+        More on it than before is food, and an empty one does not tell how much was missing.
+        """
+        state = self.loop_state
+        last = state.counts.get('satiety')
+        if last is None or not 0 < current <= last.value or not 0 < state.crafts_since <= last.time:
+            return
+        now = time.time()
+        hours = (now - last.time) / 3600
+        expected = BASE_SATIETY * hours + CRAFT_SATIETY * state.crafted(last.time, now)
+        self.loop_eaten = tuple(
+            a + b for a, b in zip(self.loop_eaten, (hours, last.value - current, expected)))
 
     def get_order_coin(self, *args, **kwargs):
         coin = super().get_order_coin(*args, **kwargs)

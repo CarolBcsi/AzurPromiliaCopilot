@@ -605,7 +605,7 @@
     "Card": {
       "zh-CN": {
         "name": "星结卡",
-        "help": "最便宜的 = 拥有的星结卡里品质最低、且多于保留数量的那种；选颜色则只用这种颜色的星结卡（同色里先用低品质）",
+        "help": "最便宜的 = 拥有的星结卡里品质最低、且多于保留数量的那种；成功率太低时换更好的，最多换到蓝色，等级高的奇波直接从蓝色开始。白、绿、蓝卡还多于保留数量时，不会用紫卡和金卡。选颜色则只用这种颜色的星结卡（同色里先用低品质）",
         "option_i18n": {
           "cheapest": "最便宜的",
           "white": "白色（普通）",
@@ -617,7 +617,7 @@
       },
       "en-US": {
         "name": "Star-link Card",
-        "help": "Cheapest = the lowest card you have with more than the reserve; a colour = only cards of that colour, the lower one first",
+        "help": "Cheapest = the lowest card you have with more than the reserve. When its success rate is too low a better one is used, up to blue; for high-level kibo it starts at blue. Purple and gold are not used while white, green or blue cards are above the reserve. A colour = only cards of that colour, the lower one first",
         "option_i18n": {
           "cheapest": "Cheapest",
           "white": "White (普通)",
@@ -629,7 +629,7 @@
       },
       "ja-JP": {
         "name": "使用するステラカード",
-        "help": "最安優先＝保留数を上回る中で最も安価なカードを使用。色指定＝その色のカードのみ（低ランク優先）使用します。",
+        "help": "最安優先＝保留数を上回る中で最も安価なカードを使用。捕獲率が低すぎる場合は上のカードに切り替えますが、青までです（レベルの高いキボは青から始めます）。白・緑・青が保留数を上回っている間は、紫と金は使用しません。色指定＝その色のカードのみ（低ランク優先）使用します。",
         "option_i18n": {
           "cheapest": "最安カード優先",
           "white": "白（普通のステラカード）",
@@ -1432,7 +1432,7 @@
     "Card": {
       "zh-CN": {
         "name": "使用的星结卡",
-        "help": "最便宜优先 = 从便宜的卡开始，成功率太低时自动换更好的一档",
+        "help": "最便宜的 = 从便宜的卡开始，成功率太低时换更好的，最多换到蓝色，等级高的奇波直接从蓝色开始。白、绿、蓝卡还多于保留数量时，不会用紫卡和金卡",
         "option_i18n": {
           "cheapest": "最便宜的",
           "white": "白色（普通）",
@@ -1444,7 +1444,7 @@
       },
       "en-US": {
         "name": "Card",
-        "help": "Cheapest = starts with the cheapest card and steps up when the rate is too low",
+        "help": "Cheapest = starts with the cheapest card and steps up when the success rate is too low, up to blue; for high-level kibo it starts at blue. Purple and gold are not used while white, green or blue cards are above the reserve",
         "option_i18n": {
           "cheapest": "Cheapest",
           "white": "White (普通)",
@@ -1456,7 +1456,7 @@
       },
       "ja-JP": {
         "name": "使用するステラカード",
-        "help": "最安カード優先＝安価なカードから始め、捕獲率が低すぎる場合は自動で1段階上のカードへ切り替えます。",
+        "help": "最安カード優先＝安価なカードから始め、捕獲率が低すぎる場合は上のカードに切り替えますが、青までです（レベルの高いキボは青から始めます）。白・緑・青が保留数を上回っている間は、紫と金は使用しません。",
         "option_i18n": {
           "cheapest": "最安カード優先",
           "white": "白（普通のステラカード）",

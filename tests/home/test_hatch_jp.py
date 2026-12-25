@@ -1,11 +1,11 @@
 import pytest
 from alasio.testing.screenshot import image
 
-from assets.home.hatch.asset import HATCH_CHECK, HATCH_IDLE, HATCH_START
+from assets.home.hatch.asset import HATCH_CANCEL, HATCH_CHECK, HATCH_IDLE, HATCH_START
 from module.base.lang import set_game_lang
 from module.base.words import has_word
 from tasks.base.page import page_home_hatch
-from tasks.home.hatch import HomeHatch, egg_candidates
+from tasks.home.hatch import HomeHatch, egg_candidates, nest_place
 from tasks.home.home import HomeHatchTask
 
 
@@ -30,6 +30,12 @@ class TestHatchJP:
         assert main.appear(HATCH_CHECK) is True
         assert main.appear(HATCH_START) is False
         assert len(main.match_multi(HATCH_IDLE, search=None)) == 1
+        assert main.appear(HATCH_CANCEL) is True
+
+    @image('home/jp_hatch_slotted.webp')
+    def test_golden_eggs_are_free(self, main: HomeHatchTask):
+        # the bottom of a golden egg has the orange of the 待機列に pill: those eggs never came up
+        assert [nest_place(nest.area) for nest in main.hatch_free_eggs()] == list(range(3, 25))
 
     @image('home/jp_hatch_nokibo.webp')
     def test_hatchery_without_kibo(self, main: HomeHatchTask):

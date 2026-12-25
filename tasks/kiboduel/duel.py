@@ -84,6 +84,108 @@ def box_level_area(column, row):
 # The text of an interaction row, from the left of its box: 奇波对决·<name>
 OCR_DUEL_ROW = Ocr((640, 200, 1100, 600), name='OCR_DUEL_ROW')
 
+# Difficulty selection screen shown when talking to a duelist with 2+ unlocked difficulties (e.g. 燎焰 after tier VIII:
+# card I 简单难度 Lv.20 and card II 普通难度 Lv.70 above the gold 确认 button)
+OCR_DUEL_DIFFICULTY = Ocr((200, 220, 1080, 560), name='OCR_DUEL_DIFFICULTY')
+DUEL_DIFFICULTY_CONFIRM_AREA = (460, 620, 820, 668)
+DUEL_DIFFICULTY_CONFIRM = ClickButton((520, 626, 760, 660), name='DUEL_DIFFICULTY_CONFIRM')
+# Gold pixel share inside DUEL_DIFFICULTY_CONFIRM_AREA (measured ~0.41 on 1280x720)
+DIFFICULTY_CONFIRM_GOLD = 0.25
+# Mean interior luminance of a difficulty card: selected white card ~235, unselected dark card ~90
+DIFFICULTY_SELECTED_LUMA = 165.0
+DIFFICULTY_WORDS = (
+    ('easy', ('简单难度', '简单', '簡単')),
+    ('normal', ('普通难度', '普通')),
+    ('hard', ('困难难度', '困难', '困難')),
+)
+
+
+def _difficulty_key(text):
+    """
+    Map CN/JP difficulty label (`简单难度`, `難易度：簡単`, `普通难度`, `難易度：普通`, ...) to a canonical key.
+
+    Returns:
+        str: 'easy' | 'normal' | 'hard' | ''
+    """
+    if not text:
+        return ''
+    for key, words in DIFFICULTY_WORDS:
+        if has_any_word(text, *words):
+            return key
+    return ''
+
+
+def has_duel_difficulty_confirm(image):
+    """
+    Fast HSV check for the wide gold confirm button at the bottom of the duel difficulty selection screen.
+    """
+    if image is None or len(image.shape) < 3:
+        return False
+    x1, y1, x2, y2 = DUEL_DIFFICULTY_CONFIRM_AREA
+    patch = image[y1:y2, x1:x2]
+    if patch.size == 0:
+        return False
+    hsv = cv2.cvtColor(patch, cv2.COLOR_RGB2HSV)
+    gold = (hsv[:, :, 0] >= 18) & (hsv[:, :, 0] <= 32) & (hsv[:, :, 1] >= 100) & (hsv[:, :, 2] >= 180)
+    return float(gold.mean()) >= DIFFICULTY_CONFIRM_GOLD
+
+
+def duel_difficulty_card_selected(image, box):
+    """
+    Check whether the difficulty card carrying `box` is currently highlighted white (selected) vs dark (unselected).
+    """
+    h, w = image.shape[:2]
+    cx = (box[0] + box[2]) // 2
+    x1, x2 = max(0, cx - 28), min(w, cx + 28)
+    y1, y2 = max(0, box[3] + 16), min(h, box[3] + 72)
+    if x2 <= x1 or y2 <= y1:
+        return False
+    return float(image[y1:y2, x1:x2].mean()) >= DIFFICULTY_SELECTED_LUMA
+
+
+def match_duel_difficulty_card(boxes, stage=None):
+    """
+    Pick the difficulty card box matching `stage` from OCR results `(box, text)` on the difficulty picker.
+
+    Returns:
+        tuple[tuple[int, int, int, int], str] | None: `(box, label)` if this screen is a difficulty picker
+    """
+    cards = []
+    levels = []
+    for box, text in boxes:
+        key = _difficulty_key(text)
+        if key:
+            cards.append((box, text, key))
+        elif box[1] >= 440:
+            m = re.search(r'(\d+)', text)
+            if m:
+                levels.append(((box[0] + box[2]) // 2, int(m.group(1))))
+    if not cards:
+        return None
+
+    target_key = ''
+    target_level = 0
+    if stage is not None:
+        target_key = _difficulty_key(getattr(stage, 'difficulty', '')) or _difficulty_key(
+            getattr(stage, 'difficulty_jp', ''))
+        target_level = int(getattr(stage, 'recommend_level', 0) or 0)
+
+    if target_key:
+        for box, text, key in cards:
+            if key == target_key:
+                return box, text
+
+    if target_level and levels:
+        def card_level_diff(card):
+            cx = (card[0][0] + card[0][2]) // 2
+            nearest = min(levels, key=lambda lv: abs(lv[0] - cx))
+            return abs(nearest[1] - target_level)
+
+        best = min(cards, key=card_level_diff)
+        return best[0], best[1]
+
+    return cards[0][0], cards[0][1]
+
 
 def duel_row_area(icon):
     """
@@ -319,6 +421,34 @@ class KiboDuelUI(WorldInteract):
             areas = [area for area, (text, _) in zip(areas, texts) if is_row_of(text, name)]
         return [ClickButton(button, name='DUEL_ROW') for _, button in areas]
 
+    def handle_duel_difficulty(self, stage=None):
+        """
+        Handle the multi-difficulty selection screen (`I 简单难度` / `II 普通难度` + gold `确认` button) shown when
+        talking to a duelist with 2+ unlocked tiers. Selects the card matching `stage` if not yet highlighted, then
+        taps the confirm button.
+
+        Returns:
+            bool: True if the difficulty picker was detected and handled
+        """
+        image = self.device.image
+        if not has_duel_difficulty_confirm(image):
+            return False
+        results = OCR_DUEL_DIFFICULTY.detect_and_ocr(image)
+        boxes = [(tuple(int(v) for v in r.box), r.ocr_text) for r in results]
+        hit = match_duel_difficulty_card(boxes, stage=stage)
+        if hit is None:
+            return False
+        box, label = hit
+        if not duel_difficulty_card_selected(image, box):
+            x1, y1, x2, y2 = box
+            card = ClickButton((x1 - 15, y1 - 20, x2 + 15, y2 + 20), name='DUEL_DIFFICULTY_CARD')
+            if self.click_interval(card, interval=1.5):
+                logger.info(f'Duel difficulty: select {label}')
+            return True
+        if self.click_interval(DUEL_DIFFICULTY_CONFIRM, interval=2):
+            logger.info(f'Duel difficulty: confirm {label}')
+        return True
+
     def duel_talk(self, name=None, timeout=30, gait='', limit=TALK_LIMIT):
         """
         Start the conversation with the duelist standing next to the character: his row is tapped until the prep
@@ -349,8 +479,10 @@ class KiboDuelUI(WorldInteract):
             if self.appear(DUEL_EDIT):
                 return True
             if not self.is_in_main():
-                # A few duelists speak first (卡露缇, AUTO / SKIP), then the VS splash before the prep page
-                if self.handle_story_skip():
+                # A few duelists speak first (卡露缇, AUTO / SKIP), multi-tier duelists show a difficulty picker
+                # (e.g. 燎焰: 简单难度 / 普通难度), then the VS splash before the prep page
+                if self.handle_story_skip() or self.handle_duel_difficulty(stage=name):
+                    wait.reset()
                     continue
                 wait.reset()
                 continue

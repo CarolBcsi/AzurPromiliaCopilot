@@ -156,7 +156,8 @@ class ItemIcon:
         on a half size image first.
 
         Returns:
-            list[tuple[int, int]]: Upper-left points in `cropped`, at full size
+            list[tuple[float, tuple[int, int]]]: Similarity at half size and the upper-left point in `cropped`, at
+                full size. The best first
         """
         rgb, mask = self.template(scale)
         if rgb.shape[0] < 24 or rgb.shape[1] < 24:
@@ -172,7 +173,7 @@ class ItemIcon:
             _, sim, _, (x, y) = cv2.minMaxLoc(res)
             if sim <= 0.3:
                 break
-            points.append((x * 2, y * 2))
+            points.append((float(sim), (x * 2, y * 2)))
             # Not the same icon again
             height, width = rgb.shape[:2]
             res[max(y - height // 2, 0):y + height // 2 + 1, max(x - width // 2, 0):x + width // 2 + 1] = 0
@@ -191,7 +192,7 @@ class ItemIcon:
         x1, y1, x2, y2 = area
         cropped = image[y1:y2, x1:x2]
         best = (0., (x1, y1, x1, y1))
-        for px, py in self._candidates(cropped, scale):
+        for _, (px, py) in self._candidates(cropped, scale):
             for step in SCALE_STEPS:
                 rgb, mask = self.template(round(scale * step, 4))
                 height, width = rgb.shape[:2]
@@ -323,6 +324,48 @@ def item_find(image, items, area, scale, similarity=DEFAULT_SIMILARITY):
             continue
         taken.append(where)
         out[icon] = ClickButton(where, name=f'ICON_{icon.item.name}')
+    return out
+
+
+def item_find_strip(image, items, area, scale, similarity=DEFAULT_SIMILARITY):
+    """
+    item_find() for a strip that shows an item more than once: one search of the strip for each icon, and a close look
+    at the best two icons of a place only. Looking for the stacks of 12 icons one by one took 5 s of CPU a view.
+
+    Args:
+        image: Screenshot in RGB
+        items (list[ItemIcon]): Every icon the strip can show
+        area (tuple): (x1, y1, x2, y2), one row of icons
+        scale (float): See SCALE_*
+        similarity (float):
+
+    Returns:
+        list[tuple[ItemIcon, ClickButton]]: The icon of each place, from left to right
+    """
+    x1, y1, x2, y2 = area
+    cropped = image[y1:y2, x1:x2]
+    seen = []
+    for icon in items:
+        half = icon.template(scale)[0].shape[1] // 2
+        seen += [(sim, icon, x1 + x + half) for sim, (x, _) in icon._candidates(cropped, scale, count=12)]
+    seen.sort(key=lambda row: row[0], reverse=True)
+    places = []
+    for sim, icon, x in seen:
+        for center, icons in places:
+            if abs(center - x) < 40:
+                if icon not in icons and len(icons) < CELL_CANDIDATES:
+                    icons.append(icon)
+                break
+        else:
+            places.append((x, [icon]))
+    out = []
+    for center, icons in places:
+        cell = (max(center - 50, x1), y1, min(center + 50, x2), y2)
+        found = [(*icon.match(image, cell, scale), icon) for icon in icons]
+        sim, where, icon = max(found, key=lambda row: row[0])
+        if sim >= similarity:
+            out.append((icon, ClickButton(where, name=f'ICON_{icon.item.name}')))
+    out.sort(key=lambda row: row[1].area[0])
     return out
 
 

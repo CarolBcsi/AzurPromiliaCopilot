@@ -322,14 +322,14 @@ def test_unsure_does_not_take_the_whole_time():
     main.special_gone = lambda: looks.append(1)
     assert main.special_run() == 'left' and len(looks) == LOST_LOOKS
     # Not told that it is still there, and its place is kept
-    assert main.reports == [('left', '标记出现过，走过去没有找到')] and main._special_again
+    assert main.reports == [('left', '看到过它，走过去没有找到')] and main._special_again
 
 
 def test_gone_is_told():
     main = Place(around(45, 20), there=False)
     main.special_gone = lambda: True
     assert main.special_run() == 'left'
-    assert main.reports == [('left', '标记出现过，走过去没有找到')]
+    assert main.reports == [('left', '看到过它，走过去没有找到')]
 
 
 def test_only_on_the_minimap_while_riding(on_the_minimap):

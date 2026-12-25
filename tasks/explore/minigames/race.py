@@ -1168,7 +1168,7 @@ CLOCK_OFF = 1.
 
 def mount_race(ui, spec: MinigameSpec) -> str:
     from tasks.explore.minigames.race_finish import (
-        claim_finish, land_at_finish, pending_finish, remember_finish, wait_finish,
+        claim_finish, land_at_finish, look_at_finish, look_due, pending_finish, remember_finish, wait_finish,
     )
 
     course = Course.from_spec(spec)
@@ -1178,6 +1178,8 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     if pending:
         logger.info(f'T02 pl={spec.id}: race finished earlier ({pending}), claiming the finish chests')
         return claim_finish(ui, spec, pending)
+    if look_due(ui, spec):
+        return look_at_finish(ui, spec)
     ui._mg_sign_climbed = None
     started = _start(ui, spec, course)
     if not started and _sign_fight(ui, spec):

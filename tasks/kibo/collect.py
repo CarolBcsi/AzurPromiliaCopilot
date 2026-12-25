@@ -242,7 +242,7 @@ class KiboCollectMixin:
             KiboSpecies: The species to look for at the stop: below its goal, never caught before others, one without
                 a plate before others (only a sweep finds it)
         """
-        first, more = self.kibo_collect_wanted(stop.wants, goal)
+        first, more = (s - self._farm_full for s in self.kibo_collect_wanted(stop.wants, goal))
         ident = max(stop.wants, key=lambda s: (s in first, s in more, s in PLATELESS_SPECIES, stop.wants[s]))
         return KiboSpecies.instances[ident]
 
@@ -268,9 +268,9 @@ class KiboCollectMixin:
             logger.info(f'[KiboCollect] {stop.detail}: {result} {self.caught_kibo if result == "caught" else ""} '
                         f'{time.time() - before:.0f}s')
             if result == 'caught':
-                caught += 1
+                caught += self.caught_times
                 full = 0
-                self.kibo_caught_add(stop.target)
+                self.kibo_caught_add(stop.target, self.caught_times)
                 if caught >= STOP_CATCHES:
                     break
                 continue
@@ -386,7 +386,7 @@ class KiboCollectMixin:
         self.kibo_no_card = self.kibo_card_unreadable = self.kibo_box_full = False
         # On the way too, only what is proven ordinary is fought
         self.farm_cards_only = True
-        self._farm_card_min_by_plane = {}
+        self._farm_card_min = {}
         state = self.kibo_collect_state()
         caught = 0
         unreached = 0
@@ -396,7 +396,9 @@ class KiboCollectMixin:
             if time_up(self.kibo_collect_deadline):
                 logger.info('Kibo collect: time is up')
                 break
-            stop = self.collect_pick(stops, planes, state, first, more, self.minimap.plane, self.minimap.position)
+            # Not for those a lock showed as done: their codex page is read after the run
+            stop = self.collect_pick(stops, planes, state, first - self._farm_full, more - self._farm_full,
+                                     self.minimap.plane, self.minimap.position)
             if stop is None:
                 logger.info('Kibo collect: no stop ready')
                 break
@@ -460,4 +462,4 @@ class KiboCollectMixin:
         kibo = KiboSpecies.find_ocr(name) if name else None
         if kibo is None:
             return True
-        return (self.kibo_catch_record().count(kibo) or 0) < goal
+        return kibo.id not in self._farm_full and (self.kibo_catch_record().count(kibo) or 0) < goal

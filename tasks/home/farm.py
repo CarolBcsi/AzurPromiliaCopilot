@@ -19,7 +19,7 @@ from tasks.home.needs import needs_load
 from tasks.home.seed_shop import (
     SEED_TRIES, HomeSeedShop, plan_seed_purchase, seed_packs, seeds_wanted, shop_seed, stock_with_shop)
 from tasks.home.strip import HomeStrip, icon_family
-from tasks.item.icon import item_find
+from tasks.item.icon import SCALE_HOME_STRIP, item_find, item_find_strip
 from tasks.item.keywords import Item
 
 # The quantity card is drawn over the stack it is for, its parts are relative to its 存入 button (x1 of the template).
@@ -320,28 +320,45 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         Returns:
             ClickButton | None: The stack of the seed in the view of the warehouse inventory
         """
-        icons = seed_icons()
-        path = seed_item(seed).icon
-        # The qualities of a crop share the picture, their stars tell them apart
-        qualities = [s for s in seed_options() if seed_item(s).icon == path]
-        for button in self.strip_stacks(icons[path], list(icons.values()), SEED_STRIP):
-            if len(qualities) > 1 and self.strip_stars(SEED_STAR, button, SEED_STAR_BAND, SEED_STAR_PITCH) != seed.star:
-                continue
-            return button
-        return None
+        return self.seed_view().get(seed)
 
-    def find_seed(self, seed):
+    def seed_view(self):
+        """
+        Returns:
+            dict[HomeSeed, ClickButton]: The stacks in view of the warehouse inventory, from left to right
+        """
+        view = {}
+        for icon, button in item_find_strip(
+                self.device.image, list(seed_icons().values()), SEED_STRIP, SCALE_HOME_STRIP):
+            # The qualities of a crop share the picture, their stars tell them apart
+            qualities = {s.star: s for s in seed_options() if seed_item(s).icon == icon.item.icon}
+            star = next(iter(qualities))
+            if len(qualities) > 1:
+                star = self.strip_stars(SEED_STAR, button, SEED_STAR_BAND, SEED_STAR_PITCH)
+            if star in qualities:
+                view.setdefault(qualities[star], button)
+        return view
+
+    def find_seed(self, seed, order):
         """
         Args:
             seed (HomeSeed):
+            order (list[HomeSeed]): The stacks of the inventory from left to right, see seed_scan()
 
         Returns:
             ClickButton | None: The stack of the seed in the warehouse inventory, dragged into view
 
         Pages:
-            in: page_home_seed
+            in: page_home_seed, no quantity card
+            out: page_home_seed
         """
-        return self.strip_search(SEED_STRIP, lambda: self.seed_stack(seed), OCR_SEED_LAST)
+        stack = self.strip_seek(SEED_STRIP, self.seed_view, seed, order)
+        if stack is None:
+            logger.info(f'{seed.cn} is not where it was, open the warehouse again')
+            self.ui_goto(page_home_farm)
+            self.seed_warehouse_enter()
+            stack = self.strip_seek(SEED_STRIP, self.seed_view, seed, order)
+        return stack
 
     def get_seed_stock(self, button):
         """
@@ -419,20 +436,40 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         Pages:
             in: page_home_seed, the strip at its start
         """
-        icons = seed_icons()
-        family = list(icons.values())
-        out = {}
-        for path, icon in icons.items():
-            # the qualities of a crop share the picture, their stars tell them apart
-            qualities = {s.star: s for s in seed_options() if seed_item(s).icon == path}
-            for button in self.strip_stacks(icon, family, SEED_STRIP):
-                star = self.strip_stars(SEED_STAR, button, SEED_STAR_BAND, SEED_STAR_PITCH) if len(qualities) > 1 else \
-                    next(iter(qualities))
-                seed = qualities.get(star)
-                if seed is not None:
-                    out[seed] = self.get_seed_stock(button)
+        out = {seed: self.get_seed_stock(button) for seed, button in self.seed_view().items()}
         logger.attr('SeedStock', {s.cn + '★' * s.star: n for s, n in out.items()})
         return out
+
+    def seed_scan(self):
+        """
+        Returns:
+            dict[HomeSeed, int]: Every seed of the warehouse, from the first stack of the strip to the last
+
+        Pages:
+            in: page_home_seed, the strip at its start
+            out: page_home_seed, the strip at its end
+        """
+        stock = self.seed_stocks()
+        if OCR_SEED_LAST.ocr_single_line(self.device.image):
+            for _ in range(10):
+                if not self.strip_drag(SEED_STRIP):
+                    break
+                for seed, count in self.seed_stocks().items():
+                    stock[seed] = max(stock.get(seed, 0), count)
+        return stock
+
+    def seed_queue_room(self):
+        """
+        Returns:
+            bool: If the queue takes one more kind of the guide
+
+        Pages:
+            in: page_home_seed, a quantity card may be fading out over the queue
+        """
+        for _ in self.loop(timeout=2):
+            if len(self.match_multi(SEED_SLOT_EMPTY, search=SEED_QUEUE)) > len(SEED_SLOTS) - GUIDE_SEED_SLOTS:
+                return True
+        return False
 
     def seed_type_quantity(self, seed, quantity):
         """
@@ -496,7 +533,6 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             out: page_home_seed, the inventory settled at its start
         """
         self.ui_goto(page_home_seed)
-        self.strip_scrolled = False
         # the inventory slides in with the page
         self.wait_until_stable(ClickButton(SEED_STRIP, name='SEED_STRIP'))
 
@@ -646,15 +682,8 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         if not free or (guide and len(queued) >= GUIDE_SEED_SLOTS):
             logger.info('Seed queue is full')
             return 0
-        stock = self.seed_stocks()
+        stock = self.seed_scan() if guide else self.seed_stocks()
         if guide:
-            if OCR_SEED_LAST.ocr_single_line(self.device.image):
-                for _ in range(10):
-                    if not self.strip_drag(SEED_STRIP):
-                        break
-                    for seed, count in self.seed_stocks().items():
-                        stock[seed] = max(stock.get(seed, 0), count)
-                self.strip_rewind(SEED_STRIP)
             plan = plan_guide_seeds(stock, queued, free, level, conf.SeedReserve)
         else:
             plots = self.farm_plots()
@@ -667,15 +696,21 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             plan = plan_seeds(stock, queued, plots, hours, demand, conf.SeedReserve, free, filler=conf.Filler)
         logger.attr('SeedPlan', [(seed.cn + '★' * seed.star, amount) for seed, amount in plan])
         deposited = 0
+        missed = []
         for seed, amount in plan:
-            if guide:
-                occupied, free_now = self.seed_queue()
-                if not free_now or len(occupied) >= GUIDE_SEED_SLOTS:
-                    break
-            stack = self.find_seed(seed) if guide else self.seed_stack(seed)
+            if deposited:
+                # a stack that is used up leaves the strip, the ones after it move
+                self.wait_until_stable(ClickButton(SEED_STRIP, name='SEED_STRIP'))
+            if guide and not self.seed_queue_room():
+                logger.info('Seed queue is full')
+                break
+            stack = self.find_seed(seed, list(stock)) if guide else self.seed_stack(seed)
             if stack is None or not self.seed_card_open(seed, stack):
+                missed.append(seed.cn)
                 continue
             deposited += self.seed_type_quantity(seed, amount)
+        if missed:
+            logger.warning(f'Not found in the warehouse: {missed}')
         logger.attr('SeedDeposited', deposited)
         return deposited
 

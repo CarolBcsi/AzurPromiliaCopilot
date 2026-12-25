@@ -9,7 +9,7 @@ log names them. The experience of the next 星识 cap (part 'next') is farmed la
 from typing import Dict, List
 
 from tasks.planner.farm import closed_text, eta_text, item_days, locked_text, prices, sources_of
-from tasks.planner.model import EXP, FRUIT, UNI, Need, item_text
+from tasks.planner.model import EXP, FRUIT, UNI, Need, held_covers, item_text
 
 # Dashboard group of the items the plan shows, see module/config/grow/grow.args.yaml
 ITEM_GROUPS = {'PlanExp': EXP, 'PlanUni': UNI, 'PlanFruit': FRUIT}
@@ -110,6 +110,22 @@ def plan_lines(plan, days):
         if need.short > 0:
             lines.append(f'{need.text()}, {eta_text(day)}')
     return lines
+
+
+def held_lines(plan, why) -> List[str]:
+    """
+    Args:
+        plan (Plan):
+        why (Callable[[tuple, list], str]): What keeps an item in the bag in its other form, by the item and its ways as
+            in held_covers()
+
+    Returns:
+        list[str]: A line per rune short that lies in the bag in another form, for the player to decide:
+            '桃华迷梦·耀: 2 could come from the bag, 特级星赐启辉礼盒 (1 for one, 62 owned). BagBox leaves them, ...'
+    """
+    return [f'{item_text(item)}: {count} could come from the bag, ' + ' or '.join(
+        f'{item_text(way)} ({each} for one, {owned} owned)' for way, each, owned in ways) + f'. {why(item, ways)}'
+        for item, (count, ways) in held_covers(plan.needs, plan.stock).items()]
 
 
 def unfarmable(plan, sources) -> Dict[str, int]:

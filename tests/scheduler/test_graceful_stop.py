@@ -275,8 +275,30 @@ def sim(work, monkeypatch, request):
     return main
 
 
+def boss_daily(work, monkeypatch, request):
+    from tasks.combat.boss_catch import BossCatchOutcome
+    from tasks.combat.boss_daily import BossDaily
+    main = quiet(BossDaily(Config('template', task='BossDaily'), device=SimDevice()))
+    main.config.override(BossDaily_ClearsPerBoss=5)
+    main.boss_daily_locked_teleports = lambda: set()
+    main.boss_daily_kibo_farm_species = lambda: set()
+    main.boss_daily_team_ok = lambda plane=0: True
+    main.farm_reload_spot = lambda spot: True
+    main.farm_goto_spot = lambda spot: True
+    main.special_look_now = main.special_after_fight = lambda: None
+    main.farm_marker = lambda sight: True
+
+    def fight(*args, **kwargs):
+        work()
+        return BossCatchOutcome(status='died')
+
+    main.boss_daily_fight_spot = fight
+    return main
+
+
 TASKS = [
     ('Chest', chest), ('Gather', gather), ('WorldExplore', explore), ('ParticleFarm', particle), ('Stroll', stroll),
+    ('BossDaily', boss_daily),
     ('KiboCatch', kibo('codex')), ('KiboCatch', kibo('farm')), ('KiboCatch', kibo('planner')),
     ('KiboCollect', collect), ('KiboRare', rare), ('EventSim', sim), ('SideQuest', side), ('StoryQuest', story)]
 
@@ -314,6 +336,7 @@ def test_every_open_ended_task_is_here():
 
 
 @pytest.mark.parametrize('task, build', TASKS, ids=['Chest', 'Gather', 'WorldExplore', 'ParticleFarm', 'Stroll',
+                                                    'BossDaily',
                                                     'KiboCatch-codex', 'KiboCatch-farm', 'KiboCatch-planner',
                                                     'KiboCollect', 'KiboRare', 'EventSim', 'SideQuest',
                                                     'StoryQuest'])

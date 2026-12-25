@@ -244,7 +244,8 @@ class PlaceMemory:
          "fields": [fields the home level allows, 家园扩建等级, fields made],
          "full": {"-59.8,-9.9": [[2, 2]], ...},     # spot -> footprints (short, long) that did not fit there
          "red": [[-15.5, 17.2]],                   # left out for red ground without a tap, see set_aside()
-         "home_full": "2026-12-28",                 # the game day to look again at a full home, see is_home_full()
+         "home_full": "2026-12-28",                 # the game day to look again at a full home, see is_home_full(); ""
+                                                    # with room as far as is known, null if the game was never asked
          "told": "2026-12-23",                      # the game day the player was told that no ground is free
          "searched": ["2026-12-23", 94, 2, 92, 0], # the game day a search ended without a find: that day, `fields`
                                                     # and `waiting` of then
@@ -303,9 +304,8 @@ class PlaceMemory:
             self.key = key
             return
         if self.full:
-            logger.info(f'Fields {key}, not {self.key}: forget {len(self.full)} full spots')
-        self.full = {}
-        self.red = []
+            logger.info(f'Fields {key}, not {self.key}')
+        self.forget()
         # what APC put down is kept (a player may move it, then a spot is skipped that is free): the totems are found
         # and upgraded from these spots (12-21: the spots of the 12-17 totems were lost with a new home level)
         self.key = key
@@ -318,16 +318,24 @@ class PlaceMemory:
         return bool(self.home_full) and server_day() < self.home_full
 
     def full_home(self):
+        if self.home_full is None:
+            # the first time: spots were marked for the red ground of a full home until 0.4.26
+            self.forget()
         self.home_full = (server_date() + timedelta(days=HOME_FULL_DAYS)).isoformat()
+
+    def forget(self):
+        if self.full:
+            logger.info(f'Forget {len(self.full)} full spots')
+        self.full = {}
+        self.red = []
 
     def room(self):
         """
         Something was put down in a home that was full: the player took something back, its ground is free.
         """
-        logger.info(f'The home has room again, forget {len(self.full)} full spots')
-        self.home_full = None
-        self.full = {}
-        self.red = []
+        logger.info('The home has room again')
+        self.home_full = ''
+        self.forget()
 
     def is_full(self, spot, size):
         """

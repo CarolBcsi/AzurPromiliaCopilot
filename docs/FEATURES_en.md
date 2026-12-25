@@ -75,7 +75,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **How it fights**
 - Cleared commissions use the game's own auto battle. Where there is none, APC fights by hand with your characters' skills.
-- By default it plays the highest difficulty your team wins. After a loss it goes one lower and remembers that, until the team is stronger or 14 days have passed.
+- By default it plays the highest difficulty your team wins. After a loss it goes one lower and remembers that, until the team is stronger or 14 days have passed. Where the daily commission is picked automatically, the growth plan is asked first: the lower difficulty is only played for something you lack, else another stage is.
 
 **Daily Commissions**
 - "Stage" is automatic by default: it farms what your growth plan lacks most. You can also fix one stage.
@@ -121,6 +121,12 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Plays each trial once your level allows it, which unlocks higher map levels. Costs no stamina.
 - The game raises the map level afterwards. By default APC sets it back.
 
+**World Bosses** (off by default)
+- Fights the 7 bosses of the open world every day, once each by default and up to 5 times ("Clears Per Boss"). The count is shared with Kibo Star-Link.
+- Defeats them, or weakens and star-links them until it has enough of a kind, or only looks for special ones.
+- A special one is never attacked: APC leaves and sends a screenshot.
+- A boss that beats the team is left for the day, after two such days for a week. Bosses the story still closes off are skipped.
+
 **Field Elites** (off by default)
 - Fights as many as the daily, weekly and battle pass quests need. "Extra Elites a Day" adds more.
 - "Weaken and Catch Boss" is off by default. When on, catchable bosses are weakened and caught.
@@ -151,6 +157,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Cultivate fields** (off by default)
 - Expands the homestead, cultivates fields, and places finished buildings and totems.
 - Uses free ground only. It never moves or puts away what you placed. It looks for about 5 minutes at most, and goes on the next day if it found none.
+- Fields, buildings and decorations share one limit of the game. Once it is reached, APC says so in the log and looks again after 3 days. Take some decorations back to make room.
 
 **Food table, Kibo labour**
 - Refills the table by what the working kibo eat, only with the "Foods to use".
@@ -180,6 +187,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Homestead coin guide** (off by default)
 - Plants, mills and produces to earn homestead coins with gold dishes instead.
+- It cooks them from two stars on. "One-star gold dishes too" is off by default: it grinds plain crops as well and sells one-star dishes, an estimated 180,000 coins more a day.
 - "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
 
 **Homestead loop mode** (in development, off by default)
@@ -251,6 +259,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Species marked "(not in the wild)" in the options come only from eggs, evolution or events.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
+- With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short or the kibo box is full.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
 
@@ -294,11 +303,13 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Open Boxes**
 - Opens all random and fixed boxes.
 - Select boxes stay closed by default, because the choice is final. Set to "By plan", they are opened for what you lack. Boxes that offer a character or gear are never opened.
-- When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece.
+- 恒光之蛋·自选 is opened by the kibo plan as well. To pick those eggs yourself, turn off "Open 恒光之蛋·自选 by Plan Too".
+- A 星赐 that no box was opened for and that was not made still counts as missing in the growth plan and is farmed. The log names the box, or the smaller 星赐, that would give it, and why that was not done.
+- When the gear or runes of a character, or the bag, could not be read in full, the select boxes concerned wait. "Boxes: not read" on the Overview and on the page of the task names who and which piece. For what ranks after a member of the next team that was not read they wait as long as that takes; making runes waits 3 days at most.
 
 **Growth** (off by default, spends experience items and 尤尼)
 - Levels one character, one 灵子 and one kibo a day for the activity quests, then raises the characters and kibo of the team that lag behind.
-- Gear, 灵子 and 星赐 have their own switches, all off by default. 星赐 gives the runes of the current rank only. With "Team 临阶" also on, a character with all five runes rises to the next rank, its reward is claimed and the next runes follow. This cannot be undone and spends 尤尼 and boss materials. Ranks after VI also take boss materials, spent only with "临阶 with Boss Materials" on.
+- Gear, 灵子 and 星赐 have their own switches, all off by default. 星赐 gives the runes of the current rank only. While one of them is not in the bag it gives none and never presses the game's button 补齐材料; the log names the rune. With "Team 临阶" also on, a character with all five runes rises to the next rank, its reward is claimed and the next runes follow. This cannot be undone and spends 尤尼 and boss materials. Ranks after VI also take boss materials, spent only with "临阶 with Boss Materials" on.
 - Gear is raised in the order guides advise: weapon, earring and ring of the damage dealer and the rings of the others first, the rest later. Pieces the recommended set will replace are not raised all the way. The growth plan gathers materials in the same order.
 - Always keeps the amounts you set.
 

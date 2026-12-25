@@ -3,6 +3,7 @@ import uuid
 from types import SimpleNamespace
 
 import msgspec
+import pytest
 from alasio.base.timer import getnow
 from alasio.config.table.config import AlasioConfigTable, ConfigRow
 from alasio.ext import env
@@ -11,6 +12,7 @@ from module.config.config import Config
 from module.config.config_file import ConfigFile
 from module.main import Scheduler
 from tasks.kibo import collector
+from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collector import CITY, KiboCollect, VALLEY, collect_planes, collect_species
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.map.route.extra import regional_explore_kibos
@@ -70,6 +72,42 @@ class _Task(KiboCollect):
 
     def kibo_collect(self, species, **kwargs):
         self.runs.append((species, kwargs))
+
+
+class TestCounts:
+    @pytest.fixture
+    def task(self, monkeypatch, tmp_path):
+        ran = []
+
+        class Task(_Task):
+            collect_counts_read = KiboCollect.collect_counts_read
+
+            def kibo_catch_record(self):
+                return KiboCatchRecord(ConfigFile('t', 'kibo_catch', folder=str(tmp_path)))
+
+            def codex_stars_read(self, species, limit=None):
+                ran.append((set(species), limit.limit))
+        monkeypatch.setattr(collector.CodexRecord, 'for_config', lambda config: SimpleNamespace(
+            known=True, has=lambda s: s != 9))
+        task = Task(wanted=({3}, set()))
+        task.ran = ran
+        return task
+
+    def test_a_done_species_is_read_once_more(self, task):
+        record = task.kibo_catch_record()
+        for species, count, sure in ((1, 5, False), (2, 5, True), (3, 4, False), (4, 5, False), (5, 0, False)):
+            record.set(species, count, sure=sure)
+        record.save()
+        # 4 is not collected, 6 was never read, the codex does not have 9
+        task.collect_counts_read({1, 2, 3, 5, 6, 9})
+        assert task.ran == [({6}, 1800), ({1}, collector.CODEX_CHECK_SECONDS)]
+
+    def test_the_numbers_of_the_locks_are_read_after_the_run(self, task):
+        def collect(species, **kwargs):
+            task._farm_full |= {5, 9}
+        task.collect_counts_read, task.kibo_collect = lambda species: None, collect
+        task.run()
+        assert task.ran == [({5}, 120)] and not task._farm_full
 
 
 class TestSchedule:

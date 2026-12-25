@@ -421,7 +421,7 @@ class GrowSoul(GrowCharacter):
             self.device.screenshot()
             last = panel
             panel, cap = self.soul_read()
-            self.spending.add(f'灵子 of character row {row}', last.level, panel.level, given, given_uni(given))
+            self.spending_add(f'灵子 of character row {row}', last.level, panel.level, given, given_uni(given))
             if panel.level <= last.level:
                 break
             after = panel.level
