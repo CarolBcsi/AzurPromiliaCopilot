@@ -17,13 +17,16 @@ from contextlib import asynccontextmanager
 import trio
 from alasio.logger import logger
 
-# Seconds a config waits for the update of a start
+# Seconds a config waits for each part of an update. The check and the download
 START_WAIT = 20
-# Seconds for the update of the daily restart, every scheduler is stopped meanwhile. The largest download has 45 MB
+# The same at the daily restart, every scheduler is stopped meanwhile. The largest download has 45 MB
 DAILY_WAIT = 600
-# Seconds for what comes after the files of APC were replaced: Alasio, if it changed (2 MB). The new APC may need the
-# new Alasio, so this is only there for a download that would never end
+# The files of the download are unpacked, and all others checked: 650 MB on a hard disk, or with a virus scanner
+INSTALL_WAIT = 120
+# Alasio, if it changed (2 MB). The new APC may need it, this limit is only there for a download that would never end
 REST_WAIT = 300
+# Seconds a part lasts before a config is told about it
+TELL_AFTER = 2
 # Seconds between two looks at the queue
 LOOK = 0.1
 # Seconds until a download in the background is tried again
@@ -42,10 +45,19 @@ TEXTS = {
         'en-US': 'Daily restart: checking for an update or downloading it. It goes on by itself in {} s at the latest',
         'ja-JP': '毎日の再起動：アップデートを確認・ダウンロード中です。遅くとも {} 秒後に自動で再開します',
     },
-    'write': {
-        'zh-CN': '正在安装更新，完成后自动启动，请不要关闭 APC',
-        'en-US': 'Installing an update. The scheduler starts by itself when it is done, please keep APC open',
-        'ja-JP': 'アップデートをインストール中です。完了後に自動で開始します。APC を閉じないでください',
+    'install': {
+        'zh-CN': '更新已下载，正在安装，最多 {} 秒，之后自动启动。请不要关闭 APC',
+        'en-US': 'The update is downloaded and being installed. The scheduler starts by itself in {} s at the latest, '
+                 'please keep APC open',
+        'ja-JP': 'アップデートのダウンロードが完了し、インストール中です。遅くとも {} 秒後に自動で開始します。'
+                 'APC を閉じないでください',
+    },
+    'rest': {
+        'zh-CN': '正在检查 / 更新 APC 依赖的组件，最多 {} 秒，之后自动启动。请不要关闭 APC',
+        'en-US': 'Checking or updating the components APC needs. The scheduler starts by itself in {} s at the latest, '
+                 'please keep APC open',
+        'ja-JP': 'APC に必要なコンポーネントを確認・更新中です。遅くとも {} 秒後に自動で開始します。'
+                 'APC を閉じないでください',
     },
     'given_up': {
         'zh-CN': '更新没有及时完成，先用现在的版本启动。之后会自动补上，也可以随时在「更新」页手动更新',
@@ -106,9 +118,12 @@ class UpdateRun:
         """
         self.manager = manager
         self.daily = daily
-        self.wait = DAILY_WAIT if daily else START_WAIT
+        self.waits = {'wait': START_WAIT, 'daily': DAILY_WAIT, 'install': INSTALL_WAIT, 'rest': REST_WAIT}
         self.scope = trio.CancelScope()
         self.begin = trio.current_time()
+        # The part of the update that runs, and since when
+        self.part = 'daily' if daily else 'wait'
+        self.part_at = self.begin
         # Configs that wait, all that ever did, and since when one does
         self.waiting = []
         self.seen = set()
@@ -121,7 +136,6 @@ class UpdateRun:
         self._lock = threading.Lock()
         self.writing = False
         self.written = False
-        self.written_at = None
         self.given_up = False
 
     @property
@@ -130,13 +144,20 @@ class UpdateRun:
         Returns:
             float: trio time at which the update is given up, None if nobody waits for it
         """
-        if self.written_at is not None:
-            return self.written_at + REST_WAIT
         # Every scheduler was stopped for the daily restart, whether it is in the queue or not
         since = self.begin if self.daily else self.since
-        if since is None or self.skip:
+        if since is None or (self.skip and not self.written):
             return since
-        return since + self.wait
+        return max(since, self.part_at) + self.waits[self.part]
+
+    def enter(self, part):
+        """
+        Args:
+            part (str): 'install' once the download is there, 'rest' once the files of APC are up to date
+        """
+        if self.part not in (part, 'rest'):
+            self.part = part
+            self.part_at = trio.current_time()
 
     def replace(self, job, commit, replace):
         """Thread of the job: either the update is given up before the first file is replaced, or it is not any more"""
@@ -154,10 +175,10 @@ class UpdateRun:
     def give_up(self):
         """
         Returns:
-            bool: False if files are being replaced
+            bool: False if files are being replaced, or were a moment ago: what comes after them has its own time
         """
         with self._lock:
-            if self.writing:
+            if self.writing or (self.written and self.part != 'rest'):
                 return False
             self.given_up = True
         self.scope.cancel()
@@ -174,8 +195,8 @@ class UpdateRun:
             self.since = None
         elif self.since is None:
             self.since = trio.current_time()
-        if self.written and self.written_at is None:
-            self.written_at = trio.current_time()
+        if self.written:
+            self.enter('rest')
 
     async def tell(self, text):
         """Once in the log of every config that waits"""
@@ -186,7 +207,7 @@ class UpdateRun:
         try:
             async with self._tell_lock:
                 for lang in await page_langs():
-                    message = TEXTS[text][lang].format(self.wait)
+                    message = TEXTS[text][lang].format(self.waits.get(text))
                     for name in new:
                         await trio.to_thread.run_sync(self.manager.worker_manager.on_worker_info, name, message)
         except Exception as e:
@@ -197,9 +218,9 @@ class UpdateRun:
             self.look()
             if self.limit is not None and trio.current_time() >= self.limit and self.give_up():
                 return
-            text = 'write' if self.writing or self.written else 'daily' if self.daily else 'wait'
-            # On its own, the limit does not wait for the words
-            nursery.start_soon(self.tell, text)
+            if trio.current_time() - self.part_at >= TELL_AFTER:
+                # On its own, the limit does not wait for the words
+                nursery.start_soon(self.tell, self.part)
             await trio.sleep(LOOK)
 
 
@@ -223,16 +244,19 @@ async def full_update(manager, flow, update):
             nursery.cancel_scope.cancel()
     finally:
         UpdateRun.current = None
-    mods = manager.update_check.mods.values()
-    given_up = run.scope.cancelled_caught
+    mods = manager.update_check.mods
+    given_up = run.given_up and not changed
     if given_up:
-        logger.warning(f'[Update] Given up after {trio.current_time() - run.begin:.0f}s, files replaced: {run.written}')
-        for mod in mods:
-            if mod.info.state in ('checking', 'downloading', 'updating'):
+        logger.warning(f'[Update] Given up after {trio.current_time() - run.begin:.0f}s ({run.part}), '
+                       f'files replaced: {run.written}')
+        for name, mod in mods.items():
+            if mod.info.state == 'uptodate' and run.part == 'rest':
+                mod.set_state('error', error='The components it needs were not updated in time, restart APC to retry')
+                if run.written:
+                    changed.append(name)
+            elif mod.info.state in ('checking', 'downloading', 'updating', 'error'):
                 mod.set_state('idle')
-        if run.written:
-            return manager.update_check.names()
-    if not changed and (given_up or any(mod.info.state == 'error' for mod in mods)):
+    if not changed and (given_up or any(mod.info.state == 'error' for mod in mods.values())):
         run.look()
         await run.tell('given_up' if given_up else 'failed')
         if not run.daily:
@@ -326,13 +350,25 @@ def install():
 
     if hasattr(RestartStep.full_update, 'apc_limited'):
         return
-    update, replace, validate, alocked = \
-        RestartStep.full_update, JobBase.replace, ResetJob._validate_file, DeployJob.alocked
+    update, update_dep = RestartStep.full_update, RestartStep.update_mod_dep
+    replace, validate, alocked, get_pack = \
+        JobBase.replace, ResetJob._validate_file, DeployJob.alocked, DeployJob._get_update_pack
 
     async def limited_update(self, flow=None):
         if not self.update_check.auto or not restart_step.has_supervisor():
             return await update(self, flow)
         return await full_update(self, flow, update)
+
+    async def limited_dep(self, name):
+        if UpdateRun.current is not None:
+            UpdateRun.current.enter('rest')
+        return await update_dep(self, name)
+
+    async def limited_pack(self, *args, **kwargs):
+        pack = await get_pack(self, *args, **kwargs)
+        if UpdateRun.current is not None:
+            UpdateRun.current.enter('install')
+        return pack
 
     def limited_replace(self, commit=True):
         run = UpdateRun.current
@@ -368,6 +404,8 @@ def install():
 
     limited_update.apc_limited = True
     RestartStep.full_update = limited_update
+    RestartStep.update_mod_dep = limited_dep
+    DeployJob._get_update_pack = limited_pack
     JobBase.replace = limited_replace
     ResetJob._validate_file = limited_validate
     DeployJob.alocked = limited_lock

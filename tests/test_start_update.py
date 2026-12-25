@@ -11,7 +11,9 @@ from alasio.deploy.pack.server_file import LatestInfo
 from alasio.logger import logger
 
 from module.gui import start_update
-from module.gui.start_update import DAILY_WAIT, REST_WAIT, START_WAIT, TEXTS, UpdateGivenUp, UpdateRun
+from module.gui.start_update import (
+    DAILY_WAIT, INSTALL_WAIT, REST_WAIT, START_WAIT, TELL_AFTER, TEXTS, UpdateGivenUp, UpdateRun,
+)
 
 OLD, NEW = 'a' * 40, 'b' * 40
 
@@ -121,6 +123,9 @@ def test_a_fast_update_is_applied():
     manager, changed, seconds = run_update(lasts(10, result=['apc']), (0, 'resuming'))
     assert changed == ['apc'] and seconds == pytest.approx(10)
     assert not manager.spawned
+    # Too short for a line in the log
+    manager, *_ = run_update(lasts(TELL_AFTER / 2, result=['apc']), (0, 'resuming'))
+    assert not manager.lines
 
 
 def test_a_failed_update_is_made_up_for():
@@ -149,9 +154,28 @@ def test_daily_restart_has_an_end():
     assert not manager.spawned
 
 
-def test_files_are_replaced_to_the_end():
+def test_the_install_has_its_own_time():
+    # Unpacking and the check of all files, a slow disk needs longer than the 20 s for the download
+    def install(seconds):
+        async def update(manager, flow):
+            await trio.sleep(3)
+            UpdateRun.current.enter('install')
+            await trio.sleep(seconds)
+            return ['apc']
+        return update
+    manager, changed, seconds = run_update(install(INSTALL_WAIT - 1), (0, 'resuming'))
+    assert changed == ['apc']
+    assert manager.lines[-1] == ('main', TEXTS['install']['zh-CN'].format(INSTALL_WAIT))
+    manager, changed, seconds = run_update(install(1000), (0, 'resuming'))
+    assert changed == [] and seconds == pytest.approx(3 + INSTALL_WAIT, abs=0.3)
+    # Whoever presses ✕ and Start does not wait for it
+    manager, changed, seconds = run_update(install(1000), (0, 'resuming'), (30, 'idle'), (31, 'resuming'))
+    assert changed == [] and seconds == pytest.approx(31, abs=0.3)
+
+
+def replaces(job):
+    """An update that replaces files for longer than a config waits for it, then a source that drips"""
     begun, done = threading.Event(), threading.Event()
-    job = Job()
 
     def replace(job, commit):
         begun.set()
@@ -159,22 +183,60 @@ def test_files_are_replaced_to_the_end():
         job.changed = True
 
     async def update(manager, flow):
+        run, manager = UpdateRun.current, UpdateRun.current.manager
         async with trio.open_nursery() as nursery:
-            nursery.start_soon(trio.to_thread.run_sync, UpdateRun.current.replace, job, True, replace)
-            await trio.to_thread.run_sync(begun.wait)
-            run = UpdateRun.current
-            run.since = trio.current_time() - START_WAIT - 1
+            nursery.start_soon(trio.to_thread.run_sync, run.replace, job, True, replace)
+            assert await trio.to_thread.run_sync(begun.wait, 10)
+            # The clock of the tests runs on while a thread starts, so nobody waits before this moment
+            manager.workers['main'].state = 'resuming'
+            run.look()
+            run.since = run.part_at = trio.current_time() - START_WAIT - 1
             assert run.limit < trio.current_time() and not run.give_up()
             done.set()
-        assert not run.given_up and run.written
-        # The dependencies come after it, from a source that drips
+        # Not in the moment after it either
+        assert run.written and not run.given_up and (run.part == 'rest' or not run.give_up())
+        manager.mod.set_state('uptodate' if job.complete else 'updating')
         await trio.sleep(5000)
+    return update
 
+
+@pytest.mark.parametrize('complete, expected', [(True, ['apc']), (False, [])])
+def test_files_are_replaced_to_the_end(complete, expected):
+    job = Job()
+    job.complete = complete
+    manager, changed, seconds = run_update(replaces(job))
+    # The backend restarts into the new files, but not into half of them
+    assert changed == expected and seconds >= REST_WAIT
+    lines = [line for _, line in manager.lines]
+    assert lines[-1 if complete else -2] == TEXTS['rest']['zh-CN'].format(REST_WAIT)
+    assert manager.spawned == ([] if complete else [start_update.fetch_later])
+
+
+def test_the_components_have_their_own_time():
+    # Nothing was replaced: the start after an update whose components were given up
+    async def update(manager, flow):
+        manager.mod.set_state('uptodate')
+        UpdateRun.current.enter('rest')
+        # A component has a download of its own, the time stays the same
+        await trio.sleep(1)
+        UpdateRun.current.enter('install')
+        await trio.sleep(5000)
     manager, changed, seconds = run_update(update, (0, 'resuming'))
-    # The backend restarts into the new files
-    assert changed == ['apc'] and seconds >= REST_WAIT
-    assert manager.lines[-1] == ('main', TEXTS['write']['zh-CN'])
-    assert not manager.spawned
+    assert changed == [] and seconds == pytest.approx(REST_WAIT, abs=0.3)
+    # The update page does not say that all is well
+    assert manager.mod.info.state == 'error'
+    manager, changed, seconds = run_update(update, (0, 'resuming'), (30, 'idle'), (31, 'resuming'))
+    assert changed == [] and seconds == pytest.approx(31, abs=0.3)
+
+
+def test_given_up_without_a_cancel():
+    # The thread of replace() was refused, and the job ended with an error of its own
+    async def update(manager, flow):
+        UpdateRun.current.give_up()
+        manager.mod.set_state('error')
+        return []
+    manager, changed, _ = run_update(update, (0, 'resuming'))
+    assert changed == [] and manager.mod.info.state == 'idle'
 
 
 def test_nothing_is_replaced_after_giving_up():
@@ -232,18 +294,21 @@ def test_page_langs(langs, monkeypatch, app, pages, expected):
     assert trio.run(langs) == expected
 
 
-def test_texts():
+@trio.testing.trio_test
+async def test_texts():
     for text in TEXTS.values():
         assert set(text) == {'zh-CN', 'en-US', 'ja-JP'}
-    for name in ('wait', 'daily'):
-        assert all('20' in line.format(20) for line in TEXTS[name].values())
+        assert len({'{}' in line for line in text.values()}) == 1
+    # What a config waits for has an end, and the log says when
+    assert all('{}' in TEXTS[part]['zh-CN'] for part in UpdateRun(None).waits)
 
 
 @pytest.fixture
 def installed(monkeypatch):
     from alasio.backend.app.restart import restart_step
-    for owner, name in ((restart_step.RestartStep, 'full_update'), (JobBase, 'replace'), (ResetJob, '_validate_file'),
-                        (DeployJob, 'alocked'), (restart_step, 'logger')):
+    for owner, name in ((restart_step.RestartStep, 'full_update'), (restart_step.RestartStep, 'update_mod_dep'),
+                        (JobBase, 'replace'), (ResetJob, '_validate_file'), (DeployJob, 'alocked'),
+                        (DeployJob, '_get_update_pack'), (restart_step, 'logger')):
         # Put back after the test
         monkeypatch.setattr(owner, name, getattr(owner, name))
     start_update.install()
@@ -258,6 +323,21 @@ def test_install(installed, monkeypatch):
     from alasio.deploy.pack.job_rebuild import RebuildJob
     from alasio.deploy.pack.job_update import UpdateJob
     assert all(cls.replace is JobBase.replace for cls in (ResetJob, RebuildJob, UpdateJob))
+
+
+def test_parts_of_the_real_update(installed, monkeypatch, tmp_path):
+    async def get_update_pack(old, new):
+        return SimpleNamespace(data=b'pack')
+
+    async def main():
+        run = UpdateRun(Manager())
+        monkeypatch.setattr(UpdateRun, 'current', run)
+        job = DeployJob(root=str(tmp_path), server=SimpleNamespace(get_update_pack=get_update_pack))
+        pack, kept = await job._get_update_pack(OLD, NEW)
+        assert pack.data == b'pack' and not kept and run.part == 'install'
+        assert await installed.update_mod_dep(SimpleNamespace(update_check=SimpleNamespace(mods={})), 'apc')
+        assert run.part == 'rest'
+    trio.run(main)
 
 
 def test_updates_switched_off(installed):
