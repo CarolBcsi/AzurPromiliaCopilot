@@ -364,12 +364,15 @@ class HomeLoopRun(HomeLoopNotes):
                 ingredient nobody read: 新鲜的兽肉, 糖心包菜 and 金麦 are in no other card, and without their numbers
                 the plan never cooks the dish
         """
-        day, out = self.loop_doing, {}
+        day, out, now = self.loop_doing, {}, time.time()
         gold = {HomeCooking.find(dish).variants[0][1] for dish in GUIDE_GOLD_DISHES}
         for recipe in day.catalog.recipes.values():
             if (recipe.product in gold or recipe.output in day.plan.feed) and any(
                     item in day.blind for item, _ in recipe.materials):
-                out.setdefault(recipe.building, []).append(_dish(recipe))
+                dish = _dish(recipe)
+                # a card that could not be read is not opened again on every visit
+                if now - self.loop_state.looks.get(str(dish.id), 0) > LOOK_SHORT:
+                    out.setdefault(recipe.building, []).append(dish)
         for recipe in self.loop_food_looks():
             if (dish := _dish(recipe)) not in out.setdefault(recipe.building, []):
                 out[recipe.building].append(dish)
@@ -412,7 +415,8 @@ class HomeLoopRun(HomeLoopNotes):
         foods = super().feed_allowed_foods()
         if not self.loop_leads() or not self.loop_picks_food():
             return foods
-        wanted = self.loop_state.day_plan.get('feed') or {}
+        # the plan is the one of the last visit, the player may have picked its dish as theirs since
+        wanted = set(self.loop_state.day_plan.get('feed') or {}) - self.loop_no_food()
         return foods + [food for food in food_options()
                         if food not in foods and base_key(f'common_item:{food.id}') in wanted]
 
@@ -420,22 +424,25 @@ class HomeLoopRun(HomeLoopNotes):
         """
         Returns:
             dict[int, int]: Crop id -> seeds the plan still wants today for the food it picks, as many as grow on the
-                plots the crops of the guide leave free
+                plots the crops of the guide and what was sown today leave free. 0 for every other crop but the guide's
         """
         if not self.loop_leads() or not self.loop_picks_food():
             return {}
-        sown = self.loop_state.sown.get(server_day()) or {}
+        today = server_day()
+        sown = self.loop_state.sown.get(today) or {}
+        without = self.loop_state.seedless.get(today) or ()
         wanted = self.loop_state.day_plan.get('seeds') or {}
         crops = {HomeSeed.find(crop.seed).crop_id: (key, crop)
                  for key, crop in seed_crops(known_player_level(self.config, default=0)).items()}
         room = self.loop_plots() * 24 * PLOT_USE - sum(
-            crop.seeds * crop.hours for ident, (_, crop) in crops.items() if ident in GUIDE_CROPS)
+            (crop.seeds if ident in GUIDE_CROPS else sown.get(str(ident), 0)) * crop.hours
+            for ident, (_, crop) in crops.items())
         out = {}
         for ident, (key, crop) in crops.items():
-            more = min(wanted.get(key, 0) - sown.get(str(ident), 0), int(room / crop.hours))
-            if ident not in GUIDE_CROPS and more > 0:
-                out[ident] = more
-                room -= more * crop.hours
+            if ident not in GUIDE_CROPS:
+                more = min(wanted.get(key, 0) - sown.get(str(ident), 0), int(room / crop.hours))
+                out[ident] = max(more, 0) if ident not in without else 0
+                room -= out[ident] * crop.hours
         return out
 
     def farm_sown(self, seed, amount):
@@ -444,6 +451,14 @@ class HomeLoopRun(HomeLoopNotes):
             sown = self.loop_state.sown.get(server_day()) or {}
             sown[str(seed.crop_id)] = sown.get(str(seed.crop_id), 0) + amount
             self.loop_state.sown = {server_day(): sown}
+            # at once: a visit that breaks off later would sow them again
+            self.loop_state.save()
+
+    def farm_seedless(self, crops):
+        super().farm_seedless(crops)
+        if self.loop_state is not None:
+            today = server_day()
+            self.loop_state.seedless = {today: sorted({*self.loop_state.seedless.get(today, ()), *crops})}
 
     def feed_target(self):
         target = super().feed_target()

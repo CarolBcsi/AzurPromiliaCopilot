@@ -373,6 +373,25 @@ class TestExtraCrops:
         eight = [*SeedStrip.PLANTED, '优质金麦种子']
         assert len(TestSeedStrip.plant(clock, monkeypatch, extra=extra, queued=eight)) == 3
 
+    def test_sown_ones_wait_beside(self, clock, monkeypatch):
+        # all the 金沙南瓜 of the day are in the queue: still not one of the guide's eight slots
+        waiting = ['普通金沙南瓜种子', *SeedStrip.PLANTED[1:]]
+        extra = {self.PUMPKIN: 0, self.CARROT: 40}
+        assert [seed.cn for seed in TestSeedStrip.plant(clock, monkeypatch, extra=extra, queued=waiting)] == [
+            '普通红茄种子', '普通派派种子', '普通脆心红萝种子']
+
+    def test_no_seeds(self, clock, monkeypatch):
+        # the strip is read once for a crop the warehouse has none of, not on every visit of the day
+        none = []
+        monkeypatch.setattr(Home, 'farm_seedless', lambda main, crops: none.append(set(crops)))
+        eight = [*SeedStrip.PLANTED, '优质金麦种子']
+        assert TestSeedStrip.plant(clock, monkeypatch, extra={self.PUMPKIN: 3, 99: 7}, queued=eight) and none == [{99}]
+        monkeypatch.setattr(Home, 'seed_scan', lambda main: pytest.fail('the queue is full'))
+        assert TestSeedStrip.plant(clock, monkeypatch, extra={self.PUMPKIN: 0, 99: 0}, queued=eight) == {}
+        # nor for one that waits in the queue already, and takes no second slot
+        nine = [*eight, '普通金沙南瓜种子']
+        assert TestSeedStrip.plant(clock, monkeypatch, extra={self.PUMPKIN: 9, 99: 0}, queued=nine) == {}
+
     def test_without_the_loop(self, clock, monkeypatch):
         eight = [*SeedStrip.PLANTED, '优质金麦种子']
         assert TestSeedStrip.plant(clock, monkeypatch, extra={}, queued=eight) == {}

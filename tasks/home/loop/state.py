@@ -129,6 +129,8 @@ class HomeState:
         self.looks = data.get('looks') or {}
         # Game day -> crop id -> seeds put into the queue beside the ones of the guide, of the last day only
         self.sown = data.get('sown') or {}
+        # Game day -> ids of the crops the warehouse had no seeds of, of the last day only
+        self.seedless = data.get('seedless') or {}
         # Game day the seeds of the plan were bought
         self.seeds_day = data.get('seeds_day') or ''
         # Game day the stock list was read to its end for the goods only for sale
@@ -162,6 +164,7 @@ class HomeState:
             'board': self.board, 'board_time': self.board_time,
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
             'locked': self.locked, 'looks': self.looks, 'sown': self.sown,
+            'seedless': self.seedless,
             'seeds_day': self.seeds_day, 'table_max': self.table_max,
             'surplus_day': self.surplus_day, 'waits': self.waits,
             'empty': self.empty, 'visits': list(self.visits),

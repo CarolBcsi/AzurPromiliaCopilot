@@ -10,10 +10,12 @@ import pytest
 
 from tasks.home.base import home_guide_leads
 from tasks.home.cook import GUIDE_BISCUIT, KITCHEN_ID, HomeCook
+from tasks.home.farm import GUIDE_CROPS
 from tasks.home.keywords import HomeCooking, HomeFood, HomeProduct, HomeSeed
 from tasks.home.loop import notes, run
+from tasks.home.loop.catalog import seed_crops
 from tasks.home.loop.day import home_stock
-from tasks.home.loop.economy import SaleRule
+from tasks.home.loop.economy import PLOT_USE, SaleRule
 from tasks.home.loop.run import HomeLoopRun
 from tasks.home.loop.state import HomeState
 from tasks.home.mill import MILL_ID, HomeMill
@@ -586,6 +588,11 @@ class TestKitchen:
         foods = [food.id for food in main.feed_allowed_foods()]
         # every quality of it, after what the player allows
         assert foods[0] == 9002901 and set(range(9003601, 9003606)) <= set(foods) and len(foods) == 10
+        # picked by name since the plan was made: theirs
+        name = next(dish.name for dish in HomeCooking.all() if dish.variants and dish.variants[0][2] == 9003601)
+        main = self.picks(make, monkeypatch, {}, recipe=name)
+        main.loop_state.day_plan = {'feed': {'common_item:9003601': 80.}}
+        assert main.feed_allowed_foods() == [biscuit]
         main = self.picks(make, monkeypatch, {}, foods='allowed')
         main.loop_state.day_plan = {'feed': {'common_item:9003601': 80.}}
         assert main.feed_allowed_foods() == [biscuit]
@@ -594,13 +601,26 @@ class TestKitchen:
         main = self.picks(make, monkeypatch, {})
         pumpkin = next(seed for seed in HomeSeed.all() if seed.cn == '普通金沙南瓜种子')
         monkeypatch.setattr(Stove, 'farm_sown', lambda self, seed, amount: None, raising=False)
+        monkeypatch.setattr(Stove, 'farm_seedless', lambda self, crops: None, raising=False)
         main.loop_state.day_plan = {'seeds': {'common_item:400901': 32, 'common_item:400101': 250}}
+
+        def wanted():
+            # 0 for the crops with a slot of their own if they wait in the queue, none of them the guide's
+            extra = main.farm_extra_crops()
+            assert len(extra) >= 5 and not set(extra) & set(GUIDE_CROPS)
+            return {crop: amount for crop, amount in extra.items() if amount}
+
         # 金麦 is a crop of the guide, which sows all it has
-        assert main.farm_extra_crops() == {pumpkin.crop_id: 32}
+        assert wanted() == {pumpkin.crop_id: 32}
         main.farm_sown(pumpkin, 30)
-        assert main.farm_extra_crops() == {pumpkin.crop_id: 2}
+        assert wanted() == {pumpkin.crop_id: 2}
+        # noted at once, a visit that breaks off would sow them again
+        assert notes.HomeState(main.config).sown == {run.server_day(): {str(pumpkin.crop_id): 30}}
+        main.farm_seedless({pumpkin.crop_id})
+        assert wanted() == {}
+        main.loop_state.seedless = {'2026-12-01': [pumpkin.crop_id]}
         main.farm_sown(pumpkin, 2)
-        assert main.farm_extra_crops() == {}
+        assert wanted() == {}
         # the next game day wants its own
         main.loop_state.sown = {'2026-12-01': main.loop_state.sown[run.server_day()]}
         assert main.farm_extra_crops()[pumpkin.crop_id] == 32
@@ -615,6 +635,29 @@ class TestKitchen:
             if 'mode' in settings:
                 monkeypatch.setattr(HomeLoopRun, 'loop_leads', lambda self: False)
             assert other.farm_extra_crops() == {}
+
+    @pytest.mark.parametrize('plots', [70, 80, 94])
+    def test_free_plots_are_given_once(self, make, monkeypatch, plots):
+        # 60 of each crop a day: four visits gave 898 seeds to the 232 free plot hours of 70 plots
+        main = self.picks(make, monkeypatch, {})
+        monkeypatch.setattr(Stove, 'farm_sown', lambda self, seed, amount: None, raising=False)
+        monkeypatch.setattr(Stove, 'farm_seedless', lambda self, crops: None, raising=False)
+        monkeypatch.setattr(HomeLoopRun, 'loop_plots', lambda self: plots)
+        crops = seed_crops(59)
+        main.loop_state.day_plan = {'seeds': dict.fromkeys(crops, 60)}
+        seeds = {HomeSeed.find(crop.seed).crop_id: crop for crop in crops.values()}
+        free = plots * 24 * PLOT_USE - sum(
+            crop.seeds * crop.hours for ident, crop in seeds.items() if ident in GUIDE_CROPS)
+        given = []
+        for _ in range(4):
+            sown = {crop: amount for crop, amount in main.farm_extra_crops().items() if amount}
+            given.append(sum(amount * seeds[crop].hours for crop, amount in sown.items()))
+            for crop, amount in sown.items():
+                # a part of them each time, as when the queue has few slots
+                main.farm_sown(HomeSeed.find(seeds[crop].seed), max(amount // 2, 1))
+        used = sum(amount * seeds[int(crop)].hours for crop, amount in main.loop_state.sown[run.server_day()].items())
+        assert 0 < used <= free
+        assert free >= given[0] > given[1] > given[2] > given[3]
 
     def test_crops_of_the_plan(self, make, monkeypatch):
         # a farm without the guide mode sows what is short

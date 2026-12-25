@@ -250,8 +250,18 @@ class HomeLoopNotes:
         foods = self.loop_table_foods()
         if not self.loop_picks_food() or not self.loop_group_on('Home', 'HomeFeed'):
             return foods
-        kept = sold_goods() | self.loop_own_food()
-        return foods + [food.id for food in food_options() if base_key(f'common_item:{food.id}') not in kept]
+        kept = self.loop_no_food()
+        return foods + [food.id for food in food_options()
+                        if food.id not in foods and base_key(f'common_item:{food.id}') not in kept]
+
+    def loop_no_food(self):
+        """
+        Returns:
+            set[str]: Keys (first star) of the food the plan does not pick for the table by itself: what is sold and
+                the dish the player picked by name, unless they allow it on the table (HomeFeed.Foods)
+        """
+        return (sold_goods() | self.loop_own_food()) - {
+            base_key(f'common_item:{food}') for food in self.loop_table_foods()}
 
     def loop_table_foods(self):
         """
