@@ -4,7 +4,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from assets.base.page.asset import MENU_BACK, MENU_CLOSE
+from assets.base.page.asset import LOADING_WORLD, MENU_BACK, MENU_CLOSE
 from assets.base.popup.asset import (
     ADVENTURE_MAP_CHECK,
     APPEARANCE_CHECK,
@@ -525,6 +525,9 @@ class PopupHandler(ModuleBase):
         img = self.device.image
         # Black while loading, but for the latency and the UID at the bottom left, which stay bright
         if img is not None and getattr(img, 'ndim', 0) == 3 and int(img[:, 270:].max(initial=0)) < 40:
+            return False
+        # Its tip stands where the text of an overlay does: read 1400 times a day for nothing (CN 12-25, 3 min of OCR)
+        if self.appear(LOADING_WORLD):
             return False
         text = OCR_CLICK_BLANK.ocr_single_line(img).replace(' ', '')
         if any(tok in text for tok in CLICK_BLANK_TOKENS):

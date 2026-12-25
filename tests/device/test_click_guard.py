@@ -692,14 +692,14 @@ class TestExplore:
         from tasks.explore.minigames import altar, runner
         main = make(UI, clock, 'Explore')
         monkeypatch.setattr(main, 'is_in_main', lambda: True, raising=False)
+        monkeypatch.setattr(main, 'minimap', SimpleNamespace(position=None), raising=False)
         for name in ('_walk', '_open_rings', '_active'):
-            monkeypatch.setattr(altar, name, lambda *_: True)
-        monkeypatch.setattr(altar, '_count', lambda *_, **__: 0)
+            monkeypatch.setattr(altar, name, lambda *_, **__: True)
         monkeypatch.setattr(altar, '_press', lambda ui, pos, labels, layer: ui.device.click(one(str(layer))) or True)
         monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr',
                             lambda image: [SimpleNamespace(ocr_text=ring) for ring in altar.RINGS])
         path = altar.T14_PILLAR_HAMILTONIAN_4
-        assert altar._rotary(main, SimpleNamespace(id=10203), (0., 0., 0.), 0, path=path) == 'exhausted'
+        assert altar._rotary(main, SimpleNamespace(id=10203), (0., 0., 0.), path) == 'exhausted'
         assert names(main) == [str(layer) for layer in path] and len(path) == 63
 
     def test_puzzle_grid(self, clock, monkeypatch):

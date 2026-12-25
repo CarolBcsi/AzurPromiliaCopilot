@@ -267,6 +267,10 @@ def pillar_bypass(here, point, tablets, floor):
 
 
 class MonumentSquare:
+    # A board inside an altar (T14): the goals of the altar stay on the HUD from before its start to after its end, it
+    # shows none of its own and counts nowhere (its blueprint shows them only without a parent)
+    WITHIN = False
+
     def __init__(self, ui, spec):
         self.ui = ui
         self.spec = spec
@@ -277,6 +281,14 @@ class MonumentSquare:
         self.solved = 0
         # The fixed enemy group by the board was beaten in this run.
         self.quiet = False
+
+    def _start_taken(self):
+        """If the board runs after the press on 开启玩法: its goals are up, within an altar the row is gone"""
+        from tasks.explore.minigames.runner import find_safe_interact_row
+
+        if not self.ui.is_in_main() or not self._active():
+            return False
+        return not self.WITHIN or find_safe_interact_row(self.ui.device.image, keywords=START) is None
 
     def _active(self):
         # The white heading loses contrast on a pale sky. The cyan restart link stays readable.
@@ -294,7 +306,7 @@ class MonumentSquare:
         before_turn = last_drag = None
         misses = Timer(2., count=3)
         shifted = False
-        needs_active = actions != START
+        needs_active = self.WITHIN or actions != START
         others = ([point[:2] for point in self.tablets if math.dist(point[:2], push['box_pos'][:2]) > .3]
                   if push else [])
         for _ in self.ui.loop(skip_first=False, timeout=12.0 if push else 4.0):
@@ -897,7 +909,7 @@ class MonumentSquare:
                 # On the last push the counter may disappear before the reader sees N/N.
                 # This only permits looking for the board's own reward at its exact position.
                 ok = self.solved == len(self.goals)
-            elif on_goal:
+            elif on_goal and not self.WITHIN:
                 count = parse_progress_pair(OCR_MONUMENT_PROGRESS.ocr_single_line(self.ui.device.image))
                 ok = count == (self.solved, len(self.goals))
             else:
@@ -981,11 +993,13 @@ class MonumentSquare:
             self.ui._mg_settle(0.8)
             if not self.ui.is_in_main():
                 self.ui._mg_dismiss_intro(start_drawer=False)
-            started = False
+            # Within an altar only the missing row tells, and one look can miss a row
+            looks, needed = 0, 2 if self.WITHIN else 1
             for _ in self.ui.loop(skip_first=False, timeout=3.0):
-                if self.ui.is_in_main() and self._active():
-                    started = True
+                looks = looks + 1 if self._start_taken() else 0
+                if looks >= needed:
                     break
+            started = looks >= needed
             # 17:01:32 (PL20389): the tap on 开启玩法 was not taken (the row stayed, no challenge HUD).
             # Tap the same start row once more; never a different one.
             if started or attempt or not self._start_from_here():
