@@ -536,6 +536,8 @@ class Pilot:
             self.wait(DELAY)
         if self.sure > SURE and abs(self.height - step.height) > BESIDE:
             logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} after the {step.how}, not {step.height:.1f}')
+            if step.how == 'fold':
+                self.planner.missed(self.motion.place)
             return False
         return True
 

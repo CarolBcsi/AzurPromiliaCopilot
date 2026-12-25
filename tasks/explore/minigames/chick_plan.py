@@ -406,8 +406,8 @@ BACK = 5.
 ASIDE = .4
 # Seconds before her leaves fold in which she is over a floor
 LEAVE = 6.
-# Seconds a take-off beside a wall counts more
-TIGHT = 1.5
+# Seconds a take-off beside a wall counts more, and a landing beside an edge
+TIGHT, EDGE = 1.5, 4.
 # Every how many cells she may take off
 COARSE = 3
 # What the kept hops were made with, and the mark for no way
@@ -432,6 +432,8 @@ class Planner:
         begin[self.ways.node(home, 1.)] = 0.
         self.ways.avoid(np.isfinite(self.ways.toward(begin)))
         self.low = [self._beside(s) for s in seeds]
+        # Where she falls past those that no floor is near enough to
+        self.past = [self._past(s) if low is None else None for s, low in zip(seeds, self.low)]
         self.groups = self._groups()
         self.far = {}
         # From how far each seed is planned to be taken
@@ -439,6 +441,8 @@ class Planner:
         self.reach = list(self.planned)
         # Bits of the seeds without a way from the start, see first()
         self.never = 0
+        # Cells beside an edge by height, and those she did not come down on in this round
+        self.edges, self.lost = {}, np.zeros(self.ways.size, bool)
         f = field
         # Where she can take off, and at which level she flies then
         cells = np.zeros((f.rows, f.columns), bool)
@@ -494,6 +498,24 @@ class Planner:
                     if gap < REACH and (best is None or gap < best[0]):
                         best = gap, node
         return None if best is None else best[1]
+
+    def _past(self, seed):
+        """
+        Returns:
+            int | None: The cell nearest to a seed in which she falls past it with nothing in between
+        """
+        f, (x, z, y) = self.field, seed
+        layer = f.under(y + REACH)
+        cx, cz = f.place(np.indices(layer.shape))
+        gap = np.hypot(cx - x, cz - z)
+        falls = ((layer >= 0) & (f._take(f.floors, layer) < y - MIDDLE - .5)
+                 & (f._take(f.ceilings, layer) > y + BODY + REACH))
+        gap = np.where(falls & self._room(y - MIDDLE), gap, np.inf).ravel()
+        cell = int(np.argmin(gap))
+        return cell if gap[cell] < REACH - .15 else None
+
+    def _room(self, y):
+        return self.ways.free(round(y / LEVEL) * LEVEL)
 
     def _rise(self, cell, floor):
         """The level she flies at after a take-off, None if there is something over her."""
@@ -551,10 +573,26 @@ class Planner:
             tuple[int, float, int]: The node she drops to, the seconds and the seeds she takes, None without a floor
         """
         node = self.ways.node(self._spot(cell), y)
-        if node is None:
+        if node is None or self.lost[cell]:
             return None
         end = self.height(node)
-        return node, (y - end) / DROP + LAND, self.taken(*self._spot(cell), end, y)
+        return node, (y - end) / DROP + LAND + self._edge(cell, y) * EDGE, self.taken(*self._spot(cell), end, y)
+
+    def _edge(self, cell, y):
+        """If she comes down on another floor a step beside a cell."""
+        if y not in self.edges:
+            f = self.field
+            under = f.under(y)
+            floors = np.where(under < 0, -99., f._take(f.floors, under))
+            self.edges[y] = np.any([np.abs(np.roll(floors, move, (0, 1)) - floors) > 1. for move in MOVES], 0).ravel()
+        return self.edges[y][cell]
+
+    def missed(self, point):
+        """She folded her leaves here and came down on another floor: not here again in this round."""
+        near = np.hypot(*np.subtract(self.field.place(np.indices((self.field.rows, self.field.columns))),
+                                     np.reshape(point, (2, 1, 1)))) < .4
+        self.lost |= near.ravel()
+        self.ways.forget_moves()
 
     @staticmethod
     def _over(node):
@@ -569,12 +607,22 @@ class Planner:
                 cell = self._near(dist, self._seed_cell(q), side)
                 if cell is not None:
                     yield Move(dist[cell] / GLIDE, ('air', cell, level), 1 << q, (('glide', at, cell, y),))
-            elif self.low[q] is not None and self.height(self.low[q]) < y:
-                cell = self.cell(self.low[q])
+            elif self._under(q, y) is not None:
+                cell, seeds = self._under(q, y)
                 down = self._fold(cell, y) if np.isfinite(dist[cell]) else None
-                if down is not None and down[2]:
-                    yield Move(dist[cell] / GLIDE + down[1], ('ground', down[0]), down[2],
+                if down is not None and down[2] | seeds:
+                    yield Move(dist[cell] / GLIDE + down[1], ('ground', down[0]), down[2] | seeds,
                                (('glide', at, cell, y), ('fold', cell, cell, self.height(down[0]))))
+
+    def _under(self, q, y):
+        """
+        Returns:
+            tuple[int, int] | None: The cell over which she folds her leaves at a height for a seed, and the seed
+                (bit) if she takes it on the way down, None if she is not over it
+        """
+        if self.low[q] is not None:
+            return (self.cell(self.low[q]), 0) if self.height(self.low[q]) < y else None
+        return (self.past[q], 1 << q) if self.past[q] is not None and self.seeds[q][2] - MIDDLE < y else None
 
     def _air(self, at, level):
         yield from self._glides(at, level)
@@ -642,10 +690,11 @@ class Planner:
                            (('run', at, node, self.height(node)), ('lift', node, node, y)), after)
             for q, low in enumerate(self.low):
                 side = self.flown(q, level)
-                fly = side is not None
-                if not fly and (low is None or self.height(low) >= y or np.isfinite(dist[low])):
+                fly, under = side is not None, self._under(q, y)
+                if not fly and (under is None or low is not None and np.isfinite(dist[low])):
                     continue
-                goal, back = self._back(self._seed_cell(q), level, side) if fly else self._back(self.cell(low), level)
+                aim = (self._seed_cell(q), level, side) if fly else (under[0], level, *(0.,) * (under[1] > 0))
+                goal, back = self._back(*aim)
                 if goal is None:
                     continue
                 total = far / RUN + back + self.tight[level]
@@ -664,8 +713,9 @@ class Planner:
                     yield Move(seconds, ('air', goal, level), took | 1 << q, steps, after)
                     continue
                 down = self._fold(goal, y)
-                if down is not None and down[2]:
-                    yield Move(seconds + down[1], ('ground', down[0]), took | down[2],
+                past = self._under(q, y)[1]
+                if down is not None and down[2] | past:
+                    yield Move(seconds + down[1], ('ground', down[0]), took | down[2] | past,
                                (*steps, ('fold', goal, goal, self.height(down[0]))), after)
 
     def _far(self, g):
@@ -740,7 +790,7 @@ class Planner:
         """
         dist = self.ways.ground(at)[0]
         far, lands = self._far(g)
-        total = dist[self.takeoffs] / RUN + far
+        total = np.where(self.lost[lands], np.inf, dist[self.takeoffs] / RUN + far)
         n = int(np.argmin(total)) if len(total) else -1
         if n < 0 or not np.isfinite(total[n]):
             return None
@@ -793,8 +843,9 @@ class Planner:
         """
         # Of an earlier round
         self.ways.unblock()
-        if self.reach != self.planned:
+        if self.reach != self.planned or self.lost.any():
             self.reach = list(self.planned)
+            self.lost[:] = False
             self.ways.forget_moves()
         node = self.start(point, .5)
         if node is None:
