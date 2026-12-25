@@ -191,9 +191,11 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - "Sell boosted finished goods" is a switch of its own, off by default, and only works in this mode.
 
 **Homestead loop mode** (in development, off by default)
-- Only a "Dry run" for now: after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
+- "Dry run": after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
 - It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
-- It clicks and spends nothing. The homestead tasks and the coin guide run as before.
+- A dry run clicks and spends nothing. The homestead tasks and the coin guide run as before.
+- "Run" (experimental, not yet tested in the game): rows left free by orders, star bond cards and saddles are filled by the plan of the day. With "Sell boosted finished goods" on, handicrafts are sold by it too.
+- Cooking, milling, farming and feeding stay with the mode you use now.
 
 **Sell the goods only for sale** (off by default)
 - Sells mutated crops that cannot be eaten. Does not need the coin guide.

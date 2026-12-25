@@ -471,16 +471,17 @@ class TestNotes:
         plan = Plan(time=now - HOUR, stock={('common_item', 302011): 902, ('common_item', 302024): 9803,
                                             ('common_item', 1520005): 24},
                     needs=[Need(('common_item', ident), amount, 'a', 'gear')
-                           for ident, amount in ((302024, 40), (302024, 32), (1520005, 9))])
+                           for ident, amount in ((302024, 40), (302024, 32), (1520005, 9), (353005, 6))],
+                    spent={('common_item', 302011): 2})
         plan_save(main.config, plan)
         main.loop_begin()
         main.loop_state.note_count('common_item:302024', 9500, now=now)
         main.loop_records()
         counts = {key: main.loop_state.count(key) for key in main.loop_state.counts}
         # an ingot is made here, its cards know it better; what was read after the record stays
-        assert counts == {'common_item:305901': 82, 'common_item:302011': 902, 'common_item:302024': 9500}
-        # the gear of the characters takes some
-        assert main.loop_keep == {'common_item:302024': 72}
+        assert counts == {'common_item:305901': 82, 'common_item:302011': 900, 'common_item:302024': 9500}
+        # the gear of the characters takes some, of what a building makes as well
+        assert main.loop_needs == {'common_item:302024': 72, 'common_item:353005': 6}
         # a bag not read to its end
         plan.time, plan.stock_full = now + HOUR, False
         plan_save(main.config, plan)
@@ -576,11 +577,13 @@ def test_tasks_note():
     # the notes wrap the readers of every home task, and the readers they wrap exist
     from tasks.home import home
     from tasks.home.loop.notes import HomeLoopNotes
+    from tasks.home.loop.run import HomeLoopRun
     for cls in (home.Home, home.HomeCookTask, home.HomeMillTask, home.HomeHatchTask, home.HomeProduceTask):
-        assert cls.__mro__[1] is HomeLoopNotes
+        assert cls.__mro__[1:3] == (HomeLoopRun, HomeLoopNotes)
     wraps = {'get_food_satiety': home.Home, 'farm_plant': home.Home, 'seed_stocks': home.Home,
              'seed_queue': home.Home, 'order_demands': home.HomeProduceTask, 'produce_recipe': home.HomeProduceTask,
              'produce_building': home.HomeProduceTask, 'cook_open': home.HomeCookTask, 'mill_card': home.HomeMillTask,
-             'mill_open': home.HomeMillTask, 'panel_finish_times': home.HomeCookTask}
+             'mill_open': home.HomeMillTask, 'panel_finish_times': home.HomeCookTask,
+             'produce_rest': home.HomeProduceTask}
     for name, cls in wraps.items():
-        assert any(name in vars(base) for base in cls.__mro__[2:]), name
+        assert any(name in vars(base) for base in cls.__mro__[3:]), name
