@@ -80,9 +80,9 @@ NAME_GLYPH_JP = 6.5
 NAME_WIDE = 3.
 # Flowers and the text of a tracker beside the name are white strokes too and make the line wider: then the glyphs of
 # the name alone tell where it stands, on 23 of the 32 plates refused for the place at 12-25 19:23. Middle of the first
-# and the last one, how far it may be off as NAME_OFF_LEFT and NAME_OFF: on 115 plates that were read -2.6 to 1.7, some
-# .7 farther right than by the strokes. A hidden tag moves it 7.5 to the right, and 2.4 on a plate without the icon that
-# has a light where that would be. And px from one glyph to the next, 6.2 to 8.9 on the same plates
+# and the last one, how far it may be off as NAME_OFF_LEFT and NAME_OFF: on 357 plates that were read -3.3 to 2.6, half
+# of them within .6. With a hidden tag before it 5.9 and more to the right (201 plates, 6 species), and 2.4 on a plate
+# without the icon that has a light where that would be. And px from one glyph to the next, 6.2 to 9.2 on those plates
 NAME_OFF_GLYPHS = (-3.6, 1.)
 NAME_PITCH = (6., 9.2)
 # Languages with recorded plates of both words that can stand before a name, 异色 and 星彩: covered by hand, none of
