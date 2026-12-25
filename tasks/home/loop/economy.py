@@ -31,6 +31,8 @@ SENIOR_READY = 1.5
 WEEK_SALES = 10_000_000
 WEEK_END = 18
 WEEK_HOURS = 168
+# A good waits for a marked-up day until one had this chance to come
+WAIT_SURE = 0.9
 # Open orders whose chains are started first
 ORDERS_FIRST = 4
 
@@ -79,6 +81,8 @@ class HomeStock:
     # Coins the week's sales took, hours since Monday 04:00
     sold: int = 0
     week_hour: float = 0.
+    # key -> days a good that may be sold is there
+    waited: dict = field(default_factory=dict)
 
 
 class Program:
@@ -301,12 +305,23 @@ class SaleRule:
     usual: int
 
 
+def wait_days(chance):
+    """
+    Args:
+        chance (float): Part of the 行情 that marks a good up, the game draws one a day
+
+    Returns:
+        float: Days a good waits for its marked-up day at most, 3 for 4 of 7 行情 and 15 for 1 of 7
+    """
+    return math.log(1 - WAIT_SURE) / math.log(1 - min(chance, 0.99)) if chance > 0 else 0.
+
+
 def sale_rules(home, catalog, plan, held=None):
     """
     A marked-up good goes at once, another waits for its day: a stock costs nothing, 1 to 4 of the 7 行情 mark it up and
-    that is worth a third. Only what waits and a week of the plan do not fit in the next week goes at the base price, in
-    the last hours of this one and as far as it has room. What recipes and the table use is not sold: a rate of theirs
-    takes it.
+    that is worth a third. It goes at the base price once it waited wait_days(), so no stock grows for ever, and in the
+    last hours of the week if what waits and a week of the plan do not fit in the next one, as far as this one has
+    room. What recipes and the table use is not sold: a rate of theirs takes it.
 
     Args:
         home (HomeStock):
@@ -331,7 +346,8 @@ def sale_rules(home, catalog, plan, held=None):
         free = int(stock - max(held.get(item, 0), catalog.demand.get(item, 0)))
         if free <= 0:
             continue
-        out[item] = SaleRule(free, 0 if catalog.chance.get(item) else free)
+        waits = home.waited.get(item, 0) < wait_days(catalog.chance.get(item, 0))
+        out[item] = SaleRule(free, 0 if waits else free)
     if home.week_hour < WEEK_HOURS - WEEK_END:
         return out
     waiting = [item for item, rule in out.items() if not rule.usual]

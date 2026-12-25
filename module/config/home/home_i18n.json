@@ -59,15 +59,15 @@
     "SellBoosted": {
       "zh-CN": {
         "name": "出售涨价成品",
-        "help": "家园币攻略模式下，出售可核对单价、数量和本周额度的涨价金料理与手工艺成品。家园循环模式选「运行」时，这些改为按它的计划出售。"
+        "help": "家园币攻略模式下，出售可核对单价、数量和本周额度的涨价金料理与手工艺成品。家园循环模式选「运行」时，这些改为按它的计划出售：涨价的先卖，等了几天还不涨或周末额度用不完时按原价卖；烹饪里选的菜和餐桌允许的食物不卖。"
       },
       "en-US": {
         "name": "Sell boosted finished goods",
-        "help": "In the coin guide, sell boosted gold dishes and handicrafts once their price, quantity and weekly allowance are verified. With the homestead loop mode on \"Run\", they are sold by its plan instead."
+        "help": "In the coin guide, sell boosted gold dishes and handicrafts once their price, quantity and weekly allowance are verified. With the homestead loop mode on \"Run\", they are sold by its plan instead: marked-up goods first, at the base price after days without a mark-up or when the weekly allowance would be left over. The dish picked for cooking and the foods allowed on the table are not sold."
       },
       "ja-JP": {
         "name": "高騰中の完成品を売却",
-        "help": "農園コイン金策モードのとき、単価・数量・今週の売却枠を確認できた、値上がり中の金品質の料理と工芸品を売却します。農園ループモードが「実行」のときは、その計画に従って売却します。"
+        "help": "農園コイン金策モードのとき、単価・数量・今週の売却枠を確認できた、値上がり中の金品質の料理と工芸品を売却します。農園ループモードが「実行」のときは、その計画に従って売却します：値上がり中のものを優先し、何日待っても値上がりしないときや週末に売却枠が余りそうなときは元の単価で売ります。調理で選んだ料理と、食卓に出す食べ物は売りません。"
       }
     },
     "SellSurplus": {

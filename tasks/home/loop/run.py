@@ -18,13 +18,14 @@ from tasks.home.cook import GUIDE_GOLD_DISHES
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct
 from tasks.home.loop.catalog import base_key
 from tasks.home.loop.day import item_name
+from tasks.home.loop.economy import SaleRule
 from tasks.home.loop.notes import MILL, STATION_TASKS, HomeLoopNotes
 from tasks.home.loop.plan import raw_goods
 from tasks.home.loop.state import key_of
 from tasks.home.mill import mill_recipes
 from tasks.home.needs import needs_load, needs_ref, needs_save
 from tasks.home.produce import material_keys
-from tasks.home.sale import sale_goods
+from tasks.home.sale import guide_dishes, sale_goods
 
 
 # A stack an open order wants some of goes only if it is worth this many of the order
@@ -491,8 +492,9 @@ class HomeLoopRun(HomeLoopNotes):
         """
         Returns:
             dict[str, tuple[HomeSellPrice, bool]]: See tasks/home/sale.py sale_goods(): the handicrafts the day plan
-                lets go, at the base price too if no 行情 marks them up or the next week has no room for them. Of the
-                food only the gold dishes of the guide
+                lets go, at the base price too if they waited long enough for a 行情 or the next week has no room for
+                them. Of the food only the gold dishes of the guide the player does not keep (loop_own_food()). A dish
+                nobody counted goes marked up, and the walk through the list counts it
         """
         day = self.loop_work()
         if day is None:
@@ -502,6 +504,8 @@ class HomeLoopRun(HomeLoopNotes):
         for name, (price, _) in sale_goods(guide=True).items():
             key = base_key(key_of(price.item))
             rule = day.sales.get(key)
+            if price.item in guide_dishes() and key not in day.stock and day.catalog.sold(key):
+                rule = SaleRule(1, 0)
             # a stack goes as a whole, with what the orders on the board want of it
             if rule is not None and rule.marked_up >= ORDERS_WORTH * wanted.get(key, 0):
                 # at the base price only if most of it may go

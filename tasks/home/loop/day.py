@@ -127,6 +127,7 @@ def home_stock(state, now, placed, plots, ranks=None):
     out.week_hour = (now - week) / 3600
     sold = state.counts.get('sold')
     out.sold = sold.value if sold is not None and sold.time >= week else 0
+    out.waited = {key: (now - since) / 86400 for key, since in state.waits.items()}
     return out
 
 
@@ -150,7 +151,7 @@ def food_coming(state, now, home, catalog, plan):
 
 
 def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None, foods=None,
-             ranks=None):
+             ranks=None, own=frozenset()):
     """
     Args:
         state (HomeState): Its day plan and credit are updated
@@ -163,6 +164,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         keep (dict[str, int] | None): Amounts not to be used
         foods (Iterable[int] | None): HomeFood ids the player allows on the table, any if None
         ranks (Container[int] | None): Levels of the orders goods are made for, all if None
+        own (set[str]): Keys of the food the player keeps, it is not sold
 
     Returns:
         LoopDay:
@@ -174,7 +176,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     speeds = {b: s.speed for b, s in state.stations.items() if s.speed != 1}
     locked = [key for key, seen in state.locked.items() if now - seen < LOCKED_DAYS * 86400]
     catalog = home_catalog(player_level, placed, speeds, foods=foods, locked=locked, ingredients=False,
-                           sells=sold_goods())
+                           sells=sold_goods() - own)
     home = home_stock(state, now, placed, plots, ranks=ranks)
     materials = {item for recipe in catalog.recipes.values() for item, _ in recipe.materials}
     known = len(materials & set(home.stock))
@@ -182,6 +184,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     saved = dict(state.day_plan)
     day = game_days(now, now + 1)[0][0]
     stations = {str(b): n for b, n in sorted(placed.items())}
+    stations.update({f'own:{key}': 1 for key in sorted(own & sold_goods())})
     # a mine that lost its kibo, or got one, makes another day
     mines = [int(b) for b, (_, cause, _) in sorted(state.empty.items()) if cause == 'worker']
     stations.update({f'empty:{b}': 1 for b in mines})

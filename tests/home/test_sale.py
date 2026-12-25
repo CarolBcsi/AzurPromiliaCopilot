@@ -1,5 +1,6 @@
 import os
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from alasio.base.image.imfile import image_load
@@ -19,9 +20,10 @@ from tasks.home.home import Home
 from tasks.home.keywords import HomeOrder, HomeSellPrice
 from tasks.home.order import OCR_ORDER_COIN
 from tasks.home.sale import (OCR_SALE_DIALOG, sale_dialog_known,
-    OCR_SALE_INCOME, OCR_SALE_STOCK, order_goods, sale_boosted_price, sale_name, sale_offers, sale_week)
+    OCR_SALE_INCOME, OCR_SALE_STOCK, order_goods, sale_boosted_price, sale_choice, sale_goods, sale_name, sale_offers,
+    sale_order, sale_place, sale_stock, sale_week)
 from tests.jp_util import jp_only
-from tests.sim import SimDevice
+from tests.sim import GuardDevice, SimDevice
 
 
 def collection(name):
@@ -130,6 +132,29 @@ class TestSaleCN:
         assert sale_week(main.device.image) == 0
         assert OCR_SALE_INCOME.ocr_single_line(main.device.image) == 0
 
+    @image('home/sale_empty.webp')
+    def test_short_counts(self, main: Home):
+        # the detector passes over 数量2 and 数量9. Live 12-25 16:17 no stack of 金麦腿扒千层 had a count that way
+        goods = {sale_name(price.cn): (price, True) for price in map(HomeSellPrice.find, ('古力炉', '雕花首饰盒'))}
+        rows = OCR_SALE_STOCK.detect_and_ocr(main.device.image)
+        rows = [row for row in rows if row.ocr_text not in ('数量2', '数量9')]
+        assert sale_stock(rows, goods) == []
+        stock = sale_stock(rows, goods, main.device.image)
+        assert {(o.name, o.count, o.unit_price) for o in stock} == {('古力炉', 2, 275), ('雕花首饰盒', 9, 200)}
+        # each at its base price: only the one that goes at any
+        goods[sale_name('古力炉')] = HomeSellPrice.find('古力炉'), False
+        assert [o.name for o in sale_choice(stock, 10_000_000, goods)] == ['雕花首饰盒']
+        # not a good of the choice, or no room left in the week
+        assert sale_choice(stock, 10_000_000, {}) == [] and sale_choice(stock, 1799, goods) == []
+
+    @image('home/sale_million.webp')
+    def test_place(self, main: Home):
+        # not sorted by mark-up: 森镜木鼓 and 轻羽冠 at the end of the view, whatever their price
+        rows = OCR_SALE_STOCK.detect_and_ocr(main.device.image)
+        assert main.appear(SALE_SORT_OFF) is True
+        assert sale_place(rows, by_boost=False) == (False, sale_order()[sale_name('森镜木鼓')])
+        assert sale_place([], by_boost=False) == (False, 0)
+
     @image('home/scene_leave_dialog.webp')
     def test_dialog_text(self, main: Home):
         # one short line in the middle of the dialog, as 是否确认出售选中的货品. Read as a single line of the whole area
@@ -210,6 +235,9 @@ class TestSaleJP:
         assert sale_boosted_price(price.price) == 73
         offers = sale_offers(OCR_SALE_STOCK.detect_and_ocr(main.device.image), 10_000_000)
         assert [(o.name, o.count, o.unit_price) for o in offers] == [('普通派派粉', 384, 73)]
+        # sorted by mark-up: all in view are marked up, the last price that is not cut off is the one of 硬い木板
+        rows = OCR_SALE_STOCK.detect_and_ocr(main.device.image)
+        assert sale_place(rows, by_boost=True) == (False, sale_order()[sale_name('硬い木板')])
         # nothing fits under the weekly cap that is left
         assert sale_offers(OCR_SALE_STOCK.detect_and_ocr(main.device.image), 73 * 384 - 1) == []
 
@@ -244,7 +272,7 @@ def test_no_goods_ends_after_the_view_cap(monkeypatch):
     main = sale.HomeSale.__new__(sale.HomeSale)
     drags = []
     main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: drags.append(kw.get('name')),
-                                  screenshot=lambda: None)
+                                  screenshot=lambda: None, click_record_remove=lambda name: 1)
     monkeypatch.setattr(sale.HomeSale, 'sale_open', lambda self: True)
     monkeypatch.setattr(sale.HomeSale, 'sale_used', lambda self, skip_first=True, expected=None: 0)
     monkeypatch.setattr(sale.HomeSale, 'is_in_sale', lambda self: True)
@@ -332,7 +360,8 @@ def test_a_sale_from_start_to_end(monkeypatch, level):
 
     main = sale.HomeSale.__new__(sale.HomeSale)
     main.config = SimpleNamespace()
-    main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: None, screenshot=lambda: None)
+    main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: None, screenshot=lambda: None,
+                                  click_record_remove=lambda name: 1)
     monkeypatch.setattr(sale, 'known_player_level', lambda config, default=999: level)
     monkeypatch.setattr(sale.HomeSale, 'sale_open', lambda self: True)
     monkeypatch.setattr(sale.HomeSale, 'sale_used', lambda self, skip_first=True, expected=None: 0)
@@ -450,44 +479,141 @@ def test_week_cap_misread(monkeypatch):
     assert sale.sale_week(None, expected=651074) == 609872
 
 
-@pytest.mark.parametrize('there, views', [(2, 1), (1, 3)])
-def test_known_goods_end_the_list(monkeypatch, there, views):
-    # 家园循环模式 knows what lies in stock: with each of its goods read there is nothing more to look for
-    from types import SimpleNamespace
+def test_order_of_the_list():
+    # the visit of 12-25 16:17 with 金麦, 金沙南瓜 and 矿 marked up, one of each part of the list
+    names = ('普通金麦腿扒千层', '普通金麦面粉', '浮音风铃', '轻羽冠', '公正之仪摆件', '彩窗装饰', '风铜锭', '青铜锭',
+             '镜铁锭', '空铁锭', '风铜矿', '闪锡矿', '镜铁矿', '空铁矿', '普通金麦', '耀目的金麦')
+    places = [sale_order()[sale_name(name)] for name in names]
+    assert places == sorted(places)
+    # the finished goods come before every material, 硬木 and 坚岩 of the same bench are none of them
+    assert max(sale_order()[name] for name in sale_goods()) < sale_order()[sale_name('风铜锭')]
+    assert not {sale_name(name) for name in ('硬木', '坚岩', '软木板', '硬木板')} & set(sale_goods())
+    assert {sale_name(name) for name in ('苗鸡木雕', '森镜木鼓', '古力炉', '旋转小马音乐盒')} <= set(sale_goods())
 
-    import tasks.home.sale as sale
-    prices = [HomeSellPrice.find(name) for name in ('森镜木鼓', '古力炉', '木关节岩蹄玩具')]
-    goods = {sale.sale_name(price.cn): (price, False) for price in prices[:2]}
-    drags = []
 
-    def rows(image):
-        # none is marked up today, the third is nobody's business
+class SalePage(GuardDevice):
+    """The stock list, two cards a view, and what is sold of it. Its click record is the one of a real device"""
+
+    def __init__(self, monkeypatch, cards, sorted_=False, cut=False):
+        import tasks.home.sale as sale
+        super().__init__()
+        # The price of the lower card is below the edge
+        self.cut = cut
+        self.cards = [(HomeSellPrice.find(name), up) for name, up in cards]
+        self.top, self.used, self.sold, self.seen = 0, 0, [], []
+        self.sorted = sorted_
+        self.main = main = sale.HomeSale.__new__(sale.HomeSale)
+        main.device = self
+        main.sale_seen = lambda stock: self.seen.extend(o.name for o in stock)
+        monkeypatch.setattr(sale, 'known_player_level', lambda config, default=999: 0)
+        for name, value in (('sale_open', True), ('is_in_sale', True), ('wait_until_stable', None),
+                            ('ui_page_appear', True)):
+            monkeypatch.setattr(sale.HomeSale, name, lambda self, *a, value=value, **kw: value)
+        monkeypatch.setattr(sale.HomeSale, 'sale_used', lambda _, **kw: self.used)
+        monkeypatch.setattr(sale.HomeSale, 'sale_sort_by_boost', lambda _: self.sort())
+        monkeypatch.setattr(sale.HomeSale, 'sale_one', lambda _, offer, used: self.sell(offer))
+        monkeypatch.setattr(sale.HomeSale, 'appear', lambda _, button, *a, **kw: button is sale.SALE_MAX_MODE or (
+            button is sale.SALE_SORT_OFF and not self.sorted))
+        monkeypatch.setattr(sale.HomeSale, 'loop', lambda _, **kw: iter([None]))
+        monkeypatch.setattr(sale.OCR_SALE_INCOME, 'ocr_single_line', lambda image: 0)
+        monkeypatch.setattr(sale.OCR_SALE_STOCK, 'detect_and_ocr', self.rows)
+
+    def on_drag(self, p1, p2):
+        self.top += 1
+
+    def sort(self):
+        self.sorted = True
+        self.cards.sort(key=lambda card: not card[1])
+        return True
+
+    def sell(self, offer):
+        self.sold.append((offer.name, offer.unit_price))
+        self.cards = [card for card in self.cards if card[0].cn != offer.name]
+        self.used += offer.proceeds
+        return True
+
+    def rows(self, image):
         out = []
-        for y, price in zip((180, 280), prices[2 - there:]):
-            out.append(SimpleNamespace(box=(440, y, 600, y + 20), ocr_text=f'{price.cn}数量7'))
-            out.append(SimpleNamespace(box=(440, y + 30, 500, y + 48), ocr_text=str(price.price)))
+        for y, (price, up) in zip((180, 280), self.cards[self.top:]):
+            out.append(SimpleNamespace(box=(440, y, 600, y + 20), ocr_text=f'{price.cn}数量700'))
+            text = str(sale_boosted_price(price.price) if up else price.price)
+            if y == 180 or not self.cut:
+                out.append(SimpleNamespace(box=(440, y + 30, 500, y + 48), ocr_text=text))
         return out
 
-    main = sale.HomeSale.__new__(sale.HomeSale)
-    main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: drags.append(1), screenshot=lambda: None)
-    monkeypatch.setattr(sale, 'GUIDE_SALE_VIEWS', 3)
-    monkeypatch.setattr(sale, 'known_player_level', lambda config, default=999: 0)
-    for name, value in (('sale_open', True), ('sale_used', 0), ('is_in_sale', True), ('sale_sort_by_boost', False),
-                        ('wait_until_stable', None), ('ui_page_appear', True)):
-        monkeypatch.setattr(sale.HomeSale, name, lambda self, *a, value=value, **kw: value)
-    monkeypatch.setattr(sale.HomeSale, 'appear', lambda self, button, *a, **kw: button is sale.SALE_MAX_MODE)
-    monkeypatch.setattr(sale.HomeSale, 'loop', lambda self, **kw: iter([None]))
-    monkeypatch.setattr(sale.OCR_SALE_INCOME, 'ocr_single_line', lambda image: 0)
-    monkeypatch.setattr(sale.OCR_SALE_STOCK, 'detect_and_ocr', rows)
-    assert main.sell_guide_goods(guide=False, goods=goods) == 0
-    assert len(drags) == views - 1
-    assert main.sale_list_read
-    # the week is full: nothing left to look for either. An unread count is no end
-    for used, read in ((None, False), (sale.WEEKLY_SALE_CAP, True)):
-        monkeypatch.setattr(sale.HomeSale, 'sale_used', lambda self, used=used, **kw: used)
-        assert main.sell_guide_goods(guide=False, goods=goods) == 0
-        assert main.sale_list_read is read
-    # the page did not open
-    monkeypatch.setattr(sale.HomeSale, 'sale_open', lambda self: False)
-    assert main.sell_guide_goods(guide=False, surplus=True) == 0
-    assert not main.sale_list_read
+
+def goods_of(**names):
+    return {sale_name(name): (HomeSellPrice.find(name), base_ok) for name, base_ok in names.items()}
+
+
+class TestWalk:
+    # as the game lists them: dish, flour, 32, 32, 33, then the raw goods
+    LIST = [('普通暖洋洋炖菜', False), ('普通金麦面粉', True), ('森镜木鼓', False), ('轻羽冠', True), ('古力炉', False),
+            ('风铜锭', True), ('风铜矿', True), ('普通金麦', True), ('普通红茄', False)]
+
+    def test_goods_of_the_loop(self, monkeypatch):
+        page = SalePage(monkeypatch, self.LIST)
+        goods = goods_of(普通暖洋洋炖菜=False, 森镜木鼓=True, 轻羽冠=False, 古力炉=False)
+        total = page.main.sell_guide_goods(guide=False, goods=goods)
+        # the base price only where it may, the dish waits for its day
+        assert page.sold == [('森镜木鼓', 200), ('轻羽冠', 281)] and total == 700 * 481
+        assert not page.sorted and page.main.sale_list_read
+        # what is left in the list was counted, and nothing after the last good was looked at
+        assert {'普通暖洋洋炖菜', '古力炉'} <= set(page.seen) and page.top == 1
+
+    @pytest.mark.parametrize('sorted_, drags', [(False, 4), (True, 1)])
+    def test_good_that_is_not_there(self, monkeypatch, sorted_, drags):
+        # 灵角摆饰 is not in stock: the list ends behind its place, not after all of its views
+        page = SalePage(monkeypatch, self.LIST, sorted_=sorted_)
+        if sorted_:
+            page.sort()
+        assert page.main.sell_guide_goods(guide=False, goods=goods_of(灵角摆饰=False)) == 0
+        assert page.main.sale_list_read and page.top == drags
+
+    def test_base_price_behind_the_marked_up(self, monkeypatch):
+        # the game was left with the sort on: the good that goes at any price is behind every marked-up one
+        page = SalePage(monkeypatch, self.LIST, sorted_=True)
+        page.sort()
+        page.main.sell_guide_goods(guide=False, goods=goods_of(森镜木鼓=True))
+        assert page.sold == [('森镜木鼓', 200)]
+
+    def test_guide_mode(self, monkeypatch):
+        # sorted, marked up only, and no longer read to the last view once the handicrafts are passed
+        page = SalePage(monkeypatch, self.LIST)
+        page.main.sell_guide_goods()
+        assert page.sorted and page.sold == [('轻羽冠', 281)]
+        assert page.main.sale_list_read and page.top == 0
+
+    def test_the_end_of_a_visit(self, monkeypatch):
+        page = SalePage(monkeypatch, self.LIST)
+        goods = goods_of(古力炉=True)
+        # the week is full: nothing left to look for. An unread count is no end
+        for used, read in ((None, False), (10_000_000, True)):
+            page.used = used
+            assert page.main.sell_guide_goods(guide=False, goods=goods) == 0
+            assert page.main.sale_list_read is read
+        # the page did not open
+        monkeypatch.setattr('tasks.home.sale.HomeSale.sale_open', lambda self: False)
+        assert page.main.sell_guide_goods(guide=False, surplus=True) == 0
+        assert not page.main.sale_list_read
+
+    def test_views_run_out(self, monkeypatch):
+        # 15 drags of one name in a row: the click guard raises at the 12th if they stay in the record
+        page = SalePage(monkeypatch, [('普通暖洋洋炖菜', False)] * 99)
+        assert page.main.sell_guide_goods(guide=False, goods=goods_of(古力炉=True)) == 0
+        assert page.main.sale_list_read and page.top == 15
+
+    def test_card_at_the_edge(self, monkeypatch):
+        # 森镜木鼓 is in the lower row without its price, beside it 古力炉 of a later place: the next view reads it
+        page = SalePage(monkeypatch, self.LIST, cut=True)
+        view = page.rows
+
+        def beside(image):
+            out = view(image)
+            if page.top == 1:
+                out.append(SimpleNamespace(box=(660, 280, 720, 300), ocr_text='古力炉数量7'))
+            return out
+
+        monkeypatch.setattr('tasks.home.sale.OCR_SALE_STOCK.detect_and_ocr', beside)
+        page.main.sell_guide_goods(guide=False, goods=goods_of(森镜木鼓=True))
+        assert page.sold == [('森镜木鼓', 200)] and page.top == 2

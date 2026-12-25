@@ -129,6 +129,8 @@ class HomeState:
         self.seeds_day = data.get('seeds_day') or ''
         # Game day the stock list was read to its end for the goods only for sale
         self.surplus_day = data.get('surplus_day') or ''
+        # key -> unix seconds since when a good that may be sold is there
+        self.waits = data.get('waits') or {}
         # Most satiety the table was seen to hold
         self.table_max = int(data.get('table_max') or 0)
         # HomeBuilding id -> [unix seconds since, cause, key of what lacks], places without a queue that stand still:
@@ -156,7 +158,7 @@ class HomeState:
             'board': self.board, 'board_time': self.board_time,
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
             'locked': self.locked, 'seeds_day': self.seeds_day, 'table_max': self.table_max,
-            'surplus_day': self.surplus_day,
+            'surplus_day': self.surplus_day, 'waits': self.waits,
             'empty': self.empty, 'visits': list(self.visits),
             'crafts': [list(v) for v in self.crafts], 'crafts_since': self.crafts_since,
             'costs': {k: list(v) for k, v in sorted(self.costs.items())},
@@ -362,6 +364,17 @@ class HomeState:
             count.value = max(left, 0)
             if left < 0 and key in self.pending:
                 self.pending[key] = max(self.pending[key] + left, 0)
+
+    def note_waiting(self, goods, stock, now=None):
+        """
+        Args:
+            goods (Container[str]): Keys of what may be sold now
+            stock (Container[str]): Keys of what was counted: a good in doubt goes on waiting
+            now (float):
+        """
+        now = int(_now(now))
+        kept = {key: since for key, since in self.waits.items() if key in goods or key not in stock}
+        self.waits = {**dict.fromkeys(goods, now), **kept}
 
     def note_started(self, building, product, amount, seconds, now=None):
         """

@@ -13,11 +13,12 @@ from tasks.home.cook import GUIDE_BISCUIT, KITCHEN_ID, HomeCook
 from tasks.home.keywords import HomeCooking, HomeFood, HomeProduct
 from tasks.home.loop import notes, run
 from tasks.home.loop.day import home_stock
+from tasks.home.loop.economy import SaleRule
 from tasks.home.loop.run import HomeLoopRun
 from tasks.home.loop.state import HomeState
 from tasks.home.mill import MILL_ID, HomeMill
 from tasks.home.panel import DISH_QUALITIES, OCR_PANEL_NAME
-from tasks.home.sale import sale_name
+from tasks.home.sale import SaleOffer, sale_name
 
 HOUR = 3600
 SMELTER, WORKSHOP = 2020, 2023
@@ -78,6 +79,15 @@ class Hands:
     def ui_goto(self, page):
         self.done.append('back')
 
+    def cook_stock_seen(self, recipe, quality, stock):
+        pass
+
+    def sale_seen(self, stock):
+        pass
+
+    def sale_one(self, offer, used):
+        return True
+
 
 @pytest.fixture
 def make(tmp_path, monkeypatch):
@@ -91,9 +101,9 @@ def make(tmp_path, monkeypatch):
     monkeypatch.setattr(HomeLoopRun, 'loop_plots', lambda self: 80)
     monkeypatch.setattr(HomeLoopRun, 'loop_foods', lambda self: None)
 
-    def make(mode='run', guide=False, hands=Hands, **switches):
+    def make(mode='run', guide=False, hands=Hands, recipe=None, **switches):
         values = {('Home', 'HomeLoop', 'Mode'): mode, ('Home', 'Home', 'CoinGuide'): guide,
-                  ('HomeProduce', 'Scheduler', 'Enable'): True}
+                  ('HomeProduce', 'Scheduler', 'Enable'): True, ('HomeCook', 'HomeCook', 'Recipe'): recipe}
         values.update({('HomeProduce', 'HomeProduce', key): value for key, value in switches.items()})
         main = type('Task', (HomeLoopRun, hands), {})()
         main.config = SimpleNamespace(
@@ -173,6 +183,9 @@ class TestProduction:
 
 
 class TestSale:
+    dishes = {star + dish for star in ('普通', '优质', '卓越', '完美', '臻品')
+              for dish in ('暖洋洋炖菜', '金麦腿扒千层')}
+
     def names(self, main):
         return {price.cn: usual for price, usual in main.loop_sale_goods().values()}
 
@@ -180,12 +193,13 @@ class TestSale:
         main = make()
         stock(main, {1200008: 100, 1200028: 400, 353005: 900})
         sold = self.names(main)
-        # materials stay
-        assert set(sold) == {'铁艺花园雕塑', '新芽塔香'}
+        # materials stay. Nobody counted the gold dishes: marked up they go, and the walk counts them
+        assert self.dishes <= set(sold) and not any(sold[name] for name in self.dishes)
+        assert set(sold) - self.dishes == {'铁艺花园雕塑', '新芽塔香'}
         assert all(name == sale_name(name) for name in main.loop_sale_goods())
         # of an order on the board
         main.loop_state.note_board([(STATUES, [100], [38])])
-        assert set(self.names(main)) == {'新芽塔香'}
+        assert set(self.names(main)) - self.dishes == {'新芽塔香'}
 
     def test_surplus_once_a_day(self, make, monkeypatch):
         def sell(self, **kwargs):
@@ -213,9 +227,52 @@ class TestSale:
     def test_dishes(self, make):
         # the gold dishes of every star, with the guide mode or without; the food of the player stays
         main = make()
-        stock(main, {9001401: 10, 9001405: 3, 9000401: 500})
-        dishes = {'普通暖洋洋炖菜', '优质暖洋洋炖菜', '卓越暖洋洋炖菜', '完美暖洋洋炖菜', '臻品暖洋洋炖菜'}
-        assert set(self.names(main)) == dishes
+        stock(main, {9001401: 10, 9001405: 3, 9002601: 0, 9000401: 500})
+        assert set(self.names(main)) == {name for name in self.dishes if name.endswith('炖菜')}
+        # days without a 行情 for them: at the base price too
+        main.loop_state.waits = {'common_item:9001401': int(time.time()) - 4 * 86400}
+        assert all(self.names(main).values())
+        # sold: the next ones wait again
+        offer = SaleOffer('普通暖洋洋炖菜', 10, 2240, None, ('common_item', 9001401))
+        main.sale_one(offer, 0)
+        assert main.loop_state.waits == {} and main.loop_income == 22400
+        assert not any(self.names(main).values())
+
+    @pytest.mark.parametrize('own', [{'recipe': 'HomeCooking_1010'}, {'foods': [9001402]}])
+    def test_dishes_of_the_player(self, make, own, monkeypatch):
+        # the dish picked by name and the food of the table are not sold and not made for the sale, counted or not
+        monkeypatch.setattr(HomeLoopRun, 'loop_foods', lambda self: own.get('foods'))
+        main = make(recipe=own.get('recipe'))
+        for count in (None, 400):
+            if count:
+                stock(main, {9001401: count, 9001403: count})
+            assert set(self.names(main)) == {name for name in self.dishes if name.endswith('千层')}
+            assert main.loop_today().sales == {}
+
+    def test_what_the_pages_count(self, make):
+        main = make()
+        stew = HomeCooking.find(1010)
+        main.cook_stock_seen(stew, 2, 30)
+        main.cook_stock_seen(stew, 0, 99)
+        main.sale_seen([SaleOffer('普通暖洋洋炖菜', 12, 2240, None, ('common_item', 9001401))])
+        state = main.loop_state
+        assert (state.count('common_item:9001402'), state.count('common_item:9001401')) == (30, 12)
+        assert main.loop_today().sales['common_item:9001401'] == SaleRule(42, 0)
+        # with the mode off nothing is noted
+        main = make('off')
+        main.cook_stock_seen(stew, 2, 30)
+        main.sale_seen([])
+
+    def test_waiting_since(self, make):
+        state = make().loop_state
+        state.note_waiting({'a': 1, 'b': 1}, {'a': 1, 'b': 1}, now=100)
+        # b is not for sale now, c is new, a goes on; one in doubt too
+        state.note_waiting({'a': 1, 'c': 1}, {'a': 1, 'b': 0, 'c': 1}, now=200)
+        assert state.waits == {'a': 100, 'c': 200}
+        state.note_waiting({}, {'c': 0}, now=300)
+        assert state.waits == {'a': 100}
+        state.save()
+        assert make().loop_state.waits == {'a': 100}
 
 
 class Stove(HomeCook, HomeMill):
