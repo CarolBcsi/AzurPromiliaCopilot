@@ -157,6 +157,46 @@ class TestOpen:
         assert main.training_on()
 
 
+class TestRun:
+    @pytest.fixture
+    def main(self, clock, monkeypatch, folder):
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        self.trained = []
+        monkeypatch.setattr(main, 'kibo_queue_enter', lambda row: True)
+        monkeypatch.setattr(main, 'feed_kibo_read', lambda: (BUG, 40, 6012))
+        monkeypatch.setattr(main, 'train_kibo', lambda species, score, house, log: self.trained.append(
+            (species.cn, score, house)) or True)
+        record = BoxRecord.for_config(main.config)
+        record.house_set(3, [bug()])
+        record.save()
+        rows = [{'kibo': name, 'house': 5, 'row': 1, 'col': 2, 'member': '末音'} for name in ('星云伊欧', '小浮蝶')]
+        train_page.ConfigFile(main.config, 'team').save({'kibo_targets': rows})
+        return main
+
+    def test_queue(self, main):
+        """The leveling queue of TeamSet, only a kibo with a spare one of its species"""
+        assert [log.kibo for log in main.train_queue()] == ['末音:小浮蝶'] and self.trained == [('小浮蝶', 6012, 5)]
+
+    def test_stopped(self, main):
+        main.train_stopped = True
+        assert main.train_queue() == [] == self.trained
+
+    def test_carry_only(self, main):
+        main.config.KiboGrow.Members = 'carry'
+        assert main.train_queue() == [] == self.trained
+
+    @pytest.mark.parametrize('opened', [True, False])
+    def test_closed(self, main, monkeypatch, opened):
+        """The setting alone uses nothing up"""
+        monkeypatch.setattr(grow, 'grow_targets', lambda plan, carry: [])
+        main.config.KiboGrow.Training = True
+        if opened:
+            monkeypatch.setattr(train_page, 'TRAIN_LANGS', ('jp',))
+        main.record.save({'trained': ['before']})
+        main.run()
+        assert len(self.trained) == opened and main.record.load()['trained'] == ['before']
+
+
 class Training(SimDevice):
     """
     The pages of one training from the frames: the crit rate of a kibo from D, 4864 is the partner. What differs from
