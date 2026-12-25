@@ -476,7 +476,7 @@ class TestLivePopups:
             {'squad': 2, 'member': '末音', 'kibo': '雷灵朵', 'level': 23, 'current': '蓬尾狐', 'current_level': 80}]
         file = SimpleNamespace(load=lambda: {'kibo_targets': copy.deepcopy(queue)}, save=lambda state: setattr(
             main, 'saved', [row['level'] for row in state['kibo_targets']]))
-        monkeypatch.setattr('module.config.config_file.ConfigFile', lambda config, name: file)
+        monkeypatch.setattr('tasks.grow.grow.ConfigFile', lambda config, name: file)
         monkeypatch.setattr(main.config.Grow, 'TargetAuto', 'cap')
         for row, name in enumerate(('源千代', '兰香子', '星临者')):
             main.member(row).name = name
