@@ -1618,8 +1618,7 @@ class KiboCatchUI(UI):
         rows = self._throws_with('caught', 'likely')
         count = rows[0]['panel'] if rows and rows[0]['result'] == 'caught' and self._is_one_species() else None
         if count is None:
-            if (record.count(self.caught_kibo) or 0) + 1 < LIMIT:
-                record.caught(self.caught_kibo)
+            record.caught(self.caught_kibo)
         else:
             for row in self._throws_with('caught'):
                 # Another number is another species, its own is set right at its next lock

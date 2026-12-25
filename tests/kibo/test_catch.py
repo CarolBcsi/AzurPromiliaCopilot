@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from alasio.testing.screenshot import image
 import numpy as np
 import pytest
@@ -9,6 +11,7 @@ from module.device.device import StuckAndClickMixin
 from module.exception import GameTooManyClickError
 from tasks.base.page import page_get_pet, page_main, page_starlink
 from tasks.kibo.catch import CardSlot, KiboCatchUI, boss_aim_sweep, card_family
+from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.keywords import KiboSpecies
 
 # The cards of the account the screenshots were taken on, weakest first:
@@ -344,27 +347,10 @@ class _StubStock:
         self.saved += 1
 
 
-class _StubRecord:
-    def __init__(self):
-        self.counts = {}
-
-    def count(self, species):
-        return self.counts.get(species.id)
-
-    def set(self, species, count):
-        self.counts[species.id] = count
-
-    def caught(self, species):
-        self.counts[species.id] = self.counts.get(species.id, 0) + 1
-
-    def save(self):
-        pass
-
-
 class _StubCatchUI(KiboCatchUI):
     def __init__(self, *, aim_rate=100.0, card_counts=(25, 24), locked_seq=(), notice_species=None, progress=None):
         self.progress = progress
-        self._record = _StubRecord()
+        self._record = KiboCatchRecord(SimpleNamespace(load=dict, save=lambda data: None))
         self.in_starlink = True
         self.aim_rate_val = aim_rate
         self.card_counts = list(card_counts)
@@ -556,7 +542,7 @@ class TestCatchCardConsumption:
         assert ui.catch(card='blue', reserve=5, throws=3, goal=5) == 'full'
         assert ui.throws_log == [] and ui._stock.counts[1000083] == 25
 
-    @pytest.mark.parametrize('progress, goal, count', [(0, 1, 1), (3, 5, 4), (5, None, 6), (None, 5, 1)])
+    @pytest.mark.parametrize('progress, goal, count', [(0, 1, 1), (3, 5, 4), (5, None, 5), (None, 5, 1)])
     def test_catch_counts(self, monkeypatch, progress, goal, count):
         import tasks.kibo.catch as catch_mod
         monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)

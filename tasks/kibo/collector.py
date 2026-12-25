@@ -3,8 +3,8 @@ KiboCollect: the star-link collection as a job of its own. It ends: every specie
 up to Goal times (星识经验), and nothing is left to schedule but a look now and then for new species and newly opened
 regions, which needs no device. Repeated farming is KiboCatch (tasks/kibo/kibo.py).
 
-What a species has is known from KiboCatchRecord: read once from its codex page, kept by every catch afterwards. A
-species the codex does not show was never star-linked.
+What a species has is known from KiboCatchRecord: read once from its codex page, kept by every catch afterwards, and
+read there once more when it is done. A species the codex does not show was never star-linked.
 """
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
@@ -28,6 +28,9 @@ AREAS = {'all': HUNT_PLANES, 'valley': (VALLEY,), 'village': (VILLAGE,), 'city':
 # Minutes until the next run when every stop was looked at: the camps are back by then, and the empty ones are looked
 # at again (EMPTY_RETRY)
 NEXT_RUN = 45
+# Seconds a run spends on the codex pages of species that are done, until each was read once. Measured 12-22: 13 s to
+# the first page, 3 s a page, 1.4 s for each five cards between two of them
+CODEX_CHECK_SECONDS = 60
 # Why a species is not to be had now, for the log
 BLOCKERS = {
     'boss': '只有世界首领 / world boss only',
@@ -107,7 +110,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
 
     def collect_counts_read(self, species):
         """
-        Read the codex pages of the species whose catches were never read.
+        Read the codex pages of the species whose catches were never read, and once those of the species that are done:
+        a wrong 5 keeps everybody away from a species for good.
 
         Pages:
             in: any
@@ -122,6 +126,11 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
         if unread:
             limit = Timer(self.config.KiboCollect.TimeLimit * 60).start()
             self.codex_stars_read(unread, limit=limit)
+            self._catch_record = None
+        unsure = self.kibo_catch_record().unsure() & set(species)
+        if unsure:
+            # Those the time does not reach have their turn in the next run
+            self.codex_stars_read(unsure, limit=Timer(CODEX_CHECK_SECONDS).start())
             self._catch_record = None
 
     def collect_report(self, species, goal):
@@ -178,8 +187,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
             (first | more) - set(blocked), goal=config.Goal, card=config.Card, reserve=config.CardReserve,
             planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area))
         if self._farm_full:
-            # Their own number, from their codex pages
-            self.codex_stars_read(self._farm_full, limit=Timer(120).start())
+            # Their own number, from their codex pages. One the codex does not have was never caught, that was another
+            codex = CodexRecord.for_config(self.config)
+            self.codex_stars_read({s for s in self._farm_full if codex.has(s)}, limit=Timer(120).start())
+            self._farm_full = frozenset()
             self._catch_record = None
         self.collect_report(species, config.Goal)
         self.ui_goto_main()
