@@ -330,3 +330,26 @@ def test_day_rollover_mid_sweep_and_persistent_unreachable(tmp_path, monkeypatch
     bstate.save()
     reloaded = BossDailyState(bstate.file, now=day)
     assert reloaded.record_unreachable(1001005, now=day) == 2
+
+
+def test_unresolved_world_gate_skips_immediately_and_continues_round_two(tmp_path, monkeypatch):
+    day = _ts(2026, 12, 25)
+    clock = [day]
+    runner, _, daily, bstate, _, visits = _make_runner(tmp_path, monkeypatch, {}, clock)
+    daily.add(1001002, delta=1, now=day)
+    monkeypatch.setattr(runner, 'farm_goto_spot', lambda spot: spot.boss.id != 1001001)
+    monkeypatch.setattr(
+        runner, 'nav_gate_at',
+        lambda plane, pos: SimpleNamespace(id=1800017) if abs(pos[0] - 207.2) < 5 else None,
+    )
+    cleared = runner.boss_daily_sweep(
+        boss_names=('WorldBoss_1001001', 'WorldBoss_1001002'),
+        clears_per_boss=2,
+        action='kill',
+        round_one_only=True,
+        now_fn=lambda: clock[0],
+        sleep_fn=lambda sec: clock.__setitem__(0, clock[0] + sec),
+    )
+    assert cleared == 1
+    assert bstate.skip_reason(1001001, now=clock[0]) == 'world_gate:1800017'
+    assert [v[0] for v in visits] == [1001002]

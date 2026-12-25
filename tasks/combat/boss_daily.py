@@ -619,6 +619,12 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
 
         while True:
             if len(blocked) >= len(spots_list):
+                if round_one_only and cleared_this_run == 0 and len(done_day) < len(spots_list):
+                    # Round-1 candidates were all skipped (e.g. story gate); proceed directly into round 2+
+                    round_one_only = False
+                    slice_cap = limit
+                    blocked = set(done_day)
+                    continue
                 break
             if deadline is not None and time_up(deadline):
                 logger.info(f'BossDaily time limit ({time_limit} min) reached after {cleared_this_run} clear(s)')
@@ -664,6 +670,15 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             arrived = self.farm_goto_spot(spot)
             if not arrived:
                 fail_ts = now_fn()
+                gate = self.nav_gate_at(spot.plane, spot.position) if hasattr(self, 'nav_gate_at') else None
+                if gate is not None:
+                    logger.warning(f'BossDaily: {spot.detail} behind unresolved world gate {gate.id}, '
+                                   f'skipping for today')
+                    done_day.add(spot.key)
+                    blocked.add(spot.key)
+                    boss_state.mark_skip(spot.boss.id, f'world_gate:{gate.id}', now=fail_ts)
+                    boss_state.save()
+                    continue
                 fails = boss_state.record_unreachable(spot.boss.id, now=fail_ts)
                 state.ready[spot.key] = fail_ts + WALK_RETRY
                 state.save()
