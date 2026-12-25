@@ -112,7 +112,8 @@ class Altitude:
         self.heights = self.heights + change
         self.height += change
         self.moved += change
-        sigma = math.sqrt(.6 * seconds + (.25 * change) ** 2) / self.STEP
+        # No wider than the ladder, after a long time without a look
+        sigma = min(math.sqrt(.6 * seconds + (.25 * change) ** 2), self.SPAN / 3) / self.STEP
         if sigma > .2:
             reach = np.arange(-math.ceil(3. * sigma), math.ceil(3. * sigma) + 1)
             kernel = np.exp(-.5 * (reach / sigma) ** 2)
@@ -263,7 +264,8 @@ class Pilot:
     ASTRAY, DRIFT = .6, .3
     WIDEST = 25.
     # A place by the marker costs no more than this, or it is a misread or the marker of another seed
-    UNLIKELY = 16.
+    # And one of another seed than the one flown to costs so much more
+    UNLIKELY, OTHER = 16., 4.
     # A seed counts from this near, metres, and the counter shows it a little later
     TOOK = 3.
     # Neither of the two: she goes back and up for BACK_OFF of every BACK_TIME seconds
@@ -445,6 +447,8 @@ class Pilot:
                 self.pending = None
                 return False
         self.pending = None
+        if not jump:
+            took = [self._at(now, took[0])]
         self.taken += took
         self.shown = []
         self.altitude.anchor(self.seeds[took[-1]][2])
@@ -454,6 +458,21 @@ class Pilot:
         self.escape = None
         self.detour = []
         return True
+
+    def _at(self, now, expected):
+        """
+        The seed that counted just now: where she missed one she can have taken another one after it, and the counter
+        shows the same. The marker tells as well, but not before it is read three times.
+        """
+        if self.motion.place is None:
+            return expected
+        here = self.motion.ahead(self.altitude.height, now - self.motion.time)[:2]
+        off = {i: math.dist(here, self.seeds[i][:2]) for i in self.left}
+        near = min(off, key=off.get)
+        if off[near] < self.TOOK + self.off and off[expected] > off[near] + self.TOOK + 2. * self.off:
+            logger.info(f'T02: at seed {near + 1} when it counted, not at {expected + 1}')
+            return near
+        return expected
 
     def _errors(self, marker, here, camera):
         """marker_error of every seed it can be. Those before the one shown are all taken, so not one far ahead"""
@@ -475,6 +494,11 @@ class Pilot:
         if first >= self.SHOWN_OFF:
             off = self._errors(markers[0], here, camera)
             fits = {i for i, e in off.items() if e <= min(self.SHOWN_FIT, first - self.SHOWN_OFF)}
+        self._other(fits, off, now)
+        return bool(fits)
+
+    def _other(self, fits, off, now):
+        """This look has the marker at one of these other seeds, `off` says how badly it fits each"""
         self.shown = [(t, f) for t, f in self.shown if now - t <= self.SHOWN_WINDOW] + [(now, fits)]
         for i in sorted(fits, key=off.get):
             looks = [t for t, f in self.shown if i in f]
@@ -482,7 +506,6 @@ class Pilot:
                     and 3 * len(looks) >= 2 * sum(t >= looks[0] for t, _ in self.shown)):
                 self._shows(i)
                 break
-        return bool(fits)
 
     def _shows(self, i):
         """The marker is at seed `i`: every seed before it is taken, it is not, another one was instead"""
@@ -1006,28 +1029,30 @@ class Pilot:
     def _by_marker(self, markers, now):
         """
         Returns:
-            tuple | None: Where the marker shows that she is while the minimap does not, near where the model has her
+            tuple: Where the marker shows that she is while the minimap does not, near where the model has her, and the
+                marker. None twice if it does not, or if it is another seed's
         """
         if self.motion.place is None or not self.left:
-            return None
+            return None, None
         x, z, height, *_ = self.motion.ahead(self.altitude.height, now - self.motion.time)
         rise = height - self.altitude.height
         camera = self.motion.view_at(now) - GotoController.CONE_OFFSET
-        best = None
-        for marker in markers:
-            if marker.metres is None:
-                continue
-            first, *after = (place_by_marker(marker, self.seeds[i], camera, (x, z), self.off,
-                                             lambda heights: self.altitude.likely(heights - rise))
-                             for i in self.left[:2])
-            # With a seed just taken the marker is at the next one before the counter shows it
-            if (first.cost <= self.UNLIKELY and not (after and after[0].cost < first.cost)
-                    and (best is None or first.cost < best.cost)):
-                best = first
-        if best is None:
-            return None
-        self.known, self.off = now, best.off
-        return best.place
+        looks = [(place_by_marker(m, self.seeds[i], camera, (x, z), self.off,
+                                  lambda heights: self.altitude.likely(heights - rise)), i, m)
+                 for m in markers if m.metres is not None for i in range(min(self.count + 2, self.total))]
+        costs = {i: look.cost + self.OTHER * (i != self.index) for look, i, _ in looks}
+        if not costs:
+            return None, None
+        best = min(costs, key=costs.get)
+        if costs[best] > self.UNLIKELY:
+            return None, None
+        # With a seed just taken the marker is at the next one before the counter shows it
+        self._other({best} - {self.index, self.count + 1}, costs, now)
+        look, _, marker = min((n for n in looks if n[1] == best), key=lambda n: n[0].cost)
+        if best != self.index:
+            return None, None
+        self.known, self.off = now, look.off
+        return look.place, marker
 
     def _back_off(self, now):
         """
@@ -1050,7 +1075,7 @@ class Pilot:
         self._set_vertical(1)
         if turn % 2:
             self.motion.turn_view(self.timer.current_time(), 90.)
-            self.stick.camera_turn(90.)
+            self._turn_view(self.camera.camera, 90., now)
 
     def _found_again(self, now):
         """
@@ -1134,10 +1159,9 @@ class Pilot:
                     logger.warning('T02: no take-off, staying in the round')
                 continue
             place, fix = self._find(now)
-            valid, markers = place is not None, None
+            valid, shown = place is not None, None
             if not valid:
-                markers = read_markers(ui.device.image)
-                place = self._by_marker(markers, now)
+                place, shown = self._by_marker(read_markers(ui.device.image), now)
             planar = math.dist(place, self.seeds[self.index][:2]) if place else None
             if self._read_count(planar, now):
                 logger.info(f'T02: HUD {self.count}/{total} in {now:.1f}s, height {self.altitude.height:.1f}m')
@@ -1184,22 +1208,24 @@ class Pilot:
                 self._pass(before, here, now)
             planar = math.dist(here, seed[:2])
             marker = None
-            if planar <= 45.:
+            if not valid:
+                marker = shown
+            elif planar <= 45.:
                 # Far off the range adds little to the row, read it on every other frame only
                 ranged = planar <= self.RANGE_NEAR or self.unread % 2 == 0
-                markers = read_markers(ui.device.image, ranged=ranged) if markers is None else markers
-                if valid and self._other_seed(markers, here, camera, now):
+                markers = read_markers(ui.device.image, ranged=ranged)
+                if self._other_seed(markers, here, camera, now):
                     if self.seeds[self.index] != seed:
                         continue
                     markers = []
                 marker = self._pick(markers, here, seed, camera)
                 seen = None if marker is None else self._marker_camera(here, seed, marker, camera)
-                if seen is not None and valid and not swinging:
+                if seen is not None and not swinging:
                     # Steer by the marker: the view's yaw it shows beats the cone's
                     camera = self.camera.camera = seen
                     self.motion.view = (camera + GotoController.CONE_OFFSET) % 360
-                if marker is not None:
-                    self.altitude.measure(marker, here, seed, camera, now)
+            if marker is not None:
+                self.altitude.measure(marker, here, seed, camera, now)
             if not self.trail or math.dist(self.trail[-1], here) >= 2.:
                 self.trail = [*self.trail[-39:], here]
             if ui.is_flying() and (self._holds(self.under, now) or self.leaving and self._stalled(here, now)):
@@ -1240,12 +1266,13 @@ class Pilot:
         logger.info(f'T02: no count at seed {self.index + 1}, passed at {here}, {self.altitude.height:.1f}m')
 
     def _near_last(self):
-        if self.previous is None:
+        place, off = (self.motion.place, self.off) if self.previous is None else (self.previous[1], 0.)
+        if place is None:
             return False
         # The HUD goes on the frame of the last pickup, a frame or two after the last fix, which
         # at full speed on a slow frame is 15-20 m before the seed
-        reach = max(20., 5. + 2. * self.frame * self.motion.speed)
-        return any(math.dist(self.previous[1], self.seeds[i][:2]) <= reach for i in self.left or [self.total - 1])
+        reach = max(20., 5. + 2. * self.frame * self.motion.speed) + off
+        return any(math.dist(place, self.seeds[i][:2]) <= reach for i in self.left or [self.total - 1])
 
 
 def fly_course(ui, course, timer, stick, *, index=0, height=None):
