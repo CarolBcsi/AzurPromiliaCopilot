@@ -67,6 +67,8 @@ CATCH_METRES = 10.
 CATCH_REACH = 25.
 # The marker goes out within about 12 m. This close to where it was seen last, its plate is looked for
 CLOSE_METRES = 16.
+# After an aim that found nothing she stands this far from it: its marker shows from 10 m on, in star-link mode too
+STAND_METRES = 12.
 # From another side, when something is between: metres from it, and the sides, degrees from where it was tried first
 AROUND_METRES = 8.
 AROUND_TURNS = (60, -60, 120, -120, 180)
@@ -138,7 +140,19 @@ AIM_HIDDEN_SECONDS = 8.
 OWN_LEVEL = ((0.2, 1.2), (0.12, 0.45))
 FRONT_BODY = (45, 15, 180)
 FRONT_AREA = (440, 60, 840, 345)
-AIM_LOOK = ((0, 0), (0, -25), (0, 25), (-40, 0), (40, 0))
+AIM_LOOK = ((0, 0), (0, -25), (0, 25))
+# Then to the side it was seen on last and to the other, across only: it walked past her (12-25: 6 aims at one 2-8 m off
+# looked 15 degrees to each side and found nothing)
+AIM_ASIDE = (95, 190, -95, -190)
+# A 珍迹 one is large and stays where it is
+AIM_ASIDE_RARE = (-40, 40)
+# Locked without its word: at arm's length that is above the picture (4 of those 6 had the rate in every look). Finger
+# px up for a look, and how many of them
+AIM_ABOVE = -45
+AIM_ABOVES = 4
+# Degrees off the middle on the world HUD from which the first look goes there at once, and seconds that counts
+AIM_FROM = 10
+AIM_FROM_SECONDS = 10.
 AIM_WORD = (640, 275)
 # Finger px that turn the view by a degree
 AIM_DEGREE = 2.6
@@ -528,6 +542,10 @@ class SpecialKiboCatch(KiboCatch):
     _special_since = 0.
     # If the view was lifted, by the aim or on the way
     _special_lifted = False
+    # Degrees off the middle of the picture its sign was seen last, and when
+    _special_aside = 0., 0.
+    # It walked past her at arm's length: she stays STAND_METRES off
+    _special_off = False
     _special_word = None
     # If only its glow was followed on the last look
     _special_tracked = False
@@ -1268,7 +1286,11 @@ class SpecialKiboCatch(KiboCatch):
                 continue
             signs = self.signs()
             if signs:
-                return min(signs, key=lambda sign: bool(sign.side))
+                sign = min(signs, key=lambda sign: bool(sign.side))
+                self._special_aside = math.degrees(math.atan2(sign.point[0] - CROSSHAIR[0], VIEW_FOCAL)), time.time()
+                if sign.side:
+                    self._special_aside = 0., 0.
+                return sign
         return None
 
     def special_below(self, marker):
@@ -1789,7 +1811,7 @@ class SpecialKiboCatch(KiboCatch):
                 self.special_look_aside(30)
                 continue
             self.special_there(marker.distance, bearing, marker.side == 'up')
-            if metres <= CATCH_METRES or (blocked and metres <= CATCH_REACH):
+            if metres <= (CLOSE_METRES if self._special_off else CATCH_METRES) or (blocked and metres <= CATCH_REACH):
                 self.special_step(f'there, {metres:.0f} m')
                 if metres <= CATCH_METRES:
                     # The way up led to it, it may again after a rest at a node
@@ -2067,7 +2089,7 @@ class SpecialKiboCatch(KiboCatch):
         self._special_covered = False
         thrown = False
         stopped = None
-        blind = turns = rises = looks = 0
+        blind = turns = rises = looks = above = 0
         since, unlocked = time.time(), Timer(AIM_UNLOCKED_SECONDS, count=AIM_UNLOCKED)
         covered = Timer(AIM_HIDDEN_SECONDS, count=3)
         # Seconds and px off the crosshair of each look, for the log
@@ -2077,7 +2099,16 @@ class SpecialKiboCatch(KiboCatch):
         hold = self.aim_hold()
         if hold is None:
             return False
+        # The side it was seen on last, px
+        side, seen = self._special_aside
+        if self._rare or time.time() - seen > AIM_FROM_SECONDS:
+            side = 0.
+        around = AIM_LOOK + tuple(
+            (round(math.copysign(1, side) * px), 0) for px in (AIM_ASIDE_RARE if self._rare else AIM_ASIDE))
         try:
+            if abs(side) > AIM_FROM:
+                base = round(side * AIM_DEGREE), 0
+                hold.move(base, wait=300)
             for _ in self.loop(timeout=AIM_SECONDS):
                 self.aim_check()
                 looks += 1
@@ -2114,13 +2145,19 @@ class SpecialKiboCatch(KiboCatch):
                         base, lost = (hold.offset[0] + lost[0], hold.offset[1] + lost[1]), None
                         hold.move(base, wait=300)
                         continue
-                    if blind >= len(AIM_LOOK):
+                    if not self._rare and above < AIM_ABOVES and (above or self.is_target_locked()):
+                        above += 1
+                        self.special_step('aim above')
+                        hold.move((hold.offset[0], hold.offset[1] + AIM_ABOVE), wait=300)
+                        continue
+                    if blind >= len(around):
                         logger.info('No sign of the special kibo in star-link mode, no throw')
                         break
-                    hold.move((base[0] + AIM_LOOK[blind][0], base[1] + AIM_LOOK[blind][1]), wait=300)
+                    hold.move((base[0] + around[blind][0], base[1] + around[blind][1]), wait=300)
                     blind += 1
                     continue
                 body, sign = target
+                above = 0
                 ex, ey = body[0] - CROSSHAIR[0], body[1] - CROSSHAIR[1]
                 way.append(f'{time.time() - since:.1f}s {ex:+d},{ey:+d}')
                 ahead = abs(ex) <= AIM_NEAR[0] and abs(ey) <= AIM_NEAR[1]
@@ -2330,6 +2367,24 @@ class SpecialKiboCatch(KiboCatch):
         self.goto(Waypoint((here[0] + metres * math.sin(angle), here[1] + metres * math.cos(angle)),
                            threshold=metres / 5, blocked_threshold=metres * 3 / 8, timeout=metres * 5 / 8))
         self.ensure_on_foot()
+
+    def special_stand_off(self):
+        """
+        An aim found nothing and its marker is out: it is at arm's length, where its plate leaves the picture of
+        star-link mode and it walks past her. From STAND_METRES on the marker shows as well.
+
+        Returns:
+            bool: If she went
+        """
+        metres = self.special_metres()
+        if self._rare or metres >= STAND_METRES or self.sign_markers():
+            return False
+        logger.info(f'Special kibo: too close to aim, {STAND_METRES:.0f} m off')
+        self.special_step('stand off')
+        self._special_off = True
+        self.special_walk_off(STAND_METRES - metres + 2)
+        self.special_turn()
+        return True
 
     def special_quiet(self, seconds):
         """
@@ -2568,6 +2623,8 @@ class SpecialKiboCatch(KiboCatch):
                 around = unlocked >= 2 or result == 'none' and self._special_covered
                 if around:
                     unlocked = 0
+                elif unlocked:
+                    self.special_stand_off()
             if result != 'card_unreadable':
                 unreadable = 0
             if self.special_approach(around=around) is not None:
@@ -2935,6 +2992,7 @@ class SpecialKiboCatch(KiboCatch):
         self._special_y = self._special_floats_from = None
         self._special_floats = False
         self._special_side = 0
+        self._special_aside, self._special_off = (0., 0.), False
         self._special_stood, self._special_looked = (), (None, 0)
         self._special_ways, self._special_read = 0, None
         marker = getattr(sight, 'marker', None)
