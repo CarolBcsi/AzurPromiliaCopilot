@@ -444,13 +444,13 @@ def test_straight_above_her(on_the_minimap):
     assert main.special_approach() is not None and main.up == 22
 
 
-@pytest.mark.parametrize('metres', [0, 850])
-def test_its_metres_are_not_read(on_the_minimap, metres):
+@pytest.mark.parametrize('metres, read', [(0, None), (850, None), (0, ((100., 160.), 71, 2))])
+def test_its_metres_are_not_read(on_the_minimap, metres, read):
     """Above the picture and no distance, or one that is none: that is no height"""
     main = on_the_minimap.place = Place(around(300, 2, 22), camera=60., icon='riding')
     main.special_marker = main.special_sign = lambda seconds=1.2: None if main.riding else SpecialMarker(
         (640, 128), metres, 'up')
-    heights = []
+    heights, main._special_read = [], read
     main.special_up = lambda *args: heights.append(args)
     main.special_approach()
     assert main.rides and not heights

@@ -1754,8 +1754,10 @@ class SpecialKiboCatch(KiboCatch):
                     self.special_ride()
                     ridden = self._special_ridden or None
                     if self._special_ridden is None and None not in (
-                            self._special_read, self._special_at, self.minimap.position):
+                            self._special_read, self._special_at, self.minimap.position) and distance(
+                            self._special_read[0], self.minimap.position) <= SAME_METRES:
                         # So close to it only its figure shows from the mount. Its metres are those that were believed
+                        # here, not at the first sight 60 m back
                         self.special_up(self.minimap.position, self._special_read[1], steep)
                     if ridden:
                         steep = ridden.steep
