@@ -19,7 +19,7 @@ from tasks.grow.gear import UNI_ABBREVIATED
 from tasks.grow.keywords import TalentRank
 from tasks.planner.model import (
     AVATAR, UNI, CharacterState, StarState, Targets, bill_star, item_key, item_text, level_cap, plan_load, plan_save)
-from tasks.planner.particle import particle_amounts
+from tasks.planner.particle import particle_amounts, particle_take
 from tasks.planner.scan import OCR_CHAR_NAME, STAR_TABLE_ORDER, PlannerScan, parse_star_state, star_key
 
 # 临阶 goes up to XII
@@ -174,7 +174,7 @@ class GrowStar(PlannerScan):
     @cached_property
     def star_given(self):
         """
-        Counter[tuple]: Runes and particles this run gave, the stocks the plan and the 元素石炉 saved are older
+        Counter[tuple]: Runes and particles this run gave, the stock of the plan is older
         """
         return Counter()
 
@@ -184,11 +184,12 @@ class GrowStar(PlannerScan):
             dict[tuple, int]: What the Planner and the 元素石炉 read last, without what this run spent since
         """
         stock = dict(plan.stock) if plan is not None else {}
-        for currency, amount in (particle_amounts(self.config) or {}).items():
-            stock['currency', currency] = amount
         for item, amount in [*self.star_given.items(), (UNI, self.spending.uni)]:
             if item in stock:
                 stock[item] = max(stock[item] - amount, 0)
+        # star_book() lowered these already
+        for currency, amount in (particle_amounts(self.config) or {}).items():
+            stock['currency', currency] = amount
         return stock
 
     def star_book(self, runes, plan):
@@ -201,6 +202,7 @@ class GrowStar(PlannerScan):
         for ref in refs:
             self.star_given[item_key(ref)] += ref[2]
         self.spending_book(refs, plan)
+        particle_take(self.config, refs)
 
     def star_confirm_take(self, cost, plan=None):
         """
