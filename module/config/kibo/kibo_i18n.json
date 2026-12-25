@@ -1430,8 +1430,9 @@
     "MapOrder": {
       "zh-CN": {
         "name": "地图顺序",
-        "help": "先抓哪张大地图。完成度最低 = 新芽山谷和弗利斯城邦里，「星结奇波」完成比例低的那张先抓",
+        "help": "先抓哪张大地图。最快 = 按营地、路程和已经星结过的种类估算，每分钟能抓到更多新种类的那张先抓。完成度最低 = 新芽山谷和弗利斯城邦里，「星结奇波」完成比例低的那张先抓",
         "option_i18n": {
+          "fastest": "新种类抓得最快的先抓",
           "lowest": "完成度最低的先抓",
           "valley": "先新芽山谷",
           "city": "先弗利斯城邦"
@@ -1439,8 +1440,9 @@
       },
       "en-US": {
         "name": "Map Order",
-        "help": "Which map comes first. Lowest = the one of 新芽山谷 and 弗利斯城邦 with the smaller share of 星结奇波 done",
+        "help": "Which map comes first. Fastest = the one with more new species a minute, estimated from the camps, the way and what you have star-linked. Lowest = the one of 新芽山谷 and 弗利斯城邦 with the smaller share of 星结奇波 done",
         "option_i18n": {
+          "fastest": "Fastest for new species first",
           "lowest": "Lowest progress first",
           "valley": "新芽山谷 first",
           "city": "弗利斯城邦 first"
@@ -1448,8 +1450,9 @@
       },
       "ja-JP": {
         "name": "マップ優先順",
-        "help": "先に回るマップです。「達成率が低いマップを優先」は、芽吹の谷と都市国家フリスのうち「キボとスターリンク」の達成率が低いほうから回ります。",
+        "help": "先に回るマップです。「新しい種類を早く捕まえられるマップを優先」は、群れの場所・移動距離・スターリンク済みの種類から、1分あたりに捕獲できる新しいキボが多いほうを先に回ります。「達成率が低いマップを優先」は、芽吹の谷と都市国家フリスのうち「キボとスターリンク」の達成率が低いほうから回ります。",
         "option_i18n": {
+          "fastest": "新しい種類を早く捕まえられるマップを優先",
           "lowest": "達成率が低いマップを優先",
           "valley": "芽吹の谷を優先",
           "city": "都市国家フリスを優先"
@@ -1497,15 +1500,15 @@
     "WildEggs": {
       "zh-CN": {
         "name": "顺路捡野外奇波蛋",
-        "help": "孵化出来的奇波也算星结过一次。所选地图的野外奇波蛋还能孵出没星结过的种类时，抓捕点附近的蛋顺路捡，点位都看过后剩下的时间也用来捡。蛋每三天重新刷新一次，由家园的孵化任务去孵"
+        "help": "孵化出来的奇波也算星结过一次。所选地图的野外奇波蛋还能孵出没星结过的种类时，抓捕点附近的蛋顺路捡，点位都看过后剩下的时间也用来捡。能孵出的新种类太少、不值这些时间时就不去捡，奇波小屋满了也不去。蛋每三天重新刷新一次，由家园的孵化任务去孵"
       },
       "en-US": {
         "name": "Pick Up Wild Kibo Eggs",
-        "help": "A hatched kibo counts as a star-link too. While the wild eggs of the chosen maps can still hatch a species never star-linked, those close to a stop are picked up on the way, and the time left after the last stop goes to the others. The nests are filled anew every three days; the hatchery of the homestead hatches the eggs"
+        "help": "A hatched kibo counts as a star-link too. While the wild eggs of the chosen maps can still hatch a species never star-linked, those close to a stop are picked up on the way, and the time left after the last stop goes to the others. They are left alone once they hatch too few new species for the time they take, and while the kibo box is full. The nests are filled anew every three days; the hatchery of the homestead hatches the eggs"
       },
       "ja-JP": {
         "name": "フィールドのキボのタマゴを拾う",
-        "help": "孵化したキボもスターリンク1回と数えます。選んだマップのフィールドのタマゴから、まだスターリンクしたことのないキボが生まれる可能性がある間は、捕獲地点の近くにあるタマゴをついでに拾い、すべての地点を見た後の残り時間もタマゴ集めに使います。タマゴは3日ごとに再配置され、孵化は農園の孵化タスクが行います。"
+        "help": "孵化したキボもスターリンク1回と数えます。選んだマップのフィールドのタマゴから、まだスターリンクしたことのないキボが生まれる可能性がある間は、捕獲地点の近くにあるタマゴをついでに拾い、すべての地点を見た後の残り時間もタマゴ集めに使います。かかる時間に対して新しい種類がほとんど生まれなくなった場合と、キボ小屋が満員の場合は拾いません。タマゴは3日ごとに再配置され、孵化は農園の孵化タスクが行います。"
       }
     },
     "Bosses": {
@@ -2201,15 +2204,15 @@
     "KeepRoom": {
       "zh-CN": {
         "name": "给特殊奇波留的空位",
-        "help": "奇波小屋只剩这么多空位时，不再抓星结过的普通奇波，它们的蛋孵好了也先不领。特殊奇波、珍迹和第一次抓的种类照常。只剩 20 个空位时，先停下只为凑数的：每天、每周的抓捕目标，和孵不出新种类的蛋。要开启「奇波小屋整理」，APC 才知道还剩几个空位。填 0 不留"
+        "help": "奇波小屋只剩这么多空位时，不再抓星结过的普通奇波，它们的蛋孵好了也先不领。特殊奇波、珍迹和第一次抓的种类照常，「奇波收集」抓到只剩 2 个空位为止。只剩 20 个空位时，先停下只为凑数的：每天、每周的抓捕目标，和孵不出新种类的蛋。要开启「奇波小屋整理」，APC 才知道还剩几个空位。填 0 不留"
       },
       "en-US": {
         "name": "Free slots kept for special kibo",
-        "help": "With this many slots left in the kibo boxes, ordinary kibo you have star-linked before are no longer caught, and their hatched eggs are not taken yet. Special kibo, 珍迹 and the first catch of a species go on. From 20 free slots on, what only fills a number stops first: the daily and weekly catch targets, and eggs that cannot hatch a new species. APC only knows how many slots are left while Kibo Box Organizer is on. 0 keeps none"
+        "help": "With this many slots left in the kibo boxes, ordinary kibo you have star-linked before are no longer caught, and their hatched eggs are not taken yet. Special kibo, 珍迹 and the first catch of a species go on, Kibo Collection stops with 2 slots left. From 20 free slots on, what only fills a number stops first: the daily and weekly catch targets, and eggs that cannot hatch a new species. APC only knows how many slots are left while Kibo Box Organizer is on. 0 keeps none"
       },
       "ja-JP": {
         "name": "特殊キボのために空けておく枠",
-        "help": "キボ小屋の空きがこの数まで減ると、捕獲したことのある普通のキボは捕獲せず、孵化したタマゴも受け取りません。特殊キボ・珍種と、初めて捕獲する種類は続けます。空きが 20 になった時点で、数を満たすだけのもの（毎日・毎週の捕獲目標と、新しい種類が生まれないタマゴ）を先に止めます。空きの数は「キボ小屋整理」をオンにしているときだけ分かります。0 にすると空けておきません。"
+        "help": "キボ小屋の空きがこの数まで減ると、捕獲したことのある普通のキボは捕獲せず、孵化したタマゴも受け取りません。特殊キボ・珍種と、初めて捕獲する種類は続けます（「キボ収集」は空きが残り2枠になると止まります）。空きが 20 になった時点で、数を満たすだけのもの（毎日・毎週の捕獲目標と、新しい種類が生まれないタマゴ）を先に止めます。空きの数は「キボ小屋整理」をオンにしているときだけ分かります。0 にすると空けておきません。"
       }
     },
     "Unproven": {

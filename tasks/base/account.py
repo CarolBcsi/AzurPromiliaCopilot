@@ -10,8 +10,10 @@ import time
 from module.config.config_file import ConfigFile
 
 ACCOUNT_FILE = 'account'
-# 星识 at which 群星的试炼·一 opens (quest 400201)
+# 星识 at which 群星的试炼·一 opens (quest 400201), and days a lower one on file proves that it is not done: a player
+# who goes on may have finished it since
 FIRST_TRIAL_LEVEL = 25
+FIRST_TRIAL_DAYS = 3
 
 
 def player_level_save(config, level):
@@ -57,12 +59,13 @@ def first_trial_save(config):
 def first_trial_load(config):
     """
     Returns:
-        bool | None: If 群星的试炼·一 is done, None if nothing tells: 星识 is high enough or was never read
+        bool | None: If 群星的试炼·一 is done, None if nothing tells: 星识 is high enough, or was read long ago or never
     """
     if getattr(config, 'is_template_config', False):
         return None
     file = ConfigFile(config, ACCOUNT_FILE)
-    seen = file.exists() and file.load().get('first_trial')
-    if seen or config.cross_get('WorldTrial', 'WorldTrial', 'Done', default=0):
+    data = file.load() if file.exists() else {}
+    if data.get('first_trial') or config.cross_get('WorldTrial', 'WorldTrial', 'Done', default=0):
         return True
-    return False if 0 < player_level_load(config) < FIRST_TRIAL_LEVEL else None
+    recent = time.time() - (data.get('player_level_time') or 0) < FIRST_TRIAL_DAYS * 86400
+    return False if recent and 0 < int(data.get('player_level') or 0) < FIRST_TRIAL_LEVEL else None

@@ -1,3 +1,4 @@
+import time
 from contextlib import nullcontext
 from types import SimpleNamespace
 
@@ -62,6 +63,11 @@ class TestFirstTrial:
         assert account.first_trial_load(config) is None
         account.player_level_save(config, 24)
         assert account.first_trial_load(config) is False
+        # Read four days ago: the account may be past it by now
+        now = time.time()
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(account.time, 'time', lambda: now + 4 * 86400)
+            assert account.first_trial_load(config) is None
         # It opens at 25: played or not
         account.player_level_save(config, 25)
         assert account.first_trial_load(config) is None

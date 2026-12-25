@@ -314,8 +314,8 @@
         "group": "KiboCollect",
         "arg": "MapOrder",
         "dt": "select",
-        "value": "lowest",
-        "option": ["lowest", "valley", "city"]
+        "value": "fastest",
+        "option": ["fastest", "lowest", "valley", "city"]
       },
       "Card": {
         "task": "KiboCollect",

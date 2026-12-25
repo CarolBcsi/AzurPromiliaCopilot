@@ -270,7 +270,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
 - With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - "Card Reserve" of each card is kept. Catching stops when cards run short.
-- With a full kibo box nothing can be caught and no egg hatched: no task throws cards any more, bosses are only beaten, the collecting task goes to the egg nests alone, a special kibo is left where it is, and a message asks you to make room. APC looks again every two hours and goes on once there is room.
+- With a full kibo box nothing can be caught and no egg hatched: no task throws cards any more, bosses are only beaten, the round of the collecting task ends at once, a special kibo is left where it is, and a message asks you to make room. APC looks again every two hours and goes on once there is room.
 - When the kibo box is nearly full, the last slots are kept for special kibo ("Special Kibo > Free slots kept for special kibo", 5 by default, 0 keeps none): only special kibo, 珍迹 and the first catch of a species go in. From 20 free slots on, what only fills a number stops first: the daily and weekly catch targets, and eggs that cannot hatch a new species. This needs Kibo Box Organizer, which counts the slots.
 - Before going to a boss, APC reads on the big map how many fights are left today, so your own kills count too. A boss with none left is skipped for the day. The particle sweep and Field Elites do the same.
 - From a special boss APC retreats at once and tells you. It can also be set to throw cards only.
@@ -279,12 +279,14 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Star-links every species once, then up to five of each (the first five pay 星识经验). For the exploration panel alone, set Catches per Species to 1.
 - A hatched kibo counts as one star-link of its species; whether an evolved one does is not known yet. The first run reads the count of each species from the codex, about 10 seconds each.
 - Goes first where the most species never star-linked are for the least travel, those that raise 探索度 most before others. On the way it only hits back at enemies it can confirm as ordinary.
-- While wild kibo eggs can still hatch a species never star-linked, it picks up those close to a stop, and the others in the time left ("Pick Up Wild Kibo Eggs", can be turned off).
+- With several maps it starts with the one that brings more new species a minute ("Map Order").
+- While wild kibo eggs can still hatch a species never star-linked, it picks up those close to a stop, and the others in the time left ("Pick Up Wild Kibo Eggs", can be turned off). Once the eggs hatch too few new species for the minutes they take, it leaves them and ends the round early; the gathering task still picks eggs up.
 - 环影猴, 铁鬃霸主 and a few others exist in the wild only as a world elite or boss. With "Catch Kibo Only World Bosses Have" on, one never star-linked is fought down to the HP it can be caught at and then caught: once per species, two tries a day at most (off by default).
 - The kibo of some camps change: by day and by night, and once 群星的试炼·一 is done evolved ones such as 炎灼角羊 and 霜灵偶 appear there. Until then the log says so.
 - 尖牙虎, 炎豹 and others attack by themselves: they are star-linked from outside the range at which they notice you.
 - Keeps 20 cards of each kind by default. Once done it stays home; what is left and why is in the log.
 - Kibo far too strong for your team are left until it has grown or the map level is lower.
+- Stops with 2 free slots left in the kibo boxes, they are for special and 珍迹 kibo. APC only knows how many are left while Kibo Box Organizer is on.
 - Leaves out species that are only a world boss, and 珍迹 kibo.
 
 **Rare Kibo (珍迹)**

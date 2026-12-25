@@ -19,6 +19,9 @@ BOX_FULL_DELAY = 120
 # Hours the count of all houses by 奇波盘点 tells how many places are free, with what came in since. It counts once a
 # day, and what the player or a gift of the game put in is not known
 FILL_HOURS = 30
+# Places of SpecialKibo.KeepRoom that the first catches of KiboCollect leave free as well: it takes a species after the
+# other until none is left
+SPECIAL_ROOM = 2
 # With this many places left nothing goes in any more that only makes a number: the catches of the daily and the weekly
 # target, and eggs of species star-linked before. On 12-25 they took the places the first catches of the evening needed
 NUMBER_ROOM = 20
@@ -172,6 +175,17 @@ def kibo_room_kept(config, least=0) -> bool:
         return False
     free = kibo_box_free(config)
     return free is not None and free <= max(keep, least)
+
+
+def kibo_room_special(config) -> bool:
+    """
+    Returns:
+        bool: If only the last SPECIAL_ROOM of the kept places are left, for special kibo and 珍迹 alone. False if it is
+            not known how many are left, or if the player keeps none
+    """
+    keep = min(getattr(getattr(config, 'SpecialKibo', None), 'KeepRoom', 0), SPECIAL_ROOM)
+    free = kibo_box_free(config) if keep else None
+    return free is not None and free <= keep
 
 
 def kibo_box_room(ui, kept=False, least=0) -> bool:

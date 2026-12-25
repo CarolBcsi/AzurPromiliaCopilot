@@ -70,8 +70,8 @@ KiboCollect:
       option: [ all, valley, village, city ]
     # With several maps
     MapOrder:
-      value: lowest
-      option: [ lowest, valley, city ]
+      value: fastest
+      option: [ fastest, lowest, valley, city ]
     Card:
       value: cheapest
       option: [ cheapest, white, green, blue, purple, gold ]
