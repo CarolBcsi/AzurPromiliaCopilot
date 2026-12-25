@@ -18,6 +18,7 @@ from alasio.logger import logger
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_stopped
+from tasks.base.account import first_trial_load
 
 from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
 from tasks.combat.boss_count import BOSS_DAILY_LIMIT, BOSS_LOOK_SECONDS, BossUsedUp
@@ -427,6 +428,7 @@ def resolve_farm_spots(
     planes=HUNT_PLANES,
     walker=None,
     boss_id=0,
+    trial=None,
 ):
     """
     Resolve all reachable farm spots for `species_spec`, ordered by shortest travel distance.
@@ -440,6 +442,7 @@ def resolve_farm_spots(
         planes (tuple[int, ...]): Open-world planes to farm
         walker (callable | None): `(plane, a, b) -> metres` (defaults to `route_metres`)
         boss_id (int): Optional specific `WorldBoss.id` filter
+        trial (bool | None): If 群星的试炼·一 is done, see `camp_fights`
 
     Returns:
         list[FarmSpot]:
@@ -508,11 +511,11 @@ def resolve_farm_spots(
     if method in ('auto', 'wild_only'):
         for sp in species_list:
             # Its camps (tasks/kibo/target.py camp_fights), back 10 minutes after the fight
-            fights = camp_fights(KiboSource.instances.get(sp.id))
+            fights = dict.fromkeys(f[:3] for f in camp_fights(KiboSource.instances.get(sp.id), trial))
             if fights:
                 f_by_plane = {}
                 heights = _camp_heights(planes)
-                for plane, x, z in (f[:3] for f in fights):
+                for plane, x, z in fights:
                     if plane in landings and _region_id(plane, x, z) not in fog:
                         f_by_plane.setdefault(plane, []).append((x, z))
                 for plane, pts in f_by_plane.items():
@@ -1815,6 +1818,7 @@ class KiboFarmMixin(WalkLimitMixin):
             method=method,
             locked=locked,
             boss_id=boss_id,
+            trial=first_trial_load(self.config),
         )
         if not spots_list:
             logger.warning(f'No reachable farm spots found for {species_spec!r} (method={method})')

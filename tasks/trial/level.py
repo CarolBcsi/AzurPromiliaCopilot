@@ -9,20 +9,17 @@ the bottom shows 启用该难度 for another level (a tap switches at once, no q
 
 A level opens with a trial of 群星的试炼 (tasks/trial/trial.py) and finishing the trial puts the map at the new level
 by itself: ·一 set 新芽山谷 to II, ·二 to III (live 12-18). The trials only open levels; which one a map stays at is the
-player's choice: higher levels raise the wild enemies (新芽山谷 III: Lv.50-80, its field bosses +20 levels) and add 12
-kibo species to 新芽山谷 (world_difficulty_city addPet), with better wild aptitude and drops.
+player's choice: higher levels raise the wild enemies (新芽山谷 III: Lv.50-80, its field bosses +20 levels), with
+better wild aptitude and drops. The 12 new species the page names from II on (world_difficulty_city addPet) come with
+the trial and not with the level: they are on the lists of the random camps once ·一 is done (KiboSource.random_fights),
+at I too (live 12-25: 炎灼角羊 Lv.11 with two 尾火羊). The button is there from ·一 on: a level read says it is done.
 
-A level held for a while (KiboCatch's CodexHunt goes to II for the new species) is written down before the switch
-(config/<config>.map_level.json, the level to go back to) and taken back by map_level_restore(), which the restart
-after a crash also calls: a run never leaves a map at a level it chose for itself.
+The level a map goes back to after a trial is written down before it (config/<config>.map_level.json) and set by
+map_level_restore(), which the restart after a crash also calls: a run never leaves a map at a level of its own.
 
     level = self.map_level_get(100000)       # 1, 0 if not readable (a level without a template, the button locked)
     self.map_level_set(100000, 2)
-    with self.map_level_hold(100000, 2):     # II for the hunt, the level before afterwards, also on an error
-        ...
 """
-from contextlib import contextmanager
-
 from alasio.logger import logger
 
 from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
@@ -31,6 +28,7 @@ from assets.trial.asset import (
     LEVEL_PAGE_3, MAP_LEVEL_1, MAP_LEVEL_2, MAP_LEVEL_3)
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
+from tasks.base.account import first_trial_save
 from tasks.map.bigmap.bigmap import BigMap
 
 # world_difficulty_city (client 1.0.1, resources 35102512): the levels of a map, (lowest enemy, highest enemy, the
@@ -56,10 +54,6 @@ MAP_LEVELS = {
 }
 # Taps on 启用 that may do nothing before the level is given up
 LEVEL_TAPS = 5
-# Kibo species a map has from a level on (world_difficulty_city addPet): 新芽山谷 from II, the same 12 at every level
-MAP_LEVEL_SPECIES = {
-    (100000, 2): (500004, 500048, 500116, 500068, 500039, 500128, 500149, 500370, 500367, 500085, 500355, 500209),
-}
 # Templates of the levels: on the big map's button, and under the orb of the level page. Levels IV-VII open at 星识
 # 70+ and have none yet: read as 0
 MAP_LEVEL_BUTTON = {1: MAP_LEVEL_1, 2: MAP_LEVEL_2, 3: MAP_LEVEL_3}
@@ -75,18 +69,6 @@ NUMERALS = ('', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII')
 
 def level_name(level):
     return NUMERALS[level] if 0 < level < len(NUMERALS) else str(level)
-
-
-def map_level_species(plane, level):
-    """
-    Returns:
-        set[int]: KiboSpecies ids a map has at this level and not at its lowest
-    """
-    out = set()
-    for (p, start), species in MAP_LEVEL_SPECIES.items():
-        if p == plane and level >= start:
-            out.update(species)
-    return out
 
 
 class MapLevelRecord:
@@ -187,6 +169,8 @@ class MapLevel(BigMap):
             if level:
                 break
         logger.attr('MapLevel', f'{plane} {level_name(level)}')
+        if level:
+            first_trial_save(self.config)
         return level
 
     def map_level_set(self, plane, level, skip_first_screenshot=True):
@@ -245,7 +229,7 @@ class MapLevel(BigMap):
 
     def map_level_restore(self):
         """
-        Put back the maps a run left at a level of its own (map_level_hold), e.g. after a crash.
+        Put back the maps a trial left at another level (MapLevelRecord), e.g. after a crash.
 
         Returns:
             bool: If every map is back
@@ -269,31 +253,6 @@ class MapLevel(BigMap):
             else:
                 ok = False
         return ok
-
-    @contextmanager
-    def map_level_hold(self, plane, level):
-        """
-        A map at a level for a while: the level it had is written down first, put back on leaving, also on an
-        error (and by map_level_restore() after a crash: the restart calls it).
-
-        Yields:
-            bool: If the map is at the level
-        """
-        before = self.map_level_get(plane)
-        if not before:
-            logger.warning(f'Map level of {plane} not readable, the map is left as it is')
-            yield False
-            return
-        if before == level:
-            yield True
-            return
-        record = MapLevelRecord(self.config)
-        record.set(plane, before)
-        try:
-            yield self.map_level_set(plane, level)
-        finally:
-            if self.map_level_set(plane, before):
-                record.clear(plane)
 
 
 def map_level_restore_pending(config, device):

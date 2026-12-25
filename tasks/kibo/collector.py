@@ -24,6 +24,7 @@ from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, time_up, turn_delay, turn_found
+from tasks.base.account import first_trial_load
 from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
 from tasks.combat.boss_catch import is_boss_catchable
@@ -76,6 +77,7 @@ BLOCKERS = {
     'evolution': '野外没有，只能进化或孵化 / not in the wild, evolve or hatch',
     'rare': '珍迹奇波，按「特殊奇波」的设置处理 / 珍迹 kibo, see the settings of Special Kibo',
     'locked': '地区未解锁 / region not open yet',
+    'trial': '完成群星的试炼·一后野外才有 / in the wild only after 群星的试炼·一',
     'level': '比队伍强太多，升级队伍或调低地图等级后再去 / too strong: level up the team or lower the map level',
     'area': '不在所选地图 / not on the chosen map',
     'uncatchable': '不能星结 / can not be star-linked',
@@ -414,13 +416,14 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         """
         first, more = self.kibo_collect_wanted(species, goal)
         locked = self.collect_locked()
-        stops = collect_stops(first | more, locked=locked)
-        blocked = collect_blockers(first | more, stops)
+        trial = first_trial_load(self.config)
+        stops = collect_stops(first | more, locked=locked, trial=trial)
+        blocked = collect_blockers(first | more, stops, trial)
         planes = AREAS[self.config.KiboCollect.Area]
         here = {s for stop in stops if stop.plane in planes for s in stop.wants}
         blocked |= {s: 'area' for s in first | more if s not in blocked and s not in here}
         # Before the maps were looked at with the lowest level they have
-        fit = {s for stop in stops_for_team(stops, team_level(self.config), self.kibo_map_levels or {})
+        fit = {s for stop in stops_for_team(stops, team_level(self.config), self.kibo_map_levels or {}, trial)
                if stop.plane in planes for s in stop.wants}
         blocked |= {s: 'level' for s in first | more if s not in blocked and s not in fit}
         self.config.KiboCollected.set(len(species) - len(first), len(species))

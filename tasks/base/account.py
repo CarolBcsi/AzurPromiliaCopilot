@@ -2,13 +2,16 @@
 What one task reads of the account and others need: config/<config name>.account.json
 
 The 星识等级 stands on the main menu only. Grow, Planner and Trial go there and save it, everyone else (home, shops)
-takes it from here, also when the Planner is off.
+takes it from here, also when the Planner is off. Whether 群星的试炼·一 is done shows on the big map, and decides which
+kibo live at a part of the camps.
 """
 import time
 
 from module.config.config_file import ConfigFile
 
 ACCOUNT_FILE = 'account'
+# 星识 at which 群星的试炼·一 opens (quest 400201)
+FIRST_TRIAL_LEVEL = 25
 
 
 def player_level_save(config, level):
@@ -33,3 +36,33 @@ def player_level_load(config):
     """
     file = ConfigFile(config, ACCOUNT_FILE)
     return int(file.load().get('player_level') or 0) if file.exists() else 0
+
+
+def first_trial_save(config):
+    """
+    群星的试炼·一 is done: the big map shows the level of a map (system_unlock 311 asks for the quest 400201)
+
+    Args:
+        config (Config):
+    """
+    if getattr(config, 'is_template_config', False):
+        return
+    file = ConfigFile(config, ACCOUNT_FILE)
+    data = file.load() if file.exists() else {}
+    if not data.get('first_trial'):
+        data['first_trial'] = True
+        file.save(data)
+
+
+def first_trial_load(config):
+    """
+    Returns:
+        bool | None: If 群星的试炼·一 is done, None if nothing tells: 星识 is high enough or was never read
+    """
+    if getattr(config, 'is_template_config', False):
+        return None
+    file = ConfigFile(config, ACCOUNT_FILE)
+    seen = file.exists() and file.load().get('first_trial')
+    if seen or config.cross_get('WorldTrial', 'WorldTrial', 'Done', default=0):
+        return True
+    return False if 0 < player_level_load(config) < FIRST_TRIAL_LEVEL else None

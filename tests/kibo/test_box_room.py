@@ -239,7 +239,7 @@ class TestTasks:
         ('codex', 'catch', set(), []), ('codex', 'catch', {BUTTERFLY.id}, ['hunt'])])
     def test_kibo_catch(self, monkeypatch, main, mode, action, wanted, ran):
         main.config.override(KiboCatch_Mode=mode, KiboCatch_FarmAction=action, KiboCatch_Species='any',
-                             KiboCatch_FarmSpecies=f'KiboSpecies_{BUTTERFLY.id}', KiboCatch_CodexHunt=False)
+                             KiboCatch_FarmSpecies=f'KiboSpecies_{BUTTERFLY.id}')
         monkeypatch.setattr(kibo, 'first_catches', lambda config, species: set(species) & wanted)
         monkeypatch.setattr(main, 'kibo_codex_missing', lambda: wanted)
         main.run()
@@ -294,6 +294,7 @@ class TestTasks:
         asked = []
         monkeypatch.setattr(main, 'kibo_codex_missing', lambda: {BUTTERFLY.id})
         monkeypatch.setattr(main, 'kibo_species', lambda: None)
+        monkeypatch.setattr(main, 'kibo_trial_done', lambda: True)
         monkeypatch.setattr(main, 'kibo_map_level', lambda plane: 0)
         monkeypatch.setattr(main, 'kibo_plan_spots', lambda plane, species=None, **kwargs: asked.append(species) or [])
         record = SimpleNamespace(filter=lambda spots: spots)

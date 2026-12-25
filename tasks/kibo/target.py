@@ -2,11 +2,12 @@
 Where to catch: the camps of kibo near the teleports, and the ones where kibo were found.
 
 A camp is an enemy group of the scene (`assets/map/<plane>/objects.json`, enemy_fixed and enemy_random) whose kibo can
-be caught, by KiboSource.fights. The kibo figures of a scene (category `kibo`) are none: they have no enemy group, they
-wait for a quest or live in a town (issue #74; in the logs of 12-02..12-24 every catch near one had a camp within
-38 m, 105 visits to one without a camp within 60 m gave nothing). Camps within SPOT_LINK metres of each other are one
-spot, the player goes to the middle of it and looks around there. What the visits found is written down (KiboSpotLog),
-the spots with the most kibo for the time go first.
+be caught, by KiboSource.fights and random_fights. A camp of enemy_random stands there every day like the others, but
+draws its kibo from lists, by the hour and by whether 群星的试炼·一 is done (tasks/base/account.py). The kibo figures of
+a scene (category `kibo`) are no camps: they have no enemy group, they wait for a quest or live in a town (issue #74; in
+the logs of 12-02..12-24 every catch near one had a camp within 38 m, 105 visits to one without a camp within 60 m gave
+nothing). Camps within SPOT_LINK metres of each other are one spot, the player goes to the middle of it and looks around
+there. What the visits found is written down (KiboSpotLog), the spots with the most kibo for the time go first.
 
     from tasks.kibo.target import kibo_spots, landing_teleports
     spots = kibo_spots(100000, teleports=landing_teleports(100000))
@@ -16,6 +17,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import NamedTuple
 
 from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboSource, KiboSpecies
@@ -124,31 +126,55 @@ def near_world_boss(plane, position):
                for boss in WorldBoss.all())
 
 
-def camp_fights(source):
+class CampFight(NamedTuple):
+    plane: int
+    x: float
+    z: float
+    # 'enemy_fixed' or 'enemy_random'
+    kind: str
+    # world_enemy_group
+    group: int
+    # Highest level of its enemies at the map levels I to VII, 0 where the map has none
+    levels: tuple
+    # Of the time this group is the one that stands there, 1 for a camp with the same kibo always
+    share: float = 1.
+
+
+def camp_fights(source, trial=None):
     """
     The one rule for where a species is caught in the open world, bosses apart (tasks/combat/boss_catch.py). Fights
     that wait for a quest are not in the data (initStatus, docs/DATA.md).
 
     Args:
         source (KiboSource | None):
+        trial (bool | None): If 群星的试炼·一 is done (first_trial_load()), it changes the kibo of the random camps.
+            None if not known: both lists, each for half the time
 
     Returns:
-        list[tuple]: Of its fights the camps: no boss, none next to a world boss, none high in the air
+        list[CampFight]: Of its fights the camps: no boss, none next to a world boss, none high in the air. Several of
+            one random camp if the species is on several of its lists
     """
     if source is None:
         return []
-    return [f for f in source.fights
-            if f[3] != 'boss' and tuple(f[:3]) not in AIR_CAMPS and not near_world_boss(f[0], f[1:3])]
+    fights = [CampFight(*f) for f in source.fights if f[3] != 'boss']
+    for plane, x, z, group, levels, when, hours, weight in source.random_fights:
+        if when and trial is not None and trial != (when == 'after'):
+            continue
+        share = weight / 100 * (0.5 if hours else 1.) * (0.5 if when and trial is None else 1.)
+        fights.append(CampFight(plane, x, z, 'enemy_random', group, levels, share))
+    return [f for f in fights if f[:3] not in AIR_CAMPS and not near_world_boss(f.plane, f[1:3])]
 
 
 @dataclass(frozen=True)
 class KiboCamp:
-    # Kind enemy_fixed or enemy_random, `ref` the enemy group
+    # Kind enemy_fixed or enemy_random, `ref` the enemy group or the row of world_enemy_group_random
     target: RouteTarget
     # KiboSpecies ids of its kibo, the catchable ones
     species: tuple
     # Highest level of its enemies at the map levels I to VII, 0 where the map has none
     levels: tuple
+    # Of the time one of these kibo stands there, 0.5 for a camp of the night
+    share: float = 1.
 
     def level(self, map_level):
         """
@@ -164,40 +190,47 @@ class KiboCamp:
 
 
 @lru_cache(maxsize=None)
-def _camps(plane):
+def _camps(plane, trial=None):
     found = {}
     for source in KiboSource.instances.values():
         kibo = KiboSpecies.instances.get(source.id)
         if kibo is None or not kibo.catchable:
             continue
-        for fight in camp_fights(source):
-            if fight[0] == plane:
-                species, _ = found.setdefault((fight[1], fight[2], fight[4]), (set(), fight[5]))
-                species.add(source.id)
+        for fight in camp_fights(source, trial):
+            if fight.plane == plane:
+                groups = found.setdefault((fight.x, fight.z, fight.kind), {})
+                groups.setdefault(fight.group, (set(), fight))[0].add(source.id)
     camps = []
     for target in select_targets(plane, categories=['enemy_fixed', 'enemy_random']) if found else ():
-        species, levels = found.get((*target.position, target.ref), ((), ()))
-        if species:
-            camps.append(KiboCamp(target=target, species=tuple(sorted(species)), levels=levels))
+        groups = found.get((*target.position, target.kind), {})
+        if target.kind == 'enemy_fixed':
+            groups = {k: v for k, v in groups.items() if k == target.ref}
+        if groups:
+            fights = [fight for _, fight in groups.values()]
+            camps.append(KiboCamp(
+                target=target, species=tuple(sorted(set().union(*(species for species, _ in groups.values())))),
+                levels=tuple(map(max, zip(*(fight.levels for fight in fights)))),
+                share=min(sum(fight.share for fight in fights), 1.)))
     return tuple(camps)
 
 
-def kibo_camps(plane, species=None):
+def kibo_camps(plane, species=None, trial=None):
     """
     Args:
         plane (int): MapPlane id
-        species: KiboSpecies keywords or ids to keep, None for every catchable one: then without the camps of the
-            random events (enemy_random), which stand there on some days only, and those of the 珍迹 kibo, which stand
-            at one of many places and belong to KiboRare
+        species: KiboSpecies keywords or ids to keep, None for every catchable one: then without the camps that are
+            empty by day or by night, and those of the 珍迹 kibo, which stand at one of many places and belong to
+            KiboRare
+        trial (bool | None): See camp_fights()
 
     Returns:
         list[KiboCamp]:
     """
     if species is None:
-        return [camp for camp in _camps(plane)
-                if camp.target.kind == 'enemy_fixed' and not RARE_SPECIES.issuperset(camp.species)]
+        return [camp for camp in _camps(plane, trial)
+                if camp.share == 1. and not RARE_SPECIES.issuperset(camp.species)]
     wanted = {getattr(s, 'id', s) for s in species}
-    return [camp for camp in _camps(plane) if wanted & set(camp.species)]
+    return [camp for camp in _camps(plane, trial) if wanted & set(camp.species)]
 
 
 def reborn_seconds(rule):
@@ -221,15 +254,16 @@ def camp_reborn(plane, position):
                 if math.dist(camp.target.position, position) <= SPOT_LINK), default=FIGHT_REBORN_SECONDS)
 
 
-def near_camps(spot, metres=NEAR_CAMPS):
+def near_camps(spot, metres=NEAR_CAMPS, trial=None):
     """
     Args:
         spot (RouteTarget): A spot, or where she stands
+        trial (bool | None): See camp_fights()
 
     Returns:
         list[KiboCamp]: Those the kibo in sight there may belong to, those of the spot itself if it has any
     """
-    rows = [(math.dist(camp.target.position, spot.position), camp) for camp in _camps(spot.plane)]
+    rows = [(math.dist(camp.target.position, spot.position), camp) for camp in _camps(spot.plane, trial)]
     return [camp for d, camp in rows if d <= SPOT_LINK] or [camp for d, camp in rows if d <= metres]
 
 
@@ -290,7 +324,7 @@ def spot_seconds(metres):
 
 
 def kibo_spots(plane, teleports, species=None, radius=KIBO_RADIUS, far=0., log=None, missing=(), team=None,
-               map_level=0, fog=()):
+               map_level=0, fog=(), trial=None):
     """
     Args:
         plane (int): MapPlane id
@@ -303,6 +337,7 @@ def kibo_spots(plane, teleports, species=None, radius=KIBO_RADIUS, far=0., log=N
         team (int): Level of the weakest character, None if not known
         map_level (int): Level of the map, 0 if not known
         fog (iterable[int]): MapRegion ids under fog, the minimap gives no position there
+        trial (bool | None): See camp_fights()
 
     Returns:
         list[RouteTarget]: Spots near the landing points: those with a species of `missing`, then the most kibo for
@@ -310,7 +345,7 @@ def kibo_spots(plane, teleports, species=None, radius=KIBO_RADIUS, far=0., log=N
             far above it are left out. Without a known team the low levels come first
     """
     camps = {}
-    for camp in kibo_camps(plane, species=species):
+    for camp in kibo_camps(plane, species=species, trial=trial):
         metres = max(radius, far) if set(missing) & set(camp.species) else radius
         if landing_distance(camp.target, teleports) > metres + SPOT_LINK:
             continue

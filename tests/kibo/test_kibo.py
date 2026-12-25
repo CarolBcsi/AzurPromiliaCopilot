@@ -41,6 +41,9 @@ class StubKibo(KiboCatch):
         self.catches = 0
         self.teleport_locked = set()
 
+    def kibo_trial_done(self):
+        return True
+
     def teleport(self, teleport):
         self.teleported.append(teleport)
         if teleport in self.locked:
@@ -592,6 +595,20 @@ class TestKiboLevels:
         with pytest.raises(kibo_module.KiboHuntOver):
             main.kibo_stop(stop)
         assert main.catches == 1
+
+    def test_trial_done(self, monkeypatch):
+        main, written, read = StubKibo(), [None], []
+        monkeypatch.setattr(kibo_module, 'first_trial_load', lambda config: written[0])
+        monkeypatch.setattr(main, 'map_level_get', lambda plane: read.append(plane) or 0)
+        # Nothing written, and no level on the big map
+        assert KiboCatch.kibo_trial_done(main) is None and read == [100000]
+        # By the 星识 of the last visit to the menu, the big map may know better
+        written[0] = False
+        assert KiboCatch.kibo_trial_done(main) is False and len(read) == 2
+        monkeypatch.setattr(main, 'map_level_get', lambda plane: written.__setitem__(0, True))
+        assert KiboCatch.kibo_trial_done(main) is True
+        monkeypatch.setattr(main, 'map_level_get', lambda plane: pytest.fail('known'))
+        assert KiboCatch.kibo_trial_done(main) is True
 
     def test_map_level_read_only_where_it_decides(self, tmp_path, monkeypatch):
         main = StubKibo()

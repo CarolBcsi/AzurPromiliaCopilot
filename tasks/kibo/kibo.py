@@ -14,7 +14,6 @@ comes back 4 hours later when the day's share is not caught yet.
 """
 import math
 import time
-from contextlib import contextmanager
 from datetime import datetime
 
 from alasio.base.scheduler.task_entry import alasio_task
@@ -24,6 +23,7 @@ from alasio.logger import logger
 from module.base.lang import game_lang
 from module.base.server_day import server_date
 from module.turns import TurnLimit, time_up
+from tasks.base.account import first_trial_load
 from tasks.codex.record import CodexRecord
 from tasks.combat.boss_catch import BossCatchMixin
 from tasks.combat.boss_count import BossCountMixin
@@ -56,7 +56,7 @@ from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget
 from tasks.map.world.world import DONE, FAILED, World
-from tasks.trial.level import MAP_LEVEL_BUTTON, MapLevel, map_level_species
+from tasks.trial.level import MAP_LEVEL_BUTTON, MapLevel
 from tasks.world.keywords import WorldBoss
 
 # A leg walks at most this far from its landing point
@@ -119,8 +119,6 @@ WAY_LOOK = 0.6
 # left alone for WAY_FORGET seconds (it got away, or it is out of reach)
 WAY_SKIP_METRES = 30.
 WAY_FORGET = 900
-# CodexHunt: the map and the level that adds species to it
-CODEX_HUNT_LEVEL = (100000, 2)
 # Farm mode: seconds a run waits for a respawn before it hands the device back, minutes between runs at the most, but
 # to the respawn itself if that is over so many minutes away (a camp that is back at 04:00), minutes before a run after
 # the cards ran out (HomeProduce makes more)
@@ -169,6 +167,8 @@ class KiboCatch(
     # Level of the weakest character, None if not known, and the levels of the maps as read for this hunt
     kibo_team = None
     kibo_map_levels = None
+    # If 群星的试炼·一 is done, None if not known: it changes the kibo of the random camps
+    kibo_trial = None
     # World bearing of the HP bar that ended a look after a catch, None if none
     kibo_bar_bearing = None
     # The plate kibo_look() turned to, None if none
@@ -289,12 +289,30 @@ class KiboCatch(
             in: Any
             out: page_bigmap if it was read
         """
-        camps = kibo_camps(plane)
+        camps = kibo_camps(plane, trial=self.kibo_trial)
         if not self.kibo_team or not camps:
             return 0
         if all(camp.level(max(MAP_LEVEL_BUTTON)) <= self.kibo_team + LEVEL_MARGIN for camp in camps):
             return 0
         return self.map_level_get(plane)
+
+    def kibo_trial_done(self):
+        """
+        Returns:
+            bool | None: If 群星的试炼·一 is done. The big map says yes, where nothing is written about it yet
+
+        Pages:
+            in: Any
+            out: page_bigmap if it was read
+        """
+        done = first_trial_load(self.config)
+        if not done:
+            self.map_level_get(KIBO_PLANES[0])
+            done = first_trial_load(self.config)
+        if done is None:
+            logger.info('不知道群星的试炼·一是否完成：部分营地的奇波有两份名单，两份都算，到了以名牌为准 / '
+                        'Not known if 群星的试炼·一 is done: camps with two lists of kibo count with both')
+        return done
 
     def kibo_plan_spots(self, plane, species=None, map_level=0, missing=()):
         """
@@ -305,7 +323,8 @@ class KiboCatch(
         teleports = [t for t in self.world_teleports(plane) if t.id not in locked]
         return kibo_spots(plane, teleports, species=species, radius=FAR_RADIUS if species else self.kibo_radius,
                           far=FAR_RADIUS, log=self.kibo_log, missing=missing, team=self.kibo_team,
-                          map_level=map_level, fog=fogged_regions(Teleport.instances.values(), locked))
+                          map_level=map_level, fog=fogged_regions(Teleport.instances.values(), locked),
+                          trial=self.kibo_trial)
 
     def kibo_plans(self, record, need):
         """
@@ -330,6 +349,7 @@ class KiboCatch(
                 return
         self.kibo_team = team_level(self.config)
         self.kibo_map_levels = {}
+        self.kibo_trial = self.kibo_trial_done()
 
         def value(leg):
             chance = log.value if log is not None else spot_prior
@@ -350,35 +370,6 @@ class KiboCatch(
             if plan.legs:
                 logger.info(f'Kibo plan of {plane}: {plan.legs[:3]}')
                 yield plan
-
-    @contextmanager
-    def kibo_codex_level(self):
-        """
-        CodexHunt: 新芽山谷 at map level II for a hunt while the codex lacks a species the map only has from II on
-        (12 species, world_difficulty_city addPet), the level it had afterwards, also on an error (MapLevel.
-        map_level_hold; the restart after a crash puts it back too).
-
-        Pages:
-            in: Any
-            out: page_bigmap when the level was changed and put back
-        """
-        if self.config.KiboCatch.CodexHunt is not True or self.kibo_species() is not None:
-            yield
-            return
-        plane, level = CODEX_HUNT_LEVEL
-        missing = self.kibo_codex_missing() & map_level_species(plane, level)
-        self.kibo_team = team_level(self.config)
-        # With a camp the team can take at that level. 7 of the 12 species have no camp at any
-        spots = self.kibo_plan_spots(plane, species=missing, map_level=level, missing=missing) if missing else []
-        wanted = missing & {spot.ref for spot in spots}
-        if not wanted:
-            logger.info('CodexHunt: no species of the higher map level is left to catch')
-            yield
-            return
-        logger.info(f'CodexHunt: {sorted(KiboSpecies.find(s).cn for s in wanted)} live from map level II on')
-        with self.map_level_hold(plane, level):
-            self.ui_goto_main()
-            yield
 
     def kibo_caught_add(self, spot, times=1):
         self.kibo_caught += times
@@ -955,7 +946,7 @@ class KiboCatch(
         Returns:
             bool: True also when the team's level is not known
         """
-        camps = near_camps(spot) if spot is not None else []
+        camps = near_camps(spot, trial=self.kibo_trial) if spot is not None else []
         map_level = (self.kibo_map_levels or {}).get(getattr(spot, 'plane', 0), 0)
         # At the level of the map, at every one APC can read where it is not known
         known = {camp.level(m) for camp in camps for m in ([map_level] if map_level else MAP_LEVEL_BUTTON)}
@@ -1346,6 +1337,5 @@ class KiboCatch(
 
         self.ui_goto_main()
         self.kibo_hunt_deadline = TurnLimit(self.config, self.config.KiboCatch.TimeLimit * 60).start()
-        with self.kibo_codex_level():
-            caught = self.kibo_hunt(need)
+        caught = self.kibo_hunt(need)
         self._kibo_post_run(caught, need)

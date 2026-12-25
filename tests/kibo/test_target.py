@@ -27,9 +27,10 @@ class TestCamps:
     def test_camps(self, plane):
         camps = kibo_camps(plane)
         assert len(camps) > 400
+        # Enemy groups, none of the figures of a town or a quest (issue #74)
+        assert {camp.target.kind for camp in camps} == {'enemy_fixed', 'enemy_random'}
         for camp in camps:
-            # Enemy groups, none of the figures of a town or a quest (issue #74)
-            assert camp.target.kind == 'enemy_fixed' and camp.target.plane == plane
+            assert camp.target.plane == plane and camp.share == 1
             assert camp.species and all(KiboSpecies.instances[s].catchable for s in camp.species)
             assert not near_world_boss(plane, camp.target.position)
             assert len(camp.levels) == 7 and any(camp.levels)
@@ -59,19 +60,21 @@ class TestCamps:
         high = set()
         for plane in KIBO_PLANES:
             mesh = load_navmesh(plane)
-            for row in {(*f[:3], f[4]) for source in KiboSource.instances.values() for f in source.fights
-                        if f[0] == plane and f[3] != 'boss'}:
-                place, group = row[1:3], row[3]
-                camp = next(t for t in select_targets(plane, categories=['enemy_fixed', 'enemy_random'])
-                            if t.position == place and t.ref == group)
+            wild = {f[:3] for source in KiboSource.instances.values()
+                    for f in (*(f for f in source.fights if f[3] != 'boss'), *source.random_fights) if f[0] == plane}
+            camps = {t.position: t for t in select_targets(plane, categories=['enemy_fixed', 'enemy_random'])}
+            for row in wild:
+                place = row[1:3]
+                camp = camps[place]
                 ground = [float(mesh.height(t, place)) for t in mesh.candidates(place, radius=2.)]
                 under = max((y for y in ground if y <= camp.height + 2.5), default=camp.height)
                 if camp.height - under > AIR_METRES:
-                    high.add(row[:3])
+                    high.add(row)
         assert high == set(AIR_CAMPS)
         # Nobody loses the last place of a species
         for source in KiboSource.instances.values():
-            fights = [f for f in source.fights if f[3] != 'boss' and not near_world_boss(f[0], f[1:3])]
+            fights = [f for f in (*source.fights, *source.random_fights)
+                      if f[3] != 'boss' and not near_world_boss(f[0], f[1:3])]
             assert bool(fights) == bool(camp_fights(source))
 
     def test_rare_kibo_only_by_name(self):
@@ -85,13 +88,34 @@ class TestCamps:
     def test_reborn_seconds(self, rule, seconds):
         assert reborn_seconds(rule) == seconds
 
-    def test_random_events_only_for_a_named_species(self):
-        for plane in KIBO_PLANES:
-            everything = {s for camp in kibo_camps(plane) for s in camp.species}
-            named = kibo_camps(plane, species=everything)
-            assert {c.target.kind for c in kibo_camps(plane)} == {'enemy_fixed'}
-            assert len(named) >= len(kibo_camps(plane))
-        assert any(c.target.kind == 'enemy_random' for c in kibo_camps(101000, species=everything))
+    def test_random_camps(self):
+        # Live 12-25 at map level I after the trial: 炎灼角羊 Lv.11 with two 尾火羊 beside (43, -388)
+        ram, sheep, lamb = 500039, 500038, 500037
+        place = (37.8, -393.8)
+
+        def camp(trial=None):
+            return next(c for c in kibo_camps(100000, trial=trial) if c.target.position == place)
+
+        def shares(species, trial):
+            return [f.share for f in camp_fights(KiboSource.instances[species], trial) if f[1:3] == place]
+        assert camp(True).species == (sheep, ram) and camp(True).level(1) == 11
+        assert camp(False).species == (lamb, sheep)
+        # Not known: any of them
+        assert camp().species == (lamb, sheep, ram)
+        assert camp().levels == tuple(map(max, camp(True).levels, camp(False).levels))
+        assert (shares(ram, True), shares(ram, False), shares(ram, None)) == ([1.], [], [0.5])
+        assert (shares(sheep, True), shares(sheep, None)) == ([1.], [0.5, 0.5])
+
+    def test_camp_of_the_night(self):
+        # 小暮鸮 / 夜猫鸮 by night, nothing by day: only for whoever asks for one of them
+        owl = KiboSpecies.find('夜猫鸮').id
+        night = [c for c in kibo_camps(100000, [owl], True) if c.target.kind == 'enemy_random']
+        assert len(night) == 8 and {c.share for c in night} == {0.5}
+        assert not {c.target.key for c in night} & {c.target.key for c in kibo_camps(100000, trial=True)}
+        # The scarecrows of 弗利斯城邦 change by the hour, the camp is never empty. Production took these rows for the
+        # enemy groups 4001 and 4002 and read 稻草人 on every plate of 木灵朵/菜鸡/苗鸡 (12-25)
+        camps = [c for c in kibo_camps(101000) if c.target.ref == 4002]
+        assert len(camps) == 7 and {c.species for c in camps} == {(500469, 500815)}
 
     def test_level(self):
         camp = kibo_camps(100000, species=[CHICKEN])[0]
@@ -163,11 +187,11 @@ class TestSpots:
         assert all(s.ref == last for s in first[:count])
 
     def test_far_for_a_missing_species(self):
-        # 星鳐 has one camp on 新芽山谷, 235 m from the next landing
+        # 星鳐 has one camp of its own on 新芽山谷, 235 m from the next landing, and a random one after the trial
         teleports = landing_teleports(100000)
         ray = KiboSpecies.find('星鳐').id
-        assert all(s.ref != ray for s in kibo_spots(100000, teleports, radius=200, missing={ray}))
-        spots = kibo_spots(100000, teleports, radius=200, far=420, missing={ray}, team=60, map_level=2)
+        assert all(s.ref != ray for s in kibo_spots(100000, teleports, radius=200, missing={ray}, trial=False))
+        spots = kibo_spots(100000, teleports, radius=200, far=420, missing={ray}, team=60, map_level=2, trial=False)
         assert spots[0].ref == ray and landing_distance(spots[0], teleports) > 200
         assert all(landing_distance(s, teleports) <= 200 for s in spots[1:])
 

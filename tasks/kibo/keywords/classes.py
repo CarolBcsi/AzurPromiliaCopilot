@@ -138,7 +138,7 @@ class KiboSource(Keyword):
     Where a codex species can be obtained (kibo_sources of the projection), named after the species; the id is the
     KiboSpecies id. Positions are world (x, z) metres. In the open world that is a fight or a world boss, nothing else:
     the kibo figures of a scene (category 'kibo' of objects.json) have no enemy group, they wait for a quest or live in
-    a town (docs/DATA.md). The game's tables have no day / night or weather condition for any source.
+    a town (docs/DATA.md). The one condition of the tables is that of the camps with changing kibo, random_fights.
     """
 
     # Codex number and suffix (NO.12A)
@@ -146,9 +146,13 @@ class KiboSource(Keyword):
     codex_suffix: str
     rarity: int
     catchable: bool
-    # ((plane, x, z, kind, world_enemy_group, levels), ...) the fights it is in (kind enemy_fixed, enemy_random, boss)
-    # but those a quest turns on; the highest level there at the map levels I to VII, 0 where the map has none
+    # ((plane, x, z, kind, world_enemy_group, levels), ...) the fights it is in (kind enemy_fixed or boss) but those a
+    # quest turns on; the highest level there at the map levels I to VII, 0 where the map has none
     fights: Tuple[tuple, ...] = ()
+    # ((plane, x, z, world_enemy_group, levels, trial, hours, weight), ...) the lists it is on at the camps with
+    # changing kibo (enemy_random, world_enemy_group_random). A camp has one of its groups at a time, by the weight in
+    # percent; trial 'before' / 'after': until / once 群星的试炼·一 is done; hours 'day' / 'night'; '' for always
+    random_fights: Tuple[tuple, ...] = ()
     # WorldBoss ids
     bosses: Tuple[int, ...] = ()
     # KiboEgg ids of the eggs that hatch it

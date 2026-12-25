@@ -71,14 +71,17 @@ def outside_metres(group):
 def attackers():
     """
     Returns:
-        dict[int, list[Attackers]]: Plane -> the camps with kibo that attack by themselves
+        dict[int, list[Attackers]]: Plane -> the camps with kibo that attack by themselves, at some hour or until or
+            after 群星的试炼·一 is enough
     """
     out = {}
     for source in KiboSource.instances.values():
-        for plane, x, z, _, group in (fight[:5] for fight in camp_fights(source)):
-            if metres := outside_metres(group):
-                out.setdefault(plane, set()).add(Attackers(x, z, metres))
-    return {plane: sorted(rows) for plane, rows in out.items()}
+        for fight in camp_fights(source):
+            if metres := outside_metres(fight.group):
+                rows = out.setdefault(fight.plane, {})
+                place = fight.x, fight.z
+                rows[place] = max(metres, rows.get(place, 0.))
+    return {plane: sorted(Attackers(*place, metres) for place, metres in rows.items()) for plane, rows in out.items()}
 
 
 def attackers_near(plane, position, metres=SAME_CAMP):

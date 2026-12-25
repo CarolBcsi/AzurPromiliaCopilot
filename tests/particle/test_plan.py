@@ -1,5 +1,6 @@
 import math
 
+from dev_tools.particle_extract import Tables, random_list
 from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboSpecies
 from tasks.map.route.planner import RoutePlan, plan_route
@@ -42,6 +43,29 @@ class TestData:
             camps = [t for t in targets if target_camp(t) is not None]
             assert len(camps) > 400
             assert all(t.reborn in ('6|600', '5|1|4', '1|1', '') for t in camps)
+
+    def test_random_camps(self):
+        # The row 4002 of world_enemy_group_random, not the enemy group of that number (木灵朵/菜鸡/苗鸡): production
+        # drove to its 7 places on 12-25 and won 1 of 9 visits
+        camp = ParticleCamp.find(4002)
+        assert camp.kind == 'enemy_random' and camp.placements == 7
+        assert {KiboSpecies.find(s).cn for s in camp.species} == {'跳跳稻草人', '幽幽稻草人'}
+        assert set(dict(camp.particles)) == {ELEMENT_PARTICLE[3]}
+        # Nothing stands there by day, or by night
+        assert not {3012, 3030, 3034, 3039} & set(ParticleCamp.instances)
+
+    def test_groups_of_a_random_camp(self):
+        assert random_list('1#5116,50,5149,50|2#5200,100') == {1: [5116, 5149], 2: [5200]}
+        assert random_list('') == {}
+        tables = Tables.__new__(Tables)
+        tables.groups = {7: {}}
+        tables.random = {
+            1: {'enemyGroupRandom': '0#5178,100', 'conditionCompleteEnemyGroup': '0#5179,100'},
+            2: {'enemyGroupRandom': '1#6004,100|2#6015,100', 'conditionCompleteEnemyGroup': ''},
+            3: {'enemyGroupRandom': '2#5200,100', 'conditionCompleteEnemyGroup': '2#5203,100'},
+        }
+        assert [tables.camp_groups('enemy_random', row) for row in (1, 2, 3)] == [[5178, 5179], [6004, 6015], []]
+        assert tables.camp_groups('enemy_fixed', 7) == [7] and tables.camp_groups('enemy_fixed', 8) == []
 
 
 class TestDecision:

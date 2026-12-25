@@ -49,6 +49,23 @@ class TestStops:
         camps = {(source.id, fight[4]) for source in KiboSource.instances.values() for fight in camp_fights(source)}
         assert camps and all(species in {m[0] for m in PACKS.get(group, ())} for species, group in camps)
 
+    def test_random_camps(self):
+        # 炎灼角羊 lives in random camps only, once 群星的试炼·一 is done
+        ram, valley = 500039, 100000
+        done, unknown, before = ({s.position: s.wants for s in collect_stops({ram}, planes=(valley,), trial=trial)
+                                  if ram in s.wants} for trial in (True, None, False))
+        assert len(done) >= 6 and done.keys() == unknown.keys() and before == {}
+        assert {w[ram] for w in done.values()} == {1} and {w[ram] for w in unknown.values()} == {0.5}
+        assert collect_blockers({ram}, [], False) == {ram: 'trial'}
+        assert collect_blockers({ram}, [], True) == collect_blockers({ram}, []) == {ram: 'locked'}
+
+    def test_half_a_camp_by_night(self):
+        owl = KiboSpecies.find('夜猫鸮').id
+        night = [s for s in collect_stops({owl}, planes=(100000,), trial=True) if s.wants[owl] == 0.5]
+        assert night
+        half = collect_value(night[0], {owl}, set(), 0.3) * LOOK_SECONDS
+        assert half == pytest.approx(1 - 0.7 ** 0.5)
+
     def test_boss_only(self):
         stops = collect_stops({SMALL, BOSS_ONLY}, planes=(FRIS,))
         assert collect_blockers({SMALL, BOSS_ONLY}, stops) == {BOSS_ONLY: 'boss'}
@@ -139,6 +156,9 @@ class _Run(KiboCatch):
         self.visited = []
         self.looks = []
 
+    def kibo_trial_done(self):
+        return True
+
     def kibo_collect_state(self):
         return FarmState()
 
@@ -168,7 +188,7 @@ class TestRun:
     def stops(self, monkeypatch):
         import tasks.kibo.collect as collect
         stops = [stop('near', {SMALL: 1.}, (10., 0.)), stop('far', {HEAVY: 1., SMALL: 1.}, (300., 0.))]
-        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(): list(stops))
+        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(), trial=None: list(stops))
         return stops
 
     def test_each_once(self, tmp_path, stops):
@@ -224,7 +244,7 @@ class TestRun:
     def test_map_after_map(self, tmp_path, monkeypatch):
         import tasks.kibo.collect as collect
         stops = [stop('near', {SMALL: 1.}, (10., 0.)), stop('valley', {HEAVY: 1.}, plane=100000)]
-        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(): list(stops))
+        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(), trial=None: list(stops))
         run = _Run(tmp_path, {'near': [SMALL], 'valley': [HEAVY]})
         assert run.kibo_collect({SMALL, HEAVY}, goal=1, planes=(100000, FRIS)) == 2
         assert run.visited == ['valley', 'near']
@@ -233,7 +253,7 @@ class TestRun:
         """A long walk has no rule against it: some species have far stops only"""
         import tasks.kibo.collect as collect
         stops = [stop('far', {SMALL: 3., HEAVY: 3.}, (400., 0.), metres=400.), stop('near', {SMALL: .1}, (20., 0.))]
-        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(): list(stops))
+        monkeypatch.setattr(collect, 'collect_stops', lambda species, locked=(), planes=(), trial=None: list(stops))
         for share, order in ((.1, ['far', 'near']), (1., ['near', 'far'])):
             stops[1].wants = {SMALL: share}
             run = _Run(tmp_path, {'near': [], 'far': []})
