@@ -448,7 +448,8 @@ def _fill_length(image, x, y, scale):
         fill = cv2.morphologyEx(fill.astype(np.uint8), cv2.MORPH_OPEN, np.ones((1, max(int(3 * scale), 3)), np.uint8))
         for x1, y1, wide, high, area in cv2.connectedComponentsWithStats(fill)[2][1:]:
             begin, middle = (left + x1 - x) / scale, (top + y1 + high / 2 - y) / scale
-            if (area >= .5 * wide * high and FILL_HEIGHT[0] <= high / scale <= FILL_HEIGHT[1]
+            # What the edge of the screen cuts off may begin anywhere
+            if (left + x1 > 0 and area >= .5 * wide * high and FILL_HEIGHT[0] <= high / scale <= FILL_HEIGHT[1]
                     and FILL_Y[0] <= middle <= FILL_Y[1]
                     and any(abs(begin - start) <= FILL_ASIDE for start in FILL_LEFT)):
                 length = max(length, wide / scale)

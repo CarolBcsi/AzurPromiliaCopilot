@@ -9,7 +9,7 @@ from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FieldCombat
 from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo import shiny
-from tasks.kibo.plate import KiboPlate, guard_plates, has_bar, kibo_level_plates, kibo_plates, plate_level
+from tasks.kibo.plate import KiboPlate, _fill_length, guard_plates, has_bar, kibo_level_plates, kibo_plates, plate_level
 from tasks.kibo.shiny import catch_plates, plate_name
 
 
@@ -217,6 +217,18 @@ class TestBar:
     ])
     def test_red_that_is_no_fill(self, kwargs):
         assert has_bar(self.broken((231, 62, 60), track=40, **kwargs), level(600, 300)) is False
+
+    @pytest.mark.parametrize('scale', [1., 1.5, 2.4])
+    def test_a_line_cut_by_the_edge_of_the_screen_begins_nowhere(self, scale):
+        # A red line of the scene that runs off the screen at the left, below any 「Lv.」 it could belong to
+        for x in range(0, 200, 2):
+            screen = np.full((720, 1280, 3), 90, np.uint8)
+            screen[300 + round(9.5 * scale):300 + round(12.5 * scale), 0:600] = 231, 62, 60
+            assert _fill_length(screen, x, 300, scale) == 0, x
+            # The bar that begins on the screen is one
+            if x >= 22 * scale:
+                screen[:, :round(x - 20 * scale)] = 90
+                assert _fill_length(screen, x, 300, scale) >= 20, x
 
     def test_her_own_hp_bar_is_not_theirs(self):
         # 12-25: 星彩浮云 low on the screen, the bar of the HUD ran right under its level
