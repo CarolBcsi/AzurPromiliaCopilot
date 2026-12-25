@@ -391,10 +391,10 @@ class TestNests:
         assert len(task.runs) == 1 and task.gathered is None and task.delays == [{'server_update': True}] * 2
 
     def test_box_full(self, task):
+        # Eggs have a bag of their own
         task.kibo_collect = lambda species, **kwargs: setattr(task, 'kibo_box_full', True)
-        task.gathered = None
         task.run()
-        assert task.gathered is None and task.delays == [{'server_update': True}]
+        assert task.gathered == [CITY] and task.delays == [{'server_update': True}]
 
 
 class TestSchedule:
@@ -458,11 +458,17 @@ class TestSchedule:
         task.collect_schedule()
         assert task.calls == ['HomeProduce'] and task.delays == [{'server_update': True}]
 
-    def test_box_full(self):
+    def test_box_full(self, monkeypatch):
+        monkeypatch.setattr(collector, 'turn_delay', lambda config, more: config.task_delay(more=more))
         task = _Task()
+        task.config.task_call = lambda task_, force_call=True: task.calls.append((task_, force_call))
         task.kibo_box_full = True
         task.collect_schedule()
-        assert task.calls == ['KiboBox'] and task.delays == [{'server_update': True}]
+        # A forced call would switch it on for a player who has it off
+        assert task.calls == [('KiboBox', False)] and task.delays == [{'server_update': True}]
+        task.kibo_collect_deadline = 1.
+        task.collect_schedule(nests_left=True)
+        assert task.delays[1:] == [{'more': True}]
 
 
 def test_changed_settings_make_it_due(tmp_path, monkeypatch):
