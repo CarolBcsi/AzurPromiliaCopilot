@@ -203,6 +203,15 @@ class TestShowcase:
             assert catches().count(500156) == count
 
     @image('home/hatch_showcase.webp')
+    def test_a_new_species_has_this_hatch_only(self, main: HomeHatchTask, tmp_path, catches, monkeypatch):
+        from tasks.home import hatch
+        monkeypatch.setattr(hatch.OCR_SHOWCASE_NAME, 'ocr_single_line', lambda *args, **kwargs: '火花雀NEW')
+        main._hatch_codex = codex(tmp_path, collected=[500258])
+        for _ in range(2):
+            main.hatch_showcase_note()
+            assert catches().counts == {500156: 1}
+
+    @image('home/hatch_showcase.webp')
     def test_note(self, main: HomeHatchTask, tmp_path):
         record = codex(tmp_path, collected=[500258])
         main._hatch_codex = record

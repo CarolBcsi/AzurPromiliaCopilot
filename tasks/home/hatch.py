@@ -25,6 +25,7 @@ from tasks.kibo.box_full import NUMBER_ROOM, KiboBoxFull, kibo_room_kept
 from tasks.kibo.card import CARDS
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
+from tasks.kibo.name_votes import read_name
 from tasks.kibo.shiny import ShinyRecord, is_shiny_name
 from tasks.kibo.stock import CardStockRecord
 
@@ -224,10 +225,10 @@ class HomeHatch(HomeBuildingList):
             KiboSpecies | None:
         """
         KiboBoxFull.for_config(self.config).came_in()
-        name = OCR_SHOWCASE_NAME.ocr_single_line(self.device.image)
+        species, name, new = read_name(OCR_SHOWCASE_NAME, self.device.image,
+                                       candidates=[e.species_keyword for e in CodexEntry.instances.values()])
         if is_shiny_name(name):
             self.hatch_special(name)
-        species = KiboSpecies.find_ocr(name, candidates=[e.species_keyword for e in CodexEntry.instances.values()])
         if species is None:
             return None
         record = self.hatch_codex()
@@ -236,8 +237,9 @@ class HomeHatch(HomeBuildingList):
             record.save()
             self.config.KiboCodex.set(len(record.collected), len(CodexEntry.instances))
         catches = KiboCatchRecord.for_config(self.config)
-        # A number that was never read stays that way, its codex page says it all
-        if catches.count(species) is not None and catches.caught(species):
+        # A number that was never read stays that way, its codex page says it all. A new one has this hatch only
+        if (catches.set(species, 1, sure=True) if new else
+                catches.count(species) is not None and catches.caught(species)):
             catches.save()
         return species
 

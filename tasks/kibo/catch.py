@@ -45,7 +45,7 @@ from tasks.kibo.box_full import KiboBoxFull, kibo_room_kept
 from tasks.kibo.card import CARDS, FAMILIES, family_cards
 from tasks.kibo.card_picture import card_kind, card_similarities, is_card_above, is_ordinary_card
 from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
-from tasks.kibo.name_votes import split_tag
+from tasks.kibo.name_votes import read_name, split_tag
 from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 from tasks.kibo.shut import KEEP_FRAMES, RIDING, StarlinkShut
@@ -1830,12 +1830,12 @@ class KiboCatchUI(UI):
         if not self.is_get_pet():
             return False
         if self.caught_kibo is None:
-            name = OCR_GET_PET_NAME.ocr_single_line(self.device.image)
-            # The badge of a new species stands behind it
-            self.caught_name = name.strip().removesuffix('NEW').strip()
-            self.caught_kibo = KiboSpecies.find_ocr(split_tag(self.caught_name)[1])
+            self.caught_kibo, self.caught_name, new = read_name(OCR_GET_PET_NAME, self.device.image)
             if self.caught_kibo is None:
-                logger.warning(f'Unknown kibo caught: {name!r}')
+                logger.warning(f'Unknown kibo caught: {self.caught_name!r}')
+            elif new and not split_tag(self.caught_name)[0]:
+                # Never had one before: its first catch, whatever was written down
+                self.caught_count = 1
             logger.attr('KiboCaught', self.caught_kibo)
         # Tap the blank area at the bottom, 一键放生 of the button row above must never be hit.
         # Do not gate on template matching GET_PET_CLOSE: translucent "点击空白区域关闭" can be washed
@@ -1863,8 +1863,7 @@ class KiboCatchUI(UI):
 
             def moved(x1, y1, x2, y2):
                 return max(0, x1 + dx), max(0, y1 + dy), min(1280, x2 + dx), min(720, y2 + dy)
-            name = Ocr(moved(110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME').ocr_single_line(self.device.image)
-            kibo = KiboSpecies.find_ocr(name) if name else None
+            kibo, name, _ = read_name(Ocr(moved(110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME'), self.device.image)
             if kibo is None:
                 # The name is drawn a moment after the notice, and that glows at first: 'e' for 水岩灵, twice within
                 # 0.3 s (live 12-25 10:55). Only the name of a kibo is one
@@ -1893,8 +1892,7 @@ class KiboCatchUI(UI):
         image = self.device.image
         if any(image[y1:y2, x1:x2].min(axis=2).mean() < NOTICE_BAR_WHITE for x1, y1, x2, y2 in NOTICE_BAR):
             return False
-        name = OCR_CATCH_NOTICE_NAME.ocr_single_line(image)
-        kibo = KiboSpecies.find_ocr(name) if name else None
+        kibo, name, _ = read_name(OCR_CATCH_NOTICE_NAME, image)
         if kibo is None:
             return False
         # The name of a showcase before it stays: a special kibo has it there only
