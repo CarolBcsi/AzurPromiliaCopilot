@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from tasks.explore.minigames.challenge_plates import PlateGate
+from tasks.kibo import shiny
 from tasks.kibo.plate import KiboPlate, guard_plates
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.shiny import NAME_BEHIND, OcrPlateSpecies, plate_reading, plate_species
@@ -98,7 +99,8 @@ LEFT, RIGHT = (-62, -30), (8, 26)
 
 @pytest.mark.parametrize('sides', [(LEFT,), (RIGHT,), (LEFT, RIGHT)])
 def test_flowers_beside_the_name(image, sides):
-    """Its own glyphs tell where it stands, whatever makes the line wider. Most are read, not one with a hidden tag"""
+    """Its own glyphs tell where it stands, whatever makes the line wider. No name with a hidden tag is read, and none
+    with a flower that is read as a letter"""
     read = 0
     for at in PLAIN:
         found = plate(image, *at)
@@ -108,7 +110,27 @@ def test_flowers_beside_the_name(image, sides):
             shown = moved(image, found, glyphs)
             assert not plate_species(shown, found, NAMES), (at, glyphs)
             assert not plate_species(flowers(shown, found, *sides), found, NAMES), (at, glyphs)
-    assert read >= 4
+    assert read >= (4 if LEFT not in sides else 2)
+
+
+@pytest.mark.parametrize('case', ['first letter', 'last letter', 'another letter', 'one more', 'only written down'])
+def test_when_the_glyphs_do_not_count(image, monkeypatch, case):
+    """A name that was not read whole, and a language without recorded plates of every tag"""
+    shown = [(flowers(image, found, LEFT), found) for found in (plate(image, *at) for at in PLAIN)]
+    read = OcrPlateSpecies.ocr_among
+    by_glyphs = [plate_species(*one, NAMES) for one in shown]
+    with monkeypatch.context() as patch:
+        patch.setattr(shiny, '_is_name_in_place', lambda *args: False)
+        by_strokes = [plate_species(*one, NAMES) for one in shown]
+    assert by_glyphs != by_strokes
+    change = {'first letter': lambda name: name[1:], 'last letter': lambda name: name[:-1],
+              'another letter': lambda name: '火' + name[1:], 'one more': lambda name: '彩' + name}.get(case)
+    if change is None:
+        monkeypatch.setattr(shiny, 'NAME_GLYPHS_PROVEN', ())
+    else:
+        monkeypatch.setattr(OcrPlateSpecies, 'ocr_among', lambda self, *args: (
+            lambda text, name, *rest: (change(name), name, *rest))(*read(self, *args)))
+    assert [plate_species(*one, NAMES) for one in shown] == by_strokes
 
 
 @pytest.mark.parametrize('hidden', [(-36, -17), (-36, -25)])

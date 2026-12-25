@@ -85,6 +85,9 @@ NAME_WIDE = 3.
 # has a light where that would be. And px from one glyph to the next, 6.2 to 8.9 on the same plates
 NAME_OFF_GLYPHS = (-3.6, 1.)
 NAME_PITCH = (6., 9.2)
+# Languages with recorded plates of both words that can stand before a name, 异色 and 星彩: covered by hand, none of
+# them passed (test_name_glyphs.py)
+NAME_GLYPHS_PROVEN = ('cn',)
 # The name is white, whatever shines through: difference of the channels
 NAME_COLOUR = 70
 # How much the plate is enlarged, and the widest gap between two glyphs then
@@ -291,10 +294,9 @@ class OcrPlateSpecies(Ocr):
         return text, best, fit, own - fit, sure
 
 
-def _is_name_in_place(image, plate, box, name, middle, sure):
+def name_glyphs(image, plate, box, name, middle):
     """
-    If the glyphs of the name themselves stand where those of a name without a tag do. Only on CN, there are too few
-    plates of JP
+    Where the glyphs of a name stand, whatever is beside them.
 
     Args:
         image: Screenshot, RGB
@@ -302,23 +304,46 @@ def _is_name_in_place(image, plate, box, name, middle, sure):
         box (tuple): Of the line, by _name_line()
         name (str): That fits it best
         middle (float): Where the middle of a name is on such a plate, from the icon
+
+    Returns:
+        tuple[float, float]: How far the middle of the first and the last glyph is off that, and px from one glyph to
+            the next, both on a plate of normal size. None if they are not found
+    """
+    line = OcrPlateSpecies(box, plate.scale)
+    places = OCR_MODEL.rec_places(line.pre_process(crop(image, box, copy=False)), name)
+    if len(places) < 2:
+        return None
+    first, last = ((box[0] + place / line.zoom - plate.icon[0]) / plate.scale for place in (places[0], places[-1]))
+    return (first + last) / 2 - middle, (last - first) / (len(places) - 1)
+
+
+def _is_name_in_place(image, plate, box, text, name, middle, sure):
+    """
+    If the whole name was read, and its glyphs themselves stand where those of a name without a tag do.
+
+    Args:
+        image: Screenshot, RGB
+        plate (KiboPlate): Its scale is that of plate_scale()
+        box (tuple): Of the line, by _name_line()
+        text (str): Read there
+        name (str): That fits it best
+        middle (float): Where the middle of a name is on such a plate, from the icon
         sure (bool): If the icon is proven or surely not there
 
     Returns:
-        bool:
+        bool: Never in a language without NAME_GLYPHS_PROVEN, the measure is only written down there
     """
-    if game_lang() == 'jp' or len(name) < 2:
+    found = name_glyphs(image, plate, box, name, middle)
+    if found is None:
         return False
-    line = OcrPlateSpecies(box, plate.scale)
-    places = OCR_MODEL.rec_places(line.pre_process(crop(image, box, copy=False)), name)
-    if not places:
-        return False
-    first, last = ((box[0] + place / line.zoom - plate.icon[0]) / plate.scale for place in (places[0], places[-1]))
-    off = (first + last) / 2 - middle
-    pitch = (last - first) / (len(places) - 1)
-    logger.info(f'Plate {name}: its glyphs {off:+.1f} off the middle, {pitch:.1f} apart')
-    return (NAME_OFF_GLYPHS[0] <= off <= (NAME_OFF_GLYPHS[1] if sure else NAME_OFF_ICON)
-            and NAME_PITCH[0] <= pitch <= NAME_PITCH[1])
+    off, pitch = found
+    inside = (_clean(text) == _clean(name)
+              and NAME_OFF_GLYPHS[0] <= off <= (NAME_OFF_GLYPHS[1] if sure else NAME_OFF_ICON)
+              and NAME_PITCH[0] <= pitch <= NAME_PITCH[1])
+    proven = game_lang() in NAME_GLYPHS_PROVEN
+    logger.info(f'Plate {name}: read as {text}, its glyphs {off:+.1f} off the middle, {pitch:.1f} apart, '
+                f'{"in place" if inside else "not in place"}{"" if proven else ", only written down"}')
+    return inside and proven
 
 
 @lru_cache(maxsize=4)
@@ -422,7 +447,7 @@ def plate_reading(image, plate, names):
     glyph = NAME_GLYPH_JP if jp else NAME_GLYPH
     left = NAME_OFF if jp else NAME_OFF_LEFT
     if (not (-left <= off <= (NAME_OFF if sure else NAME_OFF_ICON) and abs(width - len(name) * glyph) <= NAME_WIDE)
-            and not _is_name_in_place(image, plate, box, name, middle, sure)):
+            and not _is_name_in_place(image, plate, box, text, name, middle, sure)):
         logger.info(f'Plate {name}: {width:.0f} wide, {off:+.1f} off the middle, icon proven: {sure}, something may '
                     f'stand before the name')
         return 0, name, 'place'
