@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import ADVENTURE_MAP_CHECK
@@ -7,6 +8,7 @@ from assets.explore.asset import EXPLORE_PANEL_CHECK
 from tasks.base import popup as popup_mod
 from tasks.base.page import page_menu
 from tasks.base.ui import UI
+from tests.home.test_sale import collection
 from tests.jp_util import jp, jp_only
 
 
@@ -18,6 +20,14 @@ class TestMainPageAndRecovery:
         frame[700:712, 20:230:6] = 230
         main.device.set_image(frame)
         monkeypatch.setattr(popup_mod.OCR_CLICK_BLANK, 'ocr_single_line', lambda _: pytest.fail('read a black screen'))
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is False
+
+    @pytest.mark.parametrize('file', ['base/loading_world.webp', 'base/jp_loading_world.webp'])
+    @image('base/world_day.webp')
+    def test_the_tip_of_the_loading_screen_is_not_read(self, main: UI, monkeypatch, file):
+        main.device.image = image_load(collection(file))
+        monkeypatch.setattr(popup_mod.OCR_CLICK_BLANK, 'ocr_single_line', lambda _: pytest.fail('read a tip'))
         main.click_blank_timer.clear()
         assert main.handle_click_blank() is False
 

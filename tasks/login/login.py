@@ -11,6 +11,7 @@ from alasio.logger import logger
 from assets.login.asset import (
     LOGIN_AGE_RATING, LOGIN_DOWNLOAD_FAILED, LOGIN_DOWNLOAD_RETRY, LOGIN_START, LOGIN_UPDATE_CHECK,
     LOGIN_UPDATE_CONFIRM)
+from assets.base.page.asset import LOADING_WORLD
 from assets.base.popup.asset import POPUP_CLOSE, POPUP_CONFIRM
 from module.base.button import ClickButton
 from module.base.frames import save_frame
@@ -498,6 +499,13 @@ class Login(UI):
                         raise GameUpdateError('Game closed after its question about a new version')
                     raise GameNotRunningError('Game not running')
                 app_timer.reset()
+
+            # The world comes up, after the resources and the title page: nothing to press or to read until it is there.
+            # Its tip was read as the progress of an update and as an overlay (JP 12-25: 2 min of OCR in one login)
+            if self.appear(LOADING_WORLD):
+                update_timer.reset()
+                title_timer.clear()
+                continue
 
             # A resource update before login: 需要更新…的游戏资源 with 退出 / 确定. The download and the
             # merge of the resources follow on the title artwork, then the login goes on as usual

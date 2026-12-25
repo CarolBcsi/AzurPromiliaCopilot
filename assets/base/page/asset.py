@@ -39,6 +39,17 @@ LOADING_SKY = Asset(
         ),
     )
 )
+# The dark loading screen of the world (login, teleport, after a fight): the emblem on its band, it fades in and out
+LOADING_WORLD = Asset(
+    path=_path_, name='LOADING_WORLD',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(602, 554, 678, 624), color=(75, 81, 79)
+            # source='~loading_world.webp'
+        ),
+    )
+)
 # World HUD: the chat icon at the bottom left, on its own dark disc
 MAIN_CHAT = Asset(
     path=_path_, name='MAIN_CHAT',
