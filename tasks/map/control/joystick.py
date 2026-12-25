@@ -354,14 +354,14 @@ class Joystick:
         """Hold or release the flying HUD ascend button (`FLY_UP`)."""
         if hold:
             self.action_down(FLY_UP_BUTTON)
-        elif self.action_point == FLY_UP_BUTTON:
+        elif self._action_point == FLY_UP_BUTTON:
             self.action_up()
 
     def fly_down_hold(self, hold=True):
         """Hold or release the flying HUD descend button (`FLY_DOWN`)."""
         if hold:
             self.action_down(FLY_DOWN_BUTTON)
-        elif self.action_point == FLY_DOWN_BUTTON:
+        elif self._action_point == FLY_DOWN_BUTTON:
             self.action_up()
 
     def fly_down(self, seconds):
