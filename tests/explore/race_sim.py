@@ -54,7 +54,8 @@ class Mount:
     def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, upright=1.6,
                  noise=.3, rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None,
                  blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None, stray=0.,
-                 wings=0., statue=None, begun=0, place=None, dead=0., kept=0., frozen=False, gone=None, faint=False):
+                 wings=0., statue=None, begun=0, place=None, dead=0., kept=0., frozen=False, gone=None, faint=False,
+                 drag=.05):
         self.clock, self.framed = clock, clock.now
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.random = random.Random(seed)
@@ -89,6 +90,8 @@ class Mount:
         # Where it does not find her at all, or only where the pilot has it look and well enough to stand out there: she
         # stood 16 m from the place of the model to the end of the round (12061, 12-25 11:02:27)
         self.gone, self.faint = gone, faint
+        # A drag turns the view by up to this part more or less
+        self.drag = drag
         # Of a look: the minimap takes a place 50 m on that looks the same for hers, until it is told otherwise
         self.stray, self.strayed = stray, None
         # The cone reads up to this far off the view and drifts, and the other way round on some frames, from to
@@ -202,7 +205,7 @@ class Mount:
         pass
 
     def camera_turn(self, degree):
-        self.turns.append((self._now, degree * self.random.uniform(.95, 1.05)))
+        self.turns.append((self._now, degree * self.random.uniform(1. - self.drag, 1. + self.drag)))
         self.camera = (self.camera + degree) % 360
         # The touch takes this long, the pilot waits for it
         self.clock.tick(.11 + .015 * abs(degree) / 6.)
