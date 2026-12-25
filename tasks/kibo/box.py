@@ -231,7 +231,7 @@ class KiboBox(KiboBoxInspector):
         """
         If at least `enough` places are free, by the first house and the last ones: a new kibo goes into the first free
         place, so the last houses fill last. Ends at the first house of them that is more than half full: then the
-        places have to be counted, see box_count(). 12-26: with 130 free places a count of all 20 houses took 67-80 s.
+        places have to be counted, see box_count(). JP 12-26: with 53 free places a count of all 20 houses took 67-80 s.
 
         Returns:
             int | None: So many are free or more, None if that was not seen

@@ -152,7 +152,7 @@ def kibo_box_free(config, now=None):
     Returns:
         int | None: Places left in all houses: by the last count of them, less the kibo that came in since. After a
             count that ended early there may be more. None if there is no count of the last FILL_HOURS, if so many came
-            in since that an early end tells nothing any more, or if the next throw is to tell, see kibo_box_room()
+            in since that an early end tells little any more, or if the next throw is to tell, see kibo_box_room()
     """
     record = KiboBoxFull.for_config(config)
     if record.full and not record.told:
@@ -161,15 +161,32 @@ def kibo_box_free(config, now=None):
         return 0
     fill = kibo_box_fill(config)
     now = time.time() if now is None else now
-    short = record.least.get('time', 0) > fill.get('time', 0)
+    short = kibo_box_seen_part(config)
     counted = record.least if short else fill
     if not counted or not 0 <= now - counted['time'] < FILL_HOURS * 3600:
         return None
     free = counted['free'] if short else counted['capacity'] - counted['occupied']
     free -= sum(at >= counted['time'] for at in record.came)
-    if short and free <= kibo_room_wanted(config):
+    # At the places that are kept it counts as few: one long run may bring in more than a count that ended early saw
+    if short and kibo_room_setting(config) < free <= kibo_room_wanted(config):
         return None
     return max(free, 0)
+
+
+def kibo_box_seen_part(config) -> bool:
+    """
+    Returns:
+        bool: If kibo_box_free() goes by a count that ended early: there may be more places
+    """
+    return KiboBoxFull.for_config(config).least.get('time', 0) > kibo_box_fill(config).get('time', 0)
+
+
+def kibo_room_setting(config) -> int:
+    """
+    Returns:
+        int: SpecialKibo.KeepRoom
+    """
+    return getattr(getattr(config, 'SpecialKibo', None), 'KeepRoom', 0)
 
 
 def kibo_room_wanted(config) -> int:
@@ -177,7 +194,7 @@ def kibo_room_wanted(config) -> int:
     Returns:
         int: With more free places than this nothing is kept, whatever the run
     """
-    return max(getattr(getattr(config, 'SpecialKibo', None), 'KeepRoom', 0), NUMBER_ROOM)
+    return max(kibo_room_setting(config), NUMBER_ROOM)
 
 
 def kibo_room_kept(config, least=0) -> bool:
@@ -192,7 +209,7 @@ def kibo_room_kept(config, least=0) -> bool:
     Returns:
         bool: If no more than those are left. False if it is not known how many are
     """
-    keep = getattr(getattr(config, 'SpecialKibo', None), 'KeepRoom', 0)
+    keep = kibo_room_setting(config)
     if not keep:
         return False
     free = kibo_box_free(config)
@@ -205,7 +222,7 @@ def kibo_room_special(config) -> bool:
         bool: If no more than SPECIAL_ROOM of the kept places are left, for special kibo and 珍迹 alone. False if it is
             not known how many are left, or if the player keeps none
     """
-    keep = getattr(getattr(config, 'SpecialKibo', None), 'KeepRoom', 0)
+    keep = kibo_room_setting(config)
     free = kibo_box_free(config) if keep else None
     return free is not None and free <= SPECIAL_ROOM
 
@@ -217,7 +234,7 @@ def kibo_room_unknown(config) -> bool:
             奇波盘点 did before, and with that task off nothing was ever kept: on 12-25 20:38 the house was full, and a
             星彩 one was left standing three times
     """
-    return bool(getattr(getattr(config, 'SpecialKibo', None), 'KeepRoom', 0)) and kibo_box_free(config) is None \
+    return bool(kibo_room_setting(config)) and kibo_box_free(config) is None \
         and not KiboBoxFull.for_config(config).full
 
 
@@ -249,7 +266,7 @@ def kibo_box_room(ui, kept=False, least=0) -> bool:
     exact = kibo_box_fill(ui.config).get('time', 0) if kept else 0
     if not record.full:
         # What came in used up the places of a count that ended early: how many are left has to be known at once
-        used_up = record.least.get('time', 0) > exact
+        used_up = kept and kibo_box_seen_part(ui.config)
         if not kept or not used_up and time.time() - max(exact, record.looked) < BOX_FULL_DELAY * 60:
             return True
     from tasks.base.page import page_kibo

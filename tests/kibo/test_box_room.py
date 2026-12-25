@@ -185,7 +185,7 @@ class TestCountedAnew:
         assert kibo_room_kept(config) and not kibo_room_unknown(config)
 
     def test_many_free_places_are_not_counted(self, look, houses, kibo_box_file, config):
-        """12-26, 130 free: a count of all 20 houses before the eggs took 67-80 s"""
+        """JP 12-26: a count of all 20 houses before the eggs took 67-80 s, with places enough"""
         self.filled(houses, hours=FILL_HOURS + 1, free=140)
         before = houses.load()
         look.free = 130
@@ -203,6 +203,19 @@ class TestCountedAnew:
         look.free = 30
         assert kibo_box_room(look, kept=True, least=NUMBER_ROOM) and len(look.pages) == 2
         assert KiboBoxFull(kibo_box_file).least == {} and houses.load()['fill']['occupied'] == 570
+
+    def test_one_long_run_after_an_early_end(self, look, houses, kibo_box_file, config):
+        """Nobody counts in the middle of a run: at the last places it stops all the same, the next run counts"""
+        self.filled(houses, hours=FILL_HOURS + 1, free=140)
+        look.free = 60
+        kibo_box_room(look, kept=True)
+        stopped = []
+        for _ in range(60):
+            KiboBoxFull(kibo_box_file).came_in(1)
+            stopped.append((kibo_room_kept(config), kibo_room_special(config)))
+        assert stopped == [(False, False)] * 54 + [(True, False)] * 4 + [(True, True)] * 2
+        look.free = 90
+        assert kibo_box_room(look, kept=True) and len(look.pages) == 2 and not kibo_room_kept(config)
 
     def test_an_early_end_gets_old_too(self, look, houses, kibo_box_file, config):
         self.filled(houses, hours=FILL_HOURS + 1, free=140)
@@ -668,8 +681,9 @@ class TestHatch:
 
 
 def test_the_player_is_told_once(monkeypatch, kibo_box_file):
-    sent, kept_now = [], [False]
+    sent, kept_now, part = [], [False], [False]
     monkeypatch.setattr(box_full, 'kibo_room_kept', lambda config: kept_now[0])
+    monkeypatch.setattr(box_full, 'kibo_box_seen_part', lambda config: part[0])
     main = Scheduler.__new__(Scheduler)
     main.config = None
     main.history = SimpleNamespace(tell=lambda key, send: sent.append(key) or True)
@@ -678,6 +692,13 @@ def test_the_player_is_told_once(monkeypatch, kibo_box_file):
         main._kibo_box_full('KiboCollect', None)
     # Again only after there was room
     assert sent == ['kibo_room_kept'] * 2
+    # Few by a count that ended early: not before all houses are counted
+    kept_now[0] = False
+    main._kibo_box_full('KiboCollect', None)
+    for part[0] in (True, False):
+        kept_now[0] = True
+        main._kibo_box_full('KiboCollect', None)
+        assert len(sent) == 2 + (not part[0])
     # A full house has its own message
     sent.clear()
     KiboBoxFull(kibo_box_file).add()
