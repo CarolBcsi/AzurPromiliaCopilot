@@ -205,6 +205,7 @@ class Rolls:
         self.down = np.zeros(ROUNDS, int)
         self.gone = None
         self.looks = None
+        self.ways = {}
         self._draw()
 
     def _draw(self):
@@ -213,6 +214,22 @@ class Rolls:
         self.variant = self.random.integers(VARIANTS, size=ROUNDS)
         self.travel = self.random.integers(len(TRAVELS), size=ROUNDS)
         self.places = {}
+
+    def _rolled_from(self, place):
+        """
+        Every way of a roll from a place, the same for all rolls of a round.
+
+        Returns:
+            tuple: Which barrels fall and if it stays in the area (VARIANTS, bearings, TRAVELS)
+        """
+        if place not in self.ways:
+            origin = np.asarray(self.launch, float) + place + self.stands
+            down, out = roll(origin, np.tile(self.bearings, VARIANTS), self.barrels, self.rails, area=self.area,
+                             turned=self.turned)
+            shape = VARIANTS, len(self.bearings), len(TRAVELS)
+            self.ways[place] = (np.stack([(down <= t) @ self.bits for t in TRAVELS], 1).reshape(shape),
+                                np.stack([out > t for t in TRAVELS], 1).reshape(shape))
+        return self.ways[place]
 
     def _from(self, place):
         """
@@ -225,12 +242,7 @@ class Rolls:
         """
         place = round(place[0], 1), round(place[1], 1)
         if place not in self.places:
-            origin = np.asarray(self.launch, float) + place + self.stands
-            down, out = roll(origin, np.tile(self.bearings, VARIANTS), self.barrels, self.rails, area=self.area,
-                             turned=self.turned)
-            shape = VARIANTS, len(self.bearings), len(TRAVELS)
-            falls = np.stack([(down <= t) @ self.bits for t in TRAVELS], 1).reshape(shape)
-            stays = np.stack([out > t for t in TRAVELS], 1).reshape(shape)
+            falls, stays = self._rolled_from(place)
             index = (np.arange(len(self.bearings))[:, None] + self.beside) % len(self.bearings)
             after = falls[self.variant, index, self.travel] | self.down
             stays = stays[self.variant, index, self.travel]
@@ -297,6 +309,10 @@ class Rolls:
         x, z = self.ahead
         spots = np.arange(-math.floor(SIDE), math.floor(SIDE) + 1.)
         return spots, np.stack([self._worth((s * z + AHEAD * x, AHEAD * z - s * x)) for s in spots])
+
+    def prepare(self):
+        """Work out the ways of the rolls from along the wall, for all rolls of the round. Takes 1 to 3 s."""
+        self._spots()
 
     def push(self, place, look=False):
         """

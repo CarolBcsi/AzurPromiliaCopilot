@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 
 import cv2
 from alasio.base.timer import Timer
@@ -707,6 +708,8 @@ def _play_turns(ui, spec, rolls):
     if wait_for_roll(ui, total, 3) != (0, 3):
         return FAILED
     ui.device.stuck_record_clear()
-    # Both counters and the launch control are visible during the opening countdown.
-    ui._mg_settle(3.2)
+    # Both counters and the launch control are visible during the opening countdown: time to work the rolls out
+    began = time.monotonic()
+    rolls.prepare()
+    ui._mg_settle(max(3.2 - (time.monotonic() - began), 0.))
     return _planned_turns(ui, spec, total, rolls)
