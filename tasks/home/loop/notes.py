@@ -75,6 +75,8 @@ class HomeLoopNotes:
     loop_needs = {}
     # [(recipe key, amount)] started on this visit
     loop_begun = ()
+    # [(item, owned, needed of one dish)] of the dish card read last
+    loop_seen = ()
 
     """
     The visit
@@ -488,14 +490,25 @@ class HomeLoopNotes:
                 self.loop_state.note_ribbon(building, idle, HomeBuilding.find(building).queues)
         return super().building_list_seen(ocr_results)
 
-    def cook_card_seen(self, recipe, materials):
-        super().cook_card_seen(recipe, materials)
-        if self.loop_state is None or len(materials) != len(recipe.materials):
+    def cook_card_seen(self, recipe, materials, stars):
+        super().cook_card_seen(recipe, materials, stars)
+        if self.loop_state is None or not len(materials) == len(stars) == len(recipe.materials):
             return
-        for material, (owned, _) in zip(recipe.materials, materials):
-            # the card picks the star of a crop or flour by itself and does not say which
-            if len(material.items) == 1:
-                self.loop_state.note_count(f'common_item:{material.items[0]}', owned, comes=True)
+        self.loop_seen = []
+        for material, (owned, need), star in zip(recipe.materials, materials, stars):
+            # an ingredient that comes in one star has no stars on its picture
+            item = material.items[0] if len(material.items) == 1 else material.items[star - 1] if star else None
+            if item is not None:
+                self.loop_state.note_count(f'common_item:{item}', owned, comes=True)
+                self.loop_seen.append((item, owned, need))
+
+    def cook_guide_card(self, *args, **kwargs):
+        self.loop_seen = ()
+        batch = super().cook_guide_card(*args, **kwargs)
+        if self.loop_state is not None:
+            for item, _, need in self.loop_seen:
+                self.loop_state.note_used(f'common_item:{item}', need * (batch or 0))
+        return batch
 
     def cook_guide_batch(self, recipe, *args, **kwargs):
         batch = super().cook_guide_batch(recipe, *args, **kwargs)
@@ -511,6 +524,8 @@ class HomeLoopNotes:
     def mill(self):
         finish = super().mill()
         for card, amount in getattr(self, 'mill_started', None) or ():
+            if self.loop_state is not None:
+                self.loop_state.note_used(f'common_item:{card.crop}', card.need * amount)
             self.loop_batch(MILL, item_products().get(card.flour), amount, card.recipe.time)
         return finish
 

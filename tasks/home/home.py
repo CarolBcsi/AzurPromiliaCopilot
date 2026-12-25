@@ -185,7 +185,10 @@ class HomeCookTask(HomeLoopRun, HomeCook):
         self.loop_begin()
         self.ui_ensure(page_home)
         self.home_state()
-        if home_coin_guide(self.config):
+        batches = self.loop_batches('HomeCook')
+        if batches is not None:
+            started, finish = self.loop_cook(batches)
+        elif home_coin_guide(self.config):
             started, finish = self.cook_guide()
         else:
             started = self.cook()
@@ -213,7 +216,8 @@ class HomeMillTask(HomeLoopRun, HomeMill):
         self.loop_begin()
         self.ui_ensure(page_home)
         self.home_state()
-        finish = self.mill()
+        batches = self.loop_batches('HomeMill')
+        finish = self.mill() if batches is None else self.loop_mill(batches)
         if self.mill_started:
             # a production counts for the daily quests
             quests_call(self.config)
