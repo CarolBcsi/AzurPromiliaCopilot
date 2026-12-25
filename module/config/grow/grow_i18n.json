@@ -1507,6 +1507,32 @@
         "help": "「キボプランナー」の計画に従い、ゲーム内で、現在出撃中のチームのキボに因子の実を与え、源脈へのエネルギー注入と因子変異を行います。進化は選択式です。ユニと育成アイテムを消費するため、既定では OFF です。レベルは「キャラ・キボ育成」の編成キボの設定が担当します。潜在能力訓練は、お手伝いキボとお別れすることになるため、絶対に行いません。"
       }
     },
+    "Members": {
+      "zh-CN": {
+        "name": "养谁的奇波",
+        "help": "源脉、因子果实、因子突变和进化给谁带着的奇波做。只养输出位：尤尼和源脉果先集中给输出角色带着的那一只，其他人的不动",
+        "option_i18n": {
+          "team": "全队",
+          "carry": "只养输出位"
+        }
+      },
+      "en-US": {
+        "name": "Whose kibo",
+        "help": "Whose kibo gets 源脉, factor fruits, mutations and evolution. Damage dealer only: 尤尼 and 源脉果 go to the kibo of the damage dealer first, the kibo of the others stay as they are",
+        "option_i18n": {
+          "team": "Whole team",
+          "carry": "Damage dealer only"
+        }
+      },
+      "ja-JP": {
+        "name": "育成するキボ",
+        "help": "源脈、因子の実、因子変異、進化を、誰が連れているキボに行うか。「アタッカーのみ」では、ユニと源脈の実をアタッカーのキボに集中させ、ほかのメンバーのキボには何もしません",
+        "option_i18n": {
+          "team": "チーム全員",
+          "carry": "アタッカーのみ"
+        }
+      }
+    },
     "Evolve": {
       "zh-CN": {
         "name": "进化",
@@ -1533,6 +1559,20 @@
       "ja-JP": {
         "name": "源脈",
         "help": "計画の段階まで、源脈へのエネルギー注入と源脈変異を行います。ユニが保留数に足りなくなると止まります。"
+      }
+    },
+    "VeinStage": {
+      "zh-CN": {
+        "name": "源脉最高阶段",
+        "help": "每只奇波的源脉做完这一阶段（含蜕变）就停。从头做到第 1～5 阶段一共要尤尼 1.5 万、7.1 万、17.3 万、35.1 万、63.1 万，越往后越贵"
+      },
+      "en-US": {
+        "name": "Highest 源脉 stage",
+        "help": "Each kibo stops once this stage is finished, its 源脉蜕变 included. From the start, stages 1 to 5 take 15,000, 71,000, 173,000, 351,000 and 631,000 尤尼 in all: the later, the dearer"
+      },
+      "ja-JP": {
+        "name": "源脈の最高段階",
+        "help": "各キボの源脈は、この段階を源脈変異まで終えると止まります。最初から第1～5段階までに必要なユニは、合計で1.5万、7.1万、17.3万、35.1万、63.1万です。後の段階ほど高くなります"
       }
     },
     "FactorFruit": {

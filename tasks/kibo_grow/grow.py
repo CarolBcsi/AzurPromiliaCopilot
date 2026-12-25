@@ -444,7 +444,7 @@ class KiboGrow(GrowKibo):
             out: 奇波喂食, tab 源脉
         """
         track = vein_track(species)
-        stop_stage, stop_break = vein_target(track, target.starsoul)
+        stop_stage, stop_break = vein_target(track, target.starsoul, self.config.KiboGrow.VeinStage)
         if not stop_stage:
             return 0
         self.tab_set(vein=True)
@@ -716,7 +716,7 @@ class KiboGrow(GrowKibo):
         species, level, score = self.feed_kibo_read()
         target = target_of(targets, species)
         if target is None:
-            logger.info(f'{species.cn if species else "?"} is not in the plan, not grown')
+            logger.info(f'{species.cn if species else "?"} is not in the plan or not of KiboGrow.Members, not grown')
             return None
         log = GrowLog(kibo=f'{target.goal.owner}:{species.cn}')
         logger.hr(f'{target.goal.owner}: {species.cn} Lv{level} -> {target.final.cn}', level=2)
@@ -751,7 +751,7 @@ class KiboGrow(GrowKibo):
     @alasio_task('KiboGrow')
     def run(self):
         plan = self.plan = kibo_plan_load(self.config)
-        targets = grow_targets(plan)
+        targets = grow_targets(plan, carry=self.config.KiboGrow.Members == 'carry')
         logger.attr('GrowTargets', [f'{t.goal.owner}:{t.name}->{t.final.cn}' for t in targets])
         logs = []
         if targets:
