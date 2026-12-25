@@ -12,6 +12,7 @@ back; a piece with a portrait is never taken, and nothing is ever smelted.
 """
 import json
 import os
+import time
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 
@@ -34,7 +35,7 @@ from tasks.item.icon import ItemIcon
 from tasks.planner.gear import WEAPON, gear_plan
 from tasks.planner.gear_value import (
     gear_choices, gear_kept, gear_missing, gear_moved, next_choice, wearer_changed, wearers_of)
-from tasks.planner.model import GearState, item_text, plan_load
+from tasks.planner.model import UNI, GearState, item_text, plan_load
 from tasks.planner.scan import PlannerScan
 
 GEAR_ICONS = 'assets/grow/icons'
@@ -307,7 +308,9 @@ class GrowWear(PlannerScan):
         members = self.grow_gear_read(rows)
         squad = [name for name, _ in members.values()]
         plans = {row: gear_plan(name, squad, player_level) for row, (name, _) in members.items()}
-        if any(gear is None or plans[row] is None for row, (_, gear) in members.items()):
+        # A member whose name was not read is not among them
+        if len(members) < len(rows) or any(
+                gear is None or plans[row] is None for row, (_, gear) in members.items()):
             logger.info('Gear or plan of a member not known: what a change does to the squad cannot be told, none')
             return {}
         wanted = gear_wanted([(gear, plans[row]) for row, (_, gear) in members.items()])
@@ -322,8 +325,9 @@ class GrowWear(PlannerScan):
             return {}
         guide = self.config.Grow.GearOrder == 'guide'
         stock = self.gear_stock()
+        start = time.perf_counter()
         choices = gear_choices(wearers, loose, stock, guide=guide)
-        self.gear_choices_log(wearers, choices)
+        self.gear_choices_log(wearers, choices, time.perf_counter() - start)
         if not wear or not choices or not choices[0].outlook.better:
             return self.gear_left(wearers, loose, stock, choices, keep=wear and guide)
         if self.gear_wear_choice(wearers, choices[0]):
@@ -390,13 +394,13 @@ class GrowWear(PlannerScan):
                     # The order of the guide: the damage dealer, then by slot
                     first = min(after.moves, key=lambda move: (move.who, move.piece.slot))
                     self.gear_wait = wearers[first.who].row, first.piece.slot, kept
-                    if missing:
-                        # Drops of a commission call Grow again
-                        self.grow_short.add('gear')
+                    # Drops of a commission call Grow again
+                    self.grow_short.update('uni' if item == UNI else 'gear' for item in missing)
         logger.attr('GearLeft', out)
         return out
 
-    def gear_choices_log(self, wearers, choices):
+    def gear_choices_log(self, wearers, choices, seconds):
+        logger.attr('GearChoices', f'{len(choices)} in {seconds:.1f} s')
         for choice in choices[:3]:
             who, survives = choice.outlook.weakest
             moves = [f'{wearers[move.who].name} {gear_text(move.piece)} (+{level})'
@@ -542,7 +546,7 @@ class GrowWear(PlannerScan):
     def gear_wear_choice(self, wearers, choice):
         """
         Put on all pieces of a choice, or none: a part of it may leave the squad weaker, so what was put on is taken
-        back if one of them is refused.
+        back if one of them is refused. Those for an empty slot come last, nothing can take them out of it again.
 
         Args:
             wearers (list[Wearer]):
@@ -575,19 +579,22 @@ class GrowWear(PlannerScan):
             self.raised.add(wearer.row)
             return True
 
-        for move in choice.moves:
-            wearer = wearers[move.who]
-            old = wearer.gear.get(move.piece.slot)
-            if not put_on(wearer, move.piece, old):
+        moves = [(wearers[move.who], move.piece, wearers[move.who].gear.get(move.piece.slot)) for move in choice.moves]
+        moves.sort(key=lambda move: move[2] is None)
+        for wearer, piece, old in moves:
+            if not put_on(wearer, piece, old):
                 break
-            done.append((wearer, move.piece, old))
-        whole = len(done) == len(choice.moves)
+            done.append((wearer, piece, old))
+        whole = len(done) == len(moves)
         if not whole:
-            logger.warning(f'{gear_text(choice.moves[len(done)].piece)} not put on, back to the gear before')
+            logger.warning(f'{gear_text(moves[len(done)][1])} not put on, back to the gear before')
             for wearer, piece, old in reversed(done):
                 # There is nothing to put on again over a slot that was empty
                 if old is not None and not put_on(wearer, old, piece):
                     logger.warning(f'{wearer.name} still wears {gear_text(piece)} instead of {gear_text(old)}')
+            # A piece that did not show in time may be on all the same: read again what these members wear
+            for wearer, _, _ in moves[:len(done) + 1]:
+                self.gear_worn.pop(wearer.row, None)
         self.gear_leave()
         return whole
 
@@ -633,7 +640,10 @@ class GrowWear(PlannerScan):
                 return False
             if self.gear_title_read() == (gear.cn, piece.level):
                 if self.replace_is_equipped():
-                    return True
+                    if presses:
+                        return True
+                    # The name comes before the button: that is the 卸下 of the piece before
+                    continue
                 if presses < WEAR_PRESSES and not cell_worn(self.device.image, offer.cell) \
                         and self.appear_then_click(REPLACE_EQUIP, interval=4):
                     presses += 1

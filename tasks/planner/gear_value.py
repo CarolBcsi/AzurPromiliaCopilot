@@ -493,7 +493,7 @@ def gear_kept(wearers, choice, stock):
         stock (dict[tuple, int]):
 
     Returns:
-        set[tuple]: Items. Never the 尤尼: with few of them no gear would be raised for weeks
+        set[tuple]: Items, the 尤尼 too
     """
     gears = [wearer.gear for wearer in wearers]
     left = Counter(stock)
@@ -501,7 +501,7 @@ def gear_kept(wearers, choice, stock):
         for slot, piece in before.items():
             if after[slot].level > piece.level:
                 left.subtract(Gear.find(piece.gear).cost(piece.level, after[slot].level))
-    return {item for item, amount in choice_cost(choice).items() if item != UNI and left[item] < amount}
+    return {item for item, amount in choice_cost(choice).items() if left[item] < amount}
 
 
 def next_choice(wearers, loose):

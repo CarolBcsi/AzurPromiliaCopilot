@@ -16,7 +16,7 @@ from tasks.grow.wear import (
     replace_page)
 from tasks.planner.gear import GearPlan
 from tasks.planner.gear_value import Choice, Move, Outlook
-from tasks.planner.model import GearState
+from tasks.planner.model import UNI, GearState
 from tests.jp_util import jp  # noqa: F401
 from tests.sim import GuardDevice
 
@@ -104,6 +104,8 @@ class WearSim(GuardDevice):
     # What goes wrong: a question, 替换 does nothing, the tap does nothing, somebody took it since
     asks = stays = dead = taken = False
     selected = on = asking = False
+    # Screenshots the button 卸下 of the piece before stays after the tap
+    late = 0
 
     def __init__(self, clock):
         self.list, self.popup = frame(SHORT), frame('base/popup_confirm.webp')
@@ -114,6 +116,9 @@ class WearSim(GuardDevice):
     def render(self):
         if self.asking:
             return self.popup
+        if self.selected and self.late:
+            self.late -= 1
+            return self.list
         if not self.selected or self.on:
             return self.list
         if self.taken:
@@ -210,6 +215,11 @@ class TestWear:
         assert order[:4] == [(0, 1, 8), (0, None, 0), (0, 4, 8), (1, 5, 8)]
         main.grow_gear_guide([0, 1], 60)
         assert raised == [(0, GEAR_SLOT_IDS.index(1))]
+        # 尤尼 short: nothing behind it, as with a piece that is worn
+        main.gear_wait, main.gear_items_short = (0, 4, {UNI}), set()
+        raised.clear()
+        main.grow_gear_guide([0, 1], 60)
+        assert raised == [(0, GEAR_SLOT_IDS.index(1))]
         # Without one as before
         main.gear_wait, main.gear_items_short = None, set()
         raised.clear()
@@ -218,6 +228,9 @@ class TestWear:
 
     def test_member_not_read(self, main, monkeypatch):
         monkeypatch.setattr(main, 'grow_gear_read', lambda rows: {0: ('源千代', (WORN,)), 1: ('末音', None)})
+        assert main.grow_gear_wear([0, 1], 60) == {} and main.opened == []
+        # Nor one whose name was not read
+        monkeypatch.setattr(main, 'grow_gear_read', lambda rows: {0: ('源千代', (WORN,))})
         assert main.grow_gear_wear([0, 1], 60) == {} and main.opened == []
 
     @pytest.mark.parametrize('wrong, taps, presses', [
@@ -259,8 +272,22 @@ class TestWear:
         choice = Choice(moves=(Move(0, piece('彼岸之影')), Move(1, piece('激流', 9))), levels=(0, 9))
         assert main.gear_wear_choice(wearers, choice) is False
         assert worn == [('激流 +9 精良', '彼岸之影 +0 精良'), ('彼岸之影 +0 精良', '激流 +9 精良')]
-        assert main.gear_worn == {0: (piece('激流', 9),)}
+        # What they wear is read again
+        assert main.gear_worn == {}
         assert main.opened == [0, 'left', 2, 'left', 0, 'left']
+
+    def test_empty_slot_last(self, main, monkeypatch):
+        worn = []
+        monkeypatch.setattr(main, 'gear_put_on', lambda own, old: worn.append(own.slot) or True)
+        wearer = wear.wearers_of([(0, '源千代', (piece('激流', 9),), GearPlan(), Stats(9000, 1300, 300))], ['源千代'])
+        choice = Choice(moves=(Move(0, piece('暗华缭乱')), Move(0, piece('彼岸之影'))), levels=(0, 0))
+        assert main.gear_wear_choice(wearer, choice) and worn == [4, 1]
+        assert main.gear_worn[0] == (piece('暗华缭乱'), piece('彼岸之影'))
+
+    def test_name_before_the_button(self, main):
+        # The name is the new one already, the button still 卸下 of the piece before: not worn yet
+        main.device.late = 2
+        assert main.gear_put_on(RING, WORN) and clicks(main) == ['REPLACE_CELL', 'REPLACE_EQUIP']
 
 
 class ListSim(GuardDevice):

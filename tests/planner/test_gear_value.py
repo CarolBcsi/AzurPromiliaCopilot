@@ -132,7 +132,7 @@ class TestChoices:
         # 灵粹 the others would leave too little of are kept for it, what there is plenty of is not
         kept = gear_kept(squad, choice, materials(4))
         assert SMALL in kept and UNI not in kept and ('common_item', 302015) not in kept
-        assert gear_kept(squad, choice, {**materials(4), UNI: 0}) == {SMALL}
+        assert gear_kept(squad, choice, {**materials(4), UNI: 0}) == {SMALL, UNI}
 
     def test_put_on_once_it_pays(self, squad):
         best = gear_choices(squad, NEW, materials(14))[0]

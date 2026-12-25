@@ -643,6 +643,8 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
             if piece is None:
                 # From here on nobody takes what the piece in the bag needs, see gear_left()
                 self.gear_items_short.update(self.gear_wait[2])
+                if UNI in self.gear_items_short:
+                    return
                 continue
             key = row, piece.slot
             level = levels.get(key, piece.level)
