@@ -192,3 +192,16 @@ class TestFails:
             assert fail_waits(fail, str(first + timedelta(days=days - 1))), tries
             assert not fail_waits(fail, str(first + timedelta(days=days))), tries
         assert not fail_waits(None, '2027-01-01') and not fail_waits(('', 3), '2027-01-01')
+
+
+def test_a_guide_card_starts_the_next_step(monkeypatch):
+    # The goal is read again at once: a parry step's first attack came 2.4 s after its card, while she still waited for
+    # one to dodge (live 12-25)
+    now = [1000.]
+    monkeypatch.setattr(objective_module, 'time', SimpleNamespace(time=lambda: now[0]))
+    fight = TrainingFight.__new__(TrainingFight)
+    fight.objective = Objective('敌人攻击时，在恰当的时机进行闪避，触发完美闪避', 0, 1)
+    fight._objective_read_at = fight._tech_ring_at = 999.
+    assert not fight._objective_read_due(now[0])
+    monkeypatch.setattr(fight, 'handle_guide_card', lambda: True, raising=False)
+    assert fight.handle_combat_popup() and fight._objective_read_due(now[0])

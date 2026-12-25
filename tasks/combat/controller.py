@@ -1604,13 +1604,15 @@ class CombatController:
             str: 'evade'
         """
         from tasks.combat.field import FIGHT_EVADE
+        wait = 0
         if attack.stage:
             self._control_wind_up_at = now
-            logger.info(f'Wind-up {attack.stage} {attack.radius} ({attack.score:.3f}): dodge in {attack.lead_ms} ms')
+            wait = attack.wait_ms(getattr(self.device, 'frame_time', None))
+            logger.info(f'Wind-up {attack.stage} {attack.radius} ({attack.score:.3f}): dodge in {wait} ms')
         self._control_evade_until = now + EVADE_COOLDOWN
         self._control_last_evade_at = now
         self.control_release()
-        self.control_tap(FIGHT_EVADE, wait_ms=attack.lead_ms)
+        self.control_tap(FIGHT_EVADE, wait_ms=wait)
         return 'evade'
 
     def control_step(self, bars, approach=False, throttle=False, no_burst=False):

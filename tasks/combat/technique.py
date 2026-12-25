@@ -22,7 +22,7 @@ from module.base.button import get_button
 
 from tasks.combat.controller import CONTACT_ATTACK, TAP_DOWN_MS
 from tasks.combat.field import FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_EVADE, FIGHT_KIBO, FIGHT_SKILL, FIGHT_ULTIMATE
-from tasks.combat.wind_up import WIND_UP_REST, Ring, shrinking, wind_up
+from tasks.combat.wind_up import RING_SCORE, WIND_UP_REST, Ring, shrinking, wind_up
 from module.device.control import TouchBuilder
 
 # Between two taps of an attack chain: the next hit is taken once the swing before it lands
@@ -37,7 +37,9 @@ LUNGE_AREA = (300, 150, 980, 600)
 # A frame this much less sharp than the frames before it is a lunge on its way
 LUNGE_SHARPNESS = 0.55
 # A parry is due when the cross comes, a dodge ~0.1 s before it, while the ring is small (live 12-18 and 12-25: 8 of 34
-# dodges sent on a small ring were a 完美闪避, 6 of 11 with nothing else to do between two looks; 3 of 49 at the cross)
+# dodges sent on a small ring were a 完美闪避, 6 of 11 with nothing else to do between two looks; 3 of 49 at the cross).
+# Counted from the time of the frame: sent at once on a frame ~0.1 s old it was a 完美招架 (12-18), 0.3 s after its
+# frame she was hit (12-25)
 PARRY_AFTER_MS = 100
 # Seconds a dodge / parry step watches the enemy and nothing else, between two looks of the fight
 REACT_WINDOW = 8.
@@ -177,13 +179,15 @@ class CombatTechnique:
     _tech_ring_at = None
     _tech_ring = Ring()
 
-    def tech_react(self, mode='dodge'):
+    def tech_react(self, mode='dodge', after=0, least=RING_SCORE):
         """
         Dodge (or parry) an enemy's attack by its wind-up (tasks/combat/wind_up.py): at its cross or its small ring at
         once, at a large ring the touch waits on the device until it is small
 
         Args:
             mode (str): 'dodge' at a red wind-up, 'parry' at a gold one, 'any' either
+            after (int): Milliseconds later than the attack of an enemy close to her asks for
+            least (float): Score of a ring, see wind_up()
 
         Returns:
             str: 'evade' / 'counter' if sent, '' if not
@@ -194,11 +198,13 @@ class CombatTechnique:
         for color, button, done in (('red', FIGHT_EVADE, 'evade'), ('gold', FIGHT_COUNTER, 'counter')):
             if (mode == 'dodge' and color == 'gold') or (mode == 'parry' and color == 'red'):
                 continue
-            found, self._tech_ring = shrinking(wind_up(self.device.image, color=color), self._tech_ring, now)
+            found, self._tech_ring = shrinking(
+                wind_up(self.device.image, color=color, least=least), self._tech_ring, now)
             if not found.stage:
                 continue
             self._tech_ring_at = now
-            lead = found.lead_ms + (PARRY_AFTER_MS if color == 'gold' and found.stage != 'cross' else 0)
+            due = after + (PARRY_AFTER_MS if color == 'gold' and found.stage != 'cross' else 0)
+            lead = found.wait_ms(getattr(self.device, 'frame_time', None), after=due)
             logger.info(f'Wind-up {color} {found.stage} {found.radius} ({found.score:.3f}): {done} in {lead} ms')
             self.control_release()
             x1, y1, x2, y2 = button.button
@@ -225,7 +231,7 @@ class CombatTechnique:
         finally:
             joystick.release()
 
-    def tech_react_window(self, mode='dodge', seconds=REACT_WINDOW):
+    def tech_react_window(self, mode='dodge', seconds=REACT_WINDOW, **kwargs):
         """
         Watch the enemy for its wind-up for a while and nothing else: a screenshot and a colour count a look (~0.25 s,
         against 0.5-1 s of a look of the fight, that missed the ring or came late: a 完美闪避 in ~1 of 15 lunges)
@@ -238,7 +244,7 @@ class CombatTechnique:
         while not timer.reached():
             self.device.screenshot()
             self.device.stuck_record_clear()
-            done = self.tech_react(mode)
+            done = self.tech_react(mode, **kwargs)
             if done:
                 return done
         return ''

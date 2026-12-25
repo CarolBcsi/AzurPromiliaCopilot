@@ -9,9 +9,11 @@ import numpy as np
 import pytest
 
 from tasks.combat import controller, technique
+from tasks.combat import wind_up as wind_up_module
 from tasks.combat.field import FIGHT_COUNTER, FIGHT_EVADE
 from tasks.combat.technique import PARRY_AFTER_MS, CombatTechnique
-from tasks.combat.wind_up import NO_WIND_UP, RING_SMALL, Ring, WindUp, shrinking, wind_up
+from tasks.combat.wind_up import (NO_WIND_UP, RING_SCORE, RING_SCORE_LESSON, RING_SMALL, Ring, WindUp, shrinking,
+                                  wind_up)
 
 
 def frame(name):
@@ -80,6 +82,28 @@ class TestWindUp:
     def test_lead(self):
         assert WindUp('ring', RING_SMALL).lead_ms == WindUp('cross').lead_ms == WindUp().lead_ms == 0
         assert WindUp('far', RING_SMALL + 80).lead_ms == 100
+
+    @pytest.mark.parametrize('found, after, old, wait', [
+        # The time a frame is old is over already, a computer with much to do needs 0.2 s for it
+        (WindUp('far', RING_SMALL + 80), 0, None, 100), (WindUp('far', RING_SMALL + 80), 0, .06, 40),
+        (WindUp('far', RING_SMALL + 80), 100, .06, 140), (WindUp('far', RING_SMALL + 80), 100, .5, 0),
+        (WindUp('ring', RING_SMALL), 100, .2, 0), (WindUp('cross'), 400, .2, 200),
+        # a clock that was put back
+        (WindUp('cross'), 100, -5, 100),
+    ])
+    def test_wait_from_the_frame(self, monkeypatch, found, after, old, wait):
+        monkeypatch.setattr(wind_up_module, 'time', SimpleNamespace(time=lambda: 1000.))
+        assert found.wait_ms(None if old is None else 1000. - old, after=after) == wait
+
+    def test_line_of_a_lesson(self):
+        # A ring half behind the ground on yellow grass: 0.204 and 0.161 in one attack (live 12-25)
+        image = np.full((720, 1280, 3), (70, 120, 60), np.uint8)
+        for x in range(80, 1180, 60):
+            cv2.line(image, (x, 560), (x + 30, 600), (255, 80, 60), 3)
+        cv2.ellipse(image, (600, 350), (130, 130), 0, 180, 360, (255, 80, 60), 4)
+        assert not wind_up(image).stage
+        found = wind_up(image, least=RING_SCORE_LESSON)
+        assert found.stage == 'ring' and RING_SCORE_LESSON <= found.score < RING_SCORE
 
     @pytest.mark.parametrize('looks, answered', [
         # a sign on the screen: two dodges for nothing, then none until it was away for 2 s
@@ -155,6 +179,18 @@ class TestDodge:
         # the other colour asks for the other move
         tech._tech_ring_at = None
         assert tech.tech_react('parry' if mode == 'dodge' else 'dodge') == ''
+
+    def test_frame_that_is_old(self, monkeypatch):
+        # 0.2 s from the picture to the touch: a small ring's parry goes at once, a large one's does not wait it twice
+        touches = Touches(monkeypatch, technique)
+        monkeypatch.setattr(wind_up_module, 'time', SimpleNamespace(time=lambda: 1000.))
+        for name in ('windup_gold_ring', 'windup_gold_far'):
+            tech = CombatTechnique()
+            tech.device = SimpleNamespace(image=frame(name), frame_time=999.85)
+            tech.control_release = lambda: None
+            assert tech.tech_react('parry')
+        (ring, _), (far, _) = touches.sent
+        assert ring == 0 and 45 <= far <= 75
 
     def test_fight_by_hand(self, monkeypatch):
         touches = Touches(monkeypatch, controller)

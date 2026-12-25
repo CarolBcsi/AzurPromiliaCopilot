@@ -11,6 +11,7 @@ Gold is for the lessons so far: big yellow words (Good!) and beige pages of the 
 a fight parries by it.
 """
 import functools
+import time
 from typing import NamedTuple
 
 import cv2
@@ -40,6 +41,9 @@ LEANS = np.arange(-8, 9) / 100
 RING_SCORE = 0.222
 # A circle from this score on goes to the log: the films had none between 0.216 and 0.227, live fights tell more
 RING_SCORE_LOG = 0.19
+# The line for a lesson that waits for the wind-up and does nothing else, a move too many costs nothing there. In its
+# films real rings went down to 0.157, half behind the ground or on yellow grass, anything else up to 0.141 (live 12-25)
+RING_SCORE_LESSON = 0.15
 # Radii looked for, in steps of 8 px, and the size the search is done at (rows, columns of the view / 8, and a circle)
 RING_RADII = (11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 40, 44)
 RING_SEARCH = (128, 192)
@@ -81,6 +85,20 @@ class WindUp(NamedTuple):
             int: Milliseconds until the ring is small, 0 for now
         """
         return max(0, round((self.radius - RING_SMALL) / RING_SPEED * 1000)) if self.stage == 'far' else 0
+
+    def wait_ms(self, taken=None, after=0):
+        """
+        Args:
+            taken (float): time.time() of the frame, None if the device does not know it
+            after (int): Milliseconds from the small ring (or the cross) to the moment of the move
+
+        Returns:
+            int: Milliseconds from now to that moment, 0 if it is over. A frame is 0.2 s old on a busy computer by the
+                time its ring is found, the attack lands 0.25 s after a small ring: waiting on top of it was a hit taken
+                (live 12-25)
+        """
+        old = max(0., time.time() - taken) * 1000 if taken else 0.
+        return max(0, round(self.lead_ms + after - old))
 
 
 NO_WIND_UP = WindUp()
@@ -258,13 +276,14 @@ def _longest(mask, upright):
     return max(int(np.bincount(np.rint(across - lean * along).astype(int) + 100).max()) for lean in LEANS)
 
 
-def wind_up(image, color='red'):
+def wind_up(image, color='red', least=RING_SCORE):
     """
     ~15 ms of a big core for a look with much red in it, 1 ms for most
 
     Args:
         image (np.ndarray): Screenshot, RGB
         color (str): 'red' for an attack to dodge, 'gold' for one to parry
+        least (float): Score of a ring
 
     Returns:
         WindUp:
@@ -282,7 +301,7 @@ def wind_up(image, color='red'):
     if cv2.countNonZero(both) < LINE_PIXELS:
         return NO_WIND_UP
     score, radius = wind_up_ring(both)
-    if score < RING_SCORE:
+    if score < least:
         if score >= RING_SCORE_LOG:
             logger.debug(f'No wind-up {color}, a circle {radius} of score {score:.3f}')
         return NO_WIND_UP
