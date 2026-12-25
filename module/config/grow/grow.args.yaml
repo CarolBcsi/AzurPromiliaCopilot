@@ -7,7 +7,8 @@ Grow:
     # Level the kibo of the team members, the lowest first, towards the target level, with 星语果
     TeamKibo: true
     # Then the kibo on TeamSet's leveling queue (the guide's pick waiting below the level of the kibo it is to
-    # replace), raised from 奇波小屋 to that level with the same fruit rules
+    # replace), raised from 奇波小屋 to that level with the same fruit rules, one for the current team to the target level
+    # of the team's kibo. The kibo it is to replace is fed after it
     QueueKibo: true
     # Each piece of gear of the team raised with its materials and 尤尼, after GearEquip
     TeamGear: false

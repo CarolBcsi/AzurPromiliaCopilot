@@ -45,29 +45,29 @@
     "TeamKibo": {
       "zh-CN": {
         "name": "提升队伍奇波等级",
-        "help": "用星语果把当前编队成员携带的奇波升到目标等级，从等级最低的开始，星语果用到保留数量为止"
+        "help": "用星语果把当前编队成员携带的奇波升到目标等级，从等级最低的开始，星语果用到保留数量为止。开着「升级排队中的奇波」时，马上要被换下的那只最后才喂"
       },
       "en-US": {
         "name": "Level the Team Kibo",
-        "help": "Levels the kibo of the current team members with 星语果 up to the target level, the lowest first, until the 星语果 are down to the amounts kept"
+        "help": "Levels the kibo of the current team members with 星语果 up to the target level, the lowest first, until the 星语果 are down to the amounts kept. With \"Level queued kibo\" on, a kibo that is about to be replaced is fed last"
       },
       "ja-JP": {
         "name": "編成キボのレベル強化",
-        "help": "星満の果実を使い、現在の編成のメンバーが連れているキボを、目標レベルまで上げます。最もレベルの低いキボから始め、星満の果実が保留数まで減ったら止まります。"
+        "help": "星満の果実を使い、現在の編成のメンバーが連れているキボを、目標レベルまで上げます。最もレベルの低いキボから始め、星満の果実が保留数まで減ったら止まります。「順番待ちのキボをレベルアップ」がオンのとき、もうすぐ入れ替わるキボは最後に与えます。"
       }
     },
     "QueueKibo": {
       "zh-CN": {
         "name": "升级排队中的奇波",
-        "help": "编队配置按攻略挑出、但等级还低于角色现在所带奇波的那只（排队名单在 config/<配置名>.team.json 的 kibo_targets），在队伍奇波之后直接从奇波小屋喂星语果，按同样的保留量升到所带奇波的等级；升够后下次「只换奇波」会把它换上。"
+        "help": "编队配置按攻略挑出、但等级还低于角色现在所带奇波的那只（排队名单在 config/<配置名>.team.json 的 kibo_targets），在队伍奇波之后直接从奇波小屋喂星语果，按同样的保留量升到所带奇波的等级；给当前队伍准备的升到队伍奇波的目标等级。升够后日报会提醒，在工具「编队配置」选「只换奇波」运行一次就会换上。"
       },
       "en-US": {
         "name": "Level queued kibo",
-        "help": "The kibo Team Setup picked by the guides that is still below the level of the kibo its character carries (the queue is kibo_targets in config/<name>.team.json) is fed 星语果 straight from 奇波小屋 after the team's kibo, with the same reserve, up to that level; the next \"Kibo only\" run then swaps it in."
+        "help": "The kibo Team Setup picked by the guides that is still below the level of the kibo its character carries (the queue is kibo_targets in config/<name>.team.json) is fed 星语果 straight from 奇波小屋 after the team's kibo, with the same reserve, up to that level; one for the current team goes up to the target level of the team's kibo. The daily report says when it is ready, a \"Kibo only\" run of Team Setup then swaps it in."
       },
       "ja-JP": {
         "name": "順番待ちのキボをレベルアップ",
-        "help": "チーム編成ツールが攻略に沿って選んだものの、まだキャラが今連れているキボよりレベルが低いキボ（リストは config/<設定名>.team.json の kibo_targets）に、チームのキボの後、キボ小屋から直接星満の果実を与え、同じ保留数を守って、今連れているキボのレベルまで上げます。レベルが足りると、次に「キボのみ変更」を実行したときに入れ替わります。"
+        "help": "チーム編成ツールが攻略に沿って選んだものの、まだキャラが今連れているキボよりレベルが低いキボ（リストは config/<設定名>.team.json の kibo_targets）に、チームのキボの後、キボ小屋から直接星満の果実を与え、同じ保留数を守って、今連れているキボのレベルまで上げます。今のチームに入るキボは、チームのキボの目標レベルまで上げます。レベルが足りると日報で知らせます。チーム編成ツールで「キボのみ変更」を一度実行すると入れ替わります。"
       }
     },
     "TeamGear": {
