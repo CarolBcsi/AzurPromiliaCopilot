@@ -448,8 +448,8 @@ class TestRelease:
         main.releases, main.device.also = True, [(0, 2)]
         assert self.release(main, [(0, 0)]) == 2 and main.release_state == 'wrong'
 
-    @pytest.mark.parametrize('mark', ['is_shiny', 'is_starlight', 'is_rare'])
-    def test_a_special_one_on_the_panel(self, box, mark):
+    @pytest.mark.parametrize('mark', ['is_shiny', 'is_starlight', 'is_rare', 'is_locked'])
+    def test_a_special_or_locked_one_on_the_panel(self, box, mark):
         # The letters are there before the badge: the first look at the panel does not see it
         main = box({(0, 0): [plain(), plain(), plain(**{mark: True})], (0, 1): [plain()]})
         main.releases = True

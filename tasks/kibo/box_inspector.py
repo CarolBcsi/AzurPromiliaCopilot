@@ -853,8 +853,8 @@ class KiboBoxInspector(UI):
 
         Returns:
             bool: If the panel shows this kibo: name, level, grades and score, and the factors if all of them fit in it,
-                and two screenshots show no badge of a special one. The page 放生确认 shows no name and no level, here
-                is the place to compare them
+                and two screenshots show no lock and no badge of a special one. The page 放生确认 shows no name and no
+                level, here is the place to compare them
 
         Pages:
             in: page_kibo, 放生 mode
@@ -867,7 +867,7 @@ class KiboBoxInspector(UI):
             if not kibo_slot_is_selected(image, row, col) or shown != score:
                 continue
             again = kibo_read_inspector(image, row=row, col=col)
-            if again.is_shiny or again.is_starlight or again.is_rare:
+            if again.is_locked or again.is_shiny or again.is_starlight or again.is_rare:
                 break
             if (again.species_name, again.level, again.stats) == (record.species_name, record.level, record.stats) \
                     and ('factors' in again.unread or again.genes == record.genes) and not again.any_crown:
