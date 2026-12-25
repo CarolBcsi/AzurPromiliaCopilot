@@ -908,7 +908,7 @@ class KiboBoxInspector(UI):
         """
         放生 of the bar, tapped once, and the page 放生确认 it opens (the kibo, what they give). The page is compared
         with the plan, its 确认 lets the kibo go without another question: one tap, only on a page that shows exactly
-        them, and only where RELEASE_LANGS opens it. box_release_close() leaves by 取消 what is still open.
+        them, and only where release_open() says so. box_release_close() leaves by 取消 what is still open.
 
         Args:
             scores: The scores of the kibo selected
@@ -934,7 +934,7 @@ class KiboBoxInspector(UI):
                 text = self.dialog_text()
                 logger.warning(f'放生：游戏另有提示，取消：{text}')
                 # Never confirmed here: it may let the kibo go without the page
-                if respect and has_any_word(text, *RELEASE_REWARD_USED):
+                if respect and has_any_word(text, *RELEASE_REWARD_USED) or release_only_rewards(text):
                     return 'rewards'
                 self.release_question = text or '?'
                 return 'asked'

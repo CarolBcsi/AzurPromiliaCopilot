@@ -40,6 +40,8 @@ INVENTORY_DAYS = 7
 PLAN_ROUNDS = 3
 # Kibo named in the report
 REPORT_COUNT = 20
+# Runs in a row that ended because of kibo not on the list, after which the player is told
+DIFFERS_TOLD = 3
 # Part of the slots taken, %, from which the player is told
 NEARLY_FULL = 90
 
@@ -478,11 +480,20 @@ class KiboBox(KiboBoxInspector):
                     record.fill['occupied'] -= sum(map(len, gone.values()))
             if self.release_state == 'rewards':
                 record.rewards_over()
+            if self.release_state == 'released':
+                record.differs = 0
+            elif self.release_state == 'differs':
+                logger.warning('自动放生：选中的和名单不一样，已经取消，这次不再放生')
+                record.differs += 1
+                if record.differs == DIFFERS_TOLD:
+                    self.box_release_tell(
+                        ('自动放生没有放生', 'Auto Release released nothing'),
+                        (f'连续 {DIFFERS_TOLD} 次选中的奇波和名单不一样，都取消了',
+                         f'{DIFFERS_TOLD} times in a row the kibo selected were not those of the list, all cancelled'),
+                        ('原因在日志里，请反馈给 APC', 'The log has the reason, please report it to APC'))
             record.save()
             if self.release_state in ('asked', 'wrong'):
                 self.box_release_stop()
-            if self.release_state == 'differs':
-                logger.warning('自动放生：选中的和名单不一样，已经取消，这次不再放生')
             if self.release_state in ('rewards', 'asked', 'wrong', 'differs'):
                 break
         return total
@@ -494,11 +505,18 @@ class KiboBox(KiboBoxInspector):
             if self.release_state == 'asked' else (
                 '放生之后小屋和预期不一样', 'the house is not as expected after a release')
         logger.error(f'自动放生：{why[0]}。已改成「只预览」，请看一下奇波小屋，再自己改回来')
+        self.box_release_tell(
+            ('自动放生停下了', 'Auto Release has stopped'), why, (
+                '已改成「只预览」，请看一下奇波小屋，再自己改回来',
+                'It only lists from now on. Have a look at the kibo house, then switch it on again'))
+
+    def box_release_tell(self, title: tuple, *lines: tuple):
+        """
+        Args:
+            title, *lines: (Chinese, English) of the message to the player
+        """
         lang = notify.notify_lang(self.config)
-        notify.send(self.config, 'need_you', notify.text(lang, '自动放生停下了', 'Auto Release has stopped'), [
-            notify.text(lang, *why), notify.text(
-                lang, '已改成「只预览」，请看一下奇波小屋，再自己改回来',
-                'It only lists from now on. Have a look at the kibo house, then switch it on again')])
+        notify.send(self.config, 'need_you', notify.text(lang, *title), [notify.text(lang, *line) for line in lines])
 
     @alasio_task('KiboBox')
     def run(self):

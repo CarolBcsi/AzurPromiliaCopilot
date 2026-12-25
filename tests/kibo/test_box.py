@@ -500,6 +500,22 @@ class TestStrategy:
         main.run()
         assert count(main) == 3
 
+    def test_the_player_hears_of_it_when_it_goes_on(self, make, monkeypatch):
+        sent = []
+        monkeypatch.setattr('module.notify.send', lambda config, *message: sent.append(message))
+        main = make({1: row(5)}, ReleaseMode='always')
+        main.releases = True
+        main.run()
+        scores = box_inspector.release_page_scores
+        monkeypatch.setattr(box_inspector, 'release_page_scores', lambda image: [1])
+        for told in (0, 0, 1, 1):
+            main.run()
+            assert len(sent) == told and count(main) == 5
+        assert sent[0][:2] == ('need_you', '自动放生没有放生') and '连续 3 次' in sent[0][2][0]
+        monkeypatch.setattr(box_inspector, 'release_page_scores', scores)
+        main.run()
+        assert count(main) == 1 and BoxRecord.for_config(main.config).differs == 0
+
     def test_a_question_instead_of_the_page(self, make):
         main = make({1: row(5)}, ReleaseMode='always')
         main.releases, main.device.asks_first = True, '其中包括高等级奇波'

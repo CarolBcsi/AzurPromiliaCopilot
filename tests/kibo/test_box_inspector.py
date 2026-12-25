@@ -432,7 +432,8 @@ class TestRelease:
 
     def test_a_question_instead_of_the_page_is_never_confirmed(self, box):
         for text, respect, state in (
-                (REWARDS, True, 'rewards'), (REWARDS, False, 'asked'), ('高等级奇波', True, 'asked')):
+                (REWARDS, True, 'rewards'), (REWARDS, False, 'rewards'),
+                ('高等级奇波', True, 'asked'), (REWARDS + '高等级奇波', False, 'asked')):
             main = box(self.ROW)
             main.releases, main.device.asks_first = True, text
             assert self.release(main, [(0, 0), (0, 1)], respect=respect) == 0, text
