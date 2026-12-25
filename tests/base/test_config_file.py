@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from module.config.config_file import ConfigFile
 
 
@@ -8,6 +10,17 @@ def test_missing(tmp_path):
     assert file.file == str(tmp_path / 'apc.teleports.json')
     assert not file.exists()
     assert file.load() == {}
+
+
+def test_missing_is_told_once(tmp_path, monkeypatch):
+    # Every new config has none of them: 46 warnings on its first day (JP 12-25)
+    lines = []
+    monkeypatch.setattr('module.config.config_file.logger.info', lines.append)
+    monkeypatch.setattr('module.config.config_file.logger.warning', lambda text: pytest.fail(text))
+    for _ in range(3):
+        ConfigFile('apc', 'kibo_catch', folder=str(tmp_path)).load()
+    ConfigFile('alt', 'kibo_catch', folder=str(tmp_path)).load()
+    assert lines == ['ConfigFile(apc.kibo_catch) is not there yet', 'ConfigFile(alt.kibo_catch) is not there yet']
 
 
 def test_save_load(tmp_path):

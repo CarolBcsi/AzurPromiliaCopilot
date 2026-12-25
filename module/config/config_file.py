@@ -4,7 +4,7 @@ or too structured for a config arg (a record per teleport, per route target). AL
 (cross_get / cross_set on stored args, ALAS module/island/production.py:569-593); Alasio has no dict arg.
 
     file = ConfigFile(self.config, 'teleports')
-    data = file.load()               # {} if there is none yet (with a warning), else the data and its version
+    data = file.load()               # {} if there is none yet, else the data and its version
     file.save({'locked': {...}})     # with the version, atomically: a tmp file replaces the old one
 """
 import json
@@ -12,6 +12,10 @@ import os
 
 from alasio.ext import env
 from alasio.logger import logger
+
+
+# Files that were told to be missing, once a process
+MISSING_TOLD = set()
 
 
 class ConfigFile:
@@ -42,11 +46,14 @@ class ConfigFile:
     def load(self):
         """
         Returns:
-            dict: The data with its version. {} with a warning if there is no file (its writer has not run on this
-                config yet, or does not exist), it can not be read, or it is of another version
+            dict: The data with its version. {} if there is no file: its writer has not run on this config yet, as on
+                every new one (JP 12-25: 46 warnings on the first day). {} with a warning if it can not be read, or
+                is of another version
         """
         if not self.exists():
-            logger.warning(f'{self} not found: {self.file}')
+            if self.file not in MISSING_TOLD:
+                MISSING_TOLD.add(self.file)
+                logger.info(f'{self} is not there yet')
             return {}
         try:
             with open(self.file, encoding='utf-8') as f:
