@@ -351,7 +351,6 @@ class TestRun:
         stub.run()
         assert stub.delays == [{'server_update': True}]
 
-    @pytest.mark.usefixtures('activity_unread')
     def test_run_sweeps_and_measures(self, stub, tmp_path):
         stub.reads = [(full(3000), {}), (full(3000, **{'702': 3040, '703': 3010}), {})]
         swept = []

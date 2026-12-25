@@ -1,4 +1,3 @@
-import pytest
 from alasio.testing.screenshot import image
 
 from tasks.chest.chest import CHEST_INTERACTIONS, CHEST_WALK, Chest, chest_walk, cut_plan, node_heights, reachable
@@ -302,7 +301,6 @@ class TestWorldChest:
         assert fake_joy.holds == [(180.0, 1.5, True)]
         assert flies == [(-67.0, 855.2)]
 
-    @pytest.mark.usefixtures('activity_unread')
     @image('base/world_day.webp')
     def test_chest_full_sweep_default_and_auto_resume(self, main: Chest, monkeypatch, tmp_path):
         from tasks.chest.chest import CHEST_PLANES
@@ -399,7 +397,6 @@ class TestWorldChest:
         assert main.chest_open(stop) == FAILED
         assert fights == []
 
-    @pytest.mark.usefixtures('activity_unread')
     @image('base/world_day.webp')
     def test_chest_never_stops_early_across_ground_glider_and_guarded_chests(self, main: Chest, monkeypatch, tmp_path):
         import time

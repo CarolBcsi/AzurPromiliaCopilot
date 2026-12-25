@@ -67,8 +67,6 @@ def plan(plane, legs=3):
 
 
 def chest(work, monkeypatch, request):
-    # quests_call() reads it
-    request.getfixturevalue('activity_unread')
     from tasks.chest.chest import Chest
     main = quiet(Chest(Config('template', task='Chest'), device=SimDevice()))
     monkeypatch.setattr('tasks.chest.chest.sync_explore_dashboard', lambda *a, **kw: None, raising=False)
@@ -207,8 +205,6 @@ def rare(work, monkeypatch, request):
 
 
 def story(work, monkeypatch, request):
-    # quests_call() reads it
-    request.getfixturevalue('activity_unread')
     from tasks.story import story
     from tasks.story.keywords import Quest
     from tasks.story.tracker import QuestState
