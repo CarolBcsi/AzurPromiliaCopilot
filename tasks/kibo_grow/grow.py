@@ -39,6 +39,7 @@ from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
 from tasks.grow.kibo import KIBO_SPRITE
 from tasks.kibo.box_record import BoxRecord
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo_planner.model import kibo_plan_load
 from tasks.planner.model import UNI, plan_load, plan_unsure, uni_ahead
 from tasks.planner.scan import PlannerScan
@@ -47,7 +48,7 @@ from .feed import cjk
 from .plan import (
     FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, dna_by_name, factor_fruit_wanted, fruit_dna,
     mutation_keep, evolve_items as evolve_items_of, evolve_next,
-    grow_targets, kibo_replaced, species_by_name,
+    grow_targets, kibo_replaced,
     target_of, vein_cost, vein_presses, vein_target, vein_track, vein_unlock_level)
 from .train_page import KiboTrain, training_open
 
@@ -790,7 +791,8 @@ class KiboGrow(KiboTrain, PlannerScan):
             return []
         logs, box = [], BoxRecord.for_config(self.config).kibo
         for row in ConfigFile(self.config, 'team').load().get('kibo_targets') or []:
-            species = species_by_name(row.get('kibo') or '')
+            # TeamSet writes the CN name whatever the game speaks
+            species = next((s for s in KiboSpecies.instances.values() if s.cn == row.get('kibo')), None)
             if self.train_stopped:
                 break
             if species is None or not self.train_spares(species, 0, box) \
