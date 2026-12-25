@@ -433,6 +433,8 @@ class HerdRound:
         self.sweeps = 0
         # Since when the score panel is not there
         self.gone = None
+        # (time of the picture, how old it was when the look at it began)
+        self.looks = []
         # PITCH as the first Dulu show it
         self.pitches = []
         self.feet = Feet(ui, driver.block)
@@ -469,7 +471,8 @@ class HerdRound:
 
         ui = self.ui
         # What is seen is that old by the time it is worked out
-        taken = time.monotonic() - (picture_age(ui.device) or 0.)
+        age = picture_age(ui.device) or 0.
+        taken = time.monotonic() - age
         if ui.appear(POPUP_CONFIRM):
             raise RoundOver('dialog')
         if not ui.is_in_main():
@@ -482,6 +485,7 @@ class HerdRound:
             return False
         self.gone = None
         before, self.now = self.now, taken
+        self.looks.append((taken, age))
         self.left = max(0., self.left - (self.now - before))
         fix = ui.minimap.update(ui.device.image, rotation=True)
         if fix.position is None or not getattr(fix, 'local', True) or fix.similarity < .6:
@@ -753,7 +757,7 @@ class HerdRound:
             logger.info(f'T26 pl={self.spec.id}: {"push" if push else "walk"} {heading:.0f}° from '
                         f'({self.here[0]:.1f}, {self.here[1]:.1f}), Dulu ({target.position[0]:.1f}, '
                         f'{target.position[1]:.1f}){f" unseen {target.missed:.1f}s" if target.missed else ""}, '
-                        f'view {view % 360:.0f}°')
+                        f'view {view % 360:.0f}°, seen {time.monotonic() - self.now:.2f}s ago')
 
     def search(self, off):
         """The marker of the target is not read: look where it should be, then all round, then take another one."""
@@ -805,6 +809,11 @@ class HerdRound:
                                and all(math.dist(d.position, self.pen[:2]) <= FLEE + 2. for d in self.herd))
         logger.info(f'T26 pl={self.spec.id}: round over ({why}), {self.count}/{self.total}, {self.left:.0f}s left, '
                     f'{"won" if won else "not won"}')
+        if len(self.looks) > 1:
+            times, ages = np.array(self.looks).T
+            apart = np.percentile(np.diff(times), (50, 90))
+            logger.info(f'T26 pl={self.spec.id}: {len(times)} looks, {apart[0]:.2f}s apart, one in ten '
+                        f'{apart[1]:.2f}s, pictures {np.median(ages):.2f}s old')
         return won
 
     def _close(self, metres=FLEE):
