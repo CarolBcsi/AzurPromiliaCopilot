@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -334,6 +335,35 @@ class TestStrategy:
             assert count(main) == 9 and not main.device.confirm_taps
             # What is recorded of it is not lost either
             assert set(BoxRecord.for_config(main.config).houses) == {1, 2, 3}
+
+    def test_the_count_is_kept(self, make):
+        """The free places are asked for elsewhere: only a whole count, and what surely went taken off"""
+        def filled():
+            return BoxRecord.for_config(main.config).fill
+        main = make({1: row(3), 2: row(3)}, ReleaseMode='always')
+        main.releases = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(3)}
+        before = int(time.time())
+        main.run()
+        first = filled()
+        assert (first['occupied'], first['capacity']) == (6, 60) and before <= first['time'] <= time.time()
+        scan = main.box_fill_scan
+        main.box_fill_scan = lambda: {1: 3}
+        main.run()
+        assert filled() == first, 'house 2 was left out'
+        main.box_fill_scan = scan
+        main.run()
+        assert count(main) == 1 and filled()['occupied'] == 1 and filled()['capacity'] == 60
+
+    def test_the_count_after_a_release_nobody_understands(self, make):
+        rows = {(r, c): [plain()] for r in range(2) for c in range(6)}
+        main = make({1: rows}, ReleaseMode='always')
+        main.releases = True
+        main.device.let_go, let_go = lambda: (main.device.houses[1].pop((1, 5)), let_go()), main.device.let_go
+        main.run()
+        main.run()
+        assert main.release_state == 'wrong' and count(main) == 1
+        assert BoxRecord.for_config(main.config).fill['occupied'] == 12
 
     def test_pills_of_the_whole_house(self, make):
         main = make({1: row(4)}, ReleaseMode='always', ReleasePerRun=1)

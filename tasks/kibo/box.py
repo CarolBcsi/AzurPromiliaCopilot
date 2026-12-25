@@ -12,6 +12,7 @@ the first run with new settings only lists what would go. The game gives a rewar
 rest of a plan waits for the next day (ReleaseRewardLimit).
 """
 import re
+import time
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
@@ -354,6 +355,9 @@ class KiboBox(KiboBoxInspector):
                 total += len(them)
             if self.release_state != 'wrong':
                 record.times.update(times)
+                if record.fill:
+                    # The time stays: what came in since that count is counted on top of it
+                    record.fill['occupied'] -= sum(map(len, gone.values()))
             if self.release_state == 'rewards':
                 record.rewards_over()
             record.save()
@@ -365,10 +369,12 @@ class KiboBox(KiboBoxInspector):
     def run(self):
         cfg = self.config.KiboBox
         self.ui_ensure(page_kibo)
+        start = time.time()
         fill = self.box_fill_scan()
         if not fill:
             # The page closed again, or its number did not come in time
             self.ui_ensure(page_kibo)
+            start = time.time()
             fill = self.box_fill_scan()
         if not fill:
             # What is recorded of the boxes stays
@@ -392,6 +398,9 @@ class KiboBox(KiboBoxInspector):
         # The count may end early or leave a house out. What is recorded of it stays: the game has no fewer houses than
         # it had, and the next count may be short as well
         uncounted = (set(record.houses) | set(range(1, max(fill) + 1))) - set(fill)
+        if not uncounted:
+            record.filled(fill, capacity, start)
+            record.save()
         self.box_inventory(record, fill, houses=len(fill) if full else cfg.BoxPages, auto_lock=cfg.AutoLockPrecious)
         self.box_report(record, fill)
         if uncounted:
