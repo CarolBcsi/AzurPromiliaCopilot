@@ -187,6 +187,19 @@ class TestSale:
         main.loop_state.note_board([(STATUES, [100], [38])])
         assert set(self.names(main)) == {'新芽塔香'}
 
+    def test_surplus_once_a_day(self, make, monkeypatch):
+        monkeypatch.setattr(Hands, 'sell_guide_goods', lambda self, **kwargs: 0, raising=False)
+        assert make('off').loop_surplus_due()
+        main = make()
+        main.sell_guide_goods(guide=False, surplus=False, goods={})
+        assert main.loop_surplus_due()
+        main.sell_guide_goods(guide=False, surplus=True)
+        assert not main.loop_surplus_due()
+        main.loop_state.save()
+        assert not make().loop_surplus_due()
+        monkeypatch.setattr(run, 'server_day', lambda: '2099-01-01')
+        assert make().loop_surplus_due()
+
     def test_dishes(self, make):
         # the gold dishes of every star, with the guide mode or without; the food of the player stays
         main = make()

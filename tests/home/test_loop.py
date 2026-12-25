@@ -506,11 +506,15 @@ class TestNotes:
 
     def test_income(self, tmp_path, monkeypatch):
         # past a million the balance says 1m before and after: orders and sales are counted by their own amounts
-        button, offer = SimpleNamespace(area=(601, 456, 700, 480)), SimpleNamespace(proceeds=49950)
+        button = SimpleNamespace(area=(601, 456, 700, 480))
+        offer = SimpleNamespace(proceeds=49950, item=('common_item', 1200008), count=185)
         main = task('dry_run', tmp_path, monkeypatch)
         main.loop_begin()
+        main.loop_state.note_count('common_item:1200008', 200)
         assert main.order_submit_one(button) and main.sale_one(offer, 0)
         assert main.loop_income == 260000 + 49950
+        # the stack is gone from the record, no card has to be read for that
+        assert main.loop_state.count('common_item:1200008') == 15
         main.done = False
         assert not main.order_submit_one(button) and not main.sale_one(offer, 0)
         assert main.loop_income == 260000 + 49950

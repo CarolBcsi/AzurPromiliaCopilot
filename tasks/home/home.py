@@ -142,8 +142,9 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
             logger.info('出售涨价成品 is off: the goods of LoopSale stay')
             goods = None
         guide_sale = self.config.Home.SellBoosted and home_guide_leads(self.config)
-        if guide_sale or goods or self.config.Home.SellSurplus:
-            self.sell_guide_goods(guide=guide_sale, surplus=self.config.Home.SellSurplus, goods=goods)
+        surplus = self.config.Home.SellSurplus and self.loop_surplus_due()
+        if guide_sale or goods or surplus:
+            self.sell_guide_goods(guide=guide_sale, surplus=surplus, goods=goods)
         if quest:
             quests_call(self.config)
         # last what walks about the homestead for minutes (12-23: a search for ground kept the table without food)

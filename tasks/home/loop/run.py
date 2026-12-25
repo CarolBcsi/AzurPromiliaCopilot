@@ -11,6 +11,7 @@ from collections import Counter
 
 from alasio.logger import logger
 
+from module.base.server_day import server_day
 from tasks.home.base import home_loop_leads
 from tasks.home.cook import GUIDE_GOLD_DISHES
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct
@@ -421,6 +422,20 @@ class HomeLoopRun(HomeLoopNotes):
     """
     Sale
     """
+
+    def loop_surplus_due(self):
+        """
+        Returns:
+            bool: If the stock list is read to its end for the goods only for sale (Home.SellSurplus). No record counts
+                them, and a visit to the page is 45 s: with the loop once a game day
+        """
+        return not self.loop_leads() or self.loop_state.surplus_day != server_day()
+
+    def sell_guide_goods(self, guide=True, surplus=False, goods=None):
+        total = super().sell_guide_goods(guide=guide, surplus=surplus, goods=goods)
+        if surplus and self.loop_state is not None:
+            self.loop_state.surplus_day = server_day()
+        return total
 
     def loop_sale_goods(self):
         """

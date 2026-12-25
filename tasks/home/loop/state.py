@@ -121,6 +121,8 @@ class HomeState:
         self.locked = data.get('locked') or {}
         # Game day the seeds of the plan were bought
         self.seeds_day = data.get('seeds_day') or ''
+        # Game day the stock list was read to its end for the goods only for sale
+        self.surplus_day = data.get('surplus_day') or ''
         # Most satiety the table was seen to hold
         self.table_max = int(data.get('table_max') or 0)
         # HomeBuilding id -> [unix seconds since, cause, key of what lacks], places without a queue that stand still:
@@ -148,6 +150,7 @@ class HomeState:
             'board': self.board, 'board_time': self.board_time,
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
             'locked': self.locked, 'seeds_day': self.seeds_day, 'table_max': self.table_max,
+            'surplus_day': self.surplus_day,
             'empty': self.empty, 'visits': list(self.visits),
             'crafts': [list(v) for v in self.crafts], 'crafts_since': self.crafts_since,
             'costs': {k: list(v) for k, v in sorted(self.costs.items())},

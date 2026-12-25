@@ -448,3 +448,36 @@ def test_week_cap_misread(monkeypatch):
     assert sale.sale_week(None, expected=609872) is None
     reads['text'] = (609872, 9390128, 10000000)
     assert sale.sale_week(None, expected=651074) == 609872
+
+
+@pytest.mark.parametrize('there, views', [(2, 1), (1, 3)])
+def test_known_goods_end_the_list(monkeypatch, there, views):
+    # 家园循环模式 knows what lies in stock: with each of its goods read there is nothing more to look for
+    from types import SimpleNamespace
+
+    import tasks.home.sale as sale
+    prices = [HomeSellPrice.find(name) for name in ('森镜木鼓', '古力炉', '木关节岩蹄玩具')]
+    goods = {sale.sale_name(price.cn): (price, False) for price in prices[:2]}
+    drags = []
+
+    def rows(image):
+        # none is marked up today, the third is nobody's business
+        out = []
+        for y, price in zip((180, 280), prices[2 - there:]):
+            out.append(SimpleNamespace(box=(440, y, 600, y + 20), ocr_text=f'{price.cn}数量7'))
+            out.append(SimpleNamespace(box=(440, y + 30, 500, y + 48), ocr_text=str(price.price)))
+        return out
+
+    main = sale.HomeSale.__new__(sale.HomeSale)
+    main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: drags.append(1), screenshot=lambda: None)
+    monkeypatch.setattr(sale, 'GUIDE_SALE_VIEWS', 3)
+    monkeypatch.setattr(sale, 'known_player_level', lambda config, default=999: 0)
+    for name, value in (('sale_open', True), ('sale_used', 0), ('is_in_sale', True), ('sale_sort_by_boost', False),
+                        ('wait_until_stable', None), ('ui_page_appear', True)):
+        monkeypatch.setattr(sale.HomeSale, name, lambda self, *a, value=value, **kw: value)
+    monkeypatch.setattr(sale.HomeSale, 'appear', lambda self, button, *a, **kw: button is sale.SALE_MAX_MODE)
+    monkeypatch.setattr(sale.HomeSale, 'loop', lambda self, **kw: iter([None]))
+    monkeypatch.setattr(sale.OCR_SALE_INCOME, 'ocr_single_line', lambda image: 0)
+    monkeypatch.setattr(sale.OCR_SALE_STOCK, 'detect_and_ocr', rows)
+    assert main.sell_guide_goods(guide=False, goods=goods) == 0
+    assert len(drags) == views - 1
