@@ -1,3 +1,4 @@
+import math
 import time
 from collections import Counter
 from dataclasses import replace
@@ -481,13 +482,23 @@ class TestRun:
         assert not stub.particle_record.available(second, now=time.time() + farm.WRONG_REST - 60)
         assert stub.particle_record.available(second, now=time.time() + farm.WRONG_REST + 60)
 
-    def test_the_rest_after_the_route(self, stub, tmp_path, monkeypatch):
+    def test_the_random_camps_next_door(self):
+        """69 camps have one within 30 m, with kibo of another species"""
+        target = min(select_targets(101000, categories=('enemy_random',)),
+                     key=lambda t: math.dist(t.position, (661.7, 720.1)))
+        around = {camp.cn for camp in farm.ParticleFarm.particle_camps_around(target)}
+        assert around == {'秋日守望者/暗夜守望者', '跳跳稻草人/幽幽稻草人'}
+
+    @pytest.mark.parametrize('ends', [False, True])
+    def test_the_rest_after_the_route(self, stub, tmp_path, monkeypatch, ends):
         target = stops_of(stub, tmp_path)[0].target
         leg = SimpleNamespace(teleport=SimpleNamespace(cn='近', landing=(0, 0)), targets=(target,), stops=(target,))
 
         def route_run(plan, handler, record=None, deadline=None, enough=None):
             stub.particle_wrong_place(target)
             record.skipped(target)
+            if ends:
+                raise ParticleFarmOver
             return RouteRun()
 
         legs = [(MapPlane.find(target.plane), leg)]
@@ -495,7 +506,8 @@ class TestRun:
                             ('ui_goto_main', lambda: None), ('particle_legs', lambda: legs)):
             monkeypatch.setattr(stub, name, value)
         monkeypatch.setattr(farm, 'particle_leg_elites', lambda leg: [])
-        assert stub.particle_sweep(Timer(600)) == 'camps' and not stub.particle_resting
+        # Also when the farm ends on the route, after a retreat
+        assert stub.particle_sweep(Timer(600)) == ('team' if ends else 'camps') and not stub.particle_resting
         assert not stub.particle_record.available(target, now=time.time() + farm.WRONG_REST - 60)
 
     def test_scan_fresh(self, stub):
