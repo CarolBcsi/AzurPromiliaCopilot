@@ -26,6 +26,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.race_result.asset import MG_RACE_CLEARED
 from module.device.control import TouchBuilder
 from tasks.explore.minigames.race import _active, _score
+from tasks.explore.minigames.race_digits import SeedCount
 from tasks.explore.minigames.race_look import (
     CAMERA_BACK, FEET, FOCAL, Scene, marker_error, marker_place, read_button, read_markers, read_speed)
 from tasks.explore.minigames.race_motion import CRUISE, DELAY, UPRIGHT, Motion, best_inputs, wrap
@@ -333,8 +334,9 @@ class Pilot:
         self.view = None
         # Lower counter readings in a row, and their value
         self.lower, self.lowered = 0, None
-        # Frames since the counter was read
+        # Frames since the counter was read, and the numbers it is known by without OCR
         self.unread = 0
+        self.counter = SeedCount()
         # Where it flew, a place every 2 m, and (since when, where, range, button) of a height that does not change
         self.trail = []
         self.scene = Scene()
@@ -484,9 +486,27 @@ class Pilot:
         self.stalls = 0
         self.detour, self.escape, self.escapes = [], None, []
 
+    def _read_count(self, planar, now):
+        """
+        Returns:
+            bool: If the counter shows a seed more
+        """
+        image = self.ui.device.image
+        score = self.counter.read(image, now)
+        if score is not None:
+            self.unread = 0
+            return self._count(score, now)
+        if not self._counter_due(planar):
+            return False
+        score = _score(self.ui, self.total)
+        more = self._count(score, now)
+        if score is not None and score == self.count:
+            self.counter.learn(image, now, score)
+        return more
+
     def _counter_due(self, planar):
         """
-        Read the counter near the seed, else every third frame. Counter and range OCR took 0.3-0.9 s
+        OCR of the counter near the seed, else every third frame. Counter and range OCR took 0.3-0.9 s
         of each 1.3-2.5 s frame on the first live run (2026-12-15 07:25), on a mount covering 15 m.
         A pickup only happens at the seed; a skipped read is caught on a later frame.
         """
@@ -561,10 +581,12 @@ class Pilot:
         place = *here, self.altitude.height
         if any(math.dist(place, ring) <= self.RING_NEAR for ring in self.course.rings):
             self.motion.ringed = now
-        if now - self.clocked < self.CLOCK or self.stick.point is None:
+        if (now - self.clocked < self.CLOCK or self.stick.point is None
+                or self.motion.speed < .95 * self.motion.cruise):
+            # On her way to it the HUD shows another number on every look, and none of them says anything
             return
         self.clocked = now
-        self.motion.clock(read_speed(self.ui.device.image), now)
+        self.motion.clock(read_speed(self.ui.device.image, now), now)
 
     def _let_go(self):
         self.pushed = None
@@ -1037,7 +1059,7 @@ class Pilot:
             place, fix = self._find(now)
             valid = place is not None
             planar = math.dist(place, self.seeds[self.index][:2]) if valid else None
-            if self._counter_due(planar) and self._count(_score(ui, total), now):
+            if self._read_count(planar, now):
                 logger.info(f'T02: HUD {self.count}/{total} in {now:.1f}s, height {self.altitude.height:.1f}m')
                 if self.count >= total:
                     return True

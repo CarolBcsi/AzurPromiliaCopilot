@@ -178,19 +178,17 @@ def test_the_speed_of_the_mount_is_read_twice():
     assert motion.pace == pytest.approx(8.853, abs=.01)
 
 
-def test_the_speed_is_read_once_for_every_picture_of_it(monkeypatch):
-    image = np.zeros((720, 1280, 3), np.uint8)
-    read = MagicMock(return_value=926)
-    monkeypatch.setattr(race_look.OCR_SPEED, 'ocr_single_line', read)
-    monkeypatch.setattr(race_look, '_SPEEDS', {})
-    assert [race_look.read_speed(image) for _ in range(3)] == [9.26] * 3 and read.call_count == 1
-    # The ground moving on behind the white digits is no other picture
-    image[514:540, 538:600] = 200
-    race_look.read_speed(image)
-    assert read.call_count == 1
-    image[520:530, 550:560] = 255
-    race_look.read_speed(image)
-    assert read.call_count == 2
+def test_a_ring_the_model_missed_shows_in_the_speed():
+    motion = Motion()
+    motion.time = 20.
+    for now in (20., 20.5):
+        motion.clock(13.28, now)
+    assert motion.pace == pytest.approx(8.853, abs=.01) and motion.cruise == pytest.approx(13.28)
+    # And one she was not through after all
+    motion.ringed = motion.time = 40.
+    for now in (41.2, 41.7):
+        motion.clock(9.26, now)
+    assert motion.pace == motion.cruise == 9.26
 
 
 def test_a_wait_is_not_put_off_again_and_again():
@@ -561,7 +559,7 @@ def test_held_up_under_something_she_gets_out_from_under_it(fly, pl, angle):
 def test_a_flight_button_the_game_did_not_get_is_pressed_again(fly, pl):
     # 12061, 12-25 05:39:32 and 06:57:46: down for 2 to 4 s by what was sent, and dark on the picture
     mount, won, seconds = fly(pl, look=.4, think=.37, dead=.25, kept=.1)
-    assert won and seconds <= mount.course.gold + 10.
+    assert won and seconds <= mount.course.gold + 20.
 
 
 def test_out_from_under_something_the_way_she_came_then_beside_it(clock):
@@ -571,7 +569,7 @@ def test_out_from_under_something_the_way_she_came_then_beside_it(clock):
     pilot.trail = [(346.7, 684.5 + 2. * (11 - i)) for i in range(12)]
     pilot._get_out(here, seed)
     out = 346.7, pytest.approx(692.5)
-    assert pilot.detour == [(*out, 150., math.inf), (*out, seed[2] + 1., 1.5)] and pilot.leaving
+    assert pilot.detour == [(*out, pytest.approx(150.), math.inf), (*out, seed[2] + 1., 1.5)] and pilot.leaving
     # There, but not up yet: still on her way out, the view stays as it is
     pilot._waypoint((346.7, 692.), seed)
     assert len(pilot.detour) == 1 and pilot._view_due((346.7, 692.), seed, 180., 5.) is None

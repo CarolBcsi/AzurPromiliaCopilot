@@ -5,17 +5,16 @@ that is held down, and if anything moves at all.
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass
+from functools import cache
 
 import cv2
 import numpy as np
-from alasio.base.image.imfile import crop
 
 from assets.explore.race.asset import MG_RACE_SEED
 from module.base.button import get_button
 from module.ocr.ocr import Digit
-from tasks.explore.minigames.race_ascent import OCR_SEED_METRES
+from tasks.explore.minigames.race_digits import SpeedShown, read_range
 from tasks.map.resource.const import CAMERA_FOCAL
 
 MARKER_SEARCH = (0, 60, 1280, 640)
@@ -71,65 +70,108 @@ class Marker:
         return edge is not None and edge[1] < -.6
 
 
+# The marker's ring and what is in it, x, y and radius in px on the template. Compared by colour there 99 of 100 markers
+# (780 of 12-24 and 12-25) are over MARKER_FITS, behind her wings as well, where the whole template in gray says .57 to
+# .85. Nothing else came over .69
+MARKER_DISC = 11.5, 3.5, 12.
+MARKER_FITS = .72
+# With the stars of a chest over it, on the lower edge and with a range that can be read
+MARKER_COVERED = .6
+# Looked for at half the size first: at so many places that fit this well
+MARKER_HINT = .4
+MARKER_HINTS = 10
+
+
+# How far off that place, px
+MARKER_OFF = 2
+
+
+@cache
+def _marker_template():
+    """
+    Returns:
+        tuple: The template at half the size in gray, its size, where the px of the marker are from each place within
+            MARKER_OFF, and their colours, normalised
+    """
+    image = get_button(MG_RACE_SEED).templates[0].image
+    height, width = image.shape[:2]
+    x, y, radius = MARKER_DISC
+    ys, xs = np.mgrid[:height, :width]
+    ys, xs = np.nonzero(np.hypot(xs - x, ys - y) < radius)
+    half = cv2.resize(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY), (width // 2, height // 2), interpolation=cv2.INTER_AREA)
+    offs = np.array([(v, u) for v in range(2 * MARKER_OFF + 1) for u in range(2 * MARKER_OFF + 1)])
+    return half, (width, height), (ys + offs[:, :1], xs + offs[:, 1:]), _normal(image[ys, xs][None])[0]
+
+
+def _normal(pixels):
+    pixels = pixels.reshape(len(pixels), -1).astype(np.float32)
+    pixels -= pixels.mean(axis=1, keepdims=True)
+    return pixels / np.maximum(np.linalg.norm(pixels, axis=1, keepdims=True), 1e-3)
+
+
+def find_markers(image):
+    """
+    Returns:
+        list: (how well it fits, x, y) of what may be a marker, the best first
+    """
+    half, (width, height), places, colours = _marker_template()
+    left, top, right, bottom = MARKER_SEARCH
+    gray = cv2.cvtColor(image[top:bottom, left:right], cv2.COLOR_RGB2GRAY)
+    fits = cv2.matchTemplate(cv2.resize(gray, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA), half,
+                             cv2.TM_CCOEFF_NORMED)
+    found = []
+    for _ in range(MARKER_HINTS):
+        _, value, _, (x, y) = cv2.minMaxLoc(fits)
+        if value < MARKER_HINT:
+            break
+        cv2.rectangle(fits, (x - 5, y - 5), (x + 5, y + 5), -1., -1)
+        x = min(max(left + 2 * x - MARKER_OFF, 0), image.shape[1] - width - 2 * MARKER_OFF)
+        y = top + 2 * y - MARKER_OFF
+        near = _normal(image[y:, x:][places]) @ colours
+        k = int(near.argmax())
+        if near[k] >= MARKER_COVERED:
+            y, x = y + k // (2 * MARKER_OFF + 1), x + k % (2 * MARKER_OFF + 1)
+            found.append((float(near[k]), x + width // 2, y + height // 2))
+    return sorted(found, reverse=True)
+
+
 def read_markers(image, ranged=True):
     """Every blue seed marker on screen, with the distance printed under it if `ranged`."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
-    button = get_button(MG_RACE_SEED)
-    markers = []
-    for hit in button.match_multi(image, similarity=.85, search=MARKER_SEARCH)[:3]:
-        markers.append(_marker(image, hit, ranged))
+    found = find_markers(image)
+    markers = [_marker(image, x, y, ranged) for value, x, y in found if value >= MARKER_FITS][:3]
     if not markers and ranged:
-        # The stars of a chest under the rider cover the marker: nine looks of 12-24 matched .57 to .84 there
-        for hit in button.match_multi(image, similarity=.57, search=MARKER_UNDER):
-            place = _marker(image, hit, False)
-            if place.bottom and place.radius <= 1.03:
-                marker = _marker(image, hit, True)
-                if marker.metres is not None:
-                    return [marker]
+        # The stars of a chest under the rider cover the marker: nine looks of 12-24
+        left, top, right, bottom = MARKER_UNDER
+        for _, x, y in found:
+            if left < x < right and top < y < bottom:
+                marker = _marker(image, x, y, False)
+                if marker.bottom and marker.radius <= 1.03:
+                    marker = _marker(image, x, y, True)
+                    if marker.metres is not None:
+                        return [marker]
     return markers
 
 
-def _marker(image, hit, ranged):
-    x1, y1, x2, y2 = hit.area
-    x, y = (x1 + x2) // 2, (y1 + y2) // 2
-    label = image[y + 11:y + 28, x - 20:x + 20]
-    return Marker(x, y, _read_range(label) if ranged and label.shape == (17, 40, 3) else None)
+def _marker(image, x, y, ranged):
+    return Marker(x, y, read_range(image, x, y) if ranged else None)
 
 
-_RANGES = {}
+_SPEED = SpeedShown()
 
 
-def _read_range(label):
-    """The printed range, OCR only for text pixels not seen recently: a hovering rider repeats them."""
-    key = (cv2.cvtColor(label, cv2.COLOR_RGB2GRAY) > 200).tobytes()
-    if key in _RANGES:
-        return _RANGES[key]
-    canvas = np.zeros((100, 240, 3), dtype=np.uint8)
-    canvas[8:93, 20:220] = cv2.resize(label, (200, 85), interpolation=cv2.INTER_CUBIC)
-    text = OCR_SEED_METRES.ocr_single_line(canvas).replace(' ', '')
-    match = re.fullmatch(r'(\d{1,3})m', text)
-    metres = int(match[1]) if match else None
-    if len(_RANGES) >= 64:
-        _RANGES.clear()
-    _RANGES[key] = metres
-    return metres
-
-
-_SPEEDS = {}
-
-
-def read_speed(image):
+def read_speed(image, now):
     """
-    The speed on the HUD, m/s. OCR only for text not seen before: she flies at four speeds, and 116 looks of a round
-    had four pictures of them.
+    The speed on the HUD, m/s. Up to 12-25 it was read once and taken for every later one: the pictures were told apart
+    by their white px, and the digits are green.
     """
-    key = (cv2.cvtColor(crop(image, OCR_SPEED.area, copy=False), cv2.COLOR_RGB2GRAY) > 240).tobytes()
-    if key not in _SPEEDS:
-        if len(_SPEEDS) >= 64:
-            _SPEEDS.clear()
-        _SPEEDS[key] = OCR_SPEED.ocr_single_line(image) / 100.
-    return _SPEEDS[key]
+    speed = _SPEED.read(image, now)
+    if speed is None:
+        speed = OCR_SPEED.ocr_single_line(image)
+        if speed >= 300:
+            _SPEED.learn(image, now, speed)
+    return speed / 100.
 
 
 def marker_place(here, seed, rise, camera):

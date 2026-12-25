@@ -54,7 +54,7 @@ class Mount:
     def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, upright=1.6,
                  noise=.3, rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None,
                  blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None, stray=0.,
-                 wings=0., statue=None, begun=0, place=None, dead=0., kept=0.):
+                 wings=0., statue=None, begun=0, place=None, dead=0., kept=0., frozen=False):
         self.clock, self.framed = clock, clock.now
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.random = random.Random(seed)
@@ -82,6 +82,8 @@ class Mount:
         # Of the presses of a flight button that are held, and of the releases: the game never sees it (12061, 12-25
         # 05:39:32 and 06:57:46)
         self.dead, self.kept = dead, kept
+        # The speed on the HUD is read once and taken for every later one
+        self.frozen = frozen
         # Where the minimap finds her only by a search of the whole map, every fourth look, unconfirmed: x, z, radius
         self.plain = plain
         # Of a look: the minimap takes a place 50 m on that looks the same for hers, until it is told otherwise
@@ -420,6 +422,8 @@ class Mount:
             return wrong
         return self.count, total - self.count, total
 
-    def hud_speed(self, image):
+    def hud_speed(self, image, now=None):
         """In m/s, .3 s behind her place"""
+        if self.frozen:
+            return 8.05
         return round(next((v for t, v in reversed(self.speeds) if t <= self.time - .3), 0.), 2)

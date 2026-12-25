@@ -98,7 +98,14 @@ class Motion:
         since = now - self.ringed
         if speed < 3. or abs(speed - last) > .02 * speed or since < 1. or RING_TIME - .2 < since < RING_TIME + 1.:
             return
-        self.pace = speed / (RING if since < RING_TIME else 1.)
+        fast = speed > (1. + RING) / 2 * self.pace
+        if fast and since > RING_TIME:
+            # Through a ring the model had her pass by
+            self.ringed = now - 1.
+        elif not fast and since < RING_TIME:
+            # And past one it had her go through
+            self.ringed = -math.inf
+        self.pace = speed / (RING if fast else 1.)
 
     @property
     def velocity(self):
