@@ -765,7 +765,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             done = self.tech_react(mode, after=after, least=least)
         if not done:
             return ''
-        # As good as none until it is counted: a flash taken for a wind-up kept her dodging for ever
+        # As good as none until it is counted: with a flash taken for a wind-up on every look she fights 4 s in ~24
         self._objective_calm += 1
         if reflect:
             self._objective_reflect += 1

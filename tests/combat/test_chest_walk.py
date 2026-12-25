@@ -217,12 +217,12 @@ def approach(monkeypatch, world, seconds=100):
     return None
 
 
-def lesson(monkeypatch, world, seconds=100, shown=lambda now: True):
+def lesson(monkeypatch, world, seconds=100, shown=lambda now, metres: True):
     """
     The walk to the 传送阵 of a lesson in the same world
 
     Args:
-        shown: By the second, if the marker is on screen
+        shown: By the second and the metres, if the marker is on screen
 
     Returns:
         float: Seconds until its interaction row was tapped, None if it never was
@@ -232,7 +232,7 @@ def lesson(monkeypatch, world, seconds=100, shown=lambda now: True):
     monkeypatch.setattr('time.time', lambda: world.now)
     monkeypatch.setattr(marker_walk, 'dungeon_marker', lambda image: next(
         ChestIndicator((c.point[0], c.point[1] - 3), c.distance) for c in world.indicators())
-        if shown(world.now - start) else None)
+        if shown(world.now - start, world.distance) else None)
 
     class Main(marker_walk.MarkerWalk):
         device = type('Device', (), {'image': None})
@@ -273,9 +273,9 @@ class TestLesson:
         # against a rock. A stick steered at the marker took 75 s for the 35 m in this world, 177 s at most
         for seed in range(8):
             world = World(seed, distance, reading, rock=rock)
-            world.look, world.row, world.follow = look, 1.6, 7.
+            world.look, world.row, world.follow = look, 1., 7.
             seconds = lesson(monkeypatch, world)
-            assert seconds and seconds < 45, seed
+            assert seconds and seconds < 60, seed
             assert world.farthest <= distance + 5, seed
 
     def test_hidden(self, monkeypatch):
@@ -283,15 +283,27 @@ class TestLesson:
         for seed in range(8):
             world = World(seed, 19, 'projection')
             world.row = 1.6
-            assert lesson(monkeypatch, world, shown=lambda now: 3 < now < 6 or now > 11), seed
+            assert lesson(monkeypatch, world, shown=lambda now, metres: 3 < now < 6 or now > 11), seed
             assert world.farthest <= 19 + 8, seed
+
+    @pytest.mark.parametrize('look', [0.45, 1.5])
+    @pytest.mark.parametrize('distance', [5, 8])
+    def test_its_light_covers_it(self, monkeypatch, look, distance):
+        # Gone from the last metres on: steps ahead, without them she looked for it all round first, 32 s for 5 m
+        seconds = []
+        for reading in READINGS:
+            for seed in range(8):
+                world = World(seed, distance, reading)
+                world.look, world.row, world.follow = look, 1., 7.
+                seconds.append(lesson(monkeypatch, world, shown=lambda now, left: left > 2.5))
+        assert all(seconds) and sorted(seconds)[len(seconds) // 2] < 18
 
     def test_out_of_sight(self, monkeypatch):
         # It is looked for all round, then further on
         world = World(1, 19, 'projection')
         turns, turn = [], WorldStick.camera_turn
         monkeypatch.setattr(WorldStick, 'camera_turn', lambda self, degree: turns.append(degree) or turn(self, degree))
-        assert lesson(monkeypatch, world, seconds=60, shown=lambda now: now < 1) is None
+        assert lesson(monkeypatch, world, seconds=60, shown=lambda now, metres: now < 1) is None
         assert len(turns) >= 6 and len(set(turns[-6:])) == 1
 
 

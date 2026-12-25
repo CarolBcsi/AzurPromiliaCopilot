@@ -107,6 +107,8 @@ WALK_GAP_SLOW = 2.
 # 200 held ones of the lessons of 12-18 and 12-26
 BLUE_CENTRE = (638, 361)
 BLUE_BAND = 0.015
+# Steps ahead when a marker that was in view is gone, before the view turns to look for it
+MARKER_STEPS = 2
 
 
 def blue_blobs(image):
@@ -776,8 +778,9 @@ class MarkerWalk:
     _marker_metres = 0
     _marker_seen = 0.
     _marker_side = 1
-    # Degrees the view turned to look for it since then
+    # Degrees the view turned to look for it since then, and the steps ahead before that
     _marker_turned = 0
+    _marker_steps = 0
 
     @cached_property
     def _marker_walk(self):
@@ -793,7 +796,7 @@ class MarkerWalk:
         self._marker_metres = 0
         self._marker_seen = 0.
         self._marker_side = 1
-        self._marker_turned = 0
+        self._marker_turned = self._marker_steps = 0
         self._marker_walk.reset()
 
     def marker_walk_step(self):
@@ -825,6 +828,7 @@ class MarkerWalk:
         self._marker_seen = now
         self._marker_side = 1 if marker.point[0] >= walk.centre[0] else -1
         self._marker_turned = 0
+        self._marker_steps = MARKER_STEPS if walk.is_held(marker) else 0
         # In the light of a 传送阵 the metres are often not read: those of the look before then, without any she runs
         distance = self._marker_metres = self._marker_reader.read(marker.distance) or self._marker_metres
         walk.step(MarkerPoint(marker.point, distance))
@@ -840,9 +844,16 @@ class MarkerWalk:
         elif joystick.point is not None:
             # Behind an effect or a button
             walk.stand()
-        elif now - self._marker_seen > APPROACH_SEEK:
+        elif self._marker_steps < MARKER_STEPS:
+            # The light of the place covers it, or an effect: ahead, the view was turned to it
+            self._marker_steps += 1
+            joystick.camera = 0.
+            joystick.hold(0., 0.3, run=False)
+            walk.unsettle()
+        elif now - frame_age(self) - self._marker_seen > APPROACH_SEEK:
+            # On a frame that shows the turn before
             walk.turn_view(60 * self._marker_side)
-            self._marker_seen = now
+            self._marker_seen = time.time()
             self._marker_turned += 60
         return 'lost'
 
