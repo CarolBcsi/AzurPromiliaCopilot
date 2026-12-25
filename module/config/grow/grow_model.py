@@ -9,6 +9,7 @@ import typing_extensions as e
 # ``` python -m module.config.gen ```
 
 LITERAL_Grow_GearEquip = t.Literal['empty', 'plan', 'one_key', 'keep']
+LITERAL_Grow_GearOutside = t.Literal['report', 'take']
 LITERAL_Grow_GearOrder = t.Literal['guide', 'all']
 LITERAL_Grow_TargetAuto = t.Literal['content', 'cap']
 
@@ -20,6 +21,7 @@ class Grow(a.GroupBase):
     QueueKibo: bool = True
     TeamGear: bool = False
     GearEquip: LITERAL_Grow_GearEquip = 'empty'
+    GearOutside: LITERAL_Grow_GearOutside = 'report'
     GearOrder: LITERAL_Grow_GearOrder = 'guide'
     TeamSoul: bool = False
     TeamStar: bool = False

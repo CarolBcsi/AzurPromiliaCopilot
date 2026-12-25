@@ -45,6 +45,14 @@
         "value": "empty",
         "option": ["empty", "plan", "one_key", "keep"]
       },
+      "GearOutside": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "GearOutside",
+        "dt": "select",
+        "value": "report",
+        "option": ["report", "take"]
+      },
       "GearOrder": {
         "task": "Grow",
         "group": "Grow",

@@ -5,6 +5,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from module.config.config_file import ConfigFile
 from module.turns import turn_stopped
 from tasks.daily.activity import ActivityUI
 from tasks.daily.keywords import ActivityQuest_3, ActivityQuest_4, ActivityQuest_5
@@ -127,7 +128,6 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
             list[dict]: TeamSet's leveling queue, team.json kibo_targets: the kibo the guides pick for a character that
                 wait below the level of the one it carries. grow_queue_kibo() writes the levels in
         """
-        from module.config.config_file import ConfigFile
         return ConfigFile(self.config, 'team').load().get('kibo_targets') or []
 
     def member_successor(self, row):
@@ -502,7 +502,6 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         Returns:
             bool: If a level went up
         """
-        from module.config.config_file import ConfigFile
         if not self.kibo_queue or 'fruit' in self.grow_short:
             return False
         logger.hr('Queued kibo', level=2)

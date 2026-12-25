@@ -556,7 +556,7 @@ def grow_on(clock, monkeypatch, account):
 
     queue = {'kibo_targets': [{'kibo': str(i), 'level': row[0], 'current_level': row[2]}
                               for i, row in enumerate(account.queue)]}
-    monkeypatch.setattr('module.config.config_file.ConfigFile', lambda config, name: SimpleNamespace(
+    monkeypatch.setattr('tasks.grow.grow.ConfigFile', lambda config, name: SimpleNamespace(
         load=lambda: copy.deepcopy(queue), save=lambda state: None))
 
     def ui_ensure(page, *args, **kwargs):

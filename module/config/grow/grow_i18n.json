@@ -90,7 +90,7 @@
         "help": [
           "提升队伍装备前是否先点游戏的一键装备。一键装备只比较单件数值，会拆散套装、换上其他属性的武器。",
           "有空位时：只给有空装备位的成员使用（会同时重选这名成员的其他部位）；每次：每次养成都给全队使用；保持现有装备：从不使用。",
-          "按规划穿戴：除了给空位使用，还会把背包里养成规划推荐的装备换上。换不换是算出来的：用现有材料强化之后，全队伤害不低于现在，掉的生命也能由多出的伤害补回来，才会换；换下的套装会交给用得上的队员。不划算就保持原样，日报里写明还差什么，差的材料先留着不给其他装备用。换装不花材料，不会拿走别人穿着的，也不会熔炼任何装备"
+          "按规划穿戴：除了给空位使用，还会把背包里养成规划推荐的装备换上。换不换是算出来的：用现有材料强化之后，全队伤害不低于现在，掉的生命也能由多出的伤害补回来，才会换；换下的套装会交给用得上的队员。不划算就保持原样，日报里写明还差什么，差的材料先留着不给其他装备用。换装不花材料，也不会熔炼任何装备；被队伍以外的角色穿着的，按「规划装备被队外角色穿着时」处理"
         ],
         "option_i18n": {
           "empty": "有空位时",
@@ -104,7 +104,7 @@
         "help": [
           "Whether to press the game's 一键装备 before the team's gear is raised. It compares single pieces only: it breaks sets and puts on weapons of another element.",
           "Empty slot: only on a member with an empty gear slot (its other slots are picked again too); every run: on the whole team each time; keep: never.",
-          "Wear the plan: besides empty slots, puts on the pieces the growth plan names that lie in the bag. Whether to is calculated, not tested in a fight: only if, raised with the materials you have, the squad deals no less damage than now and the extra damage makes up for any HP lost. A set taken off goes to the member who can use it. Otherwise everything stays, the daily report says what is missing, and those materials are kept from other gear. Changing gear costs nothing, never takes a piece somebody wears, and nothing is ever smelted"
+          "Wear the plan: besides empty slots, puts on the pieces the growth plan names that lie in the bag. Whether to is calculated, not tested in a fight: only if, raised with the materials you have, the squad deals no less damage than now and the extra damage makes up for any HP lost. A set taken off goes to the member who can use it. Otherwise everything stays, the daily report says what is missing, and those materials are kept from other gear. Changing gear costs nothing, and nothing is ever smelted. For a piece worn outside the team see \"Planned gear worn outside the team\""
         ],
         "option_i18n": {
           "empty": "Empty slot",
@@ -118,13 +118,51 @@
         "help": [
           "チームの装備を強化する前に、ゲームの「一括装備」を押すかどうかです。一括装備は1つずつの数値しか比べないため、セットを崩したり、ほかの属性の武器に替えたりします。",
           "空き枠がある時のみ：装備していない部位があるメンバーにだけ使います（そのメンバーのほかの部位も同時に選び直されます）。毎回：育成のたびにチーム全員に使います。現在の装備を維持：一切使いません。",
-          "育成計画どおりに装備：空き枠に使うほか、バッグにある育成計画の推奨装備に入れ替えます。入れ替えるかどうかは計算で決めます（実戦の測定値ではありません）：手持ちの素材で強化したあとにチーム全体のダメージが今より下がらず、減る HP の分もダメージの増加で補える場合だけ入れ替えます。外したセットは、使えるメンバーに渡します。割に合わないときはそのままにして、足りないものをデイリーレポートに書き、その素材はほかの装備に使わず残します。入れ替えに素材は使わず、ほかのキャラが着けている装備は外さず、装備の分解も一切しません。"
+          "育成計画どおりに装備：空き枠に使うほか、バッグにある育成計画の推奨装備に入れ替えます。入れ替えるかどうかは計算で決めます（実戦の測定値ではありません）：手持ちの素材で強化したあとにチーム全体のダメージが今より下がらず、減る HP の分もダメージの増加で補える場合だけ入れ替えます。外したセットは、使えるメンバーに渡します。割に合わないときはそのままにして、足りないものをデイリーレポートに書き、その素材はほかの装備に使わず残します。入れ替えに素材は使わず、装備の分解も一切しません。チーム外のキャラが着けている装備は「チーム外のキャラが推奨装備を着けている時」の設定に従います。"
         ],
         "option_i18n": {
           "empty": "空き枠がある時のみ",
           "plan": "育成計画どおりに装備",
           "one_key": "毎回使用する",
           "keep": "現在の装備を維持"
+        }
+      }
+    },
+    "GearOutside": {
+      "zh-CN": {
+        "name": "规划装备被队外角色穿着时",
+        "help": [
+          "养成规划推荐的装备正被队伍以外的角色穿着时怎么办。只在其他编队里的角色也算队伍以外。",
+          "只写进日报：不动那名角色，日报写明是哪一件、换过来大约强多少。",
+          "换给队伍：「一键装备」选了「按规划穿戴」时才生效，按同样的计算，全队不会变弱才换；原来穿着它的角色就没有这件装备了。队员之间不会互相拿走"
+        ],
+        "option_i18n": {
+          "report": "只写进日报",
+          "take": "换给队伍"
+        }
+      },
+      "en-US": {
+        "name": "Planned gear worn outside the team",
+        "help": [
+          "What to do when a character outside the team wears a piece the growth plan names. Characters who are only in your other squads (编队) count as outside too.",
+          "Only report: that character is left alone; the daily report names the piece and roughly what it would bring.",
+          "Give it to the team: only with 一键装备 set to \"Wear the plan\", and by the same calculation, so only if the squad is no weaker for it. The character who wore it loses that piece. Nothing is taken from a member of the team this way"
+        ],
+        "option_i18n": {
+          "report": "Only report",
+          "take": "Give it to the team"
+        }
+      },
+      "ja-JP": {
+        "name": "チーム外のキャラが推奨装備を着けている時",
+        "help": [
+          "育成計画の推奨装備を、チーム外のキャラが装備している場合の動作です。ほかの編成にだけ入っているキャラもチーム外として扱います。",
+          "レポートに書くだけ：そのキャラの装備は変えません。どの装備か、入れ替えるとどのくらい強くなるかをデイリーレポートに書きます。",
+          "チームに回す：「一括装備」が「育成計画どおりに装備」の時だけ有効です。同じ計算で、チームが弱くならない場合だけ入れ替えます。元のキャラはその装備を失います。この設定でチームのメンバーから装備を取ることはありません。"
+        ],
+        "option_i18n": {
+          "report": "レポートに書くだけ",
+          "take": "チームに回す"
         }
       }
     },
