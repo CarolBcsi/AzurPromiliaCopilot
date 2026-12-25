@@ -393,7 +393,7 @@ class _BossAim(KiboCatchUI):
         return False
 
 
-def test_a_boss_is_looked_for_past_a_lock_without_a_rate():
+def test_a_boss_is_looked_for_past_a_lock_without_a_rate(monkeypatch):
     # Live 12-25 15:45: two star-links at 环影猴 ended at the first such lock, the rest of the sweep was not looked at
     boss = {'use_plates': False, 'adsorb': False, 'go_on': True}
     ui = _BossAim(boss=(60, 0))
@@ -403,6 +403,11 @@ def test_a_boss_is_looked_for_past_a_lock_without_a_rate():
     ui = _BossAim(boss=(60, 0))
     assert not ui.starlink_aim(use_plates=False, adsorb=False)
     assert ui.done == ['cancelled'] and (60, 0) not in ui.moves
+    # Not after 25 s
+    monkeypatch.setattr('tasks.kibo.catch.AIM_DOWN_SECONDS', 0)
+    ui = _BossAim(boss=(60, 0))
+    assert not ui.starlink_aim(sweep=boss_aim_sweep(), **boss) and (60, 0) not in ui.moves
+    monkeypatch.undo()
     # Nothing but such locks, the last point of the sweep is one: each point is gone to, and then it ends
     ui = _BossAim()
     assert not ui.starlink_aim(**boss, sweep=boss_aim_sweep())
@@ -420,7 +425,7 @@ def test_frames_of_a_boss_star_link_without_a_card(monkeypatch, thrown):
     ui.starlink_aim(sweep=boss_aim_sweep(), use_plates=False, adsorb=False, go_on=True)
     # As it was then, not as the screen is when they are written
     ui.device.image[:] = 9
-    ui.aim_frames_save()
+    ui.aim_frames_save('none')
     kinds = [kind for _, kind, _ in saved]
     if thrown:
         assert not saved
@@ -431,11 +436,17 @@ def test_frames_of_a_boss_star_link_without_a_card(monkeypatch, thrown):
     saved.clear()
     assert ui.aim_frames is None
     ui.starlink_aim(use_plates=False, adsorb=False)
-    ui.aim_frames_save()
+    ui.aim_frames_save('none')
     assert not saved
     ui.throws_log, ui.aim_frames = [], []
-    ui.aim_frames_save()
+    ui.aim_frames_save('none')
     assert [row[1:] for row in saved] == [('end', 9)]
+    # Nothing went wrong there, no card was wanted
+    saved.clear()
+    for result in ('full', 'box_full', 'no_card', 'low_rate'):
+        ui.aim_frames = []
+        ui.aim_frames_save(result)
+    assert not saved
 
 
 class _StubTimer:
