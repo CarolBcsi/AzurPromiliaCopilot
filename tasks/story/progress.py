@@ -110,15 +110,6 @@ def story_done(state):
     return _story_done_at(current, order=node_order(quest), node=open_node(quest, step))
 
 
-def story_done_all():
-    """
-    Returns:
-        callable: condition str -> True for every quest and step in the released main_chain(), None for everything else
-            (e.g. quests added in later updates, side quests, unknown condition types)
-    """
-    return _story_done_at(len(main_chain()))
-
-
 @lru_cache(maxsize=None)
 def _plane_first_index():
     """
@@ -260,7 +251,8 @@ def story_save(config, state):
 
 def story_save_completed(config):
     """
-    Record that all released main story quests are completed (星之旅谣 shows 敬请期待).
+    Record that all released main story quests are completed (星之旅谣 shows 敬请期待): the last quest of the chain as
+    it is today, because the next game version makes the chain longer and its new quests are not done.
 
     Args:
         config (Config | str):
@@ -270,20 +262,23 @@ def story_save_completed(config):
     data = file.load() if file.exists() else {}
     data.pop('quest', None)
     data.pop('target', None)
-    data['completed'] = True
+    data['completed'] = main_chain()[-1]
     file.save(data)
 
 
 def story_completed(config):
     """
     Returns:
-        bool: True if StoryQuest recorded that all released main quests are done
+        int: How many quests of main_chain() are done because the story was finished when StoryQuest read it, 0 if it
+            was not
     """
     from module.config.config_file import ConfigFile
     file = ConfigFile(config, STORY_FILE)
     if not file.exists():
-        return False
-    return bool(file.load().get('completed'))
+        return 0
+    last = file.load().get('completed')
+    chain = main_chain()
+    return chain.index(last) + 1 if last in chain else 0
 
 
 def parked_load(config):
@@ -348,11 +343,9 @@ def story_condition(config):
         callable: condition str -> True / False / None; always None if neither StoryQuest nor activated teleports prove
             any progress
     """
-    if story_completed(config):
-        return story_done_all()
-
     state = story_load(config)
     floor_index, proved_conditions, proved_steps = _teleport_story_bounds(config)
+    floor_index = max(floor_index, story_completed(config))
     has_floor = bool(floor_index or proved_conditions or proved_steps)
     floor = _floor_done(floor_index, proved_conditions, proved_steps) if has_floor else None
 

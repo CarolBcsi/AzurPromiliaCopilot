@@ -114,7 +114,7 @@ class TestRecord:
 
         monkeypatch.setattr(config_file, 'ConfigFile', config_file_tmp)
         story_save_completed('test')
-        assert story_completed('test') is True
+        assert story_completed('test') == len(main_chain())
         assert story_load('test') is None
 
         done = story_condition('test')
@@ -134,7 +134,26 @@ class TestRecord:
 
         # A future story quest clears completed
         story_save('test', state(102035, 10203501))
-        assert story_completed('test') is False
+        assert story_completed('test') == 0
+
+    def test_completed_story_ends_where_the_version_ended(self, tmp_path, monkeypatch):
+        # A later game version makes the chain longer: its new quests are not done because the old last one was
+        from module.config import config_file
+        from tasks.story import progress
+        real = config_file.ConfigFile
+
+        def config_file_tmp(config, name, version=1, folder=None):
+            return real(config, name, version=version, folder=str(tmp_path))
+
+        monkeypatch.setattr(config_file, 'ConfigFile', config_file_tmp)
+        chain = main_chain()
+        monkeypatch.setattr(progress, 'main_chain', lambda: chain[:-2])
+        progress.story_save_completed('test')
+        monkeypatch.setattr(progress, 'main_chain', lambda: chain)
+        done = progress.story_condition('test')
+        assert done(f'2007#{chain[-3]}') is True
+        assert done(f'2007#{chain[-2]}') is None
+        assert done(f'2007#{chain[-1]}') is None
 
     @image('base/world_day.webp')
     def test_story_state_saves_completed_only_on_coming_soon(self, main: StoryQuest, tmp_path, monkeypatch):
@@ -157,7 +176,7 @@ class TestRecord:
 
         main.journal_main = fake_empty
         assert main.story_state() is None
-        assert story_completed(main.config) is False
+        assert story_completed(main.config) == 0
         assert storm in main.nav_gates_closed(100000)
 
         # End-of-story notice ("敬请期待") saves completed and refreshes nav_story
@@ -167,7 +186,7 @@ class TestRecord:
 
         main.journal_main = fake_completed
         assert main.story_state() is None
-        assert story_completed(main.config) is True
+        assert story_completed(main.config) == len(main_chain())
         assert storm not in main.nav_gates_closed(100000)
         assert WorldGate.instances[1800017] not in main.nav_gates_closed(100000)
 
