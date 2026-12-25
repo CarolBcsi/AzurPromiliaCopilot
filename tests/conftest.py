@@ -77,14 +77,16 @@ class MemoryFile:
 def kibo_box_file(monkeypatch):
     """
     What is known of a full 奇波小屋 (KiboBoxFull) stays in the test, whatever config it has. There is room unless the
-    test says otherwise
+    test says otherwise: the houses were counted just now, so no task goes to count them
 
     Returns:
         MemoryFile:
     """
-    from tasks.kibo.box_full import KiboBoxFull
-    file = MemoryFile()
-    monkeypatch.setattr(KiboBoxFull, 'for_config', classmethod(lambda cls, config: cls(file)))
+    from tasks.kibo import box_full
+    file, counted = MemoryFile(), MemoryFile()
+    counted.save({'fill': {'time': int(time.time()), 'occupied': 100, 'capacity': 600}})
+    monkeypatch.setattr(box_full.KiboBoxFull, 'for_config', classmethod(lambda cls, config: cls(file)))
+    monkeypatch.setattr(box_full, 'ConfigFile', lambda config, name: counted)
     return file
 
 
