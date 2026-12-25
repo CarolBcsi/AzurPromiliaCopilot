@@ -15,7 +15,7 @@ from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
 from tasks.home.building import idle_stations
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeLaborType
-from tasks.home.loop.catalog import CRAFT_SATIETY, item_products, recipe_key
+from tasks.home.loop.catalog import CRAFT_SATIETY, food_boost, item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily, game_days
 from tasks.home.loop.day import MINED, item_name, loop_day
 from tasks.home.loop.economy import BASE_SATIETY
@@ -69,6 +69,8 @@ class HomeLoopNotes:
     loop_hatching = False
     # Satiety on the table when this visit came, None if not read
     loop_came = None
+    # LoopDay of the end of this visit
+    loop_planned = None
     # Of the reads of this visit: hours since the last one, satiety gone from the table, and what was expected
     loop_eaten = (0., 0, 0)
     # key -> amount of the goods of the stations the characters need, see loop_records()
@@ -89,6 +91,7 @@ class HomeLoopNotes:
         self.loop_income = 0
         self.loop_week = None
         self.loop_came = None
+        self.loop_planned = None
         self.loop_eaten = (0., 0, 0)
         self.loop_begun = []
         self.loop_needs = {}
@@ -139,7 +142,7 @@ class HomeLoopNotes:
             player_level=known_player_level(self.config, default=0),
             reset=next_reset(now),
         )
-        day = self.loop_today(now)
+        day = self.loop_planned = self.loop_today(now)
         self.loop_count(state, plan, now, day.plan.coins)
         state.save()
         self.loop_log(plan, task, seconds)
@@ -369,6 +372,21 @@ class HomeLoopNotes:
         self.loop_state.table_max = total
         self.loop_state.counts.pop('satiety', None)
         self.loop_state.note_count('satiety', current)
+
+    def food_laid(self, food, satiety):
+        super().food_laid(food, satiety)
+        if self.loop_state is not None:
+            more = food_boost(known_player_level(self.config, default=0))
+            self.loop_state.note_used(f'common_item:{food.id}', round(satiety / (food.pet_satiety * more)))
+
+    def food_out(self, foods):
+        super().food_out(foods)
+        if self.loop_state is not None:
+            for food in foods:
+                key = f'common_item:{food.id}'
+                # seen with our own eyes: not to be doubted for the number before
+                self.loop_state.counts.pop(key, None)
+                self.loop_state.note_count(key, 0)
 
     def loop_count_eaten(self, current):
         """

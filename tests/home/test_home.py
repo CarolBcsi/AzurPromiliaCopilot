@@ -289,9 +289,31 @@ class TestSatietyRate:
         main.hub_satiety = (4950, 30700)
         assert not main.table_low() and main.table_hours() == 6
 
+    def test_what_the_table_took(self, monkeypatch):
+        # live 12-25 15:39: a tap laid 129 biscuits, then nothing was left in the bag
+        from types import SimpleNamespace
+
+        from tasks.home import feed
+        from tasks.home.keywords import HomeFood
+        biscuit = HomeFood.find('普通小份波波饼')
+        reads = [(1061, 30700), (0, 0), (1061, 30700), (4000, 30700), (8156, 30700)]
+        seen, stacks = [], [(biscuit, None), (biscuit, None), None]
+        main = feed.HomeFeed.__new__(feed.HomeFeed)
+        main.device = SimpleNamespace(click=lambda _: None)
+        main.loop = lambda skip_first: iter(range(len(reads)))
+        main.on_page = lambda page: True
+        main.get_food_satiety = lambda: reads.pop(0)
+        main.find_food = lambda foods: stacks.pop(0)
+        main.record_satiety = lambda current, total: None
+        main.food_laid = lambda food, satiety: seen.append((food, satiety))
+        main.food_out = seen.append
+        assert main.feed_table(25876, [biscuit]) == 2
+        assert seen == [(biscuit, 2939), (biscuit, 4156), [biscuit]]
+        assert main.hub_satiety == (8156, 30700)
+
 
 class TestChoreDelay:
-    def minutes(self, monkeypatch, finish, food, hours=4):
+    def minutes(self, monkeypatch, finish, food, hours=4, ready=None):
         from types import SimpleNamespace
 
         from alasio.base.timer import getnow
@@ -300,7 +322,7 @@ class TestChoreDelay:
         monkeypatch.setattr(home, 'home_hours', lambda config: hours)
         targets = []
         config = SimpleNamespace(task_delay=lambda target, server_update: targets.append(target))
-        home.chore_delay(config, finish, food_hours=food)
+        home.chore_delay(config, finish, food_hours=food, food_ready=ready)
         return round((targets[0] - getnow()).total_seconds() / 60)
 
     def test_hungry(self, monkeypatch):
@@ -321,6 +343,13 @@ class TestChoreDelay:
         assert self.minutes(monkeypatch, finish, food=3) == 82
         assert self.minutes(monkeypatch, finish, food=6) == 182
 
+    def test_food_for_an_empty_table(self, monkeypatch):
+        # live 12-25 15:30: 400 biscuits were done after 6 min, the table was empty and the next run an hour away
+        assert self.minutes(monkeypatch, [380, 2460], food=0.2, ready=380) == 8
+        # with food for a while they wait like the others
+        assert self.minutes(monkeypatch, [380, 2460], food=5, ready=380) == 122
+        assert self.minutes(monkeypatch, [380, 2460], food=3, ready=380) == 62
+
     def test_nothing_cooks(self, monkeypatch):
         assert self.minutes(monkeypatch, [], food=0) == 242
 
@@ -338,7 +367,8 @@ class TestHomeCookFeeds:
         monkeypatch.setattr(home, 'home_coin_guide', lambda config: True)
         monkeypatch.setattr(home, 'home_arg', lambda config, group, arg, default: enable)
         monkeypatch.setattr(home, 'quests_call', lambda config: done.append('quests'))
-        monkeypatch.setattr(home, 'chore_delay', lambda config, finish, food_hours: done.append(food_hours))
+        monkeypatch.setattr(home, 'chore_delay', lambda config, finish, food_hours, food_ready:
+                            done.append(food_hours))
         main = home.HomeCookTask.__new__(home.HomeCookTask)
         main.config = SimpleNamespace()
         main.loop_begin = main.home_state = lambda: None

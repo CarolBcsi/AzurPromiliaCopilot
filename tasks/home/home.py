@@ -59,7 +59,7 @@ def chore_wait(finish, hours):
     return min(max(half, pace // 2), max(pace, rows[0]))
 
 
-def chore_delay(config, finish, *, food_hours=None):
+def chore_delay(config, finish, *, food_hours=None, food_ready=None):
     """
     Delay a chore to when half of its batches are done, see chore_wait(); if none works, to the pace of the Home task
     (Home.RunInterval).
@@ -69,11 +69,14 @@ def chore_delay(config, finish, *, food_hours=None):
         finish (list[int]): Seconds until each working row is done
         food_hours (float | None): Hours until the feeding table is empty: the first batch is collected FOOD_MARGIN
             before, but not after every batch of a minute or two, a cook without materials never fills the table
+        food_ready (int | None): Seconds until the food at work is done if it is enough for a visit of its own: with a
+            table that does not last it is fetched then
     """
     hours = home_hours(config)
     wait = chore_wait(finish, hours)
     if food_hours is not None and finish:
-        wait = min(wait, max(min(finish), int(hours * 3600) // HUNGRY_RUNS, int((food_hours - FOOD_MARGIN) * 3600)))
+        soonest = max(min(finish), int(hours * 3600) // HUNGRY_RUNS) if food_ready is None else food_ready
+        wait = min(wait, max(soonest, int((food_hours - FOOD_MARGIN) * 3600)))
     target = getnow() + timedelta(seconds=wait) + CHORE_MARGIN
     logger.info(f'Next run: {target.astimezone()} ({len(finish)} rows working)')
     config.task_delay(target=target, server_update=True)
@@ -199,12 +202,13 @@ class HomeCookTask(HomeLoopRun, HomeCook):
         # the food just taken goes to an empty table now, Home may be hours away (live 12-23: 74 biscuits lay in the bag
         # from 11:07 to 13:52, the table at 0)
         feeding = home_arg(self.config, 'HomeFeed', 'Enable', True)
-        fed = self.feed() if feeding and self.table_low() else 0
+        fed = self.feed() if feeding and self.table_low() and self.loop_food_left() else 0
         if started > 0 or fed > 0:
             # a cooking and a feeding count for the daily quests
             quests_call(self.config)
         self.loop_end('HomeCook')
-        chore_delay(self.config, finish, food_hours=self.table_hours() if feeding else None)
+        chore_delay(self.config, finish, food_hours=self.table_hours() if feeding else None,
+                    food_ready=self.food_ready())
 
 
 class HomeMillTask(HomeLoopRun, HomeMill):

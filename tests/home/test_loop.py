@@ -182,12 +182,42 @@ class TestStations:
         assert (station.speed, station.until, station.free) == (1, T + 10, 3)
 
     def test_speed_of_the_kibo(self, state):
-        state.note_started(SMELTER, 303005, 100, 10, now=T)
-        state.note_rows(SMELTER, [400], 4, now=T)
+        piece = HomeProduct.find(305001).time
+        state.note_started(SMELTER, 305001, 1000, piece, now=T)
+        state.note_rows(SMELTER, [int(400 * piece)], 4, now=T)
         assert state.stations[SMELTER].speed == 0.4
-        assert state.stations[SMELTER].until == T + 400
-        state.note_started(SMELTER, 303005, 100, 10, now=T + 500)
-        assert state.stations[SMELTER].until == T + 900
+        assert state.stations[SMELTER].until == T + 400 * piece
+        state.note_started(SMELTER, 305001, 100, piece, now=T + 500 * piece)
+        assert state.stations[SMELTER].until == T + 540 * piece
+
+    @pytest.mark.parametrize('building, rows, shown, pace, end', [
+        # 12-25 14:06 to 15:29: (product, pieces, seconds after the first start), the one time shown and when
+        (1000, [(800021, 58, 0), (302001, 500, 6), (800013, 3, 12), (800018, 41, 21)], (674, 22), .6, 2130),
+        (2004, [(304006, 500, 0), (301002, 500, 6), (304001, 426, 12), (306001, 500, 18)], (981, 19), .333, 2426),
+        # 32 flours are done before the panel is left: the time is the one of the second row
+        (2014, [(400301, 32, 0), (400401, 500, 11), (400601, 166, 22), (400201, 2, 33)], (499, 33), .333, 700),
+        (10001, [(9102001, 100, 0), (9102001, 100, 6), (9102001, 100, 12), (9102001, 100, 18)], (482, 18), .5, 2000),
+    ])
+    def test_pace_of_a_full_queue(self, state, building, rows, shown, pace, end):
+        for product, amount, at in rows:
+            state.note_started(building, product, amount, HomeProduct.find(product).time, now=T + at)
+        left, at = shown
+        done = 4 - len(rows) + (building == 2014)
+        state.note_rows(building, [left] + [left + 60 * i for i in range(1, 4 - done)], 4, now=T + at)
+        station = state.stations[building]
+        assert station.speed == pytest.approx(pace, abs=.006)
+        assert station.until - T == pytest.approx(end, rel=.02)
+
+    def test_no_pace_of_a_hungry_kibo(self, state):
+        piece = HomeProduct.find(305001).time
+        state.note_started(SMELTER, 305001, 1000, piece, now=T)
+        # an hour later half of it is done: the table may have been empty. The end is known all the same
+        state.note_rows(SMELTER, [int(500 * piece)], 4, now=T + 3600)
+        assert state.stations[SMELTER].speed == 1
+        assert state.stations[SMELTER].until == T + 3600 + 500 * piece
+        # a row the player began is in no record
+        state.note_rows(SMELTER, [600, 660], 4, now=T + 3700)
+        assert state.stations[SMELTER].speed == 1
 
     def test_visits(self, state):
         for hours in (0, 0.1, 4, 4.2, 12):

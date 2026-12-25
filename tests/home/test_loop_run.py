@@ -10,7 +10,7 @@ import pytest
 
 from tasks.home.base import home_guide_leads
 from tasks.home.cook import GUIDE_BISCUIT, KITCHEN_ID, HomeCook
-from tasks.home.keywords import HomeCooking, HomeProduct
+from tasks.home.keywords import HomeCooking, HomeFood, HomeProduct
 from tasks.home.loop import notes, run
 from tasks.home.loop.day import home_stock
 from tasks.home.loop.run import HomeLoopRun
@@ -418,6 +418,16 @@ class TestKitchen:
         assert {'小份波波饼', '暖洋洋炖菜'} <= {name for name, _, _ in main.started}
         assert not {f'common_item:{item}' for item in (wheat, cabbage)} & set(main.loop_doing.blind)
 
+    def test_look_first(self, make, monkeypatch):
+        # live 12-25 14:06: the card of the kitchen raised the plan to 100 biscuits, the pot was closed by then
+        wheat, cabbage = 400101, self.STEW.materials[3].items[0]
+        main = self.kitchen(make, monkeypatch, {**self.PLAIN, wheat: 400})
+        stock(main, {wheat: 400, **{item: 400 for item in self.PLAIN if item != cabbage}})
+        for building in (10001, KITCHEN_ID, MILL_ID):
+            main.loop_state.note_rows(building, [], 4)
+        main.loop_cook(main.loop_batches('HomeCook'))
+        assert main.opened == [KITCHEN_ID, 10001]
+
     def test_crops_of_the_plan(self, make, monkeypatch):
         # a farm without the guide mode sows what is short
         main = self.kitchen(make, monkeypatch, {})
@@ -491,6 +501,82 @@ class TestState:
         assert [coins for _, _, coins in home_stock(state, now, {}, 0).orders] == [260000]
         assert len(home_stock(state, now, {}, 0, ranks=[3]).orders) == 1
         assert home_stock(state, now, {}, 0, ranks=[1, 2]).orders == []
+
+
+class Table(Stove):
+    """The food page of a home whose player allows the biscuit"""
+    BISCUIT = HomeFood.find('普通小份波波饼')
+
+    def feed_allowed_foods(self):
+        return [self.BISCUIT]
+
+    def feed_target(self):
+        return 6640
+
+    def table_hours(self):
+        return 5.
+
+    def food_ready(self):
+        return None
+
+    def food_laid(self, food, satiety):
+        pass
+
+    def food_out(self, foods):
+        pass
+
+
+class TestTable:
+    KEY = f'common_item:{Table.BISCUIT.id}'
+
+    def test_fuller_than_the_others(self, make):
+        main = make(hands=Table)
+        main.loop_state.table_max = 30700
+        assert main.feed_target() == 23025
+        main.loop_state.table_max = 8000
+        assert main.feed_target() == 6640
+        assert make('dry_run', hands=Table).feed_target() == 6640
+
+    def test_food_on_the_table_is_out_of_the_bag(self, make):
+        main = make(hands=Table)
+        main.loop_state.note_count(self.KEY, 129)
+        main.food_laid(main.BISCUIT, 5500)
+        assert main.loop_state.count(self.KEY) == 29
+        # seen to be gone, whatever the record says
+        main.loop_state.note_count(self.KEY, 900, due=900)
+        main.food_out([main.BISCUIT])
+        assert main.loop_state.count(self.KEY) == 0
+        off = make('off', hands=Table)
+        off.food_laid(off.BISCUIT, 5500)
+        off.food_out([off.BISCUIT])
+
+    def test_no_look_for_nothing(self, make):
+        main = make(hands=Table)
+        # nobody read it, or no batch of the plan went before
+        assert main.loop_food_left()
+        product = HomeCooking.find(GUIDE_BISCUIT).variants[0][1]
+        key = str(product)
+        main.loop_doing = SimpleNamespace(catalog=SimpleNamespace(
+            recipes={key: SimpleNamespace(output=self.KEY)}))
+        assert main.loop_food_left()
+        main.loop_state.note_count(self.KEY, 0)
+        assert not main.loop_food_left()
+        # what this visit put in the pot is not done
+        main.loop_batch(10001, product, 100, 10)
+        assert not main.loop_food_left()
+        # of an earlier one something may be
+        main.loop_begun = []
+        assert main.loop_food_left()
+        assert make('dry_run', hands=Table).loop_food_left()
+
+    def test_next_visit_by_the_plan(self, make):
+        main = make(hands=Table)
+        assert main.table_hours() == 5 and main.food_ready() is None
+        main.loop_doing = main.loop_planned = SimpleNamespace(lasts=.4, coming=22000, ready=1900, use=12000, hours=8)
+        assert main.table_hours() == .4 and main.food_ready() == 1900
+        # food for less than two hours is no visit
+        main.loop_planned.coming = 2900
+        assert main.food_ready() is None
 
 
 def test_ranks(make):

@@ -32,6 +32,9 @@ FLOW_MIN = 6 * 3600
 EXTRA_MOST = 1.1
 # The pace of the crafts is of the batches of the last day, once they were noted this long
 CRAFTS_WINDOW, CRAFTS_MIN = 86400, 12 * 3600
+# The pace of a station is measured so many seconds after an idle one was filled at most: later its kibo may have been
+# without food for a while. A batch of a few seconds measures the taps
+PACE_WITHIN, PACE_LEAST = 120, 60
 # Visits kept, for the gaps between them
 VISITS = 60
 # Two reads this close belong to one visit
@@ -59,8 +62,9 @@ class Station:
     seen: int = 0
     # Seconds a piece takes over the seconds of the game data, the work of its kibo
     speed: float = 1.
-    # Started and not known to be done: (HomeProduct id, amount)
+    # Started since it was idle last: (HomeProduct id, amount), the done ones too, and when the first of them began
     queue: list = field(default_factory=list)
+    begin: int = 0
 
 
 def count_error(value):
@@ -184,7 +188,7 @@ class HomeState:
     def rows_left(self, building, now):
         """
         Returns:
-            list[tuple[int, int]]: (HomeProduct id, amount) of the batches not done yet, the last ones of the queue
+            list[tuple[int, int]]: (HomeProduct id, amount) of the batches not done yet, the one at work first
         """
         station = self.stations[building]
         left = station.until - now
@@ -339,8 +343,8 @@ class HomeState:
         self.counts[key] = Count(value, now)
         self.pending.pop(key, None)
         # what the rows still make comes later
-        queued = sum(amount for station in self.stations.values() if station.until > now
-                     for product, amount in station.queue if output_key(product) == key)
+        queued = sum(amount for building in self.stations for product, amount in self.rows_left(building, now)
+                     if output_key(product) == key)
         if queued:
             self.pending[key] = queued
         return True
@@ -372,6 +376,7 @@ class HomeState:
         station = self.stations.setdefault(building, Station())
         if station.until <= now:
             station.queue.clear()
+            station.begin = now
         begin = max(station.until, now)
         station.until = begin + int(amount * seconds * station.speed)
         recipe = HomeProduct.find_or_none(product)
@@ -392,8 +397,8 @@ class HomeState:
 
         Args:
             building (int):
-            seconds (list[int]): Of the rows in use. Only the one at work shows its own time, a waiting row reads as a
-                minute, so the end counted by note_started() stays when there are several
+            seconds (list[int]): Of the rows in use, 0 for a done one. Only the one at work shows its own time, a
+                waiting row reads as a minute: the end of the queue is counted from the batches started here
             rows (int): Rows of the building
             now (float):
         """
@@ -402,17 +407,36 @@ class HomeState:
         if not seconds:
             station.until = min(station.until, now) if station.until else now
             station.queue.clear()
-        elif len(seconds) == 1:
-            left = seconds[0]
-            if left and len(station.queue) == 1 and station.until > now:
-                # one batch, just started or at work: the time it shows tells the pace of the kibo, a finished one
-                # shows none
-                station.speed = round(min(max(station.speed * left / (station.until - now), 0.1), 2.), 3)
-            station.until = now + left
+        elif not (active := [left for left in seconds if left]):
+            station.until = now
+        elif work := self.queue_work(station, len(active)):
+            begun = now - station.begin
+            if begun <= PACE_WITHIN and begun + active[0] >= PACE_LEAST:
+                # the rows go one after the other: from the first start to the end of the one at work is what these
+                # batches take, by the kibo of the station
+                station.speed = round(min(max((begun + active[0]) / sum(work[:-len(active) + 1 or None]), 0.1), 2.), 3)
+            station.until = int(now + active[0] + sum(work[len(work) - len(active) + 1:]) * station.speed)
+        elif len(active) == 1:
+            station.until = now + active[0]
         else:
-            station.until = max(station.until, now + max(seconds))
+            station.until = max(station.until, now + max(active))
         station.free = max(rows - len(seconds), 0)
         station.time = now
+
+    @staticmethod
+    def queue_work(station, active):
+        """
+        Args:
+            station (Station):
+            active (int): Rows not done yet
+
+        Returns:
+            list[int]: Seconds of each batch of the queue in the game data, [] if the rows are not all known
+        """
+        recipes = [HomeProduct.find_or_none(product) for product, _ in station.queue]
+        if len(recipes) < active or None in recipes:
+            return []
+        return [recipe.time * amount for recipe, (_, amount) in zip(recipes, station.queue)]
 
     def note_ribbon(self, building, idle, rows, now=None):
         """
