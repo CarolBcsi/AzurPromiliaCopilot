@@ -31,6 +31,9 @@ class Lesson:
             monkeypatch.setattr(module, 'time', clock)
         for i, ocr in enumerate((objective_module.OCR_OBJECTIVE, objective_module.OCR_OBJECTIVE_NEXT)):
             monkeypatch.setattr(ocr, 'ocr_single_line', lambda image, i=i: self.lines[i] if i < len(self.lines) else '')
+        monkeypatch.setattr(objective_module.OCR_OBJECTIVE_ALL, 'detect_and_ocr', lambda image: [
+            SimpleNamespace(box=(24, 110 + 23 * i, 300, 132 + 23 * i), ocr_text=line)
+            for i, line in enumerate(self.lines)])
         self.fight = fight = TrainingFight.__new__(TrainingFight)
         fight.device = SimpleNamespace(image=None)
         monkeypatch.setattr(fight, 'match_white', lambda asset: True, raising=False)
