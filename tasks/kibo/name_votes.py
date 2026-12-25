@@ -1,11 +1,13 @@
 """
 The name of one special kibo out of all looks at its plate. The glyphs are 8 px high, a single look reads them right in
 one of two to one of ten: 萤萤 was read 蓝萤, 萤壶, 莹堂, 童萤, 萤莹 and never once right (live 12-25 14:16). How well
-each known name fits the picture of the line tells more than the glyphs read, and the looks add up.
+each known name fits the picture of the line tells more than the glyphs read.
 
-118 name lines of twelve special kibo met 12-22 to 12-25, each alone and without its place: 109 were named right, none
-wrong. 6 of the other 9 are of a 库库尔 half hidden behind plants, whose name begins like that of the 库库. Any four of
-these name it.
+One look has to be sure of the name, and all of them together still. A kibo that stands still behind a plant gives the
+same picture again and again: four times the same doubtful look added up to 库库 for a 库库尔.
+
+118 name lines of twelve special kibo met 12-22 to 12-25, each alone and without its place: 111 were named right, none
+wrong, however often one was repeated. 6 of the other 7 are of that 库库尔. All looks of one kibo named each of them.
 """
 import math
 import re
@@ -28,8 +30,8 @@ LOOKS = 4
 FIT = -20.
 # What one look can say against a name at most: a look at something else must not outweigh the others
 AGAINST = 12.
-# How much more likely than the next species over all looks, a wrong one was up to 7.2 before the right one. And than
-# the same name with another word before it, there it was 1.6
+# How much more likely than the next species, on one look and over all of them. A wrong one was up to 5.3 before the
+# right one on a look. And than the same name with another word before it, there it was 1.6
 SURE = 8.
 SURE_TAG = 4.
 # A name farther to the right of the middle of its plate, in widths of the word SPECIAL, has something before it that is
@@ -98,6 +100,14 @@ def line_fits(line, lang):
     return fits.reshape(-1, len(TAGS[lang])) if fits.max() >= FIT else None
 
 
+def ahead(row, index):
+    """
+    Returns:
+        float: How much more one of the numbers is than the best of the others
+    """
+    return row[index] - np.delete(row, index).max()
+
+
 class NameVotes:
     """
         votes = NameVotes('cn')
@@ -107,9 +117,9 @@ class NameVotes:
 
     def __init__(self, lang='cn'):
         self.lang = lang if lang in TAGS else 'cn'
-        # (picture, SpecialPlate.aside) not looked at yet, and what those before tell
+        # (picture, SpecialPlate.aside) not looked at yet, and how well the names fit those before
         self.lines = deque(maxlen=LOOKS)
-        self.fits = 0.
+        self.looks = []
         # For the log
         self.reads = Counter()
         self.levels = Counter()
@@ -150,22 +160,25 @@ class NameVotes:
             if aside > ASIDE:
                 # A plain name is no better than one with a word that does not show
                 fits = np.maximum(fits, fits[:, :1])
-            self.fits = self.fits + np.maximum(fits - fits.max(), -AGAINST)
-        if not np.ndim(self.fits):
+            self.looks.append(np.maximum(fits - fits.max(), -AGAINST))
+        if not self.looks:
             return None, None
         names, _ = known_names(self.lang)
         near = species_near(plane, position, self.level)
         near_names = {getattr(KiboSpecies.instances[i], self.lang) for i in near}
-        of_names = self.fits.max(axis=1) + [NEAR * (name in near_names) for name in names]
-        second, best = np.argsort(of_names)[-2:]
-        if of_names[best] - of_names[second] < SURE:
+        lives = np.array([NEAR * (name in near_names) for name in names])
+        together = sum(self.looks)
+        best = int(np.argmax(together.max(axis=1) + lives))
+        # Of all together, and of the look that is surest of it
+        if min(ahead(together.max(axis=1) + lives, best),
+               max(ahead(look.max(axis=1) + lives, best) for look in self.looks)) < SURE:
             return None, None
         same = [s for s in KiboSpecies.instances.values() if s.catchable and getattr(s, self.lang) == names[best]]
         # Two species can have one name
         species = min(same, key=lambda s: (s.id not in near, s.id))
-        *_, other, tag = np.argsort(self.fits[best])
-        sure = self.fits[best, tag] - self.fits[best, other] >= SURE_TAG
-        return species, TAGS[self.lang][tag] if sure else None
+        tag = int(np.argmax(together[best]))
+        sure = min(ahead(together[best], tag), max(ahead(look[best], tag) for look in self.looks))
+        return species, TAGS[self.lang][tag] if sure >= SURE_TAG else None
 
     def name(self, plane=0, position=None):
         """

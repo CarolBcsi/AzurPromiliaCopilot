@@ -46,7 +46,7 @@ from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.marker import (
     MARKER_RANGE, MARKER_RANGE_RIDE, MINIMAP_SIMILARITY, SpecialMarker, marker_bearing, marker_over_crosshair,
     marker_turn, minimap_special, rare_markers, special_markers)
-from tasks.kibo.name_votes import NameVotes
+from tasks.kibo.name_votes import ASIDE, NameVotes
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import RareRecord
 from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_name, plate_width
@@ -579,7 +579,8 @@ class SpecialKiboCatch(KiboCatch):
 
     def special_heard(self, plates):
         """
-        Each look at its plate has a vote for its name, see NameVotes.
+        Each look at its plate has a vote for its name, see NameVotes. Not with two such plates in the picture: which
+        one is its own is not known.
 
         Args:
             plates (list[SpecialPlate]): As read on one screenshot
@@ -587,9 +588,22 @@ class SpecialKiboCatch(KiboCatch):
         Returns:
             list[SpecialPlate]: `plates`
         """
-        for plate in plates:
-            self.special_votes.add(plate)
+        if len(plates) == 1:
+            self.special_votes.add(plates[0])
         return plates
+
+    @staticmethod
+    def special_told(sign):
+        """
+        Args:
+            sign (SpecialMarker | SpecialPlate):
+
+        Returns:
+            str: Its name if this one look tells its kind. A plain one has to stand in the middle of its plate: beside
+                it is a 异色 or 星彩 one with that word hidden, no 闪光
+        """
+        name = species_cut(getattr(sign, 'name', ''))
+        return name if is_shiny_name(name) or special_kind(name) and sign.aside <= ASIDE else ''
 
     def special_voted(self):
         """
@@ -1895,8 +1909,7 @@ class SpecialKiboCatch(KiboCatch):
                 (12-22 乐乐蛙), so a plain name without the word is that of an ordinary kibo near (12-25: 小黑小白 for
                 a 星彩黑白无安 17 m off). '' if not
         """
-        name = species_cut(getattr(sign, 'name', ''))
-        if special_kind(name):
+        if name := self.special_told(sign):
             return name
         self.special_sign()
         word = False
@@ -1906,8 +1919,7 @@ class SpecialKiboCatch(KiboCatch):
                 break
             word = True
             plates = self.special_heard([special_plate_read(self.device.image, plate) for plate in plates])
-            name = next((read for plate in plates if special_kind(read := species_cut(plate.name))), '')
-            if name:
+            if name := next(filter(None, map(self.special_told, plates)), ''):
                 return name
         if word:
             return self.special_voted()[1]
@@ -1924,9 +1936,7 @@ class SpecialKiboCatch(KiboCatch):
         if thrown is None or self.special_name:
             return
         plate, = self.special_heard([special_plate_read(*thrown)])
-        name = species_cut(plate.name)
-        if not special_kind(name):
-            name = self.special_voted()[1]
+        name = self.special_told(plate) or self.special_voted()[1]
         if name:
             logger.attr('SpecialKibo', f'{special_kind(name)} {name!r}, read at the throw')
             self.special_name = name
@@ -2585,6 +2595,8 @@ class SpecialKiboCatch(KiboCatch):
         logger.attr('SpecialCaught', f'{self.caught_kibo} {name!r}, by the plate: {dict(self.special_votes.reads)}')
         if self.caught_kibo is None:
             return
+        # What its showcase read is no species
+        self.caught_name = ''
         self._catch_record_add(panel=False)
         # One look can take 库库尔 for 库库, all together do not
         self.special_name = name or self.special_name
@@ -3034,6 +3046,7 @@ class SpecialKiboCatch(KiboCatch):
             result = self.special_catch(marker, kind)
             if result == 'caught' and self.caught_kibo is None:
                 self.special_caught_voted()
+                kind = special_kind(self.special_name) or kind
             # What the player set ended it, that is the same at the next try
             self._special_again = result not in ('limit', 'no_card', 'box_full')
             self._special_no_room = result == 'box_full'
