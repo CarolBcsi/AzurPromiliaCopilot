@@ -127,6 +127,8 @@ def test_only_a_number_that_was_read_completes_a_species(panel, before, after):
 @pytest.mark.parametrize('locks, noted, results, count', [
     # The number of the notice is the one after the first catch, whatever the lock before it said
     ([(None, 61.5)], 5, ['caught'], 5), ([(5, 61.5)], 2, ['caught'], 2),
+    # A new species, by the badge of the showcase
+    ([(None, 61.5)], 1, ['caught'], 1),
     ([(3, 61.5), (4, 61.5)], 4, ['caught', 'likely'], 4),
     # The next one of the pack is proven by the lock after it, the notice was that of the one before
     ([(3, 57.), (4, 57.), (5, 40.)], 4, ['caught', 'caught', 'hit_failed'], 5),

@@ -17,6 +17,10 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
+from alasio.base.image.imfile import crop
+from alasio.logger import logger
+
+from module.base.lang import game_lang
 from module.ocr.models import OCR_MODEL
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 
@@ -42,6 +46,14 @@ ASIDE = 0.1
 NEAR_METRES = 25
 NEAR_LEVELS = 1
 NEAR = 4.
+# Behind the name on the showcase of a species the codex did not have, read 飞NEW, 咩鸣狼 NEW and 猎燃狂鲨NEV
+BADGE = 'NEW'
+BADGE_READ = re.compile(r'\s*NE[WV]$')
+# Before the name on the notice of a catch, the level is not always there
+LEVEL_READ = re.compile(r'Lv\.?\s*\d+\s*')
+# As SURE, for the large type of a showcase or a notice. 972 lines with the names of both games, drawn with the fonts of
+# the game and blurred: the best was right on all of them, for the 91 whose text was no name by 4.5 and more
+SURE_LARGE = 3.
 
 
 def split_tag(name):
@@ -101,6 +113,65 @@ def line_fits(line, lang):
     line = cv2.resize(line, None, fx=ZOOM, fy=ZOOM, interpolation=cv2.INTER_CUBIC)
     fits = OCR_MODEL.rec_among(line, known_names(lang)[1])[2]
     return fits.reshape(-1, len(TAGS[lang])) if fits.max() >= FIT else None
+
+
+@lru_cache(maxsize=2)
+def every_name(lang):
+    """
+    Returns:
+        tuple[str, ...]: The names of all kibo, also of those that come out of an egg only
+    """
+    return tuple(sorted({name for species in KiboSpecies.instances.values() if (name := getattr(species, lang, ''))}))
+
+
+def name_by_picture(line, text, lang):
+    """
+    The name on a line of large type whose text is no name. The reader takes the best character at each place on its own
+    and leaves a rare one out: 飞鳐 was 飞 and 飞解 on every look (live 12-26 00:45, a first catch).
+
+    Args:
+        line (np.ndarray): Picture of the line, RGB
+        text (str): As read
+        lang (str): Of TAGS
+
+    Returns:
+        str: '异色飞鳐', '' if no name fits it, or two do
+    """
+    level = LEVEL_READ.match(text)
+    level = level.group() if level else ''
+    names = every_name(lang)
+    lines = tuple(level + tag + name + badge for name in names for tag in TAGS[lang] for badge in ('', BADGE))
+    fits = OCR_MODEL.rec_among(line, lines)[2].reshape(len(names), len(TAGS[lang]), 2).max(axis=2)
+    name, tag = np.unravel_index(np.argmax(fits), fits.shape)
+    fit, before = fits[name, tag], ahead(fits.max(axis=1), name)
+    logger.info(f'No name in {text!r}: {TAGS[lang][tag]}{names[name]} fits {fit:.1f}, {before:.1f} before the next')
+    if fit < FIT or before < SURE_LARGE or ahead(fits[name], tag) < SURE_TAG:
+        return ''
+    return TAGS[lang][tag] + names[name]
+
+
+def read_name(ocr, image, candidates=None):
+    """
+    The name of a kibo that was got, on its showcase or on the notice of a catch
+
+    Args:
+        ocr (Ocr): Of the line
+        image (np.ndarray): Screenshot
+        candidates (list[KiboSpecies]): Only these
+
+    Returns:
+        tuple[KiboSpecies | None, str, bool]: The species, its name as read (异色蓝羽西格尼), and if the badge of a new
+            species stands behind it
+    """
+    text = ocr.ocr_single_line(image)
+    name = BADGE_READ.sub('', text).strip()
+    lang = game_lang() if game_lang() in TAGS else 'cn'
+    plain = split_tag(name)[1]
+    if plain and plain not in every_name(lang):
+        # Close to a name is not enough: ドゥル reads ドウル, and that has another one in it, ウル
+        name = name_by_picture(crop(image, ocr.area, copy=False), name, lang) or name
+    return (KiboSpecies.find_ocr(split_tag(name)[1], candidates=candidates), name,
+            BADGE_READ.search(text) is not None)
 
 
 def ahead(row, index):

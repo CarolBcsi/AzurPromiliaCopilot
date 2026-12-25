@@ -11,7 +11,7 @@ import pytest
 from tasks.kibo import catch, name_votes, special_catch
 from tasks.kibo.box_record import BoxKibo
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.name_votes import NameVotes, known_names, line_fits, species_near, split_tag
+from tasks.kibo.name_votes import NameVotes, known_names, line_fits, name_by_picture, read_name, species_near, split_tag
 from tasks.kibo.release import ReleasePolicy, release_plan, specials_unseen
 from tasks.kibo.shiny import SHINY_RECORD_LIMIT, ShinyRecord
 from tasks.kibo.special_catch import SpecialKiboCatch
@@ -244,13 +244,72 @@ class TestCaught:
         self.hear(main)
         assert main.special_name_here() == '萤萤'
 
-    def test_showcase_with_a_letter_missing(self, monkeypatch):
+
+# Names of showcases and notices drawn with the fonts of the game and blurred until the text is none, 40 px each: no
+# frame of the 飞鳐 of 12-26 was kept. The text read of each, 飞NEW and 飞解 were the ones of the log
+CAUGHT = [
+    ('cn', '飞鳐', '飞NEW'), ('cn', '飞鳐', '飞NEW'), ('cn', '异色飞鳐', '异色飞NEW'), ('cn', '飞鳐', '飞解'),
+    ('cn', '兔耳鳐', '免耳解'), ('cn', '夜猫鸮', '夜猫鸭'), ('jp', 'ドゥル', 'ドウルNEW'), ('jp', 'ドゥル', 'ドウル'),
+    ('jp', 'ドゥル', 'ドウル'), ('jp', '異彩のチーコ', '翼彩のチーコ')]
+
+
+def reader(text, area=(0, 0, 240, 28)):
+    return SimpleNamespace(area=area, ocr_single_line=lambda image: text)
+
+
+class TestLargeType:
+    """The name of a kibo that was got, on its showcase and on the notice"""
+
+    @pytest.fixture
+    def lang(self, monkeypatch):
+        return lambda lang: monkeypatch.setattr(name_votes, 'game_lang', lambda: lang)
+
+    @pytest.fixture
+    def ui(self, monkeypatch):
         ui = catch.KiboCatchUI.__new__(catch.KiboCatchUI)
-        ui.device = SimpleNamespace(image=None, click=lambda button: None)
-        ui.caught_kibo, ui.is_get_pet = None, lambda: True
+        ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), click=lambda button: None)
+        ui.caught_kibo, ui.caught_count, ui.is_get_pet = None, None, lambda: True
         ui.get_interval_timer = lambda button, interval: SimpleNamespace(reached=lambda: False)
-        monkeypatch.setattr(catch, 'OCR_GET_PET_NAME', SimpleNamespace(ocr_single_line=lambda image: '异色蓝羽西格'))
+        return ui
+
+    @pytest.mark.parametrize('row, line', [(row, line) for row, line in enumerate(CAUGHT)])
+    def test_a_name_with_a_rare_glyph(self, lang, row, line):
+        spoken, name, text = line
+        lang(spoken)
+        image = load('caught_names')[row * 40:(row + 1) * 40]
+        area = (0, 0, 355, 34) if 'NEW' in text else (0, 0, 240, 28)
+        species, told, new = read_name(reader(text, area), image)
+        assert (told, new) == (name, 'NEW' in text)
+        assert getattr(species, spoken) == split_tag(name)[1]
+
+    @pytest.mark.parametrize('text', ['88', '一', 'e', 'O', '飞'])
+    def test_no_name_is_none(self, lang, text):
+        # What a notice reads while it glows. '飞' alone tells nothing, the picture does
+        image = np.full((28, 240, 3), 232, np.uint8)
+        cv2.putText(image, text if text.isascii() else '-', (10, 20), 0, .6, (70, 75, 80), 1)
+        assert name_by_picture(image, text, 'cn') == ''
+        assert read_name(reader(text), image)[0] is None
+
+    def test_the_picture_is_asked_for_no_name_only(self, monkeypatch):
+        asked = []
+        monkeypatch.setattr(name_votes, 'name_by_picture', lambda line, text, lang: asked.append(text) or '')
+        image = np.zeros((28, 240, 3), np.uint8)
+        for text, name, new in (('星彩棕木鹿', '星彩棕木鹿', False), ('猎燃狂鲨NEV', '猎燃狂鲨', True),
+                                ('咩呜狼 NEW', '咩呜狼', True), ('Lv.14 加杜', 'Lv.14 加杜', False), ('', '', False)):
+            species, told, badge = read_name(reader(text), image)
+            assert (told, badge) == (name, new) and (species.cn if species else '') == split_tag(name)[1]
+        assert not asked
+        # The picture does not tell: the closest name, as before
+        assert read_name(reader('异色蓝羽西格'), image)[0].cn == '蓝羽西格尼' and asked == ['异色蓝羽西格']
+
+    def test_showcase_with_a_letter_missing(self, ui, monkeypatch):
+        monkeypatch.setattr(catch, 'OCR_GET_PET_NAME', reader('异色蓝羽西格'))
         assert ui.handle_get_pet() and ui.caught_kibo.cn == '蓝羽西格尼'
+
+    @pytest.mark.parametrize('text, count', [('飞鳐NEW', 1), ('飞鳐', None), ('异色飞鳐NEW', None), ('88NEW', None)])
+    def test_the_badge_tells_the_first_catch(self, ui, monkeypatch, text, count):
+        monkeypatch.setattr(catch, 'OCR_GET_PET_NAME', reader(text))
+        assert ui.handle_get_pet() and ui.caught_count == count
 
 
 class TestRelease:
