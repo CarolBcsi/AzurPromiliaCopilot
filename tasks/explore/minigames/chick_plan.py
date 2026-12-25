@@ -107,7 +107,7 @@ class Ways:
         nodes[used] = np.arange(len(used))
         nodes = self.nodes = nodes.reshape(f.rows, f.columns, layers)
         # Where all of her has room at the height of a floor
-        fits = np.stack([self._fits(f.floors[:, :, k]) for k in range(layers)], 2) & ~f.none
+        fits = self.fits = np.stack([self._fits(f.floors[:, :, k]) for k in range(layers)], 2) & ~f.none
         self.next = []
         for dj, di in MOVES:
             to = np.full(nodes.shape, -1)
