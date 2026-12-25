@@ -32,11 +32,11 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
-from tasks.combat.field import FIGHT_LOCKON, KIBO_GUARD_HUD
+from tasks.combat.field import FIGHT_LOCKON, KIBO_GUARD_HUD, KIBO_GUARD_MINIMAP
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
-from tasks.kibo.plate import kibo_plates
+from tasks.kibo.plate import guard_levels, kibo_plates_fast
 from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.explore.minigames.mole_pilot import Pilot, Post, post_for
 from tasks.map.control.joystick import walk_pulse
@@ -106,17 +106,55 @@ def _clock_sample(image, limit):
     return left if 0 < left <= limit else None
 
 
-# Plates are searched in this band around the character during a round, the buttons right of it left out
-PLATE_BAND = (250, 90, 1030, 600)
+# Plates are searched wherever the mark of a mole is read (mole_sight.VIEW_X)
+PLATE_BAND = (30, 60, 1250, 600)
 PLATE_EVERY = 2.
 PLATE_RECHECK = .6
+# Fields where wild kibo live beside a hole, metres by the game data. A swing reaches 2 to 4 m and they walk about, and
+# nothing may happen to a special one: not played until a live round on such a field was won without touching any kibo.
+# The others have 11, 30 and 32 m
+KIBO_BESIDE = {12055: 6.9, 20015: 2.6, 20016: 2.5, 20268: 3.7}
+# Seconds without a swing after a plate
+PLATE_QUIET = 2.5
 
 
 def _plates_near(image):
-    """Kibo plates in the band around the character, none on the button cluster (FieldCombat.field_kibo_plates)."""
-    x1, y1, x2, y2 = KIBO_GUARD_HUD
-    return [plate for plate in kibo_plates(image, area=PLATE_BAND)
-            if not (x1 <= plate.icon[0] <= x2 and y1 <= plate.icon[1] <= y2)]
+    """
+    Kibo plates wherever a mole may be struck at, with their icon or without it, as a species never caught has only its
+    「Lv.」. The icon is not looked for on the buttons and the minimap (FieldCombat.field_kibo_plates), the text is.
+    """
+    def on(area, plate):
+        return area[0] <= plate.icon[0] <= area[2] and area[1] <= plate.icon[1] <= area[3]
+
+    plates = [plate for plate in kibo_plates_fast(image, area=PLATE_BAND)
+              if not on(KIBO_GUARD_HUD, plate) and not on(KIBO_GUARD_MINIMAP, plate)]
+    return plates + guard_levels(image, area=PLATE_BAND, known=plates)
+
+
+class _Guard:
+    """
+    The owner's rule on kibo stands above any round: no swing while one that does not fight may stand there. One look
+    may miss a plate that the look before had, so she is quiet for a while after each.
+    """
+
+    def __init__(self, ui):
+        self.ui, self.seen = ui, -math.inf
+
+    def plates(self, image):
+        found = bool(_plates_near(image))
+        if found:
+            self.seen = time.monotonic()
+        return found
+
+    def clear(self, image):
+        """Right before a swing: no plate on this picture nor on one shortly before, no sign of a special kibo"""
+        if time.monotonic() - self.seen < PLATE_QUIET or self.plates(image):
+            return False
+        # field_special_kibo() looks once a second only. If a first sign was one the next look tells
+        if self.ui._special_hits or self.ui.special_look(interval=0., fight=True) or self.ui._special_hits:
+            self.seen = time.monotonic()
+            return False
+        return True
 
 
 def _protected(ui):
@@ -346,6 +384,8 @@ class _Pace:
         self.spec = spec
         self.capture = []
         self.read = []
+        # The search for kibo before each swing
+        self.checks = []
         # Points gained and lost
         self.hits = self.decoys = 0
 
@@ -374,6 +414,9 @@ class _Pace:
         capture = self._summary(self.capture) if self.capture else '-'
         logger.info(f'T24 pl={self.spec.id}: {len(self.read)} frames read in {self._summary(self.read)}; '
                     f'screenshots {capture}')
+        if self.checks:
+            logger.info(f'T24 pl={self.spec.id}: {len(self.checks)} looks for kibo before a swing in '
+                        f'{self._summary(self.checks)}')
 
 
 def _play(ui, spec, holes, post):
@@ -396,9 +439,10 @@ def _rounds(ui, spec, holes, post, pace):
     # When the result panel first showed
     panel = None
     digits = _MoleScore()
-    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
-    pilot = Pilot(ui, spec, holes, post,
-                  floor=None if mesh is None else lambda here: _floor(mesh, here))
+    walk, guard = ui.nav_walk(spec.plane), _Guard(ui)
+    mesh = getattr(walk, 'mesh', None)
+    pilot = Pilot(ui, spec, holes, post, floor=None if mesh is None else lambda here: _floor(mesh, here),
+                  free=None if walk is None else lambda here, hole: straight(walk, here, hole))
     previous = None
     # Since when a kibo plate, an enemy bar, a mount or a flight shows
     blocked = None
@@ -481,7 +525,7 @@ def _rounds(ui, spec, holes, post, pace):
         # Look in the band around the character every 2 s, again after 0.6 s while one shows; a special kibo or a
         # close ring still ends the round on sight.
         if now >= plates_due:
-            plate = bool(_plates_near(image))
+            plate = guard.plates(image)
             plates_due = now + (PLATE_RECHECK if plate else PLATE_EVERY)
         # PL12055 01:53: a firefly in the night forest matched the plate icon at .70-.72 for about a second and
         # ended the round. 16:11: two seconds after a strike, among slash effects and a red -2, an enemy, mount
@@ -497,7 +541,8 @@ def _rounds(ui, spec, holes, post, pace):
                 return SKIP
             continue
         blocked = None
-        if _locked(ui) and not pilot.swung_within(2.5):
+        lock = _locked(ui)
+        if lock and not pilot.swung_within(2.5):
             # Our own strike may lock on to the mole it hit. 20016 07:07: the golden quest marker (778m) drifted over
             # the lock button for one frame and ended the round; hold, end on a lock that stays.
             pilot.halt()
@@ -518,8 +563,21 @@ def _rounds(ui, spec, holes, post, pace):
         if score < goal:
             pilot.look(image, fix, time.time(), getattr(ui.device, 'frame_time', None))
             pace.add(now)
-            # No swing with a kibo beside her, whichever it is
-            pilot.act(lambda: not _plates_near(image))
+            strikes = pilot.strikes
+
+            def clear(image=image):
+                start = time.monotonic()
+                try:
+                    return guard.clear(image)
+                finally:
+                    pace.checks.append(time.monotonic() - start)
+
+            pilot.act(clear)
+            if lock and pilot.strikes > strikes:
+                # It goes to what is locked: the mole of the swing before, or what else?
+                logger.info(f'T24 pl={spec.id}: that strike was under a target lock')
+        else:
+            pilot.halt()
         current, _, total = digits.current(image, now, score, goal, pilot.swung_within(2.))
         if total != goal or current > goal:
             # An unread counter says nothing about the moles: 12056 22:13 read it wrong for 35 s and never
@@ -541,6 +599,12 @@ def _rounds(ui, spec, holes, post, pace):
         else:
             previous = ('score', current)
     return FAILED
+
+
+def straight(walk, here, hole):
+    """If she can run from one place to the other without a detour"""
+    line = walk.line(here, hole)
+    return not line.is_blocked and not line.water
 
 
 def _front(sign, holes):
@@ -575,8 +639,16 @@ def _step_off_sign(ui, spec, sign, holes):
     return True
 
 
+def held_back_log(ids):
+    logger.info(f'阻止捣乱的地息灵 {ids}：洞边几米内有野生奇波，怕误伤特殊奇波，先不打 / '
+                f'T24 {ids}: wild kibo live beside the holes, left out for now so that no special one is hit')
+
+
 def observe_mole(ui, spec):
     """Only start on a known entry. A world-space yellow patch cannot identify a live target."""
+    if spec.id in KIBO_BESIDE:
+        held_back_log([spec.id])
+        return SKIP
     ui._mole_sign_read = ui._mole_exit_sent = None
     entries = spec.objects_by_spawner(6040761)
     holes = spec.objects_by_spawner(6040770)

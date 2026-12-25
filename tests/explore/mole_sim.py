@@ -11,6 +11,7 @@ import random
 from types import SimpleNamespace
 
 from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.mole import straight
 from tasks.explore.minigames.mole_pilot import BEHIND, Pilot, clear, plan_post
 from tasks.explore.minigames.mole_sight import FOCAL
 from tasks.map.control.waypoint import GotoController
@@ -69,17 +70,18 @@ class Round:
         root: Seconds a swing holds her
         read: Share of the question marks read of those in plain sight
         run: Her speed
+        check: Seconds the search for kibo takes before a swing
     """
 
     def __init__(self, holes, sign, post, seconds, seed=0, look=.35, late=.15, age=.15, noise=.12, reach=1.7, wide=50.,
-                 root=.45, read=.9, run=4.25, cone=2.):
+                 root=.45, read=.9, run=4.25, cone=2., check=.15):
         self.random = random.Random(seed)
         self.moles = Moles(holes, seconds, self.random)
         self.holes, self.seconds, self.now = holes, seconds, 0.
         self.x, self.z = sign[:2]
         self.view = post.view + self.random.gauss(0, 4)
         self.look, self.late, self.age, self.noise, self.read = look, late, age, noise, read
-        self.reach, self.wide, self.root, self.run, self.cone = reach, wide, root, run, cone
+        self.reach, self.wide, self.root, self.run, self.cone, self.check = reach, wide, root, run, cone, check
         self.stick, self.facing, self.held, self.orders, self.swings = None, 0., 0., [], []
         self.pictures = [(0., (self.x, self.z), {})]
         self.scores, self.strikes = [], 0
@@ -165,7 +167,9 @@ def play(plid, post, seed=0, **kwargs):
     spec, holes, sign = course(plid)
     game = Round(holes, sign, post, float(spec.parsed_params()['challengeTime']), seed=seed, **kwargs)
     seen = []
-    pilot = Pilot(game, spec, holes, post, see=lambda *args: seen, clock=lambda: game.now)
+    walk = load_walk(spec.plane)
+    pilot = Pilot(game, spec, holes, post, free=lambda a, b: straight(walk, a, b), see=lambda *args: seen,
+                  clock=lambda: game.now)
     due, score = 0., 0
     while game.now < game.seconds:
         if game.now < due:
@@ -179,7 +183,7 @@ def play(plid, post, seed=0, **kwargs):
                 pilot.scored()
             score = points[0]
         pilot.look(None, fix, game.now, taken)
-        pilot.act()
+        pilot.act(lambda: game.wait(game.check) or True)
     return game
 
 

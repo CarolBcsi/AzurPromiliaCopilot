@@ -32,6 +32,12 @@ QUESTION, UP = .5, 3.
 REACHES, HITS = (1.1, 1.7, 2.3, 2.9, 3.5), .74
 # Seconds of a swing in which she does not get on, and from it to the hit
 SWING, HIT = .45, .25
+# Seconds after a swing before the counter, read twice, can show it, and after which one that did not score has missed
+COUNTED, UNCOUNTED = .6, 2.
+# Seconds a picture may be old when a swing is decided on it, and the most the swing comes later: a kibo walks
+OLD, AHEAD = .6, .5
+# And after the look for kibo right before the swing, that takes .2 s on a fast core, .9 s on a slow one
+SWING_OLD = 1.
 # Seconds without its question mark, where it would be seen, until a mole counts as gone
 GONE = .5
 # Metres from her post she stays at
@@ -145,12 +151,13 @@ class Pilot:
         holes: (x, z, y) of the holes
         post (Post):
         floor: ((x, z)) -> height of the ground or None
+        free: ((x, z), (x, z)) -> if she can run straight from one to the other
         see: visible_moles, or what stands for it
     """
 
-    def __init__(self, ui, spec, holes, post, floor=None, see=visible_moles, clock=time.time):
+    def __init__(self, ui, spec, holes, post, floor=None, free=None, see=visible_moles, clock=time.time):
         self.ui, self.spec, self.holes, self.post = ui, spec, [tuple(h) for h in holes], post
-        self.floor, self.see, self.clock = floor, see, clock
+        self.floor, self.free, self.see, self.clock = floor, free, see, clock
         self.motion = Motion()
         # Bearings of the view, of the minimap and by the moles seen
         self.views = []
@@ -160,12 +167,14 @@ class Pilot:
         self.struck = {}
         # When the last look was, the last swing, and seconds between two looks
         self.looked, self.swing, self.took = None, -math.inf, .35
+        # When the last picture was taken, and where she was on it
+        self.taken, self.place = -math.inf, None
         # Until when the swing holds her
         self.busy = 0.
         self.strikes = 0
-        # Hits and misses from each of REACHES, the one in use, and the one of the last swing until it is known
+        # Hits and misses from each of REACHES, the one in use, and the swings not known yet: (when, which reach, hole)
         self.tally = [[0, 0] for _ in REACHES]
-        self.rung, self.swung = 0, None
+        self.rung, self.swings = 0, []
 
     @property
     def view(self):
@@ -189,14 +198,17 @@ class Pilot:
         self.looked = now
         taken = taken if isinstance(taken, float) else now - .1
         here = fix.position
+        self.taken, self.place = taken, here
         self.motion.fix(here, taken)
+        for swing in [s for s in self.swings if now - s[0] > UNCOUNTED]:
+            self._learn(swing, 1)
         self.views = [*self.views[-40:], fix.camera]
         view, floor = self.view, self.floor(here) if self.floor is not None else None
         shown = set()
         for dist, hole, _, column in self.see(image, here, view, self.holes, floor):
             hole = tuple(hole)
             shown.add(hole)
-            if dist > 2.5:
+            if dist > 2.5 and abs(angle_diff(bearing(here, hole), view)) < 90.:
                 # Where it stands on the screen tells the view better than the cone
                 self.views += [(bearing(here, hole) - screen_angle(column, dist)) % 360.] * 2
             hit, begun = self.struck.get(hole, (-math.inf, taken))
@@ -205,7 +217,8 @@ class Pilot:
             # Still there right after the swing it was missed, it did not come up anew
             again = taken - hit < .6 and hole not in self.moles
             if again and taken - begun < UP - QUESTION - .5:
-                self._learn(1)
+                for swing in [s for s in self.swings if s[2] == hole]:
+                    self._learn(swing, 1)
             first, last = self.moles.get(hole, (begun if again else taken, taken))
             # One mole does not show it that long: the next one came up there
             self.moles[hole] = (taken if taken - first > UP - QUESTION else first), taken
@@ -223,15 +236,15 @@ class Pilot:
         return self.clock() - self.swing < seconds
 
     def scored(self):
-        """The counter went up"""
-        self._learn(0)
+        """The counter went up: by the last swing that is old enough for it"""
+        known = [s for s in self.swings if self.clock() - s[0] > COUNTED] or self.swings
+        if known:
+            self._learn(known[-1], 0)
 
-    def _learn(self, met):
-        """How far her swing reaches, by the last one: 0 it met the mole, 1 it did not"""
-        if self.swung is None:
-            return
-        self.tally[self.swung][met] += 1
-        self.swung = None
+    def _learn(self, swing, met):
+        """How far a swing reaches, by one of them: 0 it met the mole, 1 it did not. The ones before it stay unknown"""
+        self.swings = self.swings[self.swings.index(swing) + 1:]
+        self.tally[swing[1]][met] += 1
         self.rung = 0
         for k, (hits, misses) in enumerate(self.tally):
             # One not tried yet counts as good, after a hit from the one before
@@ -255,32 +268,49 @@ class Pilot:
         here = self.motion.at(when)
         best = None
         for hole, (first, _) in self.moles.items():
-            dist = math.dist(here, hole[:2])
+            dist, around = math.dist(here, hole[:2]), self._around(here, hole)
+            if around:
+                # The plan checked the ways from the post
+                dist = math.dist(here, self.post.point) + math.dist(self.post.point, hole[:2])
             run = max(0., dist - REACHES[self.rung]) / RUN
             if when + run + HIT < first - QUESTION + UP + .15 and (best is None or run < best[0]):
-                best = run, dist, hole
+                best = run, dist, hole, around
         if best is None:
             self._wait(here, begin - now)
             return
-        run, dist, hole = best
-        self._go(bearing(here, hole), begin - now)
-        if run > self.took + .1:
+        run, dist, hole, around = best
+        self._go(bearing(here, self.post.point if around else hole), begin - now)
+        if around or run > min(self.took, AHEAD) + .1 or now - self.taken > OLD or not self._shown(hole):
             return
         if clear is not None and not clear():
             self.halt()
             return
         then = self.clock()
+        if then - self.taken > SWING_OLD:
+            # The search for kibo takes up to a second on a slow computer. One may have come near since the picture
+            self.halt()
+            return
         later = max(begin + run - then, 0.)
         self.ui.joystick.tap(FIGHT_ATTACK, delay_ms=round(later * 1000))
         self.strikes += 1
         gap = min(dist, REACHES[self.rung])
-        self.swung = max((k for k, reach in enumerate(REACHES) if reach <= gap + .1), default=None)
+        rung = max((k for k, reach in enumerate(REACHES) if reach <= gap + .1), default=0)
         logger.info(f'T24 pl={self.spec.id}: strike at {hole[:2]} from {gap:.1f} m, {dist:.1f} m before the run, '
                     f'up for {when + run - self.moles[hole][0] + QUESTION:.1f}s')
         hit = self.swing = then + later
+        self.swings.append((hit, rung, hole))
         self.motion.push(hit)
         self.busy = hit + SWING
         self.struck[hole] = hit + self.motion.delay + HIT, self.moles.pop(hole)[0]
+
+    def _around(self, here, hole):
+        """If she has to go to a hole by the post. Seen there she has been to it, wherever she runs on to until now"""
+        return (self.free is not None and not self.free(here, hole[:2])
+                and min(math.dist(p, self.post.point) for p in (here, self.place)) > AT_POST)
+
+    def _shown(self, hole):
+        """If the place of a hole is on the last picture, and with it what stands there"""
+        return on_screen(math.dist(self.place, hole[:2]), angle_diff(bearing(self.place, hole), self.view))
 
     def _wait(self, here, after):
         if math.dist(here, self.post.point) > AT_POST:

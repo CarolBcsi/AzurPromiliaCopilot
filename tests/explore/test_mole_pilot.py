@@ -125,8 +125,8 @@ def test_the_reach_is_learnt_from_hits_and_misses():
     pilot, *_ = _pilot()
 
     def swing(rung, met):
-        pilot.swung = rung
-        pilot.scored() if met else pilot._learn(1)
+        pilot.swings.append((0., rung, HOLES[0]))
+        pilot.scored() if met else pilot._learn(pilot.swings[-1], 1)
         return pilot.rung
 
     # A hit lets her try from farther, a miss there takes her back
@@ -136,6 +136,62 @@ def test_the_reach_is_learnt_from_hits_and_misses():
     pilot, *_ = _pilot()
     assert [swing(0, False), swing(0, False)] == [0, 0]
     assert len(REACHES) == len(pilot.tally)
+
+
+def test_a_point_belongs_to_the_swing_old_enough_for_it():
+    pilot, stick, look, _ = _pilot()
+    pilot.swings = [(9., 0, HOLES[0]), (9.8, 1, HOLES[1])]
+    # Read twice at 10.0: too late for the swing of 9.8
+    pilot.scored()
+    assert pilot.tally[:2] == [[1, 0], [0, 0]] and [s[1] for s in pilot.swings] == [1]
+    # The other one never scored, wherever its mole was then
+    stick.now = 12.
+    look()
+    assert pilot.tally[1] == [0, 1] and not pilot.swings
+
+
+def test_no_swing_on_an_old_picture_nor_at_a_hole_that_is_not_on_it():
+    pilot, stick, look, seen = _pilot([(HOLES[0], 640)], (0., 4.))
+    look()
+    stick.now += .55
+    pilot.act()
+    assert [s[0] for s in stick.sent] == ['go']
+    # The mole of a look before, its hole is behind the camera now
+    pilot, stick, look, seen = _pilot([(HOLES[0], 640)], (0., 3.8))
+    look()
+    seen.clear()
+    pilot.views = [180.] * 40
+    look((0., 2.), camera=180.)
+    pilot.act()
+    assert HOLES[0] in pilot.moles and [s[0] for s in stick.sent] == ['go']
+
+
+@pytest.mark.parametrize('takes, swings', [(.3, 1), (1.2, 0)])
+def test_no_swing_when_the_look_for_kibo_took_too_long(takes, swings):
+    # One may have walked beside the mole since the picture
+    pilot, stick, look, _ = _pilot([(HOLES[0], 640)], (0., 4.))
+    look()
+
+    def clear():
+        stick.now += takes
+        return True
+
+    pilot.act(clear)
+    assert [s[0] for s in stick.sent].count('swing') == swings == pilot.strikes
+    # She does not run on until the next picture
+    assert swings or not stick.is_down
+
+
+def test_behind_a_rock_she_goes_by_the_post():
+    pilot, stick, look, _ = _pilot([(HOLES[0], 640)], (1.5, 2.))
+    pilot.free = lambda here, hole: False
+    look()
+    pilot.act()
+    assert [s[0] for s in stick.sent] == ['go'] and stick.sent[0][1] == pytest.approx(-143, abs=8)
+    # From the post every way is free
+    look((.3, .3))
+    pilot.act()
+    assert abs(stick.sent[-1][1]) < 40
 
 
 def test_the_view_is_the_middle_of_its_readings():

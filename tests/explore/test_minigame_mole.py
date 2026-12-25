@@ -1,10 +1,13 @@
 """Verify that T24 only opens at the actual sign and never attacks unidentified targets."""
+import math
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.mole.asset import MG_MOLE_GOAL, MG_MOLE_TIMER
@@ -206,8 +209,10 @@ def test_full_score_must_be_confirmed_and_gold_reward_claimed(monkeypatch):
     ui._mg_claim_all_rewards.return_value = FAILED
     assert mole._play(ui, spec, holes, POST) == FAILED
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
-    # Nothing is struck any more once ten are confirmed
+    # Nothing is struck any more once ten are confirmed, and she stops: the last order was a run
     assert ui.pilot.act.call_count == 5
+    calls = [name for name, *_ in ui.pilot.method_calls if name in ('act', 'halt')]
+    assert calls[:6] == ['act'] * 5 + ['halt']
 
 
 def test_one_reading_of_ten_is_no_success(monkeypatch):
@@ -544,6 +549,37 @@ def test_complete_panel_waits_for_its_stars_and_counts_the_score(monkeypatch):
     collect.assert_called_once_with(ui, spec, gold=False)
 
 
+@pytest.mark.parametrize('to', [(1150, 100), (150, 360), (640, 200), (1100, 330)])
+@pytest.mark.parametrize('at', [(450, 260), (230, 120)])
+def test_plates_are_seen_wherever_a_mole_is_struck_at(at, to):
+    """With the icon a species gets with its first catch, and without it. 15 of 35 holes stood outside the old band"""
+    plates = image_load(str(Path(__file__).parents[2] / 'collection' / 'kibo' / 'plate_names.webp'))
+    image = np.full((720, 1280, 3), 60, np.uint8)
+    image[to[1] - 40:to[1] + 50, to[0] - 100:to[0] + 60] = plates[at[1] - 40:at[1] + 50, at[0] - 100:at[0] + 60]
+    found = mole._plates_near(image)
+    assert found and math.dist(found[0].icon, to) < 40
+
+
+def test_no_swing_at_the_first_sign_of_a_special_kibo(monkeypatch):
+    """field_special_kibo() looks once a second, the picture of a swing may be one where nobody looked"""
+    monkeypatch.setattr(mole, '_plates_near', lambda image: [])
+    looks = []
+
+    def look(**kwargs):
+        looks.append(kwargs)
+        ui._special_hits = 1
+
+    ui = SimpleNamespace(_special_hits=0, special_look=look)
+    guard = mole._Guard(ui)
+    assert not guard.clear(None) and looks == [dict(interval=0., fight=True)]
+    # Looked at twice, one picture would count as two
+    guard.seen = -math.inf
+    assert not guard.clear(None) and len(looks) == 1
+    ui._special_hits, ui.special_look = 0, lambda **kw: None
+    guard.seen = -math.inf
+    assert guard.clear(None)
+
+
 def test_round_frames_search_plates_every_2_s_and_before_a_swing(monkeypatch):
     """12056 18:42: plates took 123 ms of a frame."""
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 12)
@@ -552,10 +588,16 @@ def test_round_frames_search_plates_every_2_s_and_before_a_swing(monkeypatch):
     seen = []
     monkeypatch.setattr(mole.logger, 'info', lambda text: seen.append(text))
     ui.pilot.act.side_effect = lambda clear: clears.append(clear)
+    ui.special_look = lambda **kw: None
     assert mole._play(ui, spec, holes, POST) == FAILED
     # 12 frames .45 s apart over 4.95 s: at 0, 2.25 and 4.5 s
     assert len(searched) == 3
     assert clears[0]() and len(searched) == 4
     monkeypatch.setattr(mole, '_plates_near', lambda image: [object()])
     assert not clears[0]()
+    # A plate that one look misses still stands there
+    monkeypatch.setattr(mole, '_plates_near', lambda image: [])
+    assert not clears[0]()
+    mole.time.monotonic = lambda: 1000.
+    assert clears[0]()
     assert any('12 frames read in median' in t and 'screenshots median' in t for t in seen)

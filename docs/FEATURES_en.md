@@ -218,6 +218,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - When the game counts fewer of them as done than APC has recorded, APC looks at up to 3 tents a day and plays the ones without the tick of a finished challenge again (CN server only).
 - For challenges with fights, the three highest-level characters step in and your squad is put back afterwards.
 - 守护稻草人 (scarecrow) is left out for now: the current way to play it has never won.
+- Four of the 阻止捣乱的地息灵 (mole) fields have wild kibo right beside the holes. They are left out for now, so that no special kibo is hit.
 
 **Mount Auto-Feed**
 - Puts dishes into the snack bag of a hungry mount. When the dishes run out, raw ingredients are not used by default.
