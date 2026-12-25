@@ -487,7 +487,7 @@ def character_steps(state, targets, player_level):
     if 'gear' in bill:
         first, carry, rest = gear_goals(state.gear, gear_plan(state.name, targets.squad, player_level),
                                         is_carry(state.name, targets.squad))
-        first, carry = bill_gear(state, first), bill_gear(state, dict(first, **carry))
+        first, carry = bill_gear(state, first), bill_gear(state, {**first, **carry})
         steps['gear_first'] = 'gear', first
         steps['gear_carry'] = 'gear', bill_rest(carry, first)
         steps['gear'] = 'gear', bill_rest(bill_gear(state, rest), carry)
