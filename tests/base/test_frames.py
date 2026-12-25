@@ -38,6 +38,18 @@ def test_a_kept_frame_is_masked(root):
     assert os.path.dirname(file) == str(root / 'log' / 'minigames')
 
 
+def test_a_quick_frame_is_masked_and_counted(root):
+    for name in ('0_open_0ms', '1_lock_640ms', '2_end_900ms'):
+        file = save_frame(screen(), 'boss_starlink', name, keep=2, quick=True)
+    saved = image_load(file)
+    for x1, y1, x2, y2 in PRIVACY_AREAS:
+        # The edge of a black area is not sharp in this format
+        assert saved[y1 + 8:y2 - 8, x1 + 8:x2 - 8].max() < 8
+    assert saved[100, 640].min() > 250
+    names = sorted(p.name for p in (root / 'log' / 'boss_starlink').iterdir())
+    assert len(names) == 2 and names[-1].endswith('_2_end_900ms.jpg')
+
+
 def test_frames_of_a_folder_are_capped(root):
     folder = root / 'log' / 'minigames'
     folder.mkdir(parents=True)

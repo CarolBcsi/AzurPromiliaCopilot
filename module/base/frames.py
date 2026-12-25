@@ -8,6 +8,7 @@ import re
 import time
 from pathlib import Path
 
+import cv2
 from alasio.logger import logger
 
 from module.base.private import masked_sheet, privacy_mask
@@ -19,9 +20,10 @@ KEEP_FILES = 200
 KEEP_DAYS = 30
 # Folders below log/ with one file per fight, plan or problem. log/error is handled by Alasio
 RECORD_FOLDERS = (
-    'boss_count', 'bug', 'combat', 'duel', 'minigames', 'particle', 'particle_fight', 'plates', 'rescue', 'story',
-    'stroll', 'team')
-RECORD_SUFFIXES = ('.csv', '.png', '.webp')
+    'boss_count', 'boss_starlink', 'bug', 'combat', 'duel', 'minigames', 'particle', 'particle_fight', 'plates',
+    'rescue', 'story', 'stroll', 'team')
+RECORD_SUFFIXES = ('.csv', '.jpg', '.png', '.webp')
+IMAGE_SUFFIXES = ('.jpg', '.png', '.webp')
 # v0.4.7 - v0.4.11 wrote the frames of failed minigames here on every machine, unmasked:
 # <day>/T<type>_pl<id>_<tag>_<time>.png
 STRAY_ROOT = '/root/apc-captures'
@@ -68,7 +70,7 @@ def _remove(paths):
     return removed
 
 
-def save_frame(image, folder, name, keep=KEEP_FILES, *, playing=False):
+def save_frame(image, folder, name, keep=KEEP_FILES, *, playing=False, quick=False):
     """
     Keep a masked copy of a screenshot, log/<folder>/<time>_<name>.png, and the newest `keep` images of the folder
 
@@ -78,19 +80,21 @@ def save_frame(image, folder, name, keep=KEEP_FILES, *, playing=False):
         name (str):
         keep (int):
         playing (bool): True if a minigame is seen running, see privacy_mask()
+        quick (bool): As .jpg, for several frames in a fight: 0.05 s each, a .png took 0.1 to 8 s on a busy computer
 
     Returns:
         str: The file, '' if it could not be written: a frame for later never breaks the run
     """
     from alasio.base.image.imfile import image_save
-    path = log_folder(folder) / f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png'
+    path = log_folder(folder) / f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.{"jpg" if quick else "png"}'
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        image_save(str(path), privacy_mask(image, playing=playing))
+        image_save(str(path), privacy_mask(image, playing=playing),
+                   encode=[cv2.IMWRITE_JPEG_QUALITY, 95] if quick else None)
     except OSError as e:
         logger.warning(f'Frame not kept: {e}')
         return ''
-    _remove(file for _, file in _files(path.parent, suffixes=('.png', '.webp'))[keep:])
+    _remove(file for _, file in _files(path.parent, suffixes=IMAGE_SUFFIXES)[keep:])
     return str(path)
 
 
@@ -115,7 +119,7 @@ def save_sheet(sheet, folder, name, keep):
     except OSError as e:
         logger.warning(f'Sheet not kept: {e}')
         return ''
-    _remove(file for _, file in _files(path.parent, suffixes=('.png', '.webp'))[keep:])
+    _remove(file for _, file in _files(path.parent, suffixes=IMAGE_SUFFIXES)[keep:])
     return str(path)
 
 

@@ -35,6 +35,7 @@ from assets.kibo.catch.asset import (
     CATCH_NOTICE, GET_PET_CHECK, GET_PET_CLOSE, LOCK_BONUS, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT,
     STARLINK_SUCCESS)
 from module.base.button import ClickButton, get_button
+from module.base.frames import save_frame
 from module.base.words import has_any_word
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, DigitCounter, Ocr
@@ -75,6 +76,16 @@ RATE_WHITE = 200
 RATE_WHITE_MAX = 1400
 # Frames for a rate that does not show while a kibo is locked
 RATE_LOOKS = 4
+# Frames looked at before a lock without a rate and without its bonus rows is taken for none, a bright sky: both fade in
+# and out, and a lock that has just begun or ended says 0.0. One frame dropped 15 of 114 aims on 12-25, 环影猴's among
+# them, and two of those at camps read 39.7 and 30.7 % at the same place right after
+RATE_UNSURE = 4
+# Frames kept of a star-link at a boss, by what they show: the first one, locks that begin and end, the looks at a lock
+# without a rate, the end
+AIM_FRAMES = {'open': 1, 'lock': 2, 'lost': 2, 'unsure': 4, 'end': 1}
+# Their folder below log/ and the files in it, about 0.3 MB each: ten star-links or more
+AIM_FRAMES_FOLDER = 'boss_starlink'
+AIM_FRAMES_KEEP = 100
 
 
 class OcrRate(Ocr):
@@ -517,6 +528,8 @@ class KiboCatchUI(UI):
     kibo_seen = False
     # If catch() runs: only then star-link mode is meant to be open
     _catching = False
+    # Frames of the star-link going on as (what, time, image), see AIM_FRAMES; None if it is not at a boss
+    aim_frames = None
     # The plate icon and the offset of the last plate aim, None if the throw was not aimed by a plate
     aim_last = None
     # px from the crosshair to the aimed point at the last look, the way the finger moves at the release
@@ -1260,6 +1273,7 @@ class KiboCatchUI(UI):
             return None
         self._aim_down_timer = Timer(AIM_DOWN_SECONDS).start()
         self._aim_locked = False
+        self.aim_frame('open')
         try:
             self.aim_screenshot()
         except AimStopped as e:
@@ -1267,6 +1281,37 @@ class KiboCatchUI(UI):
             return None
         hold.settle()
         return hold
+
+    def aim_frame(self, what):
+        """
+        Keep the frame of now, if frames are kept and there is room for one more of `what`, see AIM_FRAMES
+        """
+        frames = self.aim_frames
+        if frames is not None and sum(row[0] == what for row in frames) < AIM_FRAMES[what]:
+            frames.append((what, time.time(), self.device.image.copy()))
+
+    def aim_frames_save(self, result):
+        """
+        Write the frames of a star-link at a boss that ended without a card, for the question why: on 12-25 four in a
+        row left nothing but their log lines. None of one that threw, or where no card was to be thrown (enough of the
+        species, the house full, no card left).
+
+        Args:
+            result (str): Of catch()
+        """
+        frames, self.aim_frames = self.aim_frames, None
+        if frames is None or self.throws_log or result not in ('none', 'refused', 'card_unreadable'):
+            return
+        if not frames:
+            # The mode did not open or closed before the aim
+            frames = [('end', time.time(), self.device.image)]
+        start = frames[0][1]
+        files = [
+            save_frame(image, AIM_FRAMES_FOLDER, f'{number}_{what}_{(shot - start) * 1000:.0f}ms',
+                       keep=AIM_FRAMES_KEEP, quick=True)
+            for number, (what, shot, image) in enumerate(frames)
+        ]
+        logger.info(f'No card at the boss, {sum(map(bool, files))} frames of the star-link in log/{AIM_FRAMES_FOLDER}')
 
     def aim_check(self):
         """
@@ -1287,6 +1332,7 @@ class KiboCatchUI(UI):
         locked = self.is_target_locked()
         if locked != self._aim_locked:
             self._aim_locked = locked
+            self.aim_frame('lock' if locked else 'lost')
             timer.reset()
         elif timer.reached():
             raise AimStopped(f'nothing within {AIM_DOWN_SECONDS} s', hud=hud)
@@ -1538,6 +1584,7 @@ class KiboCatchUI(UI):
         adsorb=False,
         goal=None,
         quick=False,
+        go_on=False,
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
@@ -1561,6 +1608,9 @@ class KiboCatchUI(UI):
             quick (bool): No sweep, unless an HP bar is in sight. After a hit: a kibo that broke free fights her, and
                 star-link mode does not open again in a fight. Without one the sweep ended with nothing in 31 of 54
                 cases, 36 s after the hit; the look round of the world HUD finds the next kibo by its plate
+            go_on (bool): A lock that turns out to be none does not end the aim, the rest of the sweep follows, unless
+                AIM_DOWN_SECONDS are over by then: locks that come and go at a bright sky start aim_check() anew each.
+                For a boss: out of star-link mode and in again takes 6 to 10 s, and it hits her meanwhile
 
         Returns:
             bool: If thrown at a kibo
@@ -1579,6 +1629,10 @@ class KiboCatchUI(UI):
         self.aim_progress = None
         self.aim_full = False
         self.aim_offset = (0, 0)
+        if go_on:
+            # Gone through once, over all locks of this aim
+            sweep = iter(aim_sweep() if sweep is None else sweep)
+        go_on_timer = Timer(AIM_DOWN_SECONDS).start()
         hold = self.aim_hold()
         if hold is None:
             return False
@@ -1612,7 +1666,7 @@ class KiboCatchUI(UI):
             if self.aim_how and adsorb:
                 hold.jitter()
                 self.aim_screenshot()
-            if self.aim_how:
+            while self.aim_how:
                 # Where any rate will do it is for the log, and a kibo in the air drifts out of the crosshair
                 rate = self.aim_rate_read(RATE_LOOKS if min_rate > 0 else 2)
                 self.aim_rate = rate or 0.
@@ -1632,12 +1686,13 @@ class KiboCatchUI(UI):
                     else:
                         self.aim_offset = hold.offset
                         thrown = True
-                else:
-                    logger.info(
-                        f'Star-link rejected 0% glare lock ({self.aim_how}) '
-                        f'at {hold.offset[0]:+d},{hold.offset[1]:+d}'
-                    )
-                    self.aim_how = ''
+                    break
+                logger.info(
+                    f'Star-link lock without a rate and its bonus rows ({self.aim_how}) '
+                    f'at {hold.offset[0]:+d},{hold.offset[1]:+d}, no throw'
+                )
+                go_on = go_on and not go_on_timer.reached()
+                self.aim_how = 'sweep' if go_on and self.aim_find(hold, sweep) else ''
         except AimStopped as e:
             stopped = e
             self.aim_how = ''
@@ -1650,6 +1705,7 @@ class KiboCatchUI(UI):
                 self.aim_stop(hold, stopped)
             else:
                 self.aim_cancel(hold)
+        self.aim_frame('end')
         if thrown:
             logger.info(f'Star-link throw ({self.aim_how}) at {hold.offset[0]:+d},{hold.offset[1]:+d}, '
                         f'rate {self.aim_rate}%')
@@ -1658,10 +1714,11 @@ class KiboCatchUI(UI):
     def aim_rate_read(self, looks=RATE_LOOKS):
         """
         The rate of the kibo that is locked, read again while its number does not show: it fades and comes back within
-        the lock (live 12-25 07:38, noted as 0.0 for a kibo at 61.5 %).
+        the lock (live 12-25 07:38, noted as 0.0 for a kibo at 61.5 %). A 0.0 is one if two frames say so with the bonus
+        rows beside it: a weak card on a strong kibo.
 
         Args:
-            looks (int): Frames at most
+            looks (int): Frames at most while the bonus rows show, without them it is RATE_UNSURE
 
         Returns:
             float | None: In percent, None if it was not read or the lock is gone
@@ -1669,14 +1726,29 @@ class KiboCatchUI(UI):
         Pages:
             in: star-link mode, the throw button held
         """
-        for look in range(looks):
-            if look:
-                self.aim_screenshot()
+        zero, sure, unsure = False, 0, 0
+        while True:
             rate = self.starlink_rate_shown()
-            if rate is not None or not self.appear(LOCK_BONUS):
+            if rate:
                 return rate
-        logger.info(f'Star-link rate not read on {looks} frames')
-        return None
+            if self.appear(LOCK_BONUS):
+                sure += 1
+                if rate is None:
+                    zero = False
+                elif zero:
+                    return rate
+                else:
+                    zero = True
+                if sure >= max(looks, 2):
+                    logger.info(f'Star-link rate not read on {sure} frames')
+                    return None
+            else:
+                zero = False
+                unsure += 1
+                self.aim_frame('unsure')
+                if unsure >= RATE_UNSURE:
+                    return None
+            self.aim_screenshot()
 
     def _level_camera_pitch(self):
         """
@@ -1986,6 +2058,7 @@ class KiboCatchUI(UI):
         self.caught_count = None
         self.kibo_seen = False
         self.throws_log = []
+        self.aim_frames = [] if boss else None
         self.caught_times = 1
         box = self.kibo_box_full_record()
         if box.full and box.is_recent():
@@ -2285,6 +2358,8 @@ class KiboCatchUI(UI):
                 aim_kwargs['min_rate'] = min_rate
             if open_hit is not None:
                 aim_kwargs['quick'] = True
+            if boss:
+                aim_kwargs['go_on'] = True
             aimed = self.starlink_aim(**aim_kwargs)
             # Of this throw only: the next lock may be another species
             progress = self.aim_progress
@@ -2354,6 +2429,7 @@ class KiboCatchUI(UI):
             stock.save()
         if result == 'caught' and self.caught_kibo is not None:
             self._catch_record_add()
+        self.aim_frames_save(result)
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
         return result

@@ -311,6 +311,9 @@ class TestSweep:
             def appear(self, button, *args, **kwargs):
                 return False
 
+            def aim_screenshot(self):
+                pass
+
         glare = _GlareStub()
         assert glare.starlink_aim() is False
         assert hold.cancelled is True and hold.released is False
@@ -318,29 +321,132 @@ class TestSweep:
 
 @pytest.mark.parametrize('shown, bonus, min_rate, result', [
     # Live 12-25 07:38: the number fades for a frame, 61.5 % stood there
-    ([None, 61.5], True, 60., (True, 61.5, False)),
+    ([None, 61.5], [True] * 2, 60., (True, 61.5, False)),
     # Never read: that is no low rate, no better card for it
-    ([None] * 4, True, 60., (True, 0., False)),
+    ([None] * 4, [True] * 4, 60., (True, 0., False)),
     # A white card on a kibo of level 53: 0.0 % on the screen
-    ([0.], True, 60., (False, 0., True)),
-    ([0.], True, 0., (True, 0., False)),
-    ([21.], True, 60., (False, 21., True)),
-    # The lock is gone while it is read again
-    ([None, None], False, 60., (False, 0., False)),
+    ([0., 0.], [True] * 2, 60., (False, 0., True)),
+    ([0., 0.], [True] * 2, 0., (True, 0., False)),
+    ([21.], [True], 60., (False, 21., True)),
+    # 0.0 while the number fades in, the bonus rows there or not (live 12-10 11:42, 12-11 12:24, 12-25 15:46)
+    ([0., 77.5], [True] * 2, 60., (True, 77.5, False)),
+    ([0., None, 0., 29.], [False, False, True, True], 0., (True, 29., False)),
+    ([0., 0., None, 43.1], [False] * 4, 0., (True, 43.1, False)),
+    # The bonus rows are missed on a frame of a lock (seen at 17.4 %)
+    ([17.4], [False], 0., (True, 17.4, False)),
+    # A bright sky, or the lock is gone while it is read again
+    ([None] * 4, [False] * 4, 60., (False, 0., False)),
+    ([0.] * 4, [False] * 4, 0., (False, 0., False)),
+    # Neither the one nor the other for long: it ends all the same
+    ([None, 0.] * 3 + [None], [True, False] * 3 + [True], 60., (True, 0., False)),
 ])
 def test_an_unread_rate_never_chooses_the_card(shown, bonus, min_rate, result):
     ui = KiboCatchUI.__new__(KiboCatchUI)
-    left = list(shown)
+    left, rows = list(shown), list(bonus)
     done = []
     ui.device = SimpleNamespace(image=None)
     ui.aim_hold = lambda: SimpleNamespace(offset=(0, 0), release=lambda: done.append('thrown'))
     ui.aim_cancel = lambda hold: done.append('cancelled')
-    ui.aim_lock_still, ui.aim_screenshot = lambda hold: True, lambda: None
+    ui.aim_lock_still, ui.aim_screenshot = lambda hold: True, lambda: rows.pop(0)
     ui.starlink_rate_shown, ui.starlink_progress = lambda: left.pop(0), lambda: None
-    ui.appear = lambda button, **kwargs: bonus
+    ui.appear = lambda button, **kwargs: rows[0]
     assert (ui.starlink_aim(min_rate=min_rate), ui.aim_rate, ui.aim_low_rate) == result
     assert done == ['thrown' if result[0] else 'cancelled']
-    assert len(left) == (len(shown) - 1 if not bonus else 0)
+    assert not left and len(rows) == 1
+
+
+class _BossAim(KiboCatchUI):
+    """The finger on a picture: a lock without a rate straight ahead, the boss at `boss`"""
+    def __init__(self, boss=None):
+        self.boss = boss
+        self.moves, self.done, self.time = [], [], 0
+        self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
+
+    def aim_hold(self):
+        self.offset = (0, 0)
+        self.aim_frame('open')
+        return self
+
+    def move(self, offset, wait=0):
+        self.offset = offset
+        self.moves.append(offset)
+
+    def release(self):
+        self.done.append('thrown')
+
+    def aim_cancel(self, hold):
+        self.done.append('cancelled')
+
+    def aim_screenshot(self):
+        self.aim_frame('lock')
+
+    def is_target_locked(self):
+        return self.offset in ((0, 0), self.boss)
+
+    def starlink_rate_shown(self):
+        return None if self.offset != self.boss else 31.5
+
+    def starlink_progress(self):
+        return None
+
+    def appear(self, button, **kwargs):
+        return False
+
+
+def test_a_boss_is_looked_for_past_a_lock_without_a_rate(monkeypatch):
+    # Live 12-25 15:45: two star-links at 环影猴 ended at the first such lock, the rest of the sweep was not looked at
+    boss = {'use_plates': False, 'adsorb': False, 'go_on': True}
+    ui = _BossAim(boss=(60, 0))
+    assert ui.starlink_aim(sweep=boss_aim_sweep(), **boss)
+    assert ui.done == ['thrown'] and ui.offset == (60, 0) and ui.aim_rate == 31.5 and ui.aim_how == 'sweep'
+    # A wild kibo is looked for by the next look round, as before
+    ui = _BossAim(boss=(60, 0))
+    assert not ui.starlink_aim(use_plates=False, adsorb=False)
+    assert ui.done == ['cancelled'] and (60, 0) not in ui.moves
+    # Not after 25 s
+    monkeypatch.setattr('tasks.kibo.catch.AIM_DOWN_SECONDS', 0)
+    ui = _BossAim(boss=(60, 0))
+    assert not ui.starlink_aim(sweep=boss_aim_sweep(), **boss) and (60, 0) not in ui.moves
+    monkeypatch.undo()
+    # Nothing but such locks, the last point of the sweep is one: each point is gone to, and then it ends
+    ui = _BossAim()
+    assert not ui.starlink_aim(**boss, sweep=boss_aim_sweep())
+    assert ui.done == ['cancelled'] and set(boss_aim_sweep()) <= set(ui.moves)
+
+
+@pytest.mark.parametrize('thrown', [False, True])
+def test_frames_of_a_boss_star_link_without_a_card(monkeypatch, thrown):
+    saved = []
+    monkeypatch.setattr('tasks.kibo.catch.save_frame', lambda image, folder, name, **kwargs: saved.append(
+        (folder, name.split('_')[1], image[0, 0, 0])) or name)
+    ui = _BossAim()
+    ui.throws_log = [{'result': 'unknown'}] if thrown else []
+    ui.aim_frames = []
+    ui.starlink_aim(sweep=boss_aim_sweep(), use_plates=False, adsorb=False, go_on=True)
+    # As it was then, not as the screen is when they are written
+    ui.device.image[:] = 9
+    ui.aim_frames_save('none')
+    kinds = [kind for _, kind, _ in saved]
+    if thrown:
+        assert not saved
+    else:
+        assert kinds[0] == 'open' and kinds[-1] == 'end' and kinds.count('unsure') == 4 and kinds.count('lock') == 2
+        assert {(folder, pixel) for folder, _, pixel in saved} == {('boss_starlink', 0)}
+    # Not at a boss: none is kept. A mode that did not open: the frame of now
+    saved.clear()
+    assert ui.aim_frames is None
+    ui.starlink_aim(use_plates=False, adsorb=False)
+    ui.aim_frames_save('none')
+    assert not saved
+    ui.throws_log, ui.aim_frames = [], []
+    ui.aim_frames_save('none')
+    assert [row[1:] for row in saved] == [('end', 9)]
+    # Nothing went wrong there, no card was wanted
+    saved.clear()
+    for result in ('full', 'box_full', 'no_card', 'low_rate'):
+        ui.aim_frames = []
+        ui.aim_frames_save(result)
+    assert not saved
 
 
 class _StubTimer:
