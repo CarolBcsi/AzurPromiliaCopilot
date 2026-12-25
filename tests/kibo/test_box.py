@@ -329,8 +329,11 @@ class TestStrategy:
             main.run()
             scan = main.box_fill_scan
             main.box_fill_scan = lambda: {n: c for n, c in scan().items() if n != out}
-            main.run()
+            for _ in range(2):
+                main.run()
             assert count(main) == 9 and not main.device.confirm_taps
+            # What is recorded of it is not lost either
+            assert set(BoxRecord.for_config(main.config).houses) == {1, 2, 3}
 
     def test_pills_of_the_whole_house(self, make):
         main = make({1: row(4)}, ReleaseMode='always', ReleasePerRun=1)

@@ -147,12 +147,6 @@ class BoxRecord:
         late = [h for h in houses if now - self.times.get(h, 0) >= days * 86400]
         return sorted(late, key=lambda h: (self.times.get(h, 0), h))
 
-    def keep_houses(self, houses: Iterable[int]):
-        """Forget the houses that are not there"""
-        houses = set(houses)
-        self.houses = {h: kibo for h, kibo in self.houses.items() if h in houses}
-        self.times = {h: t for h, t in self.times.items() if h in houses}
-
     def replace(self, new: BoxKibo):
         """The kibo of a slot read again"""
         self.houses[new.house] = [new if k.slot == new.slot else k for k in self.houses[new.house]]

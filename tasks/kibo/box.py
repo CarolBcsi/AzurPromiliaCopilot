@@ -156,7 +156,6 @@ class KiboBox(KiboBoxInspector):
             in: page_kibo
             out: page_kibo
         """
-        record.keep_houses(fill)
         seen = set()
         for house in sorted(record.due(list(fill), days)[:houses]):
             if not fill[house]:
@@ -390,7 +389,8 @@ class KiboBox(KiboBoxInspector):
             logger.warning(f'奇波小屋快满了 ({occupied}/{capacity})')
 
         record = BoxRecord.for_config(self.config)
-        # The count may end early or leave a house out. What stands there is not known then
+        # The count may end early or leave a house out. What is recorded of it stays: the game has no fewer houses than
+        # it had, and the next count may be short as well
         uncounted = (set(record.houses) | set(range(1, max(fill) + 1))) - set(fill)
         self.box_inventory(record, fill, houses=len(fill) if full else cfg.BoxPages, auto_lock=cfg.AutoLockPrecious)
         self.box_report(record, fill)
