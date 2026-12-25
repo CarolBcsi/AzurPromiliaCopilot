@@ -231,6 +231,22 @@ class TestRaise:
     def test_rank_line(self, text, rank):
         assert OCR_RANK_UP_RANK.format_result(text) == rank
 
+    @image('grow/star_rank_preview.webp')
+    def test_rank_moved(self, main: Grow):
+        """
+        A 临阶 that takes a boss material shows it below the stats and centres the page: no frame of that yet, so this
+        one with its text 48 px higher and the rule of a second block below
+        """
+        frame = main.device.image.copy()
+        frame[252:352, 320:960] = frame[300:400, 320:960].copy()
+        frame[352:400, 320:960] = frame[420:468, 320:960]
+        frame[400, 342:938] = 169
+        assert OCR_RANK_UP_RANK.ocr_single_line(frame) == 1
+        assert OCR_RANK_UP_RANK.ocr_single_line(main.device.image) == 1
+        # Neither line nor rule: not read, and so never pressed
+        frame[230:460, 320:960] = 235
+        assert OCR_RANK_UP_RANK.ocr_single_line(frame) == 0
+
     def test_not_readable(self, clock, monkeypatch):
         # The preview cannot be read: left, not pressed and not left open
         monkeypatch.setattr(OCR_RANK_UP_RANK, 'ocr_single_line', lambda image: 0)

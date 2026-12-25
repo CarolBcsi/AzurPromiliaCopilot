@@ -163,6 +163,10 @@ class StubWeekly(Weekly):
         self.runs = []
         self.delays = []
         self.config.task_delay = lambda **kwargs: self.delays.append(kwargs)
+        self.calls = []
+        self.config.task_call = lambda task, force_call=True: self.calls.append((task, force_call))
+        self.grow = {'TeamStar': True, 'TeamRankUp': True, 'RankUpBoss': True}
+        self.config.cross_get = lambda task, group, arg, default=None: self.grow.get(arg, default)
         self.plan = Plan(player_level=level)
 
     def combat_leftover(self, skip_first_screenshot=True):
@@ -261,3 +265,24 @@ class TestRun:
         main.weekly_bosses = lambda: []
         main.run()
         assert main.delays == [{'server_update': '04:00'}, {'minute': 60, 'server_update': '04:00'}]
+
+    def test_growth_called(self, stub):
+        """The material a character waits for is claimed: Planner and Grow ran before, they run again the same day"""
+        item = boss_material(WeeklyBoss.find('WeeklyBoss_1'))
+        short = Need(item, 1, '源千代', 'star', short=1)
+        for grow, needs, lose, calls in (
+                (True, [short], 9, [('Planner', False), ('Grow', False)]),
+                # Nothing claimed, nobody waits for it, owned already, the player makes the 临阶
+                (True, [short], 1, []),
+                (True, [], 9, []),
+                (True, [Need(item, 1, '源千代', 'star')], 9, []),
+                (False, [short], 9, [])):
+            main = stub(unlocked=6, lose=lose)
+            main.plan.needs = needs
+            main.grow['RankUpBoss'] = grow
+            main.run()
+            assert main.calls == calls
+        main = stub()
+        main.plan = None
+        main.weekly_call_growth(WeeklyBoss.find('WeeklyBoss_1'))
+        assert main.calls == []

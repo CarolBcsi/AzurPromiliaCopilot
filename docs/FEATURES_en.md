@@ -104,7 +104,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Normal potions (原初水滴) are not used by default. You can allow them when stamina is short and set how many to keep.
 
 **Weekly Remnant, Crisis**
-- Weekly Remnant claims its 3 rewards a week, with the boss chosen by the growth plan.
+- Weekly Remnant claims its 3 rewards a week, with the boss chosen by the growth plan. If a character was waiting for that boss material, its rank rises the same day (with both rank-up settings on).
 - Crisis plays the highest tier the team wins, stages not cleared yet first. In 12 stages the way between the waves is not proven yet (such as 外围清扫): auto leaves them out and the daily report says so, choose one by hand to try it. Turn on "First Clears of Lower Tiers" to do those of the lower tiers too.
 - Crisis uses up its keys within the week by default. To save keys, set "Use of the Keys" to fixed runs.
 
