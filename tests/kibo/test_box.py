@@ -13,6 +13,7 @@ from tasks.base.ui import UI
 from tasks.kibo import box as box_module
 from tasks.kibo.box import KiboBox, species_named
 from tasks.kibo.box_inspector import KIBO_BOX_NEXT, KIBO_BOX_PREV, KiboBoxInspector
+from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import needed_families
@@ -151,6 +152,14 @@ class TestStrategy:
         for _ in range(3):
             main.run()
         assert count(main) == 5 and main.device.confirm_taps == 0
+
+    def test_a_full_house_has_room_after_a_release(self, make, monkeypatch, kibo_box_file):
+        monkeypatch.setattr(box_module, 'PET_BOX_LIMIT', 5)
+        main = make({1: row(5)}, ReleaseMode='always', ReleasePerRun=2)
+        main.releases = True
+        for left, full in ((5, True), (3, False)):
+            main.run()
+            assert (count(main), KiboBoxFull(kibo_box_file).full) == (left, full)
 
     def test_the_first_run_of_new_settings_only_lists(self, make):
         main = make({1: row(5)}, ReleaseMode='always', ReleasePerRun=2)

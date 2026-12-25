@@ -336,5 +336,6 @@ class KiboBox(KiboBoxInspector):
         released = self.box_strategy(record, fill)
         if released:
             self.config.KiboBoxFill.set(occupied - released, capacity)
+            known.room()
         self.ui_goto_main()
         self.config.task_delay(server_update=True)
