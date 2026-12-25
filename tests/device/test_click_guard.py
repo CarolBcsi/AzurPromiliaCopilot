@@ -459,7 +459,7 @@ class TestHouses:
         monkeypatch.setattr(main, 'box_is', lambda house: True)
         monkeypatch.setattr(main, 'box_pills', pills)
         for house in range(1, MANY):
-            assert main.box_confirm_reads(house, [], None)
+            assert main.box_confirm_reads(house, [], SimpleNamespace(houses={}))
 
 
 class TestGrowth:
