@@ -268,14 +268,14 @@ class HomeLoopRun(HomeLoopNotes):
                 continue
             self.panel_collect()
             for dish in looks.get(ident, ()):
-                if self.cook_select(dish.cn) and (card := self.panel_card([m.amount for m in dish.materials])):
+                if dish and self.cook_select(dish.cn) and (card := self.panel_card([m.amount for m in dish.materials])):
                     self.cook_card_seen(dish, card[1], self.panel_material_stars(len(card[1])))
             if ident in looks:
                 # with these numbers the plan may cook them now
                 batches = self.loop_batches('HomeCook') or batches
             started += self.loop_rows(batches.get(ident, ()), self.loop_dish)
             finish += self.panel_finish_times()
-        needs_save(self.config, 'cook', self.loop_crops())
+        needs_save(self.config, 'cook', {}, crops=self.loop_crops())
         return started, finish
 
     def loop_crops(self):
@@ -289,8 +289,9 @@ class HomeLoopRun(HomeLoopNotes):
             for item, each in day.catalog.recipes[key].materials:
                 if item in day.catalog.crops:
                     need[item] += each * amount
+        # a number nobody read is no shortage
         return {needs_ref(item): math.ceil(short) for item, amount in need.items()
-                if (short := amount - day.stock.get(item, 0)) > 0}
+                if item not in day.blind and (short := amount - day.stock.get(item, 0)) > 0}
 
     def loop_dish(self, recipe, amount):
         """

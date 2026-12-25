@@ -329,7 +329,7 @@ class TestKitchen:
         main.opened, main.cook_open = [], lambda ident: main.opened.append(ident) or setattr(
             main, 'loop_station', ident) or setattr(main, 'idle', 4) or True
         main.panel_collect = lambda: 0
-        monkeypatch.setattr(run, 'needs_save', lambda config, source, short: setattr(main, 'asked', short))
+        monkeypatch.setattr(run, 'needs_save', lambda config, source, short, crops=None: None)
         return main
 
     def test_dish_nobody_read(self, make, monkeypatch):
@@ -357,6 +357,8 @@ class TestKitchen:
         assert main.loop_batches('HomeCook') is not None
         crops = main.loop_crops()
         assert crops['common_item', 400101] > 100 and ('common_item', 400301) not in crops
+        # 红茄 is in the plan too, nobody read how many there are
+        assert 'common_item:400501' in main.loop_doing.blind and ('common_item', 400501) not in crops
 
     def test_nothing_to_plan(self, make, monkeypatch):
         # a plan without the level makes nothing: the mode the player has on cooks

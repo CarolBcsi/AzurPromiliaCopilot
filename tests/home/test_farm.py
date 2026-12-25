@@ -1,3 +1,4 @@
+import pytest
 from alasio.testing.screenshot import image
 
 from tasks.home.farm import plan_seeds
@@ -171,6 +172,24 @@ class TestCookWheatNeedAndPlayerLevel:
         cook.panel_card = lambda needs: (100, [(800, 4)])
         assert cook.cook() == 0
         assert farm_demand(cfg) == {}
+
+    @pytest.mark.parametrize('mode, sown', [('run', {400101: 520, 305901: 60}), ('dry_run', {400101: 80})])
+    def test_crops_of_the_loop(self, tmp_path, monkeypatch, mode, sown):
+        # 月麻 of the plan is for the farm alone: WorldShop would buy what is in "items" for 尤尼
+        from types import SimpleNamespace
+        from alasio.ext.path import PathStr
+        from tasks.home.farm import farm_demand
+        from tasks.home.needs import needs_load, needs_save
+        monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
+        (tmp_path / 'config').mkdir()
+        cfg = SimpleNamespace(is_template_config=False, config_name='crops', task='HomeFarm',
+                              cross_get=lambda task, group, arg, default=None: mode if arg == 'Mode' else default)
+        wheat, moon = ('common_item', 400101), ('common_item', 305901)
+        needs_save(cfg, 'orders', {wheat: 80})
+        needs_save(cfg, 'cook', {}, crops={wheat: 520, moon: 60})
+        needs_save(cfg, 'mill', {})
+        assert needs_load(cfg) == {wheat: 80}
+        assert farm_demand(cfg) == sown
 
     def test_cook_splits_batches_at_pot_limit_100(self, tmp_path, monkeypatch):
         from types import SimpleNamespace
