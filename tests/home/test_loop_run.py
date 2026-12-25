@@ -236,6 +236,10 @@ class Stove(HomeCook, HomeMill):
         self.cards += 1
         return 0, [(self.bag[item], need) for item, need in zip(self.ingredients(), needs)]
 
+    def panel_material_stars(self, count):
+        return [m.items.index(item) + 1 if len(m.items) > 1 else 0
+                for m, item in zip(self.dish.materials, self.ingredients())]
+
     def panel_set_quantity(self, quantity):
         self.amount = quantity
         return True
@@ -287,7 +291,8 @@ class TestKitchen:
         biscuit = HomeCooking.find(GUIDE_BISCUIT)
         main = cook({400101: 200, 400105: 4000}, biscuit, amount=70, feed={'common_item:9002901': 1})
         assert main.started == [('小份波波饼', 1, 50), ('小份波波饼', 5, 20)]
-        # what each star has is in the record
+        # what is left of each star is in the record
+        assert [main.loop_state.count(f'common_item:{item}') for item in (400101, 400105)] == [0, 3920]
         assert main.loop_state.rows_left(KITCHEN_ID, time.time()) == [(biscuit.variants[0][1], 50),
                                                                       (biscuit.variants[0][1], 20)]
 
@@ -312,6 +317,15 @@ class TestKitchen:
             ('红茄酱', 5, 100), ('红茄酱', 1, 300)]
         assert cook({best: 130}, tomato, amount=400).started == [('红茄酱', 5, 10)]
         assert cook({first: 100}, tomato, amount=400).started == []
+
+    def test_dish_nobody_read(self, make):
+        # 糖心包菜 is in no card of the mill: the plan knows none until the card of the stew was open once
+        main = make(hands=Stove)
+        cabbage = self.STEW.materials[3].items[0]
+        main.loop_doing = SimpleNamespace(blind=[f'common_item:{cabbage}'])
+        assert main.loop_looks() == [self.STEW]
+        main.loop_doing.blind = ['common_item:301001']
+        assert main.loop_looks() == []
 
     @pytest.mark.parametrize('mode', ['off', 'dry_run'])
     def test_not_on(self, make, mode):

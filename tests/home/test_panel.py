@@ -516,3 +516,15 @@ class TestQualityPreference:
         assert panel(device).panel_quality_high() is None
         assert panel(device).panel_quality_preference(True) is False
         assert device.clicks == []
+
+
+class TestMaterialStars:
+    @pytest.mark.parametrize('name, count, stars', [
+        ('mill_card_corn', 1, [1]), ('cook_tab_all', 2, [1, 1]), ('jp_cook_queue', 1, [1]),
+        # goods have none, nor has a place without an ingredient
+        ('produce_bronze_counters', 3, [0, 0, 0]), ('mill_card_corn', 4, [1, 0, 0, 0]),
+    ])
+    def test_stars(self, clock, name, count, stars):
+        device = SimDevice(clock)
+        device.image = frame(name)
+        assert panel(device).panel_material_stars(count) == stars

@@ -376,7 +376,7 @@ class Chores:
     def produce_building(self, building, plan):
         return self.panel_finish_times()
 
-    def cook_card_seen(self, recipe, materials, quality):
+    def cook_card_seen(self, recipe, materials, stars):
         pass
 
     def get_hub_satiety(self):
@@ -491,15 +491,14 @@ class TestNotes:
     def test_dish_card(self, tmp_path, monkeypatch):
         main = task('dry_run', tmp_path, monkeypatch)
         main.loop_begin()
-        # 金麦腿扒千层: which star of the flours the card shows is not said, 新鲜的兽肉 has none
-        main.cook_card_seen(HomeCooking.find(1018), [(0, 4), (22, 6), (147, 4), (5452, 1)], 2)
+        # 金麦腿扒千层: the stars of the flours are not read, 新鲜的兽肉 has none
+        main.cook_card_seen(HomeCooking.find(1018), [(0, 4), (22, 6), (147, 4), (5452, 1)], [0, 0, 0, 0])
         assert {key: main.loop_state.count(key) for key in main.loop_state.counts} == {'common_item:308000': 5452}
-        main.cook_card_seen(HomeCooking.find(1018), [(0, 4)], 2)
+        main.cook_card_seen(HomeCooking.find(1018), [(0, 4)], [1])
         assert len(main.loop_state.counts) == 1
-        # 普通小份波波饼 is of 普通金麦, and of nothing else
-        main.cook_card_seen(HomeCooking.find(1051), [(6215, 4)], 1)
-        main.cook_card_seen(HomeCooking.find(1051), [(101, 4)], 5)
-        main.cook_card_seen(HomeCooking.find(1051), [(77, 4)], 0)
+        main.cook_card_seen(HomeCooking.find(1051), [(6215, 4)], [1])
+        main.cook_card_seen(HomeCooking.find(1051), [(101, 4)], [5])
+        main.cook_card_seen(HomeCooking.find(1051), [(77, 4)], [0])
         assert main.loop_state.count('common_item:400101') == 6215
         assert main.loop_state.count('common_item:400105') == 101 and len(main.loop_state.counts) == 3
 

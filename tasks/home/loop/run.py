@@ -12,7 +12,7 @@ from collections import Counter
 from alasio.logger import logger
 
 from tasks.home.base import home_loop_leads
-from tasks.home.cook import GUIDE_GOLD_DISHES
+from tasks.home.cook import GUIDE_GOLD_DISHES, KITCHEN_ID
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct
 from tasks.home.loop.catalog import base_key
 from tasks.home.loop.day import item_name
@@ -244,10 +244,6 @@ class HomeLoopRun(HomeLoopNotes):
             return super().cook_spare(material, owned)
         return self.loop_spare(material.items[0], owned, self.config.HomeCook.MaterialReserve)
 
-    def cook_card_seen(self, recipe, materials, quality):
-        super().cook_card_seen(recipe, materials, quality)
-        self.loop_seen = [(material.items[0], *counter) for material, counter in zip(recipe.materials, materials)]
-
     def loop_cook(self, batches):
         """
         Cook what the plan wants: the food of the table, and dishes for the sale.
@@ -260,16 +256,20 @@ class HomeLoopRun(HomeLoopNotes):
         """
         logger.hr('Loop cooking', level=1)
         started, finish = 0, []
+        looks = self.loop_looks()
         for ident in (building for building, task in STATION_TASKS.items() if task == 'HomeCook'):
             station = self.loop_state.stations.get(ident)
             # an empty queue may have left food there
             done = station is not None and station.queue and not self.loop_left(ident)
-            if not (done or ident in batches) or not self.cook_open(ident):
+            if not (done or ident in batches or looks and ident == KITCHEN_ID) or not self.cook_open(ident):
                 finish += self.loop_left(ident)
                 continue
             self.panel_collect()
             started += self.loop_rows(batches.get(ident, ()), self.loop_dish)
-            self.loop_look()
+            while looks:
+                dish = looks.pop()
+                if self.cook_select(dish.cn) and (card := self.panel_card([m.amount for m in dish.materials])):
+                    self.cook_card_seen(dish, card[1], self.panel_material_stars(len(card[1])))
             finish += self.panel_finish_times()
         needs_save(self.config, 'cook', {})
         return started, finish
@@ -301,20 +301,15 @@ class HomeLoopRun(HomeLoopNotes):
                 return made
         return 0
 
-    def loop_look(self):
+    def loop_looks(self):
         """
-        Look once at the card of a gold dish with an ingredient nobody read: 新鲜的兽肉 is in no other card, and
-        without its number the plan never cooks 金麦腿扒千层.
-
-        Pages:
-            in: page_home_cook of the station
+        Returns:
+            list[HomeCooking]: The gold dishes with an ingredient nobody read: 新鲜的兽肉 and 糖心包菜 are in no other
+                card, and without their numbers the plan never cooks the dish
         """
-        for dish in map(HomeCooking.find, GUIDE_GOLD_DISHES):
-            single = {f'common_item:{m.items[0]}' for m in dish.materials if len(m.items) == 1}
-            if not single & set(self.loop_doing.blind):
-                continue
-            if self.cook_select(dish.cn) and (card := self.panel_card([m.amount for m in dish.materials])):
-                self.cook_card_seen(dish, card[1], 0)
+        blind = set(self.loop_doing.blind)
+        return [dish for dish in map(HomeCooking.find, GUIDE_GOLD_DISHES)
+                if blind & {base_key(f'common_item:{m.items[0]}') for m in dish.materials}]
 
     def loop_mill(self, batches):
         """
@@ -372,6 +367,7 @@ class HomeLoopRun(HomeLoopNotes):
         if not self.panel_start(retry=False):
             return None
         self.mill_started.append((best, most))
+        self.loop_state.note_used(f'common_item:{best.crop}', best.need * most)
         self.loop_batch(MILL, recipe.product, most, flour.time)
         self.loop_took(f'Q{best.quality} {flour.cn}', most, [(best.crop, best.owned, best.need)])
         return most
