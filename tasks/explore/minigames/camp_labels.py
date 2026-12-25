@@ -37,6 +37,11 @@ NEAR_TAG = 17
 # (869, 165), 21 px high, its icon at (930, 176); PL20288: Lv.68 at (732, 198), 35 px high, its icon at (845, 215).
 PLATE_DX = (1.5, 4.5)
 PLATE_DY = (-.5, 1.5)
+# Left of, above, right of and under the icon of a plate, px at scale 1: where its level and its name are. 7 to 4
+# heights of a far level tag (17 px), its icon may be on either side of it
+PLATE_PART = (120, 40, 120, 70)
+# Its size if that could not be measured: a level tag of 35 px is still whole in it
+PLATE_PART_UNKNOWN = 2.
 
 EMPTY, UNKNOWN, PENDING, CONFIRMED, DUPLICATE = 'empty', 'unknown', 'pending', 'confirmed', 'duplicate'
 
@@ -82,10 +87,28 @@ class Reading:
     tags: tuple = ()
 
 
-def _boxes(image):
-    """[(text, x1, y1, x2, y2), ...] of both blocks, a tag in the overlap once."""
+def plate_part(icon, scale):
+    """
+    Args:
+        icon (tuple[int, int]): Of a KiboPlate
+        scale (float): plate_scale(), 0 if that is not known
+
+    Returns:
+        tuple[int, int, int, int]: Area of the screen with the level and the name of the plate
+    """
+    scale = max(1., scale or PLATE_PART_UNKNOWN)
+    left, up, right, down = (int(round(side * scale)) for side in PLATE_PART)
+    x, y = int(icon[0]), int(icon[1])
+    return max(0, x - left), max(0, y - up), min(1280, x + right), min(720, y + down)
+
+
+def _boxes(image, area=None):
+    """[(text, x1, y1, x2, y2), ...] of the three blocks or of `area`, a tag in the overlap once."""
     found = []
-    for ocr in (OCR_CAMP_LABELS_UPPER, OCR_CAMP_LABELS_LOWER, OCR_CAMP_LABELS_LEFT):
+    blocks = (OCR_CAMP_LABELS_UPPER, OCR_CAMP_LABELS_LOWER, OCR_CAMP_LABELS_LEFT)
+    if area is not None:
+        blocks = FieldOcr(area, name='OCR_PLATE_LABELS'),
+    for ocr in blocks:
         for result in ocr.detect_and_ocr(image):
             text = (result.ocr_text or '').strip()
             box = tuple(int(v) for v in result.box)
@@ -95,15 +118,19 @@ def _boxes(image):
     return found
 
 
-def read_labels(image):
+def read_labels(image, area=None):
     """
+    Args:
+        area (tuple[int, int, int, int]): Only there, such as plate_part(). The whole field takes 1.7 s in three
+            blocks, the part around one plate about a seventh of that (12-25)
+
     Returns:
         list[Label]: Every `Lv` tag in the field with the text right under it. Text without a level above it,
             such as the quest tracker, is not a label.
     """
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
-    boxes = _boxes(image)
+    boxes = _boxes(image, area)
     labels = []
     for text, x1, y1, _, y2 in boxes:
         if not _LEVEL_LIKE.search(text):

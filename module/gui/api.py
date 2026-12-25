@@ -246,6 +246,12 @@ def get_routers():
     from module.gui.update_watch import UPDATE_WATCH
 
     UPDATE_WATCH.start()
+    try:
+        from module.gui.start_update import install
+        install()
+    except Exception as e:
+        # Another Alasio than the one it was written for: its update runs without limits
+        logger.warning(f'No limits for the update at the start: {type(e).__name__}: {e}')
     return [router, transfer_router]
 
 

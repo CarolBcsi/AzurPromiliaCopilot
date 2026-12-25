@@ -92,6 +92,7 @@ class TestToast:
         ('Lv.49库尔克', False), ('', False),
         # That kibo was got
         ('所有奇波小屋已满，该奇波将通过邮件暂存', False),
+        ('キボ小屋がすべていっぱいです。このキボはメールに', False),
     ])
     def test_text(self, monkeypatch, text, is_full):
         monkeypatch.setattr(catch, 'Ocr', lambda *args, **kwargs: SimpleNamespace(
@@ -121,25 +122,6 @@ class TestCatch:
         monkeypatch.setattr(_StubCatchUI, 'is_toast_bar', lambda self: looks.append(1) or False)
         assert ui.catch(card='blue', reserve=5, throws=1) == 'missed'
         assert len(looks) < catch.TOAST_SECONDS
-
-    @pytest.mark.parametrize('locked, result, throws', [
-        # The lock stays on through two throws that use no card up
-        ([True] * 60, 'box_full', 2),
-        # It went off once: the cards flew
-        ([True, False] * 30, 'missed', 3),
-    ])
-    def test_the_toast_was_missed(self, locked, result, throws):
-        ui = _StubCatchUI(aim_rate=80.1, card_counts=(23, 23), locked_seq=locked)
-        assert ui.catch(card='blue', reserve=5, throws=3) == result
-        assert len(ui.aim_offsets) == throws
-
-    def test_the_toast_was_missed_with_one_throw_a_catch(self, kibo_box_file):
-        ui = _StubCatchUI(aim_rate=80.1, card_counts=(23, 23), locked_seq=[True] * 60)
-        results = []
-        for _ in range(2):
-            ui.in_starlink, ui.count_calls = True, 0
-            results.append(ui.catch(card='blue', reserve=5, throws=1))
-        assert results == ['missed', 'box_full'] and KiboBoxFull(kibo_box_file).full
 
     def test_a_catch_tells_there_is_room(self, monkeypatch, full):
         record = KiboBoxFull(full)

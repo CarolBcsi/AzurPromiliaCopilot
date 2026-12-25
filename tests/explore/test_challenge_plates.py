@@ -6,8 +6,9 @@ import numpy as np
 import pytest
 
 from tasks.explore.minigames import camp_roster, camps, challenge_plates
-from tasks.explore.minigames.camp_labels import Label
-from tasks.explore.minigames.challenge_plates import CLEAR, PAUSE, STOP, PlateGate, challenge_gate, group_species
+from tasks.explore.minigames.camp_labels import Label, plate_part
+from tasks.explore.minigames.challenge_plates import (
+    CLEAR, PAUSE, STOP, TAG_DX, TAG_DY, PlateGate, challenge_gate, group_species)
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.runner import WorldMinigames
 from tasks.kibo.plate import KiboPlate
@@ -31,7 +32,7 @@ def _ui(monkeypatch, labels=(), plates=(), special=None, close=False):
     ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
     ui.field_special_kibo = lambda: special
     ui.raw = list(plates)
-    monkeypatch.setattr(challenge_plates, 'read_labels', Mock(side_effect=lambda image: list(labels)))
+    monkeypatch.setattr(challenge_plates, 'read_labels', Mock(side_effect=lambda image, area=None: list(labels)))
     monkeypatch.setattr(camps, '_close_ring', lambda image: close)
     from tasks.combat.field import FieldCombat
 
@@ -76,10 +77,24 @@ def test_after_two_readings_of_the_objective_the_tags_decide(monkeypatch, pl, ta
         assert gate.verdict(ui) == verdict
         # FieldCombat and every plate check of the camps see only the plates of other kibo.
         assert ui.field_kibo_plates() == ([] if verdict == CLEAR else [tags[0][1]])
-        # One OCR reading per screenshot.
+        # One OCR reading per screenshot and plate, only around it
         assert challenge_plates.read_labels.call_count == 1
+        x1, y1, x2, y2 = challenge_plates.read_labels.call_args.args[1]
+        icon = tags[0][1].icon
+        assert x1 < icon[0] < x2 and y1 < icon[1] < y2 and (x2 - x1) * (y2 - y1) < 110000
     assert challenge_plates.active_gate() is None and ui._mg_plate_gate is None
     assert ui.field_kibo_plates() == [plate for _, plate in tags]
+
+
+@pytest.mark.parametrize('scale', [1., 1.5, 2.3, 0.])
+def test_the_part_around_a_plate_holds_its_tag(scale):
+    """Every tag that _tags() takes for the plate's, up to 17 px per scale and 35 px if the size is not known"""
+    x1, y1, x2, y2 = plate_part((640, 300), scale)
+    h = 17 * scale or 35
+    assert x1 <= 640 - TAG_DX[1] * h and x2 >= 640 - TAG_DX[0] * h + 3 * h
+    # The name starts within .35 heights under the level and is as high
+    assert y1 <= 300 - TAG_DY[1] * h and y2 >= 300 + 2.4 * h
+    assert plate_part((5, 5), scale)[:2] == (0, 0) and plate_part((1270, 715), scale)[2:] == (1280, 720)
 
 
 def test_special_kibo_always_stops(monkeypatch):

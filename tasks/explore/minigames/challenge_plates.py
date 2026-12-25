@@ -21,9 +21,9 @@ from contextlib import contextmanager
 
 from alasio.logger import logger
 
-from tasks.explore.minigames.camp_labels import NEAR_TAG, name_of, read_labels, species_names
+from tasks.explore.minigames.camp_labels import NEAR_TAG, name_of, plate_part, read_labels, species_names
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.plate import plate_over
+from tasks.kibo.plate import plate_over, plate_scale
 from tasks.kibo.shiny import plate_reading
 from tasks.kibo.special_plate import special_plates
 
@@ -103,8 +103,8 @@ class PlateGate:
         self.nearest = ('', 0.)
         # If kibo of other species, surely ordinary ones, may stand by when a fight is started. They do not pause it
         self.bystanders = False
-        # (screenshot, named tags on it) of the last reading
-        self._last = (None, [])
+        # (screenshot, {area, None for the whole field: named tags there}) of the last reading
+        self._last = (None, {})
         # (screenshot, {icon of a plate: plate_reading()}) of the last reading
         self._readings = (None, {})
 
@@ -163,19 +163,21 @@ class PlateGate:
         Returns:
             list[Label]: Named tags at a plate
         """
-        return [label for label in self._labels(image)
+        return [label for label in self._labels(image, plate_part(plate.icon, plate_scale(image, plate)))
                 if TAG_DX[0] * label.h <= plate.icon[0] - label.x <= TAG_DX[1] * label.h
                 and TAG_DY[0] * label.h <= plate.icon[1] - label.y <= TAG_DY[1] * label.h]
 
-    def _labels(self, image):
+    def _labels(self, image, area=None):
         # OCR runs once per screenshot, field_kibo_plates() is asked several times on one
         if self._last[0] is not image:
+            self._last = (image, {})
+        if area not in self._last[1]:
             # A name under a small tag is no reading of it: PL11020 12-15 14:01:04, the group's own 火花雀 under a
             # 10 px Lv.12 read as another name and paused the challenge. As in camp_labels, only a name under a tag of
             # NEAR_TAG px or more, or one that resolves to the group, counts as a name
-            self._last = (image, [label for label in read_labels(image) if label.name and (
-                label.h >= NEAR_TAG or self.resolves(label.name))])
-        return self._last[1]
+            self._last[1][area] = [label for label in read_labels(image, area) if label.name and (
+                label.h >= NEAR_TAG or self.resolves(label.name))]
+        return self._last[1][area]
 
     def only_group(self, ui):
         """
@@ -262,9 +264,9 @@ class PlateGate:
         """
         Args:
             star (tuple[int, int]): lock_star() if it is known
-            tags (bool): If a plate that is not read is looked at once more by the names on the whole screen, three OCR
-                passes of 1.7 s in all (12-25). It never becomes a sure one by that. It pauses if that is another name,
-                and does not if it is one of the group; without it the corridor alone decides
+            tags (bool): If a plate that is not read is looked at once more by the level and name around it, .1 to .5 s
+                each. It never becomes a sure one by that. It pauses if that is another name, and does not if it is one
+                of the group; without it the corridor alone decides
 
         Returns:
             list[KiboPlate]: The plates of other kibo among `plates`, all of them before the objective is confirmed
