@@ -14,12 +14,13 @@ from module.config.config import Config
 from module.exception import RequestHumanTakeover
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.kibo import special, special_catch, special_plate
-from tasks.kibo.marker import SpecialMarker
+from tasks.kibo.marker import MinimapSpecial, SpecialMarker
 from tasks.kibo.special import (
     FLASH, OFF_COLOR, RARE, STAR_COLOR, SpecialSight, special_kind, special_reaction, species_cut)
 from tasks.kibo.special_catch import IDLE_ROUNDS, SpecialKiboCatch
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate
 from tasks.map.keywords import Teleport
+from tasks.map.resource.resource import MapImage
 from tasks.map.world.world import World
 
 MARKER = SpecialMarker((640, 300), 20)
@@ -177,7 +178,7 @@ class TestSeenOnce:
         for shown in ([SpecialMarker((1053, 360), 115, side='right')], []):
             world.shown = shown
             world.is_special_marker()
-        (_, x, _, _), = special._ONCE
+        x = special._ONCE[0][1]
         assert x > 180
 
     def test_the_search_for_a_rare_kibo_reacts_as_any_task(self, config, monkeypatch):
@@ -234,6 +235,51 @@ class TestSeenOnce:
         special.special_left_add(100000, (100., 195.))
         assert world.special_sight_of(SpecialMarker((640, 300), 95)).left
         assert not world.special_sight_of(SpecialMarker((640, 300), 20)).left
+
+    def test_one_that_was_left_shows_where_no_try_was(self, world, monkeypatch):
+        """
+        Live 12-25 11:54:30: left after a way to the wrong side, its marker showed again ahead of her at 78 m, with its
+        figure on the minimap, and she went on to the next spot
+        """
+        ways = []
+
+        def run(self, sight):
+            ways.append(sight.position)
+            self._special_stood = stood
+            return 'left'
+        monkeypatch.setattr(SpecialKiboCatch, 'special_run', run)
+        monkeypatch.setattr(special, 'minimap_special', lambda image: MinimapSpecial((79.5, 102.), .82))
+        world.__dict__['minimap'] = SimpleNamespace(
+            plane=100000, position=(-102.7, 634.3), result=SimpleNamespace(camera=309.), map=MapImage(100000))
+        world.shown = [SpecialMarker((392, 188), 78)]
+        first = [(-112.9, 640.9), (-127.1, 611.), (-65.1, 623.)]
+        special.special_left_add(100000, (-58.9, 622.3), stood=first)
+
+        def seen_again():
+            world._special_time = 0
+            assert world.special_look() is None
+            return not world.special_look().left and not world.handle_special_marker()
+        # Farther than the minimap shows, so far as the marker tells
+        stood = first
+        assert seen_again() and ways[0] == pytest.approx((-179, 651), abs=2)
+        assert 60 < special.special_left_again(100000, ways[0]) < 70
+        # So many tries at most
+        assert seen_again() and not seen_again() and len(ways) == special.LEFT_TRIES - 1
+        # Nor after one that was there, nor one that ended for what the player set
+        for stood in (first + [(-170., 640.)], ()):
+            special._LEFT.clear()
+            special.special_left_add(100000, (-140., 640.), stood=stood)
+            assert not seen_again()
+
+    def test_the_figure_of_the_look_before(self, world, monkeypatch):
+        """Live 12-25 11:50:22: a ring ran over it on the second look, the marker at the edge told the side only"""
+        icons = [MinimapSpecial((77.5, 120.), .89), None]
+        monkeypatch.setattr(special, 'minimap_special', lambda image: icons.pop(0))
+        world.__dict__['minimap'] = SimpleNamespace(
+            plane=100000, position=(-106.1, 659.1), result=SimpleNamespace(camera=206.), map=MapImage(100000))
+        world.shown = [SpecialMarker((1020, 460), 78, 'right')]
+        assert world.special_look() is None
+        assert world.special_look().position == pytest.approx((-184, 650), abs=2)
 
     def test_confirmed_on_the_way(self, seen):
         assert seen.is_special_marker()

@@ -12,12 +12,12 @@ import pytest
 from module.config.config import Config
 from tasks.kibo import special_catch
 from tasks.kibo.marker import MINIMAP_RIM, ORBIT, MinimapSpecial, SpecialMarker, marker_side
+from tasks.kibo.special import SpecialSight
 from tasks.kibo.special_catch import (
-    CATCH_METRES, LOST_LOOKS, SpecialKiboCatch, kibo_layer, place_by_distances, way_left)
+    CATCH_METRES, LIFT_DEGREES, LOST_LOOKS, VIEW_FOCAL, VIEW_PITCH, SpecialKiboCatch, kibo_layer, place_by_distances,
+    way_left)
 from tasks.map.control.control import MapControl
 from tasks.map.resource.resource import angle_diff, bearing, distance
-
-FOCAL = 623.5
 
 
 class Place(SpecialKiboCatch):
@@ -28,7 +28,7 @@ class Place(SpecialKiboCatch):
         flipped (range): Readings of the view cone that are the wrong way round
         icon (str): 'always', 'riding' or '' for its figure on the minimap
         way_up (bool): If there is a way to the level it is on
-        low (int): Px the view is too low by, after an aim
+        low (int): Degrees the view is too low by, after an aim
         hidden (int): Looks at the minimap until her place is found again
         heading (float): Where she faces, the mount turns the view back there
     """
@@ -38,17 +38,18 @@ class Place(SpecialKiboCatch):
         super().__init__(Config('template'), device=SimpleNamespace(
             image=np.zeros((720, 1280, 3), np.uint8), screenshot=lambda: None))
         self.kibo, self.view, self.flipped, self.icon, self.way_up = kibo, camera, flipped, icon, way_up
-        self.there, self.low, self.hidden = there, low, hidden
+        self.there, self.pitch, self.hidden = there, VIEW_PITCH - low, hidden
         self.at, self.up, self.riding, self.cones = (100., 100.), 0., False, 0
         self.map_camera = camera
-        self.__dict__['minimap'] = SimpleNamespace(plane=101000, position=self.at, update=self.cone)
+        self.__dict__['minimap'] = SimpleNamespace(plane=101000, position=self.at, update=self.cone,
+                                                   update_rotation=lambda image: self.heading)
         if hidden:
             self.minimap.position = None
         self.__dict__['joystick'] = SimpleNamespace(camera_turn=self.turn, camera_rest=lambda: None)
-        self.walks, self.reports, self.turns, self.sunk = [], [], [], []
-        self.heading = camera if heading is None else heading
+        self.walks, self.reports, self.turns, self.sunk, self.lifts = [], [], [], [], []
+        self.heading, self.rides = camera if heading is None else heading, 0
         # Metres the marker shows on foot and on the mount, and if she is in the air
-        self.reach, self.reach_ride, self.flying = 35, 35, False
+        self.reach, self.reach_ride, self.flying = 35, 100, False
 
     def cone(self, image, **kwargs):
         self.cones += 1
@@ -66,17 +67,20 @@ class Place(SpecialKiboCatch):
     def special_marker(self, seconds=1.2):
         if not self.there or self.metres() > (max(self.reach, self.reach_ride) if self.riding else self.reach):
             return None
-        off = angle_diff(bearing(self.at, self.kibo[:2]), self.view)
-        flat = max(distance(self.at, self.kibo[:2]), .1)
-        y = 300 - FOCAL * (self.kibo[2] - self.up) / flat - self.low
+        off = math.radians(angle_diff(bearing(self.at, self.kibo[:2]), self.view))
+        flat, high = max(distance(self.at, self.kibo[:2]), .1), self.kibo[2] - self.up
+        # In the axes of the camera, which looks up by the pitch
+        pitch = math.radians(self.pitch)
+        right, ahead = flat * math.sin(off), flat * math.cos(off)
+        up, depth = high * math.cos(pitch) - ahead * math.sin(pitch), ahead * math.cos(pitch) + high * math.sin(pitch)
         metres = max(round(self.metres()), 1)
-        if abs(off) < 38 and 128 < y < 590:
-            return SpecialMarker((640 + FOCAL * math.tan(math.radians(off)), y), metres)
-        # On the ellipse, in its direction in the view: far below it is at the bottom, as one behind her
-        across, up = math.sin(math.radians(off)), math.cos(math.radians(off))
-        if abs(off) < 38 and y >= 590:
-            up = -up
-        point = 640 + ORBIT[0] * across, 360 - ORBIT[1] * up
+        if depth > .1:
+            point = 640 + VIEW_FOCAL * right / depth, 360 - VIEW_FOCAL * up / depth
+            if not marker_side(point) and point[1] < 590:
+                return SpecialMarker(point, metres)
+        # On the ellipse, on the line from the middle to where it is
+        size = max(math.hypot(right / ORBIT[0], up / ORBIT[1]), 1e-6)
+        point = 640 + right / size, 360 - up / size
         return SpecialMarker(point, metres, marker_side(point))
 
     special_sign = special_marker
@@ -105,9 +109,14 @@ class Place(SpecialKiboCatch):
         return self.riding
 
     def mounted(self, ride):
-        # As on 12-25: the view goes back behind her
+        # As on 12-25: the view goes back behind her, and she slides on
+        if ride and not self.riding:
+            self.rides += 1
+            angle = math.radians(self.heading)
+            self.at = self.at[0] + 4 * math.sin(angle), self.at[1] + 4 * math.cos(angle)
+            self.minimap.position = self.at
         self.riding = self.nav_riding = ride
-        self.view = self.heading
+        self.view, self.pitch = self.heading, VIEW_PITCH
         return True
 
     def is_flying(self):
@@ -115,8 +124,8 @@ class Place(SpecialKiboCatch):
 
     def landed(self, dismount=False, quick=False, drop_height=None):
         self.sunk.append(round(drop_height))
-        self.up, self.flying = self.up - drop_height, False
-        self.view = self.heading
+        self.up, self.flying = max(self.up - drop_height - 10, 0), False
+        self.view, self.pitch = self.heading, VIEW_PITCH
 
     def camera_set(self, target, threshold=15, trials=5):
         self.view = self.map_camera = target
@@ -150,6 +159,8 @@ class Place(SpecialKiboCatch):
             self.heading = bearing(self.at, position)
         self.at, self.up = tuple(position), height
         self.minimap.position = self.at
+        # A walk reads the view cone on its way
+        self.map_camera = self.view
 
     def special_frame(self, what):
         return ''
@@ -157,8 +168,11 @@ class Place(SpecialKiboCatch):
     def special_report(self, status, kind, action, plane=None):
         self.reports.append((status, action[0]))
 
-    def special_lift_view(self):
-        self.low = max(self.low - 200, 0)
+    def special_lift_view(self, lifts=1.):
+        self.lifts.append(lifts)
+        self.pitch += LIFT_DEGREES * lifts
+        if self._special_pitch is not None:
+            self._special_pitch += LIFT_DEGREES * lifts
 
     def special_around(self):
         return None
@@ -214,6 +228,7 @@ def on_the_minimap(monkeypatch):
     # The game's part of a ride, SpecialKiboCatch has its own to do
     monkeypatch.setattr(MapControl, 'mount_set', lambda self, ride: self.mounted(ride))
     monkeypatch.setattr(MapControl, 'fly_land', lambda self, **kwargs: self.landed(**kwargs))
+    monkeypatch.setattr(special_catch, 'is_riding', lambda image: main.place is not None and main.place.riding)
     monkeypatch.setattr(special_catch, 'minimap_special', icon)
     monkeypatch.setattr(special_catch, 'star_world', lambda tracker, star: (
         tracker.position[0] + star.offset[0] / 1.2, tracker.position[1] - star.offset[1] / 1.2))
@@ -255,17 +270,21 @@ def test_a_ride_ends_the_turns():
     each of eight rides, by the turns it was at 9 then: believed against 208 on the cone, and she flew the other way
     """
     main = Place(around(278, 75), camera=219., heading=208.)
-    main.reach_ride = 100
     for _ in range(3):
-        assert main.special_look_aside(90) is None and main.map_camera is not None
-    assert main.special_ride_ready() and main.map_camera is None
+        main.special_look_aside(90)
+    # Her arrow on the minimap tells the view then
+    assert main.map_camera == 129. and main.special_ride_ready() and main.map_camera == 208.
     main.special_look_aside(70)
     assert main.special_camera(278.) == 278. and main.special_camera(98.) == 278.
     main.ensure_on_foot()
-    assert main.special_camera(208.4) == 208.4
+    assert main.special_camera(28.4) == 208. and main.special_camera(208.4) == 208.4
+    # Not readable
+    main.special_ride_ready()
+    main.minimap.update_rotation = lambda image: None
+    main.ensure_on_foot()
+    assert main.special_camera(28.4) == 28.4
 
     main = Place(around(278, 75), camera=219., heading=208.)
-    main.reach_ride = 100
     main.special_approach()
     assert distance(main.walks[0], main.kibo[:2]) < 45
 
@@ -273,8 +292,8 @@ def test_a_ride_ends_the_turns():
 def test_turned_to_on_the_mount():
     """Live 12-25 12:08: 325 by the turns, 108 on the cone. She flew north-west, it stood to the east-south-east"""
     main = Place((-169., 648., 0.), camera=242., heading=253.)
-    main.at = main.minimap.position = (-202.5, 664.2)
     assert main.special_ride_ready()
+    main.at = main.minimap.position = (-202.5, 664.2)
     for turn in (-39, -49, -44):
         main.special_look_aside(turn)
     main.ensure_on_foot()
@@ -283,6 +302,70 @@ def test_turned_to_on_the_mount():
     assert main.special_camera(107.9) == 107.9
     main.special_locate(SpecialMarker((746, 354), 37))
     assert distance(main._special_at, main.kibo[:2]) < 5
+
+
+def test_a_refused_mount_turns_nothing(monkeypatch):
+    main = Place(around(90, 30), camera=10.)
+    monkeypatch.setattr(MapControl, 'mount_set', lambda self, ride: False)
+    main.special_look_aside(90)
+    assert not main.special_ride_ready() and main.map_camera == 100.
+    assert main.special_camera(280.) == 100.
+
+
+# Her place, the view cone, the marker, its metres and the lifts of the view before, live 12-25 11:54 to 12:19. The kibo
+# stood on the deck of a bridge at about (-181.5, 652), the ground beside it is 13 to 28 m lower
+@pytest.mark.parametrize('here, camera, point, metres, lifts, height', [
+    ((-180.9, 640.6), 354., (656, 442), 18, 2, 12), ((-202.5, 664.2), 107.9, (746, 354), 37, 2, 28),
+    ((-187.9, 657.4), 159., (583, 169), 27, 2, 25), ((-179.4, 659.4), 200., (721, 303), 10, 0, 0),
+    # From the air
+    ((-181.9, 706.7), 167., (779, 179), 54, 0, 10), ((-181.9, 706.7), 168., (769, 459), 56, 0, -14),
+    ((-180.8, 697.6), 165., (796, 297), 45, 0, 0), ((-102.7, 634.3), 309., (392, 188), 78, 0, 12)])
+def test_one_look_tells_the_place(here, camera, point, metres, lifts, height):
+    main = Place((*here, 0.), camera=camera)
+    main.ensure_on_foot()
+    main.at = main.minimap.position = here
+    main._special_pitch = VIEW_PITCH + LIFT_DEGREES * lifts
+    main._special_read = here, metres, 1
+    main._special_lifted = lifts > 0
+    main.special_locate(SpecialMarker(point, metres))
+    assert distance(main._special_at, (-181.5, 652.)) < 8
+    assert main._special_height == pytest.approx(height if abs(height) > 6 else 0, abs=1)
+
+
+def test_up_on_the_bridge(on_the_minimap):
+    """
+    Live 12-25 12:16: 13 m below its deck she lifted the view twice, saw the marker and took it for one on her level:
+    100 s on the ground below it
+    """
+    main = on_the_minimap.place = Place((-181.5, 652., 13.), camera=185., heading=164., icon='riding')
+    main.at = main.minimap.position = (-180.9, 640.6)
+    main.riding = main.nav_riding = True
+    assert main.special_approach() is not None
+    assert main.up == 13 and len(main.walks) == 1 and main.metres() < 6
+
+
+@pytest.mark.parametrize('before, read, told', [
+    # Live 12-25 12:10 to 12:11, from one place, on every look of a round
+    (78, [81, 850, 850, 850, 850, 9, 9, 9, 9, 88], [81, 81, 81, 88]),
+    # On one look only: the next one tells
+    (81, [9, 82, 8, 83], [82, 83]), (10, [801, 801, 11], [11]),
+    # The first of all counts from the second look on
+    (None, [9, 82, 82], [82]), (None, [801, 10, 10], [10])])
+def test_a_misread_distance(before, read, told):
+    main = Place(around(0, 80))
+    rest = iter(read)
+    main.special_marker = lambda seconds=1.2: SpecialMarker((640, 300), next(rest))
+    main._special_read = (main.at, before, 1) if before else None
+    for metres in told:
+        assert main.special_distance(main.special_marker(), main.at).distance == metres
+    assert next(rest, None) is None
+
+
+def test_a_distance_after_a_walk():
+    main = Place(around(0, 80))
+    main._special_read = main.at, 80, 1
+    main.special_marker = lambda seconds=1.2: None
+    assert main.special_distance(SpecialMarker((640, 300), 30), (100., 145.)).distance == 30
 
 
 def test_a_walk_after_the_ride_tells_the_view():
@@ -312,10 +395,14 @@ def test_the_place_is_lost_on_the_way(on_the_minimap, position):
     main.reach, main.special_sign, main.special_marker = 100, sign, lambda seconds=1.2: None
     goto = main.goto
 
-    main.goto = lambda *waypoints: lost.append(main._special_at is None) or goto(*waypoints)
+    def lose(*waypoints):
+        lost.append(goto(*waypoints))
+        if len(lost) == 1:
+            main._special_at = None
+
+    main.goto = lose
     main.special_approach(position)
-    # The walk to where the marker showed, without a place: the next look finds nothing
-    assert lost[0] and len(looks) > 1
+    assert len(lost) > 1 and len(looks) > 1
 
 
 def test_no_way_off_a_lost_place():
@@ -323,6 +410,47 @@ def test_no_way_off_a_lost_place():
     main._special_at = None
     main.special_walk_off(10)
     assert not main.walks and main.special_gone_from_off() is None
+
+
+@pytest.mark.parametrize('flipped', [(), range(1, 200)])
+def test_far_off_at_the_edge(on_the_minimap, flipped):
+    """
+    Live 12-25 11:50: 76 m off to the right, seen from the mount only. She got off, turned, saw nothing on foot, looked
+    around, got on the mount with the view back behind her, eight times in 135 s, and flew off to the other side: 9 by
+    the turns, 208 on the view cone
+    """
+    main = on_the_minimap.place = Place(around(275, 74), camera=208., icon='riding', flipped=flipped)
+    sight = SpecialSight(marker=SpecialMarker((1020, 460), 78, 'right'), plane=101000, here=main.at, camera=208.)
+    main.special_catch = lambda marker, kind: 'caught'
+    main.special_name_here = lambda sign=None: '星彩松野鹿'
+    assert main.special_run(sight) == 'caught' and main.metres() <= CATCH_METRES + 1
+    assert main.rides == 1 and len(main.turns) <= 4
+    # Straight to it, down where the marker shows on foot
+    assert 12 < distance(main.walks[0], main.kibo[:2]) < 35 and len(main.walks) <= 3
+    assert main.special_stands()[0] == (100., 100.)
+
+
+@pytest.mark.parametrize('degrees', range(0, 360, 30))
+@pytest.mark.parametrize('icon', ['', 'riding'])
+@pytest.mark.parametrize('height', [0, 25, -20])
+def test_far_off(on_the_minimap, degrees, icon, height):
+    main = on_the_minimap.place = Place(around(degrees, 74, height), camera=208., icon=icon)
+    main._special_far_off = True
+    assert main.special_approach() is not None and main.metres() <= CATCH_METRES + 1
+    assert main.rides <= 2 and distance(main.walks[0], main.kibo[:2]) < 45
+
+
+@pytest.mark.parametrize('icon', ['', 'riding'])
+def test_the_view_does_not_turn(on_the_minimap, icon):
+    """No round ends where it began: its figure on the minimap tells the way, without it she does not go anywhere"""
+    main = on_the_minimap.place = Place(around(275, 74), camera=208., icon=icon)
+    main.joystick.camera_turn = main.turns.append
+    main.camera_set = lambda *args, **kwargs: False
+    main.special_approach()
+    if icon:
+        assert distance(main.walks[0], main.kibo[:2]) < 35
+    else:
+        assert not main.walks and main.rides <= special_catch.SAME_LOOKS
 
 
 @pytest.mark.parametrize('degrees', range(0, 360, 30))
@@ -335,9 +463,17 @@ def test_on_level_ground(on_the_minimap, degrees, icon):
 
 def test_the_view_is_low(on_the_minimap):
     """Live JP 12-23: after a throw the marker was above the picture, 14 m off on level ground"""
-    main = on_the_minimap.place = Place(around(30, 14), camera=30., low=350)
+    main = on_the_minimap.place = Place(around(30, 14), camera=30., low=30)
     assert main.special_approach() is not None
-    assert main.low < 350 and main.metres() <= CATCH_METRES + 1 and len(main.walks) == 1
+    assert main.pitch > VIEW_PITCH - 30 and main.metres() <= CATCH_METRES + 1 and len(main.walks) == 1
+
+
+def test_the_view_is_still_lifted(on_the_minimap):
+    """From the look at one above her, now it is on her level, ahead of her: she turned round for it"""
+    main = on_the_minimap.place = Place(around(30, 25), camera=30.)
+    main.pitch = main._special_pitch = VIEW_PITCH + LIFT_DEGREES * 2
+    assert main.special_approach() is not None and main.metres() <= CATCH_METRES + 1
+    assert main.lifts == [-2.] and not main.turns and main._special_pitch == pytest.approx(VIEW_PITCH)
 
 
 def test_no_height_by_a_lifted_view(on_the_minimap):
@@ -346,6 +482,7 @@ def test_no_height_by_a_lifted_view(on_the_minimap):
     main._special_at = main.kibo[:2]
     main.special_on_minimap()
     marker = SpecialMarker((640, 460), 17)
+    main._special_read = main.at, 17, 1
     main.special_locate(marker)
     assert main._special_height < 0
     main._special_lifted = True

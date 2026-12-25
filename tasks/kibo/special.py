@@ -25,7 +25,8 @@ from module.base.lang import game_lang
 from module.base.words import has_any_word
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import (
-    SpecialMarker, is_minimap_plain, marker_bearing, marker_turn, minimap_special, special_markers)
+    MARKER_RANGE, MARKER_RANGE_RIDE, SpecialMarker, is_minimap_plain, marker_bearing, marker_turn, minimap_special,
+    special_markers)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.map.control.state import is_riding
 
@@ -45,6 +46,9 @@ SEARCH_OLD = 12.
 # this many metres for this many seconds
 LEFT_METRES = 50.
 LEFT_SECONDS = 1800
+# But a try that never came as near as its marker reaches on foot looked for it at the wrong place (live 12-25: 65 m,
+# its marker showed again on the way back). Seen again it is tried again, so many tries in all
+LEFT_TRIES = 3
 # Two readings of the same marker, px
 SAME_MARKER = 160
 # Seen on one look only (12-24 08:03: twice at 115 m while she got on the mount, she rode past): the place is looked at
@@ -106,7 +110,7 @@ KIND_CN = {OFF_COLOR: '异色', FLASH: '闪光', STAR_COLOR: '星彩', RARE: '�
 # KiboSpecies ids of the 珍迹 kibo of the open world, pet.petrare 9: 星云伊欧, 绒心布里尼
 RARE_SPECIES = frozenset({500220, 500313})
 
-# (plane, x, z, time) of the special kibo that were left, for all tasks of the process
+# (plane, x, z, time, places she stood at on the way) of the special kibo that were left, for all tasks of the process
 _LEFT = []
 # The same of the signs seen for one look only
 _ONCE = []
@@ -265,10 +269,15 @@ def special_reaction(config, kind):
     return chosen.pop() if len(chosen) == 1 else 'notify'
 
 
-def special_left_add(plane, position, now=None, rows=None):
+def special_left_add(plane, position, now=None, rows=None, stood=()):
+    """
+    Args:
+        stood (iterable[tuple[float, float]]): Where she stood on the way to it, () if no try is to follow
+    """
     if plane and position is not None:
         rows = _LEFT if rows is None else rows
-        rows.append((int(plane), float(position[0]), float(position[1]), time.time() if now is None else now))
+        rows.append((int(plane), float(position[0]), float(position[1]), time.time() if now is None else now,
+                     tuple(stood)))
 
 
 def is_special_left(plane, position, now=None, rows=None):
@@ -284,6 +293,27 @@ def is_special_left(plane, position, now=None, rows=None):
     rows[:] = [row for row in rows if now - row[3] < LEFT_SECONDS]
     return position is not None and any(
         row[0] == plane and math.dist(row[1:3], position) <= LEFT_METRES for row in rows)
+
+
+def special_left_again(plane, position, now=None):
+    """
+    Args:
+        position (tuple[float, float] | None): Where one that was left is seen now
+
+    Returns:
+        float: Metres from there to the nearest place she stood when it was tried, if that is out of reach of its marker
+            on foot and it is to be tried again. 0 if not
+    """
+    now = time.time() if now is None else now
+    if position is None:
+        return 0.
+    rows = [row for row in _LEFT if row[0] == plane and now - row[3] < LEFT_SECONDS]
+    if any(not row[4] and math.dist(row[1:3], position) <= LEFT_METRES for row in rows):
+        # For what the player set
+        return 0.
+    tries = [min(math.dist(place, position) for place in row[4]) for row in rows if row[4]]
+    tries = [metres for metres in tries if metres <= MARKER_RANGE_RIDE]
+    return min(tries) if tries and len(tries) < LEFT_TRIES and min(tries) > MARKER_RANGE else 0.
 
 
 def special_left_forget(plane, position):
@@ -329,6 +359,8 @@ class SpecialWatch:
     _special_clear = None
     # Looked for a place to go back to, once per task object
     _special_went_back = False
+    # SpecialKiboCatch.special_stands() of the last reaction
+    _special_tried = ()
     # When the last fight ended, time.time(): the marker is hidden for FIGHT_HIDES more
     _special_fight_at = 0.
     # When a look saw a sign, when one from the mount saw a fight, and those without any sign: (time of the picture,
@@ -540,10 +572,11 @@ class SpecialWatch:
                                    self.device.image if image is None else image)
         if self._special_hits < LOOK_CONFIRM:
             return None
+        first = self._special_first[0]
         self._special_hits, self._special_last, self._special_first = 0, None, None
         self._special_clear = self.special_once = None
         _ONCE_EMPTY.clear()
-        self.special_sight = sight = self.special_sight_of(marker, on_minimap=small is not None)
+        self.special_sight = sight = self.special_sight_of(marker, on_minimap=small is not None, before=first)
         logger.warning(f'附近有特殊奇波 / Special kibo near: {marker} on {sight.plane} from {sight.here}')
         return sight
 
@@ -611,11 +644,12 @@ class SpecialWatch:
             since = min(since, enough)
         return since
 
-    def special_sight_of(self, marker, on_minimap=False):
+    def special_sight_of(self, marker, on_minimap=False, before=None):
         """
         Args:
             marker (SpecialMarker | SpecialPlate | MinimapSpecial): Seen now
             on_minimap (bool): If it is its figure on the minimap
+            before (SpecialSight): Of the look before: a ring runs over the figure on the minimap at times
 
         Returns:
             SpecialSight:
@@ -630,8 +664,11 @@ class SpecialWatch:
         sight = SpecialSight(marker=None if on_minimap else marker, plane=plane, here=here,
                              camera=camera if camera is not None else self.map_camera,
                              on_minimap=place, on_rim=place is not None and icon.on_rim)
+        if place is None and before is not None and before.on_minimap is not None and isinstance(marker, SpecialMarker):
+            sight.on_minimap, sight.on_rim = before.on_minimap, before.on_rim
         # Its own place counts too: from the mount it shows beyond LEFT_METRES
-        sight.left = is_special_left(plane, here) or is_special_left(plane, sight.position)
+        sight.left = ((is_special_left(plane, here) or is_special_left(plane, sight.position))
+                      and not special_left_again(plane, sight.position))
         return sight
 
     def _special_seen_once(self):
@@ -837,6 +874,7 @@ class SpecialWatch:
             catcher.__dict__[name] = getattr(self, name)
         catcher.map_camera = self.map_camera
         result = run(catcher)
+        self._special_tried = catcher.special_stands()
         self.nav_riding = self.nav_flying = False
         self.map_camera = None
         self.device.screenshot()
@@ -866,10 +904,14 @@ class SpecialWatch:
             _ONCE_EMPTY.clear()
             if sight.left:
                 return False
+        again = special_left_again(sight.plane, sight.position) if sight is not None else 0.
+        if again:
+            logger.info(f'Special kibo: tried before, but {again:.0f} m off where it shows now, once more')
         result = self._special_react(lambda catcher: catcher.special_run(sight))
         if result in ('caught', 'gone'):
             return True
-        special_left_add(self.minimap.plane, (sight.position if sight is not None else None) or self.minimap.position)
+        special_left_add(self.minimap.plane, (sight.position if sight is not None else None) or self.minimap.position,
+                         stood=self._special_tried)
         return False
 
     def special_clear_scan(self):
