@@ -17,7 +17,7 @@ from module.base.lang import game_lang
 from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
-from module.ui.draggable_list import DragList
+from module.ui.draggable_list import MOVE_MIN, DragList
 from tasks.base.page import page_home_building
 from tasks.home.base import HomeUI
 from tasks.home.keywords import HomeBuilding
@@ -480,9 +480,13 @@ class HomeBuildingList(HomeUI):
                     return result.box[1] + rows * LIST_ROW_PITCH
         return None
 
-    def building_row(self, slot):
+    def building_row(self, slot, near=MOVE_MIN):
         """
         Show the row of a slot in the middle of the view, or as near to it as the ends of the list let it.
+
+        Args:
+            slot (int): NO.x
+            near (int): px from there that will do
 
         Returns:
             bool: If it is in view
@@ -494,7 +498,7 @@ class HomeBuildingList(HomeUI):
         if BUILDING_LIST_DRAG.offset is None:
             return False
         y = LIST_LABEL[1] + LIST_ROW_PITCH * ((slot - 1) // LIST_COLUMNS) - BUILDING_LIST_DRAG.offset
-        return BUILDING_LIST_DRAG.move(self, y - sum(TILE_LABEL_Y) // 2)
+        return BUILDING_LIST_DRAG.move(self, y - sum(TILE_LABEL_Y) // 2, near=near)
 
     def building_goto(self, building):
         """
