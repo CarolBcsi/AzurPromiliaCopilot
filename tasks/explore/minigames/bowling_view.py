@@ -1,10 +1,8 @@
 """
-T19 滚地飞犰: which way the rear view looks, from the barrels on screen.
+T19 滚地飞犰: which way the rear view looks, from the barrels on screen, and which way a roll will go, from the line on
+the ground while it is charged.
 
-The armadillo rolls along the view. Until now its direction was the minimap cone at the transformation plus the drags
-since: 20202 12-24 14:24:55 read 339.2° where the picture shows 336.5°, on a lane with 1.5° to spare beside the front
-fence. The roll met the fence, came back over the launch and left the challenge area, 0/10. The round of 01:15 the same
-with 338.3°.
+The minimap cone at the transformation is up to 2.7° off: 20202 12-24 14:24:55 read 339.2°, the picture shows 336.5°.
 
 The barrels and the launch are in the game data and the camera hangs at a fixed place behind the launch, so one number
 is unknown: the yaw. For every yaw near the expected one the tops of all barrels are looked for where they would be,
@@ -140,3 +138,55 @@ def barrel_yaw(image, spec, expected):
     logger.info(f'T19: the barrels show a view of {yaw % 360:.1f}° ({like:.2f}, beside it {beside:.2f}), '
                 f'expected {expected % 360:.1f}°{"" if clear else ", not clear"}')
     return yaw % 360. if clear else None
+
+
+# The line on the ground (trajectory of PlayableBowlingNode): a blue band 2 m wide from the armadillo the way it will
+# roll, there from the first look at the gauge. The camera is this high over the ground: HEIGHT is over the rims
+GROUND = 2.75
+# Metres along it and beside its middle that are compared, up to the column of the gauge, without the place where her
+# back may be, x1, y1, x2
+LINE = np.arange(1.3, 5.1, .2)
+LINE_BESIDE = np.arange(-.6, .7, .2)
+LINE_COLUMNS = 5, 980
+LINE_BACK = 530, 505, 735
+LINE_ANGLES = np.arange(-120., 121.)
+# How much bluer the ground has to become along it, and at most of that 45° and more beside it. Seen on three charges of
+# 12-24 and 12-25: 13 to 39, beside it up to .66 of it. 3 to 10 on one that showed no line, and without a charge
+BLUER = 12.
+LINE_ALONE = .7
+
+
+def aim_line(before, image):
+    """
+    Args:
+        before (np.ndarray): The same view just before the charge
+        image (np.ndarray): While the button is held
+
+    Returns:
+        float | None: Degrees from the view to the line on the ground, clockwise, right within 5°. None without one
+    """
+    if getattr(before, 'shape', None) != (720, 1280, 3) or getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    top = 250
+    blue = [cv2.subtract(i[top:, :, 2].astype(np.float32), i[top:, :, 0].astype(np.float32)) for i in (before, image)]
+    bluer = np.clip(cv2.GaussianBlur(blue[1] - blue[0], (9, 9), 0), -20., 60.)
+    turn = np.radians(LINE_ANGLES)[:, None, None]
+    along, beside = LINE[None, :, None], LINE_BESIDE[None, None]
+    ahead = along * np.cos(turn) - beside * np.sin(turn) + BACK
+    side = along * np.sin(turn) + beside * np.cos(turn) - SIDE
+    tilt = math.tan(math.radians(PITCH))
+    ahead = np.maximum(ahead, .5)
+    x = 640 + FOCAL * side / ahead
+    y = 360 + FOCAL * (GROUND - ahead * tilt) / (ahead + GROUND * tilt) - top
+    shown = (ahead > BACK - 1.) & (x > LINE_COLUMNS[0]) & (x < LINE_COLUMNS[1]) & (y > 5) & (y < 715 - top)
+    shown &= (x < LINE_BACK[0]) | (x > LINE_BACK[2]) | (y < LINE_BACK[1] - top)
+    values = cv2.remap(bluer, x.reshape(len(turn), -1).astype(np.float32), y.reshape(len(turn), -1).astype(np.float32),
+                       cv2.INTER_LINEAR).reshape(x.shape)
+    count = shown.sum((1, 2))
+    score = np.where(count >= .3 * values[0].size, (values * shown).sum((1, 2)) / np.maximum(count, 1), -20.)
+    i = int(score.argmax())
+    best, other = float(score[i]), float(score[abs(LINE_ANGLES - LINE_ANGLES[i]) > 45.].max())
+    if best < BLUER or other > LINE_ALONE * best:
+        return None
+    peak = (score >= .85 * best) & (abs(LINE_ANGLES - LINE_ANGLES[i]) <= 20.)
+    return float((LINE_ANGLES[peak] * score[peak]).sum() / score[peak].sum())

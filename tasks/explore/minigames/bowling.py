@@ -796,12 +796,13 @@ def _real_minimap(ui):
 
 
 def play_bowling(ui, spec):
-    from tasks.explore.minigames.bowling_plan import cone_target, spec_plan
+    from tasks.explore.minigames.bowling_plan import cone_target
+    from tasks.explore.minigames.bowling_rolls import spec_rolls, view_bearing
 
     vars(ui).pop('_bowling_opening', None)
     ui._bowling_yaw = None
     lanes = bowling_lanes(spec)
-    plan = spec_plan(spec)
+    rolls = spec_rolls(spec)
     entrances = spec.objects_by_tag('npc')
     if not lanes or len(entrances) != 1 or not spec.target_3star_score:
         return SKIP
@@ -819,12 +820,12 @@ def play_bowling(ui, spec):
 
         clear_20009_round(ui)
     try:
-        target = cone_target(plan[0][0]) if plan else None
+        target = cone_target(view_bearing(spec)) if rolls else None
         if not _enter(ui, spec, entrance, lanes[0][0], target):
             return FAILED
         ui._mg_settle(1.5)
         ui._mg_dismiss_intro()
-        result = _play_turns(ui, spec, lanes, plan)
+        result = _play_turns(ui, spec, lanes, rolls)
         if result == FAILED and not ui.is_in_main():
             _leave_bowling(ui, spec)
         if ticked and ui.is_in_main():
@@ -841,67 +842,53 @@ def play_bowling(ui, spec):
                 logger.warning('T19 pl=20009: bowling exit unconfirmed, stopping this sweep')
 
 
-def _planned_turns(ui, spec, total, plan):
-    """Roll along the planned lanes from the yaw kept since the transformation, no barrel needs to be seen."""
-    from tasks.explore.minigames.bowling_plan import aim_planned, charged_roll
+def _planned_turns(ui, spec, total, rolls):
+    """
+    Three rolls along the lanes of bowling_rolls. All three are always taken: the challenge only ends after the last
+    one, and only a round played to its end counts for the region.
+    """
+    from tasks.explore.minigames.bowling_plan import PUSH, PUSHES, SAFE_CHARGE, charged_roll, rear_view, turn_to
 
     yaw = ui._bowling_yaw
     reference = None
-    knocked = 0
-    third = None
-    from tasks.explore.minigames.bowling_plan import PROBE_ARROWS, arrow_lane
-
-    # Three rolls are always taken: the challenge only ends after the last one
-    rolls = (plan * 3)[:3]
-    from tasks.explore.minigames.bowling_plan import CHARGE_BY_BOARD, FIRST_LANE
-
-    charge = CHARGE_BY_BOARD.get(spec.id)
-
-    from tasks.explore.minigames.bowling_plan import SAME_LANE
-
-    if spec.id in FIRST_LANE:
-        logger.info(f'T19 pl={spec.id}: roll 1 along {FIRST_LANE[spec.id]:.1f}°, a lane that stayed in the area')
-        rolls[0] = (FIRST_LANE[spec.id], 0, 0., rolls[0][3])
-    if spec.id in SAME_LANE:
-        rolls = [rolls[0]] * 3
-    probe = arrow_lane(spec, rolls[0][0]) if PROBE_ARROWS.get(spec.id) else None
-    if probe is not None:
-        logger.info(f'T19 pl={spec.id}: roll 1 probes the arrow at {probe:.1f}° (planned {rolls[0][0]:.1f}°)')
-        rolls[0] = (probe, 0, 0., rolls[0][3])
-    for turn, (lane, hits, _, far) in enumerate(rolls):
-        aim = aim_planned(ui, yaw, lane, total, 3 - turn, knocked, reference, spec)
-        if aim is None:
-            logger.warning(f'T19 pl={spec.id}: no settled rear view for roll {turn + 1}')
+    knocked, left = 0, 3
+    needed = 1
+    while left:
+        view = rear_view(ui, yaw, total, left, knocked, reference, spec)
+        if view is None:
+            logger.warning(f'T19 pl={spec.id}: no settled rear view for roll {4 - left}')
             if ui.is_in_main():
                 return finish_bowling(ui, spec, total, knocked)
-            # 雾叶密林 went 62 -> 63/67 after the 10:28 round of 12036, the only round that played all three rolls
-            # (0/10). Rounds left after one roll never counted. Roll from the current view instead of abandoning.
             if not (ui.appear(MG_BOWLING_ROLL) and ui._mg_is_challenge_hud()):
                 return FAILED
-            logger.info(f'T19 pl={spec.id}: roll {turn + 1} from the current view to finish the round')
-            charged_roll(ui, charge=charge)
-            ui.device.stuck_record_clear()
-            yaw, reference = lane, None
-            if turn < 2:
-                ui._mg_settle(3.0)
-            else:
-                third = Timer(ROUND_ENDS).start()
-            continue
-        knocked, yaw, reference = aim
-        if knocked == total:
-            break
-        logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {turn + 1} along {lane:.1f}° for {hits} barrels')
-        # The release power follows the charge: fixed 1.1-1.6 s holds left 12036 short of its uphill pen
-        charged_roll(ui, charge=charge)
-        ui.device.stuck_record_clear()
-        if turn < 2:
-            ui._mg_settle(3.0)
+            logger.info(f'T19 pl={spec.id}: roll {4 - left} from the current view to finish the round')
+            charged_roll(ui)
+            reference = None
         else:
-            third = Timer(ROUND_ENDS).start()
-    return finish_bowling(ui, spec, total, knocked, third)
+            knocked, left, yaw, reference = view
+            if knocked == total:
+                return finish_bowling(ui, spec, total, knocked)
+            lane, after, stays = rolls.next(3 - left, knocked)
+            safe = knocked >= spec.target_3star_score
+            logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {4 - left} along {lane:.1f}°, view {yaw:.1f}°, '
+                        f'{after:.1f} down after it, {stays:.0%} inside{", a weak one" if safe else ""}')
+            for push in range(needed, PUSHES + 1):
+                # The line on the ground was only seen at the first roll: the others are pushed as long as that one
+                needed = push
+                turn_to(ui, lane, yaw, PUSH * push)
+                ui._mg_settle(.5)
+                # The last one goes, whatever the line on the ground says
+                if charged_roll(ui, charge=SAFE_CHARGE if safe else None,
+                                wanted=None if push == PUSHES else angle_diff(lane, yaw)):
+                    break
+                ui._mg_settle(.5)
+        left -= 1
+        if left:
+            ui._mg_settle(3.)
+    return finish_bowling(ui, spec, total, knocked, Timer(ROUND_ENDS).start())
 
 
-def _play_turns(ui, spec, lanes, plan=()):
+def _play_turns(ui, spec, lanes, rolls=None):
     total = len(_barrels(spec))
     if not total or not lanes:
         return FAILED
@@ -914,8 +901,8 @@ def _play_turns(ui, spec, lanes, plan=()):
     ui.device.stuck_record_clear()
     # Both counters and the launch control are visible during the opening countdown.
     ui._mg_settle(3.2)
-    if plan and getattr(ui, '_bowling_yaw', None) is not None:
-        return _planned_turns(ui, spec, total, plan)
+    if rolls is not None and getattr(ui, '_bowling_yaw', None) is not None:
+        return _planned_turns(ui, spec, total, rolls)
     knocked = 0
     bank = third = None
     if spec.id == 20095 and game_lang() == 'cn':
