@@ -132,7 +132,7 @@
       "zh-CN": {
         "name": "规划装备被队外角色穿着时",
         "help": [
-          "养成规划推荐的装备正被队伍以外的角色穿着时怎么办。",
+          "养成规划推荐的装备正被队伍以外的角色穿着时怎么办。只在其他编队里的角色也算队伍以外。",
           "只写进日报：不动那名角色，日报写明是哪一件、换过来大约强多少。",
           "换给队伍：「一键装备」选了「按规划穿戴」时才生效，按同样的计算，全队不会变弱才换；原来穿着它的角色就没有这件装备了。队员之间不会互相拿走"
         ],
@@ -144,7 +144,7 @@
       "en-US": {
         "name": "Planned gear worn outside the team",
         "help": [
-          "What to do when a character outside the team wears a piece the growth plan names.",
+          "What to do when a character outside the team wears a piece the growth plan names. Characters who are only in your other squads (编队) count as outside too.",
           "Only report: that character is left alone; the daily report names the piece and roughly what it would bring.",
           "Give it to the team: only with 一键装备 set to \"Wear the plan\", and by the same calculation, so only if the squad is no weaker for it. The character who wore it loses that piece. Nothing is taken from a member of the team this way"
         ],
@@ -156,7 +156,7 @@
       "ja-JP": {
         "name": "チーム外のキャラが推奨装備を着けている時",
         "help": [
-          "育成計画の推奨装備を、チーム外のキャラが装備している場合の動作です。",
+          "育成計画の推奨装備を、チーム外のキャラが装備している場合の動作です。ほかの編成にだけ入っているキャラもチーム外として扱います。",
           "レポートに書くだけ：そのキャラの装備は変えません。どの装備か、入れ替えるとどのくらい強くなるかをデイリーレポートに書きます。",
           "チームに回す：「一括装備」が「育成計画どおりに装備」の時だけ有効です。同じ計算で、チームが弱くならない場合だけ入れ替えます。元のキャラはその装備を失います。この設定でチームのメンバーから装備を取ることはありません。"
         ],

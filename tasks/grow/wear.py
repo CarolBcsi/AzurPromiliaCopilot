@@ -172,7 +172,8 @@ def gear_outside(worn, team):
 
     Returns:
         list[GearState]: Those that somebody outside the team wears. What cannot be told from a piece of the team is not
-            among them: one of the same kind, 品阶 and level, and all of a kind if one the team wears is not found
+            among them: one of the same kind, 品阶 and level, and all of a kind if one the team wears is not found. Not
+            noticed: a level of the team misread as just the one of a piece outside of it
     """
     out = []
     for ident in dict.fromkeys(piece.gear for piece in worn):
@@ -381,9 +382,9 @@ class GrowWear(PlannerScan):
             logger.warning('HP or attack of a member not read, no change of gear is weighed')
             return {}
         guide = self.config.Grow.GearOrder == 'guide'
-        take = wear and self.config.Grow.GearOutside == 'take'
-        if take:
-            loose += outside
+        if wear and self.config.Grow.GearOutside == 'take':
+            # Of two alike it could not be told which one is on the team later: these are left to the player
+            loose += [piece for piece in outside if sum(gear_same(piece, other) for other in outside) == 1]
         stock = self.gear_stock()
         start = time.perf_counter()
         choices = gear_choices(wearers, loose, stock, guide=guide)
@@ -391,10 +392,10 @@ class GrowWear(PlannerScan):
         if not wear or not choices or not choices[0].outlook.better:
             return self.gear_left(wearers, loose, stock, choices, outside, keep=wear and guide)
         if self.gear_wear_choice(wearers, choices[0], outside):
+            outside = [piece for piece in outside if piece not in [move.piece for move in choices[0].moves]]
             gears, loose = gear_moved([wearer.gear for wearer in wearers], loose, choices[0].moves)
             wearers = [wearer_changed(wearer, gear) for wearer, gear in zip(wearers, gears)]
             choices = gear_choices(wearers, loose, stock, guide=guide)
-            outside = [piece for piece in outside if piece in loose or not take]
         # The materials of this run go into what was put on
         return self.gear_left(wearers, loose, stock, choices, outside)
 
@@ -602,7 +603,8 @@ class GrowWear(PlannerScan):
         """
         Args:
             piece (GearState): Of gear_offers_find(), or one a member took off
-            worn (bool): If it may have a portrait
+            worn (bool): If one with a portrait will do where none lies loose. Only the only one like it: whose it is
+                cannot be told
 
         Returns:
             GearOffer | None: Its cell in sight, looked for from here and then from the top of the list on
@@ -612,12 +614,18 @@ class GrowWear(PlannerScan):
             out: 装备替换
         """
         gear = Gear.find(piece.gear)
+        if worn:
+            GEAR_LIST.drag_to_start(self)
+            portraits = [offer.worn for offer in self.gear_offers_find(gear.slot, [gear])
+                         if gear_same(offer.piece, piece)]
+            worn = bool(portraits) and all(portraits)
+            if worn and len(portraits) > 1:
+                logger.warning(f'{len(portraits)} characters wear a {gear_text(piece)}, whose it is cannot be told')
+                return None
 
         def find():
             offers, below = self.gear_page_read([gear], worn=[gear] if worn else ())
-            # One that nobody wears before the one to be taken from somebody
-            offer = min((offer for offer in offers if gear_same(offer.piece, piece)),
-                        key=lambda offer: offer.worn, default=None)
+            offer = next((offer for offer in offers if offer.worn == worn and gear_same(offer.piece, piece)), None)
             # False: it cannot be further down either
             return offer or (None if below >= gear.rarity else False)
 
@@ -631,7 +639,8 @@ class GrowWear(PlannerScan):
     def gear_wear_choice(self, wearers, choice, outside=()):
         """
         Put on all pieces of a choice, or none: a part of it may leave the squad weaker, so what was put on is taken
-        back if one of them is refused. Those for an empty slot come last, nothing can take them out of it again.
+        back if one of them is refused. What is taken from somebody outside the team comes late, he may not get it back,
+        and what goes in an empty slot last, nothing can take it out again.
 
         Args:
             wearers (list[Wearer]):
@@ -647,8 +656,9 @@ class GrowWear(PlannerScan):
         """
         shown = None
         done = []
+        # With what comes off for them: the one who lost his piece may have got it in exchange
         outside = list(outside)
-        team = [own for wearer in wearers for own in wearer.gear.values()]
+        team = {wearer.row: dict(wearer.gear) for wearer in wearers}
 
         def put_on(wearer, piece, old):
             nonlocal shown
@@ -659,12 +669,12 @@ class GrowWear(PlannerScan):
                 self.character_show(wearer.row)
                 if not self.soul_replace_open():
                     return False
-            taken = piece in outside
-            if not self.gear_put_on(piece, old, worn=taken):
+            # Never one that may be on the team by now
+            worn = piece in outside and not any(
+                gear_same(piece, own) for gear in team.values() for own in gear.values())
+            if not self.gear_put_on(piece, old, worn=worn):
                 return False
-            if taken and old is not None and sum(gear_same(old, own) for own in team) == 1:
-                # The one who wore the piece may have got this in exchange: it is the team's all the same
-                outside.append(old)
+            team[wearer.row][piece.slot] = piece
             logger.attr('GearWear', f'{wearer.name}: {gear_text(old)} -> {gear_text(piece)}')
             worn = {own.slot: own for own in self.gear_worn.get(wearer.row, ())}
             self.gear_worn[wearer.row] = tuple(own for _, own in sorted({**worn, piece.slot: piece}.items()))
@@ -672,7 +682,13 @@ class GrowWear(PlannerScan):
             return True
 
         moves = [(wearers[move.who], move.piece, wearers[move.who].gear.get(move.piece.slot)) for move in choice.moves]
-        moves.sort(key=lambda move: move[2] is None)
+        late = []
+        for _, piece, old in moves:
+            # In the order of the choice: what a member hands on comes after the move that takes it off
+            late.append(piece in outside)
+            if late[-1] and old is not None:
+                outside.append(old)
+        moves = [move for _, move in sorted(zip(late, moves), key=lambda pair: (pair[1][2] is None, pair[0]))]
         for wearer, piece, old in moves:
             if not put_on(wearer, piece, old):
                 break
@@ -714,6 +730,8 @@ class GrowWear(PlannerScan):
         if offer is None:
             logger.warning(f'{gear_text(piece)} is not in the list')
             return False
+        # A loose one that got a portrait since is not taken
+        worn = offer.worn
         if old is None and self.replace_is_equipped():
             logger.warning(f'The slot of {gear.cn} was read as empty, but has a piece')
             return False

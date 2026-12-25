@@ -244,9 +244,16 @@ def _loose_gear(config, data, day, lang):
         if outside.get('better'):
             out += text(lang, f'，按计算换过来后{does(outside["better"])}；',
                         f'; by calculation, with it on the team: {does(outside["better"])}. ')
-            out += text(lang, '可以手动换，或把养成的「规划装备被队外角色穿着时」改为「换给队伍」',
-                        'Swap it by hand, or set "Planned gear worn outside the team" of Growth to "Give it to the '
-                        'team"') if wear else text(lang, '可以手动换', 'Swap it by hand')
+            if wear and config.cross_get('Grow', 'Grow', 'GearOutside', '') == 'take':
+                # GrowWear leaves only those
+                out += text(lang, '有两名角色穿着一样的，分不清该换谁的，请手动换',
+                            'Two characters wear one alike, please choose whose to swap by hand')
+            elif wear:
+                out += text(lang, '可以手动换，或把养成的「规划装备被队外角色穿着时」改为「换给队伍」',
+                            'Swap it by hand, or set "Planned gear worn outside the team" of Growth to "Give it to the '
+                            'team"')
+            else:
+                out += text(lang, '可以手动换', 'Swap it by hand')
         out += text(lang, '。', '. ')
     if loose.get('pieces'):
         names = whose(loose['pieces'])

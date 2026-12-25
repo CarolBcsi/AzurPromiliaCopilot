@@ -13,8 +13,8 @@ from tasks.grow.gear import GEAR_SLOT_IDS
 from tasks.grow.grow import Grow
 from tasks.grow.keywords import Gear
 from tasks.grow.wear import (
-    REPLACE_LIST, WEAR_QUESTION, cell_is_gear, cell_rarity, cell_worn, gear_icons, gear_outside, gear_same, gear_text,
-    gear_wanted, replace_cells, replace_page)
+    REPLACE_LIST, WEAR_QUESTION, GearOffer, cell_is_gear, cell_rarity, cell_worn, gear_icons, gear_outside, gear_same,
+    gear_text, gear_wanted, replace_cells, replace_page)
 from tasks.planner.gear import GearPlan
 from tasks.planner.gear_value import Choice, Move, Outlook
 from tasks.planner.model import UNI, GearState
@@ -130,7 +130,7 @@ class WearSim(GuardDevice):
     """装备替换 of 头饰: a tap on the 4th cell shows 截岳力 with 替换, which puts it on or asks"""
     # What goes wrong: a question, 替换 does nothing, the tap does nothing, somebody took it since
     asks = stays = dead = taken = False
-    # Somebody outside the team wears the 4th cell from the start, the 3rd is worn by one of them in any case
+    # No loose one on the 4th cell, only the one of the 3rd that somebody wears
     outsider = False
     selected = on = asking = False
     # Screenshots the button 卸下 of the piece before stays after the tap
@@ -142,21 +142,23 @@ class WearSim(GuardDevice):
         self.offer[640:700, 900:1080] = frame('planner/soul_replace_empty.webp')[640:700, 900:1080]
         super().__init__(clock)
 
-    def portrait(self, image):
-        """The portrait of the first cell on the 4th"""
-        image = image.copy()
-        image[331:353, 184:203] = image[211:233, 184:203]
-        return image
-
     def render(self):
         if self.asking:
             return self.popup
+        image = self.right_side().copy()
+        if self.outsider:
+            # The 历战勇士耳饰 of the 6th
+            image[240:357, 100:214] = image[240:357, 326:440]
+        elif self.taken and self.selected:
+            # The portrait of the first cell
+            image[331:353, 184:203] = image[211:233, 184:203]
+        return image
+
+    def right_side(self):
         if self.selected and self.late:
             self.late -= 1
             return self.list
-        if not self.selected or self.on:
-            return self.portrait(self.list) if self.outsider else self.list
-        return self.portrait(self.offer) if self.taken or self.outsider else self.offer
+        return self.offer if self.selected and not self.on else self.list
 
     def on_click(self, button):
         if button.name == 'REPLACE_CELL':
@@ -372,18 +374,68 @@ class TestOutside:
         assert has_word('此装备已被其他角色穿戴,是否替换?', WEAR_QUESTION)
         assert has_word('この装備は他のキャラクターが装備中です。入れ替えますか？', WEAR_QUESTION)
 
-    def test_in_exchange(self, main, monkeypatch):
-        # What the member took off may be with the one who lost the piece: it still goes to 星临者
-        worn = []
-        monkeypatch.setattr(
-            main, 'gear_put_on', lambda own, old, **kwargs: worn.append((own, kwargs['worn'])) or True)
-        wearers = [wear.wearers_of([(row, name, (own,), GearPlan(), Stats(9000, 1300, 300))], [name])[0]
-                   for row, name, own in ((0, '源千代', piece('激流', 9)), (2, '星临者', piece('朝雾蒸', 2)))]
+    @pytest.mark.parametrize('quality', [4, 0])
+    def test_two_alike(self, main, monkeypatch, quality):
+        # Two of them outside the team, two members who want one: neither is taken, see gear_wear_choice()
+        monkeypatch.setattr(main.config.Grow, 'GearOutside', 'take')
+        monkeypatch.setattr(main, 'grow_gear_read', lambda rows: {0: ('源千代', (WORN,)), 1: ('兰香子', (WORN,))})
+        alike = [GearOffer(piece('截岳力', 0, grade), (0, 0), worn=True) for grade in (4, quality)]
+        monkeypatch.setattr(main, 'gear_loose_read', lambda rows, wanted, look: list(alike))
+        left = main.grow_gear_wear([0, 1], 60)
+        assert left['outside']['pieces'] == {'源千代': ['截岳力'], '兰香子': ['截岳力']} and left['outside']['better']
+        assert 'better' not in left and clicks(main) == [] and main.opened == []
+
+    @pytest.fixture
+    def put_on(self, main, monkeypatch):
+        """What gear_wear_choice() puts on, and if it may be worn by somebody. `refused`: what is not put on"""
+        def gear_put_on(own, old, worn=False):
+            if own in gear_put_on.refused:
+                return False
+            gear_put_on.seen.append((gear_text(own), worn))
+            return True
+
+        gear_put_on.seen, gear_put_on.refused = [], []
+        monkeypatch.setattr(main, 'gear_put_on', gear_put_on)
+        return gear_put_on
+
+    @staticmethod
+    def squad(*pieces):
+        return [wear.wearers_of([(row, name, (own,), GearPlan(), Stats(9000, 1300, 300))], [name])[0]
+                for row, (name, own) in enumerate(zip(('源千代', '兰香子', '星临者'), pieces))]
+
+    def test_not_from_the_team(self, main, put_on):
+        # The one 源千代 has by now looks the same as the one 兰香子 is to get
+        choice = Choice(moves=(Move(0, RING), Move(1, RING)), levels=(0, 0))
+        main.gear_wear_choice(self.squad(piece('激流', 9), piece('朝雾蒸', 2)), choice, [RING])
+        assert put_on.seen == [('截岳力 +0 史诗', True), ('截岳力 +0 史诗', False)]
+
+    def test_in_exchange(self, main, put_on):
+        # What 源千代 took off may be with the one who lost the piece: it still goes to 兰香子
+        squad = self.squad(piece('激流', 9), piece('朝雾蒸', 2))
         choice = Choice(moves=(Move(0, RING), Move(1, piece('激流', 9))), levels=(0, 9))
-        assert main.gear_wear_choice(wearers, choice, [RING])
-        assert worn == [(RING, True), (piece('激流', 9), True)]
-        worn.clear()
-        assert main.gear_wear_choice(wearers, choice) and [taken for _, taken in worn] == [False, False]
+        assert main.gear_wear_choice(squad, choice, [RING])
+        assert put_on.seen == [('截岳力 +0 史诗', True), ('激流 +9 精良', True)]
+        # Not where nothing was taken from anybody
+        put_on.seen.clear()
+        assert main.gear_wear_choice(squad, choice)
+        assert put_on.seen == [('截岳力 +0 史诗', False), ('激流 +9 精良', False)]
+
+    def test_in_exchange_like_one_of_the_team(self, main, put_on):
+        # 星临者 wears one like it already: only a loose one then
+        squad = self.squad(piece('激流', 9), piece('朝雾蒸', 2), piece('激流', 9))
+        choice = Choice(moves=(Move(0, RING), Move(1, piece('激流', 9))), levels=(0, 9))
+        assert main.gear_wear_choice(squad, choice, [RING])
+        assert put_on.seen == [('截岳力 +0 史诗', True), ('激流 +9 精良', False)]
+
+    def test_taken_last(self, main, put_on):
+        # Nobody loses a piece for a change that is refused before
+        squad = self.squad(piece('激流', 9), piece('朝雾蒸', 2))
+        choice = Choice(moves=(Move(0, RING), Move(1, piece('彼岸之影'))), levels=(0, 0))
+        assert main.gear_wear_choice(squad, choice, [RING])
+        assert put_on.seen == [('彼岸之影 +0 精良', False), ('截岳力 +0 史诗', True)]
+        put_on.seen.clear()
+        put_on.refused.append(piece('彼岸之影'))
+        assert not main.gear_wear_choice(squad, choice, [RING]) and put_on.seen == []
 
 
 class ListSim(GuardDevice):
@@ -446,3 +498,19 @@ class TestScrolled:
         main.device.drags.clear()
         assert main.gear_offer_find(ring).piece == ring and main.device.offset > 0
         assert main.gear_offer_find(piece('历战勇士之戒')) is None
+
+    def test_worn(self, clock):
+        # A 云霞涌 +0 with a portrait on the first page, one like it lies loose on the last: that one
+        main = Grow(Config('template'), device=ListSim(clock))
+        offer = main.gear_offer_find(piece('云霞涌', 0, 4), worn=True)
+        assert not offer.worn and main.device.offset > 0
+        # Only with a portrait
+        glaze = piece('琉璃卷云', 8, 0)
+        assert main.gear_offer_find(glaze) is None
+        assert main.gear_offer_find(glaze, worn=True).worn and main.device.offset == 0
+
+    def test_two_worn(self, clock):
+        # Whose is whose cannot be told
+        main = Grow(Config('template'), device=ListSim(clock))
+        main.device.strip = np.concatenate([main.device.strip[:ListSim.ROW], main.device.strip])
+        assert main.gear_offer_find(piece('琉璃卷云', 8, 0), worn=True) is None
