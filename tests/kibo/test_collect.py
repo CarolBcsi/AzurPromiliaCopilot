@@ -359,6 +359,15 @@ class TestRun:
         # Nobody there, or she is down: one look
         assert visit(('none', False, 0)) == 'none' and visit(('none', True, 1)) == 'missed'
 
+    def test_full_boxes_tell_nothing_of_the_stop(self, tmp_path, stops):
+        run, state = _Run(tmp_path, {}), FarmState()
+        run.kibo_collect_state = lambda: state
+        run.farm_wild_spot = lambda *args, **kwargs: 'box_full'
+        state.missed['near'] = 1
+        run.kibo_collect({SMALL, HEAVY})
+        assert run.visited == ['near'] and run.kibo_box_full
+        assert not state.ready and not state.learned and state.missed == {'near': 1}
+
     @pytest.mark.parametrize('result', ['none', 'refused'])
     def test_a_bar_that_star_link_does_not_select(self, tmp_path, stops, result):
         # It may be an enemy beside an empty camp: one try, and neither a missed visit nor an empty camp

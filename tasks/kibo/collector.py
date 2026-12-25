@@ -576,11 +576,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self.codex_stars_read({s for s in self._farm_full if codex.has(s)}, limit=Timer(120).start())
             self._farm_full = frozenset()
             self._catch_record = None
-        nests_left = False
-        if not self.kibo_box_full:
-            first = self.kibo_collect_wanted(species, config.Goal)[0]
-            self.collect_nests(first)
-            nests_left = bool(self.nests_open(self.nest_planes(first)))
+        # With 奇波小屋 full too: eggs have a bag of their own
+        first = self.kibo_collect_wanted(species, config.Goal)[0]
+        self.collect_nests(first)
+        nests_left = bool(self.nests_open(self.nest_planes(first)))
         # Of the maps not chosen: only the progress on the dashboard needs them
         self.collect_pages_read(self.collect_unread(species), Timer(CODEX_CHECK_SECONDS).start())
         blocked = self.collect_report(species, config.Goal)
@@ -592,7 +591,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         """
         Args:
             rest (bool): If nothing is left that can be caught today
-            nests_left (bool): If there are nests this run did not get to, they need no card
+            nests_left (bool): If there are nests this run did not get to, they need no card and no room
         """
         if self.nest_eggs:
             logger.attr('NestEggs', self.nest_eggs)
@@ -608,9 +607,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             ):
                 self.config.task_call('HomeProduce', force_call=False)
         if self.kibo_box_full:
-            self.config.task_call('KiboBox')
+            # Not for a player who has it off: a forced call switches it on, and it locks kibo
+            self.config.task_call('KiboBox', force_call=False)
         nests_left = nests_left and time_up(self.kibo_collect_deadline)
-        if self.kibo_box_full or ((self.kibo_no_card or rest) and not nests_left):
+        if (self.kibo_box_full or self.kibo_no_card or rest) and not nests_left:
             self.config.task_delay(server_update=True)
         elif time_up(self.kibo_collect_deadline):
             # Stops are left: the next slice in its turn

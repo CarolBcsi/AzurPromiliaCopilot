@@ -517,6 +517,10 @@ class KiboCollectMixin:
                 continue
             unreached = 0
             result = self.collect_visit(stop, card=card, reserve=reserve, goal=goal)
+            if result == 'box_full':
+                # No card catches anything: that tells nothing of the stop, it stays ready
+                self.kibo_box_full = True
+                break
             near_only = self.farm_near_only and result == 'none'
             # Beside a special kibo, and with a bar that may be an enemy's, nothing is known of the kibo of the stop
             unknown = result in ('special', 'bar')
@@ -551,10 +555,9 @@ class KiboCollectMixin:
             for s in sorted(before - first):
                 logger.info(f'[KiboCollect] first catch of {KiboSpecies.instances[s].cn}, '
                             f'{len(species) - len(first)} / {len(species)}')
-            if result in ('no_card', 'card_unreadable', 'box_full'):
+            if result in ('no_card', 'card_unreadable'):
                 self.kibo_no_card = result == 'no_card'
                 self.kibo_card_unreadable = result == 'card_unreadable'
-                self.kibo_box_full = result == 'box_full'
                 break
             caught += int(result == 'caught')
             if limit is not None and caught >= limit:
