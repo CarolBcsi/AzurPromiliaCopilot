@@ -988,7 +988,8 @@ class KiboCatch(
                     if self.kibo_defend():
                         continue
                     refused = True
-                    self.world_held = FIGHT
+                    # It is over as well when it was left for a special kibo: no teleport away from that one
+                    self.world_held = '' if self.is_special_here() else FIGHT
                     break
                 if attacked:
                     # A single one: star-link mode stays shut in a fight, 3 of 32 tries at an HP bar were a catch. The
@@ -1046,8 +1047,10 @@ class KiboCatch(
                     # Star-link does not open here, e.g. in a fight
                     if not defended and self._kibo_spot_has_aggro_bar():
                         defended = True
-                        if self.kibo_defend():
+                        over = self.kibo_defend()
+                        if over or self.is_special_here():
                             self.world_held = ''
+                        if over:
                             continue
                     refused = True
                     break

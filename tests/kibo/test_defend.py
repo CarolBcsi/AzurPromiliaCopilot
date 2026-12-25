@@ -134,6 +134,15 @@ def test_the_next_camp_is_a_teleport_away(looks, results, over, held):
     assert main.world_held == held
 
 
+@pytest.mark.parametrize('looks, results, strict', [
+    ([2], [], False), ([1], ['refused'], False), (['kibo'], ['refused'], False), ([1], ['refused'], True)])
+def test_no_teleport_away_from_a_special_one(looks, results, strict):
+    # Seen by code-b: the fight was left for it, its marker is on the screen, and the next way began with a teleport
+    main = Attacked(looks, results, strict=strict, near=True)
+    main.kibo_try_here(None)
+    assert main.world_held == ''
+
+
 def test_strict_protection_hits_nothing():
     main = Attacked([2, 'kibo'], ['refused'], strict=True)
     assert main.kibo_try_here(None) == 0

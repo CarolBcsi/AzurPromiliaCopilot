@@ -113,9 +113,9 @@ def test_a_task_without_a_fight_of_its_own():
 ])
 def test_held_until_a_teleport(main, monkeypatch, result, names, held):
     main.world_held = 'an older one'
+    main.device.image = frame(names[0] if names else 'calm')
     if names:
         main.starlink_shut = StarlinkShut()
-        main.device.image = frame(names[0])
         for _ in names:
             main.starlink_shut_look(main.starlink_shut)
     main.kibo_held(result)
@@ -125,6 +125,13 @@ def test_held_until_a_teleport(main, monkeypatch, result, names, held):
     # One that failed leaves her where she is
     assert not main.teleport('landing') and main.world_held == held
     assert main.teleport('landing') and main.world_held == ''
+
+
+def test_not_away_from_a_special_kibo(main):
+    # The farm and the collection as well, they do not fight back
+    main.world_held, main.is_special_here = 'an older one', lambda: True
+    main.kibo_held('refused')
+    assert main.world_held == ''
 
 
 def test_on_a_mount_she_gets_off(main):

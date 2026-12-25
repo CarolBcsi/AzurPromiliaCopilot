@@ -1026,7 +1026,8 @@ class KiboFarmMixin(WalkLimitMixin):
 
     def kibo_held(self, result):
         """
-        After a try at a kibo: if star-link mode stayed shut, the next way starts at a landing.
+        After a try at a kibo: if star-link mode stayed shut, the next way starts at a landing. Not with a special kibo
+        near: a teleport leads away from it, the watch of a walk sees it.
 
         Args:
             result (str): What catch() returned
@@ -1037,7 +1038,7 @@ class KiboFarmMixin(WalkLimitMixin):
         reason = self.starlink_shut.reason if self.starlink_shut is not None else UNSEEN
         if reason == RIDING:
             self.ensure_on_foot()
-        else:
+        elif not self.is_special_here():
             self.world_held = reason
 
     def kibo_farm_state(self):
