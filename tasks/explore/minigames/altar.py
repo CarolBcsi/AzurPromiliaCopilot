@@ -18,9 +18,10 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
 from module.base.button import get_button
 from module.base.lang import game_lang
-from module.base.words import has_word, variants
+from module.base.words import has_word, is_row, row_word, variants
 from module.ocr.ocr import Ocr
 from tasks.combat.field import FIELD_REFUSED
+from tasks.explore.minigames.altar_pillars import pillar_presses
 from tasks.explore.minigames.data import (
     MinigameSpec,
     minigame_spec,
@@ -56,6 +57,15 @@ OCR_ALTAR_GUARD_CN = GuardFraction((195, 280, 229, 294), name='OCR_ALTAR_GUARD_C
 REPAIR = ('修复', '修复石柱', '修复图腾')
 START_ALTAR = ('调查', '开启玩法', '开启挑战', '开启')
 RINGS = ('上层', '中层', '下层')
+PILLARS = (6021530, 6040900)
+# The challenge is over: its goals have left the world HUD. The game does that to a player who is far from it for too
+# long and has not started the child there. 10218, 205 m from 10194: on 12-25 the goals went 57 to 62 s after 开启, a
+# few seconds after she had landed, on 12-16 and 12-21 they were gone when she came; one 调查 58 s after 开启 still
+# counted (12-16 19:10), and then they stayed for six minutes. At 10202, 73 m at most, they were up after 132 s.
+ENDED = 'ended'
+REOPENINGS = 1
+# How near the sign of a child with rotary pillars she has to come down, they stand 3 to 7 m from it
+ROTARY_RADIUS = 6.4
 # CN words. A plain repair is also an individual goal (e.g. PL10209).
 # PL10194 uses the same text for both kinds of rotary pillar.
 OBJECTIVES = {
@@ -501,8 +511,9 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
     return False
 
 
-def _walk(ui, spec, position, radius=2.1):
-    if not ui._mg_move_to(spec.plane, position, threshold=radius, allow_fly=not spec.forbid_fly, timeout=28.):
+def _walk(ui, spec, position, radius=2.1, fly=True):
+    if not ui._mg_move_to(spec.plane, position, threshold=radius, allow_fly=fly and not spec.forbid_fly,
+                          timeout=28.):
         return False
     ui._mg_dismount()
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
@@ -669,6 +680,11 @@ def _entrance_fight(ui, spec, origin):
     return _walk(ui, spec, origin, 2.2)
 
 
+def _ring_words(rows):
+    """Which of 上层, 中层, 下层 are among the rows, in any language"""
+    return {row_word(r.ocr_text or '', RINGS) for r in rows} - {None}
+
+
 def _open_rings(ui, spec, pos):
     """
     PL10203 07:58 (wave cl): beside the rotary pillar the column held 调查 above two 月麻 gather rows and no
@@ -683,13 +699,12 @@ def _open_rings(ui, spec, pos):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _active(ui):
             return False
         rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
-        texts = [(r.ocr_text or '').strip() for r in rows]
-        if set(RINGS) <= set(texts):
+        if _ring_words(rows) == set(RINGS):
             return True
         if pressed:
             continue
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        looks = [r for r, t in zip(rows, texts) if t == '调查']
+        looks = [r for r in rows if is_row(r.ocr_text or '', '调查')]
         if (len(looks) != 1 or fix.position is None or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, pos[:2]) > 2.8):
             previous = None
@@ -713,7 +728,7 @@ def _investigate(ui, spec, pos, word='调查'):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _active(ui):
             return False
         rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
-        looks = [r for r in rows if (r.ocr_text or '').strip() == word]
+        looks = [r for r in rows if is_row(r.ocr_text or '', word)]
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (len(looks) != 1 or fix.position is None or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, pos[:2]) > 2.8):
@@ -851,53 +866,97 @@ def _rings_round(ui, spec, pos):
     return False
 
 
-def _rotary(ui, spec, pos, before, goals=(), path=T14_PILLAR_HAMILTONIAN):
-    """Without a live response to a turn, never continue through the remaining combinations."""
+def _ended(ui):
+    """
+    Returns:
+        bool: If the goals of the challenge are off the world HUD on two looks
+    """
+    missing = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(2., count=3)):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+            missing = 0
+            continue
+        if _active(ui):
+            return False
+        missing += 1
+        if missing >= 2:
+            return True
+    return False
+
+
+def _rotary(ui, spec, pos, path, known=0):
+    """
+    Turn the rings of one pillar. The goal does not move with it: once both pillars stand right the sign of the child
+    offers 调查 (its blueprint counts to two), so the only sign of a solved pillar is that its rings are gone.
+
+    Args:
+        path (tuple[int, ...]): Buttons to press, 0 上层, 1 中层, 2 下层
+        known (int): So many presses at its start solve it by the game's data, see altar_pillars.py. The others go
+            through all combinations, for a pillar that is not known or did not take one of them
+
+    Returns:
+        str: 'locked' solved, 'exhausted' the path is through, 'unopened' without 调查 or rings, ENDED, FAILED
+    """
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if not _walk(ui, spec, pos):
+    # 12-25 16:53:49 PL10218: 12 s of take-off and landing for the 9 m to the other pillar of the same platform
+    here = ui.minimap.position
+    near = here is not None and math.dist(here, pos[:2]) <= 12.
+    if not (near and _walk(ui, spec, pos, fly=False) or _walk(ui, spec, pos)):
         return FAILED
     # PL10210 08:15 (wave cl): the bespoke check wanted an outlined pillar and a lone row, but 灌木 sat under
     # 调查 and the outline was not found; the same generic investigation as PL10203 applies.
-    if not (_open_rings(ui, spec, pos) or _rings_round(ui, spec, pos)):
+    began = time.monotonic()
+    if not _open_rings(ui, spec, pos):
+        # Over before a look at the pillar was possible. Later than that it had its time and offered nothing, as the
+        # pillars of a child that is repaired already do
+        if time.monotonic() - began < 4. and _ended(ui):
+            return ENDED
         # 13:49:50 / 15:06 (mg-altar7) PL10217: after the first pillar locked, the second offered neither 调查 nor
         # rings. Let the caller go on to the child's sign instead of giving the challenge up.
-        return 'unopened'
-    for layer in path:
+        if not _active(ui) or not _rings_round(ui, spec, pos):
+            return 'unopened'
+    for count, layer in enumerate(path, 1):
         if not _press(ui, pos, RINGS, layer=layer):
-            return FAILED
+            return ENDED if _ended(ui) else FAILED
         # Either the controls leave and come back, or (PL10210 10:47 wave 7b) they stay while the layer
-        # turns: its glyph changed between frames 5849097238 and 5849098167 with the rows in place. Give the
-        # turn 1.2 s, then read the parent's counter before the next layer.
-        absent, away, gone = 0, False, Timer(.6, count=1)
+        # turns: its glyph changed between frames 5849097238 and 5849098167 with the rows in place.
+        absent, gone = 0, Timer(2.5, count=2)
         turned = Timer(1.2).start()
-        # 12:43 (wave 9) PL10203: the 21st turn ran out of this window while two counter reads (up to
-        # 1.5 s each) were taken; give the turn and its reads eight seconds.
+        # 12:43 (wave 9) PL10203: give the turn and its reads eight seconds.
         for _ in ui.loop(skip_first=False, timeout=Timer(8.)):
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not _active(ui):
-                return FAILED
-            labels = {r.ocr_text.strip() for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)}
-            if not labels.intersection(RINGS):
+                return ENDED if _ended(ui) else FAILED
+            rings = _ring_words(OCR_MG_INTERACT.detect_and_ocr(ui.device.image))
+            if not rings:
                 absent += 1
-                away = away or gone.start().reached()
-                if away and _count(ui, wait=1.5, goals=goals) == before + 1:
-                    return DONE
-            elif labels.issuperset(RINGS) and (away or turned.reached()):
-                if not away and _count(ui, wait=1.5, goals=goals) == before + 1:
-                    return DONE
+                if gone.start().reached() and count == known and absent >= 3:
+                    logger.info(f'T14 pl={spec.id}: rotary pillar at {pos[:2]} solved with its {known} presses')
+                    return 'locked'
+            elif rings == set(RINGS) and turned.reached():
                 break
             else:
                 absent = 0
                 gone.clear()
         else:
             # 14:37 / 14:40 (wave 11): after the 21st turn on 10203 and the 7th on 10210 the ring controls
-            # left and never came back while the objective stayed 0/1. The pillar has locked at its answer;
-            # the objective waits for the other pillar.
+            # left and never came back. The pillar has locked at its answer.
+            logger.info(f'T14 pl={spec.id}: rotary pillar at {pos[:2]}, {count} presses, rings gone: {absent >= 3}')
             return 'locked' if absent >= 3 else FAILED
+        if count == known:
+            logger.info(f'T14 pl={spec.id}: rotary pillar at {pos[:2]} still open after its {known} presses, '
+                        f'trying all combinations')
         if hasattr(ui.device, 'click_record_clear'):
             # The turn is seen, the path has up to 63 of them with one layer three times out of four
             ui.device.click_record_clear()
     return 'exhausted'
+
+
+def _by_distance(ui, child, objects):
+    """The objects of a child, the nearest to where she stands first; by the middle of the child if that is unknown"""
+    here = ui.minimap.position
+    here = here[:2] if here is not None else child.pos[:2]
+    return sorted(objects, key=lambda obj: math.dist(here, child.object_world_pos(obj)[:2]))
 
 
 def _child(ui, child, before, goals=()):
@@ -967,6 +1026,11 @@ def _child(ui, child, before, goals=()):
             return SKIP
 
         class AltarBoard(MonumentSquare):
+            WITHIN = True
+
+            def _active(self):
+                return _active(self.ui)
+
             def _reward(self):
                 # The last verified slide merely permits checking the repair. No local chest.
                 return DONE
@@ -976,25 +1040,24 @@ def _child(ui, child, before, goals=()):
         if ui.field_special_kibo() is not None:
             return SKIP
         return _guard_child(ui, child, before, goals)
-    # Both spawners use blueprint 300088 and altar_organ_03/06 (列序石柱).
-    # Never attack them or cast an unrelated Kibo puzzle ability.
-    pillars = child.objects_by_spawner(6021530, 6040900)
+    # 列序石柱: both pillars have to be solved, in any order. Never attack them or cast an unrelated Kibo ability.
+    pillars = child.objects_by_spawner(*PILLARS)
     if pillars:
-        # Stop on the first unverified action. Two nearby pillars can belong to the same
-        # objective. Only the parent's confirmed count establishes an advance.
-        # 12:43 (wave 9): the child has two rotary pillars of one 列序 objective. When every state of the
-        # nearer one leaves the counter unchanged, the other is turned through its own states.
-        for obj in sorted(pillars, key=lambda p: math.hypot(p.dx, p.dz)):
+        looked = False
+        for obj in _by_distance(ui, child, pillars):
+            pos = child.object_world_pos(obj)
+            known = pillar_presses(child.id, obj.idx)
             path = T14_PILLAR_HAMILTONIAN_4 if obj.spawner == 6040900 else T14_PILLAR_HAMILTONIAN
-            result = _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else (),
-                             path=path)
+            result = _rotary(ui, child, pos, (*known, *path), known=len(known))
+            if result == ENDED and looked:
+                # Nothing was offered while the challenge ran, as at a child that is repaired: not worth opening again
+                return FAILED
             if result not in ('exhausted', 'locked', 'unopened'):
                 return result
-            logger.info(f'T14 pl={child.id}: rotary pillar at {child.object_world_pos(obj)[:2]} {result}')
-        if _count(ui, wait=1.5, goals=goals) == before + 1:
-            return DONE
-        # 10:10 / 10:12 (mg-altar7) PL12065: both 列序 pillars locked after 19 turns each and the objective stayed
-        # 0/1. As the guard sign after its fight (调查 there was the repair), try the child's own sign.
+            looked = True
+            logger.info(f'T14 pl={child.id}: rotary pillar at {pos[:2]} {result}')
+        # 10:10 / 10:12 (mg-altar7) PL12065: both 列序 pillars locked and the objective stayed 0/1. As the guard sign
+        # after its fight (调查 there was the repair), the child's own sign finishes it.
         signs = child.objects_by_spawner(30100)
         if len(signs) == 1:
             sign = child.object_world_pos(signs[0])
@@ -1030,6 +1093,7 @@ def altar(ui, spec: MinigameSpec):
     if not approach and not _walk(ui, spec, origin, 2.2):
         return FAILED
     entered = not _active(ui)
+    opened_at = None
     if entered:
         opened = _interact_at_pillar(ui, spec, origin, START_ALTAR)
         # 10:42 (wave 7b): the pack circled behind the pillar, the fight saw nothing for 5 s and ended 'win',
@@ -1046,6 +1110,7 @@ def altar(ui, spec: MinigameSpec):
                 ui._mg_settle(.85)
         if not opened:
             return FAILED
+        opened_at = time.monotonic()
         if not ui.is_in_main():
             ui._mg_dismiss_intro(start_drawer=True)
     goals = repair_goals(spec)
@@ -1059,34 +1124,53 @@ def altar(ui, spec: MinigameSpec):
     if count is None:
         logger.info(f'T14 pl={spec.id}: parent repair count unavailable')
         return FAILED
-    def _reenter_on_foot(child, pillar):
-        """
-        21:13:04-21:13:59 (mg-altar8) PL10218, 205 m from the 10194 parent: the 50 s flight (an orbit at the end)
-        arrived with the challenge gone (quest tracker back on the HUD), and the pillars offered nothing. Repairs are
-        kept by the game (12062 and 10145 reopened at their counts), so go back, open it again and walk the leg on
-        the nav mesh this time.
-        """
-        logger.info(f'T14 pl={spec.id}: the challenge ended on the way to {child.id}, reopening and walking')
+    def reopen():
+        """The repairs are kept by the game (12062 and 10145 came back at their counts), only the visit is over."""
+        nonlocal opened_at
         if not _walk(ui, spec, origin, 2.2) or not _interact_at_pillar(ui, spec, origin, START_ALTAR):
             return False
+        opened_at = time.monotonic()
         if not ui.is_in_main():
             ui._mg_dismiss_intro(start_drawer=True)
-        if not ui._mg_move_to(child.plane, pillar, threshold=2.5, allow_fly=False, timeout=240.):
-            return False
-        return _active(ui)
+        return True
 
-    def repair(child, before):
-        """One child pillar from `before` to `before + 1`: DONE, or FAILED/SKIP."""
+    def repair(child, before, fresh=False):
+        """
+        One child pillar from `before` to `before + 1`: DONE, or FAILED/SKIP. `fresh` if the count was read just now.
+
+        21:13:04-21:13:59 (mg-altar8) PL10218, 205 m from the 10194 parent: she arrived with the challenge gone, and
+        the pillars offered nothing. It is opened once more then.
+        """
+        for again in range(REOPENINGS + 1):
+            result = attempt(child, before, fresh)
+            if result != ENDED:
+                return result
+            logger.info(f'T14 pl={spec.id}: the challenge ended at child {child.id}, '
+                        f'{time.monotonic() - opened_at:.0f}s after it was opened' if opened_at else
+                        f'T14 pl={spec.id}: the challenge ended at child {child.id}')
+            if again == REOPENINGS or not reopen():
+                return FAILED
+            fresh = True
+        return FAILED
+
+    def attempt(child, before, fresh):
         pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
         logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
+        if not fresh and _ended(ui):
+            return ENDED
+        # The first pillar has to be started before the goals go: anywhere on its platform is near enough to walk
+        rotary = bool(child.objects_by_spawner(*PILLARS))
+        radius = ROTARY_RADIUS if rotary else 2.5
         # 12:27:35 (mg-altar7) PL10212: the flight dropped onto an overhead roof (173.5 m vs 108.1 m) and the
         # visit ended at 2/3. A second walk takes off from where the first one stopped.
-        if not (_walk(ui, child, pillar, 2.5) or _walk(ui, child, pillar, 2.5)):
+        if not (_walk(ui, child, pillar, radius) or _walk(ui, child, pillar, radius)):
             return FAILED
-        if not _active(ui) and not _reenter_on_foot(child, pillar):
-            return FAILED
+        if opened_at:
+            logger.info(f'T14 pl={spec.id}: at child {child.id} {time.monotonic() - opened_at:.0f}s after the opening')
+        if _ended(ui):
+            return ENDED
         # An unreadable counter (quest marker over it) is no evidence of a different count.
-        if _count(ui, goals=goals) not in (before, None):
+        if not (fresh and rotary) and _count(ui, goals=goals) not in (before, None):
             return FAILED
         # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
         # A 0/1 fire objective says nothing about the six individual
@@ -1100,6 +1184,8 @@ def altar(ui, spec: MinigameSpec):
             return DONE
         if len(child.objects) > 1:
             result = _child(ui, child, before, goals)
+            if result == ENDED:
+                return ENDED
             if result != DONE:
                 return SKIP if result == SKIP else FAILED
             current = _count(ui, goals=goals)
@@ -1129,24 +1215,32 @@ def altar(ui, spec: MinigameSpec):
         # 17:19:29 (mg-altar7) PL10194: 2/3 with two identically named 列序 goals, so the HUD cannot say which
         # rotary child is left. Try the unconfirmed ones, the later first (sweeps run them in order); one that is
         # already repaired leaves the counter as it was and the next is tried.
+        fresh = True
         for child in reversed([c for i, c in enumerate(children) if i not in completed]):
-            now = _count(ui, goals=goals)
+            # A minute at a repaired twin ends the challenge
+            if not fresh and _ended(ui):
+                if not reopen():
+                    return FAILED
+                fresh = True
+            now = count if fresh else _count(ui, goals=goals)
             if now == 3:
                 break
             before = count if now is None else now
-            result = repair(child, before)
+            result = repair(child, before, fresh)
+            fresh = False
             if result == SKIP:
                 return SKIP
             if result == DONE:
                 count = before + 1
             else:
                 logger.info(f'T14 pl={spec.id}: child {child.id} gave no repair, trying the other twin')
-        if _count(ui, goals=goals) not in (3, None):
+        # The goals may be gone by now, then only the repairs of this visit count
+        if _count(ui, goals=goals) not in ((3, None) if count == 3 else (3,)):
             return FAILED
     elif count < 3:
         pending = [child for index, child in enumerate(children) if index not in completed]
         for before, child in enumerate(pending, start=count):
-            result = repair(child, before)
+            result = repair(child, before, fresh=before == count)
             if result != DONE:
                 return result
     # 12:09:34 (mg-altar7) PL12062: all three goals 1/1, the flight back dropped below the terrace and the

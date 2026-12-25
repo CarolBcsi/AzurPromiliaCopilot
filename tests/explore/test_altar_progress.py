@@ -261,20 +261,6 @@ def test_10194_twin_rotary_rows_try_the_unconfirmed_child(monkeypatch):
     ui.field_fight.assert_not_called()
 
 
-@pytest.mark.usefixtures('slow_looks')
-def test_10194_rotary_checks_parent_progress_after_a_turn(monkeypatch):
-    spec = minigame_spec(10194)
-    child = child_playable_spec(spec, 10217)
-    ui = _ui(spec)
-    # One read finds the rings already open, two more for the turn, then the cycle.
-    rows = iter([[_row(label) for label in altar.RINGS]] * 3 + [[], []])
-    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: next(rows))
-    monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', lambda _: _rotary_rows(1, 1, 0))
-    assert altar._child(ui, child, 1, altar.repair_goals(spec)) == DONE
-    assert ui.clicks == ['下层']
-    ui._mg_claim_all_rewards.assert_not_called()
-
-
 @pytest.mark.parametrize('case', ['look', 'two_looks', 'far', 'never_opens', 'open'])
 def test_10203_investigates_the_rotary_pillar_before_its_rings(monkeypatch, case):
     """07:58 wave cl: 调查 above two 月麻 gather rows, no ring control until the pillar is investigated."""
@@ -641,13 +627,13 @@ def test_10202_steps_off_the_pedestal_to_the_east_stand(monkeypatch):
 
 def test_10210_layer_turns_while_the_ring_controls_stay(monkeypatch):
     """10:47 wave 7b: after 下层 the rows stayed in place while the layer turned (its glyph changed)."""
-    spec = minigame_spec(10194)
-    child = child_playable_spec(spec, 10217)
-    ui = _ui(spec)
-    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row(label) for label in altar.RINGS])
-    monkeypatch.setattr(altar, 'Timer', lambda *a, **k: SimpleNamespace(start=lambda: SimpleNamespace(
-        reached=lambda: True)))
-    # The parent counts the repair after the second turn.
-    monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', lambda _: _rotary_rows(1, int(len(ui.clicks) >= 2), 0))
-    assert altar._child(ui, child, 1, altar.repair_goals(spec)) == DONE
-    assert len(ui.clicks) == 2
+    child = child_playable_spec(minigame_spec(10194), 10217)
+    ui = _ui(child)
+    rows = [_row(label) for label in altar.RINGS]
+    # A turn is waited out by the time, a solved pillar loses its rows
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows if len(ui.clicks) < 2 else [])
+    monkeypatch.setattr(altar, 'Timer', lambda *a, **k: SimpleNamespace(
+        start=lambda: SimpleNamespace(reached=lambda: True), clear=lambda: None))
+    pos = child.object_world_pos(child.objects_by_spawner(*altar.PILLARS)[0])
+    assert altar._rotary(ui, child, pos, (2, 1, 0), known=2) == 'locked'
+    assert ui.clicks == ['下层', '中层']

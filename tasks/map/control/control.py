@@ -2219,6 +2219,13 @@ class MapControl(MountSnackMixin, NavState):
                     return False
             return True
 
+        def _stands_over_platform(pt) -> bool:
+            """
+            Hovering there, whether she can get off and walk the rest. 12-25 16:53, altar 10194: eight pushes, 12.5 s,
+            for the last 9 m to the middle of a platform 14 m wide.
+            """
+            return _over_upper_platform(pt) or _safe_upper_plateau_drop(pt)
+
         logger.hr('Goto Fly', level=2)
         # Tight arrival tolerance on narrow pillars/arches (`target_has_drop`) so we never dismount
         # 2.7..4.3m off-center over empty canyon air!
@@ -2466,7 +2473,7 @@ class MapControl(MountSnackMixin, NavState):
                         joystick.release()
                         self._fly_climb_pulse(climb_budget_s - climbed_s)
                         climbed_s = min(climb_budget_s, climbed_s + time.time() - t_hover)
-                    over = self._fly_hover_in(fly_wp.position, v_eff, _over_upper_platform)
+                    over = self._fly_hover_in(fly_wp.position, v_eff, _stands_over_platform)
                     now_after = time.time()
                     if controller.start_time is not None:
                         controller.start_time += now_after - t_hover
@@ -2481,7 +2488,7 @@ class MapControl(MountSnackMixin, NavState):
                         hover_ins = 2
                         continue
                     position, remain = self.minimap.position, over
-                    hover_drop = remain <= (1.6 if target_has_upper_poly else 1.25) or _over_upper_platform(position)
+                    hover_drop = remain <= (1.6 if target_has_upper_poly else 1.25) or _stands_over_platform(position)
                     if not hover_drop:
                         continue
                 if v_eff >= 6.0 and closing and not target_has_drop:
