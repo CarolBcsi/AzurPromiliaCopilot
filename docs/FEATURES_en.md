@@ -183,7 +183,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Cooking pot, Mill, Hatchery**
 - The pot cooks the chosen recipe up to the target stock. The mill makes the flour and salt cooking needs, then grinds spare crops, keeping "Crops kept" of each.
-- The hatchery starts with species your codex lacks, then those best at homestead work. Each egg takes the cheapest white, green or blue card, and at least 20 of each kind are kept.
+- The hatchery starts with species your codex lacks, then those best at homestead work; of otherwise equal eggs, the one more likely to hatch a kibo the exploration panel still lacks. Each egg takes the cheapest white, green or blue card, and at least 20 of each kind are kept.
 
 **Homestead coin guide** (off by default)
 - Plants, mills and produces to earn homestead coins with gold dishes instead.

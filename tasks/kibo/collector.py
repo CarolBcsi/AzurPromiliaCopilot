@@ -23,6 +23,7 @@ from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
 from tasks.explore.region_plan import ExplorePanelStore
 from tasks.home.cards import needs_card_crafting
+from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collect import collect_blockers, collect_stops
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
@@ -116,6 +117,23 @@ def species_gains(store):
         for s in species:
             out[s] = out.get(s, 0.) + (points[ident] or average) / average
     return out
+
+
+def open_gains(config):
+    """
+    Args:
+        config (Config | str): The config or its name
+
+    Returns:
+        dict[int, float]: species_gains() of the species never star-linked: by their number, or because the codex does
+            not have them. One whose number was never read is left out
+    """
+    record, codex = KiboCatchRecord.for_config(config), CodexRecord.for_config(config)
+
+    def is_open(species):
+        count = record.count(species)
+        return count == 0 or count is None and codex.known and not codex.has(species)
+    return {s: gain for s, gain in species_gains(ExplorePanelStore.for_config(config)).items() if is_open(s)}
 
 
 @dataclass(frozen=True)

@@ -110,6 +110,21 @@ class TestPanel:
         assert found(4, total=total + 1) == []
 
 
+def test_open_gains(tmp_path, monkeypatch):
+    """Not a species whose number nobody read: it may have been caught long ago"""
+    zero, done, unread, unseen = regional_explore_kibos(region_id=LAKE)[:4]
+    record = KiboCatchRecord(ConfigFile('t', 'kibo_catch', folder=str(tmp_path)))
+    record.set(zero, 0)
+    record.set(done, 2)
+    monkeypatch.setattr(collector.KiboCatchRecord, 'for_config', lambda config: record)
+    monkeypatch.setattr(collector.ExplorePanelStore, 'for_config', lambda config: None)
+    codex = SimpleNamespace(known=True, has=lambda s: s != unseen)
+    monkeypatch.setattr(collector.CodexRecord, 'for_config', lambda config: codex)
+    assert set(collector.open_gains('t')) == {zero, unseen}
+    codex.known = False
+    assert set(collector.open_gains('t')) == {zero}
+
+
 class _Task(KiboCollect):
     def __init__(self, blocked=None, wanted=(set(), set())):
         self.delays, self.calls = [], []
