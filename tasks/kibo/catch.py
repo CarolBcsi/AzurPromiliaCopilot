@@ -37,7 +37,7 @@ from assets.kibo.catch.asset import (
 from module.base.button import ClickButton, get_button
 from module.base.words import has_any_word
 from module.device.control import TouchBuilder
-from module.ocr.ocr import Digit, Ocr
+from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.combat.enemy import enemy_bars
 from tasks.kibo.card import FAMILIES
@@ -97,6 +97,12 @@ OCR_RATE = OcrRate((560, 296, 670, 348), name='OCR_STARLINK_RATE')
 OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
 # Level and name on the notice of a catch, e.g. Lv.9 嘟噜
 OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
+# Star-link catches of that species, on the line 奇波星结进度 4/5 under it. The line is there for the catches that pay
+CATCH_NOTICE_COUNT = (140, 440, 205, 464)
+# The white bar the name stands on, above and below it, and how bright both are at least (live 12-25: 205 and more with
+# a name to read, 184 while it slides in)
+NOTICE_BAR = ((120, 375, 320, 381), (120, 410, 320, 416))
+NOTICE_BAR_WHITE = 200
 # Seconds before the star-link button is clicked once more. The mode took up to 1.9 s to open, and of three times with
 # two clicks 1.5 to 1.9 s apart it was closed twice (12-22 to 12-24)
 ENTER_SECONDS = 3.
@@ -477,6 +483,8 @@ class KiboCatchUI(UI):
     caught_name = ''
     # If it was the notice: that has the species only, 黑白无安 for a 星彩 one (live 12-25)
     caught_notice = False
+    # Star-link catches of the species with that one, as the notice showed them, None if it did not
+    caught_count = None
     # Kibo the last catch() that ended 'caught' got: in a pack the next one stands under the crosshair at once
     caught_times = 1
     # If the last catch() locked on a kibo, caught or not
@@ -1434,7 +1442,8 @@ class KiboCatchUI(UI):
                 hold.jitter()
                 self.aim_screenshot()
             if self.aim_how:
-                rate = self.aim_rate_read()
+                # Where any rate will do it is for the log, and a kibo in the air drifts out of the crosshair
+                rate = self.aim_rate_read(RATE_LOOKS if min_rate > 0 else 2)
                 self.aim_rate = rate or 0.
                 has_bonus = bool(hasattr(self, 'device') and self.appear(LOCK_BONUS))
                 # Reject bright-sky / glare false positives where neither OCR rate nor LOCK_BONUS confirms a target
@@ -1475,10 +1484,13 @@ class KiboCatchUI(UI):
                         f'rate {self.aim_rate}%')
         return thrown
 
-    def aim_rate_read(self):
+    def aim_rate_read(self, looks=RATE_LOOKS):
         """
         The rate of the kibo that is locked, read again while its number does not show: it fades and comes back within
         the lock (live 12-25 07:38, noted as 0.0 for a kibo at 61.5 %).
+
+        Args:
+            looks (int): Frames at most
 
         Returns:
             float | None: In percent, None if it was not read or the lock is gone
@@ -1486,13 +1498,13 @@ class KiboCatchUI(UI):
         Pages:
             in: star-link mode, the throw button held
         """
-        for look in range(RATE_LOOKS):
+        for look in range(looks):
             if look:
                 self.aim_screenshot()
             rate = self.starlink_rate_shown()
             if rate is not None or not self.appear(LOCK_BONUS):
                 return rate
-        logger.info(f'Star-link rate not read on {RATE_LOOKS} frames')
+        logger.info(f'Star-link rate not read on {looks} frames')
         return None
 
     def _level_camera_pitch(self):
@@ -1556,8 +1568,10 @@ class KiboCatchUI(UI):
             btn = get_button(CATCH_NOTICE)
             bx1, by1, _, _ = btn.button
             dx, dy = bx1 - 55, by1 - 444
-            area = (max(0, 110 + dx), max(0, 382 + dy), min(1280, 350 + dx), min(720, 410 + dy))
-            name = Ocr(area, name='OCR_CATCH_NOTICE_NAME').ocr_single_line(self.device.image)
+
+            def moved(x1, y1, x2, y2):
+                return max(0, x1 + dx), max(0, y1 + dy), min(1280, x2 + dx), min(720, y2 + dy)
+            name = Ocr(moved(110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME').ocr_single_line(self.device.image)
             if not name:
                 # The name is drawn a moment after the notice
                 return True
@@ -1565,7 +1579,36 @@ class KiboCatchUI(UI):
             self.caught_kibo = KiboSpecies.find_ocr(name)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
+            else:
+                count, _, total = DigitCounter(moved(*CATCH_NOTICE_COUNT),
+                                               name='OCR_CATCH_NOTICE_COUNT').ocr_single_line(self.device.image)
+                self.caught_count = count if total == LIMIT and 0 < count <= LIMIT else None
             logger.attr('KiboCaught', self.caught_kibo)
+        return True
+
+    def catch_notice_name(self):
+        """
+        The name on a notice without the line 奇波星结进度, for a catch that is known. That line is missing for a
+        species with all catches done (live 12-25 07:34, 普隆), and after the showcase of a special kibo (12-25 01:20,
+        黑白无安: caught, and not written down).
+
+        Returns:
+            bool: If it names a kibo
+
+        Pages:
+            in: page_main
+        """
+        image = self.device.image
+        if any(image[y1:y2, x1:x2].min(axis=2).mean() < NOTICE_BAR_WHITE for x1, y1, x2, y2 in NOTICE_BAR):
+            return False
+        name = OCR_CATCH_NOTICE_NAME.ocr_single_line(image)
+        kibo = KiboSpecies.find_ocr(name) if name else None
+        if kibo is None:
+            return False
+        # The name of a showcase before it stays: a special kibo has it there only
+        self.caught_name, self.caught_notice = self.caught_name or name, not self.caught_name
+        self.caught_kibo = kibo
+        logger.attr('KiboCaught', kibo)
         return True
 
     @staticmethod
@@ -1644,18 +1687,23 @@ class KiboCatchUI(UI):
 
         The number of a lock counts for that name only if all cards that hit were thrown at one species. Else it is one
         more than before, and never the last one: that needs a number that was read. Live 12-25 07:41, a first 磐甲兽
-        was written down as 5 of 5, the number of the 普隆 beside it.
+        was written down as 5 of 5, the number of the 普隆 beside it. The notice has the name and the number after the
+        first catch in one place: where it was read, it is the number to go by.
         """
         record = self.kibo_catch_record()
         rows = self._throws_with('caught', 'likely')
-        count = rows[0]['panel'] if rows and rows[0]['result'] == 'caught' and self._is_one_species() else None
+        noted = self.caught_count
+        count = noted
+        if count is None and rows and rows[0]['result'] == 'caught' and self._is_one_species():
+            count = rows[0]['panel']
         if count is None:
             record.caught(self.caught_kibo)
         else:
             for row in self._throws_with('caught'):
                 # Another number is another species, its own is set right at its next lock
                 count += int(row['panel'] == count)
-            record.set(self.caught_kibo, count)
+            # A 5 stays open for its codex page: that was one look at a notice
+            record.set(self.caught_kibo, count, sure=count == noted and count < LIMIT)
         record.save()
         self.kibo_codex_add(self.caught_kibo)
         logger.attr('KiboProgress', f'{self.caught_kibo} {record.count(self.caught_kibo)}/{LIMIT}')
@@ -1733,6 +1781,7 @@ class KiboCatchUI(UI):
         self.caught_kibo = None
         self.caught_name = ''
         self.caught_notice = False
+        self.caught_count = None
         self.kibo_seen = False
         self.throws_log = []
         self.caught_times = 1
@@ -1790,7 +1839,8 @@ class KiboCatchUI(UI):
             if result is not None and self.is_in_main():
                 if result == 'caught' and self.caught_kibo is None:
                     name = self.caught_name
-                    self.handle_catch_notice()
+                    if not self.handle_catch_notice():
+                        self.catch_notice_name()
                     if self.caught_kibo is None and (not name or name != self.caught_name):
                         # An unknown name counts once it is read twice the same
                         name_timer.start()

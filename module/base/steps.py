@@ -218,6 +218,7 @@ STEPS = {
     'Kibo collect: {} / {} caught once, {} below {}, {} stops': (
         '奇波收集：已星结 {} / {} 种', 'Kibo collection: {} / {} species star-linked'),
     'Kibo stop {} {}': ('奇波收集点：{}', 'Kibo stop: {}'),
+    'Kibo nest {} {}': ('顺路的野外奇波蛋', 'Wild kibo egg on the way'),
     'Codex star-link counts of {} species': ('读取 {} 种奇波的星结次数', 'Read the star-link counts of {} species'),
     'Rare kibo point {} / {}': ('珍迹奇波：出没地点 {} / {}', 'Rare kibo: place {} / {}'),
     '奇波盘点': ('奇波小屋：盘点', 'Kibo box: inventory'),

@@ -17,7 +17,7 @@
     "Mode": {
       "zh-CN": {
         "name": "运行模式",
-        "help": "图鉴补漏 = 默认按每日/周常目标抓野外与图鉴缺少奇波；定点刷种 = 连续刷指定奇波（含森彩灵蝶等首领 60 秒刷新循环）；跟随规划 = 读取奇波养成规划的 catch_queue（无则回退图鉴补漏）。图鉴补漏时，已经拥有但从没星结过的奇波也会去抓：探索度的「星结奇波」只算星结过的，孵化或进化得来的不算（要先读过它的星结次数，任务「奇波收集」会读）",
+        "help": "图鉴补漏 = 默认按每日/周常目标抓野外与图鉴缺少奇波；定点刷种 = 连续刷指定奇波（含森彩灵蝶等首领 60 秒刷新循环）；跟随规划 = 读取奇波养成规划的 catch_queue（无则回退图鉴补漏）。图鉴补漏时，已经拥有但从没星结过的奇波也会去抓：探索度的「星结奇波」算星结和孵化过的，进化得来的不算（要先读过它的星结次数，任务「奇波收集」会读）",
         "option_i18n": {
           "codex": "图鉴补漏（按日/周目标抓缺失奇波）",
           "farm": "定点刷种（连续刷指定奇波 / 首领）",
@@ -26,7 +26,7 @@
       },
       "en-US": {
         "name": "Catch Mode",
-        "help": "Codex = default wild/codex gap hunting; Farm = continuous targeted species/boss farm; Planner = read KiboPlanner catch_queue (falls back to Codex when absent). Codex also hunts kibo you own but never star-linked: 星结奇波 of 探索度 counts star-linked species only, not hatched or evolved ones (known once the Kibo Collection task has read the star-link counts)",
+        "help": "Codex = default wild/codex gap hunting; Farm = continuous targeted species/boss farm; Planner = read KiboPlanner catch_queue (falls back to Codex when absent). Codex also hunts kibo you own but never star-linked: 星结奇波 of 探索度 counts star-linked and hatched species, not evolved ones (known once the Kibo Collection task has read the star-link counts)",
         "option_i18n": {
           "codex": "Codex Gap Hunting",
           "farm": "Targeted Species / Boss Farm",
@@ -1465,6 +1465,20 @@
           "purple": "紫（閃耀・奇跡のステラカード）",
           "gold": "金（流光・無垢なステラカード）"
         }
+      }
+    },
+    "WildEggs": {
+      "zh-CN": {
+        "name": "顺路捡野外奇波蛋",
+        "help": "孵化出来的奇波也算星结过一次。所选地图的野外奇波蛋还能孵出没星结过的种类时，抓捕点附近的蛋顺路捡，点位都看过后剩下的时间也用来捡。蛋每三天重新刷新一次，由家园的孵化任务去孵"
+      },
+      "en-US": {
+        "name": "Pick Up Wild Kibo Eggs",
+        "help": "A hatched kibo counts as a star-link too. While the wild eggs of the chosen maps can still hatch a species never star-linked, those close to a stop are picked up on the way, and the time left after the last stop goes to the others. The nests are filled anew every three days; the hatchery of the homestead hatches the eggs"
+      },
+      "ja-JP": {
+        "name": "フィールドのキボのタマゴを拾う",
+        "help": "孵化したキボもスターリンク1回と数えます。選んだマップのフィールドのタマゴから、まだスターリンクしたことのないキボが生まれる可能性がある間は、捕獲地点の近くにあるタマゴをついでに拾い、すべての地点を見た後の残り時間もタマゴ集めに使います。タマゴは3日ごとに再配置され、孵化は農園の孵化タスクが行います。"
       }
     },
     "CardReserve": {
