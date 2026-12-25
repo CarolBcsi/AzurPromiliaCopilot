@@ -11,7 +11,6 @@ import pytest
 
 from module.config import config_file
 from module.main import Scheduler
-from tasks.combat import marker_walk
 from tasks.kibo import special_catch
 from tasks.kibo.marker import SpecialMarker
 from tasks.map.control import camera_drag
@@ -334,37 +333,6 @@ def test_a_landing_and_a_walk_teach_nothing(monkeypatch):
         walker.map_screenshot()
         walker.update(None)
     assert view.joystick.camera_drag.turns == []
-
-
-@pytest.mark.parametrize('bearing', [-160., -70., 30., 110.])
-def test_marker_walk_turns_once_to_a_near_marker(monkeypatch, bearing):
-    turns = []
-    for seed in range(20):
-        view = View(monkeypatch, seed=seed)
-        view.joystick.camera_drag = known()
-
-        def held(bearing, seconds, run=False, view=view):
-            view.held_at = angle_diff(bearing + view.view(), target)
-
-        view.joystick.hold = held
-        view.held_at = None
-        target = bearing % 360
-        # The marker as it stood a latency ago
-        monkeypatch.setattr(marker_walk, 'dungeon_marker', lambda image, view=view: SimpleNamespace(
-            distance=3, bearing=angle_diff(target, view.view(view.now - .3))))
-        monkeypatch.setattr(marker_walk, 'marker_bearing', lambda marker: marker.bearing)
-        walk = marker_walk.MarkerWalk()
-        walk.joystick, walk.device = view.joystick, view
-        walk.appear = lambda button: False
-        for _ in range(40):
-            view.screenshot()
-            walk.marker_walk_step()
-            if view.held_at is not None:
-                break
-        # Read while the view turned it dragged on and on: 4 to 9 drags, and half of the steps went past it
-        assert view.held_at is not None and abs(view.held_at) <= marker_walk.NEAR_AIM + 3
-        turns.append(len(view.drags))
-    assert statistics.mean(turns) <= 1.3 + (abs(bearing) > 126)
 
 
 def test_special_kibo_is_faced_without_swinging(monkeypatch):

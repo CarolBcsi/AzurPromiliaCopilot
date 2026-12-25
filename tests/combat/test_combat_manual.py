@@ -339,6 +339,24 @@ class TestExecute:
         assert main.combat_execute() is False
         assert left and main.combat_result == 'stalled'
 
+    def test_no_finger_is_left_down(self, monkeypatch):
+        # A lesson was left on its walk: the finger lay on the pages after it, for 4.5 min (live 12-26)
+        class Left(Exception):
+            pass
+
+        def leave(**kwargs):
+            assert main.joystick.point is None
+            raise Left
+
+        main = fighter(frame('combat/manual_wave'), combat_stall=-1, loop=leave)
+        main.joystick.steer(0.)
+        with pytest.raises(Left):
+            main.combat_leave()
+        monkeypatch.setattr(chest_goal, 'CHEST_WALK_SECONDS', 0)
+        main = fighter(frame('combat/manual_cleared'), combat_leave=lambda: main.joystick.steer(0.))
+        assert main.combat_execute() == 'cleared'
+        assert main.joystick.point is None
+
     def test_defeat(self):
         main = fighter(frame('combat/manual_wave'), frame('combat/defeat'))
         assert main.combat_execute() is False

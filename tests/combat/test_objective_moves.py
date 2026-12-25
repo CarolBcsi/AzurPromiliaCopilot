@@ -7,10 +7,10 @@ import pytest
 
 from tasks.combat import objective as module
 from tasks.combat.objective import (AFTER_VARY, CHAIN_FULL, CHAIN_SHOTS, FULL_WAIT, GOAL_MISSED, HOLD_KEEP,
-                                    MOVE_EVERY, OBJECTIVE_READ_REACT, REACT_LOST, REACT_MEET, REFLECT_WAITS,
-                                    Objective, ObjectiveFight, match_objective, match_objective_cut,
-                                    objective_action)
-from tasks.combat.wind_up import RING_SCORE_LESSON
+                                    MOVE_EVERY, OBJECTIVE_READ_CALM, OBJECTIVE_READ_GOALS, OBJECTIVE_READ_REACT,
+                                    REACT_LOST, REACT_MEET, REFLECT_WAITS, Objective, ObjectiveFight,
+                                    match_objective, match_objective_cut, objective_action)
+from tasks.combat.wind_up import RING_SCORE, RING_SCORE_LESSON
 
 AMMO = '施放星鸣技造成超限伤害后，可填充弹药'
 SHOTS = '连按或长按攻击键，施放整套强化普攻连段'
@@ -29,7 +29,12 @@ class Lesson:
             monkeypatch.setattr(fight, f'tech_{name}', self.touch(name, number), raising=False)
         monkeypatch.setattr(fight, 'control_release', lambda: None, raising=False)
         monkeypatch.setattr(fight, 'is_ultimate_ready', lambda: True, raising=False)
-        monkeypatch.setattr(fight, 'objective_update', lambda: fight.objective, raising=False)
+        monkeypatch.setattr(fight, 'objective_update', self.read, raising=False)
+
+    def read(self):
+        """The line on screen is read on every look"""
+        self.fight._objective_read_at = 1000. + self.now
+        return self.fight.objective
 
     def touch(self, name, number):
         return lambda **kwargs: self.sent.append((self.now, name, kwargs.get(number, 0)))
@@ -65,8 +70,34 @@ class TestMoves:
         assert lesson.play(1)[1] == [('heavy', 0), ('ultimate', 0)]
         # not before it is ready, she fights until then
         lesson.fight.is_ultimate_ready = lambda: False
+        lesson.now += 60
         lesson.show('施放星决技造成超限伤害后，可填充弹药')
         assert lesson.play(1) == ([''], [])
+
+    def test_the_mark_is_left_to_the_ultimate(self, lesson):
+        # The skill of the fight used it up after nine of ten ultimates, 2 min for one step (live 12-26)
+        lesson.show('施放星决技造成超限伤害后，可填充弹药')
+        moves, touches = lesson.play(30)
+        assert '' not in moves
+        assert [k for k, touch in enumerate(moves) if touch == 'heavy'] == [0, 11, 22]
+        assert set(touches) == {('heavy', 0), ('ultimate', 0), ('chain', 1)}
+        assert touches[:2] == [('heavy', 0), ('ultimate', 0)] and touches.count(('chain', 1)) >= 10
+
+    def test_a_long_move_is_read_before_the_next(self, monkeypatch, lesson):
+        # A hold of 5 s is longer than the pause between two tries: nothing is sent until its count is read, and no
+        # attack of the fight in between is taken for the first one of the next chain
+        lesson.show(HOLD_THIRD)
+        fight, hold = lesson.fight, lesson.fight.tech_heavy
+
+        def heavy(**kwargs):
+            hold(**kwargs)
+            lesson.now += 6
+
+        monkeypatch.setattr(fight, 'tech_heavy', heavy)
+        monkeypatch.setattr(fight, 'objective_update', lambda: fight.objective)
+        lesson.now = 10.
+        moves, touches = lesson.play(3)
+        assert moves == ['heavy', 'wait', 'heavy'] and len(touches) == 2
 
     def test_one_shot(self, lesson):
         lesson.show('按攻击键，施放1次强化普攻')
@@ -229,7 +260,7 @@ class TestReactFirst:
 
 class Enemy:
     """Dodge / parry steps against an enemy that winds up at these seconds, a read of the goal takes one"""
-    def __init__(self, monkeypatch, text, attacks, total=1, counted=lambda sent: False):
+    def __init__(self, monkeypatch, text, attacks, total=1, counted=lambda sent: False, weak=False):
         self.now, self.sent, self.reads, self.fought = 0., [], [], []
         self.attacks, self.done = list(attacks), 0
         row = match_objective(f'{text} 0/{total}')
@@ -238,9 +269,12 @@ class Enemy:
 
         def react(mode, after=0, least=1.):
             hit = [at for at in self.attacks if abs(at - self.now) < .3]
+            if weak and least == RING_SCORE:
+                return ''
             if not hit or fight._tech_ring_at is not None and 1000 + self.now - fight._tech_ring_at < 1:
                 return ''
-            assert mode == 'parry' and least == RING_SCORE_LESSON
+            assert mode == 'parry'
+            assert least == (RING_SCORE if 1000 + self.now < fight._objective_meet else RING_SCORE_LESSON)
             fight._tech_ring_at = 1000. + self.now
             self.sent.append((hit[0], after))
             self.done += counted(self.sent)
@@ -285,7 +319,7 @@ class TestParry:
         (TWICE, sorted([*range(5, 200, 10), *(at + 2.06 for at in range(5, 200, 10))])),
     ])
     def test_no_attack_is_lost_to_a_read(self, monkeypatch, text, attacks):
-        enemy = Enemy(monkeypatch, text, attacks)
+        enemy = Enemy(monkeypatch, text, attacks, total=99, counted=lambda sent: True)
         enemy.play(195)
         assert [at for at, _ in enemy.sent if at < 190] == [at for at in attacks if at < 190]
         assert {after for _, after in enemy.sent} == {0} and not enemy.fought
@@ -293,13 +327,23 @@ class TestParry:
         assert len(enemy.reads) >= 195 // 10
 
     def test_reflect_waits(self, monkeypatch):
-        # Counted with the third wait: it stays until one is not counted
-        enemy = Enemy(monkeypatch, self.REFLECT, range(5, 90, 8), total=3,
-                      counted=lambda sent: sent[-1][1] == REFLECT_WAITS[2] and len(sent) < 5)
-        enemy.play(60)
-        waits = [after for _, after in enemy.sent]
-        assert waits[:7] == [*REFLECT_WAITS[:3], *[REFLECT_WAITS[2]] * 2, REFLECT_WAITS[3], REFLECT_WAITS[0]]
+        # Counted with the second wait: it stays until one is not counted
+        none, wait = REFLECT_WAITS
+        enemy = Enemy(monkeypatch, self.REFLECT, range(5, 60, 8), total=3,
+                      counted=lambda sent: sent[-1][1] == wait and len(sent) < 4)
+        enemy.play(48)
+        assert [after for _, after in enemy.sent] == [none, wait, wait, wait, none, wait]
         assert enemy.fight.objective.done == 2
+
+    @pytest.mark.parametrize('attacks, weak', [(range(5, 200, 8), False), ([k / 4 for k in range(800)], True)])
+    def test_moves_that_are_not_counted(self, monkeypatch, attacks, weak):
+        # Too late each time, or a flash that is no wind-up on every look: she fights now and then
+        enemy = Enemy(monkeypatch, self.PARRY, attacks, weak=weak)
+        enemy.play(100)
+        assert len(enemy.sent) >= 10
+        breaks = [at for at, before in zip(enemy.fought, [-99, *enemy.fought]) if at - before > 5]
+        assert len(breaks) >= 2 and breaks[0] >= REACT_LOST
+        assert len(enemy.fought) >= len(breaks) * 2 / .25
 
     def test_no_attack_comes(self, monkeypatch):
         enemy = Enemy(monkeypatch, self.REFLECT, [])
@@ -360,6 +404,45 @@ class TestFull:
         # The waves of a fight are no move, it is fought to its end
         lesson.show('击败敌人波次', 2, 2)
         assert lesson.play(3) == (['', '', ''], [])
+
+
+class TestReads:
+    """A read of the goal takes 0.5 to 2 s: 137 s of a lesson of 4.4 min (live 12-26)"""
+    @pytest.mark.parametrize('text, every', [('使用传送阵，继续前进', OBJECTIVE_READ_CALM),
+                                             ('用新的武器击败当前敌人', OBJECTIVE_READ_CALM),
+                                             ('施放星决技1次，获得护盾', OBJECTIVE_READ_GOALS)])
+    def test_without_a_move(self, monkeypatch, text, every):
+        now, reads = [0.], []
+        monkeypatch.setattr(module, 'time', SimpleNamespace(time=lambda: 1000. + now[0]))
+        monkeypatch.setattr(module, 'read_objective',
+                            lambda image: reads.append(now[0]) or Objective(text, 0, 0, match_objective(text)))
+        fight = ObjectiveFight()
+        fight.device = SimpleNamespace(image=None)
+        monkeypatch.setattr(fight, 'match_white', lambda asset: True, raising=False)
+        monkeypatch.setattr(fight, 'objective_advanced', lambda: None)
+        fight.objective_reset()
+        while now[0] < 24:
+            fight.objective_update()
+            now[0] += .5
+        assert reads == [k * every for k in range(int(24 / every))]
+        # Once a second after a move
+        now[0] = 30.
+        fight._objective_read_at, fight._objective_moved_at = 1029., 1029.5
+        fight.objective_update()
+        assert len(reads) == int(24 / every)
+        now[0] = 30.5
+        fight.objective_update()
+        assert reads[-1] == 30.5
+
+    @pytest.mark.parametrize('line, more', [('使用传送阵,继续前进', 0), ('进入指定位置,完成教程', 0), ('击败当前敌', 1),
+                                            ('施放普攻第三段时,长按攻击键并保持,', 1)])
+    def test_the_second_line(self, monkeypatch, line, more):
+        # Of a whole row without a counter nothing is in the second line
+        reads = []
+        monkeypatch.setattr(module, 'OCR_OBJECTIVE', SimpleNamespace(ocr_single_line=lambda image: line))
+        monkeypatch.setattr(module, 'OCR_OBJECTIVE_NEXT', SimpleNamespace(
+            ocr_single_line=lambda image: reads.append(1) or ''))
+        assert module.read_objective(None).text and len(reads) == more
 
 
 class TestSteps:
