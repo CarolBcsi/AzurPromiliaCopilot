@@ -392,6 +392,39 @@ def test_corners_before_the_next_picture_are_timed_by_the_touch(plan):
     assert pilot.motion.at(5.) == pytest.approx((1., .5), abs=.02)
 
 
+def test_what_holds_her_is_ahead_of_where_she_is(plan):
+    # The corner she would be at without it lies metres behind it: blocked there, the next way led into it again
+    track = Track(took=.3)
+    pilot = Pilot(SimpleNamespace(joystick=track), SPEC, plan, None, None, clock=lambda: track.now)
+    points = [(x, z, 0., 0., 0.) for x, z in ((0., 3.), (2., 3.), (2., 5.), (4., 5.))]
+    blocked = []
+
+    def look():
+        # She stands before the first corner and does not get on
+        track.now += .3
+        pilot.motion.fix((0., 1.5), track.now - .1)
+
+    pilot.look = look
+    pilot._block, pilot._loose = blocked.append, lambda *args: None
+    pilot.motion.fix((0., 0.), 0.)
+    pilot.took = .3
+    assert not pilot.follow(points)
+    assert blocked == [points[0]]
+
+
+def test_pushes_are_kept_for_as_long_as_they_are_needed():
+    # Several in one look round corners close together
+    motion = Motion()
+    motion.push(0., 90., 5.)
+    for n in range(40):
+        motion.push(1. + n * .05, 90. * (n % 2), 5.)
+    motion.place, motion.time = (0., 0.), 1.
+    assert motion.way(.3, 1.3)[0] == pytest.approx(5.)
+    motion.push(9., 0., 5.)
+    # What she did before all of them is known too
+    assert len(motion.pushes) == 2 and motion.way(3., 4.) != (0., 0.)
+
+
 def test_a_seed_at_a_corner_is_passed_between_two_pictures(plan):
     # On the straight line between them she was 1.9 m from it, and the next seed was crossed out for it
     pilot = _pilot(plan, [1.])
@@ -444,8 +477,10 @@ def test_where_she_missed_a_landing_is_not_tried_twice(plan):
     folds = [s for s, _ in plan.steps(way) if s.how == 'fold']
     at = plan.ways.nodes[plan.field.cell((14., 3.))][0]
     assert plan._fold(plan.cell(at), 13.) is not None
-    plan.missed((14., 3.))
-    assert plan._fold(plan.cell(at), 13.) is None and plan._fold(plan.cell(at) + 4, 13.) is not None
+    # Where she came down, and where she was sent
+    plan.missed((14., 3.), (16., 3.))
+    assert plan._fold(plan.cell(at), 13.) is None and plan._fold(plan.cell(at) + 8, 13.) is None
+    assert plan._fold(plan.cell(at) + 4, 13.) is not None
     # In this round only
     again = plan.first((0., 0.))
     assert plan._fold(plan.cell(at), 13.) is not None

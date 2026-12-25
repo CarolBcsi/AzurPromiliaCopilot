@@ -30,10 +30,14 @@ OFF, HOLDS, OLD = .8, .5, .97
 CORNER, TURN, THERE = .5, .25, .45
 # Metres a second between hers in the air and on the ground
 FLYING = 4.
+# Seconds the pushes are kept: longer than a picture and the delay
+KEPT = 4.
 # Looks until a view is taken that no two readings agree on
 PATIENT = 8
 # Seconds without a metre before something is in the way
 HELD = 1.
+# Corners back at which she may be when something holds her
+AROUND = 4
 # Seconds aside and forward again where something is in the way: around most things without a new plan
 ASIDE, AGAIN = .25, .3
 # Seconds the counter may be late, and metres to a seed that will count
@@ -62,7 +66,9 @@ class Motion:
         """A push towards a bearing as sent, None for the stick let go"""
         turn = math.radians(angle or 0.)
         x, z = (0., 0.) if angle is None else (speed * math.sin(turn), speed * math.cos(turn))
-        self.pushes = [*self.pushes[-12:], (now, x, z)]
+        # What shows by now at the latest, and all after it. One look sends several
+        old = [p for p in self.pushes if p[0] < now - KEPT]
+        self.pushes = [*old[-1:], *(p for p in self.pushes if p[0] >= now - KEPT), (now, x, z)]
 
     def legs(self, delay=None):
         """What the pictures show of the pushes: (begin, end, x, z), metres a second"""
@@ -400,7 +406,11 @@ class Pilot:
         then = self.clock() + max(after, 0.)
         self.ui.joystick.release(after=after)
         self.motion.push(then)
-        self.sent = [*self.sent[-20:], (then, None)]
+        self._note(then, None)
+
+    def _note(self, when, angle):
+        old = [s for s in self.sent if s[0] < when - KEPT]
+        self.sent = [*old[-1:], *(s for s in self.sent if s[0] >= when - KEPT), (when, angle)]
 
     def go(self, angle, after=0.):
         """
@@ -410,7 +420,7 @@ class Pilot:
         """
         joystick, then = self.ui.joystick, self.clock() + max(after, 0.)
         joystick.steer(angle, radius=40, after=after)
-        self.sent = [*self.sent[-20:], (then, (angle - joystick.camera) % 360.)]
+        self._note(then, (angle - joystick.camera) % 360.)
         self.motion.push(then, angle, GLIDE if self.flying else RUN)
 
     def tap(self):
@@ -469,6 +479,8 @@ class Pilot:
                 since, furthest, best = self.clock(), n, gap
             elif self.clock() - since > HELD + self.motion.delay:
                 tried += 1
+                # Not the corner she would be at by now, but the one ahead of where she is
+                n = m = self._ahead(self.motion.place, points, max(n - AROUND, 0), n)
                 logger.info(f'T05 pl={self.spec.id}: held at {self.motion.place} on the way to {points[n]}, {tried}')
                 ahead = bearing(self.motion.place, points[n][:2])
                 sides = [a for a in ((ahead + 80) % 360, (ahead - 80) % 360) if self._safe(a)]
@@ -502,6 +514,11 @@ class Pilot:
             return False
         logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} at {self.motion.place}, not {low:.1f}..{high:.1f}')
         return True
+
+    def _ahead(self, here, points, n, m):
+        """The next corner from where she stands, of some"""
+        k = min(range(n, m + 1), key=lambda k: (round(self._beside(here, points, k), 1), k))
+        return k + 1 if k < m and math.dist(here, points[k][:2]) < CORNER else k
 
     @staticmethod
     def _beside(here, points, n):
@@ -593,7 +610,7 @@ class Pilot:
         if self.sure > SURE and abs(self.height - step.height) > BESIDE:
             logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} after the {step.how}, not {step.height:.1f}')
             if step.how == 'fold':
-                self.planner.missed(self.motion.place)
+                self.planner.missed(self.motion.place, step.points[0][:2])
             return False
         return True
 

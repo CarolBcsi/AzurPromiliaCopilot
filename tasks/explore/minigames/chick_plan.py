@@ -41,7 +41,7 @@ MOVES = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 class Step:
     """
     `how`: run, lift, glide, fold. `points`: (x, z, feet, lowest, highest) of the corners, the last two of the floor
-    since the corner before. `height`: of her feet at its end
+    since the corner before, or where she folds her leaves. `height`: of her feet at its end
     """
     how: str
     points: tuple
@@ -587,11 +587,11 @@ class Planner:
             self.edges[y] = np.any([np.abs(np.roll(floors, move, (0, 1)) - floors) > 1. for move in MOVES], 0).ravel()
         return self.edges[y][cell]
 
-    def missed(self, point):
-        """She folded her leaves here and came down on another floor: not here again in this round."""
-        near = np.hypot(*np.subtract(self.field.place(np.indices((self.field.rows, self.field.columns))),
-                                     np.reshape(point, (2, 1, 1)))) < .4
-        self.lost |= near.ravel()
+    def missed(self, *points):
+        """She folded her leaves there and came down on another floor: not there again in this round."""
+        cells = self.field.place(np.indices((self.field.rows, self.field.columns)))
+        for point in points:
+            self.lost |= (np.hypot(*np.subtract(cells, np.reshape(point, (2, 1, 1)))) < .4).ravel()
         self.ways.forget_moves()
 
     @staticmethod
@@ -935,6 +935,8 @@ class Planner:
                 cells = self.ways.corners(self.ways.sky(at, height)[1], to, *self.ways.table(height),
                                           range(self.ways.size))
                 points = tuple((*place(c), height, height, height) for c, _ in cells)
+            elif how == 'fold':
+                points = (*place(at), height, height, height),
             if not points and how in ('run', 'glide'):
                 if out:
                     out[-1] = out[-1][0], out[-1][1] | took

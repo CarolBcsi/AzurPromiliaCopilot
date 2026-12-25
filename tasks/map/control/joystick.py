@@ -155,7 +155,9 @@ class Joystick:
             bearing (float): World bearing, degrees
             run (bool): Push to the run radius, on a mount that is the walk radius
             radius (float): Override the push radius, pixels
-            after (float): Seconds the push there is now goes on before, part of the touch: finer than a frame
+            after (float): Seconds the push there is now goes on before, part of the touch: finer than a frame. The
+                call returns when they are over, so "now + after" needs the clock from before it. A push that does not
+                change returns at once
         """
         if radius is None:
             radius = RADIUS_RUN if run and not self.mounted() else RADIUS_WALK
