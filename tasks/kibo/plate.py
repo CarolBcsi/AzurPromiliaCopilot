@@ -197,7 +197,9 @@ FILL_HEIGHT = (1, 5.5)
 # So much of it is a bar by itself, less of it needs a line under so much of the text
 FILL_LONG = 20
 FILL_SHORT = 3
-FILL_SHARE = .6
+FILL_SHARE = .75
+# The HP bar of her own, over a kibo that stands low on the screen: a line as straight as theirs (live 12-25, 星彩浮云)
+OWN_BAR = (501, 650, 778, 658)
 
 
 def kibo_level_plates(image, area=PLATE_AREA, similarity=None):
@@ -411,6 +413,9 @@ def has_bar(image, plate, bars=()):
     if any(BAR_Y[0] * scale <= bar.y - y <= BAR_Y[1] * scale
            and x + BAR_LEFT * scale <= bar.x <= x + 20 * scale and bar.x + bar.w >= x for bar in bars):
         return True
+    if (x + BAR_X[1][0] * scale < OWN_BAR[2] and x + BAR_X[0][1] * scale > OWN_BAR[0]
+            and y + BAR_Y[0] * scale - 2 < OWN_BAR[3] and y + BAR_Y[1] * scale + 5 > OWN_BAR[1]):
+        return False
     line = max(_line_share(image, (int(x + left * scale), int(x + right * scale)), y, scale) for left, right in BAR_X)
     if line >= BAR_SHARE:
         return True

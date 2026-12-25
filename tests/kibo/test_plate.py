@@ -208,8 +208,8 @@ class TestBar:
             # Under one emblem, two, three
             assert has_bar(self.broken(fill, x=x, track=40), plate) is True
         # Nearly empty: with most of the track, else it may be anything
-        assert has_bar(self.broken(fill, wide=5), plate) is True
-        assert has_bar(self.broken(fill, wide=5, track=30), plate) is False
+        assert has_bar(self.broken(fill, wide=5, track=62), plate) is True
+        assert has_bar(self.broken(fill, wide=5, track=45), plate) is False
 
     @pytest.mark.parametrize('kwargs', [
         # Begins where no bar of this level does, stands too high or where the name is, is a blob or a hair
@@ -217,6 +217,13 @@ class TestBar:
     ])
     def test_red_that_is_no_fill(self, kwargs):
         assert has_bar(self.broken((231, 62, 60), track=40, **kwargs), level(600, 300)) is False
+
+    def test_her_own_hp_bar_is_not_theirs(self):
+        # 12-25: 星彩浮云 low on the screen, the bar of the HUD ran right under its level
+        screen = np.full((720, 1280, 3), 90, np.uint8)
+        screen[651:657, 501:778] = 255
+        assert not has_bar(screen, level(638, 631, 2.43))
+        assert has_bar(np.roll(screen, -200, axis=0), level(638, 431, 2.43))
 
     @image('kibo/plate_never_caught.webp')
     def test_the_name_of_a_kibo_is_no_bar(self, main: KiboCatchUI):
