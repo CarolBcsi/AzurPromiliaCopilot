@@ -254,9 +254,11 @@ class HuntPlanner:
 
         Returns:
             list[HuntTarget]: of the species missing, the walkable targets nearest first, then the shop eggs, the
-                hints and the species without a source
+                hints and the species without a source, of each kind the rarest first: KiboPlanner plans for the
+                first few only
         """
         collected = set(collected)
+        rarity = {species.id: species.rarity for species in self.sources}
         out = []
         for species in self.sources:
             if species.id not in collected:
@@ -265,7 +267,7 @@ class HuntPlanner:
         def rank(t):
             if t.kind in WALK_KINDS:
                 return 0, t.minutes, t.species
-            return 1 + OTHER_KINDS.index(t.kind), 0, t.species
+            return 1 + OTHER_KINDS.index(t.kind), -rarity[t.species], t.species
         return sorted(out, key=rank)
 
 

@@ -1,10 +1,13 @@
 from random import Random
+from types import SimpleNamespace
 
 import pytest
 
 from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import (
-    Want, kibo_wants, open_all, plan_crafted, plan_opened, plan_stock, plan_wants, serve, stock_boxes)
+    EGG_GOAL, EGG_OPENED, EGG_OWNED, EGG_UNREAD, EGG_WILD, Want, egg_wants, kibo_wants, open_all, plan_crafted,
+    plan_opened, plan_stock, plan_wants, serve, stock_boxes)
+from tasks.codex.record import CodexRecord
 from tasks.grow.keywords import RuneRecipe
 from tasks.kibo_planner.model import KiboBillRow, KiboGoal, KiboPlan
 from tasks.planner.model import Need, Plan, allocate
@@ -110,17 +113,83 @@ def test_kibo_wants():
     kplan = KiboPlan(goals=[goal, done], rows=[
         KiboBillRow(item=rune(2200011), have=1, need=3, short=2),
         KiboBillRow(item=('exp', 'kibo'), have=0, need=1000, short=1000),
-        KiboBillRow(item=rune(2200016), have=0, need=1, short=1)],
-        egg_priority={50001003: 5.0, 50001001: 12.0, 40004001: 15.0, 50001002: 0.0})
-    wants = kibo_wants(kplan, select_eggs=range(50001001, 50001012))
+        KiboBillRow(item=rune(2200016), have=0, need=1, short=1)], egg_priority={50001001: 12.0})
+    wants = kibo_wants(kplan)
     from tasks.kibo.keywords import KiboDna
     fruit = KiboDna.instances[533003].fruit_item
     assert [(w.item, w.amount) for w in wants] == [
-        (rune(2200011), 2), (('exp', 'kibo'), 1000), (rune(fruit), 1),
-        (('pet_egg', 50001001), 1), (('pet_egg', 50001003), 1)]
+        (rune(2200011), 2), (('exp', 'kibo'), 1000), (rune(fruit), 1)]
     choices, _, _ = serve(wants, {}, {ECHO: 5, EGGS: 1, FRUIT: 1})
     assert [(c.box, c.item, c.count) for c in choices] == [
-        (ECHO, rune(2200011), 2), (FRUIT, rune(fruit), 1), (EGGS, ('pet_egg', 50001001), 1)]
+        (ECHO, rune(2200011), 2), (FRUIT, rune(fruit), 1)]
+
+
+class TestSelectEgg:
+    """恒光之蛋·自选, a choice for good: 柯瑞夏 and three more are bosses or camps, the others hatch from other eggs
+    too: 玉鳞玄龙 500871 and 鹰嘴兽 500054 within six hatches from one a shop sells"""
+    RARE, HAWK = 50001001, 50001010
+
+    @staticmethod
+    def codex(collected=()):
+        record = CodexRecord(SimpleNamespace(load=dict))
+        record.update(collected)
+        return record
+
+    @staticmethod
+    def goal(pillar=0, kind='combat_build', species=500054, **kwargs):
+        return KiboPlan(goals=[KiboGoal(goal_id='g', pillar=pillar, kind=kind, species_id=species, species_name='x',
+                                        owner='', **kwargs)])
+
+    def eggs(self, collected=(), opened=(), kplan=None):
+        wants, left = egg_wants(self.codex(collected), opened, kplan)
+        assert all(w.item[0] == 'pet_egg' and w.amount == 1 for w in wants)
+        # Each of the eleven is either wanted or has its reason
+        assert len(wants) + sum(map(len, left.values())) == len(EGGS.contents)
+        return [w.item[1] for w in wants], left
+
+    def test_no_goal(self):
+        eggs, left = self.eggs()
+        assert eggs == []
+        assert set(left[EGG_WILD]) == {'柯瑞夏', '阿玛尔蒂亚', '星云伊欧', '绒心布里尼'}
+        assert len(left[EGG_GOAL]) == 7 and {'玉鳞玄龙', '鹰嘴兽'} < set(left[EGG_GOAL])
+
+    @pytest.mark.parametrize('kind', ['combat_build', 'labour_build'])
+    def test_goal_of_the_player(self, kind):
+        plan = self.goal(kind=kind)
+        assert self.eggs(kplan=plan)[0] == [self.HAWK]
+        # Two boxes: one is opened, one stays closed
+        choices, _, _ = serve(egg_wants(self.codex(), (), plan)[0], {}, {EGGS: 2})
+        assert [(c.item, c.count) for c in choices] == [(('pet_egg', self.HAWK), 1)]
+        # The rarest first
+        plan.goals += self.goal(kind=kind, species=500871).goals
+        assert self.eggs(kplan=plan)[0] == [self.RARE, self.HAWK]
+        # Not one that was owned, or that a box was opened for
+        eggs, left = self.eggs(kplan=plan, collected=[500054], opened={self.RARE})
+        assert eggs == [] and left[EGG_OWNED] == ['鹰嘴兽'] and left[EGG_OPENED] == ['玉鳞玄龙']
+
+    def test_card_not_read(self):
+        # The codex was read just now, without the card of the one: it may be owned
+        codex = self.codex()
+        codex.read = {500871}
+        plan = self.goal()
+        plan.goals += self.goal(species=500871).goals
+        wants, left = egg_wants(codex, (), plan)
+        assert [w.item[1] for w in wants] == [self.RARE] and left[EGG_UNREAD] == ['鹰嘴兽']
+
+    @pytest.mark.parametrize('kwargs', [
+        dict(kind='codex'), dict(pillar=1), dict(pillar=2, kind='codex'), dict(pillar=3, kind='labour_build'),
+        dict(done_count=1), dict(species=500537)])
+    def test_no_goal_of_the_player(self, kwargs):
+        # For the codex, by the automatic plan, done; 柯瑞夏 is a boss, goal or not
+        assert self.eggs(kplan=self.goal(**kwargs))[0] == []
+
+    def test_no_other_way(self, monkeypatch):
+        # None today: such a one needs no goal and comes before those that do
+        from tasks.kibo_planner import catalog
+        source = catalog.select_egg_source
+        monkeypatch.setattr(catalog, 'select_egg_source', lambda ident: '' if ident == 500079 else source(ident))
+        assert self.eggs()[0] == [50001009]
+        assert self.eggs(kplan=self.goal(species=500871))[0] == [50001009, self.RARE]
 
 
 def test_plan_updates():

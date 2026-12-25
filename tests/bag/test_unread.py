@@ -12,6 +12,7 @@ from tasks.bag import plan as plan_module
 from tasks.bag.bag import BagBox
 from tasks.bag.keywords import GiftBox
 from tasks.bag.plan import HELD_BAG, Choice, Want, held_text, picks_without_crafts
+from tasks.codex.record import CodexRecord
 from tasks.item.keywords import Item
 from tasks.kibo_planner import model as kibo_model
 from tasks.kibo_planner.model import KiboBillRow, KiboGoal, KiboPlan
@@ -46,8 +47,10 @@ class TestUnread:
         def bag_scan(items):
             main.looked.append({item.id for item in items})
             return {item: main.bag[item.id] for item in items if item.id in main.bag}, main.bag_full
+        main.files = {}
         monkeypatch.setattr(B, 'ConfigFile', lambda config, name: SimpleNamespace(
-            load=lambda: {'planned': [list(main.members)]}))
+            load=lambda: {'planned': [list(main.members)], **main.files}, save=main.files.update))
+        monkeypatch.setattr(CodexRecord, 'for_config', lambda config: CodexRecord(SimpleNamespace(load=dict)))
         goal = KiboGoal(goal_id='g', pillar=1, kind='battle', species_id=500185, species_name='拱拱', owner='末音',
                         needs={KIBO_ITEM: 1})
         kibo = KiboPlan(time=int(time.time()), goals=[goal],
@@ -225,17 +228,60 @@ class TestUnread:
         assert self.opened(main.select_plan(self.plan(), self.BOXES)[0]) == {HIGH: {'末音'}}
         assert len(main.lines) == 1 and main.held == [(HELD_BAG, '')]
 
-    @pytest.mark.parametrize('on, eggs', [(None, 2), (True, 2), (False, 0)])
-    def test_eggs_left_to_the_player(self, main, monkeypatch, on, eggs):
-        # None is the setting as it comes: by the plan, as before there was one
+    EGG_GOALS = [KiboGoal(goal_id=str(species), pillar=0, kind='combat_build', species_id=species, species_name=name,
+                          owner='') for species, name in ((500054, '鹰嘴兽'), (500871, '玉鳞玄龙'))]
+
+    @pytest.mark.parametrize('on, goals, opened, came_in, eggs, line, reads', [
+        # None is the setting as it comes. Every egg of the box has another way: no goal, no box and no look
+        (None, 0, {}, [], [], 'x2 stays closed', 0),
+        (None, 1, {}, [], [50001010], 'x1 stays closed', 1), (True, 2, {}, [], [50001001, 50001010], None, 1),
+        (False, 2, {}, [], [], None, 0),
+        # A box was opened for it before: its egg may still lie in the bag or hatch
+        (True, 1, {'50001010': '2026-12-25'}, [], [], 'x2 stays closed', 0),
+        # The player got it since KiboCodex read last
+        (True, 2, {}, [500054], [50001001], 'x1 stays closed', 1)])
+    def test_select_eggs(self, main, monkeypatch, on, goals, opened, came_in, eggs, line, reads):
+        def codex_read(self):
+            seen.append(True)
+            codex = CodexRecord(SimpleNamespace(load=dict))
+            codex.update(came_in)
+            codex.read = {500054, 500871}
+            return codex
+        lines, seen = [], []
+        monkeypatch.setattr(B.KiboCodex, 'codex_read', codex_read)
+        monkeypatch.setattr(B.logger, 'info', lines.append)
         kibo = kibo_model.kibo_plan_load(None)
-        kibo.egg_priority = {50001002: 9.0, 50001010: 5.0, 50001009: 1.0}
+        # The plan ranks others higher: that is for hatching and shops
+        kibo.egg_priority = {50001002: 9.0, 50001009: 5.0}
+        kibo.goals += self.EGG_GOALS[:goals]
+        main.files['opened'] = opened
         if on is not None:
             main.config.BagBox.SelectEgg = on
         choices, _ = main.select_plan(self.plan(), {**self.BOXES, EGGS: 2})
-        assert [c.item[1] for c in choices if c.box == EGGS] == [50001002, 50001010][:eggs]
+        assert [c.item[1] for c in choices if c.box == EGGS] == eggs and len(seen) == reads
+        assert [EGGS.cn in text and line in text for text in lines if 'closed' in text] == ([True] if line else [])
         # All else is opened as it was
         assert set(self.opened(choices)) - {EGGS} == set(self.BOXES)
+        # The goals of an old plan are not trusted
+        kibo.time -= 3 * 86400
+        assert EGGS not in self.opened(main.select_plan(self.plan(), {EGGS: 2})[0])
+
+    @pytest.mark.parametrize('reward', [True, False])
+    def test_select_egg_is_written_down(self, main, monkeypatch, reward):
+        # Also if the reward was not seen: the egg may be there, no second box for it
+        choice = Choice(box=EGGS, count=1, item=('pet_egg', 50001001), amount=1)
+        seen = [reward]
+        for name, value in dict(option_find=object(), ui_ensure_index=None, handle_reward=None, ui_page_appear=True,
+                                appear_then_click=False, box_select_close=None).items():
+            monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
+        monkeypatch.setattr(main, 'handle_reward', lambda: bool(seen) and seen.pop())
+        monkeypatch.setattr(main, 'loop', lambda timeout=0: range(3))
+        monkeypatch.setattr(B, 'option_card', lambda button: None)
+        monkeypatch.setattr(B, 'is_option_picked', lambda image, card: True)
+        monkeypatch.setattr(main, 'box_picked', lambda choice, card: (1, 2))
+        monkeypatch.setattr(B.OCR_BOX_TITLE, 'ocr_single_line', lambda image: EGGS.cn)
+        assert main.box_select(choice) == int(reward)
+        assert list(main.files['opened']) == ['50001001']
 
     # 末音 needs two 铁鬃统御·辉, one is there and one can be made of the 6 smaller ones
     @pytest.mark.parametrize('boxes', [{}, {EGGS: 1}, {HIGH: 1}])

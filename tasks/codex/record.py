@@ -27,6 +27,8 @@ class CodexRecord:
         self.collected = {int(k) for k in data.get('collected', [])}
         # Unix time of the last full read, 0 if never read
         self.time = data.get('time', 0)
+        # KiboSpecies ids of the cards seen by the read just made, None for what the file told
+        self.read = None
 
     @classmethod
     def for_config(cls, config):

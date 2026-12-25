@@ -9,7 +9,8 @@ want from it: the choice is final. So here:
   1. the growth plan of the current team (Planner, config/<config>.planner.json, its needs in its order),
   2. the next team (the squads TeamSet planned whose members the Planner does not raise), read by the task,
   3. the kibo plan (KiboPlanner, config/<config>.kibo_planner.json): the items its goals lack (回响 of the build),
-     the eggs it ranks (恒光之蛋·自选), the DNA fruits of its goals (源金果).
+     the DNA fruits of its goals (源金果),
+  4. from 恒光之蛋·自选 a species never owned that is hard to get another way, see egg_wants().
   A want is met from what the bag holds first, then by making it from runes nobody needs (星赐合成, RuneRecipe),
   then from a box; nothing is opened for an item the bag holds or can make from spare runes. A box no plan wants
   anything of stays closed: 旅伴邀约 (a character), the gear 自选箱, the 特别记忆礼盒 of BattlePass, and the rune
@@ -248,17 +249,15 @@ def plan_wants(plan, owner_suffix=''):
             for need in plan.needs if need.amount > 0]
 
 
-def kibo_wants(kplan, select_eggs=()):
+def kibo_wants(kplan):
     """
     What the kibo plan lacks that a select box can give.
 
     Args:
         kplan (KiboPlan):
-        select_eggs (iterable[int]): The eggs of 恒光之蛋·自选
 
     Returns:
-        list[Want]: The goals in their order: their items still short, the DNA fruit of their factors; then the
-            eggs the plan ranks, the highest first
+        list[Want]: The goals in their order: their items still short, the DNA fruit of their factors
     """
     from tasks.kibo.keywords import KiboDna
     short = {row.item: row.short for row in kplan.rows if row.short > 0}
@@ -276,11 +275,55 @@ def kibo_wants(kplan, select_eggs=()):
             if dna is not None and dna.fruit_item:
                 wants.append(Want(item=('common_item', dna.fruit_item), amount=goal.remaining,
                                   owner=f'kibo {goal.species_name} {dna.cn}'))
-    eggs = set(select_eggs)
-    for egg, bonus in sorted(kplan.egg_priority.items(), key=lambda kv: -kv[1]):
-        if egg in eggs and bonus > 0:
-            wants.append(Want(item=('pet_egg', egg), amount=1, owner='kibo egg'))
     return wants
+
+
+# Why no box of 恒光之蛋·自选 is opened for a species, for the log
+EGG_OWNED, EGG_OPENED = 'owned', 'a box was opened for it before'
+EGG_WILD = 'found in the world'
+EGG_GOAL = 'hatches from other eggs too and is no combat or labour goal of a KiboPlanner slot'
+EGG_UNREAD = 'its card in the codex was not read'
+
+
+def egg_wants(codex, opened, kplan=None):
+    """
+    The eggs worth a box of 恒光之蛋·自选, two a season and never exchanged: a species never owned that the world does
+    not give, the highest rarity first. One that other eggs hatch too, those of a shop included (冰鳞之蛋: 玉鳞玄龙
+    within six hatches), only if the player set it as a goal for fighting or labour in a KiboPlanner slot, after the
+    others: not for the codex alone, and not for a goal the automatic plan thought of.
+
+    Args:
+        codex (CodexRecord):
+        opened (iterable[int]): Eggs a box was opened for: it may still lie in the bag or hatch
+        kplan (KiboPlan | None): The kibo plan of today
+
+    Returns:
+        tuple[list[Want], dict[str, list[str]]]: The eggs in their order; why not -> names of the other species
+    """
+    from tasks.kibo.keywords import KiboSpecies
+    from tasks.kibo_planner.catalog import egg_species_set, family_chain, select_egg_source, selectable_egg_ids
+    goals = {species.id for goal in (kplan.goals if kplan is not None else ())
+             if goal.pillar == 0 and goal.kind in ('combat_build', 'labour_build') and goal.remaining > 0
+             for species in family_chain(goal.species_id)}
+    rows, left = [], {}
+    for egg in selectable_egg_ids():
+        species = KiboSpecies.instances[egg_species_set(egg)[0]]
+        source = select_egg_source(species.id)
+        if codex.has(species.id):
+            why = EGG_OWNED
+        elif egg in opened:
+            why = EGG_OPENED
+        elif source == 'wild':
+            why = EGG_WILD
+        elif source == 'egg' and species.id not in goals:
+            why = EGG_GOAL
+        elif codex.read is not None and species.id not in codex.read:
+            why = EGG_UNREAD
+        else:
+            rows.append((source == 'egg', -species.rarity, egg, species.cn))
+            continue
+        left.setdefault(why, []).append(species.cn)
+    return [Want(item=('pet_egg', egg), amount=1, owner=f'kibo {name}') for _, _, egg, name in sorted(rows)], left
 
 
 def picks_without_crafts(choices, plain):
