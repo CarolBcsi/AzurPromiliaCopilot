@@ -778,7 +778,7 @@ owner：家园要「持续稳定产出循环」，攻略模式是别人贡献的
 - 反馈包：`tasks/tool/feedback.py`，只在本机写 zip，不上传。
 - 出错 zip：`module/error_zip.py`，log.txt 第一行是 APC 版本、客户端语言、ADB / 云游戏和系统；用 deflate 压缩，unzip 和 Windows 资源管理器都能打开。
 - 先更新再试：更新器只知道发布线的提交，`module/gui/update_watch.py` 在后端从更新源的 `manifest.json`（`label`）查出版本号，写 `config/update.json`；`module/explain.py` 的 `UPDATE_FIRST` 列出哪些出错原因要提醒先更新。
-- 启动不等更新：Alasio 每次启动和例行重启先跑一次完整更新，期间「启动」只排队，而它自己没有总时限（慢速下载不算错误，更新目录的锁一直等）。`module/gui/start_update.py` 在后端分段加上时限，只在有配置等着时算：检查和下载 20 秒（例行重启 600 秒），下载好后的解包和全文件校验 120 秒，依赖（Alasio）300 秒；点 ✕ 再点「启动」立即放弃。`JobBase.replace` 开始替换文件后不再打断。放弃的更新在后台下好更新包，放在 Alasio 中断续用的位置（`.pack/workspace/job.pack`），下次启动只核对校验和；依赖没装完，下次启动再装。装不上（Alasio 改了接口）时只写警告，行为照旧。
+- 启动不等更新：Alasio 每次启动和例行重启先跑一次完整更新，期间「启动」只排队，而它自己没有总时限（慢速下载不算错误，更新目录的锁一直等）。`module/gui/start_update.py` 在后端分段加上时限，只在有配置等着时算：检查和下载 20 秒，下载好后的解包和全文件校验 120 秒（例行重启都是 600 秒），依赖（Alasio）300 秒；点 ✕ 再点「启动」立即放弃。`JobBase.replace` 开始替换文件后不再打断。放弃的更新在后台下好更新包，放在 Alasio 中断续用的位置（`.pack/workspace/job.pack`），下次启动只核对校验和；依赖没装完，下次启动再装。装不上（Alasio 改了接口）时只写警告，行为照旧。
 - 概览页「当前运行」卡片在 APC 自己停下后显示原因和下一步，直到再次启动：调度器每种语言写一行 `Scheduler stopped [zh-CN]: 标题 | 原因 | 下一步`，Alasio 补丁 `deploy/patches/0027-frontend-stop-reason.patch` 读它。
 - 还没做：Windows 系统通知。
 - 还没验证：各渠道的真实推送；Windows 桌面版自动打开文件夹和 issue 页面。

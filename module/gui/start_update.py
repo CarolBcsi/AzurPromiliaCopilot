@@ -118,7 +118,9 @@ class UpdateRun:
         """
         self.manager = manager
         self.daily = daily
-        self.waits = {'wait': START_WAIT, 'daily': DAILY_WAIT, 'install': INSTALL_WAIT, 'rest': REST_WAIT}
+        # Nobody sits in front of the daily restart: a disk that needs longer than a start allows gets its update there
+        self.waits = {'wait': START_WAIT, 'daily': DAILY_WAIT, 'install': DAILY_WAIT if daily else INSTALL_WAIT,
+                      'rest': REST_WAIT}
         self.scope = trio.CancelScope()
         self.begin = trio.current_time()
         # The part of the update that runs, and since when
@@ -250,12 +252,15 @@ async def full_update(manager, flow, update):
         logger.warning(f'[Update] Given up after {trio.current_time() - run.begin:.0f}s ({run.part}), '
                        f'files replaced: {run.written}')
         for name, mod in mods.items():
-            if mod.info.state == 'uptodate' and run.part == 'rest':
-                mod.set_state('error', error='The components it needs were not updated in time, restart APC to retry')
-                if run.written:
+            if run.part == 'rest' and mod.info.state in ('uptodate', 'error'):
+                if mod.info.state == 'uptodate' and run.written:
                     changed.append(name)
+                mod.set_state('error', error='The components it needs were not updated in time, restart APC to retry')
             elif mod.info.state in ('checking', 'downloading', 'updating', 'error'):
                 mod.set_state('idle')
+        if changed:
+            # As Alasio does after components that failed: the new process does not wait for the same source again
+            manager.daily.note_full_update()
     if not changed and (given_up or any(mod.info.state == 'error' for mod in mods.values())):
         run.look()
         await run.tell('given_up' if given_up else 'failed')

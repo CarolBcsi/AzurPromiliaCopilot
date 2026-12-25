@@ -39,6 +39,11 @@ class Manager:
         self.worker_manager = SimpleNamespace(
             state=self.workers, on_worker_info=lambda name, line: self.lines.append((name, line)))
         self.spawned = []
+        self.noted = 0
+        self.daily = SimpleNamespace(note_full_update=self.note)
+
+    def note(self):
+        self.noted += 1
 
     def spawn(self, func, *args):
         self.spawned.append(func)
@@ -173,6 +178,15 @@ def test_the_install_has_its_own_time():
     assert changed == [] and seconds == pytest.approx(31, abs=0.3)
 
 
+def test_the_daily_install_has_the_longer_time():
+    async def update(manager, flow):
+        UpdateRun.current.enter('install')
+        await trio.sleep(INSTALL_WAIT * 2)
+        return ['apc']
+    manager, changed, seconds = run_update(update, flow='daily')
+    assert changed == ['apc'] and seconds == pytest.approx(INSTALL_WAIT * 2)
+
+
 def replaces(job):
     """An update that replaces files for longer than a config waits for it, then a source that drips"""
     begun, done = threading.Event(), threading.Event()
@@ -210,6 +224,8 @@ def test_files_are_replaced_to_the_end(complete, expected):
     lines = [line for _, line in manager.lines]
     assert lines[-1 if complete else -2] == TEXTS['rest']['zh-CN'].format(REST_WAIT)
     assert manager.spawned == ([] if complete else [start_update.fetch_later])
+    # The new process does not wait for the same source again, a start without the update leaves it to the next one
+    assert manager.noted == complete
 
 
 def test_the_components_have_their_own_time():
@@ -237,6 +253,13 @@ def test_given_up_without_a_cancel():
         return []
     manager, changed, _ = run_update(update, (0, 'resuming'))
     assert changed == [] and manager.mod.info.state == 'idle'
+
+    async def components(manager, flow):
+        UpdateRun.current.enter('rest')
+        return await update(manager, flow)
+    manager, changed, _ = run_update(components, (0, 'resuming'))
+    # A component is missing, the check of the version would not notice
+    assert changed == [] and manager.mod.info.state == 'error'
 
 
 def test_nothing_is_replaced_after_giving_up():
