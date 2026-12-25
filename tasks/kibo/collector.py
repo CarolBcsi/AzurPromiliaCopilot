@@ -591,15 +591,13 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         blocked = self.collect_report(species, config.Goal)
         first, more = self.kibo_collect_wanted(species, config.Goal)
         self.ui_goto_main()
-        self.collect_schedule(rest=self.collect_closed or not (first | more) - set(blocked), nests_left=nests_left,
-                              box_known=full)
+        self.collect_schedule(rest=self.collect_closed or not (first | more) - set(blocked), nests_left=nests_left)
 
-    def collect_schedule(self, rest=False, nests_left=False, box_known=False):
+    def collect_schedule(self, rest=False, nests_left=False):
         """
         Args:
             rest (bool): If nothing is left that can be caught today
             nests_left (bool): If there are nests this run did not get to, they need no card and no room
-            box_known (bool): If 奇波小屋 was full before this run, then 奇波盘点 had its call
         """
         if self.nest_eggs:
             logger.attr('NestEggs', self.nest_eggs)
@@ -614,8 +612,6 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
                 and needs_card_crafting(self.config, stock_record=CardStockRecord.for_config(self.config))
             ):
                 self.config.task_call('HomeProduce', force_call=False)
-        if self.kibo_box_full and not box_known:
-            self.config.task_call('KiboBox', force_call=False)
         nests_left = nests_left and time_up(self.kibo_collect_deadline)
         if self.kibo_box_full and not nests_left:
             self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)

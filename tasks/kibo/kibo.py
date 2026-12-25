@@ -1066,10 +1066,6 @@ class KiboCatch(
             ):
                 self.config.task_call('HomeProduce', force_call=False)
         if self.kibo_box_full:
-            # Count the boxes for the dashboard and lock the precious kibo before the player makes room; KiboBox
-            # releases nothing unless the player switched AutoRelease on
-            self.config.task_call('KiboBox', force_call=False)
-        if self.kibo_box_full:
             self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
         elif caught >= need or self.kibo_no_card:
             self.config.task_delay(server_update=True)
@@ -1128,8 +1124,6 @@ class KiboCatch(
             # Cards are made at home, the farm goes on with them
             self.config.task_call('HomeProduce', force_call=False)
         if self.kibo_box_full:
-            # Count the boxes and lock the precious kibo before the player makes room; nothing is released
-            self.config.task_call('KiboBox', force_call=False)
             self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
         elif state.caught_today >= self.config.KiboCatch.FarmCount:
             logger.info(f'Kibo farm: {state.caught_today} caught today, FarmCount reached')

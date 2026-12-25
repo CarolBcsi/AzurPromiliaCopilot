@@ -179,6 +179,20 @@ class TestLook:
         record = KiboBoxFull(full)
         assert (record.full, record.signs) == (known, signs)
 
+    def test_a_look_that_is_always_wrong(self, monkeypatch, full):
+        ui = SimpleNamespace(config=None, device=None, ui_ensure=lambda page: None, ui_goto_main=lambda: None)
+        monkeypatch.setattr(KiboBoxInspector, '__init__', lambda self, config, device=None: None)
+        monkeypatch.setattr(KiboBoxInspector, 'box_free_look', lambda self: False)
+        rooms = []
+        for _ in range(5):
+            record = KiboBoxFull(full)
+            record.told -= BOX_FULL_MINUTES[-1] * 60
+            record.save()
+            rooms.append(kibo_box_room(ui))
+            # A catch is not refused then
+            assert kibo_box_is_full(None) != rooms[-1] and KiboBoxFull(full).full
+        assert rooms == [False, True, False, False, True]
+
 
 class TestTasks:
     @staticmethod

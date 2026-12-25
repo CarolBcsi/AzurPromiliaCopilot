@@ -500,15 +500,23 @@ class Scheduler(TaskEntryGenerated):
     def history(self):
         return DayHistory(self.config)
 
-    def _tell_kibo_box_full(self, count):
+    def _kibo_box_full(self, task, count):
         """
         Args:
+            task (str): The task that ended
             count (list[int] | None): Kibo and places as 奇波盘点 counted them last
         """
         from tasks.kibo.box_full import KiboBoxFull
         box = KiboBoxFull.for_config(self.config)
         if not box.full and not (count and len(count) == 2 and count[0] >= count[1]):
             return
+        if box.full and not box.called:
+            # Whichever task was told so: 奇波盘点 counts the houses and locks the precious kibo before the player makes
+            # room. It releases nothing unless the player switched that on
+            box.called = True
+            box.save()
+            if task != 'KiboBox':
+                self.config.task_call('KiboBox', force_call=False)
         lang = notify.notify_lang(self.config)
         extra = (notify.text(lang, f'有一只{box.waiting}在等，腾出位置后 APC 会回去抓它',
                              f'A special kibo waits ({box.waiting}), APC goes back for it once there is room'),
@@ -523,7 +531,7 @@ class Scheduler(TaskEntryGenerated):
         """
         try:
             row = self.history.task_done(task, success, error, seconds)
-            self._tell_kibo_box_full(row['level'].get('box'))
+            self._kibo_box_full(task, row['level'].get('box'))
             if task == 'Shop' and (goods := self._event_shop_plan()):
                 self.history.tell('event_shop_plan', lambda: self._send_explained(
                     'need_you', explain('event_shop_plan'), extra=('、'.join(goods),)))

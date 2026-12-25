@@ -911,10 +911,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, BossCountMixin, FieldWorldGuard, 
         if cleared and not getattr(self.config, 'is_template_config', False):
             quests_call(self.config)
 
-        if self.boss_daily_box_full:
-            self.config.task_call('KiboBox', force_call=False)
-            turn_delay(self.config, more=False)
-        elif self.boss_daily_all_done:
+        if self.boss_daily_box_full or self.boss_daily_all_done:
             turn_delay(self.config, more=False)
         elif self.boss_daily_no_cards or self.boss_daily_card_unreadable or self.boss_daily_team_low:
             self.config.task_delay(minute=CARD_RETRY_MINUTES, server_update=True)

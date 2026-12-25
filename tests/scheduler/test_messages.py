@@ -218,8 +218,10 @@ class TestHistory:
         # 奇波盘点 is off, or counted long ago
         from tasks.kibo.box_full import KiboBoxFull
         monkeypatch.setattr(scheduler.history, 'task_done', lambda *args: {'level': {'box': [365, 600]}})
+        calls = []
+        monkeypatch.setattr(scheduler.config, 'task_call', lambda *args, **kwargs: calls.append((args, kwargs)))
         scheduler._history_done('KiboCatch', True, None)
-        assert sent == []
+        assert sent == [] and calls == []
         KiboBoxFull(kibo_box_file).add()
         for _ in range(2):
             scheduler._history_done('KiboCatch', True, None)
@@ -229,6 +231,14 @@ class TestHistory:
         for _ in range(2):
             scheduler._history_done('Chest', True, None)
         assert len(sent) == 2 and '闪光奇波 库库尔' in sent[1][2][-1]
+        # Counted once for it, and only for a player who has 奇波盘点 on
+        assert calls == [(('KiboBox',), {'force_call': False})]
+        KiboBoxFull(kibo_box_file).room()
+        KiboBoxFull(kibo_box_file).add()
+        # It told so itself
+        scheduler._history_done('KiboBox', True, None)
+        scheduler._history_done('WorldFight', True, None)
+        assert len(calls) == 1 and KiboBoxFull(kibo_box_file).called
 
     def test_the_first_list_of_an_event_shop_is_told(self, monkeypatch, scheduler, sent):
         from module.base.server_day import server_day

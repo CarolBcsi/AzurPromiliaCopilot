@@ -407,7 +407,7 @@ class TestNests:
             task.run()
         retry = {'minute': collector.BOX_FULL_DELAY, 'server_update': True}
         assert task.runs == [set()] * 2 and task.gathered == [CITY] and task.delays == [retry] * 2
-        assert 'KiboBox' not in task.calls and len(asked) == 2
+        assert len(asked) == 2
         room.append(1)
         task.run()
         assert task.runs[-1] == {3, 500214} and task.delays[-1] == {'minute': collector.NEXT_RUN, 'server_update': True}
@@ -423,10 +423,10 @@ class TestNests:
         task.kibo_collect = lambda species, **kwargs: (task.runs.append(species), setattr(task, 'kibo_box_full', False))
         nests, task.collect_nests = task.collect_nests, lambda first: setattr(task.kibo_collect_deadline, 'limit', 0)
         task.run()
-        assert task.runs == [set()] and task.delays == [{'more': True}] and 'KiboBox' not in task.calls
+        assert task.runs == [set()] and task.delays == [{'more': True}]
         task.collect_nests = nests
         task.run()
-        assert task.runs == [set()] * 2 and task.gathered == [CITY] and 'KiboBox' not in task.calls
+        assert task.runs == [set()] * 2 and task.gathered == [CITY]
         assert task.delays[1:] == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
 
 
@@ -497,8 +497,8 @@ class TestSchedule:
         task.config.task_call = lambda task_, force_call=True: task.calls.append((task_, force_call))
         task.kibo_box_full = True
         task.collect_schedule()
-        # A forced call would switch it on for a player who has it off
-        assert task.calls == [('KiboBox', False)]
+        # The scheduler calls 奇波盘点
+        assert task.calls == []
         assert task.delays == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
         task.kibo_collect_deadline = 1.
         task.collect_schedule(nests_left=True)

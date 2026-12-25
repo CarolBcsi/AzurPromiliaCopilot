@@ -11,6 +11,9 @@ from module.config.config_file import ConfigFile
 # Minutes a sign of a full house counts, by how many came in a row: then the next look or throw may tell anew. A look at
 # all houses takes about half a minute, a throw no card
 BOX_FULL_MINUTES = (30, 60, 120)
+# Every how many signs a throw is let through although the houses look full: a number read wrong stays wrong at the next
+# look, and nothing else would tell. A throw into a full house costs no card
+BOX_FULL_TRY = 3
 # Minutes until a task that wants to catch asks again
 BOX_FULL_DELAY = 120
 # The player may have been in the game before APC was started
@@ -19,12 +22,13 @@ STARTED = time.time()
 
 class KiboBoxFull:
     """
-    config/<config>.kibo_box_full.json: {'full', 'told', 'signs', 'waiting'}
+    config/<config>.kibo_box_full.json: {'full', 'told', 'signs', 'waiting', 'called'}
 
     full: If it is full, as far as is known
     told: Unix time of the last sign
     signs: How many there were without a catch in between, a wrong look at the houses included
     waiting: The special kibo that could not be caught for it, for the message to the player, '' if none
+    called: If 奇波盘点 had its call for it, see Scheduler._kibo_box_full()
     """
 
     def __init__(self, file, readonly=False):
@@ -35,6 +39,7 @@ class KiboBoxFull:
         self.told = float(data.get('told') or 0)
         self.signs = int(data.get('signs') or 0)
         self.waiting = str(data.get('waiting') or '')
+        self.called = bool(data.get('called'))
 
     @classmethod
     def for_config(cls, config):
@@ -63,7 +68,7 @@ class KiboBoxFull:
         if not self.full and not (caught and self.signs):
             return
         logger.info('奇波小屋有空位了，继续抓奇波 / There is room for kibo again')
-        self.full, self.waiting = False, ''
+        self.full, self.waiting, self.called = False, '', False
         if caught:
             self.signs = 0
         self.save()
@@ -79,7 +84,7 @@ class KiboBoxFull:
 
     def save(self):
         if not self.readonly:
-            self.file.save({'full': self.full, 'told': self.told, 'signs': self.signs, 'waiting': self.waiting})
+            self.file.save({name: getattr(self, name) for name in ('full', 'told', 'signs', 'waiting', 'called')})
 
 
 def kibo_box_is_full(config) -> bool:
@@ -99,8 +104,8 @@ def kibo_box_room(ui) -> bool:
         ui (UI):
 
     Returns:
-        bool: False if the house is full. True also if the houses could not be looked at: then the first throw tells,
-            and that costs no card
+        bool: False if the house is full. True also if the houses could not be looked at, and at every BOX_FULL_TRY-th
+            sign: then the first throw tells, and that costs no card
 
     Pages:
         in: Any
@@ -123,6 +128,11 @@ def kibo_box_room(ui) -> bool:
         return True
     if free:
         record.room()
-    else:
-        record.add()
-    return free
+        return True
+    record.add()
+    if record.signs % BOX_FULL_TRY:
+        return False
+    record.told = 0.
+    record.save()
+    logger.info('KiboBox: the houses look full again, a throw is to prove it')
+    return True
