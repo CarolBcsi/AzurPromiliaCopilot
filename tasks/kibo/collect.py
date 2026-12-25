@@ -16,20 +16,22 @@ stop may serve several species. The next stop is the one with the most wanted sp
 """
 import math
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
 from module.turns import time_up
 from tasks.combat.boss_catch import is_boss_catchable
+from tasks.combat.squad_record import team_level
 from tasks.kibo.farm import (
     FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.progress import LIMIT
 from tasks.kibo.special import RARE_SPECIES
-from tasks.kibo.target import PLATELESS_SPECIES, SPOT_LINK, camp_fights, camp_reborn
+from tasks.kibo.target import (
+    LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_LINK, camp_fights, camp_reborn, near_camps)
 from tasks.kibo.walk_limit import DETOUR
 from tasks.map.keywords import Teleport
 from tasks.map.route.target import RouteTarget
@@ -69,6 +71,8 @@ class CollectStop(FarmSpot):
     occupancy: float = 0.3
     # The landings nearest to it, the first one is `teleport`
     landings: tuple = ()
+    # If the tables have it a little too strong for the team: after all others, the plate there decides
+    late: bool = False
 
     @property
     def way_key(self):
@@ -157,6 +161,34 @@ def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None):
             occupancy=OCCUPANCY.get(g['kind'], OCCUPANCY_OTHER),
             landings=tuple(near),
         ))
+    return out
+
+
+def stops_for_team(stops, team, map_levels):
+    """
+    What the team can go to, by the tables and with the limits of KiboCatch (kibo_spots() in target.py).
+
+    Args:
+        stops (list[CollectStop]):
+        team (int | None): Level of the weakest character, None if not known: then every stop stays
+        map_levels (dict[int, int]): Map -> its level, a map that is not in it counts with the lowest it has
+
+    Returns:
+        list[CollectStop]: Without the species far above the team, and those without a plate above it at all
+    """
+    if not team:
+        return stops
+    out = []
+    for stop in stops:
+        levels = {}
+        for camp in near_camps(stop.target):
+            level = camp.level(map_levels.get(stop.plane, 0))
+            for s in camp.species:
+                levels[s] = min(level, levels.get(s, level))
+        over = {s: levels.get(s, 0) - team - LEVEL_MARGIN for s in stop.wants}
+        wants = {s: n for s, n in stop.wants.items() if over[s] <= (0 if s in PLATELESS_SPECIES else LEVEL_UNSURE)}
+        if wants:
+            out.append(replace(stop, wants=wants, late=min(over[s] for s in wants) > 0))
     return out
 
 
@@ -266,7 +298,8 @@ class KiboCollectMixin:
         Catch the wanted kibo at a stop, one after the other.
 
         Returns:
-            str: 'caught' | 'none' | 'missed', or a result that ends the run: 'no_card' | 'card_unreadable' | 'box_full'
+            str: 'caught' | 'none' | 'missed' | 'strong' (too strong for the team by its plate), or a result that ends
+                the run: 'no_card' | 'card_unreadable' | 'box_full'
 
         Pages:
             in: page_main, at the stop
@@ -301,6 +334,8 @@ class KiboCollectMixin:
             return result
         if caught:
             return 'caught'
+        if result == 'strong':
+            return 'strong'
         # Knocked out before a card flew: a kibo is there, MISSED_VISITS counts it
         return 'none' if result in ('none', 'full') and not self.knocked_out else 'missed'
 
@@ -317,6 +352,7 @@ class KiboCollectMixin:
                  # A camp that came back shows its kibo only after a teleport
                  and not (self._farm_synced_at and state.resync.get(s.key)
                           and state.ready.get(s.key, 0.) > self._farm_synced_at)]
+        ready = [s for s in ready if not s.late] or ready
         ready = [s for s in ready if first & set(s.wants)] or ready
         plane = min((planes.index(s.plane) for s in ready), default=0)
         return [s for s in ready if s.plane == planes[plane]]
@@ -397,6 +433,9 @@ class KiboCollectMixin:
         species = set(species)
         first, more = self.kibo_collect_wanted(species, goal)
         stops = collect_stops(first | more, locked=self.collect_locked(), planes=planes)
+        self.kibo_team = team_level(self.config)
+        self.kibo_map_levels = {plane: self.kibo_map_level(plane) for plane in sorted({s.plane for s in stops})}
+        stops = stops_for_team(stops, self.kibo_team, self.kibo_map_levels)
         start = len(first)
         logger.hr(f'Kibo collect: {len(species) - start} / {len(species)} caught once, {len(more)} below {goal}, '
                   f'{len(stops)} stops', level=2)
@@ -435,7 +474,11 @@ class KiboCollectMixin:
             near_only = self.farm_near_only and result == 'none'
             if not near_only:
                 state.learn(stop, result != 'none', refill=stop.reborn_seconds)
-            missed = state.missed[stop.key] = state.missed.get(stop.key, 0) + 1 if result == 'missed' else 0
+            missed = state.missed.get(stop.key, 0) + 1 if result == 'missed' else 0
+            if result == 'strong':
+                # The team may have grown by tomorrow
+                missed = MISSED_VISITS
+            state.missed[stop.key] = missed
             now = time.time()
             if result == 'caught':
                 state.wait_respawn(stop, stop.back(now))

@@ -273,6 +273,19 @@ class TestSchedule:
         # A region may open any day
         assert task.runs == [] and task.delays == [{'server_update': True}]
 
+    def test_too_strong_ones_left(self):
+        # The team may have grown by tomorrow
+        task = _Task(blocked={1: 'boss', 2: 'level'}, wanted=({1, 2}, set()))
+        task.run()
+        assert task.runs == [] and task.delays == [{'server_update': True}]
+
+    def test_level_of_the_map_read_in_the_run(self):
+        # By the lowest level it looked possible: not every 45 minutes again
+        task = _Task(wanted=({3}, set()))
+        task.kibo_collect = lambda species, **kwargs: task.blocked.update({3: 'level'})
+        task.run()
+        assert task.delays == [{'server_update': True}]
+
     def test_run(self):
         task = _Task(blocked={1: 'boss'}, wanted=({1, 3}, {4}))
         task.run()

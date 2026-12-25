@@ -73,6 +73,19 @@ def test_what_fights_her_after_a_catch_is_left(main, special, result, log):
     main.catch.assert_not_called()
 
 
+@pytest.mark.parametrize('goal, team, ended', [(5, 40, 'strong'), (5, None, 'missed'), (None, 40, 'missed')])
+@pytest.mark.parametrize('bar', [False, True])
+def test_too_strong_for_the_team_gets_no_card(main, bar, goal, team, ended):
+    # The collection only: the farm has the species the player chose
+    main.kibo_team, main.kibo_beatable = team, Mock(return_value=False)
+    if bar:
+        main.kibo_look = lambda **look: None
+        main._kibo_spot_has_aggro_bar = lambda: True
+        main.field_tap = Mock()
+    assert main.farm_wild_spot(camp(), goal=goal) == ended
+    assert main.catch.called == (ended == 'missed')
+
+
 def test_what_comes_at_her_beside_a_special_one_is_not_swept(main):
     main._kibo_spot_has_aggro_bar = main.is_special_here = lambda: True
     main.farm_special_spot = Mock(return_value='special')

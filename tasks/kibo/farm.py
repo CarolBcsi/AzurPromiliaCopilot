@@ -1198,7 +1198,7 @@ class KiboFarmMixin(WalkLimitMixin):
 
         Returns:
             str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'full' (see goal),
-                'special' if a special kibo was left here
+                'special' if a special kibo was left here, 'strong' if it is too strong for the team (the collection)
 
         Pages:
             in: page_main, at the spot
@@ -1233,6 +1233,8 @@ class KiboFarmMixin(WalkLimitMixin):
                 logger.attr('KiboPlateName', name)
             if is_shiny_name(name):
                 return self.farm_special_spot(name, bearing)
+            if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target, plate):
+                return 'strong'
             plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
             seen = KiboSpecies.find_ocr(name) if name and goal is not None else None
             species = seen or spot.species
@@ -1278,6 +1280,8 @@ class KiboFarmMixin(WalkLimitMixin):
             return self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) if self.is_special_here() else 'none'
         elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
+            if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target):
+                return 'strong'
             if self._kibo_spot_has_aggro_bar():
                 self.field_tap(FIGHT_LOCKON)
             res = self.catch(card=card, reserve=reserve, throws=throws, sweep=wild_fly_sweep, use_plates=False,

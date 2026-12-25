@@ -22,8 +22,9 @@ from module.turns import TurnLimit, time_up, turn_delay
 from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
 from tasks.explore.region_plan import ExplorePanelStore
+from tasks.combat.squad_record import team_level
 from tasks.home.cards import needs_card_crafting
-from tasks.kibo.collect import collect_blockers, collect_stops
+from tasks.kibo.collect import collect_blockers, collect_stops, stops_for_team
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.kibo import KiboCatch
@@ -50,6 +51,7 @@ BLOCKERS = {
     'evolution': '野外没有，只能进化或孵化 / not in the wild, evolve or hatch',
     'rare': '珍迹奇波，按「特殊奇波」的设置处理 / 珍迹 kibo, see the settings of Special Kibo',
     'locked': '地区未解锁 / region not open yet',
+    'level': '比队伍强太多，队伍升级后再去 / too strong for the team, once it has grown',
     'area': '不在所选地图 / not on the chosen map',
     'uncatchable': '不能星结 / can not be star-linked',
 }
@@ -370,6 +372,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
         planes = AREAS[self.config.KiboCollect.Area]
         here = {s for stop in stops if stop.plane in planes for s in stop.wants}
         blocked |= {s: 'area' for s in first | more if s not in blocked and s not in here}
+        # Before the maps were looked at with the lowest level they have
+        fit = {s for stop in stops_for_team(stops, team_level(self.config), self.kibo_map_levels or {})
+               if stop.plane in planes for s in stop.wants}
+        blocked |= {s: 'level' for s in first | more if s not in blocked and s not in fit}
         self.config.KiboCollected.set(len(species) - len(first), len(species))
         logger.attr('KiboCollected', f'{len(species) - len(first)} / {len(species)}')
         for reason, text in BLOCKERS.items():
@@ -403,8 +409,9 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
             blocked = self.collect_report(species, config.Goal)
         if not (first | more) - set(blocked):
             logger.info('Kibo collect: nothing left that can be caught now')
-            # New species and newly opened regions: looked up in the records, without the game
-            self.config.task_delay(server_update='weekday1-04:00' if 'locked' not in blocked.values() else True)
+            # New species, newly opened regions and a grown team: looked up in the records, without the game
+            soon = {'locked', 'level'} & set(blocked.values())
+            self.config.task_delay(server_update=True if soon else 'weekday1-04:00')
             return
 
         self.map_level_restore()
@@ -424,11 +431,16 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
             self._catch_record = None
         # Of the maps not chosen: only the progress on the dashboard needs them
         self.collect_pages_read(self.collect_unread(species), Timer(CODEX_CHECK_SECONDS).start())
-        self.collect_report(species, config.Goal)
+        blocked = self.collect_report(species, config.Goal)
+        first, more = self.kibo_collect_wanted(species, config.Goal)
         self.ui_goto_main()
-        self.collect_schedule()
+        self.collect_schedule(rest=not (first | more) - set(blocked))
 
-    def collect_schedule(self):
+    def collect_schedule(self, rest=False):
+        """
+        Args:
+            rest (bool): If nothing is left that can be caught now
+        """
         if self.kibo_caught:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
@@ -440,7 +452,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI):
                 self.config.task_call('HomeProduce', force_call=False)
         if self.kibo_box_full:
             self.config.task_call('KiboBox')
-        if self.kibo_no_card or self.kibo_box_full:
+        if self.kibo_no_card or self.kibo_box_full or rest:
             self.config.task_delay(server_update=True)
         elif time_up(self.kibo_collect_deadline):
             # Stops are left: the next slice in its turn

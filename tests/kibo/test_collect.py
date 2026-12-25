@@ -7,11 +7,12 @@ import pytest
 from module.config.config_file import ConfigFile
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collect import (
-    EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops, collect_value)
+    EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops, collect_value,
+    stops_for_team)
 from tasks.kibo.farm import WALK_RETRY, FarmState
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
-from tasks.kibo.target import FIGHT_REBORN_SECONDS
+from tasks.kibo.target import FIGHT_REBORN_SECONDS, LEVEL_MARGIN, LEVEL_UNSURE, near_camps
 
 FRIS = 101000
 # 丰饶谷地: 小岩蹄 / 重岩蹄 share camps; 环影猴 is a world boss only
@@ -34,6 +35,42 @@ class TestStops:
     def test_boss_only(self):
         stops = collect_stops({SMALL, BOSS_ONLY}, planes=(FRIS,))
         assert collect_blockers({SMALL, BOSS_ONLY}, stops) == {BOSS_ONLY: 'boss'}
+
+
+class TestTeam:
+    # 木兜兜, 林蓬蓬 and 森浮浮 of 迷迹森林: level 56 to 58 on the lowest map level, 67 to 70 on the next one
+    LOG, TREE, FLOAT = 500516, 500517, 500518
+
+    def stops(self):
+        return collect_stops({self.LOG, self.TREE, self.FLOAT}, planes=(FRIS,))
+
+    def test_the_team_can_take_it(self):
+        stops = self.stops()
+        assert stops_for_team(stops, None, {}) == stops
+        assert stops_for_team(stops, 80, {FRIS: 3}) == stops
+        assert not any(s.late for s in stops)
+
+    def test_too_strong_ones_are_left(self):
+        stops = self.stops()
+        assert stops_for_team(stops, 40, {}) == []
+        # The level of the map decides, unknown it is the lowest one
+        assert len(stops_for_team(stops, 60, {})) == len(stops) and stops_for_team(stops, 55, {FRIS: 3}) == []
+
+    def test_a_little_too_strong_comes_last(self):
+        stops = self.stops()
+        levels = [camp.level(0) for s in stops for camp in near_camps(s.target)]
+        left = stops_for_team(stops, min(levels) - LEVEL_MARGIN - LEVEL_UNSURE, {})
+        # Only the species that stands there at that level
+        assert 0 < len(left) < len(stops) and all(s.late and s.wants for s in left)
+        assert not any(s.late for s in stops_for_team(stops, max(levels) - LEVEL_MARGIN, {}))
+
+    def test_no_plate_to_tell(self, monkeypatch):
+        import tasks.kibo.collect as collect
+        stops = self.stops()
+        level = max(camp.level(0) for s in stops for camp in near_camps(s.target))
+        team = level - LEVEL_MARGIN - 1
+        monkeypatch.setattr(collect, 'PLATELESS_SPECIES', {self.TREE, self.FLOAT, self.LOG})
+        assert len(stops_for_team(stops, team, {})) < len(stops) == len(stops_for_team(stops, team + 1, {}))
 
 
 class TestValue:
@@ -75,7 +112,8 @@ def test_rare_kibo_is_no_stop():
 class _Run(KiboCatch):
     """Walks and catches from a table: stop key -> kibo standing there"""
     def __init__(self, tmp_path, there):
-        self.config = SimpleNamespace(is_template_config=True, config_name='t')
+        self.config = SimpleNamespace(is_template_config=True, config_name='t', GrowTeamLevel=SimpleNamespace(
+            update=lambda: None, Value=0))
         self.minimap = SimpleNamespace(plane=FRIS, position=(0., 0.))
         self.unreachable = ()
         self._catch_record = KiboCatchRecord(ConfigFile('t', 'kibo_catch', folder=str(tmp_path)))
@@ -282,6 +320,23 @@ class TestRun:
             run._catch_record.set(s, 5)
         assert run.kibo_collect({SMALL, HEAVY}) == 0
         assert run.visited == []
+
+    def test_too_strong_by_its_plate(self, tmp_path, stops):
+        run, state = _Run(tmp_path, {}), FarmState()
+        run.kibo_collect_state = lambda: state
+        run.farm_wild_spot = lambda *args, **kwargs: 'strong'
+        run.kibo_collect({SMALL, HEAVY})
+        # Once a day, and not taken for an empty camp
+        assert run.visited == ['near', 'far'] and state.missed == {'near': MISSED_VISITS, 'far': MISSED_VISITS}
+        state.ready.clear()
+        run.kibo_collect({SMALL, HEAVY})
+        assert run.visited == ['near', 'far']
+
+    def test_a_little_too_strong_after_the_others(self, tmp_path, stops):
+        run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
+        stops[0].late = True
+        assert run.collect_ready(stops, (FRIS,), FarmState(), {SMALL, HEAVY}, set()) == stops[1:]
+        assert run.collect_ready(stops[:1], (FRIS,), FarmState(), {SMALL, HEAVY}, set()) == stops[:1]
 
     def test_missed_again_and_again(self, tmp_path, stops):
         """A kibo no card catches: a few visits a day, not one every five minutes until the cards are gone"""
