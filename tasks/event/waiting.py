@@ -4,11 +4,13 @@ Limited-time events with a reward the claim sweep of Freebies could not take, co
     {"version": 1, "tabs": {"栗栗花的大计划":
         {"end": 1799092740, "since": "2026-12-24", "day": "2026-12-25", "told": 3}}}
 
-The tab had its red dot and nothing to claim behind it. On the first day the dot may only say that the event is new,
-from the second day on (`since` before `day`) something in the event waits to be done. `end` is read off the countdown
-of the tab, without one the event is permanent and nothing is lost. `told` is the number of days before the end at
-which the player got the last message. Events that the data does not know yet are kept by the title of their tab.
+The tab kept its red dot after everything on it was claimed. On the first day the dot may only say that the event is
+new, from the second day on (`since` before `day`, the last day it was seen) something in the event waits to be done.
+`end` is read off the countdown of the tab, without one the event is permanent and nothing is lost. `told` is the number
+of days before the end at which the player got the last message. Events that the data does not know yet are kept by the
+title of their tab.
 """
+import difflib
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -25,6 +27,9 @@ TELL_DAYS = (1, 3)
 PLAYED_BY = {60: 'EventSim', 100: 'Dungeon', 110: 'Training'}
 # A countdown that differs by more is of another event, a later one with the same name (星芒预演)
 SAME_END = timedelta(days=1)
+# The title of an event the data does not know, read a little differently, with the same end: the same event
+SAME_TITLE = 0.6
+SAME_HOUR = timedelta(hours=1)
 
 
 @dataclass
@@ -64,13 +69,35 @@ def event_tabs(config):
     return file.load().get('tabs', {})
 
 
+def tab_key(title, end, tabs):
+    """
+    Args:
+        title (str): As read
+        end (datetime | None):
+        tabs (dict[str, dict]): The tabs known
+
+    Returns:
+        str: Its key
+    """
+    event = GameEvent.find_ocr(title)
+    if event is not None:
+        return event.cn
+    if end is not None:
+        for key, tab in tabs.items():
+            if abs(tab.get('end', 0) - end.timestamp()) <= SAME_HOUR.total_seconds() \
+                    and difflib.SequenceMatcher(None, key, title).ratio() >= SAME_TITLE:
+                return key
+    return title
+
+
 def event_tabs_seen(config, seen, now=None):
     """
-    Keep what a sweep over the tabs with a red dot found.
+    Keep what a sweep over the tabs with a red dot found. A tab without its dot after it stays as it was, with a `day`
+    that is past.
 
     Args:
         config (Config):
-        seen (list[tuple[str, int, datetime | None]]): Title of the tab, rewards claimed, end of the event
+        seen (list[tuple[str, datetime | None]]): Tabs that kept their dot: the title, and the end of the event if read
         now (datetime): Default now
     """
     if config.is_template_config:
@@ -78,16 +105,16 @@ def event_tabs_seen(config, seen, now=None):
     now = now or getnow()
     today = server_day(now)
     tabs = {key: tab for key, tab in event_tabs(config).items() if (tab.get('end') or 0) > now.timestamp()}
-    for title, claimed, end in seen:
-        event = GameEvent.find_ocr(title)
-        key = event.cn if event is not None else title
-        if claimed or end is None:
-            # Something was to be claimed today: it waits for nobody
-            tabs.pop(key, None)
-            continue
+    for title, end in seen:
+        key = tab_key(title, end, tabs)
         tab = tabs.get(key, {})
-        if abs(tab.get('end', 0) - end.timestamp()) > SAME_END.total_seconds():
-            tab = {'since': today}
+        if end is None:
+            if not tab:
+                continue
+            # Its countdown was missed this time
+            end = datetime.fromtimestamp(tab['end'], tz=SERVER_TZ)
+        elif abs(tab.get('end', 0) - end.timestamp()) > SAME_END.total_seconds():
+            tab = {}
         tabs[key] = {**tab, 'since': tab.get('since') or today, 'end': int(end.timestamp()), 'day': today}
     waits_file(config).save({'tabs': tabs})
 

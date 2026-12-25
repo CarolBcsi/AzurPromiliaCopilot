@@ -38,7 +38,7 @@ def events(config):
 
 def event_tabs_kept(config):
     event_waits(config, event_tabs(config), server_day())
-    event_tabs_seen(config, [('栗栗花的大计划', 0, getnow() + timedelta(days=2))])
+    event_tabs_seen(config, [('栗栗花的大计划', getnow() + timedelta(days=2))])
     assert event_tabs(config)['栗栗花的大计划']['day'] == server_day()
 
 

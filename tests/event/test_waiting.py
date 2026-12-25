@@ -44,50 +44,60 @@ def test_countdown(text, left):
 
 class TestSeen:
     def test_the_first_dot_may_be_news(self, config):
-        waiting.event_tabs_seen(config, [(TAB, 0, END)], at(24))
+        waiting.event_tabs_seen(config, [(TAB, END)], at(24))
         assert waits(config, at(24)) == []
         # As the game day goes, not the clock
-        waiting.event_tabs_seen(config, [(TAB, 0, END)], at(25, 3))
+        waiting.event_tabs_seen(config, [(TAB, END)], at(25, 3))
         assert waits(config, at(25, 3)) == []
-        waiting.event_tabs_seen(config, [('果栗花的大计划', 0, END)], at(25))
+        waiting.event_tabs_seen(config, [('果栗花的大计划', END)], at(25))
         wait, = waits(config, at(25))
         assert (wait.key, wait.end, wait.task, wait.days_left(at(25))) == (TAB, END, '', 11)
 
-    def test_claimed_or_done(self, config):
+    def test_a_day_without_the_dot(self, config):
         for day in (24, 25):
-            waiting.event_tabs_seen(config, [(TAB, 0, END)], at(day))
-        # Without its dot in the next sweep
+            waiting.event_tabs_seen(config, [(TAB, END)], at(day))
+        # Everything was claimed that day
         waiting.event_tabs_seen(config, [], at(26))
         assert waits(config, at(26)) == []
         assert waits(config, at(26), day='2026-12-25')
-        waiting.event_tabs_seen(config, [(TAB, 2, END)], at(27))
-        assert waiting.event_tabs(config) == {}
+        # Back on the next: at once, this is not the first day
+        waiting.event_tabs_seen(config, [(TAB, END)], at(27))
+        assert len(waits(config, at(27))) == 1
 
     def test_no_countdown_no_end(self, config):
         for day in (24, 25):
-            waiting.event_tabs_seen(config, [('小小侠客养成记', 0, None)], at(day))
+            waiting.event_tabs_seen(config, [('小小侠客养成记', None)], at(day))
         assert waiting.event_tabs(config) == {}
 
-    def test_not_in_the_data_yet(self, config):
+    def test_countdown_missed(self, config):
         for day in (24, 25):
-            waiting.event_tabs_seen(config, [('遗落之地的晚钟', 0, END)], at(day))
+            waiting.event_tabs_seen(config, [(TAB, END)], at(day))
+        waiting.event_tab_told(config, waits(config, at(25))[0], 3)
+        waiting.event_tabs_seen(config, [(TAB, None)], at(26))
+        wait, = waits(config, at(26))
+        assert (wait.end, wait.told) == (END, 3)
+
+    def test_not_in_the_data_yet(self, config):
+        for day, title in ((24, '遗落之地的晚钟'), (25, '遗落之地的脱钟'), (25, '海风与白帆之约')):
+            waiting.event_tabs_seen(config, [(title, END)], at(day))
+        assert set(waiting.event_tabs(config)) == {'遗落之地的晚钟', '海风与白帆之约'}
         wait, = waits(config, at(25))
         assert wait.event is None and wait.name('zh-CN') == wait.name('en-US') == '遗落之地的晚钟'
 
     def test_the_next_event_of_the_same_name(self, config):
         for day in (24, 25):
-            waiting.event_tabs_seen(config, [('星芒预演', 0, END)], at(day))
+            waiting.event_tabs_seen(config, [('星芒预演', END)], at(day))
         waiting.event_tab_told(config, waits(config, at(25))[0], 3)
         # The countdown is right to the hour
-        waiting.event_tabs_seen(config, [('星芒预演', 0, END - timedelta(hours=1))], at(26))
+        waiting.event_tabs_seen(config, [('星芒预演', END - timedelta(hours=1))], at(26))
         assert waits(config, at(26))[0].told == 3
-        waiting.event_tabs_seen(config, [('星芒预演', 0, END + timedelta(days=21))], at(27))
+        waiting.event_tabs_seen(config, [('星芒预演', END + timedelta(days=21))], at(27))
         assert waits(config, at(27)) == []
-        waiting.event_tabs_seen(config, [('星芒预演', 0, END + timedelta(days=21))], at(28))
+        waiting.event_tabs_seen(config, [('星芒预演', END + timedelta(days=21))], at(28))
         assert waits(config, at(28))[0].told == 0
 
     def test_over(self, config):
-        waiting.event_tabs_seen(config, [(TAB, 0, at(26))], at(25))
+        waiting.event_tabs_seen(config, [(TAB, at(26))], at(25))
         waiting.event_tabs_seen(config, [], at(27))
         assert waiting.event_tabs(config) == {}
 
@@ -97,7 +107,7 @@ class TestSeen:
     ('祖灵战歌', 'Dungeon', 'EventStage', 'skip')])
 def test_what_apc_does_itself_is_not_told(config, title, task, arg, value):
     for day in (24, 25):
-        waiting.event_tabs_seen(config, [(title, 0, END)], at(day))
+        waiting.event_tabs_seen(config, [(title, END)], at(day))
     assert [wait.task for wait in waits(config, at(25))] == [task]
     config.on[task, 'Enable'] = True
     assert waits(config, at(25)) == []

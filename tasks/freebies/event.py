@@ -16,6 +16,7 @@ from tasks.freebies.survey import SurveyReward
 # Left tab list of the events page. Unselected tabs have their red dot at x 217-231,
 # the label centre is 9 px below the dot. The selected tab is a large banner, its dot sits at x ~290.
 EVENT_TAB_DOTS = (205, 90, 245, 640)
+EVENT_TAB_SELECTED_DOT = (272, 90, 306, 640)
 # The tab list, dragged on the column of the labels by ~300 px
 EVENT_TAB_LIST = DragList('EVENT_TAB_LIST', area=(20, 100, 300, 600), drag_vector=(0.55, 0.65),
                           drag_area=(140, 200, 160, 540))
@@ -140,6 +141,19 @@ class EventReward(SurveyReward):
         # The content of the tab slides in
         self.wait_until_stable(EVENT_CONTENT.button, timeout=Timer(3, count=6))
 
+    def event_tab_waits(self):
+        """
+        Returns:
+            bool: If the opened tab still has its red dot: there is more than what was claimed
+
+        Pages:
+            in: page_event, a tab opened
+        """
+        for _ in self.loop(timeout=1):
+            if red_dots(self.device.image, EVENT_TAB_SELECTED_DOT):
+                return True
+        return False
+
     def event_tab_unvisited(self, visited):
         """
         Args:
@@ -157,8 +171,8 @@ class EventReward(SurveyReward):
         """
         Open every event tab with a red dot and claim every 领取 in it.
         Tabs come and go with game versions, they are found by their dot, not by name.
-        前往 / 前往查看 lead into the gameplay and are never clicked. A tab that keeps its dot with nothing to claim has
-        something to be done: tasks/event/waiting.py keeps it, and the player is told before the event ends.
+        前往 / 前往查看 lead into the gameplay and are never clicked. A tab that keeps its dot has something to be done:
+        tasks/event/waiting.py keeps it, and the player is told before the event ends.
 
         Returns:
             int: Rewards claimed
@@ -184,12 +198,13 @@ class EventReward(SurveyReward):
             logger.info(f'Event tab with a red dot: {title}')
             visited.add(title)
             self.event_tab_open(title, button)
-            here = self.event_claim_tab()
+            claimed += self.event_claim_tab()
             # Events whose rewards are not 领取 buttons
             if has_word(title, '侦查'):
-                here += self.survey_claim()
-            claimed += here
-            seen.append((title, here, self.event_tab_end))
+                claimed += self.survey_claim()
+            if self.event_tab_waits():
+                logger.info(f'Event tab {title} keeps its red dot')
+                seen.append((title, self.event_tab_end))
             # Each distinct event tab opens with EVENT_TAB and drags EVENT_CONTENT_DRAG;
             # 6+ active tabs would otherwise trip the 2-button alternating click guard.
             if hasattr(self.device, 'click_record_remove'):
