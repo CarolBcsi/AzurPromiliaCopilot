@@ -122,6 +122,20 @@ class TestRelease:
         assert [k.col for k in release_plan(rows, self.ON).go] == [0, 2, 3]
         assert [k.col for k in release_plan(rows, ReleasePolicy(mode='always', keep_count=3)).go] == [0]
 
+    def test_the_best_of_a_species_stay(self, tmp_path):
+        """What is locked counts for the number kept only if it is as good"""
+        rows = judged(tmp_path, [kibo(i, grade='F', locked=True) for i in range(5)] + [
+            kibo(i, row=1, grade=grade) for i, grade in enumerate('CDBCB')]).kibo
+        plan = release_plan(rows, ReleasePolicy(mode='always', keep_count=3))
+        assert [(k.row, k.col) for k in plan.go] == [(1, 1), (1, 0)]
+        assert '最好的 3 只' in plan.stay[(1, 1, 2)]
+        # A kibo that was not read in full may be a poor one
+        rows = judged(tmp_path, [kibo(0, grade='C'), kibo(1, grade='B'), kibo(2, grade='A', unread=['factors'])]).kibo
+        assert [k.col for k in release_plan(rows, self.ON).go] == [0]
+
+    def test_a_crown_seen_once_is_another_kibo(self):
+        assert not kibo(0).same_read(kibo(0, any_crown=True))
+
     def test_choices(self, tmp_path):
         rows = judged(tmp_path, [kibo(i) for i in range(4)] + [kibo(5, stats={'hp': 'A'})]).kibo
         plan = release_plan(rows, self.ON)

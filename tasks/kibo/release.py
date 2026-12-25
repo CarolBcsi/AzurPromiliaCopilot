@@ -6,8 +6,8 @@ A kibo goes only if everything holds; what the settings say comes after what no 
   species, read completely) and it was read twice with the same result;
 - it is not locked, has no crown of any colour, is with no character, squad, duel deck or homestead job, is not raised
   (level) and not of a family the growth plan, a codex goal or a five-of-each goal still counts on;
-- the player's choices: the best grade it may have, purple factors, the species kept, the number kept of a species,
-  most a run.
+- the player's choices: the best grade it may have, purple factors, the species kept, how many of a species stay (the
+  best ones), most a run.
 
     plan = release_plan(record.kibo, policy, families={500185, ...})
     plan.go                    # the ones that would go, the worst first
@@ -48,12 +48,14 @@ class ReleasePolicy:
     per_run: int = 10
     # A kibo with a purple factor stays
     keep_purple: bool = True
+    # Not more a day than the game gives a reward for
+    reward_limit: bool = True
 
     def key(self) -> str:
         """The settings in one text: a run with others than the last preview only lists"""
         species = ','.join(str(i) for i in sorted(self.keep_species))
         return (f'{self.mode}/{self.threshold}/{self.grade_ceiling}/{self.keep_count}/{self.per_run}/'
-                f'{int(self.keep_purple)}/{species}')
+                f'{int(self.keep_purple)}/{int(self.reward_limit)}/{species}')
 
 
 @dataclass
@@ -119,6 +121,15 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS) -
     return ''
 
 
+def worth(kibo: BoxKibo) -> tuple:
+    """The order among the kibo of one species: purple factors, then the recommended stats, then all grades"""
+    species = KiboSpecies.instances.get(kibo.species_id)
+    rank = {key: grade_rank(kibo.stats.get(key, '')) for key in STAT_ATTR}
+    best = [rank[key] for key, attr in STAT_ATTR.items() if species is not None and attr in species.attr_recommend]
+    return (sum(g.rarity >= FACTOR_PURPLE for g in parse_kibo_genes(kibo.genes)), max(best, default=0), sum(best),
+            max(rank.values()), sum(rank.values()))
+
+
 def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Iterable[int] = (), reads: int = READS,
                  only: Optional[Iterable[Tuple[int, int, int]]] = None) -> ReleasePlan:
     """
@@ -138,7 +149,7 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
     families = frozenset(families)
     only = None if only is None else frozenset(only)
     ceiling = grade_rank(policy.grade_ceiling)
-    left = Counter(k.species_id for k in kibo)
+    keep = max(policy.keep_count, 1)
     able = []
     for k in kibo:
         reason = protected(k, families, reads)
@@ -154,15 +165,20 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
             plan.stay[k.slot] = reason
         else:
             able.append(k)
-    able.sort(key=lambda k: (sum(grade_rank(g) for g in k.stats.values()), k.score, k.slot))
+    # What stays of a species for other reasons may be worse, so only its equals and better ones count for a kibo that
+    # goes. The worst go first: those that count for one count for all before it
+    known = {k.slot: (k.species_id, worth(k)) for k in kibo if not k.unread}
+    able.sort(key=lambda k: (worth(k), k.score, k.slot))
     for k in able:
-        if left[k.species_id] <= max(policy.keep_count, 1):
-            plan.stay[k.slot] = f'该种类保留 {max(policy.keep_count, 1)} 只'
+        better = sum(species == k.species_id and value >= worth(k)
+                     for slot, (species, value) in known.items() if slot != k.slot)
+        if better < keep:
+            plan.stay[k.slot] = f'该种类最好的 {keep} 只'
         elif len(plan.go) >= policy.per_run:
             plan.stay[k.slot] = '超过每次上限'
         else:
             plan.go.append(k)
-            left[k.species_id] -= 1
+            known.pop(k.slot, None)
     return plan
 
 

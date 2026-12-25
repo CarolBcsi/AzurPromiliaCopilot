@@ -82,7 +82,8 @@ class BoxKibo:
     def same_read(self, other: 'BoxKibo') -> bool:
         """If two reads tell the same kibo: everything a decision rests on"""
         return all(getattr(self, name) == getattr(other, name) for name in (
-            'score', 'species_id', 'name', 'level', 'stats', 'genes', 'shiny', 'starlight', 'rare', 'crown', 'unread'))
+            'score', 'species_id', 'name', 'level', 'stats', 'genes', 'shiny', 'starlight', 'rare', 'crown',
+            'any_crown', 'unread'))
 
     def text(self) -> str:
         return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level}: '
@@ -165,6 +166,19 @@ class BoxRecord:
         self.gone += [{'time': now, 'species_id': k.species_id, 'text': k.full_text()} for k in kibo]
         slots = {k.slot for k in kibo}
         self.houses[house] = [k for k in self.houses[house] if k.slot not in slots]
+
+    def look_again(self, houses: Iterable[int]) -> Dict[int, int]:
+        """
+        Forget when these houses were looked through, on disk as well: before a release, which may break off with kibo
+        gone that are still recorded here.
+
+        Returns:
+            dict[int, int]: The times, to put back when all of them are as planned
+        """
+        times = {house: self.times.get(house, 0) for house in houses}
+        self.times.update(dict.fromkeys(times, 0))
+        self.save()
+        return times
 
     def rewards_left(self, now=None) -> int:
         """Kibo that may still go today with a reward each, as far as APC knows: the player releases by hand as well"""

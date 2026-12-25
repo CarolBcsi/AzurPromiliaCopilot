@@ -42,12 +42,17 @@ from tasks.kibo.box_inspector import (
     kibo_slot_release_status,
     kibo_slot_score,
     kibo_stat_grade,
+    release_only_rewards,
     release_page_rewards,
     release_page_scores,
 )
 from tasks.kibo.box_rules import BoxReleasePolicy, KiboRecord, evaluate_kibo
 from tests.home.test_sale import collection
 from tests.sim import SimDevice
+
+# The question of the game when the day's rewards are used up, as OCR reads it
+REWARDS = '今日奇波放生额外奖励已达上限,确认要放生吗?'
+REWARDS_JP = '本日のキボのお別れ追加報酬が上限に達しました。本当にお別れしますか?'
 
 
 def test_grid_geometry_6x5():
@@ -183,6 +188,8 @@ class BoxSim(SimDevice):
         self.silent, self.page_scores, self.confirm_taps = False, None, 0
         # 返还 of the page (one a kibo if None), what the game asks instead of the page and after its 确认
         self.rewards, self.asks_first, self.asks_after, self.question, self.ok_taps = None, '', '', '', 0
+        # The question after 确认 comes with the kibo gone already; an exception right behind the tap
+        self.gone_first, self.breaks = False, None
         # Seconds after 确认 with a screen nobody knows
         self.stuck = 0
         # Goes as well although it was not selected
@@ -264,13 +271,20 @@ class BoxSim(SimDevice):
         elif name == 'RELEASE_PAGE_OK':
             assert self.dialog == 'release'
             self.ok_taps += 1
+            if not self.asks_after or self.gone_first:
+                self.let_go()
             if self.asks_after:
                 self.dialog, self.question = 'ask', self.asks_after
-            else:
-                self.let_go()
+            if self.breaks:
+                self.dialog, breaks, self.breaks = None, self.breaks, None
+                raise breaks
             if self.stuck:
                 self.dialog = 'stuck'
                 self.queue.append((self.clock.now + self.stuck, {'dialog': None}))
+        elif name == 'RELEASE_REWARD_CLOSE':
+            if self.dialog != 'reward':
+                self.stray.append('late')
+            self.after(dialog=None)
         elif slot and self.release:
             if slot in self.asks:
                 self.dialog = 'ask'
@@ -297,7 +311,8 @@ class SimBox(KiboBoxInspector):
         device = self.device
         return {'POPUP_CONFIRM': device.dialog == 'ask', 'RELEASE_PAGE_CHECK': device.dialog == 'release',
                 'BOX_DIALOG_CHECK': device.dialog == 'release',
-                'RELEASE_MODE_CHECK': device.release and not device.dialog}[button.name]
+                'RELEASE_MODE_CHECK': device.release and not device.dialog,
+                'GET_REWARD': device.dialog == 'reward'}[button.name]
 
     def ui_page_appear(self, page, interval=0):
         return not self.device.dialog
@@ -305,14 +320,8 @@ class SimBox(KiboBoxInspector):
     def dialog_text(self):
         return self.device.question or '该奇波为特殊个体，是否要选择放生？'
 
-    def handle_reward(self, interval=2):
-        if self.device.dialog != 'reward':
-            return False
-        self.device.dialog = None
-        return True
-
     def handle_popup_confirm(self, interval=2):
-        assert self.device.question
+        assert self.device.question in (REWARDS, REWARDS_JP), 'an unknown question confirmed'
         self.device.let_go()
         return True
 
@@ -357,7 +366,6 @@ class TestInspect:
 
 class TestRelease:
     ROW = {(0, 0): [plain()], (0, 1): [plain()], (0, 2): [plain()]}
-    REWARDS = '今日奇波放生额外奖励已达上限,确认要放生吗?'
 
     def release(self, main, slots, **kwargs):
         cands = [(r, c, main.box_inspect_slot(r, c), 1000 + 10 * r + c) for r, c in slots]
@@ -389,16 +397,40 @@ class TestRelease:
 
     def test_a_question_after_the_page(self, box):
         for text, respect, gone, state in (
-                (self.REWARDS, False, 2, 'released'), (self.REWARDS, True, 0, 'rewards'),
+                (REWARDS, False, 2, 'released'), (REWARDS, True, 0, 'rewards'),
                 ('其中包括高等级奇波', False, 0, 'wrong')):
             main = box(self.ROW)
             main.releases, main.device.asks_after = True, text
             assert self.release(main, [(0, 0), (0, 1)], respect=respect) == gone, text
             assert len(main.device.kibo) == 3 - gone and main.release_state == state
 
+    def test_only_the_question_about_the_rewards_is_confirmed(self):
+        assert release_only_rewards(REWARDS) and release_only_rewards(REWARDS_JP)
+        for text in ('', '确认要放生吗?', REWARDS + '其中包括高等级奇波', '其中包括特殊奇波,' + REWARDS):
+            assert not release_only_rewards(text), text
+
+    def test_a_question_with_the_kibo_gone(self, box):
+        """Answered with 取消, the boxes are looked at all the same"""
+        for text, state in ((REWARDS, 'rewards'), ('其中包括高等级奇波', 'wrong')):
+            main = box(self.ROW)
+            main.releases, main.device.asks_after, main.device.gone_first = True, text, True
+            assert self.release(main, [(0, 0), (0, 1)]) == 2 and main.release_state == state
+
+    @pytest.mark.parametrize('slow', [1.5, 6., 14.])
+    def test_what_came_back_is_closed_with_one_tap(self, box, slow):
+        main = box(self.ROW)
+        main.releases = True
+        ok = main._box_release_ok
+
+        def closes_late(respect):
+            main.device.slow = slow
+            return ok(respect)
+        main._box_release_ok = closes_late
+        assert self.release(main, [(0, 0)]) == 1 and main.release_state == 'released'
+
     def test_a_question_instead_of_the_page_is_never_confirmed(self, box):
         for text, respect, state in (
-                (self.REWARDS, True, 'rewards'), (self.REWARDS, False, ''), ('高等级奇波', True, '')):
+                (REWARDS, True, 'rewards'), (REWARDS, False, ''), ('高等级奇波', True, '')):
             main = box(self.ROW)
             main.releases, main.device.asks_first = True, text
             assert self.release(main, [(0, 0), (0, 1)], respect=respect) == 0, text

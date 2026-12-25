@@ -61,7 +61,7 @@ def policy_of(config) -> ReleasePolicy:
     return ReleasePolicy(
         mode=cfg.ReleaseMode, threshold=cfg.ReleaseThreshold, grade_ceiling=cfg.ReleaseGrade,
         keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=cfg.ReservePerSpecies,
-        per_run=cfg.ReleasePerRun, keep_purple=cfg.KeepPurpleGenes)
+        per_run=cfg.ReleasePerRun, keep_purple=cfg.KeepPurpleGenes, reward_limit=cfg.ReleaseRewardLimit)
 
 
 def release_open() -> bool:
@@ -309,6 +309,7 @@ class KiboBox(KiboBoxInspector):
             kibo = [k for k in kibo if k not in page]
             rows = {house: [(k.row, k.col, k.kibo_record(), k.score) for k in page if k.house == house]
                     for house in sorted({k.house for k in page})}
+            times = record.look_again(rows)
             gone = self.box_safe_release(rows, policy=rules, dry_run=False, respect=respect)
             for house, slots in gone.items():
                 them = [k for k in record.houses.get(house, ()) if (k.row, k.col) in slots]
@@ -316,6 +317,8 @@ class KiboBox(KiboBoxInspector):
                     logger.info(f'已放生：{k.full_text()}')
                 record.released(house, them)
                 total += len(them)
+            if self.release_state != 'wrong':
+                record.times.update(times)
             if self.release_state == 'rewards':
                 record.rewards_over()
             record.save()

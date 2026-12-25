@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,7 +13,8 @@ from module.config.config_file import ConfigFile
 from tasks.base.page import page_kibo
 from tasks.base.ui import UI
 from tasks.kibo import box as box_module
-from tasks.kibo.box import KiboBox, species_named
+from tasks.kibo import box_inspector
+from tasks.kibo.box import INVENTORY_DAYS, KiboBox, species_named
 from tasks.kibo.box_inspector import KIBO_BOX_NEXT, KIBO_BOX_PREV, KiboBoxInspector
 from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.box_record import BoxRecord
@@ -21,6 +24,7 @@ from tests.home.test_sale import collection
 from tests.kibo.test_box_inspector import BoxSim, SimBox, plain
 from tests.sim import SimDevice
 
+ROOT = Path(__file__).resolve().parents[2]
 WOLF = KiboSpecies.find('迅狼').id
 
 
@@ -245,8 +249,10 @@ class TestStrategy:
         assert count(main) == 6 and main.device.confirm_taps == 1 and not main.device.ok_taps
         assert BoxRecord.for_config(main.config).reward_day
         main.config.KiboBox.ReleaseRewardLimit = False
-        main.run()
-        assert count(main) == 1
+        for left in (6, 1):
+            # Another setting: listed once more before it counts
+            main.run()
+            assert count(main) == left
 
     def test_the_day_it_is_opened_only_lists(self, make):
         main = make({1: row(4)}, ReleaseMode='always')
@@ -268,6 +274,59 @@ class TestStrategy:
         main.run()
         assert main.device.ok_taps == 1 and count(main) == 7
         assert len(BoxRecord.for_config(main.config).gone) == 11
+
+    def test_a_release_that_breaks_off(self, make):
+        """An exception behind 确认: the next run looks through the house first, nothing gone is still counted"""
+        main = make({1: row(3), 2: row(3)}, ReleaseMode='always')
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(3)}
+        main.releases, main.device.breaks = True, RuntimeError('lost')
+        main.run()
+        with pytest.raises(RuntimeError):
+            main.run()
+        assert count(main) == 1
+        record = BoxRecord.for_config(main.config)
+        assert len(record.kibo) == 6 and sorted(record.due([1, 2], INVENTORY_DAYS)) == [1, 2]
+        main.run()
+        assert len(BoxRecord.for_config(main.config).kibo) == 1 and main.device.ok_taps == 1
+
+    def test_a_house_not_reached_after_a_release(self, make):
+        main = make({1: row(3), 2: row(3)}, ReleaseMode='always')
+        main.releases = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(3)}
+        goto = main.box_goto
+        main.box_goto = lambda house: not (main.device.ok_taps and house == 1) and goto(house)
+        main.run()
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        assert main.release_state == 'wrong' and count(main) == 1
+        # House 1 was not seen, so its three are still recorded, and both houses are due
+        assert [k.house for k in record.kibo] == [1, 1, 1, 2]
+        assert set(record.due([1, 2], INVENTORY_DAYS)) == {1, 2}
+        main.box_goto = goto
+        main.run()
+        assert len(BoxRecord.for_config(main.config).kibo) == 1 and main.device.ok_taps == 1
+
+    def test_another_limit_lists_again(self, make):
+        main = make({1: row(3)}, ReleaseMode='always')
+        main.releases = True
+        main.run()
+        main.config.KiboBox.ReleaseRewardLimit = False
+        main.run()
+        assert count(main) == 3
+        main.run()
+        assert count(main) == 1
+
+    def test_the_texts_say_if_anything_goes(self):
+        """Who opens RELEASE_LANGS changes the help too: a player must not read that nothing goes when something does"""
+        texts = json.loads((ROOT / 'module/config/kibo/kibo_i18n.json').read_text(encoding='utf-8'))
+        texts = texts['KiboBox']['ReleaseMode']
+        closed = not box_inspector.RELEASE_LANGS
+        said = {'zh-CN': '放生功能还没有开放', 'en-US': 'not available yet', 'ja-JP': 'まだ開放されていません'}
+        for lang, words in said.items():
+            assert (words in ''.join(texts[lang]['help'])) == closed, lang
+        said = {'FEATURES.md': '「自动放生」还没有开放', 'FEATURES_en.md': '"Auto Release" is not available yet'}
+        for name, words in said.items():
+            assert (words in (ROOT / 'docs' / name).read_text(encoding='utf-8')) == closed, name
 
     def test_a_crown_of_any_colour_stays(self, make):
         main = make({1: {**row(4), (1, 0): [plain(any_crown=True)]}}, ReleaseMode='always')

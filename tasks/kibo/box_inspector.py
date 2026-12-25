@@ -19,7 +19,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.grow.kibo_grade.asset import (
     KIBO_GRADE_A,
     KIBO_GRADE_B,
@@ -91,9 +91,11 @@ RELEASE_PAGE_OK = ClickButton((960, 628, 1120, 650), name='RELEASE_PAGE_OK')
 # The kibo on the left of 放生确认 stand in rows of four, each with a dark bar under it, its score in the bar
 RELEASE_PAGE_X = (154, 274, 395, 515)
 RELEASE_PAGE_Y = (165, 612)
-# Of the question when the day's rewards are used up, from the tables, never seen live:
-# 今日奇波放生额外奖励已达上限，确认要放生吗？
-RELEASE_REWARD_QUESTION = ('额外奖励已达上限', 'お別れ追加報酬が上限に達し')
+# The question when the day's rewards are used up, from the tables, never seen live, and the part that tells it
+RELEASE_REWARD_QUESTION = '今日奇波放生额外奖励已达上限，确认要放生吗？'
+RELEASE_REWARD_USED = ('额外奖励已达上限', 'お別れ追加報酬が上限に達し')
+# Below 获得, where 奇波小屋 has nothing: 放生 and 整理 start at y 653, a tap may come when the page is gone already
+RELEASE_REWARD_CLOSE = ClickButton((560, 622, 720, 640), name='RELEASE_REWARD_CLOSE')
 PROTECTED_STATUS_PILLS = ('特殊', '家园中', '出战中', '编队中', '骑乘中')
 # A pill is there, its words are none of the above
 UNKNOWN_PILL = '?'
@@ -588,12 +590,21 @@ def release_page_rewards(image: np.ndarray) -> int:
     return Digit((x - 8, y + 80, x + 74, y + 101), name='ReleasePageRewards').ocr_single_line(image)
 
 
+def release_only_rewards(text: str) -> bool:
+    """If a question says that the day's rewards of 放生 are used up and not a word more"""
+    def plain(words):
+        return re.sub(r'[\W_]', '', new_kanji(words))
+
+    return plain(text) in {plain(words) for words in variants(RELEASE_REWARD_QUESTION)}
+
+
 class KiboBoxInspector(UI):
     """
     Read-only inspection and protective auto-locking mixin for 奇波小屋 (`page_kibo`).
     """
-    # How the last box_safe_release() ended
+    # How the last box_safe_release() ended, and if 确认 of 放生确认 was tapped in it
     release_state = ''
+    release_tapped = False
 
     def box_inspect_slot(self, row: int, col: int, slot_index: int = 0) -> KiboRecord:
         """
@@ -858,7 +869,8 @@ class KiboBoxInspector(UI):
 
         Returns:
             str: 'released' if 确认 was tapped and nothing is open any more, 'unclear' if it was tapped and the way back
-                was not seen, 'rewards' if the day's rewards are used up, '' otherwise
+                was not seen, 'rewards' if the day's rewards are used up, '' otherwise. `release_tapped` tells if
+                kibo may be gone.
 
         Pages:
             in: page_kibo, 放生 mode
@@ -874,7 +886,7 @@ class KiboBoxInspector(UI):
                 text = self.dialog_text()
                 logger.warning(f'放生：游戏另有提示，取消：{text}')
                 # Never confirmed here: it may let the kibo go without the page
-                return 'rewards' if respect and has_any_word(text, *RELEASE_REWARD_QUESTION) else ''
+                return 'rewards' if respect and has_any_word(text, *RELEASE_REWARD_USED) else ''
             if not self.appear(RELEASE_PAGE_CHECK):
                 continue
             if shown is None:
@@ -911,19 +923,25 @@ class KiboBoxInspector(UI):
             in: 放生确认
             out: page_kibo, or a question of the game
         """
+        self.release_tapped = True
         self.device.click(RELEASE_PAGE_OK)
         # 奇波小屋 shows for a moment between the page and 获得
         done = Timer(3, count=5)
-        for _ in self.loop(timeout=(2 * RELEASE_WAIT, 15)):
+        close = Timer(RELEASE_WAIT)
+        asked = closed = False
+        for _ in self.loop(timeout=(3 * RELEASE_WAIT, 15)):
             if self.appear(POPUP_CONFIRM):
-                text = self.dialog_text()
-                rewards = has_any_word(text, *RELEASE_REWARD_QUESTION)
-                if respect or not rewards:
-                    logger.warning(f'放生：游戏另有提示，取消：{text}')
-                    return 'rewards' if rewards else 'unclear'
-                self.handle_popup_confirm()
-            elif self.handle_reward():
-                pass
+                if not asked:
+                    text = self.dialog_text()
+                    if respect or not release_only_rewards(text):
+                        logger.warning(f'放生：游戏另有提示，取消：{text}')
+                        return 'rewards' if has_any_word(text, *RELEASE_REWARD_USED) else 'unclear'
+                    asked = self.handle_popup_confirm()
+            elif self.appear(GET_REWARD):
+                if not closed or close.reached():
+                    self.device.click(RELEASE_REWARD_CLOSE)
+                    closed = True
+                    close.reset()
             elif self.ui_page_appear(page_kibo) and not self.appear(RELEASE_PAGE_CHECK):
                 if done.reached():
                     return 'released'
@@ -955,7 +973,8 @@ class KiboBoxInspector(UI):
             respect: Not without a reward for each, see box_release_confirm()
 
         Returns:
-            dict[int, set[tuple[int, int]]]: Box -> slots that are empty now. `release_state` tells how it ended:
+            dict[int, set[tuple[int, int]]]: Box -> slots that are empty now, without a box that was not reached after
+                the tap. `release_state` tells how it ended:
                 'released', 'rewards', 'wrong' if a box lacks others than the planned ones or the way back was not
                 seen, '' if nothing was released
 
@@ -963,7 +982,7 @@ class KiboBoxInspector(UI):
             in: page_kibo
             out: page_kibo
         """
-        self.release_state = ''
+        self.release_state, self.release_tapped = '', False
         policy = policy or BoxReleasePolicy()
         verified = {}
         for house, rows in sorted(candidates.items()):
@@ -1009,33 +1028,34 @@ class KiboBoxInspector(UI):
         finally:
             self.box_release_close()
         self.release_state = state
-        if state not in ('released', 'unclear'):
-            return {}
-        gone = self._box_release_gone(before, picked)
-        if state == 'unclear':
-            self.release_state = 'wrong'
-        return gone
+        return self._box_release_gone(before, picked) if self.release_tapped else {}
 
     def _box_release_gone(self, before: dict, picked: dict) -> dict[int, set[tuple[int, int]]]:
         """
-        Look at every box of the page 放生确认 once more, the one on screen first.
+        Look at every box of the page 放生确认 once more after its 确认, the one on screen first, and settle
+        `release_state`: 'wrong' if they do not lack exactly what was selected, or nothing after a question that was
+        answered with 取消.
 
         Pages:
             in: page_kibo
             out: page_kibo
         """
-        gone = {}
+        gone, right = {}, self.release_state != 'unclear'
         now = self.box_index_still() or min(before)
         for house in sorted(before, key=lambda h: abs(h - now)):
             if not self.box_goto(house):
-                self.release_state = 'wrong'
+                logger.error(f'KiboBox: box {house} not reached after a release')
+                right = False
                 continue
             left = set(self.box_slots_still())
             gone[house] = before[house] - left
-            if gone[house] != picked[house] or left - before[house]:
-                logger.error(f'KiboBox: box {house} lacks {sorted(gone[house])}, selected {sorted(picked[house])}, '
-                             f'new {sorted(left - before[house])}')
-                self.release_state = 'wrong'
+            if left - before[house]:
+                right = False
+        if gone != picked and not (self.release_state == 'rewards' and not any(gone.values())):
+            right = False
+        if not right:
+            logger.error(f'KiboBox: the boxes lack {gone}, selected {picked}')
+            self.release_state = 'wrong'
         logger.info(f'KiboBox: released {sum(map(len, gone.values()))} kibo')
         return gone
 
