@@ -109,8 +109,10 @@ AHEAD_JUMP = 1.5
 # not tell a slope from a step, 85 to 97 % of those between LEDGE and here are slopes (620, 637). The way still jumps
 # from LEDGE on: a step of 0.7 m she did not get up (12-23), and a jump up a slope is no harm
 SLOPE = 0.52
-# Metres to a drop that is near, degrees to both sides of the way it counts
-EDGE = 10.
+# Metres to a drop that is near, from there on she goes in steps, and degrees to both sides of the way it counts. A run
+# lasts until the next look, 4 s on a slow host are 17 m: with 10 m she ran past the corner of the root of 620 (12-25,
+# 720 simulated walks each: 78 with a fall, 20 with 14 m, 9 with 18 m, and as many or more arrive in time)
+EDGE = 18.
 EDGE_OFF = 25
 # Degrees beside the way a step may go to keep off an edge. Not back: between two drops, on the stairs of 637, she would
 # go up and down
