@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -265,6 +266,37 @@ class TestStrategy:
         assert count(main) == 4 and main.device.confirm_taps == 1
         main.run()
         assert count(main) == 1
+
+    def test_open_for_one_config_alone(self, make, monkeypatch, tmp_path):
+        """By a file made by hand, for the config it names, and closed again without it"""
+        monkeypatch.setattr(box_inspector, 'ConfigFile', lambda c, name: ConfigFile(c, name, folder=str(tmp_path)))
+        main = make({1: row(4)}, ReleaseMode='always')
+        file = tmp_path / f'{main.config.config_name}.release_open.json'
+        good = json.dumps({'version': 1, 'config': main.config.config_name})
+        for content in (None, '{}', '{"config": "other"}', '{"config": ', '[]', good.replace('1', '2')):
+            if content is not None:
+                file.write_text(content, encoding='utf-8')
+            assert not box_inspector.release_open(main.config), content
+            main.run()
+        assert count(main) == 4 and not main.device.ok_taps
+        file.write_text(good, encoding='utf-8')
+        # The first run lists, as after any change
+        for left in (4, 1):
+            main.run()
+            assert count(main) == left
+        assert file.read_text(encoding='utf-8') == good
+        file.unlink()
+        assert not box_inspector.release_open(main.config)
+        file.write_text(good, encoding='utf-8')
+        monkeypatch.setattr(box_inspector, 'game_lang', lambda: 'jp')
+        assert not box_inspector.release_open(main.config)
+
+    def test_nobody_writes_the_file_that_opens_it(self):
+        names = [path.name for folder in ('module', 'tasks', 'deploy') for path in (ROOT / folder).rglob('*.py')
+                 if re.search(r"""['"./]release_open\b['".]""", path.read_text(encoding='utf-8'))]
+        assert names == ['box_inspector.py']
+        source = (ROOT / 'tasks/kibo/box_inspector.py').read_text(encoding='utf-8')
+        assert source.count("'release_open'") == 1 and '.save(' not in source
 
     def test_nothing_more_after_another_kibo_was_gone(self, make):
         rows = {(r, c): [plain()] for r in range(3) for c in range(6)}
