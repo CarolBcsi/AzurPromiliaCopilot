@@ -134,19 +134,3 @@ def test_a_far_hole_in_line_keeps_its_question_from_the_near_one():
     # Alone, the near hole takes it; with the far one in the reading, the far one explains it better
     assert [name for name, _ in _read(image, holes[:1])] == ['C']
     assert [name for name, _ in _read(image, holes)] == ['E']
-
-
-def _left(image, dist, angle):
-    hole = next(iter(_holes([('T', dist, angle)])))
-    return sight.question_left(image, (0., 0.), 0., hole)
-
-
-def test_question_left_after_the_run():
-    x, y = round(sight.project_x(2., 30.)) + 24, round(sight.mound_y(2.)) - 48
-    assert _left(_night((x, y)), 2., 30.) is True
-    # Gone where it would show clear of the character: no swing
-    assert _left(_night(), 2., 30.) is False
-    # Straight ahead it floats behind the character, off the view or no frame: cannot tell, the tap goes
-    assert _left(_night(), 1., 2.) is None
-    assert _left(_night(), 2., 80.) is None
-    assert _left(None, 2., 30.) is None

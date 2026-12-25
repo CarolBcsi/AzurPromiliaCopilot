@@ -223,6 +223,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - A round only counts as won when APC has seen its result page, a reward chest or the tick on the tent. If not, it is tried again later, 3 times at most until APC has a new method.
 - For challenges with fights, the three highest-level characters step in and your squad is put back afterwards.
 - 守护稻草人 (scarecrow) is left out for now: the current way to play it has never won.
+- Four of the 阻止捣乱的地息灵 (mole) fields have wild kibo right beside the holes. They are left out for now, so that no special kibo is hit.
 
 **Mount Auto-Feed**
 - Puts dishes into the snack bag of a hungry mount. When the dishes run out, raw ingredients are not used by default.
