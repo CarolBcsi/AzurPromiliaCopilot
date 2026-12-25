@@ -191,7 +191,7 @@ class Crisis(Combat):
         """
         Pages:
             in: page_crisis, tier selected
-            out: page_crisis, stage selected
+            out: page_crisis, stage selected, combat_won_before told by its row
         """
         logger.hr('Crisis stage set', level=2)
         names = [normalize_name(n.strip()) for n in (stage.cn, stage.jp) if n]
@@ -200,12 +200,19 @@ class Crisis(Combat):
         title_timer = Timer(2, count=3).start()
         place = self.crisis_places.get(stage)
         clicked = False
+        won = None
         # To one end of the list, then to the other
         down, turned, drags, edge = True, False, 0, None
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=60):
             title = Ocr(OCR_CRISIS_TITLE, name='CrisisTitle').detect_and_ocr(self.device.image)
             if any(name in normalize_name(r.ocr_text) for r in title for name in names):
                 logger.info(f'Stage selected: {stage.name}')
+                if won is None:
+                    # Selected already: no click proved the row remembered for it, the list may have moved since
+                    self.crisis_rows_wait()
+                    row = self.crisis_rows_match(self.crisis_rows_read(), [stage]).get(stage)
+                    won = row is not None and self.crisis_row_won(row)
+                self.combat_won_before = won
                 return True
             if clicked and not title_timer.reached():
                 continue
@@ -220,6 +227,7 @@ class Crisis(Combat):
                             place = row
                             break
                 if place is not None:
+                    won = self.crisis_row_won(place)
                     self.device.click(ClickButton(place.box, name=f'CRISIS_STAGE_{stage.id}'))
                     title_timer.reset()
                     clicked = True
@@ -360,6 +368,18 @@ class Crisis(Combat):
                     break
         return found
 
+    def crisis_row_won(self, row):
+        """
+        Args:
+            row (BoxedResult): A row on this screenshot
+
+        Returns:
+            bool: If the disc at its left shows a grade, it is grey before the first clear
+        """
+        y = row.center[1]
+        disc = self.device.image[y - 8:y + 8, 164:180].astype(int)
+        return float((disc.max(axis=2) - disc.min(axis=2)).mean()) > GRADE_SATURATION
+
     def crisis_rows(self, tier):
         """
         Args:
@@ -383,9 +403,7 @@ class Crisis(Combat):
             read = self.crisis_rows_read()
             places = self.crisis_rows_match(read, [stage for stage in stages if stage not in rows])
             for stage, row in places.items():
-                y = row.center[1]
-                disc = self.device.image[y - 8:y + 8, 164:180].astype(int)
-                rows[stage] = float((disc.max(axis=2) - disc.min(axis=2)).mean()) > GRADE_SATURATION
+                rows[stage] = self.crisis_row_won(row)
             if not rows and not old_list.reached():
                 # The tier is selected before its list is there
                 self.crisis_rows_still = False
