@@ -14,6 +14,9 @@ KiboCatch:
     TimeLimit:
       value: 20
       range: 5~120
+    # Codex mode: 新芽山谷 at map level II for the hunt, and back afterwards (wild enemies Lv.35-70 there), while the codex
+    # lacks a species with a camp at II and none at I. By the tables of 1.0.1 there is none once 群星的试炼·一 is done
+    CodexHunt: false
     Species:
       value: any
       # option list is generated from tasks/kibo/keywords, see module/config/gen.py

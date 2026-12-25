@@ -233,6 +233,19 @@ def kibo_camps(plane, species=None, trial=None):
     return [camp for camp in _camps(plane, trial) if wanted & set(camp.species)]
 
 
+def camp_species(plane, map_level, trial=None):
+    """
+    Args:
+        plane (int): MapPlane id
+        map_level (int): 1 to 7
+        trial (bool | None): See camp_fights()
+
+    Returns:
+        set[int]: KiboSpecies ids with a camp at that level of the map
+    """
+    return {s for camp in _camps(plane, trial) if camp.levels[map_level - 1] for s in camp.species}
+
+
 def reborn_seconds(rule):
     """
     Args:

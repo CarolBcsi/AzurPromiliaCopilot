@@ -147,7 +147,9 @@ def kibo(mode):
         cfg = main.config.KiboCatch
         cfg.Mode = mode
         if mode == 'codex':
+            from contextlib import nullcontext
             main.kibo_missing = lambda: 5
+            main.kibo_codex_level = nullcontext
             main.kibo_plans = lambda record, need: [plan(plane) for plane in PLANES]
             main.route_leg = work
             return main

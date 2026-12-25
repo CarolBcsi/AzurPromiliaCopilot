@@ -135,6 +135,13 @@
         "ge": 5,
         "le": 120
       },
+      "CodexHunt": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "CodexHunt",
+        "dt": "checkbox",
+        "value": false
+      },
       "Species": {
         "task": "KiboCatch",
         "group": "KiboCatch",

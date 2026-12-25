@@ -239,7 +239,7 @@ class TestTasks:
         ('codex', 'catch', set(), []), ('codex', 'catch', {BUTTERFLY.id}, ['hunt'])])
     def test_kibo_catch(self, monkeypatch, main, mode, action, wanted, ran):
         main.config.override(KiboCatch_Mode=mode, KiboCatch_FarmAction=action, KiboCatch_Species='any',
-                             KiboCatch_FarmSpecies=f'KiboSpecies_{BUTTERFLY.id}')
+                             KiboCatch_FarmSpecies=f'KiboSpecies_{BUTTERFLY.id}', KiboCatch_CodexHunt=False)
         monkeypatch.setattr(kibo, 'first_catches', lambda config, species: set(species) & wanted)
         monkeypatch.setattr(main, 'kibo_codex_missing', lambda: wanted)
         main.run()

@@ -14,6 +14,7 @@ comes back 4 hours later when the day's share is not caught yet.
 """
 import math
 import time
+from contextlib import contextmanager
 from datetime import datetime
 
 from alasio.base.scheduler.task_entry import alasio_task
@@ -47,8 +48,8 @@ from tasks.kibo.shut import FIGHT
 from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import (
-    KIBO_PLANES, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, has_camp, kibo_camps,
-    kibo_spots, near_camps, spot_prior, spot_seconds, target_species)
+    KIBO_PLANES, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, camp_species, has_camp,
+    kibo_camps, kibo_spots, near_camps, spot_prior, spot_seconds, target_species)
 from tasks.map.keywords import Teleport
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff
@@ -119,6 +120,8 @@ WAY_LOOK = 0.6
 # left alone for WAY_FORGET seconds (it got away, or it is out of reach)
 WAY_SKIP_METRES = 30.
 WAY_FORGET = 900
+# CodexHunt: the map, and the level it goes to for the species that have no camp at the one below
+CODEX_HUNT_LEVEL = (100000, 2)
 # Farm mode: seconds a run waits for a respawn before it hands the device back, minutes between runs at the most, but
 # to the respawn itself if that is over so many minutes away (a camp that is back at 04:00), minutes before a run after
 # the cards ran out (HomeProduce makes more)
@@ -370,6 +373,45 @@ class KiboCatch(
             if plan.legs:
                 logger.info(f'Kibo plan of {plane}: {plan.legs[:3]}')
                 yield plan
+
+    @contextmanager
+    def kibo_codex_level(self):
+        """
+        CodexHunt: 新芽山谷 at map level II for a hunt while the codex lacks a species that has a camp there and none at
+        level I, by the tables for this account. The level it had comes back afterwards, also on an error (MapLevel.
+        map_level_hold; the restart after a crash puts it back too).
+
+        In the tables of client 1.0.1 there is no such species: the 12 that the level page names as new from II on
+        stand at I too once 群星的试炼·一 is done, and before that no level can be chosen.
+
+        Pages:
+            in: Any
+            out: page_bigmap when the level was changed and put back
+        """
+        if self.config.KiboCatch.CodexHunt is not True or self.kibo_species() is not None:
+            yield
+            return
+        self.kibo_trial = first_trial_load(self.config)
+        if not self.kibo_trial:
+            logger.info('CodexHunt: the map levels open with 群星的试炼·一, which is not known to be done')
+            yield
+            return
+        plane, level = CODEX_HUNT_LEVEL
+        missing = self.kibo_codex_missing() & camp_species(plane, level, self.kibo_trial)
+        missing -= camp_species(plane, level - 1, self.kibo_trial)
+        self.kibo_team = team_level(self.config)
+        # With a camp the team can take at that level
+        spots = self.kibo_plan_spots(plane, species=missing, map_level=level, missing=missing) if missing else []
+        wanted = missing & {spot.ref for spot in spots}
+        # A map above it has them already
+        if not wanted or self.map_level_get(plane) >= level:
+            logger.info('CodexHunt: no missing species needs a higher map level')
+            yield
+            return
+        logger.info(f'CodexHunt: {sorted(KiboSpecies.find(s).cn for s in wanted)} live from map level II on')
+        with self.map_level_hold(plane, level):
+            self.ui_goto_main()
+            yield
 
     def kibo_caught_add(self, spot, times=1):
         self.kibo_caught += times
@@ -1337,5 +1379,6 @@ class KiboCatch(
 
         self.ui_goto_main()
         self.kibo_hunt_deadline = TurnLimit(self.config, self.config.KiboCatch.TimeLimit * 60).start()
-        caught = self.kibo_hunt(need)
+        with self.kibo_codex_level():
+            caught = self.kibo_hunt(need)
         self._kibo_post_run(caught, need)

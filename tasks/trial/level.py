@@ -14,12 +14,17 @@ better wild aptitude and drops. The 12 new species the page names from II on (wo
 the trial and not with the level: they are on the lists of the random camps once ·一 is done (KiboSource.random_fights),
 at I too (live 12-25: 炎灼角羊 Lv.11 with two 尾火羊). The button is there from ·一 on: a level read says it is done.
 
-The level a map goes back to after a trial is written down before it (config/<config>.map_level.json) and set by
-map_level_restore(), which the restart after a crash also calls: a run never leaves a map at a level of its own.
+The level a map goes back to after a trial, or after a while at another level (map_level_hold), is written down before
+(config/<config>.map_level.json) and set by map_level_restore(), which the restart after a crash also calls: a run
+never leaves a map at a level it chose for itself.
 
     level = self.map_level_get(100000)       # 1, 0 if not readable (a level without a template, the button locked)
     self.map_level_set(100000, 2)
+    with self.map_level_hold(100000, 2):     # II for the hunt, the level before afterwards, also on an error
+        ...
 """
+from contextlib import contextmanager
+
 from alasio.logger import logger
 
 from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
@@ -229,7 +234,7 @@ class MapLevel(BigMap):
 
     def map_level_restore(self):
         """
-        Put back the maps a trial left at another level (MapLevelRecord), e.g. after a crash.
+        Put back the maps a run left at a level of its own (map_level_hold), e.g. after a crash.
 
         Returns:
             bool: If every map is back
@@ -253,6 +258,31 @@ class MapLevel(BigMap):
             else:
                 ok = False
         return ok
+
+    @contextmanager
+    def map_level_hold(self, plane, level):
+        """
+        A map at a level for a while: the level it had is written down first, put back on leaving, also on an
+        error (and by map_level_restore() after a crash: the restart calls it).
+
+        Yields:
+            bool: If the map is at the level
+        """
+        before = self.map_level_get(plane)
+        if not before:
+            logger.warning(f'Map level of {plane} not readable, the map is left as it is')
+            yield False
+            return
+        if before == level:
+            yield True
+            return
+        record = MapLevelRecord(self.config)
+        record.set(plane, before)
+        try:
+            yield self.map_level_set(plane, level)
+        finally:
+            if self.map_level_set(plane, before):
+                record.clear(plane)
 
 
 def map_level_restore_pending(config, device):

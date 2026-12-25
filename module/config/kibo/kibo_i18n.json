@@ -85,6 +85,20 @@
         "help": "1回の実行は最長でこの時間（分）です。時間になると止まり、ほかのタスクにデバイスを譲ります。図鑑埋めで目標に届かなかった分は4時間後に再開し、記録をもとにキボがよく現れる地点を優先します。指定周回は次の地点にキボが再出現する時間に再開します。"
       }
     },
+    "CodexHunt": {
+      "zh-CN": {
+        "name": "为图鉴提高地图等级",
+        "help": "图鉴模式下，还缺（或从没星结过）的奇波如果在新芽山谷 I 级没有营地、II 级才有，抓奇波时把新芽山谷临时调到 II 级（野外敌人 Lv.35-70），抓完（包括出错时）调回原来的等级。按目前的游戏数据没有这样的奇波：完成群星的试炼·一后，I 级就能遇到炎灼角羊、霜灵偶等新增种类，所以地图等级不会变"
+      },
+      "en-US": {
+        "name": "Raise the map level for the codex",
+        "help": "Codex mode: while the codex lacks, or you never star-linked, a species that has a camp in 新芽山谷 at map level II and none at I, the hunt puts the map at II (wild enemies Lv.35-70) and back to its level afterwards, also after an error. The current game data has no such species: once 群星的试炼·一 is done, the new ones such as 炎灼角羊 and 霜灵偶 live there at level I too, so the level is not changed"
+      },
+      "ja-JP": {
+        "name": "図鑑埋めのためにマップレベルを一時変更",
+        "help": "図鑑埋めモードで、図鑑にない（またはスターリンクしたことがない）キボのうち、芽吹の谷のマップレベルIには群れがなく、レベルIIにだけいるものがある場合、捕獲の間だけレベルIIに上げ（フィールドの敵は Lv.35〜70）、終わったら（エラー時も含めて）元のレベルへ戻します。現在のゲームデータには該当するキボがいません。「群星の試練・1」をクリアすると、ブレイオスやフローゼストなどの新しいキボはレベルIでも現れるため、マップレベルは変わりません。"
+      }
+    },
     "Species": {
       "zh-CN": {
         "name": "奇波种类",

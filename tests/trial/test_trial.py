@@ -194,7 +194,7 @@ class TestTrialFight:
         assert main.combat_execute_end() is True
 
 
-class TestRestore:
+class TestHold:
     def make(self, tmp_path, monkeypatch, level, fail_back=False):
         from tasks.trial import level as level_module
         from tasks.trial.level import MapLevel
@@ -214,11 +214,20 @@ class TestRestore:
         main.map_level_set = set_level
         return main, state
 
+    def test_hold_and_back(self, tmp_path, monkeypatch):
+        main, state = self.make(tmp_path, monkeypatch, 1)
+        with main.map_level_hold(100000, 2) as ok:
+            assert ok and state['level'] == 2
+            # Written down while held: a crash here is put back by the restart
+            assert MapLevelRecord('apc').pending() == {100000: 1}
+        assert state['level'] == 1 and MapLevelRecord('apc').pending() == {}
+
     def test_back_fails(self, tmp_path, monkeypatch):
         main, state = self.make(tmp_path, monkeypatch, 1, fail_back=True)
-        MapLevelRecord('apc').set(100000, 1)
-        # Not back: left for the next restart
-        assert not main.map_level_restore() and MapLevelRecord('apc').pending() == {100000: 1}
+        with main.map_level_hold(100000, 2):
+            pass
+        # Not back: left for map_level_restore()
+        assert MapLevelRecord('apc').pending() == {100000: 1}
         main.map_level_set = lambda plane, wanted: True
         assert main.map_level_restore()
         assert MapLevelRecord('apc').pending() == {}
