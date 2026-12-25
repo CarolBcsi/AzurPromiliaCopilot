@@ -8,7 +8,7 @@ import pytest
 
 from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
 from module.base.button import get_button
-from tasks.explore.minigames import marker, runner
+from tasks.explore.minigames import runner
 from tasks.explore.minigames import purification_entry as entry
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.data import minigame_spec
@@ -44,7 +44,7 @@ def _session(monkeypatch, pid=10042):
     ui.chest_count = 0
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
     ui.step = 0
-    for mod in (runner, entry, marker):
+    for mod in (runner, entry):
         monkeypatch.setattr(mod, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(entry, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(entry, '_close_plate', lambda _: False)
