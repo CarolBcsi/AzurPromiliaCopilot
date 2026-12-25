@@ -907,7 +907,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, BossCountMixin, FieldWorldGuard, 
             quests_call(self.config)
 
         if self.boss_daily_box_full:
-            self.config.task_call('KiboBox')
+            self.config.task_call('KiboBox', force_call=False)
             turn_delay(self.config, more=False)
         elif self.boss_daily_all_done:
             turn_delay(self.config, more=False)

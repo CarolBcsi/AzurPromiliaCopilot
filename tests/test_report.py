@@ -245,6 +245,17 @@ class TestReport:
         # A run of days ago, and one that found nothing
         assert '规划的装备' not in report(loose, hours=-48) and '规划的装备' not in report({})
 
+    def test_queued_kibo_is_ready(self, account):
+        account.config.get_all_tasks = lambda: []
+        account.done(NOON)
+        ready = [{'member': '源千代', 'kibo': '小黑小白', 'level': 80, 'current': '影蝠', 'current_level': 80}]
+        # the day of the run, a run of days ago, and TeamSet has swapped it since
+        for hours, queue, told in ((0, ready, True), (-48, ready, False), (0, [], False)):
+            when = int((NOON + timedelta(hours=hours)).timestamp())
+            self._file(account, 'grow', {'time': when, 'short': [], 'kibo': ready})
+            self._file(account, 'team', {'kibo_targets': queue})
+            assert ('给源千代准备的小黑小白已经升到 Lv80，可以换下影蝠了' in self._report(account)[1]) is told
+
     def test_stations_of_the_homestead(self, account):
         account.config.get_all_tasks = lambda: []
         account.done(NOON)

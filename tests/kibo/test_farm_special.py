@@ -90,7 +90,8 @@ def test_what_comes_at_her_beside_a_special_one_is_not_swept(main):
     main._kibo_spot_has_aggro_bar = main.is_special_here = lambda: True
     main.farm_special_spot = Mock(return_value='special')
     assert main.farm_wild_spot(camp()) == 'special'
-    main.farm_special_spot.assert_called_once_with('SPECIAL', 10.)
+    # She faces it after the approach
+    main.farm_special_spot.assert_called_once_with('SPECIAL', None)
     main.catch.assert_not_called()
 
 
@@ -158,6 +159,66 @@ def test_a_sight_of_the_walk_is_not_the_one_of_the_plate(main, monkeypatch):
     monkeypatch.setattr(main, '_special_react', lambda run: run(Catcher()))
     main.special_sight = SimpleNamespace(left=True)
     assert main.farm_wild_spot(camp()) == 'missed' and ran == [None]
+
+
+@pytest.mark.parametrize('species, bar', [('普隆', True), ('小夜蝠', False)])
+def test_no_plate_and_a_special_one_near(main, species, bar):
+    # Its name was not read, or it stands beside one without a plate: SpecialKibo decides, no card of the farm
+    main.kibo_look, main._kibo_spot_has_aggro_bar = lambda **look: None, lambda: bar
+    main.is_special_here, main.field_tap = Mock(return_value=True), Mock()
+    main.farm_special_spot = Mock(return_value='special')
+    spot = camp()
+    spot.species = KiboSpecies.find(species)
+    assert main.farm_wild_spot(spot, goal=5) == 'special'
+    main.farm_special_spot.assert_called_once_with('SPECIAL', None)
+    main.catch.assert_not_called()
+    main.field_tap.assert_not_called()
+    # What the big map showed a day ago counts in a fight only, the marker shows by itself without one
+    main.is_special_here.assert_called_once_with(census=bar)
+    main.is_special_here = lambda census: False
+    assert main.farm_wild_spot(spot, goal=5) == 'missed' and main.catch.called
+
+
+@pytest.mark.parametrize('special', [False, True])
+def test_a_bar_of_an_earlier_view_is_a_kibo_there(main, special):
+    # Live 12-25: two camps of bats attacked at the landing. The last view of the look had no bar, booked as empty
+    order = []
+
+    def look(**kwargs):
+        main.kibo_bar_bearing = 20.
+        return None
+
+    main.kibo_look, main.field_tap = look, Mock()
+    main.camera_set = lambda bearing, threshold: order.append(bearing)
+    main.is_special_here = lambda census: order.append(('special', census)) or special
+    main.farm_special_spot = Mock(return_value='special')
+    assert main.farm_wild_spot(camp(), goal=5) == ('special' if special else 'missed')
+    assert order == [20., ('special', True)] and main.kibo_spot_bar and not main.kibo_spot_sighted
+    if special:
+        main.farm_special_spot.assert_called_once_with('SPECIAL', 20.)
+        main.catch.assert_not_called()
+    else:
+        # Star-link and nothing else
+        assert main.catch.call_args.kwargs['use_plates'] is False and main.catch.call_args.kwargs['goal'] == 5
+        main.field_tap.assert_not_called()
+
+
+def test_the_word_over_a_bar_is_read_before_a_card(main, monkeypatch):
+    # A fight hides the marker, close by the word SPECIAL over the bar is all there is
+    main.kibo_look = lambda **look: setattr(main, 'kibo_bar_bearing', 20.)
+    main._kibo_spot_bars, main.is_special_here, asked = lambda: ['bar'], lambda census: False, []
+    monkeypatch.setattr('tasks.kibo.special_plate.special_fight_plates',
+                        lambda image, bars: asked.append(bars) or ['plate'])
+    main.farm_special_spot = Mock(return_value='special')
+    assert main.farm_wild_spot(camp(), goal=5) == 'special' and asked == [['bar']]
+    main.farm_special_spot.assert_called_once_with('SPECIAL', 20.)
+    main.catch.assert_not_called()
+
+
+def test_a_bar_of_an_earlier_view_is_nothing_to_the_farm(main):
+    main.kibo_look = lambda **look: setattr(main, 'kibo_bar_bearing', 20.)
+    assert main.farm_wild_spot(camp()) == 'none'
+    main.catch.assert_not_called()
 
 
 def test_a_plain_one_is_the_farm_s(main, monkeypatch):

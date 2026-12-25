@@ -498,6 +498,30 @@ class TestEdges:
         main._approach_on()
         assert len(got_on) == 2
 
+    def test_run_of_the_walk_before_ends(self, monkeypatch):
+        # 12-25, 10402: at the 2nd place on the run, and after the fight the spots ran on with it while she stood
+        now = [100.]
+        monkeypatch.setattr('time.time', lambda: now[0])
+        main = type('Main', (ApproachWalk,), {'combat_dungeon': 3003})()
+        main.joystick = type('Stick', (), {
+            'point': (1, 1), 'camera': 0., 'run': True, 'release': lambda self: None,
+            'steer': lambda self, bearing, run=False: None})()
+        main.approach_walk_begin()
+        main._approach_begin_way(17)
+        assert main._approach_route_step(ChestIndicator((640, 300), 17), False)
+        main._approach_steer(12., True)
+        main._approach_distance = 14
+        now[0] += 2
+        main.approach_walk_reset()
+        now[0] += 20
+        main._approach_begin_way(67)
+        position = main._approach_position
+        x, z = position.x.copy(), position.z.copy()
+        for _ in range(8):
+            now[0] += 1
+            position.move(now[0])
+        assert position.way == 1 and (position.x == x).all() and (position.z == z).all()
+
     def test_getting_on_counts_in_the_fight(self):
         world = SceneWorld(0, StageRoute.of(DUNGEON), 3, 'projection')
         got_on = []

@@ -194,8 +194,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - "Dry run": after each homestead task the log says how long each building runs and what it will lack first. It also counts the hours buildings stood still each day, and what orders and sales paid.
 - It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
 - A dry run clicks and spends nothing. The homestead tasks and the coin guide run as before.
-- "Run" (experimental, not yet tested in the game): rows left free by orders, star bond cards and saddles are filled by the plan of the day. With "Sell boosted finished goods" on, handicrafts are sold by it too.
-- Cooking, milling, farming and feeding stay with the mode you use now.
+- "Run" (experimental, not yet tested in the game): rows left free by orders, star bond cards and saddles are filled by the plan of the day; cooking and milling follow it as well. With "Sell boosted finished goods" on, handicrafts and gold dishes are sold by it too.
+- Farming and feeding stay with the mode you use now.
 
 **Sell the goods only for sale** (off by default)
 - Sells mutated crops that cannot be eaten. Does not need the coin guide.
@@ -243,9 +243,9 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 - When an off-color, flash or star-color kibo is within 35 m (100 m on the mount, with a smaller icon), the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
 - For each of the three you choose "Catch it" (default), "Only notify" or "Stop and wait for me". "Catch it" walks there, throws star-link cards only, never attacks, then goes on with the task.
-- Close by and in a fight the icon gives way to the word SPECIAL above the kibo. APC knows both, and throws only while it sees one of them above the crosshair, so that no good card goes to an ordinary kibo next to it. It keeps trying while the kibo is there, by default for up to 15 minutes and 15 cards (both can be changed), or down to the cards you keep.
+- Close by and in a fight the icon gives way to the word SPECIAL above the kibo. APC knows both, and throws only while it sees one of them above the crosshair, so that no good card goes to an ordinary kibo next to it. It keeps trying while the kibo is there, by default for up to 15 minutes and 15 cards (both can be changed, 0 is no limit), or down to the cards you keep. Without a time limit it also leaves after 12 rounds in a row without a card used up, for a stop, and 10 minutes before the daily reset.
 - The place of one that was not caught is kept, also after a failed task or a restart of the game: the next task that teleports goes back to it first. Up to 3 tries within a day, at least 10 minutes apart. It ends when the kibo is caught or not seen at its place any more, or when your card limits stopped the catch. Two were still there after a restart and were caught 34 and 70 minutes after they were seen; how long they stay at most is not known.
-- You can set which cards to use and how many of each to keep. The 幻彩 card is never used. It flies or teleports to one on another level, such as a floating island. One that flies too high to reach is reported to you with distance and direction, and tried only once more.
+- You can set which cards to use and how many of each to keep. The 幻彩 card is never used: each card is told by its picture, and a last one that is not recognised is not thrown. It flies or teleports to one on another level, such as a floating island. One that flies too high to reach is reported to you with distance and direction, and tried only once more.
 - During a boss fight the game hides the icon, and it shows again afterwards. When farming a boss, APC waits a few seconds after each one, looks again, and deals with a special kibo first.
 - For rare kibo (珍迹) the default is "Only notify". "Weaken, then catch" looks at the success rate first and throws at once if it is high enough; only if not, it hits the kibo lightly. It can die this way, and then it is gone.
 - A flash kibo most likely shows its plain name, so the name does not give it away. "Enemies that cannot be told apart" decides what to do, for every fight in the open world.

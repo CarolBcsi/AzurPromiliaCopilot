@@ -115,6 +115,10 @@ FLYING_SPECIES = PLATELESS_SPECIES | frozenset({500043, 500044, 500045})
 # Card a flying kibo gets when the card setting is 'cheapest': it is not stepped up on a low rate (the lock would be
 # lost), so it starts with one that catches
 FLYING_CARD = 'blue'
+# The collection: throws on top of the five while the rate is good, see catch(throws_more=). A stronger blue card at
+# Lv.63 starts at 34 % and rises 1.14 times with each that breaks free: 78 % caught with three hits, 95 % with five,
+# 2.5 cards for a catch either way, and 12 s for a throw against minutes for the next stop
+COLLECT_THROWS_MORE = 3
 
 
 class BossDailyRecord:
@@ -1201,7 +1205,8 @@ class KiboFarmMixin(WalkLimitMixin):
             goal (int): Star-link catches wanted of a species: kibo whose plate names one that has them are passed
                 over, and no card goes on one whose lock panel shows them. None to catch any
             pack (bool): If one was caught here just now: a short look, see kibo_look(). One that fights her is left,
-                star-link mode stays shut for it
+                star-link mode mostly stays shut for it. The first look of the collection does try it, with star-link
+                only: the way here was longer than the 10 s of a button that does nothing
 
         Returns:
             str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'full' (see goal),
@@ -1216,6 +1221,7 @@ class KiboFarmMixin(WalkLimitMixin):
         from tasks.kibo.kibo import KIBO_FAR_Y
         from tasks.kibo.plate import guard_plates, has_label, plate_level
         from tasks.kibo.shiny import is_shiny_name, plate_name
+        from tasks.kibo.special_plate import special_fight_plates
 
         self.kibo_follower_away()
         kind = (spot.plane, spot.species.id if spot.species is not None else 0)
@@ -1229,10 +1235,13 @@ class KiboFarmMixin(WalkLimitMixin):
         look = {}
         if goal is not None:
             extra['goal'] = goal
+            extra['throws_more'] = COLLECT_THROWS_MORE
             look['wanted'] = lambda p: self.collect_plate_wanted(p, goal)
         if pack:
             look['pack'] = True
         bearing = self.kibo_look(**look)
+        self.kibo_spot_sighted = bearing is not None
+        self.kibo_spot_bar = False
         if bearing is not None:
             plate = self.kibo_sighted_plate
             name = plate_name(self.device.image, plate) if plate is not None else ''
@@ -1270,8 +1279,9 @@ class KiboFarmMixin(WalkLimitMixin):
                 self.kibo_approach(bearing, far=False)
             if self._kibo_spot_has_aggro_bar():
                 if self.is_special_here():
-                    # The sweep takes what is under the crosshair, and a bar has no name
-                    return self.farm_special_spot('SPECIAL', bearing)
+                    # The sweep takes what is under the crosshair, and a bar has no name. No turn: she faces it, on her
+                    # way it may have moved from where the look had it
+                    return self.farm_special_spot('SPECIAL', None)
                 # It came at the character: its plate gave way to an HP bar
                 self.field_tap(FIGHT_LOCKON)
                 extra.update(sweep=wild_fly_sweep, use_plates=False)
@@ -1285,8 +1295,24 @@ class KiboFarmMixin(WalkLimitMixin):
         elif pack and self.kibo_bar_bearing is not None:
             # A bar has no name: a special kibo is up to its own settings
             return self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) if self.is_special_here() else 'none'
-        elif self._kibo_spot_has_aggro_bar() or (spot.species is not None and spot.species.id in PLATELESS_SPECIES):
+        elif (bar := self._kibo_spot_has_aggro_bar() or goal is not None and self.kibo_bar_bearing is not None) or (
+                spot.species is not None and spot.species.id in PLATELESS_SPECIES):
             self.kibo_sighted = None
+            at = None
+            if goal is not None and bar:
+                # It attacked before she looked: a camp that is there. Live 12-25 10:44 and 10:54, bats at both of
+                # their stops, their bars in the second view, and the camps were booked as empty
+                self.kibo_spot_bar = True
+                at = self.kibo_bar_bearing
+            if at is not None:
+                # Turned to before the look for a special one: that shows on the screen it stands on
+                self.joystick.camera_rest()
+                self.camera_set(at, threshold=10)
+                self.device.screenshot()
+            if self.is_special_here(census=bar) or bar and special_fight_plates(
+                    self.device.image, self._kibo_spot_bars()):
+                # What comes at her has no name, and the sweep takes what is under the crosshair
+                return self.farm_special_spot('SPECIAL', at)
             if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target):
                 return 'strong'
             if self._kibo_spot_has_aggro_bar():
@@ -1312,7 +1338,7 @@ class KiboFarmMixin(WalkLimitMixin):
 
         Args:
             name (str): As read off the plate
-            bearing (float): World bearing of the plate
+            bearing (float | None): World bearing of the plate, None if it has none in sight
 
         Returns:
             str: 'missed' if it is caught or gone, another kibo may stand here; 'special' if it was left
@@ -1330,7 +1356,8 @@ class KiboFarmMixin(WalkLimitMixin):
             self._farm_stats.shiny('seen', name)
         # The look round turned on while the plate was read
         self.joystick.camera_rest()
-        self.camera_set(bearing, threshold=10)
+        if bearing is not None:
+            self.camera_set(bearing, threshold=10)
         self.device.screenshot()
         # One left on the way here is another one, and nobody took it
         self.special_sight = None
