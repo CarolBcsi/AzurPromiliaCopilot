@@ -12,7 +12,7 @@ from tasks.kibo_grow import grow
 from tasks.kibo.box_inspector import KiboBoxInspector
 from tasks.kibo_grow.grow import (
     OCR_BOX_NAME, OCR_MUTATION_CHARGES, OCR_MUTATION_FACTOR, OCR_MUTATION_NEW, OCR_MUTATION_OLD,
-    OCR_POPUP_TEXT, OCR_TIP_COUNT, OCR_TIP_NAME, KiboGrow, cjk)
+    OCR_POPUP_TEXT, OCR_TIP_COUNT, OCR_TIP_NAME, OCR_VEIN_STAGE, KiboGrow, cjk)
 from tasks.kibo_grow.plan import GrowLog, GrowTarget, MutationStop, dna_by_name, species_by_name, vein_track
 from tests.sim import SimDevice, shows
 
@@ -138,7 +138,7 @@ class TestVein:
         nodes, pressed = (['infuse'] * 3 + ['break']) * 5, [0]
         reads = []
 
-        def state():
+        def state(stage=0):
             reads.append(pressed[0])
             return min(pressed[0] // 4 + 1, highest), nodes[pressed[0]], pressed[0]
 
@@ -169,7 +169,8 @@ class TestVein:
         main.device.on_click = lambda button: pressed.__setitem__(0, pressed[0] + 1)
         monkeypatch.setattr(grow, 'panel_changed', lambda before, after: before != after)
         monkeypatch.setattr(grow, 'vein_cost', lambda track, stage: 5000)
-        for name, value in (('vein_panel', lambda: pressed[0]), ('vein_stable', lambda: (1, nodes[pressed[0]], 0)),
+        for name, value in (('vein_panel', lambda: pressed[0]),
+                            ('vein_stable', lambda stage=1: (stage, nodes[pressed[0]], 0)),
                             ('uni_read', lambda: uni), ('tab_set', lambda vein: None),
                             ('screen_settle', lambda *_: None)):
             monkeypatch.setattr(main, name, value)
@@ -178,10 +179,47 @@ class TestVein:
         assert main.vein_grow(GrowTarget(goal=None, species=species, final=species), species, log) == presses
         assert ('没读到' in log.actions[-1]) == (not uni)
 
+    @pytest.mark.parametrize('start, unread, presses, said', [
+        # Without the stage neither the last one nor the price is known
+        (0, {0: 0}, 0, True), (0, {1: 0}, 1, True), (9, {0: 0}, 0, True),
+        # III read as I after the 源脉蜕变 of II, IV as I within it
+        (0, {5: 1}, 5, True), (9, {1: 1}, 1, True),
+        # All read
+        (3, {}, 17, False)])
+    def test_stage_not_read(self, clock, monkeypatch, start, unread, presses, said):
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        monkeypatch.setattr(main.config.KiboGrow, 'UniReserve', 0)
+        kibo = species_by_name('星云伊欧')
+        nodes = [node for node in vein_track(kibo).nodes if node.type in (1, 2)]
+
+        def state():
+            done = len(main.device.clicks)
+            if start + done == len(nodes):
+                return 5, '', 0
+            node = nodes[start + done]
+            return unread.get(done, node.group), 'infuse' if node.type == 1 else 'break', 0
+
+        for name, value in (('tab_set', None), ('uni_read', 10 ** 7), ('screen_settle', None)):
+            monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
+        monkeypatch.setattr(main, 'vein_state', state)
+        monkeypatch.setattr(main, 'vein_panel', lambda: len(main.device.clicks))
+        monkeypatch.setattr(grow, 'panel_changed', lambda before, after: before != after)
+        log = GrowLog(kibo='')
+        assert main.vein_grow(GrowTarget(goal=None, species=kibo, final=kibo), kibo, log) == presses
+        assert ('没读到' in log.actions[-1]) == said
+
+    @pytest.mark.parametrize('text, stage', [('3/5', 3), ('315', 3), ('3/6', 0), ('6/5', 0), ('', 0), ('35', 0)])
+    def test_stage_label(self, clock, monkeypatch, text, stage):
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        monkeypatch.setattr(grow.OCR_VEIN_STAGE, 'ocr_single_line', lambda image: OCR_VEIN_STAGE.format_result(text))
+        monkeypatch.setattr(grow.OCR_VEIN_ATK, 'ocr_single_line', lambda image: 0)
+        shows(main, {'VEIN_INFUSE'})
+        assert main.vein_state() == (stage, 'infuse', 0)
+
     def test_level_needed(self, clock, monkeypatch):
         # 前往升级 of stage II: Lv50, not the Lv60 of the stage after it
         main = KiboGrow(Config('template'), device=SimDevice(clock))
-        monkeypatch.setattr(main, 'vein_stable', lambda: (2, 'level', 0))
+        monkeypatch.setattr(main, 'vein_stable', lambda stage=0: (2, 'level', 0))
         monkeypatch.setattr(main, 'tab_set', lambda vein: None)
         species = species_by_name('星云伊欧')
         log = GrowLog(kibo='')
@@ -207,7 +245,7 @@ class TestVein:
         kibo = species_by_name('星云伊欧')
         nodes = [node for node in vein_track(kibo).nodes if node.type in (1, 2)]
 
-        def state():
+        def state(stage=0):
             node = nodes[start + len(main.device.clicks)]
             return node.group, 'infuse' if node.type == 1 else 'break', 0
 
@@ -217,6 +255,21 @@ class TestVein:
         monkeypatch.setattr(main, 'vein_panel', lambda: len(main.device.clicks))
         monkeypatch.setattr(grow, 'panel_changed', lambda before, after: before != after)
         assert main.vein_grow(GrowTarget(goal=None, species=kibo, final=kibo), kibo, GrowLog(kibo='')) == presses
+
+    @pytest.mark.parametrize('looks, count', [
+        # The digits fade in
+        ([0, 82, 826000, 826000], 826000), ([826000, 826000], 826000),
+        # Another item, and one that never reads the same twice
+        ([0, 0], 0), ([1, 2, 3, 4, 5, 6], 0)])
+    def test_tip_twice(self, clock, monkeypatch, looks, count):
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        shown, reads = set(), iter(looks)
+        shows(main, shown)
+        monkeypatch.setattr(main, 'tip_parse', lambda name: next(reads))
+        main.device.on_click = lambda button: \
+            shown.discard('ITEM_TIP') if button.name == 'TIP_CLOSE' else shown.add('ITEM_TIP')
+        assert main.tip_count(grow.VEIN_MATERIALS[0], '尤尼') == count
+        assert not shown and next(reads, None) is None
 
     @image('kibo_grow/tip_uni.webp')
     def test_tip(self, main: KiboGrow):

@@ -31,7 +31,7 @@ from assets.kibo_grow.asset import (
 from module.base.button import ClickButton
 from module.base.words import has_any_word, variants
 from module.config.config_file import ConfigFile
-from module.ocr.ocr import Digit, DigitCounter, Ocr
+from module.ocr.ocr import Digit, Ocr, TotalCounter
 from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
 from tasks.grow.kibo import KIBO_SPRITE, OCR_FEED_LEVEL, GrowKibo
@@ -40,7 +40,7 @@ from tasks.planner.scan import PlannerScan
 from tasks.planner.model import UNI
 
 from .plan import (
-    FACTOR_SLOTS, GrowLog, GrowTarget, MutationStop, VeinBudget, dna_by_name, factor_fruit_wanted, fruit_dna,
+    FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, dna_by_name, factor_fruit_wanted, fruit_dna,
     mutation_keep, evolve_items as evolve_items_of, evolve_next,
     grow_targets, species_by_name,
     target_of, vein_cost, vein_target, vein_track, vein_unlock_level)
@@ -62,7 +62,7 @@ FACTOR_CARD_PITCH = 125
 FRUIT_TAB = ClickButton((460, 18, 640, 48), name='FRUIT_TAB')
 VEIN_TAB = ClickButton((640, 18, 830, 48), name='VEIN_TAB')
 # 源脉: the stage (蜕变阶段 1/5), the attack it shows (each press raises it), the first material
-OCR_VEIN_STAGE = DigitCounter((1022, 79, 1052, 96), name='OCR_VEIN_STAGE')
+OCR_VEIN_STAGE = TotalCounter((1022, 79, 1052, 96), totals=(STAGES,), name='OCR_VEIN_STAGE')
 OCR_VEIN_ATK = Digit((1000, 414, 1080, 440), name='OCR_VEIN_ATK')
 VEIN_MATERIALS = tuple(ClickButton((x - 30, 552, x + 30, 592), name=f'VEIN_MATERIAL_{i}')
                        for i, x in enumerate((1012, 1045, 979, 1078, 946)))
@@ -357,27 +357,38 @@ class KiboGrow(GrowKibo, PlannerScan):
     源脉 (星魂)
     """
 
+    def tip_parse(self, name):
+        """
+        Returns:
+            int: Owned count of the item tip on the current screenshot, 0 if it is not `name` or not read
+        """
+        image = self.device.image
+        if cjk(OCR_TIP_NAME.ocr_single_line(image)) not in variants(name):
+            return 0
+        return OCR_TIP_COUNT.ocr_single_line(image)
+
     def tip_count(self, button, name):
         """
         Owned count of the material behind `button`, from its item tip, if the tip is `name`.
 
         Returns:
-            int | None:
+            int: 0 if it is another item or not read
         """
-        count = None
-        opened = False
+        count, looks, done = 0, [], False
         # A tap between two icons opens nothing
-        for _ in self.loop(timeout=4):
+        for _ in self.loop(timeout=6):
             if self.appear(ITEM_TIP):
-                image = self.device.image
-                if not opened:
-                    opened = True
-                    title = cjk(OCR_TIP_NAME.ocr_single_line(image))
-                    if title in variants(name):
-                        count = OCR_TIP_COUNT.ocr_single_line(image)
+                if not done:
+                    looks.append(self.tip_parse(name))
+                    # The tip fades in: what two looks in a row say
+                    if looks[-2:] == [looks[-1]] * 2:
+                        count = looks[-1]
+                    elif len(looks) < 6:
+                        continue
+                    done = True
                 self.click_interval(TIP_CLOSE, interval=2)
                 continue
-            if opened:
+            if done:
                 break
             self.click_interval(button, interval=3)
         return count
@@ -403,10 +414,12 @@ class KiboGrow(GrowKibo, PlannerScan):
     def vein_state(self):
         """
         Returns:
-            tuple[int, str, int]: stage, button ('infuse', 'break', 'level', '' none), attack shown
+            tuple[int, str, int]: stage, 0 if it is not read, button ('infuse', 'break', 'level', '' none), attack shown
         """
         image = self.device.image
         stage, _, total = OCR_VEIN_STAGE.ocr_single_line(image)
+        if total != STAGES or stage > STAGES:
+            stage = 0
         if self.appear(VEIN_INFUSE):
             button = 'infuse'
         elif self.appear(VEIN_BREAK):
@@ -417,7 +430,14 @@ class KiboGrow(GrowKibo, PlannerScan):
             button = ''
         return stage, button, OCR_VEIN_ATK.ocr_single_line(image)
 
-    def vein_stable(self):
+    def vein_stable(self, stage=0):
+        """
+        Args:
+            stage (int): The only one there can be, 0 for any. The page may show the one before for a moment
+
+        Returns:
+            tuple[int, str, int]: vein_state(), of the last look if it did not get there
+        """
         last, stable = None, Timer(0.6, count=2).start()
         state = (0, '', 0)
         for _ in self.loop(timeout=8):
@@ -426,7 +446,7 @@ class KiboGrow(GrowKibo, PlannerScan):
                 last = state
                 stable.reset()
                 continue
-            if state[0] and stable.reached():
+            if state[0] and stage in (0, state[0]) and stable.reached():
                 break
         return state
 
@@ -447,8 +467,8 @@ class KiboGrow(GrowKibo, PlannerScan):
             return 0
         self.tab_set(vein=True)
         stage, button, atk = self.vein_stable()
-        logger.attr('Vein', f'stage {stage}/{STAGES_TEXT} {button}, plan stage {stop_stage} break {stop_break}')
-        if button not in ('infuse', 'break'):
+        logger.attr('Vein', f'stage {stage}/{STAGES} {button}, plan stage {stop_stage} break {stop_break}')
+        if stage and button not in ('infuse', 'break'):
             need = vein_unlock_level(track, stage)
             log.add(f'源脉 阶段{stage}: ' + (f'需奇波等级 {need}' if button == 'level' else '无可注能'))
             return 0
@@ -457,6 +477,10 @@ class KiboGrow(GrowKibo, PlannerScan):
         budget = None
         done = 0
         for _ in range(30):
+            if not stage:
+                # Neither the last stage nor what a press takes is known then
+                log.add('源脉 阶段没读到，不再注能')
+                break
             if stage > stop_stage or (stage == stop_stage and button == 'break' and not stop_break):
                 logger.info('源脉 at the plan')
                 break
@@ -502,7 +526,12 @@ class KiboGrow(GrowKibo, PlannerScan):
                 # The last press of the last stage: what the screen says next is not needed to know it
                 logger.info('源脉 at the plan')
                 break
-            stage, button, atk = self.vein_stable()
+            # A 注能 stays in its stage, a 源脉蜕变 leads to the next one. Any other number is misread
+            expected = stage + 1 if button == 'break' else stage
+            stage, button, atk = self.vein_stable(expected)
+            if stage and stage != expected:
+                logger.warning(f'源脉 stage {stage} read, {expected} expected')
+                stage = 0
         return done
 
     """
@@ -790,6 +819,3 @@ class KiboGrow(GrowKibo, PlannerScan):
             self.kibo_leave()
         self.record.save({'kibo': {log.kibo: log.actions for log in logs}})
         self.config.task_delay(server_update=True)
-
-
-STAGES_TEXT = 5
