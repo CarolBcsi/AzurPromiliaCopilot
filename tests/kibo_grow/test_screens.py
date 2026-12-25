@@ -152,6 +152,32 @@ class TestVein:
         assert main.vein_grow(target, species, GrowLog(kibo='')) == presses
         assert max(reads) == presses - 1
 
+    @pytest.mark.parametrize('first, uni, presses', [
+        # The stock of the morning says 800,000, the screen less: it decides from the first 注能 on
+        ('infuse', 575000, 1),
+        ('break', 575000, 2),
+        # Not read: the 尤尼 kept for the characters are not touched
+        ('infuse', 0, 0),
+        ('break', 0, 1),
+    ])
+    def test_uni_of_now(self, clock, monkeypatch, first, uni, presses):
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        main.config.KiboGrow.UniReserve = 570000
+        main.plan = SimpleNamespace(stock={('currency', 2): 800000})
+        pressed = [0]
+        nodes = [first] + ['infuse'] * 9
+        main.device.on_click = lambda button: pressed.__setitem__(0, pressed[0] + 1)
+        monkeypatch.setattr(grow, 'panel_changed', lambda before, after: before != after)
+        monkeypatch.setattr(grow, 'vein_cost', lambda track, stage: 5000)
+        for name, value in (('vein_panel', lambda: pressed[0]), ('vein_stable', lambda: (1, nodes[pressed[0]], 0)),
+                            ('uni_read', lambda: uni), ('tab_set', lambda vein: None),
+                            ('screen_settle', lambda *_: None)):
+            monkeypatch.setattr(main, name, value)
+        species = species_by_name('星云伊欧')
+        log = GrowLog(kibo='')
+        assert main.vein_grow(GrowTarget(goal=None, species=species, final=species), species, log) == presses
+        assert ('没读到' in log.actions[-1]) == (not uni)
+
     def test_level_needed(self, clock, monkeypatch):
         # 前往升级 of stage II: Lv50, not the Lv60 of the stage after it
         main = KiboGrow(Config('template'), device=SimDevice(clock))

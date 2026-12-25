@@ -452,13 +452,9 @@ class KiboGrow(GrowKibo, PlannerScan):
             need = vein_unlock_level(track, stage)
             log.add(f'源脉 阶段{stage}: ' + (f'需奇波等级 {need}' if button == 'level' else '无可注能'))
             return 0
-        # 尤尼 from the tip of the material (a 注能 node shows it; the skills of a 源脉蜕变 cover the materials),
-        # else the stock Planner read last
-        uni = self.uni_read() if button == 'infuse' else 0
-        if not uni and self.plan is not None:
-            uni = int(self.plan.stock.get(UNI, 0))
-            logger.attr('Uni', f'{uni} (planner stock)')
-        budget = VeinBudget(uni=uni, reserve=self.config.KiboGrow.UniReserve)
+        # 尤尼 from the tip of the material on a 注能 node. The skills of a 源脉蜕变 cover the materials: one that comes
+        # first goes by the stock Planner read last, Grow may have spent of that since
+        budget = None
         done = 0
         for _ in range(30):
             if stage > stop_stage or (stage == stop_stage and button == 'break' and not stop_break):
@@ -469,6 +465,16 @@ class KiboGrow(GrowKibo, PlannerScan):
                     log.add(f'源脉 阶段{stage}: 需奇波等级 {vein_unlock_level(track, stage)}')
                 break
             cost = vein_cost(track, stage)
+            if button == 'infuse' and (budget is None or not budget.read):
+                uni = self.uni_read()
+                if not uni:
+                    log.add(f'源脉 停在阶段{stage}: 尤尼没读到，不动保留的尤尼')
+                    break
+                budget = VeinBudget(uni=uni, reserve=self.config.KiboGrow.UniReserve, read=True)
+            elif budget is None:
+                uni = int(self.plan.stock.get(UNI, 0)) if self.plan is not None else 0
+                logger.attr('Uni', f'{uni} (planner stock)')
+                budget = VeinBudget(uni=uni, reserve=self.config.KiboGrow.UniReserve)
             if not budget.allows(cost):
                 log.add(f'源脉 停在阶段{stage}: 尤尼 {budget.uni - budget.spent} 留 {budget.reserve}')
                 break
