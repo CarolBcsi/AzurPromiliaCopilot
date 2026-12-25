@@ -378,8 +378,10 @@ def test_a_sale_from_start_to_end(monkeypatch, level):
     assert set(stock) == ({ordered} if kept else set())
 
 
-def test_sale_under_the_reward_page(monkeypatch):
+@pytest.mark.parametrize('before', [False, True])
+def test_sale_under_the_reward_page(monkeypatch, before):
     # live 12-22: after 确认 the page 获得 lay over the counter, the sale of 316980 was taken for a failed one
+    # live 12-25: the counter had moved before 获得 came, which then lay over the next stack
     from types import SimpleNamespace
 
     from assets.base.popup.asset import GET_REWARD
@@ -391,7 +393,9 @@ def test_sale_under_the_reward_page(monkeypatch):
     shows = {'sale': (SALE_CHECK, SALE_TITLE), 'cart': (SALE_CHECK, SALE_TITLE, SALE_CONFIRM),
              'dialog': (POPUP_CONFIRM,), 'opening': (), 'reward': (GET_REWARD,), 'closing': (),
              'sold': (SALE_CHECK, SALE_TITLE, SALE_CONFIRM)}
-    after = {'HOME_SALE_ITEM': 'cart', 'SALE_CONFIRM': 'dialog', 'POPUP_CONFIRM': 'opening', 'GET_REWARD': 'closing'}
+    shows['moved'] = shows['sold']
+    after = {'HOME_SALE_ITEM': 'cart', 'SALE_CONFIRM': 'dialog', 'POPUP_CONFIRM': 'moved' if before else 'opening',
+             'GET_REWARD': 'closing'}
 
     def click(button):
         assert button.name in after and state['page'] != 'sold', button
@@ -401,7 +405,8 @@ def test_sale_under_the_reward_page(monkeypatch):
     def loop(self, skip_first=True, timeout=0):
         for _ in range(12):
             # the pages that only fade pass by themselves
-            state['page'] = {'opening': 'reward', 'closing': 'sold'}.get(state['page'], state['page']) \
+            passes = {'opening': 'reward', 'closing': 'sold', 'moved': 'reward'}
+            state['page'] = passes.get(state['page'], state['page']) \
                 if state['frames'] % 3 == 2 else state['page']
             state['frames'] += 1
             yield
@@ -420,7 +425,7 @@ def test_sale_under_the_reward_page(monkeypatch):
     monkeypatch.setattr(sale.HomeSale, 'appear', appear)
     monkeypatch.setattr(sale.HomeSale, 'appear_then_click', appear_then_click)
     monkeypatch.setattr(sale.HomeSale, 'click_interval', lambda self, button, interval: click(button) or True)
-    week = {'sale': 0, 'cart': 0, 'sold': 316980}
+    week = {'sale': 0, 'cart': 0, 'sold': 316980, 'moved': 316980}
     monkeypatch.setattr(sale, 'sale_week', lambda image, expected=None: week.get(state['page']))
     monkeypatch.setattr(sale.OCR_SALE_INCOME, 'ocr_single_line', lambda image: 316980)
     monkeypatch.setattr(sale.OCR_SALE_DIALOG, 'ocr_dialog', lambda image: '是否确认出售选中的货品?')
@@ -428,7 +433,39 @@ def test_sale_under_the_reward_page(monkeypatch):
                             button=ClickButton((580, 280, 700, 320), name='HOME_SALE_ITEM'))
     assert main.sale_one(offer, 0) is True
     # 获得 is tapped once, and nothing after it
-    assert clicks == ['HOME_SALE_ITEM', 'SALE_CONFIRM', 'POPUP_CONFIRM', 'GET_REWARD']
+    assert clicks == ['HOME_SALE_ITEM', 'SALE_CONFIRM', 'POPUP_CONFIRM', 'GET_REWARD'] and state['page'] == 'sold'
+
+
+def test_sale_without_the_reward_page(monkeypatch, clock):
+    # the counter proves the sale, 获得 is waited for but not needed
+    from tasks.home import sale
+    main = sale.HomeSale.__new__(sale.HomeSale)
+    main.device = SimpleNamespace(image=None)
+    state = {'week': 0}
+
+    def loop(self, skip_first=True, timeout=0):
+        for _ in range(int(timeout / 0.3)):
+            clock.tick(0.3)
+            yield
+
+    def confirm(self, button, interval=0):
+        if button is not sale.SALE_CONFIRM:
+            return False
+        state['week'] = 5000
+        return True
+
+    monkeypatch.setattr(sale.HomeSale, 'loop', loop)
+    monkeypatch.setattr(sale.HomeSale, 'is_in_sale', lambda self: True)
+    monkeypatch.setattr(sale.HomeSale, 'handle_reward', lambda self: False)
+    monkeypatch.setattr(sale.HomeSale, 'appear', lambda self, button, *a, **kw: False)
+    monkeypatch.setattr(sale.HomeSale, 'appear_then_click', confirm)
+    monkeypatch.setattr(sale.HomeSale, 'click_interval', lambda self, button, interval: True)
+    monkeypatch.setattr(sale, 'sale_week', lambda image, expected=None: state['week'])
+    monkeypatch.setattr(sale.OCR_SALE_INCOME, 'ocr_single_line', lambda image: 5000)
+    offer = SimpleNamespace(name='古力炉', count=1, unit_price=5000, proceeds=5000, button=None)
+    before = clock.perf_counter()
+    assert main.sale_one(offer, 0) is True
+    assert 2 <= clock.perf_counter() - before < 4
 
 
 class TestCoins:

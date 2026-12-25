@@ -392,10 +392,15 @@ class HomeSale(HomeUI):
         # Before 12-22 the dialog was taken for an unknown one and cancelled: not one sale went through since the
         # guide mode was there, a million coins of goods lay in stock
         unknown = Timer(1.5, count=3)
+        after = used + offer.proceeds
+        # The counter moves before 获得 comes or behind it. Live 12-25 18:37 and 18:40 it was read 0.6 s before, the
+        # sale was done, and the next look at the counter found 获得 over it: one stack a visit
+        moved, closed = Timer(2, count=3), False
         for _ in self.loop(timeout=20):
             # 获得 lies over the page and its counter (live 12-22: a sale of 316980 was not seen under it). It is
             # tapped only while its own text shows, so no tap falls through to the page
             if self.handle_reward():
+                closed = True
                 continue
             if self.appear(POPUP_CONFIRM):
                 text = OCR_SALE_DIALOG.ocr_dialog(self.device.image)
@@ -410,9 +415,12 @@ class HomeSale(HomeUI):
                     self.handle_popup_cancel()
                     return False
                 continue
-            after = used + offer.proceeds
             if sale_week(self.device.image, expected=after) == after:
-                return True
+                moved.start()
+                if closed or moved.reached():
+                    return True
+        if moved.started():
+            return True
         logger.warning(f'Guide sale receipt unconfirmed: {offer.name}, {offer.count}, expected {offer.proceeds}')
         return False
 

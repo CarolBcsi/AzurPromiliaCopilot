@@ -512,7 +512,7 @@ class HomeLoopRun(HomeLoopNotes):
                 usual = rule.usual * 2 > rule.marked_up
                 out[name] = price, usual
                 way = f'at any price: {rule.why}' if usual else 'marked up'
-                shown[price.cn] = f'{self.loop_state.expected(key, now)} {way}'
+                shown[price.cn] = f'{self.loop_state.expected(key_of(price.item), now)} {way}'
         logger.attr('LoopSale', shown)
         return out
 
