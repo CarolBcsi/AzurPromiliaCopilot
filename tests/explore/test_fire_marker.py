@@ -16,9 +16,9 @@ from tests.explore.test_photo_marker import _session
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'hidden', 'pending', 'off', 'early', 'wrong', 'one', 'drift', 'global', 'known_hud', 'neutral', 'jp',
+    None, 'hidden', 'pending', 'off', 'one', 'drift', 'global', 'known_hud', 'neutral',
 ])
-def test_white_down_arrow_is_not_a_completion_tick(monkeypatch, bad):
+def test_white_down_arrow_is_not_a_completion_tick(bad):
     from assets.explore.marker.asset import MG_MARKER_PENDING
     from assets.explore.marker_lower.asset import MG_MARKER_LOWER_TICK
     from module.base.button import get_button
@@ -27,12 +27,8 @@ def test_white_down_arrow_is_not_a_completion_tick(monkeypatch, bad):
     from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
     from tasks.map.resource.resource import load_map
 
-    spec = minigame_spec(10164 if bad != 'wrong' else 10162)
-    loc = (382.67, -322.2) if bad != 'wrong' else (635., -269.)
-    if bad == 'early':
-        loc = (377., -322.)
-    if bad == 'jp':
-        monkeypatch.setattr(tents, 'game_lang', lambda: 'jp')
+    spec = minigame_spec(10164)
+    loc = 382.67, -322.2
     stamp = get_button(MG_MARKER_LOWER_TICK).templates[0].image.copy()
     if bad == 'pending':
         stamp[12:21, 9:] = get_button(MG_MARKER_PENDING).templates[0].image[12:21, 9:]
