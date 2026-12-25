@@ -171,7 +171,7 @@ class TestCountedAnew:
             rooms.append(kibo_box_room(look, kept=True))
         assert rooms == [False, False, True] and not kibo_room_kept(config)
 
-    @pytest.mark.parametrize('kept_now, full, looks', [(True, False, 1), (True, True, 0), (False, False, 0)])
+    @pytest.mark.parametrize('kept_now, full, looks', [(True, False, 1), (True, True, 1), (False, False, 0)])
     def test_before_the_hatcheries(self, monkeypatch, config, kibo_box_file, kept_now, full, looks):
         asked = []
         monkeypatch.setattr(home_module, 'kibo_room_kept', lambda config: kept_now)
