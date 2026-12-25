@@ -2,8 +2,9 @@ from alasio.testing.screenshot import image
 
 from assets.daily.asset import ACTIVITY_DAILY_ON, ACTIVITY_WEEKLY_ON
 from tasks.base.page import page_activity
-from tasks.daily.activity import ACTIVITY_SCROLL, ACTIVITY_TAB
+from tasks.daily.activity import ACTIVITY_SCROLL, ACTIVITY_TAB, ActivityUI, QuestRow
 from tasks.daily.daily_quest import DailyQuest
+from tasks.daily.keywords import ActivityQuest
 
 
 class TestActivityPage:
@@ -78,6 +79,58 @@ class TestActivityScroll:
         # Nothing below: no drag
         assert not main.activity_list_scroll('down')
         assert main.device.drags == []
+
+
+class _List(ActivityUI):
+    """The daily list as the sweep sees it: pages of quest ids, the bar is at the bottom from the last but one on"""
+
+    def __init__(self, *pages):
+        self.pages, self.page, self.drags = pages, 0, 0
+
+    def loop(self, *args, **kwargs):
+        return iter(range(50))
+
+    def activity_list_top(self):
+        self.page = 0
+        return True
+
+    def activity_rows(self, ocr=True, tab=None):
+        return [QuestRow('', 1, 1, 'claimed', button=None, quest=quest) for quest in ActivityQuest.all()
+                if quest.tab == tab and quest.id in self.pages[self.page]]
+
+    def is_list_bottom(self):
+        return self.page >= len(self.pages) - 2
+
+    def activity_list_scroll(self, direction):
+        self.page += 1
+        return True
+
+    def activity_list_last(self):
+        self.drags += 1
+        self.page = min(self.page + 1, len(self.pages) - 1)
+
+
+class TestActivitySweep:
+    def test_last_row_under_the_view(self):
+        # CN 12-25 04:28: the bar stood at 0.96 and 击败或星结1只头目 1/1 was not read
+        ui = _List({1, 2, 3, 4}, {5, 6, 7, 8}, {8, 9, 10}, {9, 10, 11})
+        assert {row.quest.id for row in ui.activity_sweep('daily')} == set(range(1, 12)) and ui.drags == 1
+
+    def test_no_drag_with_every_quest_read(self):
+        ui = _List({1, 2, 3, 4}, {5, 6, 7, 8}, {8, 9, 10, 11}, set())
+        assert len(ui.activity_sweep('daily')) == 11 and ui.drags == 0
+
+    def test_a_quest_that_is_not_there(self):
+        ui = _List({1, 2, 3, 4}, {5, 6, 7}, {9, 10, 11})
+        assert len(ui.activity_sweep('daily')) == 10 and ui.drags == 1
+
+    @image('daily/daily_bottom.webp')
+    def test_the_drag(self, main: DailyQuest, monkeypatch):
+        monkeypatch.setattr(main, 'wait_until_stable', lambda area: None)
+        main.activity_list_last()
+        # The finger goes up, by more than a row
+        (start, end), = [drag[:2] for drag in main.device.drags]
+        assert start[1] - end[1] > 113
 
 
 class TestActivityChest:

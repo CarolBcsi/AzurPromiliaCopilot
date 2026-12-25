@@ -24,7 +24,8 @@ QUEST_TASKS = {
     ActivityQuest_7: ('Dungeon', 'Crisis', 'WorldFight', 'ParticleFarm'),
     ActivityQuest_8: ('Crisis',),
     ActivityQuest_9: ('KiboDuel',),
-    ActivityQuest_10: ('HomeProduce', 'HomeCook'),
+    # A production of any kind, the forge and the orders of Home among them
+    ActivityQuest_10: ('HomeProduce', 'HomeCook', 'HomeMill', 'Home'),
     ActivityQuest_11: ('WorldFight', 'BossDaily'),
 }
 # {task: (group, arg)}, the switch a task needs besides its own
