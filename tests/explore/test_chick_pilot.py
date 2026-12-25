@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from tests.explore.chick_sim import play
+from tasks.explore.minigames.chick_feet import Feet
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
 from tasks.explore.minigames.chick_pilot import Compass, Motion
 from tasks.explore.minigames.chick_plan import Planner
@@ -120,3 +121,57 @@ def test_where_she_goes_is_the_judge():
     compass.went(25.)
     assert compass.view == pytest.approx(25.)
     assert math.isclose(compass.last, 25.)
+
+
+def _went(feet, places, seconds=.3, pushes=None):
+    for a, b, push in zip(places, places[1:], pushes or [None] * len(places)):
+        feet.fix(b, (b[0] - a[0], b[1] - a[1]) if push is None else push, seconds)
+    return feet.height()
+
+
+def _way(a, b, metres=1.7):
+    n = math.ceil(math.dist(a, b) / metres)
+    return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)]
+
+
+def test_past_the_edge_of_the_roof_she_is_on_the_ground(plan):
+    feet = Feet(plan.ways, 7.)
+    feet.begin((15., 3.), 6.)
+    assert feet.height()[0] == pytest.approx(6.)
+    high, sure = _went(feet, _way((15., 3.), (17., 3.)))
+    assert high == pytest.approx(6.) and sure > .9
+    high, sure = _went(feet, _way((17., 3.), (24., 3.)))
+    assert high == pytest.approx(0., abs=.1) and sure > .9
+
+
+def test_a_wall_nobody_can_go_through_tells_the_floor(plan):
+    # Thought to be on the ground beside the house, and she walks over its roof
+    feet = Feet(plan.ways, 7.)
+    feet.begin((11., 3.), 0.)
+    high, sure = _went(feet, [(11., 3.), *_way((12.5, 3.), (17., 3.))] + _way((17., 3.), (13., 1.)))
+    assert high == pytest.approx(6.) and sure > .8
+
+
+def test_something_unknown_that_holds_her_is_no_other_floor(plan):
+    feet = Feet(plan.ways, 7.)
+    feet.begin((0., 0.), 0.)
+    high, sure = _went(feet, [(0., 0.)] * 8, pushes=[(1.7, 0.)] * 8)
+    assert high == pytest.approx(0.) and sure > .8
+
+
+def test_the_flight_button_lifts_her_and_a_roof_stops_her():
+    field = course()
+    plan = Planner(field, SEEDS)
+    feet = Feet(plan.ways, 7.)
+    feet.begin((0., 0.), 0.)
+    feet.tap(True)
+    assert _went(feet, [(0., 0.)] * 9)[0] == pytest.approx(7.)
+    # Over the house she drops onto its roof
+    _went(feet, _way((0., 0.), (15., 3.), .75))
+    feet.tap(False)
+    assert _went(feet, [(15., 3.)] * 6)[0] == pytest.approx(6.)
+    field.ceilings[:, :, 0] = 5.
+    feet = Feet(Planner(field, SEEDS).ways, 7.)
+    feet.begin((0., 0.), 0.)
+    feet.tap(True)
+    assert _went(feet, [(0., 0.)] * 9)[0] == pytest.approx(3.8)
