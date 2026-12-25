@@ -1024,7 +1024,7 @@ class TestStarlinkCardScrollAndBoxFull:
         assert len(swipes) == 1
         assert ui4.clicks == ['CARD_SLOT_4']
 
-        # Case 5: Unknown stock scrolls down to find all higher cards <= reserve -> scrolls back up to fallback blue
+        # Case 5: Unknown stock scrolls down, confirms bottom on unchanged swipe, then scrolls back up to fallback blue
         swipes.clear()
         bottom_low = [('purple', 2), ('purple', 1), ('gold', 3), ('gold', 2), ('chromatic', 1)]
         stock5 = CardStockRecord(ConfigFile('best5', 'cards', folder=str(tmp_path)))
@@ -1034,15 +1034,17 @@ class TestStarlinkCardScrollAndBoxFull:
                 self._make_slots(top5, selected_idx=3),
                 self._make_slots(bottom_low, selected_idx=0),
                 self._make_slots(bottom_low, selected_idx=0),
+                self._make_slots(bottom_low, selected_idx=0),
                 self._make_slots(top5, selected_idx=3),
                 self._make_slots(top5, selected_idx=4),
             ],
         )
         chosen5 = ui5.starlink_card_set(card=best, reserve=5)
         assert chosen5 is not None and chosen5.family == 'blue' and chosen5.index == 4 and chosen5.count == 215
-        assert len(swipes) == 2
+        assert len(swipes) == 3
         assert swipes[0][0][2] > swipes[0][-2][2]  # first swipe down (y 520 -> 180)
-        assert swipes[1][0][2] < swipes[1][-2][2]  # second swipe up (y 180 -> 520)
+        assert swipes[1][0][2] > swipes[1][-2][2]  # second swipe down confirms bottom
+        assert swipes[2][0][2] < swipes[2][-2][2]  # third swipe up returns to fallback blue
 
         # Case 6: Live 12-25 11:03 — scrolling down pushes the selected blue card off-screen (0 selected visible)
         # while the bottom chromatic slot flickers between count 77 / 1 / 0. Must still click strongest gold (999)
@@ -1091,6 +1093,47 @@ class TestStarlinkCardScrollAndBoxFull:
         assert stock6.count(1000001) == 31
         assert stock6.count(1000003) == 66
         assert stock6.count(1000008) == 215
+
+        # Case 8: Stale stock cache says purple/gold == 0, but player newly acquired gold below the 5-slot viewport.
+        # Strongest-first must still probe downward rather than trusting stale cached zeros.
+        swipes.clear()
+        stock8 = CardStockRecord(ConfigFile('best8', 'cards', folder=str(tmp_path)))
+        stock8.update_counts(
+            {1000001: 31, 1000002: 47, 1000007: 91, 1000003: 66, 1000008: 215, 1000004: 0, 1000005: 0, 1000009: 0},
+            full=True, now=100,
+        )
+        ui8 = _BestScrollStub(
+            stock8,
+            [
+                self._make_slots(top5, selected_idx=3),
+                self._make_slots(bottom5, selected_idx=1),
+                self._make_slots(bottom5, selected_idx=4),
+            ],
+        )
+        chosen8 = ui8.starlink_card_set(card=best, reserve=0)
+        assert chosen8 is not None and chosen8.family == 'gold' and chosen8.index == 4 and chosen8.count == 31
+        assert len(swipes) == 1
+
+        # Case 9: Misclassified bottom 'chromatic' on an unscrolled top 5 must neither erase hidden gold stock
+        # nor stop downward probing for the real gold cards below.
+        swipes.clear()
+        misread_top5 = [('white', 31), ('green', 47), ('green', 91), ('blue', 66), ('chromatic', 215)]
+        stock9 = CardStockRecord(ConfigFile('best9', 'cards', folder=str(tmp_path)))
+        stock9.update_counts({1000005: 207, 1000009: 31}, full=False, now=100)
+        ui9 = _BestScrollStub(
+            stock9,
+            [
+                self._make_slots(misread_top5, selected_idx=3),
+                self._make_slots(misread_top5, selected_idx=3),
+                self._make_slots(bottom5, selected_idx=1),
+                self._make_slots(bottom5, selected_idx=4),
+            ],
+        )
+        chosen9 = ui9.starlink_card_set(card=best, reserve=0)
+        assert chosen9 is not None and chosen9.family == 'gold' and chosen9.index == 4 and chosen9.count == 31
+        assert len(swipes) == 1
+        assert stock9.count(1000005) == 207
+        assert stock9.count(1000009) == 31
 
     def test_card_choose_strongest_first_vs_boss_order(self):
         slots = self._make_slots(

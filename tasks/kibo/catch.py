@@ -919,8 +919,8 @@ class KiboCatchUI(UI):
             if len(cur_slots) < 5 and scrolls == 0 and not has_cheaper_in_stock:
                 # Entire column fits in the 5-slot viewport without scrolling: safe to zero unseen tiers
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=True)
-            elif (scrolls > 0 and cur_sig == last_sig) or cur_slots[-1].family == 'chromatic':
-                # At the bottom of the column: preserve cards scrolled off top, zero unseen below
+            elif scrolls > 0 and cur_sig == last_sig and scroll_ups == 0:
+                # Confirmed at the bottom of the column by an unchanged downward scroll: preserve above, zero below
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=False, known_zero_after=True)
             else:
                 # Viewport may be truncated or pre-scrolled: do NOT zero unseen tiers above/below
@@ -938,39 +938,25 @@ class KiboCatchUI(UI):
             builder.wait(80).up().commit().wait(240)
             builder.send()
 
-        def _card_may_have_stock(card_kind):
-            if not had_stock:
-                return True
-            if _stock_count(stock, card_kind) > reserve:
-                return True
-            has_fn = getattr(stock, 'has', None)
-            known_card = (
-                has_fn(card_kind) if callable(has_fn)
-                else card_kind.item in (getattr(stock, 'counts', None) or {})
-            )
-            return not known_card and getattr(stock, 'bag_time', 0) <= 0
-
         def _may_have_stronger_below(cur_slots, cur_want):
             if not best_first or reached_bottom or len(cur_slots) < 5 or scrolls >= 3:
                 return False
+            # Do not trust cached 0/<=reserve counts (newly acquired high cards may sit below the viewport),
+            # and do not stop early on a bottom 'chromatic' label without a downward scroll confirming the bottom.
             bottom_fam = cur_slots[-1].family
-            if bottom_fam == 'chromatic' or bottom_fam not in FAMILIES:
-                return False
-            bottom_idx = FAMILIES.index(bottom_fam)
+            bottom_idx = FAMILIES.index(bottom_fam) if bottom_fam in FAMILIES else -1
             want_pos = card.index(cur_want.family)
             for fam in card[:want_pos]:
                 fam_idx = FAMILIES.index(fam)
-                if fam_idx < bottom_idx:
+                if bottom_idx >= 0 and fam_idx < bottom_idx:
                     continue
                 if fam_idx == bottom_idx and sum(s.family == fam for s in cur_slots) >= _FAMILY_SLOT_CAP.get(fam, 2):
                     continue
-                if any(_card_may_have_stock(c) for c in family_cards(fam)):
-                    return True
+                return True
             if cur_want.index == len(cur_slots) - 1:
                 fam_cards = family_cards(cur_want.family)
                 if len(fam_cards) > 1 and sum(s.family == cur_want.family for s in cur_slots) < len(fam_cards):
-                    if _card_may_have_stock(fam_cards[-1]):
-                        return True
+                    return True
             return False
 
         for _ in self.loop(skip_first=skip_first_screenshot):
@@ -1022,7 +1008,7 @@ class KiboCatchUI(UI):
                 )
             ):
                 continue
-            if (scrolls > 0 and sig == last_sig and scroll_ups == 0) or slots[-1].family == 'chromatic':
+            if scrolls > 0 and sig == last_sig and scroll_ups == 0:
                 reached_bottom = True
             if want is not None and clicked_want is None and _may_have_stronger_below(slots, want):
                 # Stronger cards (e.g. gold/purple or the ornate stronger card of the same colour) can sit below the
