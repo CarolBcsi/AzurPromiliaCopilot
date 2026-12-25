@@ -144,16 +144,16 @@ def build_js(work):
         run([*pnpm, 'run', 'build'], cwd=cwd, env=env)
 
 
-def build_python(work, python, require_static=True):
-    if python is None:
-        venv = os.path.join(work, '.venv-build')
-        exe = os.path.join(venv, 'Scripts', 'python.exe') if os.name == 'nt' else os.path.join(venv, 'bin', 'python')
-        if not os.path.isfile(exe):
-            if shutil.which('uv'):
-                run(['uv', 'venv', '-q', '--python', f'{sys.version_info[0]}.{sys.version_info[1]}', venv])
-            else:
-                run([sys.executable, '-m', 'venv', venv])
-        python = exe
+def build_python(work, require_static=True):
+    # Always an environment of its own: the install below puts a bare alasio into it. Pointed at the environment of an
+    # installed APC it took the real one away (12-25)
+    venv = os.path.join(work, '.venv-build')
+    python = os.path.join(venv, 'Scripts', 'python.exe') if os.name == 'nt' else os.path.join(venv, 'bin', 'python')
+    if not os.path.isfile(python):
+        if shutil.which('uv'):
+            run(['uv', 'venv', '-q', '--python', f'{sys.version_info[0]}.{sys.version_info[1]}', venv])
+        else:
+            run([sys.executable, '-m', 'venv', venv])
     # install the dependencies of the builder; the package itself is imported from the checkout (cwd)
     if shutil.which('uv'):
         run(['uv', 'pip', 'install', '-q', '--python', python, f'{work}[pack]'])
@@ -185,8 +185,6 @@ def main():
                         help='checkout / build directory')
     parser.add_argument('--out', default=os.path.join(REPO_ROOT, 'deploy', '.build', 'wheelhouse'),
                         help='output directory for the wheel, app.asar and build-info.json')
-    parser.add_argument('--python', default=None,
-                        help='python used to run the wheel builder, default: a venv in --work')
     parser.add_argument('--skip-js', action='store_true', help='reuse frontend/build and webapp/dist (dev only)')
     parser.add_argument('--no-static', action='store_true',
                         help='python-only wheel without frontend / webapp (CI lint and tests), not for packaging')
@@ -197,7 +195,7 @@ def main():
     if args.no_static:
         checkout(args.repo, args.commit, work)
         apply_patches(work, args.commit)
-        wheel = build_python(work, args.python, require_static=False)
+        wheel = build_python(work, require_static=False)
         os.makedirs(out, exist_ok=True)
         shutil.copyfile(wheel, os.path.join(out, os.path.basename(wheel)))
         print(f'[build_alasio] python-only wheel: {os.path.join(out, os.path.basename(wheel))}')
@@ -209,7 +207,7 @@ def main():
         apply_patches(work, args.commit)
         run([sys.executable, os.path.join(HERE, 'branding', 'apply_branding.py'), work])
         build_js(work)
-    wheel = build_python(work, args.python)
+    wheel = build_python(work)
 
     # The asar the wheel carries is the one the shell must ship
     os.makedirs(out, exist_ok=True)
