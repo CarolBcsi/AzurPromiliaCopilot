@@ -1,8 +1,10 @@
 """T05: the transformed-chick course HUD read on live frames."""
+import pytest
 from alasio.testing.screenshot import image
 
 from tasks.base.ui import UI
 from tasks.explore.minigames import chick
+from tasks.map.world.world import DONE, FAILED
 
 
 @image('explore/chick/seed_label_pale_rock.webp')
@@ -22,9 +24,21 @@ def test_course_is_active_with_the_label_and_restart_row_over_white(main: UI):
     assert chick._score(main, 25) == 0
 
 
-import pytest  # noqa: E402
+@image('explore/chick/hud_over_grass.webp')
+def test_course_is_active_with_grass_behind_all_of_its_hud(main: UI):
+    # 10104 12-25 14:45:45: label .73, heading .84 and restart row .72 for 40 s, a grass blade read as a 1 behind 0/19
+    assert not chick._seed_label(main)
+    assert chick._active(main)
+    assert chick._score(main, 19) == 0
+    assert chick._score(main, 18) is None
 
-from tasks.map.world.world import DONE, FAILED  # noqa: E402
+
+@pytest.mark.parametrize('text, total, count', (
+    ('0/19', 19, 0), ('0/191', 19, 0), ('11/191', 19, 11), ('0118', 18, 0), ('17/18', 18, 17), ('20/19', 19, None),
+    ('1/1919', 19, None), ('0/18', 19, None), ('/19', 19, None)))
+def test_seeds_read_from_the_goal_row(text, total, count):
+    assert chick._parse_seeds(text, total) == count
+
 
 
 @pytest.mark.parametrize('best, claim, expected, stars', [
