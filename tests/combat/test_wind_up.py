@@ -67,6 +67,10 @@ class TestWindUp:
         assert draw(lambda x: cv2.ellipse(x, (600, 350), (130, 130), 0, 160, 380, red, 4)).stage == 'ring'
         assert draw(lambda x: cv2.ellipse(x, (600, 380), (260, 260), 0, 160, 380, red, 4)).stage == 'far'
         assert not draw(lambda x: cv2.circle(x, (600, 350), 130, red, -1)).stage
+        # the emblem of a boss's skill at its place, an enemy just below it and one behind it
+        assert not draw(lambda x: cv2.circle(x, (640, 172), 100, red, 4)).stage
+        assert draw(lambda x: cv2.circle(x, (640, 206), 100, red, 4)).stage == 'ring'
+        assert draw(lambda x: cv2.ellipse(x, (640, 172), (240, 240), 0, 0, 180, red, 4)).stage == 'far'
         assert not draw(lambda x: cv2.line(x, (200, 300), (900, 300), red, 4)).stage
         assert not draw(lambda x: cv2.rectangle(x, (400, 140), (800, 150), red, -1)).stage
         lines = ((200, 300), (900, 310)), ((500, 100), (500, 600))

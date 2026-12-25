@@ -53,8 +53,10 @@ RING_SPEED = 800
 # its attacks caught at the same radius are two
 RING_STAYS = 2.
 RING_SAME = 8
-# The golden ring of 星结合击 is round its words KINS ATTACK, here
-JOINT_RING = (880, 384)
+# Circles with a place of their own on the screen (x, y, up to this radius): the golden ring of 星结合击 round its words
+# KINS ATTACK, and the emblem over the name of a boss's skill while it zooms in (陨冰领域, score 0.239, live 12-25). The
+# nearest real ring of the films is 34 px from the emblem
+PLACED_RINGS = ((880, 384, 352), (640, 172, 120))
 # One wind-up, one dodge or parry: it shows for ~0.6 s from the large ring to the end of its cross. An enemy of 触发连续
 # 完美招架 strikes twice in a row, 2.06 s apart (live 12-18)
 WIND_UP_REST = 1.
@@ -226,8 +228,9 @@ def wind_up_ring(lines):
         beside = np.mean([share_at(centres[at:at + 1], size + by)[0] for by in (-9, -6, 6, 9)])
         radius = size * 4
         x, y = (x + at % 5 - 2) * 4 + 2, (y + at // 5 - 2) * 4 + 2
-        joint = np.hypot(x + WIND_UP_AREA[0] - JOINT_RING[0], y + WIND_UP_AREA[1] - JOINT_RING[1]) < 20
-        if radius < RING_LEAST or joint:
+        placed = any(radius <= most and np.hypot(x + WIND_UP_AREA[0] - at_x, y + WIND_UP_AREA[1] - at_y) < 20
+                     for at_x, at_y, most in PLACED_RINGS)
+        if radius < RING_LEAST or placed:
             continue
         away = np.hypot(columns - x, rows - y)
         on = np.abs(away - radius) <= 8
