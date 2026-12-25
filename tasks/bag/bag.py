@@ -22,7 +22,7 @@ from assets.combat.potion.asset import USE_CHECK, USE_CLOSE
 from module.base.button import ClickButton
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
-from module.ocr.ocr import Digit, DigitCounter, Ocr
+from module.ocr.ocr import Digit, DigitCounter, Ocr, TotalCounter
 from module.ui.draggable_list import DragList
 from tasks.combat.potion import OCR_USE_NAME, OCR_USE_QUANTITY
 from tasks.grow.keywords import RuneRecipe
@@ -209,6 +209,8 @@ def box_of(title, candidates=None):
 class BagBox(Planner):
     # What had to be read for the select boxes: the bag, and each character that is counted here
     to_read = 1
+    # GiftBox -> boxes in the bag, less those opened in this run
+    owned = {}
 
     def cell_read(self, cell):
         """
@@ -679,10 +681,8 @@ class BagBox(Planner):
             return 0
         self.ui_ensure_index(choice.count, letter=OCR_BOX_QUANTITY, next_button=BOX_PLUS, prev_button=BOX_MINUS,
                              skip_first_screenshot=True)
-        picked, _, owned = OCR_BOX_PICKED.ocr_single_line(self.device.image)
-        quantity = OCR_BOX_QUANTITY.ocr_single_line(self.device.image)
-        if not (0 < quantity <= choice.count and picked == quantity and is_option_picked(self.device.image, card)):
-            logger.warning(f'Picked {picked}, quantity {quantity}, wanted {choice.count}: exchange nothing')
+        quantity, owned = self.box_picked(choice, card)
+        if not quantity:
             self.box_select_close()
             return 0
         logger.info(f'Exchange {choice.box.cn} x{quantity} -> {item_text(choice.item)} (owned boxes {owned})')
@@ -700,6 +700,27 @@ class BagBox(Planner):
             self.box_select_close()
             return 0
         return quantity
+
+    def box_picked(self, choice, card):
+        """
+        Wait until the quantity of the picked card and 已选 N/M at the top say the same: nothing else is picked.
+
+        Returns:
+            tuple[int, int]: Boxes the exchange takes, boxes owned; (0, 0) if the two do not agree in time
+
+        Pages:
+            in: BOX_EXCHANGE_CHECK, the option of the choice picked
+        """
+        # "2/6" came as "216", live 12-25: M is known from the bag
+        counter = TotalCounter(OCR_BOX_PICKED.area, totals=[self.owned.get(choice.box, 0)], name='OCR_BOX_PICKED')
+        picked = quantity = 0
+        for _ in self.loop(timeout=4):
+            picked, _, owned = counter.ocr_single_line(self.device.image)
+            quantity = OCR_BOX_QUANTITY.ocr_single_line(self.device.image)
+            if 0 < quantity <= choice.count and picked == quantity and is_option_picked(self.device.image, card):
+                return quantity, owned
+        logger.warning(f'Picked {picked}, quantity {quantity}, wanted {choice.count}: exchange nothing')
+        return 0, 0
 
     def box_random_exchange(self, choice, count):
         """
@@ -957,6 +978,7 @@ class BagBox(Planner):
     def run(self):
         conf = self.config.BagBox
         boxes = self.box_scan()
+        self.owned = dict(boxes)
         choices = open_all(boxes) if conf.Random else []
         crafts = {}
         plan = plan_load(self.config)
@@ -993,6 +1015,7 @@ class BagBox(Planner):
         failed = set()
         for choice in choices:
             opened = self.box_open(choice)
+            self.owned[choice.box] -= opened
             if opened < choice.count:
                 failed.add(choice.item)
             if opened and plan is not None:
