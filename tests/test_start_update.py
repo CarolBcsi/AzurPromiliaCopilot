@@ -37,11 +37,13 @@ class Manager:
         self.update_check = SimpleNamespace(mods={'apc': self.mod}, names=lambda: ['apc'])
         self.workers = {'main': SimpleNamespace(state='idle')}
         self.lines = []
-        self.worker_manager = SimpleNamespace(
-            state=self.workers, on_worker_info=lambda name, line: self.lines.append((name, line)))
+        self.worker_manager = SimpleNamespace(state=self.workers, on_worker_info=self.line)
         self.spawned = []
         self.noted = 0
         self.daily = SimpleNamespace(note_full_update=self.note)
+
+    def line(self, name, line):
+        self.lines.append((name, line))
 
     def note(self):
         self.noted += 1
@@ -68,6 +70,18 @@ def langs(monkeypatch):
         return ['zh-CN']
     monkeypatch.setattr(start_update, 'page_langs', page_langs)
     return real
+
+
+@pytest.fixture(autouse=True)
+def lines_take_no_time(monkeypatch):
+    """The clock of run_update() jumps on while a thread works, the end of an update would overtake its last line"""
+    in_thread = trio.to_thread.run_sync
+
+    async def run_sync(func, *args, **kwargs):
+        if getattr(func, '__func__', None) is Manager.line:
+            return func(*args)
+        return await in_thread(func, *args, **kwargs)
+    monkeypatch.setattr(trio.to_thread, 'run_sync', run_sync)
 
 
 def run_update(update, *steps, flow='startup'):
