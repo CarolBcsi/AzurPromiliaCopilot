@@ -92,6 +92,7 @@ def test_t24_yellow_patch_and_green_leaf_decoy_never_trigger_blind_attacks(monke
     ui._mg_move_to = Mock(return_value=True)
     ui._mg_diag = Mock()
     ui._mg_claim_all_rewards = Mock()
+    ui.camera_set = Mock()
     ui.is_in_main = lambda: True
     ui.is_field_combat = lambda: False
     ui.field_special_kibo = lambda: None

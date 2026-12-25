@@ -1,0 +1,174 @@
+"""T24 阻止捣乱的地息灵: what she does in a round, and rounds against the game's own rules."""
+import math
+from types import SimpleNamespace
+
+import pytest
+
+from tasks.explore.minigames import mole_pilot
+from tasks.explore.minigames.mole_pilot import REACHES, Pilot, Post, clear, plan_post
+from tasks.map.route.walk import load_walk
+from tests.explore import mole_sim
+
+HOLES = [(0., 5., 0.), (4., 6., 0.), (-9., 4., 0.)]
+
+
+class Stick:
+    """The joystick with a clock: a touch takes the time it waits"""
+
+    def __init__(self):
+        self.now, self.camera, self.is_down, self.sent = 10., 0., False, []
+
+    def steer(self, bearing, radius, after=0.):
+        self.now += after
+        self.sent.append(('go', round((bearing + 180.) % 360. - 180.), round(self.now, 2)))
+        self.is_down = True
+
+    def release(self, after=0.):
+        self.now += after
+        self.sent.append(('stop', round(self.now, 2)))
+        self.is_down = False
+
+    def tap(self, point, delay_ms=0):
+        self.now += delay_ms / 1000.
+        self.sent.append(('swing', round(self.now, 2)))
+
+
+POST = Post((0., 0.), 0.)
+
+
+def _pilot(moles=(), place=(0., 0.), post=POST):
+    """`moles`: (hole, column) seen on every look"""
+    stick = Stick()
+    pilot = Pilot(SimpleNamespace(joystick=stick), SimpleNamespace(id=1), HOLES, post, clock=lambda: stick.now,
+                  see=lambda image, here, view, holes, floor: sorted(
+                      (math.dist(here, hole[:2]), hole, None, column) for hole, column in seen))
+    seen = list(moles)
+
+    def look(at=place, camera=0.):
+        pilot.look(None, SimpleNamespace(position=at, camera=camera), stick.now, stick.now - .1)
+
+    return pilot, stick, look, seen
+
+
+def test_she_runs_at_the_mole_she_is_at_first_and_swings_on_the_way():
+    pilot, stick, look, _ = _pilot([(HOLES[0], 640), (HOLES[1], 860)])
+    look()
+    pilot.act()
+    # Five metres away: she is not there before the next look
+    assert [s[0] for s in stick.sent] == ['go'] and stick.sent[0][1] == 0
+    stick.now += .35
+    look((0., 3.))
+    pilot.act()
+    go, swing = stick.sent[1:]
+    # 2 m, less the way until the push shows, to 1.1 m from it, in one touch with the run
+    assert go[0] == 'go' and swing[0] == 'swing' and swing[1] - go[2] == pytest.approx(.9 / 4.25, abs=.25)
+    assert pilot.strikes == 1 and HOLES[0] not in pilot.moles and HOLES[1] in pilot.moles
+
+
+def test_a_swing_faces_its_mole_until_it_hits():
+    pilot, stick, look, seen = _pilot([(HOLES[0], 640)], (0., 4.))
+    look()
+    pilot.act()
+    hit = stick.sent[-1][1]
+    seen.clear()
+    stick.now = hit + .3
+    look((0., 4.))
+    pilot.act()
+    # Home again, but not before the swing is over
+    kind, angle, until = stick.sent[-1]
+    assert kind == 'go' and abs(angle) == 180 and until == pytest.approx(hit + mole_pilot.SWING, abs=.01)
+
+
+def test_the_picture_from_before_the_hit_shows_no_new_mole():
+    pilot, stick, look, _ = _pilot([(HOLES[0], 640)], (0., 4.))
+    look()
+    pilot.act()
+    look((0., 4.))
+    assert HOLES[0] not in pilot.moles
+    # Still there after it: missed, and as old as it was
+    begun = pilot.struck[HOLES[0]][1]
+    stick.now += .8
+    look((0., 4.))
+    assert pilot.moles[HOLES[0]][0] == begun and pilot.tally[0] == [0, 1]
+
+
+def test_no_swing_with_something_beside_her():
+    pilot, stick, look, _ = _pilot([(HOLES[0], 640)], (0., 4.))
+    look()
+    pilot.act(lambda: False)
+    assert [s[0] for s in stick.sent] == ['go', 'stop'] and not pilot.strikes
+
+
+def test_a_mole_that_is_gone_before_she_is_there_is_left():
+    pilot, stick, look, _ = _pilot([(HOLES[2], 100)])
+    look()
+    stick.now += 1.6
+    look()
+    pilot.act()
+    assert not stick.sent
+
+
+def test_moles_do_not_stay_for_ever():
+    pilot, stick, look, seen = _pilot([(HOLES[0], 640)], (0., -2.))
+    look()
+    seen.clear()
+    stick.now += .3
+    look((0., -2.))
+    # One look without it: grass moves. Hidden behind her it stays as long as it can be there
+    assert HOLES[0] in pilot.moles
+    stick.now += 2.6
+    look((0., -2.))
+    assert not pilot.moles
+
+
+def test_the_reach_is_learnt_from_hits_and_misses():
+    pilot, *_ = _pilot()
+
+    def swing(rung, met):
+        pilot.swung = rung
+        pilot.scored() if met else pilot._learn(1)
+        return pilot.rung
+
+    # A hit lets her try from farther, a miss there takes her back
+    assert [swing(0, True), swing(1, True), swing(2, False)] == [1, 2, 1]
+    # One miss after three hits says little, and the first step is always left
+    assert [swing(1, True), swing(1, True), swing(1, False)] == [1, 1, 1]
+    pilot, *_ = _pilot()
+    assert [swing(0, False), swing(0, False)] == [0, 0]
+    assert len(REACHES) == len(pilot.tally)
+
+
+def test_the_view_is_the_middle_of_its_readings():
+    """20505: a third of the cones 15 to 18 degrees off"""
+    pilot, stick, look, _ = _pilot()
+    for camera in (44., 30., 44., 29., 43., 359., 44.):
+        stick.now += .3
+        look(camera=camera)
+    assert pilot.view == 43.
+
+
+def test_what_can_be_read():
+    # Beside her and out to the edges of the screen, not behind her body, not behind the camera, not across the field
+    assert clear((0., 0.), 0., (2., 4.)) == 1. and clear((0., 0.), 0., (3., 1.5)) > 0.
+    assert clear((0., 0.), 0., (0., 4.)) == 0. and clear((0., 0.), 0., (1., -4.)) == 0.
+    assert clear((0., 0.), 0., (3., 11.)) == 0.
+
+
+@pytest.mark.parametrize('plid', (12055, 12056, 20015, 20016, 20267, 20268, 20505))
+def test_every_field_has_a_post(plid):
+    spec, holes, sign = mole_sim.course(plid)
+    post = plan_post(load_walk(spec.plane), sign, holes)
+    assert sum(clear(post.point, post.view, h) for h in holes) >= 3
+    assert max(math.dist(post.point, h[:2]) for h in holes) < 13.
+
+
+@pytest.mark.parametrize('plid', (20267, 12056))
+@pytest.mark.parametrize('kwargs', ({}, dict(look=.5, age=.3)))
+def test_rounds(plid, kwargs):
+    spec, holes, sign = mole_sim.course(plid)
+    post = plan_post(load_walk(spec.plane), sign, holes)
+    scores = [mole_sim.play(plid, post, seed, **kwargs).moles.score for seed in range(6)]
+    params = spec.parsed_params()
+    assert sum(s >= int(params['tier1']) for s in scores) >= 5, scores
+    if not kwargs:
+        assert sum(s >= int(params['tier3']) for s in scores) >= 4, scores

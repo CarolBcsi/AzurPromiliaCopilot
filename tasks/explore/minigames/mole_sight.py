@@ -48,7 +48,9 @@ Y_NEAR = 40.
 X_FAR, X_NEAR, NEAR_METRES = 90., 120., 5.5
 # Holes the reading looks at
 VIEW_METRES = (1.2, 10.)
-VIEW_ANGLE = 34.
+# and the columns of the screen a mark can show in. Until 12-25 only holes up to 34 degrees off the view were read: of
+# 328 frames of 12-16, all 32 further out were live moles, up to 56 degrees
+VIEW_X = (30, 1250)
 # The character stands here on the screen: a question mark behind it cannot be seen, golden ink on it is hers.
 # 05:16 frames 119-128: a mole half hidden by her hair still showed its whole question mark above it.
 PLAYER_BOX = (585, 290, 700, 570)
@@ -69,6 +71,11 @@ def project_x(dist, angle, focal=FOCAL):
     """Screen column of a point `dist` metres away, `angle` degrees right of the camera."""
     a = math.radians(angle)
     return 640 + focal * dist * math.sin(a) / (dist * math.cos(a) + 4)
+
+
+def on_screen(dist, angle):
+    """If a point stands before the camera and between the sides of the screen"""
+    return dist * math.cos(math.radians(angle)) + 4. > 1. and VIEW_X[0] <= project_x(dist, angle) <= VIEW_X[1]
 
 
 def mound_y(dist, rise=0.):
@@ -174,7 +181,7 @@ def visible_moles(image, here, camera, holes, floor=None):
     for hole in holes:
         dist = math.dist(here, hole[:2])
         angle = angle_diff(bearing(here, hole), camera)
-        if not (VIEW_METRES[0] <= dist <= VIEW_METRES[1] and abs(angle) < VIEW_ANGLE):
+        if not (VIEW_METRES[0] <= dist <= VIEW_METRES[1] and on_screen(dist, angle)):
             continue
         x0 = project_x(dist, angle)
         y0 = mound_y(dist, 0. if floor is None else hole[2] - floor)
