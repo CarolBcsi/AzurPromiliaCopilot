@@ -586,9 +586,79 @@ class TestCovered:
             for _ in range(200):
                 yield
 
-        main.special_word_ahead, main.special_other_ahead, main.loop = ahead, lambda: other, loop
+        main.special_word_ahead, main.special_other_ahead, main.loop = ahead, lambda marker=False: other, loop
         assert not main.special_aim() and main.hold.log == ['cancel'] and main._special_covered
         assert special_catch.AIM_HIDDEN_SECONDS <= clock[0] - 100 <= special_catch.AIM_HIDDEN_SECONDS + 2
+        assert main._special_other is other
+
+
+class TestNeighbour:
+    """
+    12-26 06:03: the marker of a 闪光小浮蝶 17 m off, an ordinary 浮蝶 nearer to her on the same line. The card went to
+    that one, at 100 %.
+    The rule rests on this one bad throw. Of 49 pictures of throws 17 went by the marker: 3 caught the marked one, this
+    one caught the other, and the rest caught nothing, so they do not tell what the lock was on. It refuses this one
+    alone.
+    """
+
+    @pytest.mark.parametrize('point, scale, ahead', [
+        # The bad throw, then the plates on the pictures of two that caught the marked one. The first of those is 1 px
+        # outside of the limit
+        ((664, 309), 0.98, True), ((698, 271), 0.98, False), ((761, 110), 1.71, False)])
+    def test_its_plate(self, monkeypatch, point, scale, ahead):
+        main = Aimer([(HERE, True)])
+        monkeypatch.setattr(special_catch, 'guard_plates', lambda image, area=None: [KiboPlate(point, 0.9, scale)])
+        monkeypatch.setattr(special_catch, 'has_label', lambda image, plate: True)
+        monkeypatch.setattr(special_catch, 'plate_scale', lambda image, plate: scale)
+        assert main.special_other_ahead(marker=True) is ahead
+
+    def test_the_marker_and_its_own_plate(self):
+        # Both may show where the marker goes out. No word was read then
+        image = load('kibo/special_name_calm')
+        plate = special_plates(image)[0]
+        main = Aimer([(HERE, True)])
+        main.device.image = np.roll(image, (360 - plate.body[1], 640 - plate.body[0]), axis=(0, 1))
+        assert main._special_word is None and not main.special_other_ahead(marker=True)
+        main.device.image = load('kibo/special_name_hidden')
+        plate = special_plates(main.device.image)[0]
+        main.device.image = np.roll(main.device.image, (360 - plate.body[1], 640 - plate.body[0]), axis=(0, 1))
+        assert main.special_other_ahead(marker=True)
+
+    @staticmethod
+    def aimer(monkeypatch, looks, ahead, free=None, side=0):
+        clock = [100.]
+        monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: clock[0])
+        monkeypatch.setattr(special_catch, 'kibo_box_free', lambda config: free)
+        main = Aimer(looks)
+        main._special_side = side
+
+        def screenshot():
+            clock[0] += 1.
+
+        main.aim_screenshot, main.special_other_ahead = screenshot, lambda marker=False: marker and ahead(main)
+        return main
+
+    def test_onto_its_body(self, monkeypatch):
+        # As at 06:03, its body 52 px above the crosshair. In the middle of the picture the lock is its own
+        main = self.aimer(monkeypatch, [((618, 308), True), ((641, 358), True)], lambda main: len(main.looks) > 1)
+        assert main.special_aim() and not main._special_covered and main.aim_how == 'special marker'
+        moves = main.hold.log
+        assert len(moves) == 2 and moves[-1] == 'throw' and moves[0] != (0, 0), moves
+
+    @pytest.mark.parametrize('free, side, thrown', [
+        # From another side first, as long as there is one, whatever the house has
+        (None, 0, False), (50, 4, False),
+        # Then the card may go to the one before it, if both have room
+        (None, 5, True), (2, 5, True), (1, 5, False), (0, 5, False)])
+    def test_before_it_wherever_she_looks(self, monkeypatch, free, side, thrown):
+        main = self.aimer(monkeypatch, [((641, 358), True)], lambda main: True, free=free, side=side)
+        assert main.special_aim() is thrown
+        assert main._special_other is main._special_covered is not thrown
+
+    def test_a_rare_one_has_a_plate_of_its_own(self, monkeypatch):
+        main = self.aimer(monkeypatch, [((641, 358), True)], lambda main: True)
+        main._rare = True
+        assert main.special_aim()
 
 
 class TestUnreadName:

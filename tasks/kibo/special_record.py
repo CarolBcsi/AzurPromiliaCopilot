@@ -2,6 +2,9 @@
 Where a special kibo was seen and not caught: kept over a failed task and a restart of the game, for the next task that
 walks. One stays: seen 12-24 23:08 on a farming walk that ended as stuck, still there at 23:42 after the game was
 started again, caught with one card.
+
+A place belongs to the kibo that stood there. On 12-26 three stood within 90 m of each other, two of them had no place,
+and the third lost its own when another one was caught 51 m from it.
 """
 import math
 import time
@@ -13,16 +16,52 @@ PLACE_SECONDS = 86400
 # Tries at one kibo, the one that saw it included, and seconds between two of them
 PLACE_TRIES = 3
 PLACE_WAIT = 600
-# Two places this close are one kibo, metres: it walks, and the marker's distance counts the height too
+# Two places this close may be one kibo, metres: it walks, and the marker's distance counts the height too
 PLACE_METRES = 60.
+
+
+def species_told(name):
+    """
+    Args:
+        name (str): Of a plate or a showcase, with the word before it or without, CN or JP
+
+    Returns:
+        int: Id of KiboSpecies, 0 if none is in it. The first one of two with the same name
+    """
+    from tasks.kibo.keywords import KiboSpecies
+    known = [(len(n), -species.id) for species in KiboSpecies.instances.values()
+             for n in (species.cn, species.jp) if n and n in (name or '')]
+    return -max(known)[1] if known else 0
+
+
+def is_other(row, species=0, kind=''):
+    """
+    Args:
+        row (dict): Of SpecialPlaces
+        species (int): Id of KiboSpecies, 0 if not known
+        kind (str): Of special_kind(), '' if not known
+
+    Returns:
+        bool: If what is known of both tells that it is another kibo
+    """
+    from tasks.kibo.keywords import KiboSpecies
+    if kind and row['kind'] and kind != row['kind']:
+        return True
+    if not species or not row['species'] or species == row['species']:
+        return False
+    # Two species can have one name
+    names = [getattr(KiboSpecies.instances.get(i), 'cn', i) for i in (species, row['species'])]
+    return names[0] != names[1]
 
 
 class SpecialPlaces:
     """
-    config/<config>.kibo_special.json: {'places': [{'plane', 'x', 'z', 'y', 'seen', 'tries', 'tried'}]}
+    config/<config>.kibo_special.json: {'places': [{'plane', 'x', 'z', 'y', 'species', 'kind', 'seen', 'tries',
+    'tried'}]}
 
     y: Height of the ground it stands on, None if that was not told
-
+    species, kind: Id of KiboSpecies and special_kind(), 0 and '' if its plate was not read. Files of before 0.4.48
+        have neither
     seen, tried: Unix time it was seen last, and of the last try
     tries: Counted before each one, a try that ends in an error is one too
     """
@@ -31,21 +70,37 @@ class SpecialPlaces:
         self.file = file
         self.readonly = readonly
         data = file.load() if not readonly and file.exists() else {}
-        self.places = list(data.get('places') or [])
+        self.places = [{'species': 0, 'kind': '', **row} for row in data.get('places') or []]
 
     @classmethod
     def for_config(cls, config):
         return cls(ConfigFile(config, 'kibo_special'), readonly=bool(getattr(config, 'is_template_config', False)))
 
-    def near(self, plane, position, metres=PLACE_METRES):
+    @staticmethod
+    def key(row):
         """
         Returns:
-            list[dict]: The rows of a place
+            tuple: What find() knows it by, in the file too, until it is moved
         """
-        return [row for row in self.places
-                if row['plane'] == plane and math.dist((row['x'], row['z']), position) <= metres]
+        return row['plane'], row['x'], row['z']
 
-    def add(self, plane, position, now=None, y=None):
+    def find(self, key):
+        """
+        Returns:
+            dict | None: The row of a key()
+        """
+        return next((row for row in self.places if self.key(row) == key), None)
+
+    def near(self, plane, position, metres=PLACE_METRES, species=0, kind=''):
+        """
+        Returns:
+            list[dict]: The rows that may be the kibo at a place, nearest first
+        """
+        rows = [(math.dist((row['x'], row['z']), position), row) for row in self.places
+                if row['plane'] == plane and not is_other(row, species, kind)]
+        return [row for away, row in sorted(rows, key=lambda r: r[0]) if away <= metres]
+
+    def add(self, plane, position, now=None, y=None, species=0, kind='', apart=()):
         """
         One is seen here, now.
 
@@ -54,21 +109,32 @@ class SpecialPlaces:
             position (tuple[float, float] | None): World (x, z)
             now (float): Unix time
             y (float | None): Height of the ground there, that of an earlier sighting stays if it is not known now
+            species (int): Id of KiboSpecies, 0 if not known
+            kind (str): Of special_kind(), '' if not known
+            apart (iterable[tuple]): key() of the rows whose kibo stand there at the same time
 
         Returns:
-            dict | None: Its row, a new one has no try yet
+            dict | None: Its row: the nearest one that may be it, moved here, or a new one without a try
         """
         if not plane or position is None:
             return None
         now = time.time() if now is None else now
-        rows = [row for row in self.near(int(plane), position) if now - row['seen'] < PLACE_SECONDS]
-        row = {'plane': int(plane), 'x': round(float(position[0]), 1), 'z': round(float(position[1]), 1),
-               'y': next((r['y'] for r in rows if r.get('y') is not None), None) if y is None else round(float(y), 1),
-               'seen': int(now), 'tries': max((r['tries'] for r in rows), default=0),
-               'tried': max((r['tried'] for r in rows), default=0)}
-        self.remove(row['plane'], position)
-        self.places.append(row)
+        row = next((row for row in self.near(int(plane), position, species=species, kind=kind)
+                    if now - row['seen'] < PLACE_SECONDS and self.key(row) not in apart), None)
+        if row is None:
+            row = {'plane': int(plane), 'y': None, 'species': 0, 'kind': '', 'tries': 0, 'tried': 0}
+            self.places.append(row)
+        self.move(row, position, y=y, species=species, kind=kind)
+        row['seen'] = int(now)
         return row
+
+    @staticmethod
+    def move(row, position, y=None, species=0, kind=''):
+        """What is told of it now, what is not told stays"""
+        row['x'], row['z'] = round(float(position[0]), 1), round(float(position[1]), 1)
+        if y is not None:
+            row['y'] = round(float(y), 1)
+        row.update({name: value for name, value in (('species', species), ('kind', kind)) if value})
 
     @staticmethod
     def count(row, now=None):
@@ -81,20 +147,39 @@ class SpecialPlaces:
         """Out of reach, one more try is left at most: it may have come down"""
         row['tries'] = max(row['tries'], PLACE_TRIES - 1)
 
-    def remove(self, plane, position):
-        """It is caught or gone, or the player's settings end it"""
-        near = self.near(plane, position)
-        self.places = [row for row in self.places if row not in near]
+    @staticmethod
+    def no_try(row):
+        """What was counted was none: nothing could be caught, or another one was there"""
+        row['tries'] = max(row['tries'] - 1, 0)
 
-    def due(self, now=None):
+    def remove(self, row):
+        """It is caught or gone, or the player's settings end it"""
+        self.places = [other for other in self.places if other is not row]
+
+    def due(self, now=None, plane=0, position=None, kinds=None, done=()):
         """
+        Args:
+            now (float): Unix time
+            plane (int): Where she is
+            position (tuple[float, float] | None): And where on it, None if not known
+            kinds (Collection[str] | None): Those the player wants caught, None for all
+            done (Collection[tuple]): key() of those it went to already
+
         Returns:
-            dict | None: The place to go back to, the one seen last
+            dict | None: The place to go back to: first one whose plate was read, then the nearest, then the one seen
+                last
         """
         now = time.time() if now is None else now
         rows = [row for row in self.places if now - row['seen'] < PLACE_SECONDS and row['tries'] < PLACE_TRIES
-                and now - row['tried'] >= PLACE_WAIT]
-        return max(rows, key=lambda row: row['seen'], default=None)
+                and now - row['tried'] >= PLACE_WAIT and self.key(row) not in done
+                and (kinds is None or (row['kind'] in kinds if row['kind'] else bool(kinds)))]
+
+        def order(row):
+            here = row['plane'] == plane and position is not None
+            away = math.dist((row['x'], row['z']), position) if here else math.inf
+            return not (row['species'] or row['kind']), away, -row['seen']
+
+        return min(rows, key=order, default=None)
 
     def save(self, now=None):
         if not self.readonly:
