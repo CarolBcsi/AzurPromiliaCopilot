@@ -34,7 +34,8 @@ from tasks.daily.keywords import ActivityQuest_6, ActivityQuest_7, ActivityQuest
 from tasks.explore.region_plan import ExplorePanelStore
 from tasks.gather.gather import EGG_THRESHOLD, Gather
 from tasks.home.cards import needs_card_crafting
-from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_room, kibo_room_kept, kibo_room_special
+from tasks.kibo.box_full import (
+    BOX_FULL_DELAY, kibo_box_room, kibo_room_kept, kibo_room_special, kibo_room_unknown)
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.collect import SPECIAL_ROOM_TEXT, collect_blockers, collect_stops, stops_for_team
 from tasks.kibo.hunt import HUNT_PLANES
@@ -689,8 +690,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             ConfigFile(self.config, 'kibo_collect_settings').save({key: getattr(config, key) for key in self.SETTINGS})
         species = collect_species(config.Scope)
         self.collect_counts_read(species)
-        # While the last places are kept it is asked before the plan: all houses are counted then
-        room = config.Goal > 1 and kibo_room_kept(self.config) and kibo_box_room(self, kept=True)
+        # While the last places are kept, or it is not known how many are left, it is asked before the plan: all houses
+        # are counted then
+        unknown = kibo_room_unknown(self.config)
+        room = config.Goal > 1 and (unknown or kibo_room_kept(self.config)) and kibo_box_room(self, kept=True)
         goal = self.collect_goal()
         first, more = self.kibo_collect_wanted(species, goal)
         blocked = self.collect_report(species, goal)
@@ -713,7 +716,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             return
 
         # Without room nothing is worth the way: a hatched kibo needs its place like a caught one
-        full = not (room or kibo_box_room(self, kept=kibo_room_special(self.config)))
+        full = not (room or kibo_box_room(self, kept=unknown or kibo_room_special(self.config)))
         if full:
             logger.warning('[KiboCollect] 奇波小屋满了，等有空位再抓 / no room for kibo, nothing to do until there is')
         elif kibo_room_special(self.config):
