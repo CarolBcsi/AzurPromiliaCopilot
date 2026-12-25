@@ -11,7 +11,7 @@ from alasio.logger import logger
 from assets.login.asset import (
     LOGIN_AGE_RATING, LOGIN_DOWNLOAD_FAILED, LOGIN_DOWNLOAD_RETRY, LOGIN_START, LOGIN_UPDATE_CHECK,
     LOGIN_UPDATE_CONFIRM)
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import POPUP_CLOSE, POPUP_CONFIRM
 from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.config.server import is_system_question_package
@@ -360,7 +360,7 @@ class Login(UI):
         """
         if not self.appear(POPUP_CONFIRM):
             self._new_version_left = True
-            return False
+            return self.handle_login_message()
         if not self.appear(POPUP_CONFIRM, interval=2):
             return False
         text = self.dialog_text()
@@ -374,6 +374,28 @@ class Login(UI):
             self._new_version_left = False
         save_frame(self.device.image, 'login', 'dialog', keep=30)
         self.device.click(POPUP_CONFIRM)
+        return True
+
+    def handle_login_message(self):
+        """
+        A message without a button, only with its X: ログアウト, 通信がタイムアウトしました。 (JP 12-25). It stays until
+        somebody closes it, the login waited for the stuck timer and started the game again.
+
+        Returns:
+            bool: If closed, the title page comes back
+
+        Raises:
+            GameMaintenanceError, GameUpdateError, OtherDeviceError, NeedPlayerError: See check_login_notice()
+        """
+        if not self.appear(POPUP_CLOSE, interval=2):
+            return False
+        text = self.dialog_text()
+        logger.attr('LoginMessage', text)
+        self.check_login_notice(text)
+        if not isinstance(server_notice(text), GameNotRunningError):
+            # Not known what it is about
+            return False
+        self.device.click(POPUP_CLOSE)
         return True
 
     def handle_app_login(self):

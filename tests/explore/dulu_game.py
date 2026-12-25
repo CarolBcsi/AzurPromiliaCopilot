@@ -4,6 +4,8 @@ errors measured on our recorded rounds.
 A Dulu (bevtree_puzzle_herd_dulu, .._escape, .._idle): with the player within 8 m it stops for 0.35 s, then every 0.3 s
 takes a point 3-5 m away in a cone straight away from him and runs there at 5 m/s. Out of his reach it stops, and 5 s
 later strolls back to within 2 m of its first place at 2 m/s.
+It stops every time he comes near: in the five rounds of 12-25 the nearest Dulu was 5 to 7 m off in 45 of 100 looks
+near one, here in 50. With the stop only once in 5 s, as this was before, in 24.
 """
 import math
 import random
@@ -20,6 +22,7 @@ from tasks.map.control.waypoint import GotoController
 from tasks.map.route.walk import load_walk
 
 TICK = .05
+BUSY = 4.
 
 
 @dataclass
@@ -43,11 +46,23 @@ class Errors:
     place: float = .1
     raster: float = .84
     lost: float = .01
-    # Seconds a look takes to be worked out, until the next one, share of those that take longer, and how long
-    cost: float = .28
-    period: float = .15
-    slow: float = .08
-    pause: float = .7
+    # Seconds of a look, from 1440 looks of the five rounds of 12-25 17:36 to 18:00, .40 to .64 apart by the median and
+    # .83 to 1.15 at the slowest tenth: from an order to the next picture, from there to the counter, the counter and
+    # the clock, the minimap, the distance of one marker, the decision. Each is that times a log-normal of `uneven`
+    shot: float = .07
+    checks: float = .04
+    counter: float = .16
+    minimap: float = .09
+    metres: float = .003
+    think: float = .025
+    uneven: float = .3
+    # A busy host is slow for seconds on end (a look and the one eight later still go together, .08 to .36): the most a
+    # whole round is slower than that, and the log-normal of every BUSY seconds
+    host: float = 1.35
+    bursts: float = .25
+    # Share of the looks that take longer, and how long
+    slow: float = .02
+    pause: float = .6
     # Seconds from an order to the character's answer
     hand: float = .32
     # Degrees of a marker on the rim beside its ellipse
@@ -60,6 +75,8 @@ class Errors:
     turn_spread: float = .055
     turn_weak: float = .08
     turn_seconds: float = 1.1
+    # Seconds the drag itself takes, nothing else is done meanwhile
+    drag: float = .25
 
 
 def parts(spec):
@@ -73,12 +90,12 @@ class Bird:
         self.way = None
         self.goal = self.stroll = None
         self.pick = self.quiet = self.wait = 0.
-        self.notice = -9.
+        self.startled = True
         self.unread = False
 
     def step(self, player, move, ground, cone, now, rng):
         if math.dist(player, self.place) >= 8.:
-            self.goal = None
+            self.goal, self.startled = None, True
             if now - self.quiet > 5.:
                 if self.stroll is None or math.dist(self.place, self.stroll) < .3 or rng.random() < .003:
                     a, r = rng.uniform(0, 2 * math.pi), 2 * rng.random()
@@ -90,8 +107,8 @@ class Bird:
                     self.go(self.stroll, 2., move)
             return
         self.quiet, self.stroll = now, None
-        if now - self.notice > 5. and self.goal is None:
-            self.notice, self.wait = now, now + .35
+        if self.startled:
+            self.startled, self.wait = False, now + .35
         if now < self.wait:
             return
         if self.goal is None or now >= self.pick:
@@ -134,6 +151,10 @@ class Game:
         self.stick, self.speed, self.orders, self.facing = None, 0., [], None
         self.map_camera = None
         self.trace = []
+        # Every look takes that much longer than measured by the median, by the seconds of the round
+        host = self.rng.uniform(1., self.errors.host)
+        self.busy = [host * math.exp(self.rng.gauss(0., self.errors.bursts)) for _ in range(100)]
+        self.due, self.picture = 0., self.shoot()
         self.device = SimpleNamespace(image=None)
         self.minimap = SimpleNamespace(update=self.fix, position=None)
         self.joystick = SimpleNamespace(camera=None, steer=self.steer, release=lambda: self.order(None), jump=self.jump,
@@ -156,10 +177,9 @@ class Game:
         monkeypatch.setattr(dulu_herd, 'Timer', Clock)
         monkeypatch.setattr(dulu_herd, 'time', SimpleNamespace(monotonic=lambda: game.now))
         monkeypatch.setattr(dulu_herd, 'read_markers', lambda image: self.markers())
-        monkeypatch.setattr(dulu, 'escort_hud', lambda ui: self.left > 0 and bool(self.birds))
-        monkeypatch.setattr(escort, '_herd_count', lambda ui, total: total - len(self.birds))
-        monkeypatch.setattr(dulu_herd, 'OCR_HERD_CLOCK', SimpleNamespace(
-            ocr_single_line=lambda image: f'{int(self.left) // 60:02d}:{int(self.left) % 60:02d}:00'))
+        monkeypatch.setattr(dulu, 'escort_hud', self.hud)
+        monkeypatch.setattr(escort, '_herd_count', self.count)
+        monkeypatch.setattr(dulu_herd, 'OCR_HERD_CLOCK', SimpleNamespace(ocr_single_line=self.clock))
 
     # ---- the world ----
     @property
@@ -238,9 +258,33 @@ class Game:
         e, rng = self.errors, self.rng
         ratio = rng.gauss(e.turn, e.turn_spread) * (.6 if rng.random() < e.turn_weak else 1.)
         self.turning = self.view, degrees * ratio, self.now + .2
-        self.run(.25)
+        self.run(e.drag)
 
     # ---- eyes ----
+    def shoot(self):
+        """What the picture of a look shows, however long it takes to read it"""
+        return SimpleNamespace(here=self.here, view=self.view, facing=self.facing, left=self.left,
+                               birds=[(b, b.place) for b in self.birds])
+
+    def takes(self, seconds):
+        self.due += seconds * self.busy[int(self.now / BUSY) % 100] * math.exp(self.rng.gauss(0., self.errors.uneven))
+        ticks = int(self.due / TICK)
+        self.due -= ticks * TICK
+        self.run(ticks * TICK)
+
+    def hud(self, ui):
+        self.takes(self.errors.checks)
+        return self.picture.left > 0 and bool(self.picture.birds)
+
+    def count(self, ui, total):
+        self.takes(self.errors.counter / 2)
+        return total - len(self.picture.birds)
+
+    def clock(self, image):
+        self.takes(self.errors.counter / 2)
+        left = int(self.picture.left)
+        return f'{left // 60:02d}:{left % 60:02d}:00'
+
     def loop(self, timeout=None, **kwargs):
         # A limit of its own (the walk), or the clock of the round
         limit = getattr(timeout, 'limit', self.duration + 20.)
@@ -248,7 +292,10 @@ class Game:
             timeout.start()
         while self.now < limit:
             e = self.errors
-            self.run(e.pause if self.rng.random() < e.slow else max(.05, self.rng.gauss(e.period, .05)))
+            if self.rng.random() < e.slow:
+                self.run(e.pause)
+            self.takes(e.shot)
+            self.picture = self.shoot()
             yield
 
     def appear(self, *args):
@@ -258,18 +305,19 @@ class Game:
         return True
 
     def fix(self, *args, **kwargs):
-        e, rng = self.errors, self.rng
-        cone = self.view + (rng.uniform(40, 320) if rng.random() < e.flip else rng.gauss(0, e.cone))
+        e, rng, seen = self.errors, self.rng, self.picture
+        self.takes(e.minimap)
+        cone = seen.view + (rng.uniform(40, 320) if rng.random() < e.flip else rng.gauss(0, e.cone))
         place = None if rng.random() < e.lost else tuple(
-            round(v / e.raster) * e.raster + rng.gauss(0, e.place) for v in self.here)
-        return SimpleNamespace(position=place, camera=cone % 360, similarity=.97, local=True, rotation=self.facing)
+            round(v / e.raster) * e.raster + rng.gauss(0, e.place) for v in seen.here)
+        return SimpleNamespace(position=place, camera=cone % 360, similarity=.97, local=True, rotation=seen.facing)
 
     def markers(self):
-        read, e, rng = [], self.errors, self.rng
-        for bird in self.birds:
-            r = math.dist(self.here, bird.place)
-            rel = math.radians(math.degrees(math.atan2(bird.place[0] - self.here[0], bird.place[1] - self.here[1]))
-                               - self.view + 4)
+        read, e, rng, seen = [], self.errors, self.rng, self.picture
+        for bird, place in seen.birds:
+            r = math.dist(seen.here, place)
+            rel = math.radians(math.degrees(math.atan2(place[0] - seen.here[0], place[1] - seen.here[1]))
+                               - seen.view + 4)
             ahead, side = r * math.cos(rel) + 5.25, r * math.sin(rel)
             shown = ahead > .5 and abs(side / ahead * 600) < 405
             bird.unread = rng.random() < (e.again if bird.unread else e.unseen if shown else e.unseen_rim)
@@ -282,7 +330,7 @@ class Game:
                 read.append(Marker(640 + side / ahead * 600 + rng.gauss(0, 6), 360, metres))
             else:
                 # On the ellipse, where the direction and the height over hers put it
-                up = float(np.subtract(*self.ground.at(self.ground.height, [bird.place, self.here])))
+                up = float(np.subtract(*self.ground.at(self.ground.height, [place, seen.here])))
                 up = self.pitch * (ahead - 5.25) + dulu_herd.RIM_UP * (0. if math.isnan(up) else up)
                 ring = math.atan2(side, up) + math.radians(rng.gauss(0, e.rim))
                 read.append(Marker(638 + 416 * math.sin(ring), 364 - 234 * math.cos(ring), metres,
@@ -290,7 +338,8 @@ class Game:
         if rng.random() < e.ghost:
             read.append(Marker(rng.uniform(300, 980), 300, rng.randint(1, 40)))
         # What was seen gets old while it is worked out
-        self.run(max(.1, rng.gauss(e.cost, .05)))
+        self.takes(e.metres * max(1, len(read)))
+        self.takes(e.think)
         return read
 
     def play(self):

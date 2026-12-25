@@ -22,6 +22,7 @@ from tasks.explore.minigames.camera_track import CameraTrack
 from tasks.explore.minigames.dulu_field import HALF, LAYER, Ground
 from tasks.explore.minigames.dulu_pens import PENS
 from tasks.explore.minigames.dulu_plan import FLEE, RUN_SPEED, Drive, Driver, key, load
+from tasks.explore.minigames.look_time import picture_age
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.objects import load_objects
@@ -44,6 +45,8 @@ HUD_LOST = 1.5
 HAND = .32
 # Seconds between two orders
 ORDERS = .5
+# Seconds between two readings of the clock on screen, it is only needed for the result
+CLOCK = 5.
 # Seconds without its marker after which a Dulu is not pushed any more, and more of them for every turn of the search
 UNSEEN, SEARCH = 1.6, 1.3
 # Metres a marker may be off its Dulu's expected place before a second look has to confirm it, for one at the rim and
@@ -413,13 +416,14 @@ class HerdRound:
         self.total = len(animals)
         self.far = max(FAR, max(math.dist(a[:2], pen[:2]) for a in animals) + 5.)
         self.count = 0
-        self.left = float(duration)
+        self.duration = self.left = float(duration)
         self.clock = Timer(duration + 20.).start()
-        self.counter = Timer(1.5)
+        # Between two readings of the clock its seconds are counted
+        self.counter, self.clocked = Timer(1.5), Timer(CLOCK)
         self.track = CameraTrack()
         self.target = None
         self.here = None
-        self.now = self.seen = time.monotonic()
+        self.now = self.seen = self.begun = time.monotonic()
         # (bearing seen from the camera, time) of the run going on
         self.run = None
         # (time, bearing seen from the camera or None to stand) of the last orders
@@ -464,6 +468,8 @@ class HerdRound:
         from tasks.explore.minigames.dulu import escort_hud
 
         ui = self.ui
+        # What is seen is that old by the time it is worked out
+        taken = time.monotonic() - (picture_age(ui.device) or 0.)
         if ui.appear(POPUP_CONFIRM):
             raise RoundOver('dialog')
         if not ui.is_in_main():
@@ -475,8 +481,8 @@ class HerdRound:
                 raise RoundOver('hud')
             return False
         self.gone = None
-        self.read_count()
-        before, self.now = self.now, time.monotonic()
+        before, self.now = self.now, taken
+        self.left = max(0., self.left - (self.now - before))
         fix = ui.minimap.update(ui.device.image, rotation=True)
         if fix.position is None or not getattr(fix, 'local', True) or fix.similarity < .6:
             return False
@@ -511,15 +517,21 @@ class HerdRound:
         return True
 
     def read_count(self):
-        """Counter and clock, every look while a Dulu is about to go in."""
+        """
+        Counter and clock from the picture of this look, once she has her order. The counter every look while a Dulu
+        is about to go in.
+        """
         from tasks.explore.minigames.escort import _herd_count
 
         if not self.counter.reached() and not (self.driver.pushing and self._close(4.)):
             return
         self.counter.reset()
-        left = clock_left(OCR_HERD_CLOCK.ocr_single_line(self.ui.device.image))
-        if left is not None and left <= self.left + 1:
-            self.left = left
+        if self.clocked.reached():
+            self.clocked.reset()
+            left = clock_left(OCR_HERD_CLOCK.ocr_single_line(self.ui.device.image))
+            # 3 of 1572 were read 4 s too low (12-24, 12-25): the next one puts that right
+            if left is not None and left <= self.duration - (self.now - self.begun) + 2:
+                self.left = float(left)
         count = _herd_count(self.ui, self.total)
         if count is not None and count > self.count:
             self._delivered(count)
@@ -773,6 +785,8 @@ class HerdRound:
                 if self.look():
                     if self.herd:
                         self.step()
+                    # Only now: with counter and clock read before it the order was .16 s later on every third look
+                    self.read_count()
                 elif self.gone is not None or time.monotonic() - self.seen > 1.2:
                     # Without a place she does not run on
                     self.stand()

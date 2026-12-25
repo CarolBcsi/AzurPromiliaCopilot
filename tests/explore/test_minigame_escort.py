@@ -1052,6 +1052,7 @@ def test_t26_visible_animal_at_radius_094_and_clamped_arrow_are_distinct(monkeyp
 
     monkeypatch.setattr(dulu, 'marker_centres', lambda _: [(371, 220), (1021, 265)])
     monkeypatch.setattr(dulu, 'arrow_side', lambda *_: '')
+    monkeypatch.setattr(dulu, '_drawn', lambda *_: None)
     monkeypatch.setattr(dulu.Digit, 'ocr_single_line', lambda *_: 11)
     animal, = list(dulu._markers(None))
     monkeypatch.setattr(dulu, 'marker_centres', lambda _: [(1021, 265)])

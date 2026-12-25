@@ -69,16 +69,17 @@ def _glyphs():
     return glyphs, np.array(which)[:, None], np.array(where)
 
 
-def range_of(part):
+def range_of(part, tops=RANGE_TOPS):
     """
     Args:
         part (np.ndarray): Strokes of the text under a marker, twice the size
+        tops: The rows a glyph can begin at in it
 
     Returns:
         tuple[int, float]: The number that fits best, and how well
     """
     glyphs, which, where = _glyphs()
-    part = part[RANGE_TOPS[0]:RANGE_TOPS[1] - 1 + GLYPH_HEIGHT]
+    part = part[tops[0]:tops[1] - 1 + GLYPH_HEIGHT]
     fits = np.stack([cv2.matchTemplate(part, glyph, cv2.TM_CCOEFF_NORMED).max(axis=0) for glyph in glyphs])
     fits = cv2.dilate(fits, np.ones((1, 3), np.uint8))
     first, second, metre = np.moveaxis(fits[which, where], 2, 0)
@@ -86,6 +87,25 @@ def range_of(part):
     fit = (.75 * np.minimum(first, second) + .25 * np.maximum(first, second) + .3 * metre).max(axis=1)
     number = int(fit.argmax())
     return number, float(fit[number])
+
+
+def drawn_range(image, x, y, tops=RANGE_TOPS):
+    """
+    Args:
+        image: Screenshot
+        x, y: Centre of a marker
+        tops: See range_of
+
+    Returns:
+        tuple[int, float]: The range printed under it as far as its strokes tell, and how well it fits. None at the edge
+            of the picture
+    """
+    top, bottom = y + RANGE_ROWS[0], y + RANGE_ROWS[1]
+    left, right = x - RANGE_SIDE, x + RANGE_SIDE
+    if top < 2 or left < 2 or bottom > image.shape[0] - 2 or right > image.shape[1] - 2:
+        return None
+    part = strokes(image[top - 2:bottom + 2, left - 2:right + 2])[2:-2, 2:-2]
+    return range_of(cv2.resize(part, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_CUBIC), tops)
 
 
 def read_range(image, x, y):
@@ -97,12 +117,10 @@ def read_range(image, x, y):
     Returns:
         int | None: The range printed under it, metres
     """
-    top, bottom = y + RANGE_ROWS[0], y + RANGE_ROWS[1]
-    left, right = x - RANGE_SIDE, x + RANGE_SIDE
-    if top < 2 or left < 2 or bottom > image.shape[0] - 2 or right > image.shape[1] - 2:
+    drawn = drawn_range(image, x, y)
+    if drawn is None:
         return None
-    part = strokes(image[top - 2:bottom + 2, left - 2:right + 2])[2:-2, 2:-2]
-    number, fit = range_of(cv2.resize(part, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_CUBIC))
+    number, fit = drawn
     return number if fit >= RANGE_FITS else _ocr_range(image[y + 11:y + 28, x - 20:x + 20])
 
 

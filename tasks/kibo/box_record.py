@@ -127,6 +127,8 @@ class BoxRecord:
         self.gone: List[dict] = list(data.get('released') or [])
         # The game day on which 放生确认 gave less than one reward a kibo
         self.reward_day: str = str(data.get('reward_day') or '')
+        # Runs in a row that ended because the kibo selected were not those of the list
+        self.differs: int = int(data.get('differs') or 0)
         # The last count of every house: {'time', 'occupied', 'capacity'}, {} if there is none. 'time' is from before
         # the first house, so whatever came in later, caught or hatched or given, is not in it
         self.fill: Dict[str, int] = dict(data.get('fill') or {})
@@ -139,7 +141,7 @@ class BoxRecord:
         self.file.save({'houses': {
             str(house): {'time': self.times.get(house, 0), 'kibo': [asdict(k) for k in kibo]}
             for house, kibo in sorted(self.houses.items())}, 'released': self.gone[-RELEASED_LIMIT:],
-            'reward_day': self.reward_day, 'fill': self.fill})
+            'reward_day': self.reward_day, 'differs': self.differs, 'fill': self.fill})
 
     @property
     def kibo(self) -> List[BoxKibo]:

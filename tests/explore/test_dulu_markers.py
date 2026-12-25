@@ -1,10 +1,12 @@
 """Wave 7b: Dulu markers drawn over each other, and a Dulu on a ledge above the player."""
 import math
 
+import cv2
 import pytest
 
 from alasio.testing.screenshot import image
 
+from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
 from tasks.explore.minigames import dulu
 
@@ -17,6 +19,22 @@ def _read(main):
 def test_label_merged_with_the_marker_below_keeps_its_own_range(main: UI):
     # 20111 11:05:51: the 9 m label ran into the 47 m one and read 947
     assert ((663, 258), 9, '') in _read(main)
+
+
+@pytest.mark.parametrize('name, distances, asked', [
+    ('grass_heading', [32, 9, 13], 0), ('ledge_marker', [11, 44], 0),
+    # OCR read the 9 m over the label behind it as 947
+    ('merged_labels', [47, 9, 25], 0),
+    # Half of the 8 m is under a disc: that one is still read by OCR
+    ('covered_label', [8, 24], 2),
+])
+def test_distances_are_read_by_their_strokes(monkeypatch, name, distances, asked):
+    picture = cv2.cvtColor(cv2.imread(f'collection/explore/herd/{name}.webp'), cv2.COLOR_BGR2RGB)
+    read, areas = Ocr.ocr_single_line, []
+    monkeypatch.setattr(Ocr, 'ocr_single_line', lambda self, image: (areas.append(self.name), read(self, image))[1])
+    centres = list(dulu.marker_centres(picture))
+    assert dulu._ranges(picture, centres) == distances and len(areas) == asked
+    assert [dulu._range(picture, *c) for c, d in zip(centres, distances) if d != 8] == [d for d in distances if d != 8]
 
 
 @image('explore/herd/covered_label.webp')
