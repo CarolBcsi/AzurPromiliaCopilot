@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from tasks.explore.minigames.chick_field import BODY, CELL, STEP, field
+from tasks.explore.minigames.chick_field import BODY, CELL, CLEAR, STEP, field
 
 # Metres a second on the ground and with her leaves spread: 142 and 86 strides of 12-13..12-21
 RUN = 5.7
@@ -149,6 +149,8 @@ class Ways:
         self.known, self.goals = {}, {}
         for x, z, height in things:
             self.block((x, z), height, radius=.7)
+            near = np.hypot(*(np.subtract(f.place(divmod(self.cells, f.columns)), [[x], [z]]))) < .7 + CLEAR
+            self.weight[near & (np.abs(self.floors - height) < 1.5)] = CLOSE
         self.keep()
 
     @staticmethod

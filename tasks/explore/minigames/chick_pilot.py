@@ -25,6 +25,8 @@ DELAY = .3
 CORNER, TURN, THERE = .5, .25, .45
 # Metres a second between hers in the air and on the ground
 FLYING = 4.
+# Looks until a view is taken that no two readings agree on
+PATIENT = 8
 # Seconds without a metre before something is in the way
 HELD = 1.
 # Seconds aside and forward again where something is in the way: around most things without a new plan
@@ -122,6 +124,14 @@ class Compass:
             # It swings (20011: 56, 46, 32, 22)
             self.view = self.last = view
 
+    @property
+    def best(self):
+        """The view, or what most readings say until it is sure. None as long as no two of them agree"""
+        if self.view is not None:
+            return self.view
+        near = [sum(abs(angle_diff(v, w)) < self.SAME for w in self.reads) for v in self.reads]
+        return self.reads[near.index(max(near))] if max(near, default=0) > 1 else None
+
     def went(self, view):
         """The view by her way since the last picture"""
         if self.view is None or abs(angle_diff(view, self.view)) < self.WRONG:
@@ -215,7 +225,9 @@ class Pilot:
             self.compass.read(fix.camera)
             self._went(old, before)
             self._climbed(before)
-            view = self.compass.view if self.compass.view is not None else self.compass.last
+            view = self.compass.best
+            if view is None and self.looks >= PATIENT:
+                view = self.compass.last
             if view is not None:
                 ui.joystick.camera = view
             self._pass(old or fix.position, fix.position)
@@ -328,15 +340,22 @@ class Pilot:
             self.look()
 
     def stop(self, after=0.):
+        # The touch is on its way for as long as it takes
+        then = self.clock() + after
         self.ui.joystick.release(after=after)
-        self.motion.push(self.clock() + after)
-        self.sent = [*self.sent[-20:], (self.clock() + after + DELAY, None)]
+        self.motion.push(then)
+        self.sent = [*self.sent[-20:], (then + DELAY, None)]
 
-    def go(self, angle):
-        joystick = self.ui.joystick
-        joystick.steer(angle, radius=40)
-        self.sent = [*self.sent[-20:], (self.clock() + DELAY, (angle - joystick.camera) % 360.)]
-        self.motion.push(self.clock(), angle, GLIDE if self.flying else RUN)
+    def go(self, angle, after=0.):
+        """
+        Args:
+            angle: Bearing
+            after: Seconds she goes on before as she does now, finer than a picture
+        """
+        joystick, then = self.ui.joystick, self.clock() + after
+        joystick.steer(angle, radius=40, after=after)
+        self.sent = [*self.sent[-20:], (then + DELAY, (angle - joystick.camera) % 360.)]
+        self.motion.push(then, angle, GLIDE if self.flying else RUN)
 
     def tap(self):
         # In the world an attack lies where this button is: never without it
@@ -363,11 +382,14 @@ class Pilot:
         """
         speed, corner = (GLIDE, TURN) if self.flying else (RUN, CORNER)
         since, furthest, best = self.clock(), 0, math.inf
-        n = tried = 0
+        n = m = tried = 0
         self.beside = None
         while True:
             now = self.clock()
             here = self.motion.at(now + DELAY)
+            if m > n:
+                # The corners she was sent round already
+                n = min(range(n, m + 1), key=lambda k: (round(self._beside(here, points, k), 1), -k))
             while n < len(points) - 1 and (math.dist(here, points[n][:2]) < corner or self._behind(here, points, n)):
                 n += 1
             gap = math.dist(here, points[n][:2])
@@ -376,8 +398,14 @@ class Pilot:
                 self.stop()
                 return True
             self.go(bearing(here, points[n][:2]))
-            if last and gap / speed < 1.3 * self.took:
-                self.stop(after=gap / speed)
+            # Before the next picture she may be round some corners or at the end
+            m, before, left = n, gap / speed, 1.3 * self.took
+            while m < len(points) - 1 and before < left:
+                a, b = points[m][:2], points[m + 1][:2]
+                self.go(bearing(a, b), after=before)
+                m, before, left = m + 1, math.dist(a, b) / speed, left - before
+            if m == len(points) - 1 and before < left:
+                self.stop(after=before)
                 self.look()
                 return True
             self.look()
@@ -418,6 +446,15 @@ class Pilot:
             return False
         logger.info(f'T05 pl={self.spec.id}: feet {self.height:.1f} at {self.motion.place}, not {low:.1f}..{high:.1f}')
         return True
+
+    @staticmethod
+    def _beside(here, points, n):
+        """Metres to the way between a corner and the one before it."""
+        (x, z), b = points[max(n - 1, 0)][:2], points[n][:2]
+        dx, dz = b[0] - x, b[1] - z
+        t = ((here[0] - x) * dx + (here[1] - z) * dz) / max(dx * dx + dz * dz, 1e-6)
+        t = min(1., max(0., t))
+        return math.dist(here, (x + t * dx, z + t * dz))
 
     @staticmethod
     def _behind(here, points, n):
@@ -524,7 +561,8 @@ class Pilot:
         self.frames, way = iter(frames), None
         self.begun = self.clock()
         try:
-            while self.motion.place is None:
+            # Sent the wrong way in the first second she ran into the rocks (10106)
+            while self.motion.place is None or self.compass.best is None and self.looks < PATIENT:
                 self.look()
             while self.left:
                 if way is None:
