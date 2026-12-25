@@ -14,7 +14,7 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import MOVE_MIN
 from tasks.base.page import HATCH_CARDS_CLOSE, page_home_building, page_home_hatch
-from tasks.codex.keywords import CodexEntry
+from tasks.codex.keywords import CodexEntry, EggHatch
 from tasks.codex.plan import egg_gains, egg_rank, hatch_card, labour_order
 from tasks.codex.record import CodexRecord
 from tasks.home.building import (
@@ -457,9 +457,12 @@ class HomeHatch(HomeBuildingList):
     def hatch_first_eggs(self):
         """
         Returns:
-            dict[int, float]: Of the KiboEgg ids that can hatch a species never star-linked
+            set[int]: KiboEgg ids that can hatch a species never star-linked. egg_gains() only knows the random eggs,
+                not a 小雪狼蛋 or what a 恒光之蛋·自选 gives
         """
-        return egg_gains(dict.fromkeys(first_catches(self.config, KiboSpecies.instances), 1.))
+        first = set(first_catches(self.config, KiboSpecies.instances))
+        return {*egg_gains(dict.fromkeys(first, 1.)), *(egg.id for egg in EggHatch.instances.values()
+                                                        if first & set(egg.species))}
 
     def hatch_wanted(self):
         """
@@ -469,7 +472,7 @@ class HomeHatch(HomeBuildingList):
         """
         if not kibo_room_kept(self.config, NUMBER_ROOM):
             return None
-        return {*self.hatch_first_eggs(), *(self.hatch_egg_priority() or ())}
+        return self.hatch_first_eggs() | set(self.hatch_egg_priority() or ())
 
     def hatch_room_for_egg(self):
         """
@@ -611,8 +614,8 @@ class HomeHatch(HomeBuildingList):
             option = options.pop(0)
             rank, button, eggs = option
             place = nest_place(button.nest)
-            known = titles.get(place) or eggs
-            # The title has to tell, also for the last egg
+            # The title has to tell, also for the last egg; one that was not read tells nothing
+            known = titles.get(place, eggs)
             unclear = wanted is not None and place not in titles and any(egg.id not in wanted for egg in known)
             if wanted is not None and not any(egg.id in wanted for egg in known) or (
                     unclear and self.hatch_title_taps >= TITLE_TAPS):
