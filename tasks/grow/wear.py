@@ -8,7 +8,8 @@ the materials the next change needs are not spent on other gear.
 wears, the portrait of who does on the cell, then the loose ones. A cell shows a picture, its 品阶 and its level, no
 name. Every piece has a picture of its own, so the cells are told apart with those of the game data (assets/grow/icons),
 and the name on the right is compared once a cell is tapped, before anything is put on. It costs nothing and can be put
-back; a piece with a portrait is never taken, and nothing is ever smelted.
+back, and nothing is ever smelted. A piece with a portrait is only taken with the setting GearOutside `take`, and only
+if nobody of the team wears it.
 """
 import json
 import os
@@ -28,6 +29,7 @@ from assets.grow.soul.asset import SOUL_REPLACE_CHECK
 from assets.planner.asset import REPLACE_EQUIP
 from module.base.button import ClickButton
 from module.base.frames import save_frame
+from module.base.words import has_word
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.grow.keywords import Gear, GearQuality
@@ -81,6 +83,10 @@ CELL_WEARER = (29, 36, 41, 48)
 WEARER_BRIGHT = 120
 # Taps on the cell of one piece, and presses on 替换 for it
 CELL_TAPS = 3
+# 此装备已被其他角色穿戴，是否替换？ after 替换, and how long another text of the dialog may be one that still slides in
+OCR_WEAR_QUESTION = Ocr((280, 315, 1000, 376), name='OCR_WEAR_QUESTION')
+WEAR_QUESTION = '已被其他角色穿戴'
+QUESTION_SETTLE = 1.5
 WEAR_PRESSES = 2
 
 
@@ -128,10 +134,12 @@ def gear_icons(slot):
 
 @dataclass
 class GearOffer:
-    """A piece in the list of 装备替换 that nobody wears"""
+    """A piece in the list of 装备替换"""
     # Its quality is 0 if not read
     piece: GearState
     cell: tuple
+    # If its cell has a portrait
+    worn: bool = False
 
     @property
     def button(self):
@@ -154,6 +162,26 @@ def gear_same(piece, other):
     """
     return (piece.gear, piece.level) == (other.gear, other.level) \
         and (piece.quality == other.quality or not piece.quality or not other.quality)
+
+
+def gear_outside(worn, team):
+    """
+    Args:
+        worn (list[GearState]): Pieces of the list with a portrait
+        team (list[GearState]): What the team wears
+
+    Returns:
+        list[GearState]: Those that somebody outside the team wears. What cannot be told from a piece of the team is not
+            among them: one of the same kind, 品阶 and level, and all of a kind if one the team wears is not found. Not
+            noticed: a level of the team misread as just the one of a piece outside of it
+    """
+    out = []
+    for ident in dict.fromkeys(piece.gear for piece in worn):
+        own = [piece for piece in team if piece.gear == ident]
+        same = [piece for piece in worn if piece.gear == ident]
+        if all(any(gear_same(piece, mine) for piece in same) for mine in own):
+            out += [piece for piece in same if not any(gear_same(piece, mine) for mine in own)]
+    return out
 
 
 def replace_cells(image):
@@ -237,10 +265,12 @@ def cell_is_gear(image, cell, gear):
     """
     icons = gear_icons(gear.slot)
     alike = cell_alike(image, cell, icons[gear.id]) if gear.id in icons else 0
-    # Another rarity has another background, and the selected cell shows its name
-    return alike >= GEAR_SIMILARITY and all(
-        cell_alike(image, cell, icon) <= alike for ident, icon in icons.items()
-        if ident != gear.id and icon.item.rarity == gear.rarity)
+    if alike < GEAR_SIMILARITY:
+        return False
+    # Another rarity has another background. The one of the selected cell is not known, it may be any piece
+    told = cell_rarity(image, cell) is not None
+    return all(cell_alike(image, cell, icon) <= alike for ident, icon in icons.items()
+               if ident != gear.id and (icon.item.rarity == gear.rarity or not told))
 
 
 def gear_wanted(members):
@@ -267,36 +297,40 @@ def gear_wanted(members):
     return {slot: (names, [piece for piece in others if piece not in names]) for slot, (names, others) in out.items()}
 
 
-def replace_page(image, gears):
+def replace_page(image, gears, worn=()):
     """
     What a page of the list says about some pieces.
 
     Args:
         image (np.ndarray): Screenshot of 装备替换, the tab of their slot
-        gears (list[Gear]):
+        gears (list[Gear]): Looked for in the cells without a portrait
+        worn (list[Gear]): Looked for in those with one
 
     Returns:
-        tuple[list[GearOffer], bool, int]: Their cells without a portrait, if every picture that could be one of them
-            is drawn, and the highest rarity there may be further down: the list goes down in rarity, only the piece
-            of the character itself comes before all others
+        tuple[list[GearOffer], bool, int]: Their cells, if every picture that could be one of them is drawn, and the
+            highest rarity there may be further down: the list goes down in rarity, only the piece of the character
+            itself comes before all others
     """
     cells = replace_cells(image)
     rarities = [cell_rarity(image, cell) for cell in cells]
-    wanted = {gear.rarity for gear in gears}
-    loose = [cell for cell, rarity in zip(cells, rarities)
-             if (rarity is None or rarity in wanted) and not cell_worn(image, cell)]
+    seen = []
+    for cell, rarity in zip(cells, rarities):
+        portrait = cell_worn(image, cell)
+        named = worn if portrait else gears
+        if any(rarity is None or gear.rarity == rarity for gear in named):
+            seen.append((cell, portrait, named))
     offers = []
-    for cell in loose:
-        gear = next((gear for gear in gears if cell_is_gear(image, cell, gear)), None)
+    for cell, portrait, named in seen:
+        gear = next((gear for gear in named if cell_is_gear(image, cell, gear)), None)
         if gear is None:
             continue
         level = Digit(cell_area(cell, CELL_LEVEL), name='GearCellLevel').ocr_single_line(image)
         quality = GearQuality.find_ocr(
             Ocr(cell_area(cell, CELL_QUALITY), name='GearCellQuality').ocr_single_line(image))
-        offers.append(GearOffer(cell=cell, piece=GearState(
+        offers.append(GearOffer(cell=cell, worn=portrait, piece=GearState(
             slot=gear.slot, gear=gear.id, level=level, quality=quality.id if quality is not None else 0)))
     below = max((RARITY if rarity is None else rarity for rarity in rarities[-len(REPLACE_COLUMNS):]), default=RARITY)
-    return offers, bool(cells) and all(cell_drawn(image, cell) for cell in loose), below
+    return offers, bool(cells) and all(cell_drawn(image, cell) for cell, _, _ in seen), below
 
 
 class GrowWear(PlannerScan):
@@ -307,6 +341,8 @@ class GrowWear(PlannerScan):
         """
         The loose pieces of the plans. Setting GearEquip `plan` puts on what makes the squad no weaker. `empty` only
         looks at those in sight when the gear worn was read, for the report of the day: that takes no time in the game.
+        Those somebody outside the team wears count as loose with the setting GearOutside `take`, else they are only
+        noted.
 
         Args:
             rows (list[int]): Roster rows of the team
@@ -329,52 +365,68 @@ class GrowWear(PlannerScan):
             logger.info('Gear or plan of a member not known: what a change does to the squad cannot be told, none')
             return {}
         wanted = gear_wanted([(gear, plans[row]) for row, (_, gear) in members.items()])
-        loose = self.gear_loose_read(rows, wanted, look=wear)
-        if not loose:
+        offers = self.gear_loose_read(rows, wanted, look=wear)
+        loose = [offer.piece for offer in offers if not offer.worn]
+        # Where one like it lies in the bag, nobody has to lose his
+        outside = [piece for piece in gear_outside([offer.piece for offer in offers if offer.worn],
+                                                   [piece for _, gear in members.values() for piece in gear])
+                   if not any(gear_same(piece, own) for own in loose)]
+        if not loose and not outside:
             return {}
         logger.attr('GearLoose', [gear_text(piece) for piece in loose])
+        if outside:
+            logger.attr('GearOutside', [gear_text(piece) for piece in outside])
         wearers = wearers_of([(row, name, gear, plans[row], self.gear_page_stats(row))
                               for row, (name, gear) in members.items()], squad)
         if not all(wearer.hp and wearer.attack for wearer in wearers):
             logger.warning('HP or attack of a member not read, no change of gear is weighed')
             return {}
         guide = self.config.Grow.GearOrder == 'guide'
+        if wear and self.config.Grow.GearOutside == 'take':
+            # Of two alike it could not be told which one is on the team later: these are left to the player
+            loose += [piece for piece in outside if sum(gear_same(piece, other) for other in outside) == 1]
         stock = self.gear_stock()
         start = time.perf_counter()
         choices = gear_choices(wearers, loose, stock, guide=guide)
         self.gear_choices_log(wearers, choices, time.perf_counter() - start)
         if not wear or not choices or not choices[0].outlook.better:
-            return self.gear_left(wearers, loose, stock, choices, keep=wear and guide)
-        if self.gear_wear_choice(wearers, choices[0]):
+            return self.gear_left(wearers, loose, stock, choices, outside, keep=wear and guide)
+        if self.gear_wear_choice(wearers, choices[0], outside):
+            outside = [piece for piece in outside if piece not in [move.piece for move in choices[0].moves]]
             gears, loose = gear_moved([wearer.gear for wearer in wearers], loose, choices[0].moves)
             wearers = [wearer_changed(wearer, gear) for wearer, gear in zip(wearers, gears)]
             choices = gear_choices(wearers, loose, stock, guide=guide)
         # The materials of this run go into what was put on
-        return self.gear_left(wearers, loose, stock, choices)
+        return self.gear_left(wearers, loose, stock, choices, outside)
 
-    def gear_left(self, wearers, loose, stock, choices, keep=False):
+    def gear_left(self, wearers, loose, stock, choices, outside, keep=False):
         """
         What is still in the bag, and the next change to save for.
 
         Args:
             wearers (list[Wearer]):
-            loose (list[GearState]):
+            loose (list[GearState]): With those of `outside` that may be taken
             stock (dict[tuple, int]):
             choices (list[Choice]): gear_choices() as things are now
+            outside (list[GearState]): gear_outside(), some may be on the team by now
             keep (bool): Keep the materials of the next change from the gear behind it in the order of the guide
 
         Returns:
             dict: As grow_gear_wear()
         """
-        ids = {piece.gear for piece in loose}
-        names = {}
-        for wearer in wearers:
-            worn = {piece.gear for piece in wearer.gear.values()}
-            pieces = [piece.cn for _, piece in sorted(wearer.plan.pieces.items())
-                      if piece.id in ids and piece.id not in worn]
-            if pieces:
-                names[wearer.name] = pieces
-        if not names:
+        def lying(ids):
+            names = {}
+            for wearer in wearers:
+                worn = {piece.gear for piece in wearer.gear.values()}
+                pieces = [piece.cn for _, piece in sorted(wearer.plan.pieces.items())
+                          if piece.id in ids and piece.id not in worn]
+                if pieces:
+                    names[wearer.name] = pieces
+            return names
+
+        ids = {piece.gear for piece in loose if piece not in outside}
+        names, others = lying(ids), lying({piece.gear for piece in outside} - ids)
+        if not names and not others:
             return {}
         out = {'pieces': names}
 
@@ -386,6 +438,16 @@ class GrowWear(PlannerScan):
         def planned(choice):
             return sum(move.piece.gear == wearers[move.who].plan.pieces[move.piece.slot].id for move in choice.moves)
 
+        if others:
+            out['outside'] = {'pieces': others}
+            if not any(piece in loose for piece in outside):
+                guide = self.config.Grow.GearOrder == 'guide'
+                taken = next(iter(gear_choices(wearers, [*loose, *outside], stock, guide=guide)), None)
+                if taken is not None and taken.outlook.better and any(move.piece in outside for move in taken.moves):
+                    out['outside']['better'] = note(taken)
+                if not names:
+                    # Nothing of the plans to put on
+                    choices = []
         if choices and choices[0].outlook.better:
             out['better'] = note(choices[0])
         elif choices:
@@ -450,8 +512,9 @@ class GrowWear(PlannerScan):
 
     def gear_loose_read(self, rows, wanted, look=True):
         """
-        The loose pieces of the bag that belong to a plan. The list of a slot is the same for all members, the
-        screenshot of any of them does. Pieces of a set that no plan names only count where they are in sight.
+        The pieces of the bag that belong to a plan, the ones it names also if somebody wears them. The list of a slot
+        is the same for all members, the screenshot of any of them does. Pieces of a set that no plan names only count
+        where they are in sight.
 
         Args:
             rows (list[int]): Roster rows of the team
@@ -459,7 +522,7 @@ class GrowWear(PlannerScan):
             look (bool): Open 装备替换 for what the screenshots do not tell
 
         Returns:
-            list[GearState]:
+            list[GearOffer]: Their cells are of different views
 
         Pages:
             in: Any
@@ -468,11 +531,12 @@ class GrowWear(PlannerScan):
         found, ask = [], []
         for slot, (names, others) in sorted(wanted.items()):
             page = next((self.gear_pages[row][slot] for row in rows if slot in self.gear_pages.get(row, {})), None)
-            offers, drawn, below = replace_page(page, names + others) if page is not None else ([], False, RARITY)
+            offers, drawn, below = \
+                replace_page(page, names + others, worn=names) if page is not None else ([], False, RARITY)
             if look and (not drawn or below >= min(piece.rarity for piece in names)):
                 ask.append(slot)
             else:
-                found += [offer.piece for offer in offers]
+                found += offers
         if ask:
             self.character_show(rows[0])
             if self.soul_replace_open():
@@ -481,8 +545,12 @@ class GrowWear(PlannerScan):
             self.gear_leave()
         return found
 
-    def gear_page_read(self, gears):
+    def gear_page_read(self, gears, worn=()):
         """
+        Args:
+            gears (list[Gear]):
+            worn (list[Gear]): As in replace_page()
+
         Returns:
             tuple[list[GearOffer], int]: Once the pictures are there, see replace_page(): the offers, and the highest
                 rarity there may be further down
@@ -492,22 +560,22 @@ class GrowWear(PlannerScan):
         """
         found, below = [], RARITY
         for _ in self.loop(timeout=3):
-            found, drawn, below = replace_page(self.device.image, gears)
+            found, drawn, below = replace_page(self.device.image, gears, worn=worn)
             if drawn:
                 break
         return found, below
 
     def gear_offers_find(self, slot, names, others=()):
         """
-        Look for pieces nobody wears, through the list as far as the rarity of `names` goes.
+        Look for pieces through the list as far as the rarity of `names` goes.
 
         Args:
             slot (int): Gear.slot
-            names (list[Gear]):
-            others (list[Gear]): Taken along where they are in sight
+            names (list[Gear]): Also those somebody wears
+            others (list[Gear]): Those nobody wears, taken along where they are in sight
 
         Returns:
-            list[GearState]:
+            list[GearOffer]: Their cells are of different views
 
         Pages:
             in: 装备替换
@@ -519,22 +587,24 @@ class GrowWear(PlannerScan):
         lowest = min(gear.rarity for gear in names)
         pieces = {}
         for _ in self.loop(timeout=90, skip_first=False):
-            offers, below = self.gear_page_read([*names, *others])
+            offers, below = self.gear_page_read([*names, *others], worn=names)
             page = {}
             for offer in offers:
                 piece = offer.piece
-                page.setdefault((piece.gear, piece.level, piece.quality), []).append(piece)
+                page.setdefault((offer.worn, piece.gear, piece.level, piece.quality), []).append(offer)
             # A row may be on two views: as many of a kind as one view shows
             for key, same in page.items():
                 pieces[key] = max(pieces.get(key, []), same, key=len)
             if below < lowest or not GEAR_LIST.drag(self):
                 break
-        return [piece for same in pieces.values() for piece in same]
+        return [offer for same in pieces.values() for offer in same]
 
-    def gear_offer_find(self, piece):
+    def gear_offer_find(self, piece, worn=False):
         """
         Args:
             piece (GearState): Of gear_offers_find(), or one a member took off
+            worn (bool): If one with a portrait will do where none lies loose. Only the only one like it: whose it is
+                cannot be told
 
         Returns:
             GearOffer | None: Its cell in sight, looked for from here and then from the top of the list on
@@ -544,10 +614,18 @@ class GrowWear(PlannerScan):
             out: 装备替换
         """
         gear = Gear.find(piece.gear)
+        if worn:
+            GEAR_LIST.drag_to_start(self)
+            portraits = [offer.worn for offer in self.gear_offers_find(gear.slot, [gear])
+                         if gear_same(offer.piece, piece)]
+            worn = bool(portraits) and all(portraits)
+            if worn and len(portraits) > 1:
+                logger.warning(f'{len(portraits)} characters wear a {gear_text(piece)}, whose it is cannot be told')
+                return None
 
         def find():
-            offers, below = self.gear_page_read([gear])
-            offer = next((offer for offer in offers if gear_same(offer.piece, piece)), None)
+            offers, below = self.gear_page_read([gear], worn=[gear] if worn else ())
+            offer = next((offer for offer in offers if offer.worn == worn and gear_same(offer.piece, piece)), None)
             # False: it cannot be further down either
             return offer or (None if below >= gear.rarity else False)
 
@@ -558,14 +636,16 @@ class GrowWear(PlannerScan):
             offer = GEAR_LIST.insight(self, find=find)
         return offer or None
 
-    def gear_wear_choice(self, wearers, choice):
+    def gear_wear_choice(self, wearers, choice, outside=()):
         """
         Put on all pieces of a choice, or none: a part of it may leave the squad weaker, so what was put on is taken
-        back if one of them is refused. Those for an empty slot come last, nothing can take them out of it again.
+        back if one of them is refused. What is taken from somebody outside the team comes late, he may not get it back,
+        and what goes in an empty slot last, nothing can take it out again.
 
         Args:
             wearers (list[Wearer]):
             choice (Choice):
+            outside (list[GearState]): Pieces that may be taken from who wears them, see gear_outside()
 
         Returns:
             bool: If all are worn now
@@ -576,6 +656,9 @@ class GrowWear(PlannerScan):
         """
         shown = None
         done = []
+        # With what comes off for them: the one who lost his piece may have got it in exchange
+        outside = list(outside)
+        team = {wearer.row: dict(wearer.gear) for wearer in wearers}
 
         def put_on(wearer, piece, old):
             nonlocal shown
@@ -586,8 +669,12 @@ class GrowWear(PlannerScan):
                 self.character_show(wearer.row)
                 if not self.soul_replace_open():
                     return False
-            if not self.gear_put_on(piece, old):
+            # Never one that may be on the team by now
+            worn = piece in outside and not any(
+                gear_same(piece, own) for gear in team.values() for own in gear.values())
+            if not self.gear_put_on(piece, old, worn=worn):
                 return False
+            team[wearer.row][piece.slot] = piece
             logger.attr('GearWear', f'{wearer.name}: {gear_text(old)} -> {gear_text(piece)}')
             worn = {own.slot: own for own in self.gear_worn.get(wearer.row, ())}
             self.gear_worn[wearer.row] = tuple(own for _, own in sorted({**worn, piece.slot: piece}.items()))
@@ -595,7 +682,13 @@ class GrowWear(PlannerScan):
             return True
 
         moves = [(wearers[move.who], move.piece, wearers[move.who].gear.get(move.piece.slot)) for move in choice.moves]
-        moves.sort(key=lambda move: move[2] is None)
+        late = []
+        for _, piece, old in moves:
+            # In the order of the choice: what a member hands on comes after the move that takes it off
+            late.append(piece in outside)
+            if late[-1] and old is not None:
+                outside.append(old)
+        moves = [move for _, move in sorted(zip(late, moves), key=lambda pair: (pair[1][2] is None, pair[0]))]
         for wearer, piece, old in moves:
             if not put_on(wearer, piece, old):
                 break
@@ -613,14 +706,15 @@ class GrowWear(PlannerScan):
         self.gear_leave()
         return whole
 
-    def gear_put_on(self, piece, old):
+    def gear_put_on(self, piece, old, worn=False):
         """
-        Put a loose piece on. 替换 is pressed only with its name on the right and no portrait on its cell, and no
-        question is agreed to: the one known, 此装备已被其他角色穿戴，是否替换, would take it from somebody.
+        Put a piece on. 替换 is pressed only with its name on the right and no portrait on its cell, and no question is
+        agreed to: the one known, 此装备已被其他角色穿戴，是否替换, would take it from somebody.
 
         Args:
             piece (GearState):
             old (GearState | None): What the slot has now, None for nothing
+            worn (bool): If it may be taken from who wears it: a portrait is fine, and that question is agreed to
 
         Returns:
             bool: Once the page shows 卸下 for the piece
@@ -632,18 +726,30 @@ class GrowWear(PlannerScan):
         gear = Gear.find(piece.gear)
         if not self.replace_tab_open(gear.slot):
             return False
-        offer = self.gear_offer_find(piece)
+        offer = self.gear_offer_find(piece, worn=worn)
         if offer is None:
             logger.warning(f'{gear_text(piece)} is not in the list')
             return False
+        # A loose one that got a portrait since is not taken
+        worn = offer.worn
         if old is None and self.replace_is_equipped():
             logger.warning(f'The slot of {gear.cn} was read as empty, but has a piece')
             return False
         taps = presses = 0
         refused = False
         tap = Timer(2, count=3)
+        question = Timer(QUESTION_SETTLE, count=3)
         for _ in self.loop(timeout=25, skip_first=False):
             if self.appear(POPUP_CONFIRM):
+                if worn and not refused:
+                    if self.wear_question():
+                        if self.handle_popup_confirm():
+                            logger.info(f'{gear.cn} is taken from who wears it: '
+                                        f"{save_frame(self.device.image, 'grow', 'wear_question')}")
+                        continue
+                    question.start()
+                    if not question.reached():
+                        continue
                 if self.handle_popup_cancel():
                     logger.warning(f"The game asks about {gear.cn}, cancel: "
                                    f"{save_frame(self.device.image, 'grow', 'wear_question')}")
@@ -659,7 +765,7 @@ class GrowWear(PlannerScan):
                         return True
                     # The name comes before the button: that is the 卸下 of the piece before
                     continue
-                if presses < WEAR_PRESSES and not cell_worn(self.device.image, offer.cell) \
+                if presses < WEAR_PRESSES and (worn or not cell_worn(self.device.image, offer.cell)) \
                         and self.appear_then_click(REPLACE_EQUIP, interval=4):
                     presses += 1
                 continue
@@ -670,3 +776,11 @@ class GrowWear(PlannerScan):
                 taps += 1
         logger.warning(f"{gear_text(piece)} not put on: {save_frame(self.device.image, 'grow', 'wear')}")
         return False
+
+    def wear_question(self):
+        """
+        Returns:
+            bool: If the dialog asks 此装备已被其他角色穿戴，是否替换
+        """
+        text = ''.join(result.ocr_text for result in OCR_WEAR_QUESTION.detect_and_ocr(self.device.image))
+        return has_word(text, WEAR_QUESTION)

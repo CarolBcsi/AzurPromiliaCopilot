@@ -19,6 +19,11 @@ Grow:
     GearEquip:
       value: empty
       option: [ empty, plan, one_key, keep ]
+    # A piece of the gear plan that a character outside the team wears. report: the report of the day names it, no more;
+    # take: with GearEquip plan it counts as one in the bag, the question of the game is agreed to
+    GearOutside:
+      value: report
+      option: [ report, take ]
     # guide: weapon, 头饰 and 手饰 of the damage dealer and the 手饰 of the others to +8, the damage dealer's to +12,
     # then the rest, and pieces the recommended set replaces only to +5 / +8; all: every piece to its end, one after
     # the other. The Planner counts and farms in the same order

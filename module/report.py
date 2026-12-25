@@ -204,7 +204,7 @@ def _ready_kibo(data, team, day, lang):
 
 def _loose_gear(config, data, day, lang):
     """
-    Pieces the gear plans of the team name and the bag has, but nobody wears, and what they would do
+    Pieces the gear plans of the team name that lie in the bag or are worn outside the team, and what they would do
 
     Args:
         config (Config):
@@ -215,7 +215,8 @@ def _loose_gear(config, data, day, lang):
         list[str]:
     """
     loose = data.get('loose') or {}
-    if not loose.get('pieces') or server_day(int(data.get('time') or 0)) < day:
+    outside = loose.get('outside') or {}
+    if not (loose.get('pieces') or outside) or server_day(int(data.get('time') or 0)) < day:
         return []
 
     def listed(names):
@@ -229,9 +230,34 @@ def _loose_gear(config, data, day, lang):
         return out
 
     wear = config.cross_get('Grow', 'Grow', 'GearEquip', '') == 'plan'
-    names = text(lang, '；', '; ').join(f'{name}{text(lang, "：", ": ")}{listed(pieces)}'
-                                       for name, pieces in loose['pieces'].items())
-    out = text(lang, f'背包里有规划的装备没穿（{names}）。', f'Planned gear lies in the bag ({names}). ')
+
+    def whose(pieces):
+        """源千代：暗华缭乱、散月之华；兰香子：汹潮"""
+        return text(lang, '；', '; ').join(
+            f'{name}{text(lang, "：", ": ")}{listed(own)}' for name, own in pieces.items())
+
+    out = ''
+    if outside:
+        names = whose(outside['pieces'])
+        out += text(lang, f'规划的装备正被队伍以外的角色穿着（{names}）',
+                    f'Planned gear is worn by a character outside the team ({names})')
+        if outside.get('better'):
+            out += text(lang, f'，按计算换过来后{does(outside["better"])}；',
+                        f'; by calculation, with it on the team: {does(outside["better"])}. ')
+            if wear and config.cross_get('Grow', 'Grow', 'GearOutside', '') == 'take':
+                # GrowWear leaves only those
+                out += text(lang, '有两名角色穿着一样的，分不清该换谁的，请手动换',
+                            'Two characters wear one alike, please choose whose to swap by hand')
+            elif wear:
+                out += text(lang, '可以手动换，或把养成的「规划装备被队外角色穿着时」改为「换给队伍」',
+                            'Swap it by hand, or set "Planned gear worn outside the team" of Growth to "Give it to the '
+                            'team"')
+            else:
+                out += text(lang, '可以手动换', 'Swap it by hand')
+        out += text(lang, '。', '. ')
+    if loose.get('pieces'):
+        names = whose(loose['pieces'])
+        out += text(lang, f'背包里有规划的装备没穿（{names}）。', f'Planned gear lies in the bag ({names}). ')
     better, whole, after = loose.get('better'), loose.get('whole'), loose.get('next')
     if better:
         out += text(lang, f'按计算换上{listed(better["pieces"])}后{does(better)}，',
