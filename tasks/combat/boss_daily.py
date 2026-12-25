@@ -22,7 +22,7 @@ from alasio.logger import logger
 
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
-from module.turns import TurnLimit, TurnRecord, time_up, turn_delay, turn_stopped
+from module.turns import TurnLimit, time_up, turn_delay, turn_stopped
 from tasks.combat.boss_catch import (
     BossCatchMixin,
     BossCatchOutcome,
@@ -113,6 +113,12 @@ class BossDailyState:
                 self.skipped[int(k)] = str(v)
             except (TypeError, ValueError):
                 continue
+        self.unreachable = {}
+        for k, v in (data.get('unreachable') or {}).items():
+            try:
+                self.unreachable[int(k)] = max(int(v), 0)
+            except (TypeError, ValueError):
+                continue
         self.last_max_loss_day = {}
         for k, v in (data.get('last_max_loss_day') or {}).items():
             try:
@@ -140,6 +146,7 @@ class BossDailyState:
             self.date = today
             self.losses = {}
             self.skipped = {}
+            self.unreachable = {}
         today_d = _parse_day(today)
         if today_d is not None:
             for bid in list(self.paused_until):
@@ -147,7 +154,7 @@ class BossDailyState:
                 if until_d is None or today_d >= until_d:
                     self.paused_until.pop(bid, None)
 
-    def skip_reason(self, boss_id, max_losses=2, now=None):
+    def skip_reason(self, boss_id, max_losses=2, action='kill', now=None):
         """
         Returns:
             str: Non-empty reason if `boss_id` should be skipped right now, '' otherwise
@@ -157,12 +164,23 @@ class BossDailyState:
         until = self.paused_until.get(bid)
         if until:
             return f'paused until {until} (lost 2 days in a row)'
-        if bid in self.skipped:
-            return self.skipped[bid]
+        reason = self.skipped.get(bid, '')
+        if reason and (reason != 'looked' or action == 'look_only'):
+            return reason
         losses = self.losses.get(bid, 0)
         if losses >= max(int(max_losses), 1):
             return f'losses {losses}/{max_losses} today'
         return ''
+
+    def record_unreachable(self, boss_id, now=None):
+        self._sync_day(now=now)
+        bid = int(boss_id)
+        self.unreachable[bid] = self.unreachable.get(bid, 0) + 1
+        return self.unreachable[bid]
+
+    def clear_unreachable(self, boss_id, now=None):
+        self._sync_day(now=now)
+        self.unreachable.pop(int(boss_id), None)
 
     def mark_skip(self, boss_id, reason, now=None):
         self._sync_day(now=now)
@@ -209,6 +227,7 @@ class BossDailyState:
             'date': self.date,
             'losses': {str(k): v for k, v in sorted(self.losses.items())},
             'skipped': {str(k): v for k, v in sorted(self.skipped.items())},
+            'unreachable': {str(k): v for k, v in sorted(self.unreachable.items())},
             'last_max_loss_day': {str(k): v for k, v in sorted(self.last_max_loss_day.items())},
             'paused_until': {str(k): v for k, v in sorted(self.paused_until.items())},
         })
@@ -572,7 +591,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             elif boss_daily.count(bid, now=init_ts) >= limit:
                 done_day.add(spot.key)
                 blocked.add(spot.key)
-            elif reason := boss_state.skip_reason(bid, max_losses=max_losses, now=init_ts):
+            elif reason := boss_state.skip_reason(bid, max_losses=max_losses, action=action, now=init_ts):
                 logger.info(f'BossDaily: skipping {spot.detail} ({reason})')
                 done_day.add(spot.key)
                 blocked.add(spot.key)
@@ -587,10 +606,11 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             logger.info('BossDaily: round 1 already complete, handing off to turn rotation')
             return 0
 
+        sweep_day = server_day(init_ts)
         order_rank = {spot.key: idx for idx, spot in enumerate(spots_list)}
         deadline = TurnLimit(self.config, time_limit * 60).start() if time_limit else None
         cleared_this_run = 0
-        unreachable_counts = {}
+        rolled_over = False
         last_plane, last_pos = 0, None
 
         def spot_value(spot, travel):
@@ -607,6 +627,10 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 break
 
             now_ts = now_fn()
+            if server_day(now_ts) != sweep_day:
+                logger.info('BossDaily: server day rolled over during sweep, ending slice for fresh day')
+                rolled_over = True
+                break
             spot, wait = self._farm_select(state, spots_list, now_ts, blocked, last_plane, last_pos, spot_value)
             if spot is None:
                 break
@@ -639,21 +663,23 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
 
             arrived = self.farm_goto_spot(spot)
             if not arrived:
-                fails = unreachable_counts.get(spot.key, 0) + 1
-                unreachable_counts[spot.key] = fails
-                state.ready[spot.key] = now_fn() + WALK_RETRY
+                fail_ts = now_fn()
+                fails = boss_state.record_unreachable(spot.boss.id, now=fail_ts)
+                state.ready[spot.key] = fail_ts + WALK_RETRY
+                state.save()
                 if fails >= WALK_TRIES:
                     logger.warning(f'BossDaily: {spot.detail} unreachable {fails} times (story gate or blocked), '
                                    f'skipping for today')
                     done_day.add(spot.key)
                     blocked.add(spot.key)
-                    boss_state.mark_skip(spot.boss.id, 'unreachable', now=now_fn())
-                    boss_state.save()
+                    boss_state.mark_skip(spot.boss.id, 'unreachable', now=fail_ts)
+                boss_state.save()
                 continue
             last_plane, last_pos = spot.plane, spot.position
 
             if not self.farm_marker(self.special_look_now()):
                 state.ready[spot.key] = now_fn() + LEFT_SECONDS
+                state.save()
                 continue
 
             outcome = self.boss_daily_fight_spot(spot, action, catch_goal, catch_record, card, reserve, max_throws)
@@ -663,12 +689,13 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             logger.info(f'[BossDaily] {spot.detail}: {status}')
 
             if status in ('caught', 'died'):
-                unreachable_counts.pop(spot.key, None)
                 cleared_this_run += 1
-                state.boss_cleared(spot, now_ts)
-                state.save()
+                # Persist shared daily count before respawn cooldown so a mid-save stop never under-counts clears
                 total = boss_daily.add(spot.boss.id, now=now_ts)
                 boss_daily.save()
+                state.boss_cleared(spot, now_ts)
+                state.save()
+                boss_state.clear_unreachable(spot.boss.id, now=now_ts)
                 boss_state.record_win(spot.boss.id, now=now_ts)
                 boss_state.save()
                 if not getattr(self.config, 'is_template_config', False):
@@ -676,6 +703,10 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                     if status == 'caught':
                         self.config.KiboCaughtToday.add()
                         self.config.KiboCaughtWeek.add()
+                if server_day(now_ts) != sweep_day:
+                    logger.info('BossDaily: server day rolled over after clear, ending slice for fresh day')
+                    rolled_over = True
+                    break
                 if total >= limit:
                     done_day.add(spot.key)
                     blocked.add(spot.key)
@@ -700,6 +731,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                     logger.warning(f'BossDaily: {spot.detail} ended with {status} ({losses}/{max_losses} today)')
                     state.ready[spot.key] = now_ts + WALK_RETRY
                     state.resync[spot.key] = True
+                    state.save()
                 if status == 'retreat':
                     self.boss_daily_team_ok(spot.plane)
             elif status in ('unproven', 'avoid'):
@@ -746,7 +778,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         state.save()
         boss_daily.save()
         boss_state.save()
-        if len(done_day) >= len(spots_list):
+        if not rolled_over and len(done_day) >= len(spots_list):
             self.boss_daily_all_done = True
         return cleared_this_run
 
@@ -774,33 +806,39 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             and not (cfg.Action == 'look_only' and not is_boss_catchable(b))
             and not (cfg.Action != 'look_only' and self.field_must_leave(boss=b))
             and boss_daily.count(b.id) < limit
-            and not boss_state.skip_reason(b.id, max_losses=cfg.MaxLosses)
+            and not boss_state.skip_reason(b.id, max_losses=cfg.MaxLosses, action=cfg.Action)
         ]
         if not remaining:
             logger.info('BossDaily: all selected bosses already finished or skipped today')
             turn_delay(self.config, more=False)
             return
 
-        # Round 1 runs as an ordinary task; when ClearsPerBoss > 1, hand off after round 1 so round 2+ shares turns
-        round_one_only = limit > 1 and not TurnRecord(self.config).load().get('BossDaily')
+        # Round 1 runs until every eligible selected boss has its first clear; then round 2+ shares turns
+        round_one_only = limit > 1 and any(boss_daily.count(b.id) == 0 for b in remaining)
 
         self.kibo_follower_was_out = None
-        self.ui_goto_main()
-        cleared = self.boss_daily_sweep(
-            boss_names=boss_names,
-            clears_per_boss=limit,
-            action=cfg.Action,
-            catch_goal=cfg.CatchGoal,
-            card=cfg.CatchCard,
-            reserve=cfg.CardReserve,
-            max_throws=cfg.MaxThrows,
-            max_losses=cfg.MaxLosses,
-            time_limit=cfg.TimeLimit,
-            round_one_only=round_one_only,
-        )
-        if self.kibo_follower_was_out:
+        cleared = 0
+        try:
             self.ui_goto_main()
-            self.follower_set(True)
+            cleared = self.boss_daily_sweep(
+                boss_names=boss_names,
+                clears_per_boss=limit,
+                action=cfg.Action,
+                catch_goal=cfg.CatchGoal,
+                card=cfg.CatchCard,
+                reserve=cfg.CardReserve,
+                max_throws=cfg.MaxThrows,
+                max_losses=cfg.MaxLosses,
+                time_limit=cfg.TimeLimit,
+                round_one_only=round_one_only,
+            )
+        finally:
+            if self.kibo_follower_was_out:
+                try:
+                    self.ui_goto_main()
+                    self.follower_set(True)
+                except Exception as e:
+                    logger.warning(f'BossDaily: failed to restore follower kibo: {e}')
         self.ui_goto_main()
         if cleared and not getattr(self.config, 'is_template_config', False):
             quests_call(self.config)

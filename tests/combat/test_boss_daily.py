@@ -300,6 +300,33 @@ def test_look_only_skips_spiketail_and_never_attacks_shiny(tmp_path, monkeypatch
     assert cleared == 0
     assert runner.boss_daily_all_done is True
     assert set(v[0] for v in visits) == {1001002, 1001003}
-    assert bstate.skip_reason(1001002, now=clock[0]) == 'looked'
-    assert bstate.skip_reason(1001003, now=clock[0]) == 'shiny'
+    assert bstate.skip_reason(1001002, action='look_only', now=clock[0]) == 'looked'
+    # Switching from look_only to kill on the same day must not keep plain bosses skipped
+    assert bstate.skip_reason(1001002, action='kill', now=clock[0]) == ''
+    assert bstate.skip_reason(1001003, action='kill', now=clock[0]) == 'shiny'
     assert daily.count(1001002, now=clock[0]) == 0
+
+
+def test_day_rollover_mid_sweep_and_persistent_unreachable(tmp_path, monkeypatch):
+    # Start 10 seconds before 04:00 UTC+8 rollover (2026-12-24 19:59:50 UTC)
+    before_reset = datetime(2026, 12, 24, 19, 59, 50, tzinfo=timezone.utc).timestamp()
+    clock = [before_reset]
+    outcomes = {1001001: [BossCatchOutcome(status='died')]}
+    runner, _, _, bstate, _, _ = _make_runner(tmp_path, monkeypatch, outcomes, clock)
+    # Fight advances clock by +35s across 04:00 reset -> must not mark the fresh day all done
+    cleared = runner.boss_daily_sweep(
+        boss_names=('WorldBoss_1001001',),
+        clears_per_boss=1,
+        action='kill',
+        now_fn=lambda: clock[0],
+        sleep_fn=lambda sec: clock.__setitem__(0, clock[0] + sec),
+    )
+    assert cleared == 1
+    assert runner.boss_daily_all_done is False
+
+    # Unreachable counts persist across sweeps in BossDailyState
+    day = _ts(2026, 12, 25)
+    assert bstate.record_unreachable(1001005, now=day) == 1
+    bstate.save()
+    reloaded = BossDailyState(bstate.file, now=day)
+    assert reloaded.record_unreachable(1001005, now=day) == 2
