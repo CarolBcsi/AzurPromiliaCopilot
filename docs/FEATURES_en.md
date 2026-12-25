@@ -333,6 +333,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Kibo growth** (off by default, spends 尤尼 and growth items)
 - Does 源脉, factor fruits and factor mutation for your battle kibo by the plan, keeping at least 200,000 尤尼. You can limit it to the kibo of the damage dealer, and set the last 源脉 stage.
+- 源脉 comes after the characters: the 尤尼 their levels, 灵子, gear and 星赐 still need is kept first. A kibo that is about to be replaced gets no 源脉.
 - "Evolve" is off by default because it cannot be undone.
 - Never does potential training, because that uses up the partner kibo.
 
