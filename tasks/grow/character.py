@@ -429,6 +429,9 @@ class GrowCharacter(UI):
         logger.attr(f'Stats {row}', stats)
         return stats
 
+    # The badge character_kibo_level() read last, '80影蝠'
+    kibo_badge = ''
+
     def character_kibo_level(self):
         """
         Returns:
@@ -437,7 +440,8 @@ class GrowCharacter(UI):
         Pages:
             in: page_character, tab 详情
         """
-        level = kibo_badge_level(OCR_KIBO_BADGE.ocr_single_line(self.device.image))
+        self.kibo_badge = OCR_KIBO_BADGE.ocr_single_line(self.device.image)
+        level = kibo_badge_level(self.kibo_badge)
         logger.attr('KiboOfCharacter', level)
         return level
 

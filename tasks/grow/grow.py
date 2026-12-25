@@ -13,7 +13,7 @@ from tasks.grow.content import content_level
 from tasks.grow.feed import grow_record
 from tasks.grow.keywords import Gear, GrowLine, Soul
 from tasks.grow.gear import GEAR_SLOT_IDS, GEAR_SLOTS
-from tasks.grow.kibo import FEED_LIST_Y, GrowKibo
+from tasks.grow.kibo import FEED_LIST_Y, GrowKibo, kibo_by_label
 from tasks.grow.plan import Member, exp_plan, level_targets, plan_exp, spendable, stock_exp, team_target
 from tasks.grow.soul import GrowSoul
 from tasks.grow.star import GrowStar
@@ -37,6 +37,8 @@ class Seen:
     level: Optional[Tuple[int, int]] = None
     # Level of its kibo
     kibo: Optional[int] = None
+    # The badge that level is from, with the name of the kibo
+    badge: str = ''
     # Its 灵子: ((level, cap, exp, exp to the next level), Soul)
     soul: Optional[Tuple[Tuple[int, int, int, int], Soul]] = None
 
@@ -79,7 +81,7 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         level, exp, name, _, kibo = self.character_detail(row)
         seen = self.member(row)
         if level:
-            seen.name, seen.level, seen.kibo = name, (level, exp), kibo
+            seen.name, seen.level, seen.kibo, seen.badge = name, (level, exp), kibo, self.kibo_badge
         seen.stats = self.character_stats_read()
         logger.attr(f'Stats {row}', seen.stats)
         return seen
@@ -115,8 +117,42 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         if seen.kibo is None:
             self.character_enter()
             self.character_select(row)
-            seen.kibo = self.character_kibo_level()
+            seen.kibo, seen.badge = self.character_kibo_level(), self.kibo_badge
         return seen.kibo
+
+    @cached_property
+    def kibo_queue(self):
+        """
+        Returns:
+            list[dict]: TeamSet's leveling queue, team.json kibo_targets: the kibo the guides pick for a character that
+                wait below the level of the one it carries. grow_queue_kibo() writes the levels in
+        """
+        from module.config.config_file import ConfigFile
+        return ConfigFile(self.config, 'team').load().get('kibo_targets') or []
+
+    def member_successor(self, row):
+        """
+        Args:
+            row (int): Roster row of a team member
+
+        Returns:
+            dict | None: The line of the leveling queue whose kibo is to replace the one the member carries now. None if
+                there is none, or if the queue does not level it (setting QueueKibo)
+
+        Pages:
+            in: page_character
+            out: page_character
+        """
+        if not self.config.Grow.QueueKibo or not self.kibo_queue or not self.member_kibo(row):
+            return None
+        species = kibo_by_label(self.member(row).badge)
+        lines = [line for line in self.kibo_queue if species is not None and line.get('current') == species.cn]
+        if not lines:
+            return None
+        if self.member(row).name is None:
+            self.member_look(row)
+        # By name and kibo, not by squad: the same kibo serves the member in several squads of the list
+        return next((line for line in lines if line.get('member') == self.member(row).name), None)
 
     def member_soul(self, row):
         """
@@ -297,9 +333,15 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         self.config.GrowTeamLevel.set(min(m.level for m in members), target)
         return leveled
 
+    # Roster row -> line of the leveling queue, for the team kibo that are to be replaced
+    kibo_replaced = {}
+    # Level the kibo of the team go to
+    kibo_target = 0
+
     def grow_team_kibo(self, player_level):
         """
-        Raise the kibo of the team, the lowest first, towards the target level.
+        Raise the kibo of the team, the lowest first, towards the target level. One that a kibo of the leveling queue is
+        to replace waits until that one is done: grow_replaced_kibo().
 
         Returns:
             bool: If a level went up
@@ -315,24 +357,67 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         if not kibo:
             return False
         cap = line.level_limit(player_level) if player_level else line.max_level
-        target = self.team_target(list(kibo.values()), cap, player_level)
+        target = self.kibo_target = self.team_target(list(kibo.values()), cap, player_level)
         logger.attr('TeamKibo', f'{kibo} -> {target}')
+        successors = {row: self.member_successor(row) for row in kibo}
+        self.kibo_replaced = {row: queued for row, queued in successors.items() if queued}
+        for row, queued in self.kibo_replaced.items():
+            # it may have gained levels since TeamSet noted it
+            queued['current_level'] = kibo[row]
+            logger.info(f'{queued["current"]} Lv{kibo[row]} of {queued["member"]} is to be replaced by '
+                        f'{queued["kibo"]} Lv{queued["level"]}, it is fed last')
+        return self.team_kibo_feed([row for row in kibo if row not in self.kibo_replaced])
+
+    def team_kibo_feed(self, rows):
+        """
+        Feed the kibo of these team members, the lowest first, up to `kibo_target`.
+
+        Args:
+            rows (list[int]): Roster rows
+
+        Returns:
+            bool: If a level went up
+        """
         leveled = False
+        kibo = {row: self.member_kibo(row) for row in rows}
         for row, level in sorted(kibo.items(), key=lambda x: (x[1], x[0])):
-            if level >= target:
+            if level >= self.kibo_target:
                 continue
             if turn_stopped(self.config):
                 break
             self.kibo_team_enter(row)
             self.member(row).kibo = None
-            before, after = self.kibo_feed(self.plan_fn(line, target, self.config.Grow.FruitReserve,
-                                                        keep_small=self.daily_keep),
-                                           what=f'team kibo of character row {row}')
+            plan_fn = self.plan_fn(GrowLine.kibo(), self.kibo_target, self.config.Grow.FruitReserve,
+                                   keep_small=self.daily_keep)
+            before, after = self.kibo_feed(plan_fn, what=f'team kibo of character row {row}')
             self.kibo_leave()
+            if row in self.kibo_replaced:
+                # the level the queued one has to have, kibo_ready()
+                self.kibo_replaced[row]['current_level'] = max(level, after)
             leveled |= after > before
-            if after < target:
+            if after < self.kibo_target:
                 break
         return leveled
+
+    def grow_replaced_kibo(self):
+        """
+        The team kibo that are to be replaced, with the fruits the queue left over: they still fight until TeamSet, a
+        tool the player starts, swaps them.
+
+        Returns:
+            bool: If a level went up
+        """
+        if 'fruit' in self.grow_short:
+            return False
+        return self.team_kibo_feed(list(self.kibo_replaced))
+
+    def kibo_ready(self):
+        """
+        Returns:
+            list[dict]: Lines of the leveling queue that have the level of the kibo they are to replace, TeamSet's next
+                kibo run swaps them
+        """
+        return [queued for queued in self.kibo_replaced.values() if queued['level'] >= queued['current_level']]
 
     """
     Daily quests: one cheap level-up each
@@ -410,25 +495,25 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
 
     def grow_queue_kibo(self, player_level) -> bool:
         """
-        Raise the kibo on TeamSet's leveling queue (team.json kibo_targets: the guide's pick for a character that
-        waits below the level of the kibo it carries), from 奇波小屋, after the team's own kibo and with the same
-        fruit rules, up to that level: TeamSet's next kibo run swaps it in.
+        Raise the kibo on TeamSet's leveling queue, from 奇波小屋, after the team's own kibo and with the same fruit
+        rules, up to the level of the kibo it is to replace: TeamSet's next kibo run swaps it in. One for the team goes
+        to the level of the team's kibo, it is one of them from then on.
 
         Returns:
             bool: If a level went up
         """
         from module.config.config_file import ConfigFile
-        file = ConfigFile(self.config, 'team')
-        state = file.load()
-        rows = state.get('kibo_targets') or []
-        if not rows:
+        if not self.kibo_queue or 'fruit' in self.grow_short:
             return False
         logger.hr('Queued kibo', level=2)
         line = GrowLine.kibo()
         cap = line.level_limit(player_level) if player_level else line.max_level
         leveled = False
-        for row in rows:
-            target = min(int(row.get('current_level') or 0), cap)
+        for row in self.kibo_queue:
+            goal = int(row.get('current_level') or 0)
+            if any(row is queued for queued in self.kibo_replaced.values()):
+                goal = max(goal, self.kibo_target)
+            target = min(goal, cap)
             if int(row.get('level') or 0) >= target:
                 continue
             if turn_stopped(self.config):
@@ -445,14 +530,16 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
             if after < target:
                 # out of fruit above the reserve: the next one would get nothing either
                 break
-        state['kibo_targets'] = rows
+        file = ConfigFile(self.config, 'team')
+        state = file.load()
+        state['kibo_targets'] = self.kibo_queue
         file.save(state)
         return leveled
 
     def grow_daily_kibo(self, player_level):
         """
-        One level-up of a kibo: the one of a team member below its cap first, else the first kibo of the box that
-        can level up.
+        One level-up of a kibo: the one of a team member below its cap first, one that is to be replaced last, else the
+        first kibo of the box that can level up.
 
         Returns:
             bool: If a level went up
@@ -466,7 +553,7 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
             level = self.member_kibo(row)
             if 0 < level < cap:
                 kibo[row] = level
-        for row in sorted(kibo, key=lambda r: (kibo[r], r)):
+        for row in sorted(kibo, key=lambda r: (r in self.kibo_replaced, kibo[r], r)):
             self.kibo_team_enter(row)
             self.member(row).kibo = None
             before, after = self.kibo_feed(self.daily_kibo_plan(line), what=f'daily kibo of character row {row}')
@@ -792,6 +879,8 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
             leveled.add('kibo')
         if self.config.Grow.QueueKibo and not turn_stopped(self.config) and self.grow_queue_kibo(player_level):
             leveled.add('kibo')
+        if self.kibo_replaced and not turn_stopped(self.config) and self.grow_replaced_kibo():
+            leveled.add('kibo')
         if strength:
             for row, stats in before.items():
                 after = self.character_stats(row) if row in self.raised else 'as before'
@@ -807,7 +896,7 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
                 self.grow_daily_kibo(player_level)
         self.spending.log()
         if not stopped:
-            grow_record(self.config, self.grow_short, loose=self.gear_loose)
+            grow_record(self.config, self.grow_short, loose=self.gear_loose, kibo=self.kibo_ready())
         self.ui_goto_main()
         self.config.task_call('DailyQuest')
         self.config.task_call('BattlePass')
