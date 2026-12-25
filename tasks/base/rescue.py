@@ -21,7 +21,7 @@ from tasks.base.guide import GuideHandler
 RESCUE_WAIT = 6
 # Seconds between two steps
 RESCUE_INTERVAL = 2
-# BACK is the last step: a loading screen nobody knows (is_loading() has four) shows nothing else to press either
+# BACK is the last step: a loading screen is_loading() does not know shows nothing else to press either
 RESCUE_BACK_WAIT = 15
 RESCUE_BACK_LIMIT = 3
 RESCUE_BACK_INTERVAL = 4

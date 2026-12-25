@@ -21,7 +21,7 @@ from module.exception import (
     server_notice)
 from module.ocr.ocr import Ocr
 from module.pause import PauseRecord
-from tasks.base.rescue import find_client_check
+from tasks.base.rescue import find_client_check, is_dialog
 from tasks.base.ui import UI
 
 # Progress of a resource update at the bottom of the title artwork:
@@ -502,7 +502,8 @@ class Login(UI):
 
             # The world comes up, after the resources and the title page: nothing to press or to read until it is there.
             # Its tip was read as the progress of an update and as an overlay (JP 12-25: 2 min of OCR in one login)
-            if self.appear(LOADING_WORLD):
+            # A dialog over it (connection lost, another device) is answered, in case the game does not blur the emblem
+            if self.appear(LOADING_WORLD) and not is_dialog(self.device.image):
                 update_timer.reset()
                 title_timer.clear()
                 continue

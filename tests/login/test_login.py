@@ -250,9 +250,14 @@ class WorldLaunch(Launch):
 class SlowLaunch(WorldLaunch):
     """The loading screen of the world stands for a while before it, as on a slow device"""
 
-    def __init__(self, clock, file, seconds):
+    def __init__(self, clock, file, seconds, dialog=False):
         super().__init__(clock, 'base/world_day.webp')
         self.frames['loading'] = image_load(os.path.join(ROOT, 'collection', file))
+        if dialog:
+            # Its card alone, the emblem below it stays sharp
+            shown = image_load(os.path.join(ROOT, 'collection/base/popup_confirm.webp'))
+            self.frames['loading'] = self.frames['loading'].copy()
+            self.frames['loading'][235:485, 235:1050] = shown[235:485, 235:1050]
         self.loading = seconds
         self.loading_since = None
 
@@ -272,8 +277,8 @@ class TestWorldReached:
 
     @pytest.fixture
     def login(self, clock, monkeypatch):
-        def run(file, letter=0., loading=0):
-            device = SlowLaunch(clock, file, loading) if loading else WorldLaunch(clock, file, letter=letter)
+        def run(file, letter=0., loading=0, dialog=False):
+            device = SlowLaunch(clock, file, loading, dialog) if loading else WorldLaunch(clock, file, letter=letter)
             login = Login(Config('template'), device=device)
             reads, popups = [], []
 
@@ -299,7 +304,7 @@ class TestWorldReached:
             monkeypatch.setattr(
                 'tasks.tool.game_settings.ensure_game_settings_calibrated_once', lambda *args, **kwargs: None)
             login.handle_app_login()
-            assert 'loading' not in popups
+            assert ('loading' in popups) is dialog
             return clock.now - device.world_since, reads
         return run
 
@@ -309,6 +314,10 @@ class TestWorldReached:
         seconds, reads = login(file, loading=90)
         assert 'title' in reads and 'loading' not in reads and 'world' not in reads
         assert 3 <= seconds < 5
+
+    def test_a_dialog_over_the_loading_screen_is_handled(self, login):
+        # Another device logged in, the connection is lost: not only after the 300 s of a login that hangs
+        login('base/jp_loading_world.webp', loading=20, dialog=True)
 
     @pytest.mark.parametrize('file, lang', [
         ('base/world_day.webp', 'cn'),
