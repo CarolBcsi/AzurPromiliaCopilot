@@ -216,7 +216,7 @@ def on_the_minimap(monkeypatch):
     """Its figure on the minimap, 1.2 px a metre and not farther out than the rim"""
     main = SimpleNamespace(place=None)
 
-    def icon(image):
+    def icon(image, near=False):
         self = main.place
         if self is None or not self.there or self.icon != 'always' and not (self.icon and self.riding):
             return None
@@ -381,6 +381,135 @@ def test_an_old_place_is_no_fix():
     main._special_at = 50., 50.
     marker = main.special_marker()
     assert marker.side == 'right' and main.special_ride_fix(marker) is None and main._special_at == (50., 50.)
+
+
+def test_a_direction_without_a_place(on_the_minimap):
+    """In the picture, its distance not read: on in its direction, the place known before is kept and not gone to"""
+    main = on_the_minimap.place = Place(around(10, 60), camera=10.)
+    main.mount_set(True)
+    main._special_at, main._special_guess = (50., 50.), True
+    fix = main.special_ride_fix(SpecialMarker((640, 300), 0))
+    assert not fix.told and (main._special_at, main._special_guess) == ((50., 50.), True)
+    assert main.special_ride_from_here(fix)[0] == pytest.approx(10, abs=1)
+
+    def search(ride=False):
+        main.ensure_on_foot()
+        main._special_at, main._special_ridden = (50., 50.), fix
+        return SpecialMarker((640, 300), 0)
+    main.special_marker = main.special_sign = lambda seconds=1.2: None
+    main.special_search, main._special_at = search, None
+    main.special_approach()
+    assert angle_diff(bearing((100., 100.), main.walks[0]), 10) == pytest.approx(0, abs=6)
+
+
+def test_a_guess_stays_a_guess(monkeypatch):
+    """A look that told no place says nothing about the one before"""
+    main = Place(around(100, 60), camera=10.)
+    main.mount_set(True)
+    main._special_at, main._special_guess = (50., 50.), True
+
+    def nothing(sign, steep=''):
+        main._special_guess = False
+        return 100., 60, 10.
+    main.special_locate = nothing
+    assert main.special_ride_fix(main.special_marker()) is None
+    assert main.special_found() is None and main._special_at == (50., 50.)
+
+
+def test_over_her_only_the_minimap_shows_it(on_the_minimap):
+    """Live 12-25 13:34: 8 m from it and 22 m below, no marker for nine seconds on the mount, on foot 24 m"""
+    main = on_the_minimap.place = Place(around(300, 8, 22), camera=60., icon='riding')
+    marker = main.special_marker
+    main.special_marker = main.special_sign = lambda seconds=1.2: None if main.riding else marker()
+    main.ground = Ground(0., 22.)
+    main.special_sight_of = lambda marker, on_minimap=False: SpecialSight(
+        marker=None, plane=101000, here=main.at, camera=None, on_minimap=special_catch.star_world(main.minimap, marker))
+    sight = main.special_check(SpecialSight(marker=None, plane=101000, here=main.at, camera=None,
+                                            on_minimap=main.kibo[:2]))
+    assert sight is not None and not main._special_not_there and distance(sight.position, main.kibo[:2]) < 1
+    main.nav_has_roof_above = lambda plane, position, height: True
+    ways = []
+    main.special_layer_start = lambda *args, **kwargs: ways.append('from above') or (2.5, False)
+    assert main.special_approach(sight.position) is not None
+    assert ways == ['from above'] and main.up == 22
+
+
+def test_straight_above_her(on_the_minimap):
+    """Its marker stays above the lifted picture: the place from the minimap of the mount, the height from the metres"""
+    main = on_the_minimap.place = Place(around(300, 2, 22), camera=60., icon='riding')
+    marker = main.special_marker
+    main.special_marker = main.special_sign = lambda seconds=1.2: None if main.riding else marker()
+    main.nav_has_roof_above = lambda plane, position, height: False
+    main.ground = Ground(0., 22.)
+    assert main.special_approach() is not None and main.up == 22
+
+
+@pytest.mark.parametrize('metres, read', [(0, None), (850, None), (0, ((100., 160.), 71, 2))])
+def test_its_metres_are_not_read(on_the_minimap, metres, read):
+    """Above the picture and no distance, or one that is none: that is no height"""
+    main = on_the_minimap.place = Place(around(300, 2, 22), camera=60., icon='riding')
+    main.special_marker = main.special_sign = lambda seconds=1.2: None if main.riding else SpecialMarker(
+        (640, 128), metres, 'up')
+    heights, main._special_read = [], read
+    main.special_up = lambda *args: heights.append(args)
+    main.special_approach()
+    assert main.rides and not heights
+
+
+@pytest.mark.parametrize('up, ways', [(22, 2), (7, 0)])
+def test_ways_from_above(on_the_minimap, up, ways):
+    """Not without end where none leads to it, and not for the height a misread distance makes on level ground"""
+    main = on_the_minimap.place = Place(around(300, 18, up), camera=300., way_up=False)
+    main.ground, starts = Ground(0., 22.) if up == 22 else Ground(0.), []
+    main.nav_has_roof_above = lambda plane, position, height: True
+    main.special_layer_start = lambda *args, **kwargs: starts.append(args) or (2.5, False)
+    for _ in range(4):
+        main.at = main.minimap.position = 100., 100.
+        main.special_approach()
+    assert len(starts) == ways
+
+
+def test_ways_that_led_to_it_do_not_count(on_the_minimap):
+    """A rest at a node each time, and up to it again"""
+    main = on_the_minimap.place = Place(around(300, 18, 22), camera=300.)
+    main.ground, starts = Ground(0., 22.), []
+    main.nav_has_roof_above = lambda plane, position, height: height < 22
+    main.special_layer_start = lambda *args, **kwargs: starts.append(args) or (2.5, False)
+    for _ in range(4):
+        main.at, main.up = (100., 100.), 0.
+        main.minimap.position, main.nav_height_here = main.at, lambda position: main.up
+        assert main.special_approach() is not None and main.up == 22
+    assert len(starts) == 4
+
+
+@pytest.mark.parametrize('looks, found', [
+    ([(12, .7), (12, .7)], True), ([(12, .7), None, (13, .66)], True), ([(12, .85)], True),
+    # One look, or two things
+    ([(12, .7), None, None], False), ([(12, .7), (-9, .7), None], False)])
+def test_on_her_arrow_two_looks_count(monkeypatch, looks, found):
+    main, rest = Place(around(0, 8)), iter(looks)
+    main.riding, main.loop = True, lambda **kwargs: range(len(looks))
+    monkeypatch.setattr(special_catch, 'is_riding', lambda image: True)
+
+    def icon(image, near=False):
+        look = next(rest)
+        return look and MinimapSpecial((100 + look[0], 100), look[1])
+    monkeypatch.setattr(special_catch, 'minimap_special', icon)
+    assert (main.special_figure() is not None) == found
+    assert main._special_on_arrow == (found and looks[0][1] < .8)
+
+
+@pytest.mark.parametrize('here, below', [((100., 95.), True), ((100., 60.), False)])
+@pytest.mark.parametrize('known', [None, 0., 22.])
+def test_from_a_landing_if_she_is_below_it(here, below, known):
+    """Live 12-25 13:34: from under the bridge to a ledge 12 m below its deck"""
+    main = Place(around(0, 0, 22.))
+    main.ground, starts = Island((100., 100.), 9., 0., 22.), []
+    main.world_position = lambda toward: (SimpleNamespace(id=101000), here)
+    main.nav_height_here = lambda position: known
+    main.world_start = lambda *args, landing, **kwargs: starts.append(landing) or SimpleNamespace(kind='teleport')
+    assert main.special_layer_start(101000, (100., 100.), 22., 50.)[1] is False
+    assert starts == [below and known != 22.]
 
 
 def test_the_view_after_a_teleport(monkeypatch):
@@ -778,6 +907,8 @@ def test_gone_is_told_from_off_its_place(there, mount):
     ([101.4, 304.6], [101.5, 304.9], 205, 304.6, (304.9, 101.4, False)),
     # In the air: from no ground a card reaches it
     ([199.1], [198.9, 200.2], 44, None, (None, None, True)), ([199.1], [198.9, 200.2], 19, None, (None, None, False)),
+    # Hers may be either
+    ([0., 12.], [12.], 6, None, (12., None, False)), ([0., 12.], [12.], 6, 0., (12., 0., False)),
     # Its place is off the mesh, or hers
     ([199.1], [], 44, None, (None, None, False)), ([], [198.9], 44, None, (None, None, False))])
 def test_the_ground_it_stands_on(here, there, up, known, layer):
@@ -808,7 +939,7 @@ def test_a_way_onto_a_small_island_ends_on_it(on_the_minimap, teleport):
     done, goto = [], main.world_goto
     main.kibo_follower_away = lambda: done.append('away')
     main.world_position = lambda toward: (SimpleNamespace(id=main.minimap.plane), main.at)
-    main.world_start = lambda *args, height, radius: done.append((height, radius)) or SimpleNamespace(
+    main.world_start = lambda *args, height, radius, landing: done.append((height, radius)) or SimpleNamespace(
         kind='teleport' if teleport else 'walk')
     main.world_goto = lambda *args, **kwargs: done.append((kwargs['threshold'], kwargs['allow_teleport'])) or goto(
         *args, **kwargs)
