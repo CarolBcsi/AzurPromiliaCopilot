@@ -263,6 +263,7 @@ class BossCountMixin:
             return view
         bosses, record, now_fn = way
         used_up = False
+        opened = True
         for boss in bosses:
             now = now_fn()
             if boss.plane_id != teleport.plane.id or not self._boss_count_due(boss, now):
@@ -270,8 +271,7 @@ class BossCountMixin:
             read = self.boss_count_look(boss, prior=view)
             if read is None:
                 # The map may look anywhere, or at a list of markers: opened anew for the teleport
-                self.ui_goto_main()
-                self.bigmap_plane_set(teleport.plane)
+                opened = self.bigmap_reopen(teleport.plane)
                 view = None
             else:
                 self.bigmap_detail_close()
@@ -279,7 +279,9 @@ class BossCountMixin:
                 # The map centres what is selected and stays there
                 view = self.bigmap_view_at(teleport.plane, boss.position)
             used_up |= not self._boss_count_take(boss, read, record(), now)
+            if not opened:
+                break
         if used_up:
             self.ui_goto_main()
             raise BossUsedUp
-        return view
+        return view if opened else False

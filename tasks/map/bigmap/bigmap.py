@@ -1138,13 +1138,36 @@ class BigMap(UI):
             teleport (Teleport):
 
         Returns:
-            BigmapView | None: Where the map looks now if it was moved, None if it is as it opened
+            BigmapView | None | bool: Where the map looks now if it was moved, None if it is as it opened, False if it
+                is no longer open: the node cannot be looked for, which says nothing about the node
 
         Pages:
             in: page_bigmap
-            out: page_bigmap
+            out: page_bigmap, any if False
         """
         return None
+
+    def bigmap_reopen(self, plane):
+        """
+        Close the big map and open it anew, centred on the player at its own zoom. It was open just now: tried twice.
+
+        Args:
+            plane (MapPlane | int | str):
+
+        Returns:
+            bool: If it shows the plane
+
+        Pages:
+            in: Any
+            out: page_bigmap, any if False
+        """
+        for _ in range(2):
+            self.ui_goto_main()
+            self.bigmap_scale = None
+            if self.bigmap_plane_set(plane):
+                return True
+        logger.warning('The big map does not open again')
+        return False
 
     def _teleport_state(self, teleport, centre=None):
         """
@@ -1167,11 +1190,12 @@ class BigMap(UI):
             return False
         if self.bigmap_zoom_changed():
             # The map opens at its own zoom, dragging the knob back is not as exact
-            self.ui_goto_main()
-            self.bigmap_scale = None
-            self.bigmap_plane_set(teleport.plane)
+            if not self.bigmap_reopen(teleport.plane):
+                return None
 
         prior = self.bigmap_on_teleport(teleport)
+        if prior is False:
+            return None
         if prior is None and centre is not None:
             prior = self.bigmap_view_at(teleport.plane, centre)
         selected = self._teleport_select(teleport, prior=prior)

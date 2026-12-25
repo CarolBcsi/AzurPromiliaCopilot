@@ -77,7 +77,7 @@ class Map(BossCountMixin, Travel):
 
     def bigmap_plane_set(self, plane):
         self.calls.append(('plane', getattr(plane, 'id', plane)))
-        return self.plane_set
+        return self.plane_set.pop(0) if isinstance(self.plane_set, list) else self.plane_set
 
     def bigmap_goto(self, position, prior=None, allow_zoom_out=True, **kwargs):
         assert not allow_zoom_out
@@ -278,6 +278,25 @@ class TestOnTheWay:
         with self.way(main, record, BIRD):
             assert main.bigmap_on_teleport(self.NODE) is None
         assert main.calls == [('main',), ('plane', BIRD.plane_id)]
+
+    @pytest.mark.parametrize('zoomed', [False, True])
+    @pytest.mark.parametrize('again, found', [([True], True), ([None, True], True), ([None, None], None),
+                                              ([False, False], None)])
+    def test_the_map_does_not_open_again(self, record, monkeypatch, zoomed, again, found):
+        # After an unreadable look, or at a changed zoom: tried twice, and never held against the teleport, two misses
+        # would lock it
+        main = asked(None)
+        main.teleport_missing, main.teleport_locked = {}, set()
+        monkeypatch.setattr(main, 'bigmap_zoom_changed', lambda: zoomed)
+        monkeypatch.setattr(main, '_teleport_select', lambda teleport, prior=None: True)
+        monkeypatch.setattr(main, 'teleport_unlocked', lambda: True)
+        for _ in range(2):
+            main.plane_set = [True, *again]
+            with self.way(main, record, *([] if zoomed else [BIRD])):
+                assert main._teleport_state(self.NODE) is found
+            assert not main.plane_set
+            assert not main.teleport_missing and not main.teleport_locked
+            main._boss_count_unread, main.boss_count_look = frozenset(), lambda boss, prior=None: None
 
     def test_two_on_one_leg(self, record):
         main = asked(3, 0)
