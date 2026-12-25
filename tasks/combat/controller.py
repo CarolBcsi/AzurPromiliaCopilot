@@ -47,6 +47,7 @@ from tasks.combat.rotation import (
     get_builtin_rotation,
     load_rotation_yaml,
 )
+from tasks.combat.wind_up import NO_WIND_UP, WIND_UP_REST, Ring, shrinking, wind_up
 
 # Seconds between two looks, the screenshot of this device takes ~0.2 s
 CONTROL_INTERVAL = 0.2
@@ -132,16 +133,8 @@ SCOUT_STAY = 3.5
 THROTTLE_TAP_PAUSE = 0.6
 # HP of the member on the field under which it may still be swapped out while a boss is weakened gently
 THROTTLE_SWAP_HP = 0.2
-# Central combat arena ROI for red/gold enemy attack telegraph flashes (excludes HUD bars, timer, portraits, skills)
-TELEGRAPH_ROI = (280, 145, 920, 540)
-TELEGRAPH_MIN_AREA = 350
-TELEGRAPH_MAX_AREA = 12000
-TELEGRAPH_MIN_DIM = 14
-TELEGRAPH_MAX_ASPECT = 3.5
-TELEGRAPH_MIN_FILL = 0.25
-# Cooldowns (seconds) after reacting to a telegraph so consecutive frames of the same flash never spam inputs
-TELEGRAPH_EVADE_COOLDOWN = 1.2
-TELEGRAPH_COUNTER_COOLDOWN = 1.5
+# Seconds after a dodge before the next one that no wind-up asks for
+EVADE_COOLDOWN = 1.2
 # Boss invulnerability / HP-lock detection: boss HP strictly flat for >= 2.5 s while hits are landing.
 # Auto-releases for a probe window after HP_LOCK_MAX_SECONDS (6.5 s total = 4.0 s hold) so a mobile
 # charging World Boss (e.g. 猎燃狂鲨 / 炎鬃霸主) that dashed out of melee range never deadlocks skills/bursts.
@@ -157,100 +150,6 @@ BOSS_BROKEN_THRESHOLD = 0.08
 # Elemental mark orbs directly above the player's HP bar (calibrated on abyss_v_wave2.webp & hp_blue.webp)
 ELEMENT_MARK_AREA = (540, 610, 750, 646)
 ELEMENT_MARK_PRIMED_COUNT = 3
-
-_TELEGRAPH_KERNEL = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-
-
-def _qualifying_flash_area(mask):
-    """
-    Return the largest qualifying compact flash cluster area in ``mask``, or 0 if none qualifies.
-    Filters out 1-2 px sparks, thin horizontal HP bars, lock-on reticles, and full-screen washes.
-    """
-    if cv2.countNonZero(mask) < TELEGRAPH_MIN_AREA:
-        return 0
-    cleaned = cv2.morphologyEx(mask, cv2.MORPH_OPEN, _TELEGRAPH_KERNEL)
-    if cv2.countNonZero(cleaned) < TELEGRAPH_MIN_AREA:
-        return 0
-    n, _, stats, _ = cv2.connectedComponentsWithStats(cleaned)
-    best = 0
-    for i in range(1, n):
-        w = int(stats[i, cv2.CC_STAT_WIDTH])
-        h = int(stats[i, cv2.CC_STAT_HEIGHT])
-        area = int(stats[i, cv2.CC_STAT_AREA])
-        if not (TELEGRAPH_MIN_AREA <= area <= TELEGRAPH_MAX_AREA):
-            continue
-        if w < TELEGRAPH_MIN_DIM or h < TELEGRAPH_MIN_DIM:
-            continue
-        aspect = w / h if w >= h else h / w
-        if aspect > TELEGRAPH_MAX_ASPECT:
-            continue
-        if area / float(w * h) < TELEGRAPH_MIN_FILL:
-            continue
-        if area > best:
-            best = area
-    return best
-
-
-_TELEGRAPH_RED_LO = np.array((230, 0, 0), dtype=np.uint8)
-_TELEGRAPH_RED_HI = np.array((255, 104, 125), dtype=np.uint8)
-_TELEGRAPH_GOLD_LO = np.array((242, 195, 0), dtype=np.uint8)
-_TELEGRAPH_GOLD_HI = np.array((255, 237, 84), dtype=np.uint8)
-
-
-def detect_attack_telegraph(image):
-    """
-    Lightweight (<2 ms) OpenCV/NumPy detector for high-luminance red / gold enemy attack warning
-    flashes inside the central combat arena (excluding HUD edges, bars, timer, and skill cluster).
-
-    Args:
-        image (np.ndarray | None): 1280x720 RGB screenshot
-
-    Returns:
-        str: ``'none'``, ``'red'`` (limit-evade warning), or ``'gold'`` (parry / counter warning)
-    """
-    if image is None or not isinstance(image, np.ndarray) or image.ndim < 3:
-        return 'none'
-    x1, y1, x2, y2 = TELEGRAPH_ROI
-    if image.shape[0] < y2 or image.shape[1] < x2:
-        return 'none'
-    roi = image[y1:y2, x1:x2]
-
-    # Fast single-pass SIMD pre-filter; only refine channel differences inside the active bounding box
-    red_area = 0
-    red_mask = cv2.inRange(roi, _TELEGRAPH_RED_LO, _TELEGRAPH_RED_HI)
-    if cv2.countNonZero(red_mask) >= TELEGRAPH_MIN_AREA:
-        bx, by, bw, bh = cv2.boundingRect(red_mask)
-        sub_roi = roi[by:by + bh, bx:bx + bw]
-        sub_mask = red_mask[by:by + bh, bx:bx + bw]
-        r, g, b = sub_roi[..., 0], sub_roi[..., 1], sub_roi[..., 2]
-        refined = cv2.bitwise_and(
-            sub_mask,
-            cv2.bitwise_and(cv2.compare(cv2.subtract(r, g), 129, cv2.CMP_GT),
-                            cv2.compare(cv2.subtract(r, b), 129, cv2.CMP_GT)),
-        )
-        red_area = _qualifying_flash_area(refined)
-
-    gold_area = 0
-    gold_mask = cv2.inRange(roi, _TELEGRAPH_GOLD_LO, _TELEGRAPH_GOLD_HI)
-    if cv2.countNonZero(gold_mask) >= TELEGRAPH_MIN_AREA:
-        bx, by, bw, bh = cv2.boundingRect(gold_mask)
-        sub_roi = roi[by:by + bh, bx:bx + bw]
-        sub_mask = gold_mask[by:by + bh, bx:bx + bw]
-        r, g, b = sub_roi[..., 0], sub_roi[..., 1], sub_roi[..., 2]
-        refined = cv2.bitwise_and(
-            sub_mask,
-            cv2.bitwise_and(cv2.compare(cv2.subtract(r, b), 169, cv2.CMP_GT),
-                            cv2.compare(cv2.subtract(r, g), 8, cv2.CMP_GT)),
-        )
-        gold_area = _qualifying_flash_area(refined)
-
-    if red_area and red_area >= gold_area:
-        return 'red'
-    if gold_area:
-        return 'gold'
-    if red_area:
-        return 'red'
-    return 'none'
 
 
 def boss_break_ratio(image, boss_hp=None):
@@ -575,12 +474,13 @@ class CombatController:
     control_record_ocr = False
     # Optional declarative YAML/JSON rotation profile (None keeps the default kit/generic controller 100% unchanged)
     control_rotation = None
-    # True to dodge an enemy's attack at its wind-up ring / cross (wind_up.py, a 完美闪避 when sent at once,
-    # live 12-17) and to tap 星结合击 when the kibo's joint button shows (the stance gauge at a joint point). Off by
-    # default, a task whose fights are timed turns them on (日渡尘影)
-    control_wind_up = False
+    # Dodge an enemy's attack at its wind-up ring / cross (wind_up.py, a 完美闪避 when sent at once, live 12-17)
+    control_wind_up = True
+    # True to tap 星结合击 when the kibo's joint button shows (the stance gauge at a joint point). Off by default, a
+    # task whose fights are timed turns it on (日渡尘影)
     control_joint = False
     _control_wind_up_at = 0.
+    _control_ring = Ring()
     _control_rotation_runner = None
     _control_pending = None
     _control_rest = None
@@ -599,10 +499,9 @@ class CombatController:
     _control_capture = None
     _control_ended_at = None
     _control_throttle_next = 0.
-    # Combat 2.0: telegraph cooldowns and boss HP-lock tracking
+    # Combat 2.0: dodge cooldowns and boss HP-lock tracking
     _control_evade_until = 0.
     _control_last_evade_at = 0.
-    _control_counter_until = 0.
     _control_is_boss = False
     _control_prev_hp = None
     _control_prev_slot = None
@@ -647,10 +546,6 @@ class CombatController:
         self.control_rotation = profile
         self._control_rotation_runner = RotationRunner(profile)
         return profile
-
-    def control_detect_telegraph(self):
-        """Detect red/gold enemy attack telegraph flashes on the current screenshot."""
-        return detect_attack_telegraph(self.device.image)
 
     def control_boss_hp(self):
         """Read active top boss HP layer ratio in [0.0, 1.0], or None if no top boss HP bar is shown."""
@@ -778,23 +673,20 @@ class CombatController:
         # 'next': pick the next available side slot
         return available[0]
 
-    def _control_exec_rotation(self, step, member, reading, hp, ultimate, kibo, skill, suppress_burst, hp_locked, now):
+    def _control_exec_rotation(self, step, member, reading, hp, ultimate, kibo, skill, suppress_burst, hp_locked, now,
+                               attack):
         """Execute one ``RotationStep`` chosen by ``RotationRunner``."""
-        from tasks.combat.field import FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_EVADE, FIGHT_KIBO, FIGHT_SKILL, FIGHT_ULTIMATE
+        from tasks.combat.field import FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_KIBO, FIGHT_SKILL, FIGHT_ULTIMATE
         if step is None:
             self.control_release()
             self.control_tap(FIGHT_ATTACK)
             return 'attack'
         kind = step.action
         if kind == 'evade':
-            self.control_release()
-            self.control_tap(FIGHT_EVADE)
-            self._control_evade_until = now + TELEGRAPH_EVADE_COOLDOWN
-            return 'evade'
+            return self._control_dodge(now, attack)
         if kind == 'counter':
             self.control_release()
             self.control_tap(FIGHT_COUNTER)
-            self._control_counter_until = now + TELEGRAPH_COUNTER_COOLDOWN
             return 'counter'
         if kind == 'ultimate' and not suppress_burst and self._control_wants('ultimate', ultimate, now):
             self.control_release()
@@ -891,7 +783,6 @@ class CombatController:
         self._control_throttle_next = 0.
         self._control_evade_until = 0.
         self._control_last_evade_at = 0.
-        self._control_counter_until = 0.
         self._control_is_boss = False
         self._control_prev_hp = None
         self._control_prev_slot = None
@@ -1693,27 +1584,34 @@ class CombatController:
 
     def _control_wind_up(self, now):
         """
-        An enemy's attack to dodge by its wind-up, a red ring or a cross (tasks/combat/wind_up.py): at once, for a large
-        ring when it will be small. One dodge a wind-up.
+        Returns:
+            WindUp: Of an enemy's attack to dodge on this look (tasks/combat/wind_up.py), none for the one that was
+                dodged a moment ago and for a circle that stays
+        """
+        if not self.control_wind_up or now - self._control_wind_up_at < WIND_UP_REST:
+            return NO_WIND_UP
+        found, self._control_ring = shrinking(wind_up(self.device.image), self._control_ring, now)
+        return found
+
+    def _control_dodge(self, now, attack=NO_WIND_UP):
+        """
+        Args:
+            now (float):
+            attack (WindUp): What is dodged: a cross or a small ring at once, a large ring when it will be small. No
+                stage for a dodge without a wind-up
 
         Returns:
-            bool: If the dodge was sent
+            str: 'evade'
         """
-        from tasks.combat.technique import RING_REST
-        from tasks.combat.wind_up import wind_up
-        if now - self._control_wind_up_at < RING_REST:
-            return False
-        found = wind_up(self.device.image, color='red')
-        if not found.stage:
-            return False
         from tasks.combat.field import FIGHT_EVADE
-        self._control_wind_up_at = now
-        self._control_evade_until = now + TELEGRAPH_EVADE_COOLDOWN
+        if attack.stage:
+            self._control_wind_up_at = now
+            logger.info(f'Wind-up {attack.stage} {attack.radius} ({attack.score:.3f}): dodge in {attack.lead_ms} ms')
+        self._control_evade_until = now + EVADE_COOLDOWN
         self._control_last_evade_at = now
-        logger.info(f'Wind-up {found.stage} {found.radius}: dodge in {found.lead_ms} ms')
         self.control_release()
-        self.control_tap(FIGHT_EVADE, wait_ms=found.lead_ms)
-        return True
+        self.control_tap(FIGHT_EVADE, wait_ms=attack.lead_ms)
+        return 'evade'
 
     def control_step(self, bars, approach=False, throttle=False, no_burst=False):
         """
@@ -1731,8 +1629,7 @@ class CombatController:
             str: The input made
         """
         from tasks.combat.field import (
-            FIELD_SWITCH_HP, FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_EVADE, FIGHT_KIBO, FIGHT_LOCKON, FIGHT_SKILL,
-            FIGHT_ULTIMATE, JOYSTICK_RADIUS,
+            FIELD_SWITCH_HP, FIGHT_ATTACK, FIGHT_KIBO, FIGHT_LOCKON, FIGHT_SKILL, FIGHT_ULTIMATE, JOYSTICK_RADIUS,
         )
         now = time.time()
         record = self._control_record
@@ -1748,8 +1645,10 @@ class CombatController:
             clock = wave = damage = None
         hp = self.hp_ratio() if self.is_hp_bar() else None
         combo = self.is_combo()
-        # Combat 2.0 observations: telegraph flash, boss HP-lock, break gauge, elemental marks
-        telegraph = 'none' if approach else self.control_detect_telegraph()
+        # Combat 2.0 observations: wind-up of an attack, boss HP-lock, break gauge, elemental marks. No dodge while
+        # weakening a boss to its catch threshold: a perfect one answers with a counter of its own (live 12-20: 森彩灵蝶
+        # at 18 % finished by the counter cut-in, the catch lost)
+        attack = NO_WIND_UP if approach or throttle else self._control_wind_up(now)
         boss_hp = None if approach else self.control_boss_hp()
         hit_active = bool(combo or self._control_last_action in OFFENSIVE_ACTIONS)
         hp_locked = self._control_update_hp_lock(boss_hp, hit_active, now, adds_present=len(bars) >= 2)
@@ -1828,7 +1727,7 @@ class CombatController:
                 skill_ready=bool(skill and not hp_locked),
                 kibo_ready=bool(kibo and not suppress_burst and self._control_wants('kibo', kibo, now)),
                 hp_locked=hp_locked,
-                telegraph=telegraph,
+                telegraph='red' if attack.stage else 'none',
                 boss_broken=boss_broken,
                 mark_primed=mark_primed,
                 low_hp=bool(hp is not None and hp < FIELD_SWITCH_HP),
@@ -1837,30 +1736,17 @@ class CombatController:
             )
             step = self._control_rotation_runner.next_action(state)
             action = self._control_exec_rotation(
-                step, member, reading, hp, ultimate, kibo, skill, suppress_burst, hp_locked, now,
+                step, member, reading, hp, ultimate, kibo, skill, suppress_burst, hp_locked, now, attack,
             )
-        elif self.control_wind_up and not throttle and self._control_wind_up(now):
-            action = 'evade'
+        elif attack.stage:
+            action = self._control_dodge(now, attack)
         elif self.control_joint and not throttle and self.appear(FIGHT_JOINT):
             # 星结合击: the kibo joins in, a burst on the broken stance
             self.control_release()
             self.control_tap(get_button(FIGHT_JOINT))
             action = 'joint'
-        elif (telegraph == 'red' or want_boss_evade) and not throttle and now >= self._control_evade_until:
-            # Not while weakening a boss to its catch threshold: a perfect dodge answers with a counter of its own
-            # (live 12-20: 森彩灵蝶 at 18 % finished by the counter cut-in, the catch lost)
-            # Red telegraph flash or boss reactive/i-frame dodge: trigger limit evade (极限闪避)
-            self.control_release()
-            self.control_tap(FIGHT_EVADE)
-            self._control_evade_until = now + TELEGRAPH_EVADE_COOLDOWN
-            self._control_last_evade_at = now
-            action = 'evade'
-        elif telegraph == 'gold' and not throttle and now >= self._control_counter_until:
-            # Gold telegraph flash: trigger counter / parry (反制)
-            self.control_release()
-            self.control_tap(FIGHT_COUNTER)
-            self._control_counter_until = now + TELEGRAPH_COUNTER_COOLDOWN
-            action = 'counter'
+        elif want_boss_evade and now >= self._control_evade_until:
+            action = self._control_dodge(now)
         elif low_swap_slot is not None and self.control_switch_to(low_swap_slot, now):
             logger.info(f'Low-HP tracked swap from {hp:.0%} -> slot {low_swap_slot}')
             action = 'switch'

@@ -1,14 +1,14 @@
 """
 Combat techniques a fight by hand can call by name, each one input pattern of the game: switch a member in (入场型 /
 留场型 星携技), the skill (星鸣技), the ultimate (星决技), the kibo, an attack chain, a heavy attack after attack N, a
-charged heavy attack (蓄力三段), a dodge or a parry at the enemy's telegraph and the counter after it.
+charged heavy attack (蓄力三段), a dodge or a parry at the enemy's wind-up and the counter after it.
 
 They are the moves 入门训练 asks for one at a time (tasks/combat/objective.py reads which), and what a fight of the
 field or of a commission does better with: a parry instead of a hit taken, a charge on a stunned enemy.
 
     self.tech_heavy(after=2)      # attack, attack, then hold for the heavy attack of type 2
     self.tech_charge()            # hold the attack until the third charge stage, release
-    self.tech_react('parry')      # at a telegraph: the counter button, else nothing
+    self.tech_react('parry')      # at a wind-up: the counter button, else nothing
 
 Inputs are one MaaTouch batch each (the waits run on the device, no sleep here), on the attack's own contact.
 """
@@ -22,7 +22,7 @@ from module.base.button import get_button
 
 from tasks.combat.controller import CONTACT_ATTACK, TAP_DOWN_MS
 from tasks.combat.field import FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_EVADE, FIGHT_KIBO, FIGHT_SKILL, FIGHT_ULTIMATE
-from tasks.combat.wind_up import wind_up
+from tasks.combat.wind_up import WIND_UP_REST, Ring, shrinking, wind_up
 from module.device.control import TouchBuilder
 
 # Between two taps of an attack chain: the next hit is taken once the swing before it lands
@@ -36,10 +36,6 @@ CHARGE_HOLD_MS = 3300
 LUNGE_AREA = (300, 150, 980, 600)
 # A frame this much less sharp than the frames before it is a lunge on its way
 LUNGE_SHARPNESS = 0.55
-# One wind-up, one dodge or parry: it shows for ~0.6 s from the large ring to the end of its cross. An enemy of 触发连续
-# 完美招架 strikes twice in a row, 2.06 s apart (live 12-18), RING_REST is the one of a fight
-WIND_UP_REST = 1.
-RING_REST = 2.
 # A parry is due when the cross comes, a dodge ~0.1 s before it, while the ring is small (live 12-18 and 12-25: 8 of 34
 # dodges sent on a small ring were a 完美闪避, 6 of 11 with nothing else to do between two looks; 3 of 49 at the cross)
 PARRY_AFTER_MS = 100
@@ -58,7 +54,7 @@ def sharpness(image, area=LUNGE_AREA):
 
 
 class CombatTechnique:
-    """Mixin of a fight by hand (tasks/combat/controller.py: control_tap, control_release, control_detect_telegraph)"""
+    """Mixin of a fight by hand (tasks/combat/controller.py: control_tap, control_release)"""
 
     def _tech_attack_taps(self, builder, taps, gap_ms=None):
         x, y = FIGHT_ATTACK
@@ -145,30 +141,6 @@ class CombatTechnique:
         self.control_release()
         self.control_tap(SIDE_PORTRAITS[index])
 
-    def tech_react(self, mode='any'):
-        """
-        At an attack telegraph of the enemy: the dodge (red flash, or `mode` 'dodge'), the counter / parry (gold flash,
-        or `mode` 'parry'). Nothing without a telegraph on this frame.
-
-        Args:
-            mode (str): 'any' the button of the flash's colour, 'dodge' always the dodge, 'parry' always the counter
-
-        Returns:
-            str: 'evade', 'counter' or '' if nothing was done
-        """
-        telegraph = self.control_detect_telegraph()
-        if telegraph not in ('red', 'gold'):
-            # A wind-up ring / cross: the move is sent at its own time (tech_ring_due)
-            return self.tech_ring_due(mode)
-        self.control_release()
-        if mode == 'dodge' or (mode == 'any' and telegraph == 'red'):
-            self.control_tap(FIGHT_EVADE)
-            logger.info(f'Telegraph {telegraph}: dodge')
-            return 'evade'
-        self.control_tap(FIGHT_COUNTER)
-        logger.info(f'Telegraph {telegraph}: parry')
-        return 'counter'
-
     def tech_react_now(self, mode):
         """
         The dodge or the counter now, without a telegraph read: a lesson's enemy swings in a rhythm, a move every
@@ -203,8 +175,9 @@ class CombatTechnique:
         return False
 
     _tech_ring_at = None
+    _tech_ring = Ring()
 
-    def tech_ring_due(self, mode='dodge'):
+    def tech_react(self, mode='dodge'):
         """
         Dodge (or parry) an enemy's attack by its wind-up (tasks/combat/wind_up.py): at its cross or its small ring at
         once, at a large ring the touch waits on the device until it is small
@@ -221,12 +194,12 @@ class CombatTechnique:
         for color, button, done in (('red', FIGHT_EVADE, 'evade'), ('gold', FIGHT_COUNTER, 'counter')):
             if (mode == 'dodge' and color == 'gold') or (mode == 'parry' and color == 'red'):
                 continue
-            found = wind_up(self.device.image, color=color)
+            found, self._tech_ring = shrinking(wind_up(self.device.image, color=color), self._tech_ring, now)
             if not found.stage:
                 continue
             self._tech_ring_at = now
             lead = found.lead_ms + (PARRY_AFTER_MS if color == 'gold' and found.stage != 'cross' else 0)
-            logger.info(f'Wind-up {color} {found.stage} {found.radius}: {done} in {lead} ms')
+            logger.info(f'Wind-up {color} {found.stage} {found.radius} ({found.score:.3f}): {done} in {lead} ms')
             self.control_release()
             x1, y1, x2, y2 = button.button
             x, y = (x1 + x2) // 2, (y1 + y2) // 2

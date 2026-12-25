@@ -25,6 +25,8 @@ VALID_ACTIONS = frozenset({
     'wait',
 })
 
+# telegraph_red: the wind-up of an attack to dodge (wind_up.py). telegraph_gold, an attack to parry, is not seen in
+# fights yet: the gold ring of 星结合击 and big yellow numbers read the same
 VALID_CONDITIONS = frozenset({
     'always',
     'ult_ready',

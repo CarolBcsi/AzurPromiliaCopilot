@@ -224,7 +224,7 @@ def field(clock, frame, special=None):
     main.field_tap = lambda button: main.inputs.append(('tap', str(button)))
     main.field_special_kibo = special if callable(special) else (lambda: special)
     # The controller of the fight by hand: its taps and holds recorded, no frame thread, no record file
-    main.control_tap = lambda button: main.inputs.append(
+    main.control_tap = lambda button, wait_ms=0: main.inputs.append(
         ('attack', 1) if isinstance(button, tuple) else ('tap', str(button)))
 
     def _hold():
