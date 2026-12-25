@@ -8,7 +8,7 @@ from alasio.logger import logger
 from module.base.server_day import server_day
 from tasks.base.page import page_home, page_home_cook, page_home_produce
 from tasks.daily.calls import quests_call
-from tasks.home.base import home_arg, home_coin_guide, home_hours
+from tasks.home.base import home_arg, home_coin_guide, home_guide_leads, home_hours
 from tasks.home.collect import HomeCollect
 from tasks.home.construct import HomeConstruct
 from tasks.home.cook import HomeCook
@@ -18,7 +18,7 @@ from tasks.home.forge import HomeForge
 from tasks.home.fruit_tree import HomeFruitTree
 from tasks.home.hatch import HomeHatch
 from tasks.home.labour import HomeLabour
-from tasks.home.loop.notes import HomeLoopNotes
+from tasks.home.loop.run import HomeLoop
 from tasks.home.mill import HomeMill
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
@@ -78,7 +78,7 @@ def chore_delay(config, finish, *, food_hours=None):
     config.task_delay(target=target, server_update=True)
 
 
-class Home(HomeLoopNotes, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, HomeForge, HomeConstruct,
+class Home(HomeLoop, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, HomeForge, HomeConstruct,
            HomeOrder, HomeTech, HomeTotem, HomeSale, HomeFruitTree):
     @alasio_task('Home')
     def run(self):
@@ -136,9 +136,10 @@ class Home(HomeLoopNotes, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabou
         for ref, amount in self.construct_reserve.items():
             reserve[ref] = reserve.get(ref, 0) + amount
         self.home_needs_save('home', make=make, reserve=reserve)
-        guide_sale = home_coin_guide(self.config) and self.config.Home.SellBoosted
-        if guide_sale or self.config.Home.SellSurplus:
-            self.sell_guide_goods(guide=guide_sale, surplus=self.config.Home.SellSurplus)
+        goods = self.loop_sale_goods() if self.config.Home.SellBoosted and self.loop_leads() else None
+        guide_sale = home_guide_leads(self.config) and self.config.Home.SellBoosted
+        if guide_sale or goods or self.config.Home.SellSurplus:
+            self.sell_guide_goods(guide=guide_sale, surplus=self.config.Home.SellSurplus, goods=goods)
         if quest:
             quests_call(self.config)
         # last what walks about the homestead for minutes (12-23: a search for ground kept the table without food).
@@ -158,7 +159,7 @@ class Home(HomeLoopNotes, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabou
         self.config.task_delay(minute=minutes, server_update=True)
 
 
-class HomeCookTask(HomeLoopNotes, HomeCook):
+class HomeCookTask(HomeLoop, HomeCook):
     @alasio_task('HomeCook')
     def run(self):
         """
@@ -186,7 +187,7 @@ class HomeCookTask(HomeLoopNotes, HomeCook):
         chore_delay(self.config, finish, food_hours=self.table_hours() if feeding else None)
 
 
-class HomeMillTask(HomeLoopNotes, HomeMill):
+class HomeMillTask(HomeLoop, HomeMill):
     @alasio_task('HomeMill')
     def run(self):
         """
@@ -210,7 +211,7 @@ class HomeMillTask(HomeLoopNotes, HomeMill):
         self.config.task_delay(target=target, server_update=True)
 
 
-class HomeHatchTask(HomeLoopNotes, HomeHatch):
+class HomeHatchTask(HomeLoop, HomeHatch):
     @alasio_task('HomeHatch')
     def run(self):
         """
@@ -228,7 +229,7 @@ class HomeHatchTask(HomeLoopNotes, HomeHatch):
         chore_delay(self.config, [])
 
 
-class HomeProduceTask(HomeLoopNotes, HomeProduce):
+class HomeProduceTask(HomeLoop, HomeProduce):
     @alasio_task('HomeProduce')
     def run(self):
         """
