@@ -19,6 +19,7 @@ from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collector import (
     CITY, KiboCollect, VALLEY, area_species, collect_planes, collect_species, hatch_text, panel_differences,
     species_gains)
+from tasks.kibo.farm import FarmState
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboSpecies
 from tasks.map.route.extra import nest_hatch_chances, reborn_egg_targets, regional_explore_kibos
@@ -143,7 +144,7 @@ class _Task(KiboCollect):
         self.config = SimpleNamespace(
             is_template_config=True, config_name='t',
             KiboCollect=SimpleNamespace(Scope='explore', Goal=5, MapOrder='lowest', Area='all', Card='cheapest',
-                                        CardReserve=20, TimeLimit=30, WildEggs=False),
+                                        CardReserve=20, TimeLimit=30, WildEggs=False, Bosses=False),
             task_delay=lambda **kw: self.delays.append(kw),
             task_call=lambda task, force_call=True: self.calls.append(task),
             cross_get=lambda *args, default=None: True,
@@ -434,6 +435,101 @@ class TestNests:
         assert task.delays[1:] == [{'minute': collector.BOX_FULL_DELAY, 'server_update': True}]
 
 
+class TestBosses:
+    """环影猴 is in the wild only as the elite of 迷迹森林, no stop of the collection has it (CN 12-25)"""
+    MONKEY, NIGHT, WARDEN = 500131, 500816, 500364
+
+    @pytest.fixture
+    def task(self, monkeypatch):
+        class Task(_Task):
+            results = ()
+            map_level = 3
+
+            def map_level_get(self, plane):
+                self.levels_read += 1
+                return self.map_level
+
+            def kibo_collect_state(self):
+                return self.state
+
+            def kibo_farm(self, species, **kwargs):
+                self.runs.append(('boss', species, kwargs))
+                assert self.farm_cards_only and self.kibo_farm_deadline.limit == collector.BOSS_SECONDS
+                caught = self.results.pop(0)
+                if caught:
+                    self.wanted[0].discard(species)
+                return caught
+
+            def kibo_collect(self, species, **kwargs):
+                self.runs.append(('camps', species))
+
+        monkeypatch.setattr(collector, 'team_level', lambda config: 80)
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: True)
+        task = Task(blocked={self.MONKEY: 'boss'}, wanted=({self.MONKEY, 3}, set()))
+        task.state, task.levels_read = FarmState(), 0
+        task.config.KiboCollect.Bosses = True
+        task.config.cross_get = lambda *args, default=None: default
+        task.config.turn = Turn('KiboCollect')
+        return task
+
+    def test_which(self, task):
+        every = {self.MONKEY, self.NIGHT, self.WARDEN}
+        blocked = dict.fromkeys(every, 'boss')
+        # 阿玛尔蒂亚 is a 幻域兽
+        assert {b.pet for b in task.collect_bosses(every, blocked)} == {self.MONKEY, self.NIGHT}
+        assert [b.cn for b in task.collect_bosses({self.MONKEY}, blocked)] == ['环影猴']
+        # Both are in 弗利斯城邦
+        task.config.KiboCollect.Area = 'valley'
+        assert task.collect_bosses(every, blocked) == []
+        task.config.KiboCollect.Area = 'city'
+        assert len(task.collect_bosses(every, blocked)) == 2
+        # One that also stands in a camp is caught there
+        assert task.collect_bosses(every, {}) == []
+        task.config.KiboCollect.Bosses = False
+        assert task.collect_bosses(every, blocked) == []
+
+    def test_caught_before_the_camps(self, task):
+        task.results = [1]
+        task.run()
+        (_, species, kwargs), camps = task.runs
+        assert species == self.MONKEY and camps == ('camps', {3})
+        assert kwargs == dict(count=1, method='boss_only', family=False, boss_id=1011012, boss_reserve=5,
+                              shiny_action='abort')
+        assert task.config.turn.found == 1 and not task.state.missed and task.kibo_farm_deadline is None
+        # Once is enough
+        task.run()
+        assert task.runs[2:] == [('camps', {3})]
+
+    def test_two_tries_a_day(self, task):
+        task.results = [0, 0]
+        for _ in range(3):
+            task.run()
+        assert [run[0] for run in task.runs] == ['boss', 'camps', 'boss', 'camps', 'camps']
+        assert task.config.turn.found == 0
+        # Nothing else is left: tomorrow again, not on Monday
+        task.wanted = ({self.MONKEY}, set())
+        task.runs.clear(), task.delays.clear()
+        task.run()
+        assert task.runs == [] and task.delays == [{'server_update': True}]
+        task.config.KiboCollect.Bosses = False
+        task.run()
+        assert task.delays[1:] == [{'server_update': 'weekday1-04:00'}]
+
+    @pytest.mark.parametrize('team, map_level, reads, fights', [
+        # Lv.54 / 64 / 74 on the map levels 1 to 3
+        (80, 3, 0, 1), (60, 1, 1, 1), (60, 2, 1, 1), (58, 2, 1, 0), (None, 3, 0, 1)])
+    def test_far_above_the_team(self, task, monkeypatch, team, map_level, reads, fights):
+        monkeypatch.setattr(collector, 'team_level', lambda config: team)
+        task.results, task.map_level = [1], map_level
+        task.run()
+        assert task.levels_read == reads and [run[0] for run in task.runs].count('boss') == fights
+
+    def test_no_room(self, task, monkeypatch):
+        monkeypatch.setattr(collector, 'kibo_box_room', lambda ui: False)
+        task.run()
+        assert task.runs == [('camps', set())]
+
+
 class TestSchedule:
     def test_done_stays_home(self):
         task = _Task()
@@ -514,7 +610,8 @@ class TestSchedule:
 
 def test_changed_settings_make_it_due(tmp_path, monkeypatch):
     """Nothing left on the chosen map: the task rests until Monday, not after the player chose another one"""
-    settings = {'Scope': 'all', 'Goal': 5, 'Area': 'city', 'Enable': True, 'TimeLimit': 30, 'WildEggs': False}
+    settings = {'Scope': 'all', 'Goal': 5, 'Area': 'city', 'Enable': True, 'TimeLimit': 30, 'WildEggs': False,
+                'Bosses': False}
     monkeypatch.setattr(collector, 'ConfigFile', lambda config, name: ConfigFile('t', name, folder=str(tmp_path)))
     config = SimpleNamespace(cross_get=lambda task, group, arg, default=None: settings[arg])
     assert collector.collect_settings_changed(config) is False
@@ -525,6 +622,10 @@ def test_changed_settings_make_it_due(tmp_path, monkeypatch):
     assert collector.collect_settings_changed(config) is False
     settings['Area'] = 'all'
     assert [collector.collect_settings_changed(config) for _ in range(3)] == [True, False, False]
+    # The file of a release that had no such setting yet
+    file = ConfigFile('t', 'kibo_collect_settings', folder=str(tmp_path))
+    file.save({key: value for key, value in file.load().items() if key != 'Bosses'})
+    assert collector.collect_settings_changed(config) is False
     settings.update(Area='valley', Enable=False)
     assert collector.collect_settings_changed(config) is False
 

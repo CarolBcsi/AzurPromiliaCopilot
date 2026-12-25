@@ -78,6 +78,8 @@ KiboCollect:
     # The wild nests of the chosen maps, close to a stop and in the time left after the last one, as long as their eggs
     # can hatch a species that was never star-linked
     WildEggs: true
+    # The species only a world boss gives (环影猴, 暗夜守望者): weaken and star-link it, until each was linked once
+    Bosses: false
     # Cards of a kind left for KiboCatch and the player, apart from the reserve of KiboCatch
     CardReserve:
       value: 20

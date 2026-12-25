@@ -323,6 +323,13 @@
         "dt": "checkbox",
         "value": true
       },
+      "Bosses": {
+        "task": "KiboCollect",
+        "group": "KiboCollect",
+        "arg": "Bosses",
+        "dt": "checkbox",
+        "value": false
+      },
       "CardReserve": {
         "task": "KiboCollect",
         "group": "KiboCollect",

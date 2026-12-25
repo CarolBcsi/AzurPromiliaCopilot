@@ -1481,6 +1481,20 @@
         "help": "孵化したキボもスターリンク1回と数えます。選んだマップのフィールドのタマゴから、まだスターリンクしたことのないキボが生まれる可能性がある間は、捕獲地点の近くにあるタマゴをついでに拾い、すべての地点を見た後の残り時間もタマゴ集めに使います。タマゴは3日ごとに再配置され、孵化は農園の孵化タスクが行います。"
       }
     },
+    "Bosses": {
+      "zh-CN": {
+        "name": "抓只有野外头目才有的奇波",
+        "help": "环影猴、暗夜守望者等奇波在野外只有头目或首领那一只。开启后，还没星结过时去把它打到能抓的血量再扔紫色或金色的星结卡，每种只抓一次，一天最多试两次，用当前编队。幻域兽和等级比队伍高太多的不去。遇到特殊奇波的处理和紫/金卡的保留数量按「星结奇波」任务的设置"
+      },
+      "en-US": {
+        "name": "Catch Kibo Only World Bosses Have",
+        "help": "Some kibo, 环影猴 and 暗夜守望者 for example, exist in the wild only as a world elite or boss. With this on, one never star-linked is fought down to the HP it can be caught at, then purple or gold cards are thrown. Once per species, two tries a day at most, with the current squad. The 幻域兽 and those far above the level of the team are left out. What is done with a special one and how many purple and gold cards are kept follow the settings of Kibo Catching"
+      },
+      "ja-JP": {
+        "name": "フィールドボスだけのキボを捕獲",
+        "help": "グルマンクなど、フィールドではボスとしてしか現れないキボがいます。ON にすると、まだスターリンクしていないものを捕獲できるHPまで削り、紫か金のステラカードを投げます。1種につき1回だけ、1日に最大2回、現在の編成で挑戦します。幻域獣と、チームよりレベルが高すぎるものには挑みません。特殊なキボへの対応と、紫／金のカードを残す枚数は「キボ捕獲（スターリンク）」の設定に従います。"
+      }
+    },
     "CardReserve": {
       "zh-CN": {
         "name": "星结卡保留数量",
