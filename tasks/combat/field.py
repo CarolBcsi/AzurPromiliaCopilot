@@ -119,6 +119,8 @@ BOSS_HP_NOISE = 0.05
 BOSS_UNREAD_SECONDS = 10
 # Re-check top boss name OCR every N seconds while a boss HP bar is active (plus frames 1-2)
 BOSS_NAME_OCR_INTERVAL = 1.5
+# Seconds from its first bar on in which nothing is pressed until its name was read: it may say 星彩
+BOSS_NAME_SECONDS = 3
 # What a second look confirms (a bar, the name of a boss, its HP to catch) is at least this many seconds old: an effect
 # lasts longer than a quick look
 FIELD_CONFIRM = 0.6
@@ -833,6 +835,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         boss_confirmed_normal = 0
         boss_shiny_hits = 0
         boss_name_checked_at = 0.
+        boss_first = 0.
         # Turns of the view after the last sign of the fight
         turns = 0
         self._field_turned = False
@@ -925,11 +928,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if not boss_seen:
                         boss_since = now
                     boss_seen += 1
+                    boss_first = boss_first or now
+                    boss_unnamed = not self._field_boss_names and now - boss_first < BOSS_NAME_SECONDS
                     boss_was_read = boss_was_read or boss_hp is not None
                     if boss_confirmed_normal < 2 and (
                         boss_seen == 1 or boss_shiny_hits > 0
                         or now - boss_name_checked_at >= (
-                            FIELD_CONFIRM if boss_name_reads < 2 else BOSS_NAME_OCR_INTERVAL)
+                            FIELD_CONFIRM if boss_name_reads < 2 or boss_unnamed else BOSS_NAME_OCR_INTERVAL)
                     ):
                         boss_name_reads += 1
                         boss_name_checked_at = now
@@ -955,6 +960,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             self._field_boss_names.append(boss_name)
                             boss_shiny_hits = 0
                             boss_confirmed_normal += 1
+                    if boss_unnamed and not self._field_boss_names:
+                        # Not a hit before its name: that of a special one ends the fight above
+                        self.control_release()
+                        if self.is_auto_fighting():
+                            self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
+                        continue
                     if catch_hp > 0 and boss_hp is not None and 0.0 < boss_hp <= catch_hp:
                         self.control_release()
                         if not catch_shown.start().reached():

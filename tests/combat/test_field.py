@@ -1,5 +1,6 @@
 import os
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -274,6 +275,38 @@ class TestKiboFight:
         assert main.field_fight(timeout=120) == 'avoid'
         assert [kind for kind, *_ in main.inputs] == ['hold'] * KIBO_AWAY_TRIES
         assert all(dx == 0 and dy > 0 for _, dx, dy in main.inputs)
+
+    @pytest.mark.parametrize('names', [
+        # As read at the first look, an effect over the name, one letter of the word lost, the JP client
+        ['星彩蓝羽西格尼'], ['异色蓝羽西格尼'], ['', '', '星彩蓝羽西格尼'], ['彩蓝羽西格尼'], ['異彩のブルーシィグナ']])
+    @pytest.mark.parametrize('known', [True, False])
+    @pytest.mark.parametrize('provoke', [True, False])
+    def test_elite_in_its_special_form(self, clock, tmp_path, monkeypatch, names, known, provoke):
+        # 12-26: 星彩蓝羽西格尼 at the place of the elite. Its bar tells it, before the first hit, the lock and the own
+        # kibo, whoever fights there: the farm of elites knows the boss, a fight on the way does not
+        from tasks.combat import boss_catch, field as combat_field
+        from tasks.world.keywords import WorldBoss
+        left = list(names)
+        monkeypatch.setattr(boss_catch, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
+        monkeypatch.setattr(combat_field, 'boss_name_ocr', lambda image: left.pop(0) if len(left) > 1 else left[0])
+        main = field(clock, frame('combat/field_elite'))
+        boss = WorldBoss.find('WorldBoss_1011005') if known else None
+        assert main.field_fight(timeout=60, provoke=provoke, boss=boss) == 'shiny'
+        # Away from it
+        assert [kind for kind, *_ in main.inputs] == ['hold'] and main.inputs[0][2] > 0
+
+    def test_a_name_that_is_never_read(self, clock, monkeypatch):
+        # It is fought after a moment, not left standing
+        from tasks.combat import field as combat_field
+        # Every look of these takes 0.2 s
+        first = []
+        monkeypatch.setattr(combat_field, 'boss_name_ocr', lambda image: '')
+        main = field(clock, frame('combat/field_elite'))
+        tap = main.control_tap
+        main.control_tap = lambda button, wait_ms=0: first.append(time.time()) or tap(button, wait_ms)
+        began = time.time()
+        main.field_fight(timeout=10)
+        assert combat_field.BOSS_NAME_SECONDS <= first[0] - began <= combat_field.BOSS_NAME_SECONDS + 2
 
     def test_elite(self, clock):
         # The elite alone: locked and attacked as before

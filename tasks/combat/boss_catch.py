@@ -15,6 +15,7 @@ import difflib
 import os
 import re
 import time
+from functools import lru_cache
 
 import numpy as np
 from alasio.base.image.imfile import image_save
@@ -61,6 +62,8 @@ MAX_BOSS_REALIGNS = 3
 
 # Non-negotiable shiny / special keywords that must NEVER be attacked
 SPECIAL_BOSS_KEYWORDS = ('异色', '星彩', '珍迹', '闪光', '特殊')
+# What they are written with, JP too
+SPECIAL_BOSS_LETTERS = ''.join(SPECIAL_BOSS_KEYWORDS) + '異の'
 # Boss-tier Star-link cards (`bossStartNum == 1`, purple & gold: 4/6/5/9; never 1000091 幻彩)
 BOSS_CARD_FAMILIES = ('purple', 'gold')
 BOSS_CARDS = tuple(
@@ -248,6 +251,16 @@ def _boss_names(boss):
     return names
 
 
+@lru_cache(maxsize=None)
+def _all_boss_names():
+    """
+    Returns:
+        frozenset[str]: _boss_names() of all bosses
+    """
+    from tasks.world.keywords import WorldBoss
+    return frozenset().union(*(_boss_names(boss) for boss in WorldBoss.instances.values()))
+
+
 def boss_name_fits(text, boss):
     """
     Args:
@@ -273,7 +286,8 @@ def boss_name_is_special(text, boss=None):
     Checks:
     1. Any special/shiny word of either client (`异色` / `異彩`, `星彩`, `珍迹`, `闪光`, `特殊`) anywhere in `text`.
     2. `KiboSpecial` / `KiboSpecies` names combined with special prefixes/suffixes.
-    3. When `boss` (`WorldBoss`) is given, detects a >=2-CJK-char prefix/suffix attached to the CN or JP
+    3. Letters of such a word are left of it, `彩蓝羽西格尼`, and the rest is the name of a boss.
+    4. When `boss` (`WorldBoss`) is given, detects a >=2-CJK-char prefix/suffix attached to the CN or JP
        name of `boss` or its pet (handles minor OCR misreads of the `异色`/`星彩` prefix like `异也森彩灵蝶`).
 
     Args:
@@ -292,6 +306,10 @@ def boss_name_is_special(text, boss=None):
     clean_text = _cjk_only(text)
     if not clean_text:
         return False
+
+    every = _all_boss_names()
+    if clean_text not in every and clean_text.lstrip(SPECIAL_BOSS_LETTERS) in every:
+        return True
 
     if boss is not None:
         normal_names = _boss_names(boss)

@@ -119,6 +119,17 @@ class TestShinyNameGuard:
             if len(boss.jp) >= 2:
                 assert boss_name_is_special('興彩の' + boss.jp, boss=boss)
 
+    def test_one_letter_of_the_word_is_left(self):
+        # Without the boss too: a fight on the way to something else does not know which one it met
+        signa = WorldBoss.find('WorldBoss_1011005')
+        for boss in (None, signa):
+            for name in ('彩蓝羽西格尼', '色蓝羽西格尼', '彩のブルーシィグナ'):
+                assert boss_name_is_special(name, boss=boss), name
+            for name in ('蓝羽西格尼', '蓝羽西格', '西格尼', '彩', '星彩'[:1]):
+                assert not boss_name_is_special(name, boss=boss), name
+        for boss in WorldBoss.instances.values():
+            assert not any(boss_name_is_special(name) for name in (boss.cn, boss.jp) if name)
+
     def test_mask_and_save_boss_screenshot(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc
         # the log file opens at its first line, before the root is moved
