@@ -8,6 +8,7 @@ should be on.
 import math
 import time
 
+import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -244,6 +245,8 @@ class Pilot:
         self.blocked = [0] * len(planner.seeds)
         # Where and when something was in her way
         self.held = []
+        # Of the speed she should have on the ground, look by look where she goes the way she was sent
+        self.speeds = []
         # The counter as read last
         self.read = None
         self.begun = 0.
@@ -324,9 +327,14 @@ class Pilot:
         angles = held[-1 - len(since):]
         far = (GLIDE if self.flying else RUN) * (now - before)
         gone = math.dist(old, here)
-        if any(abs(angle_diff(a, angles[-1])) > 15 for a in angles) or not .7 * far < gone > 1.:
+        if any(abs(angle_diff(a, angles[-1])) > 15 for a in angles) or not far or gone < .3:
             return
-        self.compass.went((bearing(old, here) - angles[-1]) % 360., gone / far)
+        view, speed = (bearing(old, here) - angles[-1]) % 360., gone / far
+        if (not self.flying and far > 1.5 and self.compass.view is not None
+                and abs(angle_diff(view, self.compass.view)) < Compass.WRONG):
+            self.speeds.append(speed)
+        if gone > 1. and speed > .7:
+            self.compass.went(view, speed)
 
     def _pass(self, a, b):
         """How near the way since the last picture came to the seeds."""
@@ -669,6 +677,10 @@ class Pilot:
             logger.info(f'T05 pl={self.spec.id}: {e}, {self.count}/{self.total}')
         finally:
             self.ui.joystick.release()
+        if self.speeds:
+            tenth, half, most = np.percentile(self.speeds, (10, 50, 90))
+            logger.info(f'T05 pl={self.spec.id}: {tenth:.2f} {half:.2f} {most:.2f} of the speed expected in '
+                        f'{len(self.speeds)} looks, a push shows after {self.motion.delay:.2f}s')
         return self.count
 
     def plan(self):
