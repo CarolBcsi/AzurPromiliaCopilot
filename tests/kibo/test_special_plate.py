@@ -2,6 +2,7 @@
 The signs of a special kibo close by (live 12-22, 岩甲蜥): the word SPECIAL on its plate, the marker above the
 crosshair under the rate of a lock, and that a card flies only at one of them.
 """
+import time
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -18,10 +19,10 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.marker import SpecialMarker, marker_over_crosshair, special_markers
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special import special_kind
-from tasks.kibo.special_catch import AIM_LOOK, SpecialKiboCatch
+from tasks.kibo.special_catch import AIM_ABOVE, AIM_ABOVES, AIM_ASIDE, AIM_LOOK, SpecialKiboCatch
 from tasks.kibo.special_plate import (
-    SpecialPlate, glow_candidates, is_special_word, name_row, read_special, special_fight_plates, special_plate_read,
-    special_plates)
+    STAR_AREA, SpecialPlate, glow_candidates, is_special_word, name_row, read_special,
+    special_fight_plates, special_plate_read, special_plates, track_special)
 
 
 def load(name):
@@ -75,6 +76,22 @@ class TestPlate:
         image = np.zeros((720, 1280, 3), np.uint8)
         self.glow(image, *point)
         assert glow_candidates(image)[0] == pytest.approx(point, abs=8)
+
+    @pytest.mark.parametrize('point', [(149, 101), (1149, 202), (1220, 60), (900, 400), (1040, 556)])
+    def test_in_star_link_mode(self, point):
+        """12-25: the word of one at arm's length at 149 and 1149 px across, neither was looked at"""
+        image = np.zeros((720, 1280, 3), np.uint8)
+        self.glow(image, *point)
+        assert glow_candidates(image, STAR_AREA, star=True)[0] == pytest.approx(point, abs=8)
+        followed = track_special(image, SpecialPlate((point[0] - 20, point[1] + 15), 67))
+        assert followed is not None and followed.point == pytest.approx(point, abs=8)
+
+    def test_an_aim_looks_there(self, monkeypatch):
+        areas, plate = [], SpecialPlate((149, 101), 57)
+        monkeypatch.setattr(special_catch, 'special_plates', lambda image, **kwargs: areas.append(kwargs) or [plate])
+        main = Aimer([(None, False)])
+        assert SpecialKiboCatch.special_target(main) == (plate.body, 'plate')
+        assert areas == [{'star': True}]
 
     def test_distance(self):
         assert SpecialPlate((640, 300), 36).distance == 10
@@ -263,7 +280,42 @@ class TestAim:
     def test_looks_around_without_a_throw(self):
         main = Aimer([(None, False)])
         assert not main.starlink_aim()
-        assert main.hold.log == [*AIM_LOOK, 'cancel']
+        assert main.hold.log == [*AIM_LOOK, *((x, 0) for x in AIM_ASIDE), 'cancel']
+
+    def test_locked_and_its_word_above_the_picture(self):
+        # 12-25 21:13: the rate of the 星彩浮云 at arm's length in every look, its plate above the picture
+        main = Aimer([(None, True), (None, True), (None, False), ((640, 380), False), (HERE, True)])
+        assert main.starlink_aim()
+        assert main.hold.log[:3] == [(0, AIM_ABOVE), (0, AIM_ABOVE * 2), (0, AIM_ABOVE * 3)]
+        assert main.hold.log[-1] == 'throw'
+        # Up only so often, then around, and no throw without the word
+        main = Aimer([(None, True)])
+        assert not main.starlink_aim()
+        assert main.hold.log[AIM_ABOVES - 1:AIM_ABOVES + 1] == [(0, AIM_ABOVE * AIM_ABOVES), AIM_LOOK[0]]
+        assert main.hold.log[-1] == 'cancel'
+
+    def test_starts_where_its_sign_was(self):
+        # 12-25 21:14:35: its plate 24 degrees to the left on the world HUD, looked for 15 to each side
+        main = Aimer([(None, False)])
+        main._special_aside = -24., time.time()
+        assert not main.starlink_aim()
+        first = round(-24 * special_catch.AIM_DEGREE)
+        assert main.hold.log[:2] == [(first, 0), (first, 0)]
+        assert [x - first for x, _ in main.hold.log[1 + len(AIM_LOOK):-1]] == [-x for x in AIM_ASIDE]
+        # Not from a look that is old
+        main = Aimer([(None, False)])
+        main._special_aside = -24., time.time() - 60
+        assert not main.starlink_aim() and main.hold.log[0] == AIM_LOOK[0]
+
+    def test_where_its_sign_was_after_a_turn(self):
+        main = Walker([PLATE])
+        main._special_aside = 30., 1000.
+        main.special_look_aside(55)
+        assert main._special_aside == (-25., 1000.)
+        # Turned to it by its bearing: ahead
+        main._special_at = 100., 130.
+        main.special_turn()
+        assert main._special_aside == (0., 0.)
 
     def test_frame(self, monkeypatch):
         main = Aimer([(None, True)])
@@ -353,6 +405,30 @@ class TestApproach:
         assert len(main.walks) == len(special_catch.AROUND_TURNS)
         main.special_approach()
         assert len(main.walks) == len(special_catch.AROUND_TURNS)
+
+    def test_off_after_an_empty_aim(self):
+        # 12-25: eight aims at the 星彩浮云 from 2 to 10 m without a throw, then one from 17 m
+        main = Walker([SpecialMarker((640, 300), 18)])
+        gone = []
+        main._special_at, main.sign_markers = (100., 108.), lambda: []
+        main.special_walk_off = gone.append
+        assert main.special_stand_off() and gone == [pytest.approx(11.)] and main.turns
+        # And she does not go back to it
+        assert main.special_approach().distance == 18 and not main.walks
+        # Its marker shows already, or it is not that close
+        main.sign_markers = lambda: [SpecialMarker((640, 300), 11)]
+        assert not main.special_stand_off()
+        main.sign_markers, main._special_at = (lambda: []), None
+        assert not main.special_stand_off() and len(gone) == 1
+
+    def test_the_other_sides_from_as_far(self):
+        # It stands behind something, seen from none of the sides: she does not come near it again
+        main = Walker([None])
+        main._special_off = True
+        assert main.special_approach(position=(100., 118.)) is None
+        assert len(main.walks) == len(special_catch.AROUND_TURNS)
+        for spot in main.walks:
+            assert np.hypot(spot[0] - 100, spot[1] - 118) == pytest.approx(special_catch.STAND_METRES)
 
 
 class TestName:
@@ -645,4 +721,4 @@ def test_never_locked_and_only_a_glow(monkeypatch):
     monkeypatch.setattr(special_catch, 'Timer', lambda limit, count=0: timer(0, count=count))
     assert not main.special_aim()
     # Once around from here, then the end
-    assert seen == [1] and len(main.hold.log) == len(AIM_LOOK) + 1
+    assert seen == [1] and len(main.hold.log) == len(AIM_LOOK) + len(AIM_ASIDE) + 1

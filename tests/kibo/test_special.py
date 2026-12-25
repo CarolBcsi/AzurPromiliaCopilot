@@ -174,6 +174,17 @@ class TestSeenOnce:
         seen.shown = []
         assert not seen.is_special_marker() and PICTURES == ['special_once']
 
+    @pytest.mark.parametrize('side', ['', 'left'])
+    def test_a_distance_no_marker_tells(self, side):
+        """12-25 20:50:35: 54 m read as 549, and the kibo was kept a second time, 530 m off"""
+        sight = SpecialSight(SpecialMarker((640, 300), 549, side), 100000, (100., 100.), 0.)
+        assert sight.metres == 0 and sight.position is None and sight.about is None
+        # Its figure on the minimap tells where it is
+        sight.on_minimap = 140., 130.
+        assert sight.position == sight.about == (140., 130.)
+        sight.on_rim = True
+        assert sight.position == pytest.approx((140., 130.))
+
     def test_the_place_of_one_at_the_edge(self, world):
         world._special_armed = True
         for shown in ([SpecialMarker((1053, 360), 115, side='right')], []):

@@ -103,6 +103,8 @@ RARE_LOCK_SIMILARITY = 0.78
 # Metres on the map within which the marker shows, on foot and on the mount
 MARKER_RANGE = 35.
 MARKER_RANGE_RIDE = 100.
+# More metres than any marker tells, 193 is the most seen: a digit too many, 549 for 54 (12-25)
+MARKER_FAR = 300.
 
 
 @dataclass

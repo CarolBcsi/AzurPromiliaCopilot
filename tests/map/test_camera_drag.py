@@ -386,6 +386,7 @@ def test_special_kibo_is_faced_without_swinging(monkeypatch):
                                    camera=view.view())))
         monkeypatch.setattr(special_catch, 'special_where', lambda metres, bearing, high: bearing)
         face.map_camera = face._special_swung = None
+        face._special_aside = 0., 0.
         for name in ('special_look_aside', 'special_camera', 'special_view'):
             setattr(face, name, getattr(special_catch.SpecialKiboCatch, name).__get__(face))
         special_catch.SpecialKiboCatch.special_face(face)
