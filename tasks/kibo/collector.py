@@ -555,7 +555,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         """
         The nests a few seconds from the stop.
         """
-        if self.minimap.plane != stop.plane or self.minimap.position is None:
+        if self.world_held or self.minimap.plane != stop.plane or self.minimap.position is None:
             return
         first = self.kibo_collect_wanted(collect_species(self.config.KiboCollect.Scope), 1)[0]
         if stop.plane not in self.nest_planes(first):

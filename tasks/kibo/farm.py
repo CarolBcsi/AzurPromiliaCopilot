@@ -26,6 +26,7 @@ from tasks.kibo.catch import KNOCK_OUTS
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.shut import RIDING, UNSEEN
 from tasks.kibo.special import LEFT_SECONDS, is_special_left
 from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights, camp_reborn,
@@ -1009,7 +1010,36 @@ class KiboFarmMixin(WalkLimitMixin):
         result = super().teleport(*args, **kwargs)
         if result:
             self._farm_synced_at = time.time()
+            self.world_held = ''
         return result
+
+    def starlink_shut_signs(self):
+        signs = super().starlink_shut_signs()
+        # The bars of mobs are in there
+        for sign, shown in (('auto battle', self.is_auto_fighting), ('combo', self.is_combo)):
+            if shown():
+                signs.append(sign)
+        return signs
+
+    def starlink_shut_hp(self):
+        return self.hp_ratio() if self.is_hp_bar() else None
+
+    def kibo_held(self, result):
+        """
+        After a try at a kibo: if star-link mode stayed shut, the next way starts at a landing. Not with a special kibo
+        near: a teleport leads away from it, the watch of a walk sees it.
+
+        Args:
+            result (str): What catch() returned
+        """
+        self.world_held = ''
+        if result != 'refused':
+            return
+        reason = self.starlink_shut.reason if self.starlink_shut is not None else UNSEEN
+        if reason == RIDING:
+            self.ensure_on_foot()
+        elif not self.is_special_here():
+            self.world_held = reason
 
     def kibo_farm_state(self):
         if getattr(self.config, 'is_template_config', False):
@@ -1124,7 +1154,7 @@ class KiboFarmMixin(WalkLimitMixin):
             bool: True if arrived at `spot` (or engaged target boss/camp during approach)
         """
         self.farm_near_only = False
-        if self.farm_is_at_spot(spot):
+        if not self.world_held and self.farm_is_at_spot(spot):
             return True
         if spot.kind == 'boss' and self.is_in_main():
             # Out on the walk up to it, the own kibo attacks before she has read what stands there
@@ -1323,6 +1353,7 @@ class KiboFarmMixin(WalkLimitMixin):
                              **extra)
         else:
             return 'none'
+        self.kibo_held(res)
         if card == 'cheapest' and self._farm_card_min is not None:
             self._farm_card_min[kind] = max(card_min, self.last_card_min_index)
         if res == 'caught':

@@ -373,6 +373,15 @@ class TestNests:
         task.collect_stop_left(SimpleNamespace(plane=CITY))
         assert task.visited == ()
 
+    def test_not_out_of_a_fight(self, task):
+        # A nest is a walk from the stop, and the fight comes along
+        task.minimap.position, task.world_held = reborn_egg_targets(CITY)[0].position, 'fight'
+        task.collect_stop_left(SimpleNamespace(plane=CITY))
+        assert task.visited == ()
+        task.world_held = ''
+        task.collect_stop_left(SimpleNamespace(plane=CITY))
+        assert task.visited
+
     def test_not_taken(self, task):
         """She stood at it and did not get the egg: tried again later, as in Gather"""
         nest = reborn_egg_targets(CITY)[0]

@@ -197,6 +197,20 @@ class TestRun:
         run._farm_full = {HEAVY}
         assert run.collect_species(stops[1], 1).id == SMALL
 
+    def test_held_in_a_fight(self, tmp_path, stops):
+        run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
+        heres, pick = [], run.collect_pick
+        run.collect_pick = lambda *args: heres.append(args[6]) or pick(*args)
+        look = run.farm_wild_spot
+
+        def refused(spot, **kwargs):
+            run.world_held = 'fight' if spot.key == 'near' else ''
+            return 'refused' if spot.key == 'near' else look(spot, **kwargs)
+        run.farm_wild_spot = refused
+        assert run.kibo_collect({SMALL, HEAVY}, goal=1) == 2 and run.visited == ['near', 'far']
+        # Not the plan before the first stop: where she stands is no start of the way to the second one
+        assert heres[-2:] == [(0., 0.), None] or heres[-3:] == [(0., 0.), None, (0., 0.)]
+
     def test_more_on_the_way(self, tmp_path, stops):
         run = _Run(tmp_path, {'near': [SMALL], 'far': [HEAVY, SMALL]})
         run.config.turn = Turn('KiboCollect')
