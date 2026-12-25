@@ -521,7 +521,8 @@ class TestRelease:
             assert self.release(main, [(0, 0)], again=again) == 1
             reads[again] = len(main.device.reads)
         assert reads[True] == reads[False] + 1
-        for change in (dict(is_shiny=True), dict(level=9), dict(is_locked=True), dict(any_crown=True)):
+        for change in (dict(is_shiny=True), dict(level=9), dict(is_locked=True), dict(any_crown=True),
+                       dict(has_gold_factor=True), dict(genes=['敏锐·优良'], unread=('factors',))):
             main = box({(0, 0): [plain(), plain(**change)]})
             main.releases = True
             assert self.release(main, [(0, 0)], again=False) == 0 and not main.device.confirm_taps

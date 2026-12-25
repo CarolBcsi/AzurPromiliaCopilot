@@ -452,7 +452,7 @@ class TestHouses:
         monkeypatch.setattr(main, 'box_release_open', lambda: main.device.click(KIBO_RELEASE_BUTTON) or True)
         monkeypatch.setattr(main, 'box_release_close', lambda: main.device.click(RELEASE_MODE_CHECK))
         for _ in range(MANY):
-            assert main.box_marks([], SimpleNamespace(houses={})) == {}
+            assert main.box_marks([], SimpleNamespace(houses={})) == ({}, set())
 
 
 class TestGrowth:

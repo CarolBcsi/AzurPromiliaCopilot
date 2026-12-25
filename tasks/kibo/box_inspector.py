@@ -859,9 +859,9 @@ class KiboBoxInspector(UI):
             score: Its score
 
         Returns:
-            bool: If the panel shows this kibo: name, level, grades and score, and the factors if all of them fit in it,
-                and two screenshots show no lock and no badge of a special one. The page 放生确认 shows no name and no
-                level, here is the place to compare them
+            bool: If the panel shows this kibo: name, level, grades, score and factors (those that fit in it, if it has
+                more), and two screenshots show no lock, no badge of a special one, no crown and no gold factor. The
+                page 放生确认 shows no name and no level, here is the place to compare them
 
         Pages:
             in: page_kibo, 放生 mode
@@ -877,7 +877,9 @@ class KiboBoxInspector(UI):
             if again.is_locked or again.is_shiny or again.is_starlight or again.is_rare:
                 break
             if (again.species_name, again.level, again.stats) == (record.species_name, record.level, record.stats) \
-                    and ('factors' in again.unread or again.genes == record.genes) and not again.any_crown:
+                    and (again.genes == record.genes
+                         or 'factors' in again.unread and set(again.genes) <= set(record.genes)) \
+                    and not again.any_crown and not again.has_gold_factor:
                 # The panel fades in, the badge may be the last of it
                 looks += 1
                 if looks >= 2:

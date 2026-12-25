@@ -462,6 +462,63 @@ class TestStrategy:
             main.run()
         assert count(main) == 5 and not main.device.confirm_taps and main.config.KiboBox.ReleaseMode == 'preview'
 
+    def test_nothing_goes_without_the_marks_of_every_house(self, make):
+        """The partners of a low-level kibo that is carried are only known by its mark"""
+        for lost in ('mode', 'house'):
+            main = make({1: row(3), 2: row(3)}, ReleaseMode='always')
+            main.releases = True
+            main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(3)}
+            main.run()
+            is_open, goto = main.box_release_open, main.box_goto
+            if lost == 'mode':
+                main.box_release_open = lambda: False
+            else:
+                main.box_goto = lambda house: not (main.device.release and house == 2) and goto(house)
+            main.run()
+            assert count(main) == 6 and not main.device.confirm_taps, lost
+            main.box_release_open, main.box_goto = is_open, goto
+            main.run()
+            assert count(main) == 1, lost
+
+    def test_a_new_kibo_that_is_carried(self, make, monkeypatch):
+        """Read by the ordinary look, its mark comes from the one before"""
+        main = make({1: row(3), 2: row(3)}, ReleaseMode='always', ReservePerSpecies=5)
+        main.releases = True
+        main.device.scores = {(h, 0, c): 100 * h + c for h in (1, 2) for c in range(3)}
+        main.run()
+        main.device.scores[2, 0, 0], main.device.houses[2][0, 0] = 999, [plain(level=9)]
+        main.device.scores[1, 0, 0], main.device.houses[1][0, 0] = 998, [plain(level=9)]
+        TestMarks.by_house(main, monkeypatch, {(2, 0, 0): '出战中'})
+        del main.device.houses[2][0, 1]
+        record = BoxRecord.for_config(main.config)
+        assert main.box_look_through(record, {1: 3, 2: 2})
+        assert record.at(1, 0, 0).level == 9 and not record.at(1, 0, 0).used and record.at(2, 0, 0).used
+
+    def test_a_gold_factor_under_another_name(self, make):
+        """The name was misread the same way twice, the colour of the chip tells"""
+        main = make({1: {**row(4), (1, 0): [plain(has_gold_factor=True)]}}, ReleaseMode='always')
+        main.releases = True
+        for _ in range(3):
+            main.run()
+        assert set(main.device.houses[1]) == {(1, 0)}
+        # A record of before it was kept: the second look sees it
+        main = make({1: {**row(4), (1, 0): [plain(), plain(has_gold_factor=True)]}}, ReleaseMode='always')
+        main.releases = True
+        for _ in range(3):
+            main.run()
+        assert (1, 0) in main.device.houses[1]
+
+    def test_the_player_is_told(self, make, monkeypatch):
+        sent = []
+        monkeypatch.setattr('module.notify.send', lambda config, *message: sent.append(message))
+        main = make({1: row(5)}, ReleaseMode='always')
+        main.releases = True
+        main.run()
+        main.device.asks, main.device.question = [(0, 1)], '该奇波为闪光奇波，是否要选择放生？'
+        main.run()
+        assert [(event, title) for event, title, _ in sent] == [('need_you', '自动放生停下了')]
+        assert '闪光奇波' in sent[0][2][0] and '只预览' in sent[0][2][1]
+
     def test_a_house_that_changed_is_looked_at_first(self, make):
         """A kibo caught since then stands in the first gap"""
         main = make({1: row(3), 2: row(2), 3: row(2)}, BoxPages=3)
@@ -597,7 +654,8 @@ class TestMarks:
 
     def test_all_houses_in_one_opening(self, make, monkeypatch):
         main, record, opened = self.looked(make, monkeypatch, {(1, 0, 1): '骑乘中', (2, 0, 0): '?', (2, 0, 1): '特殊'})
-        assert main.box_marks([1, 2], record) == {1: True, 2: True}
+        assert main.box_marks([1, 2], record) == (
+            {1: {(0, 1): '骑乘中'}, 2: {(0, 0): '?', (0, 1): '特殊'}}, set())
         assert {k.slot: (k.used, k.working, k.rare) for k in record.kibo} == {
             (1, 0, 0): (False, False, False), (1, 0, 1): (True, False, False), (1, 0, 2): (False, False, False),
             (2, 0, 0): (False, True, False), (2, 0, 1): (False, True, True)}
@@ -616,18 +674,18 @@ class TestMarks:
         main, record, _ = self.looked(make, monkeypatch, {(1, 0, 0): '家园中'})
         main.device.scores[1, 0, 2] = 5555
         main.device.houses[2][1, 1] = [plain()]
-        assert main.box_marks([1, 2], record) == {1: False, 2: False}
+        assert main.box_marks([1, 2], record) == ({1: {(0, 0): '家园中'}, 2: {}}, {1, 2})
         assert record.at(1, 0, 0).working and record.at(1, 0, 2).score != 5555, 'read by the look at the house'
         del main.device.houses[2][1, 1], main.device.houses[2][0, 0]
-        assert main.box_marks([2], record) == {2: False}
+        assert main.box_marks([2], record) == ({2: {}}, {2})
 
     def test_a_house_not_reached_and_a_mode_that_does_not_open(self, make, monkeypatch):
         main, record, _ = self.looked(make, monkeypatch, {(1, 0, 0): '家园中'})
         goto = main.box_goto
         main.box_goto = lambda house: house != 1 and goto(house)
-        assert main.box_marks([1, 2], record) == {2: True} and not record.at(1, 0, 0).working
+        assert main.box_marks([1, 2], record) == ({2: {}}, set()) and not record.at(1, 0, 0).working
         main.box_release_open = lambda: False
-        assert main.box_marks([1, 2], record) == {}
+        assert main.box_marks([1, 2], record) == ({}, set())
 
 
 def test_needed_families_of_the_plan(monkeypatch):
