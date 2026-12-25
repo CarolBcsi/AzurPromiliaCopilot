@@ -1566,24 +1566,24 @@
         "name": "陪练的最高评级",
         "help": "有一项潜能高于这个评级的奇波不当陪练。陪练的那项潜能必须比被训练的高，练完也不会超过陪练，所以选 A 最多练到 A，选 B 最多练到 B",
         "option_i18n": {
-          "B": "B",
-          "A": "A"
+          "B": "B 级",
+          "A": "A 级"
         }
       },
       "en-US": {
         "name": "Best grade of a partner",
         "help": "A kibo with a potential above this grade is no partner. The partner must be better in the trained potential and the result is never above the partner's: with A the potential rises to A at most, with B to B",
         "option_i18n": {
-          "B": "B",
-          "A": "A"
+          "B": "Grade B",
+          "A": "Grade A"
         }
       },
       "ja-JP": {
         "name": "お手伝いキボの最高評価",
         "help": "この評価より高い潜在能力を持つキボは、お手伝いキボに使いません。お手伝いキボは訓練する潜在能力の評価が上でなければならず、結果もその評価を超えません。A なら最高で A まで、B なら B まで上がります",
         "option_i18n": {
-          "B": "B",
-          "A": "A"
+          "B": "ランク B 以下",
+          "A": "ランク A 以下"
         }
       }
     },

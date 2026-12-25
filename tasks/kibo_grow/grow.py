@@ -799,8 +799,9 @@ class KiboGrow(KiboTrain, PlannerScan):
                     or not self.kibo_queue_enter(row):
                 continue
             _, level, score = self.feed_kibo_read()
-            log = GrowLog(kibo=f'{row.get("member", "")}:{species.cn}')
-            logger.hr(f'{log.kibo} Lv{level}', level=2)
+            member = row.get('member', '')
+            log = GrowLog(kibo=f'{member}:{species.cn}')
+            logger.hr(f'编队队列 {member}: {species.cn} Lv{level}', level=2)
             self.train_kibo(species, score, int(row['house']), log)
             for line in log.actions:
                 logger.info(f'[{log.kibo}] {line}')
