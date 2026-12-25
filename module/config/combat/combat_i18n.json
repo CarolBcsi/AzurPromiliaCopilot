@@ -1445,6 +1445,20 @@
         "name": "1日の成果なし戦闘の上限",
         "help": "成果のない戦闘（敗北、または再挑戦で星が増えなかった戦闘）が1日にこの回数に達すると、天道の余塵は翌日まで待機します。成果のあった戦闘は数えません。2チームの戦闘は1回に最長10分かかります。"
       }
+    },
+    "GiveUpSave": {
+      "zh-CN": {
+        "name": "自动放弃打不过的进度",
+        "help": "双队关卡输了以后，游戏会存着进度，每次只能用剩下的时间打那一间；打过去或放弃之前，日渡尘影的其他关卡都打不了。打开后，同一间连续 3 次时间用完、伤害还差 10% 以上，或连续输满 5 次，就自动点「放弃挑战」，这一关从第 1 间重新开始，先打其他关卡。关闭时只提醒你。「放弃挑战」之后的页面还没在游戏里验证过，遇到不认识的弹窗会取消并提醒你"
+      },
+      "en-US": {
+        "name": "Give Up a Stuck Stage",
+        "help": "After a lost stage of two teams the game keeps its progress: only that room can be fought, with the time that is left, and no other stage of 日渡尘影 opens until it is won or given up. On: a room lost 3 times in a row because the time ran out with more than 10% of damage missing, or lost 5 times in a row for any reason, is given up with 放弃挑战. The stage starts again at room 1, the other stages go first. Off: you only get a message. The page after 放弃挑战 is not proven in the game yet; a question that is not known is cancelled and you are told"
+      },
+      "ja-JP": {
+        "name": "突破できない進行状況を自動で放棄",
+        "help": "2チームのステージで敗北すると、ゲームは進行状況を保存します。以後は残り時間だけでその部屋に挑むことになり、突破するか放棄するまで天道の余塵の他のステージには挑戦できません。オンにすると、同じ部屋で3回連続して時間切れになりダメージが10%以上足りない場合、または理由を問わず5回連続で敗北した場合に、「挑戦放棄」を選びます。そのステージは第1室からやり直しになり、先に他のステージへ挑戦します。オフの場合は通知だけ行います。「挑戦放棄」の後の画面はまだゲーム内で確認できていないため、未知の確認画面が出たときはキャンセルして通知します。"
+      }
     }
   },
   "AbyssStars": {

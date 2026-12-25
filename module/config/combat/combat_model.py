@@ -170,6 +170,8 @@ class Abyss(a.GroupBase):
     SecondPreset: LITERAL_Abyss_Preset = 2
     DailyTries: e.Annotated[int, m.Meta(ge=1, le=10)] = 3
     Misses: str = ''
+    GiveUpSave: bool = False
+    SaveRecord: str = ''
 
 
 class AbyssStars(a.DashboardTotal):

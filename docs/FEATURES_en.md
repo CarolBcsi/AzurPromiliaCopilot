@@ -116,6 +116,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Plays stage by stage, fills in missing stars and claims the rewards. Costs no stamina.
 - Some stages need two teams. Run Team Setup once and APC builds the second one without touching your growth squads. Otherwise it uses the preset teams set under "Two Teams".
 - Stops for the day after 3 fights without a gain ("Tries Without a Gain").
+- Tells you when a two-team stage is stuck in a room it cannot win, or gives it up if you turn on "Give Up a Stuck Stage".
 
 **Trial of the Stars** (off by default)
 - Plays each trial once your level allows it, which unlocks higher map levels. Costs no stamina.

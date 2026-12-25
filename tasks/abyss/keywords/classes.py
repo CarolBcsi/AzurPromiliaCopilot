@@ -41,6 +41,8 @@ class AbyssRoom(NamedTuple):
     enemy_elements: Tuple[int, ...] = ()
     # Enemy id of the room's boss: the first boss / elite, else the previewed one; 0 if none
     boss: int = 0
+    # Shares of the boss's HP its bars hold, the last bar last (enemy.hpIndex), () for a boss with one bar
+    hp_bars: Tuple[int, ...] = ()
 
 
 class AbyssStarTask(NamedTuple):
