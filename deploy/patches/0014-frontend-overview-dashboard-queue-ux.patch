@@ -3473,7 +3473,7 @@ index d14e0a5..acc97ec 100644
    </div>
  </div>
 diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts
-index d2127f4..8dd05a7 100644
+index d2127f4..3b82004 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts
 +++ b/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts
 @@ -1,21 +1,9 @@
@@ -3591,8 +3591,12 @@ index d2127f4..8dd05a7 100644
    websocketClient.disconnect();
    vi.useRealTimers();
  });
-@@ -151,16 +123,13 @@ describe("TestDashboardConfigSwitch", () => {
-     deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
+@@ -148,35 +120,31 @@ describe("TestDashboardConfigSwitch", () => {
+   it("does not flash the items for the view of another config", async () => {
+     const target = await mountDashboard();
+ 
+-    deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
++    deliverFull(makeView(1234, 42, "2026-12-04T08:00:00Z"));
      await flushEffects();
      expect(items(target)).toHaveLength(2);
 -    expect(items(target)[0].textContent).toContain("1234");
@@ -3602,7 +3606,8 @@ index d2127f4..8dd05a7 100644
 -    // The user switches to another config: the whole view is replaced by the
 -    // one of the new config. None of these values was updated under the items
 -    // (they are the values the other config has), so nothing may light up.
-     deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
+-    deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
++    deliverFull(makeView(8000, 900, "2026-12-05T08:00:00Z"));
      await flushEffects();
      expect(items(target)).toHaveLength(2);
 -    expect(items(target)[0].textContent).toContain("8000");
@@ -3610,7 +3615,13 @@ index d2127f4..8dd05a7 100644
      expect(flashing(target)).toHaveLength(0);
    });
  
-@@ -173,10 +142,9 @@ describe("TestDashboardConfigSwitch", () => {
+   it("flashes the item whose value is updated in the displayed config", async () => {
+     const target = await mountDashboard();
+-    deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
++    deliverFull(makeView(1234, 42, "2026-12-04T08:00:00Z"));
+     await flushEffects();
+ 
+     deliverValue("Oil", "Value", 1235);
      await flushEffects();
  
      expect(flashing(target)).toHaveLength(1);
@@ -3622,7 +3633,16 @@ index d2127f4..8dd05a7 100644
      vi.advanceTimersByTime(1000);
      await flushEffects();
      expect(flashing(target)).toHaveLength(0);
-@@ -191,12 +159,10 @@ describe("TestDashboardConfigSwitch", () => {
+@@ -184,41 +152,114 @@ describe("TestDashboardConfigSwitch", () => {
+ 
+   it("keeps flashing for updates that arrive after the config switch", async () => {
+     const target = await mountDashboard();
+-    deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
++    deliverFull(makeView(1234, 42, "2026-12-04T08:00:00Z"));
+     await flushEffects();
+ 
+-    deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
++    deliverFull(makeView(8000, 900, "2026-12-05T08:00:00Z"));
      await flushEffects();
      expect(flashing(target)).toHaveLength(0);
  
@@ -3636,8 +3656,9 @@ index d2127f4..8dd05a7 100644
    });
  
    it("ends the flash of the item with the view it belongs to", async () => {
-@@ -204,21 +170,96 @@ describe("TestDashboardConfigSwitch", () => {
-     deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
+     const target = await mountDashboard();
+-    deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
++    deliverFull(makeView(1234, 42, "2026-12-04T08:00:00Z"));
      await flushEffects();
  
 -    // An update of the displayed config lights the item up ...
@@ -3648,7 +3669,8 @@ index d2127f4..8dd05a7 100644
  
 -    // ... and the switch to another config takes the highlight with it: it is
 -    // about values that just left the screen, not about the ones that arrived.
-     deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
+-    deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
++    deliverFull(makeView(8000, 900, "2026-12-05T08:00:00Z"));
      await flushEffects();
      expect(flashing(target)).toHaveLength(0);
  
