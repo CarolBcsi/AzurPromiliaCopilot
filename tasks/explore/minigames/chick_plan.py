@@ -20,6 +20,8 @@ GLIDE = 2.5
 # Metres the flight button lifts her, and seconds until she is there
 LIFT = 7.
 LIFT_TIME = 2.6
+# Seconds from the tap until her leaves fold by themselves: 35 to 39 in two flights without a second tap
+FLIGHT = 33.
 # Metres a second she drops, and seconds until she runs again
 DROP = 8.
 LAND = .4
@@ -46,6 +48,8 @@ class Way:
     node: tuple
     left: int
     steps: list = members(default_factory=list)
+    # When she took off, in the air
+    up: float = 0.
 
 
 class Ways:
@@ -398,7 +402,8 @@ class Planner:
                 took = self.taken(way.left, x, z, self.height(node), self.height(node) + self.lift)
                 if took:
                     yield self._go(way, far[n] / RUN + STOP + LIFT_TIME, ('air', self.cell(node), level), took,
-                                   ('run', at, node, self.height(node)), ('lift', node, node, y))
+                                   ('run', at, node, self.height(node)), ('lift', node, node, y),
+                                   after=far[n] / RUN + STOP)
             for q in left:
                 if not way.left >> q & 1:
                     continue
@@ -420,7 +425,8 @@ class Planner:
                 steps = [('run', at, node, self.height(node)), ('lift', node, node, y),
                          ('glide', self.cell(node), goal, y)]
                 if fly:
-                    yield self._go(way, total[n] + STOP + LIFT_TIME, ('air', goal, level), took | 1 << q, *steps)
+                    yield self._go(way, total[n] + STOP + LIFT_TIME, ('air', goal, level), took | 1 << q, *steps,
+                                   after=far[n] / RUN + STOP)
                     continue
                 end = w.node(f.place(divmod(goal, f.columns)), y)
                 if end is None:
@@ -429,7 +435,7 @@ class Planner:
                 took |= self.taken(way.left, *f.place(divmod(goal, f.columns)), low, y)
                 if took:
                     yield self._go(way, total[n] + STOP + LIFT_TIME + (y - low) / DROP + LAND, ('ground', end), took,
-                                   *steps, ('fold', goal, goal, low))
+                                   *steps, ('fold', goal, goal, low), after=far[n] / RUN + STOP)
 
     def first(self, point):
         """
@@ -518,28 +524,32 @@ class Planner:
         return out
 
     @staticmethod
-    def _go(way, seconds, node, took, *steps):
+    def _go(way, seconds, node, took, *steps, after=None):
+        """`after`: seconds until she takes off, None on the ground or for a flight that goes on"""
         steps = [(*step, took if step is steps[-1] else 0) for step in steps]
-        return Way(way.time + float(seconds), node, way.left & ~took, steps=[*way.steps, *steps])
+        up = way.up if after is None else way.time + float(after)
+        return Way(way.time + float(seconds), node, way.left & ~took, [*way.steps, *steps], up)
 
-    def search(self, node, left=None, beam=60, limit=150.):
+    def search(self, node, left=None, beam=60, limit=150., aloft=0.):
         """
         Args:
             node: ('ground', node) or ('air', cell, level)
             left (int): Bits of the seeds that are still there, None for all
+            aloft (float): Seconds she is in the air already
 
         Returns:
             Way: The one with the most seeds before `limit` seconds, the fastest of them
         """
         every = (1 << len(self.seeds)) - 1
-        start = Way(0., node, every if left is None else left)
+        start = Way(0., node, every if left is None else left, up=-aloft)
         layers = {start.left.bit_count(): {(start.node, start.left): start}}
         best = start
         for count in range(start.left.bit_count(), 0, -1):
             ways = sorted(layers.pop(count, {}).values(), key=self._worth)[:beam]
             for way in ways:
                 for new in self._moves(way):
-                    if new.time > limit:
+                    if new.time > limit or new.time - new.up > FLIGHT and (
+                            new.node[0] == 'air' or new.steps[-1][0] == 'fold'):
                         continue
                     n = new.left.bit_count()
                     kept = layers.setdefault(n, {})

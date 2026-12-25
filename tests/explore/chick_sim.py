@@ -40,7 +40,7 @@ class Chick:
         self.x, self.z = start
         self.node = self.ways.node(start, .5)
         self.y = self.ways.height(self.node)
-        self.level = None
+        self.level, self.up = None, 0.
         self.stick = self.wish = (0., 0.)
         self.inputs = []
         self.left = set(range(len(planner.seeds)))
@@ -58,9 +58,11 @@ class Chick:
             if one[1] == 'stick':
                 self.stick = one[2]
             elif self.level is None:
-                self.level = self.y + self.lift
+                self.level, self.up = self.y + self.lift, self.now
             else:
                 self.level = None
+        if self.level is not None and self.now - self.up > 36.:
+            self.level = None
         speed = self.run if self.level is None else self.glide
         dx, dz = (v * speed * TICK for v in self.stick)
         if dx or dz:

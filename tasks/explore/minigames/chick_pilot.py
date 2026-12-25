@@ -12,7 +12,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.chick.asset import CHICK_FLIGHT
-from tasks.explore.minigames.chick_plan import DROP, GLIDE, LAND, LEVEL, LIFT_TIME, MIDDLE, REACH, RUN
+from tasks.explore.minigames.chick_plan import DROP, FLIGHT, GLIDE, LAND, LEVEL, LIFT_TIME, MIDDLE, REACH, RUN
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 
@@ -135,6 +135,8 @@ class Pilot:
         self.left = (1 << len(planner.seeds)) - 1
         self.count = 0
         self.flying = False
+        # When she took off
+        self.up = 0.
         # Of her feet over the challenge
         self.height = 0.
         # How near she was to each seed, and when
@@ -213,12 +215,13 @@ class Pilot:
     def _counted(self, count):
         if count is None or not self.count < count <= self.total:
             return
+        now = self.clock()
         for _ in range(count - self.count):
-            # The nearest she passed lately, else any the plan is at
-            near = [(gap, q) for q, (gap, when) in self.near.items() if self.left >> q & 1]
-            if not near:
-                break
-            self._took(min(near)[1])
+            # The nearest she passed lately, else the nearest to her now
+            left = [q for q in range(self.total) if self.left >> q & 1]
+            near = [(self.near[q][0], q) for q in left if q in self.near and now - self.near[q][1] < LATE + DELAY]
+            here = (*self.motion.place, self.height + MIDDLE)
+            self._took(min(near)[1] if near else min(left, key=lambda q: math.dist(here, self.planner.seeds[q])))
         self.count = count
         logger.info(f'T05 pl={self.spec.id}: {count}/{self.total} at {self.motion.place}, feet {self.height:.1f}')
 
@@ -290,7 +293,7 @@ class Pilot:
             if real is not None and (real > FLYING + .4 and self.flying):
                 self.stop()
                 logger.info(f'T05 pl={self.spec.id}: {real:.1f} m/s, she is not in the air')
-                self.flying = False
+                self._landed()
                 return False
 
     @staticmethod
@@ -301,6 +304,11 @@ class Pilot:
         a, b = points[n - 1][:2], points[n][:2]
         dx, dz = b[0] - a[0], b[1] - a[1]
         return (here[0] - b[0]) * dx + (here[1] - b[1]) * dz > 0 and math.dist(here, b) < 1.5
+
+    def _landed(self):
+        """Her leaves are folded without a tap."""
+        self.flying = False
+        self.height = self.planner.field.floor(self.motion.place, self.height) or 0.
 
     def _block(self, towards):
         """Something stands there that is not in the data."""
@@ -329,7 +337,7 @@ class Pilot:
             self.wait(.15)
             self.tap()
             begun, floor = self.clock(), self.height
-            self.flying = True
+            self.flying, self.up = True, begun
             while self.clock() - begun < LIFT_TIME:
                 self.look()
                 share = min(1., max(0., self.clock() - begun - .6) / (LIFT_TIME - .6))
@@ -389,8 +397,10 @@ class Pilot:
         return self.count
 
     def plan(self):
-        node = self.node()
         begun = self.clock()
+        if self.flying and begun - self.up > FLIGHT + 6:
+            self._landed()
+        node = self.node()
         for q, (gap, when) in list(self.near.items()):
             if begun - when > LATE:
                 self.tries[q] += gap < REACH
@@ -399,7 +409,7 @@ class Pilot:
         # What does not count again and again comes last
         few = min(self.tries[q] for q in left) + 2
         left = sum(1 << q for q in left if self.tries[q] <= few)
-        way = None if node is None else self.planner.search(node, left, beam=2)
+        way = None if node is None else self.planner.search(node, left, beam=2, aloft=begun - self.up)
         if way is None or not way.steps:
             logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
             # What was blocked may have been a mistake
