@@ -272,7 +272,7 @@ def grow(work, monkeypatch):
     from tasks.grow import grow as module
     main = task(module.Grow, 'Grow')
     main.recorded = []
-    monkeypatch.setattr(module, 'grow_record', lambda config, short: main.recorded.append(short))
+    monkeypatch.setattr(module, 'grow_record', lambda config, short, **kwargs: main.recorded.append(short))
     for option in ('DailyQuest', 'TeamLevel', 'TeamGear', 'TeamSoul', 'TeamStar', 'TeamKibo', 'QueueKibo'):
         setattr(main.config.Grow, option, True)
     main.grow_quests_done = main.team_stats = dict
@@ -424,7 +424,7 @@ def test_kibo_of_grow(stopping, monkeypatch, tmp_path, queue):
         assert main.grow_queue_kibo(60)
         assert [row['level'] for row in file.load()['kibo_targets']] == [40, 10]
     else:
-        monkeypatch.setattr('tasks.grow.grow.content_level', lambda *args: 40)
+        monkeypatch.setattr('tasks.grow.grow.content_level', lambda *args: 40, raising=False)
         monkeypatch.setattr('tasks.grow.grow.team_target', lambda *args, **kwargs: 40)
         assert main.grow_team_kibo(60)
     assert len(fed) == 1
