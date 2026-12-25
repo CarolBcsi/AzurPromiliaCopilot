@@ -281,7 +281,7 @@ class Walker(SpecialKiboCatch):
 
     def __init__(self, signs, position=(100., 100.), camera=0.):
         super().__init__(Config('template'), device=SimpleNamespace(
-            image=np.zeros((720, 1280, 3), np.uint8)))
+            image=np.zeros((720, 1280, 3), np.uint8), screenshot=lambda: None))
         self.signs, self.walks, self.turns = list(signs), [], []
         minimap = SimpleNamespace(plane=100000, position=position)
         minimap.update = lambda image: SimpleNamespace(position=minimap.position, camera=camera)
@@ -292,7 +292,11 @@ class Walker(SpecialKiboCatch):
         return True
 
     def special_sign(self, seconds=1.2):
-        return self.signs.pop(0) if len(self.signs) > 1 else self.signs[0]
+        self.shown = self.signs.pop(0) if len(self.signs) > 1 else self.signs[0]
+        return self.shown
+
+    def special_marker(self, seconds=1.2):
+        return self.shown if isinstance(self.shown, SpecialMarker) else None
 
     def special_search(self):
         return None
