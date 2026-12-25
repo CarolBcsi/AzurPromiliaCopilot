@@ -111,6 +111,20 @@ def test_the_marker_of_a_seed_far_from_the_model_is_not_believed(clock):
     assert math.dist(place, (-532.7, 486.7)) < 2. and marker.metres == 12 and pilot.known == 5.
 
 
+def test_a_place_far_off_the_model_needs_the_marker_or_a_second_look(clock, monkeypatch):
+    # 12-25 11:02:29.6: 16 m off the model, and hers
+    pilot = pilot_of(12061, 6)
+    pilot.ui.device = SimpleNamespace(image=None)
+    pilot.motion.time, pilot.motion.view = 5., 171.5
+    markers = [Marker(228, 397, 25)]
+    monkeypatch.setattr(race_pilot, 'read_markers', lambda image: markers)
+    assert pilot._agrees((-544.9, 493.0), 5.)
+    assert not pilot._agrees((-505., 470.), 5.3)
+    markers.clear()
+    assert not pilot._agrees((-544.9, 493.0), 9.) and not pilot._agrees((-520., 510.), 9.4)
+    assert pilot._agrees((-521., 512.), 9.8)
+
+
 def test_the_seed_that_counts_is_the_one_she_is_at(clock):
     pilot = pilot_of(12061, 2)
     pilot.motion.time, pilot.motion.place, pilot.off = 5., (-460., 441.), 5.
@@ -301,8 +315,8 @@ def leg(monkeypatch, fly, number, **kwargs):
     """The seconds from the count before a seed to its own"""
     counts, booked = {}, Pilot._count
 
-    def count(self, score, now):
-        taken = booked(self, score, now)
+    def count(self, score, now, here=None):
+        taken = booked(self, score, now, here)
         if taken:
             counts[self.count] = now
         return taken

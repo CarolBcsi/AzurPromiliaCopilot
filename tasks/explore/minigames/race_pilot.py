@@ -341,6 +341,8 @@ class Pilot:
         # How far off the model may be, metres, and how many times she has backed off
         self.off = 1.
         self.backing = None
+        # (place, when) of the last one far off the model
+        self.far = None
         # When and where the counter was read last, and the place of a seed just taken if that is known better than hers
         self.read = self.took = None
         self.pending_since = self.lower_since = 0.
@@ -1044,12 +1046,29 @@ class Pilot:
             logger.info(f'T02: no place {place}, she is near {there}')
             ui.minimap.reckon(there, radius)
             place = None
+        elif fix.near and off > self.FOUND_NEAR and not self._agrees(place, now):
+            logger.info(f'T02: perhaps at {place}, {off:.0f} m off the model')
+            ui.minimap.reckon(there, radius)
+            place = None
         elif not fix.near or fix.margin is not None:
             self.sure = now
         if place is not None:
             self.seen = self.known = now
             self.off = 1.
         return place, fix
+
+    def _agrees(self, place, now):
+        """
+        A place far off the model is hers if the marker fits it too, or the next look finds it again. Over 462 pictures
+        of 12-24 and 12-25 with her somewhere else, three had such a place.
+        """
+        last, self.far = self.far, (place, now)
+        if last is not None and now - last[1] <= self.LOST and math.dist(place, last[0]) <= 4. + self.FASTEST * (
+                now - last[1]):
+            return True
+        camera = self.motion.view_at(now) - GotoController.CONE_OFFSET
+        return any(m.metres is not None and marker_error(m, place, self.seeds[self.index], camera) <= self.SHOWN_FIT
+                   for m in read_markers(self.ui.device.image))
 
     def _by_marker(self, markers, now):
         """
