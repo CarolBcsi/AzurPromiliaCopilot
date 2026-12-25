@@ -135,13 +135,14 @@ class HomeFeed(HomeStrip):
         result = REGEX_LABEL.search(ocr.ocr_single_line(self.device.image))
         return int(result.group(1)) if result else 0
 
-    def food_stacks(self, icon):
+    def food_stacks(self, icon, buttons=None):
         """
         The stacks of one kind of food on the table inventory and which food each is.
         The kind is in the icon, the quality in the satiety label and in the stars under the icon.
 
         Args:
             icon (ItemIcon): An icon of food_icons()
+            buttons (list[ClickButton] | None): Its stacks if they were found already
 
         Returns:
             list[tuple[ClickButton, HomeFood]]: From left to right, stacks that cannot be told apart are left out
@@ -149,7 +150,9 @@ class HomeFeed(HomeStrip):
         kind = [food for food in food_options() if Item.find(food.id).icon == icon.item.icon]
         stacks = []
         guide = home_coin_guide(self.config)
-        for button in self.strip_stacks(icon, list(food_icons().values()), FOOD_STRIP):
+        if buttons is None:
+            buttons = self.strip_stacks(icon, list(food_icons().values()), FOOD_STRIP)
+        for button in buttons:
             satiety = self.get_stack_satiety(button)
             foods = [food for food in kind if satiety_fits(food.pet_satiety, satiety)]
             if guide and satiety == 2:
@@ -180,6 +183,25 @@ class HomeFeed(HomeStrip):
                 return button
         return None
 
+    def food_view(self, foods):
+        """
+        One search of the view for all of them: 20 foods of four kinds, one after the other, took 19 s of a busy host.
+
+        Args:
+            foods (list[HomeFood]):
+
+        Returns:
+            dict[HomeFood, ClickButton]: The first stack of each in the view of the table inventory
+        """
+        icons = food_icons()
+        kinds = {Item.find(food.id).icon for food in foods}
+        view = {}
+        for icon, buttons in self.strip_view(
+                [icons[path] for path in icons if path in kinds], list(icons.values()), FOOD_STRIP).items():
+            for button, food in self.food_stacks(icon, buttons):
+                view.setdefault(food, button)
+        return view
+
     def find_food(self, foods):
         """
         Single-pass priority scan across `FOOD_STRIP`: checks all allowed `foods` on each strip view
@@ -202,12 +224,8 @@ class HomeFeed(HomeStrip):
             self.strip_rewind(FOOD_STRIP)
 
         def _best_visible(limit):
-            for idx in range(limit):
-                food = foods[idx]
-                btn = self.food_stack(food)
-                if btn is not None:
-                    return idx, food, btn
-            return None
+            view = self.food_view(foods[:limit])
+            return next(((idx, food, view[food]) for idx, food in enumerate(foods[:limit]) if food in view), None)
 
         cur_view = 0
         best = None

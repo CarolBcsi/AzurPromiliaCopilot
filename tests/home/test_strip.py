@@ -174,6 +174,18 @@ class TestFood:
         assert food == BISCUIT
         assert main.get_food_satiety() == (22893, 30700)
 
+    @image('home/food_boosted_1221.webp')
+    def test_one_search_for_all(self, main: Home):
+        # 20 foods of four kinds, one after the other, took 19 s a view of a busy host
+        foods = [food for food in food_options() if any(
+            kind in food.cn for kind in ('小份波波饼', '新月炖肉', '狼牙月薯', '风拂麦田'))]
+        view = main.food_view(foods)
+        assert len(foods) == 20 and list(view) == [BISCUIT]
+        assert view[BISCUIT].area == main.food_stack(BISCUIT).area
+        # every stack in view, the look-alikes told apart
+        assert {food.cn for food in main.food_view(food_options())} == {
+            '普通小份波波饼', '斑红菇', '汁石', '桃荔子', '苦阳果', '清月果', '红果', '鹰咬豆'}
+
     @image('home/food_fed.webp')
     def test_food_fed(self, main: Home):
         assert main.find_food([BISCUIT]) is None
@@ -367,7 +379,7 @@ class TestScroll:
 
         monkeypatch.setattr(main, 'strip_drag', _fake_drag)
         monkeypatch.setattr(feed_mod.OCR_FOOD_LAST, 'ocr_single_line', lambda img: 12)
-        monkeypatch.setattr(main, 'food_stack', lambda f: None)
+        monkeypatch.setattr(main, 'food_view', lambda foods: {})
         main.strip_scrolled = False
 
         foods = [BISCUIT_2] * 12
