@@ -146,6 +146,8 @@ class TestNextToHer:
         cv2.fillPoly(image, [np.array([(x - 6, y - 4), (x + 6, y), (x - 6, y + 4)])], (250, 205, 105), cv2.LINE_AA)
         found = minimap_special(image, near=True)
         assert found is not None and math.dist(found.offset, (dx, dy)) <= 3
+        # The watch on the way sees it as well, five rides of 12-23 started right over one without a word
+        assert minimap_special(image) is not None
         # On foot the minimap never shows it
         monkeypatch.setattr(marker_module, 'is_riding', lambda image: False)
         assert found.similarity >= marker_module.MINIMAP_SIMILARITY or minimap_special(image, near=True) is None

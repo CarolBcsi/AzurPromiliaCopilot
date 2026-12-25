@@ -62,9 +62,9 @@ ONCE_CHECKS = 3
 # A fight hides the marker, it comes back about 5 s after it (recordings of 12-20): seconds without a sign of a fight
 # before its absence tells anything
 FIGHT_HIDES = 6.
-# The look for a special kibo before a fight (special_clear_scan): the game searches 100 m around when the character
-# gets on a mount. Seconds watched after it, and how long and how far from there the result counts. Less than the 35 m
-# of the marker on foot
+# The look for a special kibo before a fight (special_clear_scan): the game searches up to 100 m around when the
+# character gets on a mount (marker.py). Seconds watched after it, and how long and how far from there the result
+# counts. Less than the 35 m of the marker on foot
 CLEAR_WATCH = 4.
 CLEAR_FRAMES = 5
 CLEAR_SECONDS = 90
@@ -91,7 +91,7 @@ LOOK_SPEED = 12.
 # where a special kibo stood and flew there. At 79, 59, 47 and 35 m neither the marker nor the figure on the minimap
 # showed; she got off and on again, 8 s after the last of these, and the marker was there on the first picture, at 28 m.
 # The proof comes back when it is known what makes the marker show, and when no recording with one within LOOK_REACH
-# counts as clear. On JP the marker was never seen
+# counts as clear
 LOOK_CLIENTS = ()
 # A 珍迹 kibo has a marker of its own, no look is kept for that. It only stands at its places (RARE_SPOTS): nothing is
 # proven this close to one, metres
@@ -937,8 +937,8 @@ class SpecialWatch:
 
     def special_clear_scan(self):
         """
-        Look whether a special kibo is near: get on the mount, which makes the game search 100 m around [players'
-        guides, not seen by us], and watch for the marker. False in a fight, which hides it, and where the mount does
+        Look whether a special kibo is near: get on the mount, which makes the game search up to 100 m around
+        (marker.py), and watch for the marker. False in a fight, which hides it, and where the mount does
         not come.
 
         It counts for CLEAR_SECONDS and CLEAR_METRES. It tells nothing about a boss, a 珍迹 kibo, or what comes during

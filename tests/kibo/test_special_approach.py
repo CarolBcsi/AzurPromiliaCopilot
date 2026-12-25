@@ -564,6 +564,30 @@ def test_no_way_off_a_lost_place():
     assert not main.walks and main.special_gone_from_off() is None
 
 
+@pytest.mark.parametrize('metres, turn, walk', [
+    (17, 0, 5.), (3, 0, 19.), (30, 0, special_catch.GONE_STEP), (10, 90, 19.6), (17, 90, 14.), (17, -90, 14.)])
+def test_as_far_off_as_the_look_needs(monkeypatch, metres, turn, walk):
+    """From 17 m off it, 22 m more were beyond the 35 m the marker shows on foot: gone, while it stood there"""
+    main = Place(around(0, metres))
+    main._special_at, walks = main.kibo[:2], []
+    monkeypatch.setattr(special_catch, 'WITHDRAW_TURNS', (turn,))
+    walk_off = main.special_walk_off
+    main.special_walk_off = lambda length, side=0: (walks.append(length), walk_off(length, side))
+    main.special_ride_ready, main.special_quiet = lambda: False, lambda seconds: True
+    assert main.special_gone_from_off()
+    assert walks == [pytest.approx(walk, abs=.1)]
+    assert special_catch.CLOSE_METRES <= main.special_metres() <= max(metres + special_catch.GONE_STEP, 23)
+
+
+@pytest.mark.parametrize('metres', [21, 24, 33])
+def test_after_it_as_far_off_as_before(on_the_minimap, metres):
+    """It walked on while she stood off: after it, but not to arm's length again"""
+    main = on_the_minimap.place = Place(around(0, metres), camera=0.)
+    main._special_off = True
+    assert main.special_approach() is not None
+    assert special_catch.CATCH_METRES < main.metres() <= special_catch.STAND_REACH
+
+
 @pytest.mark.parametrize('flipped', [(), range(1, 200)])
 def test_far_off_at_the_edge(on_the_minimap, flipped):
     """

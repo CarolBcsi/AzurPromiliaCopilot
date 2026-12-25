@@ -249,7 +249,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 ### Special Kibo
 
-- When an off-color, flash or star-color kibo is within 35 m (100 m on the mount, with a smaller icon), the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
+- When an off-color, flash or star-color kibo is within 35 m (farther at the moment you get on the mount: seen up to 96 m, with a smaller icon), the game shows a coloured kibo icon with its distance. Every open-world task watches for it while walking and fighting, and stops attacking when it shows.
 - For each of the three you choose "Catch it" (default), "Only notify" or "Stop and wait for me". "Catch it" walks there, throws star-link cards only, never attacks, then goes on with the task.
 - One farther off is turned to on the mount, and its place and height are told from there before she gets off or flies to it. If the search was at the wrong place and it shows again, it is looked for once more at once, up to 3 times in half an hour.
 - Close by and in a fight the icon gives way to the word SPECIAL above the kibo. APC knows both, and throws only while it sees one of them above the crosshair, so that no good card goes to an ordinary kibo next to it. It keeps trying while the kibo is there, by default for up to 15 minutes and 15 cards (both can be changed, 0 is no limit), or down to the cards you keep. Without a time limit it also leaves after 12 rounds in a row without a card used up, for a stop, and 10 minutes before the daily reset.
