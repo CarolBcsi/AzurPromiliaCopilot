@@ -80,8 +80,8 @@ class Catalog:
     crops: dict = field(default_factory=dict)
     # key -> coins, without a marked-up day
     price: dict = field(default_factory=dict)
-    # The keys that are sold, the rest is worth what is made of it
-    sells: frozenset = frozenset()
+    # The keys that are sold, the rest is worth what is made of it. None: all with a price
+    sells: 'frozenset | None' = None
     # key -> part of the days it is marked up
     chance: dict = field(default_factory=dict)
     # key -> satiety a piece puts on the table
@@ -91,6 +91,10 @@ class Catalog:
     # key -> the most one order asks for; the same for the 高级 orders alone
     demand: dict = field(default_factory=dict)
     senior: dict = field(default_factory=dict)
+
+    def sold(self, key):
+        """If an item brings coins by itself"""
+        return bool(self.price.get(key)) and (self.sells is None or key in self.sells)
 
     def maker(self, key):
         """
@@ -356,7 +360,7 @@ def home_catalog(player_level, buildings, speeds=None, wild_satiety=5, foods=Non
             key = f'common_item:{price.item[1]}'
             if base_key(key) == key:
                 out.price[key] = price.price
-    out.sells = frozenset(k for k in out.price if sells is None or k in sells)
+    out.sells = sells
     out.chance = {k: v for k, v in marked_up_chance(player_level).items() if v > 0}
     more = 1.1 if tech_known(TECH_FOOD, player_level) else 1.
     allowed = None if foods is None else {base_key(f'common_item:{food}') for food in foods}
