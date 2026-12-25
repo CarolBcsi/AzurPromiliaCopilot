@@ -7,13 +7,14 @@ import pytest
 from module.config.config_file import ConfigFile
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collect import (
-    EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops, collect_value,
-    stops_for_team)
+    EMPTY_RETRY, LOOK_SECONDS, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops,
+    collect_value, stops_for_team)
 from tasks.kibo.farm import WALK_RETRY, FarmState
-from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.keywords.pack import PACKS
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.special import LEFT_SECONDS
-from tasks.kibo.target import FIGHT_REBORN_SECONDS, LEVEL_MARGIN, LEVEL_UNSURE, near_camps
+from tasks.kibo.target import FIGHT_REBORN_SECONDS, LEVEL_MARGIN, LEVEL_UNSURE, camp_fights, near_camps
 
 FRIS = 101000
 # 丰饶谷地: 小岩蹄 / 重岩蹄 share camps; 环影猴 is a world boss only
@@ -32,6 +33,20 @@ class TestStops:
         assert stops and all(s.plane == FRIS and set(s.wants) & {SMALL, HEAVY} for s in stops)
         assert any({SMALL, HEAVY} <= set(s.wants) for s in stops)
         assert len({s.key for s in stops}) == len(stops)
+
+    def test_all_of_a_camp_are_there_at_once(self):
+        # (696.9, 7.9): one 笑面蝠 and two 嘻哈蝠. Up to 0.4.38 a shared camp counted as half a chance for each
+        stop_ = next(s for s in collect_stops({500181}, planes=(FRIS,)) if s.position == (696.9, 7.9))
+        assert stop_.wants == {500180: 1, 500181: 1} and stop_.members == {500180: 2, 500181: 1}
+        assert collect_value(stop_, {500181}, set(), 0.3) == pytest.approx(0.3 / LOOK_SECONDS)
+        # Nothing never caught any more: both 嘻哈蝠 count, one 笑面蝠
+        both, one = (collect_value(stop_, set(), {s}, 0.3) for s in (500180, 500181))
+        assert both == pytest.approx(2 * one)
+
+    def test_every_camp_has_its_members(self):
+        # Data of one client without the other: python -m dev_tools.pack_extract
+        camps = {(source.id, fight[4]) for source in KiboSource.instances.values() for fight in camp_fights(source)}
+        assert camps and all(species in {m[0] for m in PACKS.get(group, ())} for species, group in camps)
 
     def test_boss_only(self):
         stops = collect_stops({SMALL, BOSS_ONLY}, planes=(FRIS,))
@@ -343,6 +358,23 @@ class TestRun:
         assert visit(('none', True, 0), ('full', True, 0), ('full', True, 0)) == 'none' and not looks
         # Nobody there, or she is down: one look
         assert visit(('none', False, 0)) == 'none' and visit(('none', True, 1)) == 'missed'
+
+    @pytest.mark.parametrize('result', ['none', 'refused'])
+    def test_a_bar_that_star_link_does_not_select(self, tmp_path, stops, result):
+        # It may be an enemy beside an empty camp: one try, and neither a missed visit nor an empty camp
+        run, state, tries = _Run(tmp_path, {}), FarmState(), []
+        run.kibo_collect_state = lambda: state
+        run.kibo_spot_bar, run.kibo_seen, run.knocked_out = True, False, 0
+        run.farm_wild_spot = lambda *args, **kwargs: tries.append(1) or result
+        state.missed['near'] = 1
+        before = time.time()
+        run.kibo_collect({SMALL, HEAVY})
+        assert len(tries) == 2 and state.missed == {'near': 1, 'far': 0} and not state.learned
+        assert all(before + EMPTY_RETRY <= ready <= time.time() + EMPTY_RETRY for ready in state.ready.values())
+        # A card flew before the mode shut again: that was a kibo
+        run.kibo_seen = True
+        if result == 'refused':
+            assert run.collect_visit(stops[0], card='cheapest', reserve=0, goal=1) == 'missed'
 
     def test_a_special_kibo_left_beside_the_stop(self, tmp_path, stops):
         run, state = _Run(tmp_path, {}), FarmState()

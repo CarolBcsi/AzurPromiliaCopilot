@@ -1221,6 +1221,7 @@ class KiboFarmMixin(WalkLimitMixin):
         from tasks.kibo.kibo import KIBO_FAR_Y
         from tasks.kibo.plate import guard_plates, has_label, plate_level
         from tasks.kibo.shiny import is_shiny_name, plate_name
+        from tasks.kibo.special_plate import special_fight_plates
 
         self.kibo_follower_away()
         kind = (spot.plane, spot.species.id if spot.species is not None else 0)
@@ -1240,6 +1241,7 @@ class KiboFarmMixin(WalkLimitMixin):
             look['pack'] = True
         bearing = self.kibo_look(**look)
         self.kibo_spot_sighted = bearing is not None
+        self.kibo_spot_bar = False
         if bearing is not None:
             plate = self.kibo_sighted_plate
             name = plate_name(self.device.image, plate) if plate is not None else ''
@@ -1277,8 +1279,9 @@ class KiboFarmMixin(WalkLimitMixin):
                 self.kibo_approach(bearing, far=False)
             if self._kibo_spot_has_aggro_bar():
                 if self.is_special_here():
-                    # The sweep takes what is under the crosshair, and a bar has no name
-                    return self.farm_special_spot('SPECIAL', bearing)
+                    # The sweep takes what is under the crosshair, and a bar has no name. No turn: she faces it, on her
+                    # way it may have moved from where the look had it
+                    return self.farm_special_spot('SPECIAL', None)
                 # It came at the character: its plate gave way to an HP bar
                 self.field_tap(FIGHT_LOCKON)
                 extra.update(sweep=wild_fly_sweep, use_plates=False)
@@ -1299,14 +1302,15 @@ class KiboFarmMixin(WalkLimitMixin):
             if goal is not None and bar:
                 # It attacked before she looked: a camp that is there. Live 12-25 10:44 and 10:54, bats at both of
                 # their stops, their bars in the second view, and the camps were booked as empty
-                self.kibo_spot_sighted = True
+                self.kibo_spot_bar = True
                 at = self.kibo_bar_bearing
             if at is not None:
                 # Turned to before the look for a special one: that shows on the screen it stands on
                 self.joystick.camera_rest()
                 self.camera_set(at, threshold=10)
                 self.device.screenshot()
-            if self.is_special_here(census=bar):
+            if self.is_special_here(census=bar) or bar and special_fight_plates(
+                    self.device.image, self._kibo_spot_bars()):
                 # What comes at her has no name, and the sweep takes what is under the crosshair
                 return self.farm_special_spot('SPECIAL', at)
             if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target):
