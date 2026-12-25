@@ -65,7 +65,7 @@ def project(origin, points, yaw, moved=(0., 0.)):
     """
     yaw, east, north = np.broadcast_arrays(np.radians(yaw), *moved)
     sin, cos = np.sin(yaw)[..., None], np.cos(yaw)[..., None]
-    points = np.asarray(points, float)
+    points = np.asarray(points, float).reshape(-1, 3)
     dx = points[:, 0] - (origin[0] + east[..., None] - BACK * sin + SIDE * cos)
     dz = points[:, 1] - (origin[1] + north[..., None] - BACK * cos - SIDE * sin)
     tilt = math.tan(math.radians(PITCH))

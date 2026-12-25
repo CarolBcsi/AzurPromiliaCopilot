@@ -550,14 +550,17 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak):
         yaw (float): Bearing of the view
         weak (bool): Roll no further than a few metres
     """
-    from tasks.explore.minigames.bowling_plan import ENOUGH, PUSH, PUSH_GOES, SAFE_CHARGE, charged_roll, turn_to
+    from tasks.explore.minigames.bowling_plan import (ENOUGH, PUSH, PUSH_GOES, SAFE_CHARGE, SAME_LANE, charged_roll,
+                                                      turn_to)
     from tasks.explore.minigames.bowling_view import barrel_place
 
     if weak:
         charged_roll(ui, charge=SAFE_CHARGE)
         return
     place = 0., 0.
+    lane = None
     for enough in ENOUGH:
+        before = lane
         lane, after, stays = rolls.lane(place)
         logger.info(f'T19 pl={spec.id}: from {place[0]:+.1f}, {place[1]:+.1f} m along {lane:.1f}°, view {yaw:.1f}°, '
                     f'{after:.1f} down after it, {stays:.0%} inside')
@@ -569,8 +572,12 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak):
         place = place if seen is None else seen[0]
         way = lane
 
-        def fits(line, place=place, enough=enough):
+        def fits(line, place=place, enough=enough, before=before, lane=lane):
             nonlocal way
+            if line is None:
+                # The second push the same way brings her there
+                logger.info(f'T19 pl={spec.id}: no line on the ground')
+                return not enough or before is not None and abs(angle_diff(before, lane)) < SAME_LANE
             way = (yaw + line) % 360.
             share = rolls.share(place, way)
             logger.info(f'T19 pl={spec.id}: the line on the ground goes along {way:.0f}°, {share:.0%} of the best roll')

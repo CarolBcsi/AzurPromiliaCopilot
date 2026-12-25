@@ -31,6 +31,8 @@ PUSH_GOES = 1.4
 # A roll goes when its line on the ground is worth this part of the best one from there, else it is cancelled and she is
 # pushed again. The last one goes whatever it is worth
 ENOUGH = .92, .92, .85, .75, 0.
+# Degrees between two pushes that go the same way
+SAME_LANE = 20.
 # The charge gauge: an arc right of the roll button, filled from the bottom (blue under 115) over a pale track
 # (blue about 150). Rows of the arc and its left edge on 720p.
 GAUGE_TOP, GAUGE_BOTTOM = 405, 690
@@ -146,8 +148,8 @@ def charged_roll(ui, timeout=6., charge=None, fits=None):
     then 0.72.
 
     Args:
-        fits (Callable[[float], bool]): Asked once with the degrees from the view to the line on the ground, the roll is
-            cancelled if it says no. None: it goes whatever the line shows
+        fits (Callable[[float | None], bool]): Asked once with the degrees from the view to the line on the ground, None
+            if it was not seen until the release. The roll is cancelled if it says no. None: it goes whatever shows
 
     Returns:
         bool: If it was released, False if it was cancelled
@@ -189,6 +191,7 @@ def charged_roll(ui, timeout=6., charge=None, fits=None):
             left = _release_in(ui.device, fill, target)
             # The next look would come too late, a little slower than the last one counts too
             if left <= 1.3 * look:
+                cancelled = fits is not None and not fits(None)
                 wait = max(0., left)
                 break
     finally:
