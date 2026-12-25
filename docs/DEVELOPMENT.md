@@ -329,9 +329,9 @@ git push -f https://github.com/X-Zero-L/AzurPromiliaCopilot.git packs
 `windows/amd64`、`darwin/arm64`、`linux/amd64`、`linux/arm64`。软件内更新只取 `stable` 通道的通用 ZIP，
 请求不带 `os` 和 `arch`。这个 ZIP 只能由更新器读取，不能直接运行。
 
-仓库需配置 Actions Secret `MirrorChyanUploadToken`。正式发布后，`mirrorchyan_release.yml` 上传四个首装包，
-并用同一标签的 Alasio wheel 和 `packs` 分支重建并校验更新 ZIP 后上传。`packs` 只保留最新一版，
-手动补传更新包时标签必须与 `manifest.json` 里的 `label` 一致。`mirrorchyan_release_note.yml` 在发布或编辑正式版时同步更新日志。
+仓库需配置 Actions Secret `MirrorChyanUploadToken`。打标签时，`release.yml` 把更新 ZIP 和四个首装包一起放进草稿。
+发布后，`mirrorchyan_release.yml` 上传这五个附件；编辑发布说明时，`mirrorchyan_release_note.yml` 同步更新日志。
+两个工作流都可以手动运行，`tag` 留空时取最新的非草稿版本。
 
 `tests/test_mirror_source.py` 使用本地模拟服务。发版后还需在客户端验证未填 CDK、有效 CDK 增量更新和无效 CDK 回退。
 
