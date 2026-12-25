@@ -54,7 +54,8 @@ class Mount:
     def __init__(self, clock, pl, *, seed=0, look=.28, think=.17, slow=.05, delay=.29, ease=1., pickup=3.2, upright=1.6,
                  noise=.3, rings=2.2, misread=.02, lasting=.5, floor=3., trunk=False, skip=(), wall=None, roof=None,
                  blind=0., pace=1., lift=0., pitch=None, cone=0., flip=(), held=False, hide=0., plain=None, stray=0.,
-                 wings=0., statue=None, begun=0, place=None, dead=0., kept=0., frozen=False):
+                 wings=0., statue=None, begun=0, place=None, dead=0., kept=0., frozen=False, gone=None, faint=False,
+                 drag=.05):
         self.clock, self.framed = clock, clock.now
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.random = random.Random(seed)
@@ -86,6 +87,11 @@ class Mount:
         self.frozen = frozen
         # Where the minimap finds her only by a search of the whole map, every fourth look, unconfirmed: x, z, radius
         self.plain = plain
+        # Where it does not find her at all, or only where the pilot has it look and well enough to stand out there: she
+        # stood 16 m from the place of the model to the end of the round (12061, 12-25 11:02:27)
+        self.gone, self.faint = gone, faint
+        # A drag turns the view by up to this part more or less
+        self.drag = drag
         # Of a look: the minimap takes a place 50 m on that looks the same for hers, until it is told otherwise
         self.stray, self.strayed = stray, None
         # The cone reads up to this far off the view and drifts, and the other way round on some frames, from to
@@ -199,7 +205,7 @@ class Mount:
         pass
 
     def camera_turn(self, degree):
-        self.turns.append((self._now, degree * self.random.uniform(.95, 1.05)))
+        self.turns.append((self._now, degree * self.random.uniform(1. - self.drag, 1. + self.drag)))
         self.camera = (self.camera + degree) % 360
         # The touch takes this long, the pilot waits for it
         self.clock.tick(.11 + .015 * abs(degree) / 6.)
@@ -355,8 +361,11 @@ class Mount:
             return SimpleNamespace(position=None, plane=100000, camera=None, local=False, similarity=.3, inlier=.1)
         noise = self.random.uniform(-self.noise, self.noise), self.random.uniform(-self.noise, self.noise)
         self.ui.minimap.pending = None
+        if self.gone is not None and math.dist(self.pos[:2], self.gone[:2]) < self.gone[2] and not (
+                self.faint and near is not None and math.dist(self.pos[:2], near[0]) < max(12., near[1])):
+            return SimpleNamespace(position=None, plane=100000, camera=None, local=False, similarity=.4, inlier=.8)
         plain = self.plain is not None and math.dist(self.pos[:2], self.plain[:2]) < self.plain[2]
-        if plain and near is not None and math.dist(self.pos[:2], near[0]) < near[1]:
+        if plain and near is not None and math.dist(self.pos[:2], near[0]) < near[2]:
             # The best place of those near is hers, or some metres along the roof
             noise = 5. * noise[0], 5. * noise[1]
         elif plain:
@@ -377,7 +386,7 @@ class Mount:
         if self.strayed is not None:
             noise = self.strayed
         return SimpleNamespace(position=(self.pos[0] + noise[0], self.pos[1] + noise[1]), plane=100000,
-                               camera=camera, local=True, similarity=.95, inlier=.8, near=plain)
+                               camera=camera, local=True, similarity=.95, inlier=.8, near=plain, margin=None)
 
     def markers(self, image, ranged=True):
         """The flight camera 6 m behind the rider at its height, 7.5 degrees down, along the camera yaw."""

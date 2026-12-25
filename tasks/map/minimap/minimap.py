@@ -70,8 +70,10 @@ class MinimapResult:
     inlier: float = 0.
     # True if found near the prior position, False if found by a global search
     local: bool = False
-    # True if it was only found by the `near` of update()
+    # True if it was only found by the `near` of update(), and by how much it stands out there: None on ground that
+    # looks the same all round
     near: bool = False
+    margin: float = None
 
     def __str__(self):
         if self.position is None:
@@ -676,8 +678,9 @@ class MinimapTracker:
             image: Screenshot, RGB 1280x720
             now: Time of the screenshot, default time.time()
             rotation: False to skip the arrow (about 25 ms)
-            near: ((x, z), metres) where she has to be by her inputs, see _locate_near(). Only used if nothing else is
-                found, a search of the whole map takes 1 to 7 s
+            near: ((x, z), metres, metres) where she has to be by her inputs, and within how many of these the best
+                place is hers on ground that looks the same all round, 0 for none, see _locate_near(). Only used if
+                nothing else is found, a search of the whole map takes 1 to 7 s
 
         Returns:
             MinimapResult: Never raises on a bad frame, `position` is None when unknown
@@ -729,6 +732,7 @@ class MinimapTracker:
                 self.misses = 0
                 self.pending = None
                 result.local = result.near = True
+                result.margin = fix.margin
 
         if fix is None and self.pending is not None:
             # Confirm the candidate of the previous global search. When flying (`speed_max` raised -> 17m window),
@@ -818,7 +822,7 @@ class MinimapTracker:
         logger.info(f'Minimap plane {plane} detected, sim={similarity:.3f}')
         return plane
 
-    def _locate_near(self, crop, mask, there, radius):
+    def _locate_near(self, crop, mask, there, radius, plain):
         """
         See `near` of update(). Over ground that looks the same all round (12061, 12-25 06:37:54: a roof), each picture
         fits within .5 m of the right place, and .01 to .03 better than 5 m further along the roof: the best place close
@@ -829,9 +833,10 @@ class MinimapTracker:
         if (fix is not None and not fix.border and fix.margin is not None and fix.margin >= self.MARGIN_LOCAL
                 and fix.similarity >= self.SIMILARITY_NEAR and fix.inlier >= self.INLIER_NEAR):
             return fix
-        fix = self._locate(crop, mask, there, radius)
+        fix = self._locate(crop, mask, there, plain) if plain else None
         if fix is None or fix.border or fix.similarity < self.SIMILARITY_GLOBAL or fix.inlier < self.INLIER_GLOBAL:
             return None
+        fix.margin = None
         return fix
 
     def _is_local_fix(self, fix):

@@ -324,13 +324,14 @@ class TestMinimapNear:
     def test_the_scene_shines_through(self, monkeypatch):
         x, z = self.PLACE
         assert [r.position for r in self.looks(monkeypatch, self.PLACE, .52)] == [None, None]
-        for dx, dz in ((0, 0), (6, 4), (-7, 3), (2, -8)):
-            for result in self.looks(monkeypatch, self.PLACE, .52, near=((x + dx, z + dz), 4.)):
+        # Up to 25 m off the place she has by her inputs: she was 16 m off it, 12-25 11:02:27, and never found
+        for dx, dz, metres in ((0, 0, 4.), (6, 4, 4.), (-7, 3, 4.), (2, -8, 4.), (-14, 12, 25.), (3, 21, 25.)):
+            for result in self.looks(monkeypatch, self.PLACE, .52, near=((x + dx, z + dz), metres, 0.)):
                 assert_near(result.position, self.PLACE, 1.)
-                assert result.local and result.near
+                assert result.local and result.near and result.margin >= MinimapTracker.MARGIN_LOCAL
 
     def test_a_wrong_idea_of_where_she_is_finds_nothing(self, monkeypatch):
         x, z = self.PLACE
         for angle in range(0, 360, 60):
             there = x + 30 * np.sin(np.radians(angle)), z + 30 * np.cos(np.radians(angle))
-            assert self.looks(monkeypatch, self.PLACE, .52, near=(there, 8.))[0].position is None
+            assert self.looks(monkeypatch, self.PLACE, .52, near=(there, 8., 8.))[0].position is None

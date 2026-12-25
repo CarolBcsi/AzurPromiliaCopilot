@@ -19,6 +19,7 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.race_motion import Motion, best_inputs, wrap
 from tasks.explore.minigames.race_look import Marker
 from tasks.explore.minigames.race_pilot import Altitude, Pilot
+from tasks.explore.minigames.race_place import place_by_marker
 from tests.explore.race_sim import Mount
 
 ALL_COURSES = [10053, 12081, 10048, 10077, 10039, 10041, 10107, 10117, 12061, 20017, 20018, 20039, 20040,
@@ -74,6 +75,109 @@ def test_over_a_roof_that_looks_the_same_all_round_the_model_tells_where_she_is(
     # here with 25 m of such a roof
     seeds = race.Course.from_spec(minigame_spec(pl)).seeds
     assert fly(pl, plain=(*seeds[len(seeds) // 2][:2], 20.), look=.37, think=.34)[1]
+
+
+@pytest.mark.parametrize('pl, seed, metres, more', [
+    (12061, 7, 25., {}), (12061, 5, 40., dict(wings=.6)), (10041, 7, 40., {}), (20118, 7, 40., dict(skip=(6, 8))),
+    (20017, 8, 40., dict(drag=.25)), (20134, 16, 60., {}), (20042, 7, 40., dict(faint=True))])
+def test_where_the_minimap_finds_nothing_she_flies_by_the_marker(fly, pl, seed, metres, more):
+    # 12061, 12-25 11:02:27: 6/8 with 47 s left, and 42 of them at a standstill in the air. The pilot of that round
+    # wins none of these but the last one
+    x, z, _ = race.Course.from_spec(minigame_spec(pl)).seeds[seed - 1]
+    assert fly(pl, gone=(x, z, metres), look=.37, think=.29, **more)[1]
+
+
+@pytest.mark.parametrize('marker, there, off, place, height, spread', [
+    # 12-25 11:02:27.4: she was at (-532.7, 486.7), 4 m over the seed
+    (Marker(459, 456, 12), (-523.1, 480.4), 8., (-532.7, 486.7), 225., 3.),
+    # Up to the end of the round she was at (-544.8, 493.0). The marker on the edge only says that it is on her left
+    (Marker(228, 397, 25), (-537.5, 497.3), 14., (-544.8, 493.0), 222., 15.)])
+def test_the_marker_alone_shows_where_she_is(marker, there, off, place, height, spread):
+    seed = race.Course.from_spec(minigame_spec(12061)).seeds[6]
+    look = place_by_marker(marker, seed, 172., there, off, Altitude(height).likely)
+    assert math.dist(look.place, place) < spread and look.off < spread and abs(look.height - height) < 3.
+    assert look.cost < 6. and math.dist((*look.place, look.height - race_look.FEET), seed) == pytest.approx(
+        marker.metres + .5)
+
+
+def test_the_marker_of_a_seed_far_from_the_model_is_not_believed(clock):
+    # A misread range, and the marker of the next seed: the place would be 30 m on
+    pilot = pilot_of(12061, 6)
+    pilot.motion.time, pilot.motion.place, pilot.motion.view, pilot.off = 5., (-532.7, 486.7), 169., 3.
+    pilot.altitude = Altitude(225.)
+    assert pilot._by_marker([Marker(459, 456, 42)], 5.) == (None, None)
+    assert pilot._by_marker([Marker(459, 456, None)], 5.) == (None, None)
+    place, marker = pilot._by_marker([Marker(459, 456, 12)], 5.)
+    assert math.dist(place, (-532.7, 486.7)) < 2. and marker.metres == 12 and pilot.known == 5.
+
+
+def test_a_place_far_off_the_model_needs_the_marker_or_a_second_look(clock, monkeypatch):
+    # 12-25 11:02:29.6: 16 m off the model, and hers
+    pilot = pilot_of(12061, 6)
+    pilot.ui.device = SimpleNamespace(image=None)
+    pilot.motion.time, pilot.motion.view = 5., 171.5
+    markers = [Marker(228, 397, 25)]
+    monkeypatch.setattr(race_pilot, 'read_markers', lambda image: markers)
+    assert pilot._agrees((-544.9, 493.0), 5.)
+    assert not pilot._agrees((-505., 470.), 5.3)
+    markers.clear()
+    assert not pilot._agrees((-544.9, 493.0), 9.) and not pilot._agrees((-520., 510.), 9.4)
+    assert pilot._agrees((-521., 512.), 9.8)
+
+
+def test_the_seed_that_counts_is_the_one_she_is_at(clock):
+    pilot = pilot_of(12061, 2)
+    pilot.motion.time, pilot.motion.place, pilot.off = 5., (-460., 441.), 5.
+    assert pilot._count(3, 5.) and pilot.taken == [0, 1, 3] and pilot.index == 2
+    # Between the two it is the next one, the marker tells if not
+    pilot = pilot_of(12061, 2)
+    pilot.motion.time, pilot.motion.place, pilot.off = 5., (-452., 436.), 5.
+    assert pilot._count(3, 5.) and pilot.taken == [0, 1, 2]
+
+
+def test_a_count_given_to_the_wrong_seed_gives_its_height_back(clock):
+    # Taken for seed 4 of 12061, the marker then shows that one still there: it was seed 3 after all, 21 m lower
+    pilot = pilot_of(12061, 2)
+    pilot.altitude = Altitude(151.)
+    pilot.motion.time, pilot.motion.place, pilot.off = 5., (-460., 441.), 5.
+    assert pilot._count(3, 5.) and pilot.taken == [0, 1, 3]
+    pilot._shows(3)
+    assert pilot.taken == [0, 1, 2] and abs(pilot.altitude.height - pilot.seeds[2][2]) < 3.
+
+
+def test_lost_for_long_she_is_not_at_the_finish(clock):
+    pilot = pilot_of(12061, 7)
+    pilot.last, pilot.known, pilot.off, pilot.motion.place = 60., 20., 80., (-460., 441.)
+    assert not pilot._near_last()
+    pilot.previous = 60., pilot.seeds[7][:2]
+    assert pilot._near_last()
+
+
+def test_with_neither_the_minimap_nor_the_marker_she_goes_back_then_up(clock):
+    # Held still she has what she sees now to the end of the round: her wings over the marker
+    mount = Mount(clock, 12061)
+    pilot = Pilot(mount.ui, mount.course, Timer(80.).start(), mount, index=4)
+    pilot.motion.fix((-480.7, 450.9), 0., 325.)
+    pilot.camera.camera, pilot.known = 328., 0.
+    pilot.trail = [(-460. - 3. * i, 440. + 1.5 * i) for i in range(7)]
+    done = []
+    for now in (1.5, 3.1, 3.5, 4.3, 5.7, 6.4, 7., 8.2):
+        clock.now = now
+        pilot._back_off(now)
+        # Back is towards 119 degrees
+        back = mount.command is not None and abs(wrap(pilot.pushed - 119.)) < 25.
+        done.append(('back' if back else mount.command, mount.lift, len(mount.turns)))
+    assert done == [(None, 0, 0), ('back', 0, 0), ('back', 0, 0), (None, 0, 0), (None, 1, 1), (None, 1, 1),
+                    (None, 0, 1), ('back', 0, 1)]
+    # The model goes along: 1 s back and 1 s up
+    assert 5. < math.dist(pilot.motion.place, (-480.7, 450.9)) < 12. and pilot.off < 12.
+    assert pilot.camera.camera == (328. + 90.) % 360.
+
+
+def test_a_long_time_without_a_look_leaves_the_ladder_as_long_as_it_is():
+    altitude = Altitude(150.)
+    altitude.move(30., 60.)
+    assert len(altitude.chance) == len(altitude.heights) and abs(altitude.height - 180.) < 5.
 
 
 @pytest.mark.parametrize('pl', [10041, 10117, 12061, 20017, 20042, 20134])
@@ -211,8 +315,8 @@ def leg(monkeypatch, fly, number, **kwargs):
     """The seconds from the count before a seed to its own"""
     counts, booked = {}, Pilot._count
 
-    def count(self, score, now):
-        taken = booked(self, score, now)
+    def count(self, score, now, here=None):
+        taken = booked(self, score, now, here)
         if taken:
             counts[self.count] = now
         return taken
