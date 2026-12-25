@@ -20,6 +20,7 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_stopped
 
 from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
+from tasks.combat.boss_count import BOSS_DAILY_LIMIT, BOSS_LOOK_SECONDS, BossUsedUp
 from tasks.kibo.catch import KNOCK_OUTS
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
@@ -70,10 +71,6 @@ MAX_RESPAWN_WAIT = 120.0
 AT_SPOT_METRES = 18.0
 # Tighter arrival tolerance for camps so nearby spots (9-15m) are still walked to
 AT_WILD_SPOT_METRES = 6.0
-# Clears of a WorldBoss a day, each boss and elite on its own, reset at 04:00 UTC+8: BOSS_RESPAWN_LIMIT of
-# `tables/game.json`, 「本日剩余挑战次数」 on the big map. The 04:00 spawn is one of them (live 12-20 and 12-21:
-# 森彩灵蝶 gone after the fifth)
-BOSS_DAILY_LIMIT = 5
 # A boss with clears left that is not seen: seconds until the next look, longer from look to look. The look may have
 # missed it (live 12-21: nobody at 07:55, there at 08:00), the player may have beaten it, or the story is not there yet.
 # One or two looks that missed it do not end the run of a farm for this boss alone (kibo.py FARM_MAX_WAIT)
@@ -166,6 +163,13 @@ class BossDailyRecord:
         bid = int(boss_id)
         self.counts[bid] = self.counts.get(bid, 0) + max(int(delta), 0)
         return self.counts[bid]
+
+    def set_left(self, boss_id, left, now=None):
+        """
+        The number of the game: `left` of BOSS_DAILY_LIMIT fights are left today
+        """
+        self._sync_day(now=now)
+        self.counts[int(boss_id)] = max(BOSS_DAILY_LIMIT - int(left), 0)
 
     def save(self):
         if self.readonly:
@@ -1116,6 +1120,9 @@ class KiboFarmMixin(WalkLimitMixin):
         self.farm_near_only = False
         if self.farm_is_at_spot(spot):
             return True
+        if spot.kind == 'boss' and self.is_in_main():
+            # Out on the walk up to it, the own kibo attacks before she has read what stands there
+            self.kibo_follower_away()
         threshold = 10.0 if spot.kind == 'boss' else self.STOP_THRESHOLD
         height = (
             (getattr(spot.boss, 'height', None) or None)
@@ -1717,6 +1724,15 @@ class KiboFarmMixin(WalkLimitMixin):
             if spot is None:
                 logger.warning('No farm spot left today (boss limit, special kibo, no cards)')
                 break
+            # The bosses whose number of the game is wanted on the way, see BossCountMixin
+            bosses = [spot.boss] if spot.kind == 'boss' and spot.boss is not None else []
+            if bosses and (BOSS_LOOK_SECONDS <= wait <= max_wait
+                           or boss_daily.is_exhausted(spot.boss.id, now=now_ts)):
+                # She waits here anyway, or our own kills say it is used up: the game has the last word
+                if not self.boss_left_today(spot.boss, boss_daily, now=now_ts):
+                    blocked.add(spot.key)
+                    logger.info(f'{spot.detail} has no fight left today, left out until 04:00')
+                    continue
             if wait > max_wait:
                 self.kibo_farm_next = now_ts + wait
                 logger.info(f'Next spot {spot.detail} is ready in {wait:.0f}s, the run ends here')
@@ -1734,17 +1750,21 @@ class KiboFarmMixin(WalkLimitMixin):
                 if turn_stopped(self.config):
                     break
 
-            if state.needs_reload(spot):
-                due = sum(1 for s in spots_list if s.key not in blocked and state.needs_reload(s)
-                          and state.ready.get(s.key, 0.) <= now_fn())
-                logger.info(f'{due} spots respawned since the last teleport, out and back first')
-                t0 = now_fn()
-                if self.farm_reload_spot(spot):
-                    state.synced = max(now_fn(), self._farm_synced_at)
-                stats.travel_s += now_fn() - t0
             t0 = now_fn()
-            arrived = self.farm_goto_spot(spot)
-            stats.travel_s += now_fn() - t0
+            try:
+                with self.boss_count_on_way(bosses, lambda: boss_daily, now_fn=now_fn):
+                    if state.needs_reload(spot):
+                        due = sum(1 for s in spots_list if s.key not in blocked and state.needs_reload(s)
+                                  and state.ready.get(s.key, 0.) <= now_fn())
+                        logger.info(f'{due} spots respawned since the last teleport, out and back first')
+                        if self.farm_reload_spot(spot):
+                            state.synced = max(now_fn(), self._farm_synced_at)
+                    arrived = self.farm_goto_spot(spot)
+            except BossUsedUp:
+                blocked.add(spot.key)
+                continue
+            finally:
+                stats.travel_s += now_fn() - t0
             if not arrived:
                 state.ready[spot.key] = now_fn() + 300.0
                 if self.walk_given_up:
@@ -1789,8 +1809,9 @@ class KiboFarmMixin(WalkLimitMixin):
                         cleared = boss_daily.add(spot.boss.id, now=now_ts)
                         boss_daily.save()
                         if cleared >= BOSS_DAILY_LIMIT:
-                            blocked.add(spot.key)
-                            logger.info(f'{spot.detail} cleared {cleared} times today, left out until 04:00')
+                            # Asked once more before the next visit
+                            self.boss_count_forget(spot.boss)
+                            logger.info(f'{spot.detail} cleared {cleared} times today')
                     if status == 'caught':
                         stats.caught += 1
                         stats.boss_caught += 1
@@ -1819,7 +1840,9 @@ class KiboFarmMixin(WalkLimitMixin):
                     logger.warning('Team HP low at the boss, boss spots left out')
                     block_bosses('Team HP low at the boss')
                 elif status == 'none':
-                    # Not seen is not used up: only its clears of today end its day
+                    # Not seen is not used up: the game is asked before the next visit, or its clears of today tell
+                    if spot.boss is not None:
+                        self.boss_count_forget(spot.boss)
                     retry = state.boss_absent(spot, now_ts)
                     cleared = boss_daily.count(spot.boss.id, now=now_ts) if spot.boss is not None else 0
                     logger.info(f'{spot.detail} not seen, {cleared} of {BOSS_DAILY_LIMIT} clears today, the next look '

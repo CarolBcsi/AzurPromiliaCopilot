@@ -26,6 +26,7 @@ from module.base.server_day import server_date
 from module.turns import TurnLimit, time_up
 from tasks.codex.record import CodexRecord
 from tasks.combat.boss_catch import BossCatchMixin
+from tasks.combat.boss_count import BossCountMixin
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.combat.squad_record import team_level
@@ -127,7 +128,8 @@ class KiboHuntOver(Exception):
 
 
 class KiboCatch(
-    BossCatchMixin, KiboCollectMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, World, MapLevel, KiboCatchUI
+    BossCatchMixin, BossCountMixin, KiboCollectMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, World, MapLevel,
+    KiboCatchUI
 ):
     # Stand in the middle of a spot, star-link reaches 26 m around; blocked on the way this close is close enough
     STOP_THRESHOLD = 5.
