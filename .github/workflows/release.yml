@@ -275,9 +275,57 @@ jobs:
             --title "AzurPromiliaCopilot $VERSION" \
             --notes "Desktop packages of AzurPromiliaCopilot $VERSION (commit $GITHUB_SHA), built on Alasio (LmeSzinc) at $(jq -r .commit release/alasio-build-info.json) + APC patches. Install guide: docs/INSTALL.md. Verify downloads with SHA256SUMS. Installed copies of an earlier release update themselves (更新 page, docs/INSTALL.md section 5)."
 
+  # The update ZIP for Mirror酱 (deploy/build_mirror_zip.py): built, checked and measured, uploaded nowhere, the sizes
+  # are in the summary of the run. It comes after everything else and cannot fail the run. No artifact: a second
+  # attempt of the job release takes every file called AzurPromiliaCopilot-*. Once Mirror酱 has given APC a resource id
+  # and an upload token, the upload goes behind it, and only for a published release
+  mirror-zip:
+    name: Update ZIP for Mirror酱 (not uploaded)
+    needs: [alasio, package, publish-packs, release]
+    if: ${{ !cancelled() && needs.alasio.result == 'success' }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    # Each step has a limit: a step that takes too long is a failure, a job that does is a cancelled one
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 2
+
+      - uses: astral-sh/setup-uv@v6
+        timeout-minutes: 2
+
+      - uses: actions/download-artifact@v4
+        timeout-minutes: 2
+        with:
+          name: wheelhouse
+          path: wheelhouse
+
+      - uses: actions/download-artifact@v4
+        timeout-minutes: 2
+        with:
+          name: packs-site
+          path: ${{ runner.temp }}/site
+
+      - uses: actions/download-artifact@v4
+        timeout-minutes: 2
+        with:
+          name: release-tree
+          path: ${{ runner.temp }}/release-tree
+
+      - name: Build and measure
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          uv venv "$RUNNER_TEMP/pack" --python 3.13
+          wheel="$(ls "$PWD"/wheelhouse/alasio-*.whl)"
+          uv pip install --python "$RUNNER_TEMP/pack" "alasio[pack,backend] @ file://$wheel" -c requirements.txt
+          { echo '```'; "$RUNNER_TEMP/pack/bin/python" deploy/build_mirror_zip.py --site "$RUNNER_TEMP/site" \
+              --channel "$RUNNER_TEMP/release-tree/channel.json" --out mirror; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
   cleanup-artifacts:
     name: Clean up workflow artifacts
-    needs: [alasio, package, publish-packs, release]
+    # mirror-zip: it reads the artifacts, its result does not matter
+    needs: [alasio, package, publish-packs, release, mirror-zip]
     if: >-
       always() &&
       needs.release.result == 'success' &&
