@@ -1,5 +1,6 @@
 import re
 
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
@@ -541,10 +542,11 @@ class PopupHandler(ModuleBase):
             top_patch = img[110:180, 570:720]
             btn_patch = img[642:695, 940:1070]
             # The name of the egg on its white pill: a pale starburst leaves the title patch calm (12-22 火花雀蛋 std
-            # 17.7, Gather waited under it until GameStuckError)
+            # 17.7, Gather waited under it until GameStuckError). The median, not the mean: a name of eight characters
+            # covers much of the pill (12-25 普通的丰壤奇波蛋 mean 205)
             pill = img[508:532, 540:740]
             can_check_egg = egg_mocked or (int(top_patch.max()) >= 195 and (
-                float(top_patch.std()) >= 18.0 or (float(pill.mean()) >= 215 and int(pill.min()) < 120)))
+                float(top_patch.std()) >= 18.0 or (float(np.median(pill)) >= 245 and int(pill.min()) < 120)))
             can_check_mg = mg_mocked or (int(btn_patch.max()) >= 175 and float(btn_patch.std()) >= 16.0)
         else:
             can_check_egg = True
