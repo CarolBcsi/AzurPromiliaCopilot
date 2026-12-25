@@ -220,11 +220,6 @@ def _recover_transform(ui, spec, npc, chick):
 
 def _engage(ui, spec, npc):
     ui._mg_dismount()
-    if spec.id == 10105:
-        from tasks.explore.minigames.chick_rewards import clear_lower_lids
-
-        if not clear_lower_lids(ui, spec):
-            return False
     here = ui.minimap.position
     if here is not None and math.dist(here, npc[:2]) <= 4:
         height = ui.nav_height_here(here)

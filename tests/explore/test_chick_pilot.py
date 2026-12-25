@@ -1,0 +1,122 @@
+"""T05 变身菜鸡: the way through the seeds and the round flown after it."""
+import math
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from dev_tools.chick_sim import play
+from tasks.explore.minigames.chick_field import CELL, NONE, Field
+from tasks.explore.minigames.chick_pilot import Compass, Motion
+from tasks.explore.minigames.chick_plan import Planner
+
+SPEC = SimpleNamespace(id=1, plane=100000, pos=(0., 0., 50.))
+# On the ground, three above each other beside the house, on its roof (6 m)
+SEEDS = [(4., 0., .6), (8., 3., .6), (8., 3., 3.8), (8., 3., 7.2), (14., 3., 6.6), (16., 5., 6.6), (3., -6., .6)]
+
+
+def course(roof=600, wall=None):
+    """40 m square, a house of 6 m x 8 m with a flat roof at x 12..18, z -1..7"""
+    n = int(40 / CELL)
+    floors, ceilings = np.full((n, n, 2), NONE, np.int16), np.full((n, n, 2), 9000, np.int16)
+    floors[2:-2, 2:-2, 0] = 0
+    rows, columns = np.indices((n, n))
+    x, z = -20 + (columns + .5) * CELL, 20 - (rows + .5) * CELL
+    house = (abs(x - 15) < 3) & (abs(z - 3) < 4)
+    floors[house] = (roof, NONE)
+    if wall is not None:
+        floors[wall(x, z)] = (900, NONE)
+    return Field(floors, ceilings, (-20., 20.), 50.)
+
+
+@pytest.fixture(scope='module')
+def plan():
+    return Planner(course(), SEEDS)
+
+
+def test_it_finds_a_way_to_all_of_them(plan):
+    way = plan.first((0., 0.))
+    assert not way.left
+    steps = plan.steps(way)
+    assert {s.how for s, _ in steps} == {'run', 'lift', 'glide', 'fold'}
+    took = 0
+    for _, seeds in steps:
+        assert not took & seeds
+        took |= seeds
+    assert took == (1 << len(SEEDS)) - 1
+    # One take-off is enough for the stack and the roof
+    assert sum(s.how == 'lift' for s, _ in steps) == 1
+
+
+def test_the_way_keeps_off_the_walls():
+    field = course(wall=lambda x, z: (abs(x - 2) < .3) & (abs(z) < 5))
+    plan = Planner(field, SEEDS[:1])
+    way = plan.first((0., 0.))
+    points = [(0., 0.)] + [p[:2] for s, _ in plan.steps(way) for p in s.points]
+    assert max(abs(z) for _, z in points) > 5
+    free = plan.ways._fits(field.floors[:, :, 0])
+    for a, b in zip(points, points[1:]):
+        for n in range(21):
+            spot = a[0] + (b[0] - a[0]) * n / 20, a[1] + (b[1] - a[1]) * n / 20
+            assert free[field.cell(spot)]
+
+
+def test_no_take_off_under_a_roof():
+    field = course()
+    field.ceilings[:, :, 0] = 5.
+    assert not Planner(field, SEEDS).rises
+
+
+@pytest.mark.parametrize('look', (.2, .35, .5))
+def test_a_round(plan, look):
+    for seed in range(3):
+        got, seconds, chick = play(plan, SPEC, look=look, seed=seed)
+        assert got == len(SEEDS), (seed, chick.left)
+        assert seconds < 40
+
+
+def test_things_in_the_way_that_are_not_in_the_data(plan):
+    for seed in range(3):
+        got, _, chick = play(plan, SPEC, seed=seed, things=[(2., 0., .6), (6., 1.5, .5)])
+        assert got == len(SEEDS), (seed, chick.left)
+
+
+@pytest.mark.parametrize('world', ({'run': 5., 'glide': 2.}, {'glide': 3.2}, {'lift': 6.4}, {'reach': .9},
+                                   {'late': .45}))
+def test_a_game_a_little_other_than_measured(plan, world):
+    got, _, chick = play(plan, SPEC, seed=1, **world)
+    assert got == len(SEEDS), chick.left
+
+
+def test_the_motion_counts_a_push_from_when_it_shows():
+    motion = Motion()
+    motion.fix((0., 0.), 10.)
+    motion.push(10., 90., 5.)
+    assert motion.at(10.3) == pytest.approx((0., 0.))
+    assert motion.at(11.3) == pytest.approx((5., 0.))
+    motion.push(10.5)
+    assert motion.at(12.) == pytest.approx((2.5, 0.))
+
+
+def test_the_cone_is_not_believed_when_it_jumps():
+    compass = Compass()
+    for _ in range(4):
+        compass.read(33.)
+    assert compass.view == pytest.approx(30.)
+    for _ in range(9):
+        compass.read(100.)
+    assert compass.view == pytest.approx(30.)
+    for cone in (45, 60, 75, 90):
+        compass.read(cone)
+    assert compass.view == pytest.approx(87.)
+
+
+def test_where_she_goes_is_the_judge():
+    compass = Compass()
+    for _ in range(4):
+        compass.read(200.)
+    compass.went(20.)
+    assert compass.view == pytest.approx(197.)
+    compass.went(25.)
+    assert compass.view == pytest.approx(25.)
+    assert math.isclose(compass.last, 25.)
