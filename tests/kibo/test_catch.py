@@ -1074,6 +1074,24 @@ class TestStarlinkCardScrollAndBoxFull:
         assert stock6.count(1000005) == 295
         assert stock6.count(1000009) == 999
 
+        # Case 7: Re-entering star-link mode pre-scrolled at bottom (3 slots starting at purple, scrolls==0)
+        # must NOT zero white/green/blue cards already recorded in stock above the viewport.
+        swipes.clear()
+        prescrolled = [('purple', 3), ('gold', 295), ('gold', 999)]
+        ui7 = _BestScrollStub(
+            stock6,
+            [
+                self._make_slots(prescrolled, selected_idx=2),
+                self._make_slots(prescrolled, selected_idx=2),
+            ],
+        )
+        chosen7 = ui7.starlink_card_set(card=best, reserve=0)
+        assert chosen7 is not None and chosen7.family == 'gold' and chosen7.index == 2 and chosen7.count == 999
+        assert len(swipes) == 0
+        assert stock6.count(1000001) == 31
+        assert stock6.count(1000003) == 66
+        assert stock6.count(1000008) == 215
+
     def test_card_choose_strongest_first_vs_boss_order(self):
         slots = self._make_slots(
             [('white', 31), ('blue', 66), ('blue', 215), ('gold', 207), ('gold', 31), ('chromatic', 5)],

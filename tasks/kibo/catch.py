@@ -899,17 +899,31 @@ class KiboCatchUI(UI):
         stock = self.kibo_card_stock()
         had_stock = stock.known
 
+        def _stock_count(cur_stock, card_kind):
+            count_fn = getattr(cur_stock, 'count', None)
+            if callable(count_fn):
+                return count_fn(card_kind)
+            return (getattr(cur_stock, 'counts', None) or {}).get(card_kind.item, 0)
+
         def _sync_stock(cur_slots, cur_sig):
             nonlocal stock
             stock = self.kibo_card_stock()
-            if len(cur_slots) < 5 and scrolls == 0:
+            top_fam_idx = FAMILIES.index(cur_slots[0].family) if cur_slots[0].family in FAMILIES else 0
+            # Re-entering star-link mode can open pre-scrolled at a previously selected high card (e.g. 3 slots
+            # starting at purple/gold): do not zero cheaper tiers that stock already knows are above 0.
+            has_cheaper_in_stock = any(
+                _stock_count(stock, c) > 0
+                for fam in FAMILIES[:top_fam_idx]
+                for c in family_cards(fam)
+            )
+            if len(cur_slots) < 5 and scrolls == 0 and not has_cheaper_in_stock:
                 # Entire column fits in the 5-slot viewport without scrolling: safe to zero unseen tiers
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=True)
             elif (scrolls > 0 and cur_sig == last_sig) or cur_slots[-1].family == 'chromatic':
                 # At the bottom of the column: preserve cards scrolled off top, zero unseen below
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=False, known_zero_after=True)
             else:
-                # 5-slot viewport may be truncated (hiding purple/gold below): do NOT zero unseen tiers
+                # Viewport may be truncated or pre-scrolled: do NOT zero unseen tiers above/below
                 self._last_slot_cards = stock.update_slots(cur_slots, known_zero_before=False)
 
         def _scroll_column(cur_slots, down=True):
@@ -927,9 +941,14 @@ class KiboCatchUI(UI):
         def _card_may_have_stock(card_kind):
             if not had_stock:
                 return True
-            if stock.count(card_kind) > reserve:
+            if _stock_count(stock, card_kind) > reserve:
                 return True
-            return not stock.has(card_kind) and getattr(stock, 'bag_time', 0) <= 0
+            has_fn = getattr(stock, 'has', None)
+            known_card = (
+                has_fn(card_kind) if callable(has_fn)
+                else card_kind.item in (getattr(stock, 'counts', None) or {})
+            )
+            return not known_card and getattr(stock, 'bag_time', 0) <= 0
 
         def _may_have_stronger_below(cur_slots, cur_want):
             if not best_first or reached_bottom or len(cur_slots) < 5 or scrolls >= 3:
