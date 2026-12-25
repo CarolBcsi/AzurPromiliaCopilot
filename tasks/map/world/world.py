@@ -33,6 +33,7 @@ import cv2
 import numpy as np
 
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from tasks.kibo.special import SpecialWatch
@@ -1360,8 +1361,11 @@ class World(SpecialWatch, MapControl, BigmapScan):
         return record
 
     def world_teleports_save(self, record):
+        before = set(record.activated)
         record.update(self.teleport_locked, self.teleports_activated)
         record.save()
+        if record.activated - before:
+            cached_property.pop(self, 'nav_story')
 
     def world_face_spot(self, position, close=0.3, step_off=False, height=0.):
         """
