@@ -26,6 +26,7 @@ from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, time_up, turn_delay, turn_found
 from tasks.codex.detail import KiboCodexDetailUI
 from tasks.codex.record import CodexRecord
+from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
 from tasks.explore.region_plan import ExplorePanelStore
 from tasks.gather.gather import EGG_THRESHOLD, Gather
@@ -42,7 +43,9 @@ from tasks.map.route.extra import (
     load_explore_extra, nest_hatch_chances, reborn_egg_targets, regional_egg_chances, regional_explore_kibos)
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.record import RouteRecord
+from tasks.kibo.target import LEVEL_MARGIN
 from tasks.trial.level import level_name
+from tasks.world.keywords import WorldBoss
 
 VALLEY, VILLAGE, CITY = 100000, 200000, 101000
 # KiboCollect.Area
@@ -64,9 +67,12 @@ NEST_NEAR_M = 60.
 # Share of the eggs of a map that hatch a species never star-linked, with less its nests are left alone: 燃喵 is in one
 # egg of 2000 of 新芽山谷
 NEST_CHANCE = 0.01
+# One try at a world boss for its species: seconds after which no new visit is started, and tries a day
+BOSS_SECONDS = 600
+BOSS_TRIES = 2
 # Why a species is not to be had now, for the log
 BLOCKERS = {
-    'boss': '只有世界首领 / world boss only',
+    'boss': '野外只有头目或首领，见设置「抓只有野外头目才有的奇波」 / world boss only, see the setting Bosses',
     'evolution': '野外没有，只能进化或孵化 / not in the wild, evolve or hatch',
     'rare': '珍迹奇波，按「特殊奇波」的设置处理 / 珍迹 kibo, see the settings of Special Kibo',
     'locked': '地区未解锁 / region not open yet',
@@ -239,7 +245,8 @@ def collect_settings_changed(config):
         return False
     now = {key: config.cross_get('KiboCollect', 'KiboCollect', key) for key in KiboCollect.SETTINGS}
     before = file.load()
-    if all(before.get(key) == value for key, value in now.items()):
+    # In the file of a release before the setting it was off
+    if all(before.get(key, False) == value for key, value in now.items()):
         return False
     file.save(now)
     return True
@@ -270,7 +277,7 @@ def collect_planes(order, counts, area='all'):
 
 class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
     # Those that say what there is to collect
-    SETTINGS = ('Scope', 'Goal', 'Area', 'WildEggs')
+    SETTINGS = ('Scope', 'Goal', 'Area', 'WildEggs', 'Bosses')
     # Eggs taken out of nests in this run
     nest_eggs = 0
     # RouteTarget.key of the nests no walk from a stop got to in this run
@@ -434,6 +441,99 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             logger.info(f'[KiboCollect] 孵化也算，能孵出 / hatching counts too, can be hatched: {"; ".join(names)}')
         return blocked
 
+    def collect_bosses(self, first, blocked):
+        """
+        Args:
+            first (set[int]): Species never star-linked
+            blocked (dict[int, str]): collect_report()
+
+        Returns:
+            list[WorldBoss]: Those of the chosen maps that are the only one of such a species in the wild. Not the
+                幻域兽, they are the hardest fights there are
+        """
+        if not self.config.KiboCollect.Bosses:
+            return []
+        wanted = {s for s in first if blocked.get(s) == 'boss'}
+        planes = AREAS[self.config.KiboCollect.Area]
+        return [boss for boss in WorldBoss.all() if boss.pet in wanted and boss.plane_id in planes
+                and boss.kind != 'phantom' and is_boss_catchable(boss)]
+
+    def collect_boss_open(self, boss):
+        """
+        Returns:
+            bool: If there is a try left today
+        """
+        return self.kibo_collect_state().missed.get(f'boss:{boss.id}', 0) < BOSS_TRIES
+
+    def collect_boss_fits(self, boss):
+        """
+        Returns:
+            bool: False for one far above the team. A team whose level was never read goes, as it does to the camps
+
+        Pages:
+            in: Any
+            out: page_bigmap if the level of its map was read
+        """
+        team = team_level(self.config)
+        if not team:
+            return True
+        # Not readable: the highest it has
+        level = boss.level(self.map_level_get(boss.plane_id)) or max(level for _, level in boss.levels)
+        if level <= team + LEVEL_MARGIN:
+            return True
+        logger.info(f'[KiboCollect] {boss.cn} Lv.{level} 比队伍 Lv.{team} 强太多，不去 / too strong for the team')
+        return False
+
+    def collect_boss(self, boss):
+        """
+        One try at a boss over the farm: the way, the look for a special kibo, the fight down to its catch HP, the
+        cards, the clears of the day. A visit counts as a try whatever came of it, one that ends in an error or meets
+        a special one closes the boss for the day.
+
+        Args:
+            boss (WorldBoss):
+
+        Returns:
+            bool: If it was star-linked
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        logger.hr(f'Kibo collect boss {boss.cn} {boss.position}', level=2)
+        state, key = self.kibo_collect_state(), f'boss:{boss.id}'
+        tries = state.missed.get(key, 0)
+        # Taken back below. Without it an error in the fight would come first in the next run again
+        state.missed[key] = BOSS_TRIES
+        state.save()
+        caught = 0
+        if self.collect_boss_fits(boss):
+            # On the way only what is proven ordinary is fought, for the boss itself the setting decides
+            self.farm_cards_only = True
+            self.kibo_farm_deadline = self.kibo_collect_deadline.part(BOSS_SECONDS)
+            self._farm_stats = None
+            caught = self.kibo_farm(
+                boss.pet, count=1, method='boss_only', family=False, boss_id=boss.id,
+                # One visit: not again after a minute if it died, or if it stands there no more
+                max_wait=0,
+                boss_reserve=self.config.cross_get('KiboCatch', 'KiboCatch', 'BossCardReserve', default=5),
+                shiny_action=self.config.cross_get('KiboCatch', 'KiboCatch', 'ShinyBossAction', default='abort'))
+            self.kibo_farm_deadline = None
+            self.ui_goto_main()
+            stats = self._farm_stats
+            if stats is None or not stats.shiny_seen:
+                # No try: no landing for it, no clear left, or it respawns. Without cards it is one, HomeProduce is
+                # called for them and that is enough twice a day
+                visited = stats is not None and stats.visits > 0
+                state.missed[key] = tries + int(visited or self.kibo_boss_no_card)
+        else:
+            state.missed[key] = tries + 1
+        state.save()
+        if caught:
+            turn_found(self.config, 1)
+        logger.info(f'[KiboCollect] {boss.cn}: {"caught" if caught else "not caught"}')
+        return bool(caught)
+
     def nest_planes(self, first):
         """
         Args:
@@ -556,26 +656,33 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             blocked = self.collect_report(species, config.Goal)
         catchable = (first | more) - set(blocked)
         nests = self.nest_planes(first)
-        if not catchable and not self.nests_open(nests):
+        bosses = self.collect_bosses(first, blocked)
+        if not catchable and not any(map(self.collect_boss_open, bosses)) and not self.nests_open(nests):
             logger.info('Kibo collect: nothing left that can be caught now')
             # New species, newly opened regions, a grown team and nests filled anew: looked up in the records, without
             # the game
-            soon = nests or {'locked', 'level'} & set(blocked.values())
+            soon = nests or bosses or {'locked', 'level'} & set(blocked.values())
             self.config.task_delay(server_update=True if soon else 'weekday1-04:00')
             return
 
         # Without room no camp is worth the way. The nests are: eggs have a bag of their own
-        full = bool(catchable) and not kibo_box_room(self)
+        full = bool(catchable or bosses) and not kibo_box_room(self)
         if full:
             logger.warning('[KiboCollect] 奇波小屋满了，不去营地，只看蛋窝 / no room for kibo, only the nests')
-            catchable = set()
+            catchable, bosses = set(), []
         self.map_level_restore()
         self.ui_goto_main()
         self.kibo_caught = 0
         self.nest_eggs, self.nests_missed = 0, frozenset()
+        self.kibo_boss_no_card = False
         self.kibo_follower_was_out = None
         self.collect_gains = species_gains(ExplorePanelStore.for_config(self.config))
         self.kibo_collect_deadline = TurnLimit(self.config, config.TimeLimit * 60).start()
+        # Before the camps, their results are those the schedule goes by
+        for boss in filter(self.collect_boss_open, bosses):
+            if time_up(self.kibo_collect_deadline):
+                break
+            self.collect_boss(boss)
         self.kibo_collect(
             catchable, goal=config.Goal, card=config.Card, reserve=config.CardReserve,
             planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area))
@@ -610,7 +717,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
         if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
-            if self.kibo_no_card or (
+            if self.kibo_no_card or self.kibo_boss_no_card or (
                 self.kibo_caught and not self.kibo_card_unreadable
                 and needs_card_crafting(self.config, stock_record=CardStockRecord.for_config(self.config))
             ):
