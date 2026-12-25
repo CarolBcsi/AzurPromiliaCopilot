@@ -143,7 +143,8 @@ class TestProduction:
         stock(main, PLENTY)
         main.produce_rest({('common_item', ORE): 38}, 100)
         lines = [line for line in lines if line.startswith('[LoopBatch]')]
-        assert len(lines) == main.rows and any('镜铁矿 5000 - ' in line and 'keeps 38' in line for line in lines)
+        assert len(lines) == len(main.done) - 3
+        assert any('镜铁矿 5000 - ' in line and 'keeps 38' in line for line in lines)
 
     @pytest.mark.parametrize('beaks, crafts', [(138, False), (5000, True)])
     def test_reserve_is_kept(self, make, beaks, crafts):

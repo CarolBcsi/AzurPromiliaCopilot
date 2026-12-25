@@ -348,6 +348,10 @@
       "zh-CN": "家园：循环试算",
       "en-US": "Homestead: loop dry run"
     },
+    "Loop production": {
+      "zh-CN": "家园：循环生产",
+      "en-US": "Homestead: loop production"
+    },
     "Home hatch": {
       "zh-CN": "家园：孵化桩",
       "en-US": "Homestead: hatchery"
