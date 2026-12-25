@@ -229,8 +229,10 @@ class Stove(HomeCook, HomeMill):
                 for m in self.dish.materials]
 
     def quality(self):
-        stars = [m.items.index(item) for m, item in zip(self.dish.materials, self.ingredients()) if len(m.items) > 1]
-        return min(stars) + 1
+        # the average as the game counts it (calculateFoodGrade), the rest is the chance of one more
+        stars = [(m.items.index(item) + 1, m.amount) for m, item in zip(self.dish.materials, self.ingredients())
+                 if len(m.items) > 1]
+        return sum(star * amount for star, amount in stars) // sum(amount for _, amount in stars)
 
     def panel_card(self, needs, quantity=True):
         self.cards += 1
@@ -266,26 +268,62 @@ class TestKitchen:
         monkeypatch.setattr(OCR_PANEL_NAME, 'ocr_single_line',
                             lambda panel: DISH_QUALITIES[panel.quality() - 1] + panel.dish.cn)
 
-        def cook(bag, dish=self.STEW, amount=50, feed=(), kept=None, stock=None):
+        def cook(bag, dish=self.STEW, amount=50, feed=(), kept=None, stock=None, idle=4, rate=1000):
             main = make(hands=Stove)
             main.bag.update(bag)
-            main.loop_station, main.mill_started = KITCHEN_ID, []
+            main.loop_station, main.mill_started, main.idle = KITCHEN_ID, [], idle
             main.loop_reserves = kept or {}
-            main.loop_doing = SimpleNamespace(plan=SimpleNamespace(feed=feed), orders=[], stock=stock or {}, blind=[])
             product = dish.variants[0][1]
-            recipe = SimpleNamespace(product=product, output=f'common_item:{dish.variants[0][2]}', limit=500)
+            main.loop_doing = SimpleNamespace(plan=SimpleNamespace(feed=feed, rate={str(product): rate}), orders=[],
+                                              stock=stock or {}, blind=[], hours=6)
+            recipe = SimpleNamespace(product=product, output=f'common_item:{dish.variants[0][2]}', limit=500, amount=1,
+                                     key=str(product))
             main.sum = main.loop_rows([(recipe, amount)], main.loop_flour if dish.id >= 1028 and dish.id < 1034 else
                                       main.loop_dish)
             return main
         return cook
 
     def test_best_star_first(self, cook):
-        # 40 红茄酱 of ★5 make 10, a fifth of the batch is no row, a third is one
-        assert cook({**self.PLAIN, **self.BEST}, amount=50).started == [('暖洋洋炖菜', 1, 50)]
-        assert cook({**self.PLAIN, **self.BEST}, amount=30).started == [('暖洋洋炖菜', 5, 10), ('暖洋洋炖菜', 1, 20)]
+        # 40 红茄酱 of ★5 make 10, what is left of the other three makes 10 of (5 x 6 + 4) / 10 stars
+        both = {**self.PLAIN, **self.BEST}
+        assert cook(both, amount=50).started == [('暖洋洋炖菜', 5, 10), ('暖洋洋炖菜', 3, 10), ('暖洋洋炖菜', 1, 30)]
+        # of the last row they would take a fifth, that is no row, a third is one
+        assert cook(both, amount=50, idle=1).started == [('暖洋洋炖菜', 1, 50)]
+        assert cook(both, amount=30, idle=1).started == [('暖洋洋炖菜', 5, 10)]
         # nothing but the best, even for a small row
         main = cook(self.BEST, amount=50)
         assert main.started == [('暖洋洋炖菜', 5, 10)] and main.sum == 10
+
+    def test_better_stars_go_together(self, cook):
+        corn, tomato, pepper, cabbage = (m.items for m in self.STEW.materials)
+        # what is left of the best comes first, 4 红茄酱 make one dish: the game shows the next star only then. (5 x 4 +
+        # 3 x 2 + 2) / 10 is 2.8
+        bag = {**self.PLAIN, tomato[4]: 4, tomato[3]: 40, corn[2]: 100}
+        assert cook(bag, amount=50).started == [('暖洋洋炖菜', 3, 1), ('暖洋洋炖菜', 2, 10), ('暖洋洋炖菜', 1, 39)]
+        # 1.4 stars are one star and a chance of two, more than the plain dish
+        main = cook({**self.PLAIN, corn[2]: 40}, amount=50)
+        assert main.started == [('暖洋洋炖菜', 1, 20), ('暖洋洋炖菜', 1, 30)]
+        assert main.bag[corn[2]] == 0
+
+    def test_every_batch_gets_a_row(self, cook):
+        main = cook({}, amount=0)
+        main.bag.update({**self.PLAIN, **self.BEST})
+        product = self.STEW.variants[0][1]
+        recipe = SimpleNamespace(product=product, output='common_item:9001401', limit=50)
+        assert main.loop_rows([(recipe, 50), (recipe, 20), (recipe, 5)], main.loop_dish) == 45
+        assert [row[1:] for row in main.started] == [(5, 10), (3, 10), (1, 20), (1, 5)]
+        # the last one cannot start: its row goes to what is left of the first
+        main.idle, main.started = 3, []
+        main.bag.update(self.BEST)
+        locked = SimpleNamespace(product=0, output='', limit=50)
+        assert main.loop_rows([(recipe, 40), (recipe, 5), (locked, 5)], main.loop_dish) == 45
+        assert [row[1:] for row in main.started] == [(5, 10), (3, 5), (1, 30)]
+        # the food of the table does not wait for the others
+        biscuit = SimpleNamespace(product=HomeCooking.find(GUIDE_BISCUIT).variants[0][1], output='common_item:9002901')
+        main.idle, main.started, main.loop_doing.plan.feed = 2, [], {biscuit.output: 1}
+        main.bag.update({400101: 40, 400102: 400})
+        assert main.loop_rows([(biscuit, 100), (recipe, 5)], main.loop_dish) == 100
+        assert main.started == [('小份波波饼', 1, 10), ('小份波波饼', 2, 90)]
 
     def test_food_of_the_lowest_star(self, cook):
         biscuit = HomeCooking.find(GUIDE_BISCUIT)
@@ -312,7 +350,14 @@ class TestKitchen:
         first, best = tomato.materials[0].items[0], tomato.materials[0].items[4]
         # CropReserve is of all stars together
         crops = {f'common_item:{first}': 3000}
-        assert cook({first: 2968, best: 32}, tomato, amount=400, stock=crops).started == [('红茄酱', 1, 400)]
+        assert cook({first: 2968, best: 32}, tomato, amount=400, stock=crops, idle=1).started == [('红茄酱', 1, 400)]
+        # a few of the best get the last row if the 红茄酱 there is lasts until the next visit
+        there = {**crops, 'common_item:1400401': 500}
+        assert cook({first: 2968, best: 32}, tomato, amount=400, stock=there, idle=1).started == [('红茄酱', 5, 10)]
+        assert cook({first: 2968, best: 32}, tomato, amount=400, stock=there, idle=1, rate=1001).started == [
+            ('红茄酱', 1, 400)]
+        assert cook({first: 2968, best: 32}, tomato, amount=400, stock=crops).started == [
+            ('红茄酱', 5, 10), ('红茄酱', 1, 390)]
         assert cook({first: 2700, best: 300}, tomato, amount=400, stock=crops).started == [
             ('红茄酱', 5, 100), ('红茄酱', 1, 300)]
         assert cook({best: 130}, tomato, amount=400).started == [('红茄酱', 5, 10)]

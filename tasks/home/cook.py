@@ -339,7 +339,8 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         stock, materials = card
         quality = card_quality(OCR_PANEL_NAME.ocr_single_line(self.device.image), default=0)
         self.cook_card_seen(recipe, materials, self.panel_material_stars(len(materials)))
-        if quality < (2 if high else 1) or (target is not None and quality != 1):
+        # a dish that shows one star may still have a chance of two, the loop takes it
+        if quality < (2 if high and amount is None else 1) or (target is not None and quality != 1):
             logger.info(f'Skip guide cooking: {recipe.cn} at quality {quality}')
             return 0
         batch = min([cook_batch_limit(recipe, quality)] + [
