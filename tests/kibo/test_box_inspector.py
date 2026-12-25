@@ -5,7 +5,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from assets.base.popup.asset import GET_REWARD
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.kibo.box.asset import BOX_DIALOG_CHECK, RELEASE_MODE_CHECK, RELEASE_PAGE_CANCEL, RELEASE_PAGE_CHECK
 from module.base.button import get_button
 from module.base.lang import set_game_lang
@@ -28,6 +28,7 @@ from tasks.kibo.box_inspector import (
     kibo_name_again,
     kibo_panel_crown,
     kibo_panel_score,
+    kibo_panel_special,
     kibo_parse_name_level,
     kibo_parse_release_count,
     kibo_parse_stat_grade,
@@ -47,6 +48,7 @@ from tasks.kibo.box_inspector import (
     release_page_scores,
 )
 from tasks.kibo.box_rules import BoxReleasePolicy, KiboRecord, evaluate_kibo
+from tasks.kibo.shiny import is_shiny_name
 from tests.home.test_sale import collection
 from tests.sim import SimDevice
 
@@ -446,6 +448,13 @@ class TestRelease:
         main.releases, main.device.also = True, [(0, 2)]
         assert self.release(main, [(0, 0)]) == 2 and main.release_state == 'wrong'
 
+    @pytest.mark.parametrize('mark', ['is_shiny', 'is_starlight', 'is_rare'])
+    def test_a_special_one_on_the_panel(self, box, mark):
+        # The letters are there before the badge: the first look at the panel does not see it
+        main = box({(0, 0): [plain(), plain(), plain(**{mark: True})], (0, 1): [plain()]})
+        main.releases = True
+        assert self.release(main, [(0, 0), (0, 1)]) == 0 and not main.device.confirm_taps
+
     def test_a_crown_of_any_colour_on_the_panel(self, box):
         main = box({(0, 0): [plain(), plain(), plain(any_crown=True)], (0, 1): [plain()]})
         main.releases = True
@@ -625,6 +634,39 @@ class TestReleasePage:
         assert not kibo_panel_crown(image_load(collection('kibo/release_empty_slots.webp')))
         for frame in ('box_factor_list', 'jp_box'):
             assert kibo_panel_crown(image_load(collection(f'kibo/{frame}.webp')))
+
+
+class TestSpecial:
+    def test_a_shining_kibo_without_lock_and_with_a_plain_name(self):
+        set_game_lang('jp')
+        try:
+            page = image_load(collection('kibo/jp_box_special_unlocked.webp'))
+            record = kibo_read_inspector(page)
+            assert not record.is_locked and not is_shiny_name(record.species_name)
+            assert kibo_panel_special(page) and record.is_shiny and evaluate_kibo(record).keep
+        finally:
+            set_game_lang('cn')
+
+    @pytest.mark.parametrize('frame', ['release_empty_slots', 'box_bronze_crown', 'box_locks', 'box_factor_list'])
+    def test_any_other_kibo_has_no_badge(self, frame):
+        assert not kibo_panel_special(image_load(collection(f'kibo/{frame}.webp')))
+
+    @image('kibo/jp_release_special_question.webp')
+    def test_the_game_asks_about_it(self, main: UI):
+        set_game_lang('jp')
+        try:
+            assert main.appear(POPUP_CONFIRM) and not main.appear(RELEASE_PAGE_CHECK)
+        finally:
+            set_game_lang('cn')
+
+    def test_locks_in_every_row(self):
+        def locks(frame):
+            page = image_load(collection(f'kibo/{frame}.webp'))
+            return [(r, c) for r in range(5) for c in range(6) if kibo_slot_is_locked(page, r, c)]
+
+        # The top row had 23 gold px of the 22 asked for
+        assert locks('box_locks') == [(0, 4), (0, 5), (1, 1), (2, 4), (3, 4)]
+        assert locks('box_bronze_crown') == []
 
 
 class TestReleaseModeJP:
