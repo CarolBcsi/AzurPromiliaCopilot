@@ -288,10 +288,10 @@ def played(monkeypatch, driver, seed, **kwargs):
 
 
 # A faster screenshot: more looks, and one lost marker is lost for more of them
-FAST = dict(period=.3, again=.65, slow=.04)
+FAST = dict(checks=.02, counter=.02, metres=.01, again=.65, slow=.02)
 
 
-@pytest.mark.parametrize('errors', [{}, FAST], ids=['look .65 s', 'look .3 s'])
+@pytest.mark.parametrize('errors', [{}, FAST], ids=['measured', 'fast'])
 def test_rounds_with_the_measured_errors_are_won(monkeypatch, driver, errors):
     # 19 and 20 of 20 on the ground of 12040, 12-23: a single round can be lost
     wins = 0
@@ -312,10 +312,32 @@ def test_a_round_with_a_camera_speed_not_learnt_yet(monkeypatch, driver, turn):
     assert won
 
 
-@pytest.mark.parametrize('period', [.3, .8])
+def test_the_order_goes_out_before_the_counter_is_read(monkeypatch, driver):
+    # 12-25: counter and clock took .16 s of every third look before the order, and what was seen counted as newer
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver), errors=Errors(posts=0, steps=0, slow=0.))
+    done, steer, count, clock = [], game.steer, game.count, game.clock
+    game.joystick.steer = lambda *a, **k: (done.append('order'), steer(*a, **k))[1]
+    monkeypatch.setattr(escort, '_herd_count', lambda ui, total: (done.append('count'), count(ui, total))[1])
+    monkeypatch.setattr(dulu_herd, 'OCR_HERD_CLOCK', SimpleNamespace(
+        ocr_single_line=lambda image: (done.append(('clock', game.now)), clock(image))[1]))
+    taken, seen = [], []
+    shoot, assign = game.shoot, HerdRound.assign
+    monkeypatch.setattr(game, 'shoot', lambda: (taken.append(game.now), shoot())[1])
+    monkeypatch.setattr(HerdRound, 'assign', lambda self, *args, **kwargs: (
+        seen.append((self.now, taken[-1])), assign(self, *args, **kwargs))[1])
+    assert game.play()
+    # What she knows is as old as the picture
+    assert seen and all(now == at for now, at in seen)
+    counts = [i for i, d in enumerate(done) if d == 'count']
+    assert len(counts) > 10 and all(done[i - 1] == 'order' or done[i - 1][0] == 'clock' for i in counts[1:])
+    clocks = [d[1] for d in done if d[0] == 'clock']
+    assert len(clocks) > 5 and min(b - a for a, b in zip(clocks, clocks[1:])) >= dulu_herd.CLOCK
+
+
+@pytest.mark.parametrize('shot', [.07, .6])
 @pytest.mark.parametrize('gap, over', [(1.1, False), (3.5, True)])
-def test_a_panel_hidden_for_a_moment_does_not_end_the_round(monkeypatch, driver, period, gap, over):
-    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver), errors=Errors(period=period, slow=0.))
+def test_a_panel_hidden_for_a_moment_does_not_end_the_round(monkeypatch, driver, shot, gap, over):
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver), errors=Errors(shot=shot, slow=0.))
     hud = dulu.escort_hud
     monkeypatch.setattr(dulu, 'escort_hud', lambda ui: hud(ui) and not 12. < game.now < 12. + gap)
     game.play()
