@@ -42,8 +42,8 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.marker import (
-    MARKER_RANGE, MARKER_RANGE_RIDE, SpecialMarker, marker_bearing, marker_over_crosshair, marker_turn,
-    minimap_special, rare_markers, special_markers)
+    MARKER_RANGE, MARKER_RANGE_RIDE, MINIMAP_SIMILARITY, SpecialMarker, marker_bearing, marker_over_crosshair,
+    marker_turn, minimap_special, rare_markers, special_markers)
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import RareRecord
 from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_name, plate_width
@@ -93,6 +93,10 @@ REACH_RADIUS = 15.
 # places at its edge; 9 with 4 m, 11 with 10 m everywhere
 LAYER_DEEP = 20.
 LAYER_NEAR = 2.5
+# The ground so close to her may be hers: from six places below the deck of a bridge (12-25) 1 m tells that she may be
+# below it, on it too, for the ground goes on under it. And how often a catch flies to its layer, by a teleport mostly
+LAYER_HERS = 2.
+LAYER_WAYS = 2
 # As a share of the way on the map: from this height on a kibo at the lower edge is below her. Behind her and higher up
 # by that much its marker is at the upper edge
 BELOW_SHARE = 0.75
@@ -167,6 +171,8 @@ CHECK_METRES = 50.
 RIDE_TURNS = 4
 FIGURE_SECONDS = 3.
 FIGURE_TURN = 25.
+# Px between two looks at its figure on her arrow
+FIGURE_SAME = 4.
 # So far from the place told from there she gets down: on foot the marker shows from 12 to 35 m. Metres
 RIDE_SHORT = 20.
 # Looks around from about the same place, she slides 4 m with each ride: metres between two of them, and how many
@@ -336,16 +342,17 @@ def kibo_layer(here, there, around, up, known=None):
 
     Returns:
         tuple[float | None, float | None, bool]: Height of that ground, None if the layers do not tell it; of the
-            ground she stands on, then; if it is out of reach, above or below all ground there by more than a
-            star-link reaches, whichever layer she is on
+            ground she stands on, then, None if that may be another one too; if it is out of reach, above or below all
+            ground there by more than a star-link reaches, whichever layer she is on
     """
     fits = [(abs(b - a - up), a, b) for a in here for b in there if abs(b - a - up) <= LAYER_FIT]
     if known is not None and any(abs(a - known) <= LAYER_FIT for _, a, _ in fits):
         fits = [fit for fit in fits if abs(fit[1] - known) <= LAYER_FIT]
     if fits:
         _, hers, layer = min(fits)
-        told = all(abs(b - layer) <= LAYER_FIT for _, _, b in fits)
-        return (layer, hers, False) if told else (None, None, False)
+        if any(abs(b - layer) > LAYER_FIT for _, _, b in fits):
+            return None, None, False
+        return layer, hers if all(abs(a - hers) <= LAYER_FIT for _, a, _ in fits) else None, False
     floats = bool(here and around) and all(abs(a + up - b) > CATCH_REACH for a in here for b in around)
     return None, None, floats
 
@@ -506,6 +513,9 @@ class SpecialKiboCatch(KiboCatch):
     _special_read = None
     # Where she looked around last, and how often there
     _special_looked = None, 0
+    # Ways to its layer in this catch, and if its figure was found on her arrow last (special_figure)
+    _special_ways = 0
+    _special_on_arrow = False
     # Star-link throws at the sign of a special kibo only (special_aim)
     _special_only = False
     # What was done since when, special_step()
@@ -819,10 +829,18 @@ class SpecialKiboCatch(KiboCatch):
         Pages:
             in: page_main
         """
+        self._special_on_arrow, before = False, None
         for _ in self.loop(timeout=FIGURE_SECONDS, skip_first=False):
             icon = minimap_special(self.device.image, near=True)
-            if icon is not None or not is_riding(self.device.image):
+            if icon is None and is_riding(self.device.image):
+                continue
+            if icon is None or icon.similarity >= MINIMAP_SIMILARITY:
                 return icon
+            # On her arrow: two looks have to tell the same
+            if before is not None and distance(before.point, icon.point) <= FIGURE_SAME:
+                self._special_on_arrow = True
+                return icon
+            before = icon
         return None
 
     def special_ride_fix(self, marker):
@@ -1113,7 +1131,7 @@ class SpecialKiboCatch(KiboCatch):
         Returns:
             MinimapSpecial | None: _special_at is set if she is on the map
         """
-        icon = None if self._rare else minimap_special(self.device.image, near=True)
+        icon = None if self._rare else minimap_special(self.device.image, near=self._special_on_arrow)
         if icon is None:
             return None
         here = self.minimap.position
@@ -1428,7 +1446,7 @@ class SpecialKiboCatch(KiboCatch):
             return False
         known = self.nav_height_here(here)
         lowest = [known] if known is not None else [
-            float(mesh.height(t, here)) for t in mesh.candidates(here, radius=LAYER_RADIUS)]
+            float(mesh.height(t, here)) for t in mesh.candidates(here, radius=LAYER_HERS)]
         return bool(lowest) and min(lowest) < height - HEIGHT_METRES
 
     def special_layer_start(self, plane, place, height, metres, teleport=True):
@@ -1732,7 +1750,8 @@ class SpecialKiboCatch(KiboCatch):
                     self.special_step('placed from the mount')
                     self.special_ride()
                     ridden = self._special_ridden or None
-                    if self._special_ridden is None and self._special_at is not None and self.minimap.position:
+                    if self._special_ridden is None and marker.distance and None not in (
+                            self._special_at, self.minimap.position):
                         # So close to it only its figure shows from the mount
                         self.special_up(self.minimap.position, metres, steep)
                     if ridden:
@@ -1748,19 +1767,24 @@ class SpecialKiboCatch(KiboCatch):
                 continue
             if self._special_height and self._special_at is not None:
                 # On another level: the way there may lead around
-                height = self.nav_height_here(here)
-                height = None if height is None else height + self._special_height
+                ground = self.nav_height_here(here)
+                height = None if ground is None else ground + self._special_height
+                # Not on her own ground: 20 m on its marker and 18.5 m on the map are 7.6 m of height already
+                above = self._special_y is not None and self._special_height > LAYER_FIT and (
+                    ground is None or self._special_y - ground > LAYER_FIT)
                 logger.info(f'Special kibo at ({self._special_at[0]:.0f}, {self._special_at[1]:.0f}), '
                             f'{self._special_height:+.0f} m'
                             + (f', on the ground at {self._special_y:.0f} m' if self._special_y is not None else '')
                             + (', out of reach' if self._special_floats else ''))
-                if self._special_y is not None and not layered and (
-                        abs(self._special_height) > TRAVEL_METRES or self._special_height > 0 and (
-                            risen or self.nav_has_roof_above(self.minimap.plane, here,
-                                                             self._special_y - self._special_height))):
+                if self._special_y is not None and not layered and self._special_ways < LAYER_WAYS and (
+                        abs(self._special_height) > TRAVEL_METRES or above and (
+                            risen or self.nav_has_roof_above(
+                                self.minimap.plane, here,
+                                self._special_y - self._special_height if ground is None else ground))):
                     # On another layer of the map: flown to once, or by a teleport, which brings out the own kibo. So is
                     # one above a roof, or where the short way up did not lead to it
                     layered = True
+                    self._special_ways += 1
                     self.special_step(f'to its layer {self._special_height:+.0f} m')
                     near, teleport = self.special_layer_start(
                         self.minimap.plane, self._special_at, self._special_y, TRAVEL_METRES, teleport=not self._rare)
@@ -1770,7 +1794,7 @@ class SpecialKiboCatch(KiboCatch):
                     self.ensure_on_foot()
                     self.special_follower_away()
                     continue
-                risen = risen or self._special_height > 0
+                risen = risen or above
                 if not self.world_goto(self.minimap.plane, self._special_at, threshold=CATCH_METRES / 2,
                                        height=self._special_y if self._special_y is not None else height,
                                        allow_teleport=False):
@@ -2835,7 +2859,7 @@ class SpecialKiboCatch(KiboCatch):
         self._special_floats = False
         self._special_side = 0
         self._special_stood, self._special_looked = (), (None, 0)
-        self._special_read = None
+        self._special_ways, self._special_read = 0, None
         marker = getattr(sight, 'marker', None)
         self._special_far_off = getattr(marker, 'distance', 0) > MARKER_RANGE
         here = getattr(sight, 'here', None)

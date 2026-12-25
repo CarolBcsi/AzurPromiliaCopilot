@@ -444,6 +444,47 @@ def test_straight_above_her(on_the_minimap):
     assert main.special_approach() is not None and main.up == 22
 
 
+def test_its_metres_are_not_read(on_the_minimap):
+    """Above the picture and no distance: that is no height"""
+    main = on_the_minimap.place = Place(around(300, 2, 22), camera=60., icon='riding')
+    main.special_marker = main.special_sign = lambda seconds=1.2: None if main.riding else SpecialMarker(
+        (640, 128), 0, 'up')
+    heights = []
+    main.special_up = lambda *args: heights.append(args)
+    main.special_approach()
+    assert main.rides and not heights
+
+
+@pytest.mark.parametrize('up, ways', [(22, 2), (7, 0)])
+def test_ways_from_above(on_the_minimap, up, ways):
+    """Not without end where none leads to it, and not for the height a misread distance makes on level ground"""
+    main = on_the_minimap.place = Place(around(300, 18, up), camera=300., way_up=False)
+    main.ground, starts = Ground(0., 22.) if up == 22 else Ground(0.), []
+    main.nav_has_roof_above = lambda plane, position, height: True
+    main.special_layer_start = lambda *args, **kwargs: starts.append(args) or (2.5, False)
+    for _ in range(4):
+        main.at = main.minimap.position = 100., 100.
+        main.special_approach()
+    assert len(starts) == ways
+
+
+@pytest.mark.parametrize('looks, found', [
+    ([(12, .7), (12, .7)], True), ([(12, .7), None, (13, .66)], True), ([(12, .85)], True),
+    # One look, or two things
+    ([(12, .7), None, None], False), ([(12, .7), (-9, .7), None], False)])
+def test_on_her_arrow_two_looks_count(monkeypatch, looks, found):
+    main, rest = Place(around(0, 8)), iter(looks)
+    main.riding, main.loop = True, lambda **kwargs: range(len(looks))
+    monkeypatch.setattr(special_catch, 'is_riding', lambda image: True)
+
+    def icon(image, near=False):
+        look = next(rest)
+        return look and MinimapSpecial((100 + look[0], 100), look[1])
+    monkeypatch.setattr(special_catch, 'minimap_special', icon)
+    assert (main.special_figure() is not None) == found
+    assert main._special_on_arrow == (found and looks[0][1] < .8)
+
+
 @pytest.mark.parametrize('here, below', [((100., 95.), True), ((100., 60.), False)])
 @pytest.mark.parametrize('known', [None, 0., 22.])
 def test_from_a_landing_if_she_is_below_it(here, below, known):
@@ -852,6 +893,8 @@ def test_gone_is_told_from_off_its_place(there, mount):
     ([101.4, 304.6], [101.5, 304.9], 205, 304.6, (304.9, 101.4, False)),
     # In the air: from no ground a card reaches it
     ([199.1], [198.9, 200.2], 44, None, (None, None, True)), ([199.1], [198.9, 200.2], 19, None, (None, None, False)),
+    # Hers may be either
+    ([0., 12.], [12.], 6, None, (12., None, False)), ([0., 12.], [12.], 6, 0., (12., 0., False)),
     # Its place is off the mesh, or hers
     ([199.1], [], 44, None, (None, None, False)), ([], [198.9], 44, None, (None, None, False))])
 def test_the_ground_it_stands_on(here, there, up, known, layer):
