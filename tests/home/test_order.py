@@ -1,5 +1,6 @@
 from itertools import chain, repeat
 
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.home.order.asset import ORDER_SUBMIT
@@ -268,6 +269,80 @@ class TestOrderSubmit:
         device = SimBoard(clock, fade=999)
         main = BoardHome(Config('template'), device=device)
         assert not main.order_submit_one(ClickButton((1108, 569, 1170, 589), name='SUBMIT'))
+
+
+class SlideBoard(SimDevice):
+    """12-25 14:04: the coins rise two frames after the tap while the button is not seen for one, then it is back 18 px
+    lower, and goes with its card and the count of the board"""
+
+    def __init__(self, clock, orders=1):
+        self.orders = orders
+        self.coin = 740000
+        # frames since the tap that took an order
+        self.frames = None
+        super().__init__(clock)
+
+    def on_click(self, button):
+        if self.frames is None:
+            self.frames = 0
+
+    def click_record_clear(self):
+        pass
+
+    def screenshot(self):
+        if self.frames is not None:
+            self.frames += 1
+            if self.frames == 2:
+                self.coin += 260000
+            elif self.frames == 8:
+                self.orders, self.frames = self.orders - 1, None
+        return super().screenshot()
+
+    def buttons(self):
+        if not self.orders or self.frames == 2:
+            return []
+        y = 382 if self.frames is None or self.frames < 2 else 400
+        return [ClickButton((503, y, 565, y + 20), name='ORDER_SUBMIT')]
+
+
+class TestOrderOnce:
+    def visit(self, clock, monkeypatch, orders, count=None):
+        device = SlideBoard(clock, orders=orders)
+        main = ReadHome(Config('template', task='Home'), device=device)
+        monkeypatch.setattr(OCR_ORDER_COIN, 'ocr_single_line', lambda _: device.coin)
+        monkeypatch.setattr(OCR_ORDER_COUNT, 'ocr_single_line',
+                            lambda _: count(device) if count else (device.orders, 15 - device.orders, 15))
+        monkeypatch.setattr(type(main.config.HomeOrderWeek), 'update', lambda self: None)
+        main.ui_ensure = lambda page: None
+        main.order_top = lambda: None
+        main.order_drag = lambda: 0
+        main.iter_order_submit = lambda guide=False: device.buttons()
+        main.is_order_submit_at = lambda button: Home.is_order_submit_at(main, button)
+        return main.order_submit_all(), device
+
+    @pytest.mark.parametrize('orders', [1, 2])
+    def test_card_sliding_away(self, clock, monkeypatch, orders):
+        # one order was tapped again on its way out and counted twice, 520000 coins for 260000
+        done, device = self.visit(clock, monkeypatch, orders)
+        assert (done, device.orders, len(device.clicks)) == (orders, 0, orders)
+
+    def test_next_card_in_its_place(self, clock, monkeypatch):
+        # the button of the next order is where the last one was, that is no reason to wait to the end
+        warned = []
+        monkeypatch.setattr('tasks.home.order.logger.warning', warned.append)
+        self.visit(clock, monkeypatch, 3)
+        assert not warned
+
+    def test_count_misread_before_the_tap(self, clock, monkeypatch):
+        # 4 read as 14: the right number on the next look is no order that left
+        done, device = self.visit(clock, monkeypatch, 1, count=lambda device: (
+            device.orders if device.clicks else 14, 1, 15))
+        assert (done, len(device.clicks)) == (1, 1)
+
+    def test_count_unread(self, clock, monkeypatch):
+        # without the count the coins and the button tell it, as before
+        done, _ = self.visit(clock, monkeypatch, 1, count=lambda device: (0, 0, 0))
+        assert done
 
 
 class TestOrderBoard1221:
