@@ -89,7 +89,9 @@ def test_a_look_before_the_last_metres():
     assert special._FOLLOWER_DUE == [ELITE]
 
 
-def test_one_look_an_hour():
+def test_one_look_a_visit():
+    """A beaten elite is back after 60 s, and may be a special one: a look counts for no longer than that"""
+    assert ELITE.reborn == '6|60' and special.ELITE_SECONDS <= 60
     main = Task()
     main.goto(END)
     main.log, main.minimap.position = [], (200., 300.)

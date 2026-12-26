@@ -125,14 +125,17 @@ ENDS_ALL = ('box_full', 'no_card', 'lost', 'stopped', 'weak')
 
 # A way to an elite of the open world, which may be a special one itself (12-26 a 星彩 one, 12-24 most likely another):
 # it ends so many metres off for a look, a landing too. On foot the marker shows from 35 m, an elite notices her within
-# 10 m and walks 6 m about its place. The look counts for the ways of so many seconds, a new one may stand there then
+# 10 m and walks 6 m about its place
 ELITE_OFF = 22.
 ELITE_LAND = 25.
 ELITE_ALARM = 12.
 ELITE_LOOK = 2.
 # Until the HUD is back at the end of that way
 ELITE_HUD = 5.
-ELITE_SECONDS = 3600
+# Seconds a look counts, for a way that goes on after a stop. An elite is back 60 s after its fight (spawnerReborn 6|60)
+# and that one may be special as well, one of 1,200 to 2,600 (pet_special_boss_prob): whoever stands there within these
+# seconds is the one that was looked at
+ELITE_SECONDS = 60
 # id of WorldBoss -> time.time() of that look, for all tasks of the process
 _ELITE_LOOKS = {}
 
