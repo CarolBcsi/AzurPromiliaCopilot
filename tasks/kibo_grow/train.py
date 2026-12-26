@@ -208,7 +208,8 @@ def named_check(named: Sequence[NamedKibo], seen: Dict[str, dict], box: Sequence
         same = [k for k in box if k.species_id == kibo.species.id and k.score == before.get('score')]
         if there is not None and there.species_id == kibo.species.id and (
                 not before or there in same or not same and _raised(before, there)):
-            keep[str(kibo)] = {'score': there.score, 'level': there.level, 'stats': dict(there.stats)}
+            keep[str(kibo)] = {
+                'score': there.score, 'level': there.level or before.get('level', 0), 'stats': dict(there.stats)}
             continue
         if before:
             keep[str(kibo)] = before

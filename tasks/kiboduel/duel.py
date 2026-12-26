@@ -816,7 +816,8 @@ class KiboDuelUI(WorldInteract):
             return None
         known = {kibo.level for kibo in BoxRecord.for_config(self.config).kibo if kibo.species_id == species.id}
         known = known & votes if votes else known
-        return known.pop() if len(known) == 1 else None
+        # 0 is one whose level was not read
+        return known.pop() or None if len(known) == 1 else None
 
     def duel_deck_read(self, reads, look=True):
         """

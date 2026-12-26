@@ -145,6 +145,8 @@ UNKNOWN_PILL = '?'
 # Right-hand inspector panel ROIs (calibrated on live 1280x720 page_kibo capture)
 OCR_KIBO_RATING = (825, 72, 945, 102)
 OCR_KIBO_NAME_LVL = (830, 100, 1035, 134)
+# The level alone: its big figures end at x 1010 whether one or two, behind them the limit in small ones
+OCR_KIBO_LEVEL = (988, 104, 1012, 126)
 # Left end of the name, without and with a crown before it
 KIBO_NAME_X = (843, 861)
 KIBO_CROWN_ICON_AREA = (832, 104, 860, 128)
@@ -199,7 +201,7 @@ _GRADE_RE = re.compile(r'^(SSS|SS|S|A|B|C|D|E|F)\b|^(SSS|SS|S|A|B|C|D|E|F)(?=\d)
 _LEVEL_RE = re.compile(r'(\d+)\s*/\s*(\d+)')
 _RELEASE_COUNT_RE = re.compile(r'(?:已选|選択済み)\s*[:：]?\s*(\d+)')
 _SCORE_RE = re.compile(r'(\d[\d,.]*)\s*$')
-_NAME_LEVEL_RE = re.compile(r'^(.*\D)(\d{1,2})$')
+_FIGURES_RE = re.compile(r'\d+\s*/?$')
 
 
 def kibo_slot_center(row: int, col: int) -> tuple[int, int]:
@@ -532,27 +534,38 @@ def kibo_parse_stat_grade(text: str) -> str:
 
 
 def kibo_parse_name_level(texts: list[str]) -> tuple[str, int]:
-    """Parse (species_name, level) from OCR lines in `OCR_KIBO_NAME_LVL` (e.g. ['菜鸡', '50/60'])."""
+    """
+    Parse (species_name, level) from OCR lines in `OCR_KIBO_NAME_LVL` (e.g. ['菜鸡', '50/60']). The level is 0 if its
+    limit does not stand clearly beside it, see kibo_level_again().
+    """
     name = ''
-    level = 1
+    level = 0
     for raw in texts:
         s = str(raw or '').strip()
-        if not s:
-            continue
         m = _LEVEL_RE.search(s)
         if m:
-            level = int(m.group(1))
-            prefix = s[:m.start()].strip()
-            if prefix and not name:
-                name = prefix
-            continue
-        if not name:
-            name = s
-            # the JP client: 「異彩のモルフォーレ70」 with a small /80 that is not read
-            m = _NAME_LEVEL_RE.match(s)
-            if m:
-                name, level = m.group(1).strip(), int(m.group(2))
+            level = int(m.group(1)) if 0 < int(m.group(1)) <= int(m.group(2)) else 0
+            s = s[:m.start()].strip()
+        name = name or _FIGURES_RE.sub('', s).strip()
     return name, level
+
+
+def kibo_level_again(image: np.ndarray, texts: list[str]) -> int:
+    """
+    Read a level once more that has no clear limit beside it: 迅狼 of 7/90 has the line 790 (live 12-27, 19 of 23
+    reads), 星彩小黑小白 the line 星彩小黑小白90/, and the JP client 異彩のモルフォーレ70 for 70/80.
+
+    Args:
+        texts: The lines of OCR_KIBO_NAME_LVL
+
+    Returns:
+        int: 0 if the level alone reads as something these lines do not begin with
+    """
+    again = Ocr(OCR_KIBO_LEVEL, name='KiboLevel').ocr_single_line(image)
+    if re.fullmatch(r'[1-9]\d?', again):
+        if any(re.sub(r'\D', '', str(text or '')).startswith(again) for text in texts):
+            return int(again)
+    return 0
 
 
 def kibo_species_named(name: str) -> KiboSpecies | None:
@@ -627,7 +640,9 @@ def kibo_read_inspector(
         species = kibo_species_named(species_name)
     if species is None:
         unread.append('name')
-    if not any(re.search(r'\d', str(t or '')) for t in name_lines):
+    if not level and ocr_fn is None:
+        level = kibo_level_again(image, name_lines)
+    if not level:
         unread.append('level')
 
     stats = {}

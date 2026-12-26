@@ -111,7 +111,8 @@ class TestPartner:
     @pytest.mark.parametrize('change', [
         dict(locked=True), dict(shiny=True), dict(starlight=True), dict(rare=True), dict(crown=True),
         dict(any_crown=True), dict(used=True), dict(working=True), dict(level=20), dict(reads=1),
-        dict(unread=['factors']), dict(genes=[]), dict(genes=['开朗·优良']), dict(genes=['好战·卓越']),
+        dict(unread=['factors']), dict(level=0, unread=['level']),
+        dict(genes=[]), dict(genes=['开朗·优良']), dict(genes=['好战·卓越']),
         dict(genes=['全能']), dict(marked=0), dict(marked=int(time.time()) - 86400), dict(score=4000),
         dict(species=KiboSpecies.find('小黑小白').id), dict(sign='装扮'), dict(sign='标记')])
     def test_never(self, change):
