@@ -692,6 +692,21 @@ class TestStrategy:
         main.run()
         assert main.config.KiboBox.ReleasePreviewed and count(main) == 6
 
+    @pytest.mark.parametrize('partners, left', [('all', 6), ('planned', 4)])
+    def test_training_partners(self, make, monkeypatch, partners, left):
+        """A raised one and five that could train it: the setting decides, the list tells what either choice does"""
+        better = {**plain().stats, 'atk': 'B'}
+        rows = {(0, 0): [plain(level=30)], **{(0, c): [plain(stats=better)] for c in range(1, 6)}}
+        main = make({1: rows}, ReleaseMode='always', ReservePerSpecies=3, ReleaseKeepPartners=partners)
+        main.releases, lines = True, []
+        monkeypatch.setattr(box_module.logger, 'info', lines.append)
+        main.run()
+        assert count(main) == 6
+        told = [line for line in lines if '保留哪些陪练奇波' in line]
+        assert len(told) == 1 and '总共能放 0 只' in told[0] and '总共能放 2 只' in told[0]
+        main.run()
+        assert count(main) == left
+
     @pytest.mark.parametrize('pill', ['出战中', '编队中', '骑乘中', '家园中', '特殊', '?'])
     def test_a_pill_keeps_the_kibo(self, make, pill):
         main = make({1: row(3)}, ReleaseMode='always')

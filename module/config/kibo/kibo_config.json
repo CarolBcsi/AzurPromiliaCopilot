@@ -538,6 +538,14 @@
         "ge": 1,
         "le": 10
       },
+      "ReleaseKeepPartners": {
+        "task": "KiboBox",
+        "group": "KiboBox",
+        "arg": "ReleaseKeepPartners",
+        "dt": "select",
+        "value": "all",
+        "option": ["all", "planned"]
+      },
       "ReleaseKeepSpecies": {
         "task": "KiboBox",
         "group": "KiboBox",

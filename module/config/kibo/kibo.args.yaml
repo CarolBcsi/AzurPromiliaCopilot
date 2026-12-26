@@ -123,6 +123,10 @@ KiboBox:
     ReservePerSpecies:
       value: 3
       range: 1~10
+    # Training partners that stay: of every raised kibo, or only of those on the growth plan
+    ReleaseKeepPartners:
+      value: all
+      option: [ all, planned ]
     ReleaseKeepSpecies:
       dt: textarea
       value: ""

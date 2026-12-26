@@ -7,27 +7,30 @@ A kibo goes only if everything holds; what the settings say comes after what no 
 - it is not locked, has no crown of any colour, is with no character, squad, duel deck or homestead job, is not raised
   (level) and not of a family the growth plan, a codex goal or a five-of-each goal still counts on;
 - the player's choices: the best grade it may have, purple factors, the species kept, how many of a species stay (the
-  best ones), most a run.
+  best ones), whose training partners stay, most a run.
 
     plan = release_plan(record.kibo, policy, families={500185, ...})
     plan.go                    # the ones that would go, the worst first
     plan.stay                  # slot -> why it stays, for the preview
 """
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from module.config.config_file import ConfigFile
 from tasks.kibo.box_record import RAISED_LEVEL, BoxKibo
 from tasks.kibo.box_rules import parse_kibo_genes
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.value import FACTOR_GOLD, FACTOR_PURPLE, ORDINARY, SPECIAL, STAT_ATTR, grade_rank
+from tasks.kibo.value import FACTOR_GOLD, FACTOR_PURPLE, ORDINARY, PARTNER, SPECIAL, STAT_ATTR, grade_rank
 from tasks.kibo_planner.catalog import family_chain
 from tasks.kibo_planner.model import kibo_plan_load
 
 # 'preview' only lists what 'always' would let go
 OFF, PREVIEW, NEARLY_FULL, ALWAYS = 'off', 'preview', 'nearly_full', 'always'
 MODES = (OFF, PREVIEW, NEARLY_FULL, ALWAYS)
+# Training partners that stay: of every kibo that was raised, or only of the ones something still counts on. The lines
+# of those stay whole in any case (needed_families), so 'planned' takes nothing from 潜能训练
+PARTNERS_ALL, PARTNERS_PLANNED = 'all', 'planned'
 # Reads with the same result before a kibo may go
 READS = 2
 # Kibo on one page 放生确认: ten were seen on it at once, in three rows (12-25). A longer list was never looked at
@@ -50,12 +53,15 @@ class ReleasePolicy:
     keep_purple: bool = True
     # Not more a day than the game gives a reward for
     reward_limit: bool = True
+    keep_partners: str = PARTNERS_ALL
 
     def key(self) -> str:
         """The settings in one text: a run with others than the last preview only lists"""
         species = ','.join(str(i) for i in sorted(self.keep_species))
+        # Nothing for the default: an update alone is no change of the player
+        partners = '' if self.keep_partners == PARTNERS_ALL else f'/{self.keep_partners}'
         return (f'{self.mode}/{self.threshold}/{self.grade_ceiling}/{self.keep_count}/{self.per_run}/'
-                f'{int(self.keep_purple)}/{int(self.reward_limit)}/{species}')
+                f'{int(self.keep_purple)}/{int(self.reward_limit)}/{species}{partners}')
 
 
 @dataclass
@@ -94,8 +100,11 @@ def release_due(policy: ReleasePolicy, occupied: int, capacity: int) -> bool:
     return False
 
 
-def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS) -> str:
-    """Why a kibo never goes, whatever the settings; '' if nothing protects it"""
+def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, partners: str = PARTNERS_ALL) -> str:
+    """
+    Why a kibo never goes, whatever the settings but `partners`; '' if nothing protects it. A training partner is an
+    ordinary kibo but for the raised one it is good for: value.judge() says special, combat and unknown before that
+    """
     if kibo.locked:
         return '已上锁'
     if kibo.shiny or kibo.starlight or kibo.rare:
@@ -108,7 +117,7 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS) -
         return '角色携带或编队中'
     if kibo.working:
         return '家园工作中'
-    if kibo.verdict != ORDINARY:
+    if kibo.verdict != ORDINARY and not (kibo.verdict == PARTNER and partners == PARTNERS_PLANNED):
         return '，'.join(kibo.reasons) or kibo.verdict
     if kibo.reads < reads:
         return '两次读数不一致'
@@ -179,7 +188,7 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
     unseen = specials_unseen(kibo, specials or {})
     able = []
     for k in kibo:
-        reason = protected(k, families, reads)
+        reason = protected(k, families, reads, policy.keep_partners)
         if not reason and k.species_id in unseen:
             reason = '得到过这种的特殊奇波，盘点里没有全部认出来'
         if not reason and only is not None and k.slot not in only:
@@ -209,6 +218,15 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
             plan.go.append(k)
             known.pop(k.slot, None)
     return plan
+
+
+def partners_compared(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Iterable[int] = (),
+                      specials: Optional[Dict[int, int]] = None) -> Dict[str, int]:
+    """How many kibo either choice for the training partners would let go by the record, in as many runs as it takes"""
+    policy = replace(policy, mode=ALWAYS, per_run=max(len(kibo), 1))
+    return {partners: len(release_plan(kibo, replace(policy, keep_partners=partners), families, reads=1,
+                                       specials=specials).go)
+            for partners in (PARTNERS_ALL, PARTNERS_PLANNED)}
 
 
 def release_page(kibo: Sequence[BoxKibo], most: int = PAGE_MOST) -> List[BoxKibo]:

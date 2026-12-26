@@ -29,8 +29,8 @@ from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
-    OFF, PAGE_MOST, PREVIEW, ReleasePlan, ReleasePolicy, needed_families, protected, release_due, release_page,
-    release_plan)
+    OFF, PAGE_MOST, PARTNERS_ALL, PARTNERS_PLANNED, PREVIEW, ReleasePlan, ReleasePolicy, needed_families,
+    partners_compared, protected, release_due, release_page, release_plan)
 from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import PARTNER, judge
 from tasks.kibo_grow.train import training_open
@@ -70,7 +70,8 @@ def policy_of(config) -> ReleasePolicy:
     return ReleasePolicy(
         mode=cfg.ReleaseMode, threshold=cfg.ReleaseThreshold, grade_ceiling=cfg.ReleaseGrade,
         keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=cfg.ReservePerSpecies,
-        per_run=cfg.ReleasePerRun, keep_purple=cfg.KeepPurpleGenes, reward_limit=cfg.ReleaseRewardLimit)
+        per_run=cfg.ReleasePerRun, keep_purple=cfg.KeepPurpleGenes, reward_limit=cfg.ReleaseRewardLimit,
+        keep_partners=cfg.ReleaseKeepPartners)
 
 
 def worth_locking(kibo: BoxKibo, context, training: bool = False) -> tuple:
@@ -422,7 +423,8 @@ class KiboBox(KiboBoxInspector):
                     out |= slots
             record.judge(keep=policy.keep_count)
             record.save()
-            out |= {k.slot for k in record.kibo if k.slot in checked and protected(k, families)}
+            out |= {k.slot for k in record.kibo
+                    if k.slot in checked and protected(k, families, partners=policy.keep_partners)}
         return release_plan(record.kibo, policy, families, only=checked, specials=specials)
 
     def box_strategy(self, record: BoxRecord, fill: dict) -> int:
@@ -488,6 +490,9 @@ class KiboBox(KiboBoxInspector):
             logger.info(f'{"会放生" if preview else "放生"}：{kibo.full_text()}')
         logger.info(f'共 {len(plan.go)} 只')
         if preview:
+            both = partners_compared(record.kibo, policy, families, specials)
+            logger.info(f'「保留哪些陪练奇波」选「所有可能的陪练」总共能放 {both[PARTNERS_ALL]} 只，'
+                        f'选「只留规划里奇波的陪练」总共能放 {both[PARTNERS_PLANNED]} 只')
             if policy.mode != PREVIEW:
                 after = '下一次运行就会放生' if is_open else '之后的运行核对放生确认页再取消，放生功能还没有开放'
                 logger.warning(f'放生设置改动后的第一次运行只列出名单；{after}')
