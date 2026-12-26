@@ -183,6 +183,9 @@ class Place(SpecialKiboCatch):
     def kibo_follower_away(self):
         pass
 
+    def follower_state(self):
+        return 'away'
+
 
 class Ground:
     """A walk grid whose mesh has these heights everywhere"""
@@ -1099,8 +1102,9 @@ def test_the_button_of_the_own_kibo_is_read_for_a_while(states, put_away_at):
     main.loop = lambda **kwargs: range(9)
     main.follower_state = lambda: looks.append(1) or (left.pop(0) if left else '')
     main.kibo_follower_away = lambda: looks.append('away')
-    main.special_follower_away()
-    assert looks == [1] * put_away_at + ['away']
+    assert not main.special_follower_away()
+    # And looked at once more: nobody took it away here
+    assert looks == [1] * put_away_at + ['away', 1]
 
 
 def test_not_where_it_was_thought_to_be(on_the_minimap):

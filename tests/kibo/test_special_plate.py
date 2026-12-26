@@ -680,7 +680,7 @@ class TestUnreadName:
         main.__dict__['minimap'] = SimpleNamespace(plane=101000, position=(243.9, 184.4))
         main.special_steps_clear('test')
         for name in ('special_follower_away', 'special_end'):
-            setattr(main, name, lambda: None)
+            setattr(main, name, lambda: True)
         sign = SpecialPlate((640, 285), 40)
         main.special_approach = lambda *args, **kwargs: sign
         main.special_name_here = lambda sign=None: ''

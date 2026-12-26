@@ -439,9 +439,19 @@ class TestCheck:
 
     def test_a_fight_ends_it(self, config, monkeypatch):
         main = self.main(config, monkeypatch, [], walks=[30, 30])
-        fights = [False, False, True]
+        # Asked before, in and after each look
+        fights = [False] * 3 + [True]
         monkeypatch.setattr(main, 'is_special_hidden', lambda: fights.pop(0))
         assert main.special_check(self.SIGHT) is None and len(main.went) == 1
+
+    @pytest.mark.parametrize('fight, gone', [(False, True), (True, False)])
+    def test_a_fight_that_begins_with_the_look(self, config, monkeypatch, fight, gone):
+        """12-26 07:10:23: at its place, attacked while she looked. That hides its marker, it is not gone"""
+        main = self.main(config, monkeypatch, [])
+        fights = [False, False, fight]
+        monkeypatch.setattr(main, 'is_special_hidden', lambda: fights.pop(0))
+        sight = SpecialSight(None, 100000, (100., 100.), None, on_minimap=(100., 130.))
+        assert main.special_check(sight) is None and main._special_not_there is gone
 
     def test_only_a_message_stays_away(self, config, monkeypatch):
         config.SpecialKibo.OffColor = config.SpecialKibo.Flash = config.SpecialKibo.StarColor = 'notify'
@@ -789,6 +799,9 @@ class Catcher(SpecialKiboCatch):
 
     def special_gone(self):
         return self.marker is None and not self.is_special_hidden()
+
+    def follower_state(self):
+        return 'away'
 
     def special_frame(self, what):
         return ''
