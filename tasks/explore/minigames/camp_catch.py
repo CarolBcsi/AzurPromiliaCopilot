@@ -29,6 +29,7 @@ from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camp_labels import CONFIRMED, DUPLICATE, EMPTY, PENDING, CampLabels, unlabelled_plates
 from tasks.explore.minigames.camp_roster import KIBO_CHASER
+from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.shiny import plate_word
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
@@ -283,7 +284,7 @@ def _catch_guards(ui, spec, roster, reward, guard, deadline):
             ui._mg_camp_catch_stop = STOPS[result]
             logger.warning(f'T12 pl={spec.id}: {STOPS[result]}, stopping the catch path for this run')
             return FAILED
-        if result == 'refused':
+        if result == 'refused' or result in KIBO_OVER:
             return FAILED
         if result == 'caught':
             caught += 1

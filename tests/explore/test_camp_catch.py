@@ -10,7 +10,7 @@ from tasks.explore.minigames import camp_catch, camp_roster, camps
 from tasks.explore.minigames.camp_catch import ChestState, catch_camp_guards
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, PENDING, UNKNOWN, Reading
 from tasks.explore.minigames.data import minigame_spec
-from tasks.kibo.catch import wild_fly_sweep
+from tasks.kibo.catch import KIBO_OVER, wild_fly_sweep
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 RAMS = Reading(CONFIRMED, ((500038, 22, 869, 165, 21), (500039, 23, 520, 177, 14)))
@@ -120,6 +120,15 @@ def test_no_card_above_the_reserve_or_a_full_box_stops_and_reports(monkeypatch, 
     ui = camp[0]
     assert _run(*camp) == FAILED
     assert ui.catch.call_count == 1 and ui._mg_camp_catch_stop == camp_catch.STOPS[result]
+
+
+@pytest.mark.parametrize('result', KIBO_OVER)
+def test_a_guard_no_card_catches_ends_the_visit(monkeypatch, result):
+    camp = _camp(monkeypatch, readings=[RAMS] * 4, results=[result] * 4)
+    ui = camp[0]
+    assert _run(*camp) == FAILED
+    # The next camp may have others
+    assert ui.catch.call_count == 1 and not getattr(ui, '_mg_camp_catch_stop', None)
 
 
 def test_special_kibo_near_the_camp_ends_the_visit_before_a_throw(monkeypatch):

@@ -794,6 +794,8 @@ class Catcher(SpecialKiboCatch):
         self.near, self.far, self.alone = [], [], True
         # Looks at which a fight hides the marker
         self.hidden = 0
+        # What stands beside a rate of 0 %
+        self.why = ''
 
     def is_special_hidden(self):
         self.hidden -= 1
@@ -808,7 +810,7 @@ class Catcher(SpecialKiboCatch):
     def special_frame(self, what):
         return ''
 
-    def special_report(self, status, kind, action, plane=None):
+    def special_report(self, status, kind, action, plane=None, end=False):
         self.reports.append((status, kind))
 
     def special_approach(self, position=None, around=False):
@@ -890,8 +892,11 @@ class Catcher(SpecialKiboCatch):
 
     def special_throw(self, throws=30, min_rate=0.):
         result = self.results.pop(0)
-        self.throws_log = [] if result in ('low_rate', 'none', 'no_card', 'refused') else [{'result': result}]
+        self.throws_log = [] if result in ('low_rate', 'zero_rate', 'none', 'no_card', 'refused') else [
+            {'result': result}]
         self.log.append(f'throw{min_rate:.0f}')
+        if result == 'zero_rate':
+            self._special_zero_why = self.aim_zero_why = self.why
         if result == 'caught':
             self.marker = None
             self.caught_name = self.showcase
@@ -938,7 +943,7 @@ class TestReaction:
 
         actions = []
         main.special_approach = other_side
-        main.special_report = lambda status, kind, action, plane=None: actions.append(action[0])
+        main.special_report = lambda status, kind, action, **kwargs: actions.append(action[0])
         assert main.special_run() == result and main.around[:2] == [False, True]
         # Not as if the player had chosen it for this kind
         assert ('看不清' in actions[0]) == (not second)
@@ -995,7 +1000,7 @@ class TestReaction:
         assert main.log.count('throw0') == 26
         assert main.reports[-1] == ('caught', STAR_COLOR)
 
-    @pytest.mark.parametrize('result', ['none', 'refused', 'miss_refunded'])
+    @pytest.mark.parametrize('result', ['none', 'refused'])
     def test_no_limit_ends_without_a_card_used_up(self, config, result):
         config.SpecialKibo.CatchCards = config.SpecialKibo.CatchMinutes = 0
         main = Catcher(config, '星彩小浮蝶', [result] * 5 + ['missed'] + [result] * 40)
@@ -1034,12 +1039,13 @@ class TestReaction:
     def test_what_counts_as_a_card(self, config):
         # One that missed comes back; knocked out after a card flew is no closed way
         config.SpecialKibo.CatchCards = 3
-        main = Catcher(config, '星彩小浮蝶', ['missed'] * 9 + ['caught'])
+        main = Catcher(config, '星彩小浮蝶', ['missed'] * 8 + ['caught'])
         throw = main.special_throw
 
         def refunded(**kwargs):
             result = throw(**kwargs)
-            main.throws_log = [{'result': 'miss_refunded'}]
+            # The fifth one hit, more than four in a row would be the end
+            main.throws_log = [{'result': 'hit_failed' if len(main.results) == 4 else 'miss_refunded'}]
             main.knocked_out += 1
             return result
 
@@ -1085,7 +1091,7 @@ class TestReaction:
         main.special_throw = covered
         file = tmp_places(monkeypatch)
         told = []
-        main.special_report = lambda status, kind, action, plane=None: told.append((status, *action))
+        main.special_report = lambda status, kind, action, **kwargs: told.append((status, *action))
         if side < len(special_catch.AROUND_TURNS):
             assert main.special_run(None) == 'caught' and all(main.around[1:10])
             return
@@ -1096,8 +1102,8 @@ class TestReaction:
 
     @pytest.mark.parametrize('results, high, end, tries', [
         # No card catches it: one more look, then it is left until the reset
-        (['low_rate'] * 9, True, 'zero', special_record.PLACE_TRIES),
-        (['low_rate'] * 9, False, 'zero', special_record.PLACE_TRIES),
+        (['zero_rate'] * 9, True, 'zero', special_record.PLACE_TRIES),
+        (['zero_rate'] * 9, False, 'zero', special_record.PLACE_TRIES),
         # Locked from no side. Another day, another place of hers
         (['none'] * 9, False, 'far', 1)])
     def test_an_elite(self, config, monkeypatch, results, high, end, tries):
@@ -1107,13 +1113,13 @@ class TestReaction:
 
         def outside(**kwargs):
             main._special_elite, main._special_at = elite, elite.position
-            main._special_side, main._special_hp_high = len(special_catch.AROUND_TURNS), high
+            main._special_side, main.why = len(special_catch.AROUND_TURNS), 'hp' if high else ''
             seen.append(kwargs['min_rate'])
             return throw(**kwargs)
 
         main.special_throw = outside
         file = tmp_places(monkeypatch)
-        main.special_report = lambda status, kind, action, plane=None: told.append((status, *action))
+        main.special_report = lambda status, kind, action, **kwargs: told.append((status, *action))
         main.rare_weaken = lambda: pytest.fail('hit')
         sight = special.SpecialSight(None, elite.plane_id, (0., 300.), None, on_minimap=elite.position)
         assert main.special_run(sight) == 'left' and main._special_end == end
@@ -1126,9 +1132,17 @@ class TestReaction:
         assert row['tries'] == tries and (row['x'], row['z']) == pytest.approx(elite.position, abs=.1)
         # Met again an hour later: no message and no card for what was tried enough
         count, main.special_name = len(told), ''
-        main.results = ['low_rate'] * 9
+        main.results = ['zero_rate'] * 9
         assert main.special_run(sight) == 'left'
         assert (len(told) == count) is (end == 'zero')
+
+    def test_which_bar_the_catch_hp_is_of(self, config):
+        # 18 % of the whole HP, the last of its bars holds seven tenths
+        main, told = Catcher(config, '星彩阿玛尔蒂亚'), []
+        main.special_report = lambda status, kind, action, **kwargs: told.append(action)
+        main._special_elite, main._special_zero_why = WorldBoss.find('幻域兽·阿玛尔蒂亚'), 'hp'
+        main.special_result('zero', STAR_COLOR)
+        assert '最后一管血的 26% 以下' in told[0][0] and 'below 26% of its last HP bar' in told[0][1]
 
     def test_never_hit_whatever_happens(self, config, clock):
         main = Catcher(config, '星彩小浮蝶', ['none', 'none', 'refused', 'missed'] * 50)
@@ -1224,6 +1238,22 @@ class TestRare:
         main, result = self.run(config, ['low_rate', 'low_rate', 'caught'], bars=(100, 95, 90, 85, 80))
         assert result == 'caught'
         assert main.log == ['throw60', 'hit1', 'hit1', 'throw60', 'hit1', 'hit1', 'throw60']
+
+    def test_a_rate_of_nothing(self, config):
+        # Too much HP: hit like at a low rate, no card before
+        main, result = self.run(config, ['zero_rate', 'caught'], bars=(100, 95, 90), why='hp')
+        assert result == 'caught' and main.log == ['throw60', 'hit1', 'hit1', 'throw60']
+        # No hit changes its level, nor one more hit when the hitting is over
+        for kwargs in ({'why': 'level'}, {'why': 'hp', 'rare_beatable': lambda: None}):
+            main, result = self.run(config, ['zero_rate'] * 9, **kwargs)
+            assert result == 'left' and main._special_end == 'zero' and not self.hits(main)
+        # What was hit is not told to be untouched
+        told = []
+        main.special_report = lambda status, kind, action, **kwargs: told.append(action)
+        for main._rare in (True, False):
+            main.special_result('zero', RARE)
+        assert ['没有攻击' in zh or 'not attacked' in en for zh, en in told] == [False, True]
+        assert all('没有扔卡' in zh for zh, _ in told)
 
     @pytest.mark.parametrize('bars, hits', [((100, 75, 70), 1), ((100, 95, 70, 65), 2)])
     def test_a_strong_hit_ends_the_hitting(self, config, bars, hits):

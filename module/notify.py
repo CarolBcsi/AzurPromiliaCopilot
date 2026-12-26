@@ -295,7 +295,7 @@ def notify_shiny(config, *, label, plane='', position=None, action='', screensho
     notify_special_kibo() for a caller that has the name in one text, e.g. '异色森彩灵蝶'.
 
     Args:
-        result (str): Of notify_special_kibo(), for an English message: a Chinese one has it in the label
+        result (str): Of notify_special_kibo(). For a catch in Chinese the label has it
 
     Returns:
         bool: If sent
@@ -309,7 +309,8 @@ def notify_shiny(config, *, label, plane='', position=None, action='', screensho
             action=action or 'not attacked, please come and catch it', screenshot=screenshot, now=now)
     return notify_special_kibo(
         config, kind=kind, species=species, plane=str(plane or ''), position=position,
-        action=action or '没有攻击它，请尽快上线收服', screenshot=screenshot, name=str(label or ''), now=now)
+        action=action or '没有攻击它，请尽快上线收服', screenshot=screenshot, name=str(label or ''), now=now,
+        result='' if result == 'caught' else result)
 
 
 def _load_yaml(content):

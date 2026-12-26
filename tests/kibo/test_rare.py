@@ -121,7 +121,7 @@ class Search(KiboRare):
         self.card = self.result != 'caught'
         return self.result
 
-    def special_report(self, status, kind, action, plane=None):
+    def special_report(self, status, kind, action, plane=None, end=False):
         assert plane is not None
         self.reports.append(status)
 

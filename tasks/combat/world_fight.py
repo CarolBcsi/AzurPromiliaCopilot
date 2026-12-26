@@ -23,6 +23,7 @@ from tasks.daily.activity import ActivityUI
 from tasks.daily.calls import quests_call
 from tasks.kibo.box_full import kibo_box_is_full
 from tasks.kibo.catch import KiboCatchUI
+from tasks.kibo.lost_cards import is_catch_over
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import select_targets
@@ -269,7 +270,7 @@ class WorldFight(BossCatchMixin, BossCountMixin, FieldWorldGuard, FieldCombat, W
             raise WorldFightOver('team low')
         boss = elite_boss(elite)
         if self.config.WorldFight.CatchBoss and is_boss_catchable(boss) \
-                and not kibo_box_is_full(self.config, ordinary=True):
+                and not kibo_box_is_full(self.config, ordinary=True) and not is_catch_over(self.config):
             self._world_fight_follower_away()
             outcome = self.boss_weaken_and_catch(
                 boss,

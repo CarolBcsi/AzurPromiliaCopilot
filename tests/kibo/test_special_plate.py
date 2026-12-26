@@ -23,7 +23,6 @@ from tasks.kibo.special_catch import AIM_ABOVE, AIM_ABOVES, AIM_ASIDE, AIM_LOOK,
 from tasks.kibo.special_plate import (
     STAR_AREA, SpecialPlate, glow_candidates, is_special_word, name_row, read_special,
     special_fight_plates, special_plate_read, special_plates, track_special)
-from tasks.world.keywords import WorldBoss
 
 
 def load(name):
@@ -182,13 +181,13 @@ class Aimer(SpecialKiboCatch):
     def aim_cancel(self, hold):
         hold.log.append('cancel')
 
-    def starlink_rate(self):
+    def aim_rate_read(self, looks=4):
         return 100.
 
     def starlink_progress(self):
         return None
 
-    def special_frame(self, what):
+    def special_frame(self, what, image=None):
         return ''
 
 
@@ -215,42 +214,38 @@ class TestAim:
         assert not main.starlink_aim(sweep=None)
         assert main.hold.log[-1] == 'cancel' and 'throw' not in main.hold.log
 
-    @pytest.mark.parametrize('elite, first, read, thrown', [
-        # 0 % is one if more than one picture says so: no card for it
-        (True, 0., 0., False), (True, 0., 4.5, True), (True, 4.5, None, True),
-        # The number does not show: a card tells it
-        (True, 0., None, True),
-        # Any other kibo gets the card at any rate
-        (False, 0., 0., True)])
-    def test_an_elite_at_nothing(self, elite, first, read, thrown):
+    @pytest.mark.parametrize('elite', [True, False])
+    @pytest.mark.parametrize('read, zero, thrown', [(4.5, False, True), (0., True, False), (None, False, False)])
+    def test_no_card_at_nothing_and_at_what_nobody_knows(self, elite, read, zero, thrown):
         main = Aimer([(HERE, True)])
         main._special_elite = object() if elite else None
-        main.starlink_rate, main.aim_rate_read = lambda: first, lambda: read
+        main.aim_rate_read = lambda: read
         assert main.starlink_aim(sweep=None, min_rate=main.rare_min_rate()) is thrown
-        assert main.aim_low_rate is not thrown and main.hold.log[-1] == ('throw' if thrown else 'cancel')
+        assert main.aim_zero_rate is zero and not main.aim_low_rate and main.aim_rate == (read or 0.)
+        assert main.hold.log[-1] == ('throw' if thrown else 'cancel')
 
     @pytest.mark.parametrize('name, rate', [('starlink_hp_high', 0.), ('starlink_hp_high_far', 0.),
                                             ('starlink_locked_day', None)])
-    def test_an_elite_with_too_much_hp(self, monkeypatch, name, rate):
+    def test_too_much_hp(self, monkeypatch, name, rate):
         """
         Live 12-26: 「0% 血量过高」 at the 星彩蓝羽西格尼. Its lone 0 % was no lock on 2 of 3 pictures, so the finger
         was lifted there, and the player would have been told that nothing locks it
         """
         main, frames = Aimer([(HERE, True)]), []
-        main.special_frame = frames.append
+        # A picture takes seconds: the finger is off the button by then
+        main.special_frame = lambda what, image=None: frames.append((what, main.hold.log[-1:]))
         main.device.image = load(f'kibo/{name}')
         monkeypatch.delattr(Aimer, 'is_target_locked')
-        monkeypatch.delattr(Aimer, 'starlink_rate')
+        monkeypatch.delattr(Aimer, 'aim_rate_read')
         high = rate == 0
-        assert not main.is_elite_hp_high()
-        main._special_elite = WorldBoss.find('蓝羽西格尼')
-        assert main.is_target_locked() and main.is_elite_hp_high() is high
+        assert main.is_target_locked() and main.is_lock_refused() is high
         assert main.starlink_aim(sweep=None, min_rate=main.rare_min_rate()) is not high
-        assert main.aim_low_rate is high and main.hold.log == ['cancel' if high else 'throw']
-        assert main._special_hp_high is high and frames.count('hp_high') == high
+        assert main.aim_zero_rate is high and main.hold.log == ['cancel' if high else 'throw']
+        assert main._special_zero_why == ('hp' if high else '') and frames == (
+            [('hp_high', ['cancel'])] if high else [('throw', ['throw'])])
         # Once more: no second picture
         assert main.starlink_aim(sweep=None, min_rate=main.rare_min_rate()) is not high
-        assert frames.count('hp_high') == high
+        assert [what for what, _ in frames].count('hp_high') == high
 
     def test_lost_on_the_way(self):
         # Live 12-23: at the left of the picture, gone on the next looks, and the finger went back to where it began

@@ -65,6 +65,10 @@ LOCK_BONUS = Asset(
             frame=3, area=(744, 353, 812, 368), color=(95, 103, 99)
             # source='~starlink_lock_progress.webp'
         ),
+        Template(
+            lang='jp', area=(744, 353, 877, 368), color=(93, 100, 96)
+            # source='~starlink_lock_jp.webp'
+        ),
     )
 )
 # Star-link mode, the mark on the arc right of the crosshair where the bonus rows begin otherwise: the HP of a boss or elite is above its catch HP, 「0% 血量过高」 beside it (JP HP制限)

@@ -37,13 +37,14 @@ from tasks.home.cards import needs_card_crafting
 from tasks.kibo.box_full import (
     BOX_FULL_DELAY, LAST_ROOM_TEXT, NUMBER_ROOM, kibo_box_room, kibo_room_kept, kibo_room_special)
 from tasks.kibo.catch_record import first_catches
-from tasks.kibo.catch import CROSSHAIR, KNOCK_OUTS, KiboCatchUI, wild_fly_sweep
+from tasks.kibo.catch import CROSSHAIR, KIBO_OVER, KNOCK_OUTS, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
 from tasks.kibo.farm import (
     KiboFarmMixin, farm_nowhere, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught,
     species_family)
 from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, kibo_plates_fast, plate_level, plate_scale
 from tasks.kibo.shiny import catch_plates, is_shiny_name, plate_name
 from tasks.kibo.shut import FIGHT
@@ -58,7 +59,7 @@ from tasks.map.resource.resource import angle_diff
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget
-from tasks.map.world.world import DONE, FAILED, World
+from tasks.map.world.world import DONE, FAILED, SKIP, World
 from tasks.trial.level import MAP_LEVEL_BUTTON, MapLevel
 from tasks.world.keywords import WorldBoss
 
@@ -171,6 +172,8 @@ class KiboCatch(
     kibo_boss_no_card = False
     kibo_card_unreadable = False
     kibo_box_full = False
+    # If the last kibo of this spot ended with one of KIBO_OVER
+    _kibo_spot_over = False
     # If this hunt only wants first catches: the last places of the house are kept, see kibo_room_kept()
     kibo_first_only = False
     kibo_record: RouteRecord = None
@@ -931,7 +934,7 @@ class KiboCatch(
         and aggroed wild kibos whose cyan plate turned into a red HP bar), run towards it, catch it; the next one.
 
         Returns:
-            str: 'done' if a kibo was caught here, 'failed' if not
+            str: 'done' if a kibo was caught here, 'skip' if no card reaches or catches the one here, 'failed' if not
 
         Raises:
             KiboHuntOver: When enough kibo are caught, or no card is left above the reserve
@@ -946,8 +949,10 @@ class KiboCatch(
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
         if self.kibo_stand_next is not None:
             self.kibo_stand_at(self.kibo_stand_next)
+        self._kibo_spot_over = False
         caught = self.kibo_try_here(spot)
-        return DONE if caught else FAILED
+        # Nothing to come back for before the next kibo is there
+        return DONE if caught else SKIP if self._kibo_spot_over else FAILED
 
     def kibo_here_target(self):
         """
@@ -1165,7 +1170,7 @@ class KiboCatch(
                     continue
                 if result == 'no_card':
                     self.kibo_no_card = True
-                    raise KiboHuntOver('No 星结卡 left above the reserve')
+                    raise KiboHuntOver('No 星结卡 left above the reserve, or too many lost today')
                 if result == 'card_unreadable':
                     self.kibo_card_unreadable = True
                     raise KiboHuntOver('Star-link card selection unconfirmed')
@@ -1185,6 +1190,9 @@ class KiboCatch(
                         if over:
                             continue
                     refused = True
+                    break
+                if result in KIBO_OVER:
+                    self._kibo_spot_over = True
                     break
                 if self.knocked_out >= KNOCK_OUTS:
                     logger.warning(f'Knocked out {self.knocked_out} times in a row, on to the next spot')
@@ -1251,11 +1259,19 @@ class KiboCatch(
             self.follower_set(True)
         return self.kibo_caught
 
+    def kibo_craft_cards(self):
+        """
+        Returns:
+            bool: If cards that ran out are made at home. After too many lost ones today they did not run out
+        """
+        return self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True) and not (
+            LostCards.for_config(self.config).is_over())
+
     def _kibo_post_run(self, caught, need, card_reserve_check=False):
         self.ui_goto_main()
         if caught:
             quests_call(self.config, ActivityQuest_6, ActivityQuest_7, ActivityQuest_11)
-        if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+        if self.kibo_craft_cards():
             # A confirmed shortage on an earlier boss still counts if the
             # subsequent wild-card selection was interrupted.
             if self.kibo_no_card or self.kibo_boss_no_card or card_reserve_check or (
@@ -1318,13 +1334,15 @@ class KiboCatch(
         self.ui_goto_main()
         if caught:
             quests_call(self.config, ActivityQuest_6, ActivityQuest_7, ActivityQuest_11)
-        if self.kibo_no_card and self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+        if self.kibo_no_card and self.kibo_craft_cards():
             # Cards are made at home, the farm goes on with them
             self.config.task_call('HomeProduce', force_call=False)
         if self.kibo_box_full:
             self.config.task_delay(minute=BOX_FULL_DELAY, server_update=True)
         elif state.caught_today >= self.config.KiboCatch.FarmCount:
             logger.info(f'Kibo farm: {state.caught_today} caught today, FarmCount reached')
+            self.config.task_delay(server_update=True)
+        elif self.kibo_no_card and LostCards.for_config(self.config).is_over():
             self.config.task_delay(server_update=True)
         elif self.kibo_no_card:
             self.config.task_delay(minute=FARM_NO_CARD_MINUTES)

@@ -15,7 +15,7 @@ import pytest
 from tasks.map.keywords import MapLabel, MapPlane, Teleport
 from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RouteStop, joined, order_tour, plan_route, usable_teleports
-from tasks.map.route.record import NEVER, RouteRecord, next_daily_reset, respawn_time
+from tasks.map.route.record import NEVER, SKIPPED_RETRY, RouteRecord, next_daily_reset, respawn_time
 from tasks.map.route.target import RouteTarget, select_targets
 from tasks.map.route.walk import BLOCKED, LAND, NEAR, OBSTACLE, ROAD, SNAP_M, WATER, WalkGrid, load_walk
 
@@ -331,7 +331,6 @@ def test_minigame_solver_failure_clears_failed_walk_days_but_keeps_backoff(tmp_p
 
 
 def test_record_skipped_cooldown_never_unreachable(tmp_path):
-    from tasks.map.route.record import SKIPPED_RETRY
     record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
     puzzle = target(9, 10, 20, kind='kibo_puzzle', reborn='')
     day1, day2 = unix(2026, 12, 2, 10, 0), unix(2026, 12, 3, 10, 0)
@@ -661,6 +660,17 @@ def test_plan_route_1451_gather_scale(planner_clock, monkeypatch):
     assert all(leg.start in landings_101 for leg in plan_101.legs)
     check_top_stops(plan_101, walk_101)
     assert sum(cpu) < GATHER_SCALE_CPU, cpu
+
+def test_record_skipped_kibo_rests_until_the_next_one(tmp_path):
+    # Nothing catches the one there: not walked to every ten minutes, but tomorrow at the latest
+    record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+    noon, reset = unix(2026, 12, 2, 10, 0), unix(2026, 12, 3, 4, 0)
+    kibo = target(13, 10, 20, kind='kibo')
+    record.skipped(kibo, noon)
+    rest = record.entries[kibo.key]['until']
+    assert noon + SKIPPED_RETRY <= rest <= reset
+    assert not record.available(kibo, rest - 1) and record.available(kibo, rest)
+
 
 def test_record_skipped_node_rests_until_it_is_back(tmp_path):
     record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))

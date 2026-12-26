@@ -23,7 +23,7 @@ from tasks.base.account import first_trial_load
 from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
 from tasks.combat.boss_count import BOSS_DAILY_LIMIT, BOSS_LOOK_SECONDS, BossUsedUp
 from tasks.kibo.box_full import kibo_room_kept, kibo_room_special
-from tasks.kibo.catch import KNOCK_OUTS
+from tasks.kibo.catch import KIBO_OVER, KNOCK_OUTS
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
@@ -2124,6 +2124,9 @@ class KiboFarmMixin(WalkLimitMixin):
                                        f'left until it respawns')
                         state.wait_respawn(spot, spot.back(now_ts))
                         knocks[spot.key] = 0
+                elif res in KIBO_OVER:
+                    # The one there stays as it is, the next one may have another level or place
+                    state.wait_respawn(spot, spot.back(now_ts))
                 elif res == 'no_card':
                     self.kibo_no_card = True
                     break

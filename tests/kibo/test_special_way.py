@@ -163,7 +163,7 @@ class TestOwnKibo:
 
     def test_nothing_is_thrown_beside_it(self, monkeypatch):
         main, reports = Way(obeys=None), []
-        main.special_report = lambda status, kind, action, plane=None: reports.append(action[0])
+        main.special_report = lambda status, kind, action, **kwargs: reports.append(action[0])
         main.special_place_keep = main.special_catch = lambda *args, **kwargs: None
         main.special_approach = lambda *args, **kwargs: pytest.fail('went to it')
         monkeypatch.setattr('tasks.kibo.special_catch.kibo_box_is_full', lambda config: False)

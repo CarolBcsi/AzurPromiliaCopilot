@@ -1,0 +1,90 @@
+"""
+Why no star-link card flies: a catch rate of 0 %, and LostCards, the cards used up in a row without a catch over all
+tasks of a game day. That is a wall against bugs and no limit of the player's: what one kibo may cost is up to
+CardReserve, the throws of a catch and CatchCards of a special one. The longest such row in 335 throws of 12-20 to
+12-26 was 8.
+"""
+from alasio.logger import logger
+
+from module.base.server_day import server_day
+from module.config.config_file import ConfigFile
+
+# For KiboCatchUI.aim_zero_why
+ZERO_TEXT = {
+    '': '成功率 0%，没有扔卡 / Catch rate 0%, no card thrown',
+    'hp': '成功率 0%（血量过高），没有扔卡 / Catch rate 0% (its HP is too high), no card thrown',
+    'level': '成功率 0%（等级过高），没有扔卡 / Catch rate 0% (its level is too high), no card thrown',
+}
+# The cards of a row end the day when both hold: their number, and the catches that their rates promised. With the
+# number alone bad luck ended 82 % of the days at a first rate of 5 % and 40 % at 8 % (150 cards a day, simulated). With
+# 4 catches it was 12 %, with 6 of them 1 %: 72 and 48 cards then
+LOST_IN_ROW = 20
+LOST_CATCHES = 6.
+# For a card at a rate that could not be read: a reading that is broken runs into the wall too
+UNREAD_CHANCE = 0.2
+LOST_TEXT = (f'连续 {LOST_IN_ROW} 张以上星结卡没有抓到奇波，按成功率早该抓到了，今天不再扔卡，4:00 之后继续 / '
+             f'More than {LOST_IN_ROW} star-link cards in a row without a catch, against their rates: no more cards '
+             f'today, on again after 04:00')
+
+
+def is_catch_over(config):
+    """
+    Returns:
+        bool: If no ordinary kibo and no boss gets a card any more today, a boss is only beaten then
+    """
+    if LostCards.for_config(config).is_over():
+        logger.warning(LOST_TEXT)
+        return True
+    return False
+
+
+class LostCards:
+    """
+    config/<config>.kibo_lost_cards.json: {'day', 'cards', 'special'}
+
+    day: The game day of the rows
+    cards: Of the cards lost in a row at ordinary kibo and bosses: [how many, the sum of their rates (1.0 for 100 %)]
+    special: The same at special kibo: a bad day of a farm does not cost the player one of those
+    """
+    def __init__(self, file, readonly=False):
+        self.file = file
+        self.readonly = readonly
+        data = file.load() if not readonly and file.exists() else {}
+        today = data.get('day') == server_day()
+        self.rows = {name: tuple(data.get(name) or (0, 0.)) if today else (0, 0.) for name in ('cards', 'special')}
+        # Before the kibo that add() is told of
+        self._before = dict(self.rows)
+
+    @classmethod
+    def for_config(cls, config):
+        return cls(ConfigFile(config, 'kibo_lost_cards'), readonly=bool(getattr(config, 'is_template_config', False)))
+
+    def is_over(self, special=False):
+        """
+        Returns:
+            bool: If no card flies any more today. Asked before a kibo, not between two cards at one: the last one may
+                take the row above the number
+        """
+        cards, chance = self.rows['special' if special else 'cards']
+        return cards >= LOST_IN_ROW and chance >= LOST_CATCHES
+
+    def add(self, throws, special=False):
+        """
+        Args:
+            throws (list[dict]): All throws at this kibo so far in their order, KiboCatchUI.throws_log: told again
+                after each card, its 'result' is 'unknown' in the air. A card that came back is none, one that was
+                most likely a catch neither counts nor ends the row
+        """
+        name = 'special' if special else 'cards'
+        cards, chance = self._before[name]
+        for throw in throws:
+            if throw['result'] == 'caught':
+                cards, chance = 0, 0.
+            elif throw['result'] in ('hit_failed', 'unknown'):
+                cards += 1
+                chance = round(chance + (throw.get('rate') or 100 * UNREAD_CHANCE) / 100, 3)
+        if (cards, chance) == self.rows[name]:
+            return
+        self.rows[name] = cards, chance
+        if not self.readonly:
+            self.file.save({'day': server_day(), **self.rows})

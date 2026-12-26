@@ -103,6 +103,25 @@ def kibo_box_file(monkeypatch):
     return file
 
 
+def lost_row(cards=20, rate=100.):
+    """Throws for LostCards.add(): so many cards in a row lost at that rate, by default as many as end the day"""
+    return [{'result': 'hit_failed', 'rate': rate}] * cards
+
+
+@pytest.fixture(autouse=True)
+def lost_cards_file(monkeypatch):
+    """
+    The cards lost in a row (LostCards) stay in the test, whatever config it has
+
+    Returns:
+        MemoryFile:
+    """
+    from tasks.kibo.lost_cards import LostCards
+    file = MemoryFile()
+    monkeypatch.setattr(LostCards, 'for_config', classmethod(lambda cls, config: cls(file)))
+    return file
+
+
 class PlannerClock:
     """The clock of tasks/map/route/planner.py: stands still, or moves on by `step` with every look at it"""
 

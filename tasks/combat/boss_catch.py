@@ -24,13 +24,16 @@ from alasio.ext import env
 from alasio.logger import logger
 
 from assets.kibo.catch.asset import STARLINK_SUCCESS
+from module import notify
 from module.base.private import privacy_mask
 from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
 from tasks.kibo.box_full import KiboBoxFull, kibo_box_is_full
 from tasks.kibo.card import CARDS, FAMILIES
+from tasks.kibo.lost_cards import ZERO_TEXT, LostCards, is_catch_over
 from tasks.kibo.shiny import is_shiny_name
 from tasks.kibo.stock import CardStockRecord
+from tasks.map.keywords import MapPlane
 
 # Top boss / elite HP bar (`cellBattleBossHp`), 412 px wide by 8 px tall
 BOSS_HP_BAR = (434, 47, 845, 54)
@@ -57,6 +60,8 @@ HP_BAR_WAIT = 4
 # A bar this empty that goes out is the end of its boss. In the recordings of 12-20 and 12-21 the 8 bars that went out
 # at 2.2 % or less were deaths; a boss that lived was at 6 % or more then, one stood at 3.9 % for 15 s
 BOSS_DEAD_HP = 0.03
+# A boss at its catch HP with a catch rate of 0 % is hit on down to this share of it
+ZERO_WEAKEN = 0.85
 # Max realign/re-entry retries for flying bosses (e.g. 森彩灵蝶) on crosshair loss or knockback
 MAX_BOSS_REALIGNS = 3
 
@@ -648,6 +653,20 @@ class BossCatchMixin:
         if self.throws_log:
             self._catches_close(None)
         self._catch_record_add(panel=named)
+        # catch() booked its card as lost
+        LostCards.for_config(self.config).add([{'result': 'caught'}])
+
+    def boss_shiny_refused(self, name):
+        """
+        Leave a special boss that no card catches with its HP: it lives. The player was told that it gets cards.
+        """
+        plane, position, why = MapPlane.find(self.minimap.plane), self.minimap.position, self.aim_zero_why
+        # Before the message, sending one can take seconds
+        self.field_retreat()
+        notify.notify_shiny(
+            self.config, label=f'异色/特殊头目 {name}', plane=plane.cn if plane is not None else '',
+            position=position, result='left',
+            action=notify.text(notify.notify_lang(self.config), *ZERO_TEXT[why].split(' / ')))
 
     def boss_weaken_and_catch(
         self,
@@ -688,6 +707,9 @@ class BossCatchMixin:
             logger.warning(f'奇波小屋没有能用的空位，不抓 {boss.cn} / No place in the kibo house for {boss.cn}')
             return BossCatchOutcome(status='box_full')
 
+        if is_catch_over(self.config):
+            return BossCatchOutcome(status='no_boss_cards')
+
         stock = self.kibo_card_stock() if hasattr(self, 'kibo_card_stock') else CardStockRecord.for_config(self.config)
         if not boss_card_choice(stock_record=stock, reserve=reserve, card=card)[0]:
             logger.warning(f'No {card} Star-link cards left above reserve {reserve}, skip catching {boss.cn}')
@@ -699,6 +721,7 @@ class BossCatchMixin:
         first_card_hp = None
         shiny_starlink = False
         skip_next_weaken = False
+        zeros = unread = 0
         # If one of the fights of this visit was with the boss
         met = False
         realigns = 0
@@ -799,7 +822,9 @@ class BossCatchMixin:
                     boss=True,
                     stop_on_escape=True,
                     keep_room=not shiny_starlink,
+                    unread=0 if unread else 1,
                 )
+                unread += sum(not entry.get('rate') for entry in self.throws_log)
                 for entry in self.throws_log:
                     res_tag = entry.get('result', 'unknown')
                     throw_results.append(res_tag)
@@ -830,6 +855,25 @@ class BossCatchMixin:
                     logger.warning('奇波小屋没有空位可用，停止星结（不会自动放生）')
                     return BossCatchOutcome(
                         status='box_full',
+                        throws=len(throw_results),
+                        cards_spent=throws_spent,
+                        shiny_name=shiny_info['name'],
+                        screenshot=shiny_info['screenshot'],
+                        throw_results=throw_results,
+                    )
+                if catch_res == 'zero_rate':
+                    zeros += 1
+                    if shiny_starlink:
+                        # Never attacked, and no card catches it as it is
+                        self.boss_shiny_refused(shiny_info['name'] or boss.cn)
+                    elif self.aim_zero_why != 'level' and zeros <= MAX_BOSS_REALIGNS:
+                        # Its HP is above the mark after all: it healed, or its bar was read too low
+                        target_hp = round(target_hp * ZERO_WEAKEN, 4)
+                        logger.info(f'Boss {boss.cn} has a catch rate of 0%, weakened on to {target_hp:.1%}')
+                        skip_next_weaken = False
+                        continue
+                    return BossCatchOutcome(
+                        status='shiny' if shiny_starlink else 'missed',
                         throws=len(throw_results),
                         cards_spent=throws_spent,
                         shiny_name=shiny_info['name'],

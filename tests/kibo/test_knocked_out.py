@@ -178,7 +178,7 @@ class Special(Catcher):
     def rare_count(self, plane):
         pass
 
-    def special_report(self, status, kind, action, plane=None):
+    def special_report(self, status, kind, action, plane=None, end=False):
         self.actions.append(action[0])
 
 
