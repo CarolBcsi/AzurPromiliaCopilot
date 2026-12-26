@@ -1157,7 +1157,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     in_grace = (
                         (urgent_grace.started() and not urgent_grace.reached())
                         or now_hp - last_ctrl_switch_at < 1.6
-                        or (manual and 'switch' in self._control_pending)
+                        or (manual and 'switch' in (self._control_pending or {}))
                     )
                     if critical and low_hp_streak >= 2 and not in_grace:
                         if manual and self.field_switch(hp, urgent=True):
@@ -1215,7 +1215,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if catch_hp > 0:
                         hp_text = f'{eff_boss_hp:.1%}' if eff_boss_hp is not None else '?'
                         logger.info(f'[BossWeaken] {act} at {hp_text}{" (throttle)" if throttle else ""}')
-                    if throttle and critical and 'switch' in self._control_pending:
+                    if throttle and critical and 'switch' in (self._control_pending or {}):
                         # Throttling skips control_plan(), but a dropped defensive switch still needs its retry.
                         retry = self._control_switch_pending(now_hp)
                         if retry is not None and self.control_switch_to(retry, now_hp):
