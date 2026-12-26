@@ -209,14 +209,11 @@ def test_clear_camp_hands_kibo_camps_to_the_defeat_path_and_the_catch_path_only_
         assert seen == [] and outcome == FAILED
     elif catch:
         assert seen == [('catch', kind)]
-    elif pl == 20286:
-        # The chasing bat keeps the bounded fight; no card, no provoke
-        assert seen == [] and outcome == FAILED
     else:
-        assert seen == [('defeat', camp_roster.KIBO)] and outcome == SKIP
+        assert seen == [('defeat', kind)] and outcome == SKIP
 
 
-def test_20286_chaser_that_attacks_first_is_left_to_the_bounded_fight(monkeypatch):
+def test_20286_chaser_that_attacks_first_is_left_to_the_fight(monkeypatch):
     camp = _camp(monkeypatch, pl=20286, readings=[RAMS] * 2, results=['caught'])
     ui = camp[0]
     ui.is_field_combat = lambda: True

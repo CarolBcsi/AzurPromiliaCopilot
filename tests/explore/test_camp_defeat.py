@@ -1,4 +1,5 @@
 """CN guarded chests of passive wild kibo: defeat them under the special-kibo and tag checks, never a card."""
+import math
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -10,7 +11,8 @@ from tasks.explore.minigames import camp_catch, camp_defeat, camp_roster, camps,
 from tasks.explore.minigames.camp_boundary import PursuitStopped
 from tasks.explore.minigames.camp_catch import ChestState
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, UNKNOWN, Reading
-from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.data import minigame_spec, minigame_specs
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import KiboPlate
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -80,6 +82,7 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
                                                           else None))
     monkeypatch.setattr(camp_defeat, 'chest_state', lambda ui: state(ui.bouts))
     monkeypatch.setattr(camps, 'enemy_bars', lambda image: [])
+    monkeypatch.setattr(camp_defeat, '_busy', lambda ui: False)
     return ui, spec, roster, reward, guard
 
 
@@ -148,6 +151,83 @@ def test_a_fight_before_any_bout_is_not_taken_for_the_guards(monkeypatch):
     camp = _camp(monkeypatch, readings=[Reading(camp_catch.COMBAT)])
     assert _run(*camp) == SKIP
     camp[0].field_fight.assert_not_called()
+
+
+BATS = Reading(CONFIRMED, ((500180, 62, 700, 300, 26),))
+
+
+def test_pl20286_the_big_map_then_the_guard_that_attacks_then_the_others(monkeypatch):
+    # 12-26 03:01: the visit ended after 10 s, "no safe pursuit inside the guard area", with all three alive
+    combat = Reading(camp_catch.COMBAT)
+    camp = _camp(monkeypatch, pl=20286, readings=[combat, combat, BATS], results=['win', 'timeout', 'win'],
+                 chest=lambda bouts: OPEN if bouts == 3 else SEALED)
+    ui, spec, roster, reward, _ = camp
+    steps = []
+    camp_defeat.special_near.side_effect = lambda *a: steps.append('map')
+    ui._mg_move_to.side_effect = lambda plane, to, **kw: steps.append('chest' if to == reward else to)
+    fight = ui.field_fight.side_effect
+    ui.field_fight.side_effect = lambda **kw: steps.append(kw['provoke']) or fight(**kw)
+    assert roster.fights and _run(*camp) == DONE
+    assert steps == ['map', 'chest', False, False, True]
+
+
+@pytest.mark.parametrize('busy, special', [(True, None), (False, 'special_kibo marker within 40 m')])
+def test_pl20286_nothing_is_struck_before_the_big_map_was_asked(monkeypatch, busy, special):
+    camp = _camp(monkeypatch, pl=20286, readings=[Reading(camp_catch.COMBAT)], special=[special])
+    monkeypatch.setattr(camp_defeat, '_busy', lambda ui: busy)
+    assert _run(*camp) == SKIP
+    assert camp_defeat.special_near.call_count == (not busy)
+    camp[0].field_fight.assert_not_called()
+    camp[0]._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('bars, outcome', [
+    # The bar of the ELITE guard was there first and read twice, then that of the 辣鸡 after it, or in its place
+    ([(1, 'Lv.63 ELITE')] * 3 + [None, (1, '辣鸡')], SKIP), ([(1, 'Lv.63 ELITE')] * 3 + [(3, '辣鸡')], SKIP),
+    ([(0, 'Lv.63 ELITE')] * 3 + [(0, '辣鸡')], SKIP), ([(1, '异色幽灯'), None], SKIP),
+    ([(1, 'Lv.63 ELITE'), None] * 3, DONE), ([(1, '')] * 3, DONE), ([(1, 'own')] * 3, DONE)])
+def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome):
+    from tasks.combat import boss_catch
+
+    camp = _camp(monkeypatch, pl=20286, readings=[Reading(camp_catch.COMBAT)],
+                 chest=lambda bouts: OPEN if bouts else SEALED)
+    ui, own = camp[0], KiboSpecies.find(500180).cn
+    ui.control_release = Mock()
+    other = ui.minimap.observer = Mock()
+    monkeypatch.setattr(boss_catch, 'boss_bar', lambda image: image and boss_catch.BossBar(.5, image[0]))
+    monkeypatch.setattr(boss_catch, 'boss_name_ocr', lambda image: image[1].replace('own', own))
+    # Time for the next reading of a bar that stays
+    monkeypatch.setattr(camp_defeat, 'BAR_READ_SECONDS', 0.)
+    struck = []
+
+    def fight(**kwargs):
+        ui.bouts += 1
+        for bar in bars:
+            ui.minimap.observer(bar, None)
+            struck.append(bar)
+        return 'win'
+
+    ui.field_fight.side_effect = fight
+    assert _run(*camp) == outcome
+    assert struck == (bars if outcome == DONE else bars[:[b and b[1][0] in '辣异' for b in bars].index(True)])
+    assert ui.control_release.call_count == (outcome == SKIP)
+    assert ui.minimap.observer is other and other.call_count == len(struck) + (outcome == SKIP)
+
+
+def test_only_the_camp_with_an_attacking_kibo_is_landed_at_from_outside_its_alarm():
+    moved = {}
+    for spec in minigame_specs(types=[12]):
+        target = spec.to_route_target()
+        landing = camp_defeat.watch_target(target)
+        if landing != target:
+            moved[spec.id] = landing
+            assert landing.key == target.key
+    assert list(moved) == [20286]
+    spec = minigame_spec(20286)
+    guard = spec.object_world_pos(spec.objects_by_spawner(99010, 99016)[0])
+    # 10 m alarm, 6 m patrol, 7 m of a bad landing. The 辣鸡 beside the camp was met at (727.5, 13.7)
+    assert math.dist(moved[20286].position, guard[:2]) > 23.
+    assert math.dist(moved[20286].position, (727.5, 13.7)) > 20.
 
 
 def test_unknown_tags_take_two_walks_towards_the_spawn_then_leave(monkeypatch):

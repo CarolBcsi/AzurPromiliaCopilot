@@ -81,14 +81,14 @@ def test_any_other_layout_or_client_has_no_roster(monkeypatch, change):
     assert camp_roster(replace(minigame_spec(10311), id=99999)) is None and camp_roster(None) is None
 
 
-@pytest.mark.parametrize('pl', [10168, 10311, 20281, 20290, 20307, 20316])
+@pytest.mark.parametrize('pl', [10168, 10311, 20281, 20286, 20290, 20307, 20316])
 def test_unrelated_battle_is_not_a_camp_encounter(monkeypatch, pl):
     from unittest.mock import Mock
 
     monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
     spec = minigame_spec(pl)
     ui = Mock()
-    assert camps._camp_fight(ui, spec, camps._guards(spec)[0], 24.) == 'avoid'
+    assert camps._camp_fight(ui, spec, 24.) == 'avoid'
     ui.field_fight.assert_not_called()
 
 
@@ -103,5 +103,5 @@ def test_extra_or_displaced_chest_does_not_authorise_a_fight(monkeypatch):
                           tuple(o if o != chest else extra for o in spec.objects))
         assert camp_roster(changed) is None
         ui = Mock()
-        assert camps._camp_fight(ui, changed, camps._guards(changed)[0], 20.) == 'avoid'
+        assert camps._camp_fight(ui, changed, 20.) == 'avoid'
         ui.field_fight.assert_not_called()
