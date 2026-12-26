@@ -13,8 +13,9 @@ time, reading the screen before every step (re-entrant: it works from wherever t
 3. A time window ("(在10点到14点继续)"): the clock is moved on to it (tasks/story/game_time.py).
 4. The target: the NPC, the enemies or the place of the objective; where the data has none, the big map 查看目标
    opens; go there with World.world_goto (teleport to the best landing, walk, ride, fights on the way).
-5. At the target: tap the quest's row (task_target btnDesc) and play what follows: dialogues and cutscenes skipped,
-   fights fought (FieldCombat), the hand-in page filled when the items are there.
+5. At the target: tap the quest's row (task_target btnDesc) and play what follows: dialogues and cutscenes skipped
+   (setting Scenes; or played with the game's AUTO, handle_story_play()), fights fought (FieldCombat), the hand-in page
+   filled when the items are there.
 6. The tracker again: another step = advanced. A step that does not move after STEP_TRIES tries (a puzzle, a fight
    that is lost, items missing) is parked (tasks/story/parking.py): a masked capture, a line for the player what to do
    by hand, and no further try until the story stands somewhere else. The task itself does not fail on it.
@@ -33,6 +34,8 @@ import re
 import time
 from dataclasses import dataclass, field, replace
 
+import cv2
+
 from alasio.base.exception import GameNotRunningError, GameStuckError, GameTooManyClickError
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
@@ -40,12 +43,13 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_EXIT
 from assets.combat.prepare.asset import SETUP_CHECK
 from assets.combat.state.asset import COMBAT_EXIT
 from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
-from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_OPTION, STORY_SKIP
+from assets.story.asset import (
+    STORY_AUTO, STORY_HIDE, STORY_NEXT, STORY_OPTION, STORY_SKIP, STORY_SKIP_QUESTION, STORY_SUMMARY_CHECK)
 from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET, QUEST_PANEL_GOTO
 from module.base.button import ClickButton
 from module.base.words import has_any_word, variants
@@ -70,6 +74,7 @@ from tasks.story.objective import form_name, next_goal, objective_goal, step_doo
 from tasks.story.parking import (DUNGEON_TRIES, REASONS_AT_ONCE, STEP_REVISION, STEP_TRIES, ParkedStep, parked_reason,
                                  parked_text, place_text, step_key)
 from tasks.story.progress import parked_load, parked_save, story_load, story_save, story_save_completed
+from tasks.story.scene import is_auto_on
 from tasks.story.side_quests import SIDE_QUEST_TYPE, classify_step, plan_side_quests
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
 
@@ -181,6 +186,31 @@ STORY_CHOICE_WAIT = 1.5
 STORY_CHOICE_RIGHT = 1100
 STORY_CHOICE_HALF = 16
 STORY_CHOICE_SKIPS = 2
+# Scenes that are played (setting Scenes: auto). Taps on AUTO in one scene that may stay without effect, seconds
+# between two; then, and in a scene without AUTO, its lines are tapped on by hand
+PLAY_AUTO_TAPS = 3
+PLAY_AUTO_INTERVAL = 3
+# Seconds AUTO shows as off before a tap: one on a button that is on would stop the scene
+PLAY_AUTO_OFF = 1
+# Seconds a finished line, the one with the arrow under it, waits for that tap. With AUTO on it goes on by itself, one
+# that stands there for this long does not
+PLAY_LINE = 5
+PLAY_LINE_AUTO = 30
+# The arrow moves and fades, a line has it until it was away for this long
+PLAY_ARROW = 1.5
+# Seconds without a line that waits after which a scene without AUTO gets a tap: one that draws no arrow
+PLAY_IDLE = 20
+# Seconds the buttons are away at the end of a scene. The next one of a chain starts anew
+PLAY_END = 1.5
+# The question or the synopsis card after a tap on SKIP: not from here, so the player's to answer. After this many
+# seconds nobody is there and the scene goes on: 取消, or 继续观看 of the card
+PLAY_QUESTION = 20
+PLAY_SUMMARY_WATCH = ClickButton((240, 556, 480, 592), name='STORY_SUMMARY_WATCH')
+# Seconds one scene may play: the longest has 35 lines. A scene that shows no button at all is given up after less
+PLAY_TIMEOUT = 1200
+PLAY_SCENE_TIMEOUT = 600
+# Two pictures that differ by more than this somewhere are not of a frozen game
+PLAY_MOVES = 24
 
 
 class StoryScene(Exception):
@@ -376,6 +406,11 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
     story_indoors = None
     # The step at hand is tried again: its walks start from a landing
     story_retry = False
+    # The task whose setting Scenes holds here, see story_scenes
+    story_scenes_task = 'StoryQuest'
+    # Scenes played so far (Scenes: auto) and their seconds: none of a walk that stalls or a slice that got nowhere
+    scenes_played = 0
+    scenes_seconds = 0.
 
     @property
     def WORLD_LEAVE_INDOORS(self):
@@ -482,6 +517,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         """
         Play a scene that keeps the world HUD away: the popups (SKIP, 剧情梗概), else a tap on its dialogue line
         every STORY_SCENE_TAP seconds, as a player advances one. One masked capture of it for the record.
+        With Scenes: auto a line is tapped on once it is finished, and the scene has more time.
 
         Returns:
             bool: True once the world HUD is back
@@ -491,16 +527,19 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 fight lost in a story dungeon, 'dungeon' if one asks for a team and stamina: both are left first
         """
         logger.info('Story scene: the world HUD is away')
-        idle = Timer(STORY_SCENE_TAP).start()
+        play = self.story_scenes == 'auto'
+        idle = Timer(PLAY_IDLE if play else STORY_SCENE_TAP).start()
         dark = Timer(self.story_dark_grace or 0)
         kept = False
         # Why it ends without the step, see story_scene_left()
         reason = ''
-        for _ in self.loop(timeout=STORY_SCENE_TIMEOUT):
+        for _ in self.loop(timeout=PLAY_SCENE_TIMEOUT if play else STORY_SCENE_TIMEOUT):
             if self.is_story_hud():
                 self._scene_timer.clear()
                 if reason:
                     raise StoryScene(reason)
+                if play:
+                    self.story_scene_played(0)
                 return True
             if self.is_story_over():
                 return True
@@ -524,7 +563,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     continue
             else:
                 dark.clear()
-            if idle.reached():
+            if idle.reached() or play and self.story_line_waits(PLAY_LINE):
                 if not kept:
                     self.story_capture('scene')
                     kept = True
@@ -533,12 +572,16 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     self._scene_timer.clear()
                     raise StoryScene('choice')
                 logger.info('Story scene: tap the line')
-                # one spot tapped on purpose until the timeout, not a click loop
-                self.device.click_record_remove(STORY_SCENE_LINE)
-                self.device.click(STORY_SCENE_LINE)
+                self.story_line_tap()
                 idle.reset()
         logger.warning('Story scene: the world HUD did not come back')
         raise StoryScene('scene')
+
+    def story_line_tap(self):
+        # one spot tapped on purpose until the scene ends, not a click loop
+        self.device.click_record_remove(STORY_SCENE_LINE)
+        self.device.click(STORY_SCENE_LINE)
+        self._line_timer.clear()
 
     def is_story_over(self):
         """
@@ -635,6 +678,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         return True
 
     def handle_story_skip(self, interval=2):
+        if self.story_scenes == 'auto':
+            return self.handle_story_play()
         # SKIP goes past the choices too; one it does not go past is answered
         if self._choice_skips >= STORY_CHOICE_SKIPS or not self.is_dialogue():
             if self.handle_story_choice():
@@ -645,6 +690,178 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         elif clicked:
             self._choice_skips += 1
         return clicked
+
+    """
+    Scenes that are played instead of skipped
+    """
+
+    @cached_property
+    def story_scenes(self):
+        """
+        What the player wants with the scenes of these quests. It holds for all that come up while they are worked on,
+        on the way and in a story dungeon too. Read from the task it belongs to: an event quest is also done in the
+        EventSim task.
+
+        Returns:
+            str: 'skip' or 'auto'
+        """
+        return self.config.cross_get(self.story_scenes_task, self.story_scenes_task, 'Scenes', default='skip')
+
+    @cached_property
+    def _line_timer(self):
+        # Since the line on screen is finished
+        return Timer(0)
+
+    @cached_property
+    def _arrow_timer(self):
+        # Since its arrow was seen
+        return Timer(PLAY_ARROW, count=1)
+
+    def story_line_waits(self, seconds):
+        """
+        Args:
+            seconds (int, float):
+
+        Returns:
+            bool: If the line on screen is finished, the arrow under it, and has waited this long for a tap
+        """
+        if self.appear(STORY_NEXT):
+            self._arrow_timer.reset()
+            return self._line_timer.start().current_time() >= seconds
+        if self._arrow_timer.reached():
+            self._line_timer.clear()
+        return False
+
+    def is_skip_asked(self):
+        """
+        Returns:
+            bool: If the question or the synopsis card is open that a tap on SKIP brings up
+        """
+        return self.appear(STORY_SKIP_QUESTION) or self.appear(STORY_SUMMARY_CHECK)
+
+    def handle_story_play(self):
+        """
+        handle_story_skip() for Scenes: auto. The dialogue or cutscene on screen is played to its end in here, however
+        long it takes, and SKIP is never pressed. None of its time counts for the caller: the loops that wait
+        meanwhile start their time anew.
+
+        Returns:
+            bool: If a scene was played or an answer given
+
+        Raises:
+            StoryScene: 'choice' for an answer that is the player's
+            GameStuckError: If the scene does not end
+        """
+        if not self.is_dialogue() and not self.is_skip_asked():
+            return self.handle_story_choice()
+        logger.info('Story scene: play it')
+        begun = time.perf_counter()
+        self.device.screenshot_interval_set('combat')
+        try:
+            self.story_play()
+        finally:
+            self.device.screenshot_interval_set()
+            self.story_scene_played(time.perf_counter() - begun)
+        return True
+
+    def story_scene_played(self, seconds):
+        """
+        Args:
+            seconds (int, float): It took, for scenes_seconds
+        """
+        logger.info(f'Story scene: over after {seconds:.0f} s' if seconds else 'Story scene: over')
+        self.scenes_played += 1
+        self.scenes_seconds += seconds
+        self._scene_timer.clear()
+        self.loop_timeouts_reset()
+        self.device.stuck_record_clear()
+        # Once a scene each, a chain of scenes is no click loop
+        self.device.click_record_remove(STORY_AUTO)
+        self.device.click_record_remove('STORY_CHOICE')
+
+    def story_play(self):
+        """
+        The game's own AUTO plays the scene: switched on where it is off, the answers chosen as ever. A line that
+        waits although AUTO is on, and every line where there is no AUTO or it does not go on, is tapped on.
+        A picture that does not move is still found by the stuck check of the device.
+
+        Raises:
+            StoryScene, GameStuckError: See handle_story_play()
+        """
+        over = Timer(PLAY_END, count=2)
+        asked = Timer(PLAY_QUESTION)
+        idle = Timer(PLAY_IDLE).start()
+        self._line_timer.clear()
+        taps = 0
+        # If the game goes on by itself, if AUTO was tapped in vain
+        auto = refused = False
+        off = Timer(PLAY_AUTO_OFF, count=1)
+        last = None
+        for _ in self.loop(timeout=(PLAY_TIMEOUT, 0)):
+            image = self.device.image
+            look = image[::4, ::4].copy()
+            if last is None or cv2.absdiff(look, last).max() > PLAY_MOVES:
+                self.device.stuck_record_clear()
+            last = look
+            if self.is_skip_asked():
+                over.clear()
+                if asked.start().reached():
+                    self.handle_skip_left()
+                continue
+            asked.clear()
+            if not self.is_dialogue():
+                if self.is_story_hud() or over.start().reached():
+                    return
+                continue
+            over.clear()
+            if self.handle_story_choice() or self._choice_timer.started():
+                idle.reset()
+                continue
+            on = is_auto_on(image) if self.appear(STORY_AUTO) else None
+            if on:
+                auto = True
+                off.clear()
+            elif on is False and not refused:
+                if off.start().reached() and self.interval_is_reached(STORY_AUTO, interval=PLAY_AUTO_INTERVAL):
+                    auto = False
+                    if taps < PLAY_AUTO_TAPS:
+                        logger.info('Story scene: switch AUTO on')
+                        self.device.click(STORY_AUTO)
+                        self.interval_reset(STORY_AUTO, interval=PLAY_AUTO_INTERVAL)
+                        taps += 1
+                    else:
+                        logger.warning('Story scene: AUTO does not stay on, tap the lines')
+                        self.story_capture('auto')
+                        refused = True
+                continue
+            if auto:
+                idle.reset()
+            if self.story_line_waits(PLAY_LINE_AUTO if auto else PLAY_LINE) or idle.reached():
+                logger.info('Story scene: tap the line')
+                self.story_line_tap()
+                idle.reset()
+        self.story_capture('scene')
+        raise GameStuckError(f'A story scene does not end within {PLAY_TIMEOUT} s')
+
+    def handle_skip_left(self):
+        """
+        The question or the card after a tap on SKIP that nobody answered: on with the scene.
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear(STORY_SKIP_QUESTION):
+            clicked = self.appear_then_click(POPUP_CANCEL, interval=2)
+        else:
+            clicked = self.click_interval(PLAY_SUMMARY_WATCH, interval=2)
+        if clicked:
+            logger.info('Story scene: nobody answers SKIP, go on with the scene')
+        return clicked
+
+    def nav_uncover(self):
+        # A scene that was played is left like a page: the walk starts its time anew
+        played = self.scenes_played
+        return super().nav_uncover() or self.scenes_played != played
 
     def world_interrupts(self):
         # Checked on every frame of a walk, before the HUD
@@ -706,11 +923,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         last = None
         # A step that is done fades out before the next one comes in
         misses = Timer(1.5, count=1)
-        timeout = Timer(8, count=8).start()
-        for _ in self.loop(skip_first=skip_first_screenshot):
-            if timeout.reached():
-                logger.warning('Quest tracker not readable')
-                return None
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=(8, 8)):
             if not self.is_story_hud():
                 self.ui_additional()
                 continue
@@ -738,6 +951,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 logger.attr('StoryTracker', state)
                 return state
             last = state
+        logger.warning('Quest tracker not readable')
+        return None
 
     def story_resolve(self, state):
         """
@@ -932,10 +1147,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         """
         logger.hr(f'Story enter {state.target.cn if state.target else state.text}', level=3)
         teleported = False
-        timeout = Timer(STORY_ENTER_TIMEOUT).start()
-        for _ in self.loop(skip_first=skip_first_screenshot):
-            if timeout.reached():
-                break
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=(STORY_ENTER_TIMEOUT, 0)):
             if self.is_in_main():
                 if teleported:
                     logger.info('Story enter: in')
@@ -1043,11 +1255,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         acted = False
         nudges = 0
         settle = Timer(STORY_SETTLE, count=4)
-        timeout = Timer(STORY_ACT_TIMEOUT).start()
-        for _ in self.loop(skip_first=skip_first_screenshot):
-            if timeout.reached():
-                logger.warning('Story act timeout')
-                break
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=(STORY_ACT_TIMEOUT, 0)):
             if not self.is_story_hud():
                 settle.clear()
                 if self.is_story_over():
@@ -1098,6 +1306,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             settle.start()
             if settle.reached():
                 break
+        else:
+            logger.warning('Story act timeout')
         return acted
 
     def is_dungeon_fight(self):
@@ -1344,17 +1554,24 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 return
         timer = Timer(FOLLOW_WAIT).start()
         # the whole follow, the waits reset by progress included
-        limit = Timer(FOLLOW_TIMEOUT).start()
+        limit = Timer(FOLLOW_TIMEOUT)
+        played = self.scenes_played
         pathed = False
         # The NPC's path in the data, a point a metre, how far along it the NPC was seen last and when
         path = path_densify([xz(p) for p in objective.path_points]) \
             if objective.path_points and objective.plane and load_walk(objective.plane) is not None else []
         along, seen = 0, 0.
         last_npc, closest = None, None
-        while not timer.reached() and not limit.reached():
+        for _ in self.loop(screenshot=False, timeout=limit):
+            if timer.reached():
+                break
             new = self.story_tracker()
             if new is None or (new.target is not None and not new.same(state)):
                 return
+            if self.scenes_played != played:
+                # A scene on the way that was played, nothing walked meanwhile
+                played = self.scenes_played
+                timer.reset()
             self.device.screenshot()
             marker = quest_marker(self.device.image, self.quest_type) if self.is_in_main() else None
             if marker is not None and marker.distance and (closest is None or marker.distance < closest - FOLLOW_MOVED):
@@ -1501,6 +1718,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         best = None
         last = None
         stall = Timer(MARKER_STALL)
+        played = self.scenes_played
         with joystick:
             for _ in self.loop(timeout=timeout):
                 if not self.is_story_hud():
@@ -1513,6 +1731,10 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                         if not self.story_scene_play():
                             return False
                     continue
+                if self.scenes_played != played:
+                    # Its seconds are none of standing still
+                    played = self.scenes_played
+                    stall.clear()
                 if self.story_row(state) is not None:
                     logger.info('Story marker walk: the row of the step shows')
                     return True
@@ -1582,8 +1804,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             bool: If the step moved on within the timeout
         """
         logger.info(f'Story wait for {state.target.cn} to move on, {timeout}s')
-        timer = Timer(timeout).start()
-        while not timer.reached():
+        for _ in self.loop(screenshot=False, timeout=(timeout, 0)):
             self.device.stuck_record_clear()
             new = self.story_tracker()
             if new is None or not new.same(state):

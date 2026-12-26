@@ -34,6 +34,19 @@ STORY_HIDE = Asset(
         ),
     )
 )
+# The arrow under a line of a story scene that is finished and waits for a tap, three dots stand there while it is told
+STORY_NEXT = Asset(
+    path=_path_, name='STORY_NEXT',
+    search=(600, 610, 682, 705),
+    match=Template.match_template_luma,
+    similarity=0.75,
+    template=lambda: (
+        Template(
+            area=(630, 659, 651, 678), color=(63, 85, 74)
+            # source='~st01_talk_3.webp'
+        ),
+    )
+)
 # Icon of a line to choose in a dialogue, one per choice on the right
 STORY_OPTION = Asset(
     path=_path_, name='STORY_OPTION',
