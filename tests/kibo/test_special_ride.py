@@ -133,6 +133,20 @@ def test_a_start_without_a_look_tells_nothing(ride):
     assert not ride.told and not ride.saved
 
 
+@pytest.mark.parametrize('fight, told', [
+    # Chased for a moment of the ride, a fight that was over when she got on, one long before
+    (lambda ride: setattr(ride, 'is_special_hidden', lambda: 1001 <= ride.now <= 1002.5), False),
+    (lambda ride: setattr(ride, '_special_fight_at', ride.now - 4), False),
+    (lambda ride: setattr(ride, '_special_fight_at', ride.now - 7), True)])
+def test_a_fight_hides_it(ride, fight, told):
+    special.special_left_add(PLANE, (80., 100.), now=ride.now - 100)
+    fight(ride)
+    ride._nav_count('mount')
+    looks(ride, 5)
+    ride.special_ride_missed(PLANE, (80., 100.))
+    assert len(ride.told) == (2 if told else 0)
+
+
 def test_right_over_it_between_two_looks(ride):
     """The figure on her arrow is there for two seconds, the whole look comes once a second"""
     looks(ride, 1.5)

@@ -177,10 +177,14 @@ class SpecialRideLog:
 
     def special_ride_end(self):
         """The first seconds are over, or it showed: a line if one was known near, or if it is a new one"""
+        from tasks.kibo.special import FIGHT_HIDES
         ride = _RIDES[-1] if _RIDES else None
         if ride is None or ride.over:
             return
         ride.over = True
+        if not ride.sign and ride.time - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES:
+            # Nor does a look tell anything that a fight may have hidden the marker from (12-23 17:36, chased by three)
+            ride.looks = 0
         known = self.special_ride_known(ride)
         if known is None:
             if ride.sign:
@@ -214,7 +218,7 @@ class SpecialRideLog:
     def special_ride_missed(self, plane, place):
         """
         One is noticed now: the starts before near it that showed nothing are misses, one line for all of them. Those
-        without a look are none.
+        without a look that counts are none.
 
         Args:
             plane (int):
