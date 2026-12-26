@@ -598,8 +598,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             urgent (bool): Emergency low-HP swap (`hp < FIELD_RETREAT_HP`) when a healthy teammate is available
 
         Returns:
-            bool: If switched
+            bool: If a switch was requested
         """
+        if urgent and 'switch' in (self._control_pending or {}):
+            return False
         since = self._field_switch.current_time()
         if since < (1.4 if urgent else 3):
             return False
@@ -664,6 +666,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             index = self._field_rotation % len(SIDE_PORTRAITS)
             self._field_rotation += 1
         if urgent:
+            # The controller confirms a change of slot and retries a dropped tap itself.
+            if self._control_pending is not None and index < len(ctrl_sides) and ctrl_sides[index] is not None:
+                return self.control_switch_to(ctrl_sides[index], now_sw)
             new_tries = dict(urgent_tries)
             new_tries[index] = new_tries.get(index, 0) + 1
             self._urgent_side_tries = new_tries
@@ -860,6 +865,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             out: page_main
         """
         logger.hr('Field fight', level=2)
+        self._urgent_side_tries = {}
+        self._urgent_null_tries = 0
         if boss is None:
             boss = getattr(self, '_field_fight_boss', None)
         if shiny_action is None:
@@ -897,12 +904,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         stuck_timer = Timer(10).start()
         # Grace window after an emergency low-HP tag-in swap so the HUD HP bar can update before deciding to retreat
         urgent_grace = Timer(1.8, count=3)
-        # Re-lock & sprint gap-close when an engaged boss leaps out of melee range (combo drops to False for >= 2.4s)
+        # A boss can leap out of reach. Try twice until another hit lands.
         boss_no_hit = Timer(2.4, count=5)
+        last_bar_lives = best_layer_hp = None
+        gap_attempts = 0
+        next_gap_at = 0.
+        gap_lock_sent = False
         # Keep Phase-2 boss combat alive up to 12s while golden target-lock persists even if red HP bar hid
         boss_lock_hold = Timer(12.0, count=20)
-        boss_relock_at = 0.
-        combo_ever_seen = False
         lowest_boss_hp = 1.0
         # A boss to catch whose HP is not readable is not hit
         boss_was_read = False
@@ -910,7 +919,6 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         catch_shown = Timer(FIELD_CONFIRM, count=1)
         low_hp_streak = 0
         last_ctrl_switch_at = 0.
-        self._urgent_null_tries = 0
         # The controller fights by hand from the first look that needs it on (tasks/combat/controller.py)
         manual = False
         pauses = FightPauses()
@@ -1043,8 +1051,23 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     )
                 )
                 last_plates = plates
-                if combo:
-                    combo_ever_seen = True
+                if boss is not None:
+                    # The combo can fade while hits still land. Count small hits together on the bar shown.
+                    progress = False
+                    if bar is not None and bar.lives:
+                        if last_bar_lives is None or bar.lives < last_bar_lives:
+                            progress = last_bar_lives is not None
+                            last_bar_lives = bar.lives
+                            best_layer_hp = bar.ratio
+                        elif bar.lives == last_bar_lives and bar.ratio is not None:
+                            if best_layer_hp is None or bar.ratio <= best_layer_hp - 0.005:
+                                progress = best_layer_hp is not None
+                                best_layer_hp = bar.ratio
+                    if combo or progress:
+                        boss_no_hit.reset()
+                        gap_attempts = 0
+                        next_gap_at = 0.
+                        gap_lock_sent = False
                 eff_final_hp = boss_hp
                 boss_unknown = catch_hp > 0 and boss_hp is None and (bar is not None or boss_was_read)
                 if catch_hp > 0 and eff_final_hp:
@@ -1107,13 +1130,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     retreat_hp = 0.08 if boss is not None else FIELD_RETREAT_HP
                     hp = self.hp_ratio() if self.is_hp_bar() else None
                     now_hp = time.time()
-                    if hp is not None and hp >= retreat_hp:
+                    critical = hp is not None and hp < retreat_hp
+                    if critical:
+                        low_hp_streak += 1
+                    elif hp is not None:
                         low_hp_streak = 0
                         self._urgent_null_tries = 0
                         self._urgent_side_tries = {}
-                        urgent_grace.clear()
-                    elif hp is not None and hp < retreat_hp:
-                        low_hp_streak += 1
                     if (boss is None and bar is None and not seen
                             and time.time() - self._field_kibo_at < KIBO_QUIET_FIGHT):
                         # The kibo of a look ago is out of the picture and no bar says what is fought: wait for one
@@ -1131,21 +1154,22 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         continue
                     # Require >=2 consecutive low-HP frames (outside tag-in flash) before urgent swap/retreat;
                     # during the 1.6s grace window fall through to `control_step` so dodges/ultimates keep firing!
-                    if hp is not None and hp < retreat_hp and low_hp_streak >= 2:
-                        in_grace = (urgent_grace.started() and not urgent_grace.reached()) or (
-                            now_hp - last_ctrl_switch_at < 1.6
-                        )
-                        if not in_grace:
-                            if manual and self.field_switch(hp, urgent=True):
-                                low_hp_streak = 0
-                                urgent_grace.reset()
-                                continue
-                            if boss is None:
-                                logger.warning(f'HP of the member on the field is {hp:.0%}')
-                                self.control_release()
-                                self.field_retreat()
-                                result = 'retreat'
-                                break
+                    in_grace = (
+                        (urgent_grace.started() and not urgent_grace.reached())
+                        or now_hp - last_ctrl_switch_at < 1.6
+                        or (manual and 'switch' in self._control_pending)
+                    )
+                    if critical and low_hp_streak >= 2 and not in_grace:
+                        if manual and self.field_switch(hp, urgent=True):
+                            low_hp_streak = 0
+                            urgent_grace.reset()
+                            continue
+                        if boss is None:
+                            logger.warning(f'HP of the member on the field is {hp:.0%}')
+                            self.control_release()
+                            self.field_retreat()
+                            result = 'retreat'
+                            break
                     if auto and catch_hp <= 0:
                         # Native auto battle has it (skipped in catch_hp mode so APC owns the cutoff)
                         self.control_release()
@@ -1175,39 +1199,6 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             break
                         continue
                     boss_unread.clear()
-                    if boss is not None and (catch_hp <= 0 or eff_final_hp is None or eff_final_hp > catch_hp + 0.05):
-                        now_gap = time.time()
-                        if (
-                            len(bars) >= 2
-                            and getattr(self, '_control_hp_locked', False)
-                            and now_gap - boss_relock_at >= 4.5
-                        ):
-                            boss_relock_at = now_gap
-                            self.field_tap(FIGHT_LOCKON)
-                            self._manual_locked = True
-                        if combo:
-                            boss_no_hit.clear()
-                        elif combo_ever_seen and (bar is not None or boss_locked):
-                            if not boss_no_hit.started():
-                                boss_no_hit.start()
-                            elif boss_no_hit.reached():
-                                hp_disp = f'{bar.ratio:.1%}' if bar is not None and bar.ratio is not None else '?'
-                                logger.info(
-                                    f'Boss HP {hp_disp} with no hits landing for >=2.4s: '
-                                    f'closing gap onto target'
-                                )
-                                self.control_release()
-                                if not self.is_field_locked_on():
-                                    self.field_tap(FIGHT_LOCKON)
-                                self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=0.85)
-                                self._manual_locked = True
-                                self._control_hp_locked = False
-                                self._control_boss_hp_flat_since = None
-                                self._control_boss_hp_flat_hits = 0
-                                boss_no_hit.reset()
-                                continue
-                        else:
-                            boss_no_hit.clear()
                     eff_boss_hp = eff_final_hp
                     throttle = bool(
                         catch_hp > 0 and eff_boss_hp is not None and eff_boss_hp <= catch_hp + STAGE2_MARGIN
@@ -1224,9 +1215,36 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if catch_hp > 0:
                         hp_text = f'{eff_boss_hp:.1%}' if eff_boss_hp is not None else '?'
                         logger.info(f'[BossWeaken] {act} at {hp_text}{" (throttle)" if throttle else ""}')
+                    if throttle and critical and 'switch' in self._control_pending:
+                        # Throttling skips control_plan(), but a dropped defensive switch still needs its retry.
+                        retry = self._control_switch_pending(now_hp)
+                        if retry is not None and self.control_switch_to(retry, now_hp):
+                            act = 'switch'
                     if act == 'switch':
                         last_ctrl_switch_at = time.time()
                         low_hp_streak = 0
+                    # Let the controller dodge or switch first. Only follow a basic attack with a run.
+                    if (
+                        boss is not None
+                        and (not bar.shield if bar is not None else boss_locked)
+                        and (catch_hp <= 0 or eff_final_hp is None or eff_final_hp > catch_hp + 0.05)
+                        and gap_attempts < 2 and boss_no_hit.start().reached() and now_hp >= next_gap_at
+                        and not critical and not in_grace and act in ('attack', 'hold')
+                    ):
+                        if not self.is_field_locked_on():
+                            # One tap per attempt. Wait for a later look to show what it locked on to.
+                            if not gap_lock_sent:
+                                self.control_release()
+                                self.field_tap(FIGHT_LOCKON)
+                                gap_lock_sent = True
+                            continue
+                        gap_attempts += 1
+                        next_gap_at = time.time() + 5.
+                        gap_lock_sent = False
+                        logger.info(f'No hits on the boss for 2.4s, close the gap (try {gap_attempts})')
+                        self.control_release()
+                        self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=0.85)
+                        self._manual_locked = True
                     continue
 
                 # Nothing fights on screen: nothing is pressed, what attacks shows up again with its bar or the counter
