@@ -35,6 +35,8 @@ class TestProof:
         # One open group among them is enough, and nothing known is no proof
         assert enemy_proof(groups=(SAFE_GROUP, OPEN_GROUP)) == PROOF_UNPROVEN
         assert enemy_proof() == PROOF_UNPROVEN
+        # A 珍迹 has the plain name of its species
+        assert enemy_proof(name='星云伊欧') == enemy_proof(groups=(SAFE_GROUP,), name='ネビュリオン') == PROOF_SPECIAL
 
     def test_name(self):
         assert enemy_proof(name='异色小浮蝶', groups=(SAFE_GROUP,)) == PROOF_SPECIAL

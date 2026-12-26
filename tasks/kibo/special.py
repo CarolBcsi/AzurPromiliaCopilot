@@ -30,7 +30,7 @@ from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
     marker_turn, minimap_special, special_markers)
-from tasks.kibo.shiny import RARE_SPECIES
+from tasks.kibo.shiny import RARE_SPECIES, is_rare_name  # noqa: F401 (for the modules that take both from here)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.kibo.special_record import ELITE_NEAR, SpecialPlaces, elite_at
 from tasks.kibo.special_ride import SpecialRideLog
@@ -261,7 +261,7 @@ def special_kind(name, marker=True):
     if marker:
         # With the marker and without a tag in its name: 闪光. Read clean, 「显影松野厕」 was a 星彩松野鹿 (live 12-23)
         return FLASH if is_species_name(name) else ''
-    return RARE if is_rare_name(name) else ''
+    return RARE if is_rare_name(name, misread=0) else ''
 
 
 def is_species_name(name):
@@ -271,16 +271,6 @@ def is_species_name(name):
     """
     from tasks.kibo.keywords import KiboSpecies
     return bool(name) and any(name in (species.cn, species.jp) for species in KiboSpecies.instances.values())
-
-
-def is_rare_name(name):
-    """
-    Returns:
-        bool: If it is the plain name of a 珍迹 kibo, CN or JP
-    """
-    from tasks.kibo.keywords import KiboSpecies
-    names = [n for i in RARE_SPECIES for n in (KiboSpecies.instances[i].cn, KiboSpecies.instances[i].jp) if n]
-    return bool(name) and any(n in name for n in names)
 
 
 def species_cut(name):

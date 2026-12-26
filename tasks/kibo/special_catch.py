@@ -462,7 +462,7 @@ def is_rare_part(name):
         bool: If it is the name of a 珍迹 kibo, tagged or not, or a part of it that no other species has: under a lock
             the rate covers the end of the name
     """
-    if is_rare_name(name):
+    if is_rare_name(name, misread=0):
         return True
     return len(name) >= 3 and {i for i, species in KiboSpecies.instances.items()
                                if name in species.cn or name in species.jp} <= RARE_SPECIES and any(
