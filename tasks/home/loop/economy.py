@@ -33,6 +33,8 @@ WEEK_END = 18
 WEEK_HOURS = 168
 # A good waits for a marked-up day until one had this chance to come
 WAIT_SURE = 0.9
+# The same with HomeLoop.SaleWait long. Simulated over ten weeks that brings 1 to 2 % more, 0 in the first four
+WAIT_LONG = 0.9999
 # Days of measured production without which nobody knows if the next week has room
 MEASURED_LEAST = 3
 # From so many on the measured days are a whole week, HomeDaily.measured() has six of them and today
@@ -348,18 +350,35 @@ class NextWeek:
         return text + f'{self.over:.0f} too much, that goes at the base price in the last {WEEK_END} h of this week'
 
 
-def wait_days(chance):
+def wait_days(chance, sure=WAIT_SURE):
     """
     Args:
         chance (float): Part of the 行情 that marks a good up, the game draws one a day
+        sure (float): Chance its day has had by then
 
     Returns:
-        float: Days a good waits for its marked-up day at most, 3 for 4 of 7 行情 and 15 for 1 of 7
+        float: Days a good waits for its marked-up day at most, 3 for 4 of 7 行情 and 15 for 1 of 7; 11 and 60 with
+            WAIT_LONG
     """
-    return math.log(1 - WAIT_SURE) / math.log(1 - min(chance, 0.99)) if chance > 0 else 0.
+    return math.log(1 - sure) / math.log(1 - min(chance, 0.99)) if chance > 0 else 0.
 
 
-def sale_rules(home, catalog, plan, held=None):
+def wait_sure(patient, days):
+    """
+    Until the production is measured nobody knows if the next week has room for what waits, and sell_early() lets
+    nothing go for it: no good waits longer than usual then, else a week could end with room for it unused.
+
+    Args:
+        patient (bool): HomeLoop.SaleWait long
+        days (float): Of measured production, see next_week()
+
+    Returns:
+        float: For wait_days()
+    """
+    return WAIT_LONG if patient and days >= MEASURED_LEAST else WAIT_SURE
+
+
+def sale_rules(home, catalog, plan, held=None, sure=WAIT_SURE):
     """
     A marked-up good goes at once, another waits for its day: a stock costs nothing, 1 to 4 of the 7 行情 mark it up and
     that is worth a third. It goes at the base price once it waited wait_days(), so no stock grows for ever. What
@@ -370,6 +389,7 @@ def sale_rules(home, catalog, plan, held=None):
         catalog (Catalog):
         plan (DayPlan):
         held (dict[str, int] | None): Of the open orders, see pick_orders(), and of the player's reserves
+        sure (float): See wait_sure()
 
     Returns:
         dict[str, SaleRule]: key -> pieces, without the goods nothing may go of
@@ -384,7 +404,7 @@ def sale_rules(home, catalog, plan, held=None):
         free = int(stock - max(held.get(item, 0), catalog.demand.get(item, 0)))
         if free <= 0:
             continue
-        waited, limit = home.waited.get(item, 0), wait_days(catalog.chance.get(item, 0))
+        waited, limit = home.waited.get(item, 0), wait_days(catalog.chance.get(item, 0), sure)
         if waited < limit:
             out[item] = SaleRule(free, 0)
         else:

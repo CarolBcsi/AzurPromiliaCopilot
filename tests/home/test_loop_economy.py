@@ -12,8 +12,9 @@ from tasks.home.loop.catalog import (
     Catalog, Crop, Recipe, base_key, by_base, home_catalog, order_demand, recipe_key, seed_crops, station_speed)
 from tasks.home.loop.day import home_stock, loop_day, week_start
 from tasks.home.loop.economy import (
-    WEEK_SALES, DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, food_to_make, owe, pick_orders, rows_to_start,
-    goods_made, next_week, sale_rules, sell_early, simplex, table_hours, table_use, wait_days)
+    WAIT_LONG, WAIT_SURE, WEEK_SALES, DayPlan, HomeStock, SaleRule, day_plan, food_to_lay, food_to_make, owe,
+    pick_orders, rows_to_start, goods_made, next_week, sale_rules, sell_early, simplex, table_hours, table_use,
+    wait_days, wait_sure)
 from tasks.home.loop.state import HomeState
 
 HOUR = 3600
@@ -227,6 +228,27 @@ class TestVisit:
         assert sale_rules(home, small, PLAN) == {TOY: SaleRule(440, 440)}
         # the orders and the player's reserves stay either way
         assert sale_rules(home, small, PLAN, held={TOY: 500}) == {}
+
+    def test_a_longer_wait(self, small):
+        assert [round(wait_days(n / 7, WAIT_LONG)) for n in range(6)] == [0, 60, 27, 16, 11, 7]
+        # not before the production is measured: nothing would go early for a week that has no room then
+        assert [wait_sure(True, days) for days in (0, 2.9, 3, 7)] == [WAIT_SURE, WAIT_SURE, WAIT_LONG, WAIT_LONG]
+        assert wait_sure(False, 7) == WAIT_SURE
+        small.chance = {TOY: 4 / 7}
+        home = HomeStock(stock={TOY: 500}, waited={TOY: 10})
+        assert sale_rules(home, small, PLAN, sure=WAIT_LONG) == {TOY: SaleRule(440, 0)}
+        home.waited[TOY] = 11
+        assert sale_rules(home, small, PLAN, sure=WAIT_LONG) == {TOY: SaleRule(440, 440)}
+
+    def test_a_longer_wait_keeps_to_the_week(self, small):
+        # what the next week has no room for goes in this one, as far as it has room, however long a good may wait
+        small.chance = {TOY: 4 / 7}
+        price = small.best_price(TOY)
+        home = HomeStock(stock={TOY: int(WEEK_SALES / price) + 60}, waited={TOY: 5}, week_hour=160)
+        rules = sale_rules(home, small, PLAN, sure=wait_sure(True, 4))
+        assert rules[TOY].usual == 0
+        week = next_week(rules, home, small, {'t': 4 * 120}, {}, 4)
+        assert sell_early(rules, home, small, week)[TOY].usual == pytest.approx(7 * 120, abs=2)
 
     def test_sale_before_the_week_ends(self, small):
         # what waits and what was really made in a week fill the next one to the last coin: 100 more than that

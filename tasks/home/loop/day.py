@@ -15,7 +15,7 @@ from tasks.home.loop.catalog import Catalog, base_key, by_base, home_catalog, re
 from tasks.home.loop.daily import game_days
 from tasks.home.loop.economy import (
     HOLD_DAYS, DayPlan, HomeStock, NextWeek, day_plan, food_to_lay, food_to_make, next_week, owe, pick_orders,
-    rows_to_start, sale_rules, sell_early, table_hours, table_use)
+    rows_to_start, sale_rules, sell_early, table_hours, table_use, wait_sure)
 from tasks.home.loop.gather import coins_lost, gathering_day
 from tasks.home.loop.state import key_of
 from tasks.item.keywords import Item
@@ -161,7 +161,7 @@ def food_coming(state, now, home, catalog, plan):
 
 
 def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None, foods=None,
-             ranks=None, own=frozenset(), measured=({}, {}, 0.), eats=1., gathers=()):
+             ranks=None, own=frozenset(), measured=({}, {}, 0.), eats=1., gathers=(), patient=False):
     """
     Args:
         state (HomeState): Its day plan and credit are updated
@@ -178,6 +178,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         measured (tuple[dict, dict, float]): HomeDaily.measured()
         eats (float): HomeDaily.eats()
         gathers (Iterable[int]): HomeBuilding ids of the home, one for each copy: what the gathering ones bring
+        patient (bool): If goods wait longer for a marked-up day, see wait_sure()
 
     Returns:
         LoopDay:
@@ -228,7 +229,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     for item, amount in (keep or {}).items():
         held[item] = held.get(item, 0) + amount
     out.feed = food_to_lay(home, catalog, plan, hours)
-    rules = sale_rules(home, catalog, plan, held)
+    rules = sale_rules(home, catalog, plan, held, sure=wait_sure(patient, measured[2]))
     out.week = next_week(rules, home, catalog, *measured)
     out.sales = sell_early(rules, home, catalog, out.week)
     out.catalog, out.home, out.stock, out.hours = catalog, home, home.stock, hours
