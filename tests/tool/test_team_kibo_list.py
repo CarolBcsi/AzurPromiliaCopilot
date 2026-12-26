@@ -16,7 +16,7 @@ from assets.home.labour.asset import LABOUR_FILTER_CHECK
 from assets.team.asset import KIBO_PICK_CHECK, KIBO_PICK_HOUSE
 from module.base.button import get_button
 from module.config.config import Config
-from tasks.tool.team import KIBO_NEXT, OCR_KIBO_HOUSE, TeamSet
+from tasks.tool.team import KIBO_NEXT, KIBO_PREV, OCR_KIBO_HOUSE, TeamSet
 from tasks.tool.team_guide import Owned
 from tests.jp_util import jp
 from tests.sim import SimDevice
@@ -73,19 +73,44 @@ def test_no_list(clock, name):
     assert main.appear(KIBO_PICK_HOUSE) == main.appear(KIBO_PICK_CHECK)
 
 
+def test_the_house_behind_the_number_is_not_read():
+    page = frame('kibo_skill/kibo_list_house10')
+    x1, y1, x2, y2 = OCR_KIBO_HOUSE.area
+    seen = OCR_KIBO_HOUSE.pre_process(page[y1:y2, x1:x2])
+    # the digits stand at 640-657, everything right and left of them is white
+    assert seen[:, :9].min() == seen[:, 29:].min() == 255 and (seen < 60).any()
+
+
 def test_the_number_has_two_digits():
-    # 12 while the house slid in (JP, 12-26): the scan ended there, 13 is less than 121
+    # House 12 (JP, 12-26): the scan ended there, 13 is less than 121
     assert [OCR_KIBO_HOUSE.format_result(text) for text in ('01', '12', '2O', '121', '1', '3 S', '')] == [
         1, 12, 20, 0, 0, 0, 0]
 
 
-def test_a_number_read_while_the_house_slides_in(clock, monkeypatch):
+def test_a_misread_number_is_no_other_house(clock, monkeypatch):
     main = team_of(np.zeros((720, 1280, 3), np.uint8), clock)
-    numbers = [11, 0, 17, 12]
+    main.device.click_record_clear = lambda: None
+    said = []
+    monkeypatch.setattr(team_module, 'save_frame', lambda *args: 'log/team/kibo_house.png')
+    monkeypatch.setattr(team_module.logger, 'warning', said.append)
+    numbers = []
     monkeypatch.setattr(main, 'team_kibo_page', lambda: numbers.pop(0) if len(numbers) > 1 else numbers[0])
-    assert main.team_kibo_flip(KIBO_NEXT, 11) == 12 and len(main.device.clicks) == 1
-    numbers[:] = [12]
-    assert main.team_kibo_flip(KIBO_NEXT, 12) == 12 and len(main.device.clicks) == 4, 'the last house'
+
+    def flip(arrow, current, *reads):
+        numbers[:] = reads
+        main.device.clicks.clear()
+        return main.team_kibo_flip(arrow, current), len(main.device.clicks)
+
+    assert flip(KIBO_NEXT, 11, 11, 0, 121, 17, 12) == (12, 1), 'read again'
+    assert flip(KIBO_PREV, 11, 11, 12, 10) == (10, 1)
+    assert flip(KIBO_NEXT, 12, 12) == (12, 3) and not said, 'the last house, the tap is lost'
+    # one tap only: the next one would leave house 12 out
+    for number in (121, 13, 0):
+        assert flip(KIBO_NEXT, 11, number) == (0, 1) and ' 12 ' in said.pop()
+    # the scan of the squads and the way to a house end there too
+    monkeypatch.setattr(main, 'team_kibo_flip', lambda arrow, current: 0)
+    numbers[:] = [11]
+    assert not main.team_kibo_goto(20)
 
 
 class FilteredList(SimDevice):

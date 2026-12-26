@@ -208,5 +208,5 @@ def test_the_box_of_a_kibo_with_any_name():
     from tasks.kibo_grow.grow import box_number
     # the label of 编队: two digits, then the name the player chose (JP 12-26: box 01 called 7Home)
     for text, number in (('05奇波小屋5号', 5), ('20 キボ小屋 20号', 20), ('01 7Home', 1), ('017Home', 1), ('1099', 10),
-                         ('07我的家', 7), ('奇波', 0), ('', 0), (None, 0)):
+                         ('07我的家', 7), ('我的3号', 0), ('5 Home', 0), ('奇波', 0), ('', 0), (None, 0)):
         assert box_number(text) == number, text

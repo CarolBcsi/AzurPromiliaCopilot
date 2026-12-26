@@ -112,8 +112,8 @@ def panel_changed(before, after, pixels=100):
 
 
 def box_number(text):
-    """The two digits before the name of a box, whose own digits may stand right behind them"""
-    found = re.match(r'\D*(\d{1,2})', text or '')
+    """The two digits before the name of a box, never one of the name: 「01 7Home」, 「我的3号」"""
+    found = re.match(r'\W*(\d{2})', text or '')
     return int(found.group(1)) if found else 0
 
 

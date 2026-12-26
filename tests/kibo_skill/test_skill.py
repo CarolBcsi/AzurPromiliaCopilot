@@ -413,6 +413,17 @@ class TestBatchTime:
         batches.skill_batches(batches.record, 10, 1000. + 1100, '2026-12-24')
         assert batches.casts == 2
 
+    @pytest.mark.parametrize('unread', [True, False])
+    def test_nothing_left_is_said_only_of_every_house(self, batches, monkeypatch, unread):
+        """House 12 not read: those behind it may have kibo with a task, so it is tried again"""
+        said = []
+        monkeypatch.setattr('tasks.kibo_skill.skill.logger.info', said.append)
+        monkeypatch.setattr('tasks.kibo_skill.skill.choose', lambda record, at_hand: [])
+        batches.skill_houses_unread = unread
+        batches.skill_batches(batches.record, 10, 1000. + 1100, '2026-12-24')
+        assert batches.team_list_shut == unread and batches.casts == 0
+        assert any('No kibo at hand' in line for line in said) != unread
+
     def test_no_kibo_put_on_the_preset(self, batches, monkeypatch):
         """Nothing on the slots: no stage is entered, the preset is not saved"""
         closed = []

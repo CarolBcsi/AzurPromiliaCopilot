@@ -65,8 +65,20 @@ KIBO_GRID_HALF = 32
 KIBO_BOX_PREV = ClickButton((25, 346, 56, 376), name='KIBO_BOX_PREV')
 KIBO_BOX_NEXT = ClickButton((710, 346, 740, 376), name='KIBO_BOX_NEXT')
 OCR_KIBO_BOX_TITLE = (55, 650, 215, 688)
-# The number of the box, up to where its name begins: the player may call a box what he likes, 「01 7Home」 (JP, 12-26)
-OCR_KIBO_BOX_INDEX = Digit((60, 652, 96, 686), name='OCR_KIBO_BOX_INDEX')
+
+
+class BoxNumber(Digit):
+    """
+    The two digits before the name of a box. The player may call it what he likes, 「01 7Home」 (JP, 12-26), and in the
+    放生 mode the name starts within the area: the first stroke of an H is read as a third digit, 02 as 021.
+    """
+
+    def format_result(self, result) -> int:
+        found = re.match(r'\W*([\dOo][\dOolI])', result)
+        return super().format_result(found.group(1)) if found else 0
+
+
+OCR_KIBO_BOX_INDEX = BoxNumber((60, 652, 96, 686), name='OCR_KIBO_BOX_INDEX')
 KIBO_BOX_TITLE_AREA = (60, 652, 200, 686)
 # Slots of a box, game table `game`: PET_BOX_LIMIT 30. How many boxes there are is seen by turning them (PET_BOX_NUM is
 # 20 in 1.0, 80 are announced for 1.1); their number has two digits
