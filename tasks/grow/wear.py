@@ -35,12 +35,13 @@ from module.base.words import has_word
 from module.ocr.ocr import Digit, Ocr
 from module.pause import apc_version
 from module.ui.draggable_list import DragList
-from tasks.grow.feed import REFUSED_RUNS, grow_file
-from tasks.grow.keywords import Gear, GearQuality
+from tasks.grow.feed import REFUSED_RUNS, grow_file, swap_text
+from tasks.grow.keywords import Gear, GearQuality, GearSet
 from tasks.item.icon import ItemIcon
 from tasks.planner.gear import WEAPON, gear_plan
 from tasks.planner.gear_value import (
-    gear_choices, gear_kept, gear_missing, gear_moved, gear_saves, next_choice, wearer_changed, wearers_of)
+    choice_gains, gear_choices, gear_kept, gear_missing, gear_moved, gear_saves, gear_sets, next_choice, wearer_changed,
+    wearers_of)
 from tasks.planner.model import UNI, GearState, item_text, plan_load
 from tasks.planner.scan import PlannerScan
 
@@ -415,6 +416,7 @@ class GrowWear(PlannerScan):
         if wear and choices and choices[0].outlook.better:
             if self.gear_wear_choice(wearers, choices[0], outside):
                 outside = [piece for piece in outside if piece not in [move.piece for move in choices[0].moves]]
+                self.gear_swaps_note(wearers, choices[0])
                 gears, loose = gear_moved([wearer.gear for wearer in wearers], loose, choices[0].moves)
                 wearers = [wearer_changed(wearer, gear) for wearer, gear in zip(wearers, gears)]
                 # The materials of this run go into what was put on, if none are saved
@@ -432,6 +434,40 @@ class GrowWear(PlannerScan):
                 failed at may work in this one
         """
         return [row for row in grow_file(self.config).load().get('refused') or [] if row.get('apc') == apc_version()]
+
+    @cached_property
+    def gear_swaps(self):
+        """
+        Returns:
+            list[dict]: What this run put on over something else and why, for swap_text(): the level of the piece is
+                that of now, grow_gear_guide() keeps it
+        """
+        return []
+
+    def gear_swaps_note(self, wearers, choice):
+        """
+        Args:
+            wearers (list[Wearer]): As they were before the choice
+            choice (Choice): It is on
+        """
+        gears = [dict(wearer.gear) for wearer in wearers]
+        for move in choice.moves:
+            gears[move.who][move.piece.slot] = move.piece
+        for move, gain in zip(choice.moves, choice_gains(wearers, choice)):
+            wearer, gear = wearers[move.who], Gear.find(move.piece.gear)
+            old = wearer.gear.get(gear.slot)
+            pieces = gear_sets(gears[move.who].values())[gear.set]
+            # Four of a set are in the damage already, a single piece says nothing about it
+            grows = gear.set and gear.set == wearer.plan.set and 1 < pieces < 4
+            swap = {
+                'day': server_day(), 'row': wearer.row, 'slot': gear.slot, 'who': wearer.name,
+                'old': f'{Gear.find(old.gear).cn} +{old.level}' if old is not None else '', 'new': gear.cn,
+                'level': move.piece.level, 'what': gain.what,
+                # 0: better at once
+                'from': gain.level if gain.level > move.piece.level else 0,
+                'set': GearSet.find(gear.set).cn if grows else '', 'pieces': pieces if grows else 0}
+            self.gear_swaps.append(swap)
+            logger.info(swap_text(swap))
 
     def gear_given_up(self, piece):
         return any((row['gear'], row['level']) == (piece.gear, piece.level) and row['runs'] >= REFUSED_RUNS
@@ -761,7 +797,8 @@ class GrowWear(PlannerScan):
             if not self.gear_put_on(piece, old, worn=worn):
                 return False
             team[wearer.row][piece.slot] = piece
-            logger.attr('GearWear', f'{wearer.name}: {gear_text(old)} -> {gear_text(piece)}')
+            logger.attr('GearWear', f'{wearer.name}: {gear_text(old)} -> {gear_text(piece)}: '
+                                    f"{save_frame(self.device.image, 'grow', 'worn')}")
             worn = {own.slot: own for own in self.gear_worn.get(wearer.row, ())}
             self.gear_worn[wearer.row] = tuple(own for _, own in sorted({**worn, piece.slot: piece}.items()))
             self.raised.add(wearer.row)

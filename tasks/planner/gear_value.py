@@ -17,7 +17,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from itertools import product
-from typing import Dict, List, Tuple
+from typing import Dict, List, NamedTuple, Tuple
 
 from tasks.grow.keywords import Gear, GearMain
 from tasks.planner.gear import WEAPON, GearPlan, gear_order
@@ -153,6 +153,14 @@ class Choice:
     outlook: Outlook = field(default_factory=Outlook)
     # Level of each new piece at the end, in the order of `moves`
     levels: Tuple[int, ...] = ()
+
+
+class Gain(NamedTuple):
+    """What a piece is better in than the one it takes the place of"""
+    # 'damage' of the squad, 'hp' or 'defence' of the member, '' for none of them
+    what: str = ''
+    # From this level of the piece on
+    level: int = 0
 
 
 @lru_cache(maxsize=None)
@@ -452,6 +460,48 @@ def gear_choices(wearers, loose, stock, guide=True):
         if moves:
             out.append(look(moves))
     return sorted(out, key=choice_key, reverse=True)
+
+
+def choice_gains(wearers, choice):
+    """
+    Why each piece of a choice is put on, for the player: it may lie at +0 in the bag and take the place of one at +8.
+    Each against the one it takes the place of at the level that one has, the other pieces of the choice on.
+
+    Args:
+        wearers (list[Wearer]): As they are before the choice
+        choice (Choice):
+
+    Returns:
+        list[Gain]: In the order of `moves`
+    """
+    gears = [dict(wearer.gear) for wearer in wearers]
+    for move, level in zip(choice.moves, choice.levels):
+        gears[move.who][move.piece.slot] = replace(move.piece, level=level)
+
+    def gain(move):
+        wearer, slot = wearers[move.who], move.piece.slot
+
+        def look(piece):
+            """The gear of the squad with a piece in the slot, then HP and defence of the member"""
+            gear = {**gears[move.who], slot: piece}
+            if piece is None:
+                gear.pop(slot)
+            page = wearer_changed(wearer, gear)
+            return [gear if who == move.who else other for who, other in enumerate(gears)], page.hp, page.defence
+
+        before, hp, defence = look(wearer.gear.get(slot))
+        looks = [(level, *look(replace(move.piece, level=level)))
+                 for level in range(move.piece.level, Gear.find(move.piece.gear).max_level + 1)]
+        for what, better in (
+                ('damage', lambda gear, *_: squad_outlook(wearers, gear, before).damage > 1),
+                ('hp', lambda _, own, __: own > hp),
+                ('defence', lambda _, __, own: own > defence)):
+            level = next((level for level, *seen in looks if better(*seen)), None)
+            if level is not None:
+                return Gain(what, level)
+        return Gain()
+
+    return [gain(move) for move in choice.moves]
 
 
 def choice_key(choice):

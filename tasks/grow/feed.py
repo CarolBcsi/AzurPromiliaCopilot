@@ -13,6 +13,7 @@ import time
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
+from module.notify import text
 
 # Item types of the bag (item.type)
 CRYSTAL_TYPE = 400
@@ -23,6 +24,11 @@ UNI = ('currency', 2)
 KINDS = ('crystal', 'gear', 'uni', 'fruit')
 # A piece of gear that could not be put on in so many runs in a row waits for the next version, its materials go on
 REFUSED_RUNS = 2
+# What a new piece of gear is better in (tasks/planner/gear_value.py Gain.what): zh, en
+GAIN_TEXT = {
+    'damage': ('全队伤害', 'more squad damage'), 'hp': ('生命', 'more HP'), 'defence': ('防御', 'more defence')}
+# Swaps the record holds: those of two days with room to spare, the report of a day comes hours after its end
+SWAPS_KEPT = 20
 
 
 def stage_drops(stage):
@@ -68,7 +74,30 @@ def grow_file(config):
     return ConfigFile(config, 'grow')
 
 
-def grow_record(config, short, now=None, loose=None, kibo=None, refused=None):
+def swap_text(swap, lang='zh-CN'):
+    """
+    Args:
+        swap (dict): Of GrowWear.gear_swaps
+        lang (str): 'zh-CN' or 'en-US'
+
+    Returns:
+        str: '源千代：燃铁之响 +8 换成暗华缭乱，从 +2 起全队伤害更高，现在 +2'
+    """
+    names = GAIN_TEXT.get(swap['what'])
+    out = text(lang, f'{swap["who"]}：{swap["old"]} 换成{swap["new"]}' if swap['old'] else
+               f'{swap["who"]}：空位穿上{swap["new"]}',
+               f'{swap["who"]}: {swap["new"]} for {swap["old"] or "an empty slot"}')
+    if names is not None:
+        since = text(lang, f'从 +{swap["from"]} 起', f' from +{swap["from"]} on') if swap['from'] else ''
+        out += text(lang, f'，{since}{names[0]}更高', f', {names[1]}{since}')
+    out += text(lang, f'，现在 +{swap["level"]}', f', now +{swap["level"]}')
+    if swap['set']:
+        out += text(lang, f'；规划的套装{swap["set"]}有 {swap["pieces"]} 件了，4 件一起效果才完整',
+                    f'; {swap["pieces"]} pieces of the planned set {swap["set"]} now, all of its effect takes 4')
+    return out
+
+
+def grow_record(config, short, now=None, loose=None, kibo=None, refused=None, swaps=()):
     """
     Note the end of a Grow run and what it ran short of.
 
@@ -79,12 +108,15 @@ def grow_record(config, short, now=None, loose=None, kibo=None, refused=None):
             this run did not look
         kibo (list[dict] | None): Grow.kibo_ready(), queued kibo that can replace one of the team now, for the report
         refused (list[dict] | None): GrowWear.gear_refused
+        swaps (list[dict]): GrowWear.gear_swaps, kept beside those of the runs before: the report is of a whole day
         now (float): Epoch seconds
     """
     now = time.time() if now is None else now
     logger.attr('GrowShort', sorted(short))
-    grow_file(config).save({'time': int(now), 'short': sorted(short), 'loose': loose or {},
-                            'kibo': kibo or [], 'refused': refused or []})
+    file = grow_file(config)
+    swaps = [*(file.load().get('swaps') or []), *swaps][-SWAPS_KEPT:]
+    file.save({'time': int(now), 'short': sorted(short), 'loose': loose or {},
+               'kibo': kibo or [], 'refused': refused or [], 'swaps': swaps})
 
 
 def grow_wanted(config, drops, now=None):

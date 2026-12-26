@@ -10,9 +10,9 @@ from tasks.grow.character import Stats
 from tasks.grow.keywords import Gear, GearMain
 from tasks.planner.gear import GearPlan, gear_order, gear_plan
 from tasks.planner.gear_value import (
-    ELEMENT_DAMAGE, SETS, Choice, Move, Outlook, Wearer, choice_cost, gear_choices, gear_kept, gear_missing,
-    gear_moved, gear_raised, gear_saves, gear_stats, gear_ways, next_choice, piece_stats, squad_stats, wearer_changed,
-    wearers_of)
+    ELEMENT_DAMAGE, SETS, Choice, Gain, Move, Outlook, Wearer, choice_cost, choice_gains, gear_choices, gear_kept,
+    gear_missing, gear_moved, gear_raised, gear_saves, gear_stats, gear_ways, next_choice, piece_stats, squad_stats,
+    wearer_changed, wearers_of)
 from tasks.planner.model import UNI, CharacterState, GearState, Plan, Targets, character_bill, character_steps
 from tasks.planner.planner import Planner
 from tests.sim import SimDevice
@@ -231,6 +231,29 @@ class TestOutlook:
         names = ['源千代', '米砂', '卡塔露']
         out = wearers_of([(row, name, (), GearPlan(), Stats(9000, 1300, 300)) for row, name in enumerate(names)], names)
         assert [(w.heals, w.defends) for w in out] == [(False, False), (True, False), (False, True)]
+
+
+class TestGains:
+    def test_of_12_26(self, squad):
+        # The two swaps of that morning. The weapon is +0 instead of +8, +2 is enough; the other one is a piece of the
+        # set, on 星临者 it changes no damage
+        squad[0].attack = 2047
+        choice = Choice(moves=(Move(0, piece('暗华缭乱')), Move(2, piece('未尽的荒路', 0, 4))), levels=(2, 0))
+        assert choice_gains(squad, choice) == [Gain('damage', 2), Gain('defence', 2)]
+
+    def test_at_once(self, squad):
+        choice = Choice(moves=(Move(0, piece('暗华缭乱', 8)), Move(2, piece('激流', 9))), levels=(8, 9))
+        assert choice_gains(squad, choice) == [Gain('damage', 8), Gain('hp', 9)]
+
+    def test_empty_slot(self, squad):
+        del squad[2].gear[5]
+        choice = Choice(moves=(Move(2, piece('汹潮')),), levels=(0,))
+        assert choice_gains(squad, choice)[0].level == 0
+
+    def test_never(self, squad):
+        # The same at every level
+        squad[1].gear[1] = piece('霜雪万年', 15, 4)
+        assert choice_gains(squad, Choice(moves=(Move(1, piece('霜雪万年')),), levels=(0,))) == [Gain()]
 
 
 class TestPlanner:

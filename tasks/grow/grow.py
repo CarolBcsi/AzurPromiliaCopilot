@@ -750,6 +750,9 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
             levels[key] = level + gained
             if gained:
                 self.raised.add(row)
+                for swap in self.gear_swaps:
+                    if (swap['row'], swap['slot']) == key:
+                        swap['level'] = levels[key]
             if UNI in self.gear_items_short:
                 return
             if levels[key] < goal:
@@ -901,7 +904,7 @@ class Grow(GrowKibo, GrowStar, GrowWear, GrowSoul, ActivityUI):
         self.spending.log()
         if not stopped:
             grow_record(self.config, self.grow_short, loose=self.gear_loose, kibo=self.kibo_ready(),
-                        refused=self.gear_refused)
+                        refused=self.gear_refused, swaps=self.gear_swaps)
         self.ui_goto_main()
         quests_call(self.config, ActivityQuest_3, ActivityQuest_4, ActivityQuest_5)
         self.config.task_delay(server_update=True)
