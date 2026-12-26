@@ -51,6 +51,8 @@ FETCH_CONNECT_TIMEOUT = 10
 FETCH_WAIT = 240
 # Seconds until a download is given up that no flow waits for any more
 FETCH_LIMIT = 1800
+# Seconds an answer says something about the newest version. The automatic checks do not ask again without a CDK
+ANSWER_KEEPS = 6 * 3600
 MAX_ANSWER = 1 << 20
 MAX_ZIP = 512 * 1024 * 1024
 
@@ -327,8 +329,11 @@ class MirrorSource:
         self.missed = False
         # Version of APC that Mirror酱 called the newest in this process
         self.current = ''
-        # Newest version at Mirror酱 by its last answer, '' if the last question got none
+        # Newest version at Mirror酱 by its last answer, and when that was. '' if the last question got none
         self.newest = ''
+        self.newest_at = 0
+        # Called with the ModUpdateCheck after every question
+        self.told = None
         # Set at the end of the task that asks and downloads, None if there is none
         self.work = None
         self.progress = 0
@@ -374,13 +379,21 @@ class MirrorSource:
         self.result = (key, version, code)
         logger.info(f'[Mirror] {key} {version}{f" ({code})" if code else ""}'.rstrip())
 
+    def answer(self):
+        """
+        Returns:
+            str: Newest version as Mirror酱 said a short time ago, '' if it did not or is not to be asked
+        """
+        fresh = time.time() - self.newest_at < ANSWER_KEEPS
+        return self.newest if fresh and self.settings.source != 'github' else ''
+
     def message(self, lang):
         """
         Returns:
             str: The last result in words, '' if there is none
         """
         key, version, code = self.result
-        if not key:
+        if not key or (key in ('uptodate', 'newest') and self.newest and not self.answer()):
             return ''
         lang = lang if lang in _GITHUB else 'zh-CN' if lang == 'zh-TW' else 'en-US'
         text = RESULTS[key][lang].format(version=version.removeprefix('v'), code=code, percent=self.progress)
@@ -530,6 +543,12 @@ class MirrorSource:
         finally:
             self.work.set()
             self.work = None
+        if self.told is not None:
+            try:
+                self.told(mod)
+            except Exception as e:
+                # This task runs beside the checks of the updater, an error would end them all
+                logger.warning(f'[Mirror] The update page was not told: {type(e).__name__}')
         if ready:
             self.say('ready', self.version)
             try:
@@ -558,32 +577,37 @@ class MirrorSource:
                 self.up_to_date(own)
                 return
         if cdk:
-            # A disk that cannot be written shows now, not after a url was handed out
-            self.remember()
+            # Before the question: APC may be closed while it is out. And a disk that cannot be written shows now, not
+            # after a url was handed out
+            self.remember(unsure=own)
         try:
             answer = await self.ask('' if whole else own, cdk)
         except MirrorError as e:
-            if not cdk or not e.unsure:
-                raise
-            # Not with the CDK again: the question that costs nothing says if there was a url to hand out
-            self.remember(unsure=own)
-            await self.fetch(settings, False)
-            return
-        if self.state.get('unsure'):
-            self.remember(unsure='')
+            if cdk and e.unsure:
+                # Not with the CDK again: the question that costs nothing says if there was a url to hand out
+                await self.fetch(settings, False)
+                return
+            if cdk:
+                self.remember(unsure='')
+            raise
+        found = newer(answer.version, own)
+        if cdk:
+            url = {} if not answer.url else {'asked': answer.version} if found else {'behind': own}
+            self.remember(unsure='', **url)
         self.expires = answer.expires
-        if not newer(answer.version, own):
-            if answer.url:
-                self.remember(behind=own)
+        if not found:
             self.up_to_date(own)
             return
-        save_newest(answer.version.removeprefix('v'))
+        try:
+            save_newest(answer.version.removeprefix('v'))
+        except OSError as e:
+            # Windows, while another process reads the file. It is for the texts alone, the url is good only now
+            logger.info(f'[Mirror] The number of the newest version was not saved: {type(e).__name__}')
         if not cdk:
             self.say('no_cdk', answer.version)
             return
         if not answer.url:
             raise self.failed('no_url', answer.version)
-        self.remember(asked=answer.version)
         self.progress = 0
         self.say('fetching', answer.version)
         await self.download(answer)
@@ -635,7 +659,7 @@ class MirrorSource:
             code = data['code']
             if code == 0:
                 answer = Answer(data['data'])
-                self.newest = answer.version
+                self.newest, self.newest_at = answer.version, int(time.time())
                 return answer
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             # A page of a provider, or an error of the server: no answer to the question

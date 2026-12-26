@@ -178,7 +178,7 @@ index 3ed36a3..eac2d7f 100644
 +  expect(document.querySelector('[role="status"]')?.textContent).toContain("cannot be reached");
 +});
 diff --git a/frontend/src/lib/components/update/ModInfo.svelte b/frontend/src/lib/components/update/ModInfo.svelte
-index 4afd150..10381ad 100644
+index 4afd150..5e15759 100644
 --- a/frontend/src/lib/components/update/ModInfo.svelte
 +++ b/frontend/src/lib/components/update/ModInfo.svelte
 @@ -1,6 +1,8 @@
@@ -217,26 +217,34 @@ index 4afd150..10381ad 100644
  
    // Number of commits shown before expanding
    const PREVIEW_COUNT = 3;
-@@ -63,6 +69,9 @@
+@@ -63,6 +69,15 @@
    // subscription of it)
    const updateState = $derived(info?.state ?? "idle");
  
 +  // the note of a failure that is over may still be here for a moment
 +  const failure = $derived(["error", "restart-required"].includes(updateState) && note?.failed ? note : undefined);
 +
++  // What the pill says. Another server may know the newest version while the
++  // one of the updates gives no answer
++  const pillState = $derived(
++    failure?.known === "same" ? "uptodate" : failure?.known === "new" ? "available" : updateState,
++  );
++
    // --- flash of the state pill ---
  
    // The pill flashes when the moment of the last finished check changes: the
-@@ -127,7 +136,7 @@
+@@ -127,7 +142,9 @@
        case "restart-required":
          return t.Update.StateRestartRequired();
        case "error":
 -        return t.Update.StateError();
++        if (failure?.known === "same") return t.Update.StateUptodate();
++        if (failure?.known === "new") return `${t.Update.StateAvailable()} - ${failure.newest}`;
 +        return failure?.failed === "check" ? t.Update.StateCheckFailed() : t.Update.StateError();
        default:
          // 'idle', or no entry at all: nothing checked this mod yet
          return t.Update.StateIdle();
-@@ -152,7 +161,7 @@
+@@ -152,15 +169,12 @@
         not to the history below the gap of the card -->
    <Card.Header class="flex flex-col items-stretch gap-2">
      <div class="flex w-full items-center justify-between gap-2">
@@ -245,14 +253,23 @@ index 4afd150..10381ad 100644
          <Card.Title class="truncate">{mod.label}</Card.Title>
          <!-- the version pill is always there, even when the pack of the mod is
               unknown (the layout of the title row stays the same) -->
-@@ -187,7 +196,35 @@
+         <ModVersion {version} class="shrink-0" />
+-        <Badge
+-          variant={flashing ? "default" : stateVariant(updateState)}
+-          class={cn("shrink-0", stateClass(updateState))}
+-        >
++        <Badge variant={flashing ? "default" : stateVariant(pillState)} class={cn("shrink-0", stateClass(pillState))}>
+           {updateLabel(info)}
+         </Badge>
+       </div>
+@@ -187,7 +201,35 @@
          {/if}
        </span>
      </div>
 -    {#if info?.error}
 +    {#if failure}
 +      <div class="flex flex-col gap-1.5 rounded-md bg-muted/40 px-3 py-2 text-sm" role="status">
-+        <p class="text-destructive">{failure.reason}</p>
++        <p class={cn(pillState === "error" && "text-destructive")}>{failure.reason}</p>
 +        {#if failure.rest}
 +          <p>{failure.rest}</p>
 +        {/if}
@@ -283,7 +300,7 @@ index 4afd150..10381ad 100644
      {/if}
    </Card.Header>
 diff --git a/frontend/src/lib/components/update/UpdateControl.svelte b/frontend/src/lib/components/update/UpdateControl.svelte
-index c690aaa..383e7b5 100644
+index c690aaa..524445a 100644
 --- a/frontend/src/lib/components/update/UpdateControl.svelte
 +++ b/frontend/src/lib/components/update/UpdateControl.svelte
 @@ -1,9 +1,12 @@
@@ -316,7 +333,7 @@ index c690aaa..383e7b5 100644
  
    const updateTopic = useTopic<UpdateTopicLike>("Update");
    const updateApplyRpc = updateTopic.rpc();
-@@ -38,10 +43,16 @@
+@@ -38,10 +43,18 @@
  
    const updateData = $derived(update ?? updateTopic.data);
  
@@ -330,14 +347,16 @@ index c690aaa..383e7b5 100644
 +  // button would only get an error for it: the card of the mod cancels it
 +  const UPDATE_CANCELLABLE = ["queued", "stopping", "downloading"];
 +  const UPDATE_RUNNING = [...UPDATE_CANCELLABLE, "updating"];
-+  // Seconds after which the age of the last good check is worth a word
++  // Seconds after which the age of the last good check is worth a word. An
++  // answer of another server is not asked for again by itself
 +  const OLD_CHECK = 86400;
++  const OLD_ANSWER = 3600;
 +
 +  globalClock.use();
  
    function updateInfo(mod: string) {
      return updateData?.[mod];
-@@ -61,6 +72,40 @@
+@@ -61,6 +74,46 @@
      }),
    );
  
@@ -348,11 +367,15 @@ index c690aaa..383e7b5 100644
 +  const checkFailed = $derived(
 +    mods.some((mod) => updateInfo(mod.value)?.state === "error" && notes[mod.value]?.failed !== "update"),
 +  );
++  /** What another server said about the newest version after the check failed. */
++  const answered = $derived(
++    mods.map((mod) => updateInfo(mod.value)?.state === "error" && notes[mod.value]?.line).find(Boolean) || "",
++  );
 +  /** Since when nobody knows whether there is a new version, "" within a day. */
 +  const lastChecked = $derived.by(() => {
 +    const checked = mods.map((mod) => Math.max(notes[mod.value]?.checked ?? 0, updateInfo(mod.value)?.checked_at ?? 0));
 +    const oldest = Math.min(...checked.filter((time) => time > 0));
-+    if (!Number.isFinite(oldest) || globalClock.now / 1000 - oldest < OLD_CHECK) return "";
++    if (!Number.isFinite(oldest) || globalClock.now / 1000 - oldest < (answered ? OLD_ANSWER : OLD_CHECK)) return "";
 +    return t.Update.LastChecked({ time: readableTime(new Date(oldest * 1000), globalClock.now) });
 +  });
 +
@@ -367,18 +390,20 @@ index c690aaa..383e7b5 100644
 +    if (states.length > 0 && states.every((state) => state === "uptodate")) return t.Update.NoAvailable();
 +    const unknown = some(["checking"])
 +      ? t.Update.LineChecking()
-+      : checkFailed
-+        ? t.Update.LineCheckFailed()
-+        : some(["error"])
-+          ? t.Update.LineUpdateFailed()
-+          : t.Update.LineIdle();
++      : answered
++        ? answered
++        : checkFailed
++          ? t.Update.LineCheckFailed()
++          : some(["error"])
++            ? t.Update.LineUpdateFailed()
++            : t.Update.LineIdle();
 +    return lastChecked ? `${unknown} · ${lastChecked}` : unknown;
 +  });
 +
    function handleUpdate() {
      if (onUpdate) {
        onUpdate();
-@@ -89,15 +134,5 @@
+@@ -89,15 +142,5 @@
        </Button>
      {/if}
    </span>
@@ -396,7 +421,7 @@ index c690aaa..383e7b5 100644
 +  <span class="min-w-0 text-sm text-muted-foreground">{line}</span>
  </div>
 diff --git a/frontend/src/lib/components/update/UpdateControl.test.ts b/frontend/src/lib/components/update/UpdateControl.test.ts
-index 640b942..f54fa5a 100644
+index 640b942..0d83a71 100644
 --- a/frontend/src/lib/components/update/UpdateControl.test.ts
 +++ b/frontend/src/lib/components/update/UpdateControl.test.ts
 @@ -9,6 +9,7 @@
@@ -415,7 +440,7 @@ index 640b942..f54fa5a 100644
    onUpdate?: () => void;
    onCancel?: () => void;
  };
-@@ -132,9 +134,45 @@ describe("TestUpdateControl", () => {
+@@ -132,9 +134,64 @@ describe("TestUpdateControl", () => {
      expect(text(target)).toContain(t.Update.NoAvailable());
    });
  
@@ -452,6 +477,25 @@ index 640b942..f54fa5a 100644
 +    expect(await target(0)).not.toContain("·");
 +  });
 +
++  it("says what another server knows after a failed check, with its age after an hour", async () => {
++    const now = Math.floor(Date.now() / 1000);
++    const target = async (state: UPDATE_STATE, checked: number) =>
++      text(
++        await mountControl({
++          mods: [MODS[0]],
++          update: { alasio: { ...update(state), checked_at: 0 } },
++          notes: { alasio: { checked, failed: "check", known: "new", newest: "0.4.48", line: "0.4.48 is new" } },
++        }),
++      );
++    const line = await target("error", now - 60);
++    expect(line).toContain("0.4.48 is new");
++    expect(line).not.toContain(t.Update.LineCheckFailed());
++    expect(line).not.toContain("·");
++    expect(await target("error", now - 2 * 3600)).toContain("0.4.48 is new ·");
++    // the note may be older than the state
++    expect(await target("checking", now)).toContain(t.Update.LineChecking());
++  });
++
    it("shows the cancel button while the flow may still be cancelled", async () => {
 -    const target = await mountControl({ update: { alasio: update("downloading") } });
 +    let target = await mountControl({ update: { alasio: update("downloading") } });
@@ -464,10 +508,10 @@ index 640b942..f54fa5a 100644
    it("applies the update and cancels the flow through the rpcs of the topic", async () => {
 diff --git a/frontend/src/lib/components/update/updateNotes.ts b/frontend/src/lib/components/update/updateNotes.ts
 new file mode 100644
-index 0000000..494c7d7
+index 0000000..8feb822
 --- /dev/null
 +++ b/frontend/src/lib/components/update/updateNotes.ts
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,50 @@
 +/** Something the player can do about a failure */
 +export type UpdateWay = {
 +  text: string;
@@ -488,6 +532,11 @@ index 0000000..494c7d7
 +  /** Headline of the ways, "" without one */
 +  head?: string;
 +  ways?: UpdateWay[];
++  /** Another server named the newest version: it runs here, it is new, or nobody knows what runs here */
++  known?: "same" | "new" | "unsure";
++  newest?: string;
++  /** That in one line, for beside the button */
++  line?: string;
 +};
 +
 +export type UpdateNotes = Record<string, UpdateNote>;
@@ -564,7 +613,7 @@ index 29367f1..3aba26c 100644
      {/if}
    </div>
 diff --git a/frontend/src/routes/(private)/dev/updater/ModManager.svelte.test.ts b/frontend/src/routes/(private)/dev/updater/ModManager.svelte.test.ts
-index 0d5be79..96eb555 100644
+index 0d5be79..72dd4c8 100644
 --- a/frontend/src/routes/(private)/dev/updater/ModManager.svelte.test.ts
 +++ b/frontend/src/routes/(private)/dev/updater/ModManager.svelte.test.ts
 @@ -10,6 +10,7 @@
@@ -575,7 +624,7 @@ index 0d5be79..96eb555 100644
  import { type HistoryItem, type ModHistoryData, type ModOption } from "$lib/components/update/utils";
  import { t } from "$lib/i18n";
  import { FakeWebSocket } from "$lib/test-utils/fake-websocket";
-@@ -413,6 +414,92 @@ describe("TestModManagerUpdateStates", () => {
+@@ -413,6 +414,115 @@ describe("TestModManagerUpdateStates", () => {
    });
  });
  
@@ -648,6 +697,29 @@ index 0d5be79..96eb555 100644
 +    expect(statePill(cards(await failed())[0]).textContent?.trim()).toBe(t.Update.StateError());
 +  });
 +
++  it("shows what another server knows about the newest version instead of a failure", async () => {
++    answer = { alasio: { ...NOTE, head: "", ways: [], known: "same", newest: "0.4.48", line: "nothing new" } };
++    let target = await failed();
++    let pill = statePill(cards(target)[0]);
++    expect(pill.textContent?.trim()).toBe(t.Update.StateUptodate());
++    expect(pill.className).not.toContain("bg-destructive");
++    expect(target.querySelector(".text-destructive")).toBeNull();
++    expect(text(target)).toContain("nothing new");
++    expect(text(target)).toContain(NOTE.reason);
++
++    answer = { alasio: { ...NOTE, known: "new", newest: "0.4.48", line: "0.4.48 is new" } };
++    target = await failed();
++    pill = statePill(cards(target)[0]);
++    expect(pill.textContent?.trim()).toBe(`${t.Update.StateAvailable()} - 0.4.48`);
++    expect(target.querySelectorAll("li")).toHaveLength(2);
++
++    // nobody knows what runs here
++    answer = { alasio: { ...NOTE, known: "unsure", newest: "0.4.48", line: "0.4.48 is the newest" } };
++    pill = statePill(cards(await failed())[0]);
++    expect(pill.textContent?.trim()).toBe(t.Update.StateCheckFailed());
++    expect(pill.className).toContain("bg-destructive");
++  });
++
 +  it("drops the note of a failure that is over", async () => {
 +    const card = cards(await failed("uptodate"))[0];
 +    expect(card.querySelector('[role="status"]')).toBeNull();
@@ -668,7 +740,7 @@ index 0d5be79..96eb555 100644
  describe("TestModManagerUpdateLine", () => {
    it("counts the available updates and applies them from the single entry", async () => {
      const target = await mountManager({
-@@ -474,7 +561,7 @@ describe("TestModManagerUpdateLine", () => {
+@@ -474,7 +584,7 @@ describe("TestModManagerUpdateLine", () => {
      ]);
      // and the state of the updates follows the two buttons
      const parts = [...line.children].map((child) => text(child as HTMLElement));
