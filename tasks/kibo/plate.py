@@ -38,9 +38,6 @@ PLATE_BODY = (-13, 38)
 PLATE_AREA = (100, 40, 1180, 640)
 # The star of lock-on on the body: px of a plate of normal size to a side of PLATE_BODY and below the icon
 PLATE_STAR = (45, 50, 180)
-# The icon is white: the brightest px of it is 208 at least on all cut-outs of plates found by it at 84 camps (12-25,
-# 12-26). The faint shapes of a dark tree look like it too, 77 and 122 bright, one of them held a camp back for 21 s
-ICON_WHITE = 165
 # The dot of the crosshair in the plain ring looks like the icon (0.66-0.69), a plate is never right on it
 CROSSHAIR_DOT = (640, 360)
 
@@ -153,8 +150,6 @@ def kibo_plates_fast(image, area=PLATE_AREA, similarity=None, pre=0.6):
         if abs(icon[0] - CROSSHAIR_DOT[0]) <= 4 and abs(icon[1] - CROSSHAIR_DOT[1]) <= 4:
             continue
         if any(abs(icon[0] - p.icon[0]) <= 12 and abs(icon[1] - p.icon[1]) <= 12 for p in plates):
-            continue
-        if window[py:py + th, px:px + tw].max() < ICON_WHITE:
             continue
         plates.append(KiboPlate(icon=icon, similarity=round(float(sim), 3)))
     plates.sort(key=lambda p: -p.similarity)

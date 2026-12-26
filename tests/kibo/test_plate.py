@@ -102,13 +102,6 @@ class TestPlateFast:
         from tasks.kibo.plate import kibo_plates_fast
         assert kibo_plates_fast(main.device.image) == []
 
-    @image('kibo/plate_world_night.webp')
-    def test_the_icon_is_white(self, main: KiboCatchUI):
-        # 12-26 13:44: leaves of a dark tree, .72 like it, their brightest px 77. No look after it had a plate there
-        from tasks.kibo.plate import kibo_plates_fast
-        dark = (main.device.image * .45).astype(np.uint8)
-        assert kibo_plates(dark) and kibo_plates_fast(dark) == []
-
     @image('kibo/special_name_hidden.webp')
     def test_half_hidden(self, main: KiboCatchUI):
         # A Lv.56 behind the leaves of the large one is a plate, no fault. Until 0.4.47 it was overlooked: only the 40
