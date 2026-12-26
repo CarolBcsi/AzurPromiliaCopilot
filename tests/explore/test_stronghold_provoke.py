@@ -33,7 +33,15 @@ def test_line_of_sight_through_the_patrol_area_of_a_near_spawn():
     # Looking away from both spawns, or from beyond 20 m of them, is no target.
     assert provoke.own_bar(_fix(camera=CAMERA + 180.), [HOVER], spawns) is None
     assert provoke.own_bar(_fix(position=(420., -131.1)), [HOVER], spawns) is None
-    assert provoke.ray_gap((0., 0.), 0., (0., -5.)) == float('inf')
+    assert provoke.ray_gap((0., 0.), 0., 0., (0., -2.)) == float('inf')
+
+
+def test_the_line_of_sight_begins_at_the_camera_behind_her():
+    # 10 m ahead of her and 8 m to the right, the camera sees it 5 m further: at 28 degrees, not at 39
+    assert provoke.ray_gap((0., 0.), 0., 28.07, (8., 10.)) == pytest.approx(0., abs=.01)
+    assert provoke.ray_gap((0., 0.), 0., 38.66, (8., 10.)) == pytest.approx(3.12, abs=.01)
+    # Whichever way she looks
+    assert provoke.ray_gap((50., -20.), 90., 118.07, (60., -28.)) == pytest.approx(0., abs=.01)
 
 
 def _session(monkeypatch, *, state=(0, 0), verdict='clear', bars=(HOVER,), levels=(23,), special=None):
