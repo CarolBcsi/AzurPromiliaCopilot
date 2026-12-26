@@ -8,8 +8,9 @@ the next.
 
 It is a calculation from the attributes and set effects of the game data, not measured in a fight:
 - damage is attack x elemental damage x the average crit, the 超限 part of who lives on it without crit;
-- what else a member has (kibo, 灵子, 星赐) is not known: every comparison is made with little and with a lot of crit
-  and elemental damage beside the gear, and the worst of them counts;
+- 暴击率 and 暴击伤害 of a member are those of its page 详情, less what its gear gives. What a fight adds to the 暴击率
+  is not on the page, neither is the elemental damage it has of its kibo, 灵子 and 星赐: every comparison is made with
+  little and with a lot of both, and the worst of them counts. If the crit was not read, the same goes for all of it;
 - energy, cooldown and 架势破坏 count half of what the game itself puts in their place on a piece;
 - the entries (词条) of a piece are not read and not counted, neither is defence in what it survives.
 """
@@ -47,8 +48,17 @@ SIDE = 0.5
 OVERLOAD_PART = 0.6
 # A change is worth saving for from here on
 NEXT_GAIN = 1.02
-# What a member has beside its gear: (crit rate, crit damage, elemental damage). The game starts everybody at 5 % / 50 %
-BESIDE = ((0.05, 0.5, 0.0), (0.05, 0.5, 0.4), (0.45, 0.9, 0.0), (0.45, 0.9, 0.4))
+# What a member has beside its gear, little and a lot of it. (Crit rate, crit damage) where the page was not read: the
+# game starts everybody at 5 % / 50 %
+CRITS = ((0.05, 0.5), (0.45, 0.9))
+ELEMENTS = (0.0, 0.4)
+# Number of the row of Wearer.crits, elemental damage
+BESIDE = tuple(product((0, 1), ELEMENTS))
+# What a fight adds to the crit rate at most, on top of the page: a kibo gives the squad 9.5 % (twice that at the last
+# level of its skill), 璐璐卡 20 %
+FIGHT_CRIT = 0.2
+# The page cuts off behind the first decimal
+CRIT_CUT = 0.002
 # Part of the damage of the squad that is the damage dealer's
 CARRY_PART = 0.6
 
@@ -107,6 +117,16 @@ class Wearer:
     heals: bool = False
     # Its hits count from 防御, not from 攻击
     defends: bool = False
+    # Crit rate and crit damage beside its gear, little and a lot of it
+    crits: Tuple[Tuple[float, float], ...] = CRITS
+
+    @property
+    def crit_read(self):
+        """
+        Returns:
+            bool: If the crit is that of its page 详情
+        """
+        return self.crits != CRITS
 
 
 @dataclass(frozen=True)
@@ -254,13 +274,32 @@ def wearer_changed(wearer, gear):
                    defence=round(scaled(wearer.defence, was, now, DEFENCE, DEFENCE_SHARE)))
 
 
+def crits_beside(stats, gear):
+    """
+    Args:
+        stats (Stats): Of the page 详情
+        gear (dict[int, GearState]): What the member wears on it
+
+    Returns:
+        tuple[tuple[float, float], ...]: Wearer.crits. CRITS if the page was not read, or shows less than the gear and
+            what the game starts everybody with: then one of them was misread
+    """
+    worn = gear_stats(gear, page=True)
+    crit, damage = stats.crit / 100 - worn[CRIT] / 10000, stats.crit_damage / 100 - 1 - worn[CRIT_DAMAGE] / 10000
+    least, base = CRITS[0]
+    if crit < least - CRIT_CUT or damage < base - CRIT_CUT:
+        return CRITS
+    crit, damage = max(crit, least), max(damage, base)
+    return (crit, damage), (min(crit + FIGHT_CRIT, 1), damage)
+
+
 def member_damage(wearer, gear, squad, beside):
     """
     Args:
         wearer (Wearer):
         gear (dict[int, GearState]): What it would wear
         squad (dict[str, float]): squad_stats()
-        beside (tuple[float, float, float]): A row of BESIDE
+        beside (tuple[int, float]): A row of BESIDE
 
     Returns:
         float: Its damage, to be compared with that of the same member in other gear only
@@ -272,7 +311,8 @@ def member_damage(wearer, gear, squad, beside):
         power = scaled(wearer.defence, was, now, DEFENCE, DEFENCE_SHARE)
     else:
         power = scaled(wearer.attack, was, now, ATTACK, ATTACK_SHARE)
-    crit, crit_damage, element = beside
+    much, element = beside
+    crit, crit_damage = wearer.crits[much]
     crit = min(crit + now[CRIT] / 10000, 1)
     bonus = now[CRIT_DAMAGE] / 10000
     if gear_sets(gear.values())[CRIT_STACKS] >= 4:
@@ -601,9 +641,10 @@ def wearers_of(members, squad: List[str]):
     for row, name, gear, plan, stats in members:
         member = member_of(name)
         text = ' '.join(_descriptions(CharacterKit.find(name)))
+        gear = {piece.slot: piece for piece in gear}
         out.append(Wearer(
-            row=row, name=name, gear={piece.slot: piece for piece in gear}, plan=plan, hp=stats.hp,
+            row=row, name=name, gear=gear, plan=plan, hp=stats.hp,
             attack=stats.atk, defence=stats.defence, element=ELEMENT_CHAR.get(member.element, ''),
             carry=main is not None and main.name == member.name, overload=member.overload, heals=member.heals,
-            defends=text.count('防御力') > text.count('攻击力')))
+            defends=text.count('防御力') > text.count('攻击力'), crits=crits_beside(stats, gear)))
     return sorted(out, key=lambda wearer: not wearer.carry)

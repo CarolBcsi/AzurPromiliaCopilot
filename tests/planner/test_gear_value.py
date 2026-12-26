@@ -10,9 +10,9 @@ from tasks.grow.character import Stats
 from tasks.grow.keywords import Gear, GearMain
 from tasks.planner.gear import GearPlan, gear_order, gear_plan
 from tasks.planner.gear_value import (
-    ELEMENT_DAMAGE, SETS, Choice, Gain, Move, Outlook, Wearer, choice_cost, choice_gains, gear_choices, gear_kept,
-    gear_missing, gear_moved, gear_raised, gear_saves, gear_stats, gear_ways, next_choice, piece_stats, squad_stats,
-    wearer_changed, wearers_of)
+    CRIT, CRITS, ELEMENT_DAMAGE, SETS, Choice, Gain, Move, Outlook, Wearer, choice_cost, choice_gains, gear_choices,
+    gear_kept, gear_missing, gear_moved, gear_raised, gear_saves, gear_stats, gear_ways, member_damage, next_choice,
+    piece_stats, squad_stats, wearer_changed, wearers_of)
 from tasks.planner.model import UNI, CharacterState, GearState, Plan, Targets, character_bill, character_steps
 from tasks.planner.planner import Planner
 from tests.sim import SimDevice
@@ -254,6 +254,36 @@ class TestGains:
         # The same at every level
         squad[1].gear[1] = piece('霜雪万年', 15, 4)
         assert choice_gains(squad, Choice(moves=(Move(1, piece('霜雪万年')),), levels=(0,))) == [Gain()]
+
+
+class TestCrit:
+    def test_page(self):
+        def crits(name, *crit):
+            stats = Stats(9000, 1300, 300, *crit)
+            wearer, = wearers_of([(0, name, GEAR[name], gear_plan(name, SQUAD, 59), stats)], SQUAD)
+            assert wearer.crit_read == (wearer.crits != CRITS)
+            return wearer.crits
+
+        # 12-26: what 兰香子 has beyond the 150 % of the start is all her weapon's, 18.47 %
+        assert crits('兰香子', 5.0, 168.4) == ((0.05, 0.5), (0.25, 0.5))
+        # The weapon of 源千代 gives 13.85 %, the rest is her own
+        (crit, damage), high = crits('源千代', 5.0, 195.7)
+        assert (crit, round(damage, 3)) == (0.05, 0.818) and high == (0.25, damage)
+        # Not read, and less than her weapon alone gives
+        assert crits('兰香子') == crits('兰香子', 5.0, 150.0) == crits('兰香子', 1.0, 168.4) == CRITS
+
+    def test_damage(self, squad):
+        def gain(beside):
+            """What 10 % more crit rate do for her"""
+            return member_damage(squad[0], {}, {CRIT: 1000}, beside) / member_damage(squad[0], {}, {}, beside)
+
+        squad[0].overload = False
+        assert gain((0, 0.0)) == pytest.approx((1 + 0.15 * 0.5) / (1 + 0.05 * 0.5))
+        squad[0].crits = (0.05, 0.957), (0.25, 0.957)
+        assert gain((0, 0.0)) == pytest.approx((1 + 0.15 * 0.957) / (1 + 0.05 * 0.957))
+        assert gain((1, 0.4)) == pytest.approx((1 + 0.35 * 0.957) / (1 + 0.25 * 0.957))
+        # The same in other gear
+        assert wearer_changed(squad[0], squad[1].gear).crits == squad[0].crits
 
 
 class TestPlanner:

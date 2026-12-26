@@ -227,7 +227,7 @@ def main(clock, monkeypatch):
     monkeypatch.setattr(wear, 'gear_choices', choices(better=True))
     monkeypatch.setattr(wear, 'next_choice', lambda wearers, loose: None)
     monkeypatch.setattr(main, 'grow_gear_read', lambda rows: {0: ('源千代', (WORN,))})
-    monkeypatch.setattr(main, 'gear_page_stats', lambda row: Stats(13095, 1866, 355))
+    monkeypatch.setattr(main, 'gear_page_stats', lambda row, crit: Stats(13095, 1866, 355))
     monkeypatch.setattr(main, 'gear_title_read', lambda: ('截岳力', 0) if main.device.selected else ('望月之芳', 1))
     main.opened = []
     monkeypatch.setattr(main, 'character_show', main.opened.append)

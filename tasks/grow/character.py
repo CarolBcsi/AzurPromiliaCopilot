@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field, replace
 from typing import Dict, List
 
@@ -8,12 +9,14 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.grow.character.asset import (
-    CHARACTER_CHECK, CHARACTER_LEVEL_UP, DETAIL_TAB_ON, TEAM_BADGE_1, TEAM_BADGE_2, TEAM_BADGE_3)
+    CHARACTER_CHECK, CHARACTER_LEVEL_UP, DETAIL_CRIT_DAMAGE, DETAIL_MORE_CHECK, DETAIL_TAB_ON, TEAM_BADGE_1,
+    TEAM_BADGE_2, TEAM_BADGE_3)
 from assets.grow.kibo.asset import FEED_REFUND
 from assets.grow.level.asset import CELL_MINUS, LEVEL_CAPPED, LEVEL_CHECK, LEVEL_CONFIRM, LEVEL_UP_POPUP
 from module.base.button import ClickButton, get_button
 from module.exception import GameStuckError
 from module.ocr.ocr import Digit, DigitCounter, Ocr
+from module.ui.draggable_list import DragList
 from tasks.base.account import player_level_save
 from tasks.base.page import page_character, page_menu
 from tasks.base.ui import UI
@@ -49,6 +52,13 @@ OCR_STATS = (
     Digit((1110, 362, 1206, 383), name='OCR_STAT_ATK'),
     Digit((1110, 391, 1206, 412), name='OCR_STAT_DEF'),
 )
+# 暴击率 two rows further down, '5.0%'. 暴击伤害 is only in 属性加成, which the button in the last row opens and closes:
+# 29 px below 暴击率 in there, as far down as the texts of the gear sets above them leave it
+OCR_CRIT = Ocr((1110, 448, 1206, 470), name='OCR_CRIT')
+DETAIL_MORE = ClickButton((1125, 510, 1192, 528), name='DETAIL_MORE')
+DETAIL_LIST = DragList('DETAIL_LIST', area=(115, 200, 415, 606), drag_vector=(0.3, 0.4))
+CRIT_NUMBER = (330, 408)
+CRIT_ROW = 29
 
 # 升级 panel: the level ring and its exp, the 尤尼 owned
 OCR_PANEL_LEVEL = Digit((1000, 125, 1078, 168), name='OCR_PANEL_LEVEL')
@@ -139,11 +149,23 @@ class Panel:
         return stock_of(self.cells)
 
 
+def crit_percent(text):
+    """
+    Returns:
+        float: 195.7 of '195.7%', 0 for anything else: a point that was not read makes ten times as much of it
+    """
+    res = re.fullmatch(r'(\d{1,3}\.\d)%?', text.replace(' ', ''))
+    return float(res.group(1)) if res else 0
+
+
 @dataclass
 class Stats:
     hp: int
     atk: int
     defence: int
+    # 暴击率 and 暴击伤害 in percent as the page shows them, 5.0 and 150.0 at least. 0 if not read
+    crit: float = 0
+    crit_damage: float = 0
 
     def __str__(self):
         return f'HP {self.hp} / ATK {self.atk} / DEF {self.defence}'
@@ -428,6 +450,62 @@ class GrowCharacter(UI):
             last = stats
         logger.attr(f'Stats {row}', stats)
         return stats
+
+    def character_crit(self):
+        """
+        Returns:
+            tuple[float, float]: 暴击率 and 暴击伤害 of the selected character with its gear, in percent. (0, 0) if they
+                were not read
+
+        Pages:
+            in: page_character, tab 详情
+            out: the same
+        """
+        crit, last = (0, 0), None
+        unseen = Timer(1, count=2).start()
+        for _ in self.loop(timeout=(12, 24)):
+            if not self.appear(DETAIL_MORE_CHECK):
+                if self.appear(DETAIL_TAB_ON):
+                    self.click_interval(DETAIL_MORE, interval=3)
+                unseen.reset()
+                continue
+            seen = self.crit_rows_read()
+            if seen is not None and seen == last:
+                crit = seen
+                break
+            last = seen
+            if seen is not None:
+                unseen.reset()
+            elif unseen.reached():
+                if not DETAIL_LIST.drag(self):
+                    break
+                unseen.reset()
+        for _ in self.loop(timeout=(10, 20), skip_first=False):
+            if not self.appear(DETAIL_MORE_CHECK):
+                break
+            self.click_interval(DETAIL_MORE, interval=3)
+        return crit
+
+    def crit_rows_read(self):
+        """
+        Returns:
+            tuple[float, float] | None: 暴击率 and 暴击伤害 of 属性加成. None if they are not in sight, or if the row
+                above the icon is not the 暴击率 of the page: then it is the icon of something else
+
+        Pages:
+            in: 属性加成
+        """
+        if not self.appear(DETAIL_CRIT_DAMAGE):
+            return None
+        _, top, _, bottom = get_button(DETAIL_CRIT_DAMAGE).area
+        y = (top + bottom) // 2
+        crit, damage = (
+            crit_percent(Ocr((CRIT_NUMBER[0], at - 11, CRIT_NUMBER[1], at + 11), name=name)
+                         .ocr_single_line(self.device.image))
+            for at, name in ((y - CRIT_ROW, 'OCR_MORE_CRIT'), (y, 'OCR_MORE_CRIT_DAMAGE')))
+        if not crit or not damage or crit != crit_percent(OCR_CRIT.ocr_single_line(self.device.image)):
+            return None
+        return crit, damage
 
     # The badge character_kibo_level() read last, '80影蝠'
     kibo_badge = ''
