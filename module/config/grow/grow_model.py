@@ -148,6 +148,7 @@ class KiboGrow(a.GroupBase):
     Evolve: bool = False
     Training: bool = False
     TrainingGrade: LITERAL_KiboGrow_TrainingGrade = 'A'
+    TrainingCaught: bool = False
     TrainingKibo: str = ''
     Vein: bool = True
     VeinStage: e.Annotated[int, m.Meta(ge=1, le=5)] = 5

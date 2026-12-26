@@ -2,7 +2,8 @@
 潜能训练 on the device: one kibo trained with partners of the box, until nothing is left to gain.
 
 A partner is gone for good, so it is told three times, and any difference ends the trainings of the run:
-1. tasks/kibo_grow/train.py picks from what the 奇波盘点 recorded, and every one picked is read again in its house.
+1. tasks/kibo_grow/train.py picks from what the 奇波盘点 recorded, and every one picked is read again in its house. One
+   of a level that counts as raised has to show 0 exp on its own 奇波喂食 as well.
 2. On 选择陪练奇波 the panel of the partner has to show the score, the six grades and the factors of the record, without
    a crown, a mark or a lock, and what it shows has to pass the rules once more. 训练 is pressed right after that: the
    page behind it shows no more than the score.
@@ -31,12 +32,14 @@ from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
+from tasks.grow.keywords import GrowLine
 from tasks.kibo.box import KiboBox, species_named
 from tasks.kibo.box_inspector import (
     RELEASE_PAGE_OK, kibo_factor_chip, kibo_factor_names, kibo_gold_pixels, kibo_parse_stat_grade, kibo_score_bars,
     kibo_stat_grade, release_open, release_page_rewards, release_page_scores)
 from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.box_record import BoxKibo, BoxRecord
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import specials_unseen
 from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import ATTR_NAME, STAT_ATTR
@@ -45,8 +48,8 @@ from tasks.kibo_planner.model import kibo_plan_load
 from .feed import TIP_CLOSE, KiboFeed
 from .plan import GrowLog
 from .train import (
-    TrainPick, TrainRules, kibo_named, named_check, not_read, partner_houses, partner_stays, train_next, train_series,
-    training_open, wanted_families)
+    TrainPick, TrainRules, as_caught, kibo_mark, kibo_named, named_check, not_read, partner_houses, partner_stays,
+    train_next, train_rules, train_series, training_open, wanted_families)
 
 # The name of the item in the game
 SUPPLY_NAME = '潜能训练补给'
@@ -376,6 +379,38 @@ class KiboTrain(KiboFeed):
     One kibo
     """
 
+    def train_untouched(self, kibo: BoxKibo, record: BoxRecord) -> bool:
+        """
+        Returns:
+            bool: If 奇波喂食 shows a kibo of a level that counts as raised without exp, twice in a row: nothing was
+                put into it since it was caught. One with exp is kept in the record file, it is never looked at again
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        species, line = KiboSpecies.instances[kibo.species_id], GrowLine.kibo()
+        need, last, exp = line.exp_to(kibo.level, 0, kibo.level + 1), None, None
+        if self.kibo_house_goto(kibo.house) and self.box_select(species, kibo.score):
+            self.kibo_feed_open()
+            for _ in self.loop(timeout=(12, 12)):
+                panel, _ = self.kibo_read()
+                shown, _, score = self.feed_kibo_parse()
+                # What it takes to the next level tells that the number was read
+                now = panel.exp if (shown, score, panel.level, panel.total) == (
+                    species, kibo.score, kibo.level, need) else None
+                if now is not None and now == last:
+                    exp = now
+                    break
+                last = now
+            self.ui_ensure(page_kibo)
+        logger.info(f'潜能训练：{kibo.text()} 经验 {exp}')
+        if exp:
+            data, here = self.record.load(), {kibo_mark(k) for k in record.kibo}
+            raised = here.intersection(data.get('raised') or ()) | {kibo_mark(kibo)}
+            self.record.save({**data, 'raised': sorted(raised)})
+        return exp == 0
+
     def train_partners(
             self, trained: BoxKibo, record: BoxRecord, rules: TrainRules, supplies: int) -> Optional[List[BoxKibo]]:
         """
@@ -400,6 +435,10 @@ class KiboTrain(KiboFeed):
                 rows = [k for k in todo if k.house == house]
                 done = read if box.box_confirm_reads(house, rows, record) else out
                 done.update(k.slot for k in rows)
+                # As it was read just now: another one may stand there
+                slots = {k.slot for k in rows} & read
+                out |= {k.slot for k in record.kibo if k.slot in slots and as_caught(k)
+                        and not partner_stays(k, trained, rules) and not self.train_untouched(k, record)}
             record.save()
             out |= {k.slot for k in record.kibo if k.slot in read and partner_stays(k, trained, rules)}
         return [k for k in record.kibo if k.slot in read - out] if opened else None
@@ -511,7 +550,8 @@ class KiboTrain(KiboFeed):
         return True
 
     def train_rules(self) -> TrainRules:
-        return TrainRules(grade_ceiling=self.config.KiboGrow.TrainingGrade)
+        own = self.config.KiboGrow
+        return replace(train_rules(self.config), grade_ceiling=own.TrainingGrade, caught=own.TrainingCaught)
 
     def train_blocked(self, box: Sequence[BoxKibo]) -> str:
         """Why no kibo of the box may be used up at all, '' if some may: nobody knows then what the player keeps"""

@@ -460,6 +460,52 @@ class TestTraining:
         self.box(main, bug(**change))
         assert self.run(main) == [] and main.device.names == []
 
+    @pytest.mark.parametrize('setting, untouched', [(False, True), (True, False), (True, True)])
+    def test_caught(self, main, monkeypatch, setting, untouched):
+        """A partner of Lv.21 only by the setting, and only after a look at its exp"""
+        looks = []
+        monkeypatch.setattr(main, 'train_untouched', lambda kibo, record: looks.append(kibo.score) or untouched)
+        main.config.KiboGrow.TrainingCaught = setting
+        self.box(main, bug(level=21))
+        said = self.run(main)
+        assert looks == [4864] * setting and bool(said) == (setting and untouched)
+        assert ('RELEASE_PAGE_OK' in main.device.names) == (setting and untouched)
+
+    def test_caught_now(self, main, monkeypatch):
+        """The record says Lv.1, in its house it is Lv.21: the look at its exp is not left out"""
+        def read(self, house, rows, record):
+            for kibo in rows:
+                record.replace(replace(kibo, reads=2, level=21))
+            return True
+
+        monkeypatch.setattr(train_page.KiboBox, 'box_confirm_reads', read)
+        looks = []
+        monkeypatch.setattr(main, 'train_untouched', lambda kibo, record: looks.append(kibo.level))
+        main.config.KiboGrow.TrainingCaught = True
+        self.box(main, bug(reads=1))
+        assert self.run(main) == [] and looks == [21]
+
+    @pytest.mark.parametrize('change, exp, untouched', [
+        ({}, None, True), ({}, 40, False), (dict(level=23), None, False), (dict(score=6013), None, False)])
+    def test_untouched(self, main, monkeypatch, change, exp, untouched):
+        """The frame is a 小浮蝶 Lv.21 of 6012 with 0/300. What shows another kibo says nothing of this one"""
+        monkeypatch.setattr(main, 'kibo_house_goto', lambda house: True)
+        monkeypatch.setattr(main, 'box_select', lambda species, score: True)
+        monkeypatch.setattr(main, 'kibo_feed_open', lambda: setattr(main.device, 'page', 'feed'))
+        real = main.kibo_read
+        if exp is not None:
+            monkeypatch.setattr(main, 'kibo_read', lambda: (replace(real()[0], exp=exp), 80))
+        partner = bug(**{'score': 6012, 'level': 21, **change})
+        self.box(main, partner)
+        main.record.save({'raised': ['1/2/3'], 'trained': []})
+        assert main.train_untouched(partner, BoxRecord.for_config(main.config)) == untouched
+        assert main.device.page == 'box'
+        # Kept as long as it is in the box
+        kept = [f'{BUG.id}/6012/21'] if exp else ['1/2/3']
+        data = main.record.load()
+        assert data['raised'] == kept and data['trained'] == []
+        assert main.train_rules().raised == set(kept)
+
     @pytest.mark.parametrize('change', [
         dict(stats={**GRADES, 'hp': 'C'}), dict(genes=GENES[:3]), dict(genes=[*GENES[:3], '坚毅·普通']),
         dict(score=4964), dict(gold=0)])
