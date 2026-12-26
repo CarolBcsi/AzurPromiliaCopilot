@@ -15,10 +15,10 @@ from tasks.base import account
 from tasks.event import shop as event
 from tasks.shop import memory as mod
 from tasks.shop import shiny
-from tasks.shop.clerk import ShopReceipt, plan_decided, shop_hold
+from tasks.shop.clerk import UNTOLD, ShopReceipt, plan_decided, shop_hold
 from tasks.shop.keywords import Shop as Shops
 from tasks.shop.keywords import ShopGoods
-from tasks.shop.planner import filter_wanted, goods_class, plan_purchase
+from tasks.shop.planner import SHINY_FILTER_DEFAULT, filter_wanted, goods_class, plan_purchase
 from tasks.shop.shop import Shop
 from tasks.shop.ui import ShopCard, shop_offers
 
@@ -389,6 +389,129 @@ class TestShiny:
         main.left[goods.id] = 3
         main.shop_trade(shiny.SHINY_GRID, None, SHINY, 900000, buyable=[goods], filter_text=(goods_class(goods),))
         assert main.bought == {goods.id: 3}
+
+
+class TestGuideRest:
+    """Live 12-27: the coin guide had bought all its goods, 192300 of 1000000 coins were left of the week and expired"""
+    CONF = SimpleNamespace(Filter=tuple(SHINY_FILTER_DEFAULT.split(' > ')), WeeklySpend=1000000, CoinReserve=300000)
+    GUIDE = shiny.guide_shiny_goods()
+    # What the logs of December show of the owner's page, the rest of the permanent goods is bought
+    LEFT = {2030402: 8, 2030403: 1, 2030404: 1, 2030405: 1, 2030304: 1, 2030305: 2, 2030306: 2, 2030105: 4, 2040101: 3,
+            2040103: 2, 2040202: 3, 2040401: 1, 2040307: 1, 2040303: 30, 2040402: 30}
+
+    @pytest.fixture
+    def main(self, day, monkeypatch):
+        day.level = 60
+        left = {g.id: 0 for g in SHINY if g.period == 'permanent' and goods_class(g) != 'cards'}
+        main = PagedShop(monkeypatch, SHINY, shiny.SHINY_GRID, left={**left, **self.LEFT}, balance=8212000)
+        week = main.config.ShopShinySpent
+        week.add = lambda n: setattr(week, 'Value', week.Value + n)
+        return main
+
+    def sell_out(self, main):
+        main.left.update({g.id: 0 for g in self.GUIDE})
+        main.config.ShopShinySpent.Value = 807700
+
+    def others(self, main):
+        return [ShopGoods.find(ident) for ident in main.bought if ShopGoods.find(ident) not in self.GUIDE]
+
+    def test_rest_of_the_week(self, main):
+        self.sell_out(main)
+        main.shiny_trade(self.CONF)
+        assert main.bought and not set(main.bought) & {g.id for g in self.GUIDE}
+        # The class order: gear before kibo, eggs and cards, 500000 for 织造图谱 are more than what is left
+        assert {2030404, 2030304, 2040307, 2040103, 2040202} <= set(main.bought) and 2030402 not in main.bought
+        assert 990000 < main.config.ShopShinySpent.Value <= 1000000
+
+    def test_guide_first(self, main):
+        main.shiny_trade(self.CONF)
+        weekly = {g.id: g.limit for g in self.GUIDE if g.period == 'weekly'}
+        assert {ident: main.bought.get(ident) for ident in weekly} == weekly
+        assert self.others(main)
+        assert main.config.ShopShinySpent.Value <= 1000000
+
+    def test_default_budget(self, main, day):
+        # Nothing changes for a player with 50000 a week: it does not pay all goods of the guide
+        conf = SimpleNamespace(**{**vars(self.CONF), 'WeeklySpend': 50000, 'CoinReserve': 20000})
+        for date in (23, 24, 25):
+            day.time = day.time.replace(day=date)
+            main.shiny_trade(conf)
+        assert main.bought and not self.others(main)
+        # nor is the list read for the rest
+        main.config.ShopShinySpent.Value = 50000
+        assert main.reads_of(main.shiny_trade, conf) == 0
+
+    @pytest.mark.parametrize('sign', ['limit not read', 'not found'])
+    def test_goods_of_the_guide_in_doubt(self, main, sign):
+        # Its price stays: it may be on sale tomorrow
+        self.sell_out(main)
+        goods = ShopGoods.find(2030409)
+        if sign == 'limit not read':
+            main.left[goods.id] = -1
+        else:
+            main.goods = [g for g in SHINY if g != goods]
+        main.shiny_trade(self.CONF)
+        assert goods.id not in main.bought
+        assert main.config.ShopShinySpent.Value <= 1000000 - goods.price * goods.limit
+
+    def test_permanent_goods_not_found(self, main):
+        # The scan does not prove that they are gone (live 12-27): bought long ago, or on sale next week as well
+        self.sell_out(main)
+        main.shop_scan_start = lambda grid: setattr(main, 'shiny_top', False)
+        main.shiny_trade(self.CONF)
+        assert not main.shop_whole and main.config.ShopShinySpent.Value > 990000
+
+    def test_list_that_does_not_move(self, main):
+        # Most weekly goods of the guide were not read: what they cost with their whole limit stays
+        main.move = lambda forward: False
+        main.shiny_trade(self.CONF)
+        weekly = shiny.counted([(g, g.limit) for g in self.GUIDE if g.period == 'weekly'])
+        assert weekly == 781000
+        assert shiny.counted([(g, main.bought[g.id]) for g in self.others(main)]) <= 1000000 - weekly
+
+    @pytest.mark.parametrize('sign', ['limit not read', 'not found'])
+    def test_gacha_tickets_in_doubt(self, main, sign):
+        # They do not count for the week, the coins for them stay all the same
+        self.sell_out(main)
+        ticket = ShopGoods.find(2030401)
+        if sign == 'limit not read':
+            main.left[ticket.id] = -1
+        else:
+            main.shop_scan_start = lambda grid: setattr(main, 'shiny_top', False)
+        main.balance = 300000 + 2 * ticket.price + 20000
+        main.shiny_trade(self.CONF)
+        assert main.balance >= 300000 + 2 * ticket.price
+
+    def test_coin_reserve(self, main):
+        self.sell_out(main)
+        main.balance = 340000
+        main.shiny_trade(self.CONF)
+        assert main.bought and main.balance >= 300000
+
+    def test_other_days(self, main, day):
+        self.sell_out(main)
+        for date in (23, 24, 25):
+            day.time = day.time.replace(day=date)
+            main.shiny_trade(self.CONF)
+        assert main.config.ShopShinySpent.Value <= 1000000
+        # Nothing is on sale for what is left
+        assert main.reads_of(main.shiny_trade, self.CONF) == 0
+
+    def test_open_purchase(self, main, day, cut):
+        # Cut off right after 购买 and nothing tells how it ended: not bought a second time
+        self.sell_out(main)
+        goods = ShopGoods.find(2030403)
+        cut('shiny', goods, 1)
+        main.shop_settle_receipt = lambda note, cards, candidates, page_shown: (UNTOLD, False, False)
+        main.shiny_trade(self.CONF)
+        assert main.bought and goods.id not in main.bought
+
+    def test_without_the_guide(self, main, day):
+        day.guide = False
+        seen = []
+        main.shop_trade = lambda *args, **kwargs: seen.append(kwargs) or []
+        main.shiny_trade(self.CONF)
+        assert 'rest' not in seen[0] and seen[0]['filter_text'] == self.CONF.Filter and seen[0]['buyable'] is None
 
 
 class TestFingerprint:

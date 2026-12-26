@@ -84,7 +84,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（危机讨伐每周限购）"
+          "training": "潜能训练补给（危机讨伐每周、闪亮奇珍每月限购）"
         }
       },
       "en-US": {
@@ -107,7 +107,7 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (weekly at 危机讨伐)"
+          "training": "Potential training supplies (weekly at 危机讨伐, monthly at 闪亮奇珍)"
         }
       },
       "ja-JP": {
@@ -130,7 +130,7 @@
           "books": "書籍",
           "currency": "ユニ",
           "home": "農園素材（農園に足りない分のみ：建材・月光麻・食材）",
-          "training": "潜在能力訓練の補給（危機討伐で週間限定）"
+          "training": "潜在能力訓練の補給（危機討伐は週間、煌めく珍品は月間限定）"
         }
       }
     },
@@ -190,7 +190,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（危机讨伐每周限购）"
+          "training": "潜能训练补给（危机讨伐每周、闪亮奇珍每月限购）"
         }
       },
       "en-US": {
@@ -213,7 +213,7 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (weekly at 危机讨伐)"
+          "training": "Potential training supplies (weekly at 危机讨伐, monthly at 闪亮奇珍)"
         }
       },
       "ja-JP": {
@@ -236,7 +236,7 @@
           "books": "書籍",
           "currency": "ユニ",
           "home": "農園素材（農園に足りない分のみ：建材・月光麻・食材）",
-          "training": "潜在能力訓練の補給（危機討伐で週間限定）"
+          "training": "潜在能力訓練の補給（危機討伐は週間、煌めく珍品は月間限定）"
         }
       }
     },
@@ -352,7 +352,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（危机讨伐每周限购）"
+          "training": "潜能训练补给（危机讨伐每周、闪亮奇珍每月限购）"
         }
       },
       "en-US": {
@@ -375,7 +375,7 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (weekly at 危机讨伐)"
+          "training": "Potential training supplies (weekly at 危机讨伐, monthly at 闪亮奇珍)"
         }
       },
       "ja-JP": {
@@ -398,7 +398,7 @@
           "books": "書籍",
           "currency": "ユニ",
           "home": "農園素材（農園に足りない分のみ：建材・月光麻・食材）",
-          "training": "潜在能力訓練の補給（危機討伐で週間限定）"
+          "training": "潜在能力訓練の補給（危機討伐は週間、煌めく珍品は月間限定）"
         }
       }
     },
@@ -440,7 +440,7 @@
     "Filter": {
       "zh-CN": {
         "name": "购买类别",
-        "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
+        "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。打开「家园币攻略模式」时，先买原初水滴和每周限购的养成商品，这些都买完后，每周上限剩下的部分才按这里的类别买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
         "option_i18n": {
           "gacha": "抽卡券（忆痕）",
           "stamina": "体力药水（原初水滴，仅闪亮奇珍）",
@@ -458,12 +458,12 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（危机讨伐每周限购）"
+          "training": "潜能训练补给（危机讨伐每周、闪亮奇珍每月限购）"
         }
       },
       "en-US": {
         "name": "Classes to buy",
-        "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
+        "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. With the homestead coin guide on, 原初水滴 and the weekly growth goods come first, these classes get what is left of the weekly limit once those are bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
         "option_i18n": {
           "gacha": "Gacha tickets",
           "stamina": "Stamina potion (原初水滴, Shiny Shop only)",
@@ -481,12 +481,12 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (weekly at 危机讨伐)"
+          "training": "Potential training supplies (weekly at 危机讨伐, monthly at 闪亮奇珍)"
         }
       },
       "ja-JP": {
         "name": "購入カテゴリ",
-        "help": "選んだカテゴリの順番に、購入上限のある商品を購入します（ガチャ券は常に最優先）。一覧にないカテゴリは購入しません。秘虹晶は一切使わず、スタミナ・乗りもの・幻彩のステラカード・購入上限のない商品も購入しません。",
+        "help": "選んだカテゴリの順番に、購入上限のある商品を購入します（ガチャ券は常に最優先）。一覧にないカテゴリは購入しません。「農園コイン金策モード」が有効なときは、「原初の雫」と週間限定の育成商品を先に購入し、すべて購入したあとに残った週の上限で、このカテゴリの商品を購入します。秘虹晶は一切使わず、スタミナ・乗りもの・幻彩のステラカード・購入上限のない商品も購入しません。",
         "option_i18n": {
           "gacha": "ガチャ券（無垢な痕跡など）",
           "stamina": "スタミナ回復薬（原初の雫、煌めく珍品のみ）",
@@ -504,7 +504,7 @@
           "books": "書籍",
           "currency": "ユニ",
           "home": "農園素材（農園に足りない分のみ：建材・月光麻・食材）",
-          "training": "潜在能力訓練の補給（危機討伐で週間限定）"
+          "training": "潜在能力訓練の補給（危機討伐は週間、煌めく珍品は月間限定）"
         }
       }
     },
@@ -736,7 +736,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（危机讨伐每周限购）"
+          "training": "潜能训练补给（危机讨伐每周、闪亮奇珍每月限购）"
         }
       },
       "en-US": {
@@ -759,7 +759,7 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (weekly at 危机讨伐)"
+          "training": "Potential training supplies (weekly at 危机讨伐, monthly at 闪亮奇珍)"
         }
       },
       "ja-JP": {
@@ -782,7 +782,7 @@
           "books": "書籍",
           "currency": "ユニ",
           "home": "農園素材（農園に足りない分のみ：建材・月光麻・食材）",
-          "training": "潜在能力訓練の補給（危機討伐で週間限定）"
+          "training": "潜在能力訓練の補給（危機討伐は週間、煌めく珍品は月間限定）"
         }
       }
     }
@@ -879,7 +879,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（危机讨伐每周限购）"
+          "training": "潜能训练补给（危机讨伐每周、闪亮奇珍每月限购）"
         }
       },
       "en-US": {
@@ -902,7 +902,7 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (weekly at 危机讨伐)"
+          "training": "Potential training supplies (weekly at 危机讨伐, monthly at 闪亮奇珍)"
         }
       },
       "ja-JP": {
@@ -925,7 +925,7 @@
           "books": "書籍",
           "currency": "ユニ",
           "home": "農園素材（農園に足りない分のみ：建材・月光麻・食材）",
-          "training": "潜在能力訓練の補給（危機討伐で週間限定）"
+          "training": "潜在能力訓練の補給（危機討伐は週間、煌めく珍品は月間限定）"
         }
       }
     },
@@ -994,7 +994,7 @@
           "books": "书籍",
           "currency": "尤尼",
           "home": "家园材料（只买家园缺的：建材、月麻、食材）",
-          "training": "潜能训练补给（危机讨伐每周限购）"
+          "training": "潜能训练补给（危机讨伐每周、闪亮奇珍每月限购）"
         }
       },
       "en-US": {
@@ -1017,7 +1017,7 @@
           "books": "Books",
           "currency": "Uni",
           "home": "Homestead materials (only what the homestead lacks)",
-          "training": "Potential training supplies (weekly at 危机讨伐)"
+          "training": "Potential training supplies (weekly at 危机讨伐, monthly at 闪亮奇珍)"
         }
       },
       "ja-JP": {
@@ -1040,7 +1040,7 @@
           "books": "書籍",
           "currency": "ユニ",
           "home": "農園素材（農園に足りない分のみ：建材・月光麻・食材）",
-          "training": "潜在能力訓練の補給（危機討伐で週間限定）"
+          "training": "潜在能力訓練の補給（危機討伐は週間、煌めく珍品は月間限定）"
         }
       }
     },

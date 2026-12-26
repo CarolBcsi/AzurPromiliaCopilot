@@ -31,15 +31,15 @@
     "CoinGuide": {
       "zh-CN": {
         "name": "家园币攻略模式",
-        "help": "按金料理需求种植、磨粉和排产。每日采购种子受家园币余额和采购上限约束。"
+        "help": "按金料理需求种植、磨粉和排产。每日采购种子受家园币余额和采购上限约束。闪亮奇珍先买抽卡券、原初水滴和每周限购的养成商品，全部买完后，每周上限剩下的部分按那里的「购买类别」买。"
       },
       "en-US": {
         "name": "Homestead coin guide",
-        "help": "Farm, mill and cook for gold dishes. Daily seed purchases respect the coin reserve and spending cap."
+        "help": "Farm, mill and cook for gold dishes. Daily seed purchases respect the coin reserve and spending cap. 闪亮奇珍 buys gacha tickets, 原初水滴 and the weekly growth goods first, its classes to buy get what is left of its weekly limit once those are bought."
       },
       "ja-JP": {
         "name": "農園コイン金策モード",
-        "help": "金品質の料理に必要な量に合わせて、栽培・製粉・生産を計画します。毎日の種の購入は、輝くコインの残高と購入上限の範囲内で行います。"
+        "help": "金品質の料理に必要な量に合わせて、栽培・製粉・生産を計画します。毎日の種の購入は、輝くコインの残高と購入上限の範囲内で行います。煌めく珍品ではガチャ券、「原初の雫」、週間限定の育成商品を先に購入し、すべて購入したあとに残った週の上限で「購入カテゴリ」の商品を購入します。"
       }
     },
     "PlainDishes": {

@@ -7,6 +7,8 @@ top right is shortened (38.9万). A sold-out card says 已售罄 and moves to th
 The coins come in every day from the home orders and the homestead spends them too (seeds, the 家园扩建许可), so
 the shop spends at most ShopShiny.WeeklySpend a week (50000) on goods other than gacha tickets and keeps
 ShopShiny.CoinReserve; the 纯粹忆痕 of 角色养成 (3000, 3000 and 30000) are bought as soon as they are unlocked.
+With Home.CoinGuide the goods of the guide come first, and the classes of ShopShiny.Filter get what is left of the week
+once every goods of the guide is paid for.
 """
 from alasio.logger import logger
 
@@ -19,11 +21,11 @@ from module.ui.draggable_list import DragList
 from tasks.base.account import player_level_today
 from tasks.base.page import page_home_rare_shop
 from tasks.home.base import home_coin_guide, known_player_level
-from tasks.shop.clerk import ShopClerk, ShopDialog, spent
+from tasks.shop.clerk import ShopClerk, ShopDialog, limit_read, spent
 from tasks.shop.keywords import Shop_200022, Shop_200023, Shop_200024, Shop_200025, Shop_200026
 from tasks.shop.memory import SoldOut
-from tasks.shop.planner import GACHA, goods_class
-from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr
+from tasks.shop.planner import GACHA, filter_wanted, goods_class, plan_purchase
+from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr, shop_offers
 
 # The sections of the list from the top
 SHINY_SHOPS = (Shop_200022, Shop_200023, Shop_200024, Shop_200026, Shop_200025)
@@ -37,6 +39,8 @@ SHINY_GRID = CardGrid(
     drag=DragList('SHINY_GRID', area=(195, 120, 1215, 690), direction='down', drag_vector=(0.45, 0.55),
                   drag_area=(358, 160, 371, 650), close=SHOP_DIALOG_CLOSE),
     countdown=False, dark_names=True)
+# What the coin guide buys, in order, whatever ShopShiny.Filter says
+GUIDE_FILTER = ('gacha', 'stamina', 'runes', 'materials', 'exp')
 # The dialog of a card: [coin] price, the struck-through price before the discount, | 购买 (ShopClerk.shop_dialog_price)
 SHINY_DIALOG = ShopDialog(
     name='SHINY_DIALOG',
@@ -67,6 +71,14 @@ def guide_shiny_goods():
             if goods_class(goods) == GACHA or goods in growth and (
                 goods.period == 'weekly'
                 or goods.period == 'permanent' and goods.price < weekly.get(goods.item[:2], 0))]
+
+
+def counted(plan):
+    """
+    Returns:
+        int: What a plan spends of ShopShiny.WeeklySpend, gacha tickets do not count
+    """
+    return spent([(goods, n) for goods, n in plan if goods_class(goods) != GACHA])
 
 
 class ShinyMemory(SoldOut):
@@ -132,6 +144,74 @@ class ShinyShop(ShopClerk):
         self.device.click(SHINY_TAB_TOP)
         self.shop_settle(SHINY_GRID)
 
+    def shiny_unpaid(self, sold, cards=None, plan=()):
+        """
+        What the coin guide would still buy this week with coins enough. Goods nobody has read count with their limit.
+
+        Args:
+            sold (list[ShopGoods]): Known to be sold out or out of reach
+            cards (dict[ShopGoods, ShopCard]): shop_scan()
+            plan (list[tuple[ShopGoods, int]]): What is bought now
+
+        Returns:
+            list[tuple[ShopGoods, int]]:
+        """
+        level = known_player_level(self.config, default=0)
+        cards, plan = cards or {}, dict(plan)
+        out = []
+        for goods in filter_wanted(guide_shiny_goods(), GUIDE_FILTER):
+            if goods in sold or 0 < level < goods.player_level:
+                continue
+            card = cards.get(goods)
+            read = card is not None and card.left >= 0 and limit_read(card, cards)
+            count = (card.left if read else goods.limit) - plan.get(goods, 0)
+            if count > 0:
+                out.append((goods, count))
+        return out
+
+    def shiny_rest(self, conf, balance, budget, memory):
+        """
+        The coin guide ends with its own goods, whatever is left of the week expired with them (live 12-27: 192300 of
+        1000000, with 8.2 million coins). Now ShopShiny.Filter gets it, but never the price of a goods of the guide
+        that is still on sale. A permanent one that was not found is most likely bought, and does not expire: the week
+        is not kept for it, the coins for a ticket are.
+
+        Args:
+            conf: ShopShiny
+            balance (int):
+            budget (int): Left of ShopShiny.WeeklySpend
+            memory (ShinyMemory):
+
+        Returns:
+            dict: `also` and `rest` of shop_trade()
+        """
+        sold = memory.goods()
+        guide = guide_shiny_goods()
+        others = [g for shop in SHINY_SHOPS for g in shop.goods if g not in guide]
+        wants, eggs = self._kibo_planner_shop_hints()
+
+        def rest(cards, plan, budget):
+            gone = [g for g in self.shop_unseen
+                    if g.period == 'permanent' and (self.shop_whole or goods_class(g) != GACHA)]
+            unpaid = self.shiny_unpaid([*sold, *gone], cards, plan)
+            free = budget - counted(plan) - counted(unpaid)
+            logger.attr('ShinyRest', f'{max(free, 0)} for {", ".join(conf.Filter)}, '
+                                     f'{counted(unpaid)} stay for the coin guide')
+            if free <= 0:
+                return []
+            return plan_purchase(
+                shop_offers(cards, others), balance - spent(plan) - spent(unpaid), filter_text=conf.Filter,
+                reserve=conf.CoinReserve, budget=free, record=self.shop_codex, labour=self.shop_labour,
+                kibo_wants=wants, egg_priority=eggs)
+
+        # The first scan of a week or after an update reads the whole list anyway, on other days it has to be worth one
+        weekly = [(g, n) for g, n in self.shiny_unpaid(sold) if g.period != 'permanent']
+        if memory.known and budget <= counted(weekly):
+            return {}
+        most = min(budget, balance - conf.CoinReserve)
+        also = [g for g in filter_wanted(others, conf.Filter, kibo_wants=wants) if g not in sold and g.price <= most]
+        return dict(also=also, rest=rest) if also else {}
+
     def shiny_trade(self, conf):
         """
         Buy what the plan asks for in 闪亮奇珍.
@@ -170,17 +250,17 @@ class ShinyShop(ShopClerk):
                              today=player_level_today(self.config))
         sold = memory.goods()
         logger.attr('ShinySoldOut', ', '.join(f'{g.cn}({g.id})' for g in sold) or 'not known, read everything')
-        schedule = ('gacha', 'stamina', 'runes', 'materials', 'exp') if guide else conf.Filter
-        bought = self.shop_trade(SHINY_GRID, SHINY_DIALOG, candidates, balance, filter_text=schedule,
+        bought = self.shop_trade(SHINY_GRID, SHINY_DIALOG, candidates, balance,
+                                 filter_text=GUIDE_FILTER if guide else conf.Filter,
                                  buyable=guide_shiny_goods() if guide else None,
                                  # to the end of the list for goods it does not find, only that proves they are gone
                                  sections=None, reserve=reserve, budget=budget,
                                  record=self.shop_codex, labour=self.shop_labour, expensive=guide, book=book,
-                                 counter='shiny', sold=sold)
+                                 counter='shiny', sold=sold,
+                                 **(self.shiny_rest(conf, balance, budget, memory) if guide else {}))
         if self.shop_read is not None:
             memory.learn(self.shop_read, self.shop_unseen if self.shop_whole else [])
-        capped = spent([(g, n) for g, n in bought if goods_class(g) != GACHA])
         if bought:
             after = self.shop_balance(lambda: SHINY_BALANCE.ocr_single_line(self.device.image))
-            logger.attr('Balance', f'{balance} -> {after}, spent {self.shop_spent}, {capped} of the week')
+            logger.attr('Balance', f'{balance} -> {after}, spent {self.shop_spent}, {counted(bought)} of the week')
         return bought

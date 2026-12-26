@@ -685,6 +685,7 @@ class ShopUI(UI):
             view = self.image_crop(grid.area)
             if last_view is not None and not views_overlap(last_view, view, vertical=grid.drag.vertical):
                 self._shop_scan_gaps += 1
+                logger.info(f'View {view_idx} may not go on where the one before ended')
             last_view = view
             if last_section is not None:
                 past_wanted = any(section_idx.get(kw.shop, -1) > last_section for kw in matched_keywords)
