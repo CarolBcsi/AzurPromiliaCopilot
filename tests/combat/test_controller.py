@@ -535,18 +535,36 @@ class TestKits:
 
     @image('combat/hud_xiaoyu.webp')
     def test_bench_ultimate(self, main: Combat, clock, monkeypatch):
-        # Off the field the members charge their ultimate (3.8 %/s measured): once one is full for a while it comes in
+        # Off the field the members charge their ultimate (1.2 %/s measured): once one is full for a while it comes in
         # for it, casts it before it leaves, and the main dealer comes back
-        game = FakeGame(main, clock, monkeypatch, TRIO, charge_on=0.02, charge_off=0.038)
-        game.run(90)
+        game = FakeGame(main, clock, monkeypatch, TRIO, charge_on=0.02, charge_off=0.012)
+        game.run(240)
         by_slot = {slot: [t for t, s in game.ultimates if s == slot] for slot in TRIO}
-        # Every member cast its ultimate more than once, the bench ones within ~30 s of each other
+        # Every member cast its ultimate more than once, the bench ones soon after their ring was full (83 s)
         assert all(len(times) >= 2 for times in by_slot.values()), by_slot
         for slot in (2, 3):
             times = by_slot[slot]
-            assert all(b - a < 40 for a, b in zip(times, times[1:])), (slot, times)
+            assert all(b - a < 95 for a, b in zip(times, times[1:])), (slot, times)
         # Nobody left the field with a full ring: after each departure the energy of the one leaving was not full
         assert game.left_full == 0
+
+    @image('combat/hud_xiaoyu.webp')
+    @pytest.mark.parametrize('fill, off, comes', [
+        # Left with 0.73 the avatar came back after 11 s with 0.85, its skill dark (恒溯圜影VII 12-26): for nothing
+        (0.73, 11, False), (0.73, 19, False), (0.73, 21, True), (0.92, 6, False), (0.92, 8, True), (0.3, 23, False)])
+    def test_support_comes_for_its_ultimate(self, main: Combat, clock, monkeypatch, fill, off, comes):
+        FakeGame(main, clock, monkeypatch, TRIO).run(12)
+        now = clock.perf_counter()
+        dealer, visitor, support = (main._control_members[slot] for slot in (1, 2, 3))
+        main._control_slot, main._control_sides, main._control_arrived = 1, [2, 3], now - 5
+        main._control_pending, main._control_followup, main._control_stay = {}, 0., 0.
+        # Nobody has a skill, and the buff of the support lasts
+        for member in (dealer, visitor, support):
+            member.used, member.recharge = member.profile.skill_charges, now + 9
+            member.fill, member.left, member.bench_at = 0., now - 5, now - 5
+        dealer.reading = 0.1
+        support.fill, support.left, support.bench_at = fill, now - off, now - off
+        assert main.control_plan(dealer, now) == (3 if comes else None)
 
     @image('combat/hud_xiaoyu.webp')
     def test_team_kept_between_field_fights(self, main: Combat, clock, monkeypatch):
