@@ -10,6 +10,6 @@ def kibo_box_of_a_catch(monkeypatch, kibo_box_file):
 
 
 @pytest.fixture(autouse=True)
-def own_kibo_never_read(monkeypatch):
-    from tasks.kibo import special_way
-    monkeypatch.setattr(special_way, '_FOLLOWER_READ', [])
+def own_kibo_never_read():
+    from tasks.kibo.kibo import FOLLOWER_READ
+    FOLLOWER_READ.clear()

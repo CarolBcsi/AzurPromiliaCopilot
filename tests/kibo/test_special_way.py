@@ -6,11 +6,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from tasks.kibo import special, special_way
+from tasks.kibo import special
+from tasks.kibo.kibo import FOLLOWER_READ
 from tasks.kibo.special_catch import CATCH_METRES, CHECK_METRES, SpecialKiboCatch
-from tasks.kibo.special_way import ELITE_LANDING, ELITE_METRES, FOLLOWER_METRES, elite_at
+from tasks.kibo.special_record import elite_at
+from tasks.kibo.special_way import ELITE_LANDING, ELITE_METRES, FOLLOWER_METRES
 from tasks.map.bigmap.bigmap import BigMap
 from tasks.map.control.control import MapControl
+from tasks.map.control.state import NavState
 from tasks.map.control.waypoint import KeepOff, Waypoint
 from tasks.map.world.world import World
 from tests.kibo.test_special_approach import Place, on_the_minimap  # noqa: F401
@@ -34,12 +37,8 @@ class Way(Place):
     def follower_state(self):
         return self.states.pop(0) if len(self.states) > 1 else self.states[0]
 
-    def follower_set(self, out):
-        self.log.append('out' if out else 'away')
-        if not out and self.obeys is not None:
-            self.obeys -= 1
-            if self.obeys <= 0:
-                self.states = ['away']
+    def follower_may_come(self):
+        return True
 
     kibo_follower_away = SpecialKiboCatch.kibo_follower_away
     goto = SpecialKiboCatch.goto
@@ -55,12 +54,20 @@ def walks(monkeypatch, on_the_minimap):  # noqa: F811
         self.log.append((self.states[0], waypoints[-1].keep_off))
         return ['arrive'] * len(waypoints)
 
+    def follower_set(self, out):
+        self.log.append('out' if out else 'away')
+        if not out and self.obeys is not None:
+            self.obeys -= 1
+            if self.obeys <= 0:
+                self.states = ['away']
+
     def teleport(self, teleport):
         self.log.append('teleport')
         self.states, self.obeys = ['out'], 1
         return True
 
     monkeypatch.setattr(MapControl, 'goto', goto)
+    monkeypatch.setattr(NavState, 'follower_set', follower_set)
     monkeypatch.setattr(BigMap, 'teleport', teleport)
 
 
@@ -115,13 +122,29 @@ class TestOwnKibo:
         main.states = ['']
         assert main.goto(self.END) == ['arrive'] and not main.turns
 
+    def test_it_came_out_again(self):
+        """After a catch it is let out, and the next place to go to is a walk away. Its button is not readable then"""
+        main = Way(['away'])
+        main.goto(self.END)
+        main.follower_set(True)
+        main.states = ['', '', '', 'out']
+        main.goto(self.END)
+        assert main.log == [('away', None), 'out', 'away', ('away', None)]
+
+    def test_read_by_another_task(self):
+        """The farm puts it away as well: this player has that button"""
+        main = Way(['out'])
+        main.kibo_follower_away()
+        main.states, main.obeys = [''], None
+        assert Way(['']).goto(self.END) == ['follower']
+
     def test_a_player_without_that_button(self):
         """As before: one look more, not no special kibo at all"""
         main = Way([''])
         assert main.goto(self.END) == ['arrive'] and main.goto(self.END) == ['arrive']
         assert main.log == [('', None)] * 2 and len(main.turns) == 3
         # It was read an hour ago: it is there
-        special_way._FOLLOWER_READ[:] = [True]
+        FOLLOWER_READ[:] = [True]
         assert Way(['']).goto(self.END) == ['follower']
 
     def test_the_walks_of_a_search_are_as_they_were(self):
@@ -168,7 +191,7 @@ class TestWayBack:
         assert main.special_back_way(dict(plane=101000, x=ROW[0], z=ROW[1], y=257.)) is None
         assert main.log[:-1] == steps
         state, keep = main.log[-1]
-        assert state == 'away' and keep.position == ROW and keep.metres >= ELITE_METRES
+        assert state == 'away' and keep.position == ELITE and keep.metres >= ELITE_METRES
         assert keep.landing >= ELITE_LANDING and not keep.or_land
 
     @pytest.mark.parametrize('found, hidden, comes', [
@@ -206,14 +229,18 @@ class TestDistance:
         main.goto(Waypoint(ALONE, threshold=threshold))
         assert main.log[-1][1] == (None if keep is None else KeepOff(ALONE, keep, keep + 3.))
 
-    @pytest.mark.parametrize('at', ['_special_at', '_special_to'])
+    @pytest.mark.parametrize('at', ['_special_at', '_special_to', 'kibo'])
     @pytest.mark.parametrize('threshold', [3., CATCH_METRES, CHECK_METRES])
     def test_the_place_of_an_elite(self, at, threshold):
         main = Way(['away'])
-        setattr(main, at, ROW)
+        if at != 'kibo':
+            setattr(main, at, ROW)
         main.goto(Waypoint(ROW, threshold=threshold))
         assert main.log[-1][1] == KeepOff(
-            ROW, max(threshold, ELITE_METRES), max(threshold, ELITE_LANDING), or_land=False)
+            ELITE, max(threshold, ELITE_METRES), max(threshold, ELITE_LANDING), or_land=False)
+        if at == 'kibo':
+            # Only the end of the way tells it
+            return
         # To another side of it
         main.goto(Waypoint((60., 308.8), threshold=3.))
         assert main.log[-1][1] == KeepOff(ELITE, ELITE_METRES, ELITE_LANDING, or_land=False)
