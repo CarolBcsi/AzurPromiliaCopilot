@@ -134,18 +134,18 @@ class TestPartner:
         assert worth_locking(shiny, context, training=True)
 
     def test_factor_of_the_species(self):
-        """Every 小浮蝶 has the gold 锐不可当. 开心果 of 雷灵苞 is one of several, a gold one was found"""
+        """Every 小浮蝶 has the gold 锐不可当: none is used up, as in a release. KiboBox does not lock it for that"""
         bug, spark = (KiboSpecies.find(name).id for name in ('小浮蝶', '雷灵苞'))
         trained = main(species=bug)
         for genes in (['锐不可当'], ['锐不可当', '骁勇·普通']):
             partner = kibo(1, 'ACCCCC', species=bug, genes=genes)
-            assert partner_stays(partner, trained, RULES) == ''
+            assert partner_stays(partner, trained, RULES) == '有金色因子'
             assert protected(partner) and evaluate_kibo(partner.kibo_record()).lock
             context = ValueContext(counts={bug: 9})
             assert worth_locking(partner, context) and not worth_locking(partner, context, training=True)
         # By the colour of the chips: one is the factor of the species, a second gold one was found and misread
         partner = kibo(1, 'ACCCCC', species=bug, genes=['锐不可当', '骁勇·普通'], gold=1)
-        assert not partner_stays(partner, trained, RULES) and not worth_locking(partner, context, training=True)
+        assert partner_stays(partner, trained, RULES) and not worth_locking(partner, context, training=True)
         partner = replace(partner, gold=2)
         assert partner_stays(partner, trained, RULES) and worth_locking(partner, context, training=True)
         for genes in (['锐不可当', '好战·卓越'], ['锐不可当', '开朗·优良'], []):
