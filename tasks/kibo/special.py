@@ -26,6 +26,7 @@ from module.base.words import has_any_word
 from module.exception import SCHEDULER_ERRORS
 from module.turns import turn_stopped
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
+from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
     marker_turn, minimap_special, special_markers)
@@ -116,8 +117,9 @@ RARE_INTERVAL = 5.
 BACK_SECONDS = 600
 # Errors on the way that end it, not one place only
 BACK_ERRORS = 2
-# Ends of a try after which no other one is caught either: no card left, a stop or the reset, a team that nothing heals
-ENDS_ALL = ('box_full', 'no_card', 'stopped', 'weak')
+# Ends of a try after which no other one is caught either: no card left, too many of them lost today, a stop or the
+# reset, a team that nothing heals
+ENDS_ALL = ('box_full', 'no_card', 'lost', 'stopped', 'weak')
 
 # Seconds without a sign of a fight or a special kibo before the follower kibo comes out
 FOLLOWER_QUIET = 1.
@@ -906,7 +908,7 @@ class SpecialWatch(SpecialRideLog):
                 logger.info(f'{len(done)} 个地方去过了，剩下的特殊奇波留给下一个任务 / '
                             f'{len(done)} places done, the special kibo that are left are for the next task')
                 return
-            if not kibo_box_room(self):
+            if LostCards.for_config(self.config).is_over(special=True) or not kibo_box_room(self):
                 return
             done.append(SpecialPlaces.key(row))
             logger.warning(f'还有一只特殊奇波没抓到，先回去找它 / A special kibo is not caught yet, back to it: {row}')

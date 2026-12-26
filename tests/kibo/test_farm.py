@@ -8,6 +8,7 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.combat.boss_catch import BossCatchOutcome
+from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
     BOSS_ABSENT_RETRY,
     BOSS_DAILY_LIMIT,
@@ -624,6 +625,15 @@ class TestKiboFarmLoop:
         assert caught_wild == 0
         assert main_wild.kibo_box_full is True
         assert len(main_wild.wild_calls) == 1
+
+    @pytest.mark.parametrize('result', KIBO_OVER)
+    def test_no_card_for_the_one_there(self, tmp_path, result):
+        # 0 %, or every card came back: each camp once, not again and again until the cards are gone
+        main = StubFarmKibo(tmp_path, wild_results=[result] * 60)
+        main.kibo_farm('森彩灵蝶', count=5, method='wild_only', family=True, max_wait=1,
+                       now_fn=lambda: main.now[0],
+                       sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s))
+        assert main.wild_calls and len(main.wild_calls) == len(set(main.wild_calls))
 
     def test_farm_goto_spot_exits_immediately_when_target_boss_aggros(self, tmp_path):
         main = KiboCatch(config=Config('template', task='KiboCatch'), device=_FakeDev())

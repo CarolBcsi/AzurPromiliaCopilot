@@ -215,6 +215,16 @@ class TestHistory:
             scheduler._run_task('Gather')
         assert [event for event, _, _ in sent] == ['need_you']
 
+    def test_too_many_lost_cards_are_told_once_a_day(self, monkeypatch, scheduler, sent, lost_cards_file):
+        from tasks.kibo.lost_cards import LOST_IN_ROW, LostCards
+        LostCards(lost_cards_file).add(['hit_failed'] * (LOST_IN_ROW - 1), special=True)
+        scheduler._history_done('KiboCatch', True, None)
+        assert sent == []
+        LostCards(lost_cards_file).add(['hit_failed'], special=True)
+        for task in ('KiboCatch', 'Chest'):
+            scheduler._history_done(task, True, None)
+        assert [event for event, _, _ in sent] == ['need_you'] and str(LOST_IN_ROW) in sent[0][1]
+
     def test_a_full_box_told_by_a_throw(self, monkeypatch, scheduler, sent, kibo_box_file):
         # 奇波盘点 is off, or counted long ago
         from tasks.kibo.box_full import KiboBoxFull

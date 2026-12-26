@@ -436,6 +436,15 @@ EXPLAIN = _table({
         ('请在「奇波小屋」里腾出一些位置，之后 APC 会自己继续；APC 不会自己放生',
          'Make some room in 奇波小屋, APC then goes on by itself; it releases nothing by itself'),
     ),
+    'cards_lost': (
+        ('连续 20 张星结卡没抓到奇波，今天不再扔卡', '20 star-link cards in a row caught nothing, no more cards today'),
+        ('可能只是运气不好，也可能是捕捉出了问题；先停下来，免得把卡丢光，其它任务照常',
+         'It may be bad luck, or something is wrong with catching; it stops before all cards are gone, other tasks go '
+         'on'),
+        ('4:00 之后会自己继续；第二天还这样，在「实用工具 → 生成反馈包」里打包日志，发到 GitHub issue',
+         'It goes on by itself after 04:00; if it happens again, pack the logs with Tools > Feedback Pack and post '
+         'them in a GitHub issue'),
+    ),
 })
 
 

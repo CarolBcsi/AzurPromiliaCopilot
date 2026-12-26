@@ -26,6 +26,7 @@ from module.turns import time_up, turn_found
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
 from tasks.kibo.box_full import kibo_room_kept, kibo_room_special
+from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
     FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
@@ -357,7 +358,8 @@ class KiboCollectMixin:
         Returns:
             str: 'caught' | 'none' (no wanted kibo in sight) | 'missed' | 'strong' (too strong for the team by its
                 plate) | 'special' (a special kibo was left here) | 'bar' (something with an HP bar fights her and
-                star-link did not select it), or a result that ends the run: 'no_card' | 'card_unreadable' | 'box_full'
+                star-link did not select it) | one of KIBO_OVER, or a result that ends the run: 'no_card' |
+                'card_unreadable' | 'box_full'
 
         Pages:
             in: page_main, at the stop
@@ -402,7 +404,7 @@ class KiboCollectMixin:
             return result
         if caught:
             return 'caught'
-        if result in ('strong', 'special', 'bar'):
+        if result in ('strong', 'special', 'bar', *KIBO_OVER):
             return result
         if result == 'none' and (sighted or self.kibo_spot_sighted):
             # Not an empty camp (live 12-25: 蓝角刺, 25 s of aiming, and it was booked as empty)
@@ -645,8 +647,8 @@ class KiboCollectMixin:
             missed = state.missed.get(stop.key, 0)
             if not unknown:
                 missed = missed + 1 if result == 'missed' else 0
-            if result == 'strong':
-                # The team may have grown by tomorrow
+            if result == 'strong' or result in KIBO_OVER:
+                # The team may have grown by tomorrow, or another one stands there
                 missed = MISSED_VISITS
             state.missed[stop.key] = missed
             now = time.time()

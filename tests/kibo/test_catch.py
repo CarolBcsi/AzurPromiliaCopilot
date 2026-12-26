@@ -4,7 +4,7 @@ from alasio.testing.screenshot import image
 import numpy as np
 import pytest
 
-from assets.kibo.catch.asset import STARLINK_ENTER, STARLINK_EXIT, STARLINK_SUCCESS
+from assets.kibo.catch.asset import LOCK_BONUS, STARLINK_ENTER, STARLINK_EXIT, STARLINK_SUCCESS
 
 from module.base.button import get_button
 from module.device.device import StuckAndClickMixin
@@ -275,7 +275,7 @@ class TestSweep:
         # Bright solid-white sky in RATE_AREA must NOT trigger is_target_locked()
         sky = np.full((720, 1280, 3), 255, dtype=np.uint8)
         ui = KiboCatchUI.__new__(KiboCatchUI)
-        ui.device = SimpleNamespace(image=sky)
+        ui.device = SimpleNamespace(image=sky, stuck_record_add=lambda button: None)
         assert ui.is_target_locked() is False
 
         # starlink_aim() must NOT throw on 0.0% rate without LOCK_BONUS
@@ -325,9 +325,10 @@ class TestSweep:
     ([None, 61.5], [True] * 2, 60., (True, 61.5, False)),
     # Never read: that is no low rate, no better card for it
     ([None] * 4, [True] * 4, 60., (True, 0., False)),
+    ([None] * 4, [True] * 4, 0., (True, 0., False)),
     # A white card on a kibo of level 53: 0.0 % on the screen
-    ([0., 0.], [True] * 2, 60., (False, 0., True)),
-    ([0., 0.], [True] * 2, 0., (True, 0., False)),
+    ([0., 0.], [True] * 2, 60., (False, 0., False)),
+    ([0., 0.], [True] * 2, 0., (False, 0., False)),
     ([21.], [True], 60., (False, 21., True)),
     # 0.0 while the number fades in, the bonus rows there or not (live 12-10 11:42, 12-11 12:24, 12-25 15:46)
     ([0., 77.5], [True] * 2, 60., (True, 77.5, False)),
@@ -350,10 +351,12 @@ def test_an_unread_rate_never_chooses_the_card(shown, bonus, min_rate, result):
     ui.aim_cancel = lambda hold: done.append('cancelled')
     ui.aim_lock_still, ui.aim_screenshot = lambda hold: True, lambda: rows.pop(0)
     ui.starlink_rate_shown, ui.starlink_progress = lambda: left.pop(0), lambda: None
-    ui.appear = lambda button, **kwargs: rows[0]
+    ui.appear = lambda button, **kwargs: button is LOCK_BONUS and rows[0]
     assert (ui.starlink_aim(min_rate=min_rate), ui.aim_rate, ui.aim_low_rate) == result
     assert done == ['thrown' if result[0] else 'cancelled']
     assert not left and len(rows) == 1
+    # A 0 % that was read twice, whatever the least rate is
+    assert ui.aim_zero_rate is (shown == [0., 0.])
 
 
 class _BossAim(KiboCatchUI):
@@ -1497,7 +1500,7 @@ class TestStarlinkCardScrollAndBoxFull:
 
         stub = _FlyCatchStub()
         res = stub.catch(card='cheapest', reserve=5, throws=5, use_plates=False, card_min_index=1)
-        assert res == 'missed'
+        assert res == 'refunded'
         assert stub.last_card_min_index == 1
         # Sidesteps after throws 2 and 4 (NOT after throw 1): +85 deg (205), then -85 deg (35)
         assert holds == [(205, 0.7, False), (35, 0.7, False)]
@@ -1532,10 +1535,8 @@ class TestStarlinkCardScrollAndBoxFull:
             def starlink_aim(self, sweep=None, centre=False, offset=(0, 0), use_plates=True, min_rate=0.0, **kwargs):
                 rate = rates_by_slot[self.cur_slot]
                 self.aim_rate = rate
-                self.aim_low_rate = False
-                has_bonus = self.appear(catch_mod.LOCK_BONUS)
-                if min_rate > 0 and (0 < rate < min_rate or (rate <= 0 and has_bonus)):
-                    self.aim_low_rate = True
+                self.aim_zero_rate, self.aim_low_rate = rate == 0, 0 < rate < min_rate
+                if self.aim_zero_rate or self.aim_low_rate:
                     return False
                 self.aim_how = 'sweep'
                 return True
@@ -1545,15 +1546,15 @@ class TestStarlinkCardScrollAndBoxFull:
         assert selected_indices == [0, 1, 2, 3, 4]
         assert stub.last_card_min_index == 4
         assert len(stub.throws_log) == 1 and stub.throws_log[0]['rate'] == 100.0
-        # The guarded camps keep the cheapest card above the reserve: no step-up, any rate is thrown at.
+        # The guarded camps keep the cheapest card above the reserve: no step-up, any rate but 0 % is thrown at.
         selected_indices.clear()
         min_rates = []
         stub = _StepUpStub()
         aim = stub.starlink_aim
         stub.starlink_aim = lambda **kwargs: min_rates.append(kwargs.get('min_rate', 0.)) or aim(**kwargs)
         stub.catch(card='cheapest', reserve=5, throws=1, step_up=False)
-        assert selected_indices == [0] and min_rates == [0.]
-        assert len(stub.throws_log) == 1 and stub.throws_log[0]['rate'] == 0.0
+        assert selected_indices == [0, 1] and min_rates == [0., 0.]
+        assert [row['rate'] for row in stub.throws_log] == [0.7]
 
 
 class TestCatchJP:

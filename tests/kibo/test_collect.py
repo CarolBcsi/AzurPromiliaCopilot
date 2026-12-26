@@ -6,6 +6,7 @@ import pytest
 
 from module.config.config_file import ConfigFile
 from module.turns import Turn
+from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collect import (
     EMPTY_RETRY, LOOK_SECONDS, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops,
@@ -518,6 +519,14 @@ class TestRun:
         state.ready.clear()
         run.kibo_collect({SMALL, HEAVY})
         assert run.visited == ['near', 'far'] and run.collect_closed
+
+    @pytest.mark.parametrize('result', KIBO_OVER)
+    def test_no_card_for_the_one_there(self, tmp_path, stops, result):
+        run, state = _Run(tmp_path, {}), FarmState()
+        run.kibo_collect_state = lambda: state
+        run.farm_wild_spot = lambda *args, **kwargs: result
+        run.kibo_collect({SMALL, HEAVY})
+        assert run.visited == ['near', 'far'] and state.missed == {'near': MISSED_VISITS, 'far': MISSED_VISITS}
 
     def test_closed_for_the_day(self, tmp_path, stops):
         run, state = _Run(tmp_path, {}), FarmState()

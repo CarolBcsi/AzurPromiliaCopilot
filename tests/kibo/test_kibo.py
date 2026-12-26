@@ -9,6 +9,7 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.kibo import kibo as kibo_module
+from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.target import LEVEL_MARGIN, KiboSpotLog, kibo_camps, spot_prior
@@ -233,6 +234,15 @@ class TestKiboHunt:
         main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 1
         assert main.catches == 2
+
+    @pytest.mark.parametrize('result', KIBO_OVER)
+    def test_no_card_for_the_one_here(self, tmp_path, result):
+        # 0 %, or every card came back: one try, and the spot rests until another kibo is there
+        file = ConfigFile('apc', 'route', folder=str(tmp_path))
+        main = StubKibo(results=[result, 'caught'])
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 1
+        assert main.catches == 2 and sorted(statuses(file)) == ['done', 'skipped']
 
     def test_box_full_stops_hunt(self, tmp_path):
         main = StubKibo(results=['box_full', 'caught'])

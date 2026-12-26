@@ -463,6 +463,9 @@ class RouteRecord:
                 until = int(respawn_time(target.reborn, now, target.kind))
             elif getattr(target, 'kind', '') == 'kibo_egg' and getattr(target, 'reborn', ''):
                 until = max(int(now + SKIPPED_RETRY), int(next_daily_reset(now)))
+            elif target.kind in DAILY_WITHOUT_RULE:
+                # A kibo that no card catches: the next one there
+                until = max(int(now + SKIPPED_RETRY), int(respawn_time(target.reborn, now, target.kind)))
             elif target.kind in GATHER_KINDS and target.reborn:
                 # A node somebody took, it is back when it would be after that
                 until = max(int(now + SKIPPED_RETRY), int(respawn_time(target.reborn, now, target.kind)))

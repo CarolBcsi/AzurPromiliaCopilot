@@ -27,6 +27,7 @@ from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FieldCombat
 from tasks.combat.world_fight import WorldFight, WorldFightOver
 from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
+from tasks.kibo.lost_cards import LOST_IN_ROW, LostCards
 from tasks.kibo.stock import CardStockRecord
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.target import RouteTarget
@@ -464,6 +465,9 @@ class StubBossCatch(BossCatchMixin):
         self.retreated = 0
         # If the bar of the boss was shown, by fight
         self.met = []
+        self.unread = []
+        self.fight_hps = []
+        self.aim_zero_why = 'hp'
 
     def field_boss_met(self, boss):
         return self.met.pop(0) if self.met else True
@@ -480,11 +484,13 @@ class StubBossCatch(BossCatchMixin):
     def field_fight(self, **kwargs):
         self.fight_calls += 1
         self.fight_catch_hp = kwargs['catch_hp']
+        self.fight_hps.append(kwargs['catch_hp'])
         return self.fight_results.pop(0)
 
-    def catch(self, card='boss', reserve=5, throws=5, boss=True, stop_on_escape=True, keep_room=True):
+    def catch(self, card='boss', reserve=5, throws=5, boss=True, stop_on_escape=True, keep_room=True, unread=1):
         self.catch_calls += 1
         self.keep_room = keep_room
+        self.unread.append(unread)
         res, log, kibo, post_img = self.catch_runs.pop(0)
         self.throws_log = list(log)
         self.caught_kibo = kibo
@@ -714,6 +720,55 @@ class TestBossWeakenAndCatch:
         out = stub.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
         assert out.status == 'escaped'
         assert stub.catch_calls <= 5 + MAX_BOSS_REALIGNS + 2
+
+    def test_a_rate_of_nothing_is_weakened_on(self, tmp_path):
+        # 「0% 血量过高」 at a boss: no card, hit on to a lower HP than its mark, and that ends
+        from tasks.combat.boss_catch import MAX_BOSS_REALIGNS, ZERO_WEAKEN, boss_catch_hp_ratio
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        mark = boss_catch_hp_ratio(butterfly)
+        zero = 'zero_rate', [], None, None
+        stub = StubBossCatch(tmp_path, ['catch_ready'] * 2, [
+            zero, ('caught', [{'result': 'caught', 'rate': 40.}], butterfly.pet_keyword, None)])
+        out = stub.boss_weaken_and_catch(butterfly)
+        assert out.status == 'caught' and out.cards_spent == 1
+        assert stub.fight_hps == pytest.approx([mark, mark * ZERO_WEAKEN], abs=1e-3)
+        stub = StubBossCatch(tmp_path, ['catch_ready'] * 9, [zero] * 9)
+        assert stub.boss_weaken_and_catch(butterfly).status == 'missed'
+        assert stub.catch_calls == stub.fight_calls == MAX_BOSS_REALIGNS + 1
+        # Its level is too high: no HP changes that
+        stub = StubBossCatch(tmp_path, ['catch_ready'] * 9, [zero] * 9)
+        stub.aim_zero_why = 'level'
+        assert stub.boss_weaken_and_catch(butterfly).status == 'missed' and stub.fight_calls == 1
+
+    def test_a_special_boss_at_a_rate_of_nothing(self, tmp_path, monkeypatch):
+        from module import notify
+        told = []
+        monkeypatch.setattr(notify, 'send', lambda config, event, title, lines: told.append((title, *lines)) or True)
+        notify.reset_shiny_notify_cache()
+        stub = StubBossCatch(tmp_path, ['shiny_starlink'], [('zero_rate', [], None, None)])
+        stub.minimap = SimpleNamespace(plane=100000, position=(10., 20.))
+        stub.aim_zero_why = 'hp'
+        out = stub.boss_weaken_and_catch(WorldBoss.find('WorldBoss_1001004'), shiny_action='starlink_only')
+        # Left where it is: not hit, no card
+        assert out.status == 'shiny' and not out.throws and stub.fight_calls == stub.retreated == 1
+        assert len(told) == 1 and '血量过高' in ''.join(told[0]) and '没有扔卡' in ''.join(told[0])
+
+    def test_one_card_at_an_unread_rate(self, tmp_path, monkeypatch):
+        from tasks.combat import boss_catch as bc
+        monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '森彩灵蝶')
+        low = make_boss_hp_frame(0.12)
+        stub = StubBossCatch(tmp_path, ['catch_ready'], [
+            ('escaped', [{'result': 'hit_failed', 'rate': 0.}], None, low),
+            ('escaped', [{'result': 'hit_failed', 'rate': 30.}], None, low),
+            ('no_card', [], None, None)])
+        assert stub.boss_weaken_and_catch(WorldBoss.find('WorldBoss_1001004')).status == 'no_boss_cards'
+        assert stub.unread == [1, 0, 0]
+
+    def test_too_many_cards_lost_today(self, tmp_path, lost_cards_file):
+        LostCards(lost_cards_file).add(['hit_failed'] * LOST_IN_ROW)
+        stub = StubBossCatch(tmp_path, [], [])
+        assert stub.boss_weaken_and_catch(WorldBoss.find('WorldBoss_1001004')).status == 'no_boss_cards'
+        assert not stub.fight_calls
 
     def test_missed_does_not_loop_forever(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc

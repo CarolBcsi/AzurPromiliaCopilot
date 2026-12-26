@@ -582,6 +582,10 @@ class Scheduler(TaskEntryGenerated):
         try:
             row = self.history.task_done(task, success, error, seconds)
             self._kibo_box_full(task, row['level'].get('box'))
+            from tasks.kibo.lost_cards import LostCards
+            lost = LostCards.for_config(self.config)
+            if lost.is_over() or lost.is_over(special=True):
+                self.history.tell('cards_lost', lambda: self._send_explained('need_you', explain('cards_lost')))
             if task == 'Shop' and (goods := self._event_shop_plan()):
                 self.history.tell('event_shop_plan', lambda: self._send_explained(
                     'need_you', explain('event_shop_plan'), extra=('、'.join(goods),)))
