@@ -782,7 +782,7 @@ class ShopClerk(ShopUI):
                     cur_view = getattr(self, '_shop_scan_view', cur_view)
             if count < 0:
                 # Nothing is counted, the next trade looks it up first
-                receipt.result(goods, count)
+                receipt.result(card.goods, count)
                 untold.append(goods)
                 bought.append((goods, 0))
                 if count == UNMOVED:
@@ -794,7 +794,8 @@ class ShopClerk(ShopUI):
             self.shop_spent += goods.price * count
             if count > 0 and book is not None:
                 book(goods, count)
-            receipt.result(goods, count)
+            # The note is of the goods of the card, an equal twin may have been found
+            receipt.result(card.goods, count)
         planned = {g: n for g, n in plan}
         logger.attr('ShopPlanned', plan_text(plan))
         logger.attr('ShopBought', plan_text(bought))

@@ -134,6 +134,16 @@ def test_cut_before_the_count(shop):
     assert counted(shop) and shop.open == []
 
 
+def test_the_card_of_a_twin(shop, monkeypatch):
+    """Only the second of two equal goods is bought, on a card that was read as the first: its note is closed too"""
+    first, second = next((a, b) for a in GOODS for b in GOODS if a.id < b.id and same_goods(a, b))
+    shop.left = {first: 5, second: 5}
+    monkeypatch.setattr(shop.clerk, 'shop_find', lambda *args, **kwargs: shop.cards()[first])
+    monkeypatch.setattr('tasks.shop.clerk.plan_purchase', lambda offers, balance, **kwargs: [(second, 2)])
+    assert shop.trade(goods=(first, second)) == [(second, 2)]
+    assert shop.booked == [(second, 2)] and shop.open == []
+
+
 def test_no_limit_to_read(shop):
     """It may have been bought: count it, and do not buy it again now"""
     shop.left[B] = -1
