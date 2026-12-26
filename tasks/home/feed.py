@@ -211,13 +211,15 @@ class HomeFeed(HomeStrip):
             foods (list[HomeFood]): Allowed foods, in the order they are used
 
         Returns:
-            tuple[HomeFood, ClickButton] | None: The highest-priority allowed food present on the table inventory
-                and its stack, dragged into view
+            tuple[HomeFood, ClickButton | None] | None: The highest-priority allowed food present on the table
+                inventory and its stack, dragged into view. The stack is None if food was seen and not found again,
+                the whole is None if none was seen: on the whole strip, unless `strip_lost`.
 
         Pages:
             in: page_home_food
         """
         foods = list(foods)
+        self.strip_lost = False
         if not foods:
             return None
         if self.strip_scrolled:
@@ -254,13 +256,19 @@ class HomeFeed(HomeStrip):
         best_food, best_btn, best_view = best[1], best[2], best[3]
         if best_view == cur_view:
             return best_food, best_btn
-        self.strip_rewind(FOOD_STRIP)
-        for _ in range(best_view):
-            if not self.strip_drag(FOOD_STRIP, forward=True):
+        # Back until it is in view. Drags are not of the same length, so counting them from the start did not lead to
+        # the view it was seen in (live 12-26 09:04, five stacks of food taken for none).
+        for _ in range(10):
+            if not self.strip_drag(FOOD_STRIP, forward=False):
+                self.strip_scrolled = self.strip_lost
                 break
-            self.strip_scrolled = True
-        btn = self.food_stack(best_food)
-        return (best_food, btn) if btn is not None else None
+            view = self.food_view([best_food])
+            if best_food in view:
+                return best_food, view[best_food]
+        logger.warning(f'{best_food.cn} was seen on the strip and is not found again')
+        # another food is better than a table that runs empty
+        hit = _best_visible(len(foods))
+        return (hit[1], hit[2]) if hit is not None else (best_food, None)
 
     def feed_table(self, target, foods):
         """
@@ -294,7 +302,10 @@ class HomeFeed(HomeStrip):
             found = self.find_food(foods)
             if found is None:
                 logger.info('No allowed food left')
-                self.food_out(foods)
+                if not self.strip_lost:
+                    self.food_out(foods)
+                break
+            if found[1] is None:
                 break
             food, button = found
             logger.info(f'Satiety {current}/{total} < {target}, feed {food.cn}')
