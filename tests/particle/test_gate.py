@@ -448,14 +448,15 @@ def test_more_looks_from_the_same_place_before_she_moves(monkeypatch):
 def test_where_a_plate_that_was_not_read_is_after_a_turn_or_a_walk(monkeypatch):
     def after(x, size):
         ui, done = _look_on(monkeypatch)
-        ui._particle_unsure = tuple(farm.UnsurePlate(place, 300, 1, 100., reads=1) for place in (640, 1043))
+        ui._particle_unsure = tuple(farm.UnsurePlate(place, 300, 1, 100., size=size, reads=1) for place in (640, 1043))
         ui.particle_go(x, size)
         assert all(plate.reads == (plate.x is not None) for plate in ui._particle_unsure)
         return _unsure(ui), done
-    # Turned to it from here, the others are as much farther to the left
-    assert after(1043, 3.) == ([(237, 300), (640, 300)], [('turn', 33)])
+    # Turned to it from here: it was near the camera behind her and is in front of her now, lower in the picture. So was
+    # the other one, and is a little aside now
+    assert after(1043, 3.) == ([(744, 326), (640, 338)], [('turn', 138)])
     # Up to it: that one is ahead of her, at a height that is not known. What was read of it before counts (12-24 20:15)
-    assert after(1043, 1.) == ([(None, None), (640, None)], [('turn', 33), ('walk', 0, 1.4)])
+    assert after(1043, 1.) == ([(None, None), (640, None)], [('turn', 52), ('walk', 0, 1.4)])
     assert after(640, 1.)[0] == [(640, None), (None, None)]
     assert after(700, 1.)[0] == [(None, None)] * 2
     ui, _ = _look_on(monkeypatch)
@@ -718,9 +719,11 @@ def _look_on(monkeypatch):
 @pytest.mark.parametrize('target, steps', [
     # (seconds ago, x, size)
     ((1, 640, 1.), [('walk', 0, 1.4)]),
-    # The camera is 60 degrees high
-    ((1, 1100, 1.), [('turn', 36), ('walk', 0, 1.4)]),
-    ((1, 180, 1.6), [('turn', -36), ('walk', 0, .8)]),
+    # The camera is behind her: the nearer it stands the farther she has to turn (test_view.py)
+    ((1, 1100, 1.), [('turn', 57), ('walk', 0, 1.4)]),
+    ((1, 900, 1.), [('turn', 37), ('walk', 0, 1.4)]),
+    ((1, 180, 1.6), [('turn', -87), ('walk', 0, .8)]),
+    ((1, 1192, 3.), [('turn', 136)]),
     # Right before her
     ((1, 660, 2.8), []),
     ((farm.SEEN_SECONDS + 1, 640, 1.), [('turn', 120)]),
@@ -731,8 +734,8 @@ def test_to_what_was_seen(monkeypatch, target, steps):
     ui._particle_target = 100. - ago, x, size
     assert ui.field_look_on()
     assert done == steps
-    # Not after a turn to something she saw
-    assert ui._field_turned is (steps == [('turn', 120)])
+    # Not after a small turn to something she saw
+    assert ui._field_turned is any(step == 'turn' and abs(degree) > 45 for step, degree, *_ in steps)
 
 
 def test_no_more_turns_where_nothing_is(monkeypatch):
@@ -996,7 +999,7 @@ def test_a_plate_that_flickers_does_not_let_go_of_the_lock(monkeypatch):
 def test_its_own_kibo_is_turned_to_while_nothing_may_be_attacked(monkeypatch):
     ui, done = _look_on(monkeypatch)
     ui._field_own, ui._particle_target = True, (100., 1043, 1.5)
-    assert ui.field_look_on() and done == [('turn', 33), ('walk', 0, .8)]
+    assert ui.field_look_on() and done == [('turn', 78), ('walk', 0, .8)]
     monkeypatch.setattr(farm, 'lock_star', lambda image: STAR)
     ui._particle_target = 100., 1043, 1.5
     assert ui.field_look_on() and len(done) == 2
@@ -1006,10 +1009,10 @@ def test_a_kibo_of_the_camp_aside_is_faced_before_the_lock_on(monkeypatch):
     camp = _Camp(monkeypatch, {BESIDE: READ_OWN}, None)
     with camp.ui.particle_gate(CAMP):
         camp.looks(1)
-        assert camp.done == ['turn 23', 'walk 1.4'] and not camp.ui._field_lock_new
+        assert camp.done == ['turn 37', 'walk 1.4'] and not camp.ui._field_lock_new
         camp.looks(2)
     # Not for ever, and nothing is hit before the look after the lock-on
-    assert camp.done.count('turn 23') == farm.LOCK_FACES and 'lock' in camp.done and 'attack' not in camp.done
+    assert camp.done.count('turn 37') == farm.LOCK_FACES and 'lock' in camp.done and 'attack' not in camp.done
 
 
 def test_a_kibo_that_is_not_sure_is_not_faced_before_the_lock_on(monkeypatch):

@@ -57,6 +57,7 @@ from tasks.home.base import home_coin_guide
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, species_family
 from tasks.kibo.kibo import FOCAL_PX
 from tasks.kibo.plate import plate_scale
+from tasks.kibo.plate_view import plate_after, plate_turn
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
 from tasks.kibo.special import CLEAR_SECONDS
 from tasks.map.bigmap.scan import areas_meet
@@ -138,6 +139,8 @@ UNSURE_STAYS = 2
 SEEN_SECONDS = 8
 # Degrees off the middle of the picture from which on the view is turned
 FACE_DEGREES = 12
+# From so many degrees on the middle of the new view was not in the picture before
+SIDE_DEGREES = 45
 # Size of a plate up to which she walks, and how long
 WALK_FAR = ((1.35, 1.4), (2., .8))
 # Looks in a row that lock on something without a plate before she moves on: from the same place the next look says the
@@ -258,6 +261,7 @@ class UnsurePlate:
     at: float
     # When the picture of the last look that showed it was taken, 0 if she moved since
     shown: float = 0.
+    size: float = 1.
     # If something was above it that may be the word SPECIAL
     word: bool = False
     reads: int = 0
@@ -364,6 +368,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     _particle_same_at = 0.
     _particle_star_walks = 0
     _particle_faces = 0
+    # If a turn to a plate showed another side (SIDE_DEGREES): _field_turned until every plate there is read
+    _particle_side = False
     # The look after bursts of attacks that did not start a fight, written when the camp is over
     _particle_missed = None
     # When a look before the fight told last that nothing special is here, and if a special name was read since
@@ -625,6 +631,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_clear = self._particle_blind = False
         self._particle_aim = self._particle_unread = None
         self._particle_same = self._particle_star_walks = self._particle_faces = 0
+        self._particle_side = False
         self._particle_others, self._particle_closer = (), False
         self._particle_same_at = 0.
         self._particle_own = self._particle_target = self._particle_target_star = None
@@ -1143,10 +1150,11 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             left = [plate for plate in left if plate.word or shown - plate.shown > SOON_SECONDS
                     or not plate.is_near(read)]
         words = [plate.icon for plate in seen if gate.reading(image, plate)[2] == 'word']
+        sizes = {plate.icon: plate_scale(image, plate) or plate.scale for plate in seen if plate.icon in doubt}
         for x, y in doubt:
             before = [plate for plate in waited if plate.is_at((x, y))]
             if unsure or before:
-                plate = UnsurePlate(x, y, 0, now if unsure else max(plate.at for plate in before), shown)
+                plate = UnsurePlate(x, y, 0, now if unsure else max(plate.at for plate in before), shown, sizes[x, y])
                 plate.crowd = max([len(plate.crowd_of(read + doubt)), *(other.crowd for other in before)])
                 plate.word = (x, y) in words or any(other.word for other in before)
                 left.append(plate)
@@ -1155,6 +1163,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             logger.info('The plates that were not read are read now')
             # Not that of a special kibo, nor one from before this camp
             self._field_kibo_at = max(self._field_special_at, self._particle_quiet_before)
+        if self._particle_side and gate.sure and not left:
+            # What the turn showed has its names
+            self._field_turned = self._particle_side = False
 
     def is_particle_read(self, plate, read, doubt):
         """
@@ -1249,7 +1260,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             return False
         self._particle_turns += 1
         logger.info('Camp: nothing seen here, turn')
-        self._field_turned = True
+        self._field_turned, self._particle_side = True, False
         self.particle_turn(TURN_AROUND)
         return True
 
@@ -1300,17 +1311,31 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         """
         degree = math.degrees(math.atan((x - SCREEN_CENTRE_X) / FOCAL_PX))
         seconds = max(walk_seconds(size), least)
-        logger.info(f'Camp: to the plate at {x}, {degree:.0f} degrees, size {size:.1f}, {seconds}s')
-        places = [(plate, plate.x, plate.y, plate.reads) for plate in self._particle_unsure if plate.x is not None]
-        turned = 0
-        if abs(degree) >= FACE_DEGREES:
-            self.particle_turn(degree)
-            degree, turned = 0., x - SCREEN_CENTRE_X
+        turn = plate_turn(x, size) if abs(degree) >= FACE_DEGREES else 0.
+        logger.info(f'Camp: to the plate at {x}, {turn or degree:.0f} degrees, size {size:.1f}, {seconds}s')
+        if turn:
+            self.particle_turn_seen(turn)
+            x, degree = SCREEN_CENTRE_X, 0.
+        ahead = [(plate, plate.reads) for plate in self._particle_unsure
+                 if plate.x is not None and abs(plate.x - x) <= 1]
         self.particle_walk(degree, seconds)
-        for plate, before, y, reads in places:
+        if seconds:
             # Straight ahead of her all the way, the others go apart
-            if not seconds or abs(before - x) <= 1:
-                plate.x, plate.y, plate.reads = int(before - turned), None if seconds else y, reads
+            for plate, reads in ahead:
+                plate.x, plate.y, plate.reads = int(x), None, reads
+
+    def particle_turn_seen(self, degree):
+        """
+        A turn to a plate, where the others are then is known too. What fights without having shown its name is not
+        attacked if that side was not in the picture before (_field_turned), until every plate there is read.
+        """
+        places = [(plate, plate_after(plate.x, plate.y, plate.size, degree), plate.reads)
+                  for plate in self._particle_unsure if plate.x is not None]
+        self.particle_turn(degree)
+        for plate, place, reads in places:
+            (plate.x, plate.y), plate.reads = place or (None, None), reads if place else 0
+        if abs(degree) > SIDE_DEGREES and not self._field_turned:
+            self._field_turned = self._particle_side = True
 
     def particle_walk(self, degree, seconds):
         if seconds:
