@@ -1519,7 +1519,8 @@ class KiboFarmMixin(WalkLimitMixin):
             out: page_main, on foot
         """
         from tasks.kibo.shiny import is_rare_name, is_shiny_name
-        if is_special_left(self.minimap.plane, self.minimap.position):
+        rare = is_rare_name(name) and not is_shiny_name(name)
+        if not rare and is_special_left(self.minimap.plane, self.minimap.position):
             # Its marker need not show for the second visit: CatchCards is for one kibo, not for each visit
             logger.info(f'Special kibo on the plate: {name}, left a while ago')
             return 'special'
@@ -1531,14 +1532,13 @@ class KiboFarmMixin(WalkLimitMixin):
         if bearing is not None:
             self.camera_set(bearing, threshold=10)
         self.device.screenshot()
-        if is_rare_name(name) and not is_shiny_name(name):
-            # It has no marker of a special kibo to search for
-            self.control_release()
-            return 'missed' if self.handle_rare_plate(name) else 'special'
         # One left on the way here is another one, and nobody took it
         self.special_sight = None
         self.special_look_now()
         self.control_release()
+        if rare and self.special_sight is None:
+            # A 珍迹 one has no such marker. With one it is a 星彩 one of its species, its tag was misread
+            return 'missed' if self.handle_rare_plate(name) else 'special'
         if self.special_sight is None:
             # The plate was the second sign: it is searched for, and rests here if it is not found
             self.special_once = None

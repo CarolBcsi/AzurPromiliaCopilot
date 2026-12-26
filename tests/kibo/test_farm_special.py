@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from module.config.config import Config
+from tasks.kibo import special
 from tasks.kibo.farm import FarmSpot
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
@@ -33,6 +34,7 @@ def main(monkeypatch):
     ui.joystick.camera_rest = lambda: None
     ui.camera_set = Mock(return_value=True)
     monkeypatch.setattr('tasks.kibo.special._LEFT', [])
+    monkeypatch.setattr('tasks.kibo.special._RARE_LEFT', [], raising=False)
     monkeypatch.setattr('tasks.kibo.plate.plate_level', lambda image, plate: 45)
     return ui
 
@@ -166,6 +168,24 @@ def test_a_tagged_one_has_a_marker(rare):
     sights = []
     rare._special_react = lambda run: run(SimpleNamespace(special_all=lambda sight: sights.append(sight) or 'gone'))
     assert rare.farm_wild_spot(camp()) == 'missed' and sights == [None] and not rare.runs
+
+
+def test_a_marker_beside_the_name_of_a_rare_one(rare):
+    # 「星彩」 before the name was misread: its marker tells what it is
+    sight, sights = SimpleNamespace(left=False, plane=100000, position=None), []
+    rare.read = '显影星云伊欧'
+    rare.special_look_now = lambda: setattr(rare, 'special_sight', sight)
+    rare._special_react = lambda run: run(SimpleNamespace(special_all=lambda seen: sights.append(seen) or 'caught'))
+    assert rare.farm_wild_spot(camp()) == 'missed' and sights == [sight] and not rare.runs
+
+
+def test_a_rare_one_where_another_was_left(rare):
+    # A 异色 one that was left here says nothing about it
+    special_left_add(100000, (0., 0.), rows=special._LEFT)
+    rare.special_look_now = lambda: None
+    rare.handle_rare_plate = Mock(return_value=True)
+    assert rare.farm_wild_spot(camp()) == 'missed'
+    rare.handle_rare_plate.assert_called_once_with('星云伊欧')
 
 
 def test_the_collection_goes_to_a_rare_one_first(main):
