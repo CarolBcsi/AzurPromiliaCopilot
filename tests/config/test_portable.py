@@ -270,6 +270,15 @@ def test_no_card_of_a_scheduled_task_is_forgotten():
     assert {*BUYING, _SINCE_OFF} <= set(_schema())
 
 
+def test_no_file_uses_kibo_up():
+    """潜能训练 releases its partners. Exports of v0.4.46 and older may have its switch: it is left out"""
+    assert ('KiboGrow', 'KiboGrow', 'Vein') in _schema()
+    left_out = {('KiboGrow', 'KiboGrow', arg) for arg in ('Training', 'TrainingGrade', 'TrainingKibo')}
+    assert not left_out & set(_schema())
+    rows, skipped = import_document(_document({'KiboGrow': {'KiboGrow': {'Training': True, 'UniReserve': 999}}}))
+    assert rows['KiboGrow', 'KiboGrow'] == {'UniReserve': 999} and skipped == 1
+
+
 def test_limits_travel_with_the_switch_of_their_task():
     source = {
         ('Affinity', 'Scheduler'): {'Enable': True},
