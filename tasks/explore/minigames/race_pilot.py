@@ -737,6 +737,10 @@ class Pilot:
         """The seed's marker: a printed range that fits the planar distance, near the expected column."""
         planar = math.dist(here, seed[:2])
         relative = angle_diff(bearing(here, seed), camera)
+        # As the camera sees it from behind her: ten metres off and 40 degrees aside it stands 230 px nearer to the
+        # middle than it would seen from her
+        turn = math.radians(relative)
+        column = 640 + FOCAL * planar * math.sin(turn) / max(planar * math.cos(turn) + CAMERA_BACK, 1.)
         after = self.after
         best = None
         for marker in markers:
@@ -744,7 +748,6 @@ class Pilot:
                 # Range not read on a far seed: only a marker in view where the seed should be
                 if planar < 20. or marker.edge is not None or abs(relative) >= 45.:
                     continue
-                column = 640 + FOCAL * math.tan(math.radians(relative))
                 if abs(marker.x - column) <= 150 and (best is None or abs(marker.x - column) < best[0]):
                     best = abs(marker.x - column), marker
                 continue
@@ -759,7 +762,6 @@ class Pilot:
                 if after_gap < 3. and after_gap < here_gap - 3.:
                     continue
             if abs(relative) < 45. and planar > 3. and marker.edge is None:
-                column = 640 + FOCAL * math.tan(math.radians(relative))
                 if abs(marker.x - column) > 220:
                     continue
                 score = abs(marker.x - column)
