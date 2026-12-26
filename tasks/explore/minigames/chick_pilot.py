@@ -31,6 +31,9 @@ OFF, HOLDS, OLD = .8, .5, .97
 CORNER, TURN, THERE = .5, .25, .45
 # Metres to a take-off at which a picture shows her there, when a lift beside it went wrong
 AT = .7
+# The most it may be to a landing beside an edge, how well a picture tells her place, and seconds without a reading of
+# it until the forecast has to do
+OVER, BY, BLIND = 1., .15, 1.5
 # Metres a second between hers in the air and on the ground
 FLYING = 4.
 # Seconds the pushes are kept: longer than a picture and the delay
@@ -253,6 +256,8 @@ class Pilot:
         self.bumped = []
         # Where and when something was in her way
         self.held = []
+        # Where and when no way led on
+        self.shut = []
         # Of the speed she should have on the ground, look by look where she goes the way she was sent
         self.speeds = []
         # The counter as read last
@@ -581,13 +586,12 @@ class Pilot:
                 return False
         return True
 
-    def _loose(self, angle, up=False, shut=False):
+    def _loose(self, angle, shut=False):
         """
         Held again at the same place: away from there, another side each time, and up in between.
 
         Args:
             angle: Where she was pushed
-            up: If no way leads out on foot: up at once
             shut: If she went to no side at all: up before the next try on foot. 20010 12-26: for a minute she was held
                 in every direction right where the round began
         """
@@ -596,7 +600,7 @@ class Pilot:
         again = len(self.held) - 1
         if not again and not shut:
             return
-        if up or shut or again % 2 == 0:
+        if shut or again % 2 == 0:
             self.tap()
             self.wait(LIFT_TIME)
             return
@@ -606,6 +610,24 @@ class Pilot:
         self.wait(.7)
         self.stop()
         self.wait(self.motion.delay)
+
+    def _shut_in(self):
+        """
+        No way leads on from the floor she is taken to be on. Up or down, and after each of them to a side: she may be
+        on another floor, and as long as she stands no picture tells it. In the simulator she stood on the ground of
+        10105 for 80 s and was taken to be in the cellar under it. To a side she goes where a wall would be.
+        """
+        now, place = self.clock(), self.motion.place
+        self.shut = [*(s for s in self.shut if now - s[1] < 60 and math.dist(s[0], place) < 4.), (place, now)]
+        again = len(self.shut) - 1
+        if again % 2:
+            self.tap()
+            self.wait(LIFT_TIME)
+        elif again:
+            self.go(again * 50. % 360.)
+            self.wait(1.)
+            self.stop()
+            self.wait(self.motion.delay)
 
     def _landed(self):
         """Her leaves are folded without a tap."""
@@ -642,6 +664,73 @@ class Pilot:
         self._loose(bearing(self.motion.place, spot[:2]))
         return False
 
+    def _above(self, place, spot, floor):
+        """If she comes down on the floor of a landing from a place, as well as a picture tells it"""
+        if math.dist(place, spot[:2]) < BY:
+            return True
+        floors = [self.planner.field.floor((place[0] + x, place[1] + z), self.height)
+                  for x, z in ((0., 0.), (BY, 0.), (-BY, 0.), (0., BY), (0., -BY))]
+        return math.dist(place, spot[:2]) < OVER and all(f is not None and abs(f - floor) < BESIDE for f in floors)
+
+    def _aside(self, place, spot):
+        """
+        Returns:
+            list[float]: Where to go to come again to a place in the air, straight back or more from the side: those
+                ways on which nothing stands
+        """
+        free, cell, back = self.planner.ways.free(self.height), self.planner.field.cell, GLIDE * (ASIDE + AGAIN)
+
+        def clear(angle):
+            turn = math.radians(angle)
+            corner = place[0] + back * math.sin(turn), place[1] + back * math.cos(turn)
+            return all(free[cell((a[0] + (b[0] - a[0]) * n / 20, a[1] + (b[1] - a[1]) * n / 20))]
+                       for a, b in ((place, corner), (corner, spot)) for n in range(20))
+
+        behind = bearing(spot, place)
+        sides = [(behind + turn) % 360 for turn in (0, 30, -30, 60, -60)]
+        return [a for a in sides if clear(a)] or [behind]
+
+    def _over(self, spot, floor):
+        """
+        The edge of a roof close under her feet stops her in the air, .6 m from it. By the forecast she was there, she
+        folded her leaves and fell to the ground, six times at one landing (20010 12-26 15:46). A step back or to the
+        side and again brings her over most of them.
+
+        Args:
+            spot: Of a landing beside a lower floor, as a corner of a way
+            floor: The height of the landing
+
+        Returns:
+            bool: If the pictures show her there, or none tells where she is
+        """
+        held, before, gap = 0, None, 0.
+        for _ in range(9):
+            stopped = self.clock()
+            while self.motion.time < stopped + self.motion.delay:
+                if self.clock() - stopped > BLIND:
+                    return True
+                self.look()
+            place = self.motion.place
+            if self._above(place, spot, floor):
+                return True
+            if before is None or math.dist(place, before) > gap / 2:
+                # So far from a stop, whatever the delay is
+                before, gap = place, min(math.dist(place, spot[:2]), OVER)
+                self.go(bearing(place, spot[:2]))
+                self.stop(after=gap / GLIDE)
+                continue
+            if held == 3:
+                break
+            sides = self._aside(place, spot[:2])
+            self.go(sides[held % len(sides)])
+            self.wait(ASIDE + AGAIN)
+            if not self.follow((spot,)):
+                return False
+            held, before = held + 1, None
+        logger.info(f'T05 pl={self.spec.id}: does not get from {self.motion.place} over the landing at {spot[:2]}')
+        self.planner.missed(spot[:2])
+        return False
+
     def do(self, step):
         """
         Returns:
@@ -655,6 +744,9 @@ class Pilot:
                 return False
             self.wait(.15)
             seconds = LIFT_TIME
+        elif (self.planner.beside_edge(step.points[0][:2], self.height)
+                and not self._over(step.points[0], step.height)):
+            return False
         else:
             seconds = max(0., self.height - step.height) / DROP + LAND
         self.tap()
@@ -752,6 +844,8 @@ class Pilot:
             # The two best of each step end where she does not come out any more (20010, the last but one)
             way = min(way, self.planner.search(node, left, beam=WIDE, aloft=begun - self.up),
                       key=lambda w: (w.left.bit_count(), w.time))
+        if node is not None and (way is None or not way.steps):
+            way = self.planner.beyond(node, left)
         if way is None or not way.steps:
             logger.warning(f'T05 pl={self.spec.id}: no way from {self.motion.place}, feet {self.height:.1f}')
             if not self.left & ~self.planner.never:
@@ -763,9 +857,9 @@ class Pilot:
             for q in range(self.total):
                 self.blocked[q] += self.left >> q & 1
             # What was blocked may have been a mistake, and so may the floor she is thought to be on
-            self.planner.reopen()
+            self.planner.reopen(landings=node is not None)
             self.feet.search(self.motion.place)
-            self._loose(0., up=True)
+            self._shut_in()
             return None
         logger.info(f'T05 pl={self.spec.id}: a new way from {self.motion.place}, feet {self.height:.1f}: '
                     f'{way.time:.0f}s for {(left & ~way.left).bit_count()} seeds, '

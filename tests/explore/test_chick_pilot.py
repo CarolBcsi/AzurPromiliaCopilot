@@ -5,12 +5,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tests.explore.chick_sim import Screen, play, shut_in
+from tests.explore.chick_sim import Chick, Screen, play, shut_in
 from tasks.explore.minigames import chick, chick_field
 from tasks.explore.minigames.chick_feet import Feet
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
 from tasks.explore.minigames.chick_pilot import AT, LATE, ROUND, Compass, Motion, Pilot
-from tasks.explore.minigames.chick_plan import EDGE, RUN, Planner, Step
+from tasks.explore.minigames.chick_plan import EDGE, LIFT, RIM, RUN, SLIP, SLIPS, Planner, Step
 from tasks.explore.minigames.data import minigame_specs
 
 SPEC = SimpleNamespace(id=1, plane=100000, pos=(0., 0., 50.))
@@ -88,6 +88,20 @@ def test_the_longer_way_is_known_to_the_rest_of_a_group():
     assert {move.seeds for move in plan._known_direct(start[1])} == {0b01}
     way = plan.search(start, 0b10)
     assert not way.left and sum(s.how == 'lift' for s, _ in plan.steps(way)) == 2
+
+
+def test_out_of_a_deep_yard_it_takes_two_floors_more():
+    # From -12 one flight ends on the floor at -6, one from there on the ground, and the seed takes a third
+    field = course()
+    x, z = field.place(np.indices((field.rows, field.columns)))
+    field.floors[(abs(x + 8) < 7) & (abs(z) < 3), 0] = -6.
+    field.floors[(abs(x + 12) < 3) & (abs(z) < 3), 0] = -12.
+    plan = Planner(field, [(4., 0., 7.6), (-5., 0., 1.6)])
+    start = plan.start((-13., 0.), -12.)
+    assert not plan.search(start, 0b01, beam=60).steps
+    way = plan.beyond(start, 0b01)
+    assert not way.left and sum(s.how == 'lift' for s, _ in plan.steps(way)) == 3
+    assert plan.beyond(start, 0) is None
 
 
 def test_the_way_keeps_off_a_hole_she_does_not_come_out_of_on_foot():
@@ -184,8 +198,9 @@ def _without_ways(seeds, never=0):
         return search(node, left, **kwargs) if ways[0] else None
 
     pilot.planner.search = searched
+    pilot.planner.beyond = lambda node, left: None
     pilot.wait = lambda seconds: None
-    pilot._loose = lambda *args, **kwargs: None
+    pilot._shut_in = lambda: None
     pilot.feet.search = lambda place: None
     return pilot, ways, asked
 
@@ -210,12 +225,49 @@ def test_a_missed_landing_is_tried_again_when_no_other_leads_on():
     pilot = _pilot(Planner(field, [(15., 12., 12.6)]), [5.])
     pilot.motion.place, pilot.motion.time = (0., 0.), 5.
     pilot.wait = lambda seconds: None
-    pilot._loose = lambda *args, **kwargs: None
+    pilot._shut_in = lambda: None
     pilot.feet.search = lambda place: None
     assert not pilot.plan().left
     pilot.planner.missed((15., 3.), radius=7.)
     assert pilot.plan() is None
     assert not pilot.plan().left
+    # However often: what costs too much is not flown to at all
+    for _ in range(30):
+        pilot.planner.missed((15., 3.), radius=7.)
+    assert pilot.plan() is None
+    assert not pilot.plan().left
+
+
+def test_a_landing_she_missed_twice_comes_after_the_others(plan):
+    plan.first((0., 0.))
+    cell = lambda x, z: plan.cell(plan.ways.nodes[plan.field.cell((x, z))][0])  # noqa: E731
+    seconds = lambda x, z: plan._fold(cell(x, z), 13.)[1]  # noqa: E731
+    before = seconds(15., 3.), seconds(15.8, 3.), seconds(15., 0.)
+    plan.missed((15., 3.))
+    # Another plan came down a step beside it: the same landing
+    plan.missed((15.6, 3.), (15.2, 3.))
+    assert plan._fold(cell(15., 3.), 13.) is None
+    # No way from where she is, and none of the landings is to blame
+    plan.reopen(landings=False)
+    assert plan._fold(cell(15., 3.), 13.) is None
+    plan.reopen()
+    plan.start((0., 0.), 0.)
+    after = seconds(15., 3.), seconds(15.8, 3.), seconds(15., 0.)
+    assert np.subtract(after, before) == pytest.approx((2 * SLIP, 2 * SLIP, 0.))
+    for _ in range(30):
+        plan.missed((15., 3.))
+    assert plan.slips.max() == SLIPS
+    plan.first((0., 0.))
+    assert not plan.slips.any()
+
+
+def test_the_edge_of_a_roof_close_under_her_feet_counts_more():
+    weight = {roof: Planner(course(roof=roof), SEEDS).ways.table(7.)[1] for roof in (600, 680)}
+    field = course()
+    at = {x: int(np.ravel_multi_index(field.cell((x, 3.)), (field.rows, field.columns))) for x in (9., 12.1, 15.)}
+    assert [weight[680][c] - weight[600][c] for c in at.values()] == pytest.approx([0., RIM, 0.])
+    # Dear, but no wall: the only way to what stands on it
+    assert not Planner(course(roof=680), [(15., 3., 7.4)]).first((0., 0.)).left
 
 
 def test_a_seed_she_was_never_at_is_not_swapped_for_a_taken_one():
@@ -712,6 +764,95 @@ def test_after_a_lift_under_a_roof_she_goes_to_the_take_off_first(plan, metres, 
     assert not pilot.do(lift)
     assert [what for what, _ in done].count('tap') == taps and [what for what, _ in done].count('block') == blocks
     assert math.dist(done[-1][1], (1.2, 0.)) < AT or blocks
+
+
+def _to_the_landing(seed, stops, blind=False, over=True):
+    """
+    20010 12-26 15:46: from beside the wall up and over the roof, .3 m under her feet, where she was to come down. She
+    stopped .6 m from its edge, was taken to be over it, and fell to the ground, six times
+
+    Args:
+        seed: Of the noise
+        stops: How often the edge stops her again after a step back
+        blind: If no picture tells where she is once she is there
+        over: If the pilot looks where she is before she comes down
+
+    Returns:
+        tuple[bool, Chick, float]: If the pilot takes her to be there, the round, and seconds from the glide's end
+    """
+    spec = COURSES[20010]
+    course = chick.planner(spec)
+    course.first(spec.pos[:2])
+    up, corner, down = (647.83, 520.3), (646.4, 520.4), (645.9, 520.9)
+    here = Chick(course, up, noise=.05, seed=seed)
+    again = iter([True] * stops)
+    here.again = lambda: next(again, False)
+    ui = Screen(here)
+    ui.plane = spec.plane
+    seen = [True]
+    pilot = Pilot(ui, spec, course, ui.score, lambda fix: seen[0], lambda: here.now)
+    pilot.frames = iter(ui.frames())
+    while pilot.motion.place is None or pilot.compass.best is None:
+        pilot.look()
+    foot = here.y
+    assert foot + LIFT - .45 < course.field.floor(down, foot + LIFT) < foot + LIFT
+    if not over:
+        pilot._over = lambda spot, floor: True
+    assert pilot.do(Step('lift', ((*up, foot, foot, foot),), foot + LIFT))
+    assert pilot.do(Step('glide', tuple((*p, foot + LIFT, foot + LIFT, foot + LIFT) for p in (corner, down)),
+                         foot + LIFT))
+    seen[0], begun = not blind, here.now
+    roof = course.field.floor(down, foot + LIFT)
+    done = pilot.do(Step('fold', ((*down, foot + LIFT, roof, roof),), roof))
+    return done and abs(here.y - roof) < .5, here, here.now - begun
+
+
+@pytest.mark.parametrize('stops', range(3))
+@pytest.mark.parametrize('seed', range(4))
+def test_she_folds_her_leaves_over_the_roof_not_beside_its_edge(seed, stops):
+    there, here, seconds = _to_the_landing(seed, stops)
+    assert there and seconds < 15, (here.x, here.y, here.z)
+
+
+@pytest.mark.parametrize('seed', range(4))
+def test_by_the_forecast_alone_she_folds_them_beside_it(seed):
+    there, here, _ = _to_the_landing(seed, 0, over=False)
+    assert not there and here.level is None
+
+
+@pytest.mark.parametrize('seed', range(4))
+def test_a_landing_she_does_not_get_over_is_left_and_she_stays_in_the_air(seed):
+    there, here, seconds = _to_the_landing(seed, 99)
+    assert not there and here.level is not None and seconds < 15
+    plan = here.planner
+    assert plan.lost.any() and plan.slips.max() > 0
+
+
+def test_without_a_picture_of_her_place_she_comes_down_all_the_same():
+    _, here, seconds = _to_the_landing(0, 0, blind=True)
+    assert here.level is None and len(here.taps) == 2 and seconds < 6
+
+
+@pytest.mark.parametrize('seed', range(4))
+def test_taken_to_be_in_a_cellar_she_finds_out_that_she_is_not(seed):
+    """10105 in the simulator: on the ground, taken to be in the closed cellar under it, for the rest of the round"""
+    spec = COURSES[10105]
+    course = chick.planner(spec)
+    course.first(spec.pos[:2])
+    here = Chick(course, (176., -459.4), seed=seed)
+    ui = Screen(here)
+    ui.plane = spec.plane
+    pilot = Pilot(ui, spec, course, ui.score, lambda fix: True, lambda: here.now)
+    pilot.frames = iter(ui.frames())
+    while pilot.motion.place is None or pilot.compass.best is None:
+        pilot.look()
+    pilot.feet.begin(pilot.motion.place, -13.2)
+    pilot.look()
+    begun, way = here.now, pilot.plan()
+    assert way is None and here.y > -2.
+    while way is None and here.now < begun + 30.:
+        way = pilot.plan()
+    assert way is not None and here.now < begun + 15. and abs(pilot.height - here.y) < 2.
 
 
 def test_a_course_without_its_floors_is_not_played(monkeypatch, tmp_path):
