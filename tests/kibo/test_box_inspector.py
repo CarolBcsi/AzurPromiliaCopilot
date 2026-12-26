@@ -748,6 +748,12 @@ class TestSigns:
         img = image_load(collection('kibo/jp_release_mode.webp'))
         assert all(kibo_slot_has_pill(img, *slot) for slot in self.signs(img))
 
+    def test_an_outfit(self):
+        """菜鸡 3-2-1 wears one (12-26), the other 20 of the house without a pill have no sign"""
+        img = image_load(collection('kibo/release_outfit.webp'))
+        assert self.signs(img) == {(1, 0): SIGN_OUTFIT}
+        assert sum(kibo_slot_has_pill(img, *slot) for slot in box_occupied_slots(img)) == 9
+
     @pytest.mark.parametrize('x, y, sign', [
         (-46, -8, SIGN_OUTFIT), (-46, -46, SIGN_UNKNOWN), (34, -46, SIGN_UNKNOWN), (34, -8, SIGN_UNKNOWN)])
     @pytest.mark.parametrize('colour', [(150, 120, 200), (90, 200, 120), (40, 40, 40)])
