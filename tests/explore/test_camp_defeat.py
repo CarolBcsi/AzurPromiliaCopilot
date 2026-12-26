@@ -205,6 +205,9 @@ class _Letters:
     # The bar of the ELITE guard was there first and read twice, then that of the 辣鸡 after it, or in its place
     ([(1, 'Lv.63 ELITE')] * 3 + [None, (1, '辣鸡')], SKIP), ([(1, 'Lv.63 ELITE')] * 3 + [(3, '辣鸡')], SKIP),
     ([(0, 'Lv.63 ELITE')] * 3 + [(0, '辣鸡')], SKIP),
+    # Letters that are no name: an effect over the guard's level for one picture, or two in a row
+    ([(1, 'Lv.63 ELITE'), (1, '出'), (1, 'Lv.63 ELITE'), (1, '出'), None, (1, '出'), (1, 'Lv.63 ELITE')], DONE),
+    ([(1, 'Lv.63 ELITE'), (1, '辣鸟'), (1, '辣鸡')], SKIP), ([(1, '④出'), (1, '④出'), None], SKIP),
     # field_fight() ends it for a special one and tells the player
     ([(1, '异色幽灯'), None], DONE), ([(1, '星彩的own')], DONE),
     ([(1, 'Lv.63 ELITE'), None] * 3, DONE), ([(1, '')] * 3, DONE), ([(1, 'own')] * 3, DONE)])
@@ -235,7 +238,8 @@ def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome,
     ui.field_fight.side_effect = fight
     assert _run(*camp) == outcome
     left = outcome == SKIP
-    assert struck == (bars[:[b and b[1] == '辣鸡' for b in bars].index(True)] + [True] if left else bars)
+    end = next((n for n, b in enumerate(bars) if b and (b[1] == '辣鸡' or n and b[1] == '④出')), None)
+    assert struck == (bars[:end] + [True] if left else bars)
     assert (ui.control_release.call_count, ui.joystick_hold.call_count) == (left, left and auto)
     assert ui.field_go_away.call_count == left
     assert ui._mg_stranger is None

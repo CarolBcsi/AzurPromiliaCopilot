@@ -424,6 +424,8 @@ def _guards_alone(ui):
     """
     Ends the bout when the bar at the top names something else than a guard, as the 辣鸡 beside PL20286. The bar of an
     ELITE guard shows its level only. It is read for every new bar, when other letters stand over it, and now and then.
+    Letters that are no kibo's name end it when the next picture shows a stranger too: an effect over `Lv.68 ELITE` was
+    read as one hanzi on a few of 3,877 pictures (12-26).
     A special one is left to field_fight(), which presses nothing, tells the player and ends the fight.
     """
     from tasks.combat.boss_catch import boss_bar, boss_name_ocr, boss_name_says_special, is_boss_name
@@ -433,18 +435,21 @@ def _guards_alone(ui):
     again = Timer(BAR_READ_SECONDS)
     lives = 0
     letters = None
+    doubt = False
 
     def look(image):
-        nonlocal lives, letters
+        nonlocal lives, letters, doubt
         bar = boss_bar(image)
         if bar is None:
-            lives = 0
+            lives, doubt = 0, False
             return
-        if not lives or bar.lives > lives or letters and not letters.same(image) or again.reached():
+        if doubt or not lives or bar.lives > lives or letters and not letters.same(image) or again.reached():
             again.reset()
             name = boss_name_ocr(image)
             letters = BossLetters(image)
-            if is_boss_name(name) and not boss_name_says_special(name) and not ui._mg_plate_gate.resolves(name):
+            gate, sure = ui._mg_plate_gate, doubt
+            doubt = is_boss_name(name) and not boss_name_says_special(name) and not gate.resolves(name)
+            if doubt and (sure or name in gate.known):
                 ui.control_release()
                 if ui.is_auto_fighting():
                     # The game's own auto battle hits on, a push of the stick takes over from it
