@@ -154,6 +154,21 @@ class TestWalkLimit:
         way = [p for a, b in zip([start] + points, points) for p in line(a, b, 5.)]
         assert walk(limit, way) is None
 
+    def test_ground_switch_preserves_elapsed_clock(self):
+        start, points = (0., 0.), [(0., 150.), (100., 150.), (100., 0.)]
+        pace = Pace(fly=6.5)
+        limit = WalkLimit(points, pace)
+        first_leg = line(start, (0., 150.), 5.)
+        assert walk(limit, first_leg) is None
+        elapsed = limit.clock
+        assert elapsed == pytest.approx(30.)
+        # Same remaining suffix switches from aerial estimate to ground-only after 30 s elapsed.
+        rest = [(100., 150.), (100., 0.)]
+        limit.replan((0., 150.), rest, ground_only=True)
+        assert limit.planned == pytest.approx(elapsed / 1.5 + 250 / pace.ground)
+        way = line((0., 150.), (100., 150.), 4.5) + line((100., 150.), (100., 0.), 4.5)
+        assert walk(limit, way[1:], start=limit.last + .5) is None
+
     @pytest.mark.parametrize('flying', [False, True])
     def test_replan_after_combat_or_landing(self, flying):
         stop = (120., 0.)
@@ -326,3 +341,16 @@ def test_nested_walk_does_not_replace_outer_plan(monkeypatch):
     task._special_armed = True
     task.nav_path_planned(task.minimap.position, [other])
     assert task._walk_limit is outer and outer.way == [(0., 0.), stop]
+
+
+@pytest.mark.parametrize('pace', [Pace(fly=6.5), ON_FOOT])
+def test_airborne_replan_keeps_air_budget(pace):
+    start, stop = (0., 0.), (100., 0.)
+    detour = [(0., 150.), (100., 150.), stop]
+    task = GroundWalk(start, [stop])
+    task._walk_limit = WalkLimit([stop], pace)
+    task.nav_flying = True
+    assert task._walk_limit.step(start, flying=True, now=0.) == ''
+    task.nav_path_planned(start, detour)
+    assert task._walk_limit.ground_only is False
+    assert task._walk_limit.planned == pytest.approx(pace.air(100.))
