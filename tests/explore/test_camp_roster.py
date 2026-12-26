@@ -4,7 +4,6 @@ from dataclasses import replace
 
 import pytest
 
-from tasks.explore.minigames import camp_roster as roster
 from tasks.explore.minigames import camps
 from tasks.explore.minigames.camp_roster import GUARDS, KIBO, KIBO_CHASER, WANDERERS, camp_roster
 from tasks.explore.minigames.data import MinigameObject, minigame_spec, minigame_specs
@@ -15,11 +14,6 @@ SPECIES = {kibo.id: kibo for kibo in vars(source).values() if isinstance(kibo, K
 CAMPS = minigame_specs(types=[12])
 # Representative groups with and without chase behaviour.
 EXAMPLES = (10168, 10311, 20281, 20283, 20286, 20288, 20289, 20290, 20291, 20297, 20298, 20307, 20313, 20315, 20316)
-
-
-@pytest.fixture(autouse=True)
-def cn(monkeypatch):
-    monkeypatch.setattr(roster, 'game_lang', lambda: 'cn')
 
 
 def test_every_shipped_camp_has_a_roster_bound_to_its_layout():
@@ -56,8 +50,8 @@ def test_only_the_bat_group_has_a_chasing_member_among_the_field_examples():
     assert {SPECIES[kibo].cn for kibo in camp_roster(minigame_spec(20307)).species} == {'棕木鹿'}
 
 
-@pytest.mark.parametrize('change', ['plane', 'group', 'spawner', 'second_guard', 'no_chest', 'type', 'scored', 'jp'])
-def test_any_other_layout_or_client_has_no_roster(monkeypatch, change):
+@pytest.mark.parametrize('change', ['plane', 'group', 'spawner', 'second_guard', 'no_chest', 'type', 'scored'])
+def test_any_other_layout_has_no_roster(change):
     spec = minigame_spec(10311)
     guard, = spec.objects_by_spawner(99010, 99016)
     others = tuple(obj for obj in spec.objects if obj is not guard)
@@ -73,19 +67,18 @@ def test_any_other_layout_or_client_has_no_roster(monkeypatch, change):
         spec = replace(spec, objects=(guard,))
     elif change == 'type':
         spec = replace(spec, type=3)
-    elif change == 'scored':
-        spec = replace(spec, scores=(1, 2, 3))
     else:
-        monkeypatch.setattr(roster, 'game_lang', lambda: 'jp')
+        spec = replace(spec, scores=(1, 2, 3))
     assert camp_roster(spec) is None
     assert camp_roster(replace(minigame_spec(10311), id=99999)) is None and camp_roster(None) is None
 
 
+@pytest.mark.parametrize('lang', ['cn', 'jp'])
 @pytest.mark.parametrize('pl', [10168, 10311, 20281, 20286, 20290, 20307, 20316])
-def test_unrelated_battle_is_not_a_camp_encounter(monkeypatch, pl):
+def test_unrelated_battle_is_not_a_camp_encounter(monkeypatch, pl, lang):
     from unittest.mock import Mock
 
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(camps, 'game_lang', lambda: lang)
     spec = minigame_spec(pl)
     ui = Mock()
     assert camps._camp_fight(ui, spec, 24.) == 'avoid'

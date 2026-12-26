@@ -8,7 +8,7 @@ import pytest
 
 from tasks.combat import field
 from tasks.combat.field import FieldCombat, FieldWorldGuard
-from tasks.explore.minigames import camp_roster, challenge_plates
+from tasks.explore.minigames import challenge_plates
 from tasks.explore.minigames.camp_labels import Label
 from tasks.kibo.plate import KiboPlate
 from tasks.map.route.target import RouteTarget
@@ -29,11 +29,6 @@ OWN_CUT = Label(12, '火花', 700, 180, 18), KiboPlate((746, 188), .8)
 OTHER = Label(31, '小夜蝠', 700, 180, 18), KiboPlate((746, 188), .8)
 # A plate whose tag was not read
 UNTAGGED = KiboPlate((746, 188), .8)
-
-
-@pytest.fixture(autouse=True)
-def cn(monkeypatch):
-    monkeypatch.setattr(camp_roster, 'game_lang', lambda: 'cn')
 
 
 def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=(), unproven='usual', clear=False):

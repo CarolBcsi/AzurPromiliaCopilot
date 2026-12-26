@@ -1,5 +1,5 @@
 """
-CN 守卫金质宝箱 guarded by wild kibo (camp_roster.KIBO, KIBO_CHASER): defeat them. No card is ever thrown.
+守卫金质宝箱 guarded by wild kibo (camp_roster.KIBO, KIBO_CHASER): defeat them. No card is ever thrown.
 
 Live 12-15 08:50 / 08:53 (wave cl): the star-link catch of camp_catch.py was no way: PL20288's Lv.66/68 guards and
 PL20307's Lv.57 ones showed a 0.7 % / 0.4 % rate with the cheapest card, both throws missed and the chests stayed
@@ -160,7 +160,7 @@ def defeat_camp_guards(ui, spec, roster, reward, guard, deadline):
     """
     Args:
         ui (WorldMinigames):
-        spec (MinigameSpec): A CN T12 challenge with camp_roster(spec).catchable
+        spec (MinigameSpec): A T12 challenge with camp_roster(spec).catchable
         roster (CampRoster):
         reward (tuple): The chest, world (x, z, y)
         guard (tuple): The guard object, world (x, z, y)
@@ -423,25 +423,28 @@ def _close_in(ui, spec, reader, corridor, reading):
 def _guards_alone(ui):
     """
     Ends the bout when the bar at the top names something else than a guard, as the 辣鸡 beside PL20286. The bar of an
-    ELITE guard shows its level only. FieldCombat reads the name of the first bar alone, here it is read for every new
-    one, and now and then as one can take the place of another.
+    ELITE guard shows its level only. It is read for every new bar, when other letters stand over it, and now and then.
+    A special one is left to field_fight(), which presses nothing, tells the player and ends the fight.
     """
     from tasks.combat.boss_catch import boss_bar, boss_name_ocr, boss_name_says_special, is_boss_name
+    from tasks.combat.boss_name import BossLetters
     from tasks.explore.minigames.camp_boundary import PursuitStopped
 
     again = Timer(BAR_READ_SECONDS)
     lives = 0
+    letters = None
 
     def look(image):
-        nonlocal lives
+        nonlocal lives, letters
         bar = boss_bar(image)
         if bar is None:
             lives = 0
             return
-        if not lives or bar.lives > lives or again.reached():
+        if not lives or bar.lives > lives or letters and not letters.same(image) or again.reached():
             again.reset()
             name = boss_name_ocr(image)
-            if boss_name_says_special(name) or is_boss_name(name) and not ui._mg_plate_gate.resolves(name):
+            letters = BossLetters(image)
+            if is_boss_name(name) and not boss_name_says_special(name) and not ui._mg_plate_gate.resolves(name):
                 ui.control_release()
                 if ui.is_auto_fighting():
                     # The game's own auto battle hits on, a push of the stick takes over from it
@@ -479,7 +482,7 @@ def _bout(ui, spec, bouts, provoke, deadline):
         if exc.result == LEAVE:
             # Away at once: a menu does not open in a fight, and then what attacks is fought back, whoever it is
             # (field_leave_combat). If no teleport works, `_field_turned` keeps it from that until one does
-            ui._field_turned = True
+            ui._mg_provoked, ui._field_turned = False, True
             ui.field_go_away()
         return SKIP
     finally:

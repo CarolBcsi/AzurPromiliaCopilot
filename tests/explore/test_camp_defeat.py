@@ -1,4 +1,4 @@
-"""CN guarded chests of passive wild kibo: defeat them under the special-kibo and tag checks, never a card."""
+"""Guarded chests of passive wild kibo: defeat them under the special-kibo and tag checks, never a card."""
 import math
 import time
 from types import SimpleNamespace
@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+import module.base.lang as lang_module
 from tasks.explore.minigames import camp_catch, camp_defeat, camp_roster, camps, challenge_plates
 from tasks.explore.minigames.camp_boundary import PursuitStopped
 from tasks.explore.minigames.camp_catch import ChestState
@@ -21,10 +22,11 @@ GUARDS = Reading(CONFIRMED, ((500186, 66, 310, 283, 14), (500187, 68, 732, 198, 
 SEALED, OPEN = ChestState(0, 1, True), ChestState(1, 1, False)
 
 
-@pytest.fixture(autouse=True)
-def cn(monkeypatch):
-    monkeypatch.setattr(camp_roster, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
+@pytest.fixture(autouse=True, params=['cn', 'jp'])
+def lang(monkeypatch, request):
+    """The camps are the same on both servers"""
+    monkeypatch.setattr(lang_module, 'GAME_LANG', request.param)
+    return request.param
 
 
 class _Joystick:
@@ -185,14 +187,29 @@ def test_pl20286_nothing_is_struck_before_the_big_map_was_asked(monkeypatch, bus
     camp[0]._mg_move_to.assert_not_called()
 
 
-@pytest.mark.parametrize('auto', [False, True])
+class _Letters:
+    """BossLetters of a picture that is (lives, name)"""
+
+    def __init__(self, image):
+        self.name = image[1]
+
+    def __bool__(self):
+        return len(self.name) > 1
+
+    def same(self, image):
+        return image[1] == self.name
+
+
+@pytest.mark.parametrize('seconds, auto', [(0., False), (99., True)])
 @pytest.mark.parametrize('bars, outcome', [
     # The bar of the ELITE guard was there first and read twice, then that of the 辣鸡 after it, or in its place
     ([(1, 'Lv.63 ELITE')] * 3 + [None, (1, '辣鸡')], SKIP), ([(1, 'Lv.63 ELITE')] * 3 + [(3, '辣鸡')], SKIP),
-    ([(0, 'Lv.63 ELITE')] * 3 + [(0, '辣鸡')], SKIP), ([(1, '异色幽灯'), None], SKIP),
+    ([(0, 'Lv.63 ELITE')] * 3 + [(0, '辣鸡')], SKIP),
+    # field_fight() ends it for a special one and tells the player
+    ([(1, '异色幽灯'), None], DONE), ([(1, '星彩的own')], DONE),
     ([(1, 'Lv.63 ELITE'), None] * 3, DONE), ([(1, '')] * 3, DONE), ([(1, 'own')] * 3, DONE)])
-def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome, auto):
-    from tasks.combat import boss_catch
+def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome, seconds, auto):
+    from tasks.combat import boss_catch, boss_name
 
     camp = _camp(monkeypatch, pl=20286, readings=[Reading(camp_catch.COMBAT)],
                  chest=lambda bouts: OPEN if bouts else SEALED)
@@ -200,11 +217,12 @@ def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome,
     ui.control_release, ui.joystick_hold = Mock(), Mock()
     ui.is_auto_fighting, ui._field_turned = (lambda: auto), False
     # Nothing is fought back either should the teleport fail
-    ui.field_go_away = Mock(side_effect=lambda: struck.append(ui._field_turned))
+    ui.field_go_away = Mock(side_effect=lambda: struck.append(ui._field_turned and not ui._mg_provoked))
+    monkeypatch.setattr(boss_name, 'BossLetters', _Letters)
     monkeypatch.setattr(boss_catch, 'boss_bar', lambda image: image and boss_catch.BossBar(.5, image[0]))
     monkeypatch.setattr(boss_catch, 'boss_name_ocr', lambda image: image[1].replace('own', own))
-    # Time for the next reading of a bar that stays
-    monkeypatch.setattr(camp_defeat, 'BAR_READ_SECONDS', 0.)
+    # The next reading of a bar that stays is due, or other letters alone tell
+    monkeypatch.setattr(camp_defeat, 'BAR_READ_SECONDS', seconds)
     struck = []
 
     def fight(**kwargs):
@@ -217,7 +235,7 @@ def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome,
     ui.field_fight.side_effect = fight
     assert _run(*camp) == outcome
     left = outcome == SKIP
-    assert struck == (bars[:[b and b[1][0] in '辣异' for b in bars].index(True)] + [True] if left else bars)
+    assert struck == (bars[:[b and b[1] == '辣鸡' for b in bars].index(True)] + [True] if left else bars)
     assert (ui.control_release.call_count, ui.joystick_hold.call_count) == (left, left and auto)
     assert ui.field_go_away.call_count == left
     assert ui._mg_stranger is None

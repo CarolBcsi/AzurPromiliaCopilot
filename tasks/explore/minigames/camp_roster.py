@@ -1,7 +1,6 @@
-"""CN T12 groups by species and pursuit behaviour in the shipped challenge tables."""
+"""T12 groups by species and pursuit behaviour in the shipped challenge tables, the same on CN and JP."""
 from dataclasses import dataclass
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
 
 # Monsters that chase the player: the fight starts by itself.
@@ -40,7 +39,9 @@ _CAMPS = (
 # world_enemy_group id: (kibo species of its members, a member chases, all members only wander, a
 # special kibo can spawn in it). Taken once from the CN tables of the same client: enemy.petId,
 # the chase subtree 102#10001 in world_ai, the wander-only tree, and groupType, where 1 means
-# that no special kibo spawns. A group is either all monsters or all kibo.
+# that no special kibo spawns. A group is either all monsters or all kibo. The JP tables (1.0.0,
+# resources 3538220) have the same rows (12-26): the 30 groups, their enemies, world_ai and
+# world_obj_property, and every row of world_spawner and common_challenge.
 _GROUPS = {
     1760: ((), True, False, True),
     1772: ((), True, False, True),
@@ -118,11 +119,11 @@ def camp_roster(spec):
         spec (MinigameSpec): A T12 challenge
 
     Returns:
-        CampRoster | None: None on another client, another challenge type, or wherever the shipped layout is
-            not the one this table was made for: one chest, one guard object, the same plane, spawner and group
+        CampRoster | None: None for another challenge type, or wherever the shipped layout is not the one this table
+            was made for: one chest, one guard object, the same plane, spawner and group
     """
     row = _BY_ID.get(getattr(spec, 'id', None))
-    if row is None or game_lang() != 'cn' or spec.type != 12 or spec.is_three_star:
+    if row is None or spec.type != 12 or spec.is_three_star:
         return None
     if spec != minigame_spec(spec.id):
         return None
