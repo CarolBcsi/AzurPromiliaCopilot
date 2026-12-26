@@ -153,7 +153,7 @@ def in_corridor(ui, spec, guard, plate):
             or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, guard[:2]) > SPAWN_M):
         return False
     heading = (fix.camera + math.degrees(math.atan((plate.body[0] - 640) / CAMERA_FOCAL))) % 360
-    return ray_gap(fix.position, heading, guard) <= PATROL
+    return ray_gap(fix.position, fix.camera, heading, guard) <= PATROL
 
 
 def defeat_camp_guards(ui, spec, roster, reward, guard, deadline):
