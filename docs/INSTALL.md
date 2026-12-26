@@ -13,6 +13,8 @@
 
 压缩包里有 APC、Python 运行环境和界面程序，不需要另外安装 Python 和 ADB。同一页的 `SHA256SUMS` 可以校验下载是否完整。`AzurPromiliaCopilot-update-*.zip` 是软件内更新用的，不能直接运行，不用下载。
 
+GitHub 下载慢或下不动时，可以从 [Mirror酱](https://mirrorchyan.com/zh/projects?rid=AzurPromiliaCopilot&source=apcgh-install) 下载同样的安装包。它是第三方的付费下载服务，需要 CDK；同一个 CDK 也能填在软件的 **更新** 页里，用来更新。
+
 ## 运行
 
 1. 解压到路径不含中文和空格的地方，例如 `D:\APC\`、`~/APC/`。不要放进 `Program Files`。

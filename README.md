@@ -79,6 +79,8 @@ APC 自动启动游戏，04:00 换日后重启领月卡和签到，卡住或游�
 
 在 [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases) 下载对应系统的压缩包，解压后打开 `AzurPromiliaCopilot`，不需要另外安装 Python 和 ADB。之后的版本在软件里自动更新（0.3.0 需要手动升级一次）。
 
+GitHub 下载慢或下不动时，可以从 [Mirror酱](https://mirrorchyan.com/zh/projects?rid=AzurPromiliaCopilot&source=apcgh-readme) 下载同样的安装包（第三方付费服务，需要 CDK）。
+
 [安装教程](docs/INSTALL.md)，包含桌面版、网页模式、Docker Compose 部署和从源码运行。
 
 > **不用模拟器也能跑吗？** 可以。在左侧 **云游戏** 页面切到云游戏并登录，APC 在后台用本机 Chrome / Edge 运行网页版《云·蓝色星原》，不需要模拟器和 ADB。B 服可以用手机哔哩哔哩 App 扫码登录 B 站云游戏。

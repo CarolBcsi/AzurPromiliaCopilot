@@ -79,6 +79,8 @@ Runs on: Android emulators / phones (ADB), or emulator-free web cloud gaming and
 
 Download the package of your system from [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases), unzip it and open `AzurPromiliaCopilot`. Python and ADB are included. Later versions update inside the app (0.3.0 needs one manual upgrade).
 
+If GitHub is slow or blocked, the same packages are on [MirrorChyan](https://mirrorchyan.com/en/projects?rid=AzurPromiliaCopilot&source=apcgh-readme) (a paid third-party service, needs a CDK).
+
 [Installation guide](docs/INSTALL.md) (in Chinese): desktop app, web mode, Docker Compose, running from source.
 
 > **No Android emulator?** Yes, that works. Open **Cloud Game** in the sidebar, switch to cloud gaming and sign in; APC runs the web version of the game in your local Chrome / Edge in the background, with no emulator and no ADB. On the Bilibili server you can sign in to Bilibili cloud gaming by scanning a QR code with the Bilibili app.
