@@ -947,3 +947,57 @@ def test_consecutive_successful_teleports_do_not_trip_click_guard(monkeypatch):
     for _ in range(8):
         assert ui.teleport(wolf) is True
     assert list(guard.click_record) == []
+
+
+def test_consecutive_cross_plane_bigmap_plane_set_do_not_trip_click_guard(monkeypatch):
+    import collections
+    from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD, WORLDMAP_CHECK
+    from module.base.button import ClickButton, get_button
+    from module.device.device import StuckAndClickMixin
+
+    guard = StuckAndClickMixin()
+    guard.click_record = collections.deque(maxlen=30)
+
+    ui = BigMap.__new__(BigMap)
+    ui.device = guard
+    ui.view = None
+    ui.plane = None
+    ui._bigmap_unavail_streak = 0
+
+    entry = ClickButton((700, 460, 860, 520), name='WORLDMAP_101000')
+    state = {'on_world': False, 'plane': MapPlane.find(100000)}
+
+    def fake_open():
+        state['on_world'] = False
+        state['plane'] = MapPlane.find(100000)
+
+    def fake_goto(page):
+        guard.click_record_add(get_button(BIGMAP_GOTO_WORLD))
+        guard.click_record_check()
+        state['on_world'] = True
+
+    def fake_click(button, control_check=True):
+        if control_check:
+            guard.handle_control_check(get_button(button))
+        state['on_world'] = False
+        state['plane'] = FRIS
+
+    def fake_appear(asset, interval=0):
+        if asset is WORLDMAP_CHECK:
+            return state['on_world']
+        if asset is BIGMAP_GOTO_WORLD:
+            return not state['on_world']
+        return False
+
+    guard.click = fake_click
+    monkeypatch.setattr(ui, 'bigmap_open', fake_open)
+    monkeypatch.setattr(ui, 'bigmap_plane_read', lambda: state['plane'])
+    monkeypatch.setattr(ui, 'bigmap_plane', lambda: state['plane'])
+    monkeypatch.setattr(ui, 'ui_goto', fake_goto)
+    monkeypatch.setattr(ui, 'appear', fake_appear)
+    monkeypatch.setattr(ui, '_worldmap_entry', lambda plane: entry)
+    monkeypatch.setattr(ui, 'loop', lambda *a, **kw: iter(range(10)))
+
+    for _ in range(8):
+        assert ui.bigmap_plane_set(FRIS) is True
+    assert list(guard.click_record) == []
