@@ -82,7 +82,7 @@ AIM_UP_MOST = 80.
 # drag that turn it up by one, 80 px for 27 (live 12-25). Where such a drag begins, x, and the highest y of it
 VIEW_PITCH = -5.5
 PITCH_PX = 80 / 27
-PITCH_X = (640, 540, 740)
+PITCH_X = (640, 740, 540)
 PITCH_Y = 260
 # The crosshair, the centre of the screen
 CROSSHAIR = (640, 360)
@@ -1888,6 +1888,7 @@ class KiboCatchUI(UI):
         if not hasattr(self, 'device') or not hasattr(self.device, 'touch'):
             return
         if (self.kibo_sighted or {}).get('up') is not None:
+            logger.info(f'View down again by {self.aim_up:.0f} degrees after the aim')
             self.camera_pitch(-self.aim_up)
             self.aim_up = 0.
             return
