@@ -127,10 +127,16 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
         """
         Returns:
             bool: If the game reported the client (客户端行为检测异常), a ban or a login on another device: nothing is
-                tried after that, the scheduler stops, see Scheduler._stop_on_client_check()
+                tried after that, the scheduler stops, see Scheduler._stop_on_client_check(). True as well if that
+                cannot be read, the scheduler decides
         """
-        images = [*self.device.dialog_deque, *(data['image'] for data in self.device.screenshot_deque)]
-        return find_client_check(images, last_image=images[-1] if images else None) is not None
+        try:
+            images = [*self.device.dialog_deque, *(data['image'] for data in self.device.screenshot_deque)]
+            return find_client_check(images, last_image=images[-1] if images else None) is not None
+        except Exception as e:
+            # the error of the chore goes on, not this one
+            logger.warning(f'Last screenshots not checked: {type(e).__name__}: {e}')
+            return True
 
     @alasio_task('Home')
     def run(self):
