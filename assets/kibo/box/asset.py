@@ -28,6 +28,26 @@ KIBO_BOX_FILTERED = Asset(
         ),
     )
 )
+# Inside of the red "!" upper right above a slot of 奇波小屋, the place of slot 1-6
+KIBO_SIGN_DOT = Asset(
+    path=_path_, name='KIBO_SIGN_DOT',
+    template=lambda: (
+        Template(
+            area=(679, 66, 688, 76), color=(221, 140, 137)
+            # source='~box_locks.webp'
+        ),
+    )
+)
+# Inside of NEW upper right above a slot of 奇波小屋, the place of slot 1-1
+KIBO_SIGN_NEW = Asset(
+    path=_path_, name='KIBO_SIGN_NEW',
+    template=lambda: (
+        Template(
+            area=(150, 71, 172, 79), color=(222, 163, 159)
+            # source='~box_locks.webp'
+        ),
+    )
+)
 # The 放生 mode of 奇波小屋: the round X that ends it. 喂食 lies there outside of it
 RELEASE_MODE_CHECK = Asset(
     path=_path_, name='RELEASE_MODE_CHECK',

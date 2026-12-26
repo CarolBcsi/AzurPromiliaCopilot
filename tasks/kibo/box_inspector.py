@@ -33,6 +33,8 @@ from assets.grow.kibo_grade.asset import (
 from assets.kibo.box.asset import (
     BOX_DIALOG_CHECK,
     KIBO_BOX_FILTERED,
+    KIBO_SIGN_DOT,
+    KIBO_SIGN_NEW,
     RELEASE_MODE_CHECK,
     RELEASE_PAGE_CANCEL,
     RELEASE_PAGE_CHECK,
@@ -66,17 +68,24 @@ KIBO_GRID_HALF = 32
 # The corners of a slot, where the client puts its signs beside crown and pill (petConst.TagPosEnum): upper right the
 # red "!", NEW and who carries it, lower right the padlock, lower left an outfit, upper left the minus of a selected
 # one. They are looked for in a strip beyond the platform, against the free gap between two slots: side, first and last
-# row from the centre, which is measured, KIBO_GRID_STRIDE is rounded
+# row from the centre (measured, KIBO_GRID_STRIDE is rounded), and pixels that may differ. 685 slots without a sign, a
+# pill or a lock, CN and JP, have 8, 0, 10 and 0 at most, the outfit 41, a "!" 16 and more. A sign nearly as pale as the
+# page is not seen
 KIBO_SIGN_ORIGIN = (126, 114)
 KIBO_SIGN_STRIDE = (104, 111)
 KIBO_SIGN_CORNERS = {
-    'upper left': (-1, -58, -26), 'upper right': (1, -58, -26), 'lower left': (-1, -8, 20), 'lower right': (1, -8, 20)}
+    'upper left': (-1, -58, -26, 10), 'upper right': (1, -58, -26, 5),
+    'lower left': (-1, -8, 20, 12), 'lower right': (1, -8, 20, 5)}
 KIBO_SIGN_STRIP = (41, 49)
 KIBO_SIGN_GAP = (50, 55)
 # Where the pill of the slot above ends
 KIBO_SIGN_BELOW_PILL = -40
-# Width and height of a red "!" and of NEW, drawn 2 px larger
-KIBO_SIGN_RED = (((13, 24), (13, 24)), ((25, 46), (10, 28)))
+# The red "!" and NEW say nothing against a release: where the picture of the inside begins, from the centre, first and
+# last row of the sign with its glow. How well it matches, and by how much it is red, at least: 128 of them on CN and JP
+# 0.73 and 54, other signs drawn there (disc, heart, face, cross) 0.44, a "!" in another colour below 0
+KIBO_SIGN_KNOWN = ((KIBO_SIGN_DOT, (33, -48), (-52, -33)), (KIBO_SIGN_NEW, (24, -43), (-48, -28)))
+KIBO_SIGN_SAME = 0.6
+KIBO_SIGN_RED = 40
 
 # Box navigation and bottom controls
 KIBO_BOX_PREV = ClickButton((25, 346, 56, 376), name='KIBO_BOX_PREV')
@@ -387,28 +396,28 @@ def kibo_slot_has_pill(image: np.ndarray, row: int, col: int) -> bool:
     return patch.size > 0 and float((patch[:, :, 2] - patch[:, :, 0]).mean()) >= 13
 
 
-def _red_signs(image: np.ndarray, x: int, y: int) -> np.ndarray:
+def _sign_rows(image: np.ndarray, x: int, y: int) -> tuple[int, int]:
     """
     Returns:
-        np.ndarray: Pixels of a red "!" or NEW right above the slot around (x, y), as bool of the size of the image part
-            [y - 64, y - 20), [x + 14, x + 60)
+        tuple[int, int]: First and last row, from the centre (x, y) of a slot, of the red "!" or NEW at its upper right,
+            (0, 0) without
     """
-    pixels = image[y - 64:y - 20, x + 14:x + 60].astype(np.int16)
-    red, green, blue = pixels[..., 0], pixels[..., 1], pixels[..., 2]
-    mask = ((red > 180) & (red - green > 40) & (red - blue > 40)).astype(np.uint8)
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(cv2.dilate(mask, np.ones((5, 5), np.uint8)))
-    known = [i for i in range(1, count) if any(
-        w1 <= stats[i][cv2.CC_STAT_WIDTH] <= w2 and h1 <= stats[i][cv2.CC_STAT_HEIGHT] <= h2
-        for (w1, w2), (h1, h2) in KIBO_SIGN_RED)]
-    return np.isin(labels, known)
+    for asset, (left, up), rows in KIBO_SIGN_KNOWN:
+        sign = get_button(asset).templates[0].image
+        height, width = sign.shape[:2]
+        # 1 px to each side, it is always at the same place
+        around = image[y + up - 1:y + up + height + 1, x + left - 1:x + left + width + 1]
+        inside = around[1:-1, 1:-1].astype(np.int16)
+        if cv2.matchTemplate(around, sign, cv2.TM_CCOEFF_NORMED).max() >= KIBO_SIGN_SAME \
+                and (inside[..., 0] - inside[..., 1:].max(axis=2)).mean() >= KIBO_SIGN_RED:
+            return rows
+    return 0, 0
 
 
-def kibo_slot_sign(image: np.ndarray, row: int, col: int, pill_above: bool = False, threshold: int = 12) -> str:
+def kibo_slot_sign(image: np.ndarray, row: int, col: int, pill_above: bool = False) -> str:
     """
     A sign at a corner of grid cell (row, col) that says more of the kibo than the red "!" and NEW. None for a locked
-    one: it stays anyway.
-    Pixels left in the strip of a corner on 600 slots of a CN box, 12-26: 41 with an outfit, 26 and more with the
-    portrait of who carries it. On the others 11 at most, but for five wide special kibo, up to 35.
+    one: it stays anyway. Who carries it is a sign as well, and so is a very wide kibo: those have a pill.
 
     Args:
         pill_above: If the slot above has a pill, it reaches down to the upper corners
@@ -421,16 +430,17 @@ def kibo_slot_sign(image: np.ndarray, row: int, col: int, pill_above: bool = Fal
     found = ''
     if kibo_slot_is_locked(image, row, col):
         return found
-    for corner, (side, y1, y2) in KIBO_SIGN_CORNERS.items():
+    for corner, (side, y1, y2, most) in KIBO_SIGN_CORNERS.items():
         if corner.startswith('upper') and pill_above:
             y1 = KIBO_SIGN_BELOW_PILL
         rows = image[y + y1:y + y2].astype(np.int16)
         strip = [x + side * i for i in range(*KIBO_SIGN_STRIP)]
         gap = np.median(rows[:, [x + side * i for i in range(*KIBO_SIGN_GAP)]], axis=1, keepdims=True)
         there = np.abs(rows[:, strip] - gap).max(axis=2) > 30
-        if corner == 'upper right' and there.sum() > threshold:
-            there &= ~_red_signs(image, x, y)[64 + y1:64 + y2, [i - x - 14 for i in strip]]
-        if there.sum() > threshold:
+        if corner == 'upper right' and there.sum() > most:
+            first, last = _sign_rows(image, x, y)
+            there[max(first - y1, 0):max(last - y1, 0)] = False
+        if there.sum() > most:
             if corner != 'lower left':
                 return SIGN_UNKNOWN
             found = SIGN_OUTFIT
