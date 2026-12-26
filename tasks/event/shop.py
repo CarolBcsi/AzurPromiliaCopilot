@@ -35,7 +35,8 @@ from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr, ShopCard, shop_offers
 SPEND_ALL = timedelta(days=2)
 # Game days a reading of the shop counts: points spent by hand and earned again do not show in the balance
 READING_DAYS = 3
-# Four columns of cards; a drag starts in the gap between the second and the third
+# Four columns of cards; a drag starts in the gap between the second and the third. The dialog of a card has its button
+# at y 458 to 494 there: no end of a drag comes near it, it would buy if the game took it for a tap
 EVENT_SHOP_GRID = CardGrid(
     'EVENT_SHOP_GRID', area=(548, 76, 1226, 656),
     drag=DragList('EVENT_SHOP_GRID', area=(548, 76, 1226, 656), direction='down', drag_vector=(0.45, 0.55),
