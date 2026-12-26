@@ -9,12 +9,10 @@ from assets.explore.mole.asset import MG_MOLE_MOUND, MG_MOLE_QUESTION
 from module.base.button import get_button
 from tasks.explore.minigames import mole_sight as sight
 
-# PL12055 05:16, standing at (-215.59, -573.70) with the camera at 1.3 deg: (metres, degrees) of the six holes
-AFTER = [('D', 10.41, -6.1), ('E', 7.50, 4.7), ('F', 6.33, 52.2),
-         ('G', 4.52, 15.7), ('H', 4.86, -24.3), ('I', 9.02, 22.6)]
-# Before the 2.2 m step, at (-214.85, -575.75) with the camera at 359.1 deg
-BEFORE = [('D', 12.52, -6.5), ('E', 9.51, 1.1), ('F', 7.27, 37.7),
-          ('G', 6.40, 6.1), ('H', 7.03, -21.1), ('I', 10.70, 16.7)]
+# PL12055 05:16, standing at (-215.59, -573.70), the cone of the minimap at 1.3 deg and the view 3 deg to its left:
+# (metres, degrees right of the view) of the six holes
+AFTER = [('D', 10.41, -3.1), ('E', 7.50, 7.7), ('F', 6.33, 55.2),
+         ('G', 4.52, 18.7), ('H', 4.86, -21.3), ('I', 9.02, 25.6)]
 
 
 def _holes(polar, here=(0., 0.), camera=0., height=0.):
@@ -44,51 +42,63 @@ def _night(*questions, leaves=False, scale=1.):
 def _read(image, polar, floor=None, height=0.):
     """Names of the holes read, each with the place of its question mark to a pixel."""
     holes = _holes(polar, height=height)
-    return [(holes[hole], pytest.approx(q, abs=1.)) for _, hole, q, _ in
+    return [(holes[hole], pytest.approx(q, abs=1.)) for _, hole, q in
             sight.visible_moles(image, (0., 0.), 0., list(holes), floor)]
 
 
-def test_measured_projection_of_the_recorded_holes():
-    # 05:16 frame 100, the left mole at 4.86 m 24 deg off the axis stood at column 483: 13 px from the projection
-    # (66 px with the 940 px focal length before). 09:14 frame 48: column 483 at 5.3 m, 29 deg off the axis.
-    assert sight.project_x(4.86, -24.3) == pytest.approx(467, abs=2)
-    assert sight.project_x(5.3, -29.) == pytest.approx(423, abs=3)
-    assert sight.mound_y(4.86) == pytest.approx(380, abs=2) and sight.mound_y(7.03) == pytest.approx(346, abs=8)
-    # 1 m up at 4.86 m: 82 px higher on the screen
-    assert sight.mound_y(4.86, 1.) == pytest.approx(sight.mound_y(4.86) - 730. / 8.86)
+def _mark(dist, angle, rise=0.):
+    return tuple(round(v) for v in sight.mark_at(dist, angle, rise)[:2])
 
 
-@pytest.mark.parametrize('dist, angle', [(4.86, -24.3), (2., 30.), (9., 5.), (1.5, -20.)])
+def test_measured_projection_of_the_recorded_marks():
+    # 05:16 frame 100, the marks of the left and the right near hole. The camera was fitted to 20267 alone
+    assert _mark(4.86, -21.3) == pytest.approx((504, 332), abs=6)
+    assert _mark(4.52, 18.7) == pytest.approx((796, 338), abs=6)
+    # 20267 12-26 15:26:53 and 12-25 20:21:47, 20:22:25: 7.8, 4.9 and 9.1 m
+    view, here, hole = 158.6 - 3., (452.9, 1017.), (454.4, 1009.4)
+    angle = sight.angle_diff(sight.bearing(here, hole), view)
+    assert _mark(math.dist(here, hole), angle, .7) == pytest.approx((775, 272), abs=15)
+
+
+@pytest.mark.parametrize('dist, angle', [(4.86, -24.3), (2., 30.), (9., 5.), (1.5, -20.), (3., 75.)])
 def test_screen_column_gives_back_the_angle(dist, angle):
-    assert sight.screen_angle(sight.project_x(dist, angle), dist) == pytest.approx(angle, abs=.01)
+    assert sight.screen_angle(sight.mark_at(dist, angle)[0], dist) == pytest.approx(angle, abs=.01)
 
 
 def test_question_over_the_left_near_hole():
-    # 05:16 frame 100: the question at (504, 332) over the mound at (483, 380)
     assert _read(_night((504, 332)), AFTER) == [('H', (504, 332))]
     assert _read(_night((796, 338)), AFTER) == [('G', (796, 338))]
-    # Before the step: the question over the left hole at 7 m
-    assert _read(_night((441, 299)), BEFORE) == [('H', (441, 299))]
 
 
 def test_two_moles_nearest_first():
     assert [name for name, _ in _read(_night((504, 332), (796, 338)), AFTER)] == ['G', 'H']
 
 
-def test_far_hole_on_the_same_bearing_is_told_apart_by_its_ground_depth():
-    # D 9.6 m away towards the bearing of the left hole: its mounds stand 46 rows higher
-    holes = [('D', 9.6, -12.), ('H', 4.86, -24.3)]
-    assert sight.mound_y(4.86) - sight.mound_y(9.6) > 45
+def test_a_mark_beside_her_is_not_the_one_of_a_far_hole():
+    """20267 12-26 15:26:59: the mark of the hole 6 m off at the side was read for the one with a sapling, -2 points"""
+    here, view = (452.9, 1018.5), 158.6 - 3.
+    holes = [(454.4, 1009.4, 252.5), (449.3, 1014.1, 252.4), (453.1, 1014.6, 252.), (452.9, 1019.3, 251.4),
+             (457.7, 1014.9, 251.3)]
+    image = _night((453, 356), scale=.8)
+    found = sight.visible_moles(image, here, view, holes, 251.6)
+    assert [hole for _, hole, _ in found] == [holes[4]]
+
+
+def test_far_hole_on_the_same_bearing_is_told_apart_by_its_row():
+    holes = [('D', 9.6, -9.), ('H', 4.86, -21.3)]
+    assert _mark(4.86, -21.3)[1] - _mark(9.6, -9.)[1] > 10
     assert _read(_night((504, 332)), holes[:1]) == []
     # At 9.6 m the glyph shows at about .65 of its recorded size (12056 18:42, H at 9 m)
-    x, y = round(sight.project_x(9.6, -12.) + 24 * .65), round(sight.mound_y(9.6) - 48 * .65)
-    assert _read(_night((x, y), scale=.65), holes) == [('D', (x, y))]
+    at = _mark(9.6, -9.)
+    assert _read(_night(at, scale=.65), holes) == [('D', at)]
     # A full-size glyph there is too large for a hole that far: not tried
-    assert sight._sizes(9.6)[-1][0] < 1. and sight._sizes(2.7)[-1][0] == 1.7
+    assert sight._sizes(.6)[-1][0] < 1. and sight._sizes(1.4)[-1][0] == 1.7
 
 
 def test_a_hole_above_the_floor_shows_higher():
-    assert _read(_night((504, 332 - 82)), AFTER, floor=0., height=1.) == [('H', (504, 250))]
+    at = _mark(4.86, -21.3, 1.)
+    assert at[1] < 332 - 70
+    assert _read(_night(at), AFTER, floor=0., height=1.) == [('H', at)]
     assert _read(_night((504, 332)), AFTER, floor=0., height=1.) == []
 
 
@@ -101,10 +111,10 @@ def test_question_behind_the_character_or_off_its_hole_is_nobodys():
 
 
 def test_two_holes_explaining_one_question_equally_give_none():
-    holes = [('A', 4.9, -27.), ('B', 4.9, -21.)]
-    # Its mole would stand halfway between the two holes on the screen, at their common depth
-    x = round((sight.project_x(4.9, -27.) + sight.project_x(4.9, -21.)) / 2) + 24
-    y = round(sight.mound_y(4.9)) - 48
+    holes = [('A', 4.9, -24.), ('B', 4.9, -18.)]
+    # Halfway between the marks of the two
+    x = round((_mark(4.9, -24.)[0] + _mark(4.9, -18.)[0]) / 2)
+    y = _mark(4.9, -21.)[1]
     assert _read(_night((x, y)), holes) == []
     assert _read(_night((x, y)), holes[:1]) == [('A', (x, y))]
 
@@ -127,10 +137,7 @@ def test_no_question_no_mole():
 
 
 def test_a_far_hole_in_line_keeps_its_question_from_the_near_one():
-    """20267 09:17 frame 90: the question of the 9 m hole read for the near one in line with it, a decoy stood there."""
-    holes = [('C', 4.6, 19.), ('E', 9.0, 8.)]
-    # A small far glyph, its mound at (722, 350): 0.85 of the near hole's band, 0.29 of the far one's
-    image = _night((738, 319), scale=.65)
-    # Alone, the near hole takes it; with the far one in the reading, the far one explains it better
-    assert [name for name, _ in _read(image, holes[:1])] == ['C']
+    """20267 09:17: the question of the 9 m hole read for the near one in line with it, a decoy stood there."""
+    holes = [('C', 4.6, 9.), ('E', 9.0, 8.)]
+    image = _night(_mark(9., 8.), scale=.65)
     assert [name for name, _ in _read(image, holes)] == ['E']

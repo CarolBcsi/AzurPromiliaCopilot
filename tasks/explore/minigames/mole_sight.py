@@ -22,6 +22,7 @@ import numpy as np
 
 from assets.explore.mole.asset import MG_MOLE_QUESTION
 from module.base.button import get_button
+from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff, bearing
 
 # Question glyph on the yellow ink channel: .88-.95 over a mole at night, .82-.89 in daylight
@@ -29,26 +30,17 @@ QUESTION_MIN = .8
 # Its strokes are golden: (164-219, 141-169, 69-100) at night, at dusk and in daylight. Dark leaves at PL12056
 # 19:15 matched the shape at .8 for 30 s in a row, their strokes were (54, 75, 41).
 GOLDEN = dict(red=120, red_blue=50)
-# Mound centre from the middle of the question mark at the size of the recorded glyph: (-21..-29, +45..+51)
-# from 4.5 to 7 m. The glyph matched best at .9-1.0 of its size from 4.5 to 7 m and at .7 from 9 m.
-MOUND_FROM_QUESTION = (-24, 48)
 GLYPH_SCALES = (.65, .8, .9, 1., 1.1, 1.25, 1.45, 1.7)
-# Mound centre below a hole on level ground, by the metres it lies ahead of the camera: 346 at 7.03 m, 380 at 4.86 m,
-# 390 at 4.52 m. A hole h metres above the character's floor shows h * FOCAL / depth pixels higher.
-MOUND_Y = (248., 1160.)
-# Screen columns of 9 verified moles from 4.5 to 9.4 m and -29 to +47 deg (12055 05:16, 00:08, 09:14, 20505 07:25)
-# fit a focal length of 730 px (rms 33 px); the 940 px used before put a hole 29 deg off the axis 123 px too far
-# out (12055 09:14, the left hole) and one at 47 deg 129 px (20505). The height term fits best at 700-940.
-FOCAL = 730.
-# Metres the camera hangs behind her
-BEHIND = 4.
-Y_BAND = 25.
-# Within NEAR_METRES the question floats higher than its scaled offset says: 12055 10:05:28 at 3.6 m read 28 rows
-# below, 20016 07:13 at 1.3 m more
-Y_NEAR = 40.
-# Sideways error of the projection. Fitting a camera offset per view, the minimap cone was 0-12 deg off (mostly
-# within 4) and the columns then fit within 19 px rms. Allow about 8 deg of cone error.
-X_FAR, X_NEAR, NEAR_METRES = 90., 120., 5.5
+# The camera: metres behind her and over her feet, degrees it looks down. And where the mark floats from the middle of
+# its hole: metres over it and to its right on the screen. By the 13 marks of two rounds of 20267 (12-25, 12-26) on
+# pictures she stood still on, 4 to 9 m away, with the view 3 degrees left of the cone of the minimap (CONE_OFFSET of
+# GotoController) and the focal length of the world: 12 of them within 5 px in the column and 13 in the row, and so are
+# the two of 12055 05:16
+BEHIND, HIGH, DOWN = 2.6, 1.8, 8.
+MARK_UP, MARK_RIGHT = 1.13, .24
+# How far a mark may be from there, px: the view is known to some degrees, her place to .3 m
+X_FAR, X_NEAR, NEAR_METRES = 60., 90., 5.5
+Y_BAND, Y_NEAR = 25., 40.
 # Holes the reading looks at
 VIEW_METRES = (1.2, 10.)
 # and the columns of the screen a mark can show in. Until 12-25 only holes up to 34 degrees off the view were read: of
@@ -57,40 +49,38 @@ VIEW_X = (30, 1250)
 # The character stands here on the screen: a question mark behind it cannot be seen, golden ink on it is hers.
 # 05:16 frames 119-128: a mole half hidden by her hair still showed its whole question mark above it.
 PLAYER_BOX = (585, 290, 700, 570)
-# The glyph scale of 46 readings from 1.3 to 9.6 m was about 7.6 / (d + 4), and of those to a side of her 7.6 / depth
+# The size of the glyph by the metres from the plane of the camera: 6.3 to 8.8 / them, more for one that just came up
 GLYPH_AT = 7.6
 # Sizes tried around that: the 129 readings matched at .74-1.5 times it (12056 07:02 1.70 at 2.7 m, 20505 07:24
 # .65 at 4.6 m). A frame read about half as many glyphs.
-SIZE_RANGE = (.7, 1.55)
+SIZE_RANGE = (.7, 1.6)
 
 
-def depth(dist, angle=0.):
+def mark_at(dist, angle, rise=0.):
     """
-    Metres before the camera, that hangs 4 m behind her, of a point `dist` metres from her, `angle` degrees right of the
-    view. Row and size of a mark go by it: until 12-26 they went by the metres from her, and of the marks to a side of
-    her many fitted no hole or a wrong one (20267 15:26:58, that strike cost 2 points)
+    Where the question mark over a hole is on the screen. Until 12-26 row and size went by the metres from her, not from
+    the camera behind her: of the marks to a side of her many fitted no hole or a wrong one (20267 15:26:58, that strike
+    cost 2 points)
+
+    Args:
+        dist: Metres from her to the hole
+        angle: Degrees it is to the right of the view
+        rise: Metres the hole lies over her feet
+
+    Returns:
+        tuple: Column, row, and metres before the plane of the camera: nothing is on the screen under 1
     """
-    return dist * math.cos(math.radians(angle)) + BEHIND
-
-
-def project_x(dist, angle, focal=FOCAL):
-    """Screen column of a point `dist` metres away, `angle` degrees right of the camera."""
-    return 640 + focal * dist * math.sin(math.radians(angle)) / depth(dist, angle)
+    turn, down = math.radians(angle), math.radians(DOWN)
+    ahead, below = dist * math.cos(turn) + BEHIND, HIGH - rise - MARK_UP
+    depth = max(ahead * math.cos(down) + below * math.sin(down), .1)
+    return (640 + CAMERA_FOCAL * (dist * math.sin(turn) + MARK_RIGHT) / depth,
+            360 + CAMERA_FOCAL * (below * math.cos(down) - ahead * math.sin(down)) / depth, depth)
 
 
 def on_screen(dist, angle):
-    """If a point stands before the camera and between the sides of the screen"""
-    return depth(dist, angle) > 1. and VIEW_X[0] <= project_x(dist, angle) <= VIEW_X[1]
-
-
-def mound_y(dist, rise=0., angle=0.):
-    """Screen row of a mound `dist` metres away, its hole `rise` metres above the character's floor."""
-    return MOUND_Y[0] + (MOUND_Y[1] - FOCAL * rise) / depth(dist, angle)
-
-
-def glyph_size(dist, angle=0.):
-    """Size of the question mark over a hole, the recorded one is 1"""
-    return GLYPH_AT / depth(dist, angle)
+    """If the mark of a hole stands before the camera and between the sides of the screen"""
+    x, _, depth = mark_at(dist, angle)
+    return depth > 1. and VIEW_X[0] <= x <= VIEW_X[1]
 
 
 def ink(rgb):
@@ -130,7 +120,7 @@ def _sizes(size):
 
 def _question_near(image, x0, y0, limit, size=None):
     """
-    The question mark that would float over a mound at (x0, y0).
+    The question mark nearest in shape within `limit` px of a column and Y_NEAR of a row.
 
     Args:
         size: The size expected there, to try only those near to it; None for all
@@ -139,11 +129,7 @@ def _question_near(image, x0, y0, limit, size=None):
         tuple: (score, x, y, scale, golden) of its centre, or None outside the screen
     """
     sizes = _sizes(size)
-    small, large = min(g[0] for g in sizes), max(g[0] for g in sizes)
-    dx, dy = MOUND_FROM_QUESTION
-    # Wide enough for the glyph at any of the sizes tried
-    left, right = x0 - large * dx - limit, x0 - small * dx + limit
-    top, bottom = y0 - large * dy - Y_NEAR, y0 - small * dy + Y_NEAR
+    left, right, top, bottom = x0 - limit, x0 + limit, y0 - Y_NEAR, y0 + Y_NEAR
     pad = 30
     x1, y1 = max(0, int(left) - pad), max(0, int(top) - pad)
     x2, y2 = min(1280, int(right) + pad), min(720, int(bottom) + pad)
@@ -175,13 +161,13 @@ def visible_moles(image, here, camera, holes, floor=None):
     Args:
         image: RGB screenshot
         here: (x, z) of the character
-        camera: Camera bearing, degrees
+        camera: Bearing of the view, not of the cone of the minimap
         holes: (x, z, y) of the catalogue holes
         floor: Ground height under the character, None for the level of the holes
 
     Returns:
-        list[tuple]: (metres, hole, (x, y) of its question mark, column of the mole under it) of each question
-            mark that one hole explains better than any other, nearest first
+        list[tuple]: (metres, hole, (x, y) of its question mark) of each question mark that one hole explains better
+            than any other, nearest first
     """
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
@@ -194,18 +180,37 @@ def visible_moles(image, here, camera, holes, floor=None):
         if question is None or question[0] < QUESTION_MIN or not question[4]:
             continue
         _, x, y, scale, _ = question
-        far = place.far(x, y, scale)
-        if far > 1. or behind_player(x, y):
-            continue
-        # Read for another hole too, also for one beside the screen: only if this one explains it twice as well
-        if all(far * 2. <= other.far(x, y, scale) for other in places if other is not place):
-            out.append((place.dist, place.hole, (x, y), x + MOUND_FROM_QUESTION[0] * scale))
+        if _whose(places, x, y, scale) is place:
+            out.append((place.dist, place.hole, (x, y)))
     return sorted(out)
+
+
+def _whose(places, x, y, scale):
+    """
+    The one hole that explains a question mark twice as well as all others, also those beside the screen
+
+    Returns:
+        _Place | None:
+    """
+    if behind_player(x, y):
+        return None
+    far = sorted(((place.far(x, y, scale), n) for n, place in enumerate(places)))
+    if not far or far[0][0] > 1. or len(far) > 1 and far[1][0] < far[0][0] * 2.:
+        return None
+    return places[far[0][1]]
+
+
+def holes_of(marks, here, camera, holes, floor=None):
+    """visible_moles() for question marks (x, y, size) known otherwise"""
+    places = [p for p in (_Place.of(here, camera, hole, floor) for hole in holes) if p is not None]
+    found = ((_whose(places, *mark), mark) for mark in marks)
+    return sorted((place.dist, place.hole, mark[:2]) for place, mark in found if place is not None
+                  and VIEW_METRES[0] <= place.dist <= VIEW_METRES[1])
 
 
 @dataclass(frozen=True)
 class _Place:
-    """Where the mound of a hole stands on the screen, and what a question mark over it looks like there"""
+    """Where the question mark over a hole would be on the screen, and how big"""
     hole: tuple
     dist: float
     x: float
@@ -219,10 +224,8 @@ class _Place:
             _Place | None: None behind the camera
         """
         dist, angle = math.dist(here, hole[:2]), angle_diff(bearing(here, hole), camera)
-        if depth(dist, angle) < 1.:
-            return None
-        return cls(hole, dist, project_x(dist, angle), mound_y(dist, 0. if floor is None else hole[2] - floor, angle),
-                   glyph_size(dist, angle))
+        x, y, depth = mark_at(dist, angle, 0. if floor is None else hole[2] - floor)
+        return None if depth < 1. else cls(hole, dist, x, y, GLYPH_AT / depth)
 
     @property
     def limit(self):
@@ -232,18 +235,17 @@ class _Place:
         """How far a question mark is from where one of this hole would be: 1 is the most, inf one of another size"""
         if not SIZE_RANGE[0] * .95 <= scale / self.size <= SIZE_RANGE[1] * 1.05:
             return math.inf
-        dx, dy = x + MOUND_FROM_QUESTION[0] * scale - self.x, y + MOUND_FROM_QUESTION[1] * scale - self.y
-        return (dx / self.limit) ** 2 + (dy / (Y_NEAR if self.dist <= NEAR_METRES else Y_BAND)) ** 2
+        return (((x - self.x) / self.limit) ** 2
+                + ((y - self.y) / (Y_NEAR if self.dist <= NEAR_METRES else Y_BAND)) ** 2)
 
 
 def screen_angle(x, dist):
     """
-    Degrees right of the camera of a point `dist` metres away at screen column `x`, the inverse of `project_x`.
-
-    It does not depend on the minimap cone, which was 0-12 deg off from one view to the next.
+    Degrees right of the view of a hole `dist` metres away with its question mark at column `x`, the inverse of
+    mark_at(): it tells the view better than the cone of the minimap, that is 0 to 12 degrees off.
     """
-    k = (x - 640.) / FOCAL
-    # k = d sin a / (d cos a + 4)  =>  d sin a - k d cos a = 4 k
-    r = dist * math.hypot(1., k)
-    ratio = max(-1., min(1., 4. * k / r))
-    return math.degrees(math.asin(ratio) + math.atan(k))
+    down = math.radians(DOWN)
+    k = (x - 640.) / CAMERA_FOCAL
+    # d sin a + right = k ((d cos a + BEHIND) cos down + below sin down)
+    aside, off = k * math.cos(down), k * (BEHIND * math.cos(down) + (HIGH - MARK_UP) * math.sin(down)) - MARK_RIGHT
+    return math.degrees(math.asin(max(-1., min(1., off / (dist * math.hypot(1., aside))))) + math.atan(aside))

@@ -20,8 +20,7 @@ from tasks.combat.field import FIGHT_ATTACK
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.chick_pilot import Motion
 from tasks.explore.minigames.mole_sight import (
-    BEHIND, MOUND_FROM_QUESTION, PLAYER_BOX, VIEW_METRES, glyph_size, mound_y, on_screen, project_x, screen_angle,
-    visible_moles)
+    BEHIND, PLAYER_BOX, VIEW_METRES, mark_at, on_screen, screen_angle, visible_moles)
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
 
@@ -43,6 +42,9 @@ SWING_OLD = 1.
 GONE = .5
 # Metres from her post she stays at
 AT_POST = .8
+# What a swing may meet beside the mole: metres more than it is known to reach, and degrees to a side. A sapling there
+# costs 2 points, and nothing tells that one stands in a hole
+WIDE, SIDE = .6, 60.
 # Pixels of a push: over 70 she runs, at 85 she goes on by herself after it
 PUSH = 76
 
@@ -80,9 +82,7 @@ def clear(here, view, hole, rise=0.):
     dist, angle = math.dist(here, hole[:2]), angle_diff(bearing(here, hole), view)
     if not VIEW_METRES[0] <= dist <= VIEW_METRES[1] or not on_screen(dist, angle):
         return 0.
-    size = glyph_size(dist, angle)
-    x = project_x(dist, angle) - MOUND_FROM_QUESTION[0] * size
-    y = mound_y(dist, rise, angle) - MOUND_FROM_QUESTION[1] * size
+    x, y, _ = mark_at(dist, angle, rise)
     left, top, right, bottom = PLAYER_BOX
     if not 40 < x < 1240 or not 130 < y < 640 or left - 10 <= x <= right + 10 and top - 15 <= y <= bottom:
         return 0.
@@ -150,7 +150,7 @@ def post_for(plane, sign, holes):
 def _open(walk, mesh, here, floor, view, sign, holes):
     """If the camera has its place behind her and the board does not stand before it"""
     turn = math.radians(view)
-    for back in range(1, int(BEHIND) + 1):
+    for back in (1., 2., 3., 4.):
         x, z = here[0] - back * math.sin(turn), here[1] - back * math.cos(turn)
         ground = _floor(mesh, (x, z))
         if ground is None or abs(ground - floor) > 1.5 or walk.line(here, (x, z)).is_blocked:
@@ -178,7 +178,7 @@ class Pilot:
         self.ui, self.spec, self.holes, self.post = ui, spec, [tuple(h) for h in holes], post
         self.floor, self.free, self.see, self.clock = floor, free, see, clock
         self.motion = Motion()
-        # Bearings of the view, of the minimap and by the moles seen
+        # Bearings of the view, by the cone of the minimap and by the moles seen
         self.views = []
         # Hole: Mole, and when the hole was last seen without one, times of pictures
         self.moles, self.empty = {}, {}
@@ -226,20 +226,20 @@ class Pilot:
             else:
                 # It may have come too late: 3 of the 9 at 20267 12-26 did, each taken for one that fell short
                 self.swings.remove(swing)
-        self.views = [*self.views[-40:], fix.camera]
+        self.views = [*self.views[-40:], (fix.camera + GotoController.CONE_OFFSET) % 360.]
         view, floor = self.view, self.floor(here) if self.floor is not None else None
         shown = set()
-        for dist, hole, _, column in self.see(image, here, view, self.holes, floor):
+        for dist, hole, (column, _) in self.see(image, here, view, self.holes, floor):
             hole = tuple(hole)
             shown.add(hole)
             if dist > 2.5 and abs(angle_diff(bearing(here, hole), view)) < 90.:
-                # Where it stands on the screen tells the view better than the cone
+                # Where its mark is on the screen tells the view better than the cone
                 self.views += [(bearing(here, hole) - screen_angle(column, dist)) % 360.] * 2
             hit, struck = self.struck.get(hole, (-math.inf, None))
             if taken < hit:
                 continue
             mole = self.moles.get(hole)
-            if mole is None and struck is not None and taken - hit < .6 and taken - struck.early < UP - QUESTION - .5:
+            if mole is None and struck is not None and taken - hit < .6 and taken - struck.first < UP - QUESTION - .5:
                 # Still there right after the swing it was missed, it did not come up anew
                 for swing in [s for s in self.swings if s[2] == hole]:
                     self._learn(swing, 1)
@@ -306,6 +306,8 @@ class Pilot:
             if around:
                 # The plan checked the ways from the post
                 dist = math.dist(here, self.post.point) + math.dist(self.post.point, hole[:2])
+            if not around and not self._alone(here, hole, dist):
+                continue
             run = max(0., dist - REACHES[self.rung]) / RUN
             worth = mole.there(when + run + HIT - .15) / (run + SWING + HIT)
             if worth > 0. and (best is None or worth > best[0]):
@@ -316,6 +318,9 @@ class Pilot:
         _, run, dist, hole, around = best
         self._go(bearing(here, self.post.point if around else hole), begin - now)
         if around or run > min(self.took, AHEAD) + .1 or now - self.taken > OLD or not self._shown(hole):
+            return
+        if self.moles[hole].looks < 2 and self.moles[hole].last < self.taken:
+            # Read once and not on the last picture: it may have been another one's
             return
         if clear is not None and not clear():
             self.halt()
@@ -339,6 +344,14 @@ class Pilot:
         self.busy = hit + SWING
         self.struck[hole] = hit + self.motion.delay + HIT, mole
 
+    def _alone(self, here, hole, dist):
+        """If a swing at a hole, begun as far from it as she does now, meets no other hole"""
+        gap = min(dist, REACHES[self.rung])
+        at = tuple(h + (p - h) * gap / max(dist, .01) for h, p in zip(hole, here))
+        facing = bearing(at, hole) if gap > .1 else bearing(here, hole)
+        return not any(math.dist(at, other[:2]) < gap + WIDE and abs(angle_diff(bearing(at, other), facing)) < SIDE
+                       for other in self.holes if other != hole)
+
     def _around(self, here, hole):
         """If she has to go to a hole by the post. Seen there she has been to it, wherever she runs on to until now"""
         return (self.free is not None and not self.free(here, hole[:2])
@@ -356,7 +369,7 @@ class Pilot:
 
     def _go(self, angle, after=0.):
         joystick, then = self.ui.joystick, self.clock() + max(after, 0.)
-        joystick.camera = (self.view + GotoController.CONE_OFFSET) % 360.
+        joystick.camera = self.view
         joystick.steer(angle, radius=PUSH, after=after)
         self.motion.push(then, angle, RUN)
 
