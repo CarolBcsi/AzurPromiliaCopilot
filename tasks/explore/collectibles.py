@@ -3940,7 +3940,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 break
             upd = self.minimap.update(self.device.image) if hasattr(self.minimap, 'update') else None
             p_now = getattr(upd, 'position', None)
-            p_now = p_now or getattr(self.minimap, 'position', None)
+            # The tracker keeps its old position through missing frames. Nothing to see around that one does not show
+            # that the icon is gone, and one wrong "gone" closes the puzzle for good
+            if p_now is None or upd.similarity < .68 or upd.inlier < .42:
+                absent_hits = 0
+                absent.clear()
+                continue
             verdict = minimap_check_target_icon(
                 self.device.image, int(plane), p_now, tuple(stop.position), stop_kind
             )

@@ -2658,6 +2658,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         """
         from tasks.explore.minigames.marker import log_marker_tick
 
+        if not self.is_in_main():
+            # Moving with a page or a challenge still up starts the round of an open drawer
+            return None
         here = getattr(getattr(self, 'minimap', None), 'position', None)
         if here is not None and math.dist(here, spec.pos[:2]) > 30.:
             # A flight ends at the tent itself, the look steps out from there again

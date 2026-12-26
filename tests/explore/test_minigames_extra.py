@@ -345,6 +345,10 @@ def test_collect_minigame_verifies_chestless_minimap_icon_and_suppresses_fly_sho
         for metres in 1., 28., 60.:
             wm.minimap.position = spec.pos[0] + metres, spec.pos[1]
             assert wm._mg_tick_without_chest(spec) is None
+        # A drawer or a challenge still up: nothing moves, not even for the look
+        patch.setattr('tasks.explore.minigames.marker.log_marker_tick', lambda *a: back.append('look') or True)
+        patch.setattr(wm, 'is_in_main', lambda: False)
+        assert wm._mg_tick_without_chest(spec) is None
     assert back == [spec.pos]
 
     # 2. `_mg_move_to(..., allow_fly=False, speed='run')` disables `NAV_FLY` during `goto_no_chest_detour`
