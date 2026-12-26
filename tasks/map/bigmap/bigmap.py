@@ -556,6 +556,7 @@ class BigMap(UI):
             if self.appear(WORLDMAP_CHECK, interval=3):
                 self.device.click(entry)
                 continue
+        self._map_clicks_forget(BIGMAP_GOTO_WORLD, entry)
         self.view = None
         return True
 
