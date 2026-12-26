@@ -243,9 +243,9 @@ def wanted_families(plan: KiboPlan) -> FrozenSet[int]:
 def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
     """
     Why a kibo of the box is no partner for `trained`, '' if it may be used up. As for a release: ordinary, read
-    completely and twice, without a lock, a crown or a purple factor, with nobody and not at work, below the level of a
-    raised one. Only the gold factor every kibo of the species has does not count here, and who has it must have been
-    looked at on this game day.
+    completely and twice, without a lock, a crown, a purple or a gold factor (the one every kibo of its species has as
+    well), with nobody and not at work, below the level of a raised one. Who has it must have been looked at on this
+    game day.
     """
     # The trained one is known by its score where nobody knows its slot. Of two with the same score both stay
     if kibo.slot == trained.slot or kibo.score == trained.score:
@@ -254,13 +254,12 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
         return '形态不同'
     # What makes it a partner is no reason to keep it here, everything else that makes it more than ordinary is
     value = judge(kibo.kibo_record())
-    found = kibo.found()
-    reason = protected(replace(found, verdict=value.verdict, reasons=list(value.reasons)), reads=rules.reads)
+    reason = protected(replace(kibo, verdict=value.verdict, reasons=list(value.reasons)), reads=rules.reads)
     if reason:
         return reason
     if max((grade_rank(kibo.stats.get(stat, '')) for stat in STAT_ATTR), default=0) > grade_rank(rules.grade_ceiling):
         return f'有高于 {rules.grade_ceiling} 的评级'
-    if any(gene.rarity >= FACTOR_PURPLE for gene in parse_kibo_genes(found.genes)):
+    if any(gene.rarity >= FACTOR_PURPLE for gene in parse_kibo_genes(kibo.genes)):
         return '有紫色因子'
     if server_day(kibo.marked) != server_day():
         return '今天还没看过它有没有人带着、是否在工作'

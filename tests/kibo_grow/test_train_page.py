@@ -45,6 +45,15 @@ def jp():
     set_game_lang('cn')
 
 
+@pytest.fixture(autouse=True)
+def own_factor(monkeypatch):
+    """The partners of the pictures are 小浮蝶, whose own gold factor keeps every one of them out: here it does not"""
+    stays = train.partner_stays
+    for module in (train, train_page):
+        monkeypatch.setattr(module, 'partner_stays', lambda kibo, trained, rules: stays(kibo.found(), trained, rules))
+    return stays
+
+
 def bug(score=4864, col=1, **kwargs):
     data = dict(name='小浮蝶', level=1, stats=dict(GRADES), genes=list(GENES), gold=1, reads=2, marked=int(time.time()))
     data.update(kwargs)
@@ -108,12 +117,14 @@ class TestPages:
         assert main.train_cards() == []
 
     @image('kibo_grow/jp_train_partner.webp')
-    def test_partner(self, main: KiboGrow):
+    def test_partner(self, main: KiboGrow, own_factor):
         assert main.train_ready()
         assert sorted(card[2] for card in main.train_cards()) == [4864, 5663, 6459, 6535, 6747, 6759, 6874]
         blank = replace(bug(), stats={}, genes=[], gold=0)
         assert main.train_panel(blank) == bug(marked=blank.marked)
         assert main.train_panel(bug(score=4865)) is None
+        # Without the fixture: the factor on the panel is enough to keep it
+        assert own_factor(main.train_panel(blank), bug(6012, 5), train.TrainRules()) == '有金色因子'
 
     @image('kibo_grow/jp_train_crown.webp')
     def test_crown(self, main: KiboGrow):
