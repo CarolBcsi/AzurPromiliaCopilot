@@ -123,6 +123,16 @@ def test_no_miss(ride, place, plane, later):
     assert not ride.told and not ride.saved
 
 
+def test_a_start_without_a_look_tells_nothing(ride):
+    """12-26 09:26: three flights away from a fight with it, on which nobody looks, were told as missed"""
+    special.special_left_add(PLANE, (80., 100.), now=ride.now - 100)
+    ride._nav_count('mount')
+    ride.now += 5
+    ride.special_ride_end()
+    ride.special_ride_missed(PLANE, (80., 100.))
+    assert not ride.told and not ride.saved
+
+
 def test_right_over_it_between_two_looks(ride):
     """The figure on her arrow is there for two seconds, the whole look comes once a second"""
     looks(ride, 1.5)
