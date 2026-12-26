@@ -708,6 +708,23 @@ class SpecialWatch(SpecialRideLog):
             return None
         return 'rare_kibo', *place, int(time.time())
 
+    def is_rare_only(self):
+        """
+        Returns:
+            bool: If a 珍迹 kibo is known near, by this run or the big map, and the big map has no 异色 / 闪光 / 星彩
+                one there. The mark of a 珍迹 one stays for a day, also when it is caught
+        """
+        from module.config.config_file import ConfigFile
+        from tasks.combat.field import SPECIAL_KIBO_AGE, SPECIAL_KIBO_METRES
+        from tasks.stroll.census import Census
+        plane, here = self.minimap.plane, self.minimap.position
+        if not plane or here is None:
+            return False
+        marks, since = Census(ConfigFile(self.config, 'census')), time.time() - SPECIAL_KIBO_AGE
+        special, rare = (marks.near(plane, here, (kind,), SPECIAL_KIBO_METRES, since=since)
+                         for kind in ('special_kibo', 'rare_kibo'))
+        return special is None and (rare is not None or self.rare_near() is not None)
+
     def teleport(self, teleport):
         from tasks.map.keywords import Teleport
         self.special_go_back()

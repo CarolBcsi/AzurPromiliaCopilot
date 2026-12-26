@@ -180,6 +180,18 @@ def test_a_marker_beside_the_name_of_a_rare_one(rare):
     assert rare.farm_wild_spot(camp()) == 'missed' and sights == [sight] and not rare.runs
 
 
+@pytest.mark.parametrize('marks, searched', [
+    (('rare_kibo',), 0), (('special_kibo',), 1), (('rare_kibo', 'special_kibo'), 1), ((), 1)])
+def test_the_big_map_tells_which_one_is_here(rare, monkeypatch, marks, searched):
+    # The mark of a 珍迹 stays for a day, also when it is caught. A 异色 one beside it is searched for
+    monkeypatch.setattr('tasks.stroll.census.Census.near', lambda self, plane, position, kinds, metres, since=0: next(
+        ((kind, 5., 0., 1, 1) for kind in marks if kind in kinds), None))
+    rare._special_react = Mock(return_value='left')
+    rare.is_special_once = lambda: False
+    assert rare.farm_special_spot('SPECIAL', None) == 'special'
+    assert rare._special_react.call_count == searched
+
+
 def test_what_attacks_beside_a_rare_one_is_no_special_one(rare):
     # A bar has no name, and is_special_here() counts the 珍迹 beside it: no search for a 异色 that is not there
     rare._special_react = Mock(return_value='left')
