@@ -8,6 +8,8 @@ When 日常委托 activity (DailyQuest) and 游记 (BattlePass) are claimed. Bot
 - once the day has its 100 points every 4 hours at most: 游记, and DailyQuest for the points of the week. With 100 of
   them as well DailyQuest rests until 02:30
 - once after 02:30 whatever else waits: quests_delay(). What ends between then and the server update is claimed at once
+- a claim whose own look found that nothing the tasks can still do before the server update gives it anything rests
+  until then: claim_rests(). Only the looks of quests_delay() come. A new process does not know it and looks once
 """
 from datetime import timedelta
 
@@ -38,6 +40,8 @@ _open = {}
 _owed = set(CLAIMS)
 # {claim: when it ran last}, only for this process
 _ran = {}
+# {claim: the server day it rests}, only for this process
+_rest = {}
 
 
 def daily_quests():
@@ -85,7 +89,29 @@ def quests_call(config, *quests):
         logger.info('No daily quest left for this, claimed before APC waits')
         return
     for task in CLAIMS:
-        config.task_call(task, force_call=False)
+        if not is_resting(task):
+            config.task_call(task, force_call=False)
+
+
+def claim_rests(task, day):
+    """
+    Args:
+        task (str): One of CLAIMS, it has all there is to get before the next server update
+        day (str): server_day() from before its look: one that goes on over the update knows nothing of the new day
+    """
+    logger.info(f'{task} has all of today, it rests until the server update')
+    _rest[task] = day
+
+
+def is_resting(task):
+    """
+    Args:
+        task (str): One of CLAIMS
+
+    Returns:
+        bool:
+    """
+    return _rest.get(task) == server_day()
 
 
 def quests_ran(config, task):
@@ -129,8 +155,10 @@ def can_wait(config, task):
         task (str): One of CLAIMS
 
     Returns:
-        bool: If the day has its 100 points and a later claim gets the same
+        bool: If a later claim gets the same: this one rests, or the day has its 100 points and is not over
     """
+    if is_resting(task):
+        return True
     if is_late(config) or activity_open(config):
         return False
     config.WeeklyActivity.update()

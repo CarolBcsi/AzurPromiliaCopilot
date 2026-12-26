@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from module.base.server_day import SERVER_TZ, server_day, server_week
+from module.base.server_day import SERVER_TZ, is_week_end, server_day, server_week
 
 
 def cn(*args):
@@ -19,6 +19,13 @@ def test_week_starts_on_monday_at_four():
     assert server_week(cn(2026, 12, 21, 3, 59)) == '2026-12-14'
     assert server_week(cn(2026, 12, 21, 4, 0)) == '2026-12-21'
     assert server_week(cn(2026, 12, 27, 23, 0)) == '2026-12-21'
+
+
+def test_week_end():
+    # From Sunday 04:00 to Monday 04:00
+    assert not is_week_end(cn(2026, 12, 27, 3, 59)) and is_week_end(cn(2026, 12, 27, 4, 0))
+    assert is_week_end(cn(2026, 12, 28, 3, 59)) and not is_week_end(cn(2026, 12, 28, 4, 0))
+
 
 
 @pytest.mark.parametrize('hours', [-8, 0, 9])

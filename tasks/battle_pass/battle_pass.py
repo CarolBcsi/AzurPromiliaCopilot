@@ -1,18 +1,22 @@
+from datetime import timedelta
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.battle_pass.asset import (
-    BATTLE_PASS_CHECK, CLAIM_ALL, LEVEL_UP, SEASON_START, TAB_REWARD_ON, TAB_TASK_ON, TASK_DAILY_ON, TASK_SEASON_ON,
-    TASK_WEEKLY_ON)
+    BATTLE_PASS_CHECK, CARD_FIRST_CLAIMED, CLAIM_ALL, LEVEL_UP, SEASON_START, TAB_REWARD_ON, TAB_TASK_ON,
+    TASK_DAILY_ON, TASK_SEASON_ON, TASK_WEEKLY_ON)
+from module.base.server_day import is_week_end, server_day
 from module.base.words import has_word
 from module.ocr.ocr import Digit, Ocr
 from module.ui.switch import Switch
 from tasks.base.page import page_battle_pass
 from tasks.battle_pass.soul import SOUL_BOX_LEVEL, SoulChoice
 from tasks.daily.activity import red_count
-from tasks.daily.calls import quests_delay
+from tasks.daily.calls import claim_rests, is_late, quests_delay
+from tasks.event.page import time_left
 
 BATTLE_PASS_TAB = Switch('BattlePassTab', is_selector=True)
 BATTLE_PASS_TAB.add_state('reward', check_button=TAB_REWARD_ON)
@@ -25,6 +29,10 @@ BATTLE_PASS_TASK_TAB.add_state('season', check_button=TASK_SEASON_ON)
 
 # Level in the badge at the left, e.g. "23" above 游记等级
 OCR_LEVEL = Digit((78, 268, 122, 302), name='OCR_BATTLE_PASS_LEVEL')
+# What is left of the season below the title, 34天7小时 / 13日12時間
+OCR_SEASON_LEFT = Ocr((92, 218, 180, 240), name='OCR_BATTLE_PASS_SEASON_LEFT')
+# The last level of a season of 游记
+BATTLE_PASS_LEVEL_MAX = 70
 # Body of the 提示 confirm dialog shown when clicking 一键领取 after hitting the weekly EXP cap
 OCR_CAP_DIALOG = Ocr((350, 320, 930, 410), name='OCR_BATTLE_PASS_CAP')
 # Red notice dot at the upper right of 一键领取
@@ -138,15 +146,40 @@ class BattlePass(SoulChoice):
             return 0
         return level
 
+    def battle_pass_rests(self, level, over):
+        """
+        Args:
+            level (int): 0 if it was not read
+            over (set[str]): Task tabs with all of their tasks claimed
+
+        Returns:
+            bool: If nothing done before the server update can earn a reward that is lost then. The tasks give nothing
+                but experience, of no use at the last level. Below it the open tasks of the week and of the season can
+                wait for the next day, unless theirs is over as well
+
+        Pages:
+            in: page_battle_pass
+        """
+        if level >= BATTLE_PASS_LEVEL_MAX:
+            return True
+        if not is_late(self.config) or 'daily' not in over or ('weekly' not in over and is_week_end()):
+            return False
+        left = time_left(OCR_SEASON_LEFT.ocr_single_line(self.device.image))
+        return left is not None and left >= timedelta(days=1)
+
     @alasio_task('BattlePass')
     def run(self):
+        day = server_day()
         self.ui_ensure(page_battle_pass)
 
         logger.hr('Battle pass tasks', level=2)
         BATTLE_PASS_TAB.set('task', main=self)
+        over = set()
         for tab in ('daily', 'weekly', 'season'):
             BATTLE_PASS_TASK_TAB.set(tab, main=self)
-            self.battle_pass_claim_all()
+            # The cards are sorted when the tab opens: claimable, in progress, claimed. After a claim they may not be
+            if not self.battle_pass_claim_all() and self.appear(CARD_FIRST_CLAIMED):
+                over.add(tab)
 
         logger.hr('Battle pass rewards', level=2)
         BATTLE_PASS_TAB.set('reward', main=self)
@@ -168,4 +201,6 @@ class BattlePass(SoulChoice):
         logger.attr('BattlePassLevel', level)
         if level:
             self.config.BattlePassLevel.set(level)
+        if self.battle_pass_rests(level, over):
+            claim_rests('BattlePass', day)
         quests_delay(self.config)

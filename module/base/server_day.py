@@ -67,3 +67,11 @@ def server_week(now=None):
     """
     day = server_date(now)
     return (day - timedelta(days=day.weekday())).isoformat()
+
+
+def is_week_end(now=None):
+    """
+    Returns:
+        bool: If the next server update starts a new game week
+    """
+    return server_date(now).weekday() == 6

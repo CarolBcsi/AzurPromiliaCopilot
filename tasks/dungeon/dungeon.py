@@ -15,8 +15,9 @@ from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
 from tasks.base.page import page_dungeon_daily, page_main, page_main_quest
 from tasks.base.account import player_level_load
+from tasks.battle_pass.battle_pass import BATTLE_PASS_LEVEL_MAX
 from tasks.battle_pass.keywords import BattlePassTask
-from tasks.battle_pass.progress import BATTLE_PASS_LEVEL_MAX, BattlePassProgress
+from tasks.battle_pass.progress import BattlePassProgress
 from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
 from tasks.combat.potion import StaminaPotion
 from tasks.combat.stamina import CHEST_MULTI_MAX, STAMINA_MINUTES, STAMINA_TOTAL

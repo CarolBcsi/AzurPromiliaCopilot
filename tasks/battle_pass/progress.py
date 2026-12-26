@@ -23,8 +23,6 @@ OCR_TASK_BUTTONS = (180, 550, 1000, 592)
 TASK_CARD_LIST = DragList('BATTLE_PASS_TASK_LIST', area=(320, 440, 740, 560), direction='right')
 # Drags to read a tab, the weekly one has 12 cards, three on screen, a drag moves one or two
 TASK_LIST_DRAGS = 12
-# The last level of a season of 游记
-BATTLE_PASS_LEVEL_MAX = 70
 # Under a card that is done, claimed or not: neither shows its progress
 CLAIM_TEXT = re.compile('已领|领取|受け?取')
 # Width of a card, its texts are grouped by their x

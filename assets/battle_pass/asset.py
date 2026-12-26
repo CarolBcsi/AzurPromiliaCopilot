@@ -55,6 +55,18 @@ BATTLE_PASS_CHECK = Asset(
         ),
     )
 )
+# The pale green tick of a claimed task card, on the first card of the row. The tick of a claimable one is on gold
+CARD_FIRST_CLAIMED = Asset(
+    path=_path_, name='CARD_FIRST_CLAIMED',
+    search=(325, 484, 375, 528),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(514, 492, 546, 520), color=(238, 240, 234)
+            # source='~battle_pass_tasks.webp'
+        ),
+    )
+)
 # Battle pass: the button 一键领取, shown only when something can be claimed
 CLAIM_ALL = Asset(
     path=_path_, name='CLAIM_ALL',

@@ -1,8 +1,13 @@
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
 from alasio.testing.screenshot import image
 
-from assets.battle_pass.asset import LEVEL_UP
+from assets.battle_pass.asset import CARD_FIRST_CLAIMED, LEVEL_UP
 from tasks.base.page import page_battle_pass
-from tasks.battle_pass.battle_pass import BATTLE_PASS_TAB, BATTLE_PASS_TASK_TAB, BattlePass
+from tasks.battle_pass.battle_pass import BATTLE_PASS_TAB, BATTLE_PASS_TASK_TAB, OCR_SEASON_LEFT, BattlePass
+from tasks.event.page import time_left
 
 
 class TestBattlePass:
@@ -54,6 +59,89 @@ class TestBattlePass:
         assert not main.ui_page_appear(page_battle_pass)
         assert main.handle_weekly_cap()
         assert str(main.device.clicks[-1]) == 'POPUP_CONFIRM'
+
+
+class TestAllClaimed:
+    """The cards are sorted claimable, in progress, claimed: a claimed one in front says that all of the tab are"""
+
+    @image('battle_pass/task_daily.webp')
+    def test_a_task_in_progress(self, main: BattlePass):
+        # 星结1只奇波 is open, the two behind it are claimed
+        assert not main.appear(CARD_FIRST_CLAIMED)
+
+    @image('battle_pass/task_daily.webp')
+    def test_all_claimed(self, main: BattlePass):
+        screen = main.device.image.copy()
+        screen[330:595, 212:392] = screen[330:595, 392:572]
+        main.device.image = screen
+        assert main.appear(CARD_FIRST_CLAIMED)
+
+    @pytest.mark.parametrize('lang', ['cn', 'jp'])
+    @image('battle_pass/jp_task_daily.webp')
+    def test_claimable(self, main: BattlePass, lang):
+        from module.base.lang import set_game_lang
+        set_game_lang(lang)
+        try:
+            # It has the tick as well, on gold
+            assert not main.appear(CARD_FIRST_CLAIMED)
+        finally:
+            set_game_lang('cn')
+
+    @image('battle_pass/task_weekly_progress.webp')
+    def test_weekly(self, main: BattlePass):
+        assert not main.appear(CARD_FIRST_CLAIMED)
+
+    @image('battle_pass/reward.webp')
+    def test_season_left(self, main: BattlePass):
+        # The same place on both tabs
+        assert time_left(OCR_SEASON_LEFT.ocr_single_line(main.device.image)) == timedelta(days=34, hours=7)
+
+    @image('battle_pass/jp_task_daily.webp')
+    def test_season_left_jp(self, main: BattlePass):
+        assert time_left(OCR_SEASON_LEFT.ocr_single_line(main.device.image)) == timedelta(days=13, hours=12)
+
+
+class TestRests:
+    @pytest.mark.parametrize('level, over, late, week_end, left, rests', [
+        # Level 70, the last one: at any time of the day
+        (70, (), False, False, '34天7小时', True), (70, (), True, True, '1小时20分', True),
+        # Below it a task that can still move is worth a visit
+        (69, ('daily', 'weekly', 'season'), False, False, '34天7小时', False),
+        (69, (), True, False, '34天7小时', False), (69, ('weekly',), True, False, '34天7小时', False),
+        (69, ('daily',), True, False, '34天7小时', True), (0, ('daily',), True, False, '13日12時間', True),
+        # The week or the season ends with the day
+        (69, ('daily',), True, True, '34天7小时', False), (69, ('daily', 'weekly'), True, True, '34天7小时', True),
+        (69, ('daily', 'weekly'), True, False, '1小时20分', False), (69, ('daily', 'weekly'), True, False, '', False)])
+    def test_rests(self, monkeypatch, level, over, late, week_end, left, rests):
+        module = 'tasks.battle_pass.battle_pass'
+        monkeypatch.setattr(f'{module}.is_late', lambda config: late)
+        monkeypatch.setattr(f'{module}.is_week_end', lambda: week_end)
+        monkeypatch.setattr(f'{module}.OCR_SEASON_LEFT', SimpleNamespace(ocr_single_line=lambda screen: left))
+        task = BattlePass.__new__(BattlePass)
+        task.__dict__.update(config=None, device=SimpleNamespace(image=None))
+        assert task.battle_pass_rests(level, set(over)) is rests
+
+    @pytest.mark.parametrize('claimed, over', [((), {'daily'}), (('daily',), set())])
+    def test_run(self, monkeypatch, claimed, over):
+        """A tab where something was claimed may not be sorted again: nothing is known until the next visit"""
+        module = 'tasks.battle_pass.battle_pass'
+        tab, seen, rests = [None], [], []
+        monkeypatch.setattr(f'{module}.BATTLE_PASS_TAB', SimpleNamespace(set=lambda name, main: tab.append(name)))
+        monkeypatch.setattr(f'{module}.BATTLE_PASS_TASK_TAB', SimpleNamespace(set=lambda name, main: tab.append(name)))
+        monkeypatch.setattr(f'{module}.server_day', lambda: '2026-12-26')
+        monkeypatch.setattr(f'{module}.claim_rests', lambda *args: rests.append(args))
+        monkeypatch.setattr(f'{module}.quests_delay', lambda config: None)
+        task = BattlePass.__new__(BattlePass)
+        task.__dict__['config'] = SimpleNamespace(
+            BattlePass=SimpleNamespace(SoulChoice=False, SoulBox=False),
+            BattlePassLevel=SimpleNamespace(Value=0, set=lambda level: None))
+        task.ui_ensure = lambda page: None
+        task.battle_pass_claim_all = lambda: tab[-1] in claimed
+        task.battle_pass_level = lambda: 30
+        task.appear = lambda button: button is CARD_FIRST_CLAIMED and tab[-1] == 'daily'
+        task.battle_pass_rests = lambda level, over: seen.append((level, over)) or True
+        task.run()
+        assert seen == [(30, over)] and rests == [('BattlePass', '2026-12-26')]
 
 
 class TestBattlePassJP:

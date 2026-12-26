@@ -1,9 +1,10 @@
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
+from module.base.server_day import is_week_end, server_day
 from tasks.base.page import page_activity
 from tasks.daily.activity import ActivityUI
-from tasks.daily.calls import ACTIVITY_FULL, quests_delay, quests_seen
+from tasks.daily.calls import ACTIVITY_FULL, claim_rests, is_late, quests_delay, quests_seen
 from tasks.daily.left import quests_left_tell
 
 
@@ -50,6 +51,7 @@ class DailyQuest(ActivityUI):
 
     @alasio_task('DailyQuest')
     def run(self):
+        day = server_day()
         self.ui_ensure(page_activity)
         daily = self.activity_tab_run('daily')
         self.config.DailyActivity.set(daily)
@@ -57,4 +59,7 @@ class DailyQuest(ActivityUI):
         quests_left_tell(self.config, daily, DailyQuest.quests['daily'])
         weekly = self.activity_tab_run('weekly')
         self.config.WeeklyActivity.set(weekly)
+        # The quests give nothing but points, and the chests end at 100. Points of the week can wait for the next day
+        if daily >= ACTIVITY_FULL and (weekly >= ACTIVITY_FULL or is_late(self.config) and not is_week_end()):
+            claim_rests('DailyQuest', day)
         quests_delay(self.config, retry=daily < ACTIVITY_FULL)

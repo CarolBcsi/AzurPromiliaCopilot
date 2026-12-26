@@ -1,7 +1,8 @@
 """
 The rule of the claims (tasks/daily/calls.py) in the real scheduler: whatever a task may have earned for 日常委托 or
 游记 is claimed in the same run of the scheduler, at the latest when nothing else is due, and always before the server
-update at 04:00. The owner found both unclaimed for days in 12-2026. With the 100 points of the day the rest can wait.
+update at 04:00. The owner found both unclaimed for days in 12-2026. With the 100 points of the day the rest can wait,
+and a claim that has everything of the day is left alone until the update.
 """
 import random
 from contextlib import contextmanager
@@ -32,9 +33,13 @@ EXPLORE = {'Explore': (35, 0, None)}
 class Day:
     """A config, its tasks and the clock of the run"""
 
-    def __init__(self, tasks, seed, off=(), week=100):
+    def __init__(self, tasks, seed, off=(), week=100, level=30, start=datetime(2026, 12, 22, 5, 0, tzinfo=CST)):
         self.random = random.Random(seed)
-        self.now = datetime(2026, 12, 22, 5, 0, tzinfo=CST) + timedelta(minutes=self.random.randrange(1440))
+        self.now = start + timedelta(minutes=self.random.randrange(1440))
+        self.level = level
+        # {claim: the game day its look found nothing left of}
+        self.over = {}
+        self.over_at = {claim: [] for claim in calls.CLAIMS}
         self.tasks = dict(tasks)
         self.enabled = [name for name in ('DailyQuest', 'BattlePass', *tasks) if name not in off]
         self.next_run = {name: self.now + timedelta(minutes=self.random.randrange(90)) for name in self.enabled}
@@ -84,8 +89,22 @@ class Day:
             runs.append(self.now + timedelta(minutes=minute))
         self.next_run[self.task] = min(runs)
 
+    def date(self):
+        return (self.now - timedelta(hours=4)).date()
+
+    def rests(self, claim):
+        """
+        Returns:
+            bool: What the look of a claim finds, as the tasks tell it: nothing done before the update is worth anything
+        """
+        late = calls.is_late(self) and self.points >= 100
+        week_end = self.date().weekday() == 6
+        if claim == 'BattlePass':
+            return self.level >= 70 or late and not week_end
+        return self.points >= 100 and self.WeeklyActivity.Value >= 100 or late and not week_end
+
     def run(self, name):
-        start, self.task = self.now, name
+        start, self.task, day = self.now, name, self.date()
         minutes, pause, quest = self.tasks.get(name, (1.5, 0, None))
         self.now += timedelta(minutes=minutes)
         if self.next_update('04:00') - start > timedelta(days=1):
@@ -103,6 +122,10 @@ class Day:
                 calls.quests_delay(self, retry=self.points < 100)
             else:
                 calls.quests_delay(self)
+            if self.rests(name):
+                self.over[name] = day
+                self.over_at[name].append(self.now)
+                calls.claim_rests(name, day)
         else:
             for claim in calls.CLAIMS:
                 self.unclaimed[claim] += 1
@@ -117,6 +140,8 @@ class Day:
             list[str]: Claims that have to come before a wait
         """
         def can_wait(claim):
+            if self.over.get(claim) == self.date():
+                return True
             if self.points < 100:
                 return False
             if claim == 'DailyQuest' and self.WeeklyActivity.Value >= 100:
@@ -133,6 +158,7 @@ def play(tmp_path, monkeypatch):
     monkeypatch.setattr(calls, '_open', {})
     monkeypatch.setattr(calls, '_owed', set(calls.CLAIMS))
     monkeypatch.setattr(calls, '_ran', {})
+    monkeypatch.setattr(calls, '_rest', {})
     monkeypatch.setattr(upstream, 'TaskRecord', lambda: SimpleNamespace(mark_task_result=lambda task, success: None))
     monkeypatch.setattr(upstream, 'BackendBridge', lambda: SimpleNamespace(
         scheduler_stopping=SimpleNamespace(is_set=lambda: False), send_worker_state=lambda state: None))
@@ -140,7 +166,7 @@ def play(tmp_path, monkeypatch):
     def play(day, until):
         monkeypatch.setattr(module.main, 'getnow', lambda: day.now)
         monkeypatch.setattr(calls, 'getnow', lambda: day.now)
-        monkeypatch.setattr(calls, 'server_day', lambda: (day.now - timedelta(hours=4)).date())
+        monkeypatch.setattr(calls, 'server_day', day.date)
 
         def wait(self, task, future):
             if future > day.now:
@@ -169,11 +195,14 @@ def play(tmp_path, monkeypatch):
     return play
 
 
-@pytest.mark.parametrize('week', [100, 60])
+@pytest.mark.parametrize('start', [22, 26])
+@pytest.mark.parametrize('week, level', [(100, 30), (60, 30), (100, 70)])
 @pytest.mark.parametrize('busy', [False, True])
 @pytest.mark.parametrize('seed', range(8))
-def test_nothing_is_missed(play, seed, busy, week):
-    day = Day(TASKS | (EXPLORE if busy else {}), seed, week=week)
+def test_nothing_is_missed(play, seed, busy, week, level, start):
+    # From Tuesday and from Saturday, the second one has the last night of the week in it
+    day = Day(TASKS | (EXPLORE if busy else {}), seed, week=week, level=level,
+              start=datetime(2026, 12, start, 5, 0, tzinfo=CST))
     if busy:
         day.next_run['Explore'] = day.now
     play(day, timedelta(days=4))
@@ -185,7 +214,8 @@ def test_nothing_is_missed(play, seed, busy, week):
             continue
         for claim in calls.CLAIMS:
             # One between 02:30 and 04:00, whatever else is due
-            assert any(reset - timedelta(minutes=90) <= start < reset for start, _, name in day.log if name == claim)
+            assert any(reset - timedelta(minutes=90) <= end and start < reset for start, end, name in day.log
+                       if name == claim)
             # None that could wait: the 100 points are there after five visits here
             rest = [start for start, _, name in day.log
                     if name == claim and reset - timedelta(hours=22) <= start < reset - timedelta(minutes=90)]
@@ -193,10 +223,12 @@ def test_nothing_is_missed(play, seed, busy, week):
                 assert len(rest) <= 5
             else:
                 assert all(b - a >= timedelta(hours=4) for a, b in zip(rest[5:], rest[6:]))
-        # What ended in that time is claimed next
+        # What ended in that time is claimed next, but by a claim that found nothing left to get before
         for i, (_, end, name) in enumerate(day.log):
             if name not in calls.CLAIMS and reset - timedelta(minutes=88) < end < reset:
-                assert names[i + 1:i + 3] == list(calls.CLAIMS), day.log[i:i + 3]
+                claims = [claim for claim in calls.CLAIMS
+                          if not any(reset - timedelta(days=1) < at < end for at in day.over_at[claim])]
+                assert set(claims) <= set(names[i + 1:i + 3]), day.log[i:i + 3]
 
 
 @pytest.mark.parametrize('off', [('DailyQuest',), ('BattlePass',), calls.CLAIMS])
@@ -214,3 +246,41 @@ def test_fewer_visits(play):
     play(day, timedelta(days=2))
     names = [name for _, _, name in day.log]
     assert names.count('DailyQuest') < 0.75 * sum(names.count(name) for name in day.tasks)
+
+
+def night(play, monkeypatch, date=23, restart=None, **kwargs):
+    """The visits of each claim from 02:30 to 04:00 while Chest and Gather take turns, 12-27 in production"""
+    day = Day({'Chest': (9, 0, None), 'Gather': (6, 0, None)}, 1, **kwargs)
+    day.points = 100
+    day.now = datetime(2026, 12, date, 2, 20, tzinfo=CST)
+    day.next_run = dict.fromkeys(day.next_run, day.now)
+    day.next_run.update(dict.fromkeys(calls.CLAIMS, day.now.replace(minute=30)))
+    monkeypatch.setattr(calls, '_owed', set())
+    if restart:
+        play(day, restart - day.now)
+        # APC is started again: what the last process knew is gone
+        monkeypatch.setattr(calls, '_owed', set(calls.CLAIMS))
+        monkeypatch.setattr(calls, '_ran', {})
+        monkeypatch.setattr(calls, '_rest', {})
+    play(day, datetime(2026, 12, date, 3, 58, tzinfo=CST) - day.now)
+    names = [name for start, _, name in day.log if start.hour < 4]
+    return [names.count(claim) for claim in calls.CLAIMS], names.count('Chest')
+
+
+@pytest.mark.parametrize('level, week', [(30, 60), (30, 100), (70, 100)])
+def test_one_visit_at_night(play, monkeypatch, level, week):
+    visits, chests = night(play, monkeypatch, level=level, week=week)
+    assert visits == [1, 1] and chests > 4
+
+
+def test_the_last_night_of_the_week(play, monkeypatch):
+    # From Sunday to Monday: the points of the week are gone at 04:00, everything is claimed at once
+    visits, _ = night(play, monkeypatch, date=28, level=30, week=60)
+    assert min(visits) > 4
+    visits, _ = night(play, monkeypatch, date=28, level=70, week=100)
+    assert visits == [1, 1]
+
+
+def test_a_new_process_looks_once_more(play, monkeypatch):
+    visits, _ = night(play, monkeypatch, level=70, restart=datetime(2026, 12, 23, 3, 10, tzinfo=CST))
+    assert visits == [2, 2]

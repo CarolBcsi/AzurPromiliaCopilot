@@ -96,7 +96,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | WorldShop | 大世界商店：新芽山谷 / 弗利斯城镇商店、两位云游商人（百炼 / 杂货）、夏露露村水果摊、伊冬书铺，尤尼按价值买限购商品（星赐礼盒 > 奇波养成 > 灵粹 > 家园缺口材料 > 计划缺口经验 > 星结卡），保留养成 7 天所需尤尼（规划没读到的装备按单件最高花费保留），每天；出发前在背包读一次尤尼，没到的店当天再试 | ✓ 实机 12-17（新芽 / 弗利斯两家城镇商店与两位云游商人实买 285,100 尤尼，复跑按记录跳过已售罄的店；书铺、水果摊打开 / 关闭；默认关闭） |
 
 任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > DailyQuest > BattlePass > Home > HomeCook > HomeMill > HomeHatch > HomeProduce > Planner > KiboPlanner > Grow > KiboGrow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > KiboSkill > Shop > SpecialExchange > WorldShop > Affinity > KiboDuel > StoryQuest > Explore > Gather > Chest > ParticleFarm > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
-产生任务进度的任务（战斗、家园）结束时，当天活跃不满 100 就唤起 DailyQuest 与 BattlePass 领取（`tasks/daily/calls.py`）；不满时每 2 小时再看一次，每天 02:30 一定再领一次，不等其他任务。
+产生任务进度的任务（战斗、家园）结束时，当天活跃不满 100 就唤起 DailyQuest 与 BattlePass 领取（`tasks/daily/calls.py`）；不满时每 2 小时再看一次，每天 02:30 一定再领一次，不等其他任务。领完发现换日前再没有东西可领的（活跃 100；游记满 70 级，或日常任务全部领完）当天不再回去看。
 
 ## 新配置的默认任务（12-17）
 

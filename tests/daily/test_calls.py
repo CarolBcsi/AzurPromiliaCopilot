@@ -7,6 +7,7 @@ import pytest
 from tasks.daily import calls
 from tasks.daily.activity import QuestRow
 from tasks.daily.calls import quests_call, quests_delay, quests_seen
+from tasks.daily.daily_quest import DailyQuest
 from tasks.daily.keywords import (
     ActivityQuest_6, ActivityQuest_7, ActivityQuest_9, ActivityQuest_10, ActivityQuest_11)
 
@@ -42,6 +43,7 @@ def test_call(points, called):
 def owed(monkeypatch):
     monkeypatch.setattr(calls, '_owed', set())
     monkeypatch.setattr(calls, '_ran', {})
+    monkeypatch.setattr(calls, '_rest', {})
     return calls._owed
 
 
@@ -99,6 +101,59 @@ def test_after_the_last_claim_of_the_day(owed):
     c = config(100, now=datetime(2026, 12, 22, 3, 10))
     calls.quests_ran(c, 'Dungeon')
     assert [name for name, _ in c.calls] == ['DailyQuest', 'BattlePass'] and not owed
+
+
+def test_a_claim_that_rests(owed, monkeypatch):
+    """12-27: 100 of 100 for the day and the week at 02:31, then 13 more visits until 04:00"""
+    monkeypatch.setattr(calls, 'server_day', lambda: '2026-12-22')
+    c = config(100, now=datetime(2026, 12, 23, 3, 10))
+    calls.claim_rests('DailyQuest', '2026-12-22')
+    calls.quests_ran(c, 'Dungeon')
+    assert [name for name, _ in c.calls] == ['BattlePass']
+    calls.claim_rests('BattlePass', '2026-12-22')
+    c.calls.clear()
+    calls.quests_ran(c, 'Dungeon')
+    assert not c.calls and not calls.quests_claim(c)
+    # What is owed is not forgotten over the server update
+    monkeypatch.setattr(calls, 'server_day', lambda: '2026-12-23')
+    c = config(0, now=datetime(2026, 12, 23, 4, 5))
+    c.task_call = lambda name, force_call: c.calls.append(name) or True
+    assert calls.quests_claim(c) and c.calls == ['DailyQuest', 'BattlePass']
+
+
+def test_the_pass_rests_while_points_are_missing(monkeypatch):
+    # At level 70 there is nothing left in it, the quests of the day go on
+    monkeypatch.setattr(calls, 'server_day', lambda: '2026-12-22')
+    c = config(40)
+    calls.claim_rests('BattlePass', '2026-12-22')
+    quests_call(c)
+    assert [name for name, _ in c.calls] == ['DailyQuest']
+
+
+@pytest.mark.parametrize('now, daily, weekly, week_end, rests', [
+    # Points of the week that are missing at night can come the next day, not on the last one of the week
+    ((2, 31), 100, 100, False, True), ((2, 31), 100, 100, True, True),
+    ((2, 31), 100, 80, False, True), ((2, 31), 100, 80, True, False),
+    ((2, 31), 95, 100, False, False),
+    ((15, 0), 100, 100, False, True), ((15, 0), 100, 80, False, False)])
+def test_what_daily_quest_found(monkeypatch, now, daily, weekly, week_end, rests):
+    c = config(now=datetime(2026, 12, 22, *now))
+    c.DailyActivity.set = c.WeeklyActivity.set = lambda value: None
+    task = DailyQuest.__new__(DailyQuest)
+    task.__dict__['config'] = c
+    task.ui_ensure = lambda page: None
+    task.activity_tab_run = {'daily': daily, 'weekly': weekly}.get
+    monkeypatch.setattr(DailyQuest, 'quests', {'daily': []})
+    monkeypatch.setattr('tasks.daily.daily_quest.quests_left_tell', lambda *args: None)
+    monkeypatch.setattr('tasks.daily.daily_quest.is_week_end', lambda: week_end)
+    # The server update comes while it looks: the new day has nothing yet
+    days = ['2026-12-21']
+    monkeypatch.setattr('tasks.daily.daily_quest.server_day', lambda: days[0])
+    task.run()
+    monkeypatch.setattr(calls, 'server_day', lambda: days[0])
+    assert calls.is_resting('DailyQuest') is rests
+    days[0] = '2026-12-22'
+    assert not calls.is_resting('DailyQuest')
 
 
 def row(quest, state):
