@@ -22,6 +22,7 @@ import math
 import re
 import time
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 import numpy as np
 from alasio.base.timer import Timer
@@ -30,7 +31,7 @@ from alasio.logger import logger
 
 from assets.kibo.catch.asset import STARLINK_ENTER
 from module.base.lang import game_lang
-from module.base.server_day import RESET_HOUR, server_now
+from module.base.server_day import RESET_HOUR, next_reset, server_now
 from module.device.control import TouchBuilder
 from module.exception import RequestHumanTakeover
 from module.ocr.ocr import Ocr
@@ -54,7 +55,7 @@ from tasks.kibo.special import (
     special_left_add, special_left_forget, special_reaction, special_where, species_cut)
 from tasks.kibo.special_plate import (
     WORD_REACH, read_special, special_fight_plates, special_plate_read, special_plates, track_special)
-from tasks.kibo.special_record import SpecialPlaces, is_other, species_told
+from tasks.kibo.special_record import SpecialPlaces, elite_at, is_other, species_told
 from tasks.kibo.special_way import SpecialWay
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.state import is_riding
@@ -147,6 +148,9 @@ FRONT_AREA = (440, 60, 840, 345)
 # house. With less it is left after so many more looks
 OTHER_ROOM = 2
 OTHER_LOOKS = 3
+# An elite: percent below which no card flies, a 0.0 that is read is one, and looks that have to tell it
+ELITE_RATE = 0.1
+ZERO_LOOKS = 2
 AIM_LOOK = ((0, 0), (0, -25), (0, 25))
 # Then to the side it was seen on last and to the other, across only: it walked past her (12-25: 6 aims at one 2-8 m off
 # looked 15 degrees to each side and found nothing)
@@ -512,6 +516,8 @@ class SpecialKiboCatch(SpecialWay):
     _special_again = True
     # If the last try ended because the kibo house is full: its place is kept, but for a run with room
     _special_no_room = False
+    # Nor is it gone, and no card catches it
+    _special_no_more = False
     # How the last try ended, a key of special_result(), '' if no card could be thrown
     _special_end = ''
     # The most markers at one time since it began: so many kibo stand here
@@ -579,6 +585,8 @@ class SpecialKiboCatch(SpecialWay):
     _special_aside = 0., 0.
     # It walked past her at arm's length: she stays STAND_METRES off. None once that was no use from any side either
     _special_off = False
+    # WorldBoss it may be, None if it stands at the place of none
+    _special_elite = None
     _special_word = None
     # If only its glow was followed on the last look
     _special_tracked = False
@@ -1493,6 +1501,7 @@ class SpecialKiboCatch(SpecialWay):
             if sign.distance:
                 self._special_y, floats = self.special_layer(here, place, self._special_height)
                 self.special_out_of_reach(here, floats)
+        self.special_elite_told()
         return bearing, metres, camera
 
     def special_ray(self, sign):
@@ -1725,6 +1734,30 @@ class SpecialKiboCatch(SpecialWay):
             return math.inf
         return distance(here, self._special_at)
 
+    def special_elite_told(self):
+        """
+        At the place of an elite it may be that one, a 星彩 one stood there on 12-26. An elite attacks who comes within
+        10 m, and then its fight hides the marker and the own team is hit: it is looked at and thrown at from
+        STAND_METRES off its place, for all of this try. Its place is known better than a marker tells it.
+        """
+        elite = None if self._rare else elite_at(self.minimap.plane, self._special_at)
+        if elite is None:
+            return
+        if self._special_elite is None:
+            logger.info(f'Special kibo: at the place of the elite {elite.cn}, from {STAND_METRES:.0f} m off')
+            self.special_step('elite, from outside')
+        self._special_elite, self._special_off = elite, True
+        self._special_at = self._special_to = tuple(elite.position)
+
+    def is_special_elite(self):
+        """
+        Returns:
+            bool: If it is the elite itself as far as is known, not another kibo beside it
+        """
+        elite = self._special_elite
+        return elite is not None and bool(elite.pet) and not is_other(
+            {'species': elite.pet, 'kind': ''}, species=self._special_who[0])
+
     def special_near_enough(self):
         """
         Returns:
@@ -1762,7 +1795,7 @@ class SpecialKiboCatch(SpecialWay):
             if sign is not None:
                 self.special_locate(sign)
                 return sign
-        if self._special_off and self._special_side >= len(AROUND_TURNS):
+        if self._special_off and self._special_elite is None and self._special_side >= len(AROUND_TURNS):
             # Not from any side of the far places: close to it again, and not off a second time
             self._special_off = None
         return None
@@ -1787,6 +1820,7 @@ class SpecialKiboCatch(SpecialWay):
         self.special_follower_away()
         if position is not None:
             self._special_at = position
+            self.special_elite_told()
         if around:
             sign = self.special_around()
             if sign is not None and not self.special_far(sign):
@@ -1798,7 +1832,7 @@ class SpecialKiboCatch(SpecialWay):
         last = 0.
         behind = False
         sides = set()
-        placed = risen = False
+        placed = risen = backed = False
         gone_to = self._special_at is None
         travelled = layered = False
         steep = ''
@@ -1919,6 +1953,12 @@ class SpecialKiboCatch(SpecialWay):
                 self.special_look_aside(30)
                 continue
             self.special_there(marker.distance, bearing, marker.side == 'up')
+            if self._special_elite is not None and not backed and self.special_metres() < STAND_METRES - 2:
+                # It was not known to be one before
+                backed = True
+                self.special_walk_off(STAND_METRES - self.special_metres() + 2)
+                self.special_turn()
+                continue
             near = STAND_REACH if self._special_off else CATCH_METRES
             if metres <= near or (blocked and metres <= CATCH_REACH):
                 self.special_step(f'there, {metres:.0f} m')
@@ -1996,6 +2036,8 @@ class SpecialKiboCatch(SpecialWay):
                 # Its height above her is another one now, and so is its distance
                 self._special_seen, self._special_read = [], None
                 self.ensure_on_foot()
+            elif self._special_elite is not None and self._special_at is not None:
+                self.goto(Waypoint(self._special_at, threshold=STAND_METRES, blocked_threshold=6., timeout=30))
             else:
                 # A distance in the air or down a cliff is longer than the way on the map: at most what is left of it
                 step = min(metres, self.special_metres()) if ridden and ridden.told else metres
@@ -2330,10 +2372,15 @@ class SpecialKiboCatch(SpecialWay):
                         if word:
                             self.aim_how = f'special {sign}'
                             self.aim_rate = self.starlink_rate()
+                            zero = False
+                            if self._special_elite is not None and not self.aim_rate:
+                                # The number fades and comes back. A card thrown at 0 % is lost
+                                rate = self.aim_rate_read()
+                                self.aim_rate, zero = rate or 0., rate == 0
                             self.aim_progress = self.starlink_progress()
                             self.aim_error = (ex, ey) if (ex, ey) != (0, 0) else (1, 0)
                             self.aim_offset = hold.offset
-                            self.aim_low_rate = 0 < self.aim_rate < min_rate
+                            self.aim_low_rate = zero or 0 < self.aim_rate < min_rate
                             thrown = not self.aim_low_rate
                             break
                         if sign == 'plate':
@@ -2645,7 +2692,8 @@ class SpecialKiboCatch(SpecialWay):
         that.
 
         Returns:
-            str: 'caught', 'gone', 'no_card', 'box_full', 'knocked', 'limit', 'weak', 'crowded' (another one before it
+            str: 'caught', 'gone', 'no_card', 'box_full', 'knocked', 'limit', 'weak', 'zero' (an elite that no card
+                catches), 'far' (an elite that is not locked from outside its alarm), 'crowded' (another one before it
                 from every side and no room for both), 'left', 'stopped' (see special_unlimited_end); 'special' if
                 another special kibo is next to a 珍迹
         """
@@ -2680,7 +2728,7 @@ class SpecialKiboCatch(SpecialWay):
         limit = (self._special_limit or Timer(RARE_SECONDS).start()) if self._rare else self._special_limit
         max_cards = self.config.SpecialKibo.CatchCards
         cards = idle = 0
-        escapes = lost = unlocked = unreadable = crowded = 0
+        escapes = lost = unlocked = unreadable = crowded = zero = walled = 0
         rested = False
         rounds = RARE_ROUNDS if self._rare else 1
         self.knocked_out = 0
@@ -2761,8 +2809,12 @@ class SpecialKiboCatch(SpecialWay):
                     return 'limit'
                 elif result == 'box_full':
                     return 'box_full'
-                elif result == 'low_rate':
+                elif result == 'low_rate' and self._rare:
                     self.rare_weaken()
+                elif result == 'low_rate':
+                    zero += 1
+                    if zero >= ZERO_LOOKS:
+                        return 'zero'
                 elif result == 'refused' or self._rare and self.is_special_hidden():
                     self.special_step_back()
                     # From another place, until the time for it is up: a restart would lose it
@@ -2774,6 +2826,10 @@ class SpecialKiboCatch(SpecialWay):
                     crowded += 1
                     if crowded >= OTHER_LOOKS:
                         return 'crowded'
+                elif result == 'none' and self._special_elite is not None and self._special_side >= len(AROUND_TURNS):
+                    walled += 1
+                    if walled >= OTHER_LOOKS:
+                        return 'far'
                 if around:
                     unlocked = 0
                 elif unlocked:
@@ -2933,8 +2989,10 @@ class SpecialKiboCatch(SpecialWay):
     def rare_min_rate(self):
         """
         Returns:
-            float: Percent below which it is weakened before a card flies, 0 to throw at any rate
+            float: Percent below which no card flies, a 珍迹 one is weakened first then. 0 to throw at any rate
         """
+        if self._special_elite is not None:
+            return ELITE_RATE
         return 0. if not self._rare or self._rare_hits_over else float(self.config.SpecialKibo.RareRate)
 
     def rare_alone(self):
@@ -3169,6 +3227,8 @@ class SpecialKiboCatch(SpecialWay):
                 places.remove(same)
             if self._special_floats:
                 places.last_try(row)
+            if self._special_no_more:
+                places.no_more(row)
             self._special_row = places.key(row)
         places.save()
 
@@ -3370,14 +3430,13 @@ class SpecialKiboCatch(SpecialWay):
         self.special_steps_clear(seen)
         self._special_plate = self._special_thrown = None
         self._special_at = self._special_seen = self._special_icon = None
-        self.special_way_begin()
         self._special_end, self._special_most, self._special_who = '', 0, (0, '')
         self._special_row = self._special_before = None
         self._special_height = 0.
         self._special_y = self._special_floats_from = None
         self._special_floats = False
         self._special_side = 0
-        self._special_aside, self._special_off = (0., 0.), False
+        self._special_aside, self._special_off, self._special_elite = (0., 0.), False, None
         self._special_stood, self._special_looked = (), (None, 0)
         self._special_ways, self._special_read = 0, None
         marker = getattr(sight, 'marker', None)
@@ -3400,14 +3459,21 @@ class SpecialKiboCatch(SpecialWay):
             return 'left'
         if every == {'wait'}:
             self.special_wait('')
+        self.special_way_begin(getattr(sight, 'about', None))
         self._special_over, self._special_again = False, 'catch' in every
         plane = self.minimap.plane
         place = (sight.about if sight is not None else None) or self.minimap.position
-        self._special_no_room = False
+        self._special_no_room = self._special_no_more = False
+        if self._special_again and SpecialPlaces.for_config(self.config).is_elite_over(plane, place):
+            logger.info('Special kibo: an elite that was tried enough, it is the same one until the next reset')
+            self._special_again = False
+            self.special_end()
+            return 'left'
         if self._special_again and kibo_box_is_full(self.config):
             # Nothing can be caught: it stays where it is, its place is kept for when there is room
             self.special_place_keep(plane, place, tried=False)
-            if self._special_goal_tried:
+            before = self._special_before
+            if before is not None and SpecialPlaces.key(before) == self._special_goal:
                 # special_back() counted it before the way
                 self.special_place_no_try()
             self._special_again = False
@@ -3500,6 +3566,7 @@ class SpecialKiboCatch(SpecialWay):
                 kind = special_kind(self.special_name) or kind
             # What the player set ended it, that is the same at the next try
             self._special_again = result not in ('limit', 'no_card', 'box_full')
+            self._special_no_more = result == 'zero'
             self._special_no_room = result == 'box_full'
             return self.special_result(result, kind or special_kind(self.special_name))
         finally:
@@ -3523,7 +3590,7 @@ class SpecialKiboCatch(SpecialWay):
         self._special_at = self._special_y = self._special_floats_from = None
         self._special_floats = self._special_guess = False
         self._special_side = self._special_ways = 0
-        self._special_off = False
+        self._special_off, self._special_elite = False, None
         plane = self.minimap.plane
         if plane in RARE_SPOTS:
             self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn
@@ -3605,6 +3672,10 @@ class SpecialKiboCatch(SpecialWay):
             'crowded': ('别的奇波一直挡着它，小屋又放不下两只，没有扔卡，它可能还在原地；腾出位置更容易抓到它',
                         'another kibo stands before it from every side and the kibo house has no room for two, '
                         'no card thrown, it may still be there; make room, that makes it easier to catch'),
+            'zero': ('满血时它的星结成功率是 0%，没有扔卡，也没有攻击',
+                     'its catch rate is 0% at full HP, no card thrown, not attacked'),
+            'far': ('从它的警戒范围外面，每个方向都锁不住它，没有扔卡，也没有攻击',
+                    'no lock on it from any side outside the range it attacks at, no card thrown, not attacked'),
             'follower': ('出战奇波收不回来，它会攻击特殊奇波，所以没有靠近，它可能还在原地',
                          'your own kibo could not be put away and would attack it, so not approached, it may still be '
                          'there'),
@@ -3615,6 +3686,10 @@ class SpecialKiboCatch(SpecialWay):
         if result not in ('caught', 'gone') and self.special_place:
             (zh, en), place = actions[result], self.special_place
             actions[result] = f'{zh}（{place[0]}）', f'{en} ({place[1]})'
+        if result not in ('caught', 'gone') and self.is_special_elite():
+            (zh, en), end = actions[result], datetime.fromtimestamp(next_reset()).strftime('%m-%d %H:%M')
+            actions[result] = (f'{zh}。它是野外头目，最晚到 {end} 就会换成新的一只',
+                               f'{en}. It is an elite of the open world, a new one stands there by {end} at the latest')
         if result == 'caught' and self.caught_notice:
             # Only the species, without the tag: 黑白无安 for a 星彩 one (live 12-25). That is no 闪光
             if not self.is_special_caught():

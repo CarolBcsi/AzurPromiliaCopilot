@@ -4,6 +4,7 @@ of the picture, with the distance through the air. Live 12-23: one 32 m off was 
 wrong way round.
 """
 import math
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -589,6 +590,85 @@ def test_after_it_as_far_off_as_before(on_the_minimap, metres):
     main._special_off = True
     assert main.special_approach() is not None
     assert special_catch.CATCH_METRES < main.metres() <= special_catch.STAND_REACH
+
+
+class Elite(Place):
+    """
+    One at the place of an elite, 蓝羽西格尼 of 12-26
+
+    Args:
+        start (tuple): Degrees and metres of her from there
+        aside (tuple): Degrees and metres of the kibo from there
+    """
+    AT = (19.61, 308.78)
+
+    def __init__(self, start, aside=(0, 0), camera=0., **kwargs):
+        super().__init__((*self.off(*aside), 0.), camera=camera, **kwargs)
+        self.at = self.minimap.position = self.off(*start)
+        self.nearest = math.inf
+
+    def off(self, degrees, metres):
+        angle = math.radians(degrees)
+        return self.AT[0] + metres * math.sin(angle), self.AT[1] + metres * math.cos(angle)
+
+    def goto(self, *waypoints):
+        # To the metre: the way of MapControl keeps the distance of Waypoint.keep_off
+        self.stops = waypoints[-1].threshold
+        return super().goto(replace(waypoints[-1], threshold=waypoints[-1].threshold / .8))
+
+    def walk(self, position, height):
+        start = self.at
+        super().walk(position, height)
+        self.nearest = min([self.nearest, *(distance(self.AT, (
+            start[0] + (position[0] - start[0]) * k / 50, start[1] + (position[1] - start[1]) * k / 50))
+            for k in range(51))])
+
+
+@pytest.mark.parametrize('camera', [0., 130.])
+@pytest.mark.parametrize('aside', [(0, 0), (40, 5), (220, 5)])
+@pytest.mark.parametrize('metres', [22, 34, 80])
+def test_an_elite_from_outside(on_the_minimap, metres, aside, camera):
+    """12-26 07:10: 10 m is what a special kibo is walked up to, and an elite notices her there"""
+    main = on_the_minimap.place = Elite((40, metres), aside, camera=camera)
+    main._special_far_off = metres > 35
+    assert main.special_approach() is not None
+    assert main._special_elite.cn == '蓝羽西格尼' and main._special_off is True and main._special_at == main.AT
+    assert main.nearest >= special_catch.STAND_METRES - .1 and main.metres() <= special_catch.CATCH_REACH
+
+
+def test_an_elite_met_close_by(on_the_minimap):
+    """Known by its marker for the first time when she stands inside its alarm: off first"""
+    main = on_the_minimap.place = Elite((40, 9))
+    assert main.special_approach() is not None
+    assert special_catch.STAND_METRES - 1 <= main.metres() <= special_catch.STAND_REACH
+    # Not nearer than at the start on any way
+    assert main.nearest >= 8.9
+
+
+def test_an_elite_from_no_side(on_the_minimap):
+    """No lock from any of the sides: she does not go close as to another one"""
+    main = Elite((40, 18))
+    main.there, main._special_side = False, len(special_catch.AROUND_TURNS)
+    main._special_at = main.AT
+    main.special_elite_told()
+    assert SpecialKiboCatch.special_around(main) is None and main._special_off is True
+
+
+@pytest.mark.parametrize('rare', [False, True])
+def test_beside_no_elite(rare):
+    main = Elite((40, 18))
+    main._rare, main._special_at = rare, main.AT if rare else main.off(90, 12)
+    main.special_elite_told()
+    assert main._special_elite is None and main._special_off is False
+
+
+@pytest.mark.parametrize('species, itself', [(0, True), (500187, True), (500024, False)])
+def test_the_elite_itself(species, itself):
+    main = Elite((40, 18))
+    assert not main.is_special_elite()
+    main._special_at, main._special_who = main.AT, (species, '')
+    main.special_elite_told()
+    assert main.is_special_elite() is itself
 
 
 @pytest.mark.parametrize('flipped', [(), range(1, 200)])

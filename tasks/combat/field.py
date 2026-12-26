@@ -241,8 +241,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     Kibo guard
     """
 
-    def _notify_shiny_boss(self, boss_name, shot='', shiny_action='abort'):
-        """Send a deduplicated OnePush alert when a 异色/特殊 boss or elite is detected."""
+    def _notify_shiny_boss(self, boss_name, shot='', shiny_action='abort', doubt=False):
+        """Send a deduplicated OnePush alert when a 异色/特殊 boss or elite is detected, or may be one (`doubt`)."""
         from module.notify import notify_shiny
         from tasks.map.keywords import MapPlane
         mm = getattr(self, 'minimap', None)
@@ -250,11 +250,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         plane_obj = MapPlane.find(plane_id) if plane_id else None
         return notify_shiny(
             getattr(self, 'config', None),
-            label=f'异色/特殊头目 {boss_name}',
+            label=f'{"可能是" if doubt else ""}异色/特殊头目 {boss_name}',
             plane=plane_obj.cn if plane_obj is not None else '',
             position=getattr(mm, 'position', None) if mm is not None else None,
             action=(
-                '已零攻击切入星结模式'
+                '名字看不清，没有攻击，已经离开'
+                if doubt
+                else '已零攻击切入星结模式'
                 if shiny_action == 'starlink_only'
                 else '已零攻击立刻撤退保护，等待你上线收服'
             ),
@@ -958,17 +960,18 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             boss_confirmed_normal += 1
                 boss_active = bar is not None and boss_seen >= 2 and now - boss_since >= FIELD_CONFIRM
                 self._field_boss_shown = self._field_boss_shown or boss_active
-                if boss_doubt and now - boss_doubt[1] >= BOSS_NAME_SECONDS:
-                    # Nothing since then says that it is a plain one
+                # Nothing since then says that it is a plain one: left alone, and no card for it either
+                doubt = not boss_special and boss_doubt and now - boss_doubt[1] >= BOSS_NAME_SECONDS
+                if boss_special or doubt:
                     boss_special = boss_special or boss_doubt[0]
-                if boss_special:
                     self.control_release()
-                    logger.warning(f'发现异色/特殊头目 {boss_special}')
+                    logger.warning(f'头目名字 {boss_special} 看不清，可能是异色/特殊，不打' if doubt
+                                   else f'发现异色/特殊头目 {boss_special}')
                     shot = mask_and_save_boss_screenshot(self.device.image, prefix='shiny_boss')
-                    self._notify_shiny_boss(boss_special, shot=shot, shiny_action=shiny_action)
+                    self._notify_shiny_boss(boss_special, shot=shot, shiny_action=shiny_action, doubt=bool(doubt))
                     if on_shiny is not None:
                         on_shiny(boss_special, shot)
-                    if shiny_action == 'starlink_only':
+                    if shiny_action == 'starlink_only' and not doubt:
                         result = 'shiny_starlink'
                         break
                     self.field_retreat()
@@ -977,6 +980,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if boss_doubt or boss_first and not self._field_boss_names and now - boss_first < BOSS_NAME_SECONDS:
                     # Not a hit before its name, also while its bar is hidden for a look: that of a special one ends the
                     # fight above
+                    pauses.why = 'boss name'
                     self.control_release()
                     if self.is_auto_fighting():
                         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)

@@ -6,11 +6,10 @@ The first base of a home task: each method reads through the chore it wraps and 
 """
 import time
 from collections import Counter
-from datetime import timedelta
 
 from alasio.logger import logger
 
-from module.base.server_day import RESET_HOUR, server_day, server_now
+from module.base.server_day import next_reset, server_day
 from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
@@ -40,19 +39,6 @@ def loop_mode(config):
         str: HomeLoop.Mode, 'off', 'dry_run' or 'run' (home_loop_leads())
     """
     return home_arg(config, 'HomeLoop', 'Mode', 'off')
-
-
-def next_reset(now):
-    """
-    Args:
-        now (float): Unix seconds
-
-    Returns:
-        int: Unix seconds of the next 04:00 of the server
-    """
-    now = server_now(float(now))
-    reset = now.replace(hour=RESET_HOUR, minute=0, second=0, microsecond=0)
-    return int((reset if now < reset else reset + timedelta(days=1)).timestamp())
 
 
 class HomeLoopNotes:

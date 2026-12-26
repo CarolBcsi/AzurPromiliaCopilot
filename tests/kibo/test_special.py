@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from module.base.server_day import next_reset
 from module.config.config import Config
 from module.exception import RequestHumanTakeover
 from tasks.combat.field import FieldCombat, FieldWorldGuard
@@ -23,6 +24,7 @@ from tasks.kibo.special_plate import PlateSearch, SpecialPlate
 from tasks.map.keywords import Teleport
 from tasks.map.resource.resource import MapImage
 from tasks.map.world.world import World
+from tasks.world.keywords import WorldBoss
 
 MARKER = SpecialMarker((640, 300), 20)
 PICTURES = []
@@ -1091,6 +1093,40 @@ class TestReaction:
         assert main.log.count('throw0') == special_catch.OTHER_LOOKS
         assert told[-1][0] == 'left' and '腾出位置' in told[-1][1] and 'make room' in told[-1][2]
         assert [row['tries'] for row in special_record.SpecialPlaces(file).places] == [1]
+
+    @pytest.mark.parametrize('results, end, tries', [
+        # No card catches it: one more look, then it is left until the reset
+        (['low_rate'] * 9, 'zero', special_record.PLACE_TRIES),
+        # Locked from no side. Another day, another place of hers
+        (['none'] * 9, 'far', 1)])
+    def test_an_elite(self, config, monkeypatch, results, end, tries):
+        main = Catcher(config, '星彩蓝羽西格尼', results)
+        elite, throw, told, seen = WorldBoss.find('蓝羽西格尼'), main.special_throw, [], []
+        main.minimap.plane = elite.plane_id
+
+        def outside(**kwargs):
+            main._special_elite, main._special_at = elite, elite.position
+            main._special_side = len(special_catch.AROUND_TURNS)
+            seen.append(kwargs['min_rate'])
+            return throw(**kwargs)
+
+        main.special_throw = outside
+        file = tmp_places(monkeypatch)
+        main.special_report = lambda status, kind, action, plane=None: told.append((status, *action))
+        main.rare_weaken = lambda: pytest.fail('hit')
+        sight = special.SpecialSight(None, elite.plane_id, (0., 300.), None, on_minimap=elite.position)
+        assert main.special_run(sight) == 'left' and main._special_end == end
+        # On the clock of the computer
+        reset = datetime.fromtimestamp(next_reset()).strftime('%H:%M')
+        assert told[-1][0] == 'left' and '野外头目' in told[-1][1] and reset in told[-1][1]
+        assert '没有攻击' in told[-1][1] and 'elite' in told[-1][2]
+        row, = special_record.SpecialPlaces(file).places
+        assert row['tries'] == tries and (row['x'], row['z']) == pytest.approx(elite.position, abs=.1)
+        # Met again an hour later: no message and no card for what was tried enough
+        count, main.special_name = len(told), ''
+        main.results = ['low_rate'] * 9
+        assert main.special_run(sight) == 'left'
+        assert (len(told) == count) is (end == 'zero')
 
     def test_never_hit_whatever_happens(self, config, clock):
         main = Catcher(config, '星彩小浮蝶', ['none', 'none', 'refused', 'missed'] * 50)

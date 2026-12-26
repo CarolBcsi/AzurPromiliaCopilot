@@ -7,10 +7,12 @@ got no row. 05:39 she went back, met a 闪光猪古力 on the way, and the row o
 """
 import math
 import time
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 
+from module.base.server_day import SERVER_TZ
 from module.config.config import Config
 from module.exception import GameStuckError, RequestHumanTakeover
 from tasks.kibo import special, special_catch
@@ -18,13 +20,16 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.marker import SpecialMarker
 from tasks.kibo.special import BACK_SECONDS, FLASH, LEFT_SECONDS, OFF_COLOR, STAR_COLOR, SpecialSight, special_kind
 from tasks.kibo.special_catch import SpecialKiboCatch, SpecialSeen
-from tasks.kibo.special_record import PLACE_SECONDS, PLACE_TRIES, PLACE_WAIT, SpecialPlaces, is_other, species_told
+from tasks.kibo.special_record import (
+    PLACE_SECONDS, PLACE_TRIES, PLACE_WAIT, SpecialPlaces, is_other, place_end, species_told)
 from tasks.map.resource.resource import distance
 from tasks.map.world.world import World
 from tests.kibo.test_special import Catcher, Device, tracker
 from tests.kibo.test_special_approach import Place, on_the_minimap  # noqa: F401
 
 VALLEY = 100000
+# 蓝羽西格尼, the 星彩 elite of 12-26
+ELITE_PLANE, ELITE, ELITE_PET = 101000, (19.61, 308.78), 500187
 SPOT = (710., -128.)
 # Where they were caught in the end, and the row of the first one
 HEN, PIG, BIRD = '星彩苗鸡', '猪古力', '星彩黄羽阿尔比'
@@ -78,6 +83,48 @@ class TestPlaces:
         assert (row['plane'], row['x'], row['z'], row['tries']) == (VALLEY, *SPOT, 0)
         # How long one stays nobody knows, a day at most counts
         assert SpecialPlaces(file).due(now=1000. + PLACE_SECONDS) is None
+
+    @pytest.mark.parametrize('seen, end', [
+        # 12-26: seen at 02:51 it is another one at 04:00, seen at 07:10 the day after
+        ((26, 2, 51), (26, 4, 0)), ((26, 7, 10), (27, 4, 0)), ((26, 4, 0), (27, 4, 0))])
+    def test_an_elite_until_the_reset(self, file, seen, end):
+        day, hour, minute = seen
+        seen = datetime(2026, 12, day, hour, minute, tzinfo=SERVER_TZ).timestamp()
+        end = datetime(2026, 12, *end, tzinfo=SERVER_TZ).timestamp()
+        places = SpecialPlaces(file)
+        places.add(ELITE_PLANE, (19.3, 311.9), now=seen, species=ELITE_PET, kind=STAR_COLOR)
+        places.save(now=seen)
+        assert SpecialPlaces(file).due(now=end - 1) is not None
+        assert SpecialPlaces(file).due(now=end) is None
+        places.save(now=end)
+        assert not SpecialPlaces(file).places
+
+    @pytest.mark.parametrize('name, spot, hours', [
+        # Another species beside it, one 15 m off, and no species told
+        (PIG, (19.3, 311.9), 24), ('', (19.6, 324.), 24), ('', (19.3, 311.9), 21)])
+    def test_what_is_an_elite(self, name, spot, hours):
+        seen = datetime(2026, 12, 26, 7, 0, tzinfo=SERVER_TZ).timestamp()
+        row = {'plane': ELITE_PLANE, 'x': spot[0], 'z': spot[1], 'species': species_told(name), 'kind': '',
+               'seen': seen}
+        assert place_end(row) == seen + hours * 3600
+
+    def test_an_elite_does_not_walk_far(self, file):
+        # A wild one 40 m from it is another one, a marker tells the place of the elite 12 m wrong
+        places = SpecialPlaces(file)
+        places.no_more(places.add(ELITE_PLANE, ELITE))
+        assert places.add(ELITE_PLANE, (ELITE[0] + 40, ELITE[1]))['tries'] == 0 and len(places.places) == 2
+        assert places.near(ELITE_PLANE, (ELITE[0], ELITE[1] - 12))[0]['tries'] == PLACE_TRIES
+
+    def test_an_elite_tried_enough(self, file):
+        now = datetime(2026, 12, 26, 7, 0, tzinfo=SERVER_TZ).timestamp()
+        places = SpecialPlaces(file)
+        row = places.add(ELITE_PLANE, ELITE, now=now)
+        assert not places.is_elite_over(ELITE_PLANE, (19.3, 311.9), now=now)
+        places.no_more(row)
+        assert places.due(now=now + PLACE_WAIT) is None
+        assert places.is_elite_over(ELITE_PLANE, (19.3, 311.9), now=now)
+        assert not places.is_elite_over(ELITE_PLANE, (60., 311.9), now=now)
+        assert not places.is_elite_over(ELITE_PLANE, (19.3, 311.9), now=now + 21 * 3600)
 
     def test_a_limited_number_of_tries(self, file):
         write(file, now=1000.)

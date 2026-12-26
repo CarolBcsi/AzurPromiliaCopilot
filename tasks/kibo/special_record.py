@@ -5,11 +5,16 @@ started again, caught with one card.
 
 A place belongs to the kibo that stood there. On 12-26 three stood within 90 m of each other, two of them had no place,
 and the third lost its own when another one was caught 51 m from it.
+
+An elite of the open world has its form until the server refreshes it: at 04:00 at the latest it is another one, so its
+place counts until then.
 """
 import math
 import time
 
+from module.base.server_day import next_reset
 from module.config.config_file import ConfigFile
+from tasks.world.keywords import WorldBoss
 
 # Seconds a place counts. How long one stays is not known: hours are proven (12-20, 12-24), a day is what players tell
 PLACE_SECONDS = 86400
@@ -18,6 +23,25 @@ PLACE_TRIES = 3
 PLACE_WAIT = 600
 # Two places this close may be one kibo, metres: it walks, and the marker's distance counts the height too
 PLACE_METRES = 60.
+# A special kibo so close to the place of an elite may be that one, metres. An elite walks up to 6 m about its place
+# (world_obj_property)
+ELITE_NEAR = 10.
+
+
+def elite_at(plane, place):
+    """
+    Args:
+        plane (int):
+        place (tuple[float, float] | None):
+
+    Returns:
+        WorldBoss | None: The elite or boss that stands there
+    """
+    if place is None:
+        return None
+    near = [boss for boss in WorldBoss.instances.values()
+            if boss.plane_id == plane and math.dist(boss.position, place) <= ELITE_NEAR]
+    return min(near, key=lambda boss: math.dist(boss.position, place), default=None)
 
 
 def species_told(name):
@@ -52,6 +76,29 @@ def is_other(row, species=0, kind=''):
     # Two species can have one name
     names = [getattr(KiboSpecies.instances.get(i), 'cn', i) for i in (species, row['species'])]
     return names[0] != names[1]
+
+
+def is_elite(row):
+    """
+    Args:
+        row (dict): Of SpecialPlaces
+
+    Returns:
+        bool: If it may be the elite that stands there
+    """
+    elite = elite_at(row['plane'], (row['x'], row['z']))
+    return elite is not None and bool(elite.pet) and not is_other(row, elite.pet)
+
+
+def place_end(row):
+    """
+    Args:
+        row (dict): Of SpecialPlaces
+
+    Returns:
+        float: Unix time until which it counts
+    """
+    return next_reset(row['seen']) if is_elite(row) else row['seen'] + PLACE_SECONDS
 
 
 class SpecialPlaces:
@@ -94,11 +141,12 @@ class SpecialPlaces:
     def near(self, plane, position, metres=PLACE_METRES, species=0, kind=''):
         """
         Returns:
-            list[dict]: The rows that may be the kibo at a place, nearest first
+            list[dict]: The rows that may be the kibo at a place, nearest first. An elite does not walk so far
         """
         rows = [(math.dist((row['x'], row['z']), position), row) for row in self.places
                 if row['plane'] == plane and not is_other(row, species, kind)]
-        return [row for away, row in sorted(rows, key=lambda r: r[0]) if away <= metres]
+        return [row for away, row in sorted(rows, key=lambda r: r[0])
+                if away <= (min(metres, ELITE_NEAR * 2) if is_elite(row) else metres)]
 
     def add(self, plane, position, now=None, y=None, species=0, kind='', apart=()):
         """
@@ -120,7 +168,7 @@ class SpecialPlaces:
             return None
         now = time.time() if now is None else now
         row = next((row for row in self.near(int(plane), position, species=species, kind=kind)
-                    if now - row['seen'] < PLACE_SECONDS and self.key(row) not in apart), None)
+                    if now < place_end(row) and self.key(row) not in apart), None)
         if row is None:
             row = {'plane': int(plane), 'y': None, 'species': 0, 'kind': '', 'tries': 0, 'tried': 0}
             self.places.append(row)
@@ -148,6 +196,22 @@ class SpecialPlaces:
         row['tries'] = max(row['tries'], PLACE_TRIES - 1)
 
     @staticmethod
+    def no_more(row):
+        """Nobody goes back to it, and its place is kept for that"""
+        row['tries'] = PLACE_TRIES
+
+    def is_elite_over(self, plane, place, now=None):
+        """
+        Returns:
+            bool: If the special kibo here is an elite that was tried enough. It stands there until the next reset, a
+                look or a message every hour changes nothing
+        """
+        now = time.time() if now is None else now
+        elite = elite_at(plane, place)
+        return elite is not None and any(row['tries'] >= PLACE_TRIES and now < place_end(row)
+                                         for row in self.near(plane, elite.position, metres=ELITE_NEAR))
+
+    @staticmethod
     def no_try(row):
         """What was counted was none: nothing could be caught, or another one was there"""
         row['tries'] = max(row['tries'] - 1, 0)
@@ -170,7 +234,7 @@ class SpecialPlaces:
                 last
         """
         now = time.time() if now is None else now
-        rows = [row for row in self.places if now - row['seen'] < PLACE_SECONDS and row['tries'] < PLACE_TRIES
+        rows = [row for row in self.places if now < place_end(row) and row['tries'] < PLACE_TRIES
                 and now - row['tried'] >= PLACE_WAIT and self.key(row) not in done
                 and (kinds is None or (row['kind'] in kinds if row['kind'] else bool(kinds)))]
 
@@ -184,4 +248,4 @@ class SpecialPlaces:
     def save(self, now=None):
         if not self.readonly:
             now = time.time() if now is None else now
-            self.file.save({'places': [row for row in self.places if now - row['seen'] < PLACE_SECONDS]})
+            self.file.save({'places': [row for row in self.places if now < place_end(row)]})

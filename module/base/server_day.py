@@ -47,6 +47,19 @@ def server_day(now=None):
     return server_date(now).isoformat()
 
 
+def next_reset(now=None):
+    """
+    Args:
+        now (datetime | float): As server_now()
+
+    Returns:
+        int: Unix seconds of the next 04:00 of the server
+    """
+    now = server_now(now)
+    reset = now.replace(hour=RESET_HOUR, minute=0, second=0, microsecond=0)
+    return int((reset if now < reset else reset + timedelta(days=1)).timestamp())
+
+
 def server_week(now=None):
     """
     Returns:

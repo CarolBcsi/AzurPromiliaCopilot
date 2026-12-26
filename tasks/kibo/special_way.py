@@ -9,10 +9,10 @@ from dataclasses import replace
 
 from alasio.logger import logger
 
-from tasks.kibo.kibo import KiboCatch
+from tasks.kibo.kibo import FOLLOWER_READ, KiboCatch
+from tasks.kibo.special_record import ELITE_NEAR, elite_at
 from tasks.map.control.waypoint import KeepOff, ensure_waypoints
 from tasks.map.resource.resource import distance
-from tasks.world.keywords import WorldBoss
 
 # Seconds for the button of the own kibo to be read, and degrees the view is turned by for another try: over a bright
 # scene it is not
@@ -28,26 +28,6 @@ KEEP_LANDING = 3.
 # (world_obj_property): metres to its place on foot, and for a landing. A flyer may go on for 25 m without the stick
 ELITE_METRES = 17.
 ELITE_LANDING = 40.
-# A special kibo so close to the place of an elite may be that one
-ELITE_NEAR = 10.
-# If the button of the own kibo was ever read. Else this player has none
-_FOLLOWER_READ = []
-
-
-def elite_at(plane, place):
-    """
-    Args:
-        plane (int):
-        place (tuple[float, float] | None):
-
-    Returns:
-        WorldBoss | None: The elite or boss that stands there
-    """
-    if place is None:
-        return None
-    near = [boss for boss in WorldBoss.instances.values()
-            if boss.plane_id == plane and distance(boss.position, place) <= ELITE_NEAR]
-    return min(near, key=lambda boss: distance(boss.position, place), default=None)
 
 
 class SpecialWay(KiboCatch):
@@ -98,12 +78,12 @@ class SpecialWay(KiboCatch):
             KeepOff | None: What no corner and no landing of it is nearer to than its end
         """
         place, metres = tuple(end.position)[:2], end.get_threshold(True)
-        for at in (self._special_at, self._special_to):
+        for at in (self._special_at, self._special_to, place):
             elite = elite_at(self.minimap.plane, at)
             if elite is not None:
-                if distance(place, elite.position) <= ELITE_NEAR:
-                    return KeepOff(place, max(metres, ELITE_METRES), max(metres, ELITE_LANDING), or_land=False)
-                return KeepOff(elite.position, ELITE_METRES, ELITE_LANDING, or_land=False)
+                # To it, or past it to another side
+                metres = metres if distance(place, elite.position) <= ELITE_NEAR else 0.
+                return KeepOff(elite.position, max(metres, ELITE_METRES), max(metres, ELITE_LANDING), or_land=False)
         if metres < KEEP_LEAST:
             return None
         return KeepOff(place, metres, metres + KEEP_LANDING)
@@ -118,6 +98,12 @@ class SpecialWay(KiboCatch):
             self._special_follower_in = False
         return dead
 
+    def follower_set(self, out):
+        if out:
+            # Its button may not be readable at the next way
+            self._special_follower_in = False
+        return super().follower_set(out)
+
     def special_follower_away(self):
         """
         The own kibo is put away. Its button is unread for a moment while it comes out, or over a bright scene: that is
@@ -128,7 +114,7 @@ class SpecialWay(KiboCatch):
         """
         for _ in self.loop(timeout=FOLLOWER_SECONDS, skip_first=False):
             if self.follower_state():
-                _FOLLOWER_READ[:] = [True]
+                FOLLOWER_READ[:] = [True]
                 break
         else:
             logger.warning('Special kibo: the button of the own kibo is not readable')
@@ -155,7 +141,7 @@ class SpecialWay(KiboCatch):
                 self.special_look_aside(turn)
             if self.special_follower_away():
                 return True
-        if _FOLLOWER_READ:
+        if FOLLOWER_READ:
             return False
         logger.warning('Special kibo: no button of an own kibo found, on without')
         self._special_follower_in = True

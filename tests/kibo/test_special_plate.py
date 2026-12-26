@@ -213,6 +213,20 @@ class TestAim:
         assert not main.starlink_aim(sweep=None)
         assert main.hold.log[-1] == 'cancel' and 'throw' not in main.hold.log
 
+    @pytest.mark.parametrize('elite, first, read, thrown', [
+        # 0 % is one if more than one picture says so: no card for it
+        (True, 0., 0., False), (True, 0., 4.5, True), (True, 4.5, None, True),
+        # The number does not show: a card tells it
+        (True, 0., None, True),
+        # Any other kibo gets the card at any rate
+        (False, 0., 0., True)])
+    def test_an_elite_at_nothing(self, elite, first, read, thrown):
+        main = Aimer([(HERE, True)])
+        main._special_elite = object() if elite else None
+        main.starlink_rate, main.aim_rate_read = lambda: first, lambda: read
+        assert main.starlink_aim(sweep=None, min_rate=main.rare_min_rate()) is thrown
+        assert main.aim_low_rate is not thrown and main.hold.log[-1] == ('throw' if thrown else 'cancel')
+
     def test_lost_on_the_way(self):
         # Live 12-23: at the left of the picture, gone on the next looks, and the finger went back to where it began
         main = Aimer([(LEFT, True)] + [(None, True)] * 4 + [(HERE, True)])
