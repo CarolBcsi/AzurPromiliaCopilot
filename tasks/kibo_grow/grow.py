@@ -476,15 +476,34 @@ class KiboGrow(KiboTrain, PlannerScan):
             in: 奇波喂食, tab 源脉, a 注能 to press
         """
         unpaid = vein_unpaid(species, stage, bag)
-        if not unpaid:
-            return 0
+        names = self.vein_materials() if unpaid else set()
+        return next((node for node, items in unpaid.items() if names & self.vein_names(items)), 0)
+
+    def vein_materials(self):
+        """
+        Returns:
+            set[str]: Names on the tips of the materials of the 注能 on the page, those that were read
+
+        Pages:
+            in: 奇波喂食, tab 源脉, a 注能 to press
+        """
         # One or three materials have one in the middle, two do not
         names = {self.tip_name(VEIN_MATERIALS[0])}
         names |= {self.tip_name(button) for button in (VEIN_MATERIALS[3:] if any(names) else VEIN_MATERIALS[1:3])}
         logger.attr('VeinMaterials', names - {''})
+        return names - {''}
+
+    @staticmethod
+    def vein_names(items):
+        """
+        Args:
+            items (Iterable[tuple]): (table, id)
+
+        Returns:
+            set[str]: Their names as vein_materials() has them
+        """
         lang = game_lang()
-        return next((node for node, items in unpaid.items()
-                     if any(cjk(Item.find(ident).text(lang)) in names for _, ident in items)), 0)
+        return {cjk(Item.find(ident).text(lang)) for _, ident in items}
 
     def vein_note(self, target: GrowTarget, stage, node, atk=0, short=None):
         self.veins[target.goal.owner] = {
@@ -534,6 +553,8 @@ class KiboGrow(KiboTrain, PlannerScan):
         self.tab_set(vein=True)
         stage, button, atk = self.vein_stable()
         node = self.vein_next(target, stage, button, atk) if stage else 0
+        # Counted by an earlier run: a wrong count would hold it back for ever
+        old = button == 'infuse' and node and self.veins[target.goal.owner]['day'] != server_day()
         logger.attr('Vein', f'stage {stage}/{STAGES} node {node or "?"} {button}, '
                             f'plan stage {stop_stage} break {stop_break}')
         if stage and button not in ('infuse', 'break'):
@@ -564,6 +585,12 @@ class KiboGrow(KiboTrain, PlannerScan):
             node = node or self.vein_find(species, stage, bag)
             press = vein_node(species, stage, node)
             short = vein_short(species, press, bag)
+            if short and old and not done:
+                names = self.vein_materials()
+                if names and not names & self.vein_names(short):
+                    logger.warning(f'源脉 阶段{stage}: the page asks for {names}, not for what 注能 {node} takes. '
+                                   f'The count is forgotten')
+                    node, press, short = 0, None, {}
             if short:
                 log.add(vein_wait_text(species, stage, node, short))
                 break
