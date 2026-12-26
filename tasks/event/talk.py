@@ -3,6 +3,7 @@ The quest an event wants done before its page opens (GameEvent.quest), as far as
 栗栗花 for 栗栗花的大计划 (401002). Her menu has a row with the text of the step, above the rows of her shop.
 """
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.event.delivery.asset import DELIVERY_CHECK
@@ -11,8 +12,9 @@ from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from tasks.home.scene import OCR_TALK_MENU, SCENE_PLANE
 from tasks.home.seed_shop import HomeSeedShop
+from tasks.story.event_story import EventQuest
 from tasks.story.objective import objective_goal, step_objectives
-from tasks.story.story import row_matches, target_buttons
+from tasks.story.story import StoryScene, row_matches, target_buttons
 
 TALK_TRIES = 3
 # Taps on the row in one try. She walks off now and then, the next try walks to her again
@@ -68,9 +70,32 @@ class EventTalk(HomeSeedShop):
                 return ClickButton(result.box, name='TALK_EVENT')
         return None
 
+    @cached_property
+    def talk_scenes(self):
+        # Has the player's setting for the scenes of event quests, SideQuest.Scenes, and plays them
+        return EventQuest(self.config, device=self.device)
+
+    def handle_talk_scene(self):
+        """
+        The scene on screen: skipped, or played to its end with the setting on auto, however long that takes.
+
+        Returns:
+            bool: If clicked or played
+
+        Raises:
+            StoryScene: 'choice' for an answer that is the player's
+        """
+        if self.talk_scenes.story_scenes != 'auto':
+            # SKIP goes past the answers too
+            return self.handle_story_skip()
+        if not self.talk_scenes.handle_story_skip():
+            return False
+        self.loop_timeouts_reset()
+        return True
+
     def talk_play(self, words):
         """
-        Take the row and skip the talk. The game opens the events page after it (live 12-26).
+        Take the row and skip or play the talk. The game opens the events page after it (live 12-26).
 
         Args:
             words (list[str]): From talk_words()
@@ -100,10 +125,12 @@ class EventTalk(HomeSeedShop):
                     return talked
                 continue
             quiet.clear()
-            # SKIP goes past the answers too
-            if self.handle_story_skip():
-                talked = True
-                continue
+            try:
+                if self.handle_talk_scene():
+                    talked = True
+                    continue
+            except StoryScene:
+                break
             self.ui_additional()
         logger.warning('The talk of the event did not end')
         return False
