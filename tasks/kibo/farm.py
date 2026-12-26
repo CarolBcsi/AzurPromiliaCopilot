@@ -1539,6 +1539,11 @@ class KiboFarmMixin(WalkLimitMixin):
         if rare and self.special_sight is None:
             # A 珍迹 one has no such marker. With one it is a 星彩 one of its species, its tag was misread
             return 'missed' if self.handle_rare_plate(name) else 'special'
+        if (self.special_sight is None and self.special_once is None and not is_shiny_name(name)
+                and self.rare_near() is not None):
+            # A bar has no name, and what is known here is the 珍迹 beside it: no other one to search for
+            logger.info('Only a 珍迹 kibo is known here, no special one to search for')
+            return 'special'
         if self.special_sight is None:
             # The plate was the second sign: it is searched for, and rests here if it is not found
             self.special_once = None

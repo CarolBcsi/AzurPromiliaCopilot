@@ -659,18 +659,22 @@ class SpecialWatch(SpecialRideLog):
 
     def rare_look(self):
         """
-        Look for the marker of a 珍迹 kibo near the places of one, up to the first sight of it. It never attacks, but
-        what stands beside it does, and hitting back hits it too. special_markers() does not see it, and the big map
-        shows it only when opened near it
+        Look for the marker of a 珍迹 kibo near the places of one, until she is near one that was seen. It never
+        attacks, but what stands beside it does, and hitting back hits it too. special_markers() does not see it, and
+        the big map shows it only when opened near it
 
         Pages:
             in: page_main
         """
-        if self._rare_seen is not None and self._rare_seen[0] == self.minimap.plane or not self.rare_places():
+        if self.rare_near() is not None or not self.rare_places():
             return
         markers = rare_markers(self.device.image)
-        if markers:
-            self.rare_seen_add(self.special_sight_of(markers[0]).about)
+        if not markers:
+            return
+        about = self.special_sight_of(markers[0]).about
+        # How far it is was not read: that does not change which place it is
+        if about is not None or self._rare_seen is None or self._rare_seen[0] != self.minimap.plane:
+            self.rare_seen_add(about)
 
     def rare_seen_add(self, about=None):
         """
@@ -685,6 +689,8 @@ class SpecialWatch(SpecialRideLog):
             return
         about = about or self.minimap.position
         place = min(places, key=lambda place: math.dist(about, place))
+        if self._rare_seen == (self.minimap.plane, *place):
+            return
         self._rare_seen = (self.minimap.plane, *place)
         logger.warning(f'附近有珍迹奇波，它旁边不打 / 珍迹 kibo near, no fight beside it: about {about} on '
                        f'{self.minimap.plane}, its place {place}')
@@ -1056,8 +1062,8 @@ class SpecialWatch(SpecialRideLog):
 
     def is_rare_kibo(self):
         """
-        The check of the walks for a 珍迹 kibo the big map showed near, only where the player wants more than a message
-        (the message goes out when the big map shows it)
+        The check of the walks for a 珍迹 kibo near that the big map or its marker showed. Where the player wants only a
+        message: once for one whose marker was seen (the big map sends its own)
 
         Returns:
             bool:
@@ -1067,16 +1073,24 @@ class SpecialWatch(SpecialRideLog):
             return False
         self._rare_time = now
         plane, here = self.minimap.plane, self.minimap.position
-        if special_reaction(self.config, RARE) == 'notify' or not plane or here is None:
+        if not plane or here is None:
+            return False
+        seen = self._rare_seen
+        if seen is not None and (seen[0] != plane or math.dist(here, seen[1:]) > RARE_METRES):
+            seen = None
+        only_told = special_reaction(self.config, RARE) == 'notify'
+        if only_told and seen is None:
             return False
         from module.config.config_file import ConfigFile
         from tasks.kibo.rare_record import RareRecord
         from tasks.stroll.census import Census
         # Its mark on the census stays for two days, also of one that was caught or tried often enough
-        if RareRecord.for_config(self.config).is_over(plane):
+        record = RareRecord.for_config(self.config)
+        if record.is_over(plane) or only_told and record.row(plane).get('told'):
             return False
-        row = Census(ConfigFile(self.config, 'census')).near(plane, here, ('rare_kibo',), RARE_METRES,
-                                                             since=now - RARE_AGE)
+        row = None if only_told else Census(ConfigFile(self.config, 'census')).near(
+            plane, here, ('rare_kibo',), RARE_METRES, since=now - RARE_AGE)
+        row = row or seen
         if row is None or is_special_left(plane, row[1:3], now=now, rows=_RARE_LEFT):
             return False
         self._rare_position = (row[1], row[2])

@@ -670,10 +670,12 @@ class TestFight:
         places = [(x, z) for x, _, z in RARE_SPOTS[101000][3]]
         first, second = (550.9, 1310.7), (556.0, 1182.2)
         assert {first, second} <= set(places)
-        monkeypatch.setattr(special, 'rare_markers', lambda image: [SpecialMarker((640, 300), 70)])
         main.minimap.plane, main.minimap.position = 101000, (553., 1240.)
-        main.rare_look()
-        assert main._rare_seen == (101000, *first)
+        # Its distance not read: the nearest place, until it is. After that it changes nothing
+        for metres, place in ((0, second), (70, first), (0, first)):
+            monkeypatch.setattr(special, 'rare_markers', lambda image, m=metres: [SpecialMarker((640, 300), m)])
+            main.rare_look()
+            assert main._rare_seen == (101000, *place)
 
     def test_a_rare_one_read_on_a_plate(self, config, monkeypatch):
         """Its place counts as after its marker, until it is caught; a misread name far from all places does not"""
@@ -894,7 +896,7 @@ class Catcher(SpecialKiboCatch):
     def special_frame(self, what):
         return ''
 
-    def special_report(self, status, kind, action, plane=None, end=False):
+    def special_report(self, status, kind, action, plane=None, end=False, position=None):
         self.reports.append((status, kind))
 
     def special_approach(self, position=None, around=False):

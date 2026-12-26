@@ -9,6 +9,7 @@ from tasks.kibo import special
 from tasks.kibo.farm import FarmSpot
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
+from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.rare_record import CATCH_TRIES, RareRecord
 from tasks.kibo.special import LEFT_SECONDS, special_left_add
@@ -177,6 +178,25 @@ def test_a_marker_beside_the_name_of_a_rare_one(rare):
     rare.special_look_now = lambda: setattr(rare, 'special_sight', sight)
     rare._special_react = lambda run: run(SimpleNamespace(special_all=lambda seen: sights.append(seen) or 'caught'))
     assert rare.farm_wild_spot(camp()) == 'missed' and sights == [sight] and not rare.runs
+
+
+def test_what_attacks_beside_a_rare_one_is_no_special_one(rare):
+    # A bar has no name, and is_special_here() counts the 珍迹 beside it: no search for a 异色 that is not there
+    rare._special_react = Mock(return_value='left')
+    rare.is_special_once = lambda: False
+    assert rare.farm_special_spot('SPECIAL', None) == 'special'
+    assert rare._special_react.call_count == 1
+    x, _, z = RARE_SPOTS[100000][3][1]
+    rare.minimap.position = (x, z)
+    special._LEFT.clear()
+    rare.rare_seen_add()
+    assert rare.farm_special_spot('SPECIAL', None) == 'special'
+    assert rare._special_react.call_count == 1 and not special._LEFT and not special._RARE_LEFT
+    # A name with a tag, and a sign seen once, are searched for all the same
+    assert rare.farm_special_spot('异色普隆', None) == 'special' and rare._special_react.call_count == 2
+    special._LEFT.clear()
+    rare.special_once = SimpleNamespace()
+    assert rare.farm_special_spot('SPECIAL', None) == 'special' and rare._special_react.call_count == 3
 
 
 def test_a_rare_one_where_another_was_left(rare):
