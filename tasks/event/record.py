@@ -4,7 +4,8 @@ What APC knows about the limited-time events of an account, config/<config>.even
     {"version": 1, "events": {"10001": {"end": 1799092740, "seen": 1797900000, "delivered": [101, 102]}}}
 
 `end` is read off the countdown of the event page, `seen` is when. The page decides what is done, `delivered` only tells
-the other tasks which items they may use again, `handed` and `wait` are of tasks/event/delivery.py.
+the other tasks which items they may use again, `handed`, `wait` and `talk` are of
+tasks/event/delivery.py.
 
 Events with stages (tasks/event/stage.py) also keep the last visit: {"day": "2026-12-22", "bonus": 0, "tab": true}, the
 bonus claims left on that game day and if the event was there. Its shop (tasks/event/shop.py):
