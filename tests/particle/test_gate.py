@@ -427,7 +427,7 @@ def _unsure(ui):
 def test_more_looks_from_the_same_place_before_she_moves(monkeypatch):
     ui, done = _look_on(monkeypatch)
     plates = [KiboPlate((640, 300), 1.)]
-    ui._field_kibo_at, ui._particle_unsure = 100., (farm.UnsurePlate(640, 300, 1, 100.),)
+    ui._field_kibo_at, ui._particle_unsure = 100., (farm.UnsurePlate(640, 300, 1, 100., size=1.),)
     ui.field_tap = lambda button: done.append('let go')
     ui.is_field_locked_on = lambda: True
     # The lock-on stays as it is, on or off, until she moves
@@ -912,7 +912,8 @@ def test_a_line_of_every_visit(monkeypatch):
     line = camp.lines['ParticleVisit']
     assert ', none, ' in line and line.endswith(
         "s, 3 attacks to start it, 0 turns, nothing special near: False (0 from the mount), "
-        "0 attacks by a plate read a look before, 0 pauses in the fight, 0 of them by a second reading, 0 passed, "
+        "0 attacks by a plate read a look before, 0 turns to a plate behind something, "
+        "0 pauses in the fight, 0 of them by a second reading, 0 passed, "
         "last looks {'hit': 3} in 1.5s, "
         "looks {'its own': 4}")
 
@@ -1173,6 +1174,80 @@ def test_what_is_locked_on_without_a_plate_is_written_down(monkeypatch, seen):
 
 
 HIDDEN, WORD, COLOUR = (0, '火花省', 'text'), (0, '火花雀', 'word'), (0, '', 'colour')
+
+
+# Below a button of the menu, at the portraits of the squad, and where the first is after its turn
+MENU, SQUAD, OPEN = (892, 70), (1160, 230), (580, 130)
+UNREAD = (0, '', 'icon')
+
+
+def _covered(monkeypatch, *looks, star=None):
+    """
+    Looks of field_fight() at a camp, each {place: reading} of plates of size 1.5
+
+    Returns:
+        tuple[ParticleFarm, list[str]]: What was done, a '|' after each look
+    """
+    seen = {}
+    camp = _Camp(monkeypatch, seen, star)
+    ui, now = camp.ui, [100.]
+    monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: now[0], strftime=lambda form: ''))
+    monkeypatch.setattr(field, 'time', farm.time)
+    ui.is_field_locked_on = lambda: star is not None
+    ui.particle_turn = lambda degree: (camp.done.append(f'turn {degree:.0f}'), ui.particle_moved())
+    with ui.particle_gate(CAMP):
+        locked = star is not None
+        ui._field_starting = True
+        for look in looks:
+            now[0] += 1
+            seen.clear()
+            seen.update(look)
+            ui.raw = [KiboPlate(icon, 1., 1.5, level=True) for icon in look]
+            ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+            near = ui.field_kibo_plates()
+            if near:
+                ui._field_kibo_at = now[0]
+            locked = ui.field_start(near, locked)
+            camp.done.append('|')
+    return ui, camp.done
+
+
+def test_a_plate_behind_a_button_is_turned_to_at_once(monkeypatch):
+    ui, done = _covered(monkeypatch, {MENU: UNREAD}, {OPEN: READ_OWN}, {OPEN: READ_OWN}, {OPEN: READ_OWN})
+    assert done[:2] == ['turn 76', '|'] and ui._particle_cover_turns == 1
+    # It is known where it is after that: read there twice it holds nothing back
+    assert done[2:5] == ['|', 'lock', '|'] and not ui._particle_covers and not ui._particle_unsure
+    # What it was is known now, so what fights there may be hit
+    assert not ui._field_turned
+    ui, _ = _covered(monkeypatch, {MENU: UNREAD}, {})
+    assert ui._field_turned
+    # The view stays on what is locked on
+    assert _covered(monkeypatch, {MENU: UNREAD}, star=STAR)[1] == ['lock', 'turn 76', '|']
+
+
+@pytest.mark.parametrize('looks, turns', [
+    # Behind something again after its turn, or not read there: as before, looks from the same place
+    ([{MENU: UNREAD}, {(620, 160): UNREAD}, {(620, 160): UNREAD}], 1),
+    ([{SQUAD: UNREAD}, {OPEN: UNREAD}, {MENU: UNREAD}], 1),
+    # Gone after its turn: the one that shows elsewhere may be it
+    ([{MENU: UNREAD}, {SQUAD: UNREAD}, {SQUAD: UNREAD}], 1),
+    # Another one, while it is there itself, or read
+    ([{MENU: UNREAD}, {OPEN: UNREAD, SQUAD: UNREAD}], 2),
+    ([{MENU: UNREAD}, {OPEN: READ_OWN, SQUAD: UNREAD}], 2),
+    # Not without an end
+    ([{MENU: UNREAD}, {OPEN: READ_OWN, SQUAD: UNREAD}, {(580, 238): READ_OWN, SQUAD: UNREAD}] * 2, farm.COVER_TURNS),
+    # Nothing is in front of it
+    ([{OVER: UNREAD}] * 3, 0), ([{MENU: READ_OWN}] * 2, 0),
+])
+def test_one_turn_for_each_plate_behind_something(monkeypatch, looks, turns):
+    assert _covered(monkeypatch, *looks)[0]._particle_cover_turns == turns
+
+
+def test_a_plate_of_unknown_size_is_not_found_again(monkeypatch):
+    monkeypatch.setattr(farm, 'plate_scale', lambda image, plate: 0)
+    ui, _ = _covered(monkeypatch, {SQUAD: UNREAD}, {OPEN: READ_OWN}, {OPEN: READ_OWN})
+    # It holds the fight back for its time
+    assert ui._particle_unsure and ui._particle_covers == ((None, None),)
 
 
 def _stays(monkeypatch, looks, between=None, corridor=True):

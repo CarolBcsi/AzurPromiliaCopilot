@@ -57,7 +57,7 @@ from tasks.home.base import home_coin_guide
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, species_family
 from tasks.kibo.kibo import FOCAL_PX
 from tasks.kibo.plate import plate_scale
-from tasks.kibo.plate_view import plate_after, plate_turn
+from tasks.kibo.plate_view import OPEN_X, is_plate_covered, plate_after, plate_turn
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
 from tasks.kibo.special import CLEAR_SECONDS
 from tasks.map.bigmap.scan import areas_meet
@@ -141,6 +141,9 @@ SEEN_SECONDS = 8
 FACE_DEGREES = 12
 # From so many degrees on the middle of the new view was not in the picture before
 SIDE_DEGREES = 45
+# Turns of a visit to plates behind something (is_plate_covered), one for each. On 12-25 and 12-26 these held the fight
+# back for 258 of the 893 s that went by with a plate not read: from the same place it stays hidden
+COVER_TURNS = 3
 # Size of a plate up to which she walks, and how long
 WALK_FAR = ((1.35, 1.4), (2., .8))
 # Looks in a row that lock on something without a plate before she moves on: from the same place the next look says the
@@ -261,7 +264,8 @@ class UnsurePlate:
     at: float
     # When the picture of the last look that showed it was taken, 0 if she moved since
     shown: float = 0.
-    size: float = 1.
+    # Its size, 0 if that is not known
+    size: float = 0.
     # If something was above it that may be the word SPECIAL
     word: bool = False
     reads: int = 0
@@ -370,6 +374,11 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     _particle_faces = 0
     # If a turn to a plate showed another side (SIDE_DEGREES): _field_turned until every plate there is read
     _particle_side = False
+    # (x, y, size) of the plate behind something to turn to on this look, where those are that had their turn and were
+    # not read since, (None, None) if she moved after it, and how many turns that were
+    _particle_covered = None
+    _particle_covers = ()
+    _particle_cover_turns = 0
     # The look after bursts of attacks that did not start a fight, written when the camp is over
     _particle_missed = None
     # When a look before the fight told last that nothing special is here, and if a special name was read since
@@ -631,7 +640,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_clear = self._particle_blind = False
         self._particle_aim = self._particle_unread = None
         self._particle_same = self._particle_star_walks = self._particle_faces = 0
-        self._particle_side = False
+        self._particle_side, self._particle_covered, self._particle_covers = False, None, ()
+        self._particle_cover_turns = 0
         self._particle_others, self._particle_closer = (), False
         self._particle_same_at = 0.
         self._particle_own = self._particle_target = self._particle_target_star = None
@@ -761,6 +771,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self.particle_same_look(seen, star)
         self._field_own = self.particle_own_look(seen, star)
         self.particle_unsure_look(seen, unsure)
+        self.particle_cover_look(seen)
         self.particle_target_look(seen, star)
         self._particle_why[self.particle_why(seen, unsure, star)] += 1
         if self.is_particle_same() and not self._field_own or self.particle_time_over():
@@ -1150,7 +1161,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             left = [plate for plate in left if plate.word or shown - plate.shown > SOON_SECONDS
                     or not plate.is_near(read)]
         words = [plate.icon for plate in seen if gate.reading(image, plate)[2] == 'word']
-        sizes = {plate.icon: plate_scale(image, plate) or plate.scale for plate in seen if plate.icon in doubt}
+        sizes = {plate.icon: plate_scale(image, plate) for plate in seen if plate.icon in doubt}
         for x, y in doubt:
             before = [plate for plate in waited if plate.is_at((x, y))]
             if unsure or before:
@@ -1166,6 +1177,54 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         if self._particle_side and gate.sure and not left:
             # What the turn showed has its names
             self._field_turned = self._particle_side = False
+
+    def particle_cover_look(self, seen):
+        """
+        Which plate of this look is to be turned to because something is in front of it. One that had its turn is no
+        other one: it is looked for where it is after that, and while it is not in the picture any may be it.
+        """
+        gate, image = self._particle_gate, self.device.image
+        self._particle_covered = None
+        plates = {plate.icon: gate.species(image, plate) for plate in seen}
+        covers, lost = [], False
+        for place in self._particle_covers:
+            here = [icon for icon in plates if place[0] is not None and max(
+                abs(icon[0] - place[0]), abs(icon[1] - place[1])) <= UNSURE_PX]
+            unread = [icon for icon in here if not plates[icon]]
+            if unread or not here:
+                covers.append(min(unread, key=lambda icon: math.dist(icon, place), default=place))
+                lost |= not here
+        self._particle_covers = tuple(covers)
+        if (lost or self._particle_cover_turns >= COVER_TURNS or self.particle_time_over()
+                or self.is_particle_elsewhere() or self._particle_clear and self._field_own):
+            return
+        hidden = [(*plate.icon, size) for plate in seen if not plates[plate.icon] and plate.icon not in covers
+                  and is_plate_covered(plate.icon, size := plate_scale(image, plate), image.shape)]
+        self._particle_covered = min(hidden, key=lambda at: abs(plate_turn(at[0], at[2], OPEN_X)), default=None)
+
+    def field_start(self, plates, locked):
+        if self._particle_gate is not None and self._particle_covered is not None:
+            self.particle_uncover()
+            return False
+        return super().field_start(plates, locked)
+
+    def particle_uncover(self):
+        """
+        No look from here reads a plate that is behind a button, a portrait or the lines of a quest, or cut by the edge
+        of the picture: the view is turned to it at once.
+        """
+        x, y, size = self._particle_covered
+        self._particle_covered = None
+        self._particle_cover_turns += 1
+        # Not read and turned away from: it holds the fight back like any other, also where the camp's own ones stand
+        self._field_kibo_at = now = time.time()
+        if not any(plate.is_at((x, y)) for plate in self._particle_unsure):
+            self._particle_unsure += UnsurePlate(x, y, 1, now, self.particle_shown_at(), size),
+        self.particle_let_go()
+        degree = plate_turn(x, size, OPEN_X)
+        logger.info(f'Camp: something is in front of the plate at {x}, {y}, size {size:.1f}, turn {degree:.0f} degrees')
+        self.particle_turn_seen(degree)
+        self._particle_covers += size and plate_after(x, y, size, degree) or (None, None),
 
     def is_particle_read(self, plate, read, doubt):
         """
@@ -1204,6 +1263,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         She turned or walked: where the plates that were not read are is not known any more
         """
         self._particle_stays = 0
+        self._particle_covers = tuple((None, None) for _ in self._particle_covers)
         self.particle_tracks_lost()
         for plate in self._particle_unsure:
             plate.x, plate.y, plate.reads = None, None, 0
@@ -1326,10 +1386,11 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
 
     def particle_turn_seen(self, degree):
         """
-        A turn to a plate, where the others are then is known too. What fights without having shown its name is not
-        attacked if that side was not in the picture before (_field_turned), until every plate there is read.
+        A turn to a plate. Where one of known size is after it is known, the place of the others is lost. What fights
+        without having shown its name is not attacked if that side was not in the picture before (_field_turned), until
+        every plate there is read.
         """
-        places = [(plate, plate_after(plate.x, plate.y, plate.size, degree), plate.reads)
+        places = [(plate, plate.size and plate_after(plate.x, plate.y, plate.size, degree), plate.reads)
                   for plate in self._particle_unsure if plate.x is not None]
         self.particle_turn(degree)
         for plate, place, reads in places:
@@ -1634,6 +1695,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
                                      f'nothing special near: {self._particle_clear} '
                                      f'({len(self._special_looks)} from the mount), '
                                      f'{self._particle_carried} attacks by a plate read a look before, '
+                                     f'{self._particle_cover_turns} turns to a plate behind something, '
                                      f'{self._particle_pauses} pauses in the fight, {self._particle_second} of them by '
                                      f'a second reading, {self._particle_passed} passed, '
                                      f'last looks {dict(self._particle_held or {})} in '
