@@ -2814,7 +2814,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if spec is None:
             logger.warning(f'WorldMinigames: unknown playable_id={pid} at {stop}')
             return SKIP
-        if getattr(self, 'mg_rest_enabled', True) and self.mg_stats().resting(spec.type, time.time()):
+        from tasks.explore.minigames import chests_left
+
+        if (getattr(self, 'mg_rest_enabled', True) and self.mg_stats().resting(spec.type, time.time())
+                and not chests_left.due(self, spec)):
             logger.info(f'WorldMinigames: type T{spec.type:02d} rests until the next server day, SKIP')
             return SKIP
         solver = self.solver_for_type(spec.type)
@@ -2839,7 +2842,6 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         # Reward chests seen closed at the end of the visit
         self._mg_chests = None
         try:
-            from tasks.explore.minigames import chests_left
             from tasks.explore.minigames.rewards import collect_result, has_pending_gold
             from tasks.explore.minigames.photo_marker import FIRE_LOOKOUTS, PHOTO_LOOKOUTS, observe_photo_marker
 

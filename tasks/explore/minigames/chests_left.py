@@ -105,6 +105,7 @@ def fetch(ui, spec):
         str: SKIP, the challenge stays what it was in the record
     """
     record, target = ui._active_route_record, spec.to_route_target()
+    record.fetching(target)
     known = record.entries[target.key]['chests'].get('open')
     logger.info(f'小游戏 {spec.id}：之前赢下的宝箱' + ('还没领完，只去领宝箱' if known else '看一眼有没有剩下的') +
                 f' / T{spec.type:02d} pl={spec.id}: only for the chests of an earlier round')
