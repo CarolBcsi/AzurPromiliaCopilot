@@ -7,10 +7,10 @@ at the server the updater just used.
 """
 import json
 import threading
-import urllib.request
 
 from alasio.logger import logger
 
+from module.gui.update_net import open_url
 from module.update import save_newest, version_tuple
 
 MOD = 'apc'
@@ -51,7 +51,7 @@ def release_label(url, commit):
     Returns:
         str: '0.4.16', '' if the server does not name this release
     """
-    with urllib.request.urlopen(f'{url.rstrip("/").rpartition("/")[0]}/manifest.json', timeout=TIMEOUT) as response:
+    with open_url(f'{url.rstrip("/").rpartition("/")[0]}/manifest.json', TIMEOUT) as response:
         manifest = json.load(response)
     label = manifest.get('label', '')
     if manifest.get('version') != commit or not version_tuple(label):

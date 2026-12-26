@@ -142,7 +142,7 @@ Quick links are built right into the APC sidebar and the **Settings / Updater** 
 - **Open-world exploration and minigames are still being tested and off by default**: when the minimap is covered, a prompt does not show or the character lands on the wrong level, APC stops that attempt and retries later. The in-game Exploration panel of each region is the true clear count.
 - **High stages you have never cleared may not be won**: APC leaves a fight it cannot win (no chest, no stamina spent) and Daily Commissions lower the difficulty for the day; the upper floors of 日渡尘影 wait for the character level cap to rise. Put your strongest character in slot 1.
 - **The main story is in development and off by default**: at a step it cannot do (handing in items, cooking, story dungeons and so on) it stops with a screenshot; do that step by hand and let APC carry on.
-- **When GitHub is unreachable**, the update page shows an error; APC keeps working, and the install guide describes a manual upgrade.
+- **When GitHub is unreachable**, the update page says why and what helps; APC keeps working and also tries the system proxy. Up to 0.4.48 it only shows `RPC call timeout on topic="Update"` or "Update failed": [update by hand](docs/INSTALL.md#升级) once and copy the folder `config/`.
 - **An unexpected popup** that APC does not know makes a task stuck, the scheduler then restarts the game and reruns the task. Please report it as above.
 
 Finer limits and development progress are in the [roadmap](docs/PLAN.md) (in Chinese).

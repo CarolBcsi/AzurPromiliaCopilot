@@ -36,7 +36,7 @@ from alasio.logger import logger
 from starlette.testclient import TestClient
 
 from deploy import build_mirror_zip
-from module.gui import mirror_api, mirror_source, start_update, update_watch
+from module.gui import mirror_api, mirror_source, start_update, update_net, update_watch
 from module.gui.mirror_source import ASK, MIRROR, RESULTS, Ask, MirrorSource, Settings
 from module.gui.mirror_zip import CHANGES, MirrorZip, MirrorZipError, data_name
 
@@ -429,7 +429,7 @@ def test_incremental_update(small):
     # One request for the file, no part of it
     assert small.server.fetched == [(f't={TOKEN}', None)]
     with open(os.path.join(small.root, 'config', 'update.json')) as f:
-        assert json.load(f) == {'newest': '0.4.40'}
+        assert json.load(f)['newest'] == '0.4.40'
 
 
 def test_whole_zip_and_moved_url(small, tmp_path):
@@ -708,10 +708,78 @@ def test_mirror_cannot_be_reached(small, monkeypatch):
 
 def test_mirror_does_not_answer(small, monkeypatch):
     monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 0.3)
+    monkeypatch.setattr(update_net, 'READ_WAIT', 0.3)
     small.server.reply = lambda params: time.sleep(1.5) or (200, b'{}')
     small.server.github_has(small.new)
     small.run(small.start)
     assert MIRROR.result[0] == 'network' and small.version() == '0.4.40'
+
+
+def slow_answer(server, times):
+    """The first questions with a CDK arrive, and the line breaks before the answer does"""
+    reply = server.reply
+
+    def slow(params):
+        if params['cdk'] and len([asked for asked in server.asked if asked['cdk']]) <= times:
+            time.sleep(1)
+        return reply(params)
+    server.reply = slow
+
+
+def test_a_cut_question_costs_one_download(small, monkeypatch):
+    # The url may have been handed out: no start asks for another one
+    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 0.3)
+    monkeypatch.setattr(update_net, 'READ_WAIT', 0.3)
+    slow_answer(small.server, 1)
+    small.run(small.start)
+    # The question that is free says at once what it was about
+    assert small.cdks() == [CDK, ''] and MIRROR.result[:2] == ('once', 'v0.4.40')
+    small.run(small.start)
+    assert small.cdks() == [CDK, '', ''] and MIRROR.result[0] == 'once' and small.version() == '0.4.39'
+    assert '算一次当日下载次数' in MIRROR.message('zh-CN')
+    # The player may
+    assert small.run(small.check).info.state == 'available' and small.cdks()[-1] == CDK
+    assert MIRROR.result[0] == 'ready' and not MIRROR.state['unsure']
+
+
+def test_a_cut_question_without_news_costs_nothing(small, monkeypatch, tmp_path):
+    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 0.3)
+    monkeypatch.setattr(update_net, 'READ_WAIT', 0.3)
+    body = small.server.body
+    small.server.mirror_has('v0.4.39', b'')
+    slow_answer(small.server, 1)
+    small.run(small.start)
+    assert small.cdks() == [CDK, ''] and MIRROR.result == ('uptodate', 'v0.4.39', 0) and not MIRROR.state['unsure']
+    # The next release comes by itself
+    small.server.mirror_has('v0.4.40', body)
+    small.run(small.start)
+    assert small.cdks() == [CDK, '', CDK] and small.version() == '0.4.40'
+
+
+def test_a_cut_question_and_no_line_at_all(small, monkeypatch):
+    # Even the free question gets no answer: it is asked first the next time, after a restart as well
+    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 0.3)
+    monkeypatch.setattr(update_net, 'READ_WAIT', 0.3)
+    reply, small.server.reply = small.server.reply, lambda params: time.sleep(1) or (200, b'{}')
+    small.run(small.start)
+    assert small.cdks() == [CDK, ''] and MIRROR.result[0] == 'network' and MIRROR.state['unsure'] == 'v0.4.39'
+    small.server.reply = reply
+    small.run(small.start)
+    assert small.cdks() == [CDK, '', ''] and MIRROR.result[:2] == ('once', 'v0.4.40')
+    # A question that never left is asked again as always
+    monkeypatch.setattr(mirror_source, 'API', 'http://127.0.0.1:9/{}')
+    MIRROR.remember(asked='')
+    small.run(small.start)
+    assert MIRROR.result[0] == 'network' and not MIRROR.state['unsure']
+
+
+def test_a_copy_without_a_known_version(small):
+    # The number says it is the newest, but nobody knows which files are here
+    small.settings('auto', '')
+    small.server.mirror_has('v0.4.39', b'')
+    os.remove(os.path.join(small.root, '.pack', 'index.pack'))
+    small.run(small.check)
+    assert MIRROR.result[:2] == ('newest', 'v0.4.39') and '已是最新' not in MIRROR.message('zh-CN')
 
 
 @pytest.mark.parametrize('kind, result', [('sha256', 'checksum'), ('no sha256', 'content'), ('cut', 'broken'),
@@ -738,11 +806,11 @@ def test_download_fails_once(small, monkeypatch, kind, result):
     elif kind == 'not https':
         http = mirror_source.http_client
 
-        def client(timeout):
+        def client(timeout, *args):
             # The api is https, the url it returns is not
             monkeypatch.setattr(mirror_source, 'SCHEMES', ('http',) if timeout == mirror_source.ASK_TIMEOUT else
                                 ('https',))
-            return http(timeout)
+            return http(timeout, *args)
         monkeypatch.setattr(mirror_source, 'http_client', client)
     small.run(small.start)
     assert MIRROR.result[:2] == (result, 'v0.4.40') and small.version() == '0.4.39'

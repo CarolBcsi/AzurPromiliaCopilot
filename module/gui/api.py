@@ -255,11 +255,22 @@ def get_routers():
         logger.warning(f'No limits for the update at the start: {type(e).__name__}: {e}')
     routers = [router, transfer_router]
     try:
+        from module.gui import update_net
+        update_net.install()
+    except Exception as e:
+        logger.warning(f'The update does not use the proxy of the system: {type(e).__name__}: {e}')
+    try:
         from module.gui import mirror_api, mirror_source
         mirror_source.install()
         routers.append(mirror_api.router)
     except Exception as e:
         logger.warning(f'No updates from Mirror酱: {type(e).__name__}: {e}')
+    try:
+        from module.gui import update_page
+        update_page.install()
+        routers.append(update_page.router)
+    except Exception as e:
+        logger.warning(f'No reasons for failed updates: {type(e).__name__}: {e}')
     return routers
 
 

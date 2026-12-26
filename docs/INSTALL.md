@@ -116,7 +116,8 @@ uv pip install --python .venv/bin/python -r requirements.txt
 
 APC 会自己更新：启动时和每天 03:50 例行重启时更新到最新版本（先停下正在运行的任务，更新完重启后端再接着跑）。运行中每 5 分钟检查一次，有新版本时左侧 **更新** 页会提示，也可以在那里手动检查和更新。
 
-- 更新源是 GitHub 上本项目的 `packs` 分支。连不上 GitHub 时更新页会显示错误，不影响使用，之后会自动重试；一直连不上就按下面的方法手动升级。
+- 更新源是 GitHub 上本项目的 `packs` 分支。连不上时 **更新** 页会写明原因和能用的办法，不影响使用，过几分钟会自动再试；一直连不上就按下面的方法手动升级。
+- **用代理**：先直连，连不上时自动试一次系统代理（Windows / macOS 的系统代理设置，Linux 是环境变量 `HTTPS_PROXY`），要打开代理软件的「系统代理」。只支持 HTTP 代理，不读 PAC 脚本。
 - **国内连不上 GitHub**：0.4.45 起可以在 **更新** 页的「更新来源」用 [Mirror酱](https://mirrorchyan.com/?source=apc_update_page) 下载更新。它是第三方的付费下载服务，买了 CDK 填进去就行，不填也照常从 GitHub 更新；选「GitHub」就完全不会联系它。
 - 更新不会挡住启动：启动时点了「启动」而更新还没完，显示「等待恢复」，日志里写着在等什么、最多等多久。检查和下载最多等 20 秒，之后先用现在的版本启动（点 ✕ 再点一次「启动」是马上开始）；没下完的在后台继续下载，下次打开时安装，也可以随时在 **更新** 页手动更新。已经下载好的更新会先装完再启动，一般几秒，硬盘慢时最多 2 分钟，这时不要关 APC。
 - 在线更新的是 APC 本身（任务、素材、配置项）和 Alasio（后端、网页界面）。Python 运行环境和窗口程序只随安装包更新，需要重新下载时发布说明里会写。
@@ -133,6 +134,10 @@ APC 会自己更新：启动时和每天 03:50 例行重启时更新到最新版
 4. 打开新版本，没问题就删掉旧文件夹。
 
 不要把新版本解压覆盖到旧文件夹上。
+
+English: to update by hand, close APC, unzip the new package from [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases) into a new folder, copy the whole folder `config/` of the old one into it and open the new one. Never unzip over the old folder.
+
+日本語：手動で更新するには、APC を閉じ、[Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases) の新しいパッケージを別のフォルダーに展開し、古いフォルダーの `config/` をまるごとコピーしてから新しいほうを開きます。古いフォルダーに上書きで展開しないでください。
 
 ## 迁移配置
 
@@ -156,6 +161,9 @@ APC 会自己更新：启动时和每天 03:50 例行重启时更新到最新版
 - **macOS 窗口打开后一直空白**：0.4.17 及更早版本的问题，请重新下载 0.4.18 或更新的版本。
 - **Linux 报 `SUID sandbox helper` 或 `Running as root without --no-sandbox`**：用 `./AzurPromiliaCopilot --no-sandbox` 启动。没有图形界面的机器用网页模式。
 - **一直停在“正在启动后端”**：端口 22467 被占用了，多半是另一个 APC 还开着。关掉它，或者改 `config/deploy.yaml` 的 `Backend.Port`。原因看 `log/<日期>_gui.txt`。
+- **更新页弹出 `RPC call timeout on topic="Update", func="update_check"`，或者只写着“更新失败”**：0.4.48 及更早的版本连不上 GitHub 时就是这样，APC 没有坏，任务照常运行，旁边的“所有插件已是最新”这时不算数。旧版本连不上就拿不到修复，请[手动升级](#升级)一次：下载新版本，解压到新文件夹，把旧文件夹的 `config/` 复制过去。新版本会写明原因，直连不上时会自动试系统代理。
+  - English: APC up to 0.4.48 shows this when it cannot reach GitHub. Nothing is broken and the tasks go on, but such a version cannot download the fix. [Update by hand](#升级) once and copy the folder `config/`. Newer versions say what is wrong and also try the system proxy.
+  - 日本語：0.4.48 以前の APC が GitHub に接続できないときの表示です。APC は壊れておらず、タスクも動き続けますが、このままでは修正版を受け取れません。一度[手動で更新](#升级)し、`config/` フォルダーをコピーしてください。新しいバージョンは原因を表示し、システムプロキシも自動で試します。
 - **运行出错**：任务日志在 `log/<日期>_apc.txt`，出错时的 log 和截图打包在 `log/error/` 下的 zip 里。反馈时用 **实用工具 → 生成反馈包**：它把需要的内容打包到 `log/feedback/`，去掉 UID、密钥和登录信息，并在日志里给出填好的 issue 链接。APC 不会上传，发出前请自己看一眼。
 - **想在手机上收到通知**：在 **APC 设置 → 通知** 选渠道、填密钥，点启动发一条测试消息；没收到时原因写在日志里。
 - **卸载**：删掉整个文件夹即可。窗口位置等界面缓存在用户目录的 `AzurPromiliaCopilot` 文件夹里，也可以一起删。

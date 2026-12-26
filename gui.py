@@ -4,15 +4,23 @@
 #
 # This entry script is re-executed by EVERY spawn child (as __mp_main__):
 # backend and worker children run the module level of this file. Module
-# level must stay minimal (patch_startup only).
+# level must stay minimal (patch_startup and its variables only).
 # =============================================================================
 
+import os
+
 from alasio.backport.patch import patch_startup
+
+# patch_startup() drops the proxy variables, so that no request takes them unasked. The update asks for them if there is
+# no direct way, see module/gui/update_net.py. No name with _PROXY at the end: urllib takes any for one of its own
+for key in ('HTTPS', 'ALL', 'NO'):
+    value = os.environ.get(f'{key.lower()}_proxy') or os.environ.get(f'{key}_PROXY')
+    if value:
+        os.environ[f'APC_PROXY_{key}'] = value
 
 patch_startup()
 
 if __name__ == '__main__':
-    import os
     import sys
 
     root = os.path.dirname(os.path.abspath(__file__))
