@@ -616,7 +616,8 @@ def rows_to_start(home, catalog, plan, credit, lead, first=None):
                 break
 
     begun = Counter()
-    late = {key: credit.get(key, 0.) + rate / 24 * lead - queued[key] for key, rate in plan.rate.items()}
+    late = {key: credit.get(key, 0.) + rate / 24 * lead - queued[key] for key, rate in plan.rate.items()
+            if key in catalog.recipes}
     # a material made in the first round is there in the next visit, the rounds are for more rows than one limit
     for _ in range(3):
         for key in sorted(late, key=lambda k: -late[k] / plan.rate[k]):

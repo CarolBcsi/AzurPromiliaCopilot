@@ -376,6 +376,20 @@ class TestDay:
         assert after.coming == pytest.approx(sum(biscuits) * 55 * 1.1, rel=.02)
         assert after.ready == state.stations[POT].until - T - 60 > 0
 
+    def test_refused_on_this_visit(self, tmp_path):
+        # another recipe takes the row of one that could not be started, and the plan of the day keeps it
+        state = HomeState('test', folder=str(tmp_path))
+        for item, amount in ((301000, 5000), (400101, 6000), (302001, 3000)):
+            state.note_count(f'common_item:{item}', amount, now=T)
+        for building in PLACED:
+            state.note_rows(building, [], 4, now=T)
+        first = self.visit(state)
+        dead = first.start[0][0]
+        after = loop_day(state, T, PLACED, 80, 55, 12, refused={dead})
+        assert dead in after.plan.rate and dead not in dict(after.start)
+        assert after.plan.rate == first.plan.rate
+        assert set(dict(first.start)) - {dead} <= set(dict(after.start))
+
     def test_level_unknown(self, tmp_path):
         state = HomeState('test', folder=str(tmp_path))
         day = self.visit(state, level=0)
