@@ -29,11 +29,12 @@ from tasks.story.keywords import Quest
 from tasks.story.marker import quest_marker, tracker_image
 from tasks.story.objective import form_name, step_objectives
 from tasks.story.parking import STEP_TRIES
-from tasks.story.side_journal import SideJournal
+from tasks.story.side_journal import SideJournal, name_in
 from tasks.story.side_quests import SIDE_QUEST_TYPE, get_side_quest_graph
 from tasks.story.story import StoryQuest, StoryScene
 from tasks.story.tracker import (
     OCR_TRACKER,
+    PREFIX_MIN,
     QuestState,
     match_target,
     parse_window,
@@ -79,6 +80,19 @@ def match_side_quest(name):
 
 # Scene noise (nearby monster/kibo nameplates) that can bleed into OCR_TRACKER under the last target line
 _TRACKER_NOISE_RE = re.compile(r'Lv\.?\s*\d+.*$', re.IGNORECASE)
+
+
+def may_be_quest(name, text):
+    """
+    Args:
+        name (str): Name of a quest
+        text (str): A name as read, its end or its first character may be cut off, one may be misread
+
+    Returns:
+        bool: If it may be the quest, among others of the same series
+    """
+    name, text = normalize(name), normalize(text)
+    return PREFIX_MIN <= len(text) <= len(name) and name_in(text, name)
 
 
 def _match_side_target(quest, entry, text):
@@ -345,7 +359,16 @@ class SideQuest(SideJournal, StoryQuest):
         Returns:
             QuestState | None: Of an entry of the HUD tracker, None if it is no quest of this kind
         """
-        return side_quest_state(entry)
+        state = side_quest_state(entry)
+        active = self.side_active_quest
+        if active is not None and (state is None or state.quest.id != active.id) \
+                and may_be_quest(active.text(game_lang()), entry.name):
+            # 一期の縁結び of 一期の縁結び・2 over a bright scene is the name of another one (JP live 12-26). Its
+            # target tells
+            cut = side_quest_state(entry, quest=active)
+            if cut.target is not None and cut.target.quest == active.id:
+                return cut
+        return state
 
     def side_is_active(self, quest):
         """

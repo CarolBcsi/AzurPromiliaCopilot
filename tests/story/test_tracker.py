@@ -1,9 +1,12 @@
+import numpy as np
 import pytest
 from alasio.testing.screenshot import image
 
 from assets.story.quest.asset import HANDIN_SUBMIT, QUEST_CHECK, QUEST_GOTO_TARGET, QUEST_TAB_MAIN, QUEST_TAB_SIDE, \
     QUEST_TRACK_TARGET
 from assets.story.time.asset import TIME_CANCEL, TIME_CHECK, TIME_CONFIRM
+from module.base.lang import set_game_lang
+from module.ocr.ocr import BoxedResult
 from tasks.base.page import page_main, page_quest, page_time
 from tasks.map.keywords import MapPlane
 from tasks.story.game_time import GameTime, hours_ahead, parse_time, window_hour
@@ -11,7 +14,7 @@ from tasks.story.journal import QUEST_TAB, QuestJournal
 from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.story import StoryQuest, row_matches
 from tasks.story.tracker import (
-    GOTO_MAP, OCR_TRACKER, TimeWindow, match_quest, parse_window, quest_state, tracker_entries)
+    GOTO_MAP, OCR_TRACKER, TimeWindow, line_kind, match_quest, match_target, parse_window, quest_state, tracker_entries)
 
 
 def main_entry(main):
@@ -291,3 +294,31 @@ def test_goto_map_jp():
     # collection/map/jp_mount_roulette.webp
     assert GOTO_MAP.match('都市国家フリスへ移動').group(2) == '都市国家フリス'
     assert MapPlane.find_ocr('都市国家フリス') is not None
+
+
+class TestJapanese:
+    """The lines of the tracker by the texts of the JP client"""
+
+    @pytest.fixture(autouse=True)
+    def jp(self):
+        set_game_lang('jp')
+        yield
+        set_game_lang('cn')
+
+    def test_line_kind(self):
+        assert line_kind('一期の縁結び・2') == 'name'
+        assert line_kind('小玉について進む') == 'target'
+        assert line_kind('一期の縁結び') == '' and line_kind('缘结一会·二') == ''
+
+    def test_target_cut_off(self):
+        quest = Quest.find(322008)
+        assert match_target(quest, 'こそこそしている者を問い').id == 32200803
+
+    def test_icon_is_no_name(self):
+        # The icon left of a line read as 文: the target below it stays with its quest (live 12-26)
+        picture = np.zeros((720, 1280, 3), dtype=np.uint8)
+        picture[290:410, 80:320] = (90, 200, 255)
+        lines = [('一期の縁結び・2', 300), ('文', 330), ('小玉について進む', 360)]
+        results = [BoxedResult((90, y, 260, y + 20), text, 1.) for text, y in lines]
+        entry, = tracker_entries(picture, results)
+        assert (entry.name, entry.lines) == ('一期の縁結び・2', ['小玉について進む'])
