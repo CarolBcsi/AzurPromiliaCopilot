@@ -25,6 +25,7 @@ from alasio.base.image.color import rgb2luma
 
 from assets.kibo.plate.asset import KIBO_PLATE_ICON, KIBO_PLATE_LEVEL
 from module.base.button import get_button
+from module.base.match import best_matches
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
 
@@ -129,8 +130,7 @@ def kibo_plates_fast(image, area=PLATE_AREA, similarity=None, pre=0.6):
     x1, y1, x2, y2 = area
     luma = rgb2luma(image[y1:y2, x1:x2])
     small = cv2.resize(luma, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
-    res = np.max([cv2.matchTemplate(small, t, cv2.TM_CCOEFF_NORMED) for t in _HALF], axis=0)
-    res[~np.isfinite(res)] = -1
+    res = best_matches(small, _HALF, limit=pre)
     plates = []
     for _ in range(40):
         _, sim, _, (x, y) = cv2.minMaxLoc(res)
@@ -233,8 +233,7 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None):
         scene = _zoomed(luma, zoom)
         if scene.shape[0] < th or scene.shape[1] < tw:
             continue
-        res = cv2.matchTemplate(scene, small, cv2.TM_CCOEFF_NORMED)
-        res[~np.isfinite(res)] = -1
+        res = best_matches(scene, [small], limit=LEVEL_PRE)
         for _ in range(12):
             _, sim, _, (x, y) = cv2.minMaxLoc(res)
             if sim < LEVEL_PRE:

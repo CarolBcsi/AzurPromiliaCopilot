@@ -102,6 +102,14 @@ class TestPlateFast:
         from tasks.kibo.plate import kibo_plates_fast
         assert kibo_plates_fast(main.device.image) == []
 
+    @image('kibo/special_name_hidden.webp')
+    def test_half_hidden(self, main: KiboCatchUI):
+        # A Lv.56 behind the leaves of the large one is a plate, no fault. Until 0.4.47 it was overlooked: only the 40
+        # best places are looked at closely, and 14 of them were noise of a flat area (module/base/match.py, CONTRAST)
+        from tasks.kibo.plate import kibo_plates_fast
+        plates = kibo_plates_fast(main.device.image, area=(0, 20, 1280, 680))
+        assert len(plates) == 2 and near(plates[0], 588, 262) and near(plates[1], 487, 276)
+
     @staticmethod
     def same(frame):
         from tasks.kibo.plate import kibo_plates_fast
