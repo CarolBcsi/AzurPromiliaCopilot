@@ -758,9 +758,22 @@ class TestStrategy:
     def test_a_name_that_is_no_kibo_stops_the_release(self, make):
         assert species_named('迅狼，没有这只\n') == (frozenset([WOLF]), ['没有这只'])
         main = make({1: row(4)}, ReleaseMode='always', ReleaseKeepSpecies='没有这只')
+        main.releases = True
         for _ in range(3):
             main.run()
         assert count(main) == 4
+
+    @pytest.mark.parametrize('text, left', [
+        # Without it all but one go; the kibo to train and its line stay; a line nobody understands stops it
+        ('', 1), ('火花雀 9-1-1', 1), ('迅狼 1-1-1', 4), ('迅狼', 4)])
+    def test_kibo_to_train(self, make, monkeypatch, text, left):
+        main = make({1: row(4)}, ReleaseMode='always')
+        main.releases = True
+        monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default=None: (
+            text if arg == 'TrainingKibo' else default))
+        for _ in range(4):
+            main.run()
+        assert count(main) == left
 
 
 class TestMarks:

@@ -33,7 +33,8 @@ from tasks.kibo.release import (
     partners_compared, protected, release_due, release_page, release_plan)
 from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import PARTNER, judge
-from tasks.kibo_grow.train import partner_houses, trained_species, training_open
+from tasks.kibo_grow.train import kibo_named, partner_houses, trained_species, training_open
+from tasks.kibo_planner.catalog import family_chain
 
 # A house is looked through once in this many days
 INVENTORY_DAYS = 7
@@ -487,11 +488,17 @@ class KiboBox(KiboBoxInspector):
         if wrong:
             logger.warning(f'自动放生：保留的种类里有认不出的名字 {wrong}，请改正，这次不放生')
             return 0
+        named, wrong = kibo_named(self.config.cross_get('KiboGrow', 'KiboGrow', 'TrainingKibo', ''))
+        if wrong:
+            logger.warning(f'自动放生：奇波养成「另外要训练的奇波」里这几行看不懂 {wrong}，请改正，这次不放生')
+            return 0
 
         families = needed_families(self.config)
         if families is None:
             logger.warning('自动放生：没有奇波规划，不知道哪些种类还要用，请先运行奇波规划')
             return 0
+        # The kibo the player wants trained, and its partners
+        families |= {species.id for kibo in named for species in family_chain(kibo.species.id)}
         specials = ShinyRecord.for_config(self.config).got()
         plan = release_plan(record.kibo, policy, families, reads=1, specials=specials)
         if plan.go:
