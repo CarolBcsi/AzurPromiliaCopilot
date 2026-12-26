@@ -256,6 +256,8 @@ class Pilot:
         self.bumped = []
         # Where and when something was in her way
         self.held = []
+        # Where and when no way led on
+        self.shut = []
         # Of the speed she should have on the ground, look by look where she goes the way she was sent
         self.speeds = []
         # The counter as read last
@@ -584,13 +586,12 @@ class Pilot:
                 return False
         return True
 
-    def _loose(self, angle, up=False, shut=False):
+    def _loose(self, angle, shut=False):
         """
         Held again at the same place: away from there, another side each time, and up in between.
 
         Args:
             angle: Where she was pushed
-            up: If no way leads out on foot: up at once
             shut: If she went to no side at all: up before the next try on foot. 20010 12-26: for a minute she was held
                 in every direction right where the round began
         """
@@ -599,7 +600,7 @@ class Pilot:
         again = len(self.held) - 1
         if not again and not shut:
             return
-        if up or shut or again % 2 == 0:
+        if shut or again % 2 == 0:
             self.tap()
             self.wait(LIFT_TIME)
             return
@@ -609,6 +610,24 @@ class Pilot:
         self.wait(.7)
         self.stop()
         self.wait(self.motion.delay)
+
+    def _shut_in(self):
+        """
+        No way leads on from the floor she is taken to be on. Up or down, and after each of them to a side: she may be
+        on another floor, and as long as she stands no picture tells it. In the simulator she stood on the ground of
+        10105 for 80 s and was taken to be in the cellar under it. To a side she goes where a wall would be.
+        """
+        now, place = self.clock(), self.motion.place
+        self.shut = [*(s for s in self.shut if now - s[1] < 60 and math.dist(s[0], place) < 4.), (place, now)]
+        again = len(self.shut) - 1
+        if again % 2:
+            self.tap()
+            self.wait(LIFT_TIME)
+        elif again:
+            self.go(again * 50. % 360.)
+            self.wait(1.)
+            self.stop()
+            self.wait(self.motion.delay)
 
     def _landed(self):
         """Her leaves are folded without a tap."""
@@ -840,7 +859,7 @@ class Pilot:
             # What was blocked may have been a mistake, and so may the floor she is thought to be on
             self.planner.reopen(landings=node is not None)
             self.feet.search(self.motion.place)
-            self._loose(0., up=True)
+            self._shut_in()
             return None
         logger.info(f'T05 pl={self.spec.id}: a new way from {self.motion.place}, feet {self.height:.1f}: '
                     f'{way.time:.0f}s for {(left & ~way.left).bit_count()} seeds, '

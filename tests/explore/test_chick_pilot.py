@@ -200,7 +200,7 @@ def _without_ways(seeds, never=0):
     pilot.planner.search = searched
     pilot.planner.beyond = lambda node, left: None
     pilot.wait = lambda seconds: None
-    pilot._loose = lambda *args, **kwargs: None
+    pilot._shut_in = lambda: None
     pilot.feet.search = lambda place: None
     return pilot, ways, asked
 
@@ -225,7 +225,7 @@ def test_a_missed_landing_is_tried_again_when_no_other_leads_on():
     pilot = _pilot(Planner(field, [(15., 12., 12.6)]), [5.])
     pilot.motion.place, pilot.motion.time = (0., 0.), 5.
     pilot.wait = lambda seconds: None
-    pilot._loose = lambda *args, **kwargs: None
+    pilot._shut_in = lambda: None
     pilot.feet.search = lambda place: None
     assert not pilot.plan().left
     pilot.planner.missed((15., 3.), radius=7.)
@@ -831,6 +831,28 @@ def test_a_landing_she_does_not_get_over_is_left_and_she_stays_in_the_air(seed):
 def test_without_a_picture_of_her_place_she_comes_down_all_the_same():
     _, here, seconds = _to_the_landing(0, 0, blind=True)
     assert here.level is None and len(here.taps) == 2 and seconds < 6
+
+
+@pytest.mark.parametrize('seed', range(4))
+def test_taken_to_be_in_a_cellar_she_finds_out_that_she_is_not(seed):
+    """10105 in the simulator: on the ground, taken to be in the closed cellar under it, for the rest of the round"""
+    spec = COURSES[10105]
+    course = chick.planner(spec)
+    course.first(spec.pos[:2])
+    here = Chick(course, (176., -459.4), seed=seed)
+    ui = Screen(here)
+    ui.plane = spec.plane
+    pilot = Pilot(ui, spec, course, ui.score, lambda fix: True, lambda: here.now)
+    pilot.frames = iter(ui.frames())
+    while pilot.motion.place is None or pilot.compass.best is None:
+        pilot.look()
+    pilot.feet.begin(pilot.motion.place, -13.2)
+    pilot.look()
+    begun, way = here.now, pilot.plan()
+    assert way is None and here.y > -2.
+    while way is None and here.now < begun + 30.:
+        way = pilot.plan()
+    assert way is not None and here.now < begun + 15. and abs(pilot.height - here.y) < 2.
 
 
 def test_a_course_without_its_floors_is_not_played(monkeypatch, tmp_path):
