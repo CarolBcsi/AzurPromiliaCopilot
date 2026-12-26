@@ -48,6 +48,8 @@ def stack_center(button):
 class HomeStrip(HomeUI):
     # Set when a search dragged the strip away from its start
     strip_scrolled = False
+    # If the last drag was not followed: then a search that ended there has not seen the whole strip
+    strip_lost = False
 
     def strip_stacks(self, icon, family, strip):
         """
@@ -174,6 +176,7 @@ class HomeStrip(HomeUI):
         right, left = (x2 - 150, y), (x1 + 150, y)
         start, end, name = (right, left, 'STRIP_FORWARD') if forward else (left, right, 'STRIP_BACK')
         before = self.image_crop(strip)
+        self.strip_lost = False
         for slow in (False, True, True):
             self.device.drag(start, end, name=name, slow=slow)
             seen = self.strip_settle(strip)
@@ -186,6 +189,7 @@ class HomeStrip(HomeUI):
             if moved or seen:
                 return moved
         logger.warning('The strip does not follow the drags')
+        self.strip_lost = True
         return False
 
     def strip_rewind(self, strip):
@@ -195,7 +199,7 @@ class HomeStrip(HomeUI):
         for _ in range(10):
             if not self.strip_drag(strip, forward=False):
                 break
-        self.strip_scrolled = False
+        self.strip_scrolled = self.strip_lost
         if hasattr(self.device, 'click_record_remove'):
             self.device.click_record_remove('STRIP_FORWARD')
             self.device.click_record_remove('STRIP_BACK')

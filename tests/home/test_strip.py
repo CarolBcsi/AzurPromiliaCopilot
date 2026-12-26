@@ -12,7 +12,7 @@ from tasks.home import farm as farm_mod
 from tasks.home.farm import (
     OCR_SEED_LAST, SEED_CARD_PLUS, SEED_CARD_QUANTITY, SEED_STAR_BAND, SEED_STRIP, seed_icons, seed_item, seed_options)
 from tasks.home.feed import (
-    FOOD_STAR_BAND, OCR_FOOD_LAST, food_icons, food_options, food_stars, satiety_boosts, satiety_fits)
+    FOOD_STAR_BAND, FOOD_STRIP, OCR_FOOD_LAST, food_icons, food_options, food_stars, satiety_boosts, satiety_fits)
 from tasks.home.home import Home
 from tasks.home.keywords import HomeFood, HomeSeed
 from tasks.home.strip import stack_center
@@ -185,6 +185,74 @@ class TestFood:
         # every stack in view, the look-alikes told apart
         assert {food.cn for food in main.food_view(food_options())} == {
             '普通小份波波饼', '斑红菇', '汁石', '桃荔子', '苦阳果', '清月果', '红果', '鹰咬豆'}
+
+    @staticmethod
+    def strip(monkeypatch, main, forth, back):
+        """
+        A strip of foods without pictures: the stacks in view after each drag there, and after each drag back.
+        """
+        from tasks.home import feed as feed_mod
+        views, drags = [forth[0]], []
+
+        def drag(strip, forward=True):
+            drags.append(forward)
+            ahead = (forth[drags.count(True):] if forward else back[drags.count(False) - 1:])[:1]
+            views.extend(ahead)
+            return bool(ahead)
+
+        monkeypatch.setattr(main, 'strip_drag', drag)
+        monkeypatch.setattr(feed_mod.OCR_FOOD_LAST, 'ocr_single_line', lambda img: 12)
+        monkeypatch.setattr(main, 'food_view', lambda foods: {f: f.cn for f in foods if f in views[-1]})
+        main.strip_scrolled = False
+        return drags
+
+    @image('home/food.webp')
+    def test_back_to_the_best(self, main: Home, monkeypatch):
+        # live 12-26 09:04: a drag fell short, three drags from the start did not show what three drags had shown
+        drags = self.strip(monkeypatch, main, [[], [BISCUIT], [], [APPLE]], [[APPLE], [], [BISCUIT], []])
+        assert main.find_food([BISCUIT, APPLE]) == (BISCUIT, BISCUIT.cn)
+        assert drags == [True]
+        drags = self.strip(monkeypatch, main, [[], [BISCUIT], [], [APPLE]], [[APPLE], [], [BISCUIT], []])
+        assert main.find_food([BISCUIT_2, BISCUIT, APPLE]) == (BISCUIT, BISCUIT.cn)
+        # no further back than needed
+        assert drags == [True] * 4 + [False] * 3 and main.strip_scrolled
+
+    @image('home/food.webp')
+    def test_seen_and_lost_is_not_none(self, main: Home, monkeypatch):
+        drags = self.strip(monkeypatch, main, [[], [BISCUIT], []], [[], []])
+        assert main.find_food([BISCUIT_2, BISCUIT]) == (BISCUIT, None)
+        assert drags == [True] * 3 + [False] * 3 and not main.strip_scrolled
+        # another food in the view it ended in is better than none
+        self.strip(monkeypatch, main, [[APPLE], [BISCUIT], []], [[], [APPLE]])
+        assert main.find_food([BISCUIT_2, BISCUIT, APPLE]) == (APPLE, APPLE.cn)
+        # no food is noted as used up, and nothing is tapped
+        out = []
+        main.device.click = out.append
+        monkeypatch.setattr(main, 'find_food', lambda foods: (BISCUIT, None))
+        monkeypatch.setattr(main, 'on_page', lambda page: True)
+        monkeypatch.setattr(main, 'get_food_satiety', lambda: (19662, 30700))
+        monkeypatch.setattr(main, 'record_satiety', lambda current, total: None)
+        monkeypatch.setattr(main, 'loop', lambda skip_first: iter(range(5)))
+        monkeypatch.setattr(main, 'food_out', out.append)
+        assert main.feed_table(23025, [BISCUIT]) == 0 and out == []
+        # nor if the strip stopped to follow the drags before its end
+        monkeypatch.setattr(main, 'find_food', lambda foods: None)
+        main.strip_lost = True
+        assert main.feed_table(23025, [BISCUIT]) == 0 and out == []
+        main.strip_lost = False
+        assert main.feed_table(23025, [BISCUIT]) == 0 and out == [[BISCUIT]]
+
+    @image('home/food_fed.webp')
+    def test_a_strip_that_does_not_follow(self, main: Home, monkeypatch):
+        drags = []
+        monkeypatch.setattr(main.device, 'drag', lambda *args, **kwargs: drags.append(kwargs['slow']), raising=False)
+        for seen, lost in ((True, False), (False, True)):
+            monkeypatch.setattr(main, 'strip_settle', lambda strip, seen=seen: seen)
+            assert not main.strip_drag(FOOD_STRIP) and main.strip_lost == lost
+        assert drags == [False, False, True, True]
+        # it is not back at its start then
+        main.strip_rewind(FOOD_STRIP)
+        assert main.strip_scrolled
 
     @image('home/food_fed.webp')
     def test_food_fed(self, main: Home):
