@@ -546,6 +546,7 @@ class TestRelease:
             main.releases = True
             assert self.release(main, [(0, 0), (0, 1), (0, 2)]) == 0
             assert main.release_state == 'asked' and '特殊个体' in main.release_question
+            assert main.device.kept == ['release_question']
             assert len(main.device.kibo) == 3 and not main.device.confirm_taps
 
     def test_read_moments_ago(self, box):
@@ -689,6 +690,17 @@ class TestReleasePage:
         assert len(kibo_score_bars(page, RELEASE_PAGE_X, (165, 612), end=28)) == 11
         assert release_page_kibo(page) == ten
         assert release_page_scores(page) == [3099, 3507, 3862, 4021, 4099, 4764, 4814, 4935, 5414, 6620]
+
+    def test_every_number_of_kibo(self):
+        """Also one alone in the second or the last row"""
+        page = image_load(collection('kibo/release_page_limit.webp')).copy()
+        places = [(x, y) for y in (256, 376, 497) for x in RELEASE_PAGE_X][:10]
+        for number in range(10, 0, -1):
+            assert release_page_kibo(page) == sorted(places[:number])
+            x, y = places[number - 1]
+            # Paper of an empty place of the same row, from the right half of the page where the row is full
+            page[y - 95:y + 20, x - 50:x + 52] = page[y - 95:y + 20, 600:601]
+        assert not release_page_kibo(page)
 
     def test_a_place_that_is_not_read_counts(self):
         page = image_load(collection('kibo/release_page_limit.webp')).copy()

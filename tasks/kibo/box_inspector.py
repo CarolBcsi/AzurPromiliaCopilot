@@ -978,6 +978,8 @@ class KiboBoxInspector(UI):
         asked = tapped = False
         for _ in self.loop(timeout=(RELEASE_WAIT, 10)):
             if self.appear(POPUP_CONFIRM):
+                if not asked:
+                    self._box_release_keep('question')
                 self.release_question = self.release_question or self.dialog_text() or '?'
                 asked = True
                 self.handle_popup_cancel()
@@ -1189,10 +1191,12 @@ class KiboBoxInspector(UI):
                 rows = verified[house]
                 if not self.box_goto(house) or not self.appear(RELEASE_MODE_CHECK):
                     logger.warning(f'KiboBox: box {house} not reached in the 放生 mode, cancelling')
+                    self._box_release_keep('box')
                     return {}
                 count = kibo_read_release_count(self.device.image)
                 if count != len(scores):
                     logger.warning(f'KiboBox: release count {count} on box {house}, selected {len(scores)}, cancelling')
+                    self._box_release_keep('count')
                     self.release_state = 'differs'
                     return {}
                 before[house], picked[house] = set(self.box_slots_still()), set()
