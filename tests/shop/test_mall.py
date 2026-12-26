@@ -8,10 +8,12 @@ from alasio.testing.screenshot import image
 
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from module.config.config import Config
+from tasks.planner.model import Need, Plan
+from tasks.shop import growth
 from tasks.shop.keywords import Shop_401, Shop_402, Shop_502, ShopGoods
 from tasks.shop.mall import MALL_BALANCE, MALL_DIALOG, MALL_GRID, MALL_SUB_TAB, MALL_TAB, MallShop
 from tasks.shop.planner import CRISIS_FILTER_DEFAULT, plan_purchase
-from tasks.shop.ui import parse_limit, parse_price, shop_offers
+from tasks.shop.ui import ShopCard, parse_limit, parse_price, shop_offers
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -154,6 +156,64 @@ class TestShops:
         assert asked[401]['filter_text'] == ('永耀之星辰·煌',) and asked[401]['keep'] is None
         # no wish of KiboPlanner takes 回归的星轨 either
         assert asked[401]['kibo_wants'] is None and asked[402]['keep'] is None
+
+
+class TestGrowth:
+    """What 危机讨伐 sells and the growth plan is short of"""
+    BRIGHT, COMMON = ('common_item', 1600034), ('common_item', 1600031)
+
+    @pytest.fixture
+    def trade(self, monkeypatch):
+        def run(plan):
+            from tasks.shop.shop import Shop
+            main = Shop(Config('template'), device=object())
+            out = SimpleNamespace(bought=[], saved=[], called=[], short=[])
+            main.config.override(ShopCrisis_KeepNext=False)
+            cards = {g: ShopCard(g, None, g.limit, g.price) for g in Shop_502.goods}
+
+            def buy(grid, dialog, card, count, candidates, receipt):
+                # each purchase is counted before the next one, a run may be cut off
+                out.short.append(plan.needs[0].short if plan else None)
+                out.bought.append((card.goods.id, count))
+                return count
+            balance = iter([211, 0])
+            patches = dict(
+                mall_goto=lambda shop: None, shop_balance=lambda read: next(balance), shop_page=lambda: None,
+                shop_scan=lambda *args, **kwargs: cards, shop_buy=buy,
+                shop_find=lambda grid, goods, *args, **kwargs: cards[goods],
+                _kibo_planner_shop_hints=lambda: (None, None))
+            for name, value in patches.items():
+                monkeypatch.setattr(main, name, value)
+            monkeypatch.setattr(main.config, 'task_call', lambda task, force_call=True: out.called.append(task))
+            monkeypatch.setattr(growth, 'plan_load', lambda config: plan)
+            monkeypatch.setattr(growth, 'plan_save', lambda config, plan: out.saved.append(plan))
+            monkeypatch.setattr(growth, 'grow_wanted', lambda config, drops: True)
+            main.mall_trade(Shop_502, main.config.ShopCrisis)
+            return out
+        return run
+
+    def plan(self, full=True, item=BRIGHT):
+        return Plan(needs=[Need(item=item, amount=n, owner='', part='gear', short=n) for n in (1, 14)],
+                    stock_full=full)
+
+    def test_counted_after_each_purchase(self, trade):
+        plan = self.plan()
+        out = trade(plan)
+        count = dict(out.bought)[502010]
+        assert count == 2 and plan.stock == {self.BRIGHT: 2}
+        assert [need.short for need in plan.needs] == [0, 13]
+        assert out.saved == [plan] and out.called == ['Grow']
+        after = [i for i, _ in out.bought].index(502010) + 1
+        assert out.short == [1] * after + [0] * (len(out.short) - after) and after < len(out.short)
+
+    def test_plan_changes_nothing_that_is_bought(self, trade):
+        bought = trade(None).bought
+        for plan in (self.plan(), self.plan(full=False), self.plan(item=('common_item', 1))):
+            assert trade(plan).bought == bought
+        # not short of it, or a bag that was not read whole: not counted
+        for plan in (self.plan(full=False), self.plan(item=('common_item', 1))):
+            out = trade(plan)
+            assert not out.saved and not out.called and not plan.stock
 
 
 class TestKeepNext:

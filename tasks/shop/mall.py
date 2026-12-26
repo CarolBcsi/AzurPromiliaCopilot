@@ -20,6 +20,7 @@ from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
 from tasks.base.page import page_shop
 from tasks.shop.clerk import ShopClerk, ShopDialog
+from tasks.shop.growth import GrowthShop
 from tasks.shop.keywords import Shop_401, Shop_402, Shop_502, Shop_504
 from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr
 
@@ -158,7 +159,7 @@ MALL_BALANCE = {
 }
 
 
-class MallShop(ShopClerk):
+class MallShop(GrowthShop, ShopClerk):
     def mall_goto(self, shop):
         """
         Args:
@@ -182,7 +183,8 @@ class MallShop(ShopClerk):
 
     def mall_trade(self, shop, conf, **plan_kwargs):
         """
-        Buy what the plan asks for in one shop of the 商城.
+        Buy what the plan asks for in one shop of the 商城. What the growth plan is short of is counted into it, so that
+        Dungeon does not farm it on the same day. It does not change what is bought here.
 
         Args:
             shop (Shop):
@@ -203,7 +205,9 @@ class MallShop(ShopClerk):
             logger.warning(f'{shop.cn}: balance not read, buy nothing')
             return []
         plan_kwargs = {'filter_text': conf.Filter, 'keep': shop.goods if conf.KeepNext else None, **plan_kwargs}
-        bought = self.shop_trade(MALL_GRID, MALL_DIALOG, shop.goods, balance,
+        needs = self.growth_needs(shop.goods)
+        book = (lambda goods, count: self.growth_fed([(goods, count)], needs)) if needs else None
+        bought = self.shop_trade(MALL_GRID, MALL_DIALOG, shop.goods, balance, book=book,
                                  record=self.shop_codex, labour=self.shop_labour, **plan_kwargs)
         if bought:
             after = self.shop_balance(lambda: self.mall_balance(shop))
