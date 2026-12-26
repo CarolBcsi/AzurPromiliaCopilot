@@ -102,7 +102,7 @@ class WalkLimit:
         self.clock = self.walked = self.planned = 0.
         self.replan(position, points, ground_only=self.ground_only)
 
-    def replan(self, position, points, ground_only=False):
+    def replan(self, position, points, ground_only=False, flying=False):
         """Replace the way still to walk, keeping the seconds already walked."""
         points = [(float(p[0]), float(p[1])) for p in points]
         # Going on to the next waypoint is not a new detour. A fight may have moved her off the same way.
@@ -113,14 +113,19 @@ class WalkLimit:
             self.left[k] = self.left[k + 1] + math.dist(self.way[k], self.way[k + 1])
         self.leg = 0
         self.straight = math.dist(position, self.way[-1])
-        self.flew = False
-        seconds = self.left[0] / self.pace.ground if ground_only else self.pace.seconds(self.left[0], self.straight)
+        self.flew = flying
+        if flying:
+            seconds = self.pace.air(self.straight)
+        elif ground_only:
+            seconds = self.left[0] / self.pace.ground
+        else:
+            seconds = self.pace.seconds(self.left[0], self.straight)
         if not same:
             # Only the remaining way gets the overtime allowance.
             self.planned = max(self.planned, self.clock / OVERTIME + seconds)
             self.best, self.best_at = self.left[0], self.walked
         elif ground_only and not self.ground_only:
-            self.planned = max(self.planned, seconds)
+            self.planned = max(self.planned, self.clock / OVERTIME + seconds)
         self.ground_only = ground_only
 
     def way_left(self, position, whole=False):
@@ -244,7 +249,7 @@ class WalkLimitMixin:
     def nav_path_planned(self, position, points):
         limit = self._walk_limit
         if limit is not None and self._special_armed and points[-1] == limit.points[-1]:
-            limit.replan(position, points, ground_only=True)
+            limit.replan(position, points, ground_only=not self.nav_flying, flying=self.nav_flying)
 
     def nav_interrupts(self):
         checks = super().nav_interrupts()
