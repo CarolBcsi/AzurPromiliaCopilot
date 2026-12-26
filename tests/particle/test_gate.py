@@ -377,8 +377,8 @@ FAR = OVER[0] + farm.CROWD_PX + 10, OVER[1]
 @pytest.mark.parametrize('moved', [False, True])
 def test_one_look_is_not_enough_after_the_view_moved(monkeypatch, moved):
     ui, _ = _start(monkeypatch, [({OVER: 0, FAR: OWN_ID}, STAR, 1.)], clock=1., corridor=False)
-    gate = SimpleNamespace(species=lambda image, plate: OWN_ID, bystanders=True, tracks=SimpleNamespace(
-        most=1, moved=lambda: None))
+    gate = SimpleNamespace(species=lambda image, plate: OWN_ID, reading=lambda image, plate: (OWN_ID, '', ''),
+                           bystanders=True, doubt='', tracks=SimpleNamespace(most=1, moved=lambda: None))
     ui._particle_gate, ui.device.frame_time = gate, farm.time.time() + 1
     monkeypatch.setattr(FieldCombat, 'field_tap', lambda self, button: None)
     if moved:
@@ -469,7 +469,8 @@ def test_a_plate_whose_place_is_lost_holds_the_fight_back_for_its_time(monkeypat
     """12-24 21:08: a turn of 120 degrees, and another 菇噜噜 where the one that was not read had been on the screen"""
     ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.)], clock=1., corridor=False)
     ui.particle_moved()
-    gate = SimpleNamespace(species=lambda image, plate: OWN_ID, bystanders=True, tracks=SimpleNamespace(most=1))
+    gate = SimpleNamespace(species=lambda image, plate: OWN_ID, reading=lambda image, plate: (OWN_ID, '', ''),
+                           bystanders=True, doubt='', tracks=SimpleNamespace(most=1))
     ui._particle_gate, plate = gate, KiboPlate(OVER, 1., level=True)
     for _ in range(4):
         ui.particle_unsure_look([plate], [])
@@ -908,7 +909,8 @@ def test_a_line_of_every_visit(monkeypatch):
     line = camp.lines['ParticleVisit']
     assert ', none, ' in line and line.endswith(
         "s, 3 attacks to start it, 0 turns, nothing special near: False (0 from the mount), "
-        "0 pauses in the fight, 0 of them by a second reading, 0 passed, last looks {'hit': 3} in 1.5s, "
+        "0 attacks by a plate read a look before, 0 pauses in the fight, 0 of them by a second reading, 0 passed, "
+        "last looks {'hit': 3} in 1.5s, "
         "looks {'its own': 4}")
 
 
@@ -1170,7 +1172,7 @@ def test_what_is_locked_on_without_a_plate_is_written_down(monkeypatch, seen):
 HIDDEN, WORD, COLOUR = (0, '火花省', 'text'), (0, '火花雀', 'word'), (0, '', 'colour')
 
 
-def _stays(monkeypatch, looks, between=None):
+def _stays(monkeypatch, looks, between=None, corridor=True):
     """
     Looks before a fight at one plate, (reading, seconds after the look before)
 
@@ -1187,6 +1189,7 @@ def _stays(monkeypatch, looks, between=None):
     monkeypatch.setattr(FieldCombat, 'field_tap', lambda self, button: None)
     monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: now[0], strftime=lambda form: ''))
     monkeypatch.setattr(field, 'time', farm.time)
+    monkeypatch.setattr(farm, 'in_corridor', lambda ui, target, guard, plate: corridor)
     with ui.particle_gate(CAMP) as gate:
         ui._field_starting = True
         for number, (reading, seconds) in enumerate(looks):
@@ -1198,6 +1201,7 @@ def _stays(monkeypatch, looks, between=None):
             unsure = ui.field_kibo_plates()
             own.append(bool(ui._field_own and not unsure))
             ui.proven = gate.is_proven(ui.device.image, ui.raw)
+            ui.carried = (*getattr(ui, 'carried', ()), gate.carried)
     return ui, own
 
 
@@ -1211,8 +1215,12 @@ READ = [(READ_OWN, 0.), (READ_OWN, 1.6)]
     ([(READ_OWN, 0.), (HIDDEN, 1.)], [True, False]),
     # Too long ago to be the same one
     ([*READ, (HIDDEN, 3.)], [True, True, False]),
-    # What may be the word above it is not covered, but the next look
-    ([*READ, (WORD, 1.), (HIDDEN, .5)], [True, True, False, True]),
+    # A tag may stand before the name
+    ([*READ, ((0, '火花雀', 'place'), 1.), (HIDDEN, .5)], [True, True, False, True]),
+    # What may be the word above it takes away what was read before: it has to be read again, as long as at first
+    ([*READ, (WORD, 1.), (HIDDEN, .5)], [True, True, False, False]),
+    ([*READ, (WORD, 1.), (READ_OWN, 1.), (HIDDEN, .5)], [True, True, False, True, False]),
+    ([*READ, (WORD, 1.), (READ_OWN, 1.6), (HIDDEN, .5)], [True, True, False, True, True]),
     # The colour of its name is not that of an ordinary one: nothing stays with a plate here any more
     ([*READ, (COLOUR, 1.), (READ_OWN, 1.6), (READ_OWN, 1.6), (HIDDEN, 1.)], [True, True, False, True, True, False]),
     # Another name at the same place
@@ -1222,6 +1230,27 @@ def test_a_reading_stays_with_its_plate(monkeypatch, looks, own):
     """12-26: one plate in the picture that was not read held 14 of 23 visits back, read a look before"""
     ui, result = _stays(monkeypatch, looks)
     assert result == own
+
+
+@pytest.mark.parametrize('before, looks', [
+    # Read, but not for the reason of a leaf
+    ([], [HIDDEN]), ([], [WORD]), ([], [WORD, HIDDEN]),
+    # Something on another plate, or on that one, told that this is no camp to be quick at
+    ([COLOUR], [HIDDEN]), ([READ_OWN, READ_OTHER], [HIDDEN])])
+def test_one_look_is_not_enough_after_a_sign(monkeypatch, before, looks):
+    """The word is the only sign of a 闪光 kibo, a leaf may hide half of it and then the name"""
+    def read(count):
+        ui, _ = _stays(monkeypatch, [(look, 1.) for look in (*before, *looks, *[READ_OWN] * count)], corridor=False)
+        return not ui._particle_unsure
+    quick = not before and looks == [HIDDEN]
+    assert [read(count) for count in range(3)] == [False, quick, True]
+
+
+def test_the_line_of_a_visit_tells_what_was_read_before(monkeypatch):
+    ui, _ = _stays(monkeypatch, [*READ, (HIDDEN, 1.)])
+    assert ui.carried == (0, 0, 1)
+    assert _stays(monkeypatch, [*READ, (WORD, 1.)])[0].carried == (0, 0, 0)
+    assert _stays(monkeypatch, [*READ, (COLOUR, 1.), *READ, (HIDDEN, 1.)])[0].carried == (0,) * 6
 
 
 @pytest.mark.parametrize('between', [
@@ -1251,7 +1280,7 @@ def test_the_word_alone_ends_the_camp(monkeypatch):
 
 
 @pytest.mark.parametrize('looks, waits', [
-    (READ, 0), (READ[:1], 1), ([*READ, (HIDDEN, 1.)], 0), ([*READ, (WORD, 1.)], 0)])
+    (READ, 0), (READ[:1], 1), ([*READ, (HIDDEN, 1.)], 0), ([*READ, (WORD, 1.)], 1)])
 def test_no_wait_for_a_word_that_had_its_time(monkeypatch, looks, waits):
     ui, _ = _stays(monkeypatch, looks)
     assert ui.proven == (not waits)

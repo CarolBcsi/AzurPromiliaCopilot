@@ -258,6 +258,8 @@ class UnsurePlate:
     at: float
     # When the picture of the last look that showed it was taken, 0 if she moved since
     shown: float = 0.
+    # If something was above it that may be the word SPECIAL
+    word: bool = False
     reads: int = 0
     read_at: float = 0.
 
@@ -382,6 +384,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     _particle_why = None
     _particle_attacks = 0
     _particle_hit_at = 0.
+    # Bursts with a plate in the picture that was read on a look before only (CampGate)
+    _particle_carried = 0
     # What the last looks before a hit said (field_start_held), and how long they took
     _particle_held = None
     _particle_held_seconds = 0.
@@ -632,6 +636,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_shot_at, self._particle_shots = 0., []
         self._particle_turns = self._particle_attacks = 0
         self._particle_hit_at = 0.
+        self._particle_carried = 0
         self._particle_why = Counter()
         self._particle_held, self._particle_held_seconds = Counter(), 0.
         camp = target_camp(target) if target is not None else None
@@ -1027,6 +1032,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_attacks += 1
         self._particle_step = time.time(), self._particle_looks
         self._particle_hit_at = time.time()
+        self._particle_carried += bool(self._particle_gate is not None and self._particle_gate.carried)
         star = lock_star(self.device.image)
         if self._particle_attacks == MISSED_BURSTS:
             self._particle_missed = self.device.image.copy()
@@ -1132,14 +1138,17 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         waited = [plate for plate in self._particle_unsure if now - plate.at <= KIBO_QUIET]
         left = [plate for plate in waited if not any(plate.is_at(icon) for icon in doubt)
                 and not (seen and self.is_particle_read(plate, read, doubt))]
-        if not doubt and len(read) >= gate.tracks.most:
+        if not doubt and not gate.doubt and len(read) >= gate.tracks.most:
             # As many as ever since she stands here, all of them read: one look is enough soon after it
-            left = [plate for plate in left if shown - plate.shown > SOON_SECONDS or not plate.is_near(read)]
+            left = [plate for plate in left if plate.word or shown - plate.shown > SOON_SECONDS
+                    or not plate.is_near(read)]
+        words = [plate.icon for plate in seen if gate.reading(image, plate)[2] == 'word']
         for x, y in doubt:
             before = [plate for plate in waited if plate.is_at((x, y))]
             if unsure or before:
                 plate = UnsurePlate(x, y, 0, now if unsure else max(plate.at for plate in before), shown)
                 plate.crowd = max([len(plate.crowd_of(read + doubt)), *(other.crowd for other in before)])
+                plate.word = (x, y) in words or any(other.word for other in before)
                 left.append(plate)
         self._particle_unsure = tuple(left)
         if waited and not left:
@@ -1599,6 +1608,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
                                      f'{self._particle_attacks} attacks to start it, {self._particle_turns} turns, '
                                      f'nothing special near: {self._particle_clear} '
                                      f'({len(self._special_looks)} from the mount), '
+                                     f'{self._particle_carried} attacks by a plate read a look before, '
                                      f'{self._particle_pauses} pauses in the fight, {self._particle_second} of them by '
                                      f'a second reading, {self._particle_passed} passed, '
                                      f'last looks {dict(self._particle_held or {})} in '

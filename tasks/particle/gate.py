@@ -9,8 +9,8 @@ from tasks.kibo.plate_tracks import PlateTracks
 from tasks.kibo.shiny import WORD_SECONDS
 
 # What hides a name: a leaf or a lamp before it, the edge of the picture. Not a sign of a special kibo ('special',
-# 'colour'), nor what may be the word above its plate ('word')
-HIDDEN = ('size', 'edge', 'icon', 'no name', 'text', 'place')
+# 'colour'), nor what may be the word above its plate ('word') or a tag before its name ('place')
+HIDDEN = ('size', 'edge', 'icon', 'no name', 'text')
 
 
 class CampGate(PlateGate):
@@ -20,7 +20,8 @@ class CampGate(PlateGate):
     it had been read a look before.
 
     Only an ordinary name stays. What tells a special kibo counts on the look that shows it, and nothing read before
-    or after it counts for longer than its own look in this visit.
+    or after it counts for longer than its own look in this visit. What may be the word above a plate, the only sign of
+    a 闪光 kibo, takes away what was read of that plate.
     """
 
     def __init__(self, species, label):
@@ -32,6 +33,8 @@ class CampGate(PlateGate):
         self._tracked = (None, {})
         # Why no reading stays with its plate any more in this visit
         self.doubt = ''
+        # Plates of the last look() that count as read by a look before
+        self.carried = 0
 
     def look(self, image, shown, plates):
         """
@@ -45,6 +48,7 @@ class CampGate(PlateGate):
         tracks = self.tracks.look(
             shown, [(plate.icon, plate_scale(image, plate) or plate.scale) for plate in plates])
         self._tracked = image, {plate.icon: track for plate, track in zip(plates, tracks)}
+        self.carried = 0
         for plate, track in zip(plates, tracks):
             species, name, why = super().reading(image, plate)
             if why in ('special', 'colour'):
@@ -54,8 +58,13 @@ class CampGate(PlateGate):
             elif species:
                 track.species, track.name = species, name
                 track.proven |= shown - track.first >= WORD_SECONDS
-            elif track.proven and why in HIDDEN:
+            elif why == 'word':
+                track.proven, track.first = False, shown
+            elif track.proven and why in HIDDEN and not self.doubt:
+                self.carried += 1
                 logger.info(f'{self.label}: {track.name} at {plate.icon} is not read ({why}), it was a look before')
+        if self.doubt:
+            self.carried = 0
 
     def particle_doubt(self, why):
         if not self.doubt:
