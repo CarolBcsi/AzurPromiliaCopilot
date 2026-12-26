@@ -48,7 +48,7 @@ class Attacked(KiboCatch):
         return None
 
     def farm_special_spot(self, name, bearing):
-        assert (name, bearing) in (('异色普隆', 10.), ('SPECIAL', 20.))
+        assert (name, bearing) in (('异色普隆', 10.), ('星云伊欧', 10.), ('SPECIAL', 20.))
         self.log.append('special')
         return self.special
 
@@ -164,8 +164,10 @@ def test_no_card_beside_a_special_one_after_the_fight():
     # Caught or gone: the next one is the hunt's, but nothing is fought where its name was read
     ('missed', ['异色普隆', 'kibo', 2], ['look', 'special', 'look', 'catch', 'look', 'catch']),
 ])
-def test_a_special_name_is_for_its_own_settings(special, looks, log):
-    main = Attacked(looks, ['missed', 'refused'], special=special)
+# A 珍迹 one has nothing but its species on its plate
+@pytest.mark.parametrize('name', ['异色普隆', '星云伊欧'])
+def test_a_special_name_is_for_its_own_settings(name, special, looks, log):
+    main = Attacked([name, *looks[1:]], ['missed', 'refused'], special=special)
     assert main.kibo_try_here(None) == 0
     assert main.log == log
 

@@ -1390,7 +1390,7 @@ class KiboFarmMixin(WalkLimitMixin):
         from tasks.kibo.catch import wild_fly_sweep
         from tasks.kibo.kibo import KIBO_FAR_Y
         from tasks.kibo.plate import guard_plates, has_label, plate_level
-        from tasks.kibo.shiny import is_shiny_name, plate_name
+        from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name
         from tasks.kibo.special_plate import special_fight_plates
 
         self.kibo_follower_away()
@@ -1417,7 +1417,7 @@ class KiboFarmMixin(WalkLimitMixin):
             name = plate_name(self.device.image, plate) if plate is not None else ''
             if name:
                 logger.attr('KiboPlateName', name)
-            if is_shiny_name(name):
+            if is_shiny_name(name) or is_rare_name(name):
                 return self.farm_special_spot(name, bearing)
             if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target, plate):
                 return 'strong'
@@ -1496,16 +1496,16 @@ class KiboFarmMixin(WalkLimitMixin):
             self._farm_card_min[kind] = max(card_min, self.last_card_min_index)
         if res == 'caught':
             name = getattr(self, 'caught_name', '') or ''
-            if is_shiny_name(name):
+            if is_shiny_name(name) or is_rare_name(name):
                 self.farm_shiny_found('caught', name)
         return res
 
     def farm_special_spot(self, name, bearing):
         """
-        A plate at a spot of the farm or the hunt names a special kibo. What happens is up to the player's SpecialKibo
-        settings, as on every walk: the choice for its kind, the cards, how many and how many stay, and an aim that
-        throws at nothing beside it. Up to 0.4.25 the farm threw up to 30 of its own cheapest cards, whatever the choice
-        was, and the hunt those of its own up to 0.4.28.
+        A plate at a spot of the farm or the hunt names a special kibo, a 珍迹 one too. What happens is up to the
+        SpecialKibo settings of the player, as on every walk: the choice for its kind, the cards, how many and how many
+        stay, and an aim that throws at nothing beside it. Up to 0.4.25 the farm threw up to 30 of its own cheapest
+        cards, whatever the choice was, and the hunt those of its own up to 0.4.28, both at a 珍迹 one up to 0.4.60.
 
         Args:
             name (str): As read off the plate
@@ -1518,6 +1518,7 @@ class KiboFarmMixin(WalkLimitMixin):
             in: page_main
             out: page_main, on foot
         """
+        from tasks.kibo.shiny import is_rare_name, is_shiny_name
         if is_special_left(self.minimap.plane, self.minimap.position):
             # Its marker need not show for the second visit: CatchCards is for one kibo, not for each visit
             logger.info(f'Special kibo on the plate: {name}, left a while ago')
@@ -1530,6 +1531,10 @@ class KiboFarmMixin(WalkLimitMixin):
         if bearing is not None:
             self.camera_set(bearing, threshold=10)
         self.device.screenshot()
+        if is_rare_name(name) and not is_shiny_name(name):
+            # It has no marker of a special kibo to search for
+            self.control_release()
+            return 'missed' if self.handle_rare_plate(name) else 'special'
         # One left on the way here is another one, and nobody took it
         self.special_sight = None
         self.special_look_now()

@@ -542,6 +542,32 @@ def test_only_a_name_stops_a_fight(monkeypatch, read, stops):
     assert ui._particle_pauses == stops and ui._particle_passed == (not stops and not read[0])
 
 
+@pytest.mark.parametrize('read, name, kw', [
+    ((0, '星云伊欧', 'special'), '', {}), ((0, '星云伊欧', 'special'), '', {'clear': False}),
+    # The plate gave no name, the second reading does
+    ((0, '', 'size'), '星云伊区', {})])
+def test_the_name_of_a_rare_one_ends_a_fight(monkeypatch, read, name, kw):
+    with pytest.raises(farm.ParticleSpecialStop) as stop:
+        _fight(monkeypatch, [(BAR, 1.), (read, 1.)], name=name, **kw)
+    assert stop.value.args[0] == ('name', name or read[1])
+
+
+@pytest.mark.parametrize('name, over, done', [
+    # What the player set for 珍迹 kibo, then away if it stays
+    ('星云伊欧', True, ['星云伊欧']), ('星云伊欧', False, ['星云伊欧', 'away']), ('星彩火花雀', True, ['away'])])
+def test_what_is_done_with_a_name_that_ends_the_camp(monkeypatch, name, over, done):
+    ui, log = _ui(monkeypatch), []
+
+    def fight(provoke):
+        raise farm.ParticleSpecialStop(('name', name))
+
+    ui.field_fight, ui.control_release = fight, lambda: None
+    ui.device.screenshot_interval_set = lambda *args: None
+    ui.handle_rare_plate = lambda read: log.append(read) or over
+    ui.field_kibo_away = lambda: log.append('away')
+    assert ui.particle_camp_fight(CAMP, provoke=True) == 'special' and log == done
+
+
 @pytest.mark.parametrize('kw', [
     # The ride proved nothing, no kibo of the camp was read, a sign was seen since
     {'clear': False}, {'own': False}, {'sign': 100.5}, {'unproven': 'strict'}])

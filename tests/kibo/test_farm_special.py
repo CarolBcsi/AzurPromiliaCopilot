@@ -9,6 +9,7 @@ from tasks.kibo.farm import FarmSpot
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.plate import KiboPlate
+from tasks.kibo.rare_record import CATCH_TRIES, RareRecord
 from tasks.kibo.special import LEFT_SECONDS, special_left_add
 from tests.kibo.test_farm import StubFarmKibo, _FakeDev
 
@@ -115,6 +116,62 @@ def test_one_that_was_left_gets_no_second_round_of_cards(main, monkeypatch):
     main.minimap.position = (300., 0.)
     assert main.farm_wild_spot(camp()) == 'special' and runs == [None, None]
     main.catch.assert_not_called()
+
+
+@pytest.fixture
+def rare(main, monkeypatch):
+    """A 珍迹 kibo at the spot, its plate has nothing but its species. `runs`: the places given to rare_run()"""
+    record, runs = RareRecord(None, readonly=True), []
+    monkeypatch.setattr(RareRecord, 'for_config', classmethod(lambda cls, config: record))
+    monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: main.read)
+    main.read, main.ended, main.runs, main.record = '星云伊欧', 'left', runs, record
+
+    class Catcher:
+        def rare_run(self, position):
+            runs.append(position)
+            return main.ended
+
+    monkeypatch.setattr(main, '_special_react', lambda run: run(Catcher()))
+    main.minimap.plane, main.minimap.position = 100000, (0., 0.)
+    return main
+
+
+@pytest.mark.parametrize('ended, result', [('caught', 'missed'), ('gone', 'missed'), ('left', 'special')])
+# One character misread is no other species
+@pytest.mark.parametrize('name', ['星云伊欧', '星云伊区', 'ネビュリオン'])
+def test_a_rare_one_is_for_its_own_setting(rare, name, ended, result):
+    rare.read, rare.ended = name, ended
+    assert rare.farm_wild_spot(camp(), card='cheapest', reserve=5, goal=5) == result
+    assert rare.runs == [None]
+    rare.catch.assert_not_called()
+    rare.kibo_approach.assert_not_called()
+
+
+def test_a_rare_one_that_was_left_gets_no_card_either(rare):
+    assert [rare.farm_wild_spot(camp()) for _ in range(3)] == ['special'] * 3
+    assert rare.runs == [None]
+    rare.catch.assert_not_called()
+
+
+@pytest.mark.parametrize('row', [{'state': 'done'}, {'tries': CATCH_TRIES}])
+def test_a_rare_one_that_is_over_is_left_alone(rare, row):
+    rare.record.row(100000).update(row)
+    assert rare.farm_wild_spot(camp()) == 'special' and not rare.runs
+    rare.catch.assert_not_called()
+
+
+def test_a_tagged_one_has_a_marker(rare):
+    # A 星彩 one of the species is no 珍迹
+    rare.read = '星彩星云伊欧'
+    sights = []
+    rare._special_react = lambda run: run(SimpleNamespace(special_all=lambda sight: sights.append(sight) or 'gone'))
+    assert rare.farm_wild_spot(camp()) == 'missed' and sights == [None] and not rare.runs
+
+
+def test_the_collection_goes_to_a_rare_one_first(main):
+    def rank(name):
+        return main.collect_plate_wanted(KiboPlate((640, 300), .8, name=name), 5)
+    assert rank('绒心布里尼') == rank('绒必布里尼') == rank('异色普隆') == 3 > rank('普隆')
 
 
 def test_it_is_looked_at_where_its_plate_was(main, monkeypatch):

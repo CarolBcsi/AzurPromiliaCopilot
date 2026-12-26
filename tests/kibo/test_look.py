@@ -206,19 +206,29 @@ def test_view_that_does_not_turn(look):
 
 
 def test_missing_species_first(monkeypatch):
-    """One the codex lacks before one in the middle of the view; a known one whose icon is dim is no reason to turn"""
+    """
+    One the codex lacks before one in the middle of the view; a known one whose icon is dim is no reason to turn. A
+    special one before both, also a 珍迹 one, which only its name tells
+    """
     view = View(monkeypatch, bearing=30., seed=1, noise=1., held=False, per_px=.35)
     view.joystick.camera_drag = known()
     view.screenshot = lambda: view.cone()
     ui = Look(view)
+    read, rare = [], KiboPlate(icon=(1000, 210), similarity=.9)
+    # With the icon a name is read here first
+    monkeypatch.setattr(kibo, 'plate_name', lambda image, plate: read.append(plate) or plate.name or (
+        '星云伊欧' if plate is rare else '蒜鸟'))
     middle = KiboPlate(icon=(640, 200), similarity=.9)
     new = KiboPlate(icon=(900, 210), similarity=.8, level=True, name='河狸仔')
     known_one = KiboPlate(icon=(960, 210), similarity=.8, level=True, name='松野鹿')
     special = KiboPlate(icon=(1000, 210), similarity=.8, level=True, name='异色松野鹿')
     for plates, first in (([middle, new], new), ([middle, known_one], middle), ([known_one, new], new),
-                          ([middle, new, special], special)):
+                          ([middle, new, special], special), ([middle, new, rare], rare), ([middle], middle)):
+        read.clear()
         monkeypatch.setattr(kibo, 'catch_plates', lambda image, plates=plates: plates)
         assert ui.kibo_look() is not None and ui.kibo_sighted_plate is first
+        # Not for a choice between one
+        assert len(read) == (len(plates) if len(plates) > 1 else 0)
     monkeypatch.setattr(kibo, 'catch_plates', lambda image: [known_one, new])
     ui.kibo_look(wanted=lambda plate: plate is not new)
     assert ui.kibo_sighted_plate is known_one
