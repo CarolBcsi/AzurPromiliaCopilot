@@ -24,6 +24,12 @@ RECORD_FOLDERS = (
     'plates', 'rescue', 'story', 'stroll', 'team')
 RECORD_SUFFIXES = ('.csv', '.jpg', '.png', '.webp')
 IMAGE_SUFFIXES = ('.jpg', '.png', '.webp')
+# Pictures of special kibo in log/bug: the only proof of what was met, often looked for days later. The other frames
+# of the folder do not push them out, they have a limit of their own, in bytes
+SPECIAL_FRAMES = ('special_', 'shiny_')
+SPECIAL_BYTES = 500_000_000
+# Up to fifty of them for one kibo: these go first
+SPECIAL_THROWS = ('special_star', 'special_throw')
 # v0.4.7 - v0.4.11 wrote the frames of failed minigames here on every machine, unmasked:
 # <day>/T<type>_pl<id>_<tag>_<time>.png
 STRAY_ROOT = '/root/apc-captures'
@@ -57,6 +63,14 @@ def _files(folder, suffixes=RECORD_SUFFIXES):
     except OSError:
         pass
     return sorted(rows, reverse=True)
+
+
+def _others(rows):
+    """
+    Returns:
+        list[tuple[float, Path]]: As _files(), without the pictures of special kibo
+    """
+    return [row for row in rows if not row[1].name.startswith(SPECIAL_FRAMES)]
 
 
 def _remove(paths):
@@ -94,7 +108,7 @@ def save_frame(image, folder, name, keep=KEEP_FILES, *, playing=False, quick=Fal
     except OSError as e:
         logger.warning(f'Frame not kept: {e}')
         return ''
-    _remove(file for _, file in _files(path.parent, suffixes=IMAGE_SUFFIXES)[keep:])
+    _remove(file for _, file in _others(_files(path.parent, suffixes=IMAGE_SUFFIXES))[keep:])
     return str(path)
 
 
@@ -119,7 +133,7 @@ def save_sheet(sheet, folder, name, keep):
     except OSError as e:
         logger.warning(f'Sheet not kept: {e}')
         return ''
-    _remove(file for _, file in _files(path.parent, suffixes=IMAGE_SUFFIXES)[keep:])
+    _remove(file for _, file in _others(_files(path.parent, suffixes=IMAGE_SUFFIXES))[keep:])
     return str(path)
 
 
@@ -133,10 +147,34 @@ def prune_records(now=None):
     limit = (time.time() if now is None else now) - KEEP_DAYS * 86400
     removed = 0
     for name in RECORD_FOLDERS:
-        removed += _remove(path for mtime, path in _files(log_folder(name))[KEEP_FILES:] if mtime < limit)
+        removed += _remove(path for mtime, path in _others(_files(log_folder(name)))[KEEP_FILES:] if mtime < limit)
     if removed:
         logger.info(f'Removed {removed} records older than {KEEP_DAYS} days from the log folder')
     return removed
+
+
+def prune_special():
+    """
+    Keep the newest SPECIAL_BYTES of the pictures of special kibo, those of single throws only in the room the others
+    leave
+
+    Returns:
+        int: Files removed
+    """
+    rows = [path for _, path in _files(log_folder('bug'), suffixes=IMAGE_SUFFIXES)
+            if path.name.startswith(SPECIAL_FRAMES)]
+    rows.sort(key=lambda path: path.name.startswith(SPECIAL_THROWS))
+    left = SPECIAL_BYTES
+    for number, path in enumerate(rows):
+        try:
+            left -= path.stat().st_size
+        except OSError:
+            continue
+        if left < 0:
+            removed = _remove(rows[number:])
+            logger.info(f'Removed {removed} pictures of special kibo, the newest {SPECIAL_BYTES // 1_000_000} MB stay')
+            return removed
+    return 0
 
 
 def remove_stray_frames(root=STRAY_ROOT):
@@ -183,3 +221,4 @@ def tidy():
     if not debug_frames():
         remove_stray_frames()
     prune_records()
+    prune_special()
