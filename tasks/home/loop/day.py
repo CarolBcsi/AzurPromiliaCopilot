@@ -161,7 +161,7 @@ def food_coming(state, now, home, catalog, plan):
 
 
 def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None, foods=None,
-             ranks=None, own=frozenset(), measured=({}, {}, 0.), eats=1., gathers=(), patient=False):
+             ranks=None, own=frozenset(), measured=({}, {}, 0.), eats=1., gathers=(), patient=False, refused=()):
     """
     Args:
         state (HomeState): Its day plan and credit are updated
@@ -179,6 +179,7 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
         eats (float): HomeDaily.eats()
         gathers (Iterable[int]): HomeBuilding ids of the home, one for each copy: what the gathering ones bring
         patient (bool): If goods wait longer for a marked-up day, see wait_sure()
+        refused (Container[str]): Recipe keys that could not be started on this visit, the plan keeps them
 
     Returns:
         LoopDay:
@@ -234,8 +235,9 @@ def loop_day(state, now, placed, plots, player_level, hours, began=(), keep=None
     out.sales = sell_early(rules, home, catalog, out.week)
     out.catalog, out.home, out.stock, out.hours = catalog, home, home.stock, hours
     spare = {item: max(amount - (keep or {}).get(item, 0), 0) for item, amount in home.stock.items()}
-    out.start = rows_to_start(replace(home, stock=spare), catalog, plan, state.credit, LEAD_HOURS,
-                              first=food_to_make(home, catalog, plan, hours))
+    able = replace(catalog, recipes={key: r for key, r in catalog.recipes.items() if key not in refused})
+    out.start = rows_to_start(replace(home, stock=spare), able, plan, state.credit, LEAD_HOURS,
+                              first=food_to_make(home, able, plan, hours))
     rows = {building: list(queue) for building, queue in home.rows.items()}
     for key, amount in out.start:
         rows.setdefault(catalog.recipes[key].building, []).append((key, amount))
