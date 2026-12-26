@@ -353,13 +353,16 @@ def target_buttons(target):
         target (QuestTarget):
 
     Returns:
-        list[str]: Texts its HUD row may have: btnDesc and its JP text (the target's own line, or a word of the game)
+        list[str]: Texts its HUD row may have: btnDesc and its JP text (the row's own, the target's line, or a word of
+            the game)
     """
     if target.button in NO_BUTTON:
         return []
     texts = list(variants(target.button))
     if target.jp and normalize(target.button) == normalize(target.cn):
         texts.append(target.jp)
+    if target.button_jp not in ('', '-', *texts):
+        texts.append(target.button_jp)
     return texts
 
 

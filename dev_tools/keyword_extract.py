@@ -1772,6 +1772,7 @@ class Generator:
             ident = _int(row['id'])
             kwargs = self.kw(row, 'QuestTarget', ident, field='desc')
             kwargs.update(step=row['step'], quest=step_quest[row['step']], button=_cn(row, 'btn'),
+                          button_jp=self.data.texts(row, 'btn')['jp'],
                           deliver=_cn(row, 'deliver'), counted=bool(row['counted']))
             target_module.add('QuestTarget', kwargs['name'], **kwargs)
         self.finish('story', [types, module, step_module, target_module])

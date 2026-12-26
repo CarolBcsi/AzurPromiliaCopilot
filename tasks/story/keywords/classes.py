@@ -141,6 +141,8 @@ class QuestTarget(Keyword):
     quest: int
     # Text of the HUD interaction row of the target (btnDesc), e.g. 交谈, 调查; '' or '-' for none
     button: str
+    # The same of the JP client, e.g. 塗山小玉と話す
+    button_jp: str
     # Text of the hand-in page (deliverText), '' if it is no hand-in
     deliver: str
     # The tracker counts it, e.g. (1/3) (param)

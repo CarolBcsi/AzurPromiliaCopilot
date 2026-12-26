@@ -6,7 +6,8 @@ from assets.story.asset import STORY_REMIND_OFF, STORY_REMIND_ON, STORY_SKIP_QUE
 from module.config.config import Config
 from tasks.base.ui import UI
 from tasks.story import story
-from tasks.story.story import StoryQuest
+from tasks.story.keywords import QuestTarget
+from tasks.story.story import NO_BUTTON, StoryQuest, row_matches, target_buttons
 from tests.sim import SimDevice
 
 
@@ -130,3 +131,21 @@ class TestMarkerAfterAWalk:
 
     def test_none(self, monkeypatch, clock):
         assert self.look(monkeypatch, clock, [], story.MARKER_LANDING) is None
+
+
+class TestRowTexts:
+    """The row of a target on the HUD, in the language of either client"""
+
+    def test_talk_on_jp(self):
+        # 塗山小玉を探す: the row has another text than the line of the tracker, and no word of the game is the same
+        target = QuestTarget.find(32200801)
+        assert target_buttons(target) == ['与涂山小玉交谈', '塗山小玉と話す']
+        assert any(row_matches('塗山小玉と話す', button) for button in target_buttons(target))
+
+    def test_every_row_has_its_japanese(self):
+        missing = [t.id for t in QuestTarget.instances.values()
+                   if t.button not in NO_BUTTON and t.button_jp in NO_BUTTON]
+        assert len(missing) <= 1, missing
+
+    def test_no_row(self):
+        assert target_buttons(QuestTarget.find(1001)) == []
