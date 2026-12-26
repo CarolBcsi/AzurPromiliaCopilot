@@ -28,17 +28,20 @@ class Chick:
 
     Args:
         things: (x, z, radius[, height of its foot]) of what stands there and is not in the data, 2.5 m high
+        rim: Metres under her feet from which the edge of a roof stops her in the air, see _low
     """
 
     def __init__(self, planner, start, look=.3, late=.3, noise=.12, seconds=150., things=(), seed=0,
-                 run=5.7, glide=2.5, lift=7., reach=1.2):
+                 run=5.7, glide=2.5, lift=7., reach=1.2, rim=.4):
         self.planner, self.ways, self.field = planner, planner.ways, planner.field
         self.tables = [t.copy() for t in self.ways.next]
         # If all of her has room at a node
         self.room = np.zeros(len(self.ways.cells), bool)
         used = self.ways.nodes >= 0
         self.room[self.ways.nodes[used]] = self.ways.fits[used]
-        self.air = {}
+        self.air, self.low, self.rim = {}, {}, rim
+        # Where the edge of a roof stopped her, and if it does when she comes again
+        self.stopped, self.stops = None, True
         self.random = random.Random(seed)
         self.look, self.late, self.noise, self.seconds, self.things = look, late, noise, seconds, things
         self.run, self.glide, self.lift, self.reach = run, glide, lift, reach
@@ -95,6 +98,33 @@ class Chick:
                 self.left.discard(q)
                 self.taken.append((self.now, q))
 
+    def again(self):
+        """bool, if the edge that stopped her does it once more after a step back"""
+        return self.random.random() < .4
+
+    def _rim(self, old, new, key):
+        """
+        The films of 12-26: gliding she never came straight over an edge less than .4 m under her feet. Her middle was
+        still .6 m from it, at 20010 (.3 m under her, six times), 11027 (.05 m) and 10106 (.3 m, .2 m). After a step
+        back she came over it twice and twice beside it. Edges .5 m and more under her did not stop her.
+        """
+        if key not in self.low:
+            f = self.field
+            y = self.y
+            low = (~f.none & (f.floors > y - self.rim) & (f.floors <= y + STEP)).any(2)
+            wide = np.zeros(low.shape, bool)
+            for dj, di in f._disc(.6):
+                wide |= np.roll(low, (dj, di), (0, 1))
+            self.low[key] = wide
+        here = self.x, self.z
+        if self.stopped is not None and math.dist(here, self.stopped) > .5:
+            self.stopped, self.stops = None, self.again()
+        if not self.low[key][new] or self.low[key][old]:
+            return False
+        if self.stops:
+            self.stopped = here
+        return self.stops
+
     def move(self, x, z):
         for thing in self.things:
             gap = math.dist((x, z), thing[:2])
@@ -109,6 +139,8 @@ class Chick:
                 if key not in self.air:
                     self.air[key] = self.field.air(self.y)
                 if not self.air[key][new] and self.air[key][old]:
+                    return False
+                if self._rim(old, new, key):
                     return False
             else:
                 floor, roof = self.field.floor((x, z), self.y), self.field.ceiling((x, z), self.y)

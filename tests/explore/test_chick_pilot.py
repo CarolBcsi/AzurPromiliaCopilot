@@ -5,12 +5,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tests.explore.chick_sim import Screen, play, shut_in
+from tests.explore.chick_sim import Chick, Screen, play, shut_in
 from tasks.explore.minigames import chick, chick_field
 from tasks.explore.minigames.chick_feet import Feet
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
 from tasks.explore.minigames.chick_pilot import AT, LATE, ROUND, Compass, Motion, Pilot
-from tasks.explore.minigames.chick_plan import EDGE, RUN, Planner, Step
+from tasks.explore.minigames.chick_plan import EDGE, LIFT, RUN, Planner, Step
 from tasks.explore.minigames.data import minigame_specs
 
 SPEC = SimpleNamespace(id=1, plane=100000, pos=(0., 0., 50.))
@@ -712,6 +712,53 @@ def test_after_a_lift_under_a_roof_she_goes_to_the_take_off_first(plan, metres, 
     assert not pilot.do(lift)
     assert [what for what, _ in done].count('tap') == taps and [what for what, _ in done].count('block') == blocks
     assert math.dist(done[-1][1], (1.2, 0.)) < AT or blocks
+
+
+def _to_the_landing(seed, stops, blind=False, over=True):
+    """
+    20010 12-26 15:46: from beside the wall up and over the roof, .3 m under her feet, where she was to come down. She
+    stopped .6 m from its edge, was taken to be over it, and fell to the ground, six times
+
+    Args:
+        seed: Of the noise
+        stops: How often the edge stops her again after a step back
+        blind: If no picture tells where she is once she is there
+        over: If the pilot looks where she is before she comes down
+
+    Returns:
+        tuple[bool, Chick, float]: If the pilot takes her to be there, the round, and seconds from the glide's end
+    """
+    spec = COURSES[20010]
+    course = chick.planner(spec)
+    course.first(spec.pos[:2])
+    up, corner, down = (647.83, 520.3), (646.4, 520.4), (645.9, 520.9)
+    here = Chick(course, up, noise=.05, seed=seed)
+    again = iter([True] * stops)
+    here.again = lambda: next(again, False)
+    ui = Screen(here)
+    ui.plane = spec.plane
+    seen = [True]
+    pilot = Pilot(ui, spec, course, ui.score, lambda fix: seen[0], lambda: here.now)
+    pilot.frames = iter(ui.frames())
+    while pilot.motion.place is None or pilot.compass.best is None:
+        pilot.look()
+    foot = here.y
+    assert foot + LIFT - .45 < course.field.floor(down, foot + LIFT) < foot + LIFT
+    if not over:
+        pilot._over = lambda spot, floor: True
+    assert pilot.do(Step('lift', ((*up, foot, foot, foot),), foot + LIFT))
+    assert pilot.do(Step('glide', tuple((*p, foot + LIFT, foot + LIFT, foot + LIFT) for p in (corner, down)),
+                         foot + LIFT))
+    seen[0], begun = not blind, here.now
+    roof = course.field.floor(down, foot + LIFT)
+    done = pilot.do(Step('fold', ((*down, foot + LIFT, roof, roof),), roof))
+    return done and abs(here.y - roof) < .5, here, here.now - begun
+
+
+@pytest.mark.parametrize('seed', range(4))
+def test_by_the_forecast_alone_she_folds_them_beside_it(seed):
+    there, here, _ = _to_the_landing(seed, 0, over=False)
+    assert not there and here.level is None
 
 
 def test_a_course_without_its_floors_is_not_played(monkeypatch, tmp_path):
