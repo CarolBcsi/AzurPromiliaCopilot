@@ -1,15 +1,25 @@
 import collections
+import importlib
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 
 from alasio.base.image.imfile import image_load
 
+from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from module.base.base import ModuleBase
+from module.base.button import get_button
 from module.config.config import Config
+from module.device import control
 from module.device.control import drag_wait, insert_swipe
 from module.device.device import StuckAndClickMixin
+from module.exception import GameStuckError
 from module.ui.draggable_list import DragList, view_shift
+from tasks.event.shop import EVENT_SHOP_DIALOG, EVENT_SHOP_GRID
+from tasks.shop.mall import MALL_DIALOG, MALL_GRID
+from tasks.shop.shiny import SHINY_DIALOG, SHINY_GRID
 from tests.sim import SimDevice, SimList
 
 VIEW = (600, 120, 1000, 560)
@@ -71,6 +81,25 @@ class TestDrag:
         rows = DragList('LIST', area=VIEW, drag_vector=(0.92, 0.94))
         rows.drag(main)
         assert rows.unseen == 1 and len(lines) == 1
+
+    @pytest.mark.parametrize('module, name', [
+        ('tasks.shop.shiny', 'SHINY_GRID'), ('tasks.shop.mall', 'MALL_GRID'), ('tasks.shop.special', 'SPECIAL_GRID'),
+        ('tasks.event.shop', 'EVENT_SHOP_GRID'), ('tasks.home.seed_shop', 'SHOP_LIST'),
+        ('tasks.bag.bag', 'OPTION_LIST'), ('tasks.event.page', 'EVENT_TABS')])
+    @pytest.mark.parametrize('slow', [False, True])
+    def test_finger_stays_in_the_gap(self, monkeypatch, module, name, slow):
+        """Beside the gap are cards: a lost drag that ends on one opens it (闪亮奇珍, JP, live 12-23)"""
+        rows = getattr(importlib.import_module(module), name)
+        rows = getattr(rows, 'drag', rows) if not isinstance(rows, DragList) else rows
+        ends = []
+        monkeypatch.setattr(control, 'insert_swipe', lambda p0, p3, speed: ends.extend([p0, p3]) or [p0, p3])
+        device = SimpleNamespace(touch=MagicMock())
+        x1, y1, x2, y2 = rows.drag_area
+        for i in range(200):
+            p1, p2 = rows.drag_points(forward=bool(i % 2))
+            control.Control.drag_maatouch(device, p1, p2, point_random=rows.point_random, slow=slow)
+        ends = np.array(ends)
+        assert (ends >= (x1, y1)).all() and (ends <= (x2, y2)).all()
 
     def test_horizontal(self):
         rows = DragList('STRIP', area=(100, 500, 1100, 600), direction='right')
@@ -160,7 +189,7 @@ class TestSlow:
         return DragList('LIST', area=VIEW, drag_vector=(0.65, 0.75))
 
     def said(self):
-        return sum('took a slow one' in str(line) for line in self.lines)
+        return sum('missed a drag, slow' in str(line) for line in self.lines)
 
     def test_middle(self, clock, rows):
         device = DeafList(clock, view=VIEW)
@@ -402,6 +431,185 @@ class CreepingList(LivelyList):
         SimList.on_drag(self, p1, p2)
         # On the way the finger went
         self.left = tuple(px if p1[1] > p2[1] else -px for px in self.creep)
+
+
+class CardList(SimList):
+    """The game takes the drags of the numbers `taps` for a tap on a card, whose dialog comes some looks later"""
+    taps = ()
+    late = 0
+    looks = 0
+    opened = False
+    # On the last picture anyone took
+    shown = False
+    closes = True
+
+    def __init__(self, *args, **kwargs):
+        self.dialog = image_load('collection/freebies/shop_dialog_free_pack.webp')
+        super().__init__(*args, **kwargs)
+
+    def render(self):
+        if self.opened and self.looks:
+            self.looks -= 1
+        elif self.opened:
+            self.shown = True
+            return self.dialog
+        self.shown = False
+        return super().render()
+
+    def on_drag(self, p1, p2):
+        assert not self.shown, 'a drag over an open card'
+        if self.opened and not self.looks:
+            # It opened after the last picture, nobody can know: the dialog takes the finger
+            return
+        if len(self.drags) - 1 in self.taps:
+            self.opened, self.looks = True, self.late
+        else:
+            super().on_drag(p1, p2)
+
+    def on_click(self, button):
+        assert str(button) == 'SHOP_DIALOG_CLOSE', button
+        self.opened = not self.closes
+
+
+class TestTap:
+    def list(self, clock, taps, late=0, offset=0):
+        device = CardList(clock, view=VIEW, slop=0)
+        device.taps, device.late, device.offset = taps, late, offset
+        main = module(device)
+        main.device.screenshot()
+        return device, main, DragList('LIST', area=VIEW, drag_vector=(0.65, 0.75), close=SHOP_DIALOG_CLOSE)
+
+    @pytest.mark.parametrize('late', [0, 1, 2, 3])
+    @pytest.mark.parametrize('taps', [(0,), (0, 1)])
+    def test_drag_is_done_again(self, clock, taps, late):
+        device, main, rows = self.list(clock, taps, late)
+        rows.offset = 0
+        assert rows.drag(main)
+        assert not device.opened and len(device.clicks) == len(taps) and len(device.drags) == len(taps) + 1
+        # The card on screen was no view of the list
+        assert rows.offset == device.offset > 0 and rows.unseen == 0 and rows.is_slow()
+
+    @pytest.mark.parametrize('taps', [(0,), (1,), (0, 1), (2,)])
+    def test_at_the_end(self, clock, taps):
+        device, main, rows = self.list(clock, taps, offset=1160)
+        for _ in range(2):
+            assert not rows.drag(main)
+        assert not device.opened and device.offset == device.max_offset and len(device.clicks) == len(taps)
+
+    @pytest.mark.parametrize('tap', range(8))
+    def test_whole_list(self, clock, tap):
+        device, main, rows = self.list(clock, (tap,), late=2)
+        assert rows.insight(main, find=lambda: None) is None
+        assert device.offset == device.max_offset and not device.opened
+
+    @pytest.mark.parametrize('late', [4, 5, 6])
+    @pytest.mark.parametrize('offset', [0, 1160])
+    def test_card_comes_after_the_wait(self, clock, late, offset):
+        """on_drag() of the list fails on a finger over a card that was on screen: every drag looks first"""
+        device, main, rows = self.list(clock, (0,), late=late, offset=offset)
+        assert rows.drag(main) == (offset == 0)
+        assert not device.opened and len(device.clicks) == 1
+
+    def test_card_comes_after_the_end(self, clock):
+        device, main, rows = self.list(clock, (1,), late=9, offset=1160)
+        assert not rows.drag(main)
+        # Nobody took a screenshot since it opened
+        device.looks = 0
+        assert device.opened
+        assert not rows.drag(main) and not device.opened
+
+    def test_other_start_after_a_tap(self, clock):
+        device, main, rows = self.list(clock, (0, 1))
+        assert rows.drag(main)
+        assert len({p1 for p1, _ in device.drags}) == 3
+
+    def test_does_not_close(self, clock):
+        device, main, rows = self.list(clock, (0,))
+        device.closes = False
+        with pytest.raises(GameStuckError):
+            rows.drag(main)
+
+    @pytest.mark.parametrize('grid, buy', [
+        (SHINY_GRID, SHINY_DIALOG.confirm), (MALL_GRID, MALL_DIALOG.confirm),
+        (EVENT_SHOP_GRID, EVENT_SHOP_DIALOG.confirm)], ids=['shiny', 'mall', 'event'])
+    def test_finger_never_on_the_buy_button(self, grid, buy):
+        x1, y1, x2, y2 = grid.drag.drag_area
+        a1, b1, a2, b2 = get_button(buy).button
+        # An end can be anywhere in drag_area, 10 px are the margin
+        assert x2 < a1 - 10 or x1 > a2 + 10 or y2 < b1 - 10 or y1 > b2 + 10
+
+    def test_lists_of_the_shops(self):
+        for grid in (SHINY_GRID, MALL_GRID, EVENT_SHOP_GRID):
+            assert grid.drag.close is SHOP_DIALOG_CLOSE
+
+
+class HangingList(LivelyList):
+    """A drag past an end pulls the list 111 px on, it hangs there for some looks and springs back"""
+    looks = 3
+    hanging = 0
+    pulled = 0
+
+    def render(self):
+        image = SimList.render(self)
+        if self.hanging:
+            self.hanging -= 1
+            x1, y1, x2, y2 = self.view
+            image[y1:y2, x1:x2] = np.roll(image[y1:y2, x1:x2], -self.pulled, axis=0)
+            # Nothing is behind the end
+            image[slice(y2 - self.pulled, y2) if self.pulled > 0 else slice(y1, y1 - self.pulled), x1:x2] = 90
+        return image
+
+    def on_drag(self, p1, p2):
+        want = self.offset + p1[1] - p2[1]
+        SimList.on_drag(self, p1, p2)
+        if self.offset != want:
+            self.hanging, self.pulled = self.looks, 111 if want > self.offset else -111
+
+
+class TestPulledPastTheEnd:
+    @pytest.mark.parametrize('looks', [1, 2, 3])
+    @pytest.mark.parametrize('cost', [0.1, 0.3, 0.7])
+    @pytest.mark.parametrize('forward', [False, True])
+    @pytest.mark.parametrize('left', [0, 20])
+    def test_end(self, clock, cost, looks, forward, left):
+        device = HangingList(clock, view=VIEW, slop=0)
+        device.screenshot_cost, device.looks = cost, looks
+        end = device.max_offset if forward else 0
+        device.offset = end - left if forward else left
+        main = module(device)
+        main.device.screenshot()
+        rows = DragList('LIST', area=VIEW)
+        rows.offset = device.offset
+        # What is left of the list is a move, the pull is none
+        assert rows.drag(main, forward=forward) == bool(left)
+        assert rows.offset == end and not rows.is_slow()
+        assert not rows.drag(main, forward=forward)
+        assert rows.offset == end and not rows.is_slow()
+
+    @pytest.mark.parametrize('finger', [60, 90, 150])
+    def test_short_pull(self, clock, finger):
+        """The last step of move() at an end: half of a short way is pull"""
+        class ShortPull(HangingList):
+            def on_drag(self, p1, p2):
+                super().on_drag(p1, p2)
+                self.pulled = round(finger * 0.53) * (1 if self.pulled > 0 else -1)
+
+        device = ShortPull(clock, view=VIEW, slop=0)
+        device.offset = device.max_offset
+        main = module(device)
+        main.device.screenshot()
+        rows = DragList('LIST', area=VIEW)
+        rows.offset = device.offset
+        assert rows._drag(main, (800, 400), (800, 400 - finger)) is None
+        assert rows.offset == device.max_offset
+
+    def test_no_look_more_in_the_middle(self, clock):
+        device = HangingList(clock, view=VIEW, slop=0)
+        main = module(device)
+        main.device.screenshot()
+        began = clock.now
+        assert DragList('LIST', area=VIEW).drag(main)
+        assert clock.now - began < 1
 
 
 class TestStill:
