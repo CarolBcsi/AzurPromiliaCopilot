@@ -3595,7 +3595,11 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
             return False
         return True
 
-    def _goto_around(self, waypoint, end, land=False, mount=False):
+    def nav_path_planned(self, position, points):
+        """The way on the ground from position through the remaining waypoints."""
+        pass
+
+    def _goto_around(self, waypoint, end, land=False, mount=False, remaining_positions=()):
         """
         Walk to a waypoint through the via points of the walk grid, go around what a stuck walk ran into.
         A stuck ride gets off and goes on foot first; a stuck walk steps back, marks the ground ahead (more of it
@@ -3606,6 +3610,7 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
             end (bool): If she stands still there
             land (bool): If a flight ends there although the walk goes on, see goto()
             mount (bool): To mount for the way there, once it is sure that she does not fly
+            remaining_positions: Positions after this waypoint in goto()
 
         Returns:
             list[str]: The result of the waypoint, see _goto()
@@ -3737,6 +3742,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                 via = path[:-1]
             else:
                 via = list(path or [])
+            if here is not None:
+                self.nav_path_planned(here, [*via, waypoint.position, *remaining_positions])
             if via:
                 points = [(round(p[0], 1), round(p[1], 1)) for p in via]
                 logger.info(f'Goto {waypoint} through {len(via)} via points: {points}')
@@ -4445,9 +4452,10 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                         self.mount_set(False)
                     # A run to the stop before the last metres on foot to the same stop: a flight there gets off. Still
                     # flying at the 'arrival' it went on for 2 s, up to 30 m, before mount_set() took her down
-                    land = not end and all(wp.position == waypoint.position for wp in waypoints[index + 1:])
-                    result = (self._goto_around(waypoint, end=link, land=True, mount=mount_later) if land
-                              else self._goto_around(waypoint, end=end or link))
+                    remaining_positions = [wp.position for wp in waypoints[index + 1:]]
+                    land = not end and all(p == waypoint.position for p in remaining_positions)
+                    result = self._goto_around(waypoint, end=end or link, land=land, mount=land and mount_later,
+                                               remaining_positions=remaining_positions)
                     if result == ['arrive'] and waypoint.height is not None:
                         # She stands at the height of where she arrived
                         self.nav_height_set(waypoint.height, self.minimap.position or waypoint.position)

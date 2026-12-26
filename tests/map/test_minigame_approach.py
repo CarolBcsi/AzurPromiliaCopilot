@@ -106,7 +106,7 @@ class TestMinigameRoute:
         main.device.stuck_record_clear = lambda: None
         calls = []
 
-        def capture(wp, end):
+        def capture(wp, end, **kwargs):
             calls.append((wp.position, end, wp.precise))
             main.minimap.position = wp.position
             return ['arrive']
@@ -146,7 +146,7 @@ class TestMinigameRoute:
             main.nav_riding = ride
             return True
 
-        def capture(wp, end):
+        def capture(wp, end, **kwargs):
             events.append((wp.position, wp.height))
             main.minimap.position = wp.position
             return ['arrive']
