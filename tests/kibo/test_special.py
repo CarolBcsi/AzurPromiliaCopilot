@@ -1094,19 +1094,20 @@ class TestReaction:
         assert told[-1][0] == 'left' and '腾出位置' in told[-1][1] and 'make room' in told[-1][2]
         assert [row['tries'] for row in special_record.SpecialPlaces(file).places] == [1]
 
-    @pytest.mark.parametrize('results, end, tries', [
+    @pytest.mark.parametrize('results, high, end, tries', [
         # No card catches it: one more look, then it is left until the reset
-        (['low_rate'] * 9, 'zero', special_record.PLACE_TRIES),
+        (['low_rate'] * 9, True, 'zero', special_record.PLACE_TRIES),
+        (['low_rate'] * 9, False, 'zero', special_record.PLACE_TRIES),
         # Locked from no side. Another day, another place of hers
-        (['none'] * 9, 'far', 1)])
-    def test_an_elite(self, config, monkeypatch, results, end, tries):
+        (['none'] * 9, False, 'far', 1)])
+    def test_an_elite(self, config, monkeypatch, results, high, end, tries):
         main = Catcher(config, '星彩蓝羽西格尼', results)
         elite, throw, told, seen = WorldBoss.find('蓝羽西格尼'), main.special_throw, [], []
         main.minimap.plane = elite.plane_id
 
         def outside(**kwargs):
             main._special_elite, main._special_at = elite, elite.position
-            main._special_side = len(special_catch.AROUND_TURNS)
+            main._special_side, main._special_hp_high = len(special_catch.AROUND_TURNS), high
             seen.append(kwargs['min_rate'])
             return throw(**kwargs)
 
@@ -1120,6 +1121,7 @@ class TestReaction:
         reset = datetime.fromtimestamp(next_reset()).strftime('%H:%M')
         assert told[-1][0] == 'left' and '野外头目' in told[-1][1] and reset in told[-1][1]
         assert '没有攻击' in told[-1][1] and 'elite' in told[-1][2]
+        assert ('血量过高' in told[-1][1] and '30% 以下' in told[-1][1] and 'below 30% HP' in told[-1][2]) is high
         row, = special_record.SpecialPlaces(file).places
         assert row['tries'] == tries and (row['x'], row['z']) == pytest.approx(elite.position, abs=.1)
         # Met again an hour later: no message and no card for what was tried enough

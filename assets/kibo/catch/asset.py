@@ -67,6 +67,18 @@ LOCK_BONUS = Asset(
         ),
     )
 )
+# Star-link mode, the mark on the arc right of the crosshair where the bonus rows begin otherwise: the HP of a boss or elite is above its catch HP, 「0% 血量过高」 beside it (JP HP制限)
+LOCK_HP_HIGH = Asset(
+    path=_path_, name='LOCK_HP_HIGH',
+    search=(710, 334, 756, 390),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(720, 344, 746, 380), color=(121, 78, 83)
+            # source='~starlink_hp_high.webp'
+        ),
+    )
+)
 # Star-link mode, the white card glyph of the throw button 长按瞄准, matched by its white shape. Hold it to aim, release to throw. Riding a mount it sits 35 px further left
 STARLINK_CHECK = Asset(
     path=_path_, name='STARLINK_CHECK',

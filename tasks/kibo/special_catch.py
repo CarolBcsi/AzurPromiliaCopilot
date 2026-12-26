@@ -29,7 +29,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from assets.kibo.catch.asset import STARLINK_ENTER
+from assets.kibo.catch.asset import LOCK_HP_HIGH, STARLINK_ENTER
 from module.base.lang import game_lang
 from module.base.server_day import RESET_HOUR, next_reset, server_now
 from module.device.control import TouchBuilder
@@ -587,6 +587,8 @@ class SpecialKiboCatch(SpecialWay):
     _special_off = False
     # WorldBoss it may be, None if it stands at the place of none
     _special_elite = None
+    # If star-link mode showed that its HP is above its catch HP
+    _special_hp_high = False
     _special_word = None
     # If only its glow was followed on the last look
     _special_tracked = False
@@ -2242,6 +2244,18 @@ class SpecialKiboCatch(SpecialWay):
             logger.info('Special kibo: hidden on the lock, no throw, from another side')
         return self._special_covered
 
+    def is_elite_hp_high(self):
+        """
+        Returns:
+            bool: If the crosshair is on an elite whose HP is above its catch HP: 「0% 血量过高」 in place of the bonus
+                rows
+        """
+        return self._special_elite is not None and self.appear(LOCK_HP_HIGH)
+
+    def is_target_locked(self):
+        # A lone 0 % has fewer white pixels than a lock on most pictures: 2 of 3 on 12-26, lifted there the card flies
+        return super().is_target_locked() or self.is_elite_hp_high()
+
     def special_aim(self, min_rate=0.):
         """
         starlink_aim() for a special kibo: the crosshair goes to its marker or the word SPECIAL on its plate, and the
@@ -2372,8 +2386,12 @@ class SpecialKiboCatch(SpecialWay):
                         if word:
                             self.aim_how = f'special {sign}'
                             self.aim_rate = self.starlink_rate()
-                            zero = False
-                            if self._special_elite is not None and not self.aim_rate:
+                            zero = self.is_elite_hp_high()
+                            if zero:
+                                if not self._special_hp_high:
+                                    self._special_hp_high = True
+                                    self.special_frame('hp_high')
+                            elif self._special_elite is not None and not self.aim_rate:
                                 # The number fades and comes back. A card thrown at 0 % is lost
                                 rate = self.aim_rate_read()
                                 self.aim_rate, zero = rate or 0., rate == 0
@@ -2777,8 +2795,8 @@ class SpecialKiboCatch(SpecialWay):
                 if used:
                     idle = 0
                 if not self._rare and self.throws_log:
-                    # A card flew: knocked out after it is no way that is closed
-                    self.knocked_out = 0
+                    # A card flew: knocked out after it is no way that is closed, and the rate was not 0 %
+                    self.knocked_out = zero = 0
                 if self.knocked_out >= KNOCK_OUTS:
                     rounds -= 1
                     logger.warning(f'Special kibo: knocked out {self.knocked_out} times in a row, '
@@ -3437,6 +3455,7 @@ class SpecialKiboCatch(SpecialWay):
         self._special_floats = False
         self._special_side = 0
         self._special_aside, self._special_off, self._special_elite = (0., 0.), False, None
+        self._special_hp_high = False
         self._special_stood, self._special_looked = (), (None, 0)
         self._special_ways, self._special_read = 0, None
         marker = getattr(sight, 'marker', None)
@@ -3672,8 +3691,8 @@ class SpecialKiboCatch(SpecialWay):
             'crowded': ('别的奇波一直挡着它，小屋又放不下两只，没有扔卡，它可能还在原地；腾出位置更容易抓到它',
                         'another kibo stands before it from every side and the kibo house has no room for two, '
                         'no card thrown, it may still be there; make room, that makes it easier to catch'),
-            'zero': ('满血时它的星结成功率是 0%，没有扔卡，也没有攻击',
-                     'its catch rate is 0% at full HP, no card thrown, not attacked'),
+            'zero': ('它的星结成功率是 0%，没有扔卡，也没有攻击',
+                     'its catch rate is 0%, no card thrown, not attacked'),
             'far': ('从它的警戒范围外面，每个方向都锁不住它，没有扔卡，也没有攻击',
                     'no lock on it from any side outside the range it attacks at, no card thrown, not attacked'),
             'follower': ('出战奇波收不回来，它会攻击特殊奇波，所以没有靠近，它可能还在原地',
@@ -3683,6 +3702,13 @@ class SpecialKiboCatch(SpecialWay):
             'stopped': ('收到停止请求或快到每日重置，先离开了它，它可能还在原地',
                         'left for a stop or the daily reset, it may still be there'),
         }
+        if result == 'zero' and self._special_hp_high:
+            from tasks.combat.boss_catch import boss_catch_hp_ratio
+            most = f'{boss_catch_hp_ratio(self._special_elite):.0%}'
+            actions[result] = (
+                f'血量过高，星结成功率是 0%，要先打到 {most} 以下才抓得到，没有扔卡，也没有攻击',
+                f'its HP is too high, the catch rate is 0%: it can only be caught below {most} HP, no card thrown, '
+                f'not attacked')
         if result not in ('caught', 'gone') and self.special_place:
             (zh, en), place = actions[result], self.special_place
             actions[result] = f'{zh}（{place[0]}）', f'{en} ({place[1]})'

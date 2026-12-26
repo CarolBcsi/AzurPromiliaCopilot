@@ -29,7 +29,7 @@ IMAGE_SUFFIXES = ('.jpg', '.png', '.webp')
 SPECIAL_FRAMES = ('special_', 'shiny_')
 SPECIAL_BYTES = 500_000_000
 # Up to fifty of them for one kibo: these go first
-SPECIAL_THROWS = ('special_star', 'special_throw')
+SPECIAL_THROWS = ('special_star_', 'special_throw_')
 # v0.4.7 - v0.4.11 wrote the frames of failed minigames here on every machine, unmasked:
 # <day>/T<type>_pl<id>_<tag>_<time>.png
 STRAY_ROOT = '/root/apc-captures'

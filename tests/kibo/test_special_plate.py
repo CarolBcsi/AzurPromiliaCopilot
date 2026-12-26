@@ -23,6 +23,7 @@ from tasks.kibo.special_catch import AIM_ABOVE, AIM_ABOVES, AIM_ASIDE, AIM_LOOK,
 from tasks.kibo.special_plate import (
     STAR_AREA, SpecialPlate, glow_candidates, is_special_word, name_row, read_special,
     special_fight_plates, special_plate_read, special_plates, track_special)
+from tasks.world.keywords import WorldBoss
 
 
 def load(name):
@@ -152,7 +153,8 @@ class Aimer(SpecialKiboCatch):
 
     def __init__(self, looks):
         super().__init__(Config('template'), device=SimpleNamespace(
-            image=np.zeros((720, 1280, 3), np.uint8), screenshot=lambda: None))
+            image=np.zeros((720, 1280, 3), np.uint8), screenshot=lambda: None,
+            stuck_record_add=lambda button: None))
         self.looks, self.hold = list(looks), Hold()
         self._special_only = True
 
@@ -226,6 +228,29 @@ class TestAim:
         main.starlink_rate, main.aim_rate_read = lambda: first, lambda: read
         assert main.starlink_aim(sweep=None, min_rate=main.rare_min_rate()) is thrown
         assert main.aim_low_rate is not thrown and main.hold.log[-1] == ('throw' if thrown else 'cancel')
+
+    @pytest.mark.parametrize('name, rate', [('starlink_hp_high', 0.), ('starlink_hp_high_far', 0.),
+                                            ('starlink_locked_day', None)])
+    def test_an_elite_with_too_much_hp(self, monkeypatch, name, rate):
+        """
+        Live 12-26: 「0% 血量过高」 at the 星彩蓝羽西格尼. Its lone 0 % was no lock on 2 of 3 pictures, so the finger
+        was lifted there, and the player would have been told that nothing locks it
+        """
+        main, frames = Aimer([(HERE, True)]), []
+        main.special_frame = frames.append
+        main.device.image = load(f'kibo/{name}')
+        monkeypatch.delattr(Aimer, 'is_target_locked')
+        monkeypatch.delattr(Aimer, 'starlink_rate')
+        high = rate == 0
+        assert not main.is_elite_hp_high()
+        main._special_elite = WorldBoss.find('蓝羽西格尼')
+        assert main.is_target_locked() and main.is_elite_hp_high() is high
+        assert main.starlink_aim(sweep=None, min_rate=main.rare_min_rate()) is not high
+        assert main.aim_low_rate is high and main.hold.log == ['cancel' if high else 'throw']
+        assert main._special_hp_high is high and frames.count('hp_high') == high
+        # Once more: no second picture
+        assert main.starlink_aim(sweep=None, min_rate=main.rare_min_rate()) is not high
+        assert frames.count('hp_high') == high
 
     def test_lost_on_the_way(self):
         # Live 12-23: at the left of the picture, gone on the next looks, and the finger went back to where it began
