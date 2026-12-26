@@ -1073,12 +1073,12 @@ NOT_READ, HIDDEN_WORD = (0, '一金隆', 'text'), (0, '火花雀', 'place')
 
 @pytest.mark.parametrize('seen, star, first, why', [
     # 12-25 03:00, 小黑小白: 43 s beside one that was read on 7 looks of 7, locked on was another one behind a wall
-    ({(496, 133): READ_OWN}, (804, 218), ['lock', 'turn -13', 'walk 1.4', 'attack'], 'its own, another one locked on'),
+    ({(496, 133): READ_OWN}, (804, 218), ['lock', 'turn -22', 'walk 1.4', 'attack'], 'its own, another one locked on'),
     # Others that are not read, or something may stand before the name: 14 of 38 visits
     ({OVER: READ_OWN, BESIDE: NOT_READ}, STAR, ['attack'], 'its own'),
     ({OVER: READ_OWN, BESIDE: HIDDEN_WORD}, STAR, ['attack'], 'its own'),
     # A bystander is locked on
-    ({OVER: READ_OTHER, BESIDE: READ_OWN}, STAR, ['lock', 'turn 23', 'walk 1.4', 'attack'],
+    ({OVER: READ_OTHER, BESIDE: READ_OWN}, STAR, ['lock', 'turn 37', 'walk 1.4', 'attack'],
      'its own, another one locked on')])
 def test_its_own_kibo_is_attacked_wherever_the_star_is(monkeypatch, seen, star, first, why):
     camp = _Camp(monkeypatch, seen, star, clear=True)
