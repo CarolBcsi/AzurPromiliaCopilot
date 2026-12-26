@@ -517,6 +517,8 @@ def task(mode, tmp_path, monkeypatch):
     monkeypatch.setattr(notes, 'known_player_level', lambda config, default=0: 55)
     monkeypatch.setattr('tasks.home.building.BuildingLayoutRecord.for_config',
                         lambda config: SimpleNamespace(slots={1: SMELTER, 2: 2014}))
+    # no event, whatever the day is
+    monkeypatch.setattr('tasks.event.record.event_keep', lambda config: {})
     return main
 
 
@@ -599,6 +601,22 @@ class TestNotes:
         plan_save(main.config, plan)
         main.loop_records()
         assert main.loop_state.count('common_item:302024') == 9500
+
+    def test_goods_of_an_event(self, tmp_path, monkeypatch):
+        # 栗栗花的大计划 asks for 5 白糖 on its last day: the 5 there are for it, a sixth may be cooked
+        monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
+        (tmp_path / 'config').mkdir()
+        main = task('dry_run', tmp_path, monkeypatch)
+        monkeypatch.setattr('tasks.event.record.event_keep', lambda config: {
+            ('common_item', 360004): 5, ('common_item', 302024): 5})
+        plan_save(main.config, Plan(time=int(time.time()), needs=[Need(('common_item', 302024), 40, 'a', 'gear')]))
+        main.loop_begin()
+        main.loop_records()
+        assert main.loop_kept() == {'common_item:360004': 5, 'common_item:302024': 45}
+        # handed in, or the event is over
+        monkeypatch.setattr('tasks.event.record.event_keep', lambda config: {})
+        main.loop_records()
+        assert main.loop_kept() == {'common_item:302024': 40}
 
     def test_dish_card(self, tmp_path, monkeypatch):
         main = task('dry_run', tmp_path, monkeypatch)

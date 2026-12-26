@@ -187,6 +187,7 @@ STEPS = {
     '星赐: character {}': ('星赐：{}', '星赐: {}'),
     'Kibo planner': ('奇波规划', 'Kibo planner'),
     '{}: {} Lv{} -> {}': ('奇波养成 {}：{} Lv{} → {}', 'Kibo growth {}: {} Lv{} -> {}'),
+    '指定训练 {} Lv{}': ('潜能训练：指定的 {}，Lv{}', 'Kibo potential training: {} by your list, Lv{}'),
     '潜能训练 {} {}': ('潜能训练：{}，现在 {} 级', 'Kibo potential training: {}, grade {} now'),
     '编队队列 {}: {} Lv{}': ('奇波养成 {}：{} Lv{}（编队队列）', 'Kibo growth {}: {} Lv{} (leveling queue)'),
     'Evolve {} -> {}': ('奇波进阶：{} → {}', 'Kibo evolve: {} -> {}'),

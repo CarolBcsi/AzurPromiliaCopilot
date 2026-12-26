@@ -348,7 +348,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Does 源脉, factor fruits and factor mutation for your battle kibo by the plan, keeping at least 200,000 尤尼. You can limit it to the kibo of the damage dealer, and set the last 源脉 stage.
 - 源脉 comes after the characters: the 尤尼 their levels, 灵子, gear and 星赐 still need is kept first. A kibo that is about to be replaced gets no 源脉.
 - "Evolve" is off by default because it cannot be undone.
-- Potential training is off by default: spare ordinary kibo of the same form are the partners, and they are gone afterwards. The species you never release and those the codex or the homestead still need are left alone. It is not open yet, switched on it uses up no kibo.
+- Potential training is off by default: spare ordinary kibo of the same form are the partners, and they are gone afterwards. Locked kibo, the species you never release and those the codex or the homestead still need are left alone. Beside the battle kibo you can name others to train, by name and place. It is not open yet, switched on it uses up no kibo.
 
 **Character Affinity**
 - Claims affinity rewards and gives gifts to the characters who like them.

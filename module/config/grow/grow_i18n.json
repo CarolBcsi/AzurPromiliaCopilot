@@ -1552,9 +1552,9 @@
         "name": "潜能训练",
         "help": [
           "用奇波小屋里多余的普通奇波当陪练，提升出战奇波的潜能：先攻击，再是游戏推荐的潜能；推荐生命的奇波只练生命。陪练练完就被放生，不能撤销，每次还要用潜能训练补给，所以默认关闭。",
-          "陪练只用同形态的普通奇波：没上锁、没有皇冠、没有紫色或金色因子、20 级以下、没人带着也没在家园工作，而且两次读到的结果一样。比被训练的那只更好的会留下，编队的升级队列里的也不用。",
+          "陪练只用同形态的普通奇波：没上锁、没有皇冠、没有紫色或金色因子、20 级以下、没人带着也没在家园工作，而且两次读到的结果一样。比被训练的那只更好的会留下，编队的升级队列里的也不用。上了锁的永远不用，愿意用掉的请先解锁。",
           "奇波小屋整理的「从不放生的种类」、养成规划里图鉴和家园还要的种类都不用；得到过某种特殊奇波、小屋里却没有全部认出来时，这种和它的进化形态也不用。「每种至少保留几只」不管陪练，要留的请上锁。",
-          "有没有人带着、是否在工作，只有自动放生在名单里有奇波时会去看：「每次都放生」和快满时的「快满时放生」看所有小屋，「只预览」只看名单里的小屋。只用当天看过的，所以打开后奇波养成执行会等奇波小屋整理先跑完；看过之后 APC 又给同种奇波安排了位置的，也要等下次看过。看过之后你自己安排了位置的奇波，APC 看不出来，可能会被当成陪练用掉，请先上锁。",
+          "谁带着、谁在工作，只有放生页面看得到。打开后，奇波小屋整理每天会进放生页面，看一遍有可能当陪练的奇波的小屋：只看标记，不选也不放生，所以它也要打开。只用当天看过的，所以潜能训练和进化等它跑完再做，其他养成照常；看过之后 APC 又给同种奇波安排了位置的，也要等下次看过。看过之后你自己安排了位置的奇波，APC 看不出来，可能会被当成陪练用掉，请先上锁。",
           "用掉了哪些都写在日志里。这一项还没有开放：打开后只在日志里提醒，不会用掉奇波。"
         ]
       },
@@ -1562,9 +1562,9 @@
         "name": "Potential training",
         "help": [
           "Raises the potential of the battle kibo with spare ordinary kibo from the 奇波小屋 as partners: attack first, then the potentials the game recommends; a kibo recommended for HP only trains HP. A partner is released after its training, which cannot be undone, and each training takes 潜能训练补给, so this is off by default.",
-          "Only ordinary kibo of the same form are partners: not locked, no crown, no purple or gold factor, below level 20, with no character and not at work, and read twice with the same result. A spare that is better than the trained kibo stays, and so does one in the leveling queue of the squads.",
+          "Only ordinary kibo of the same form are partners: not locked, no crown, no purple or gold factor, below level 20, with no character and not at work, and read twice with the same result. A spare that is better than the trained kibo stays, and so does one in the leveling queue of the squads. A locked kibo is never used: unlock those that may be used up.",
           "Never used are the \"Species Never Released\" of Kibo Box Organizer and the species the growth plan still wants for the codex or the homestead. If you got a special kibo that was not recognised in the box, its species and what it evolves from or into are not used either. \"Keep per Species\" does not count here: lock the ones you want to keep.",
-          "Who carries a kibo and who works is seen by Auto Release alone, and only when there is a kibo on its list: \"Every run\", and \"When nearly full\" once it is, look at every box, \"Preview only\" at the boxes on the list. Only a kibo looked at on the same day is used, so with this on Kibo growth runs after Kibo Box Organizer; one whose species APC has given a place since that look has to wait for the next. APC cannot see a kibo you gave a place by hand after the look and may use it up: lock it first.",
+          "Who carries a kibo and who works shows only on the release page. With this on, Kibo Box Organizer opens that page every day for the boxes with possible partners: it only reads the marks, selects nothing and releases nothing, so that task has to be on too. Only a kibo looked at on the same day is used, so Potential training and Evolve wait until it has run, the rest of Kibo growth does not; one whose species APC has given a place since that look has to wait for the next. APC cannot see a kibo you gave a place by hand after the look and may use it up: lock it first.",
           "The log names every kibo used up. Not open yet: switched on it only says so in the log and uses up no kibo."
         ]
       },
@@ -1572,9 +1572,9 @@
         "name": "潜在能力訓練",
         "help": [
           "キボ小屋にいる余った普通のキボをお手伝いキボにして、出撃キボの潜在能力を上げます。まず攻撃力、次にゲームが推奨する潜在能力の順です。HP が推奨のキボは HP だけを訓練します。お手伝いキボは訓練後にお別れとなり、元に戻せません。訓練のたびに潜在能力訓練の補給も使うため、既定では OFF です。",
-          "お手伝いにするのは同じ形態の普通のキボだけです。ロックなし、王冠なし、紫・金の因子なし、レベル20未満、誰も連れておらず農園でも働いていないキボで、2回同じ結果が読めたものに限ります。訓練するキボより優れたキボと、編成の育成待ちのキボは残します。",
+          "お手伝いにするのは同じ形態の普通のキボだけです。ロックなし、王冠なし、紫・金の因子なし、レベル20未満、誰も連れておらず農園でも働いていないキボで、2回同じ結果が読めたものに限ります。訓練するキボより優れたキボと、編成の育成待ちのキボは残します。ロックしたキボは決して使いません。使ってよいキボはロックを外してください。",
           "キボ小屋整理の「絶対にお別れしない種類」と、育成計画が図鑑や農園のために必要とする種類は使いません。入手した特殊なキボが小屋ですべて確認できないときは、その種類と進化前後の種類も使いません。「種別ごとの最低保留数」はここでは数えません。残したいキボはロックしてください。",
-          "連れているか、働いているかを見るのは自動お別れだけで、リストにキボがあるときに限ります。「毎回」と、満杯が近いときの「満杯間近のとき」はすべての小屋を、「プレビューのみ」はリストにある小屋だけを見ます。使うのはその日に見たキボだけなので、ON にするとキボ育成実行はキボ小屋整理のあとに動きます。見たあとで APC が同じ種類に役割を与えたキボは、次に見るまで使いません。見たあとで手動で編成や作業に入れたキボは APC には分からず、お手伝いとして使ってしまうことがあります。先にロックしてください。",
+          "誰が連れているか、働いているかは、お別れの画面でしか分かりません。ON にすると、キボ小屋整理が毎日その画面を開き、お手伝い候補のいる小屋を確認します。印を見るだけで、選択もお別れもしません。そのためキボ小屋整理も ON にしてください。使うのはその日に見たキボだけなので、訓練と進化はキボ小屋整理のあとに行い、ほかの育成は待ちません。見たあとで APC が同じ種類に役割を与えたキボは、次に見るまで使いません。見たあとで手動で編成や作業に入れたキボは APC には分からず、お手伝いとして使ってしまうことがあります。先にロックしてください。",
           "使ったキボはすべてログに書きます。この項目はまだ開放していません。ON にしてもログに書くだけで、キボは減りません。"
         ]
       }
@@ -1603,6 +1603,29 @@
           "B": "ランク B 以下",
           "A": "ランク A 以下"
         }
+      }
+    },
+    "TrainingKibo": {
+      "zh-CN": {
+        "name": "另外要训练的奇波",
+        "help": [
+          "除了出战奇波，还想做潜能训练的奇波。每行一只：名字和在奇波小屋里的位置（小屋号-第几行-第几列），例如「小浮蝶 15-5-4」。",
+          "训练前会核对：这个位置要是这种奇波，评分也要和盘点时一样，对不上就不练，写进日志。写在这里的奇波不会当陪练。打开「潜能训练」才有用。"
+        ]
+      },
+      "en-US": {
+        "name": "Other kibo to train",
+        "help": [
+          "Kibo to train beside the battle kibo, one a line: the name and the place in the 奇波小屋 (box-row-column), for example \"小浮蝶 15-5-4\".",
+          "Checked before the training: the species on that place, and the same score as when the box was read. If one differs it is not trained and the log says so. A kibo named here is never a partner. Only used with Potential training on."
+        ]
+      },
+      "ja-JP": {
+        "name": "ほかに訓練するキボ",
+        "help": [
+          "出撃キボのほかに潜在能力を訓練したいキボ。1行に1体、名前とキボ小屋での位置（小屋番号-行-列）を書きます。例：「小浮蝶 15-5-4」",
+          "訓練の前に、その位置のキボの種類と、小屋を読んだときと同じスコアかを確認します。違うときは訓練せず、ログに書きます。ここに書いたキボはお手伝いに使いません。「潜在能力訓練」が ON のときだけ有効です。"
+        ]
       }
     },
     "Vein": {

@@ -150,6 +150,27 @@ class TestInventory:
         main.run()
         assert called == [('KiboGrow', False)] * (wanted and is_open)
 
+    @pytest.mark.parametrize('wanted, released, state, looked', [
+        (True, True, '', [{1}]), (True, False, '', []), (False, True, '', []), (True, True, 'asked', []),
+        (True, True, 'wrong', [])])
+    def test_look_for_the_training(self, make, monkeypatch, wanted, released, state, looked):
+        """Its mode is only opened where both are open, and not again after something unexpected in this run"""
+        main, looks = make({1: row(2), 2: {}}, ReleaseMode='off'), []
+        monkeypatch.setattr(box_module, 'training_open', lambda config: True)
+        monkeypatch.setattr(box_module, 'release_open', lambda config: released)
+        monkeypatch.setattr(box_module, 'trained_species', lambda config: {WOLF})
+        monkeypatch.setattr(box_module, 'partner_houses', lambda box, species: {
+            kibo.house for kibo in box if kibo.species_id in species})
+        monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default=None: (
+            wanted if arg == 'Training' else default))
+        monkeypatch.setattr(main.config, 'task_call', lambda task, force_call: None)
+        monkeypatch.setattr(main, 'box_strategy', lambda *args: setattr(main, 'release_state', state) or 0)
+        monkeypatch.setattr(main, 'box_marks', lambda houses, record: looks.append(houses) or ({}, {1}))
+        main.run()
+        assert looks == looked
+        # A house that is not as recorded is read in the next run
+        assert (BoxRecord.for_config(main.config).times[1] == 0) == bool(looked)
+
     def test_a_known_score_is_not_read_again(self, make):
         main = make({1: row(3)})
         main.run()
