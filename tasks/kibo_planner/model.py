@@ -79,6 +79,8 @@ class KiboGoal:
     current_level: int = 0
     current_exp: int = 0
     target_starsoul: int = 0
+    # Presses of its 源脉 done as KiboGrow last saw them, -1 if it did not look yet
+    starsoul_done: int = -1
     owned_echoes: int = 0
     train_attempts: int = 0
     target_potential: int = 0
@@ -126,6 +128,7 @@ class KiboGoal:
             current_level=int(data.get('current_level', 0)),
             current_exp=int(data.get('current_exp', 0)),
             target_starsoul=int(data.get('target_starsoul', 0)),
+            starsoul_done=int(data.get('starsoul_done', -1)),
             owned_echoes=int(data.get('owned_echoes', 0)),
             train_attempts=int(data.get('train_attempts', 0)),
             target_potential=int(data.get('target_potential', 0)),
@@ -191,6 +194,8 @@ class KiboPlan:
     egg_priority: Dict[int, float] = field(default_factory=dict)
     catch_queue: List[Dict[str, Any]] = field(default_factory=list)
     farm_hints: Dict[str, Any] = field(default_factory=dict)
+    # 回响 of each kibo that is raised, see bill.echo_rows()
+    echoes: List[Dict[str, Any]] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
 
     def shortfall(self) -> Dict[tuple, int]:
@@ -217,6 +222,7 @@ class KiboPlan:
             'egg_priority': {str(k): float(v) for k, v in self.egg_priority.items()},
             'catch_queue': list(self.catch_queue),
             'farm_hints': dict(self.farm_hints),
+            'echoes': list(self.echoes),
             'warnings': list(self.warnings),
         }
 
@@ -238,6 +244,7 @@ class KiboPlan:
             egg_priority={int(k): float(v) for k, v in (data.get('egg_priority') or {}).items()},
             catch_queue=list(data.get('catch_queue') or ()),
             farm_hints=dict(data.get('farm_hints') or {}),
+            echoes=list(data.get('echoes') or ()),
             warnings=list(data.get('warnings') or ()),
         )
 

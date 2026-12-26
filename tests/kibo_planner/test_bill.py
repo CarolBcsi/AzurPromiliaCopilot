@@ -1,5 +1,7 @@
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo_planner import bill, catalog
 from tasks.kibo_planner.model import KiboGoal, KiboPlan, KiboRoute, kibo_plan_load, kibo_plan_save
+from tasks.kibo_planner.report import format_summary_lines
 from tasks.planner.model import FRUIT, UNI
 
 
@@ -125,3 +127,41 @@ class TestBillAndDownstreamOutputs:
         assert loaded.time == 12345
         assert loaded.goals[0].target_dna == ('全能', '超凡')
         assert loaded.card_floors == {'boss': 25}
+
+
+class TestEchoes:
+    """回响 of the kibo that are raised, and what KiboGrow saw of their 源脉"""
+
+    @staticmethod
+    def goal(**changes):
+        return KiboGoal(**{**dict(
+            goal_id='pillar1:500220', pillar=1, kind='combat_build', species_id=500220, species_name='星云伊欧',
+            owner='源千代', current_species_id=500220, target_level=100, target_starsoul=21), **changes})
+
+    @staticmethod
+    def plan(goal, echoes=1):
+        return bill.allocate_plan(goals=[goal], stock_pool={('common_item', 2200048): echoes}, player_level=70)
+
+    def test_only_the_rest(self):
+        done = catalog.starsoul_done(KiboSpecies.instances[500220], 4, 4)
+        assert done == 12
+        plan = self.plan(self.goal(starsoul_done=done))
+        assert plan.shortfall()['common_item', 2200048] == 17
+        # The fruits of the stages done are not bought again
+        assert ('common_item', 1720001) not in plan.shortfall()
+        row = plan.echoes[0]
+        assert (row['have'], row['need'], row['short'], row['stage'], row['node']) == (1, 18, 17, 4, 4)
+        assert row['item'] == 'common_item:2200048' and 500220 in row['species_ids']
+        assert KiboPlan.from_dict(plan.to_dict()).echoes == plan.echoes
+        assert '还要 18，缺 17，源脉能点到 4 阶 3/4' in '\n'.join(format_summary_lines(plan))
+
+    def test_not_looked_yet(self):
+        plan = self.plan(self.goal())
+        assert plan.shortfall()['common_item', 2200048] == 20
+        assert plan.echoes[0]['need'] == 21 and plan.echoes[0]['stage'] is None
+
+    def test_enough_or_none(self):
+        assert self.plan(self.goal(), echoes=30).echoes[0]['short'] == 0
+        assert self.plan(self.goal(target_starsoul=0)).echoes == []
+        # Up to the 源脉蜕变 of II, Lv50
+        assert self.plan(self.goal(target_level=50)).echoes[0]['need'] == 1

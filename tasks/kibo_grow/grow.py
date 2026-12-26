@@ -6,7 +6,9 @@ TeamKibo, and on 奇波小屋 for 因子突变:
 1. 进化 to the next stage on the way to the plan's final species, when the level allows and the item is there.
 2. 源脉 (星魂) up to the plan's stage, a press only while 尤尼 stays above the reserve after the most the stage's
    node can take, with PlanFirst also above what the characters of the growth plan still take; 前往升级 (the kibo
-   level) or a press the game refuses (源脉果, 回响 short) ends it. Not for a kibo that TeamSet is about to replace.
+   level) or 源脉果 or 回响 that are short end it. The screen shows the stage, not the node in it, so the presses are
+   counted from run to run (`vein` of the record): what the next one takes is known before the tap, and KiboPlanner
+   plans only the rest. Not for a kibo that TeamSet is about to replace.
 3. 因子果实 of a planned or recommended factor the kibo does not hold as good, into a free slot.
 4. 因子突变 charges, while the plan's target factor is missing and up to the run's budget.
 潜能训练 (tasks/kibo_grow/train_page.py, off by default: it uses partner kibo up) comes before 进化, for the kibo in
@@ -21,6 +23,7 @@ import numpy as np
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
@@ -32,16 +35,20 @@ from assets.kibo_grow.asset import (
     EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FRUIT, FACTOR_NEW, MUTATION_APPLY, MUTATION_BUTTON, MUTATION_KEEP,
     MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
 from module.base.button import ClickButton
+from module.base.lang import game_lang
+from module.base.server_day import server_day
 from module.base.words import has_any_word
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, Ocr, TotalCounter
 from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
 from tasks.grow.kibo import KIBO_SPRITE
+from tasks.item.keywords import Item
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo_planner import catalog
 from tasks.kibo_planner.model import kibo_plan_load
-from tasks.planner.model import UNI, plan_load, plan_unsure, uni_ahead
+from tasks.planner.model import UNI, key_text, plan_load, plan_save, plan_unsure, uni_ahead
 from tasks.planner.scan import PlannerScan
 
 from .feed import cjk
@@ -49,7 +56,8 @@ from .plan import (
     FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, dna_by_name, factor_fruit_wanted, fruit_dna,
     mutation_keep, evolve_items as evolve_items_of, evolve_next,
     grow_targets, kibo_replaced,
-    target_of, vein_cost, vein_presses, vein_target, vein_track, vein_unlock_level)
+    target_of, vein_cost, vein_node, vein_presses, vein_short, vein_target, vein_track,
+    vein_unlock_level, vein_unpaid, vein_wait_text)
 from .train import kibo_named, queue_rows, training_open
 from .train_page import KiboTrain
 
@@ -424,6 +432,75 @@ class KiboGrow(KiboTrain, PlannerScan):
             return None
         return uni_ahead(plan)
 
+    @cached_property
+    def veins(self):
+        """
+        Returns:
+            dict[str, dict]: Who carries the kibo -> where its 源脉 stands: `species` (the final one), `stage`, `node`
+                (the next press, 0 not known), `atk` (shown then, 0 not known), `day` it was seen, `short` of the
+                bag for the next press
+        """
+        return dict(self.record.load().get('vein') or {})
+
+    def vein_next(self, target: GrowTarget, stage, button, atk):
+        """
+        Returns:
+            int: The node of the stage the next press is for, from 1, 0 if not known. 源脉蜕变 is the last one; which
+                注能 it is only the count of the runs before tells, if the kibo has the attack it had then: a press by
+                hand changes it, and so does another kibo of the species
+        """
+        nodes = [n for n in catalog.starsoul_nodes(target.final) if n.group == stage]
+        if button == 'break':
+            return len(nodes)
+        row = self.veins.get(target.goal.owner) or {}
+        if (row.get('species'), row.get('stage')) == (target.final.id, stage) and row['atk'] in (0, atk) \
+                and row['node'] < len(nodes):
+            return row['node']
+        return 0
+
+    def vein_find(self, species, stage, bag):
+        """
+        Which 注能 it is by its materials, if the bag does not pay all of the stage and nobody counted the presses.
+
+        Returns:
+            int: Node of the stage, 0 if the bag pays them all or the page does not ask for what is short
+
+        Pages:
+            in: 奇波喂食, tab 源脉, a 注能 to press
+        """
+        unpaid = vein_unpaid(species, stage, bag)
+        if not unpaid:
+            return 0
+        # One or three materials have one in the middle, two do not
+        names = {self.tip_name(VEIN_MATERIALS[0])}
+        names |= {self.tip_name(button) for button in (VEIN_MATERIALS[3:] if any(names) else VEIN_MATERIALS[1:3])}
+        logger.attr('VeinMaterials', names - {''})
+        lang = game_lang()
+        return next((node for node, short in unpaid.items()
+                     if any(cjk(Item.find(ident).text(lang)) in names for _, ident in short)), 0)
+
+    def vein_note(self, target: GrowTarget, stage, node, atk=0, short=None):
+        self.veins[target.goal.owner] = {
+            'species': target.final.id, 'stage': stage, 'node': node, 'atk': atk, 'day': server_day(),
+            'short': [[key_text(item), count] for item, count in (short or {}).items()]}
+
+    def vein_bag(self, spent=()):
+        """
+        Args:
+            spent (Iterable[tuple]): (table, id, amount) that 源脉 took since the last call
+
+        Returns:
+            dict[tuple, int]: The bag as Planner read it last without what was used up since, {} if that is too long ago
+                or did not get to the end of the bag
+        """
+        plan = plan_load(self.config)
+        if plan is None or not plan.stock_full or time.time() - plan.time > PLAN_DAYS * 86400:
+            return {}
+        if spent:
+            plan.spend(spent)
+            plan_save(self.config, plan)
+        return {item: max(count - plan.spent.get(item, 0), 0) for item, count in plan.stock.items()}
+
     def vein_grow(self, target: GrowTarget, species, log: GrowLog):
         """
         Press 注能 / 源脉蜕变 up to the plan's stage while 尤尼 stays above the reserve.
@@ -449,8 +526,12 @@ class KiboGrow(KiboTrain, PlannerScan):
             return 0
         self.tab_set(vein=True)
         stage, button, atk = self.vein_stable()
-        logger.attr('Vein', f'stage {stage}/{STAGES} {button}, plan stage {stop_stage} break {stop_break}')
+        node = self.vein_next(target, stage, button, atk) if stage else 0
+        logger.attr('Vein', f'stage {stage}/{STAGES} node {node or "?"} {button}, '
+                            f'plan stage {stop_stage} break {stop_break}')
         if stage and button not in ('infuse', 'break'):
+            if button == 'level':
+                self.vein_note(target, stage, 1, atk)
             need = vein_unlock_level(track, stage)
             log.add(f'源脉 阶段{stage}: ' + (f'需奇波等级 {need}' if button == 'level' else '无可注能'))
             return 0
@@ -459,6 +540,7 @@ class KiboGrow(KiboTrain, PlannerScan):
         budget = None
         reserve = self.config.KiboGrow.UniReserve + ahead
         done = 0
+        bag, short = self.vein_bag(), {}
         # Never more than there are up to the last stage, whatever the screen says
         for _ in range(max(vein_presses(track, stage, stop_stage), 1)):
             if not stage:
@@ -471,6 +553,12 @@ class KiboGrow(KiboTrain, PlannerScan):
             if button not in ('infuse', 'break'):
                 if button == 'level':
                     log.add(f'源脉 阶段{stage}: 需奇波等级 {vein_unlock_level(track, stage)}')
+                break
+            node = node or self.vein_find(species, stage, bag)
+            press = vein_node(species, stage, node)
+            short = vein_short(species, press, bag)
+            if short:
+                log.add(vein_wait_text(species, stage, node, short))
                 break
             cost = vein_cost(track, stage)
             if button == 'infuse' and (budget is None or not budget.read):
@@ -507,16 +595,24 @@ class KiboGrow(KiboTrain, PlannerScan):
             self.device.click_record_remove(VEIN_INFUSE)
             self.device.click_record_remove(VEIN_BREAK)
             log.add(f'源脉 阶段{stage} {what} (尤尼至多 {cost})')
+            if press is not None:
+                cost = catalog.starsoul_node_cost(species, press)
+                bag = self.vein_bag([(*item, count) for item, count in cost.items() if item != UNI])
+                node += 1
+            if button == 'break':
+                self.vein_note(target, stage + 1, 1)
             if stage == stop_stage and button == 'break':
                 # The last press of the last stage: what the screen says next is not needed to know it
                 logger.info('源脉 at the plan')
-                break
+                return done
             # A 注能 stays in its stage, a 源脉蜕变 leads to the next one. Any other number is misread
-            expected = stage + 1 if button == 'break' else stage
+            expected, node = (stage + 1, 1) if button == 'break' else (stage, node)
             stage, button, atk = self.vein_stable(expected)
             if stage and stage != expected:
                 logger.warning(f'源脉 stage {stage} read, {expected} expected')
                 stage = 0
+        if stage:
+            self.vein_note(target, stage, node, atk, short)
         return done
 
     """
@@ -885,5 +981,5 @@ class KiboGrow(KiboTrain, PlannerScan):
             self.kibo_leave()
         if self.training:
             logs += self.train_named() + self.train_queue()
-        self.record.save({**self.record.load(), 'kibo': {log.kibo: log.actions for log in logs}})
+        self.record.save({**self.record.load(), 'kibo': {log.kibo: log.actions for log in logs}, 'vein': self.veins})
         self.config.task_delay(server_update=True)

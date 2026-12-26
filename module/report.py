@@ -474,6 +474,26 @@ def _swapped(data, day, lang):
             for swap in data.get('swaps') or [] if swap['day'] == day]
 
 
+def _vein_waits(data, day, lang):
+    """
+    Kibo whose 源脉 waited that day for 源脉果 or 回响
+
+    Args:
+        data (dict): config/<config>.kibo_grow.json, `vein` is of KiboGrow.veins
+        day (str): Of the report
+
+    Returns:
+        list[str]:
+    """
+    from tasks.kibo.keywords import KiboSpecies
+    from tasks.kibo_grow.plan import vein_wait_text
+    from tasks.planner.model import key_item
+    return [vein_wait_text(KiboSpecies.instances[row['species']], row['stage'], row['node'],
+                           {key_item(key): count for key, count in row['short']}, lang)
+            for row in (data.get('vein') or {}).values()
+            if row['day'] == day and row['short'] and row['species'] in KiboSpecies.instances]
+
+
 def _released(data, row, lang):
     """
     What 自动放生 let go that day, and the free places after it
@@ -588,6 +608,7 @@ def report(config, row, lang='zh-CN', current=True, folder=None, now=None):
         lines.append(text(lang, '完成：', 'Done: ') + text(lang, '、', ', ').join(done))
     lines += _released(_side_file(config, 'kibo_box', folder), row, lang)
     lines += _swapped(_side_file(config, 'grow', folder), row['day'], lang)
+    lines += _vein_waits(_side_file(config, 'kibo_grow', folder), row['day'], lang)
     owned = []
     for name, names in AMOUNT_TEXT.items():
         first, last = row['amount'].get(name, (0, 0))

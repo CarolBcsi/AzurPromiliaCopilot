@@ -69,6 +69,11 @@ class TestAutoThreePillarSynthesis:
         # Teleports: mark non-butterfly plane locked to check warning edge cleanly (all planes 100000 unlocked)
         ConfigFile(cfg, 'teleports').save({'version': 1, 'locked': {}, 'activated': [1000001]})
 
+        # What KiboGrow saw of the 源脉 of two kibo, one of them is not carried any more
+        ConfigFile(cfg, 'kibo_grow').save({'vein': {
+            '寒悠悠': {'species': 500185, 'stage': 3, 'node': 2},
+            '星临者': {'species': 500220, 'stage': 5, 'node': 1}}})
+
         t0 = time.process_time()
         kplan = synthesize_plan(cfg)
         elapsed = time.process_time() - t0
@@ -82,6 +87,7 @@ class TestAutoThreePillarSynthesis:
         # Pillar 1 promoted 幻蝶 -> 森彩灵蝶 and billed 蝶变映镜 + StarSoul 2100
         p1_species = [g.species_id for g in kplan.goals if g.pillar == 1]
         assert p1_species[0] == 500185
+        assert [g.starsoul_done for g in kplan.goals if g.pillar == 1] == [2 + 3 + 1, -1]
         assert 499002 in kplan.shop_wants
 
         # Pillar 3 picked small obtainable high-floor Kibos for 浇水(6) & 锻造(11)

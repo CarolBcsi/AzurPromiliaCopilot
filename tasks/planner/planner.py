@@ -242,9 +242,12 @@ class Planner(PlannerStock, PlannerScan):
         states, targets = self.planner_characters()
         self.planner_gear_waits(states)
         bills = [character_bill(state, target, player_level) for state, target in zip(states, targets)]
-        stock, full = self.planner_stock(stock_scan_items(bills) + kibo_scan_items(self.config),
-                                         boxes=stock_needs_boxes(bills))
+        kibo_items = kibo_scan_items(self.config)
+        stock, full = self.planner_stock(stock_scan_items(bills) + kibo_items, boxes=stock_needs_boxes(bills))
         old = plan_load(self.config)
+        if full:
+            # Looked for and not there: KiboGrow has to tell it from what nobody looked for
+            stock = {('common_item', item.id): 0 for item in kibo_items} | stock
         if not full:
             stock = stock_partial(stock, old)
         elif old is not None:
