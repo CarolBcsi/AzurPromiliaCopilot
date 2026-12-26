@@ -12,6 +12,7 @@ import module.config.config_file as config_file
 from assets.event.delivery.asset import DELIVERY_GOTO, DELIVERY_SUBMIT
 from module.base.button import get_button
 from module.config.config import Config
+from module.exception import GameStuckError
 from tasks.base.page import page_event, page_event_delivery
 from tasks.event import delivery, talk
 from tasks.event.delivery import DONE, LOCKED, OPEN, EventDeliver
@@ -365,6 +366,29 @@ class TestWay:
         monkeypatch.setattr(talk.EventTalk, 'event_talk', lambda self, quest: False)
         assert not main.event_deliver_quest(EVENT)
         assert event_records(config)['30001']['wait']['0']['why'] == 'talk'
+
+    def test_stuck_in_the_talk(self, config, clock, now, monkeypatch):
+        main = EventDeliver(config, device=Way(clock, ''))
+        main.device.at = 'story/journal_event.webp'
+        main.device.screenshot()
+        tries = []
+
+        def stuck(self, quest):
+            tries.append(now.now.day)
+            raise GameStuckError('A story scene does not end within 1200 s')
+
+        monkeypatch.setattr(talk.EventTalk, 'event_talk', stuck)
+        monkeypatch.setattr(delivery.OCR_QUEST_LIST, 'detect_and_ocr',
+                            lambda image: [SimpleNamespace(ocr_text=EVENT.cn)])
+        with pytest.raises(GameStuckError):
+            main.event_deliver_quest(EVENT)
+        assert event_records(config)['30001']['wait']['0']['why'] == 'talk'
+        # The task again after the restart, then on the next day
+        assert not main.event_deliver_quest(EVENT) and tries == [26]
+        now.now = at(27)
+        with pytest.raises(GameStuckError):
+            main.event_deliver_quest(EVENT)
+        assert tries == [26, 27]
 
 
 class TestTalk:

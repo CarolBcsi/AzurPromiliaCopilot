@@ -10,11 +10,12 @@ log instead of the page until then.
 What is handed in: raw materials of the homestead only, and none that the growth plan or a task of the homestead is
 short of. The rest is told to the player.
 
-`delivered`, `handed` and `wait` in the record of the event (tasks/event/record.py):
+`delivered`, `handed`, `wait` and `talk` in the record of the event (tasks/event/record.py):
 
     "delivered": [101, 102],                              # done, as the page shows it
     "handed": {"day": "2026-12-26", "ids": [101, 102]},   # by APC on that day
     "wait": {"107": {"open": false, "why": "short", "items": {"common_item:360004": 5}}}
+    "talk": "2026-12-26"                                  # the game got stuck in the talk, no other try on that day
 """
 import re
 from datetime import timedelta
@@ -28,6 +29,7 @@ from assets.event.delivery.asset import DELIVERY_CHECK, DELIVERY_DONE, DELIVERY_
 from assets.freebies.asset import EVENT_CHECK
 from module.base.button import ClickButton
 from module.base.server_day import server_day
+from module.exception import GameStuckError, GameTooManyClickError
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_quest
 from tasks.event.keywords import EventDelivery, GameEvent
@@ -355,10 +357,19 @@ class EventDeliver(EventPage):
             # The quest that opens the event, of the main story
             logger.info(f'{event.cn} is not open for this account yet, the quest log shows {names}')
             return False
+        if event_records(self.config).get(str(event.id), {}).get('talk') == server_day():
+            logger.warning(f'The game got stuck in the talk of {quest.cn} today, the next try is tomorrow')
+            return False
         from tasks.event.talk import EventTalk
-        if EventTalk(self.config, self.device).event_talk(quest):
-            return True
-        event_record_set(self.config, event.id, wait={'0': {'open': True, 'why': 'talk', 'items': {}}})
+        wait = {'0': {'open': True, 'why': 'talk', 'items': {}}}
+        try:
+            if EventTalk(self.config, self.device).event_talk(quest):
+                return True
+        except (GameStuckError, GameTooManyClickError):
+            # The task runs again after the restart. Not the talk: a scene that is played has 20 minutes to end
+            event_record_set(self.config, event.id, talk=server_day(), wait=wait)
+            raise
+        event_record_set(self.config, event.id, wait=wait)
         return False
 
     def event_deliver_page(self, event):
