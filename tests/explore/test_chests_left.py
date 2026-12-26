@@ -345,6 +345,11 @@ def test_no_way_to_the_chests_is_no_lost_round(tmp_path):
     rec.failed(target, now=NOW + 60)
     assert {**rec.entries[target.key], 'chests': 0} == {**before, 'chests': 0}
     assert rec.entries[target.key]['chests']['visits'] == 1
+    # The visit was for its chests, and ended with a round that was lost
+    rec.entries[target.key]['chests'] = {'open': 2}
+    rec.failed(target, now=NOW + 120, reached=True, tried=True)
+    assert rec.entries[target.key]['fails'] == before['fails'] + 1 and rec.entries[target.key]['tries'] == 2
+    before = dict(rec.entries[target.key])
     # Its round was due too
     rec.failed(target, now=before['until'] + DAY)
     assert rec.entries[target.key]['fails'] == before['fails'] + 1

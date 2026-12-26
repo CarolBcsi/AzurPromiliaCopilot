@@ -437,7 +437,7 @@ class RouteRecord:
         self.finish_looked(target, 'late')
         if self.chests_due(target, now):
             self.chests_missed(target, now)
-            if now < (entry.get('until') or 0):
+            if not tried and now < (entry.get('until') or 0):
                 # Its next round was not due yet, this was a way to its chests
                 return
         if self._stays_done(target):
