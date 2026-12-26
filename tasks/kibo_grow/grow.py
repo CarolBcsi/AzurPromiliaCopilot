@@ -50,7 +50,7 @@ from .plan import (
     mutation_keep, evolve_items as evolve_items_of, evolve_next,
     grow_targets, kibo_replaced,
     target_of, vein_cost, vein_presses, vein_target, vein_track, vein_unlock_level)
-from .train import training_open
+from .train import kibo_named, queue_rows, training_open
 from .train_page import KiboTrain
 
 # 奇波喂食: the evolution badge on the portrait
@@ -116,8 +116,9 @@ class KiboGrow(KiboTrain, PlannerScan):
     """
 
     plan = None
-    # If this run trains
+    # If this run trains, and if a later one does instead
     training = False
+    train_later = False
 
     @property
     def record(self):
@@ -752,7 +753,9 @@ class KiboGrow(KiboTrain, PlannerScan):
             return log
         # Last of this page: a training partner must be of the same form, an evolved kibo has lost the common ones of
         # its first form for good. 源脉 and factors are the same before and after
-        if self.config.KiboGrow.Evolve:
+        if self.train_later:
+            log.add('潜能训练和进化：等今天的奇波小屋整理跑完再做')
+        elif self.config.KiboGrow.Evolve:
             species = self.evolve(target, species, level, log)
         else:
             nxt = evolve_next(species, target, level)
@@ -780,7 +783,8 @@ class KiboGrow(KiboTrain, PlannerScan):
     def train_waits(self) -> bool:
         """
         If KiboBox is still to run: a partner needs its look of today at who carries a kibo and who works, and the
-        shorter ago that was, the less the player can have changed by hand. KiboBox calls this task when it is done
+        shorter ago that was, the less the player can have changed by hand. KiboBox calls this task when it is done:
+        the training comes then, and 进化 after it, everything else does not wait
         """
         if self.config.single_task:
             return False
@@ -798,10 +802,8 @@ class KiboGrow(KiboTrain, PlannerScan):
             in: Any
             out: page_kibo or 奇波喂食
         """
-        if self.config.KiboGrow.Members == 'carry' or not self.config.cross_get('Grow', 'Grow', 'QueueKibo', True):
-            return []
         logs, box = [], BoxRecord.for_config(self.config).kibo
-        for row in ConfigFile(self.config, 'team').load().get('kibo_targets') or []:
+        for row in queue_rows(self.config, self.config.KiboGrow.Members):
             # TeamSet writes the CN name whatever the game speaks
             species = next((s for s in KiboSpecies.instances.values() if s.cn == row.get('kibo')), None)
             if self.train_stopped:
@@ -819,13 +821,56 @@ class KiboGrow(KiboTrain, PlannerScan):
             logs.append(log)
         return logs
 
+    def train_named(self):
+        """
+        潜能训练 of the kibo the player names by their place in 奇波小屋 (KiboGrow.TrainingKibo). The species has to be
+        the one KiboBox saw there: after a sorting by hand another one may stand on the place.
+
+        Returns:
+            list[GrowLog]:
+
+        Pages:
+            in: Any
+            out: page_kibo or 奇波喂食
+        """
+        named, wrong = kibo_named(self.config.KiboGrow.TrainingKibo)
+        if wrong:
+            logger.warning(f'潜能训练：「另外要训练的奇波」里这几行看不懂：{wrong}，要写成「小浮蝶 15-5-4」')
+        logs = []
+        for kibo in named:
+            if self.train_stopped:
+                break
+            # The training before wrote to it
+            record = BoxRecord.for_config(self.config)
+            there = record.at(*kibo.slot)
+            if there is None or there.species_id != kibo.species.id:
+                logger.warning(f'潜能训练：{kibo}，盘点里这个位置是{there.name if there else "空的"}，不训练')
+                continue
+            index = kibo.row * 6 + kibo.col
+            if not self.train_spares(kibo.species, there.score, record.kibo) or not self.kibo_queue_enter(
+                    {'kibo': kibo.species.cn, 'house': kibo.house, 'row': index // 10, 'col': index % 10}):
+                continue
+            _, level, score = self.feed_kibo_read()
+            log = GrowLog(kibo=str(kibo))
+            logger.hr(f'指定训练 {kibo} Lv{level}', level=2)
+            if score == there.score:
+                self.train_kibo(kibo.species, score, kibo.house, log)
+            else:
+                # It was raised since, or another one of the species stands there: KiboBox reads it anew
+                record.look_again([kibo.house])
+                log.add(f'潜能训练：盘点里它的评分是 {there.score}，现在是 {score}，等下次盘点核对过再练')
+            for line in log.actions:
+                logger.info(f'[{log.kibo}] {line}')
+            logs.append(log)
+        return logs
+
     @alasio_task('KiboGrow')
     def run(self):
         self.training = self.training_on()
-        if self.training and self.train_waits():
-            logger.info('潜能训练：先等今天的奇波小屋整理看过谁带着、谁在工作，它跑完再养成')
-            self.config.task_delay(minute=60, server_update=True)
-            return
+        self.train_later = self.training and self.train_waits()
+        if self.train_later:
+            self.training = False
+            logger.info('潜能训练：今天的奇波小屋整理还没跑，等它看过谁带着、谁在工作再练，进化也等到练完。其他的现在做')
         plan = self.plan = kibo_plan_load(self.config)
         targets = grow_targets(plan, carry=self.config.KiboGrow.Members == 'carry')
         logger.attr('GrowTargets', [f'{t.goal.owner}:{t.name}->{t.final.cn}' for t in targets])
@@ -839,6 +884,6 @@ class KiboGrow(KiboTrain, PlannerScan):
                     logs.append(log)
             self.kibo_leave()
         if self.training:
-            logs += self.train_queue()
+            logs += self.train_named() + self.train_queue()
         self.record.save({**self.record.load(), 'kibo': {log.kibo: log.actions for log in logs}})
         self.config.task_delay(server_update=True)
