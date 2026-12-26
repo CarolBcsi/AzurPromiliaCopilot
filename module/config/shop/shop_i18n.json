@@ -541,15 +541,15 @@
     "_info": {
       "zh-CN": {
         "name": "活动商店（流光棱片）",
-        "help": "祖灵战歌的星光商店，用活动关卡得到的流光棱片兑换，活动结束时关闭。活动给的棱片大约只够买下一半商品，所以按下面的顺序买。第一次进店只列出要买什么，第二天才开始买；活动只剩两天时直接买"
+        "help": "祖灵战歌的星光商店，用活动关卡得到的流光棱片兑换，活动结束时关闭。活动给的棱片大约只够买下一半商品，所以按下面的顺序买。第一次进店只买「最先购买的商品」，其余只列出要买什么，第二天才开始买；活动只剩两天时直接买"
       },
       "en-US": {
         "name": "Event Shop (流光棱片)",
-        "help": "星光商店 of 祖灵战歌, for the 流光棱片 its stages give; it closes with the event. An event gives about half of what everything costs, so the order below decides. The first visit only lists what it will buy and the next day buys, unless the event ends within two days"
+        "help": "星光商店 of 祖灵战歌, for the 流光棱片 its stages give; it closes with the event. An event gives about half of what everything costs, so the order below decides. The first visit buys only the \"Goods to buy first\" and lists the rest, which it buys from the next day on, unless the event ends within two days"
       },
       "ja-JP": {
         "name": "イベントショップ（流光の欠片）",
-        "help": "「御霊の戦歌」のイベントショップで、イベントステージで手に入る流光の欠片を使って交換します。イベントが終わるとショップも閉まります。イベントで手に入る欠片は全商品の約半分を買える量なので、下の順番で購入します。初めて開いた日は購入予定のリストを出すだけで、翌日から購入します。イベントの残りが2日になっている場合は、そのまま購入します。"
+        "help": "「御霊の戦歌」のイベントショップで、イベントステージで手に入る流光の欠片を使って交換します。イベントが終わるとショップも閉まります。イベントで手に入る欠片は全商品の約半分を買える量なので、下の順番で購入します。初めて開いた日は「最初に買う商品」だけを購入し、残りは購入予定のリストを出して翌日から購入します。イベントの残りが2日になっている場合は、そのまま購入します。"
       }
     },
     "Enable": {
@@ -560,7 +560,7 @@
     "First": {
       "zh-CN": {
         "name": "最先购买的商品",
-        "help": "想先换到手的商品，按顺序排在最前，比抽卡券和下面的类别都早。买不起或还没解锁时会一直攒着，不买排在后面的，结束前两天不再攒。括号里是单价。留空则只按下面的类别买。「养成规划还缺的材料」按规划的顺序买，缺多少买多少，经验和尤尼不算；它排在抽卡券之后，放在它后面的商品也一样；买够以后，下面勾选的「灵粹」仍会按顺序买剩下的，不想多买就去掉它；要先运行过「养成规划」",
+        "help": "想先换到手的商品，按顺序排在最前，比抽卡券和下面的类别都早，第一次进店当天就买（排在「养成规划还缺的材料」后面的除外）。买不起或还没解锁时会一直攒着，不买排在后面的，结束前两天不再攒。括号里是单价。留空则只按下面的类别买。「养成规划还缺的材料」按规划的顺序买，缺多少买多少，经验和尤尼不算；它排在抽卡券之后，放在它后面的商品也一样；买够以后，下面勾选的「灵粹」仍会按顺序买剩下的，不想多买就去掉它；要先运行过「养成规划」",
         "option_i18n": {
           "growth": "养成规划还缺的材料（缺多少买多少）",
           "纯粹忆痕": "纯粹忆痕 (120)",
@@ -612,7 +612,7 @@
       },
       "en-US": {
         "name": "Goods to buy first",
-        "help": "Goods you want before anything else, in order, ahead of the gacha tickets and of the classes below. It saves for them, locked ones too, and buys nothing that comes later meanwhile, until the last two days. The price of one is in brackets. Leave it empty to go by the classes only. 'What the growth plan is short of' buys in the order of the plan and only as many as it lacks, without experience and 尤尼. It comes after the gacha tickets, and so do goods you place behind it. Once the plan has enough, the class Spirit essences below still buys the rest in its turn; untick it to stop there. It needs a result of the task Growth Plan",
+        "help": "Goods you want before anything else, in order, ahead of the gacha tickets and of the classes below, already on the first visit (not what stands behind 'What the growth plan is short of'). It saves for them, locked ones too, and buys nothing that comes later meanwhile, until the last two days. The price of one is in brackets. Leave it empty to go by the classes only. 'What the growth plan is short of' buys in the order of the plan and only as many as it lacks, without experience and 尤尼. It comes after the gacha tickets, and so do goods you place behind it. Once the plan has enough, the class Spirit essences below still buys the rest in its turn; untick it to stop there. It needs a result of the task Growth Plan",
         "option_i18n": {
           "growth": "What the growth plan is short of (no more than that)",
           "纯粹忆痕": "纯粹忆痕 (120)",
@@ -664,7 +664,7 @@
       },
       "ja-JP": {
         "name": "最初に買う商品",
-        "help": "先に手に入れたい商品を、並べた順に、ガチャ券や下のカテゴリより前に購入します。買えないとき、またはまだ解放されていないときは、後ろの商品を買わずに貯め続け、終了の2日前になったら貯めるのをやめます。括弧内は単価です。空欄なら、下のカテゴリだけに従って購入します。「育成計画で足りない素材」は、計画の順番で足りない分だけ購入します（経験値とユニは対象外）。ガチャ券の後に購入し、これより後ろに並べた商品も同じです。足りた後も、下で選んだ「霊精」のカテゴリが残りを順番どおりに購入するので、不要なら外してください。先に「育成プランナー」の実行が必要です。",
+        "help": "先に手に入れたい商品を、並べた順に、ガチャ券や下のカテゴリより前に、初めて開いた日から購入します（「育成計画で足りない素材」より後ろの商品を除く）。買えないとき、またはまだ解放されていないときは、後ろの商品を買わずに貯め続け、終了の2日前になったら貯めるのをやめます。括弧内は単価です。空欄なら、下のカテゴリだけに従って購入します。「育成計画で足りない素材」は、計画の順番で足りない分だけ購入します（経験値とユニは対象外）。ガチャ券の後に購入し、これより後ろに並べた商品も同じです。足りた後も、下で選んだ「霊精」のカテゴリが残りを順番どおりに購入するので、不要なら外してください。先に「育成プランナー」の実行が必要です。",
         "option_i18n": {
           "growth": "育成計画で足りない素材（足りない分だけ）",
           "纯粹忆痕": "無垢な痕跡 (120)",

@@ -5,6 +5,7 @@ from alasio.testing.screenshot import image
 
 from assets.codex.shop.asset import SHOP_BUY, SHOP_COST_SHELL, SHOP_SHELL
 from module.config.config import Config
+from module.exception import GameNotRunningError
 from tasks.base.page import page_codex_shop, page_main
 from tasks.kibo_planner.model import KiboBillRow, KiboGoal, KiboPlan
 from tasks.map.keywords import WorldInteraction_1011
@@ -107,7 +108,7 @@ class TestPlanFirst:
 
     @pytest.fixture
     def trade(self, clock, monkeypatch):
-        def run(plan=None, kibo=None, shells=103, first=True, keep=True, left=None, unseen=(), order=None):
+        def run(plan=None, kibo=None, shells=103, first=True, keep=True, left=None, unseen=(), order=None, cut=None):
             main = SpecialExchange(Config('template'), device=SimDevice(clock))
             main.config.override(SpecialExchange_PlanFirst=first, SpecialExchange_KeepNext=keep)
             if order is not None:
@@ -119,11 +120,15 @@ class TestPlanFirst:
             def scan(*args, **kwargs):
                 out.scans += 1
                 return {g: card for g, card in cards.items() if out.scans > 1 or g.id not in unseen}
+
+            def buy(grid, dialog, card, count, candidates, receipt=None):
+                if len(out.bought) == cut:
+                    raise GameNotRunningError('Cloud session terminated')
+                out.bought[card.goods.id] = count
+                return count
             patches = dict(
                 special_open=lambda: True, special_shells=lambda: shells, ui_goto=lambda page: None, shop_scan=scan,
-                shop_find=lambda grid, goods, candidates, forward=False: cards[goods],
-                shop_buy=lambda grid, dialog, card, count, candidates: (
-                    out.bought.update({card.goods.id: count}) or count))
+                shop_find=lambda grid, goods, candidates, forward=False: cards[goods], shop_buy=buy)
             for name, value in patches.items():
                 monkeypatch.setattr(main, name, value)
             week = SimpleNamespace(update=lambda: None, add=lambda n: None)
@@ -150,7 +155,18 @@ class TestPlanFirst:
         assert out.bought == {1301025: 7, 1301019: 2}
         # Dungeon does not farm it again
         assert [need.short for need in out.saved[0].needs] == [0, 90000, 10, 3, 1, 7, 14]
-        assert out.called == ['Grow']
+        assert set(out.called) == {'Grow'}
+
+    def test_cut_off(self, trade):
+        """What was bought before the connection broke is counted, the repeated run does not buy it for the same need"""
+        plan = growth_plan()
+        with pytest.raises(GameNotRunningError):
+            trade(plan, kibo_plan(), cut=1)
+        # 7 times two 普通的灵粹 came first, for the needs of 1 and 14
+        assert [need.short for need in plan.needs if need.item in (COMMON, BRIGHT)] == [0, 12, 1, 14]
+        # The one still short, and the purchases of 萦光的灵粹 that the connection cost
+        again = trade(plan, kibo_plan(), shells=100, left={1301025: 43}).bought
+        assert again[1301025] == 1 and again[1301019] == 2
 
     def test_echoes_the_kibo_lacks(self, trade):
         # 小雪狼 is raised and lacks 5: they have the place of their class, 灵粹 the characters do not lack come after

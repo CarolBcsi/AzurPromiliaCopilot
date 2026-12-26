@@ -32,6 +32,7 @@ class Shop(MallShop, ShinyShop, EventShop):
         """
         conf = self.config
         bought = []
+        self.shop_assumed = ()
         if conf.ShopCrisis.Enable:
             bought += self.mall_trade(Shop_502, conf.ShopCrisis)
         if conf.ShopDusk.Enable and not turn_stopped(conf):
@@ -48,7 +49,7 @@ class Shop(MallShop, ShinyShop, EventShop):
             bought += self.shiny_trade(conf.ShopShiny)
         if conf.ShopEvent.Enable and not turn_stopped(conf):
             bought += self.event_shop_trade(conf.ShopEvent)
-        logger.attr('ShopBoughtAll', plan_text(bought))
+        logger.attr('ShopBoughtAll', plan_text(bought, self.shop_assumed))
         tickets = sum(n for goods, n in bought if goods_class(goods) == GACHA)
         with self.config.batch_set():
             conf.ShopTickets.update()

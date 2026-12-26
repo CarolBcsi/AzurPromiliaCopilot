@@ -476,7 +476,7 @@ class Offer:
 
 def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, level=999, reserve=0, budget=None,
                   expensive=False, record=None, labour=LABOUR_PRIORITY, kibo_wants=None, egg_priority=None,
-                  caps=None, worth=None, save=False, keep=None, needs=(), enough=None):
+                  caps=None, worth=None, save=False, keep=None, needs=(), enough=None, stop=None):
     """
     Args:
         offers (list[Offer]): Goods in the shop and the purchases left
@@ -505,6 +505,7 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
             of the plan. Only used with `growth` in the filter
         enough (dict[tuple, int] | None): (table, id) of an item -> how many of it have the place of their class, more
             of them come after everything else, unless the filter names them in front
+        stop (list[ShopGoods] | None): Gets the goods it saves for, they are not logged then
 
     Returns:
         list[tuple[ShopGoods, int]]: (goods, how many) in the order to buy
@@ -618,7 +619,10 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         if save and afford < cap and price > 0:
             if count > 0:
                 counts[goods] = counts.get(goods, 0) + count
-            logger.info(f'Save for {goods.cn}({goods.id}), {price} each')
+            if stop is None:
+                logger.info(f'Save for {goods.cn}({goods.id}), {price} each')
+            else:
+                stop.append(goods)
             break
         if count <= 0:
             continue

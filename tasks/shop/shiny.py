@@ -13,12 +13,15 @@ from alasio.logger import logger
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from assets.home.scene.asset import RARE_BUY
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
+from tasks.base.account import player_level_today
 from tasks.base.page import page_home_rare_shop
-from tasks.home.base import home_coin_guide
+from tasks.home.base import home_coin_guide, known_player_level
 from tasks.shop.clerk import ShopClerk, ShopDialog, spent
 from tasks.shop.keywords import Shop_200022, Shop_200023, Shop_200024, Shop_200025, Shop_200026
+from tasks.shop.memory import SoldOut
 from tasks.shop.planner import GACHA, goods_class
 from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr
 
@@ -26,6 +29,8 @@ from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr
 SHINY_SHOPS = (Shop_200022, Shop_200023, Shop_200024, Shop_200026, Shop_200025)
 # The first tab on the left, 角色养成: the list from its top
 SHINY_TAB_TOP = ClickButton((80, 150, 146, 220), name='SHINY_TAB_TOP')
+# Above the grid, where the header 角色养成 is only while the list is at its top
+OCR_SHINY_TOP = Ocr((234, 84, 420, 116), name='OCR_SHINY_TOP')
 # Six columns of cards; a drag starts in the gap between the first two columns
 SHINY_GRID = CardGrid(
     'SHINY_GRID', area=(195, 120, 1215, 690),
@@ -64,7 +69,40 @@ def guide_shiny_goods():
                 or goods.period == 'permanent' and goods.price < weekly.get(goods.item[:2], 0))]
 
 
+class ShinyMemory(SoldOut):
+    code = ('tasks/shop/shiny.py',)
+    templates = ('assets/home/scene/RARE_SHOP_CHECK', 'assets/home/scene/RARE_BUY', 'assets/freebies/SHOP_DIALOG_CLOSE')
+
+
 class ShinyShop(ShopClerk):
+    # If the header of the first section was above the first view of the last scan
+    shiny_top = False
+
+    def shop_scan_start(self, grid):
+        if grid is SHINY_GRID:
+            # Four characters are the whole one in CN and enough of キャラクター育成, which may not fit in the area
+            header = getattr(SHINY_SHOPS[0], game_lang())[:4]
+            self.shiny_top = OCR_SHINY_TOP.ocr_single_line(self.device.image).replace(' ', '').startswith(header)
+
+    def shop_scan_whole(self, grid):
+        """
+        A goods that is not in the list looks like one the scan went past: a drag that went too far (live 12-18: a view
+        without one goods of the view before), one more on top of a picture that came late, an end that was none.
+        """
+        if grid is not SHINY_GRID:
+            return super().shop_scan_whole(grid)
+        views = self._shop_scan_views
+        level = known_player_level(self.config, default=0)
+        # Goods with a weekly limit never leave the list, so the last section is complete with all of them
+        last = {g.cn for g in SHINY_SHOPS[-1].goods if g.period != 'permanent' and g.player_level <= level}
+        read = [{goods.cn for goods in view} for view in views]
+        doubt = [text for text, bad in (
+            ('it did not start at the top', not self.shiny_top),
+            (f'{self._shop_scan_gaps} views may not go on where the one before ended', self._shop_scan_gaps),
+            ('its end was not seen', not last or not last <= set().union(*read))) if bad]
+        logger.attr('ShinyWhole', '; '.join(doubt) or 'yes')
+        return not doubt
+
     def shop_reserve(self):
         """
         What other tasks (gifts, totems) leave to 闪亮奇珍. Its settings and its counter are groups of the task Shop.
@@ -120,17 +158,29 @@ class ShinyShop(ShopClerk):
         reserve = conf.CoinReserve
         logger.attr('ShinyBudget', f'{budget} of {conf.WeeklySpend} this week, keep {reserve}')
         guide = home_coin_guide(self.config)
+
+        def book(goods, count):
+            if goods_class(goods) != GACHA:
+                week.add(goods.price * count)
+
         # the cards are told apart among every goods of the page, the guide only narrows what is bought
         candidates = [g for shop in SHINY_SHOPS for g in shop.goods]
+        settings = (conf.Filter, conf.WeeklySpend, reserve, guide)
+        memory = ShinyMemory(self.config, 'shiny', settings, level=known_player_level(self.config, default=0),
+                             today=player_level_today(self.config))
+        sold = memory.goods()
+        logger.attr('ShinySoldOut', ', '.join(f'{g.cn}({g.id})' for g in sold) or 'not known, read everything')
         schedule = ('gacha', 'stamina', 'runes', 'materials', 'exp') if guide else conf.Filter
         bought = self.shop_trade(SHINY_GRID, SHINY_DIALOG, candidates, balance, filter_text=schedule,
                                  buyable=guide_shiny_goods() if guide else None,
-                                 sections=tuple(s.id for s in SHINY_SHOPS), reserve=reserve, budget=budget,
-                                 record=self.shop_codex, labour=self.shop_labour, expensive=guide)
+                                 # to the end of the list for goods it does not find, only that proves they are gone
+                                 sections=None, reserve=reserve, budget=budget,
+                                 record=self.shop_codex, labour=self.shop_labour, expensive=guide, book=book,
+                                 counter='shiny', sold=sold)
+        if self.shop_read is not None:
+            memory.learn(self.shop_read, self.shop_unseen if self.shop_whole else [])
         capped = spent([(g, n) for g, n in bought if goods_class(g) != GACHA])
-        if capped:
-            week.add(capped)
         if bought:
             after = self.shop_balance(lambda: SHINY_BALANCE.ocr_single_line(self.device.image))
-            logger.attr('Balance', f'{balance} -> {after}, spent {spent(bought)}, {capped} of the week')
+            logger.attr('Balance', f'{balance} -> {after}, spent {self.shop_spent}, {capped} of the week')
         return bought

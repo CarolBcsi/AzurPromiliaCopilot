@@ -2,6 +2,7 @@ import os
 from datetime import timedelta
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
@@ -11,12 +12,14 @@ from alasio.testing.screenshot import image
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from assets.home.scene.asset import RARE_BUY
 from module.config.config import Config
+from module.exception import GameNotRunningError
 from module.ocr.models import OCR_MODEL
 from module.ui import draggable_list
+from tasks.shop.clerk import UNTOLD, ShopReceipt
 from tasks.shop.keywords import Shop_401, Shop_502, ShopGoods
 from tasks.shop.mall import MALL_GRID
 from tasks.shop.shiny import SHINY_BALANCE, SHINY_DIALOG, SHINY_GRID, SHINY_SHOPS, ShinyShop, guide_shiny_goods
-from tasks.shop.ui import PriceBarOcr, ShopCard, match_card, match_goods
+from tasks.shop.ui import PriceBarOcr, ShopCard, match_card, match_goods, views_overlap
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -99,6 +102,20 @@ class PermitShop(SimDevice):
             self.state = 'sold'
 
 
+class MemoryFile:
+    """A ConfigFile that is not written, the assets stay where the project is"""
+    data = None
+
+    def exists(self):
+        return self.data is not None
+
+    def load(self):
+        return self.data
+
+    def save(self, data):
+        self.data = data
+
+
 class TestBuy:
     def test_buy_once(self, clock):
         device = PermitShop(clock)
@@ -109,6 +126,57 @@ class TestBuy:
         assert device.state == 'sold'
         # the buy button once, whatever the game takes to answer
         assert sum('RARE_BUY' in str(b) for b in device.clicks) == 1
+
+    @pytest.mark.parametrize('after', ['black', 'frozen', 'notice'])
+    def test_cut_after_the_tap(self, clock, monkeypatch, after):
+        """Live 12-22: the picture went black and the purchase was counted without a look at the card"""
+        class Cut(PermitShop):
+            def on_click(self, button):
+                super().on_click(button)
+                if button.name == 'RARE_BUY':
+                    self.state = {'black': 'black', 'frozen': 'dialog', 'notice': 'grid'}[after]
+
+        device = Cut(clock)
+        device.images['black'] = np.zeros((720, 1280, 3), dtype=np.uint8)
+        main = ShinyShop(Config('template'), device=device)
+        card = next(c for c in main.shop_cards(SHINY_GRID, CANDIDATES) if c.goods.id == 2080301)
+        if after == 'notice':
+            def notice():
+                raise GameNotRunningError('您已断开连接')
+            monkeypatch.setattr(main, '_rescue_notice', notice)
+        receipt = ShopReceipt(main.config, 'shiny')
+        receipt.file = MemoryFile()
+        if after == 'notice':
+            # The game itself says that the connection is gone
+            with pytest.raises(GameNotRunningError):
+                main.shop_buy(SHINY_GRID, SHINY_DIALOG, card, 1, CANDIDATES, receipt=receipt)
+        else:
+            assert main.shop_buy(SHINY_GRID, SHINY_DIALOG, card, 1, CANDIDATES, receipt=receipt) == UNTOLD
+        assert [note['id'] for note in receipt.pending()] == [2080301]
+        assert sum('RARE_BUY' in str(b) for b in device.clicks) == 1
+
+    def test_late_popup(self, clock):
+        """The page is back before the popup: the card under the popup is not gone, the one after it tells"""
+        class Late(PermitShop):
+            shots = None
+
+            def on_click(self, button):
+                super().on_click(button)
+                if button.name == 'RARE_BUY':
+                    self.state, self.shots = 'grid', 18
+
+            def screenshot(self):
+                if self.shots is not None and self.state == 'grid':
+                    self.shots -= 1
+                    if not self.shots:
+                        self.state = 'reward'
+                return super().screenshot()
+
+        device = Late(clock)
+        main = ShinyShop(Config('template'), device=device)
+        card = next(c for c in main.shop_cards(SHINY_GRID, CANDIDATES) if c.goods.id == 2080301)
+        assert main.shop_buy(SHINY_GRID, SHINY_DIALOG, card, 1, CANDIDATES) == 1
+        assert device.state == 'sold'
 
     def test_wrong_price(self, clock):
         # the dialog of the permit for goods of another price: closed, nothing bought
@@ -347,7 +415,7 @@ class TestGuide:
                 cards[goods] = ShopCard(goods=goods, button=None, left=left, price=price)
             return cards
 
-        def buy(grid, dialog, card, count, candidates):
+        def buy(grid, dialog, card, count, candidates, receipt=None):
             dialogs.append((card.goods.id, count))
             # the dialog shows the price of the card tapped, shop_dialog_quantity compares it with the data
             assert card.price == card.goods.price
@@ -362,13 +430,15 @@ class TestGuide:
         monkeypatch.setattr(main, '_kibo_planner_shop_hints', lambda: (None, None))
         week = SimpleNamespace(Value=0, update=lambda: None, add=lambda amount: added.append(amount))
         added = []
-        monkeypatch.setattr(main, 'config', SimpleNamespace(config_name='template', ShopShinySpent=week))
+        monkeypatch.setattr(main, 'config', SimpleNamespace(
+            is_template_config=True, config_name='template', ShopShinySpent=week))
         conf = SimpleNamespace(WeeklySpend=1000000, CoinReserve=300000, Filter=())
         bought = main.shiny_trade(conf)
         assert {g.id: n for g, n in bought} == {
             2030106: 2, 2030202: 21, 2030307: 40, 2030308: 4, 2030409: 10}
         assert len(dialogs) == 5
-        assert added == [2 * 300 + 21 * 100 + 40 * 1000 + 4 * 6000 + 10 * 10000]
+        # Counted purchase by purchase: a run that is cut off keeps what it spent
+        assert sorted(added) == sorted([2 * 300, 21 * 100, 40 * 1000, 4 * 6000, 10 * 10000])
 
 
 class TestSoldNamesake:
@@ -426,7 +496,10 @@ class TestSoldNamesake:
     def test_bought_is_not_read_off_the_sold_one(self, clock, monkeypatch):
         main = self.shop(clock, monkeypatch, [self.SOLD])
         card = ShopCard(goods=ShopGoods.find(2030307), button=None, left=40, price=1000)
-        assert main.shop_bought(SHINY_GRID, card, 5, CANDIDATES) == 5
+        # Its 0 left are not those of the card
+        assert main.shop_card_tells(SHINY_GRID, card, 40, CANDIDATES) == 40
+        # 35 should be on sale still, and nothing says that any was bought
+        assert main.shop_card_tells(SHINY_GRID, card, 5, CANDIDATES) is None
 
 
 class TestReserve:
@@ -451,3 +524,138 @@ class TestReserve:
     def test_no_budget_for_a_shop_that_does_not_buy(self, monkeypatch):
         assert self.reserve(monkeypatch, 0, getnow(), shop=False) == 300000
         assert self.reserve(monkeypatch, 0, getnow(), shiny=False) == 300000
+
+class LongList(SimDevice):
+    """
+    闪亮奇珍 with ten rows of cards off real frames, a finger moves it as far as it goes.
+
+    Args:
+        fault (str): What happens to the second drag: '' nothing, 'missed' the game does not take it, 'late' its picture
+            comes only after the list was given up as not moved
+    """
+    ROW = 240
+
+    def __init__(self, clock, fault=''):
+        x1, self.y1, x2, self.y2 = SHINY_GRID.area
+        self.columns = slice(x1, x2)
+        rows = []
+        for file in ('shop/shiny_top', 'shop/shiny_kibo', 'home/rare_shop_sold', 'shop/shiny_cards',
+                     'shop/shiny_top_bought'):
+            self.frame = image_load(os.path.join(ROOT, 'collection', f'{file}.webp'))
+            # The first row of a list at its top starts here
+            rows.append(self.frame[self.y1 + 5:self.y1 + 5 + 2 * self.ROW, self.columns])
+        self.list = np.concatenate(rows)
+        self.fault = fault
+        self.place = self.shown = 0
+        self.shown_at = 0.
+        self.count = 0
+        super().__init__(clock)
+
+    def on_drag(self, p1, p2):
+        self.render()
+        self.count += p1[1] > p2[1]
+        if self.count == 2 and self.fault == 'missed':
+            self.count += 1
+            return
+        self.place = min(max(self.place + p1[1] - p2[1], 0), len(self.list) - (self.y2 - self.y1))
+        self.shown_at = self.clock.now
+        if self.count == 2 and self.fault == 'late':
+            self.count += 1
+            self.shown_at += 3
+
+    def render(self):
+        if self.clock.now >= self.shown_at:
+            self.shown = self.place
+        out = self.frame.copy()
+        out[self.y1:self.y2, self.columns] = self.list[self.shown:self.shown + self.y2 - self.y1]
+        return out
+
+
+class TestWhole:
+    """What proves that the scan saw the whole list: every view goes on where the one before ended"""
+
+    @pytest.fixture
+    def scan(self, clock, monkeypatch):
+        def run(fault):
+            monkeypatch.setattr('tasks.shop.shiny.known_player_level', lambda config, default=0: 60)
+            main = ShinyShop(Config('template'), device=LongList(clock, fault))
+            # Only the pictures are of interest: the names are fine in every scan
+            monkeypatch.setattr(main, '_read_cards', lambda *args, **kwargs: ([], list(SHINY_SHOPS[-1].goods)))
+            monkeypatch.setattr(main, 'shop_scan_start', lambda grid: setattr(main, 'shiny_top', True))
+            main.shop_scan(SHINY_GRID, CANDIDATES)
+            assert main.device.shown == len(main.device.list) - 570
+            return main.shop_scan_whole(SHINY_GRID), len(main._shop_scan_views)
+        return run
+
+    def test_drags(self, scan):
+        whole, views = scan('')
+        assert whole and views >= 7
+
+    def test_missed_drag_repeated(self, scan):
+        whole, views = scan('missed')
+        assert whole and views >= 7
+
+    def test_skipped_row(self, scan):
+        # The picture of a drag comes late, the repeat goes on top of it
+        whole, views = scan('late')
+        assert not whole
+
+    @staticmethod
+    def compressed(view):
+        return cv2.imdecode(cv2.imencode('.jpg', view, [cv2.IMWRITE_JPEG_QUALITY, 40])[1], cv2.IMREAD_COLOR)
+
+    @pytest.mark.parametrize('order', [range(10), (4, 5, 0, 1, 2, 3, 8, 9, 6, 7), (2, 6, 1, 9, 4, 0, 7, 3, 8, 5)])
+    def test_overlap(self, clock, order):
+        rows = LongList(clock).list.reshape(10, 240, -1, 3)
+        rows = np.concatenate([rows[i] for i in order])
+        for top in range(0, 1200, 170):
+            before = self.compressed(rows[top:top + 570])
+
+            def after(distance):
+                y = top + int(distance)
+                part = distance % 1
+                # The list between two pixels
+                view = (1 - part) * rows[y:y + 570] + part * rows[y + 1:y + 571]
+                return self.compressed(np.round(view).astype(np.uint8))
+            for distance in (0, 40, 257, 285.25, 285.5, 313.5, 320):
+                assert views_overlap(before, after(distance)), distance
+            # Nothing in common, or too little of it to tell
+            for distance in (345, 440.5, 480, 540, 570, 600, 626):
+                assert not views_overlap(before, after(distance)), distance
+
+    def test_real_views(self):
+        # Two captures of one list, 293.25 px apart (audit-code-b): a comparison by whole pixels came to 0.827
+        x1, y1, x2, y2 = SHINY_GRID.area
+        cards, kibo = (image_load(os.path.join(ROOT, 'collection', 'shop', f'{file}.webp'))[y1:y2, x1:x2]
+                       for file in ('shiny_cards', 'shiny_kibo'))
+        assert views_overlap(cards, kibo)
+        # Not the other way round, the scan only goes on
+        assert not views_overlap(kibo, cards)
+
+    def test_star_link_cards(self):
+        # Recorded live 12-23 before and after one drag: the rows of 星结卡 are the most alike of the list
+        first, second = (image_load(os.path.join(ROOT, 'collection', 'shop', f'shiny_list_cards_{i}.webp'))
+                         for i in (1, 2))
+        assert views_overlap(first, second)
+        rows = np.concatenate([first, second[570 - 263:]])
+        # Lower views, so that a whole row can be skipped between two of them: up to 0.888 alike
+        height = 250
+        for top in range(0, len(rows) - 2 * height, 5):
+            for distance in (240, 243, 246, 250):
+                before, after = rows[top:top + height], rows[top + distance:top + distance + height]
+                assert not views_overlap(before, after), (top, distance)
+
+    def test_empty_views(self):
+        blank = np.full((570, 1020, 3), 40, dtype=np.uint8)
+        assert not views_overlap(blank, blank)
+
+
+def test_sold_out_card_has_no_price(monkeypatch):
+    """A stray number on a card with 已售罄 must not settle which one of its name it is (audit-code-b)"""
+    device = SimDevice()
+    device.set_image(image_load(os.path.join(ROOT, 'collection', 'shop/shiny_top.webp')))
+    main = ShinyShop(Config('template'), device=device)
+    monkeypatch.setattr('tasks.shop.ui._det_state', lambda *args: '已售罄')
+    monkeypatch.setattr(PriceBarOcr, 'ocr_single_line', lambda *args, **kwargs: 7)
+    silk = [c for c in main.shop_cards(SHINY_GRID, CANDIDATES) if c.goods.cn == '追忆的丝绪']
+    assert len(silk) == 2 and all(c.sold_out and c.left == 0 and c.price == -1 for c in silk)
