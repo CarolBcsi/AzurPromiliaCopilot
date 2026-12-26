@@ -348,6 +348,36 @@ class TestRun:
         run.kibo_collect({SMALL}, limit=1)
         assert state.learned == {'near': [1, 0]}
 
+    def test_no_place_shows_the_camp(self, tmp_path, stops):
+        """High above the ground: out of this round, and not a word about it in the memory"""
+        run, state = _Run(tmp_path, {'far': [HEAVY]}), FarmState()
+        run.kibo_collect_state = lambda: state
+        walk = run.farm_goto_spot
+
+        def goto(spot):
+            run.kibo_no_stand = spot.key == 'near'
+            return walk(spot) and not run.kibo_no_stand
+        run.farm_goto_spot = goto
+        run.kibo_collect({SMALL, HEAVY}, goal=1)
+        assert run.visited.count('near') == 1 and 'far' in run.visited
+        assert not {'near'} & (state.ready.keys() | state.learned.keys() | state.missed.keys() | state.given_up.keys())
+        # Nothing else is left: the day is over for it, and the next round asks again
+        stops.pop()
+        run.visited.clear()
+        assert run.kibo_collect({SMALL}, goal=1) == 0 and run.visited == ['near'] and run.collect_closed
+        assert run.kibo_collect({SMALL}, goal=1) == 0 and run.visited == ['near', 'near']
+
+    @pytest.mark.parametrize('unsure', [False, True])
+    def test_a_camp_up_high_not_in_sight(self, tmp_path, stops, unsure):
+        run, state = _Run(tmp_path, {}), FarmState()
+        run.kibo_collect_state = lambda: state
+        run.kibo_unsure = lambda: unsure
+        stops.pop()
+        run.kibo_collect({SMALL}, goal=1)
+        # Empty is only what was in sight; both have their time until the next look
+        assert state.learned == ({} if unsure else {'near': [1, 0]})
+        assert 'near' in state.ready and not run.collect_closed
+
     def test_route_length(self, tmp_path, monkeypatch):
         """The straight line says near, the way is round a mountain. Planned once for the stops that come out first"""
         import tasks.kibo.collect as collect

@@ -29,6 +29,7 @@ from tasks.kibo.box_full import kibo_room_kept, kibo_room_special, last_room_tex
 from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
     FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
+from tasks.kibo.high import high_camps
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.keywords.pack import PACKS
@@ -143,11 +144,13 @@ def collect_stops(species, locked=(), planes=HUNT_PLANES, teleports=None, trial=
     heights = _camp_heights([p for p in planes if p in landings])
     groups = []
     for (plane, x, z), there in sorted(_placements(species, landings, trial).items()):
+        # One high above the ground is looked at from elsewhere than the one beside it
+        high = (x, z) in high_camps(plane)
         for g in groups:
-            if g['plane'] == plane and math.dist(g['points'][0], (x, z)) <= SPOT_LINK:
+            if (g['plane'], g['high']) == (plane, high) and math.dist(g['points'][0], (x, z)) <= SPOT_LINK:
                 break
         else:
-            g = {'plane': plane, 'points': [], 'wants': {}, 'members': {}}
+            g = {'plane': plane, 'high': high, 'points': [], 'wants': {}, 'members': {}}
             groups.append(g)
         g['points'].append((x, z))
         for s, (camps, count) in there.items():
@@ -431,15 +434,16 @@ class KiboCollectMixin:
         return [s for s in ready if s.plane == planes[plane]]
 
     @staticmethod
-    def collect_all_closed(stops, state, wanted):
+    def collect_all_closed(stops, state, wanted, unseen=()):
         """
         Returns:
             bool: If there are stops with a wanted species, and none of them opens again before tomorrow: left after
-                MISSED_VISITS, too strong by the plate there, given up on the way, or without a way
+                MISSED_VISITS, too strong by the plate there, given up on the way, or without a way. Or one of `unseen`,
+                the keys of those without a place that shows them
         """
         left = [s for s in stops if wanted & set(s.wants)]
         return bool(left) and all(state.missed.get(s.key, 0) >= MISSED_VISITS or s.key in state.unreachable
-                                  or math.isinf(s.metres) for s in left)
+                                  or s.key in unseen or math.isinf(s.metres) for s in left)
 
     @staticmethod
     def collect_chance(stop, state):
@@ -593,8 +597,8 @@ class KiboCollectMixin:
         self._farm_card_min = {}
         state = self.kibo_collect_state()
         caught = 0
-        # Stops left in a fight in this round
-        barred = set()
+        # Stops left in a fight in this round, and those left out of it: high above the ground, no place shows them
+        barred, unseen = set(), set()
         unreached = 0
         if first or more:
             for stop in stops:
@@ -614,9 +618,9 @@ class KiboCollectMixin:
             # Held in a fight every stop is a teleport away, the ones beside her too
             here = None if self.world_held else self.minimap.position
             stop = self.collect_pick(stops, planes, state, first - self._farm_full, more - self._farm_full,
-                                     self.minimap.plane, here)
+                                     self.minimap.plane, here, unseen)
             if stop is None:
-                self.collect_closed = self.collect_all_closed(stops, state, (first | more) - self._farm_full)
+                self.collect_closed = self.collect_all_closed(stops, state, (first | more) - self._farm_full, unseen)
                 logger.info(f'Kibo collect: no stop ready{", none before tomorrow" if self.collect_closed else ""}')
                 break
             logger.hr(f'Kibo stop {stop.detail} {stop.position}', level=2)
@@ -624,6 +628,10 @@ class KiboCollectMixin:
                 stop, first - self._farm_full, set(), self.collect_chance(stop, state),
                 stop.way(self.minimap.plane, here, self.kibo_pace())[0]))
             if not self.farm_goto_spot(stop):
+                if self.kibo_no_stand:
+                    # Nobody was there to look: its next visit is due as before
+                    unseen.add(stop.key)
+                    continue
                 if self.special_elite_at(stop.plane, stop.position):
                     # No way leads there, that tells nothing of the other stops
                     state.wait_kibo(stop, time.time() + LEFT_SECONDS)
@@ -645,8 +653,9 @@ class KiboCollectMixin:
                 self.kibo_box_full = True
                 break
             near_only = self.farm_near_only and result == 'none'
-            # Beside a special kibo, and with a bar that may be an enemy's, nothing is known of the kibo of the stop
-            unknown = result in ('special', 'bar')
+            # Nothing is known of the kibo of the stop beside a special kibo, with a bar that may be an enemy's, and
+            # where a camp up high is not in sight
+            unknown = result in ('special', 'bar') or result == 'none' and self.kibo_unsure()
             if not near_only and not unknown:
                 state.learn(stop, result != 'none', refill=stop.reborn_seconds)
             missed = state.missed.get(stop.key, 0)

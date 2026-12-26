@@ -298,6 +298,21 @@ class TestKiboFarmLoop:
         special[0] = False
         assert run()[:2] == (1, 2)
 
+    def test_camps_that_no_place_shows(self, tmp_path):
+        """High above the ground: each one is asked for once, and none counts as empty or as not reached"""
+        from tasks.kibo.farm import FarmState
+        main, state, walks = StubFarmKibo(tmp_path), FarmState(), []
+        main.kibo_farm_state = lambda: state
+
+        def walk(spot):
+            walks.append(spot.key)
+            main.kibo_no_stand = True
+            return False
+        main.farm_goto_spot = walk
+        main.kibo_farm('柔风鹰', count=1, method='wild_only', now_fn=lambda: main.now[0],
+                       sleep_fn=lambda sec: main.now.__setitem__(0, main.now[0] + sec))
+        assert len(walks) == len(set(walks)) > 1 and not state.learned and not state.ready and not state.given_up
+
     def test_single_boss_shadie_loop_waits_respawn_and_hits_count(self, tmp_path):
         main = StubFarmKibo(
             tmp_path,
