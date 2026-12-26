@@ -1590,14 +1590,14 @@ class KiboFarmMixin(WalkLimitMixin):
             self.camera_set(bearing, threshold=10)
         self.device.screenshot()
         # One left on the way here is another one, and nobody took it
-        self.special_sight = None
+        self.special_sight, since = None, time.time()
         self.special_look_now()
         self.control_release()
         if rare and self.special_sight is None:
             # A 珍迹 one has no such marker. With one it is a 星彩 one of its species, its tag was misread
             return 'missed' if self.handle_rare_plate(name) else 'special'
-        if (self.special_sight is None and self.special_once is None and not is_shiny_name(name)
-                and self.is_rare_only()):
+        if (self.special_sight is None and self.special_once is None and self._special_sign_at < since
+                and not is_shiny_name(name) and self.is_rare_only()):
             # A bar has no name, and what is known here is the 珍迹 beside it: no other one to search for
             logger.info('Only a 珍迹 kibo is known here, no special one to search for')
             return 'special'
