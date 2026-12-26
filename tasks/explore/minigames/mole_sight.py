@@ -38,9 +38,9 @@ GLYPH_SCALES = (.65, .8, .9, 1., 1.1, 1.25, 1.45, 1.7)
 # the two of 12055 05:16
 BEHIND, HIGH, DOWN = 2.6, 1.8, 8.
 MARK_UP, MARK_RIGHT = 1.13, .24
-# How far a mark may be from there, px: the view is known to some degrees, her place to .3 m
-X_FAR, X_NEAR, NEAR_METRES = 60., 90., 5.5
-Y_BAND, Y_NEAR = 25., 40.
+# How far a mark may be from there: degrees the view is off, metres her place and the ground under it and the hole are.
+# On the films of 20267 marks far away were up to 40 px to a side and 17 rows off, those beside her 60 px and 45 rows
+VIEW_OFF, PLACE_OFF, GROUND_OFF = 2.5, .4, .35
 # Holes the reading looks at
 VIEW_METRES = (1.2, 10.)
 # and the columns of the screen a mark can show in. Until 12-25 only holes up to 34 degrees off the view were read: of
@@ -118,9 +118,9 @@ def _sizes(size):
     return tuple(g for g in glyphs if g[0] == nearest)
 
 
-def _question_near(image, x0, y0, limit, size=None):
+def _question_near(image, x0, y0, wide, high, size=None):
     """
-    The question mark nearest in shape within `limit` px of a column and Y_NEAR of a row.
+    The question mark nearest in shape within `wide` px of a column and `high` of a row.
 
     Args:
         size: The size expected there, to try only those near to it; None for all
@@ -129,7 +129,7 @@ def _question_near(image, x0, y0, limit, size=None):
         tuple: (score, x, y, scale, golden) of its centre, or None outside the screen
     """
     sizes = _sizes(size)
-    left, right, top, bottom = x0 - limit, x0 + limit, y0 - Y_NEAR, y0 + Y_NEAR
+    left, right, top, bottom = x0 - wide, x0 + wide, y0 - high, y0 + high
     pad = 30
     x1, y1 = max(0, int(left) - pad), max(0, int(top) - pad)
     x2, y2 = min(1280, int(right) + pad), min(720, int(bottom) + pad)
@@ -176,7 +176,7 @@ def visible_moles(image, here, camera, holes, floor=None):
     for place in places:
         if not (VIEW_METRES[0] <= place.dist <= VIEW_METRES[1] and VIEW_X[0] <= place.x <= VIEW_X[1]):
             continue
-        question = _question_near(image, place.x, place.y, place.limit, place.size)
+        question = _question_near(image, place.x, place.y, place.wide, place.high, place.size)
         if question is None or question[0] < QUESTION_MIN or not question[4]:
             continue
         _, x, y, scale, _ = question
@@ -228,15 +228,19 @@ class _Place:
         return None if depth < 1. else cls(hole, dist, x, y, GLYPH_AT / depth)
 
     @property
-    def limit(self):
-        return X_NEAR if self.dist <= NEAR_METRES else X_FAR
+    def wide(self):
+        aside = (self.x - 640.) / CAMERA_FOCAL
+        return CAMERA_FOCAL * (math.radians(VIEW_OFF) * (1. + aside * aside) + PLACE_OFF * self.size / GLYPH_AT)
+
+    @property
+    def high(self):
+        return 8. + CAMERA_FOCAL * GROUND_OFF * self.size / GLYPH_AT
 
     def far(self, x, y, scale):
         """How far a question mark is from where one of this hole would be: 1 is the most, inf one of another size"""
         if not SIZE_RANGE[0] * .95 <= scale / self.size <= SIZE_RANGE[1] * 1.05:
             return math.inf
-        return (((x - self.x) / self.limit) ** 2
-                + ((y - self.y) / (Y_NEAR if self.dist <= NEAR_METRES else Y_BAND)) ** 2)
+        return ((x - self.x) / self.wide) ** 2 + ((y - self.y) / self.high) ** 2
 
 
 def screen_angle(x, dist):

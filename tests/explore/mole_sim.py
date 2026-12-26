@@ -8,8 +8,10 @@ import argparse
 import logging
 import math
 import random
+from functools import lru_cache
 from types import SimpleNamespace
 
+from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.mole import straight
 from tasks.explore.minigames.mole_pilot import Pilot, clear, plan_post
@@ -70,13 +72,20 @@ class Round:
         root: Seconds a swing holds her
         read: Share of the question marks read of those in plain sight
         run: Her speed
-        check: Seconds the search for kibo takes before a swing
+        check: Seconds the search for kibo takes before a swing, up to twice that
+        up: Seconds a mole can be hit
+        shows: Seconds its question mark is there
+        floor: Ground height at a place, None for all at the height of the holes
+        rough: Metres the ground at a hole, and where she stands, is higher or lower than the map has it
+        sway: Degrees the view turns while she runs, and until it has caught up with her
     """
 
-    def __init__(self, holes, sign, post, seconds, seed=0, look=.35, late=.15, age=.15, noise=.12, reach=1.7, wide=50.,
-                 root=.45, read=.9, run=4.25, cone=2., check=.15):
+    def __init__(self, holes, sign, post, seconds, seed=0, look=.35, late=.2, age=.15, noise=.12, reach=1.7, wide=50.,
+                 root=.45, read=.9, run=4.25, cone=2., check=.15, up=3., shows=2.2, floor=None, rough=.18, sway=2.):
         self.random = random.Random(seed)
-        self.moles = Moles(holes, seconds, self.random)
+        self.moles = Moles(holes, seconds, self.random, up=up)
+        self.shows, self.floor, self.rough, self.sway = shows, floor, rough, sway
+        self.heights = {}
         self.holes, self.seconds, self.now = holes, seconds, 0.
         self.x, self.z = sign[:2]
         self.view = post.view + self.random.gauss(0, 4)
@@ -132,18 +141,27 @@ class Round:
         self.order('tap')
         self.wait(.04)
 
+    def off(self, what):
+        """Metres the ground at a place is off the map, the same for the whole round"""
+        return self.heights.setdefault(what, self.random.gauss(0, self.rough))
+
     def picture(self):
         """(when it was taken, fix, question marks on it)"""
         taken = self.now - self.age
         when, place, shown = next((p for p in reversed(self.pictures) if p[0] <= taken), self.pictures[0])
+        # The camera comes after her
+        behind = next((p[1] for p in reversed(self.pictures) if p[0] <= taken - .12), place)
+        view = self.view + self.random.gauss(0, self.sway if math.dist(place, behind) > .1 else self.sway / 4)
         self.pictures = self.pictures[-200:]
         found = []
         for one, (hole, since, hit) in shown.items():
             at = self.holes[hole]
-            if one == 2 or hit is not None or not .5 <= when - since <= 2.83:
+            if one == 2 or hit is not None or not .5 <= when - since <= .5 + self.shows:
                 continue
-            if self.random.random() < self.read * clear(place, self.view, at):
-                x, y, depth = mark_at(math.dist(place, at[:2]), angle_diff(bearing(place, at), self.view))
+            floor = self.floor(place) if self.floor is not None else None
+            rise = 0. if floor is None else at[2] - floor + self.off(at) - self.off((place[0] // 2, place[1] // 2))
+            if self.random.random() < self.read * clear(behind, view, at, rise):
+                x, y, depth = mark_at(math.dist(behind, at[:2]), angle_diff(bearing(behind, at), view), rise)
                 # As on the films: 5 px, 8 px, and one that just came up is bigger
                 size = GLYPH_AT / depth * self.random.uniform(.85, 1.15) * (1.35 if when - since < .8 else 1.)
                 found.append((x + self.random.gauss(0, 5), y + self.random.gauss(0, 8), size))
@@ -166,10 +184,19 @@ def play(plid, post, seed=0, **kwargs):
         Round: After its last second
     """
     spec, holes, sign = course(plid)
-    game = Round(holes, sign, post, float(spec.parsed_params()['challengeTime']), seed=seed, **kwargs)
-    seen = []
     walk = load_walk(spec.plane)
-    pilot = Pilot(game, spec, holes, post, free=lambda a, b: straight(walk, a, b),
+
+    @lru_cache(maxsize=None)
+    def ground(x, z):
+        return _floor(walk.mesh, (x, z))
+
+    def floor(here):
+        # The holes are 1 m apart in height at 20267
+        return ground(round(here[0], 1), round(here[1], 1))
+
+    game = Round(holes, sign, post, float(spec.parsed_params()['challengeTime']), seed=seed, floor=floor, **kwargs)
+    seen = []
+    pilot = Pilot(game, spec, holes, post, floor=floor, free=lambda a, b: straight(walk, a, b),
                   see=lambda image, here, view, all_, floor: holes_of(seen, here, view, all_, floor),
                   clock=lambda: game.now)
     due, score = 0., 0
@@ -185,7 +212,7 @@ def play(plid, post, seed=0, **kwargs):
                 pilot.scored()
             score = points[0]
         pilot.look(None, fix, game.now, taken)
-        pilot.act(lambda: game.wait(game.check) or True)
+        pilot.act(lambda: game.wait(game.check * game.random.uniform(.7, 2.)) or True)
     return game
 
 
