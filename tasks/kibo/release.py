@@ -19,10 +19,10 @@ from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from module.config.config_file import ConfigFile
 from tasks.kibo.box_record import RAISED_LEVEL, BoxKibo
-from tasks.kibo.box_rules import KIBO_SIGNS, parse_kibo_genes
+from tasks.kibo.box_rules import KIBO_SIGNS, RARE_SPECIES, parse_kibo_genes
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.value import (
-    FACTOR_GOLD, FACTOR_PURPLE, FACTOR_SHINY, ORDINARY, PARTNER, RARE_SPECIES, STAT_ATTR, grade_rank)
+    FACTOR_GOLD, FACTOR_PURPLE, FACTOR_SHINY, ORDINARY, PARTNER, STAT_ATTR, grade_rank)
 from tasks.kibo_planner.catalog import family_chain
 from tasks.kibo_planner.model import kibo_plan_load
 

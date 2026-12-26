@@ -196,6 +196,19 @@ class TestInventory:
         main.run()
         assert main.device.locks == []
 
+    def test_a_rare_one_is_locked_by_its_species(self, make):
+        """A 珍迹 has no mark in the box. Also one that a version before 12-26 recorded as an ordinary kibo"""
+        for setting, locks in ((False, []), (True, [(1, 0, 1)])):
+            main = make({1: {(0, 0): [plain()], (0, 1): [plain(species_id=500220, species_name='星云伊欧')]}},
+                        AutoLockPrecious=False)
+            main.run()
+            record = BoxRecord.for_config(main.config)
+            record.at(1, 0, 1).rare, record.times = False, {}
+            record.save()
+            main.config.KiboBox.AutoLockPrecious = setting
+            main.run()
+            assert main.device.locks == locks
+
 
 class TestStrategy:
     def test_off_never_opens_the_release_mode(self, make):

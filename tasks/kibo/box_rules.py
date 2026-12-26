@@ -96,6 +96,11 @@ class GeneEntry:
     matched: bool = True
 
 
+# KiboSpecies ids of the 珍迹 kibo of the open world, pet.petrare 9: 星云伊欧, 绒心布里尼. In the box nothing but the
+# species tells one: name and slot are those of an ordinary kibo (three 星云伊欧, 12-26)
+RARE_SPECIES = frozenset({500220, 500313})
+
+
 @dataclass
 class KiboRecord:
     """Structured snapshot of one Kibo specimen in `奇波小屋` (KiboBox)."""
@@ -103,6 +108,7 @@ class KiboRecord:
     species_name: str = ''
     is_shiny: bool = False
     is_starlight: bool = False
+    # Named 珍迹, of one of RARE_SPECIES, or with the pill 特殊
     is_rare: bool = False
     # Gold or rainbow
     has_crown: bool = False
@@ -120,6 +126,9 @@ class KiboRecord:
     # Parts of the panel that were not read ('name', 'grades', 'factors' ...). A kibo with any is never released:
     # what was not seen may be the best of it
     unread: Tuple[str, ...] = ()
+
+    def __post_init__(self):
+        self.is_rare = self.is_rare or self.species_id in RARE_SPECIES
 
 
 @dataclass

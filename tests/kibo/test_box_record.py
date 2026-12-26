@@ -10,7 +10,8 @@ from tasks.kibo.release import (
 
 GRADES = ('hp', 'atk', 'def', 'mdef', 'crit', 'spd')
 BIRD = KiboSpecies.find('火花雀').id
-IO = KiboSpecies.find('星云伊欧').id
+# Any but the 珍迹: 攻击 and 暴击率 are recommended for it
+IO = KiboSpecies.find('黄羽阿尔比').id
 
 
 def kibo(col=0, row=0, house=1, species=BIRD, grade='D', genes=('胆识·普通',), **kwargs):
@@ -52,7 +53,7 @@ class TestBoxRecord:
         record = judged(tmp_path, [main, partner, best, kibo(3), kibo(4)])
         assert [k.verdict for k in record.kibo] == ['ordinary', 'partner', 'combat', 'ordinary', 'ordinary']
         assert [k.col for k in record.best()] == [2, 1]
-        assert '01号小屋 1排3列 星云伊欧' in best.text()
+        assert '01号小屋 1排3列 黄羽阿尔比' in best.text()
 
     def test_rewards_of_the_day(self, tmp_path):
         """The day of the game starts at 04:00 (UTC+8), what went before does not count"""
@@ -114,10 +115,8 @@ class TestRelease:
         assert one not in release_plan(rows, policy).go
 
     def test_good_stat_with_a_bad_factor_stays(self, tmp_path):
-        # 攻击 is recommended for it
-        alby = KiboSpecies.find('黄羽阿尔比').id
-        good = kibo(0, species=alby, stats={'atk': 'SS'}, genes=['好胜·普通', '鲁莽'])
-        rows = judged(tmp_path, [good] + [kibo(i, species=alby) for i in range(1, 5)]).kibo
+        good = kibo(0, species=IO, stats={'atk': 'SS'}, genes=['好胜·普通', '鲁莽'])
+        rows = judged(tmp_path, [good] + [kibo(i, species=IO) for i in range(1, 5)]).kibo
         plan = release_plan(rows, ReleasePolicy(mode='always', keep_count=1, grade_ceiling='SSS'))
         assert good not in plan.go and '攻击 SS' in plan.stay[good.slot]
 
