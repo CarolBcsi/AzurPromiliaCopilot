@@ -41,7 +41,7 @@ from tasks.combat.field import FIGHT_LOCKON
 from tasks.explore.minigames.camp_labels import read_labels
 from tasks.kibo.box_full import kibo_box_free, kibo_box_is_full
 from tasks.kibo.catch import (
-    AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, KNOCK_OUTS, REFUNDS_IN_ROW, AimStopped, wild_fly_sweep)
+    AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, KNOCK_OUTS, REFUNDS_IN_ROW, VIEW_PITCH, AimStopped, wild_fly_sweep)
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.lost_cards import LostCards
@@ -176,9 +176,7 @@ AIM_RISES = 4
 # Px of a drag on the world HUD that lifts the view for one, and how often on a way
 LIFT_VIEW = 80
 LIFTS = 2
-# Degrees the view looks up after a ride or a landing: the horizon is 60 px above the middle. Those of a lift, 54 for
-# two on the pictures of 12-25; the view stays so on foot. Px of the focal length
-VIEW_PITCH = -5.5
+# Degrees of a lift, 54 for two on the pictures of 12-25; the view stays so on foot. Px of the focal length
 LIFT_DEGREES = 27.
 VIEW_FOCAL = 623.5
 AIM_WORD_REACH = (110, 85)

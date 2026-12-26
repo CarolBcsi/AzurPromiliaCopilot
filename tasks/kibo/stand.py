@@ -30,6 +30,10 @@ KIBO_BODY = 1.
 SIGHT_STEP = 2.
 # Metres of a step back from a fight, 0.8 s at a run
 STEP_METRES = 5.
+# Metres from her back to the camera
+CAMERA_BOOM = 5.
+# Degrees up to a plate the level view still shows well: its picture ends at 17
+LEVEL_UP = 10.
 
 
 class Attackers(NamedTuple):
@@ -46,6 +50,10 @@ class Stand(NamedTuple):
     metres: float
     # Of the ground here, None if not known
     height: float = None
+    # Of a camp high above the ground (high.py): metres it is above the ground here, None for every other camp
+    rise: float = None
+    # And if nothing solid is known to stand between
+    free: bool = True
 
     @property
     def bearing(self):
@@ -54,6 +62,22 @@ class Stand(NamedTuple):
             float: World bearing of the camp from here
         """
         return math.degrees(math.atan2(self.camp[0] - self.position[0], self.camp[1] - self.position[1])) % 360
+
+    @property
+    def up(self):
+        """
+        Returns:
+            float: Degrees from the camera up to the plate of a kibo of the camp
+        """
+        return math.degrees(math.atan2(self.rise or 0., self.metres + CAMERA_BOOM))
+
+    @property
+    def is_over(self):
+        """
+        Returns:
+            bool: If the camp is above the picture of the level view
+        """
+        return self.up > LEVEL_UP
 
 
 def outside_metres(group):

@@ -25,6 +25,7 @@ from tasks.combat.boss_count import BOSS_DAILY_LIMIT, BOSS_LOOK_SECONDS, BossUse
 from tasks.kibo.box_full import kibo_room_kept, kibo_room_special
 from tasks.kibo.catch import KIBO_OVER, KNOCK_OUTS
 from tasks.kibo.catch_record import first_catches
+from tasks.kibo.high import forget_high, high_camp_at, high_stand
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.shut import RIDING, UNSEEN
@@ -849,6 +850,8 @@ class FarmState:
         self.learned = {k: [int(v[0]), int(v[1])] for k, v in (data.get('learned') or {}).items()}
         if data.get('look', 1) != LOOK:
             self.learned = {k: only_found(*v) for k, v in self.learned.items() if v[1]}
+        if not data.get('high'):
+            forget_high(self.learned)
         self.ways = {k: float(v) for k, v in (data.get('ways') or {}).items()}
         # spot key -> time.time() of the last visit that counted, for the refill of the camps
         self.looked = {k: float(v) for k, v in (data.get('looked') or {}).items() if float(v) > now - 86400}
@@ -978,6 +981,8 @@ class FarmState:
             return
         self.file.save({
             'look': LOOK,
+            # The visits below camps high above the ground are forgotten, see forget_high()
+            'high': True,
             'date': self.date,
             'ready': {k: round(v, 1) for k, v in self.ready.items()},
             'resync': self.resync,
@@ -1020,6 +1025,8 @@ class KiboFarmMixin(WalkLimitMixin):
     kibo_stand = None
     # On a short walk between the two
     _kibo_stand_walks = False
+    # If the camp of the last plan is high above the ground and no place nearby shows it: that is no empty one
+    kibo_no_stand = False
     # time.time() of the last look at the big map for special kibo markers (shiny hunt)
     _farm_special_at = 0.
     # The farm mode uses cards only: what is not proven ordinary is never attacked, whatever SpecialKibo.Unproven says.
@@ -1187,16 +1194,21 @@ class KiboFarmMixin(WalkLimitMixin):
             target (RouteTarget | None): Of it, for the height of its ground
 
         Returns:
-            Stand | None: Where she stands for it, None for a camp where nobody attacks by itself
+            Stand | None: Where she stands for it, None for a camp where nobody attacks by itself. For one high above
+                the ground where it is in the picture, None and `kibo_no_stand` if there is no such place
         """
         self.kibo_stand = self.kibo_stand_next = None
-        if not attackers_near(plane, position):
+        self.kibo_no_stand = False
+        high = high_camp_at(plane, position)
+        if high is None and not attackers_near(plane, position):
             return None
         here = self.minimap.position if self.minimap.plane == plane and not self.world_held else None
         if here is None or math.dist(here, position) > STAND_FROM_HERE:
             # She comes by a teleport, from the landing next to it
             near = [t.landing[:2] for t in self.world_teleports(plane)]
             here = min(near, key=lambda landing: math.dist(landing, position), default=here)
+        if high is not None:
+            return self._kibo_stand_high(plane, *high, here)
         stand = camp_stand(self.nav_walk(plane), plane, position, height=(getattr(target, 'height', None) or None),
                            start=here)
         if stand is None:
@@ -1206,6 +1218,39 @@ class KiboFarmMixin(WalkLimitMixin):
                         f'{stand.metres:.0f} m off')
         self.kibo_stand_next = stand
         return stand
+
+    def _kibo_stand_high(self, plane, camp, height, start):
+        """
+        Args:
+            plane (int):
+            camp (tuple[float, float]): High above the ground
+            height (float): Its own
+            start (tuple[float, float] | None): Where she comes from
+
+        Returns:
+            Stand | None: See kibo_stand_plan()
+        """
+        stand = high_stand(self.nav_walk(plane), plane, camp, height, start=start,
+                           landings=[t.landing[:2] for t in self.world_teleports(plane)])
+        if stand is None:
+            self.kibo_no_stand = True
+            logger.info(f'这里的奇波在高处，周围没有能看到它的落脚点，不算空的 / '
+                        f'The kibo at {camp} are up high and no place nearby shows them, that is no empty camp')
+        else:
+            logger.info(f'Kibo camp {camp} is {stand.rise:.0f} m above {stand.position}, {stand.metres:.0f} m off: '
+                        f'looked at from there, {stand.up:.0f} degrees up')
+        self.kibo_stand_next = stand
+        return stand
+
+    def kibo_unsure(self):
+        """
+        Returns:
+            bool: If nobody in sight tells nothing of the camp she came for: it is high above the ground, and she does
+                not stand where it shows
+        """
+        stand = self.kibo_stand
+        return self.kibo_no_stand or stand is not None and stand.rise is not None and (
+            not stand.free or self.kibo_stand_here() is None)
 
     def _kibo_stand_goto(self, position, **kwargs):
         """
@@ -1236,6 +1281,9 @@ class KiboFarmMixin(WalkLimitMixin):
             bool: If she went
         """
         stand, here = self.kibo_stand, self.minimap.position
+        if stand is not None and stand.rise is not None:
+            # Below it there is only the ground
+            return False
         self.kibo_stand = None
         if stand is None or here is None or math.dist(here, stand.camp) > stand.metres + STAND_GONE \
                 or self.is_special_here(census=False):
@@ -1266,7 +1314,8 @@ class KiboFarmMixin(WalkLimitMixin):
         if stand is None:
             return
         throws = [(throw['rate'], throw['result']) for throw in self.throws_log]
-        logger.info(f'[KiboStand] {math.dist(self.minimap.position, stand.camp):.0f} m from the camp {stand.camp}: '
+        up = f', {stand.up:.0f} degrees up' if stand.rise is not None else ''
+        logger.info(f'[KiboStand] {math.dist(self.minimap.position, stand.camp):.0f} m from the camp {stand.camp}{up}: '
                     f'{result}, {"locked" if self.kibo_seen or throws else "no lock"}, throws {throws}')
 
     def farm_goto_spot(self, spot):
@@ -1274,15 +1323,18 @@ class KiboFarmMixin(WalkLimitMixin):
         Navigate to `spot` unless already standing within arrival tolerance on the same map.
 
         Returns:
-            bool: True if arrived at `spot` (or engaged target boss/camp during approach)
+            bool: True if arrived at `spot` (or engaged target boss/camp during approach). False without a step if
+                `kibo_no_stand`
         """
-        self.farm_near_only = False
+        self.farm_near_only = self.kibo_no_stand = False
         if not self.world_held and self.farm_is_at_spot(spot):
             if self.kibo_stand is not None and math.dist(self.kibo_stand.camp, spot.position) > SAME_CAMP:
                 # Of the camp before, a look here must not lead into that one
                 self.kibo_stand = None
             return True
         stand = self.kibo_stand_plan(spot.plane, spot.position, spot.target) if spot.kind != 'boss' else None
+        if self.kibo_no_stand:
+            return False
         if spot.kind == 'boss' and self.is_in_main():
             # Out on the walk up to it, the own kibo attacks before she has read what stands there
             self.kibo_follower_away()
@@ -1303,7 +1355,10 @@ class KiboFarmMixin(WalkLimitMixin):
                     # They came at her on the way
                     self.kibo_stand = stand
                     return True
-                logger.info('Not at the place outside of their alarm')
+                logger.info('Not at the place to stand')
+                if stand.rise is not None:
+                    # Under the camp nobody shows
+                    return False
             # A way that was given up to the one is no better to the other, 16 m on
             arrived = not (stand is not None and self.walk_given_up) and self.kibo_goto(
                 spot.plane, spot.position, threshold=threshold, height=height)
@@ -1441,7 +1496,9 @@ class KiboFarmMixin(WalkLimitMixin):
             steps = self.kibo_approach(bearing, far=far, plate_y=plate_y)
             if self.kibo_sighted is not None:
                 self.kibo_sighted['runs'] = steps
-            if flying and not [p for p in guard_plates(self.device.screenshot()) if has_label(self.device.image, p)]:
+            up = (self.kibo_sighted or {}).get('up')
+            if flying and up is None and not [
+                    p for p in guard_plates(self.device.screenshot()) if has_label(self.device.image, p)]:
                 # It flew on while the character turned: once more where it is now
                 bearing = self.kibo_look(**look)
                 if bearing is None:
@@ -1996,6 +2053,10 @@ class KiboFarmMixin(WalkLimitMixin):
                 state.ready[spot.key] = now_fn() + LEFT_SECONDS
                 stats.visit(spot, 'special')
                 continue
+            if self.kibo_no_stand and spot.kind != 'boss':
+                blocked.add(spot.key)
+                stats.visit(spot, 'unseen')
+                continue
             if not arrived:
                 state.ready[spot.key] = now_fn() + 300.0
                 if self.walk_given_up:
@@ -2106,7 +2167,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.ready[spot.key] = now_fn() + LEFT_SECONDS
                     state.save()
                     continue
-                if res in ('none', 'caught', 'missed', 'killed') and not near_only:
+                if res in ('none', 'caught', 'missed', 'killed') and not near_only and not (
+                        res == 'none' and self.kibo_unsure()):
                     state.learn(spot, res != 'none')
                 now_ts = now_fn()
                 if res == 'killed':
