@@ -2547,7 +2547,7 @@ class KiboCatchUI(UI):
                                     'offset': offset if plate else None, 'sighted': self.kibo_sighted,
                                     'count': card_count, 'panel': progress, 'result': 'unknown'})
             # At once: a run that ends with an error has lost its cards too
-            lost.add([row['result'] for row in self.throws_log], special=not keep_room)
+            lost.add(self.throws_log, special=not keep_room)
             logger.info(f'Star-link throw {thrown}: plate {plate}, offset {offset if plate else "-"}')
 
         self.knocked_out = self.knocked_out + 1 if knocked and result != 'caught' else 0
@@ -2582,7 +2582,7 @@ class KiboCatchUI(UI):
             stock.save()
         if result == 'caught' and self.caught_kibo is not None:
             self._catch_record_add()
-        lost.add([row['result'] for row in self.throws_log], special=not keep_room)
+        lost.add(self.throws_log, special=not keep_room)
         self.aim_frames_save(result, boss=bool(boss))
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')

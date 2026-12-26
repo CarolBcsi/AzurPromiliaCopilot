@@ -12,8 +12,9 @@ from module.base.server_day import server_day
 from module.config.config import Config
 from tasks.kibo import lost_cards
 from tasks.kibo.catch import REFUNDS_IN_ROW, CardSlot
-from tasks.kibo.lost_cards import LOST_IN_ROW, LostCards
+from tasks.kibo.lost_cards import LOST_CATCHES, LOST_IN_ROW, UNREAD_CHANCE, LostCards
 from tasks.kibo.special_catch import REFUNDS_AROUND, ZERO_LOOKS
+from tests.conftest import lost_row
 from tests.kibo.test_catch import _StubCatchUI, _StubTimer
 from tests.kibo.test_special import Catcher
 
@@ -189,35 +190,51 @@ class TestCatch:
         ui.CATCH_PACK = False
         assert ui.catch(card='cheapest', throws=8) == 'missed' and len(ui.throws_log) == 8
         # What comes back is not lost
-        assert LostCards.for_config(None).cards == 1
+        assert LostCards.for_config(None).rows['cards'] == (1, .7)
         # A boss has a loop of its own
         ui = _Cards([70.] * 3, results=['back'] * 9)
         assert ui.catch(card='blue', boss=True, throws=6) == 'missed' and len(ui.throws_log) == 6
 
 
+def throws(*results):
+    return [{'result': result, 'rate': 50.} for result in results]
+
+
 class TestLostCards:
     def test_a_row(self, lost_cards_file, monkeypatch):
-        LostCards(lost_cards_file).add(['hit_failed', 'miss_refunded', 'likely', 'unknown'])
-        assert LostCards(lost_cards_file).cards == 2
-        LostCards(lost_cards_file).add(['hit_failed', 'caught', 'hit_failed'])
-        assert LostCards(lost_cards_file).cards == 1
+        LostCards(lost_cards_file).add(throws('hit_failed', 'miss_refunded', 'likely', 'unknown'))
+        assert LostCards(lost_cards_file).rows['cards'] == (2, 1.)
+        LostCards(lost_cards_file).add(throws('hit_failed', 'caught', 'hit_failed'))
+        assert LostCards(lost_cards_file).rows['cards'] == (1, .5)
         for _ in range(LOST_IN_ROW - 2):
-            LostCards(lost_cards_file).add(['hit_failed'])
+            LostCards(lost_cards_file).add(throws('hit_failed'))
         assert not LostCards(lost_cards_file).is_over()
-        LostCards(lost_cards_file).add(['hit_failed'])
+        LostCards(lost_cards_file).add(throws('hit_failed'))
         assert LostCards(lost_cards_file).is_over()
         # A special kibo has a row of its own, and the next day is a new one
         assert not LostCards(lost_cards_file).is_over(special=True)
         monkeypatch.setattr(lost_cards, 'server_day', lambda: 'tomorrow')
         assert not LostCards(lost_cards_file).is_over() and server_day() != 'tomorrow'
 
+    @pytest.mark.parametrize('rate, cards', [
+        (100., LOST_IN_ROW), (50., LOST_IN_ROW), (8., LOST_CATCHES / .08), (5., LOST_CATCHES / .05),
+        # A reading that is broken runs into the wall as well
+        (0., LOST_CATCHES / UNREAD_CHANCE)])
+    def test_weak_cards_get_more(self, lost_cards_file, rate, cards):
+        # A long row at a low rate is bad luck, nothing is wrong
+        cards = round(cards)
+        LostCards(lost_cards_file).add(lost_row(cards - 1, rate=rate))
+        assert not LostCards(lost_cards_file).is_over()
+        LostCards(lost_cards_file).add(lost_row(1, rate=rate))
+        assert LostCards(lost_cards_file).is_over()
+
     def test_told_after_each_card(self, lost_cards_file):
-        LostCards(lost_cards_file).add(['hit_failed'] * 3)
+        LostCards(lost_cards_file).add(throws(*['hit_failed'] * 3))
         lost = LostCards(lost_cards_file)
         for results, cards in ((['unknown'], 4), (['miss_refunded'], 3), (['miss_refunded', 'unknown'], 4),
                                (['miss_refunded', 'caught'], 0), (['miss_refunded', 'caught', 'unknown'], 1)):
-            lost.add(results)
-            assert LostCards(lost_cards_file).cards == cards
+            lost.add(throws(*results))
+            assert LostCards(lost_cards_file).rows['cards'] == (cards, cards / 2)
 
     def test_an_error_after_the_throw(self, lost_cards_file):
         # A crash that comes again and again is what the wall is for
@@ -225,7 +242,7 @@ class TestLostCards:
         ui.starlink_card_count = lambda: 1 / 0
         with pytest.raises(ZeroDivisionError):
             ui.catch(card='cheapest')
-        assert len(ui.throws_log) == LostCards(lost_cards_file).cards == 1
+        assert len(ui.throws_log) == 1 and LostCards(lost_cards_file).rows['cards'] == (1, .7)
 
     def test_no_card_is_missing_then(self, lost_cards_file):
         # They did not run out: none are made at home for it
@@ -233,7 +250,7 @@ class TestLostCards:
         main = KiboCatch.__new__(KiboCatch)
         main.config = SimpleNamespace(cross_get=lambda *args, **kwargs: True)
         assert main.kibo_craft_cards()
-        LostCards(lost_cards_file).add(['hit_failed'] * LOST_IN_ROW)
+        LostCards(lost_cards_file).add(lost_row())
         assert not main.kibo_craft_cards()
 
     def test_no_star_link_after_it(self, lost_cards_file):
@@ -246,7 +263,7 @@ class TestLostCards:
         ui.in_starlink = True
         assert ui.catch(card='cheapest', throws=5) == 'no_card' and len(ui.aims) == aims == LOST_IN_ROW
         assert ui.catch(card='cheapest', throws=1, keep_room=False) == 'missed'
-        assert (LostCards(lost_cards_file).cards, LostCards(lost_cards_file).special) == (LOST_IN_ROW, 1)
+        assert LostCards(lost_cards_file).rows == {'cards': (LOST_IN_ROW, .7 * LOST_IN_ROW), 'special': (1, .7)}
 
 
 class TestSpecial:
@@ -272,10 +289,10 @@ class TestSpecial:
 
     def test_too_many_cards_lost_today(self, config, lost_cards_file):
         main = Catcher(config, '异色小浮蝶', ['caught'])
-        LostCards(lost_cards_file).add(['hit_failed'] * LOST_IN_ROW)
+        LostCards(lost_cards_file).add(lost_row())
         assert main.special_run(None) == 'caught'
         main = Catcher(config, '异色小浮蝶', ['caught'])
-        LostCards(lost_cards_file).add(['hit_failed'] * LOST_IN_ROW, special=True)
+        LostCards(lost_cards_file).add(lost_row(), special=True)
         main.special_face = lambda: None
         assert main.special_run(None) == 'left' and main._special_end == 'lost' and not main.log
 

@@ -15,9 +15,16 @@ ZERO_TEXT = {
     'hp': '成功率 0%（血量过高），没有扔卡 / Catch rate 0% (its HP is too high), no card thrown',
     'level': '成功率 0%（等级过高），没有扔卡 / Catch rate 0% (its level is too high), no card thrown',
 }
+# The cards of a row end the day when both hold: their number, and the catches that their rates promised. With the
+# number alone bad luck ended 82 % of the days at a first rate of 5 % and 40 % at 8 % (150 cards a day, simulated). With
+# 4 catches it was 12 %, with 6 of them 1 %: 72 and 48 cards then
 LOST_IN_ROW = 20
-LOST_TEXT = (f'连续 {LOST_IN_ROW} 张星结卡没有抓到奇波，今天不再扔卡，4:00 之后继续 / '
-             f'{LOST_IN_ROW} star-link cards in a row without a catch, no more cards today, on again after 04:00')
+LOST_CATCHES = 6.
+# For a card at a rate that could not be read: a reading that is broken runs into the wall too
+UNREAD_CHANCE = 0.2
+LOST_TEXT = (f'连续 {LOST_IN_ROW} 张以上星结卡没有抓到奇波，按成功率早该抓到了，今天不再扔卡，4:00 之后继续 / '
+             f'More than {LOST_IN_ROW} star-link cards in a row without a catch, against their rates: no more cards '
+             f'today, on again after 04:00')
 
 
 def is_catch_over(config):
@@ -35,8 +42,8 @@ class LostCards:
     """
     config/<config>.kibo_lost_cards.json: {'day', 'cards', 'special'}
 
-    day: The game day of the numbers
-    cards: Cards lost in a row at ordinary kibo and bosses
+    day: The game day of the rows
+    cards: Of the cards lost in a row at ordinary kibo and bosses: [how many, the sum of their rates (1.0 for 100 %)]
     special: The same at special kibo: a bad day of a farm does not cost the player one of those
     """
     def __init__(self, file, readonly=False):
@@ -44,10 +51,9 @@ class LostCards:
         self.readonly = readonly
         data = file.load() if not readonly and file.exists() else {}
         today = data.get('day') == server_day()
-        self.cards = int(data.get('cards') or 0) if today else 0
-        self.special = int(data.get('special') or 0) if today else 0
+        self.rows = {name: tuple(data.get(name) or (0, 0.)) if today else (0, 0.) for name in ('cards', 'special')}
         # Before the kibo that add() is told of
-        self._before = {'cards': self.cards, 'special': self.special}
+        self._before = dict(self.rows)
 
     @classmethod
     def for_config(cls, config):
@@ -59,24 +65,26 @@ class LostCards:
             bool: If no card flies any more today. Asked before a kibo, not between two cards at one: the last one may
                 take the row above the number
         """
-        return (self.special if special else self.cards) >= LOST_IN_ROW
+        cards, chance = self.rows['special' if special else 'cards']
+        return cards >= LOST_IN_ROW and chance >= LOST_CATCHES
 
-    def add(self, results, special=False):
+    def add(self, throws, special=False):
         """
         Args:
-            results (list[str]): Of all throws at this kibo so far in their order, as in KiboCatchUI.throws_log:
-                told again after each card, 'unknown' in the air. A card that came back is none, one that was most
-                likely a catch neither counts nor ends the row
+            throws (list[dict]): All throws at this kibo so far in their order, KiboCatchUI.throws_log: told again
+                after each card, its 'result' is 'unknown' in the air. A card that came back is none, one that was
+                most likely a catch neither counts nor ends the row
         """
         name = 'special' if special else 'cards'
-        count = self._before[name]
-        for result in results:
-            if result == 'caught':
-                count = 0
-            elif result in ('hit_failed', 'unknown'):
-                count += 1
-        if count == getattr(self, name):
+        cards, chance = self._before[name]
+        for throw in throws:
+            if throw['result'] == 'caught':
+                cards, chance = 0, 0.
+            elif throw['result'] in ('hit_failed', 'unknown'):
+                cards += 1
+                chance = round(chance + (throw.get('rate') or 100 * UNREAD_CHANCE) / 100, 3)
+        if (cards, chance) == self.rows[name]:
             return
-        setattr(self, name, count)
+        self.rows[name] = cards, chance
         if not self.readonly:
-            self.file.save({'day': server_day(), 'cards': self.cards, 'special': self.special})
+            self.file.save({'day': server_day(), **self.rows})

@@ -27,12 +27,13 @@ from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FieldCombat
 from tasks.combat.world_fight import WorldFight, WorldFightOver
 from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
-from tasks.kibo.lost_cards import LOST_IN_ROW, LostCards
+from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.stock import CardStockRecord
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.target import RouteTarget
 from tasks.world.keywords import WorldBoss
 from tests.combat.test_field import field, frame
+from tests.conftest import lost_row
 
 
 def collection_image(rel):
@@ -768,7 +769,7 @@ class TestBossWeakenAndCatch:
         assert stub.unread == [1, 0, 0]
 
     def test_too_many_cards_lost_today(self, tmp_path, lost_cards_file):
-        LostCards(lost_cards_file).add(['hit_failed'] * LOST_IN_ROW)
+        LostCards(lost_cards_file).add(lost_row())
         stub = StubBossCatch(tmp_path, [], [])
         assert stub.boss_weaken_and_catch(WorldBoss.find('WorldBoss_1001004')).status == 'no_boss_cards'
         assert not stub.fight_calls
@@ -941,7 +942,7 @@ class TestBossWeakenAndCatch:
 
     def test_world_fight_after_too_many_lost_cards(self, monkeypatch, lost_cards_file):
         # The elite is beaten all the same, and no card is missing
-        LostCards(lost_cards_file).add(['hit_failed'] * LOST_IN_ROW)
+        LostCards(lost_cards_file).add(lost_row())
         wf = WorldFight(config=Config('template', task='WorldFight'),
                         device=type('D', (), {'image': np.zeros((720, 1280, 3), dtype=np.uint8)})())
         wf.config.WorldFight.CatchBoss = True

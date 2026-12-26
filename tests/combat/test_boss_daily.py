@@ -19,9 +19,10 @@ from tasks.combat.field import FieldWorldGuard
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, FarmState
 from tasks.kibo.kibo import KiboCatch
-from tasks.kibo.lost_cards import LOST_IN_ROW, LostCards
+from tasks.kibo.lost_cards import LostCards
 from tasks.map.keywords import Teleport
 from tasks.world.keywords import WorldBoss
+from tests.conftest import lost_row
 
 
 class _DummyCounter:
@@ -286,7 +287,7 @@ def test_catch_then_kill_switches_to_kill_at_catch_goal_and_always_kills_spiketa
     assert calls == ['away', ('catch', 1001004), 'away', ('catch', 1001004), 'away', ('kill', 1001004),
                      'away', ('kill', 1001001)]
     # Too many cards lost today: beaten all the same
-    LostCards(lost_cards_file).add(['hit_failed'] * LOST_IN_ROW)
+    LostCards(lost_cards_file).add(lost_row())
     assert runner.boss_daily_fight_spot(butterfly, 'catch_then_kill', 9, rec, 'boss', 5, 5).status == 'died'
     assert calls[-1] == ('kill', 1001004)
 

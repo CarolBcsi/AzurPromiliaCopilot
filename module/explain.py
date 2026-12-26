@@ -437,20 +437,20 @@ EXPLAIN = _table({
          'Make some room in 奇波小屋, APC then goes on by itself; it releases nothing by itself'),
     ),
     'special_cards_lost': (
-        ('特殊奇波连续 20 张卡没抓到，今天不再扔',
-         '20 star-link cards in a row caught no special kibo, no more cards at them today'),
-        ('可能只是运气不好，也可能是捕捉出了问题；先停下来，免得把卡丢光，普通奇波照常抓',
-         'It may be bad luck, or something is wrong with catching; it stops before all cards are gone, ordinary kibo '
-         'are caught as usual'),
+        ('特殊奇波的星结卡连续落空，今天不再扔',
+         'Too many star-link cards in a row caught no special kibo, no more cards at them today'),
+        ('连续 20 张以上没抓到，按成功率早该抓到好几只了，可能是捕捉出了问题；先停下来，免得把卡丢光，普通奇波照抓',
+         'More than 20 in a row without a catch, their rates promised several: something may be wrong with catching. '
+         'It stops before all cards are gone, ordinary kibo are caught as usual'),
         ('4:00 之后会自己继续；第二天还这样，在「实用工具 → 生成反馈包」里打包日志，发到 GitHub issue',
          'It goes on by itself after 04:00; if it happens again, pack the logs with Tools > Feedback Pack and post '
          'them in a GitHub issue'),
     ),
     'cards_lost': (
-        ('连续 20 张星结卡没抓到奇波，今天不再扔卡', '20 star-link cards in a row caught nothing, no more cards today'),
-        ('可能只是运气不好，也可能是捕捉出了问题；先停下来，免得把卡丢光，特殊奇波和其它任务照常',
-         'It may be bad luck, or something is wrong with catching; it stops before all cards are gone, special kibo '
-         'and other tasks go on as usual'),
+        ('星结卡连续落空，今天不再扔卡', 'Too many star-link cards in a row caught nothing, no more cards today'),
+        ('连续 20 张以上没抓到，按成功率早该抓到好几只了，可能是捕捉出了问题；先停下来，免得把卡丢光，其它照常',
+         'More than 20 in a row without a catch, their rates promised several: something may be wrong with catching. '
+         'It stops before all cards are gone, special kibo and other tasks go on as usual'),
         ('4:00 之后会自己继续；第二天还这样，在「实用工具 → 生成反馈包」里打包日志，发到 GitHub issue',
          'It goes on by itself after 04:00; if it happens again, pack the logs with Tools > Feedback Pack and post '
          'them in a GitHub issue'),

@@ -103,6 +103,11 @@ def kibo_box_file(monkeypatch):
     return file
 
 
+def lost_row(cards=20, rate=100.):
+    """Throws for LostCards.add(): so many cards in a row lost at that rate, by default as many as end the day"""
+    return [{'result': 'hit_failed', 'rate': rate}] * cards
+
+
 @pytest.fixture(autouse=True)
 def lost_cards_file(monkeypatch):
     """

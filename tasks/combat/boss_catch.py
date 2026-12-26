@@ -565,7 +565,7 @@ class BossCatchMixin:
             self._catches_close(None)
         self._catch_record_add(panel=named)
         # catch() booked its card as lost
-        LostCards.for_config(self.config).add(['caught'])
+        LostCards.for_config(self.config).add([{'result': 'caught'}])
 
     def boss_shiny_refused(self, name):
         """
