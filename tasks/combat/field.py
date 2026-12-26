@@ -1368,8 +1368,8 @@ class FieldWorldGuard:
         plane, position = self.minimap.plane, self.minimap.position
         if not plane or position is None:
             return None
-        return special_kibo_near(self.config, plane, position, metres=SPECIAL_KIBO_METRES,
-                                 since=time.time() - SPECIAL_KIBO_AGE)
+        return self.rare_near() or special_kibo_near(self.config, plane, position, metres=SPECIAL_KIBO_METRES,
+                                                     since=time.time() - SPECIAL_KIBO_AGE)
 
     def field_special_marker(self):
         return self.handle_special_marker()

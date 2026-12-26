@@ -222,9 +222,13 @@ class TestShowcase:
         # seen again: nothing new
         assert main.hatch_showcase_note().cn == '火花雀'
 
+    @pytest.mark.parametrize('read, species, label', [
+        ('异色火花雀', '火花雀', '异色火花雀'), ('星云伊欧', '星云伊欧', '珍迹奇波 星云伊欧'),
+        ('绒心布里尼NEW', '绒心布里尼', '珍迹奇波 绒心布里尼')])
     @image('home/hatch_showcase.webp')
-    def test_special(self, main: HomeHatchTask, tmp_path, monkeypatch):
-        # The name of a special kibo carries its word; no capture of a special hatch yet, the name is put in
+    def test_special(self, main: HomeHatchTask, tmp_path, monkeypatch, read, species, label):
+        # The name of a special kibo carries its word, that of a 珍迹 one does not; no capture of a special hatch yet,
+        # the name is put in
         import module.notify
         import tasks.combat.boss_catch
         from tasks.home import hatch
@@ -234,11 +238,14 @@ class TestShowcase:
         monkeypatch.setattr(hatch.ShinyRecord, 'for_config', classmethod(lambda cls, config: shiny))
         monkeypatch.setattr(module.notify, 'notify_shiny', lambda config, **kwargs: sent.append(kwargs) or True)
         monkeypatch.setattr(tasks.combat.boss_catch, 'mask_and_save_boss_screenshot', lambda image, prefix='': prefix)
-        monkeypatch.setattr(hatch.OCR_SHOWCASE_NAME, 'ocr_single_line', lambda *args, **kwargs: '异色火花雀')
+        monkeypatch.setattr(hatch.OCR_SHOWCASE_NAME, 'ocr_single_line', lambda *args, **kwargs: read)
         main._hatch_codex = codex(tmp_path, collected=[500258])
-        assert main.hatch_showcase_note().cn == '火花雀'
-        assert [(r['status'], r['name']) for r in shiny.rows] == [('hatched', '异色火花雀')]
-        assert [s['label'] for s in sent] == ['异色火花雀']
+        hatched = main.hatch_showcase_note()
+        assert hatched.cn == species
+        assert [(r['status'], r['name']) for r in shiny.rows] == [('hatched', label)]
+        assert [s['label'] for s in sent] == [label]
+        # The release counts it: that species stays out until all special ones of it are found in the house
+        assert shiny.got() == {hatched.id: 1}
 
     def test_egg_keywords(self):
         assert KiboEgg.find('火花雀蛋').pet == 500156

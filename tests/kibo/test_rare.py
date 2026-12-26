@@ -19,7 +19,7 @@ from module.base.server_day import SERVER_TZ
 from module.config.config import Config
 from module.exception import GameStuckError, RequestHumanTakeover
 from tasks.combat.enemy import EnemyBar, enemy_bars
-from tasks.kibo import rare, rare_record, shiny, special_catch
+from tasks.kibo import rare, rare_record, shiny, special, special_catch
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import RARE_ICON, marker_over_crosshair, rare_markers, special_markers
@@ -276,6 +276,32 @@ class TestSearch:
             record.row(VALLEY).update(change)
             world._rare_time = 0.
             assert not world.is_rare_kibo()
+
+    def test_a_marker_on_the_way(self, monkeypatch):
+        """The big map was not opened near it. For a player who wants only a message it is one, for each kibo"""
+        record, x, z = RareRecord(None, readonly=True), 4.4, -278.1
+        monkeypatch.setattr(RareRecord, 'for_config', classmethod(lambda cls, config: record))
+        monkeypatch.setattr(census.Census, 'near', lambda *args, **kwargs: None)
+        monkeypatch.setattr(special, '_RARE_LEFT', [])
+        world = World(Config('template'), device=SimpleNamespace(image=None))
+        world.__dict__['minimap'] = SimpleNamespace(plane=VALLEY, position=(x + 70., z))
+        world._special_armed = True
+
+        def told(reaction):
+            world.config.override(SpecialKibo_Rare=reaction)
+            world._rare_time, world._rare_position = 0., None
+            return world.is_rare_kibo() and world._rare_position == (x, z)
+
+        assert not told('notify') and not told('weaken')
+        world.rare_seen_add()
+        assert told('notify') and told('weaken')
+        world.minimap.position = (x + 90., z)
+        assert not told('notify') and not told('weaken')
+        world.minimap.position = (x + 70., z)
+        record.row(VALLEY)['told'] = True
+        assert not told('notify') and told('weaken')
+        special.special_left_add(VALLEY, (x, z), rows=special._RARE_LEFT)
+        assert not told('weaken')
 
     def test_gone_whatever_the_throws_said(self):
         x, _, z = RARE_SPOTS[VALLEY][3][6]

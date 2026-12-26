@@ -5,9 +5,11 @@ from unittest.mock import Mock
 import pytest
 
 from module.config.config import Config
+from tasks.kibo import special
 from tasks.kibo.farm import FarmSpot
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
+from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.rare_record import CATCH_TRIES, RareRecord
 from tasks.kibo.special import LEFT_SECONDS, special_left_add
@@ -33,6 +35,7 @@ def main(monkeypatch):
     ui.joystick.camera_rest = lambda: None
     ui.camera_set = Mock(return_value=True)
     monkeypatch.setattr('tasks.kibo.special._LEFT', [])
+    monkeypatch.setattr('tasks.kibo.special._RARE_LEFT', [], raising=False)
     monkeypatch.setattr('tasks.kibo.plate.plate_level', lambda image, plate: 45)
     return ui
 
@@ -166,6 +169,55 @@ def test_a_tagged_one_has_a_marker(rare):
     sights = []
     rare._special_react = lambda run: run(SimpleNamespace(special_all=lambda sight: sights.append(sight) or 'gone'))
     assert rare.farm_wild_spot(camp()) == 'missed' and sights == [None] and not rare.runs
+
+
+def test_a_marker_beside_the_name_of_a_rare_one(rare):
+    # 「星彩」 before the name was misread: its marker tells what it is
+    sight, sights = SimpleNamespace(left=False, plane=100000, position=None), []
+    rare.read = '显影星云伊欧'
+    rare.special_look_now = lambda: setattr(rare, 'special_sight', sight)
+    rare._special_react = lambda run: run(SimpleNamespace(special_all=lambda seen: sights.append(seen) or 'caught'))
+    assert rare.farm_wild_spot(camp()) == 'missed' and sights == [sight] and not rare.runs
+
+
+@pytest.mark.parametrize('marks, searched', [
+    (('rare_kibo',), 0), (('special_kibo',), 1), (('rare_kibo', 'special_kibo'), 1), ((), 1)])
+def test_the_big_map_tells_which_one_is_here(rare, monkeypatch, marks, searched):
+    # The mark of a 珍迹 stays for a day, also when it is caught. A 异色 one beside it is searched for
+    monkeypatch.setattr('tasks.stroll.census.Census.near', lambda self, plane, position, kinds, metres, since=0: next(
+        ((kind, 5., 0., 1, 1) for kind in marks if kind in kinds), None))
+    rare._special_react = Mock(return_value='left')
+    rare.is_special_once = lambda: False
+    assert rare.farm_special_spot('SPECIAL', None) == 'special'
+    assert rare._special_react.call_count == searched
+
+
+def test_what_attacks_beside_a_rare_one_is_no_special_one(rare):
+    # A bar has no name, and is_special_here() counts the 珍迹 beside it: no search for a 异色 that is not there
+    rare._special_react = Mock(return_value='left')
+    rare.is_special_once = lambda: False
+    assert rare.farm_special_spot('SPECIAL', None) == 'special'
+    assert rare._special_react.call_count == 1
+    x, _, z = RARE_SPOTS[100000][3][1]
+    rare.minimap.position = (x, z)
+    special._LEFT.clear()
+    rare.rare_seen_add()
+    assert rare.farm_special_spot('SPECIAL', None) == 'special'
+    assert rare._special_react.call_count == 1 and not special._LEFT and not special._RARE_LEFT
+    # A name with a tag, and a sign seen once, are searched for all the same
+    assert rare.farm_special_spot('异色普隆', None) == 'special' and rare._special_react.call_count == 2
+    special._LEFT.clear()
+    rare.special_once = SimpleNamespace()
+    assert rare.farm_special_spot('SPECIAL', None) == 'special' and rare._special_react.call_count == 3
+
+
+def test_a_rare_one_where_another_was_left(rare):
+    # A 异色 one that was left here says nothing about it
+    special_left_add(100000, (0., 0.), rows=special._LEFT)
+    rare.special_look_now = lambda: None
+    rare.handle_rare_plate = Mock(return_value=True)
+    assert rare.farm_wild_spot(camp()) == 'missed'
+    rare.handle_rare_plate.assert_called_once_with('星云伊欧')
 
 
 def test_the_collection_goes_to_a_rare_one_first(main):
