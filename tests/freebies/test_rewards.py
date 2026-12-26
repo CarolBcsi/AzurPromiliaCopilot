@@ -116,13 +116,18 @@ class TestEvent:
     @pytest.mark.parametrize('frame, waits', [
         # The dot of the opened tab, 花会缘结之约 and others below have one as well
         ('freebies/event_task_claimed.webp', True), ('event/jp_event_hub_stage_tab.webp', True),
+        # A red banner, live 12-26: before and after the deliveries of the day
+        ('event/event_delivery_dot.webp', True), ('event/event_delivery_no_dot.webp', False),
         ('freebies/event.webp', False), ('freebies/event_social.webp', False)])
     def test_tab_keeps_its_dot(self, frame, waits):
         picture = image_load(os.path.join(os.path.dirname(FRAMES), frame))
         ui = Freebies.__new__(Freebies)
-        ui.device = SimpleNamespace(image=picture)
+        ui.device = SimpleNamespace(image=picture, stuck_record_add=lambda button: None)
         ui.loop = lambda timeout: iter(range(2))
         assert ui.event_tab_waits() is waits
+        # One look is not enough
+        ui.loop = lambda timeout: iter(range(1))
+        assert not ui.event_tab_waits()
 
     def test_event_claim_all_seven_tabs_do_not_trip_click_guard(self, monkeypatch):
         import collections
