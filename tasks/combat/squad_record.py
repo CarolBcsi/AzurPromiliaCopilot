@@ -37,6 +37,19 @@ def team_level(config):
     return min(levels) if levels else None
 
 
+def team_strongest(config):
+    """
+    Args:
+        config (Config):
+
+    Returns:
+        int | None: Level of the strongest character of the active squad. Where only its weakest is known
+            (squad_levels() too old), that one: the strongest is no lower. None if neither is known
+    """
+    levels = squad_levels(config)
+    return max(levels) if levels else team_level(config)
+
+
 def squad_levels(config, now=None):
     """
     Returns:
