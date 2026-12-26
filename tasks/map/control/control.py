@@ -24,6 +24,7 @@ from alasio.logger import logger
 from module.config.config_file import ConfigFile
 from tasks.map.control.camera_drag import TURN_SECONDS, CameraDrag
 from tasks.map.control.joystick import Joystick
+from tasks.map.control.keep_off import KeepOffMixin
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active
 from tasks.map.control.snack import MountSnackMixin
 from tasks.map.control.state import MOUNT_BUTTON, NavState
@@ -84,7 +85,7 @@ class MountMotion(MotionModel):
     ADAPTIVE_SPEED = True
 
 
-class MapControl(MountSnackMixin, NavState):
+class MapControl(KeepOffMixin, MountSnackMixin, NavState):
     # Seconds between two screenshots while walking, the loop is about 0.3 s with ADB screenshots
     GOTO_SCREENSHOT_INTERVAL = 0.1
     # Ride when the walk left is at least this long, get off this far from the end. On foot with the dash a walk
@@ -2081,6 +2082,13 @@ class MapControl(MountSnackMixin, NavState):
         Returns:
             list[str]: `'arrive'`, `'no_fly'`, `'stuck'`, `'lost'`, `'timeout'`, `'combat'`, or expected_end
         """
+        before = self.keep_off_landing(waypoint)
+        if before is None:
+            return ['no_fly']
+        if before is not waypoint:
+            result = self._goto_fly(before, climb_s=climb_s, end=True)
+            # The last metres on foot
+            return self._goto(waypoint, end=end, motion=MotionModel) if result == ['arrive'] else result
         tuning = self._nav_flight_tuning()
         start_pos = self.minimap.position
         if start_pos is None:
@@ -3227,6 +3235,9 @@ class MapControl(MountSnackMixin, NavState):
             list[str]: 'arrive', or why it stopped: 'stuck', 'lost', 'timeout', or the name of an expected end or
                 of an interrupt
         """
+        waypoint, end = self.keep_off_leg(waypoint, end)
+        if waypoint is None:
+            return ['arrive']
         logger.hr('Goto', level=2)
         logger.info(f'Goto {waypoint}, end={end}')
         if self.nav_flying:
@@ -4136,6 +4147,7 @@ class MapControl(MountSnackMixin, NavState):
         self.device.stuck_record_clear()
         self.device.screenshot_interval_set(self.GOTO_SCREENSHOT_INTERVAL)
         results = []
+        outer, self.nav_keep_off = self.nav_keep_off, waypoints[-1].keep_off if waypoints else None
         try:
             with self.joystick:
                 # Whole-route direct flight shortcut: when a ground route passes intermediate `via`
@@ -4465,6 +4477,7 @@ class MapControl(MountSnackMixin, NavState):
                     self.follower_set(True)
                     self.nav_follower_away = False
         finally:
+            self.nav_keep_off = outer
             self.device.screenshot_interval_set()
             self.nav_learn()
         return results
