@@ -225,7 +225,7 @@ def test_collect_10195_does_not_leave_the_lookout_or_interact(monkeypatch, state
     assert ui._mg_changed_planes == ({100000} if expected == DONE else set())
     assert solver.call_count == int(bad == 'original')
     assert ui._mg_dismount.call_count == int(bad not in ('popup', 'flying', 'unknown_point', 'mismatch', 'original'))
-    ui._verify_minimap_icon_cleared.assert_not_called()
+    ui._mg_tick_without_chest.assert_not_called()
     ui._mg_move_to.assert_not_called()
     ui._mg_safe_exit.assert_not_called()
     ui.interact_until_gone.assert_not_called()

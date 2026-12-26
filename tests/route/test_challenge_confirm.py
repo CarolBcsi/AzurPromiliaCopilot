@@ -182,7 +182,8 @@ def runner(monkeypatch, record, target, result, *, now=None, before=0, ticked=No
         return result
 
     ui.solver_for_type = lambda _: solve
-    ui._verify_minimap_icon_cleared = lambda stop: True
+    monkeypatch.setattr('tasks.explore.minigames.marker.log_marker_tick',
+                        lambda ui, spec, when: setattr(ui, '_mg_ticked', True) or True)
     stop = SimpleNamespace(target=target, position=target.position, plane=target.plane)
     return ui, stop, played
 

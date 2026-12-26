@@ -130,7 +130,7 @@ def test_t21_verified_photo_does_not_depend_on_an_unreadable_minimap():
     ui.device = SimpleNamespace(image=None)
     ui.is_in_main = lambda: True
     ui.solver_for_type = lambda _: lambda s: DONE
-    ui._verify_minimap_icon_cleared = lambda _: pytest.fail('direct reward should not require a separate icon')
+    ui._mg_tick_without_chest = lambda _: pytest.fail('direct reward should not require a separate icon')
     results = []
     ui._mg_stats_record = lambda s, r: results.append(r)
     assert ui.collect_minigame(stop) == DONE

@@ -150,7 +150,7 @@ def test_dual_marker_only_at_original_fire(pl, states, bad, want):
     assert runner.WorldMinigames.collect_minigame(ui, stop) == want
     assert ui._mg_changed_planes == ({100000} if want == DONE else set())
     ui.solver_for_type.return_value.assert_not_called()
-    ui._verify_minimap_icon_cleared.assert_not_called()
+    ui._mg_tick_without_chest.assert_not_called()
     ui.field_fight.assert_not_called()
     ui.device.click.assert_not_called()
     ui._mg_move_to.assert_not_called()

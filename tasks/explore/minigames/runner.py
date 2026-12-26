@@ -2648,6 +2648,26 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                        f'of the result, no chest and no tick: not known, it stays open')
         return False
 
+    def _mg_tick_without_chest(self, spec):
+        """
+        The tent stays when a challenge is done, only its tick tells. 10145 12-18 to 12-25: "is the icon gone" gave no
+        answer, and the altar with all its stars was visited again and again.
+
+        Returns:
+            bool | None: If the tent has the tick, None if it was not read
+        """
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        if not self.is_in_main():
+            # Moving with a page or a challenge still up starts the round of an open drawer
+            return None
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is not None and math.dist(here, spec.pos[:2]) > 30.:
+            # A flight ends at the tent itself, the look steps out from there again
+            self._mg_move_to(spec.plane, spec.pos, threshold=11.5, allow_fly=not spec.forbid_fly, timeout=18.)
+            self._mg_dismount()
+        return log_marker_tick(self, spec, 'after a round without a chest')
+
     def _mg_count_stars(self, stop, spec, res):
         """
         Most solvers only call three stars done. The panel counts a challenge from one star on, so what was won now, or
@@ -2884,13 +2904,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # Walking away for a radar check lost the evidence behind the player icon.
             checked = checked or (spec.type == 31 and self._mg_wumi_found)
             if res == DONE and self.chest_count == before_chests and spec.type not in (4, 21, 29) and not checked:
-                here = getattr(getattr(self, 'minimap', None), 'position', None)
-                if here is not None and math.dist(here, stop.position) > 25.0:
-                    self._mg_move_to(spec.plane, spec.pos, threshold=11.5, allow_fly=not spec.forbid_fly, timeout=18.0)
-                    self._mg_dismount()
-                cleared = self._mg_ticked = self._verify_minimap_icon_cleared(stop)
-                if cleared is not True:
-                    logger.warning(f'Minigame T{spec.type:02d} pl={spec.id}: no chest, icon cleared={cleared}')
+                if self._mg_tick_without_chest(spec) is not True:
+                    logger.warning(f'Minigame T{spec.type:02d} pl={spec.id}: no chest and no tick on the tent')
                     res = FAILED
         except (GameTooManyClickError, GameStuckError) as e:
             # A single stuck/click-spammed challenge must never kill the whole WorldExplore task

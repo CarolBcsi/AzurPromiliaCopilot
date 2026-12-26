@@ -150,7 +150,7 @@ def test_runner_only_credits_the_pair_on_the_original_tent(monkeypatch, pid, sta
         assert not ui._mg_move_to.call_args.kwargs['allow_fly']
         assert ui._mg_move_to.call_args.kwargs['speed'] == 'walk'
         ui.solver_for_type.return_value.assert_called_once_with(spec)
-    ui._verify_minimap_icon_cleared.assert_not_called()
+    ui._mg_tick_without_chest.assert_not_called()
     ui.field_fight.assert_not_called()
     ui.interact_until_gone.assert_not_called()
     assert not ui.chest_count

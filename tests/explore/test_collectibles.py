@@ -2471,7 +2471,7 @@ class TestLiveCalibratedUpgrades:
         wc_p.minimap = SimpleNamespace(
             plane=101000,
             position=(328.52, 1004.56),
-            update=lambda img: SimpleNamespace(position=(339.0, 1005.5)),
+            update=lambda img: SimpleNamespace(position=(339.0, 1005.5), similarity=.96, inlier=.67),
         )
         wc_p.is_in_main = lambda: True
         wc_p._has_nav_context = lambda: False
@@ -2496,6 +2496,11 @@ class TestLiveCalibratedUpgrades:
         assert 'rel' in steered
         monkeypatch.setattr(radar_mod, 'minimap_check_target_icon', lambda *a, **kw: False)
         assert wc_p._verify_minimap_icon_cleared(s_2500164) is True
+        # A lost or weak fix shows nothing, also when the last known position is still there
+        for position, similarity, inlier in [(None, 0., 0.), ((339.0, 1005.5), .6, .67), ((339.0, 1005.5), .96, .3)]:
+            fix = SimpleNamespace(position=position, similarity=similarity, inlier=inlier)
+            wc_p.minimap.update = lambda img, fix=fix: fix
+            assert wc_p._verify_minimap_icon_cleared(s_2500164) is None
 
 
 def test_puzzle_hint_in_both_languages():

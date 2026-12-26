@@ -106,7 +106,7 @@ def test_20261_no_prompt_requires_two_positive_ticks_at_the_original_marker(monk
     assert not ui.chest_count and not ui.device.click.called
     assert ui._mg_move_to.call_count == 2 and ui._mg_move_to.call_args.args[1][:2] == grass.LOOKOUT
     ui._mg_trigger_prompt.assert_not_called()
-    ui._verify_minimap_icon_cleared.assert_not_called()
+    ui._mg_tick_without_chest.assert_not_called()
     ui._mg_sprint_batch.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
 
