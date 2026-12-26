@@ -3,7 +3,8 @@ What the homestead is short of, config/<config>.needs.json through ConfigFile:
 
     {"version": 1, "time": 1796172000,
      "items": {"common_item:303000": 40},          # the sum of the sources, read by Gather (tasks/gather/needs.py)
-     "sources": {"home": {...}, "orders": {...}},  # the part of each task: Home (buildings, forge), HomeProduce
+     "sources": {"home": {...}, "orders": {...}},  # the part of each task: Home (buildings, forge), HomeProduce, the
+                                                   # deliveries of an event ("event", tasks/event/delivery.py)
      "make": {"common_item:353016": 30},           # products the forge lacks, made by HomeProduce
      "crops": {"common_item:400101": 520}}         # what 家园循环模式 wants sown, read by HomeFarm alone: WorldShop
                                                    # buys and Gather collects what is in "items"
@@ -34,12 +35,14 @@ def needs_ref(key):
     return table, int(ident)
 
 
-def needs_load(config, part='items'):
+def needs_load(config, part='items', only='', without=''):
     """
     Args:
         config (Config):
         part (str): 'items' for everything short, 'make' for lacking products, 'reserve' for Priority 1 totals,
             'crops' for what the home loop wants sown
+        only (str): What this source is short of, instead of the sum of all
+        without (str): The sum without this source
 
     Returns:
         dict[tuple[str, int], int]: (table, id) -> amount, {} without a file
@@ -47,11 +50,17 @@ def needs_load(config, part='items'):
     file = needs_file(config)
     if config.is_template_config or not file.exists():
         return {}
+    data = file.load()
+    parts = [data.get(part, {})]
+    if only or without:
+        parts = [short for source, short in data.get('sources', {}).items()
+                 if source != without and (not only or source == only)]
     out = {}
-    for key, amount in file.load().get(part, {}).items():
-        ref = needs_ref(key)
-        if ref is not None and amount > 0:
-            out[ref] = int(amount)
+    for short in parts:
+        for key, amount in short.items():
+            ref = needs_ref(key)
+            if ref is not None and amount > 0:
+                out[ref] = out.get(ref, 0) + int(amount)
     return out
 
 
@@ -61,7 +70,7 @@ def needs_save(config, source, short, make=None, reserve=None, crops=None):
 
     Args:
         config (Config):
-        source (str): 'home' or 'orders'
+        source (str): 'home', 'orders', 'cook', 'mill' or 'event'
         short (dict[tuple[str, int], int]): (table, id) -> amount short
         make (dict[tuple[str, int], int] | None): Products the forge/construct lack, None to keep existing
         reserve (dict[tuple[str, int], int] | None): Total quantities reserved for forge/construct, None to keep

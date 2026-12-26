@@ -51,7 +51,7 @@ class TestSeen:
         assert waits(config, at(25, 3)) == []
         waiting.event_tabs_seen(config, [('果栗花的大计划', END)], at(25))
         wait, = waits(config, at(25))
-        assert (wait.key, wait.end, wait.task, wait.days_left(at(25))) == (TAB, END, '', 11)
+        assert (wait.key, wait.end, wait.task, wait.days_left(at(25))) == (TAB, END, 'Freebies', 11)
 
     def test_a_day_without_the_dot(self, config):
         for day in (24, 25):
@@ -114,6 +114,25 @@ def test_what_apc_does_itself_is_not_told(config, title, task, arg, value):
     if arg:
         config.on[task, arg] = value
         assert [wait.task for wait in waits(config, at(25))] == [task]
+
+
+def test_a_delivery_left_to_the_player(config, monkeypatch):
+    records = {}
+    monkeypatch.setattr(waiting, 'event_records', lambda config: records)
+    for day in (24, 25):
+        waiting.event_tabs_seen(config, [(TAB, END)], at(day))
+    config.on['Freebies', 'Enable'] = True
+    assert waits(config, at(25)) == []
+    # One that is not open yet may still get its items
+    short = {'why': 'short', 'items': {'common_item:360004': 5}}
+    records['30001'] = {'wait': {'107': {'open': False, **short}}}
+    assert waits(config, at(25)) == []
+    records['30001']['wait']['107']['open'] = True
+    wait, = waits(config, at(25))
+    assert (wait.task, list(wait.deliveries)) == ('', ['107'])
+    config.on['Freebies', 'EventDelivery'] = False
+    wait, = waits(config, at(25))
+    assert (wait.task, wait.deliveries) == ('Freebies', {})
 
 
 @pytest.mark.parametrize('left, told, days', [

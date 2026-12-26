@@ -580,6 +580,15 @@ class TestKitchen:
         day.stock[pumpkin] = 200
         assert main.loop_food_looks() == []
 
+    def test_goods_of_an_event(self, make, monkeypatch):
+        # 5 白糖 bought for an event are not cooked away, what is there beyond them is
+        main = self.picks(make, monkeypatch, {})
+        for amount, kept, spare in ((5, 5, 0), (900, 5, 895), (5, 0, 5)):
+            main.loop_state.note_count('common_item:360004', amount, due=900)
+            main.loop_events = {'common_item:360004': kept}
+            main.loop_doing = main.loop_work()
+            assert main.loop_spare(360004, amount, 0) == spare
+
     def test_card_of_a_count_in_doubt(self, make, monkeypatch):
         # live 12-26: 500 蜜汁 from the order board, 1.2万 on the first card: no count before a second look
         main = self.picks(make, monkeypatch, {})

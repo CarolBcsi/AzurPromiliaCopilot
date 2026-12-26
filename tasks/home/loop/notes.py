@@ -79,6 +79,8 @@ class HomeLoopNotes:
     loop_eaten = (0., 0, 0)
     # key -> amount of the goods of the stations the characters need, see loop_records()
     loop_needs = {}
+    # key -> amount an event still asks for
+    loop_events = {}
     # [(recipe key, amount)] started on this visit
     loop_begun = ()
     # [(item, owned, needed of one dish)] of the dish card read last
@@ -100,6 +102,7 @@ class HomeLoopNotes:
         self.loop_eaten = (0., 0, 0)
         self.loop_begun = []
         self.loop_needs = {}
+        self.loop_events = {}
         self.loop_hatching = False
         if getattr(self.config, 'is_template_config', False) or loop_mode(self.config) == 'off':
             return
@@ -175,11 +178,13 @@ class HomeLoopNotes:
         """
         What other records know of the raw goods no card of the chores shows: the bag as Planner read it, and the
         counts of the order board. What was read later stays. The gear of the characters takes some of them, e.g.
-        密文轮盘, that is kept.
+        密文轮盘, and an event may ask for some, e.g. 5 白糖: that is kept.
         """
+        from tasks.event.record import event_keep
         from tasks.home.order_plan import OrderRecord
         from tasks.home.produce import item_recipe
         from tasks.planner.model import plan_load
+        self.loop_events = {base_key(key_of(ref)): amount for ref, amount in event_keep(self.config).items()}
         orders = OrderRecord(self.config)
         read = {key_of(key): seen for key, seen in orders.stock.items() if item_recipe(key) is None}
         plan = plan_load(self.config)
@@ -209,7 +214,8 @@ class HomeLoopNotes:
         Returns:
             dict[str, int]: Key -> amount the plan leaves alone
         """
-        return dict(self.loop_needs)
+        return {key: self.loop_needs.get(key, 0) + self.loop_events.get(key, 0)
+                for key in {**self.loop_needs, **self.loop_events}}
 
     def loop_slots(self):
         """

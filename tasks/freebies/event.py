@@ -2,22 +2,23 @@ import cv2
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.freebies.asset import EVENT_CHECK
+from assets.freebies.asset import EVENT_CHECK, EVENT_TAB_DOT
 from module.base.button import ClickButton
 from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_event
 from tasks.base.popup import CLAIMS_MAX
+from tasks.event.keywords import GameEvent
 from tasks.event.page import countdown_left, event_end
 from tasks.event.waiting import event_tabs_seen
 from tasks.freebies.notice import red_dots
 from tasks.freebies.survey import SurveyReward
 
 # Left tab list of the events page. Unselected tabs have their red dot at x 217-231,
-# the label centre is 9 px below the dot. The selected tab is a large banner, its dot sits at x ~290.
+# the label centre is 9 px below the dot. The selected tab is a large banner, its dot sits at x ~290 (EVENT_TAB_DOT):
+# the banner may be red itself, so not by its colour (栗栗花的大计划, live 12-26).
 EVENT_TAB_DOTS = (205, 90, 245, 640)
-EVENT_TAB_SELECTED_DOT = (272, 90, 306, 640)
 # The tab list, dragged on the column of the labels by ~300 px
 EVENT_TAB_LIST = DragList('EVENT_TAB_LIST', area=(20, 100, 300, 600), drag_vector=(0.55, 0.65),
                           drag_area=(140, 200, 160, 540))
@@ -43,6 +44,8 @@ class EventReward(SurveyReward):
     event_tab_end = None
     # The content of the tab when it had no 领取
     event_nothing = None
+    # Events of the data whose tab had a red dot in the last sweep
+    event_dotted = frozenset()
 
     def event_claim_buttons(self):
         """
@@ -160,14 +163,17 @@ class EventReward(SurveyReward):
     def event_tab_waits(self):
         """
         Returns:
-            bool: If the opened tab still has its red dot: there is more than what was claimed
+            bool: If the opened tab still has its red dot, in two pictures in a row: there is more than what was claimed
 
         Pages:
             in: page_event, a tab opened
         """
-        for _ in self.loop(timeout=1):
-            if red_dots(self.device.image, EVENT_TAB_SELECTED_DOT):
+        before = False
+        for _ in self.loop(timeout=1.5):
+            dot = self.appear(EVENT_TAB_DOT)
+            if dot and before:
                 return True
+            before = dot
         return False
 
     def event_tab_unvisited(self, visited):
@@ -187,8 +193,9 @@ class EventReward(SurveyReward):
         """
         Open every event tab with a red dot and claim every 领取 in it.
         Tabs come and go with game versions, they are found by their dot, not by name.
-        前往 / 前往查看 lead into the gameplay and are never clicked. A tab that keeps its dot has something to be done:
-        tasks/event/waiting.py keeps it, and the player is told before the event ends.
+        前往 / 前往查看 lead into the gameplay and are never clicked here, the deliveries of an event are for
+        tasks/event/delivery.py. A tab that keeps its dot has something to be done: tasks/event/waiting.py keeps it, and
+        the player is told before the event ends.
 
         Returns:
             int: Rewards claimed
@@ -204,6 +211,7 @@ class EventReward(SurveyReward):
 
         claimed = 0
         visited = set()
+        dotted = set()
         seen = []
         for _ in range(30):
             # Down the tab list to the next tab with a red dot, None at its end
@@ -213,6 +221,9 @@ class EventReward(SurveyReward):
             title, button = tab
             logger.info(f'Event tab with a red dot: {title}')
             visited.add(title)
+            event = GameEvent.find_ocr(title)
+            if event is not None:
+                dotted.add(event.id)
             self.event_tab_open(title, button)
             claimed += self.event_claim_tab()
             # Events whose rewards are not 领取 buttons
@@ -226,6 +237,7 @@ class EventReward(SurveyReward):
             if hasattr(self.device, 'click_record_remove'):
                 self.device.click_record_remove('EVENT_TAB')
                 self.device.click_record_remove(f'{EVENT_CONTENT.name}_DRAG')
+        self.event_dotted = frozenset(dotted)
         event_tabs_seen(self.config, seen)
         logger.attr('EventClaimed', claimed)
         return claimed

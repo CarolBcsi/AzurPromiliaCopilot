@@ -16,9 +16,11 @@ too, they are what a training is for. See partner_stays().
 
 The pages are in tasks/kibo_grow/train_page.py.
 """
+import re
+import time
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
+from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
 from module.base.lang import game_lang
 from module.base.server_day import server_day
@@ -30,7 +32,9 @@ from tasks.kibo.keywords.classes import KiboTrainCost
 from tasks.kibo.release import READS, protected, worth
 from tasks.kibo.value import FACTOR_PURPLE, STAT_ATTR, grade_rank, judge
 from tasks.kibo_planner.catalog import family_chain
-from tasks.kibo_planner.model import KiboPlan
+from tasks.kibo_planner.model import KiboPlan, kibo_plan_load
+
+from .plan import grow_targets
 
 ATTACK, HP = 1, 5
 ATTR_STAT = {attr: key for key, attr in STAT_ATTR.items()}
@@ -131,6 +135,59 @@ def _best(rarity: int, start: int, offers: Tuple[int, ...], left: int) -> Tuple[
     return best
 
 
+@dataclass(frozen=True)
+class NamedKibo:
+    """A kibo the player names for a training, row and column from 0 on"""
+    species: KiboSpecies
+    house: int
+    row: int
+    col: int
+
+    @property
+    def slot(self) -> Tuple[int, int, int]:
+        return self.house, self.row, self.col
+
+    def __str__(self):
+        return f'{self.species.cn} {self.house}-{self.row + 1}-{self.col + 1}'
+
+
+def kibo_named(text: str) -> Tuple[List[NamedKibo], List[str]]:
+    """
+    Args:
+        text: KiboGrow.TrainingKibo, one kibo a line: name, then house, row and column, 小浮蝶 15-5-4
+
+    Returns:
+        tuple[list[NamedKibo], list[str]]: And the lines that name none
+    """
+    out, wrong = [], []
+    for line in filter(None, map(str.strip, str(text or '').splitlines())):
+        res = re.fullmatch(r'(.+?)\s*(\d{1,2})\s*[-－]\s*([1-5])\s*[-－]\s*([1-6])', line)
+        species = KiboSpecies.find_or_none(res.group(1)) if res else None
+        if species is None:
+            wrong.append(line)
+        else:
+            house, row, col = map(int, res.group(2, 3, 4))
+            out.append(NamedKibo(species, house, row - 1, col - 1))
+    return out, wrong
+
+
+def queue_rows(config, members: str) -> List[dict]:
+    """The leveling queue of TeamSet if KiboGrow trains it: not where KiboGrow.Members leaves one kibo to grow"""
+    if members == 'carry' or not config.cross_get('Grow', 'Grow', 'QueueKibo', True):
+        return []
+    return ConfigFile(config, 'team').load().get('kibo_targets') or []
+
+
+def trained_species(config) -> FrozenSet[int]:
+    """Species KiboGrow trains a kibo of: the battle kibo of the plan, the leveling queue, the ones the player names"""
+    members = config.cross_get('KiboGrow', 'KiboGrow', 'Members', 'team')
+    names = {row.get('kibo') for row in queue_rows(config, members)}
+    named, _ = kibo_named(config.cross_get('KiboGrow', 'KiboGrow', 'TrainingKibo', ''))
+    return frozenset(
+        {target.species.id for target in grow_targets(kibo_plan_load(config), carry=members == 'carry')}
+        | {kibo.species.id for kibo in named} | {s.id for s in KiboSpecies.instances.values() if s.cn in names})
+
+
 def wanted_families(plan: KiboPlan) -> FrozenSet[int]:
     """
     Species the growth plan counts on, with their whole evolution lines: for the codex, for the homestead, for a factor,
@@ -167,6 +224,17 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
     if server_day(kibo.marked) != server_day():
         return '今天还没看过它有没有人带着、是否在工作'
     return ''
+
+
+def partner_houses(box: Sequence[BoxKibo], species: FrozenSet[int]) -> Set[int]:
+    """Houses with a kibo of `species` that lacks but the look of today, or a second read, to be a partner"""
+    out = set()
+    for kibo in box:
+        if kibo.species_id in species and server_day(kibo.marked) != server_day():
+            looked_at = replace(kibo, marked=int(time.time()), reads=max(kibo.reads, READS))
+            if not partner_stays(looked_at, replace(kibo, house=0, row=0, col=0, score=-1), TrainRules()):
+                out.add(kibo.house)
+    return out
 
 
 def better_elsewhere(kibo: BoxKibo, trained: BoxKibo, stat: str) -> bool:

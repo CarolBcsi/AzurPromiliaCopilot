@@ -109,6 +109,19 @@ EVENT_GOTO_SIGNIN = Asset(
         ),
     )
 )
+# The white mark in the red dot of the opened tab, on banners of any colour
+EVENT_TAB_DOT = Asset(
+    path=_path_, name='EVENT_TAB_DOT',
+    search=(278, 90, 301, 640),
+    match=Template.match_template_luma,
+    similarity=0.82,
+    template=lambda: (
+        Template(
+            area=(284, 480, 295, 491), color=(227, 129, 129)
+            # source='~event_delivery_dot.webp'
+        ),
+    )
+)
 # 获得！ over a single item shown alone, e.g. an egg of the kibo survey, closed by a tap anywhere
 GET_SHOWCASE = Asset(
     path=_path_, name='GET_SHOWCASE',

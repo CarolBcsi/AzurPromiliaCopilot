@@ -896,6 +896,14 @@
         "value": "A",
         "option": ["B", "A"]
       },
+      "TrainingKibo": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "TrainingKibo",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
       "Vein": {
         "task": "KiboGrow",
         "group": "KiboGrow",

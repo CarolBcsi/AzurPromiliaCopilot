@@ -494,6 +494,7 @@ class Herd(Place):
 
     def special_follower_away(self):
         self.kibo_follower_was_out = True
+        return True
 
     def follower_set(self, out):
         self.sets.append((out, tuple(self.herd)))
