@@ -861,7 +861,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 'shiny_starlink' special/shiny boss encountered with `shiny_action == 'starlink_only'`,
                 'catch_ready' boss HP reached `<= catch_hp`, 'timeout',
                 'unproven' left without a hit, the enemies may be special kibo (field_must_leave), or the name of an
-                elite or a boss could not be read (field_name_needed),
+                elite or a boss could not be read (field_name_needed), or her HP went low before it was,
                 'left' the fight goes on with an enemy that only a turn of the view showed (_field_turned), nothing
                 pressed since, the caller goes away from it
 
@@ -919,6 +919,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         boss_was_read = False
         boss_unread = Timer(BOSS_UNREAD_SECONDS, count=5)
         catch_shown = Timer(FIELD_CONFIRM, count=1)
+        retreat_hp = 0.08 if boss is not None else FIELD_RETREAT_HP
         low_hp_streak = 0
         last_ctrl_switch_at = 0.
         self._urgent_null_tries = 0
@@ -1022,6 +1023,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     # fight above
                     pauses.why = 'boss name'
                     self.control_release()
+                    hp = self.hp_ratio() if self.is_hp_bar() else None
+                    low_hp_streak = low_hp_streak + 1 if hp is not None and hp < retreat_hp else 0
+                    if low_hp_streak >= 2:
+                        # What stands there hits her meanwhile. Nobody is changed in: some strike as they come in
+                        logger.warning(f'{boss.cn if boss is not None else "头目/精英"}：血条上的名字还没读出来，'
+                                       f'出战角色生命只剩 {hp:.0%}，离开 / HP {hp:.0%} before its name was read, away')
+                        self.field_retreat()
+                        result = 'unproven'
+                        break
                     if self.is_auto_fighting():
                         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
                     continue
@@ -1127,7 +1137,6 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         bars_shown.clear()
                         last_plates = []
                         continue
-                    retreat_hp = 0.08 if boss is not None else FIELD_RETREAT_HP
                     hp = self.hp_ratio() if self.is_hp_bar() else None
                     now_hp = time.time()
                     if hp is not None and hp >= retreat_hp:

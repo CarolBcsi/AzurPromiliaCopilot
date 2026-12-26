@@ -269,6 +269,15 @@ class TestNameNeeded:
             # And it starts anew if it comes back
             assert not fight.names.first and fight.looks(ONE, '', 30)[0] == 'given up'
 
+    def test_a_bar_on_one_look_again_and_again(self):
+        # Forgotten once in a fight, or she would stand still for most of it
+        fight = Fight(strict=True)
+        fight.looks(ONE, '', LOOK)
+        assert fight.looks(COVERED, '', BOSS_HIDDEN_SECONDS + 1, shown=False)[0] == ''
+        fight.looks(ONE, '', LOOK)
+        assert fight.looks(COVERED, '', 30, shown=False) == (
+            'given up', pytest.approx(BOSS_HIDDEN_SECONDS - LOOK, abs=LOOK + .01))
+
     def test_the_bar_is_hidden_on_a_slow_host(self):
         # 5 s are three looks there, an effect hides the bar for as long now and then
         fight = Fight(strict=True, look=1.7)

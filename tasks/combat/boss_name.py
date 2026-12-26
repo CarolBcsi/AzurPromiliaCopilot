@@ -111,6 +111,8 @@ class BossNames:
         # the last of them
         self.first = 0.
         self.seen = self.gone = 0
+        # If such a bar was forgotten in this fight, see look()
+        self.forgotten = False
         self.known = False
         # Readings since then that told nothing, and if a name was read twice since the bar is shown
         self.unread = 0
@@ -150,9 +152,10 @@ class BossNames:
             return self._read(image, now) if self._is_due(now) else ''
         self.looks = self.reads = 0
         self.gone += 1
-        if self.seen == 1 and not self.plain and not self.doubt and self._is_gone(now):
-            # On one look only, with no name: whatever it was, it starts anew if it comes back
-            self.first, self.seen, self.unread = 0., 0, 0
+        if self.seen == 1 and not self.plain and not self.doubt and not self.forgotten and self._is_gone(now):
+            # On one look only, with no name: whatever it was, the fight goes on. Once: a bar that comes back like that
+            # every few seconds would have her stand still for most of the fight
+            self.first, self.seen, self.unread, self.forgotten = 0., 0, 0, True
         if (self.confirmed if self.strict else self.names) and now - self.last >= self.confirm:
             # It faded out with its boss: nothing to wait for before the next one
             self.known = True

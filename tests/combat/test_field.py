@@ -374,9 +374,32 @@ class TestKiboFight:
     def test_a_bar_on_one_look_only(self, clock, tmp_path, monkeypatch, names, end):
         # Without a name it was no bar (12-24 02:45), and it is forgotten after some seconds in which nothing is
         # pressed. With one it was
-        main, reads = self.elites(monkeypatch, tmp_path, names, lambda look: look == 0)
+        main, reads = self.elites(monkeypatch, tmp_path, names, lambda look: look == 0, clock=clock)
         assert main.field_fight(timeout=200) == end
         assert len(reads) == 1 and all(kind == 'hold' for kind, *_ in main.inputs)
+
+    def test_a_bar_on_one_look_again_and_again(self, clock, tmp_path, monkeypatch):
+        # Every 6 s: forgotten once, then she is not left standing next to it
+        main, reads = self.elites(monkeypatch, tmp_path, [''], lambda look: look % 30 == 0, clock=clock)
+        start = time.time()
+        assert main.field_fight(timeout=200) == 'unproven'
+        assert time.time() - start < 15 and len(reads) == 2
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
+
+    @pytest.mark.parametrize('hp, end', [([.9, .15, .1], 'unproven'), ([.9, .15, .9], 'fought'), ([None], 'fought')])
+    def test_hit_before_the_name_is_read(self, clock, tmp_path, monkeypatch, hp, end):
+        # Its bar is there, its name is not, and she loses HP: away before it is too late, one low look is not enough
+        main, reads = self.elites(monkeypatch, tmp_path, [''] * 3 + ['蓝羽西格尼'], clock=clock)
+        left = list(hp)
+        main.is_hp_bar = lambda: left[0] is not None
+        main.hp_ratio = lambda: left.pop(0) if len(left) > 1 else left[0]
+        main.field_switch = lambda *_a, **_kw: main.inputs.append(('switch',))
+        result = main.field_fight(timeout=8, provoke=True)
+        if end == 'unproven':
+            assert result == 'unproven' and len(reads) < 3
+            assert [kind for kind, *_ in main.inputs] == ['hold'] and main.inputs[0][2] > 0
+        else:
+            assert result != 'unproven' and any(kind == 'attack' for kind, *_ in main.inputs)
 
     @pytest.mark.parametrize('shown', [lambda look: True, lambda look: look % 2 == 0], ids=['shown', 'every second'])
     @pytest.mark.parametrize('names', [['蓝羽西格尼'], ['', '', '蓝羽西格尼'], ['蓝羽西格尼', '', '蓝羽西格尼']])
@@ -1079,8 +1102,8 @@ class TestMultiBarBossCatch:
             main.field_retreat = lambda: pytest.fail('ran away')
             main.control_step = lambda _, throttle=False, no_burst=False: (
                 steps.append((state['bar'], throttle, no_burst)) or 'attack')
-            for name, value in attrs.items():
-                setattr(main, name, value)
+            for attr, value in attrs.items():
+                setattr(main, attr, value)
             return main.field_fight(timeout=timeout, boss=boss, catch_hp=catch_hp), steps, main.inputs
         return run
 
