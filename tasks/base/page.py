@@ -139,6 +139,11 @@ page_event_stage.link(MENU_CLOSE, destination=page_event)
 page_event_road = Page(EVENT_ROAD_CHECK)
 page_event_stage.link(EVENT_STAGE_CHECK, destination=page_event_road)
 page_event_road.link(MENU_BACK, destination=page_event_stage)
+# 栗栗花的大计划, the hand-in page of an event with deliveries. Its tab is chosen by the task (tasks/event/delivery.py)
+from assets.event.delivery.asset import DELIVERY_CHECK  # noqa: E402
+
+page_event_delivery = Page(DELIVERY_CHECK)
+page_event_delivery.link(MENU_CLOSE, destination=page_event)
 # 星光商店, its shop. Not the 商城: the title is the check, both have the same icon
 from assets.event.shop.asset import EVENT_SHOP_CHECK  # noqa: E402
 from module.base.button import ClickButton  # noqa: E402

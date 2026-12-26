@@ -67,6 +67,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 **Freebies**
 - Mail, sign-in, journey record, events, codex survey, achievements and free shop packs, each with a switch.
 - Checks the letters at the Pami Post and sends you a message when one reports a special kibo.
+- Events with one delivery a day (栗栗花的大计划): hands in raw materials of the homestead for the rewards. What the growth plan or the homestead is short of stays, and the Daily Report says what went and what is missing. The first time it talks to 栗栗花 in the homestead and skips the dialogue. "Event deliveries" turns it off.
 - Only takes what is free and never taps a price. The 5-star 灵子 selector box at 300 journey points is left to you.
 
 **Gift Codes** (off by default)

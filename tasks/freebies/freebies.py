@@ -1,6 +1,7 @@
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
+from tasks.event.delivery import EventDeliver
 from tasks.freebies.achievement import AchievementReward
 from tasks.freebies.codex import CodexReward
 from tasks.freebies.event import EventReward
@@ -25,6 +26,8 @@ class Freebies(Mail, SignIn, JourneyReward, EventReward, CodexReward, Achievemen
             self.journey_claim_all()
         if self.config.Freebies.Event:
             self.event_claim_all()
+        if self.config.Freebies.EventDelivery:
+            EventDeliver(self.config, self.device).event_deliver_all(self.event_dotted)
         if self.config.Freebies.Codex:
             self.codex_claim()
         if self.config.Freebies.Achievement:

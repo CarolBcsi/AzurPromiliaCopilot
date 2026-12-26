@@ -13,6 +13,8 @@ class GameEvent(Keyword):
     type: int
     # Currency id of the points it gives, 0 if none
     points: int = 0
+    # Quest the event asks for before its page opens (guideTaskId), 0 if none
+    quest: int = 0
 
 
 @dataclass(repr=False, eq=False)

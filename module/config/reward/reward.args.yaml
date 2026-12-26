@@ -5,6 +5,8 @@ Freebies:
     SignIn: true
     Journey: true
     Event: true
+    # The deliveries of an event (栗栗花的大计划)
+    EventDelivery: true
     Codex: true
     Achievement: true
     Shop: true

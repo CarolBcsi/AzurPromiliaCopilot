@@ -13,6 +13,7 @@ GameEvent_2001 = GameEvent(
     jp='星海の贈りもの',
     type=3,
     points=0,
+    quest=0,
 )
 # 星临旅记
 GameEvent_2002 = GameEvent(
@@ -23,6 +24,7 @@ GameEvent_2002 = GameEvent(
     jp='星降る旅行記',
     type=4,
     points=0,
+    quest=0,
 )
 # 新芽初萌之旅
 GameEvent_3001 = GameEvent(
@@ -33,6 +35,7 @@ GameEvent_3001 = GameEvent(
     jp='芽吹きの旅路',
     type=2,
     points=0,
+    quest=0,
 )
 # 星光初拾
 GameEvent_4001 = GameEvent(
@@ -43,6 +46,7 @@ GameEvent_4001 = GameEvent(
     jp='原初の星灯り',
     type=7,
     points=0,
+    quest=0,
 )
 # 星之旅录·启程
 GameEvent_5001 = GameEvent(
@@ -53,6 +57,7 @@ GameEvent_5001 = GameEvent(
     jp='星旅の記録・旅立ち',
     type=120,
     points=0,
+    quest=0,
 )
 # 奇波侦查队
 GameEvent_7001 = GameEvent(
@@ -63,6 +68,7 @@ GameEvent_7001 = GameEvent(
     jp='キボ偵察隊',
     type=130,
     points=0,
+    quest=0,
 )
 # 美梦与宝物
 GameEvent_9001 = GameEvent(
@@ -73,6 +79,7 @@ GameEvent_9001 = GameEvent(
     jp='美しき秘宝',
     type=90,
     points=0,
+    quest=0,
 )
 # 千丝系桃缘
 GameEvent_9002 = GameEvent(
@@ -83,6 +90,7 @@ GameEvent_9002 = GameEvent(
     jp='千糸で繋ぐ桃縁',
     type=90,
     points=0,
+    quest=0,
 )
 # 胧夜狩刀姬
 GameEvent_9003 = GameEvent(
@@ -93,6 +101,7 @@ GameEvent_9003 = GameEvent(
     jp='朧月夜の刀狩り',
     type=90,
     points=0,
+    quest=0,
 )
 # 祖灵战歌
 GameEvent_10001 = GameEvent(
@@ -103,6 +112,7 @@ GameEvent_10001 = GameEvent(
     jp='御霊の戦歌',
     type=100,
     points=10011,
+    quest=0,
 )
 # 官方社媒资讯
 GameEvent_15001 = GameEvent(
@@ -113,6 +123,7 @@ GameEvent_15001 = GameEvent(
     jp='公式SNS情報',
     type=150,
     points=0,
+    quest=0,
 )
 # 栗栗花的大计划
 GameEvent_30001 = GameEvent(
@@ -123,6 +134,7 @@ GameEvent_30001 = GameEvent(
     jp='リリカの大作戦',
     type=30,
     points=0,
+    quest=401002,
 )
 # 花会缘结之约
 GameEvent_60001 = GameEvent(
@@ -133,6 +145,7 @@ GameEvent_60001 = GameEvent(
     jp='花逢ひの縁契りて',
     type=60,
     points=10011,
+    quest=404002,
 )
 # 刃鸣！狩猎盛典！
 GameEvent_60002 = GameEvent(
@@ -143,6 +156,7 @@ GameEvent_60002 = GameEvent(
     jp='刃鳴散る！狩猟の祭典',
     type=60,
     points=10011,
+    quest=900001,
 )
 # 小小侠客养成记
 GameEvent_70001 = GameEvent(
@@ -153,6 +167,7 @@ GameEvent_70001 = GameEvent(
     jp='小さな侠客育成',
     type=70,
     points=0,
+    quest=0,
 )
 # 日暮逐烟
 GameEvent_70002 = GameEvent(
@@ -163,6 +178,7 @@ GameEvent_70002 = GameEvent(
     jp='夕霞を追いかけて',
     type=131,
     points=0,
+    quest=0,
 )
 # 星芒预演
 GameEvent_110001 = GameEvent(
@@ -173,6 +189,7 @@ GameEvent_110001 = GameEvent(
     jp='星影の予兆',
     type=110,
     points=0,
+    quest=0,
 )
 # 星芒预演
 GameEvent_110002 = GameEvent(
@@ -183,6 +200,7 @@ GameEvent_110002 = GameEvent(
     jp='星影の予兆',
     type=110,
     points=0,
+    quest=0,
 )
 # 启行福利指南
 GameEvent_220001 = GameEvent(
@@ -193,6 +211,7 @@ GameEvent_220001 = GameEvent(
     jp='旅立ちの特典ガイド',
     type=220,
     points=0,
+    quest=0,
 )
 # 飘浮的美梦
 GameEvent_290001 = GameEvent(
@@ -203,6 +222,7 @@ GameEvent_290001 = GameEvent(
     jp='浮遊する夢幻',
     type=290,
     points=0,
+    quest=0,
 )
 # 新露的赠礼
 GameEvent_350001 = GameEvent(
@@ -213,6 +233,7 @@ GameEvent_350001 = GameEvent(
     jp='朝露の贈りもの',
     type=350,
     points=0,
+    quest=0,
 )
 # 新禧夜话
 GameEvent_350003 = GameEvent(
@@ -223,6 +244,7 @@ GameEvent_350003 = GameEvent(
     jp='迎福の宵語り',
     type=350,
     points=0,
+    quest=0,
 )
 # 观测前瞻
 GameEvent_998001 = GameEvent(
@@ -233,4 +255,5 @@ GameEvent_998001 = GameEvent(
     jp='観測開催予告',
     type=998,
     points=0,
+    quest=0,
 )
