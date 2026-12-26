@@ -498,13 +498,24 @@ def _claim_course_tier(ui, spec, best):
     recorded skipped, so nothing told the three star pass to come back. 1-2★: DONE with the stars, the route record
     keeps them (below_three_stars). 3★: DONE only with the gold chest verified, else claimed again on the next visit.
     """
-    from tasks.explore.minigames.rewards import collect_result
+    from tasks.explore.minigames.chests_left import remember_left
+    from tasks.explore.minigames.rewards import collect_result, has_pending_gold
 
     stars = sum(best >= _tier(spec, t) for t in ('tier1', 'tier2', 'tier3'))
+    if stars == 3 and has_pending_gold(ui, spec):
+        # _collect() was there a moment ago
+        return FAILED
+    before = ui.chest_count
     result = collect_result(ui, spec, gold=stars == 3)
     if 1 <= stars < 3 and result != DONE:
         logger.info(f'T05 pl={spec.id}: course played to its end at {best} seeds ({stars}★), done for now')
         result = DONE
+        record = getattr(ui, '_active_route_record', None)
+        entry = getattr(record, 'entries', {}).get(spec.to_route_target().key, {})
+        if ui.chest_count == before and ui._mg_chests is None and stars > entry.get('stars', 0):
+            # She did not get to them (10106 12-26: 17 of 19 seeds, the chests 70 m away)
+            ui._mg_chests = stars - entry.get('stars', 0)
+            remember_left(ui, spec, ui._mg_chests)
     if result == DONE:
         ui._mg_stars = stars
     return result

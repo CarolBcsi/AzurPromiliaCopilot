@@ -1,6 +1,7 @@
 """Exploration panel and reward tiers answer different questions."""
 import time
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -803,6 +804,7 @@ def test_a_round_kept_as_three_stars_without_a_chest_at_the_site_is_played_again
 
     ui._mg_move_to = go
     ui.interact_until_gone = lambda *a, **k: False
+    ui.joystick, ui.world_goto = MagicMock(), lambda *a, **k: False
     chests = [indicator.ChestIndicator((640, 400), 2)] if case == 'indicator' else []
     monkeypatch.setattr(indicator, 'chest_indicators', lambda ui: chests)
     ui.mg_rest_enabled = False
