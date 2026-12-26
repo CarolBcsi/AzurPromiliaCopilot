@@ -297,7 +297,7 @@ class TestSatietyRate:
         from tasks.home.keywords import HomeFood
         biscuit = HomeFood.find('普通小份波波饼')
         reads = [(1061, 30700), (0, 0), (1061, 30700), (4000, 30700), (8156, 30700)]
-        seen, stacks = [], [(biscuit, None), (biscuit, None), None]
+        seen, stacks = [], [(biscuit, 'stack'), (biscuit, 'stack'), None]
         main = feed.HomeFeed.__new__(feed.HomeFeed)
         main.device = SimpleNamespace(click=lambda _: None)
         main.loop = lambda skip_first: iter(range(len(reads)))
