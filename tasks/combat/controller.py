@@ -129,12 +129,13 @@ ULTIMATE_STAY = 2.
 STATE_MARGIN = 0.5
 # Attack held after a skill that derives a heavy attack from a hold (涂山小玉: 「星鸣技后长按攻击键，可派生特殊重击」)
 SKILL_HOLD_WINDOW = 1.2
-# Off the field a member charges at about this share a second: 塑流 VI 12-04, its ring when it left and when it came
-# back, median of the returns not yet full 3.8 %/s (a full ring in ~26 s). That ring was the kibo's (the ultimate and
-# kibo buttons were swapped until 12-19); the record keeps both rings (ult_fill, kibo_fill) to measure the ultimate's.
-# Live 12-19 银光闪闪 I: with no enemy left the ultimate ring of the one on the field stayed at 0.12 for 30 s (no
-# charge without hits)
-BENCH_CHARGE = 0.035
+# Off the field the ultimate ring of a member charges at about this share a second. By 660 returns of 源千代, 兰香子 and
+# 星临者 (12-19..26) the median is 0.9-1.2 %, faster in the stretches where it came full. By 143 stretches of the two
+# supports before their next visit (12-24..26) this rate brings them in for the ring before their buff is due 46 times,
+# 40 of them full, and a full ring waits about 2 s. The 3.5 % used until 12-26 did 100 times, 24 of them full: it was
+# measured on the kibo's ring (塑流 VI 12-04), the two buttons were swapped until 12-19. A rate learned for each member
+# in the fight was no better than one for all. With no enemy left the ring stays (银光闪闪 I 12-19, 30 s at 0.12)
+BENCH_CHARGE = 0.015
 # A member predicted full this long off the field comes in for its ultimate
 BENCH_FULL = 2.
 # The team is learned by visiting each slot, a member is identified within a second of coming. A slot not identified
@@ -1440,7 +1441,7 @@ class CombatController:
         if not self._control_resolved or member is None or not member.is_support or member.cast_here is None:
             return False
         if member.reading is None or member.reading >= SKILL_DIM:
-            # A tap is noted as taken on a small drop too: the icon stayed bright on 10 of 58 such visits (12-25, 12-26)
+            # Of a skill with several charges a tap is noted on a small drop, the icon may be bright still
             return False
         return 'kibo' in self._control_pending or kibo_fill is not None and kibo_fill < KIBO_NEAR
 
