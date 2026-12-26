@@ -129,6 +129,9 @@ BOSS_HP_NOISE = 0.05
 # Seconds a boss to catch is left alone while its HP is not readable, then the fight is given up. An effect over the bar
 # is gone after one or two looks
 BOSS_UNREAD_SECONDS = 10
+# Seconds the name of a boss has for its two readings before low HP of the member on the field end the fight. With a
+# name a healthy member is changed in
+FIELD_NAME_HURT = 2
 # What a second look confirms (a bar, the name of a boss, its HP to catch) is at least this many seconds old: an effect
 # lasts longer than a quick look
 FIELD_CONFIRM = 0.6
@@ -921,6 +924,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         catch_shown = Timer(FIELD_CONFIRM, count=1)
         retreat_hp = 0.08 if boss is not None else FIELD_RETREAT_HP
         low_hp_streak = 0
+        # The same while the name of a boss is waited for
+        low_unnamed = 0
         last_ctrl_switch_at = 0.
         self._urgent_null_tries = 0
         # The controller fights by hand from the first look that needs it on (tasks/combat/controller.py)
@@ -1024,8 +1029,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     pauses.why = 'boss name'
                     self.control_release()
                     hp = self.hp_ratio() if self.is_hp_bar() else None
-                    low_hp_streak = low_hp_streak + 1 if hp is not None and hp < retreat_hp else 0
-                    if low_hp_streak >= 2:
+                    low_unnamed = low_unnamed + 1 if hp is not None and hp < retreat_hp else 0
+                    if low_unnamed >= 2 and now - whose.first >= FIELD_NAME_HURT:
                         # What stands there hits her meanwhile. Nobody is changed in: some strike as they come in
                         logger.warning(f'{boss.cn if boss is not None else "头目/精英"}：血条上的名字还没读出来，'
                                        f'出战角色生命只剩 {hp:.0%}，离开 / HP {hp:.0%} before its name was read, away')

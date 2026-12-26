@@ -13,7 +13,8 @@ from module.config.config import Config
 from assets.combat.state.asset import COMBAT_EXIT
 from tasks.combat.boss_catch import BossBar
 from tasks.combat.field import (
-    KIBO_AWAY_TRIES, KIBO_QUIET, KIBO_QUIET_FIGHT, KIBO_RING_CENTER, KIBO_RING_RADIUS, FieldCombat, ring_fill)
+    FIELD_NAME_HURT, KIBO_AWAY_TRIES, KIBO_QUIET, KIBO_QUIET_FIGHT, KIBO_RING_CENTER, KIBO_RING_RADIUS, FieldCombat,
+    ring_fill)
 from tasks.combat.state import JOYSTICK_RADIUS
 from tests.sim import SimDevice
 
@@ -327,7 +328,7 @@ class TestKiboFight:
             assert seconds - start < 1. if names[0] else seconds - start >= BOSS_NAME_SECONDS
 
     @staticmethod
-    def elites(monkeypatch, tmp_path, names, shown=lambda look: True, seconds=.2, clock=None, quest=False):
+    def elites(clock, monkeypatch, tmp_path, names, shown=lambda look: True, seconds=.2, quest=False):
         """
         An elite whose name reads as `names`, one after the other, the last one from then on. The 「Lv.」 left of its
         bar, that looks like the plate of a kibo, is painted over: nothing else holds a hit back here.
@@ -342,7 +343,7 @@ class TestKiboFight:
 
         def next_frame():
             looks.append(1)
-            if clock is not None and seconds > .2:
+            if seconds > .2:
                 # time.time() takes a fifth of it, see clock()
                 clock.tick((seconds - .2) * 5)
             return elite if shown(len(looks) - 1) else calm
@@ -365,7 +366,7 @@ class TestKiboFight:
         ids=['shown', 'slow host', 'every second look', 'the same on a slow host', 'gone for 4 s each time'])
     def test_a_name_that_is_not_read(self, clock, tmp_path, monkeypatch, provoke, shown, seconds):
         # No hit, no skill, no own kibo, no lock: away from it, on a slow host too
-        main, reads = self.elites(monkeypatch, tmp_path, ['', 'Lv.63ELITE'], shown, seconds, clock)
+        main, reads = self.elites(clock, monkeypatch, tmp_path, ['', 'Lv.63ELITE'], shown, seconds)
         assert main.field_fight(timeout=200, provoke=provoke) == 'unproven'
         assert [kind for kind, *_ in main.inputs] == ['hold'] and main.inputs[0][2] > 0
         assert len(reads) <= 5
@@ -374,37 +375,44 @@ class TestKiboFight:
     def test_a_bar_on_one_look_only(self, clock, tmp_path, monkeypatch, names, end):
         # Without a name it was no bar (12-24 02:45), and it is forgotten after some seconds in which nothing is
         # pressed. With one it was
-        main, reads = self.elites(monkeypatch, tmp_path, names, lambda look: look == 0, clock=clock)
+        main, reads = self.elites(clock, monkeypatch, tmp_path, names, lambda look: look == 0)
         assert main.field_fight(timeout=200) == end
         assert len(reads) == 1 and all(kind == 'hold' for kind, *_ in main.inputs)
 
     def test_a_bar_on_one_look_again_and_again(self, clock, tmp_path, monkeypatch):
         # Every 6 s: forgotten once, then she is not left standing next to it
-        main, reads = self.elites(monkeypatch, tmp_path, [''], lambda look: look % 30 == 0, clock=clock)
+        main, reads = self.elites(clock, monkeypatch, tmp_path, [''], lambda look: look % 30 == 0)
         start = time.time()
         assert main.field_fight(timeout=200) == 'unproven'
         assert time.time() - start < 15 and len(reads) == 2
         assert all(kind == 'hold' for kind, *_ in main.inputs)
 
-    @pytest.mark.parametrize('hp, end', [([.9, .15, .1], 'unproven'), ([.9, .15, .9], 'fought'), ([None], 'fought')])
-    def test_hit_before_the_name_is_read(self, clock, tmp_path, monkeypatch, hp, end):
-        # Its bar is there, its name is not, and she loses HP: away before it is too late, one low look is not enough
-        main, reads = self.elites(monkeypatch, tmp_path, [''] * 3 + ['蓝羽西格尼'], clock=clock)
-        left = list(hp)
+    @pytest.mark.parametrize('hp, names, away', [
+        # Its bar is there, its name is not, and she loses HP: away before it is too late
+        ([.9, .5, .15], [''], True),
+        # Low for one look, no HP bar to be read
+        ([.9] * 10 + [.15, .9], ['', '', '', '蓝羽西格尼'], False), ([None], ['', '', '', '蓝羽西格尼'], False),
+        # Low as she comes there: the name has its two readings, then a healthy one is changed in as ever
+        ([.15], ['蓝羽西格尼'], False)])
+    def test_hit_before_the_name_is_read(self, clock, tmp_path, monkeypatch, hp, names, away):
+        main, reads = self.elites(clock, monkeypatch, tmp_path, names)
+        left, start = list(hp), time.time()
         main.is_hp_bar = lambda: left[0] is not None
         main.hp_ratio = lambda: left.pop(0) if len(left) > 1 else left[0]
-        main.field_switch = lambda *_a, **_kw: main.inputs.append(('switch',))
+        main.field_switch = lambda hp, **_kw: hp is not None and hp < .2 and not main.inputs.append(('switch',))
         result = main.field_fight(timeout=8, provoke=True)
-        if end == 'unproven':
-            assert result == 'unproven' and len(reads) < 3
+        if away:
+            assert result == 'unproven' and len(reads) < 5
+            assert FIELD_NAME_HURT <= time.time() - start < FIELD_NAME_HURT + 1
             assert [kind for kind, *_ in main.inputs] == ['hold'] and main.inputs[0][2] > 0
         else:
-            assert result != 'unproven' and any(kind == 'attack' for kind, *_ in main.inputs)
+            assert result != 'unproven' and len(reads) >= len(names)
+            assert (('switch',) if hp == [.15] else ('attack', 1)) in main.inputs
 
     @pytest.mark.parametrize('shown', [lambda look: True, lambda look: look % 2 == 0], ids=['shown', 'every second'])
     @pytest.mark.parametrize('names', [['蓝羽西格尼'], ['', '', '蓝羽西格尼'], ['蓝羽西格尼', '', '蓝羽西格尼']])
     def test_nothing_before_the_second_plain_reading(self, clock, tmp_path, monkeypatch, shown, names):
-        main, reads = self.elites(monkeypatch, tmp_path, names, shown, clock=clock)
+        main, reads = self.elites(clock, monkeypatch, tmp_path, names, shown)
         main.field_fight(timeout=12, provoke=True)
         needed = len(names) + (names[-1:] == names) if len(names) == 1 else len(names) + (names[0] == '')
         assert len(reads) >= needed and reads[needed - 1][1] == []
@@ -418,7 +426,7 @@ class TestKiboFight:
         # The Timers and time.time() see the same seconds here, 0.2 of them a look
         monkeypatch.setattr(time, 'time', lambda: 1_800_000_000. + clock.now)
         for quest in (True, False):
-            main, reads = self.elites(monkeypatch, tmp_path, ['蓝羽西格尼'], clock=clock, quest=quest)
+            main, reads = self.elites(clock, monkeypatch, tmp_path, ['蓝羽西格尼'], quest=quest)
             main.is_combo = lambda: combo
             main.device.screenshot_cost = .2
             start, tap = time.time(), main.control_tap
@@ -469,7 +477,7 @@ class TestKiboFight:
     @pytest.mark.parametrize('names, seconds', [(['Lv.35ELITE'], .2), (['Lv.35ELITE'], 1.5), ([''], .2)])
     def test_the_plate_of_an_elite_is_no_bar(self, clock, tmp_path, monkeypatch, names, seconds):
         # Live 12-24 20:22, a camp: read as `Lv.63ELITE` for a name. It is fought like every enemy
-        main, reads = self.elites(monkeypatch, tmp_path, names, seconds=seconds, clock=clock)
+        main, reads = self.elites(clock, monkeypatch, tmp_path, names, seconds=seconds)
         shot = self.plate()
         main.device.frame = shot
         main.is_combo = lambda: True
@@ -479,7 +487,7 @@ class TestKiboFight:
 
     def test_only_the_level_on_a_real_bar(self, clock, tmp_path, monkeypatch):
         # Whatever that is, it may be a special one: no strike
-        main, reads = self.elites(monkeypatch, tmp_path, ['Lv.63ELITE'])
+        main, reads = self.elites(clock, monkeypatch, tmp_path, ['Lv.63ELITE'])
         main.is_combo = lambda: True
         assert main.field_fight(timeout=60) == 'unproven' and len(reads) == 5
         assert [kind for kind, *_ in main.inputs] == ['hold']
