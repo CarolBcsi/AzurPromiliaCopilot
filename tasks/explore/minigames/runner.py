@@ -259,11 +259,18 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._field_own = gate.own
         return plates
 
+    # callable(image) that raises PursuitStopped if somebody joined the bout that is not to be struck, None outside one
+    _mg_stranger = None
+
     def field_special_kibo(self):
         """
         A special kibo known near. During a provoked T29 bout (stronghold_provoke.py) it ends the bout at once,
         instead of FieldCombat's steps away and second look.
         """
+        stranger = self._mg_stranger
+        if stranger is not None:
+            # Here as FieldCombat asks this on every picture, before a hit
+            stranger(self.device.image)
         special = super().field_special_kibo()
         if special is not None and getattr(self, '_mg_provoked', False):
             from tasks.explore.minigames.camp_boundary import PursuitStopped
