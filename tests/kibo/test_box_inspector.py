@@ -314,7 +314,7 @@ class SimBox(KiboBoxInspector):
         return {'POPUP_CONFIRM': device.dialog == 'ask', 'RELEASE_PAGE_CHECK': device.dialog == 'release',
                 'BOX_DIALOG_CHECK': device.dialog == 'release',
                 'RELEASE_MODE_CHECK': device.release and not device.dialog,
-                'GET_REWARD': device.dialog == 'reward'}[button.name]
+                'GET_REWARD': device.dialog == 'reward', 'KIBO_BOX_FILTERED': False}[button.name]
 
     def ui_page_appear(self, page, interval=0):
         return not self.device.dialog

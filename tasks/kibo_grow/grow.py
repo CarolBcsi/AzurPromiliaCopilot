@@ -86,7 +86,7 @@ VEIN_PETALS = ((1040, 157), (1096, 241), (1048, 329), (953, 303), (948, 196))
 VEIN_PETAL_DONE = 230
 # 源脉: the panel of what the next press gives (stats of a 注能, skills of a 源脉蜕变)
 VEIN_PANEL = (790, 405, 1240, 545)
-# 编队 of a kibo: its box, "05奇波小屋5号"
+# 编队 of a kibo: its box, "05奇波小屋5号", two digits and then the name, which the player may choose (01 7Home)
 OCR_TEAM_BOX = Ocr((190, 520, 340, 552), name='OCR_TEAM_BOX')
 # 奇波小屋: 因子突变 charges of the selected kibo (x2)
 OCR_MUTATION_CHARGES = Digit((898, 657, 930, 680), name='OCR_MUTATION_CHARGES')
@@ -111,8 +111,9 @@ def panel_changed(before, after, pixels=100):
     return int((diff > 60).sum()) > pixels
 
 
-def leading_number(text):
-    found = re.match(r'\D*(\d+)', text or '')
+def box_number(text):
+    """The two digits before the name of a box, whose own digits may stand right behind them"""
+    found = re.match(r'\D*(\d{1,2})', text or '')
     return int(found.group(1)) if found else 0
 
 
@@ -223,7 +224,7 @@ class KiboGrow(KiboTrain, PlannerScan):
                 break
             if self.appear(TEAM_CHECK):
                 if not box:
-                    box = leading_number(OCR_TEAM_BOX.ocr_single_line(self.device.image))
+                    box = box_number(OCR_TEAM_BOX.ocr_single_line(self.device.image))
                     box_wait.start()
                 if (box or box_wait.reached()) and self.is_kibo_detail():
                     if self.get_interval_timer(KIBO_DETAIL, interval=3).reached():

@@ -32,6 +32,7 @@ from assets.grow.kibo_grade.asset import (
 )
 from assets.kibo.box.asset import (
     BOX_DIALOG_CHECK,
+    KIBO_BOX_FILTERED,
     RELEASE_MODE_CHECK,
     RELEASE_PAGE_CANCEL,
     RELEASE_PAGE_CHECK,
@@ -64,8 +65,8 @@ KIBO_GRID_HALF = 32
 KIBO_BOX_PREV = ClickButton((25, 346, 56, 376), name='KIBO_BOX_PREV')
 KIBO_BOX_NEXT = ClickButton((710, 346, 740, 376), name='KIBO_BOX_NEXT')
 OCR_KIBO_BOX_TITLE = (55, 650, 215, 688)
-# The number of the box before its name, 「01 奇波小屋」 (the name can be renamed, the number stays)
-OCR_KIBO_BOX_INDEX = Digit((60, 652, 100, 686), name='OCR_KIBO_BOX_INDEX')
+# The number of the box, up to where its name begins: the player may call a box what he likes, 「01 7Home」 (JP, 12-26)
+OCR_KIBO_BOX_INDEX = Digit((60, 652, 96, 686), name='OCR_KIBO_BOX_INDEX')
 KIBO_BOX_TITLE_AREA = (60, 652, 200, 686)
 # Slots of a box, game table `game`: PET_BOX_LIMIT 30. How many boxes there are is seen by turning them (PET_BOX_NUM is
 # 20 in 1.0, 80 are announced for 1.1); their number has two digits
@@ -1191,13 +1192,18 @@ class KiboBoxInspector(UI):
         """
         The number of the box once two screenshots in a row show the same on a title that stands still. The page fades
         in after it is recognised, 01 was read as 2 meanwhile and the arrow turned box 1 away.
+        奇波筛选中, a filter the player left on, has no number and only some of the kibo: its X takes it off.
 
         Returns:
             int | None: None if it is not to be read
         """
         x1, y1, x2, y2 = KIBO_BOX_TITLE_AREA
         before, seen = None, None
-        for _ in self.loop(timeout=(4, 8)):
+        for _ in self.loop(timeout=(6, 10)):
+            if self.appear(KIBO_BOX_FILTERED) and not self.appear(RELEASE_MODE_CHECK):
+                self.click_interval(KIBO_BOX_FILTERED, interval=2)
+                before, seen = None, None
+                continue
             title = self.device.image[y1:y2, x1:x2].astype(int)
             index = self.box_index()
             # a title at rest: 0.8 at most, another box 9 and more

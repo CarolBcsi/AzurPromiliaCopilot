@@ -10,7 +10,7 @@ from module.config.config_file import ConfigFile
 from tasks.combat.field import ring_fill
 from tasks.kibo_skill.plan import SkillProgress, SkillRecord, band_rate, choose, goals, parse_counter
 from tasks.kibo_skill.skill import (
-    KIBO_SKILL_RING, KiboSkill, parse_survey_exp, resolve_species, skill_task_checked, skill_text_two_lines,
+    KIBO_SKILL_RING, LIST_SHUT, KiboSkill, parse_survey_exp, resolve_species, skill_task_checked, skill_text_two_lines,
     species_by_name)
 from tasks.kibo_skill.survey import LEVEL_EXP, LEVEL_UNI, SKILL_SPECIES, SKILL_TIERS, TASK_EXP
 from tasks.tool.team import KIBO_NEXT, KIBO_PREV
@@ -208,12 +208,14 @@ class TestKiboList:
             state['house'] = current + 1 if current < 3 else 1
             return state['house']
 
+        toggled = []
+        monkeypatch.setattr(main, 'team_toggle_names', lambda on: toggled.append(on) or True)
         monkeypatch.setattr(main, 'team_kibo_open', lambda slot: True)
         monkeypatch.setattr(main, 'team_kibo_goto', lambda page: True)
         monkeypatch.setattr(main, 'team_kibo_page', lambda: state['house'])
         monkeypatch.setattr(main, 'team_kibo_flip', flip)
         found = main.skill_kibo_scan()
-        assert flips == [1, 2, 3]
+        assert flips == [1, 2, 3] and toggled == [True]
         assert found and all(spot[0] == 1 for spot in found.values())
 
     @image('kibo_skill/kibo_list_house10.webp')
@@ -223,11 +225,32 @@ class TestKiboList:
         main.device.image = main.device.image.copy()
         main.device.image[y1:y2, x1:x2] = 166
         assert not main.team_kibo_arrow(KIBO_NEXT)
-        monkeypatch.setattr(main, 'team_kibo_open', lambda slot: True)
-        monkeypatch.setattr(main, 'team_kibo_goto', lambda page: True)
+        for name in ('team_toggle_names', 'team_kibo_open', 'team_kibo_goto'):
+            monkeypatch.setattr(main, name, lambda *args: True)
         monkeypatch.setattr(main, 'team_kibo_page', lambda: 80)
         monkeypatch.setattr(main, 'team_kibo_flip', lambda arrow, current: pytest.fail('tapped without an arrow'))
         assert main.skill_kibo_scan()
+
+    @pytest.fixture
+    def scan(self, monkeypatch):
+        def go(shown, house=1, blank=False):
+            main = KiboSkill(Config('template', task='KiboSkill'), device=ScreenshotDevice(BLACK))
+            monkeypatch.setattr('tasks.tool.team.save_frame', lambda *args: 'log/team/kibo_list.png')
+            for name in ('team_toggle_names', 'team_kibo_goto'):
+                monkeypatch.setattr(main, name, lambda *args: True)
+            monkeypatch.setattr(main, 'team_kibo_open', lambda slot: shown or main.team_kibo_shut())
+            monkeypatch.setattr(main, 'team_kibo_page', lambda: house)
+            monkeypatch.setattr('tasks.kibo_skill.skill.team_picker.cell_occupied', lambda image, r, c: not blank)
+            monkeypatch.setattr('tasks.kibo_skill.skill.resolve_species', lambda text, table: None)
+            return main.skill_kibo_scan(), main.team_list_shut
+        return go
+
+    def test_a_list_not_read_is_not_an_empty_one(self, scan):
+        # 12-26 10:24: a list that did not open was reported as "No kibo at hand has a skill task left"
+        assert scan(shown=False) == (None, True)
+        assert scan(shown=True, house=0) == (None, True)
+        assert scan(shown=True) == (None, True), 'kibo there, none of their names read'
+        assert scan(shown=True, blank=True) == ({}, False)
 
 
 class TestLeave:
@@ -292,6 +315,25 @@ class TestRefused:
         # kept over a restart, new the next day
         assert SkillRecord(field.record.file).retries == 3
         assert field.record.retry('2099-01-01') and field.record.retries == 1
+
+    def test_a_kibo_list_that_was_not_read(self, field, monkeypatch):
+        """12-26: "No kibo at hand has a skill task left", the task was over until 04:00"""
+        said, closed = [], []
+        monkeypatch.setattr('tasks.kibo_skill.skill.logger.warning', said.append)
+        monkeypatch.setattr(field, 'skill_team_open', lambda preset: True)
+        monkeypatch.setattr(field, 'skill_team_members', lambda: True)
+        monkeypatch.setattr(field, 'team_quick_close', lambda: closed.append(True))
+        monkeypatch.setattr(field, 'team_confirm', lambda: pytest.fail('saved a preset nobody changed'))
+        monkeypatch.setattr(field, 'skill_kibo_scan', lambda: setattr(field, 'team_list_shut', True))
+        for _ in range(4):
+            field.run()
+        assert field.delays == [{'minute': 30, 'server_update': True}] * 3 + [{'server_update': True}]
+        assert said == [LIST_SHUT] * 4 and len(closed) == 4
+        # a run that reads it again is no retry
+        monkeypatch.setattr(field, 'skill_kibo_scan', lambda: {})
+        monkeypatch.setattr(field, 'team_confirm', lambda: False)
+        field.run()
+        assert field.delays[-1] == {'server_update': True} and LIST_SHUT not in said[4:]
 
     def test_a_run_that_was_not_refused_waits_for_the_next_day(self, field, monkeypatch):
         monkeypatch.setattr(field, 'skill_batches', lambda *args: None)
@@ -370,6 +412,14 @@ class TestBatchTime:
     def test_next_batch(self, batches):
         batches.skill_batches(batches.record, 10, 1000. + 1100, '2026-12-24')
         assert batches.casts == 2
+
+    def test_no_kibo_put_on_the_preset(self, batches, monkeypatch):
+        """Nothing on the slots: no stage is entered, the preset is not saved"""
+        closed = []
+        monkeypatch.setattr(batches, 'skill_kibo_set', lambda slot, spot: False)
+        monkeypatch.setattr(batches, 'team_quick_close', lambda: closed.append(True))
+        batches.skill_batches(batches.record, 10, 1000. + 1100, '2026-12-24')
+        assert batches.casts == 0 and closed
 
     def test_first_batch_after_the_scan(self, batches):
         """The scan is done, its batch is not given up for the time the scan took"""

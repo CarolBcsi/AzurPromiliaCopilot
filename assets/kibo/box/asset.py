@@ -18,6 +18,16 @@ BOX_DIALOG_CHECK = Asset(
         ),
     )
 )
+# 奇波小屋 while a filter is on: no number of a house, this X in its place takes the filter off
+KIBO_BOX_FILTERED = Asset(
+    path=_path_, name='KIBO_BOX_FILTERED',
+    template=lambda: (
+        Template(
+            area=(28, 656, 59, 686), color=(78, 72, 67)
+            # source='~jp_kibo_box_filtered.webp'
+        ),
+    )
+)
 # The 放生 mode of 奇波小屋: the round X that ends it. 喂食 lies there outside of it
 RELEASE_MODE_CHECK = Asset(
     path=_path_, name='RELEASE_MODE_CHECK',

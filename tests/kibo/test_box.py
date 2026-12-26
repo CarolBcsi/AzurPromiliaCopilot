@@ -4,11 +4,14 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
+from alasio.testing.screenshot_device import ScreenshotDevice
 
+from assets.kibo.box.asset import KIBO_BOX_FILTERED, RELEASE_MODE_CHECK
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from module.config.config_file import ConfigFile
@@ -24,6 +27,7 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import needed_families
 from tests.home.test_sale import collection
 from tests.conftest import MemoryFile
+from tests.jp_util import jp
 from tests.kibo.test_box_inspector import BoxSim, SimBox, plain
 from tests.sim import SimDevice
 
@@ -837,6 +841,38 @@ def test_the_number_of_a_box_that_fades_in_is_not_believed(clock, monkeypatch):
     main.device = Fading(clock)
     main.box_index = lambda: 2 if main.device.image[0, 0, 0] > 100 else 1
     assert main.box_index_still() == 1
+
+
+@pytest.mark.usefixtures(jp.__name__)
+def test_a_filter_of_the_player_is_taken_off(clock, monkeypatch):
+    """奇波筛选中 has no number: the X left of it clears the filter, but not in the release mode"""
+    pages = [image_load(collection(f'kibo/jp_box_{name}.webp')) for name in ('filtered', 'renamed')]
+
+    class Filtered(SimDevice):
+        clicks = ()
+
+        def render(self):
+            return pages[bool(self.clicks)]
+
+    main = KiboBoxInspector(Config('template'), device=Filtered(clock))
+    assert main.appear(KIBO_BOX_FILTERED) and main.box_index() is None
+    # box 01 of the JP account is called 「7Home」 since 12-26
+    assert main.box_index_still() == 1 and not main.appear(KIBO_BOX_FILTERED)
+    assert main.device.clicks == [KIBO_BOX_FILTERED]
+    main = KiboBoxInspector(Config('template'), device=Filtered(clock))
+    appear = main.appear
+    monkeypatch.setattr(main, 'appear', lambda b, **kwargs: b == RELEASE_MODE_CHECK or appear(b, **kwargs))
+    assert main.box_index_still() is None and not main.device.clicks
+
+
+@pytest.mark.usefixtures(jp.__name__)
+@pytest.mark.parametrize('name', ['', '3 S', '99', '1'])
+def test_the_number_of_a_box_is_not_taken_from_its_name(clock, name):
+    page = image_load(collection('kibo/jp_box_renamed.webp')).copy()
+    assert KiboBoxInspector(Config('template'), device=ScreenshotDevice(page)).box_index() == 1
+    page[652:686, 97:215] = page[655, 215]
+    cv2.putText(page, name, (98, 678), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (60, 60, 60), 2, cv2.LINE_AA)
+    assert KiboBoxInspector(Config('template'), device=ScreenshotDevice(page)).box_index() == 1
 
 
 def test_another_house_on_screen_is_not_recorded(clock, monkeypatch, tmp_path):

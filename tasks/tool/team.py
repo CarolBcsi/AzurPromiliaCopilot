@@ -20,11 +20,13 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.battle_pass.asset import MENU_GOTO_TEAM
+from assets.home.labour.asset import LABOUR_FILTER_CHECK, LABOUR_FILTER_CONFIRM
 from assets.team.asset import (
     BADGE_1,
     BADGE_2,
     BADGE_3,
     KIBO_PICK_CHECK,
+    KIBO_PICK_HOUSE,
     NAME_TOGGLE_OFF,
     NAME_TOGGLE_ON,
     QUICK_TEAM_BUTTON,
@@ -41,7 +43,7 @@ from module.base.button import ClickButton, get_button
 from module.base.private import learn_name
 from module.base.frames import debug_frames, save_frame
 from module.config.config_file import ConfigFile
-from module.ocr.ocr import Ocr
+from module.ocr.ocr import Digit, Ocr
 from tasks.combat import squad_record
 from tasks.base.page import page_main, page_menu, page_team
 from tasks.map.world.world import World
@@ -130,7 +132,30 @@ KIBO_PREV = ClickButton((42, 380, 82, 424), name='TEAM_KIBO_PREV')
 # White px of an arrow, houses 1-20 on 12-21: the brightest px is 255 with an arrow and 166 without
 KIBO_ARROW_WHITE = 240
 KIBO_ARROW_PX = 20
-OCR_KIBO_HOUSE = Ocr((575, 290, 722, 316), name='OCR_KIBO_HOUSE')
+
+
+class HouseNumber(Digit):
+    """
+    The number of a house, always two digits. 12 was read as 121 while the house slid in, and the scan ended there
+    because 13 is less (JP, 12-26).
+    """
+
+    def format_result(self, result) -> int:
+        return super().format_result(result) if re.fullmatch(r'[\dOoIl]{2}', result.strip()) else 0
+
+
+# The number of the house, 01 to 20, in the picture above its name: the player may call a house what he likes, house 01
+# was 「7Home」 (JP, 12-26). With 所有小屋 of the filter there is no number
+OCR_KIBO_HOUSE = HouseNumber((626, 274, 672, 296), name='OCR_KIBO_HOUSE')
+# The filter button of the kibo list, its funnel is golden while a filter is on, and 重置筛选 of the popup
+KIBO_FILTER = ClickButton((66, 662, 102, 698), name='TEAM_KIBO_FILTER')
+KIBO_FILTER_ON = (247, 227, 135)
+KIBO_FILTER_RESET = ClickButton((740, 626, 860, 652), name='TEAM_KIBO_FILTER_RESET')
+KIBO_LIST_SHUT = (
+    '快捷编队里的奇波列表没有打开（或者认不出来），截图：{path}。请把截图发给 APC 的反馈 / '
+    'The kibo list of the quick team editor did not open, or APC does not know it. Screenshot: {path}, please send it '
+    'with your report / '
+    'クイック編成のキボ一覧が開かないか、APC が認識できません。スクリーンショット：{path}。報告に添付してください')
 OCR_KIBO_CELLS = [
     [
         Ocr((KIBO_CELL_X0 + c * KIBO_CELL_DX - 50, KIBO_CELL_Y[r] - 12, KIBO_CELL_X0 + c * KIBO_CELL_DX + 50,
@@ -828,13 +853,63 @@ class TeamSet(World):
 
     # Kibo
     def team_kibo_page(self) -> int:
-        """Number of the kibo house on show (奇波小屋N号), 0 if it cannot be read"""
+        """
+        Number of the kibo house on show, 0 if it cannot be read. Its name is not asked: a house may be called 「3 S級」
+        """
         for _ in range(3):
-            digits = ''.join(ch for ch in OCR_KIBO_HOUSE.ocr_single_line(self.device.image) if ch.isdigit())
-            if digits:
-                return int(digits)
+            if number := OCR_KIBO_HOUSE.ocr_single_line(self.device.image):
+                return number
             self.team_settle(0.6)
         return 0
+
+    def team_kibo_shown(self) -> bool:
+        """If the kibo list is on show, whatever its house is called"""
+        return self.appear(KIBO_PICK_HOUSE) or self.appear(KIBO_PICK_CHECK)
+
+    def team_kibo_filtered(self) -> bool:
+        return self.image_color_count(KIBO_FILTER, color=KIBO_FILTER_ON, threshold=200, count=40)
+
+    def team_kibo_unfilter(self) -> bool:
+        """
+        Take the filter off the kibo list: with one on a house shows only some of its kibo, or all houses are one long
+        list. The game forgets it when 快捷编队 is closed (JP, 12-26), so it is one of the editor the player left open.
+
+        Pages:
+            in: the kibo list
+            out: the kibo list, no filter
+        """
+        reset = waiting = False
+        for _ in self.loop(skip_first=False, timeout=30):
+            if self.appear(LABOUR_FILTER_CHECK):
+                # The same popup as the one of 劳作管理
+                if not reset:
+                    self.device.click(KIBO_FILTER_RESET)
+                    self.team_settle(0.8)
+                    reset = True
+                elif self.appear_then_click(LABOUR_FILTER_CONFIRM, interval=3):
+                    self.team_settle(0.8)
+                    waiting = False
+                continue
+            if not self.team_kibo_shown():
+                continue
+            if self.team_kibo_filtered():
+                reset = False
+                if self.click_interval(KIBO_FILTER, interval=5):
+                    waiting = True
+            elif not waiting:
+                # The funnel fades under the popup that slides in, which is no filter taken off (JP, 12-26)
+                return True
+        logger.warning('The filter of the kibo list stays on')
+        return False
+
+    # The kibo list asked for last did not open or could not be read
+    team_list_shut = False
+
+    def team_kibo_shut(self):
+        """Tell the player that the kibo list did not open, with a picture to send"""
+        self.team_list_shut = True
+        path = save_frame(self.device.image, 'team', 'kibo_list')
+        logger.warning(KIBO_LIST_SHUT.format(path=path or '-'))
 
     def team_kibo_open(self, slot: int) -> bool:
         """
@@ -848,9 +923,12 @@ class TeamSet(World):
         for _ in range(4):
             self.device.click(icon)
             self.team_settle(1.5)
-            if self.appear(KIBO_PICK_CHECK):
-                return True
-        self.team_keep_frame(f'kibo_open_{slot}')
+            if self.team_kibo_shown():
+                if self.team_kibo_unfilter():
+                    self.team_list_shut = False
+                    return True
+                break
+        self.team_kibo_shut()
         return False
 
     def team_kibo_arrow(self, arrow: ClickButton) -> bool:
@@ -874,7 +952,8 @@ class TeamSet(World):
             wait = Timer(KIBO_FLIP_WAIT, count=3).start()
             for _ in self.loop(skip_first=False, timeout=KIBO_FLIP_WAIT + 3):
                 page = self.team_kibo_page()
-                if page and page != current:
+                # A tap turns one house, another number is one read while the house slides in
+                if page and page != current and (abs(page - current) == 1 or wait.reached()):
                     # the new house slides in: one more frame for its cells
                     self.team_settle(0.4)
                     return page
@@ -1055,7 +1134,7 @@ class TeamSet(World):
             prefer: kibo species given out first when at hand, in this order (a taunt for T23), the rest by the mode
 
         Returns:
-            dict[str, str]: member -> kibo species set
+            dict[str, str]: member -> kibo species it carries now, `team_list_shut` if none could be chosen
 
         Pages:
             in: 快捷编队
@@ -1067,8 +1146,10 @@ class TeamSet(World):
         self.device.screenshot()
         own = self.team_slots_kibo()
         if not self.team_kibo_open(1):
-            logger.warning('The kibo list did not open')
-            return {}
+            logger.warning(f'{" · ".join(names)}：奇波列表没有打开，这队的奇波没有换 / '
+                           'The kibo list did not open, their kibo are left as they are / '
+                           'キボ一覧が開かなかったため、キボはそのままです')
+            return {member: name for member, (name, _) in zip(names, own) if name}
         found = self.team_kibo_scan(identify_home=home, own=own)
         pool = [k for k in found if k.name and (home or not k.home)]
         for name in taken:
@@ -1171,6 +1252,9 @@ class TeamSet(World):
         changed = not same
         if not kibo and self.config.cross_get('TeamSet', 'TeamSet', 'KiboMode', 'guide') != 'keep':
             kibo = self.team_kibo_assign(names, taken=kibo_taken(state, slot), levels=roster, prefer=prefer)
+            if self.team_list_shut:
+                # not chosen, the next call tries again
+                kibo = None
             changed = True
         if changed:
             if not self.team_confirm():
@@ -1404,7 +1488,7 @@ class TeamSet(World):
             return 0
         state = team_file(self.config.config_name).load()
         active = self.team_squad_active()
-        squads, pool = {}, []
+        squads, pool, shut = {}, [], False
         for index in range(1, len(PRESET_Y) + 1):
             read = self.team_squad_open_read(index)
             if read is None:
@@ -1414,9 +1498,16 @@ class TeamSet(World):
                 home = cfg.KiboHome == 'use'
                 if self.team_kibo_open(1):
                     pool = self.team_kibo_scan(identify_home=home, own=[tuple(k) for k in read['kibo']])
+                else:
+                    shut = True
             self.team_quick_close()
-        if not squads or not pool:
+        if shut and not pool:
+            logger.warning('奇波列表没有打开，所有编队的奇波都没有换 / '
+                           'The kibo list did not open, no squad was changed / '
+                           'キボ一覧が開かなかったため、どの編成も変更していません')
+        elif not squads or not pool:
             logger.warning('The squads or the kibo houses could not be read, nothing changed')
+        if not squads or not pool:
             if active:
                 self.team_squad_select(active)
             self.ui_goto_main()
@@ -1534,7 +1625,7 @@ class TeamSet(World):
             'later': [{'names': list(names), 'raise': list(low)} for names, low in later],
         })
         done = 0
-        kibo = {}
+        kibo, shut = {}, []
         for index, names in enumerate(planned, 1):
             if not self.team_squad_select(index) or not self.team_quick_open():
                 logger.warning(f'Squad {index} could not be opened')
@@ -1542,6 +1633,8 @@ class TeamSet(World):
             filled = self.team_fill(names)
             if filled and cfg.KiboMode != 'keep':
                 kibo[index] = self.team_kibo_assign(names, levels=roster)
+                if self.team_list_shut:
+                    shut.append(index)
             if filled and self.team_confirm():
                 done += 1
                 logger.info(f'Squad {index}: {" · ".join(names)} saved')
@@ -1549,6 +1642,10 @@ class TeamSet(World):
                 logger.warning(f'Squad {index}: {names} not completed, left unsaved')
                 self.team_quick_close()
         logger.info(f'{done}/{len(planned)} squads set')
+        if shut:
+            logger.warning(f'编队 {shut}：奇波没有换（列表没有打开） / '
+                           f'Squad {shut}: kibo not changed, their list did not open / '
+                           f'編成 {shut}：一覧が開かず、キボは変更していません')
         self.team_state_save({'kibo': {str(i): k for i, k in kibo.items()}, 'kibo_targets': []})
         self.team_activate_policy(cfg.ActiveSquad, planned, roster)
         self.ui_goto_main()

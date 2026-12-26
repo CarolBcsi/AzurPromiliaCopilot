@@ -324,6 +324,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Kibo Skill Survey** (off by default)
 - Casts kibo skills in a commission without spending stamina, for the codex cast tasks and their 尤尼.
 - Uses the empty squad you choose and switches back to your own afterwards.
+- Kibo houses may have any name; if the kibo list does not open it says so with a screenshot and tries again after 30 minutes, three times a day at most.
 
 ## Growth & Planning
 

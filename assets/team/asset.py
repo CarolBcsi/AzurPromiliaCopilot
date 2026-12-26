@@ -46,8 +46,8 @@ BADGE_3 = Asset(
 KIBO_PICK_CHECK = Asset(
     path=_path_, name='KIBO_PICK_CHECK',
     search=(590, 280, 700, 330),
-    similarity=0.8,
     match=Template.match_template_luma,
+    similarity=0.8,
     template=lambda: (
         Template(
             area=(610, 299, 658, 316), color=(138, 140, 139)
@@ -56,6 +56,18 @@ KIBO_PICK_CHECK = Asset(
         Template(
             lang='jp', area=(613, 293, 678, 311), color=(130, 130, 128)
             # source='~kiboskill_4b_slot_kibo_list.webp'
+        ),
+    )
+)
+# The house picture above the kibo list of 快捷编队, the same for a house with a name of the player and with a filter on
+KIBO_PICK_HOUSE = Asset(
+    path=_path_, name='KIBO_PICK_HOUSE',
+    search=(608, 242, 688, 285),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(616, 250, 680, 277), color=(135, 138, 140)
+            # source='~024310_k3open.webp'
         ),
     )
 )
