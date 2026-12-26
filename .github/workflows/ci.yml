@@ -14,24 +14,53 @@ concurrency:
 permissions:
   contents: read
 
+# A fetch that gets nothing for 30 s is broken off: actions/checkout then tries again (3 times in all), and so does
+# deploy/build_alasio.py. Without it 6 of 2,850 jobs hung there until the limit of the job, 15 to 20 minutes (12-26)
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 jobs:
+  # A release goes to main after its branch was green: the same commit is not tested twice. Only a push counts, the run
+  # of a pull request tests its merge, not this commit. No answer or no green run: everything runs, as on a branch
+  earlier:
+    name: Tested before
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - name: Green run of this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success"
+          run="$(gh api "$runs" --jq '.workflow_runs[0].html_url // empty')" || run=
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "${run:-No green run of this commit yet, everything runs}" | tee -a "$GITHUB_STEP_SUMMARY"
+
   check:
+    needs: earlier
+    if: ${{ !cancelled() && !needs.earlier.outputs.run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
 
+      # No cache: restoring it takes 2 to 4 s longer and the install is as fast without (1 s), storing it takes up to 7 s
+      # and 290 MB per branch out of the 10 GB the container build needs for its own cache
       - uses: astral-sh/setup-uv@v6
         with:
-          enable-cache: true
-          cache-dependency-glob: |
-            requirements*.txt
-            deploy/alasio.lock
-            deploy/patches/**
+          enable-cache: false
 
       # The pinned Alasio commit + APC patches, built with the upstream wheel builder (setuptools
       # alone packs only alasio/__init__.py). No frontend / webapp: not needed for gen, lint, tests
@@ -69,10 +98,13 @@ jobs:
   # A field read from a keyword or a config group that does not have it (v0.4.11 stopped at one), found by pyright
   fields:
     name: Unknown fields
+    needs: earlier
+    if: ${{ !cancelled() && !needs.earlier.outputs.run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
 
       - uses: actions/setup-python@v5
         with:
@@ -80,11 +112,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
         with:
-          enable-cache: true
-          cache-dependency-glob: |
-            requirements*.txt
-            deploy/alasio.lock
-            deploy/patches/**
+          enable-cache: false
 
       # The pinned Alasio commit + APC patches, built with the upstream wheel builder (setuptools
       # alone packs only alasio/__init__.py). No frontend / webapp: not needed for gen, lint, tests
@@ -108,6 +136,8 @@ jobs:
   # files of tests/explore are spread over all of them (single process: 13-16 min)
   tests:
     name: Tests ${{ matrix.part }}/4
+    needs: earlier
+    if: ${{ !cancelled() && !needs.earlier.outputs.run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -116,6 +146,7 @@ jobs:
         part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
 
       - uses: actions/setup-python@v5
         with:
@@ -123,11 +154,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
         with:
-          enable-cache: true
-          cache-dependency-glob: |
-            requirements*.txt
-            deploy/alasio.lock
-            deploy/patches/**
+          enable-cache: false
 
       - name: Alasio wheel (python only)
         run: python deploy/build_alasio.py --no-static --work "$RUNNER_TEMP/alasio" --out "$RUNNER_TEMP/wheel"
@@ -147,6 +174,8 @@ jobs:
   # What the web UI is built from: the patches, the branding and the pinned commit. The other jobs build no frontend
   changes:
     name: Changed parts
+    needs: earlier
+    if: ${{ !cancelled() && !needs.earlier.outputs.run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -154,6 +183,7 @@ jobs:
     steps:
       # Every commit without its files: enough to list what changed
       - uses: actions/checkout@v4
+        timeout-minutes: 3
         with:
           fetch-depth: 0
           filter: blob:none
@@ -176,11 +206,13 @@ jobs:
   frontend:
     name: Frontend tests
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    # Without !cancelled() it is skipped on every branch, because `earlier` before `changes` is skipped there
+    if: ${{ !cancelled() && needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
 
       - uses: actions/setup-python@v5
         with:
@@ -211,6 +243,8 @@ jobs:
 
   windows-cloud-smoke:
     name: Windows Cloud Game browser smoke
+    needs: earlier
+    if: ${{ !cancelled() && !needs.earlier.outputs.run }}
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -218,6 +252,7 @@ jobs:
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@v4
+        timeout-minutes: 3
 
       - uses: actions/setup-python@v5
         with:
@@ -225,11 +260,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
         with:
-          enable-cache: true
-          cache-dependency-glob: |
-            requirements*.txt
-            deploy/alasio.lock
-            deploy/patches/**
+          enable-cache: false
 
       - name: Alasio wheel (python only)
         run: python deploy/build_alasio.py --no-static --work "$env:RUNNER_TEMP/alasio" --out "$env:RUNNER_TEMP/wheel"

@@ -23,6 +23,11 @@ concurrency:
 permissions:
   contents: read
 
+# A fetch that gets nothing for 30 s is broken off and tried again, see ci.yml
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 jobs:
   alasio:
     name: Alasio wheel (branded, pinned) and update packs
@@ -32,6 +37,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
         with:
           # every release tag and its history, for the update packs
           fetch-depth: 0
@@ -119,6 +125,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
 
       - uses: actions/setup-node@v4
         with:
@@ -186,6 +193,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
         with:
           fetch-depth: 0
 
@@ -247,6 +255,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
 
       - uses: actions/download-artifact@v4
         with:

@@ -27,6 +27,9 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: x-zero-l/azurpromiliacopilot
+  # A fetch that gets nothing for 30 s is broken off and tried again, see ci.yml
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
 
 permissions:
   contents: read
@@ -41,6 +44,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
 
       - name: Read version
         id: version
@@ -94,6 +98,7 @@ jobs:
             pair: arm64
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3
 
       - uses: actions/download-artifact@v4
         with:
