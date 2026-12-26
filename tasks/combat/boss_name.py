@@ -1,0 +1,197 @@
+"""
+Whose HP bar is at the top of the screen, all through a fight: a second boss may join, and it may be a special one.
+
+A reading of the name takes 0.2 s, far too long for every look. The white letters stand still over whatever is behind
+them, so a look only checks if the strokes of the last plain name are still there (BossLetters, 0.4 ms). It is read
+again when they are not, and when the bar was gone for a moment.
+"""
+import cv2
+import numpy as np
+
+from tasks.combat.boss_catch import OCR_BOSS_NAME, boss_name_is_special, boss_name_says_special, is_boss_name
+
+# Re-check the name every so many seconds while it is not known
+BOSS_NAME_OCR_INTERVAL = 1.5
+# Seconds from its first bar on in which nothing is pressed until its name was read: it may say 星彩
+BOSS_NAME_SECONDS = 3
+# A stroke of a letter: so light in every colour, and so much lighter than the dark edge around it
+STROKE_LIGHT = 190
+STROKE_EDGE = 70
+# So light it stays, and on so many of the strokes. The same name mostly has 0.96 and more (1,685 bars of 12-20 to
+# 12-25). Drawn with a font, 炎鬃霸主 and 铁鬃霸主 have 0.89, a 星彩 form and its plain one up to 0.62
+STROKE_STAYS = 170
+STROKE_SHARE = 0.92
+# Fewer of them are no name: one of two letters has about 100
+STROKES_LEAST = 60
+
+
+class BossLetters:
+    """
+    The strokes of the letters over the HP bar on one look
+    """
+
+    def __init__(self, image):
+        """
+        Args:
+            image (np.ndarray): Screenshot, RGB
+        """
+        x1, y1, x2, y2 = OCR_BOSS_NAME
+        part = image[y1:y2, x1:x2]
+        light = part.min(axis=2)
+        dark = cv2.erode(part.max(axis=2), np.ones((5, 5), np.uint8))
+        self.strokes = (light >= STROKE_LIGHT) & (light.astype(np.int16) - dark >= STROKE_EDGE)
+        self.number = int(self.strokes.sum())
+
+    def __bool__(self):
+        return self.number >= STROKES_LEAST
+
+    def share(self, image):
+        """
+        Returns:
+            float: How much of them is still there on another look
+        """
+        x1, y1, x2, y2 = OCR_BOSS_NAME
+        light = image[y1:y2, x1:x2].min(axis=2)
+        return float((light[self.strokes] >= STROKE_STAYS).mean()) if self.number else 0.
+
+    def same(self, image):
+        """
+        Returns:
+            bool: If the same name stands there
+        """
+        return bool(self) and self.share(image) >= STROKE_SHARE
+
+
+class BossNames:
+    """
+    The names read off the boss bar in one fight, one look() per look at the screen:
+
+        special = names.look(image, bar is not None, now)   # its name if a special one stands there
+        if names.wait(now): ...                             # nothing is pressed
+    """
+
+    def __init__(self, read, boss=None, confirm=0.6):
+        """
+        Args:
+            read (callable): Name on a screenshot, boss_name_ocr()
+            boss (WorldBoss | None): Whose name is expected
+            confirm (float): Seconds after which a second look confirms the first one. A bar that was gone for as long
+                may be that of another boss
+        """
+        self.read = read
+        self.boss = boss
+        self.confirm = confirm
+        # Every plain name read in this fight, once
+        self.names = []
+        # Looks in a row with a bar, when the first and the last of them was, and readings since then
+        self.looks = 0
+        self.since = self.last = 0.
+        self.reads = 0
+        self.read_at = 0.
+        # Since when a bar whose name is not known is shown
+        self.first = 0.
+        self.known = False
+        # Plain readings of the name that is shown. Two are enough, as long as its letters stay
+        self.plain = 0
+        self.letters = None
+        self.same = False
+        # Readings that say a special one, and the first of them with its time
+        self.hits = 0
+        self.doubt = None
+
+    def look(self, image, shown, now):
+        """
+        Args:
+            image (np.ndarray): Screenshot, RGB
+            shown (bool): If there is a boss bar on it
+            now (float): time.time()
+
+        Returns:
+            str: Name of a special boss, it must not be hit. '' if none is known of
+        """
+        if shown:
+            self._shown(image, now)
+            return self._read(image, now) if self._is_due(now) else ''
+        self.looks = self.reads = 0
+        if self.names and now - self.last >= self.confirm:
+            # It faded out with its boss: nothing to wait for before the next one
+            self.known = True
+        return ''
+
+    def unsure(self, now):
+        """
+        Returns:
+            str: A name that may be special, and nothing since then says that it is a plain one. It is left alone
+        """
+        return self.doubt[0] if self.doubt and now - self.doubt[1] >= BOSS_NAME_SECONDS else ''
+
+    def wait(self, now):
+        """
+        Returns:
+            bool: If the name of the boss has to be read before anything is pressed, also while its bar is hidden for a
+                look
+        """
+        return bool(self.doubt) or bool(self.first) and not self.known and now - self.first < BOSS_NAME_SECONDS
+
+    def is_shown(self, now):
+        """
+        Returns:
+            bool: If the bar is there for more than a look
+        """
+        return self.looks >= 2 and now - self.since >= self.confirm
+
+    def _shown(self, image, now):
+        same = self.letters is not None and self.letters.same(image)
+        if not self.looks:
+            self.since = now
+            if self.known and now - self.last >= self.confirm:
+                # Back after a moment, it may be the bar of another one
+                self.plain = min(self.plain, 1)
+        if self.same and not same:
+            self.reads = 0
+        self.first = self.first or now
+        self.known = self.known or same
+        self.same = same
+        self.looks += 1
+        self.last = now
+
+    def _is_due(self, now):
+        if self.plain >= 2 and self.same:
+            return False
+        if self.hits or self.looks == 1 and self.plain < 2:
+            return True
+        quick = self.reads < 2 or not self.known and now - self.first < BOSS_NAME_SECONDS
+        return now - self.read_at >= (self.confirm if quick else BOSS_NAME_OCR_INTERVAL)
+
+    def _read(self, image, now):
+        """
+        Returns:
+            str: Name of a special boss, '' if it does not surely say so
+        """
+        self.reads += 1
+        self.read_at = now
+        name = self.read(image)
+        if boss_name_is_special(name, boss=self.boss):
+            self.hits += 1
+            self.plain = 0
+            self.doubt = self.doubt or (name, now)
+            return name if boss_name_says_special(name) or self.hits >= 2 else ''
+        if not is_boss_name(name):
+            # 「Lv.63 ELITE」 or nothing: that does not say whose bar it is. Other letters than those of the last name
+            # are waited for, as on the first bar
+            if self.known and self.letters and not self.same:
+                self.known, self.first = False, now
+            return ''
+        if name not in self.names:
+            self.names.append(name)
+            if self.plain >= 2:
+                # Another one, to be confirmed as the first one was
+                self.plain, self.reads = 0, 1
+        self.known = True
+        self.plain += 1
+        if not self.same:
+            self.letters = BossLetters(image)
+            self.same = bool(self.letters)
+        if self.plain >= 2:
+            self.hits, self.doubt = 0, None
+        return ''

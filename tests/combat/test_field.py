@@ -328,6 +328,26 @@ class TestKiboFight:
         assert main.field_fight(timeout=60, shiny_action='starlink_only') == 'shiny'
         assert told[0]['label'].startswith('可能是') and '看不清' in told[0]['action']
 
+    @pytest.mark.parametrize('first', ['钻山蜥', 'Lv.63ELITE'])
+    def test_a_special_one_joins(self, clock, tmp_path, monkeypatch, first):
+        # The bar of a second boss, long after the name of the first one was read: not a hit from its first look on
+        from tasks.combat import boss_catch, field as combat_field
+        elite, other, began, hits = frame('combat/field_elite'), frame('combat/hp_blue'), time.time(), []
+
+        def name(image):
+            if (image[14:44] == other[14:44]).all():
+                hits.append(len(main.inputs))
+                return '星彩菜鸡'
+            return first
+
+        monkeypatch.setattr(boss_catch, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
+        monkeypatch.setattr(combat_field, 'boss_name_ocr', name)
+        main = field(clock, lambda: elite if time.time() - began < 8 else other)
+        assert main.field_fight(timeout=30) == 'shiny'
+        # It was fought before, then only away from it
+        assert hits == [len(main.inputs) - 1] and hits[0] > 1
+        assert main.inputs[-1][0] == 'hold' and main.inputs[-1][2] > 0
+
     def test_two_plain_names_after_a_doubt(self, clock, monkeypatch):
         from tasks.combat import field as combat_field
         reads, before = ['彩蓝羽西格尼', '蓝羽西格尼'], []
@@ -343,6 +363,7 @@ class TestKiboFight:
 
     def test_a_name_that_is_never_read(self, clock, monkeypatch):
         # It is fought after a moment, not left standing
+        from tasks.combat.boss_name import BOSS_NAME_SECONDS
         from tasks.combat import field as combat_field
         # Every look of these takes 0.2 s
         first = []
@@ -352,7 +373,7 @@ class TestKiboFight:
         main.control_tap = lambda button, wait_ms=0: first.append(time.time()) or tap(button, wait_ms)
         began = time.time()
         main.field_fight(timeout=10)
-        assert combat_field.BOSS_NAME_SECONDS <= first[0] - began <= combat_field.BOSS_NAME_SECONDS + 2
+        assert BOSS_NAME_SECONDS <= first[0] - began <= BOSS_NAME_SECONDS + 2
 
     def test_elite(self, clock):
         # The elite alone: locked and attacked as before
