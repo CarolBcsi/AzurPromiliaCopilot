@@ -17,23 +17,30 @@ fought. Before every bout:
 
 The chest state is logged before and after every bout, as for the catch path.
 
-PL20286 has a member that attacks by itself: that fight is answered first, the steps above are for those left. It had a
-fight of its own until 12-26, that ended when she was 12 m from the spawn or near the territory of the 辣鸡 beside the
-camp. That ended every visit after 3 to 18 s with all three guards alive.
+PL20286 has a member that attacks by itself (KIBO_CHASER). Menus do not open in a fight, so step 2 comes first, from a
+place outside its alarm (watch_target), then she goes to the chest and answers it. A wild 辣鸡 of level 70 has its
+territory 15 m from the spawn: the visit ends when it joins (_guards_alone). The camp had a fight of its own until
+12-26, that ended when she was 12 m from the spawn or near that territory, after 3 to 18 s with all guards alive.
 """
 import math
 import time
+from contextlib import contextmanager, nullcontext
+from dataclasses import replace
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.camp_catch import (
-    CATCH_FROM, CLOSE_ENOUGH, CLOSER, COMBAT, NO_MAP, _busy, chest_state, read_guards, special_near)
+    CATCH_FROM, CLOSE_ENOUGH, CLOSER, COMBAT, _busy, chest_state, read_guards, special_near)
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, CampLabels
+from tasks.explore.minigames.camp_roster import camp_roster
+from tasks.explore.minigames.data import minigame_spec
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import bearing
+from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 # Provoked bouts per visit (answering ones last while the guards attack), and seconds of one
@@ -67,8 +74,55 @@ FLOOR_M = 1.5
 # Walks back to the camp after a bout that carried the character farther than CATCH_FROM, up to this far
 RETURNS = 3
 RETURN_FROM = 45.
+# Where the big map is asked from before a camp with a member that attacks by itself, metres from its spawn: it notices
+# her within 10 m and patrols 6 m around the spawn, and a flight lands up to 7 m off (12-23 23:44)
+WATCH_M = 24.
+# Metres from it to any other challenge, whose sign or chest is not to be in reach
+CLEAR_M = 8.
+# Metres its floor may be above or below that of the chest
+WATCH_FLOOR_M = 4.
+# Seconds between two readings of the name of a boss bar that stays
+BAR_READ_SECONDS = 1.5
 # Seconds a clear special-kibo scan (census and big map) covers the following bouts
 SCAN_FRESH = 60.
+
+
+def watch_target(target):
+    """
+    Where to land for a camp with a member that attacks by itself: out of its alarm, with a straight way to the chest.
+
+    Returns:
+        RouteTarget: With another position, or `target` itself for any other camp
+    """
+    from tasks.explore.minigames.cage_route import _clear_pad
+    from tasks.explore.minigames.stronghold import _dry_height
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(target.ref)
+    roster = camp_roster(spec) if target.spawner == 12 else None
+    if roster is None or not (roster.catchable and roster.fights):
+        return target
+    walk = load_walk(target.plane)
+    if walk.mesh is None or walk.mesh.vertex_y is None or walk.mesh.tags is None:
+        return target
+    guard = spec.object_world_pos(spec.objects_by_spawner(99010, 99016)[0])
+    others = [(x, z) for x, z, y, ident, *_ in load_objects(target.plane).rows('challenge') if ident != spec.wm_id]
+    places = []
+    for deg in range(0, 360, 15):
+        angle = math.radians(deg)
+        place = round(guard[0] + WATCH_M * math.sin(angle), 1), round(guard[1] + WATCH_M * math.cos(angle), 1)
+        if any(math.dist(place, other) < CLEAR_M for other in others):
+            continue
+        height = _dry_height(walk.mesh, place)
+        if height is None or abs(height - spec.pos[2]) > WATCH_FLOOR_M or not _clear_pad(walk, place, height):
+            continue
+        line = walk.line(place, spec.pos[:2])
+        if not (line.water or line.steep or line.is_blocked):
+            places.append((math.dist(place, spec.pos[:2]), place, height))
+    if not places:
+        return target
+    _, place, height = min(places)
+    return replace(target, position=place, height=height)
 
 
 def tag_bearing(camera, tag):
@@ -136,14 +190,18 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     bouts = provoked = turns = closer = returns = searched = unknowns = 0
     # PL20307 12-15 13:57: the deer were seen, then lost during the 35 s big-map look that followed. The scan comes
     # first now and covers SCAN_FRESH seconds of bouts; a stale one is renewed before the next provoke
-    scanned = None
-    if not roster.fights:
-        reason = special_near(ui, spec, guard)
-        if reason:
-            logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
-            return SKIP
-        scanned = time.monotonic()
-    # With a member that attacks by itself (PL20286) the fight comes first, the big map does before a bout is provoked
+    if roster.fights and _busy(ui):
+        logger.warning(f'T12 pl={spec.id}: attacked before the big map could be asked for special kibo, leaving')
+        return SKIP
+    reason = special_near(ui, spec, guard)
+    if reason:
+        logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
+        return SKIP
+    scanned = time.monotonic()
+    if roster.fights:
+        # From here on an attack is the guards'
+        gate.confirmed = True
+        ui._mg_move_to(spec.plane, reward, threshold=2.5, speed='run', allow_fly=False, timeout=20.)
     while time.monotonic() < deadline - 20.:
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -192,8 +250,6 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             # PL20288 10:20:31 / 10:20:57: after bout 1 the Lv.68 蓝羽西格尼 ELITE kept attacking (HP 4887 -> 3736),
             # the reading came back unknown, a walk to the spawn ran through the fight and the visit was left.
             # Once a bout started, an attack at the camp is the remaining guards': answer it.
-            if roster.fights:
-                gate.confirmed = True
             if not gate.confirmed:
                 logger.warning(f'T12 pl={spec.id}: a fight before any bout, not the guards\' doing, leaving')
                 return SKIP
@@ -250,8 +306,6 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             return SKIP
         if scanned is None or time.monotonic() - scanned > SCAN_FRESH:
             reason = special_near(ui, spec, guard)
-            if reason == NO_MAP and roster.fights and _busy(ui):
-                continue
             if reason:
                 logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
                 return SKIP
@@ -349,6 +403,44 @@ def _close_in(ui, spec, reader, corridor, reading):
     return reading
 
 
+@contextmanager
+def _guards_alone(ui):
+    """
+    Ends the bout when the bar at the top names something else than a guard, as the 辣鸡 beside PL20286. The bar of an
+    ELITE guard shows its level only. FieldCombat reads the name of the first bar alone, here it is read for every new
+    one, and now and then as one can take the place of another.
+    """
+    from tasks.combat.boss_catch import boss_bar, boss_name_ocr, boss_name_says_special, is_boss_name
+    from tasks.explore.minigames.camp_boundary import PursuitStopped
+
+    previous = getattr(ui.minimap, 'observer', None)
+    again = Timer(BAR_READ_SECONDS)
+    lives = 0
+
+    def observe(image, fix):
+        nonlocal lives
+        if previous is not None:
+            previous(image, fix)
+        bar = boss_bar(image)
+        if bar is None:
+            lives = 0
+            return
+        if not lives or bar.lives > lives or again.reached():
+            again.reset()
+            name = boss_name_ocr(image)
+            if boss_name_says_special(name) or is_boss_name(name) and not ui._mg_plate_gate.resolves(name):
+                ui.control_release()
+                raise PursuitStopped(f'a wild {name} joined, not one of the guards', 'avoid')
+        # At least 1, also where the dots under the bar are not read
+        lives = max(bar.lives, 1)
+
+    ui.minimap.observer = observe
+    try:
+        yield
+    finally:
+        ui.minimap.observer = previous
+
+
 def _bout(ui, spec, bouts, provoke, deadline):
     """
     One FieldCombat bout, provoked at a verified guard or answering the guards' attack.
@@ -362,8 +454,9 @@ def _bout(ui, spec, bouts, provoke, deadline):
                 f'chest before: {chest_state(ui)}')
     ui._mg_provoked = True
     try:
-        result = ui.field_fight(provoke=provoke, timeout=min(BOUT_SECONDS, deadline - time.monotonic()),
-                                shiny_action='abort')
+        with _guards_alone(ui) if camp_roster(spec).fights else nullcontext():
+            result = ui.field_fight(provoke=provoke, timeout=min(BOUT_SECONDS, deadline - time.monotonic()),
+                                    shiny_action='abort')
     except PursuitStopped as exc:
         ui.device.screenshot_interval_set()
         logger.warning(f'T12 pl={spec.id}: bout stopped, {exc}')

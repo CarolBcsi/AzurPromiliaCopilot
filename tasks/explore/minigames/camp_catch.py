@@ -53,8 +53,6 @@ LOOK_TURN = 126.
 MAP_CLEAR = (200, 120, 1080, 600)
 # Reading status of a screenshot with a fight on it
 COMBAT = 'combat'
-# Why special_near() could not look, as when a guard attacks first
-NO_MAP = 'big map did not open on the camp plane'
 # Results of KiboCatchUI.catch() that end the catch path for the run
 STOPS = {'no_card': 'no 星结卡 above KiboCatch.CardReserve', 'card_unreadable': 'star-link card not confirmed',
          'box_full': '奇波小屋没有空位可用'}
@@ -109,7 +107,7 @@ def special_near(ui, spec, guard):
     plane = MapPlane.find(spec.plane)
     if not ui.bigmap_plane_set(plane):
         ui.ui_goto_main()
-        return NO_MAP
+        return 'big map did not open on the camp plane'
     # All marker types: a marker is named by the icon it matches best, a kibo icon alone names other markers too.
     # The view is the one bigmap_markers() localised now, never one left from an earlier visit of the map.
     ui.view = None
