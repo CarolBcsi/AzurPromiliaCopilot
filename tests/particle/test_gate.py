@@ -329,10 +329,13 @@ def test_a_new_lock_forgets_the_old_one(monkeypatch):
 @pytest.mark.parametrize('looks, lifted', [
     ([{OVER: OWN_ID}, {OVER: OWN_ID}], True),
     ([{(700, 300): OWN_ID}, {(690, 300): OTHER_ID}], True),
-    # One look is not enough, nor one with nothing or with another plate that is not read between them
-    ([{OVER: OWN_ID}], False),
+    # One look is enough soon after it, also for the next one that is not read
+    ([{OVER: OWN_ID}], True),
     ([{OVER: OWN_ID}, {}, {OVER: OWN_ID}], True),
-    ([{OVER: OWN_ID}, {BESIDE: 0}, {BESIDE: OWN_ID}], False),
+    ([{OVER: OWN_ID}, {BESIDE: 0}, {BESIDE: OWN_ID}], True),
+    # Nothing is seen, or the one that is read is not where it was
+    ([{}], False),
+    ([{BESIDE: OWN_ID}], False),
     # A plate at another place
     ([{BESIDE: OWN_ID}, {BESIDE: OWN_ID}], False),
 ])
@@ -342,22 +345,46 @@ def test_a_plate_that_is_read_after_all(monkeypatch, looks, lifted):
     assert (ui._field_kibo_at == 0.) == lifted
 
 
+# Seconds after the look that did not read it, too many for one look to be enough
+LATE = farm.SOON_SECONDS + .5
+
+
 @pytest.mark.parametrize('apart, needed', [(0., None), (.1, 6), (.3, 3), (.5, 2), (2., 2)])
 def test_quick_pictures_of_one_moment_do_not_lift_the_quiet(monkeypatch, apart, needed):
-    """The looks that read the plate are half a second apart from the first to the last, however many there are"""
+    """
+    A while later the looks that read the plate are half a second apart from the first to the last, however many there
+    are
+    """
     for count in range(1, 9):
         later = [({OVER: OWN_ID}, STAR, apart + 1e-6 if apart else 0.)] * (count - 1)
-        ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.), ({OVER: OWN_ID}, STAR, 1.)] + later,
+        ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.), ({OVER: OWN_ID}, STAR, LATE)] + later,
                        clock=1., corridor=False)
         assert (ui._field_kibo_at == 0.) == (needed is not None and count >= needed), count
 
 
 def test_the_second_look_is_measured_from_the_first_that_reads(monkeypatch):
     """One with a plate less starts anew: the look after it is a first one again"""
-    looks = [({OVER: 0, BESIDE: OWN_ID}, 1.), ({OVER: OWN_ID, BESIDE: OWN_ID}, 1.), ({OVER: OWN_ID}, 1.),
+    looks = [({OVER: 0, BESIDE: OWN_ID}, 1.), ({OVER: OWN_ID, BESIDE: OWN_ID}, LATE), ({OVER: OWN_ID}, 1.),
              ({OVER: OWN_ID, BESIDE: OWN_ID}, 1.), ({OVER: OWN_ID, BESIDE: OWN_ID}, .3)]
     ui, _ = _start(monkeypatch, [(seen, STAR, seconds) for seen, seconds in looks], clock=1., corridor=False)
     assert ui._field_kibo_at == 1.
+
+
+# Farther off than a plate moves from one look to the next
+FAR = OVER[0] + farm.CROWD_PX + 10, OVER[1]
+
+
+@pytest.mark.parametrize('moved', [False, True])
+def test_one_look_is_not_enough_after_the_view_moved(monkeypatch, moved):
+    ui, _ = _start(monkeypatch, [({OVER: 0, FAR: OWN_ID}, STAR, 1.)], clock=1., corridor=False)
+    gate = SimpleNamespace(species=lambda image, plate: OWN_ID, bystanders=True, tracks=SimpleNamespace(
+        most=1, moved=lambda: None))
+    ui._particle_gate, ui.device.frame_time = gate, farm.time.time() + 1
+    monkeypatch.setattr(FieldCombat, 'field_tap', lambda self, button: None)
+    if moved:
+        ui.field_tap(farm.FIGHT_LOCKON)
+    ui.particle_unsure_look([KiboPlate(OVER, 1., level=True)], [])
+    assert bool(ui._particle_unsure) == moved
 
 
 def test_a_plate_that_went_behind_another_one(monkeypatch):
@@ -369,10 +396,6 @@ def test_a_plate_that_went_behind_another_one(monkeypatch):
     ui, _ = _start(monkeypatch, [({OVER: 0, near: OWN_ID}, STAR, 1.)]
                    + [({OVER: OWN_ID, near: OWN_ID}, STAR, 1.)] * 2, clock=1., corridor=False)
     assert ui._field_kibo_at == 0.
-
-
-# Farther off than a plate moves from one look to the next
-FAR = OVER[0] + farm.CROWD_PX + 10, OVER[1]
 
 
 @pytest.mark.parametrize('looks, lifted', [
@@ -391,7 +414,7 @@ FAR = OVER[0] + farm.CROWD_PX + 10, OVER[1]
     ([{OVER: 0}, {OVER: OWN_ID, BESIDE: 0}, {OVER: OWN_ID, BESIDE: 0}], False),
     # A little farther on each look, and too far at once
     ([{OVER: 0}, {(740, 290): OWN_ID}, {(830, 290): OWN_ID}], True),
-    ([{OVER: 0}, {(653, 400): OWN_ID}, {(653, 400): OWN_ID}], False)])
+    ([{OVER: 0}, {(653, 500): OWN_ID}, {(653, 500): OWN_ID}], False)])
 def test_what_else_is_in_the_picture_when_a_plate_is_read(monkeypatch, looks, lifted):
     ui, _ = _start(monkeypatch, [(look, STAR, 1.) for look in looks], clock=1., corridor=False)
     assert (ui._field_kibo_at == 0.) == lifted
@@ -401,19 +424,25 @@ def _unsure(ui):
     return [(plate.x, plate.y) for plate in ui._particle_unsure]
 
 
-def test_another_look_from_the_same_place_before_she_moves(monkeypatch):
+def test_more_looks_from_the_same_place_before_she_moves(monkeypatch):
     ui, done = _look_on(monkeypatch)
-    ui._particle_unsure, ui._particle_target = (farm.UnsurePlate(640, 300, 1, 100.),), (100., 640, 1.)
-    assert [ui.field_look_on() for _ in range(2)] == [True, True] and done == [('walk', 0, 1.4)]
-    # And one from the next place, while she knows where it is
+    plates = [KiboPlate((640, 300), 1.)]
+    ui._field_kibo_at, ui._particle_unsure = 100., (farm.UnsurePlate(640, 300, 1, 100.),)
+    ui.field_tap = lambda button: done.append('let go')
+    ui.is_field_locked_on = lambda: True
+    # The lock-on stays as it is, on or off, until she moves
+    for locked in (True, False):
+        ui._particle_stays, ui._field_idle = 0, False
+        assert [ui.field_start(plates, locked) for _ in range(farm.UNSURE_STAYS)] == [locked] * farm.UNSURE_STAYS
+        assert not ui._field_idle and not done
+    assert not ui.field_start(plates, True) and ui._field_idle and done == ['let go']
     ui._particle_target = 100., 640, 1.
-    assert _unsure(ui) == [(640, None)] and ui.field_look_on() and len(done) == 1
+    ui.is_field_locked_on = lambda: False
+    assert ui.field_look_on() and done == ['let go', ('walk', 0, 1.4)]
+    # And from the next place, while she knows where it is
+    assert _unsure(ui) == [(640, None)] and ui.field_start_stay()
     ui.particle_moved()
-    assert _unsure(ui) == [(None, None)] and ui.field_look_on() and len(done) == 2
-    # With nothing to wait for as before
-    ui, done = _look_on(monkeypatch)
-    ui._particle_target = 100., 640, 1.
-    assert ui.field_look_on() and done == [('walk', 0, 1.4)]
+    assert _unsure(ui) == [(None, None)] and not ui.field_start_stay()
 
 
 def test_where_a_plate_that_was_not_read_is_after_a_turn_or_a_walk(monkeypatch):
@@ -440,7 +469,7 @@ def test_a_plate_whose_place_is_lost_holds_the_fight_back_for_its_time(monkeypat
     """12-24 21:08: a turn of 120 degrees, and another 菇噜噜 where the one that was not read had been on the screen"""
     ui, _ = _start(monkeypatch, [({OVER: 0}, STAR, 1.)], clock=1., corridor=False)
     ui.particle_moved()
-    gate = SimpleNamespace(species=lambda image, plate: OWN_ID, bystanders=True)
+    gate = SimpleNamespace(species=lambda image, plate: OWN_ID, bystanders=True, tracks=SimpleNamespace(most=1))
     ui._particle_gate, plate = gate, KiboPlate(OVER, 1., level=True)
     for _ in range(4):
         ui.particle_unsure_look([plate], [])
@@ -712,7 +741,7 @@ def test_no_more_turns_where_nothing_is(monkeypatch):
     # What shows up now with nothing but an HP bar is not hit
     assert ui._field_turned
     ui._field_own = True
-    assert ui.field_look_on() and len(done) == 2
+    assert not ui._field_stays and ui.field_look_on() and len(done) == 2 and ui._field_stays
 
 
 @pytest.mark.parametrize('seen, star, x', [
@@ -927,13 +956,21 @@ def test_a_star_without_a_plate_is_followed_twice(monkeypatch):
     # A slow computer (12-25: up to 5 s a look): five looks, whatever the clock says
     (True, 24, 5, 24, 1, False), (True, 24, 6, 24, 1, True),
     # One of its kibo read, an attack or a walk to a star 5 s ago
-    (True, 40, 13, 5, 11, False), (True, 45, 13, 5, 11, False), (True, 45, 14, 5, 12, True),
-    (True, 74, 13, 5, 11, False), (True, 75, 13, 5, 11, True)])
+    (True, 24, 13, 5, 11, False), (True, 25, 7, 5, 5, False), (True, 25, 8, 5, 6, True),
+    (True, 74, 7, 5, 5, False), (True, 75, 7, 5, 5, True)])
 def test_the_seconds_and_looks_of_a_camp_without_a_fight(monkeypatch, clear, seconds, looks, since, before, over):
     ui, done = _look_on(monkeypatch)
     ui._particle_clear, ui._field_own = clear, not over
     ui._particle_since, ui._particle_looks, ui._particle_step = 100. - seconds, looks, (100. - since, before)
     assert ui.particle_time_over() is over and ui.field_look_on() is not over
+
+
+@pytest.mark.parametrize('seconds, hit, over', [(40, 14, False), (40, 15, True), (74, 1, False), (75, 1, True)])
+def test_a_camp_goes_on_for_a_while_after_an_attack(monkeypatch, seconds, hit, over):
+    ui, _ = _look_on(monkeypatch)
+    ui._particle_since, ui._particle_looks, ui._particle_step = 100. - seconds, 20, (100. - hit, 19)
+    ui._particle_hit_at = 100. - hit
+    assert ui.particle_time_over() is over
 
 
 def test_a_plate_that_flickers_does_not_let_go_of_the_lock(monkeypatch):
@@ -1128,3 +1165,102 @@ def test_what_is_locked_on_without_a_plate_is_written_down(monkeypatch, seen):
     assert camp.lines['ParticleUnread'].endswith('not attacked, nothing special on 3 looks from the mount within 5s')
     camp.ui.particle_sheet_keep(CAMP)
     assert '100000_10_20_unread' in saved
+
+
+HIDDEN, WORD, COLOUR = (0, '火花省', 'text'), (0, '火花雀', 'word'), (0, '', 'colour')
+
+
+def _stays(monkeypatch, looks, between=None):
+    """
+    Looks before a fight at one plate, (reading, seconds after the look before)
+
+    Args:
+        between (callable): What she does before the last of them
+
+    Returns:
+        tuple[ParticleFarm, list[bool]]: And if an attack would have hit surely one of the camp on each look
+    """
+    seen, now, own = {OVER: None}, [100.], []
+    camp = _Camp(monkeypatch, seen, STAR)
+    ui = camp.ui
+    monkeypatch.setattr(ui, 'field_tap', lambda button: ParticleFarm.field_tap(ui, button), raising=False)
+    monkeypatch.setattr(FieldCombat, 'field_tap', lambda self, button: None)
+    monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: now[0], strftime=lambda form: ''))
+    monkeypatch.setattr(field, 'time', farm.time)
+    with ui.particle_gate(CAMP) as gate:
+        ui._field_starting = True
+        for number, (reading, seconds) in enumerate(looks):
+            if between is not None and number == len(looks) - 1:
+                between(ui)
+            seen[OVER], now[0] = reading, now[0] + seconds
+            ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+            ui._field_own = ui._particle_own = None
+            unsure = ui.field_kibo_plates()
+            own.append(bool(ui._field_own and not unsure))
+            ui.proven = gate.is_proven(ui.device.image, ui.raw)
+    return ui, own
+
+
+READ = [(READ_OWN, 0.), (READ_OWN, 1.6)]
+
+
+@pytest.mark.parametrize('looks, own', [
+    ([*READ, (HIDDEN, 1.)], [True, True, True]),
+    ([*READ, (HIDDEN, 1.), (HIDDEN, 1.), (HIDDEN, 1.)], [True] * 5),
+    # The word SPECIAL would show a moment after its plate: read on the first look alone it counts for that
+    ([(READ_OWN, 0.), (HIDDEN, 1.)], [True, False]),
+    # Too long ago to be the same one
+    ([*READ, (HIDDEN, 3.)], [True, True, False]),
+    # What may be the word above it is not covered, but the next look
+    ([*READ, (WORD, 1.), (HIDDEN, .5)], [True, True, False, True]),
+    # The colour of its name is not that of an ordinary one: nothing stays with a plate here any more
+    ([*READ, (COLOUR, 1.), (READ_OWN, 1.6), (READ_OWN, 1.6), (HIDDEN, 1.)], [True, True, False, True, True, False]),
+    # Another name at the same place
+    ([*READ, (READ_OTHER, 1.), (HIDDEN, 1.)], [True, True, False, False]),
+])
+def test_a_reading_stays_with_its_plate(monkeypatch, looks, own):
+    """12-26: one plate in the picture that was not read held 14 of 23 visits back, read a look before"""
+    ui, result = _stays(monkeypatch, looks)
+    assert result == own
+
+
+@pytest.mark.parametrize('between', [
+    lambda ui: ui.field_tap(farm.FIGHT_LOCKON),
+    lambda ui: ParticleFarm.particle_walk(ui, 0., 1.),
+    lambda ui: ui.particle_moved(),
+    lambda ui: ui.field_attack(),
+], ids=['lock-on', 'walk', 'moved', 'attack'])
+def test_no_reading_stays_after_a_move(monkeypatch, between):
+    looks = [*READ, (HIDDEN, 1.)]
+    assert _stays(monkeypatch, looks, between)[1] == [True, True, False]
+
+
+@pytest.mark.parametrize('reading', [(0, '星彩火花雀', 'special'), (0, '', 'special')])
+def test_a_special_one_ends_the_camp_whatever_was_read_before(monkeypatch, reading):
+    with pytest.raises(farm.ParticleSpecialStop):
+        _stays(monkeypatch, [*READ, (reading, 1.)])
+
+
+def test_the_word_alone_ends_the_camp(monkeypatch):
+    """Above a plate that is not found, or behind a tree"""
+    ui = _ui(monkeypatch)
+    monkeypatch.setattr(challenge_plates, 'special_plates', lambda image: ['SPECIAL'])
+    ui._field_starting = True
+    with ui.particle_gate(CAMP), pytest.raises(farm.ParticleSpecialStop):
+        ui.field_kibo_plates()
+
+
+@pytest.mark.parametrize('looks, waits', [
+    (READ, 0), (READ[:1], 1), ([*READ, (HIDDEN, 1.)], 0), ([*READ, (WORD, 1.)], 0)])
+def test_no_wait_for_a_word_that_had_its_time(monkeypatch, looks, waits):
+    ui, _ = _stays(monkeypatch, looks)
+    assert ui.proven == (not waits)
+    monkeypatch.setattr(ui, 'is_field_start_seen', lambda plates: ui.proven)
+    monkeypatch.setattr(ui, 'field_plates_shown', lambda starting=True: ui.raw)
+    monkeypatch.setattr(field, 'plate_word', lambda image, plate: '')
+    timers, shots = [], []
+    ui.loop, ui.device.screenshot = lambda timeout: timers.append(timeout) or (), lambda: shots.append(1)
+    # A new picture is looked at in any case
+    assert not FieldCombat.field_start_held(ui) and len(timers) == waits and shots == [1]
+    monkeypatch.setattr(field, 'plate_word', lambda image, plate: 'word')
+    assert FieldCombat.field_start_held(ui) == 'word'

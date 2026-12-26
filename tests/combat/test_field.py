@@ -726,6 +726,25 @@ class TestProvoke:
         assert len(seen) == looks and time.time() - start < 5 * (looks + 1)
         assert all(kind == 'tap' for kind, *_ in main.inputs)
 
+    @pytest.mark.parametrize('stays', [False, True])
+    def test_a_lock_on_that_still_counts(self, clock, stays):
+        # Without that the next look locks on anew, and only the one after it may attack
+        main, seen = field(clock, no_kibo()), []
+
+        def look_on():
+            main._field_stays = stays
+            seen.append('look on')
+            return True
+
+        def start(plates, locked):
+            seen.append(locked)
+            main._field_idle = locked
+            return True
+
+        main.FIELD_LOOKS, main.field_look_on, main.field_start = 1, look_on, start
+        assert main.field_fight(timeout=60, provoke=True) == 'none'
+        assert seen[:4] == [False, True, 'look on', stays] and not main._field_stays
+
     def test_a_bar_on_its_first_look(self, clock, monkeypatch):
         # A fight starts on the look that would have ended the visit
         import tasks.combat.field as field_module

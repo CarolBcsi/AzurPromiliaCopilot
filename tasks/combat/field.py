@@ -186,6 +186,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_lock_kept = False
     # If nothing comes of waiting any longer in this place: nothing is locked on, or a kibo that was not read is near
     _field_idle = False
+    # If field_look_on() left her where she was with the lock-on on an enemy of the task: it needs no new one
+    _field_stays = False
     # Turns and walks to what was seen, by field_look_on(), before a fight that is to be started is given up. 0: the
     # walk around of WALK_SPIRAL
     FIELD_LOOKS = 0
@@ -308,6 +310,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._field_lock_new = False
             self.field_locked_look()
         if plates or time.time() - self._field_kibo_at < KIBO_QUIET:
+            if self.field_start_stay():
+                return locked
             self._field_idle = True
             if locked:
                 logger.info(f'A kibo is near {plates}, no fight is started')
@@ -345,6 +349,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self.field_attack()
         return True
 
+    def field_start_stay(self):
+        """
+        A plate is not read, no fight is started on this look.
+
+        Returns:
+            bool: If the next look is from here too, with the lock-on as it is
+        """
+        return False
+
     def field_locked_look(self):
         """
         The first look after a lock-on. Tasks that attack what stands still keep a record of what it turned to.
@@ -361,7 +374,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
 
     def field_look_on(self):
         """
-        What stands still was not attacked from here. Tasks with FIELD_LOOKS turn or walk to what they saw.
+        What stands still was not attacked from here. Tasks with FIELD_LOOKS turn or walk to what they saw, or set
+        _field_stays if the lock-on still counts.
 
         Returns:
             bool: False if there is nothing more to look for
@@ -392,7 +406,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             str: What holds the hit back, '' if nothing does
         """
         before = self.field_plates_shown()
-        rest = WORD_SECONDS - time.time() + (getattr(self.device, 'frame_time', None) or time.time())
+        rest = 0. if self.is_field_start_seen(before) else \
+            WORD_SECONDS - time.time() + (getattr(self.device, 'frame_time', None) or time.time())
         if rest > 0:
             for _ in self.loop(timeout=Timer(rest)):
                 pass
@@ -408,6 +423,17 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._field_kibo_at = self._field_special_at = time.time()
             return 'special'
         return ''
+
+    def is_field_start_seen(self, plates):
+        """
+        Args:
+            plates (list[KiboPlate]): field_plates_shown() on this screenshot
+
+        Returns:
+            bool: If the looks before tell that every one of them is there for WORD_SECONDS already, with nothing
+                written above it
+        """
+        return False
 
     def field_special_kibo(self):
         """
@@ -1226,7 +1252,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         result = 'none'
                         break
                     self.device.stuck_record_clear()
-                    locked = self._field_idle = False
+                    locked = locked and self._field_stays
+                    self._field_idle = self._field_stays = False
                     engage = Timer(FIELD_ENGAGE_LOOK, count=3).start()
                     continue
                 max_holds = 2 if provoke else len(WALK_SPIRAL) // 2

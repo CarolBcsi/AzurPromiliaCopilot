@@ -21,7 +21,7 @@ One run:
 The owner's rule (never attack a 异色 / 星彩 / 珍迹 / special kibo) holds as in every open-world fight: camps within
 PROTECTED_CAMP_M of a census sighting are not planned, and a special kibo near a camp ends its fight at once. The
 camp's kibo show name plates before they engage: at a planned camp the plate gate of the challenges
-(challenge_plates.PlateGate) lets the plates whose tag names the camp's species through, untagged ones only inside
+(gate.CampGate) lets the plates whose tag names the camp's species through, untagged ones only inside
 its spawn corridor, any other kibo's plate keeps FieldCombat's guard (no provoke, away from it). No card is thrown,
 nothing is bought.
 
@@ -53,7 +53,6 @@ from tasks.combat.world_fight import elite_boss, elite_options
 from tasks.daily.calls import quests_call
 from tasks.daily.keywords import ActivityQuest_7, ActivityQuest_11
 from tasks.explore.minigames.camp_defeat import in_corridor
-from tasks.explore.minigames.challenge_plates import PlateGate
 from tasks.home.base import home_coin_guide
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, species_family
 from tasks.kibo.kibo import FOCAL_PX
@@ -68,6 +67,7 @@ from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord, respawn_time
 from tasks.map.route.target import select_targets
 from tasks.map.world.world import DONE, FAILED, SKIP, World
+from tasks.particle.gate import CampGate
 from tasks.particle.plan import (
     CURRENCY_PARTICLE, PARTICLE_CURRENCY, PARTICLE_OPTIONS, PARTICLE_PLANES, PROTECTED_CAMP_M, ParticleGain,
     camp_elements, element_particles, elite_targets, is_elite, leg_seconds, leg_value, particle_targets,
@@ -122,12 +122,18 @@ OWN_STAR_PX = 250
 UNSURE_PX = 100
 UNSURE_LOOKS = 2
 UNSURE_APART = .5
+# One look is enough up to so many seconds after the one that did not read it, if she sees as many plates as ever from
+# here and reads every one of them, the next at most so many px off: none of 184 such looks was another plate
+# (12-25, 12-26). Later than that 3 of 70 were
+SOON_SECONDS = 2.5
+SOON_PX = 200
 # With one plate less this many px to its sides it may stand behind another one, which came to its place. While she
 # stands still 99 of 100 plates move less than 308 px to a side from one look to the next (202 of 12-24 and 12-25)
 CROWD_PX = 300
-# Times she looks again from the same place before she moves, two looks each: in 19 of the 37 waits of 12-25 19:23 she
-# moved before a second look, the next look read 9 of the 18 others
-UNSURE_STAYS = 1
+# Times she looks again from the same place before she moves, which takes a look more: in 19 of the 37 waits of 12-25
+# 19:23 she moved before a second look, the next look read 9 of the 18 others. None of the 15 stands of 12-25 and 12-26
+# with more than 4 looks came to a fight after these
+UNSURE_STAYS = 2
 # What was seen this many seconds ago is turned and walked to
 SEEN_SECONDS = 8
 # Degrees off the middle of the picture from which on the view is turned
@@ -171,10 +177,12 @@ LOCK_FACES = 2
 IDLE_SECONDS = 15
 IDLE_LOOKS = 5
 IDLE_QUIET_SECONDS = 25
-# The same in all, whatever is seen, and the seconds after which it is left with fewer looks too
-ALL_SECONDS = 45
-ALL_LOOKS = 14
+# The same in all, whatever is seen, and the seconds after which it is left with fewer looks too. On 12-26 the 19
+# visits without a fight took 40 s each. After an attack it goes on for so many seconds more
+ALL_SECONDS = 25
+ALL_LOOKS = 8
 MOST_SECONDS = 75
+HIT_SECONDS = 15
 # Bursts of attacks after which she steps up to what is locked on: they did not start a fight from there
 MISSED_BURSTS = 2
 STEP_SECONDS = .8
@@ -248,12 +256,18 @@ class UnsurePlate:
     crowd: int
     # time.time() of the last look that did not read it, looks in a row that did since, and when the first of these was
     at: float
+    # When the picture of the last look that showed it was taken, 0 if she moved since
+    shown: float = 0.
     reads: int = 0
     read_at: float = 0.
 
     def is_at(self, icon):
         return (self.x is not None and abs(icon[0] - self.x) <= UNSURE_PX
                 and (self.y is None or abs(icon[1] - self.y) <= UNSURE_PX))
+
+    def is_near(self, icons):
+        return self.x is not None and self.y is not None and any(
+            math.dist((self.x, self.y), icon) <= SOON_PX for icon in icons)
 
     def crowd_of(self, icons):
         return [icon for icon in icons if self.x is not None and abs(icon[0] - self.x) <= CROWD_PX]
@@ -300,8 +314,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     particle_resting = ()
     # RouteTarget.key -> what the look at a camp next to one just won gave, until it is visited
     particle_looked: dict = None
-    # The plate gate of the camp being fought (challenge_plates.PlateGate), None elsewhere
-    _particle_gate: PlateGate = None
+    # The plate gate of the camp being fought, None elsewhere
+    _particle_gate: CampGate = None
     # Every plate that was looked at before the fight of that camp was started, None elsewhere, and the looks
     _particle_sheet: PrivateSheet = None
     _particle_looks = 0
@@ -363,9 +377,11 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
     _particle_calm = False
     _particle_shot_at = 0.
     _particle_shots = ()
-    # What each look before the fight told (ParticleVisit), and the bursts of attacks that were to start it
+    # What each look before the fight told (ParticleVisit), the bursts of attacks that were to start it, and when the
+    # last one was
     _particle_why = None
     _particle_attacks = 0
+    _particle_hit_at = 0.
     # What the last looks before a hit said (field_start_held), and how long they took
     _particle_held = None
     _particle_held_seconds = 0.
@@ -598,7 +614,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         Install the plate gate of a camp while it is fought
 
         Yields:
-            PlateGate | None: None for a target that is no particle camp
+            CampGate | None: None for a target that is no particle camp
         """
         self._particle_sheet = self._particle_locked = self._particle_missed = None
         self._particle_since, self._particle_step, self._particle_own_read = 0., (0., 0), (0., 0)
@@ -615,6 +631,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_calm = False
         self._particle_shot_at, self._particle_shots = 0., []
         self._particle_turns = self._particle_attacks = 0
+        self._particle_hit_at = 0.
         self._particle_why = Counter()
         self._particle_held, self._particle_held_seconds = Counter(), 0.
         camp = target_camp(target) if target is not None else None
@@ -626,9 +643,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         species = set(camp.species)
         if bystanders:
             species.update(kibo for near in self.particle_camps_around(target) for kibo in near.species)
-        gate = PlateGate(None, species=species, label=f'ParticleCamp {camp.id} {camp.cn}')
-        # The planned camp is the confirmation, there is no objective HUD
-        gate.confirmed = True
+        gate = CampGate(species, label=f'ParticleCamp {camp.id} {camp.cn}')
         gate.bystanders = bystanders
         gate.corridor = lambda plate: in_corridor(self, target, target.position, plate)
         previous, self._particle_gate = self._particle_gate, gate
@@ -704,11 +719,13 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             return seen
         if not self._field_starting:
             return self.particle_fight_plates(seen)
+        gate.look(self.device.image, self.particle_shown_at(), seen)
         self.particle_sheet_add(seen)
         star = lock_star(self.device.image)
         unsure = gate.filter(self, seen, star=star, tags=False)
         names = [gate.reading(self.device.image, plate)[1:] for plate in seen]
-        special = next((name for name, why in names if why == 'special' and name), None)
+        special = 'SPECIAL' if gate.is_word_shown(self.device.image) else \
+            next((name or 'SPECIAL' for name, why in names if why == 'special'), None)
         if special is not None:
             self._particle_why['a special name'] += 1
             raise ParticleSpecialStop(('name', special))
@@ -922,7 +939,11 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             return False
         now, looks = time.time(), self._particle_looks
         seconds = now - self._particle_since
-        if seconds >= MOST_SECONDS or seconds >= ALL_SECONDS and looks >= ALL_LOOKS:
+        if seconds >= MOST_SECONDS:
+            return True
+        if now - self._particle_hit_at < HIT_SECONDS:
+            return False
+        if seconds >= ALL_SECONDS and looks >= ALL_LOOKS:
             return True
         since, step = self._particle_step
         return (now - since >= (IDLE_SECONDS if self._particle_clear else IDLE_QUIET_SECONDS)
@@ -956,6 +977,30 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         self._particle_step = time.time(), self._particle_looks
         return True
 
+    def field_tap(self, button):
+        super().field_tap(button)
+        if button is FIGHT_LOCKON:
+            # The view turns to what is locked on
+            self.particle_tracks_lost()
+
+    def particle_tracks_lost(self):
+        """
+        No plate of the next look is surely one of those before
+        """
+        if self._particle_gate is not None:
+            self._particle_gate.tracks.moved()
+        for plate in self._particle_unsure:
+            plate.shown = 0.
+
+    def field_start_stay(self):
+        if not self.is_particle_stay():
+            return False
+        logger.info('Camp: a plate is not read, another look from here')
+        return True
+
+    def is_field_start_seen(self, plates):
+        return self._particle_gate is not None and self._particle_gate.is_proven(self.device.image, plates)
+
     def field_start_held(self):
         began = time.time()
         held = super().field_start_held()
@@ -968,6 +1013,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             super().field_attack(taps)
             return
         aim, self._particle_aim = self._particle_aim, None
+        # She steps forward with every hit
+        self.particle_tracks_lost()
         if aim is None and self.particle_closer():
             return
         if aim is not None:
@@ -979,6 +1026,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
                 return
         self._particle_attacks += 1
         self._particle_step = time.time(), self._particle_looks
+        self._particle_hit_at = time.time()
         star = lock_star(self.device.image)
         if self._particle_attacks == MISSED_BURSTS:
             self._particle_missed = self.device.image.copy()
@@ -1080,13 +1128,17 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         read = [plate.icon for plate in seen if gate.species(image, plate)
                 and (gate.bystanders or gate.is_own(image, plate))]
         doubt = [plate.icon for plate in seen if plate.icon not in read]
+        shown = self.particle_shown_at()
         waited = [plate for plate in self._particle_unsure if now - plate.at <= KIBO_QUIET]
         left = [plate for plate in waited if not any(plate.is_at(icon) for icon in doubt)
                 and not (seen and self.is_particle_read(plate, read, doubt))]
+        if not doubt and len(read) >= gate.tracks.most:
+            # As many as ever since she stands here, all of them read: one look is enough soon after it
+            left = [plate for plate in left if shown - plate.shown > SOON_SECONDS or not plate.is_near(read)]
         for x, y in doubt:
             before = [plate for plate in waited if plate.is_at((x, y))]
             if unsure or before:
-                plate = UnsurePlate(x, y, 0, now if unsure else max(plate.at for plate in before))
+                plate = UnsurePlate(x, y, 0, now if unsure else max(plate.at for plate in before), shown)
                 plate.crowd = max([len(plate.crowd_of(read + doubt)), *(other.crowd for other in before)])
                 left.append(plate)
         self._particle_unsure = tuple(left)
@@ -1132,6 +1184,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         She turned or walked: where the plates that were not read are is not known any more
         """
         self._particle_stays = 0
+        self.particle_tracks_lost()
         for plate in self._particle_unsure:
             plate.x, plate.y, plate.reads = None, None, 0
 
@@ -1164,12 +1217,10 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             logger.info(f'Camp: {time.time() - self._particle_since:.0f} s without a fight')
             return False
         self._particle_same = 0
-        if self.is_particle_stay():
-            logger.info('Camp: a plate is not read, another look from here')
-            return True
         if self._field_own:
             if not self.particle_face():
                 logger.info('Its own kibo is next to her or locked on, attack on')
+                self._field_stays = True
             return True
         self.particle_let_go()
         target, self._particle_target = self._particle_target, None

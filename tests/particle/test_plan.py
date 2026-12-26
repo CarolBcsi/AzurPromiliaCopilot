@@ -76,6 +76,12 @@ class TestDecision:
             found = particle_targets(plane, dict.fromkeys(PARTICLE_CURRENCY.values(), 1.))
             assert found and not any(RARE_SPECIES & set(target_camp(target).species) for target in found)
 
+    def test_no_kibo_that_shows_no_plate(self):
+        """菜鸡 are cabbages until they fight, and other camps give 木 too"""
+        for plane in (100000, 101000):
+            found = [target_camp(target) for target in particle_targets(plane, {PARTICLE_CURRENCY['wood']: 1.})]
+            assert found and '菜鸡' not in {camp.cn for camp in found}
+
     def test_targets(self):
         caps = {702: 7000}
         goals = particle_targets_of(caps, 0)
