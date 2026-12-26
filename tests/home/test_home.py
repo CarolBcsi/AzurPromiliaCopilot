@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import pytest
 from alasio.testing.screenshot import image
@@ -297,9 +298,9 @@ class TestSatietyRate:
         # live 12-25 15:39: a tap laid 129 biscuits, then nothing was left in the bag
         from tasks.home import feed
         from tasks.home.keywords import HomeFood
-        biscuit = HomeFood.find('普通小份波波饼')
+        biscuit, yam = HomeFood.find('普通小份波波饼'), HomeFood.find('普通狼牙月薯')
         reads = [(1061, 30700), (1000, 30700), (0, 0), (1000, 30700), (4000, 30700), (0, 0), (8156, 30700)]
-        seen, stacks = [], [(biscuit, 'stack'), (biscuit, 'stack'), None]
+        seen, stacks = [], [(biscuit, 'stack'), (yam, 'stack'), None]
         main = feed.HomeFeed.__new__(feed.HomeFeed)
         main.device = SimpleNamespace(click=lambda _: None)
         main.loop = lambda skip_first: iter(range(9))
@@ -310,21 +311,40 @@ class TestSatietyRate:
         main.record_satiety = lambda current, total: None
         main.food_laid = lambda food, satiety: seen.append((food, satiety))
         main.food_out = seen.append
-        assert main.feed_table(25876, [biscuit]) == 2
-        assert seen == [(biscuit, 3000), (biscuit, 4156), [biscuit]]
+        assert main.feed_table(25876, [biscuit, yam]) == 2
+        assert seen == [(biscuit, 3000), (yam, 4156), [biscuit, yam]]
         assert main.hub_satiety == (8156, 30700)
+
+
+class Food(NamedTuple):
+    cn: str
 
 
 class FakeTable:
     """
-    The food page: whole foods go on the table as far as they fit, the kibo eat `rate` an hour. A read takes 0.3 s and a
-    look over the strip `look` seconds, the stack is on the table with the second read
+    The food page. Whole foods go on the table as far as they fit, on the second read after the tap, and the strip is at
+    its start then. The kibo eat `rate` an hour. The strip shows 8 cells and a drag moves it by 6, the seconds are those
+    of 12-26: a read 0.3, a drag 2.9, one against the end 1.9, a look for all foods 1.5, for one 0.5
     """
 
-    def __init__(self, monkeypatch, satiety, total, stacks, rate, look=35., deaf=False):
+    def __init__(self, monkeypatch, satiety, total, stacks, rate, deaf=False, cells=None):
+        """
+        Args:
+            stacks (list[tuple[str, int, int]]): Name, count and satiety of one, the best food first
+            deaf (bool): The table takes nothing
+            cells (list[int | None] | None): Place of each stack on the strip, other things stand between them, None if
+                there is none of it. Default side by side
+        """
         from tasks.home import feed
-        self.now, self.satiety, self.total, self.stacks = 0., float(satiety), total, list(stacks)
-        self.rate, self.look, self.deaf = rate, look, deaf
+        self.now, self.satiety, self.total, self.rate, self.deaf = 0., float(satiety), total, rate, deaf
+        self.foods = [Food(name) for name, _, _ in stacks]
+        self.stacks = {Food(name): [count, each] for name, count, each in stacks}
+        self.strip = [None] * (max(cell or 0 for cell in cells) + 18 if cells else len(stacks))
+        for food, cell in zip(self.foods, cells or range(len(stacks))):
+            if cell is not None:
+                self.strip[cell] = food
+        self.crowded = bool(cells)
+        self.at, self.drags = 0, []
         self.taps, self.coming, self.out = [], None, []
         table = self
 
@@ -339,12 +359,14 @@ class FakeTable:
                 return table.now - self.began > self.limit
 
         monkeypatch.setattr(feed, 'Timer', FakeTimer)
+        monkeypatch.setattr(feed, 'OCR_FOOD_LAST', SimpleNamespace(ocr_single_line=lambda _: int(self.crowded)))
         main = self.main = feed.HomeFeed.__new__(feed.HomeFeed)
-        main.device = SimpleNamespace(click=self.tap)
+        main.device = SimpleNamespace(click=self.tap, image=None)
         main.loop = self.loop
         main.on_page = lambda page: True
         main.get_food_satiety = lambda: (int(self.satiety), total)
-        main.find_food = self.find
+        main.food_view = self.view
+        main.strip_drag = self.drag
         main.record_satiety = lambda current, total: None
         main.food_out = self.out.append
 
@@ -358,51 +380,80 @@ class FakeTable:
             self.wait(.3)
             yield
             if self.coming is not None:
-                (food, count, each), self.coming = self.coming, None
+                (food, self.coming), (count, each) = (self.coming, None), self.stacks[self.coming]
                 laid = min(count, int((self.total - self.satiety) // each))
                 self.satiety += laid * each
-                self.stacks = [s for s in [(food, count - laid, each), *self.stacks[1:]] if s[1]]
+                self.stacks[food][0] -= laid
+                if laid == count:
+                    self.strip.remove(food)
+                if laid:
+                    self.at = 0
 
-    def find(self, foods):
-        self.wait(self.look)
-        return (SimpleNamespace(cn=self.stacks[0][0]), 'stack') if self.stacks else None
+    def view(self, foods):
+        self.wait(1.5 if len(foods) > 1 else .5)
+        return {food: food for food in self.strip[self.at:self.at + 8] if food in foods}
 
-    def tap(self, button):
-        self.taps.append(self.stacks[0][0])
+    def drag(self, strip, forward=True):
+        at = min(self.at + 6, max(len(self.strip) - 8, 0)) if forward else max(self.at - 6, 0)
+        moved, self.at = at != self.at, at
+        self.wait(2.9 if moved else 1.9)
+        self.drags.append(forward)
+        return moved
+
+    def tap(self, food):
+        assert food in self.strip[self.at:self.at + 8]
+        self.taps.append(food.cn)
         if not self.deaf:
-            self.coming = self.stacks[0]
+            self.coming = food
 
     def feed(self, target):
-        fed = self.main.feed_table(target, ['any'])
-        assert fed == len(self.taps)
+        fed = self.main.feed_table(target, self.foods)
+        assert fed == (0 if self.deaf else len(self.taps))
         return self.satiety
 
 
 class TestFullTable:
-    def test_the_target_is_the_capacity(self, monkeypatch):
+    def test_one_walk_a_visit(self, monkeypatch):
         # live 12-26 14:49: 5258/h eaten make a target of 31545 for 30700, tapped at 30641 until GameTooManyClickError
-        stacks = [('biscuit', 40, 55), ('yam', 17, 96), ('yam 2', 2, 110), ('noodles', 1500, 103)]
-        table = FakeTable(monkeypatch, 23347, 30700, stacks, rate=5258)
+        # with a walk along the whole strip for each of the 15 taps, 574 s
+        stacks = [('biscuit', 40, 55), ('biscuit 2', 0, 82), ('yam', 17, 96), ('yam 2', 15, 110),
+                  ('noodles', 1500, 103)]
+        table = FakeTable(monkeypatch, 23347, 30700, stacks, rate=5258, cells=[0, None, 23, 24, 25])
         assert table.feed(31545) > 30500
         assert table.taps == ['biscuit', 'yam', 'yam 2', 'noodles'] and not table.out
+        # to the end and back to the first, then from the start to each of the others
+        assert table.drags == [True] * 7 + [False] * 2 + [True] * 3 + [True] * 3
+        assert table.now < 75
+
+    def test_the_best_is_at_the_start(self, monkeypatch):
+        table = FakeTable(monkeypatch, 17616, 30700, [('biscuit', 148, 55), ('yam', 17, 96)], 1400, cells=[1, 23])
+        assert table.feed(23025) > 25000 and table.taps == ['biscuit'] and not table.drags
+
+    def test_nothing_left(self, monkeypatch):
+        table = FakeTable(monkeypatch, 5000, 30700, [('biscuit', 20, 55), ('yam', 10, 96)], 1400, cells=[9, 23])
+        table.feed(23025)
+        # the strip was seen once, that is enough to know
+        assert table.taps == ['biscuit', 'yam'] and table.out == [table.foods]
+        assert table.drags.count(True) + table.drags.count(False) < 16
 
     def test_the_table_of_a_new_player(self, monkeypatch):
         # homestead level 1: the biggest food still fits below the goal
         for rate in (0, 1000):
-            table = FakeTable(monkeypatch, 40, 3000, [('biscuit', 30, 25), ('feast', 90, 110)], rate, look=2)
+            table = FakeTable(monkeypatch, 40, 3000, [('biscuit', 30, 25), ('feast', 90, 110)], rate)
             assert table.feed(3300) > 2850
-            assert table.taps == ['biscuit', 'feast']
+            assert table.taps == ['biscuit', 'feast'] and not table.drags
 
     def test_a_small_stack_is_no_miss(self, monkeypatch):
         # less than the kibo ate during the look over the strip
-        stacks = [('berry', 1, 14)] * 4 + [('noodles', 200, 103)]
-        table = FakeTable(monkeypatch, 5000, 30700, stacks, rate=5258)
+        stacks = [(f'berry {k}', 1, 14) for k in range(4)] + [('noodles', 200, 103)]
+        table = FakeTable(monkeypatch, 5000, 30700, stacks, rate=5258, cells=[23, 24, 25, 26, 27])
         assert table.feed(20000) > 20000 and len(table.taps) == 5
 
     def test_taps_that_lay_nothing(self, monkeypatch):
-        table = FakeTable(monkeypatch, 5000, 30700, [('noodles', 200, 103)], rate=5258, deaf=True)
+        table = FakeTable(monkeypatch, 5000, 30700, [('noodles', 200, 103)], rate=5258, deaf=True, cells=[23])
         table.feed(20000)
-        assert table.taps == ['noodles'] * 2 and not table.out
+        # the second tap where the first one was
+        assert table.taps == ['noodles'] * 2 and not table.out and table.drags == [True] * 3
 
     def test_the_goal_leaves_room_for_any_food(self):
         from tasks.home.feed import food_options, table_goal
@@ -642,6 +693,18 @@ class TestHomeOrder:
             with pytest.raises(stuck['feed']):
                 self.run(monkeypatch, stuck=stuck, way_out=way_out)
             assert 'forge' not in self.done and 'delay' not in self.done
+
+    def test_unread_client_check(self, monkeypatch):
+        # the reading failed: the scheduler gets the error of the chore, not that one
+        from tasks.home import home
+
+        def broken(images, last_image):
+            raise ValueError('no model')
+
+        monkeypatch.setattr(home, 'find_client_check', broken)
+        with pytest.raises(GameStuckError):
+            self.run(monkeypatch, stuck={'feed': GameStuckError})
+        assert 'rescue' not in self.done and 'forge' not in self.done
 
     def test_loop_sells_with_its_switch_only(self, monkeypatch):
         goods = {'森镜木鼓': (None, True)}
