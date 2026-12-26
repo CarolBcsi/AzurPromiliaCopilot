@@ -133,6 +133,7 @@ class KiboRare(a.GroupBase):
 
 LITERAL_KiboBox_ReleaseMode = t.Literal['off', 'preview', 'nearly_full', 'always']
 LITERAL_KiboBox_ReleaseGrade = t.Literal['D', 'C', 'B', 'A']
+LITERAL_KiboBox_ReleaseKeepPartners = t.Literal['all', 'planned']
 
 
 class KiboBox(a.GroupBase):
@@ -143,6 +144,7 @@ class KiboBox(a.GroupBase):
     ReleaseGrade: LITERAL_KiboBox_ReleaseGrade = 'B'
     KeepPurpleGenes: bool = True
     ReservePerSpecies: e.Annotated[int, m.Meta(ge=1, le=10)] = 3
+    ReleaseKeepPartners: LITERAL_KiboBox_ReleaseKeepPartners = 'all'
     ReleaseKeepSpecies: str = ''
     ReleasePerRun: e.Annotated[int, m.Meta(ge=1, le=30)] = 10
     ReleaseRewardLimit: bool = True

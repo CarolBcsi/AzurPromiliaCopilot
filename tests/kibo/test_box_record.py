@@ -1,9 +1,12 @@
+from dataclasses import replace
+
 import pytest
 
 from module.config.config_file import ConfigFile
 from tasks.kibo.box_record import RELEASE_REWARDS, BoxKibo, BoxRecord
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.release import PAGE_MOST, ReleasePolicy, protected, release_due, release_page, release_plan
+from tasks.kibo.release import (
+    PAGE_MOST, ReleasePolicy, partners_compared, protected, release_due, release_page, release_plan)
 
 GRADES = ('hp', 'atk', 'def', 'mdef', 'crit', 'spd')
 BIRD = KiboSpecies.find('火花雀').id
@@ -143,3 +146,56 @@ class TestRelease:
         assert release_plan(rows, self.ON, families=[BIRD]).go == []
         assert release_plan(rows, ReleasePolicy(mode='always', keep_species=frozenset([BIRD]))).go == []
         assert len(release_plan(rows, ReleasePolicy(mode='always', keep_count=1, per_run=2)).go) == 2
+
+
+class TestPartnersKept:
+    """Whose training partners a release keeps"""
+    ALL = ReleasePolicy(mode='always', keep_count=3)
+    PLANNED = replace(ALL, keep_partners='planned')
+
+    @staticmethod
+    def box(tmp_path, **change):
+        """A raised one, a partner that `change` changes, four partners as good or better"""
+        rows = judged(tmp_path, [kibo(0, level=30), kibo(1, stats={'crit': 'C'}, **change)] + [
+            kibo(i, stats={'crit': 'B'}) for i in range(2, 6)]).kibo
+        assert [k.verdict for k in rows[2:]] == ['partner'] * 4
+        return rows
+
+    def test_every_one_by_default(self, tmp_path):
+        rows = self.box(tmp_path)
+        plan = release_plan(rows, self.ALL)
+        assert ReleasePolicy().keep_partners == 'all' and plan.go == []
+        assert '可陪练' in plan.stay[rows[1].slot]
+
+    def test_only_those_of_the_plan(self, tmp_path):
+        rows = self.box(tmp_path)
+        # The three best stay, partners as well, and so does the raised one
+        assert [k.col for k in release_plan(rows, self.PLANNED).go] == [1, 2]
+        assert release_plan(rows, self.PLANNED, families=[BIRD]).go == []
+        assert release_plan(rows, self.PLANNED, specials={BIRD: 1}).go == []
+
+    @pytest.mark.parametrize('change', [
+        dict(locked=True), dict(crown=True), dict(any_crown=True), dict(shiny=True), dict(starlight=True),
+        dict(rare=True), dict(used=True), dict(working=True), dict(reads=1), dict(level=20), dict(gold=1),
+        dict(genes=['全能']), dict(genes=['胆识·优良']), dict(genes=['乱码乱码']), dict(unread=['factors']),
+    ])
+    def test_no_other_rule_changes(self, tmp_path, change):
+        rows = self.box(tmp_path, **change)
+        assert rows[1] not in release_plan(rows, self.PLANNED).go
+
+    def test_the_grade_counts_for_a_partner_too(self, tmp_path):
+        rows = self.box(tmp_path)
+        assert release_plan(rows, replace(self.PLANNED, grade_ceiling='D')).go == []
+
+    def test_a_choice_that_is_not_known_keeps_them(self, tmp_path):
+        assert release_plan(self.box(tmp_path), replace(self.ALL, keep_partners='')).go == []
+
+    def test_a_change_only_lists_first_but_an_update_is_no_change(self):
+        assert self.PLANNED.key() == self.ALL.key() + '/planned'
+        assert self.ALL.key() == 'always/90/B/3/10/1/1/'
+
+    def test_both_choices_counted(self, tmp_path):
+        rows = self.box(tmp_path)
+        for policy in (self.ALL, self.PLANNED, replace(self.PLANNED, mode='nearly_full', per_run=1)):
+            assert partners_compared(rows, policy) == {'all': 0, 'planned': 2}
+        assert partners_compared(rows, self.ALL, families=[BIRD]) == {'all': 0, 'planned': 0}

@@ -1658,7 +1658,7 @@
         "name": "自动放生",
         "help": [
           "放生功能还没有开放：选哪一项 APC 都不会放生任何奇波。「只预览」只在日志里列出会放生哪些、其他的为什么留下。「快满时放生」和「每次都放生」第一次运行（或改动下面任何一项后）也只列名单，之后会在游戏里选中名单上的奇波，核对放生确认页，然后取消，结果写进日志。",
-          "名单里永远不会有：上锁的，异色 / 闪光 / 星彩 / 珍迹，带皇冠（什么颜色都算）或金色因子的，盘点认为有价值的，角色带着、编队中或在家园工作的，20 级以上的，奇波规划和编队设置还要用的种类（整条进化线），名字、评级或因子没看全的，两次读数不一致的。",
+          "名单里永远不会有：上锁的，异色 / 闪光 / 星彩 / 珍迹，带皇冠（什么颜色都算）或金色因子的，盘点认为有价值的（陪练奇波可以在下面选），角色带着、编队中或在家园工作的，20 级以上的，奇波规划和编队设置还要用的种类（整条进化线），名字、评级或因子没看全的，两次读数不一致的。",
           "自己在游戏里放生，每只给 1 份返还奖励，一天大约 30 份（实测，游戏数据里没有写），投入源脉的材料会退回一部分。放生的奇波找不回来。"
         ],
         "option_i18n": {
@@ -1672,7 +1672,7 @@
         "name": "Auto Release",
         "help": [
           "Releasing is not available yet: whatever you choose, APC releases no kibo. \"Preview only\" lists in the log what would go and why the others stay. \"When nearly full\" and \"Every run\" only list too on the first run and after a change of any setting below; later runs select the listed kibo in the game, compare the release page with the list, cancel, and write the result to the log.",
-          "These are never on the list: locked; shiny, starlight or rare; a crown of any colour or a gold factor; anything the check finds valuable; carried by a character, in a team or working in the homestead; level 20 and up; species that Kibo Planner and Team Setup still need (the whole evolution line); name, grades or factors not fully read; two reads that differ.",
+          "These are never on the list: locked; shiny, starlight or rare; a crown of any colour or a gold factor; anything the check finds valuable (for training partners you can choose below); carried by a character, in a team or working in the homestead; level 20 and up; species that Kibo Planner and Team Setup still need (the whole evolution line); name, grades or factors not fully read; two reads that differ.",
           "Releasing by hand in the game gives one reward for each kibo, about 30 a day (seen live, the game data does not say it), and part of the materials put into 源脉 back. A released kibo cannot be brought back."
         ],
         "option_i18n": {
@@ -1686,7 +1686,7 @@
         "name": "自動お別れ",
         "help": [
           "お別れの機能はまだ開放されていません：どれを選んでも、APC がキボとお別れすることはありません。「プレビューのみ」は、お別れの対象になるキボと、ほかのキボを残す理由をログに出すだけです。「満杯間近のとき」と「毎回」も、初回の実行（または下の設定を変えた直後）はリストを出すだけです。その後はゲーム内でリストのキボを選択し、お別れ確認の画面と照合してからキャンセルし、結果をログに書きます。",
-          "リストに絶対に入らないもの：ロック中、異彩／輝く個体／星彩／珍種、王冠（色を問わず）か金の因子を持つもの、点検で価値があると判断したもの、キャラが連れている・編成中・農園で作業中のもの、Lv.20以上のもの、キボプランナーやチーム編成ツールでまだ使う種類（進化系統全体）、名前・評価・因子を読み切れなかったもの、2回の読み取り結果が一致しないもの。",
+          "リストに絶対に入らないもの：ロック中、異彩／輝く個体／星彩／珍種、王冠（色を問わず）か金の因子を持つもの、点検で価値があると判断したもの（お手伝いキボは下の設定で選べます）、キャラが連れている・編成中・農園で作業中のもの、Lv.20以上のもの、キボプランナーやチーム編成ツールでまだ使う種類（進化系統全体）、名前・評価・因子を読み切れなかったもの、2回の読み取り結果が一致しないもの。",
           "ゲーム内でご自身でお別れすると1体につき報酬が1つ、1日およそ30個までもらえ（CN版の実測。ゲームデータには書かれていません）、源脈に使った素材の一部が戻ります。お別れしたキボは取り戻せません。"
         ],
         "option_i18n": {
@@ -1769,6 +1769,44 @@
       "ja-JP": {
         "name": "種別ごとの最低保留数",
         "help": "各種類につき最低この数のキボを、評価の高い順に残します。"
+      }
+    },
+    "ReleaseKeepPartners": {
+      "zh-CN": {
+        "name": "保留哪些陪练奇波",
+        "help": [
+          "陪练奇波：有一项推荐属性的评级，比你正在用或养过的同种奇波高，潜能训练可以用掉它来提升那一只。",
+          "「所有可能的陪练」：能当陪练的都留下。「只留规划里奇波的陪练」：奇波规划和编队设置里的种类照样整条进化线都留下；其他种类的陪练按普通奇波算，其余规则一条不变。以后想养规划外的奇波时，它的陪练可能已经放生了。",
+          "列名单的那次运行，日志会写出两种选法总共各能放几只。已经上锁的陪练不会放生。"
+        ],
+        "option_i18n": {
+          "all": "所有可能的陪练",
+          "planned": "只留规划里奇波的陪练"
+        }
+      },
+      "en-US": {
+        "name": "Training Partners to Keep",
+        "help": [
+          "A training partner has a better grade in a recommended stat than the kibo of that species you use or have raised; potential training can use it up to improve that one.",
+          "\"Every possible partner\": all of them stay. \"Only partners of planned kibo\": species in Kibo Planner and Team Setup still stay with their whole evolution line; partners of other species count as ordinary kibo, and every other rule stays the same. If you later raise a kibo that was not planned, its partners may be gone.",
+          "A run that only lists writes to the log how many each choice would let go in all. A locked partner is never released."
+        ],
+        "option_i18n": {
+          "all": "Every possible partner",
+          "planned": "Only partners of planned kibo"
+        }
+      },
+      "ja-JP": {
+        "name": "残すお手伝いキボ",
+        "help": [
+          "お手伝いキボ：使用中または育成済みの同じ種類のキボより、推奨属性の評価が1つでも高いキボです。潜在能力訓練で消費して、そのキボを強化できます。",
+          "「お手伝いにできるキボすべて」：該当するキボはすべて残します。「プラン中のキボのお手伝いだけ」：キボプランナーとチーム編成ツールにある種類は、これまでどおり進化系統ごと残します。それ以外の種類のお手伝いキボは普通のキボとして扱い、ほかのルールは変わりません。あとでプランにないキボを育てるとき、そのお手伝いキボはもういないかもしれません。",
+          "リストだけを出す実行では、それぞれの選び方で合計何体とお別れできるかをログに書きます。ロック済みのお手伝いキボとはお別れしません。"
+        ],
+        "option_i18n": {
+          "all": "お手伝いにできるキボすべて",
+          "planned": "プラン中のキボのお手伝いだけ"
+        }
       }
     },
     "ReleaseKeepSpecies": {
