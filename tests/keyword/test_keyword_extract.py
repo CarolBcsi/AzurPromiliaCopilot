@@ -1,6 +1,7 @@
 import importlib
 import json
 import os
+import re
 
 from PIL import Image
 
@@ -161,8 +162,16 @@ def make_projection(folder):
     # The client table next to the projection
     tables = os.path.join(os.path.dirname(folder), 'CN', 'tables')
     os.makedirs(tables, exist_ok=True)
-    with open(os.path.join(tables, 'enemy.json'), 'w', encoding='utf-8') as f:
-        json.dump({'rows': [{'id': 400062, 'hpIndex': '4|7'}, {'id': 310086, 'hpIndex': '2|3'}]}, f)
+    for name, rows in {
+        'enemy': [{'id': 400062, 'hpIndex': '4|7'}, {'id': 310086, 'hpIndex': '2|3'}, {'id': 320008, 'hpIndex': ''}],
+        'enemy_pack': [{'id': 400062, 'dropId': '51'}, {'id': 320008, 'dropId': '52|53'}],
+        'drop': [{'id': 1, 'dropId': 51, 'type': 3, 'itemId': 302001, 'minValue': 2},
+                 {'id': 2, 'dropId': 52, 'type': 3, 'itemId': 302012, 'minValue': 6},
+                 {'id': 3, 'dropId': 53, 'type': 3, 'itemId': 308010, 'minValue': 1}],
+        'reward_type': [{'id': 3, 'tableName': 'common_item'}],
+    }.items():
+        with open(os.path.join(tables, f'{name}.json'), 'w', encoding='utf-8') as f:
+            json.dump({'rows': rows}, f)
 
 
 def grow_projection():
@@ -325,7 +334,12 @@ def world_projection(folder):
                           'enemies': [400062], 'enemy': 400062, 'pet': 0, 'element': [7, 3], 'appear': '2007#106013',
                           'unlock': None, 'reborn': '6|60', 'icon': None, 'levels': [[1, 30], [2, 48]],
                           'catch_hp': 2100, 'group_type': 0, 'battle_radius': 30,
-                          'first_chest': {'id': 101, 'reward_display': [ref('currency', 3, 1)]}}],
+                          'first_chest': {'id': 101, 'reward_display': [ref('currency', 3, 1)]}},
+                         {'id': '1001018', 'name': zh('星鳐'), 'kind': 'elite', 'plane': 100000, 'region': 100004,
+                          'zone': 100013, 'position': [-89.97, 110.0, 819.89], 'landing': None, 'enemy_group': 9003,
+                          'enemies': [320008], 'enemy': 320008, 'pet': 500068, 'element': [6], 'appear': None,
+                          'unlock': None, 'reborn': '6|60', 'icon': None, 'levels': [[1, 28], [2, 42]],
+                          'catch_hp': 3000, 'group_type': 0, 'battle_radius': 20, 'first_chest': None}],
         'gather_items': [{'id': '1001', 'name': zh('红果'), 'category': 1, 'category_name': zh('浆果'),
                           'item': 'common_item:400101', 'spawners': [11000], 'placed': {'100': 75}}],
         'collection_buildings': [{'id': '1', 'name': zh('伐木场'), 'collection_type': 1, 'plane': 100000,
@@ -547,6 +561,9 @@ def test_generation_idempotent(tmp_path):
     assert 'first_chest_reward=((' in files['tasks/world/keywords/boss.py']
     assert 'levels=((1, 30), (2, 48))' in files['tasks/world/keywords/boss.py']
     assert 'catch_hp=2100' in files['tasks/world/keywords/boss.py']
+    # Of the elites only, by the groups of enemy_pack
+    assert re.findall(r'drops=(.*),\n', files['tasks/world/keywords/boss.py']) == [
+        '()', "(('common_item', 302012, 6), ('common_item', 308010, 1))"]
     assert 'hp_bars=(4, 7)' in files['tasks/world/keywords/boss.py']
     assert 'battle_radius=30' in files['tasks/world/keywords/boss.py']
     assert 'fog_hidden=True' in teleport

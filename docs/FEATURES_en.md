@@ -133,7 +133,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Field Elites** (off by default)
 - Fights as many as the daily, weekly and battle pass quests need. "Extra Elites a Day" adds more.
-- Goes to both Newbud Valley (10 elites) and Fris City (8), the shortest way plus fight first. You can put one of the maps first.
+- Goes to both Newbud Valley (10 elites) and Fris City (8), the shortest way plus fight first. An elite that drops gear materials or particles your growth plan still lacks counts more. You can put one of the maps first.
 - Elites more than 5 levels above the highest character of your team come last (you can change that): only if the others are not enough for the quests, the lowest level first. One that beats the team is left alone for 3 days, after another loss for 7. The log says which ones and why.
 - "Weaken and Catch Boss" is off by default. When on, catchable bosses are weakened and caught.
 - Does not fight when the whole team is low on health, and uses no revive items.
