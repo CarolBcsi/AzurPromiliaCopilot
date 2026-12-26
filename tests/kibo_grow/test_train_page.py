@@ -16,7 +16,7 @@ from assets.kibo_grow.asset import ITEM_TIP, PARTNER_CHECK, TRAIN_HELP
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from module.config.config_file import ConfigFile
-from tasks.kibo import box_record
+from tasks.kibo import box_full, box_record
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.shiny import ShinyRecord
@@ -58,7 +58,7 @@ def frame(name):
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
     """The side files of the config in a folder of the test"""
-    for module in (box_record, grow, model, train, train_page):
+    for module in (box_full, box_record, grow, model, train, train_page):
         monkeypatch.setattr(module, 'ConfigFile', lambda config, name: ConfigFile(config, name, folder=str(tmp_path)))
     return tmp_path
 
@@ -319,9 +319,14 @@ class TestNamed:
         main.config.KiboGrow.TrainingKibo = '小浮蝶 15-5-4'
         main.train_named()
         record = BoxRecord.for_config(main.config)
-        record.house_set(15, [])
-        record.house_set(3, [bug(), bug(score=6012, col=5, level=40)])
+        record.house_set(15, [replace(bug(), house=15, col=0)])
+        record.house_set(3, [bug(score=6012, col=5, level=40)])
         assert '（盘点里这个位置是空的，原来那只在 3-1-6）' in main.train_blocked(record.kibo)
+
+    def test_house_not_read(self, main):
+        main.config.KiboGrow.TrainingKibo = '小浮蝶 7-1-1'
+        why = main.train_blocked(BoxRecord.for_config(main.config).kibo)
+        assert '空的，或者 7 号小屋还没盘点过' in why
 
     def test_line_not_understood(self, main):
         """The other lines are right, but one of the partners may be the one the player means"""
@@ -557,6 +562,16 @@ class TestTraining:
         main.config.KiboGrow.TrainingKibo = '小浮蝶 3-1-2'
         assert self.run(main) == [] and main.device.names == []
 
+    @staticmethod
+    def counted(main, *kibo):
+        """A box KiboBox looked through today, with other kibo in house 1"""
+        record = BoxRecord.for_config(main.config)
+        record.house_set(1, [bug(score=9000 + col, col=col, locked=True) for col in range(2)])
+        record.house_set(3, kibo)
+        record.filled({1: 2, 2: 0, 3: len(kibo)}, 90, time.time())
+        record.save()
+        return record
+
     def test_evolve_waits(self, main, monkeypatch):
         """进化 loses the common ones of the form for good: only where no training is left"""
         monkeypatch.setattr(main, 'train_enter', lambda: True)
@@ -564,7 +579,7 @@ class TestTraining:
         stats = [TRAINED]
         monkeypatch.setattr(main, 'train_read', lambda: dict(stats[0]))
         # The crit rate of the kibo is D, the partner has B
-        self.box(main, bug())
+        self.counted(main, bug())
         assert '还有能提升它潜能的陪练' in main.evolve_waits(BUG, 6012)
         stats[0] = {**TRAINED, 'crit': 'B'}
         assert main.evolve_waits(BUG, 6012) == ''
@@ -572,21 +587,64 @@ class TestTraining:
         assert '没读到' in main.evolve_waits(BUG, 6012)
         # Nobody to train with: the page is not opened
         monkeypatch.setattr(main, 'train_enter', lambda: pytest.fail('opened'))
-        self.box(main, bug(locked=True))
-        assert main.evolve_waits(BUG, 6012) == ''
-        # Not looked at today, a run that broke off, no plan
-        self.box(main, bug(marked=int(time.time()) - 86400))
-        assert '今天还没看过' in main.evolve_waits(BUG, 6012)
+        for nobody in ([], [bug(locked=True)], [bug(locked=True, unread=['level'])]):
+            self.counted(main, *nobody)
+            assert main.evolve_waits(BUG, 6012) == ''
+        # A run that broke off, no plan, not open
         main.train_stopped = True
         assert '没有做完' in main.evolve_waits(BUG, 6012)
         main.train_stopped = False
         kibo_plan_save(main.config, KiboPlan())
         assert '没有奇波规划' in main.evolve_waits(BUG, 6012)
+        monkeypatch.setattr(train_page, 'training_open', lambda config: False)
+        assert '还没有开放' in main.evolve_waits(BUG, 6012)
+
+    @pytest.mark.parametrize('changes, why', [
+        (dict(marked=0), '今天还没看过'), (dict(marked=0, working=True), '今天还没看过'),
+        (dict(unread=['level']), '3-1-2 的奇波没读全'), (dict(stats={}), '3-1-2 的奇波没读全')])
+    def test_evolve_waits_for_a_kibo(self, main, monkeypatch, changes, why):
+        """One that may be a partner tomorrow"""
+        monkeypatch.setattr(main, 'train_enter', lambda: pytest.fail('opened'))
+        self.counted(main, bug(**changes))
+        assert why in main.evolve_waits(BUG, 6012)
+
+    def test_evolve_waits_for_the_box(self, main, monkeypatch):
+        """Not known as a whole: no row of the form is no sign that there is no partner"""
+        monkeypatch.setattr(main, 'train_enter', lambda: pytest.fail('opened'))
+        text = '还没有盘点完整个奇波小屋'
+        assert text in main.evolve_waits(BUG, 6012)
+        # No name was read
+        record = self.counted(main, replace(bug(), species_id=0, name=''))
+        assert '没读全' in main.evolve_waits(BUG, 6012)
+        record = self.counted(main)
+        assert main.evolve_waits(BUG, 6012) == ''
+        # Caught since, a house to look at again, one not looked through yet, a count of yesterday
+        full = box_full.KiboBoxFull.for_config(main.config)
+        full.came_in()
+        assert text in main.evolve_waits(BUG, 6012)
+        full.came = []
+        full.save()
+        times = record.look_again([1])
+        assert text in main.evolve_waits(BUG, 6012)
+        record.times.update(times)
+        record.filled({1: 2, 2: 0, 3: 0, 4: 7}, 120, time.time())
+        record.save()
+        assert text in main.evolve_waits(BUG, 6012)
+        record.filled({1: 2, 2: 0, 3: 0}, 90, time.time() - 86400)
+        record.save()
+        assert text in main.evolve_waits(BUG, 6012)
+
+    def test_evolve_waits_for_the_specials(self, main, monkeypatch):
+        """A special one of the line is not found in the box: one of the ordinary ones may be it"""
+        monkeypatch.setattr(main, 'train_enter', lambda: pytest.fail('opened'))
+        self.counted(main, bug())
+        monkeypatch.setattr(train_page, 'specials_unseen', lambda box, got: {BUG.id})
+        assert '特殊奇波比记录的少' in main.evolve_waits(BUG, 6012)
 
     @pytest.mark.parametrize('training, why, evolved', [
         (True, '还有陪练', False), (True, '', True), (False, '还有陪练', True)])
     def test_evolve_asks(self, main, monkeypatch, training, why, evolved):
-        main.training = training
+        main.config.KiboGrow.Training = training
         final = KiboSpecies.find('幻蝶')
         monkeypatch.setattr(grow, 'evolve_next', lambda species, target, level: final if species is BUG else None)
         monkeypatch.setattr(main, 'evolve_waits', lambda species, score: why)

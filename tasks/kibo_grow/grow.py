@@ -274,7 +274,7 @@ class KiboGrow(KiboTrain, PlannerScan):
             if nxt is None:
                 return species
             # Asked for each form, the one just reached may have common ones to train with as well
-            why = self.evolve_waits(species, score) if self.training else ''
+            why = self.evolve_waits(species, score) if self.config.KiboGrow.Training else ''
             if why:
                 log.add(f'可进化 {species.cn} -> {nxt.cn}，先不进化：{why}。不想等可以关掉潜能训练')
                 return species

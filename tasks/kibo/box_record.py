@@ -227,6 +227,15 @@ class BoxRecord:
         """
         self.fill = {'time': int(start), 'occupied': sum(fill.values()), 'capacity': int(capacity)}
 
+    def is_whole(self) -> bool:
+        """
+        Returns:
+            bool: If every kibo there was at a count of today is in this record. Not on the first days, when only some
+                houses are looked through, and not after a kibo is gone or a house is to be looked at again
+        """
+        return (server_day(self.fill.get('time', 0)) == server_day() and all(map(self.times.get, self.houses))
+                and len(self.kibo) == self.fill.get('occupied'))
+
     def rewards_left(self, now=None) -> int:
         """Kibo that may still go today with a reward each, as far as APC knows: the player releases by hand as well"""
         today = server_day(now)
