@@ -37,6 +37,7 @@ from tasks.dungeon.keywords import DailyDungeon
 from tasks.freebies.codex import CodexReward
 from tasks.kibo.box_record import marks_drop
 from tasks.kibo_skill.plan import RETRY_LIMIT, SLOTS, SkillProgress, SkillRecord, choose, goals, parse_counter
+from tasks.tool import team_picker
 from tasks.tool.team import (
     KIBO_CARD_CLOSE, KIBO_CELL_DX, KIBO_CELL_X0, KIBO_CELL_Y, KIBO_ICON_X, KIBO_NEXT, KIBO_PAGE_MAX, LIST_BLANK,
     OCR_KIBO_CELLS, PRESET_X, SLOT_X, SLOT_Y, Card, TeamSet, team_file)
@@ -54,6 +55,10 @@ CAST_READY_WAIT = 4
 CAST_DONE_WAIT = 3
 # Minutes until the task comes back when 编队 stays refused
 RETRY_MINUTES = 30
+LIST_SHUT = (
+    '奇波技能调查：没有读到奇波列表，所以没有释放技能，不代表没有任务了 / '
+    'KiboSkill: the kibo list could not be read, so nothing was cast. That does not mean that no task is left / '
+    'キボスキル調査：キボ一覧を読み取れず、スキルを使えませんでした。課題が残っていないという意味ではありません')
 # Squad list: the numbers 01-10 at the left of its rows, the title row of a squad is tapped
 OCR_PRESET_ROWS = Ocr((40, 95, 110, 690), name='OCR_PRESET_ROWS')
 # Codex detail page: 下一等级(a/b), the a/N under the skill task (the first card of 生态记录, one line
@@ -284,16 +289,19 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         stayed on squad 3), so the kibo of the player's squads are taken too, nothing changes for them.
 
         Returns:
-            dict[int, tuple]: species -> (house, row, col) of a kibo of it
+            dict[int, tuple] | None: species -> (house, row, col) of a kibo of it, None if the list could not be read
 
         Pages:
             in: 快捷编队
             out: the kibo list of slot 1
         """
+        # 显示名字 off, as the player may have left it, has the levels where the names are read
+        self.team_toggle_names(True)
         if not self.team_kibo_open(1):
-            return {}
+            return None
         table = species_by_name()
         found = {}
+        kibo = 0
         self.team_kibo_goto(1)
         house = self.team_kibo_page()
         houses = 0
@@ -301,6 +309,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             houses += 1
             for r in range(3):
                 for c in range(10):
+                    kibo += team_picker.cell_occupied(self.device.image, r, c)
                     species = resolve_species(OCR_KIBO_CELLS[r][c].ocr_single_line(self.device.image), table)
                     if species is not None:
                         found.setdefault(species, (house, r, c))
@@ -310,6 +319,10 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             page = self.team_kibo_flip(KIBO_NEXT, house) if self.team_kibo_arrow(KIBO_NEXT) else house
             house = page if page > house else 0
         logger.info(f'[KiboSkill] {len(found)} species at hand in {houses} houses')
+        if not houses or (kibo and not found):
+            # the number of the house or every name unread, which is not "no kibo"
+            self.team_kibo_shut()
+            return None
         return found
 
     def skill_kibo_slot_empty(self, slot):
@@ -558,6 +571,9 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             self.team_quick_close()
             return
         at_hand = self.skill_kibo_scan()
+        if at_hand is None:
+            self.team_quick_close()
+            return
         if not self.team_confirm() or not self.team_squad_activate():
             logger.warning(f'Preset {preset} could not be made active')
             return
@@ -593,7 +609,9 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
                 marks_drop(self.config, progress.species)
                 if self.skill_kibo_set(slot, at_hand[progress.species]):
                     slots[progress.species] = slot
-            if not self.team_confirm():
+            if not slots:
+                logger.warning(f'Preset {preset}: no kibo could be put on it')
+            if not slots or not self.team_confirm():
                 self.team_quick_close()
                 return
             self.ui_goto_main()
@@ -616,7 +634,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
     @alasio_task('KiboSkill')
     def run(self):
         conf = self.config.KiboSkill
-        self.skill_team_refused = False
+        self.skill_team_refused = self.team_list_shut = False
         record = SkillRecord.for_config(self.config.config_name)
         day = server_day()
         spent = record.spent(day)
@@ -634,9 +652,12 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             record.spend(day, max(time.time() - start - (record.spent(day) - spent), 0))
             record.save()
             self.skill_team_restore()
-        if self.skill_team_refused and record.retry(day):
+        if self.team_list_shut:
+            logger.warning(LIST_SHUT)
+        if (self.skill_team_refused or self.team_list_shut) and record.retry(day):
             record.save()
-            logger.info(f'编队 was refused, again in {RETRY_MINUTES} min ({record.retries} / {RETRY_LIMIT} today)')
+            reason = '编队 was refused' if self.skill_team_refused else 'The kibo list was not read'
+            logger.info(f'{reason}, again in {RETRY_MINUTES} min ({record.retries} / {RETRY_LIMIT} today)')
             self.config.task_delay(minute=RETRY_MINUTES, server_update=True)
         else:
             self.config.task_delay(server_update=True)
