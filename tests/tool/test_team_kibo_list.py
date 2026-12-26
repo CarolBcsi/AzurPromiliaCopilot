@@ -58,6 +58,8 @@ def test_a_house_with_any_name(clock, name, title, house):
 @pytest.mark.usefixtures(jp.__name__)
 @pytest.mark.parametrize('name, title, filtered, house', [
     ('kibo_skill/jp_kibo_list', True, False, 1), ('team/jp_kibo_list_renamed', False, False, 1),
+    # The number whose picture was read as 121 with the lines of the house behind it
+    ('team/jp_kibo_list_house12', True, False, 12),
     ('team/jp_kibo_list_filtered', False, True, 1), ('team/jp_kibo_list_all_houses', False, True, 0)])
 def test_houses_of_the_jp_client(clock, name, title, filtered, house):
     main = team_of(frame(name), clock)
