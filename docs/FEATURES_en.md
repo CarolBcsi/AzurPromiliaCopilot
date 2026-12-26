@@ -301,6 +301,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - 环影猴, 铁鬃霸主 and a few others exist in the wild only as a world elite or boss. With "Catch Kibo Only World Bosses Have" on, one never star-linked is fought down to the HP it can be caught at and then caught: once per species, two tries a day at most (off by default).
 - The kibo of some camps change: by day and by night, and once 群星的试炼·一 is done evolved ones such as 炎灼角羊 and 霜灵偶 appear there. Until then the log says so.
 - 尖牙虎, 炎豹 and others attack by themselves: they are star-linked from outside the range at which they notice you.
+- When the lock lands on a kibo beside the wanted one that has all its catches, the aim moves on to the plate of the wanted one. Without it in sight she looks round once more, and the species stays wanted for the run.
 - Keeps 20 cards of each kind by default. Once done it stays home; what is left and why is in the log.
 - Kibo far too strong for your team are left until it has grown or the map level is lower.
 - Stops with 1 free slot left in the kibo boxes, it is for special and 珍迹 kibo.

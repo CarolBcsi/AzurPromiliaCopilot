@@ -371,6 +371,8 @@ class KiboCollectMixin:
         caught = 0
         full = 0
         sighted = False
+        # If the wanted one stood here, and the lock went to another kibo
+        beside = False
         result = 'none'
         for _ in range(STOP_CATCHES * 2):
             before = time.time()
@@ -397,8 +399,11 @@ class KiboCollectMixin:
                 # A bar has no name, and a fight mostly keeps star-link mode shut: one try, 3 of 32 were a catch
                 result = 'bar'
                 break
-            if result == 'none' and self.kibo_spot_sighted and not sighted and not self.knocked_out:
-                # A plate, and nothing came under the crosshair: it is here. A second aim is 40 s, the next stop minutes
+            beside |= self.aim_beside
+            missed = result == 'none' or result == 'missed' and self.aim_beside
+            if missed and self.kibo_spot_sighted and not sighted and not self.knocked_out:
+                # A plate, and nothing or only the kibo beside it came under the crosshair: it is here. A second aim is
+                # 40 s, the next stop minutes
                 logger.info('[KiboCollect] in sight and not selected, once more')
                 sighted = True
                 continue
@@ -409,7 +414,7 @@ class KiboCollectMixin:
             return 'caught'
         if result in ('strong', 'special', 'bar', *KIBO_OVER):
             return result
-        if result == 'none' and (sighted or self.kibo_spot_sighted):
+        if result == 'none' and (sighted or self.kibo_spot_sighted) or result == 'full' and beside:
             # Not an empty camp (live 12-25: 蓝角刺, 25 s of aiming, and it was booked as empty)
             return 'missed'
         # Knocked out before a card flew: a kibo is there, MISSED_VISITS counts it

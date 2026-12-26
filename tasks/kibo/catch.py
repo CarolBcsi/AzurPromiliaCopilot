@@ -185,6 +185,9 @@ AIM_CANCEL_X = (151, 274)
 AIM_ON = 10
 # A plate farther than this from where the last one was is another kibo, px
 AIM_SAME = 120
+# The plate of the locked kibo stands over the crosshair, within so many px across once the aim is on its body
+# (AIM_ON and the widest of AIM_PATTERN); on five frames of a lock 5 to 18
+AIM_OVER = 40
 # Where the throws at one kibo go, screen px from the body point under its plate: a miss costs nothing (the card
 # comes back) and the kibo stays, so each throw tries the next point: lower first (the plate floats above the
 # body, a throw at the plate passes over it), then left / right, then wider
@@ -577,6 +580,8 @@ class KiboCatchUI(UI):
     aim_progress = None
     # True when starlink_aim() kept the card because the species already has `goal` catches
     aim_full = False
+    # True when it did because the lock was on such a species beside the `wanted` one
+    aim_beside = False
     # Since when the finger is down without a change of the rate, and if the rate showed
     _aim_down_timer = None
     _aim_locked = False
@@ -1645,6 +1650,20 @@ class KiboCatchUI(UI):
         logger.info(f'Crosshair not on the kibo within the looks: {looks}')
         return False
 
+    def aim_plate_named(self, species):
+        """
+        Returns:
+            KiboPlate | None: On this frame, the one nearest to the crosshair of those that name the species. Not a
+                special one, its cards are up to its own settings
+        """
+        from tasks.kibo.shiny import catch_plates, is_shiny_name, plate_name
+        named = []
+        for plate in catch_plates(self.device.image):
+            name = plate_name(self.device.image, plate)
+            if name and not is_shiny_name(name) and KiboSpecies.find_ocr(name) is species:
+                named.append(plate)
+        return min(named, key=lambda p: p.distance(CROSSHAIR), default=None)
+
     def aim_nudge(self, hold):
         """
         Small finger moves around where the crosshair is: the aim assist of the game (准心吸附, mobile strength 3,
@@ -1692,6 +1711,7 @@ class KiboCatchUI(UI):
         go_on=False,
         unread=True,
         up=None,
+        wanted=None,
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
@@ -1720,6 +1740,9 @@ class KiboCatchUI(UI):
                 For a boss: out of star-link mode and in again takes 6 to 10 s, and it hits her meanwhile
             unread (bool): If the card in hand may be thrown at a rate that could not be read
             up (float): Degrees from the level up to a kibo above the picture, the aim begins there; None if it is ahead
+            wanted (KiboSpecies): The one she came for, by its plate. A lock that shows `goal` catches is that of
+                another kibo then, unless the plate over the crosshair names this one: the aim goes on to its plate,
+                without one in sight it ends with `self.aim_beside = True`. None if no name was read
 
         Returns:
             bool: If thrown at a kibo
@@ -1737,7 +1760,7 @@ class KiboCatchUI(UI):
         self.aim_low_rate = self.aim_zero_rate = False
         self.aim_zero_why = ''
         self.aim_progress = None
-        self.aim_full = False
+        self.aim_full = self.aim_beside = False
         self.aim_offset = (0, 0)
         if go_on:
             # Gone through once, over all locks of this aim
@@ -1796,7 +1819,19 @@ class KiboCatchUI(UI):
                     self.aim_progress = self.starlink_progress()
                     if goal is not None and self.aim_progress is not None and self.aim_progress >= goal:
                         logger.info(f'Star-link catches {self.aim_progress}/{LIMIT}, goal {goal} reached, card kept')
-                        self.aim_full = True
+                        plate = self.aim_plate_named(wanted) if wanted is not None else None
+                        if wanted is None or plate is not None and abs(plate.body[0] - CROSSHAIR[0]) <= AIM_OVER:
+                            self.aim_full, self.aim_beside = True, False
+                            break
+                        # Live 12-26 02:37: a card at 星鳐, the next lock on another kibo with 3/5
+                        logger.info(f'The lock is on another kibo, {wanted.cn}: {plate or "not in sight"}')
+                        if plate is not None and not self.aim_beside:
+                            self.aim_beside = True
+                            if self.aim_plate(hold, start=plate.body, offset=offset) and self.aim_lock_still(hold):
+                                self.aim_how = 'plate'
+                                continue
+                        self.aim_beside = True
+                        self.aim_how = ''
                     elif rate == 0:
                         logger.info('Star-link rate 0%, card kept')
                         self.aim_zero_rate = True
@@ -1810,6 +1845,7 @@ class KiboCatchUI(UI):
                         self.aim_low_rate = True
                     else:
                         self.aim_offset = hold.offset
+                        self.aim_beside = False
                         thrown = True
                     break
                 logger.info(
@@ -2168,6 +2204,7 @@ class KiboCatchUI(UI):
         throws_more=0,
         keep_room=True,
         unread=1,
+        wanted=None,
     ):
         """
         Catch the kibo in front of the player.
@@ -2194,6 +2231,8 @@ class KiboCatchUI(UI):
                 place is left. False for a special kibo
             unread (int): Cards at most that fly at a rate that could not be read, none at a special kibo. Of three
                 such throws two lost their card and none was a catch (12-20 to 12-26)
+            wanted (KiboSpecies): With `goal`, see starlink_aim(): a lock on another kibo that is done is no 'full'. It
+                ends with 'missed' or 'none', and `aim_beside`
 
         Returns:
             str: 'caught', also if a throw after it was not: `caught_times` tells how many;
@@ -2222,7 +2261,7 @@ class KiboCatchUI(UI):
         self.caught_name = ''
         self.caught_notice = False
         self.caught_count = None
-        self.kibo_seen = False
+        self.kibo_seen = self.aim_beside = False
         self.throws_log = []
         self.aim_frames = [] if boss or self.kibo_sighted else None
         self.caught_times = 1
@@ -2566,10 +2605,13 @@ class KiboCatchUI(UI):
                 aim_kwargs['go_on'] = True
             if up is not None:
                 aim_kwargs['up'] = up
+            if wanted is not None:
+                aim_kwargs['wanted'] = wanted
             aimed = self.starlink_aim(**aim_kwargs)
             # Of this throw only: the next lock may be another species
             progress = self.aim_progress
-            if open_hit is not None and (aimed or self.aim_full or self.aim_low_rate or self.aim_zero_rate):
+            if open_hit is not None and (
+                    aimed or self.aim_full or self.aim_beside or self.aim_low_rate or self.aim_zero_rate):
                 self._hit_close(open_hit, self.is_hit_caught(
                     open_hit, progress, self.aim_rate, same_card=card_slot_index == hit_slot))
                 open_hit = None

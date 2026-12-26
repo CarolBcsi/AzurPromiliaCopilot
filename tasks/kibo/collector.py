@@ -746,11 +746,11 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
                 catchable, goal=goal, card=config.Card, reserve=config.CardReserve,
                 planes=collect_planes(config.MapOrder, self.kibo_catch_record().count, config.Area),
                 fastest=config.MapOrder == 'fastest')
-        if self._farm_full:
+        if unsure := self._farm_full | self._farm_beside:
             # Their own number, from their codex pages. One the codex does not have was never caught, that was another
             codex = CodexRecord.for_config(self.config)
-            self.codex_stars_read({s for s in self._farm_full if codex.has(s)}, limit=Timer(120).start())
-            self._farm_full = frozenset()
+            self.codex_stars_read({s for s in unsure if codex.has(s)}, limit=Timer(120).start())
+            self._farm_full = self._farm_beside = frozenset()
             self._catch_record = None
         goal = self.collect_goal()
         first = self.kibo_collect_wanted(species, goal)[0]

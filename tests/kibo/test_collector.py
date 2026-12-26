@@ -234,10 +234,11 @@ class TestCounts:
 
     def test_the_numbers_of_the_locks_are_read_after_the_run(self, task):
         def collect(species, **kwargs):
-            task._farm_full |= {5, 9}
+            task._farm_full |= {5}
+            task._farm_beside |= {6, 9}
         task.collect_counts_read, task.kibo_collect = lambda species: None, collect
         task.run()
-        assert task.ran[0] == ({5}, 120) and not task._farm_full
+        assert task.ran[0] == ({5, 6}, 120) and not task._farm_full and not task._farm_beside
 
     def test_a_region_the_panel_counts_higher(self, task, monkeypatch, tmp_path):
         """A kibo hatched without a note: its page is read, once more after the whole codex if that was older"""

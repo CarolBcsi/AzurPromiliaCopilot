@@ -1015,8 +1015,10 @@ class KiboFarmMixin(WalkLimitMixin):
     kibo_farm_next = None
     # The run in progress, and the special kibo name of the target being caught ('' for a plain one)
     _farm_stats = None
-    # KiboSpecies ids whose plate was in sight where a lock showed all catches done, passed over for this run
+    # KiboSpecies ids whose plate stood over a lock that showed all catches done, passed over for this run
     _farm_full = frozenset()
+    # And those that stood beside such a lock. The own number of both is read from the codex after the run
+    _farm_beside = frozenset()
     # time.time() of the last teleport, which makes the client show every respawn around the landing
     _farm_synced_at = 0.
     # The Stand outside of the alarm of the camp she goes to, None for any other camp; and the one of the camp she is
@@ -1478,6 +1480,8 @@ class KiboFarmMixin(WalkLimitMixin):
                 return 'strong'
             plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
             seen = KiboSpecies.find_ocr(name) if name and goal is not None else None
+            if seen is not None:
+                extra['wanted'] = seen
             species = seen or spot.species
             flying = species is not None and species.id in FLYING_SPECIES
             if flying:
@@ -1517,8 +1521,10 @@ class KiboFarmMixin(WalkLimitMixin):
                 logger.info(f'No {throw_card} card above the reserve, the {card} one')
                 res = self.catch(card=card, reserve=reserve, throws=throws, **extra)
             if res == 'full' and seen is not None:
-                # The next look passes it over. Not written down: the lock may have been on the kibo beside it
+                # The next look passes it over. Its number was not read as its own, so it is not written down
                 self._farm_full |= {seen.id}
+            elif self.aim_beside and res != 'caught':
+                self._farm_beside |= {seen.id}
         elif pack and self.kibo_bar_bearing is not None:
             # A bar has no name: a special kibo is up to its own settings
             return self.farm_special_spot('SPECIAL', self.kibo_bar_bearing) if self.is_special_here() else 'none'
