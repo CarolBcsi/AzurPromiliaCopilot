@@ -441,6 +441,18 @@ class TestGuideRest:
         main.config.ShopShinySpent.Value = 50000
         assert main.reads_of(main.shiny_trade, conf) == 0
 
+    def test_default_budget_at_a_low_level(self, main, day):
+        # Wanted (12-27): below level 25 the guide has 2000 a week and a few permanent goods, the classes of the player
+        # get the rest of the 50000
+        day.level = 20
+        main.locked = {g.id for g in SHINY if g.player_level > day.level}
+        conf = SimpleNamespace(**{**vars(self.CONF), 'WeeklySpend': 50000, 'CoinReserve': 20000})
+        main.shiny_trade(conf)
+        others = shiny.counted([(g, main.bought[g.id]) for g in self.others(main)])
+        assert main.bought[2030102] == 1 and 0 < others <= 48000
+        assert {'eggs', 'cards'} <= {goods_class(g) for g in self.others(main)}
+        assert main.config.ShopShinySpent.Value <= 50000
+
     @pytest.mark.parametrize('sign', ['limit not read', 'not found'])
     def test_goods_of_the_guide_in_doubt(self, main, sign):
         # Its price stays: it may be on sale tomorrow
