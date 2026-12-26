@@ -254,6 +254,18 @@ class TestDay:
         main.run()
         assert len(main.begun) == 1 and main.calls == ['RestartGame'] and main.delays == [side_story.RETRY_MINUTES]
 
+    @pytest.mark.parametrize('name', ['journal_side_list', 'ui_goto_main'])
+    def test_decision_beside_the_quests(self, name):
+        # While the quest log is read, on the way back at the end: a restart, no failed task
+        def asks(*args, **kwargs):
+            main.hud = False
+            raise StoryScene('choice')
+
+        main = Runner([], {})
+        setattr(main, name, asks)
+        main.run()
+        assert main.calls == ['RestartGame'] and main.delays == [side_story.RETRY_MINUTES]
+
     def test_scene_left_without_restart(self):
         main = Runner([ECHO, WAVES], {ECHO.id: 'scene', WAVES.id: 'scene'})
         main.run()
@@ -358,6 +370,29 @@ class TestQuest:
 
         main, store, outcome, _ = self.quest(monkeypatch, step)
         assert outcome == 'skipped' and store.skipped[str(ECHO.id)]['reason'] == 'choice'
+
+    def test_decision_after_the_step(self, monkeypatch):
+        # The scene begins while the tracker is read
+        def step(main):
+            def asks():
+                raise StoryScene('choice')
+            main.story_state = asks
+
+        main, store, outcome, run = self.quest(monkeypatch, step)
+        assert outcome == 'skipped' and store.skipped[str(ECHO.id)] == {
+            'name': ECHO.cn, 'target': 20300408, 'reason': 'choice'}
+
+    def test_decision_before_the_first_step(self, monkeypatch):
+        main = SideQuest(Config('template'), device=SimpleNamespace(click_record_clear=lambda: None))
+        tracked = []
+
+        def asks():
+            raise StoryScene('choice')
+        main.journal_side_track = lambda quest: tracked.append(quest) or True
+        main.story_state, main.story_capture = asks, lambda name: None
+        store, run = SideQuestSkipStore(main.config), side_story.SideQuestRun()
+        assert main.side_run_quest(ECHO, None, store, run) == 'skipped'
+        assert store.skipped[str(ECHO.id)]['reason'] == 'choice' and len(tracked) == 1
 
     def test_scene_that_outlasts_the_time(self, monkeypatch):
         # The step is noted as skipped, else the quest is first again after every restart

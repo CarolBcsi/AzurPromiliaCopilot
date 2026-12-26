@@ -14,6 +14,7 @@ QuestTarget_1001 = QuestTarget(
     step=1001,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -26,6 +27,7 @@ QuestTarget_1002 = QuestTarget(
     step=1002,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -38,6 +40,7 @@ QuestTarget_1003 = QuestTarget(
     step=1003,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -50,6 +53,7 @@ QuestTarget_1004 = QuestTarget(
     step=1004,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -62,6 +66,7 @@ QuestTarget_1005 = QuestTarget(
     step=1005,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -74,6 +79,7 @@ QuestTarget_1006 = QuestTarget(
     step=1006,
     quest=106002,
     button='与苗鸡星结',
+    button_jp='キャベッコとスターリンクする',
     deliver='',
     counted=False,
 )
@@ -86,6 +92,7 @@ QuestTarget_1007 = QuestTarget(
     step=1007,
     quest=106002,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -98,6 +105,7 @@ QuestTarget_1008 = QuestTarget(
     step=1008,
     quest=106002,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -110,6 +118,7 @@ QuestTarget_1009 = QuestTarget(
     step=1009,
     quest=106002,
     button='击败暗焰兽',
+    button_jp='シャドウブレイズを倒す',
     deliver='',
     counted=False,
 )
@@ -122,6 +131,7 @@ QuestTarget_1010 = QuestTarget(
     step=1010,
     quest=106002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -134,6 +144,7 @@ QuestTarget_1100 = QuestTarget(
     step=1100,
     quest=106009,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -146,6 +157,7 @@ QuestTarget_1101 = QuestTarget(
     step=1101,
     quest=106009,
     button='离开房间',
+    button_jp='部屋を出る',
     deliver='',
     counted=False,
 )
@@ -158,6 +170,7 @@ QuestTarget_1106 = QuestTarget(
     step=1106,
     quest=106009,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -170,6 +183,7 @@ QuestTarget_1107 = QuestTarget(
     step=1107,
     quest=106009,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -182,6 +196,7 @@ QuestTarget_1108 = QuestTarget(
     step=1108,
     quest=106010,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -194,6 +209,7 @@ QuestTarget_1109 = QuestTarget(
     step=1109,
     quest=106010,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -206,6 +222,7 @@ QuestTarget_1110 = QuestTarget(
     step=1110,
     quest=106010,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -218,6 +235,7 @@ QuestTarget_1111 = QuestTarget(
     step=1111,
     quest=106010,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -230,6 +248,7 @@ QuestTarget_1112 = QuestTarget(
     step=1112,
     quest=106010,
     button='选择小芽狐',
+    button_jp='リーフォを選ぶ',
     deliver='',
     counted=False,
 )
@@ -242,6 +261,7 @@ QuestTarget_1113 = QuestTarget(
     step=1112,
     quest=106010,
     button='选择焰哞哞',
+    button_jp='モーモを選ぶ',
     deliver='',
     counted=False,
 )
@@ -254,6 +274,7 @@ QuestTarget_1114 = QuestTarget(
     step=1112,
     quest=106010,
     button='选择河狸仔',
+    button_jp='ビリバーを選ぶ',
     deliver='',
     counted=False,
 )
@@ -266,6 +287,7 @@ QuestTarget_1116 = QuestTarget(
     step=1116,
     quest=106010,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -278,6 +300,7 @@ QuestTarget_1117 = QuestTarget(
     step=1117,
     quest=106010,
     button='调查纤羽叶',
+    button_jp='フェザーリーフを調べる',
     deliver='',
     counted=False,
 )
@@ -290,6 +313,7 @@ QuestTarget_1118 = QuestTarget(
     step=1117,
     quest=106010,
     button='调查奇特图腾',
+    button_jp='奇妙なトーテムを調べる',
     deliver='',
     counted=False,
 )
@@ -302,6 +326,7 @@ QuestTarget_1119 = QuestTarget(
     step=1119,
     quest=106010,
     button='调查狼神雕像',
+    button_jp='大狼さまの像を調べる',
     deliver='',
     counted=False,
 )
@@ -314,6 +339,7 @@ QuestTarget_1120 = QuestTarget(
     step=1120,
     quest=106010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -326,6 +352,7 @@ QuestTarget_1121 = QuestTarget(
     step=1121,
     quest=106010,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -338,6 +365,7 @@ QuestTarget_1123 = QuestTarget(
     step=1123,
     quest=106010,
     button='前往后山',
+    button_jp='裏山へ向かう',
     deliver='',
     counted=False,
 )
@@ -350,6 +378,7 @@ QuestTarget_1124 = QuestTarget(
     step=1124,
     quest=106010,
     button='前往后山',
+    button_jp='裏山へ向かう',
     deliver='',
     counted=False,
 )
@@ -362,6 +391,7 @@ QuestTarget_1125 = QuestTarget(
     step=1125,
     quest=106010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -374,6 +404,7 @@ QuestTarget_1126 = QuestTarget(
     step=1125,
     quest=106010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -386,6 +417,7 @@ QuestTarget_1127 = QuestTarget(
     step=1127,
     quest=106010,
     button='休息',
+    button_jp='休憩',
     deliver='',
     counted=False,
 )
@@ -398,6 +430,7 @@ QuestTarget_1129 = QuestTarget(
     step=1129,
     quest=106010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -410,6 +443,7 @@ QuestTarget_1201 = QuestTarget(
     step=1201,
     quest=106012,
     button='呼唤忒拉拉',
+    button_jp='テララを呼ぶ',
     deliver='',
     counted=False,
 )
@@ -422,6 +456,7 @@ QuestTarget_1202 = QuestTarget(
     step=1202,
     quest=106012,
     button='询问',
+    button_jp='質問する',
     deliver='',
     counted=False,
 )
@@ -434,6 +469,7 @@ QuestTarget_1203 = QuestTarget(
     step=1203,
     quest=106012,
     button='找到璐璐卡',
+    button_jp='ルルカを探す',
     deliver='',
     counted=False,
 )
@@ -446,6 +482,7 @@ QuestTarget_1204 = QuestTarget(
     step=1204,
     quest=106012,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -458,6 +495,7 @@ QuestTarget_1205 = QuestTarget(
     step=1206,
     quest=106012,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -470,6 +508,7 @@ QuestTarget_1206 = QuestTarget(
     step=1206,
     quest=106012,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -482,6 +521,7 @@ QuestTarget_1207 = QuestTarget(
     step=1206,
     quest=106012,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -494,6 +534,7 @@ QuestTarget_1208 = QuestTarget(
     step=1208,
     quest=106012,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -506,6 +547,7 @@ QuestTarget_1209 = QuestTarget(
     step=1209,
     quest=106012,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -518,6 +560,7 @@ QuestTarget_1210 = QuestTarget(
     step=1210,
     quest=106012,
     button='关于「塔娜火祀」',
+    button_jp='『タナの火祭り』について',
     deliver='',
     counted=False,
 )
@@ -530,6 +573,7 @@ QuestTarget_1211 = QuestTarget(
     step=1211,
     quest=106010,
     button='在便携手工中制作5张普通的星结卡',
+    button_jp='簡易クラフトで普通のステラカードを5枚製作する',
     deliver='',
     counted=True,
 )
@@ -542,6 +586,7 @@ QuestTarget_1301 = QuestTarget(
     step=1301,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -554,6 +599,7 @@ QuestTarget_1302 = QuestTarget(
     step=1302,
     quest=106013,
     button='调查雕像',
+    button_jp='像を調べる',
     deliver='',
     counted=False,
 )
@@ -566,6 +612,7 @@ QuestTarget_1303 = QuestTarget(
     step=1303,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -578,6 +625,7 @@ QuestTarget_1304 = QuestTarget(
     step=1304,
     quest=106013,
     button='聆听幻影',
+    button_jp='幻影に耳を傾ける',
     deliver='',
     counted=False,
 )
@@ -590,6 +638,7 @@ QuestTarget_1310 = QuestTarget(
     step=1310,
     quest=106013,
     button='开启宝箱',
+    button_jp='宝箱を開ける',
     deliver='',
     counted=False,
 )
@@ -602,6 +651,7 @@ QuestTarget_1311 = QuestTarget(
     step=1311,
     quest=106013,
     button='调查足迹',
+    button_jp='足跡を調べる',
     deliver='',
     counted=False,
 )
@@ -614,6 +664,7 @@ QuestTarget_1312 = QuestTarget(
     step=1312,
     quest=106013,
     button='调查羽毛',
+    button_jp='羽根を調べる',
     deliver='',
     counted=False,
 )
@@ -626,6 +677,7 @@ QuestTarget_1313 = QuestTarget(
     step=1313,
     quest=106013,
     button='查看',
+    button_jp='確認する',
     deliver='',
     counted=False,
 )
@@ -638,6 +690,7 @@ QuestTarget_1314 = QuestTarget(
     step=1314,
     quest=106013,
     button='击败尾火羊',
+    button_jp='イグニープを倒す',
     deliver='',
     counted=False,
 )
@@ -650,6 +703,7 @@ QuestTarget_1315 = QuestTarget(
     step=1315,
     quest=106013,
     button='进入营地',
+    button_jp='野営地に入る',
     deliver='',
     counted=False,
 )
@@ -662,6 +716,7 @@ QuestTarget_1316 = QuestTarget(
     step=1316,
     quest=106013,
     button='坐下',
+    button_jp='座る',
     deliver='',
     counted=False,
 )
@@ -674,6 +729,7 @@ QuestTarget_1317 = QuestTarget(
     step=1317,
     quest=106013,
     button='查看',
+    button_jp='確認する',
     deliver='',
     counted=False,
 )
@@ -686,6 +742,7 @@ QuestTarget_1318 = QuestTarget(
     step=1318,
     quest=106013,
     button='击败铁鬃霸主',
+    button_jp='キングラーガを倒す',
     deliver='',
     counted=False,
 )
@@ -698,6 +755,7 @@ QuestTarget_1401 = QuestTarget(
     step=1401,
     quest=106014,
     button='前往目的地',
+    button_jp='目的地へ向かう',
     deliver='',
     counted=False,
 )
@@ -710,6 +768,7 @@ QuestTarget_1402 = QuestTarget(
     step=1402,
     quest=106014,
     button='交换信息',
+    button_jp='情報交換',
     deliver='',
     counted=False,
 )
@@ -722,6 +781,7 @@ QuestTarget_1403 = QuestTarget(
     step=1403,
     quest=106014,
     button='继续向前',
+    button_jp='さらに先へ進む',
     deliver='',
     counted=False,
 )
@@ -734,6 +794,7 @@ QuestTarget_1406 = QuestTarget(
     step=1406,
     quest=106014,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -746,6 +807,7 @@ QuestTarget_1407 = QuestTarget(
     step=1407,
     quest=106014,
     button='抵御凶兽',
+    button_jp='凶獣の迎撃',
     deliver='',
     counted=False,
 )
@@ -758,6 +820,7 @@ QuestTarget_1408 = QuestTarget(
     step=1408,
     quest=106014,
     button='接近翼人防守线',
+    button_jp='翼人の防衛線に近づく',
     deliver='',
     counted=False,
 )
@@ -770,6 +833,7 @@ QuestTarget_1409 = QuestTarget(
     step=1409,
     quest=106014,
     button='支援翼人的战斗',
+    button_jp='翼人の戦闘を支援する',
     deliver='',
     counted=False,
 )
@@ -782,6 +846,7 @@ QuestTarget_1410 = QuestTarget(
     step=1410,
     quest=106014,
     button='抵御凶兽',
+    button_jp='凶獣の迎撃',
     deliver='',
     counted=False,
 )
@@ -794,6 +859,7 @@ QuestTarget_1415 = QuestTarget(
     step=1415,
     quest=106014,
     button='准备出发',
+    button_jp='出発の準備をする',
     deliver='',
     counted=False,
 )
@@ -806,6 +872,7 @@ QuestTarget_1417 = QuestTarget(
     step=1417,
     quest=106014,
     button='前往翼人栖息地',
+    button_jp='翼人の住む場所へ向かう',
     deliver='',
     counted=False,
 )
@@ -818,6 +885,7 @@ QuestTarget_1500 = QuestTarget(
     step=1500,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -830,6 +898,7 @@ QuestTarget_1501 = QuestTarget(
     step=1501,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -842,6 +911,7 @@ QuestTarget_1502 = QuestTarget(
     step=1502,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -854,6 +924,7 @@ QuestTarget_1503 = QuestTarget(
     step=1503,
     quest=106015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -866,6 +937,7 @@ QuestTarget_1504 = QuestTarget(
     step=1504,
     quest=106015,
     button='抵达断风磐广场',
+    button_jp='風隠れ岩の広場に到着',
     deliver='',
     counted=False,
 )
@@ -878,6 +950,7 @@ QuestTarget_1505 = QuestTarget(
     step=1505,
     quest=106015,
     button='骑乘风剪鹰离开',
+    button_jp='スカイホークに乗って去る',
     deliver='',
     counted=False,
 )
@@ -890,6 +963,7 @@ QuestTarget_1507 = QuestTarget(
     step=1507,
     quest=106015,
     button='回到夏露露村',
+    button_jp='シャルル村に戻る',
     deliver='',
     counted=False,
 )
@@ -902,6 +976,7 @@ QuestTarget_1508 = QuestTarget(
     step=1508,
     quest=106015,
     button='叫醒梭里',
+    button_jp='ソールを起こす',
     deliver='',
     counted=False,
 )
@@ -914,6 +989,7 @@ QuestTarget_1509 = QuestTarget(
     step=1509,
     quest=106015,
     button='进入村长家',
+    button_jp='村長の家に入る',
     deliver='',
     counted=False,
 )
@@ -926,6 +1002,7 @@ QuestTarget_1510 = QuestTarget(
     step=1510,
     quest=106015,
     button='进入家园',
+    button_jp='農園へ移動',
     deliver='',
     counted=False,
 )
@@ -938,6 +1015,7 @@ QuestTarget_1511 = QuestTarget(
     step=1511,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -950,6 +1028,7 @@ QuestTarget_1512 = QuestTarget(
     step=1512,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -962,6 +1041,7 @@ QuestTarget_1514 = QuestTarget(
     step=1514,
     quest=106015,
     button='等到第二天白天',
+    button_jp='翌日の昼間まで待つ',
     deliver='',
     counted=False,
 )
@@ -974,6 +1054,7 @@ QuestTarget_1515 = QuestTarget(
     step=1515,
     quest=106015,
     button='进入村长家',
+    button_jp='村長の家に入る',
     deliver='',
     counted=False,
 )
@@ -986,6 +1067,7 @@ QuestTarget_1516 = QuestTarget(
     step=1516,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -998,6 +1080,7 @@ QuestTarget_1517 = QuestTarget(
     step=1517,
     quest=106015,
     button='寻找加多利',
+    button_jp='ガドリを探す',
     deliver='',
     counted=False,
 )
@@ -1010,6 +1093,7 @@ QuestTarget_1518 = QuestTarget(
     step=1518,
     quest=106015,
     button='为卡塔露制作料理',
+    button_jp='カタルに料理を作る',
     deliver='',
     counted=False,
 )
@@ -1022,6 +1106,7 @@ QuestTarget_1519 = QuestTarget(
     step=1519,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1034,6 +1119,7 @@ QuestTarget_1521 = QuestTarget(
     step=1521,
     quest=106015,
     button='前往前哨站',
+    button_jp='前哨基地へ向かう',
     deliver='',
     counted=False,
 )
@@ -1046,6 +1132,7 @@ QuestTarget_1522 = QuestTarget(
     step=1522,
     quest=106015,
     button='进入密林',
+    button_jp='密林に入る',
     deliver='',
     counted=False,
 )
@@ -1058,6 +1145,7 @@ QuestTarget_1523 = QuestTarget(
     step=1523,
     quest=106015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -1070,6 +1158,7 @@ QuestTarget_1524 = QuestTarget(
     step=1524,
     quest=106015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -1082,6 +1171,7 @@ QuestTarget_1525 = QuestTarget(
     step=1525,
     quest=106015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -1094,6 +1184,7 @@ QuestTarget_1526 = QuestTarget(
     step=1526,
     quest=106015,
     button='击败森彩灵蝶',
+    button_jp='モルフォーレを倒す',
     deliver='',
     counted=False,
 )
@@ -1106,6 +1197,7 @@ QuestTarget_1527 = QuestTarget(
     step=1527,
     quest=106015,
     button='交付',
+    button_jp='渡す',
     deliver='寻找药材，将收集到的材料交给璐璐卡。\n在璐璐卡手中，这些材料将化作唤醒民兵的关键药剂。',
     counted=False,
 )
@@ -1118,6 +1210,7 @@ QuestTarget_1530 = QuestTarget(
     step=1530,
     quest=106015,
     button='喂服药剂',
+    button_jp='薬を飲ませる',
     deliver='将清醒药剂喂副给玛蒂娜。\n也许借助复杂而浓烈的口味刺激，能让她从梦境中苏醒过来。',
     counted=False,
 )
@@ -1130,6 +1223,7 @@ QuestTarget_1531 = QuestTarget(
     step=1531,
     quest=106015,
     button='寻找进化教派营地',
+    button_jp='進化教団の野営地を探す',
     deliver='',
     counted=False,
 )
@@ -1142,6 +1236,7 @@ QuestTarget_1532 = QuestTarget(
     step=1532,
     quest=106015,
     button='前往断风磐',
+    button_jp='風隠れ岩へ向かう',
     deliver='',
     counted=False,
 )
@@ -1154,6 +1249,7 @@ QuestTarget_1533 = QuestTarget(
     step=1533,
     quest=106015,
     button='寻找进化教派营地',
+    button_jp='進化教団の野営地を探す',
     deliver='',
     counted=False,
 )
@@ -1166,6 +1262,7 @@ QuestTarget_1601 = QuestTarget(
     step=1601,
     quest=106016,
     button='前往可疑处',
+    button_jp='怪しい場所へ向かう',
     deliver='',
     counted=False,
 )
@@ -1178,6 +1275,7 @@ QuestTarget_1602 = QuestTarget(
     step=1602,
     quest=106016,
     button='发现进化教派营地',
+    button_jp='進化教団の野営地を発見',
     deliver='',
     counted=False,
 )
@@ -1190,6 +1288,7 @@ QuestTarget_1603 = QuestTarget(
     step=1603,
     quest=106016,
     button='击退凶兽',
+    button_jp='凶獣を撃退する',
     deliver='',
     counted=False,
 )
@@ -1202,6 +1301,7 @@ QuestTarget_1604 = QuestTarget(
     step=1604,
     quest=106016,
     button='击退凶兽',
+    button_jp='凶獣を撃退する',
     deliver='',
     counted=False,
 )
@@ -1214,6 +1314,7 @@ QuestTarget_1605 = QuestTarget(
     step=1605,
     quest=106016,
     button='击退凶兽',
+    button_jp='凶獣を撃退する',
     deliver='',
     counted=False,
 )
@@ -1226,6 +1327,7 @@ QuestTarget_1606 = QuestTarget(
     step=1606,
     quest=106016,
     button='教训进化教派',
+    button_jp='進化教団を懲らしめる',
     deliver='',
     counted=False,
 )
@@ -1238,6 +1340,7 @@ QuestTarget_1607 = QuestTarget(
     step=1607,
     quest=106016,
     button='保护护盾',
+    button_jp='シールド防衛',
     deliver='',
     counted=False,
 )
@@ -1250,6 +1353,7 @@ QuestTarget_1608 = QuestTarget(
     step=1608,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1262,6 +1366,7 @@ QuestTarget_1609 = QuestTarget(
     step=1609,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1274,6 +1379,7 @@ QuestTarget_1610 = QuestTarget(
     step=1610,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1286,6 +1392,7 @@ QuestTarget_1611 = QuestTarget(
     step=1611,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1298,6 +1405,7 @@ QuestTarget_1612 = QuestTarget(
     step=1612,
     quest=106016,
     button='制作金麦面包',
+    button_jp='金麦パンを作成する',
     deliver='',
     counted=False,
 )
@@ -1310,6 +1418,7 @@ QuestTarget_1613 = QuestTarget(
     step=1613,
     quest=106016,
     button='寻找缇缇与诺诺',
+    button_jp='ティティとノノを探す',
     deliver='',
     counted=False,
 )
@@ -1322,6 +1431,7 @@ QuestTarget_1614 = QuestTarget(
     step=1614,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1334,6 +1444,7 @@ QuestTarget_1615 = QuestTarget(
     step=1615,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1346,6 +1457,7 @@ QuestTarget_1616 = QuestTarget(
     step=1616,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1358,6 +1470,7 @@ QuestTarget_1617 = QuestTarget(
     step=1617,
     quest=106016,
     button='制作星临者素肉丸',
+    button_jp='星臨者の野菜肉団子を製作する',
     deliver='',
     counted=True,
 )
@@ -1370,6 +1483,7 @@ QuestTarget_1618 = QuestTarget(
     step=1618,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1382,6 +1496,7 @@ QuestTarget_1619 = QuestTarget(
     step=1619,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1394,6 +1509,7 @@ QuestTarget_1620 = QuestTarget(
     step=1620,
     quest=106016,
     button='说明来意',
+    button_jp='来た理由を説明する',
     deliver='',
     counted=False,
 )
@@ -1406,6 +1522,7 @@ QuestTarget_1621 = QuestTarget(
     step=1621,
     quest=106016,
     button='跟随米蒂',
+    button_jp='ミィティについて行く',
     deliver='',
     counted=False,
 )
@@ -1418,6 +1535,7 @@ QuestTarget_1622 = QuestTarget(
     step=1622,
     quest=106016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1430,6 +1548,7 @@ QuestTarget_1623 = QuestTarget(
     step=1623,
     quest=106016,
     button='进入主营帐',
+    button_jp='本拠地の天幕に入る',
     deliver='',
     counted=False,
 )
@@ -1442,6 +1561,7 @@ QuestTarget_1701 = QuestTarget(
     step=1701,
     quest=106017,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1454,6 +1574,7 @@ QuestTarget_1702 = QuestTarget(
     step=1702,
     quest=106017,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1466,6 +1587,7 @@ QuestTarget_1703 = QuestTarget(
     step=1703,
     quest=106017,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1478,6 +1600,7 @@ QuestTarget_1704 = QuestTarget(
     step=1704,
     quest=106017,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1490,6 +1613,7 @@ QuestTarget_1705 = QuestTarget(
     step=1705,
     quest=106017,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1502,6 +1626,7 @@ QuestTarget_1706 = QuestTarget(
     step=1706,
     quest=806005,
     button='帮助卡塔露',
+    button_jp='カタルを助ける',
     deliver='',
     counted=False,
 )
@@ -1514,6 +1639,7 @@ QuestTarget_1707 = QuestTarget(
     step=1707,
     quest=806005,
     button='采集软木',
+    button_jp='軟らかい木を採集する',
     deliver='',
     counted=True,
 )
@@ -1526,6 +1652,7 @@ QuestTarget_1708 = QuestTarget(
     step=1708,
     quest=806005,
     button='与卡塔露交谈',
+    button_jp='カタルと話す',
     deliver='',
     counted=False,
 )
@@ -1538,6 +1665,7 @@ QuestTarget_1709 = QuestTarget(
     step=1709,
     quest=806005,
     button='将材料交给莫莫',
+    button_jp='素材をモモに渡す',
     deliver='',
     counted=False,
 )
@@ -1550,6 +1678,7 @@ QuestTarget_1710 = QuestTarget(
     step=1710,
     quest=806005,
     button='打造仪式武器',
+    button_jp='儀式用の武器を製作する',
     deliver='',
     counted=True,
 )
@@ -1562,6 +1691,7 @@ QuestTarget_1711 = QuestTarget(
     step=1711,
     quest=806005,
     button='将武器交给炎角',
+    button_jp='武器をエンカクに渡す',
     deliver='将仪式武器交给炎角',
     counted=False,
 )
@@ -1574,6 +1704,7 @@ QuestTarget_1712 = QuestTarget(
     step=1712,
     quest=806006,
     button='与缇娜娜、鲁塔交谈',
+    button_jp='ティナナ、ルタと話す',
     deliver='',
     counted=False,
 )
@@ -1586,6 +1717,7 @@ QuestTarget_1713 = QuestTarget(
     step=1713,
     quest=806006,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -1598,6 +1730,7 @@ QuestTarget_1714 = QuestTarget(
     step=1714,
     quest=806006,
     button='将食材交给缇娜娜。',
+    button_jp='食材をティナナに渡す。',
     deliver='将雷震果交给缇娜娜。',
     counted=False,
 )
@@ -1610,6 +1743,7 @@ QuestTarget_1715 = QuestTarget(
     step=1715,
     quest=806007,
     button='卡库的烦恼',
+    button_jp='カークの悩み',
     deliver='',
     counted=False,
 )
@@ -1622,6 +1756,7 @@ QuestTarget_1716 = QuestTarget(
     step=1716,
     quest=806007,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -1634,6 +1769,7 @@ QuestTarget_1717 = QuestTarget(
     step=1717,
     quest=806007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1646,6 +1782,7 @@ QuestTarget_1718 = QuestTarget(
     step=1718,
     quest=806007,
     button='交付',
+    button_jp='渡す',
     deliver='将材料交给卡库。',
     counted=False,
 )
@@ -1658,6 +1795,7 @@ QuestTarget_1719 = QuestTarget(
     step=1719,
     quest=806007,
     button='制作图腾篝火',
+    button_jp='トーテムのかがり火を製作する',
     deliver='',
     counted=False,
 )
@@ -1670,6 +1808,7 @@ QuestTarget_1720 = QuestTarget(
     step=1720,
     quest=806007,
     button='摆放图腾篝火',
+    button_jp='トーテムのかがり火を配置する',
     deliver='摆放图腾篝火。',
     counted=False,
 )
@@ -1682,6 +1821,7 @@ QuestTarget_1721 = QuestTarget(
     step=1721,
     quest=806007,
     button='与西芙莉雅对话',
+    button_jp='シンフォーリアと話す',
     deliver='',
     counted=False,
 )
@@ -1694,6 +1834,7 @@ QuestTarget_1722 = QuestTarget(
     step=1722,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1706,6 +1847,7 @@ QuestTarget_1723 = QuestTarget(
     step=1723,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1718,6 +1860,7 @@ QuestTarget_1724 = QuestTarget(
     step=1724,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1730,6 +1873,7 @@ QuestTarget_1725 = QuestTarget(
     step=1725,
     quest=106027,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -1742,6 +1886,7 @@ QuestTarget_1726 = QuestTarget(
     step=1726,
     quest=106027,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -1754,6 +1899,7 @@ QuestTarget_1727 = QuestTarget(
     step=1727,
     quest=106027,
     button='击退凶兽',
+    button_jp='凶獣を撃退する',
     deliver='',
     counted=False,
 )
@@ -1766,6 +1912,7 @@ QuestTarget_1728 = QuestTarget(
     step=1728,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1778,6 +1925,7 @@ QuestTarget_1729 = QuestTarget(
     step=1729,
     quest=106027,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -1790,6 +1938,7 @@ QuestTarget_1730 = QuestTarget(
     step=1730,
     quest=106027,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -1802,6 +1951,7 @@ QuestTarget_1731 = QuestTarget(
     step=1731,
     quest=106027,
     button='交付',
+    button_jp='渡す',
     deliver='将采集好的纤羽叶交给久俐。\n这些大地的产物会变为火祀时装点庆典的美丽饰物。',
     counted=False,
 )
@@ -1814,6 +1964,7 @@ QuestTarget_1732 = QuestTarget(
     step=1732,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1826,6 +1977,7 @@ QuestTarget_1733 = QuestTarget(
     step=1733,
     quest=106027,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -1838,6 +1990,7 @@ QuestTarget_1734 = QuestTarget(
     step=1734,
     quest=106027,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -1850,6 +2003,7 @@ QuestTarget_1735 = QuestTarget(
     step=1735,
     quest=106027,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -1862,6 +2016,7 @@ QuestTarget_1736 = QuestTarget(
     step=1736,
     quest=106027,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -1874,6 +2029,7 @@ QuestTarget_1737 = QuestTarget(
     step=1737,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1886,6 +2042,7 @@ QuestTarget_1738 = QuestTarget(
     step=1738,
     quest=106027,
     button='交付',
+    button_jp='渡す',
     deliver='将采集好的水晶交给村长。\n灵魂的水晶连通那被人缅怀的过去、值得珍惜的现在与终将抵达的未来。',
     counted=False,
 )
@@ -1898,6 +2055,7 @@ QuestTarget_1739 = QuestTarget(
     step=1739,
     quest=106027,
     button='回家休息',
+    button_jp='家に帰って休む',
     deliver='',
     counted=False,
 )
@@ -1910,6 +2068,7 @@ QuestTarget_1741 = QuestTarget(
     step=1741,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1922,6 +2081,7 @@ QuestTarget_1742 = QuestTarget(
     step=1742,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1934,6 +2094,7 @@ QuestTarget_1743 = QuestTarget(
     step=1743,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1946,6 +2107,7 @@ QuestTarget_1801 = QuestTarget(
     step=1801,
     quest=106018,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1958,6 +2120,7 @@ QuestTarget_1802 = QuestTarget(
     step=1802,
     quest=106018,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1970,6 +2133,7 @@ QuestTarget_1810 = QuestTarget(
     step=1810,
     quest=106018,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -1982,6 +2146,7 @@ QuestTarget_1813 = QuestTarget(
     step=1813,
     quest=106018,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -1994,6 +2159,7 @@ QuestTarget_1814 = QuestTarget(
     step=1814,
     quest=106018,
     button='净化',
+    button_jp='浄化',
     deliver='',
     counted=False,
 )
@@ -2006,6 +2172,7 @@ QuestTarget_1815 = QuestTarget(
     step=1815,
     quest=106018,
     button='净化',
+    button_jp='浄化',
     deliver='',
     counted=False,
 )
@@ -2018,6 +2185,7 @@ QuestTarget_1816 = QuestTarget(
     step=1816,
     quest=106018,
     button='净化',
+    button_jp='浄化',
     deliver='',
     counted=False,
 )
@@ -2030,6 +2198,7 @@ QuestTarget_1817 = QuestTarget(
     step=1817,
     quest=106018,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2042,6 +2211,7 @@ QuestTarget_1819 = QuestTarget(
     step=1819,
     quest=106018,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2054,6 +2224,7 @@ QuestTarget_1820 = QuestTarget(
     step=1820,
     quest=106018,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2066,6 +2237,7 @@ QuestTarget_1821 = QuestTarget(
     step=1821,
     quest=106018,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2078,6 +2250,7 @@ QuestTarget_1822 = QuestTarget(
     step=1822,
     quest=106018,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2090,6 +2263,7 @@ QuestTarget_1901 = QuestTarget(
     step=1901,
     quest=106019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2102,6 +2276,7 @@ QuestTarget_1902 = QuestTarget(
     step=1902,
     quest=106019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2114,6 +2289,7 @@ QuestTarget_1903 = QuestTarget(
     step=1903,
     quest=106019,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -2126,6 +2302,7 @@ QuestTarget_1906 = QuestTarget(
     step=1906,
     quest=106019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2138,6 +2315,7 @@ QuestTarget_1907 = QuestTarget(
     step=1907,
     quest=106019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2150,6 +2328,7 @@ QuestTarget_1916 = QuestTarget(
     step=1916,
     quest=106019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2162,6 +2341,7 @@ QuestTarget_1917 = QuestTarget(
     step=1917,
     quest=106019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2174,6 +2354,7 @@ QuestTarget_1918 = QuestTarget(
     step=1918,
     quest=106019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2186,6 +2367,7 @@ QuestTarget_2001 = QuestTarget(
     step=2001,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2198,6 +2380,7 @@ QuestTarget_2002 = QuestTarget(
     step=2002,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2210,6 +2393,7 @@ QuestTarget_2003 = QuestTarget(
     step=2003,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2222,6 +2406,7 @@ QuestTarget_2004 = QuestTarget(
     step=2004,
     quest=106020,
     button='制作',
+    button_jp='製作する',
     deliver='',
     counted=True,
 )
@@ -2234,6 +2419,7 @@ QuestTarget_2005 = QuestTarget(
     step=2005,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2246,6 +2432,7 @@ QuestTarget_2006 = QuestTarget(
     step=2006,
     quest=106020,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -2258,6 +2445,7 @@ QuestTarget_2007 = QuestTarget(
     step=2007,
     quest=106020,
     button='放置圣楔',
+    button_jp='聖樹の楔を配置する',
     deliver='放置第一枚圣楔',
     counted=False,
 )
@@ -2270,6 +2458,7 @@ QuestTarget_2008 = QuestTarget(
     step=2008,
     quest=106020,
     button='放置圣楔',
+    button_jp='聖樹の楔を配置する',
     deliver='放置第二枚圣楔',
     counted=False,
 )
@@ -2282,6 +2471,7 @@ QuestTarget_2009 = QuestTarget(
     step=2009,
     quest=106020,
     button='放置圣楔',
+    button_jp='聖樹の楔を配置する',
     deliver='放置第三枚圣楔',
     counted=False,
 )
@@ -2294,6 +2484,7 @@ QuestTarget_2010 = QuestTarget(
     step=2010,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2306,6 +2497,7 @@ QuestTarget_2011 = QuestTarget(
     step=2011,
     quest=106020,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -2318,6 +2510,7 @@ QuestTarget_2012 = QuestTarget(
     step=2012,
     quest=106020,
     button='放置圣楔',
+    button_jp='聖樹の楔を配置する',
     deliver='',
     counted=False,
 )
@@ -2330,6 +2523,7 @@ QuestTarget_2013 = QuestTarget(
     step=2013,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2342,6 +2536,7 @@ QuestTarget_2014 = QuestTarget(
     step=2014,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2354,6 +2549,7 @@ QuestTarget_2015 = QuestTarget(
     step=2015,
     quest=106020,
     button='放置圣楔',
+    button_jp='聖樹の楔を配置する',
     deliver='',
     counted=False,
 )
@@ -2366,6 +2562,7 @@ QuestTarget_2016 = QuestTarget(
     step=2016,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2378,6 +2575,7 @@ QuestTarget_2017 = QuestTarget(
     step=2017,
     quest=106020,
     button='放置尖刺栅栏',
+    button_jp='棘付きの防衛柵を設置する',
     deliver='',
     counted=False,
 )
@@ -2390,6 +2588,7 @@ QuestTarget_2018 = QuestTarget(
     step=2018,
     quest=106020,
     button='放置尖刺栅栏',
+    button_jp='棘付きの防衛柵を設置する',
     deliver='',
     counted=False,
 )
@@ -2402,6 +2601,7 @@ QuestTarget_2019 = QuestTarget(
     step=2019,
     quest=106020,
     button='建造箭塔',
+    button_jp='矢塔を建設する',
     deliver='',
     counted=False,
 )
@@ -2414,6 +2614,7 @@ QuestTarget_2020 = QuestTarget(
     step=2020,
     quest=106020,
     button='建造箭塔',
+    button_jp='矢塔を建設する',
     deliver='',
     counted=False,
 )
@@ -2426,6 +2627,7 @@ QuestTarget_2021 = QuestTarget(
     step=2021,
     quest=106020,
     button='建造箭塔',
+    button_jp='矢塔を建設する',
     deliver='',
     counted=False,
 )
@@ -2438,6 +2640,7 @@ QuestTarget_2022 = QuestTarget(
     step=2022,
     quest=106020,
     button='建造箭塔',
+    button_jp='矢塔を建設する',
     deliver='',
     counted=False,
 )
@@ -2450,6 +2653,7 @@ QuestTarget_2023 = QuestTarget(
     step=2023,
     quest=106020,
     button='布设陷阱',
+    button_jp='罠を仕掛ける',
     deliver='',
     counted=False,
 )
@@ -2462,6 +2666,7 @@ QuestTarget_2024 = QuestTarget(
     step=2024,
     quest=106020,
     button='布设陷阱',
+    button_jp='罠を仕掛ける',
     deliver='',
     counted=False,
 )
@@ -2474,6 +2679,7 @@ QuestTarget_2025 = QuestTarget(
     step=2025,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2486,6 +2692,7 @@ QuestTarget_2027 = QuestTarget(
     step=2027,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2498,6 +2705,7 @@ QuestTarget_2028 = QuestTarget(
     step=2028,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2510,6 +2718,7 @@ QuestTarget_2029 = QuestTarget(
     step=2029,
     quest=106020,
     button='休息',
+    button_jp='休憩',
     deliver='',
     counted=False,
 )
@@ -2522,6 +2731,7 @@ QuestTarget_2101 = QuestTarget(
     step=2101,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2534,6 +2744,7 @@ QuestTarget_2102 = QuestTarget(
     step=2102,
     quest=106021,
     button='前往守卫圣楔',
+    button_jp='聖樹の楔の防衛へ向かう',
     deliver='',
     counted=False,
 )
@@ -2546,6 +2757,7 @@ QuestTarget_2103 = QuestTarget(
     step=2103,
     quest=106021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2558,6 +2770,7 @@ QuestTarget_2104 = QuestTarget(
     step=2104,
     quest=106021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2570,6 +2783,7 @@ QuestTarget_2105 = QuestTarget(
     step=2105,
     quest=106021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2582,6 +2796,7 @@ QuestTarget_2106 = QuestTarget(
     step=2106,
     quest=106021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2594,6 +2809,7 @@ QuestTarget_2107 = QuestTarget(
     step=2107,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2606,6 +2822,7 @@ QuestTarget_2108 = QuestTarget(
     step=2108,
     quest=106021,
     button='开始守卫阵地',
+    button_jp='陣地の防衛を開始する',
     deliver='',
     counted=False,
 )
@@ -2618,6 +2835,7 @@ QuestTarget_2109 = QuestTarget(
     step=2109,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2630,6 +2848,7 @@ QuestTarget_2110 = QuestTarget(
     step=2110,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2642,6 +2861,7 @@ QuestTarget_2111 = QuestTarget(
     step=2111,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2654,6 +2874,7 @@ QuestTarget_2112 = QuestTarget(
     step=2112,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2666,6 +2887,7 @@ QuestTarget_2113 = QuestTarget(
     step=2113,
     quest=106021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2678,6 +2900,7 @@ QuestTarget_2114 = QuestTarget(
     step=2114,
     quest=106021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2690,6 +2913,7 @@ QuestTarget_2201 = QuestTarget(
     step=2201,
     quest=106022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2702,6 +2926,7 @@ QuestTarget_2202 = QuestTarget(
     step=2202,
     quest=106022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2714,6 +2939,7 @@ QuestTarget_2203 = QuestTarget(
     step=2203,
     quest=106022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2726,6 +2952,7 @@ QuestTarget_2204 = QuestTarget(
     step=2204,
     quest=106022,
     button='击溃守卫',
+    button_jp='守衛を倒す',
     deliver='',
     counted=False,
 )
@@ -2738,6 +2965,7 @@ QuestTarget_2205 = QuestTarget(
     step=2205,
     quest=106022,
     button='击溃守卫',
+    button_jp='守衛を倒す',
     deliver='',
     counted=False,
 )
@@ -2750,6 +2978,7 @@ QuestTarget_2206 = QuestTarget(
     step=2206,
     quest=106022,
     button='击溃守卫',
+    button_jp='守衛を倒す',
     deliver='',
     counted=False,
 )
@@ -2762,6 +2991,7 @@ QuestTarget_2207 = QuestTarget(
     step=2207,
     quest=106022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2774,6 +3004,7 @@ QuestTarget_2208 = QuestTarget(
     step=2208,
     quest=106022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2786,6 +3017,7 @@ QuestTarget_2209 = QuestTarget(
     step=2209,
     quest=106022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2798,6 +3030,7 @@ QuestTarget_2210 = QuestTarget(
     step=2210,
     quest=106022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2810,6 +3043,7 @@ QuestTarget_2301 = QuestTarget(
     step=2301,
     quest=106023,
     button='前往祭祀会场',
+    button_jp='祭り会場へ向かう',
     deliver='',
     counted=False,
 )
@@ -2822,6 +3056,7 @@ QuestTarget_2305 = QuestTarget(
     step=2305,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2834,6 +3069,7 @@ QuestTarget_2306 = QuestTarget(
     step=2306,
     quest=106023,
     button='面对狼神',
+    button_jp='大狼と対面する',
     deliver='',
     counted=False,
 )
@@ -2846,6 +3082,7 @@ QuestTarget_2307 = QuestTarget(
     step=2307,
     quest=106023,
     button='家园中醒来',
+    button_jp='農園で目を覚ます',
     deliver='',
     counted=False,
 )
@@ -2858,6 +3095,7 @@ QuestTarget_2308 = QuestTarget(
     step=2308,
     quest=106023,
     button='去村长家',
+    button_jp='村長の家へ向かう',
     deliver='',
     counted=False,
 )
@@ -2870,6 +3108,7 @@ QuestTarget_2309 = QuestTarget(
     step=2309,
     quest=106023,
     button='前往夏露露村村口',
+    button_jp='シャルル村の入り口へ向かう',
     deliver='',
     counted=False,
 )
@@ -2882,6 +3121,7 @@ QuestTarget_2313 = QuestTarget(
     step=2313,
     quest=106023,
     button='前往广场中央',
+    button_jp='広場の中央に向かう',
     deliver='',
     counted=False,
 )
@@ -2894,6 +3134,7 @@ QuestTarget_2314 = QuestTarget(
     step=2314,
     quest=106023,
     button='参加塔娜火祀',
+    button_jp='タナの火祭りに参加する',
     deliver='',
     counted=False,
 )
@@ -2906,6 +3147,7 @@ QuestTarget_2315 = QuestTarget(
     step=2313,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -2918,6 +3160,7 @@ QuestTarget_10010 = QuestTarget(
     step=10010,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2930,6 +3173,7 @@ QuestTarget_10021 = QuestTarget(
     step=10021,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2942,6 +3186,7 @@ QuestTarget_10030 = QuestTarget(
     step=10030,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2954,6 +3199,7 @@ QuestTarget_10031 = QuestTarget(
     step=10031,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2966,6 +3212,7 @@ QuestTarget_10032 = QuestTarget(
     step=10032,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2978,6 +3225,7 @@ QuestTarget_10041 = QuestTarget(
     step=10041,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -2990,6 +3238,7 @@ QuestTarget_10042 = QuestTarget(
     step=10042,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3002,6 +3251,7 @@ QuestTarget_10043 = QuestTarget(
     step=10043,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3014,6 +3264,7 @@ QuestTarget_10061 = QuestTarget(
     step=10061,
     quest=106002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3026,6 +3277,7 @@ QuestTarget_10070 = QuestTarget(
     step=10070,
     quest=106002,
     button='进入遗迹',
+    button_jp='遺跡に入る',
     deliver='',
     counted=False,
 )
@@ -3038,6 +3290,7 @@ QuestTarget_10080 = QuestTarget(
     step=10080,
     quest=106002,
     button='施放奇波技能',
+    button_jp='キボのスキルを発動',
     deliver='',
     counted=False,
 )
@@ -3050,6 +3303,7 @@ QuestTarget_10081 = QuestTarget(
     step=10081,
     quest=106002,
     button='开启宝箱',
+    button_jp='宝箱を開ける',
     deliver='',
     counted=False,
 )
@@ -3062,6 +3316,7 @@ QuestTarget_11071 = QuestTarget(
     step=11071,
     quest=106009,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3074,6 +3329,7 @@ QuestTarget_11081 = QuestTarget(
     step=11081,
     quest=106010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -3086,6 +3342,7 @@ QuestTarget_11091 = QuestTarget(
     step=11091,
     quest=106010,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -3098,6 +3355,7 @@ QuestTarget_11121 = QuestTarget(
     step=11121,
     quest=106010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3110,6 +3368,7 @@ QuestTarget_11131 = QuestTarget(
     step=11131,
     quest=106010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3122,6 +3381,7 @@ QuestTarget_11132 = QuestTarget(
     step=11132,
     quest=106010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3134,6 +3394,7 @@ QuestTarget_11133 = QuestTarget(
     step=11133,
     quest=106010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3146,6 +3407,7 @@ QuestTarget_11149 = QuestTarget(
     step=11149,
     quest=106010,
     button='奇波对决',
+    button_jp='キボファイト',
     deliver='',
     counted=False,
 )
@@ -3158,6 +3420,7 @@ QuestTarget_11160 = QuestTarget(
     step=11160,
     quest=106010,
     button='激活星脉节点',
+    button_jp='星脈ノードを起動する',
     deliver='',
     counted=False,
 )
@@ -3170,6 +3433,7 @@ QuestTarget_11165 = QuestTarget(
     step=11165,
     quest=106010,
     button='开启挑战',
+    button_jp='挑戦開始',
     deliver='',
     counted=False,
 )
@@ -3182,6 +3446,7 @@ QuestTarget_11191 = QuestTarget(
     step=11191,
     quest=106010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -3194,6 +3459,7 @@ QuestTarget_11221 = QuestTarget(
     step=11221,
     quest=106010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3206,6 +3472,7 @@ QuestTarget_11230 = QuestTarget(
     step=11230,
     quest=106010,
     button='与村长会合',
+    button_jp='村長と合流する',
     deliver='',
     counted=False,
 )
@@ -3218,6 +3485,7 @@ QuestTarget_11231 = QuestTarget(
     step=11231,
     quest=106010,
     button='继续前进',
+    button_jp='先へ進む',
     deliver='',
     counted=False,
 )
@@ -3230,6 +3498,7 @@ QuestTarget_11232 = QuestTarget(
     step=11232,
     quest=106010,
     button='继续前进',
+    button_jp='先へ進む',
     deliver='',
     counted=False,
 )
@@ -3242,6 +3511,7 @@ QuestTarget_11240 = QuestTarget(
     step=11240,
     quest=106010,
     button='建造共鸣石台并摆放',
+    button_jp='共鳴の石台を建設し、配置する',
     deliver='',
     counted=False,
 )
@@ -3254,6 +3524,7 @@ QuestTarget_11243 = QuestTarget(
     step=11243,
     quest=106010,
     button='在家园中枢派驻3只打工奇波',
+    button_jp='農園本部に作業のキボを3体派遣する',
     deliver='',
     counted=True,
 )
@@ -3266,6 +3537,7 @@ QuestTarget_11244 = QuestTarget(
     step=11244,
     quest=106010,
     button='在共鸣石台中制作5张奇特的星结卡',
+    button_jp='共鳴の石台で特殊なステラカードを5枚製作する',
     deliver='',
     counted=True,
 )
@@ -3278,6 +3550,7 @@ QuestTarget_12110 = QuestTarget(
     step=12110,
     quest=106010,
     button='星结1只火花雀',
+    button_jp='ピーチィ1体とスターリンクする',
     deliver='',
     counted=True,
 )
@@ -3290,6 +3563,7 @@ QuestTarget_12111 = QuestTarget(
     step=12111,
     quest=106010,
     button='星结1只菇噜噜',
+    button_jp='グルル1体とスターリンクする',
     deliver='',
     counted=True,
 )
@@ -3302,6 +3576,7 @@ QuestTarget_13011 = QuestTarget(
     step=13011,
     quest=106013,
     button='净化苏亚化并开启宝箱',
+    button_jp='スーニヤの侵蝕を浄化して宝箱を開ける',
     deliver='',
     counted=False,
 )
@@ -3314,6 +3589,7 @@ QuestTarget_13012 = QuestTarget(
     step=13012,
     quest=106013,
     button='开启宝箱',
+    button_jp='宝箱を開ける',
     deliver='',
     counted=False,
 )
@@ -3326,6 +3602,7 @@ QuestTarget_13031 = QuestTarget(
     step=13031,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3338,6 +3615,7 @@ QuestTarget_13032 = QuestTarget(
     step=13032,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3350,6 +3628,7 @@ QuestTarget_13033 = QuestTarget(
     step=13033,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3362,6 +3641,7 @@ QuestTarget_13034 = QuestTarget(
     step=13034,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3374,6 +3654,7 @@ QuestTarget_13035 = QuestTarget(
     step=13035,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3386,6 +3667,7 @@ QuestTarget_13036 = QuestTarget(
     step=13036,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3398,6 +3680,7 @@ QuestTarget_13037 = QuestTarget(
     step=13037,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3410,6 +3693,7 @@ QuestTarget_13038 = QuestTarget(
     step=13038,
     quest=106013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3422,6 +3706,7 @@ QuestTarget_15010 = QuestTarget(
     step=1501,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -3434,6 +3719,7 @@ QuestTarget_15020 = QuestTarget(
     step=1502,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -3446,6 +3732,7 @@ QuestTarget_15110 = QuestTarget(
     step=15110,
     quest=106015,
     button='清除',
+    button_jp='除去',
     deliver='',
     counted=False,
 )
@@ -3458,6 +3745,7 @@ QuestTarget_15111 = QuestTarget(
     step=15111,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -3470,6 +3758,7 @@ QuestTarget_15112 = QuestTarget(
     step=15112,
     quest=106015,
     button='制作并摆放耕作小屋',
+    button_jp='畑小屋を作成し、設置する',
     deliver='',
     counted=False,
 )
@@ -3482,6 +3771,7 @@ QuestTarget_15114 = QuestTarget(
     step=15114,
     quest=106015,
     button='制作并摆放奇波餐桌',
+    button_jp='キボの食堂を作成し、設置する',
     deliver='',
     counted=False,
 )
@@ -3494,6 +3784,7 @@ QuestTarget_15115 = QuestTarget(
     step=15115,
     quest=106015,
     button='添加任意料理到奇波餐桌中',
+    button_jp='任意の料理をキボの食堂に追加する',
     deliver='',
     counted=False,
 )
@@ -3506,6 +3797,7 @@ QuestTarget_15116 = QuestTarget(
     step=15116,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -3518,6 +3810,7 @@ QuestTarget_15220 = QuestTarget(
     step=15220,
     quest=106015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -3530,6 +3823,7 @@ QuestTarget_15221 = QuestTarget(
     step=15221,
     quest=106015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -3542,6 +3836,7 @@ QuestTarget_15250 = QuestTarget(
     step=15250,
     quest=106015,
     button='听到歌声',
+    button_jp='歌声が聞こえる',
     deliver='',
     counted=False,
 )
@@ -3554,6 +3849,7 @@ QuestTarget_16001 = QuestTarget(
     step=16001,
     quest=107016,
     button='离开主营帐',
+    button_jp='天幕を出る',
     deliver='',
     counted=False,
 )
@@ -3566,6 +3862,7 @@ QuestTarget_16002 = QuestTarget(
     step=16002,
     quest=107016,
     button='找到米蒂',
+    button_jp='ミィティを見つける',
     deliver='',
     counted=False,
 )
@@ -3578,6 +3875,7 @@ QuestTarget_16003 = QuestTarget(
     step=16003,
     quest=107016,
     button='跟随米蒂',
+    button_jp='ミィティについて行く',
     deliver='',
     counted=False,
 )
@@ -3590,6 +3888,7 @@ QuestTarget_16004 = QuestTarget(
     step=16004,
     quest=107016,
     button='跟随米蒂',
+    button_jp='ミィティについて行く',
     deliver='',
     counted=False,
 )
@@ -3602,6 +3901,7 @@ QuestTarget_16005 = QuestTarget(
     step=16005,
     quest=107016,
     button='跟随米蒂',
+    button_jp='ミィティについて行く',
     deliver='',
     counted=False,
 )
@@ -3614,6 +3914,7 @@ QuestTarget_16006 = QuestTarget(
     step=16006,
     quest=107016,
     button='跟上米蒂',
+    button_jp='ミィティに追いつく',
     deliver='',
     counted=False,
 )
@@ -3626,6 +3927,7 @@ QuestTarget_16007 = QuestTarget(
     step=16007,
     quest=107016,
     button='米蒂遇险',
+    button_jp='ミィティのピンチ',
     deliver='',
     counted=False,
 )
@@ -3638,6 +3940,7 @@ QuestTarget_16008 = QuestTarget(
     step=16008,
     quest=107016,
     button='击败凶兽',
+    button_jp='凶獣を倒す',
     deliver='',
     counted=False,
 )
@@ -3650,6 +3953,7 @@ QuestTarget_16009 = QuestTarget(
     step=16009,
     quest=107016,
     button='修复',
+    button_jp='修復する',
     deliver='',
     counted=False,
 )
@@ -3662,6 +3966,7 @@ QuestTarget_16010 = QuestTarget(
     step=16010,
     quest=107016,
     button='来到风障山坞尽头',
+    button_jp='風障りの山砦の突き当たりへ',
     deliver='',
     counted=False,
 )
@@ -3674,6 +3979,7 @@ QuestTarget_16011 = QuestTarget(
     step=16011,
     quest=107016,
     button='击退巨刺凶鸟',
+    button_jp='スパイトホーンを撃退する',
     deliver='',
     counted=False,
 )
@@ -3686,6 +3992,7 @@ QuestTarget_16012 = QuestTarget(
     step=16012,
     quest=107016,
     button='进入断风磐',
+    button_jp='風隠れ岩に入る',
     deliver='',
     counted=False,
 )
@@ -3698,6 +4005,7 @@ QuestTarget_16013 = QuestTarget(
     step=16013,
     quest=107016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -3710,6 +4018,7 @@ QuestTarget_16014 = QuestTarget(
     step=16014,
     quest=107016,
     button='前往岔路口',
+    button_jp='分かれ道へ向かう',
     deliver='',
     counted=False,
 )
@@ -3722,6 +4031,7 @@ QuestTarget_16015 = QuestTarget(
     step=16015,
     quest=107016,
     button='进入谷底',
+    button_jp='谷底に入る',
     deliver='',
     counted=False,
 )
@@ -3734,6 +4044,7 @@ QuestTarget_16016 = QuestTarget(
     step=16016,
     quest=107016,
     button='躲避凶鸟',
+    button_jp='スパイトホーンから逃げる',
     deliver='',
     counted=False,
 )
@@ -3746,6 +4057,7 @@ QuestTarget_16017 = QuestTarget(
     step=16017,
     quest=107016,
     button='躲避凶鸟',
+    button_jp='スパイトホーンから逃げる',
     deliver='',
     counted=False,
 )
@@ -3758,6 +4070,7 @@ QuestTarget_16018 = QuestTarget(
     step=16018,
     quest=107016,
     button='抵达日渡塔遗迹入口',
+    button_jp='天道の塔の遺跡、その入り口に到着',
     deliver='',
     counted=False,
 )
@@ -3770,6 +4083,7 @@ QuestTarget_16019 = QuestTarget(
     step=16019,
     quest=107016,
     button='击败凶兽',
+    button_jp='凶獣を倒す',
     deliver='',
     counted=False,
 )
@@ -3782,6 +4096,7 @@ QuestTarget_16020 = QuestTarget(
     step=16020,
     quest=107016,
     button='进入洞穴',
+    button_jp='洞窟に入る',
     deliver='',
     counted=False,
 )
@@ -3794,6 +4109,7 @@ QuestTarget_16021 = QuestTarget(
     step=16021,
     quest=107016,
     button='取水',
+    button_jp='水を取る',
     deliver='',
     counted=False,
 )
@@ -3806,6 +4122,7 @@ QuestTarget_16022 = QuestTarget(
     step=16022,
     quest=107016,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -3818,6 +4135,7 @@ QuestTarget_16023 = QuestTarget(
     step=16023,
     quest=107016,
     button='制作黏黏球弹',
+    button_jp='ベタベタ弾を作成する',
     deliver='',
     counted=False,
 )
@@ -3830,6 +4148,7 @@ QuestTarget_16024 = QuestTarget(
     step=16024,
     quest=107016,
     button='忒拉拉醒来',
+    button_jp='テララの目覚め',
     deliver='',
     counted=False,
 )
@@ -3842,6 +4161,7 @@ QuestTarget_16025 = QuestTarget(
     step=16025,
     quest=107016,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3854,6 +4174,7 @@ QuestTarget_16026 = QuestTarget(
     step=16026,
     quest=107016,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3866,6 +4187,7 @@ QuestTarget_16027 = QuestTarget(
     step=16027,
     quest=107016,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3878,6 +4200,7 @@ QuestTarget_16028 = QuestTarget(
     step=16028,
     quest=107016,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3890,6 +4213,7 @@ QuestTarget_16029 = QuestTarget(
     step=16029,
     quest=107016,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3902,6 +4226,7 @@ QuestTarget_16030 = QuestTarget(
     step=16030,
     quest=107016,
     button='进入飞行追逐挑战',
+    button_jp='飛行追跡挑戦に入る',
     deliver='',
     counted=False,
 )
@@ -3914,6 +4239,7 @@ QuestTarget_16031 = QuestTarget(
     step=16031,
     quest=107016,
     button='抵达终点',
+    button_jp='最終地点に到着',
     deliver='',
     counted=False,
 )
@@ -3926,6 +4252,7 @@ QuestTarget_16032 = QuestTarget(
     step=16032,
     quest=107016,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -3938,6 +4265,7 @@ QuestTarget_16033 = QuestTarget(
     step=16033,
     quest=107016,
     button='击败巨刺凶鸟',
+    button_jp='スパイトホーンを倒す',
     deliver='',
     counted=False,
 )
@@ -3950,6 +4278,7 @@ QuestTarget_16034 = QuestTarget(
     step=16034,
     quest=107016,
     button='来到断风磐',
+    button_jp='風隠れ岩に到着',
     deliver='',
     counted=False,
 )
@@ -3962,6 +4291,7 @@ QuestTarget_16035 = QuestTarget(
     step=16035,
     quest=107016,
     button='离开断风磐',
+    button_jp='風隠れ岩を出る',
     deliver='',
     counted=False,
 )
@@ -3974,6 +4304,7 @@ QuestTarget_16036 = QuestTarget(
     step=16036,
     quest=107016,
     button='前往日渡塔入口',
+    button_jp='天道の塔の入口へ向かう',
     deliver='',
     counted=False,
 )
@@ -3986,6 +4317,7 @@ QuestTarget_16037 = QuestTarget(
     step=16037,
     quest=107016,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -3998,6 +4330,7 @@ QuestTarget_16038 = QuestTarget(
     step=16038,
     quest=108016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4010,6 +4343,7 @@ QuestTarget_16039 = QuestTarget(
     step=16039,
     quest=108016,
     button='进入璐璐卡家',
+    button_jp='ルルカの家に入る',
     deliver='',
     counted=False,
 )
@@ -4022,6 +4356,7 @@ QuestTarget_16040 = QuestTarget(
     step=16040,
     quest=108016,
     button='前往雾叶密林',
+    button_jp='霧隠れの森へ向かう',
     deliver='',
     counted=False,
 )
@@ -4034,6 +4369,7 @@ QuestTarget_16041 = QuestTarget(
     step=16041,
     quest=108016,
     button='击败怯影之翼',
+    button_jp='ナイトフォールを倒す',
     deliver='',
     counted=False,
 )
@@ -4046,6 +4382,7 @@ QuestTarget_16042 = QuestTarget(
     step=16042,
     quest=108016,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -4058,6 +4395,7 @@ QuestTarget_16043 = QuestTarget(
     step=16043,
     quest=108016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4070,6 +4408,7 @@ QuestTarget_16120 = QuestTarget(
     step=1612,
     quest=106016,
     button='制作普通惊奇爆谷',
+    button_jp='普通の弾けるどっきりコーンを作る',
     deliver='',
     counted=False,
 )
@@ -4082,6 +4421,7 @@ QuestTarget_16121 = QuestTarget(
     step=1612,
     quest=106016,
     button='制作暖洋洋炖菜',
+    button_jp='ポカポカポトフを作る',
     deliver='',
     counted=False,
 )
@@ -4094,6 +4434,7 @@ QuestTarget_16161 = QuestTarget(
     step=16161,
     quest=106016,
     button='制作星临者素肉丸',
+    button_jp='星臨者の野菜肉団子を製作する',
     deliver='',
     counted=False,
 )
@@ -4106,6 +4447,7 @@ QuestTarget_17070 = QuestTarget(
     step=1707,
     quest=806005,
     button='采集尘石',
+    button_jp='片塵石を採集する',
     deliver='',
     counted=True,
 )
@@ -4118,6 +4460,7 @@ QuestTarget_17130 = QuestTarget(
     step=1713,
     quest=806006,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -4130,6 +4473,7 @@ QuestTarget_17131 = QuestTarget(
     step=1713,
     quest=806006,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -4142,6 +4486,7 @@ QuestTarget_17371 = QuestTarget(
     step=17371,
     quest=106027,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4154,6 +4499,7 @@ QuestTarget_17372 = QuestTarget(
     step=17372,
     quest=106027,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4166,6 +4512,7 @@ QuestTarget_17410 = QuestTarget(
     step=17410,
     quest=106027,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4178,6 +4525,7 @@ QuestTarget_19171 = QuestTarget(
     step=1917,
     quest=106019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4190,6 +4538,7 @@ QuestTarget_20111 = QuestTarget(
     step=2011,
     quest=106020,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -4202,6 +4551,7 @@ QuestTarget_20121 = QuestTarget(
     step=20121,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4214,6 +4564,7 @@ QuestTarget_20122 = QuestTarget(
     step=20122,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4226,6 +4577,7 @@ QuestTarget_20123 = QuestTarget(
     step=20123,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4238,6 +4590,7 @@ QuestTarget_20124 = QuestTarget(
     step=20124,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4250,6 +4603,7 @@ QuestTarget_20125 = QuestTarget(
     step=20125,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4262,6 +4616,7 @@ QuestTarget_20126 = QuestTarget(
     step=20126,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4274,6 +4629,7 @@ QuestTarget_20127 = QuestTarget(
     step=20127,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4286,6 +4642,7 @@ QuestTarget_20131 = QuestTarget(
     step=2013,
     quest=106020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4298,6 +4655,7 @@ QuestTarget_20132 = QuestTarget(
     step=2013,
     quest=106020,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4310,6 +4668,7 @@ QuestTarget_21101 = QuestTarget(
     step=2110,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4322,6 +4681,7 @@ QuestTarget_21102 = QuestTarget(
     step=2110,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4334,6 +4694,7 @@ QuestTarget_21111 = QuestTarget(
     step=2111,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4346,6 +4707,7 @@ QuestTarget_21112 = QuestTarget(
     step=2111,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4358,6 +4720,7 @@ QuestTarget_21113 = QuestTarget(
     step=2111,
     quest=106021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4370,6 +4733,7 @@ QuestTarget_22021 = QuestTarget(
     step=2202,
     quest=106022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4382,6 +4746,7 @@ QuestTarget_22041 = QuestTarget(
     step=22041,
     quest=106022,
     button='破坏第一座汲源塔',
+    button_jp='カルマドレイナー・1を破壊する',
     deliver='',
     counted=False,
 )
@@ -4394,6 +4759,7 @@ QuestTarget_22051 = QuestTarget(
     step=22051,
     quest=106022,
     button='破坏第二座汲源塔',
+    button_jp='カルマドレイナー・2を破壊する',
     deliver='',
     counted=False,
 )
@@ -4406,6 +4772,7 @@ QuestTarget_22061 = QuestTarget(
     step=22061,
     quest=106022,
     button='破坏第三座汲源塔',
+    button_jp='カルマドレイナー・3を破壊する',
     deliver='',
     counted=False,
 )
@@ -4418,6 +4785,7 @@ QuestTarget_100301 = QuestTarget(
     step=100301,
     quest=106001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4430,6 +4798,7 @@ QuestTarget_111601 = QuestTarget(
     step=111601,
     quest=106010,
     button='与忒拉拉继续向前',
+    button_jp='テララと共に先へ進む',
     deliver='',
     counted=False,
 )
@@ -4442,6 +4811,7 @@ QuestTarget_112910 = QuestTarget(
     step=112910,
     quest=106010,
     button='进入田地区域',
+    button_jp='農地エリアに入る',
     deliver='',
     counted=False,
 )
@@ -4454,6 +4824,7 @@ QuestTarget_112911 = QuestTarget(
     step=112911,
     quest=106010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4466,6 +4837,7 @@ QuestTarget_112912 = QuestTarget(
     step=112912,
     quest=106010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4478,6 +4850,7 @@ QuestTarget_112913 = QuestTarget(
     step=112913,
     quest=106010,
     button='在家园开垦4块旱田',
+    button_jp='農園で畑を4区画開墾する',
     deliver='',
     counted=True,
 )
@@ -4490,6 +4863,7 @@ QuestTarget_112914 = QuestTarget(
     step=112914,
     quest=106010,
     button='在栗栗花小铺购买4份金麦种子',
+    button_jp='リリカの購買店で金麦の種を4つ購入する',
     deliver='',
     counted=True,
 )
@@ -4502,6 +4876,7 @@ QuestTarget_112915 = QuestTarget(
     step=112915,
     quest=106010,
     button='在家园种植4株金麦并浇水',
+    button_jp='農園で金麦を4株栽培して水やりをする',
     deliver='',
     counted=True,
 )
@@ -4514,6 +4889,7 @@ QuestTarget_112916 = QuestTarget(
     step=112916,
     quest=106010,
     button='在家园建造烹饪锅并摆放',
+    button_jp='農園で調理鍋を建設し、配置する',
     deliver='',
     counted=False,
 )
@@ -4526,6 +4902,7 @@ QuestTarget_112917 = QuestTarget(
     step=112917,
     quest=106010,
     button='在家园建造奇波餐桌并摆放',
+    button_jp='農園でキボの食堂を建設し、配置する',
     deliver='',
     counted=False,
 )
@@ -4538,6 +4915,7 @@ QuestTarget_112918 = QuestTarget(
     step=112918,
     quest=106010,
     button='在烹饪锅处烹饪4个普通小份波波饼',
+    button_jp='調理鍋で普通のポポクッキー（小）を4つ作る',
     deliver='',
     counted=True,
 )
@@ -4550,6 +4928,7 @@ QuestTarget_112919 = QuestTarget(
     step=112919,
     quest=106010,
     button='将4个普通小份波波饼放入奇波餐桌',
+    button_jp='普通のポポクッキー（小）を4つキボの食堂に入れる',
     deliver='',
     counted=True,
 )
@@ -4562,6 +4941,7 @@ QuestTarget_151101 = QuestTarget(
     step=151101,
     quest=106015,
     button='清除',
+    button_jp='除去',
     deliver='',
     counted=False,
 )
@@ -4574,6 +4954,7 @@ QuestTarget_151121 = QuestTarget(
     step=151121,
     quest=106015,
     button='派驻任意奇波到耕作小屋中',
+    button_jp='任意のキボを畑小屋に派遣する',
     deliver='',
     counted=False,
 )
@@ -4586,6 +4967,7 @@ QuestTarget_160221 = QuestTarget(
     step=16022,
     quest=107016,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -4598,6 +4980,7 @@ QuestTarget_160222 = QuestTarget(
     step=16022,
     quest=107016,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -4610,6 +4993,7 @@ QuestTarget_160371 = QuestTarget(
     step=160371,
     quest=107016,
     button='解开星沙转盘',
+    button_jp='星砂のルーレットを解く',
     deliver='',
     counted=False,
 )
@@ -4622,6 +5006,7 @@ QuestTarget_160372 = QuestTarget(
     step=160372,
     quest=107016,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -4634,6 +5019,7 @@ QuestTarget_160373 = QuestTarget(
     step=160373,
     quest=107016,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4646,6 +5032,7 @@ QuestTarget_231301 = QuestTarget(
     step=2313,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4658,6 +5045,7 @@ QuestTarget_231302 = QuestTarget(
     step=2313,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4670,6 +5058,7 @@ QuestTarget_231303 = QuestTarget(
     step=2313,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4682,6 +5071,7 @@ QuestTarget_231304 = QuestTarget(
     step=2313,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4694,6 +5084,7 @@ QuestTarget_231305 = QuestTarget(
     step=2313,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4706,6 +5097,7 @@ QuestTarget_231306 = QuestTarget(
     step=2313,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4718,6 +5110,7 @@ QuestTarget_231307 = QuestTarget(
     step=2313,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4730,6 +5123,7 @@ QuestTarget_231308 = QuestTarget(
     step=2313,
     quest=106023,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4742,6 +5136,7 @@ QuestTarget_2081301 = QuestTarget(
     step=20801301,
     quest=208013,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4754,6 +5149,7 @@ QuestTarget_2081302 = QuestTarget(
     step=20801302,
     quest=208013,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4766,6 +5162,7 @@ QuestTarget_2081303 = QuestTarget(
     step=20801303,
     quest=208013,
     button='转交新鞋',
+    button_jp='新しい靴を渡す',
     deliver='将新鞋子交给村长',
     counted=False,
 )
@@ -4778,6 +5175,7 @@ QuestTarget_2081304 = QuestTarget(
     step=20801304,
     quest=208013,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4790,6 +5188,7 @@ QuestTarget_2081305 = QuestTarget(
     step=20801305,
     quest=208013,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4802,6 +5201,7 @@ QuestTarget_2081306 = QuestTarget(
     step=20801306,
     quest=208013,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4814,6 +5214,7 @@ QuestTarget_2081307 = QuestTarget(
     step=20801307,
     quest=208013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4826,6 +5227,7 @@ QuestTarget_2081308 = QuestTarget(
     step=20801308,
     quest=208013,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -4838,6 +5240,7 @@ QuestTarget_2081309 = QuestTarget(
     step=20801309,
     quest=208013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4850,6 +5253,7 @@ QuestTarget_2081310 = QuestTarget(
     step=20801310,
     quest=208013,
     button='挖出宝藏',
+    button_jp='お宝を掘り起こす',
     deliver='',
     counted=False,
 )
@@ -4862,6 +5266,7 @@ QuestTarget_2081311 = QuestTarget(
     step=20801311,
     quest=208013,
     button='打开宝箱',
+    button_jp='宝箱を開ける',
     deliver='',
     counted=False,
 )
@@ -4874,6 +5279,7 @@ QuestTarget_2081312 = QuestTarget(
     step=20801312,
     quest=208013,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4886,6 +5292,7 @@ QuestTarget_2180103 = QuestTarget(
     step=21800103,
     quest=218001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4898,6 +5305,7 @@ QuestTarget_2180104 = QuestTarget(
     step=21800104,
     quest=218001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4910,6 +5318,7 @@ QuestTarget_2180105 = QuestTarget(
     step=21800105,
     quest=218001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4922,6 +5331,7 @@ QuestTarget_2180106 = QuestTarget(
     step=21800106,
     quest=218001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -4934,6 +5344,7 @@ QuestTarget_2180107 = QuestTarget(
     step=21800107,
     quest=218001,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -4946,6 +5357,7 @@ QuestTarget_2180108 = QuestTarget(
     step=21800108,
     quest=218001,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -4958,6 +5370,7 @@ QuestTarget_2180109 = QuestTarget(
     step=21800109,
     quest=218001,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -4970,6 +5383,7 @@ QuestTarget_2180110 = QuestTarget(
     step=21800110,
     quest=218001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -4982,6 +5396,7 @@ QuestTarget_2180111 = QuestTarget(
     step=21800111,
     quest=218001,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -4994,6 +5409,7 @@ QuestTarget_2180112 = QuestTarget(
     step=21800113,
     quest=218001,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -5006,6 +5422,7 @@ QuestTarget_2180113 = QuestTarget(
     step=21800116,
     quest=218001,
     button='护送',
+    button_jp='護送する',
     deliver='',
     counted=False,
 )
@@ -5018,6 +5435,7 @@ QuestTarget_2180114 = QuestTarget(
     step=21800117,
     quest=218001,
     button='向拉鲁汇报',
+    button_jp='ラルに報告する',
     deliver='',
     counted=False,
 )
@@ -5030,6 +5448,7 @@ QuestTarget_2180115 = QuestTarget(
     step=21800118,
     quest=218001,
     button='药材短缺',
+    button_jp='薬材不足',
     deliver='',
     counted=False,
 )
@@ -5042,6 +5461,7 @@ QuestTarget_2180116 = QuestTarget(
     step=21800119,
     quest=218001,
     button='交付苦阳果',
+    button_jp='ユースベリーを渡す',
     deliver='将苦阳果交给璐璐卡。',
     counted=False,
 )
@@ -5054,6 +5474,7 @@ QuestTarget_2180117 = QuestTarget(
     step=21800120,
     quest=218001,
     button='给予汤药',
+    button_jp='煎じ薬を渡す',
     deliver='将汤药交给娅克尔。',
     counted=False,
 )
@@ -5066,6 +5487,7 @@ QuestTarget_2180118 = QuestTarget(
     step=21800121,
     quest=218001,
     button='给予汤药',
+    button_jp='煎じ薬を渡す',
     deliver='将汤药交给布塞拉。',
     counted=False,
 )
@@ -5078,6 +5500,7 @@ QuestTarget_2180119 = QuestTarget(
     step=21800122,
     quest=218001,
     button='给予汤药',
+    button_jp='煎じ薬を渡す',
     deliver='将汤药交给潘妮。',
     counted=False,
 )
@@ -5090,6 +5513,7 @@ QuestTarget_2180120 = QuestTarget(
     step=21800123,
     quest=218001,
     button='汇总消息',
+    button_jp='情報をまとめる',
     deliver='',
     counted=False,
 )
@@ -5102,6 +5526,7 @@ QuestTarget_2180121 = QuestTarget(
     step=21800124,
     quest=218001,
     button='等待夜幕降临',
+    button_jp='夜のとばりが下りるのを待つ',
     deliver='',
     counted=False,
 )
@@ -5114,6 +5539,7 @@ QuestTarget_2180122 = QuestTarget(
     step=21800125,
     quest=218001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -5126,6 +5552,7 @@ QuestTarget_2180123 = QuestTarget(
     step=21800126,
     quest=218001,
     button='跟随',
+    button_jp='追従',
     deliver='',
     counted=False,
 )
@@ -5138,6 +5565,7 @@ QuestTarget_2180124 = QuestTarget(
     step=21800127,
     quest=218001,
     button='跟随',
+    button_jp='追従',
     deliver='',
     counted=False,
 )
@@ -5150,6 +5578,7 @@ QuestTarget_2180125 = QuestTarget(
     step=21800128,
     quest=218001,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -5162,6 +5591,7 @@ QuestTarget_2180126 = QuestTarget(
     step=21800129,
     quest=218001,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -5174,6 +5604,7 @@ QuestTarget_2180127 = QuestTarget(
     step=21800130,
     quest=218001,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -5186,6 +5617,7 @@ QuestTarget_2180128 = QuestTarget(
     step=21800131,
     quest=218001,
     button='失眠的真相',
+    button_jp='不眠の真相',
     deliver='',
     counted=False,
 )
@@ -5198,6 +5630,7 @@ QuestTarget_2180129 = QuestTarget(
     step=21800132,
     quest=218001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5210,6 +5643,7 @@ QuestTarget_10004201 = QuestTarget(
     step=10004201,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5222,6 +5656,7 @@ QuestTarget_10004202 = QuestTarget(
     step=10004202,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5234,6 +5669,7 @@ QuestTarget_10004203 = QuestTarget(
     step=10004203,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5246,6 +5682,7 @@ QuestTarget_10004204 = QuestTarget(
     step=10004204,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5258,6 +5695,7 @@ QuestTarget_10004205 = QuestTarget(
     step=10004205,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5270,6 +5708,7 @@ QuestTarget_10004206 = QuestTarget(
     step=10004206,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5282,6 +5721,7 @@ QuestTarget_10004207 = QuestTarget(
     step=10004207,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5294,6 +5734,7 @@ QuestTarget_10004208 = QuestTarget(
     step=10004208,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5306,6 +5747,7 @@ QuestTarget_10004209 = QuestTarget(
     step=10004209,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5318,6 +5760,7 @@ QuestTarget_10004210 = QuestTarget(
     step=10004210,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5330,6 +5773,7 @@ QuestTarget_10004211 = QuestTarget(
     step=10004211,
     quest=500017,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -5342,6 +5786,7 @@ QuestTarget_10201001 = QuestTarget(
     step=10201001,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5354,6 +5799,7 @@ QuestTarget_10201002 = QuestTarget(
     step=10201002,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5366,6 +5812,7 @@ QuestTarget_10201003 = QuestTarget(
     step=10201003,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5378,6 +5825,7 @@ QuestTarget_10201004 = QuestTarget(
     step=10201004,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5390,6 +5838,7 @@ QuestTarget_10201005 = QuestTarget(
     step=10201005,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5402,6 +5851,7 @@ QuestTarget_10201006 = QuestTarget(
     step=10201006,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5414,6 +5864,7 @@ QuestTarget_10201007 = QuestTarget(
     step=10201007,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5426,6 +5877,7 @@ QuestTarget_10201008 = QuestTarget(
     step=10201008,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5438,6 +5890,7 @@ QuestTarget_10201009 = QuestTarget(
     step=10201009,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5450,6 +5903,7 @@ QuestTarget_10201010 = QuestTarget(
     step=10201010,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5462,6 +5916,7 @@ QuestTarget_10201011 = QuestTarget(
     step=10201011,
     quest=102010,
     button='前往弗利斯城',
+    button_jp='フリスへ向かう',
     deliver='',
     counted=False,
 )
@@ -5474,6 +5929,7 @@ QuestTarget_10201012 = QuestTarget(
     step=10201012,
     quest=102010,
     button='前往确认求救声',
+    button_jp='助けを求める声を確認しに向かう',
     deliver='',
     counted=False,
 )
@@ -5486,6 +5942,7 @@ QuestTarget_10201013 = QuestTarget(
     step=10201013,
     quest=102010,
     button='前往确认求救声',
+    button_jp='助けを求める声を確認しに向かう',
     deliver='',
     counted=False,
 )
@@ -5498,6 +5955,7 @@ QuestTarget_10201015 = QuestTarget(
     step=10201015,
     quest=102010,
     button='确认商人情况',
+    button_jp='行商の状況を確認する',
     deliver='',
     counted=False,
 )
@@ -5510,6 +5968,7 @@ QuestTarget_10201016 = QuestTarget(
     step=10201016,
     quest=102010,
     button='寻找走丢的驮驮龙',
+    button_jp='迷子になったトランゴを探す',
     deliver='',
     counted=False,
 )
@@ -5522,6 +5981,7 @@ QuestTarget_10201017 = QuestTarget(
     step=10201017,
     quest=102010,
     button='寻找走丢的驮驮龙',
+    button_jp='迷子になったトランゴを探す',
     deliver='',
     counted=False,
 )
@@ -5534,6 +5994,7 @@ QuestTarget_10201018 = QuestTarget(
     step=10201018,
     quest=102010,
     button='调查地上的痕迹',
+    button_jp='地面の痕跡を調べる',
     deliver='',
     counted=False,
 )
@@ -5546,6 +6007,7 @@ QuestTarget_10201019 = QuestTarget(
     step=10201019,
     quest=102010,
     button='继续寻找驮驮龙',
+    button_jp='引き続きトランゴを探す',
     deliver='',
     counted=False,
 )
@@ -5558,6 +6020,7 @@ QuestTarget_10201020 = QuestTarget(
     step=10201020,
     quest=102010,
     button='确认驮驮龙位置',
+    button_jp='トランゴの位置を確認する',
     deliver='',
     counted=False,
 )
@@ -5570,6 +6033,7 @@ QuestTarget_10201021 = QuestTarget(
     step=10201021,
     quest=102010,
     button='确认驮驮龙位置',
+    button_jp='トランゴの位置を確認する',
     deliver='',
     counted=False,
 )
@@ -5582,6 +6046,7 @@ QuestTarget_10201022 = QuestTarget(
     step=10201022,
     quest=102010,
     button='确认驮驮龙位置',
+    button_jp='トランゴの位置を確認する',
     deliver='',
     counted=False,
 )
@@ -5594,6 +6059,7 @@ QuestTarget_10201023 = QuestTarget(
     step=10201023,
     quest=102010,
     button='前往乌尔找到的地方',
+    button_jp='ウルが見つけた場所へ向かう',
     deliver='',
     counted=False,
 )
@@ -5606,6 +6072,7 @@ QuestTarget_10201024 = QuestTarget(
     step=10201024,
     quest=102010,
     button='带驮驮龙回去',
+    button_jp='トランゴを連れて帰る',
     deliver='',
     counted=False,
 )
@@ -5618,6 +6085,7 @@ QuestTarget_10201025 = QuestTarget(
     step=10201025,
     quest=102010,
     button='带驮驮龙回去',
+    button_jp='トランゴを連れて帰る',
     deliver='',
     counted=False,
 )
@@ -5630,6 +6098,7 @@ QuestTarget_10201026 = QuestTarget(
     step=10201026,
     quest=102010,
     button='进入庄园',
+    button_jp='荘園に入る',
     deliver='',
     counted=False,
 )
@@ -5642,6 +6111,7 @@ QuestTarget_10201027 = QuestTarget(
     step=10201027,
     quest=102010,
     button='进入庄园',
+    button_jp='荘園に入る',
     deliver='',
     counted=False,
 )
@@ -5654,6 +6124,7 @@ QuestTarget_10201028 = QuestTarget(
     step=10201028,
     quest=102010,
     button='寻找莉莉',
+    button_jp='リリィを探す',
     deliver='',
     counted=False,
 )
@@ -5666,6 +6137,7 @@ QuestTarget_10201029 = QuestTarget(
     step=10201029,
     quest=102010,
     button='寻找莉莉',
+    button_jp='リリィを探す',
     deliver='',
     counted=False,
 )
@@ -5678,6 +6150,7 @@ QuestTarget_10201030 = QuestTarget(
     step=10201030,
     quest=102010,
     button='寻找莉莉',
+    button_jp='リリィを探す',
     deliver='',
     counted=False,
 )
@@ -5690,6 +6163,7 @@ QuestTarget_10201501 = QuestTarget(
     step=10201501,
     quest=102015,
     button='出发前往弗利斯城',
+    button_jp='フリス市街へ出発する',
     deliver='',
     counted=False,
 )
@@ -5702,6 +6176,7 @@ QuestTarget_10201502 = QuestTarget(
     step=10201502,
     quest=102015,
     button='出发前往弗利斯城',
+    button_jp='フリス市街へ出発する',
     deliver='',
     counted=False,
 )
@@ -5714,6 +6189,7 @@ QuestTarget_10201503 = QuestTarget(
     step=10201503,
     quest=102015,
     button='出发前往弗利斯城',
+    button_jp='フリス市街へ出発する',
     deliver='',
     counted=False,
 )
@@ -5726,6 +6202,7 @@ QuestTarget_10201504 = QuestTarget(
     step=10201504,
     quest=102015,
     button='抵达弗利斯城',
+    button_jp='フリス市街に到着する',
     deliver='',
     counted=False,
 )
@@ -5738,6 +6215,7 @@ QuestTarget_10201505 = QuestTarget(
     step=10201505,
     quest=102015,
     button='讨论下一步旅程',
+    button_jp='これからの旅について話し合う',
     deliver='',
     counted=False,
 )
@@ -5750,6 +6228,7 @@ QuestTarget_10201506 = QuestTarget(
     step=10201506,
     quest=102015,
     button='前往领主宅邸',
+    button_jp='領主邸へ向かう',
     deliver='',
     counted=False,
 )
@@ -5762,6 +6241,7 @@ QuestTarget_10201507 = QuestTarget(
     step=10201507,
     quest=102015,
     button='前往领主宅邸',
+    button_jp='領主邸へ向かう',
     deliver='',
     counted=False,
 )
@@ -5774,6 +6254,7 @@ QuestTarget_10201508 = QuestTarget(
     step=10201508,
     quest=102015,
     button='到达领主宅邸',
+    button_jp='領主邸に到着する',
     deliver='',
     counted=False,
 )
@@ -5786,6 +6267,7 @@ QuestTarget_10201509 = QuestTarget(
     step=10201509,
     quest=102015,
     button='到达领主宅邸',
+    button_jp='領主邸に到着する',
     deliver='',
     counted=False,
 )
@@ -5798,6 +6280,7 @@ QuestTarget_10201510 = QuestTarget(
     step=10201510,
     quest=102015,
     button='进入领主宅邸',
+    button_jp='領主邸に入る',
     deliver='',
     counted=False,
 )
@@ -5810,6 +6293,7 @@ QuestTarget_10201512 = QuestTarget(
     step=10201512,
     quest=102015,
     button='谒见领主',
+    button_jp='領主に謁見する',
     deliver='',
     counted=False,
 )
@@ -5822,6 +6306,7 @@ QuestTarget_10201513 = QuestTarget(
     step=10201513,
     quest=102015,
     button='回到大厅与伙伴们讨论一下',
+    button_jp='ロビーに戻り、仲間たちと相談する',
     deliver='',
     counted=False,
 )
@@ -5834,6 +6319,7 @@ QuestTarget_10201514 = QuestTarget(
     step=10201514,
     quest=102015,
     button='跟随小麦穗游览弗利斯城',
+    button_jp='コムギについていき、フリス市街を観光する',
     deliver='',
     counted=False,
 )
@@ -5846,6 +6332,7 @@ QuestTarget_10201515 = QuestTarget(
     step=10201515,
     quest=102015,
     button='跟随小麦穗游览弗利斯城',
+    button_jp='コムギについていき、フリス市街を観光する',
     deliver='',
     counted=False,
 )
@@ -5858,6 +6345,7 @@ QuestTarget_10201516 = QuestTarget(
     step=10201516,
     quest=102015,
     button='跟随小麦穗游览弗利斯城',
+    button_jp='コムギについていき、フリス市街を観光する',
     deliver='',
     counted=False,
 )
@@ -5870,6 +6358,7 @@ QuestTarget_10201517 = QuestTarget(
     step=10201517,
     quest=102015,
     button='游览卡尔侬疗养院',
+    button_jp='カルノン療養院を見て回る',
     deliver='',
     counted=False,
 )
@@ -5882,6 +6371,7 @@ QuestTarget_10201518 = QuestTarget(
     step=10201518,
     quest=102015,
     button='往冒险公会前进',
+    button_jp='冒険者ギルドに向かう',
     deliver='',
     counted=False,
 )
@@ -5894,6 +6384,7 @@ QuestTarget_10201519 = QuestTarget(
     step=10201519,
     quest=102015,
     button='游览冒险公会',
+    button_jp='冒険者ギルドを見て回る',
     deliver='',
     counted=False,
 )
@@ -5906,6 +6397,7 @@ QuestTarget_10201520 = QuestTarget(
     step=10201520,
     quest=102015,
     button='往市政厅前进',
+    button_jp='市庁舎へ向かう',
     deliver='',
     counted=False,
 )
@@ -5918,6 +6410,7 @@ QuestTarget_10201521 = QuestTarget(
     step=10201521,
     quest=102015,
     button='游览市政厅',
+    button_jp='市庁舎を見て回る',
     deliver='',
     counted=False,
 )
@@ -5930,6 +6423,7 @@ QuestTarget_10201522 = QuestTarget(
     step=10201522,
     quest=102015,
     button='往中央广场前进',
+    button_jp='中央広場へ向かう',
     deliver='',
     counted=False,
 )
@@ -5942,6 +6436,7 @@ QuestTarget_10201523 = QuestTarget(
     step=10201523,
     quest=102015,
     button='游览中央广场',
+    button_jp='中央広場を見て回る',
     deliver='',
     counted=False,
 )
@@ -5954,6 +6449,7 @@ QuestTarget_10201524 = QuestTarget(
     step=10201524,
     quest=102015,
     button='游览中央广场',
+    button_jp='中央広場を見て回る',
     deliver='',
     counted=False,
 )
@@ -5966,6 +6462,7 @@ QuestTarget_10201525 = QuestTarget(
     step=10201525,
     quest=102015,
     button='去食品店逛逛',
+    button_jp='食品店を覗いてみる',
     deliver='',
     counted=False,
 )
@@ -5978,6 +6475,7 @@ QuestTarget_10201526 = QuestTarget(
     step=10201526,
     quest=102015,
     button='出发前往灯炭镇',
+    button_jp='ランプブラックへ出発する',
     deliver='',
     counted=False,
 )
@@ -5990,6 +6488,7 @@ QuestTarget_10201601 = QuestTarget(
     step=10201601,
     quest=102016,
     button='继续寻找前进的道路',
+    button_jp='先へ進む道を探す',
     deliver='',
     counted=False,
 )
@@ -6002,6 +6501,7 @@ QuestTarget_10201602 = QuestTarget(
     step=10201602,
     quest=102016,
     button='调查可疑的石壁',
+    button_jp='怪しい石壁を調べる',
     deliver='',
     counted=False,
 )
@@ -6014,6 +6514,7 @@ QuestTarget_10201603 = QuestTarget(
     step=10201603,
     quest=102016,
     button='调查可疑的石壁',
+    button_jp='怪しい石壁を調べる',
     deliver='',
     counted=False,
 )
@@ -6026,6 +6527,7 @@ QuestTarget_10201701 = QuestTarget(
     step=10201701,
     quest=102017,
     button='击碎石壁继续前进',
+    button_jp='石壁を砕いて先へ進む',
     deliver='',
     counted=False,
 )
@@ -6038,6 +6540,7 @@ QuestTarget_10201702 = QuestTarget(
     step=10201702,
     quest=102017,
     button='尝试打开关闭的大门',
+    button_jp='閉じた大門を開けてみる',
     deliver='',
     counted=False,
 )
@@ -6050,6 +6553,7 @@ QuestTarget_10201703 = QuestTarget(
     step=10201703,
     quest=102017,
     button='寻找开门方法',
+    button_jp='扉を開ける方法を探す',
     deliver='',
     counted=False,
 )
@@ -6062,6 +6566,7 @@ QuestTarget_10201704 = QuestTarget(
     step=10201704,
     quest=102017,
     button='获取魂火符咒',
+    button_jp='魂火の呪符を獲得する',
     deliver='',
     counted=False,
 )
@@ -6074,6 +6579,7 @@ QuestTarget_10201705 = QuestTarget(
     step=10201705,
     quest=102017,
     button='获取魂火符咒',
+    button_jp='魂火の呪符を獲得する',
     deliver='',
     counted=False,
 )
@@ -6086,6 +6592,7 @@ QuestTarget_10201706 = QuestTarget(
     step=10201706,
     quest=102017,
     button='获取魂火符咒',
+    button_jp='魂火の呪符を獲得する',
     deliver='',
     counted=False,
 )
@@ -6098,6 +6605,7 @@ QuestTarget_10201707 = QuestTarget(
     step=10201707,
     quest=102017,
     button='前往打开大门',
+    button_jp='大門を開けに向かう',
     deliver='',
     counted=False,
 )
@@ -6110,6 +6618,7 @@ QuestTarget_10201708 = QuestTarget(
     step=10201708,
     quest=102017,
     button='前往打开大门',
+    button_jp='大門を開けに向かう',
     deliver='',
     counted=False,
 )
@@ -6122,6 +6631,7 @@ QuestTarget_10201801 = QuestTarget(
     step=10201801,
     quest=102018,
     button='探索兰家村',
+    button_jp='蘭家の村を探索する',
     deliver='',
     counted=False,
 )
@@ -6134,6 +6644,7 @@ QuestTarget_10201802 = QuestTarget(
     step=10201802,
     quest=102018,
     button='击退长相怪异的奇波',
+    button_jp='奇妙な見た目のキボを撃退する',
     deliver='',
     counted=False,
 )
@@ -6146,6 +6657,7 @@ QuestTarget_10201803 = QuestTarget(
     step=10201803,
     quest=102018,
     button='调查水井',
+    button_jp='井戸を調べる',
     deliver='',
     counted=False,
 )
@@ -6158,6 +6670,7 @@ QuestTarget_10201804 = QuestTarget(
     step=10201804,
     quest=102018,
     button='调查水井',
+    button_jp='井戸を調べる',
     deliver='',
     counted=False,
 )
@@ -6170,6 +6683,7 @@ QuestTarget_10201805 = QuestTarget(
     step=10201805,
     quest=102018,
     button='调查水井',
+    button_jp='井戸を調べる',
     deliver='',
     counted=False,
 )
@@ -6182,6 +6696,7 @@ QuestTarget_10201806 = QuestTarget(
     step=10201806,
     quest=102018,
     button='调查水井',
+    button_jp='井戸を調べる',
     deliver='',
     counted=False,
 )
@@ -6194,6 +6709,7 @@ QuestTarget_10201807 = QuestTarget(
     step=10201807,
     quest=102018,
     button='查看',
+    button_jp='確認する',
     deliver='',
     counted=False,
 )
@@ -6206,6 +6722,7 @@ QuestTarget_10201808 = QuestTarget(
     step=10201808,
     quest=102018,
     button='利用新能力，探索兰家村',
+    button_jp='新しい能力を使って、蘭家の村を探索する',
     deliver='',
     counted=False,
 )
@@ -6218,6 +6735,7 @@ QuestTarget_10201809 = QuestTarget(
     step=10201809,
     quest=102018,
     button='利用新能力，探索兰家村',
+    button_jp='新しい能力を使って、蘭家の村を探索する',
     deliver='',
     counted=False,
 )
@@ -6230,6 +6748,7 @@ QuestTarget_10201810 = QuestTarget(
     step=10201810,
     quest=102018,
     button='利用新能力，探索兰家村',
+    button_jp='新しい能力を使って、蘭家の村を探索する',
     deliver='',
     counted=False,
 )
@@ -6242,6 +6761,7 @@ QuestTarget_10201811 = QuestTarget(
     step=10201811,
     quest=102018,
     button='追上鬼影',
+    button_jp='亡霊の影を追う',
     deliver='',
     counted=False,
 )
@@ -6254,6 +6774,7 @@ QuestTarget_10201812 = QuestTarget(
     step=10201812,
     quest=102018,
     button='查看大钟房',
+    button_jp='大時計の間を調べる',
     deliver='',
     counted=False,
 )
@@ -6266,6 +6787,7 @@ QuestTarget_10201813 = QuestTarget(
     step=10201813,
     quest=102018,
     button='继续深入探索兰家村',
+    button_jp='蘭家の村の奥を探索する',
     deliver='',
     counted=False,
 )
@@ -6278,6 +6800,7 @@ QuestTarget_10201814 = QuestTarget(
     step=10201814,
     quest=102018,
     button='继续深入探索兰家村',
+    button_jp='蘭家の村の奥を探索する',
     deliver='',
     counted=False,
 )
@@ -6290,6 +6813,7 @@ QuestTarget_10201815 = QuestTarget(
     step=10201815,
     quest=102018,
     button='进入皮影戏台',
+    button_jp='影絵芝居の舞台に入る',
     deliver='',
     counted=False,
 )
@@ -6302,6 +6826,7 @@ QuestTarget_10201816 = QuestTarget(
     step=10201816,
     quest=102018,
     button='进入皮影戏台',
+    button_jp='影絵芝居の舞台に入る',
     deliver='',
     counted=False,
 )
@@ -6314,6 +6839,7 @@ QuestTarget_10201817 = QuestTarget(
     step=10201817,
     quest=102018,
     button='进入皮影戏台',
+    button_jp='影絵芝居の舞台に入る',
     deliver='',
     counted=False,
 )
@@ -6326,6 +6852,7 @@ QuestTarget_10201818 = QuestTarget(
     step=10201818,
     quest=102018,
     button='获取魂火符咒',
+    button_jp='魂火の呪符を獲得する',
     deliver='',
     counted=False,
 )
@@ -6338,6 +6865,7 @@ QuestTarget_10201819 = QuestTarget(
     step=10201819,
     quest=102018,
     button='获取魂火符咒',
+    button_jp='魂火の呪符を獲得する',
     deliver='',
     counted=False,
 )
@@ -6350,6 +6878,7 @@ QuestTarget_10201820 = QuestTarget(
     step=10201820,
     quest=102018,
     button='获取魂火符咒',
+    button_jp='魂火の呪符を獲得する',
     deliver='',
     counted=False,
 )
@@ -6362,6 +6891,7 @@ QuestTarget_10201821 = QuestTarget(
     step=10201821,
     quest=102018,
     button='和屋顶上的鬼魂交谈',
+    button_jp='屋根の上の幽霊と話す',
     deliver='',
     counted=False,
 )
@@ -6374,6 +6904,7 @@ QuestTarget_10201901 = QuestTarget(
     step=10201901,
     quest=102019,
     button='前往灯炭镇',
+    button_jp='ランプブラックへ向かう',
     deliver='',
     counted=False,
 )
@@ -6386,6 +6917,7 @@ QuestTarget_10201902 = QuestTarget(
     step=10201902,
     quest=102019,
     button='前往灯炭镇',
+    button_jp='ランプブラックへ向かう',
     deliver='',
     counted=False,
 )
@@ -6398,6 +6930,7 @@ QuestTarget_10201903 = QuestTarget(
     step=10201903,
     quest=102019,
     button='前往灯炭镇',
+    button_jp='ランプブラックへ向かう',
     deliver='',
     counted=False,
 )
@@ -6410,6 +6943,7 @@ QuestTarget_10201904 = QuestTarget(
     step=10201904,
     quest=102019,
     button='前往矿场入口',
+    button_jp='採鉱場の入口へ向かう',
     deliver='',
     counted=False,
 )
@@ -6422,6 +6956,7 @@ QuestTarget_10201905 = QuestTarget(
     step=10201905,
     quest=102019,
     button='前往矿场入口',
+    button_jp='採鉱場の入口へ向かう',
     deliver='',
     counted=False,
 )
@@ -6434,6 +6969,7 @@ QuestTarget_10201906 = QuestTarget(
     step=10201906,
     quest=102019,
     button='进入灯炭矿场',
+    button_jp='ランプブラック採鉱場へ',
     deliver='',
     counted=False,
 )
@@ -6446,6 +6982,7 @@ QuestTarget_10201907 = QuestTarget(
     step=10201907,
     quest=102019,
     button='进入灯炭矿场',
+    button_jp='ランプブラック採鉱場へ',
     deliver='',
     counted=False,
 )
@@ -6458,6 +6995,7 @@ QuestTarget_10201908 = QuestTarget(
     step=10201908,
     quest=102019,
     button='进入灯炭矿场',
+    button_jp='ランプブラック採鉱場へ',
     deliver='',
     counted=False,
 )
@@ -6470,6 +7008,7 @@ QuestTarget_10202001 = QuestTarget(
     step=10202001,
     quest=102020,
     button='调查矿场底部',
+    button_jp='採鉱場の最下層を調べる',
     deliver='',
     counted=False,
 )
@@ -6482,6 +7021,7 @@ QuestTarget_10202002 = QuestTarget(
     step=10202002,
     quest=102020,
     button='调查矿场底部',
+    button_jp='採鉱場の最下層を調べる',
     deliver='',
     counted=False,
 )
@@ -6494,6 +7034,7 @@ QuestTarget_10202003 = QuestTarget(
     step=10202003,
     quest=102020,
     button='调查矿场底部',
+    button_jp='採鉱場の最下層を調べる',
     deliver='',
     counted=False,
 )
@@ -6506,6 +7047,7 @@ QuestTarget_10202004 = QuestTarget(
     step=10202004,
     quest=102020,
     button='调查矿场底部',
+    button_jp='採鉱場の最下層を調べる',
     deliver='',
     counted=False,
 )
@@ -6518,6 +7060,7 @@ QuestTarget_10202005 = QuestTarget(
     step=10202005,
     quest=102020,
     button='调查宝箱',
+    button_jp='宝箱を調べる',
     deliver='',
     counted=False,
 )
@@ -6530,6 +7073,7 @@ QuestTarget_10202006 = QuestTarget(
     step=10202006,
     quest=102020,
     button='调查宝箱',
+    button_jp='宝箱を調べる',
     deliver='',
     counted=False,
 )
@@ -6542,6 +7086,7 @@ QuestTarget_10202007 = QuestTarget(
     step=10202007,
     quest=102020,
     button='继续寻找前进的道路',
+    button_jp='先へ進む道を探す',
     deliver='',
     counted=False,
 )
@@ -6554,6 +7099,7 @@ QuestTarget_10202008 = QuestTarget(
     step=10202008,
     quest=102020,
     button='继续寻找前进的道路',
+    button_jp='先へ進む道を探す',
     deliver='',
     counted=False,
 )
@@ -6566,6 +7112,7 @@ QuestTarget_10202009 = QuestTarget(
     step=10202009,
     quest=102020,
     button='调查可疑的石壁',
+    button_jp='怪しい石壁を調べる',
     deliver='',
     counted=False,
 )
@@ -6578,6 +7125,7 @@ QuestTarget_10202101 = QuestTarget(
     step=10202101,
     quest=102021,
     button='调查矿场情况',
+    button_jp='採鉱場の状況を調べる',
     deliver='',
     counted=False,
 )
@@ -6590,6 +7138,7 @@ QuestTarget_10202102 = QuestTarget(
     step=10202102,
     quest=102021,
     button='寻找深入矿场的方法',
+    button_jp='採鉱場の奥へ進む方法を探す',
     deliver='',
     counted=False,
 )
@@ -6602,6 +7151,7 @@ QuestTarget_10202103 = QuestTarget(
     step=10202103,
     quest=102021,
     button='寻找深入矿场的方法',
+    button_jp='採鉱場の奥へ進む方法を探す',
     deliver='',
     counted=False,
 )
@@ -6614,6 +7164,7 @@ QuestTarget_10202104 = QuestTarget(
     step=10202104,
     quest=102021,
     button='调查松散的石堆',
+    button_jp='緩んだ石積みを調べる',
     deliver='',
     counted=False,
 )
@@ -6626,6 +7177,7 @@ QuestTarget_10202105 = QuestTarget(
     step=10202105,
     quest=102021,
     button='借助覆甲犰的力量，撞开石头',
+    button_jp='アルマロの力を借りて、石を砕く',
     deliver='',
     counted=False,
 )
@@ -6638,6 +7190,7 @@ QuestTarget_10202201 = QuestTarget(
     step=10202201,
     quest=102022,
     button='获取魂火符咒',
+    button_jp='魂火の呪符を獲得する',
     deliver='',
     counted=False,
 )
@@ -6650,6 +7203,7 @@ QuestTarget_10202202 = QuestTarget(
     step=10202202,
     quest=102022,
     button='继续深入探索兰家村',
+    button_jp='蘭家の村の奥を探索する',
     deliver='',
     counted=False,
 )
@@ -6662,6 +7216,7 @@ QuestTarget_10202203 = QuestTarget(
     step=10202203,
     quest=102022,
     button='继续深入探索兰家村',
+    button_jp='蘭家の村の奥を探索する',
     deliver='',
     counted=False,
 )
@@ -6674,6 +7229,7 @@ QuestTarget_10202204 = QuestTarget(
     step=10202204,
     quest=102022,
     button='和鬼魂村民交谈',
+    button_jp='村人の亡霊と話す',
     deliver='',
     counted=False,
 )
@@ -6686,6 +7242,7 @@ QuestTarget_10202205 = QuestTarget(
     step=10202205,
     quest=102022,
     button='继续深入探索兰家村',
+    button_jp='蘭家の村の奥を探索する',
     deliver='',
     counted=False,
 )
@@ -6698,6 +7255,7 @@ QuestTarget_10202206 = QuestTarget(
     step=10202206,
     quest=102022,
     button='探查这片区域',
+    button_jp='このエリアを調べる',
     deliver='',
     counted=False,
 )
@@ -6710,6 +7268,7 @@ QuestTarget_10202207 = QuestTarget(
     step=10202207,
     quest=102022,
     button='击败来袭的奇波',
+    button_jp='襲ってきたキボを倒す',
     deliver='',
     counted=False,
 )
@@ -6722,6 +7281,7 @@ QuestTarget_10202208 = QuestTarget(
     step=10202208,
     quest=102022,
     button='获取魂火符咒',
+    button_jp='魂火の呪符を獲得する',
     deliver='',
     counted=False,
 )
@@ -6734,6 +7294,7 @@ QuestTarget_10202209 = QuestTarget(
     step=10202209,
     quest=102022,
     button='回去打开封闭的大门',
+    button_jp='戻って閉ざされた大門を開ける',
     deliver='',
     counted=False,
 )
@@ -6746,6 +7307,7 @@ QuestTarget_10202210 = QuestTarget(
     step=10202210,
     quest=102022,
     button='回去打开封闭的大门',
+    button_jp='戻って閉ざされた大門を開ける',
     deliver='',
     counted=False,
 )
@@ -6758,6 +7320,7 @@ QuestTarget_10202211 = QuestTarget(
     step=10202211,
     quest=102022,
     button='回去打开封闭的大门',
+    button_jp='戻って閉ざされた大門を開ける',
     deliver='',
     counted=False,
 )
@@ -6770,6 +7333,7 @@ QuestTarget_10202212 = QuestTarget(
     step=10202212,
     quest=102022,
     button='回去打开封闭的大门',
+    button_jp='戻って閉ざされた大門を開ける',
     deliver='',
     counted=False,
 )
@@ -6782,6 +7346,7 @@ QuestTarget_10202213 = QuestTarget(
     step=10202213,
     quest=102022,
     button='回去打开封闭的大门',
+    button_jp='戻って閉ざされた大門を開ける',
     deliver='',
     counted=False,
 )
@@ -6794,6 +7359,7 @@ QuestTarget_10202214 = QuestTarget(
     step=10202214,
     quest=102022,
     button='回去打开封闭的大门',
+    button_jp='戻って閉ざされた大門を開ける',
     deliver='',
     counted=False,
 )
@@ -6806,6 +7372,7 @@ QuestTarget_10202301 = QuestTarget(
     step=10202301,
     quest=102023,
     button='寻找离开诡异长廊的方法',
+    button_jp='不気味な廊下から出る方法を探す',
     deliver='',
     counted=False,
 )
@@ -6818,6 +7385,7 @@ QuestTarget_10202302 = QuestTarget(
     step=10202302,
     quest=102023,
     button='寻找离开诡异长廊的方法',
+    button_jp='不気味な廊下から出る方法を探す',
     deliver='',
     counted=False,
 )
@@ -6830,6 +7398,7 @@ QuestTarget_10202303 = QuestTarget(
     step=10202303,
     quest=102023,
     button='离开诡异长廊',
+    button_jp='不気味な廊下から離れる',
     deliver='',
     counted=False,
 )
@@ -6842,6 +7411,7 @@ QuestTarget_10202304 = QuestTarget(
     step=10202304,
     quest=102023,
     button='离开诡异长廊',
+    button_jp='不気味な廊下から離れる',
     deliver='',
     counted=False,
 )
@@ -6854,6 +7424,7 @@ QuestTarget_10202305 = QuestTarget(
     step=10202305,
     quest=102023,
     button='离开诡异长廊',
+    button_jp='不気味な廊下から離れる',
     deliver='',
     counted=False,
 )
@@ -6866,6 +7437,7 @@ QuestTarget_10202401 = QuestTarget(
     step=10202401,
     quest=102024,
     button='追上鬼魂少女',
+    button_jp='幽霊の少女に追いつく',
     deliver='',
     counted=False,
 )
@@ -6878,6 +7450,7 @@ QuestTarget_10202402 = QuestTarget(
     step=10202402,
     quest=102024,
     button='打败兰香子',
+    button_jp='蘭香子を倒す',
     deliver='',
     counted=False,
 )
@@ -6890,6 +7463,7 @@ QuestTarget_10202403 = QuestTarget(
     step=10202403,
     quest=102024,
     button='打败兰香子',
+    button_jp='蘭香子を倒す',
     deliver='',
     counted=False,
 )
@@ -6902,6 +7476,7 @@ QuestTarget_10202404 = QuestTarget(
     step=10202404,
     quest=102024,
     button='问问兰香子离开地下的方法',
+    button_jp='蘭香子に地下からの脱出方法を尋ねる',
     deliver='',
     counted=False,
 )
@@ -6914,6 +7489,7 @@ QuestTarget_10202501 = QuestTarget(
     step=10202501,
     quest=102025,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=True,
 )
@@ -6926,6 +7502,7 @@ QuestTarget_10202502 = QuestTarget(
     step=10202502,
     quest=102025,
     button='寻找逃跑的两人',
+    button_jp='逃げたふたりを探す',
     deliver='',
     counted=False,
 )
@@ -6938,6 +7515,7 @@ QuestTarget_10202503 = QuestTarget(
     step=10202503,
     quest=102025,
     button='寻找逃跑的两人',
+    button_jp='逃げたふたりを探す',
     deliver='',
     counted=False,
 )
@@ -6950,6 +7528,7 @@ QuestTarget_10202504 = QuestTarget(
     step=10202504,
     quest=102025,
     button='寻找逃跑的两人',
+    button_jp='逃げたふたりを探す',
     deliver='',
     counted=False,
 )
@@ -6962,6 +7541,7 @@ QuestTarget_10202505 = QuestTarget(
     step=10202505,
     quest=102025,
     button='击退奇波',
+    button_jp='キボを撃退',
     deliver='',
     counted=False,
 )
@@ -6974,6 +7554,7 @@ QuestTarget_10202506 = QuestTarget(
     step=10202506,
     quest=102025,
     button='进入弗利斯城',
+    button_jp='フリス市街に入る',
     deliver='',
     counted=False,
 )
@@ -6986,6 +7567,7 @@ QuestTarget_10202507 = QuestTarget(
     step=10202507,
     quest=102025,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=True,
 )
@@ -6998,6 +7580,7 @@ QuestTarget_10202508 = QuestTarget(
     step=10202508,
     quest=102025,
     button='根据线索寻找涂山小玉',
+    button_jp='手がかりを頼りに塗山小玉を探す',
     deliver='',
     counted=False,
 )
@@ -7010,6 +7593,7 @@ QuestTarget_10202509 = QuestTarget(
     step=10202509,
     quest=102025,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -7022,6 +7606,7 @@ QuestTarget_10202510 = QuestTarget(
     step=10202510,
     quest=102025,
     button='追上逃跑的目标',
+    button_jp='逃げた相手を追いかける',
     deliver='',
     counted=False,
 )
@@ -7034,6 +7619,7 @@ QuestTarget_10202511 = QuestTarget(
     step=10202511,
     quest=102025,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -7046,6 +7632,7 @@ QuestTarget_10202512 = QuestTarget(
     step=10202512,
     quest=102025,
     button='返回领主宅邸',
+    button_jp='領主邸に戻る',
     deliver='',
     counted=False,
 )
@@ -7058,6 +7645,7 @@ QuestTarget_10202514 = QuestTarget(
     step=10202514,
     quest=102025,
     button='休息',
+    button_jp='休憩',
     deliver='',
     counted=False,
 )
@@ -7070,6 +7658,7 @@ QuestTarget_10202515 = QuestTarget(
     step=10202515,
     quest=102025,
     button='寻找逃跑的两人',
+    button_jp='逃げたふたりを探す',
     deliver='',
     counted=False,
 )
@@ -7082,6 +7671,7 @@ QuestTarget_10202601 = QuestTarget(
     step=10202601,
     quest=102026,
     button='追上逃跑的目标',
+    button_jp='逃げた相手を追いかける',
     deliver='',
     counted=False,
 )
@@ -7094,6 +7684,7 @@ QuestTarget_10202701 = QuestTarget(
     step=10202701,
     quest=102027,
     button='查看紧闭的木门',
+    button_jp='閉ざされた木の扉を調べる',
     deliver='',
     counted=False,
 )
@@ -7106,6 +7697,7 @@ QuestTarget_10202702 = QuestTarget(
     step=10202702,
     quest=102027,
     button='朝矿场深处前进',
+    button_jp='採鉱場の奥深くへ進む',
     deliver='',
     counted=False,
 )
@@ -7118,6 +7710,7 @@ QuestTarget_10202703 = QuestTarget(
     step=10202703,
     quest=102027,
     button='查看精金矿',
+    button_jp='金精鉱を調べる',
     deliver='',
     counted=False,
 )
@@ -7130,6 +7723,7 @@ QuestTarget_10202704 = QuestTarget(
     step=10202704,
     quest=102027,
     button='击败来袭的奇波',
+    button_jp='襲ってきたキボを倒す',
     deliver='',
     counted=False,
 )
@@ -7142,6 +7736,7 @@ QuestTarget_10202705 = QuestTarget(
     step=10202705,
     quest=102027,
     button='查看躺着的人情况',
+    button_jp='倒れている者の様子を確認する',
     deliver='',
     counted=False,
 )
@@ -7154,6 +7749,7 @@ QuestTarget_10202706 = QuestTarget(
     step=10202706,
     quest=102027,
     button='击败来袭的奇波',
+    button_jp='襲ってきたキボを倒す',
     deliver='',
     counted=False,
 )
@@ -7166,6 +7762,7 @@ QuestTarget_10202707 = QuestTarget(
     step=10202707,
     quest=102027,
     button='打开封闭的大门',
+    button_jp='閉ざされた大門を開く',
     deliver='',
     counted=False,
 )
@@ -7178,6 +7775,7 @@ QuestTarget_10202801 = QuestTarget(
     step=10202801,
     quest=102028,
     button='启动开关，放下吊桥',
+    button_jp='スイッチを起動し、吊り橋を下ろす',
     deliver='',
     counted=False,
 )
@@ -7190,6 +7788,7 @@ QuestTarget_10202802 = QuestTarget(
     step=10202802,
     quest=102028,
     button='启动开关，放下吊桥',
+    button_jp='スイッチを起動し、吊り橋を下ろす',
     deliver='',
     counted=False,
 )
@@ -7202,6 +7801,7 @@ QuestTarget_10202803 = QuestTarget(
     step=10202803,
     quest=102028,
     button='借助覆甲犰的力量，撞碎闪硝矿',
+    button_jp='アルマロの力を借りて、閃硝鉱を砕く',
     deliver='',
     counted=False,
 )
@@ -7214,6 +7814,7 @@ QuestTarget_10202804 = QuestTarget(
     step=10202804,
     quest=102028,
     button='借助覆甲犰的力量，撞碎闪硝矿',
+    button_jp='アルマロの力を借りて、閃硝鉱を砕く',
     deliver='',
     counted=False,
 )
@@ -7226,6 +7827,7 @@ QuestTarget_10202805 = QuestTarget(
     step=10202805,
     quest=102028,
     button='启动开关，放下吊桥',
+    button_jp='スイッチを起動し、吊り橋を下ろす',
     deliver='',
     counted=False,
 )
@@ -7238,6 +7840,7 @@ QuestTarget_10202901 = QuestTarget(
     step=10202901,
     quest=102029,
     button='前往中央区域救出矿工',
+    button_jp='中央エリアへ向かい、鉱員を救出する',
     deliver='',
     counted=False,
 )
@@ -7250,6 +7853,7 @@ QuestTarget_10202902 = QuestTarget(
     step=10202902,
     quest=102029,
     button='前往中央区域救出矿工',
+    button_jp='中央エリアへ向かい、鉱員を救出する',
     deliver='',
     counted=False,
 )
@@ -7262,6 +7866,7 @@ QuestTarget_10202903 = QuestTarget(
     step=10202903,
     quest=102029,
     button='击败钻山蜥',
+    button_jp='グランザロスを倒す',
     deliver='',
     counted=False,
 )
@@ -7274,6 +7879,7 @@ QuestTarget_10202904 = QuestTarget(
     step=10202904,
     quest=102029,
     button='前往矿场底部',
+    button_jp='採鉱場の最下層へ向かう',
     deliver='',
     counted=False,
 )
@@ -7286,6 +7892,7 @@ QuestTarget_10202905 = QuestTarget(
     step=10202905,
     quest=102029,
     button='前往矿场底部',
+    button_jp='採鉱場の最下層へ向かう',
     deliver='',
     counted=False,
 )
@@ -7298,6 +7905,7 @@ QuestTarget_10203001 = QuestTarget(
     step=10203001,
     quest=102030,
     button='离开房间',
+    button_jp='部屋を出る',
     deliver='',
     counted=False,
 )
@@ -7310,6 +7918,7 @@ QuestTarget_10203002 = QuestTarget(
     step=10203002,
     quest=102030,
     button='与大家会合',
+    button_jp='みんなと合流する',
     deliver='',
     counted=False,
 )
@@ -7322,6 +7931,7 @@ QuestTarget_10203003 = QuestTarget(
     step=10203003,
     quest=102030,
     button='享用奈奈茶准备的早餐',
+    button_jp='ナナチャが準備した朝食を食べる',
     deliver='',
     counted=False,
 )
@@ -7334,6 +7944,7 @@ QuestTarget_10203004 = QuestTarget(
     step=10203004,
     quest=102030,
     button='前往弗利斯中央广场',
+    button_jp='フリス中央広場へ向かう',
     deliver='',
     counted=False,
 )
@@ -7346,6 +7957,7 @@ QuestTarget_10203005 = QuestTarget(
     step=10203005,
     quest=102030,
     button='前往弗利斯中央广场',
+    button_jp='フリス中央広場へ向かう',
     deliver='',
     counted=False,
 )
@@ -7358,6 +7970,7 @@ QuestTarget_10203006 = QuestTarget(
     step=10203006,
     quest=102030,
     button='前往弗利斯中央广场',
+    button_jp='フリス中央広場へ向かう',
     deliver='',
     counted=False,
 )
@@ -7370,6 +7983,7 @@ QuestTarget_10203007 = QuestTarget(
     step=10203007,
     quest=102030,
     button='参观空艇坪',
+    button_jp='飛空船乗り場を見学する',
     deliver='',
     counted=False,
 )
@@ -7382,6 +7996,7 @@ QuestTarget_10203009 = QuestTarget(
     step=10203009,
     quest=102030,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -7394,6 +8009,7 @@ QuestTarget_10203010 = QuestTarget(
     step=10203010,
     quest=102030,
     button='参观飞空艇',
+    button_jp='飛空船を見学する',
     deliver='',
     counted=False,
 )
@@ -7406,6 +8022,7 @@ QuestTarget_10203011 = QuestTarget(
     step=10203011,
     quest=102030,
     button='参观飞空艇',
+    button_jp='飛空船を見学する',
     deliver='',
     counted=False,
 )
@@ -7418,6 +8035,7 @@ QuestTarget_10203012 = QuestTarget(
     step=10203012,
     quest=102030,
     button='参观飞空艇',
+    button_jp='飛空船を見学する',
     deliver='',
     counted=False,
 )
@@ -7430,6 +8048,7 @@ QuestTarget_10203013 = QuestTarget(
     step=10203013,
     quest=102030,
     button='返回弗利斯中央广场',
+    button_jp='フリス中央広場に戻る',
     deliver='',
     counted=False,
 )
@@ -7442,6 +8061,7 @@ QuestTarget_10203014 = QuestTarget(
     step=10203014,
     quest=102030,
     button='查看情况',
+    button_jp='状況を確認する',
     deliver='',
     counted=False,
 )
@@ -7454,6 +8074,7 @@ QuestTarget_10203016 = QuestTarget(
     step=10203016,
     quest=102030,
     button='前往丰获之厅',
+    button_jp='ハーベストホールへ向かう',
     deliver='',
     counted=False,
 )
@@ -7466,6 +8087,7 @@ QuestTarget_10203017 = QuestTarget(
     step=10203017,
     quest=102030,
     button='进入丰获之厅',
+    button_jp='ハーベストホールに入る',
     deliver='',
     counted=False,
 )
@@ -7478,6 +8100,7 @@ QuestTarget_10203018 = QuestTarget(
     step=10203018,
     quest=102030,
     button='返回领主宅邸休息',
+    button_jp='領主邸に戻って休む',
     deliver='',
     counted=False,
 )
@@ -7490,6 +8113,7 @@ QuestTarget_10203019 = QuestTarget(
     step=10203019,
     quest=102030,
     button='前往厩舍查看情况',
+    button_jp='厩舎へ向かい、状況を確認する',
     deliver='',
     counted=False,
 )
@@ -7502,6 +8126,7 @@ QuestTarget_10203021 = QuestTarget(
     step=10203021,
     quest=102030,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -7514,6 +8139,7 @@ QuestTarget_10203022 = QuestTarget(
     step=10203022,
     quest=102030,
     button='前往食品店',
+    button_jp='食料品店へ向かう',
     deliver='',
     counted=False,
 )
@@ -7526,6 +8152,7 @@ QuestTarget_10203023 = QuestTarget(
     step=10203023,
     quest=102030,
     button='前往夜明花海',
+    button_jp='ローブルの花畑へ向かう',
     deliver='',
     counted=False,
 )
@@ -7538,6 +8165,7 @@ QuestTarget_10203025 = QuestTarget(
     step=10203025,
     quest=102030,
     button='跟随风的指引',
+    button_jp='風の導きに従う',
     deliver='',
     counted=False,
 )
@@ -7550,6 +8178,7 @@ QuestTarget_10203026 = QuestTarget(
     step=10203026,
     quest=102030,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -7562,6 +8191,7 @@ QuestTarget_10203027 = QuestTarget(
     step=10203027,
     quest=102030,
     button='寻找融冬湖出没的雷冠牦',
+    button_jp='メルトレイクに出没するライカウモを探す',
     deliver='',
     counted=False,
 )
@@ -7574,6 +8204,7 @@ QuestTarget_10203028 = QuestTarget(
     step=10203028,
     quest=102030,
     button='阻止苏亚化的雷冠牦',
+    button_jp='スーニヤの侵蝕を受けたライカウモを阻止する',
     deliver='',
     counted=False,
 )
@@ -7586,6 +8217,7 @@ QuestTarget_10203029 = QuestTarget(
     step=10203029,
     quest=102030,
     button='开始准备工作',
+    button_jp='準備をはじめる',
     deliver='',
     counted=False,
 )
@@ -7598,6 +8230,7 @@ QuestTarget_10203030 = QuestTarget(
     step=10203030,
     quest=102030,
     button='前往软壳餐厅',
+    button_jp='メイメイハウスへ向かう',
     deliver='',
     counted=False,
 )
@@ -7610,6 +8243,7 @@ QuestTarget_10203101 = QuestTarget(
     step=10203101,
     quest=102031,
     button='阻止苏亚化的雷冠牦',
+    button_jp='スーニヤの侵蝕を受けたライカウモを阻止する',
     deliver='',
     counted=False,
 )
@@ -7622,6 +8256,7 @@ QuestTarget_10203301 = QuestTarget(
     step=10203301,
     quest=102033,
     button='进入矿场深处',
+    button_jp='採鉱場の奥深くに入る',
     deliver='',
     counted=False,
 )
@@ -7634,6 +8269,7 @@ QuestTarget_10203302 = QuestTarget(
     step=10203302,
     quest=102033,
     button='调查矿场深处',
+    button_jp='採鉱場の奥を調べる',
     deliver='',
     counted=False,
 )
@@ -7646,6 +8282,7 @@ QuestTarget_10203303 = QuestTarget(
     step=10203303,
     quest=102033,
     button='驱逐蓝宝刺',
+    button_jp='サピッツを追い払う',
     deliver='',
     counted=False,
 )
@@ -7658,6 +8295,7 @@ QuestTarget_10203304 = QuestTarget(
     step=10203304,
     quest=102033,
     button='继续调查矿场深处',
+    button_jp='引き続き採鉱場の奥を調査する',
     deliver='',
     counted=False,
 )
@@ -7670,6 +8308,7 @@ QuestTarget_10203305 = QuestTarget(
     step=10203305,
     quest=102033,
     button='继续调查矿场深处',
+    button_jp='引き続き採鉱場の奥を調査する',
     deliver='',
     counted=False,
 )
@@ -7682,6 +8321,7 @@ QuestTarget_10203306 = QuestTarget(
     step=10203306,
     quest=102033,
     button='借助覆甲犰的力量，撞开矿车',
+    button_jp='アルマロの力を借りて、鉱車を突き飛ばす',
     deliver='',
     counted=False,
 )
@@ -7694,6 +8334,7 @@ QuestTarget_10203501 = QuestTarget(
     step=10203501,
     quest=102035,
     button='前往飞空艇坠毁处',
+    button_jp='飛空船の墜落地点へ向かう',
     deliver='',
     counted=False,
 )
@@ -7706,6 +8347,7 @@ QuestTarget_10203502 = QuestTarget(
     step=10203502,
     quest=102035,
     button='前往飞空艇坠毁处',
+    button_jp='飛空船の墜落地点へ向かう',
     deliver='',
     counted=False,
 )
@@ -7718,6 +8360,7 @@ QuestTarget_10203503 = QuestTarget(
     step=10203503,
     quest=102035,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -7730,6 +8373,7 @@ QuestTarget_10203504 = QuestTarget(
     step=10203504,
     quest=102035,
     button='灭火',
+    button_jp='火を消す',
     deliver='',
     counted=False,
 )
@@ -7742,6 +8386,7 @@ QuestTarget_10203505 = QuestTarget(
     step=10203505,
     quest=102035,
     button='灭火',
+    button_jp='火を消す',
     deliver='',
     counted=False,
 )
@@ -7754,6 +8399,7 @@ QuestTarget_10203506 = QuestTarget(
     step=10203506,
     quest=102035,
     button='灭火',
+    button_jp='火を消す',
     deliver='',
     counted=False,
 )
@@ -7766,6 +8412,7 @@ QuestTarget_10203507 = QuestTarget(
     step=10203507,
     quest=102035,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -7778,6 +8425,7 @@ QuestTarget_10203508 = QuestTarget(
     step=10203508,
     quest=102035,
     button='追上逃跑的嫌犯',
+    button_jp='逃走した容疑者を追いかける',
     deliver='',
     counted=False,
 )
@@ -7790,6 +8438,7 @@ QuestTarget_10203509 = QuestTarget(
     step=10203509,
     quest=102035,
     button='追上逃跑的嫌犯',
+    button_jp='逃走した容疑者を追いかける',
     deliver='',
     counted=False,
 )
@@ -7802,6 +8451,7 @@ QuestTarget_10203510 = QuestTarget(
     step=10203510,
     quest=102035,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -7814,6 +8464,7 @@ QuestTarget_10203511 = QuestTarget(
     step=10203511,
     quest=102035,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -7826,6 +8477,7 @@ QuestTarget_10203512 = QuestTarget(
     step=10203512,
     quest=102035,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -7838,6 +8490,7 @@ QuestTarget_10203513 = QuestTarget(
     step=10203513,
     quest=102035,
     button='跟随乌尔，找到嫌犯',
+    button_jp='ウルについていき、疑わしい者を見つける',
     deliver='',
     counted=False,
 )
@@ -7850,6 +8503,7 @@ QuestTarget_10203514 = QuestTarget(
     step=10203514,
     quest=102035,
     button='返回坠毁现场',
+    button_jp='墜落現場に戻る',
     deliver='',
     counted=False,
 )
@@ -7862,6 +8516,7 @@ QuestTarget_10203515 = QuestTarget(
     step=10203515,
     quest=102035,
     button='潜入坠毁地点',
+    button_jp='墜落地点に潜入する',
     deliver='',
     counted=False,
 )
@@ -7874,6 +8529,7 @@ QuestTarget_10203516 = QuestTarget(
     step=10203516,
     quest=102035,
     button='调查飞空艇残骸',
+    button_jp='飛空船の残骸を調べる',
     deliver='',
     counted=False,
 )
@@ -7886,6 +8542,7 @@ QuestTarget_10203517 = QuestTarget(
     step=10203517,
     quest=102035,
     button='逃离现场',
+    button_jp='現場から逃れる',
     deliver='',
     counted=False,
 )
@@ -7898,6 +8555,7 @@ QuestTarget_10203518 = QuestTarget(
     step=10203518,
     quest=102035,
     button='击退罗吉亚帝国士兵',
+    button_jp='ロージア帝国の兵士を撃退する',
     deliver='',
     counted=False,
 )
@@ -7910,6 +8568,7 @@ QuestTarget_10203519 = QuestTarget(
     step=10203519,
     quest=102035,
     button='返回领主宅邸',
+    button_jp='領主邸に戻る',
     deliver='',
     counted=False,
 )
@@ -7922,6 +8581,7 @@ QuestTarget_10203520 = QuestTarget(
     step=10203520,
     quest=102035,
     button='前往丰获之厅',
+    button_jp='ハーベストホールへ向かう',
     deliver='',
     counted=False,
 )
@@ -7934,6 +8594,7 @@ QuestTarget_10203521 = QuestTarget(
     step=10203521,
     quest=102035,
     button='前往丰获之厅',
+    button_jp='ハーベストホールへ向かう',
     deliver='',
     counted=False,
 )
@@ -7946,6 +8607,7 @@ QuestTarget_10203522 = QuestTarget(
     step=10203522,
     quest=102035,
     button='离开丰获之厅',
+    button_jp='ハーベストホールから出る',
     deliver='',
     counted=False,
 )
@@ -7958,6 +8620,7 @@ QuestTarget_10203601 = QuestTarget(
     step=10203601,
     quest=102036,
     button='调查飞空艇残骸',
+    button_jp='飛空船の残骸を調べる',
     deliver='',
     counted=False,
 )
@@ -7970,6 +8633,7 @@ QuestTarget_10203602 = QuestTarget(
     step=10203602,
     quest=102036,
     button='调查飞空艇残骸',
+    button_jp='飛空船の残骸を調べる',
     deliver='',
     counted=False,
 )
@@ -7982,6 +8646,7 @@ QuestTarget_10400101 = QuestTarget(
     step=10400101,
     quest=104001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -7994,6 +8659,7 @@ QuestTarget_10400102 = QuestTarget(
     step=10400102,
     quest=104001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8006,6 +8672,7 @@ QuestTarget_10400103 = QuestTarget(
     step=10400103,
     quest=104001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8018,6 +8685,7 @@ QuestTarget_10400104 = QuestTarget(
     step=10400104,
     quest=104001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8030,6 +8698,7 @@ QuestTarget_10400105 = QuestTarget(
     step=10400105,
     quest=104001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8042,6 +8711,7 @@ QuestTarget_10400106 = QuestTarget(
     step=10400106,
     quest=104001,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8054,6 +8724,7 @@ QuestTarget_10400107 = QuestTarget(
     step=10400107,
     quest=104001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8066,6 +8737,7 @@ QuestTarget_10400201 = QuestTarget(
     step=10400201,
     quest=104002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8078,6 +8750,7 @@ QuestTarget_10400202 = QuestTarget(
     step=10400202,
     quest=104002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8090,6 +8763,7 @@ QuestTarget_10400203 = QuestTarget(
     step=10400203,
     quest=104002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8102,6 +8776,7 @@ QuestTarget_10400204 = QuestTarget(
     step=10400204,
     quest=104002,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8114,6 +8789,7 @@ QuestTarget_10400205 = QuestTarget(
     step=10400205,
     quest=104002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8126,6 +8802,7 @@ QuestTarget_10400206 = QuestTarget(
     step=10400206,
     quest=104013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8138,6 +8815,7 @@ QuestTarget_10400207 = QuestTarget(
     step=10400207,
     quest=104013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8150,6 +8828,7 @@ QuestTarget_10400208 = QuestTarget(
     step=10400208,
     quest=104013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8162,6 +8841,7 @@ QuestTarget_10400209 = QuestTarget(
     step=10400209,
     quest=104013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8174,6 +8854,7 @@ QuestTarget_10400210 = QuestTarget(
     step=10400210,
     quest=104013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8186,6 +8867,7 @@ QuestTarget_10400211 = QuestTarget(
     step=10400211,
     quest=104013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8198,6 +8880,7 @@ QuestTarget_10400301 = QuestTarget(
     step=10400301,
     quest=104003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8210,6 +8893,7 @@ QuestTarget_10400302 = QuestTarget(
     step=10400302,
     quest=104003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8222,6 +8906,7 @@ QuestTarget_10400303 = QuestTarget(
     step=10400303,
     quest=104003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8234,6 +8919,7 @@ QuestTarget_10400304 = QuestTarget(
     step=10400304,
     quest=104003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8246,6 +8932,7 @@ QuestTarget_10400401 = QuestTarget(
     step=10400401,
     quest=104004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8258,6 +8945,7 @@ QuestTarget_10400402 = QuestTarget(
     step=10400402,
     quest=104004,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8270,6 +8958,7 @@ QuestTarget_10400403 = QuestTarget(
     step=10400403,
     quest=104004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8282,6 +8971,7 @@ QuestTarget_10400404 = QuestTarget(
     step=10400404,
     quest=104004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8294,6 +8984,7 @@ QuestTarget_10400405 = QuestTarget(
     step=10400405,
     quest=104004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8306,6 +8997,7 @@ QuestTarget_10400406 = QuestTarget(
     step=10400406,
     quest=104004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8318,6 +9010,7 @@ QuestTarget_10400501 = QuestTarget(
     step=10400501,
     quest=104005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8330,6 +9023,7 @@ QuestTarget_10400502 = QuestTarget(
     step=10400502,
     quest=104005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8342,6 +9036,7 @@ QuestTarget_10400503 = QuestTarget(
     step=10400503,
     quest=104005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8354,6 +9049,7 @@ QuestTarget_10400504 = QuestTarget(
     step=10400504,
     quest=104005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8366,6 +9062,7 @@ QuestTarget_10400601 = QuestTarget(
     step=10400601,
     quest=104006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8378,6 +9075,7 @@ QuestTarget_10400602 = QuestTarget(
     step=10400602,
     quest=104006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8390,6 +9088,7 @@ QuestTarget_10400603 = QuestTarget(
     step=10400603,
     quest=104006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8402,6 +9101,7 @@ QuestTarget_10400604 = QuestTarget(
     step=10400604,
     quest=104006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8414,6 +9114,7 @@ QuestTarget_10400605 = QuestTarget(
     step=10400605,
     quest=104006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8426,6 +9127,7 @@ QuestTarget_10400606 = QuestTarget(
     step=10400606,
     quest=104006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8438,6 +9140,7 @@ QuestTarget_10400607 = QuestTarget(
     step=10400607,
     quest=104007,
     button='拾取',
+    button_jp='拾う',
     deliver='',
     counted=False,
 )
@@ -8450,6 +9153,7 @@ QuestTarget_10400608 = QuestTarget(
     step=10400608,
     quest=104006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8462,6 +9166,7 @@ QuestTarget_10400701 = QuestTarget(
     step=10400701,
     quest=104007,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8474,6 +9179,7 @@ QuestTarget_10400702 = QuestTarget(
     step=10400702,
     quest=104007,
     button='放置符石',
+    button_jp='封生のルーンを置く',
     deliver='将蕴能符石置入石台。\n封装于其中的卡拉玛将汇入沙漏，激活能源核心。',
     counted=False,
 )
@@ -8486,6 +9192,7 @@ QuestTarget_10400703 = QuestTarget(
     step=10400703,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8498,6 +9205,7 @@ QuestTarget_10400704 = QuestTarget(
     step=10400704,
     quest=104011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8510,6 +9218,7 @@ QuestTarget_10400705 = QuestTarget(
     step=10400705,
     quest=104012,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8522,6 +9231,7 @@ QuestTarget_10400706 = QuestTarget(
     step=10400706,
     quest=104011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8534,6 +9244,7 @@ QuestTarget_10400707 = QuestTarget(
     step=10400707,
     quest=104011,
     button='拾取',
+    button_jp='拾う',
     deliver='',
     counted=False,
 )
@@ -8546,6 +9257,7 @@ QuestTarget_10400708 = QuestTarget(
     step=10400708,
     quest=104011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8558,6 +9270,7 @@ QuestTarget_10400709 = QuestTarget(
     step=10400709,
     quest=104011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8570,6 +9283,7 @@ QuestTarget_10400710 = QuestTarget(
     step=10400710,
     quest=104011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8582,6 +9296,7 @@ QuestTarget_10400711 = QuestTarget(
     step=10400711,
     quest=104011,
     button='放置符石',
+    button_jp='封生のルーンを置く',
     deliver='将蕴能符石置入石台。\n封装于其中的卡拉玛将汇入沙漏，激活能源核心。',
     counted=False,
 )
@@ -8594,6 +9309,7 @@ QuestTarget_10400712 = QuestTarget(
     step=10400712,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8606,6 +9322,7 @@ QuestTarget_10400713 = QuestTarget(
     step=10400713,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8618,6 +9335,7 @@ QuestTarget_10400714 = QuestTarget(
     step=10400714,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8630,6 +9348,7 @@ QuestTarget_10400715 = QuestTarget(
     step=10400715,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8642,6 +9361,7 @@ QuestTarget_10400716 = QuestTarget(
     step=10400716,
     quest=104012,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8654,6 +9374,7 @@ QuestTarget_10400717 = QuestTarget(
     step=10400717,
     quest=104012,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8666,6 +9387,7 @@ QuestTarget_10400718 = QuestTarget(
     step=10400718,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8678,6 +9400,7 @@ QuestTarget_10400719 = QuestTarget(
     step=10400719,
     quest=104012,
     button='拾取',
+    button_jp='拾う',
     deliver='',
     counted=False,
 )
@@ -8690,6 +9413,7 @@ QuestTarget_10400720 = QuestTarget(
     step=10400720,
     quest=104012,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8702,6 +9426,7 @@ QuestTarget_10400721 = QuestTarget(
     step=10400721,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8714,6 +9439,7 @@ QuestTarget_10400722 = QuestTarget(
     step=10400722,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8726,6 +9452,7 @@ QuestTarget_10400723 = QuestTarget(
     step=10400723,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8738,6 +9465,7 @@ QuestTarget_10400724 = QuestTarget(
     step=10400724,
     quest=104012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8750,6 +9478,7 @@ QuestTarget_10400725 = QuestTarget(
     step=10400725,
     quest=104012,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8762,6 +9491,7 @@ QuestTarget_10400726 = QuestTarget(
     step=10400726,
     quest=104012,
     button='放置符石',
+    button_jp='封生のルーンを置く',
     deliver='将蕴能符石置入石台。\n封装于其中的卡拉玛将汇入沙漏，激活能源核心。',
     counted=False,
 )
@@ -8774,6 +9504,7 @@ QuestTarget_10400802 = QuestTarget(
     step=10400802,
     quest=104008,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8786,6 +9517,7 @@ QuestTarget_10400803 = QuestTarget(
     step=10400803,
     quest=104008,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8798,6 +9530,7 @@ QuestTarget_10400804 = QuestTarget(
     step=10400804,
     quest=104009,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8810,6 +9543,7 @@ QuestTarget_10400805 = QuestTarget(
     step=10400805,
     quest=104009,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8822,6 +9556,7 @@ QuestTarget_10400901 = QuestTarget(
     step=10400901,
     quest=104009,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8834,6 +9569,7 @@ QuestTarget_10400902 = QuestTarget(
     step=10400902,
     quest=104009,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8846,6 +9582,7 @@ QuestTarget_10400903 = QuestTarget(
     step=10400903,
     quest=104014,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8858,6 +9595,7 @@ QuestTarget_10401001 = QuestTarget(
     step=10401001,
     quest=104015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8870,6 +9608,7 @@ QuestTarget_10401002 = QuestTarget(
     step=10401002,
     quest=104015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8882,6 +9621,7 @@ QuestTarget_10401003 = QuestTarget(
     step=10401003,
     quest=104015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8894,6 +9634,7 @@ QuestTarget_10401004 = QuestTarget(
     step=10401004,
     quest=104015,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8906,6 +9647,7 @@ QuestTarget_10401005 = QuestTarget(
     step=10401005,
     quest=104015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -8918,6 +9660,7 @@ QuestTarget_10401006 = QuestTarget(
     step=10401006,
     quest=104015,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8930,6 +9673,7 @@ QuestTarget_10401007 = QuestTarget(
     step=10401007,
     quest=104015,
     button='注入卡拉玛',
+    button_jp='カルマを注入する',
     deliver='',
     counted=False,
 )
@@ -8942,6 +9686,7 @@ QuestTarget_10401008 = QuestTarget(
     step=10401008,
     quest=104010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -8954,6 +9699,7 @@ QuestTarget_10401009 = QuestTarget(
     step=10401009,
     quest=104010,
     button='插入石板',
+    button_jp='石板を差し込む',
     deliver='将塑流之契置入石台。\n静待尘封的龙代制器自漫长沉眠中苏醒。',
     counted=False,
 )
@@ -8966,6 +9712,7 @@ QuestTarget_10401010 = QuestTarget(
     step=10401010,
     quest=104011,
     button='离开遗迹',
+    button_jp='遺跡を離れる',
     deliver='',
     counted=False,
 )
@@ -8978,6 +9725,7 @@ QuestTarget_10600301 = QuestTarget(
     step=10600301,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -8990,6 +9738,7 @@ QuestTarget_10600302 = QuestTarget(
     step=10600302,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9002,6 +9751,7 @@ QuestTarget_10600303 = QuestTarget(
     step=10600303,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9014,6 +9764,7 @@ QuestTarget_10600304 = QuestTarget(
     step=10600304,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9026,6 +9777,7 @@ QuestTarget_10600305 = QuestTarget(
     step=10600305,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9038,6 +9790,7 @@ QuestTarget_10600306 = QuestTarget(
     step=10600306,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9050,6 +9803,7 @@ QuestTarget_10600307 = QuestTarget(
     step=10600307,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9062,6 +9816,7 @@ QuestTarget_10600308 = QuestTarget(
     step=10600308,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9074,6 +9829,7 @@ QuestTarget_10600309 = QuestTarget(
     step=10600309,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9086,6 +9842,7 @@ QuestTarget_10600310 = QuestTarget(
     step=10600310,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9098,6 +9855,7 @@ QuestTarget_10600311 = QuestTarget(
     step=10600311,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9110,6 +9868,7 @@ QuestTarget_10600312 = QuestTarget(
     step=10600312,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9122,6 +9881,7 @@ QuestTarget_10600313 = QuestTarget(
     step=10600313,
     quest=106003,
     button='向前走走',
+    button_jp='前へ進む',
     deliver='',
     counted=False,
 )
@@ -9134,6 +9894,7 @@ QuestTarget_10600314 = QuestTarget(
     step=10600314,
     quest=106003,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9146,6 +9907,7 @@ QuestTarget_10600401 = QuestTarget(
     step=10600401,
     quest=106004,
     button='与苗鸡星结',
+    button_jp='キャベッコとスターリンクする',
     deliver='',
     counted=False,
 )
@@ -9158,6 +9920,7 @@ QuestTarget_10600402 = QuestTarget(
     step=10600402,
     quest=106004,
     button='与苗鸡星结',
+    button_jp='キャベッコとスターリンクする',
     deliver='',
     counted=False,
 )
@@ -9170,6 +9933,7 @@ QuestTarget_10600403 = QuestTarget(
     step=10600403,
     quest=106004,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -9182,6 +9946,7 @@ QuestTarget_10600404 = QuestTarget(
     step=10600404,
     quest=106004,
     button='施放奇波技能',
+    button_jp='キボのスキルを発動',
     deliver='',
     counted=False,
 )
@@ -9194,6 +9959,7 @@ QuestTarget_10600405 = QuestTarget(
     step=10600405,
     quest=106004,
     button='开启宝箱',
+    button_jp='宝箱を開ける',
     deliver='',
     counted=False,
 )
@@ -9206,6 +9972,7 @@ QuestTarget_10600406 = QuestTarget(
     step=10600406,
     quest=106004,
     button='进入遗迹',
+    button_jp='遺跡に入る',
     deliver='',
     counted=False,
 )
@@ -9218,6 +9985,7 @@ QuestTarget_10600407 = QuestTarget(
     step=10600407,
     quest=106004,
     button='-',
+    button_jp='-',
     deliver='',
     counted=False,
 )
@@ -9230,6 +9998,7 @@ QuestTarget_10600408 = QuestTarget(
     step=10600408,
     quest=106004,
     button='击败暗焰兽',
+    button_jp='シャドウブレイズを倒す',
     deliver='',
     counted=False,
 )
@@ -9242,6 +10011,7 @@ QuestTarget_10600409 = QuestTarget(
     step=10600409,
     quest=106004,
     button='击败暗焰兽',
+    button_jp='シャドウブレイズを倒す',
     deliver='',
     counted=False,
 )
@@ -9254,6 +10024,7 @@ QuestTarget_10701643 = QuestTarget(
     step=10701643,
     quest=107016,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9266,6 +10037,7 @@ QuestTarget_20200100 = QuestTarget(
     step=20200100,
     quest=202001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9278,6 +10050,7 @@ QuestTarget_20200101 = QuestTarget(
     step=20200101,
     quest=202001,
     button='进入领主宅邸',
+    button_jp='領主邸に入る',
     deliver='',
     counted=False,
 )
@@ -9290,6 +10063,7 @@ QuestTarget_20200102 = QuestTarget(
     step=20200102,
     quest=202001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9302,6 +10076,7 @@ QuestTarget_20200103 = QuestTarget(
     step=20200103,
     quest=202001,
     button='跟随',
+    button_jp='追従',
     deliver='',
     counted=False,
 )
@@ -9314,6 +10089,7 @@ QuestTarget_20200104 = QuestTarget(
     step=20200104,
     quest=202001,
     button='询问奖品',
+    button_jp='景品について尋ねる',
     deliver='',
     counted=False,
 )
@@ -9326,6 +10102,7 @@ QuestTarget_20200105 = QuestTarget(
     step=20200105,
     quest=202001,
     button='奇波对决',
+    button_jp='キボファイト',
     deliver='',
     counted=False,
 )
@@ -9338,6 +10115,7 @@ QuestTarget_20200106 = QuestTarget(
     step=20200106,
     quest=202001,
     button='领奖',
+    button_jp='報酬を受け取る',
     deliver='',
     counted=False,
 )
@@ -9350,6 +10128,7 @@ QuestTarget_20200107 = QuestTarget(
     step=20200107,
     quest=202001,
     button='与索菲亚交谈',
+    button_jp='ソフィアと話す',
     deliver='',
     counted=False,
 )
@@ -9362,6 +10141,7 @@ QuestTarget_20200108 = QuestTarget(
     step=20200108,
     quest=202001,
     button='把包装纸给摩空球嗅',
+    button_jp='包装紙の匂いを嗅がせる',
     deliver='',
     counted=False,
 )
@@ -9374,6 +10154,7 @@ QuestTarget_20200109 = QuestTarget(
     step=20200109,
     quest=202001,
     button='跟随摩空球',
+    button_jp='モーキュンについて行く',
     deliver='',
     counted=False,
 )
@@ -9386,6 +10167,7 @@ QuestTarget_20200110 = QuestTarget(
     step=20200110,
     quest=202001,
     button='关于瓷娃娃',
+    button_jp='磁器人形について',
     deliver='',
     counted=False,
 )
@@ -9398,6 +10180,7 @@ QuestTarget_20200111 = QuestTarget(
     step=20200111,
     quest=202001,
     button='交还瓷娃娃',
+    button_jp='磁器人形を返却する',
     deliver='',
     counted=False,
 )
@@ -9410,6 +10193,7 @@ QuestTarget_20200501 = QuestTarget(
     step=20200501,
     quest=202005,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -9422,6 +10206,7 @@ QuestTarget_20200502 = QuestTarget(
     step=20200502,
     quest=202005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9434,6 +10219,7 @@ QuestTarget_20200503 = QuestTarget(
     step=20200503,
     quest=202005,
     button='吹散落叶堆',
+    button_jp='落ち葉の山を吹き飛ばす',
     deliver='',
     counted=False,
 )
@@ -9446,6 +10232,7 @@ QuestTarget_20200504 = QuestTarget(
     step=20200504,
     quest=202005,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -9458,6 +10245,7 @@ QuestTarget_20200505 = QuestTarget(
     step=20200505,
     quest=202005,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -9470,6 +10258,7 @@ QuestTarget_20200506 = QuestTarget(
     step=20200506,
     quest=202005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -9482,6 +10271,7 @@ QuestTarget_20200507 = QuestTarget(
     step=20200507,
     quest=202005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9494,6 +10284,7 @@ QuestTarget_20200508 = QuestTarget(
     step=20200508,
     quest=202005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9506,6 +10297,7 @@ QuestTarget_20200509 = QuestTarget(
     step=20200509,
     quest=202005,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=True,
 )
@@ -9518,6 +10310,7 @@ QuestTarget_20200510 = QuestTarget(
     step=20200510,
     quest=202005,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=True,
 )
@@ -9530,6 +10323,7 @@ QuestTarget_20200511 = QuestTarget(
     step=20200511,
     quest=202005,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=True,
 )
@@ -9542,6 +10336,7 @@ QuestTarget_20200512 = QuestTarget(
     step=20200512,
     quest=202005,
     button='交付',
+    button_jp='渡す',
     deliver='让布鲁达尝尝新鲜采摘的桃荔子吧。',
     counted=False,
 )
@@ -9554,6 +10349,7 @@ QuestTarget_20200513 = QuestTarget(
     step=20200513,
     quest=202005,
     button='查看',
+    button_jp='確認する',
     deliver='',
     counted=False,
 )
@@ -9566,6 +10362,7 @@ QuestTarget_20200700 = QuestTarget(
     step=20200700,
     quest=202007,
     button='倾听咕咕的烦恼',
+    button_jp='ポポの悩みを聞く',
     deliver='',
     counted=False,
 )
@@ -9578,6 +10375,7 @@ QuestTarget_20200701 = QuestTarget(
     step=20200701,
     quest=202007,
     button='咕咕的烦恼',
+    button_jp='ポポの悩み',
     deliver='',
     counted=False,
 )
@@ -9590,6 +10388,7 @@ QuestTarget_20200702 = QuestTarget(
     step=20200702,
     quest=202007,
     button='收集露水',
+    button_jp='露を集める',
     deliver='',
     counted=False,
 )
@@ -9602,6 +10401,7 @@ QuestTarget_20200703 = QuestTarget(
     step=20200703,
     quest=202007,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -9614,6 +10414,7 @@ QuestTarget_20200704 = QuestTarget(
     step=20200704,
     quest=202007,
     button='请求',
+    button_jp='依頼',
     deliver='',
     counted=False,
 )
@@ -9626,6 +10427,7 @@ QuestTarget_20200705 = QuestTarget(
     step=20200705,
     quest=202007,
     button='露露的请求',
+    button_jp='ルルの依頼',
     deliver='',
     counted=False,
 )
@@ -9638,6 +10440,7 @@ QuestTarget_20200706 = QuestTarget(
     step=20200706,
     quest=202007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9650,6 +10453,7 @@ QuestTarget_20200708 = QuestTarget(
     step=20200708,
     quest=202007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9662,6 +10466,7 @@ QuestTarget_20201500 = QuestTarget(
     step=20201500,
     quest=202015,
     button='异常的动静',
+    button_jp='異様な物音',
     deliver='',
     counted=False,
 )
@@ -9674,6 +10479,7 @@ QuestTarget_20201501 = QuestTarget(
     step=20201501,
     quest=202015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9686,6 +10492,7 @@ QuestTarget_20201502 = QuestTarget(
     step=20201502,
     quest=202015,
     button='前往卡拉玛娜湖',
+    button_jp='カルマーナ湖へ向かう',
     deliver='',
     counted=False,
 )
@@ -9698,6 +10505,7 @@ QuestTarget_20201503 = QuestTarget(
     step=20201503,
     quest=202015,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -9710,6 +10518,7 @@ QuestTarget_20201504 = QuestTarget(
     step=20201504,
     quest=202015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9722,6 +10531,7 @@ QuestTarget_20201505 = QuestTarget(
     step=20201505,
     quest=202015,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9734,6 +10544,7 @@ QuestTarget_20201506 = QuestTarget(
     step=20201506,
     quest=202015,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -9746,6 +10557,7 @@ QuestTarget_20201507 = QuestTarget(
     step=20201507,
     quest=202015,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -9758,6 +10570,7 @@ QuestTarget_20201508 = QuestTarget(
     step=20201508,
     quest=202015,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -9770,6 +10583,7 @@ QuestTarget_20201509 = QuestTarget(
     step=20201509,
     quest=202015,
     button='采集5个焰光石原石',
+    button_jp='焔光の原石を5つ採集する',
     deliver='',
     counted=True,
 )
@@ -9782,6 +10596,7 @@ QuestTarget_20201510 = QuestTarget(
     step=20201510,
     quest=202015,
     button='交还矿石',
+    button_jp='鉱石を返却する',
     deliver='将矿石交还给星云伊欧。',
     counted=False,
 )
@@ -9794,6 +10609,7 @@ QuestTarget_20202501 = QuestTarget(
     step=20202501,
     quest=202025,
     button='解决栗栗花的烦恼',
+    button_jp='リリカの悩みを解決する',
     deliver='',
     counted=False,
 )
@@ -9806,6 +10622,7 @@ QuestTarget_20202502 = QuestTarget(
     step=20202502,
     quest=202025,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9818,6 +10635,7 @@ QuestTarget_20202503 = QuestTarget(
     step=20202503,
     quest=202025,
     button='告知结果',
+    button_jp='結果を知らせる',
     deliver='',
     counted=False,
 )
@@ -9830,6 +10648,7 @@ QuestTarget_20300301 = QuestTarget(
     step=20300301,
     quest=203003,
     button='和桑蒂娅交谈',
+    button_jp='サンディアと話す',
     deliver='',
     counted=False,
 )
@@ -9842,6 +10661,7 @@ QuestTarget_20300302 = QuestTarget(
     step=20300302,
     quest=203003,
     button='前往牧场',
+    button_jp='牧場へ向かう',
     deliver='',
     counted=False,
 )
@@ -9854,6 +10674,7 @@ QuestTarget_20300303 = QuestTarget(
     step=20300303,
     quest=203003,
     button='调查农场',
+    button_jp='農場を調査する',
     deliver='',
     counted=False,
 )
@@ -9866,6 +10687,7 @@ QuestTarget_20300304 = QuestTarget(
     step=20300304,
     quest=203003,
     button='放置兽肉',
+    button_jp='獣肉を置く',
     deliver='',
     counted=False,
 )
@@ -9878,6 +10700,7 @@ QuestTarget_20300305 = QuestTarget(
     step=20300305,
     quest=203003,
     button='寻找咩嗷仔的踪迹',
+    button_jp='メーフィの痕跡を探す',
     deliver='',
     counted=False,
 )
@@ -9890,6 +10713,7 @@ QuestTarget_20300306 = QuestTarget(
     step=20300306,
     quest=203003,
     button='赶走环尾猴',
+    button_jp='ワオッキーを追い払う',
     deliver='',
     counted=False,
 )
@@ -9902,6 +10726,7 @@ QuestTarget_20300307 = QuestTarget(
     step=20300307,
     quest=203003,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -9914,6 +10739,7 @@ QuestTarget_20300308 = QuestTarget(
     step=20300308,
     quest=203003,
     button='和桑蒂娅交谈',
+    button_jp='サンディアと話す',
     deliver='',
     counted=False,
 )
@@ -9926,6 +10752,7 @@ QuestTarget_20300309 = QuestTarget(
     step=20300309,
     quest=203003,
     button='找到咩嗷仔',
+    button_jp='メーフィを見つける',
     deliver='',
     counted=False,
 )
@@ -9938,6 +10765,7 @@ QuestTarget_20300400 = QuestTarget(
     step=20300401,
     quest=203004,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -9950,6 +10778,7 @@ QuestTarget_20300401 = QuestTarget(
     step=20300401,
     quest=203004,
     button='询问发生了什么',
+    button_jp='なにが起きたか尋ねる',
     deliver='',
     counted=False,
 )
@@ -9962,6 +10791,7 @@ QuestTarget_20300402 = QuestTarget(
     step=20300402,
     quest=203004,
     button='关于融冬湖的事…',
+    button_jp='メルトレイクについて……',
     deliver='',
     counted=False,
 )
@@ -9974,6 +10804,7 @@ QuestTarget_20300403 = QuestTarget(
     step=20300403,
     quest=203004,
     button='前往融冬湖',
+    button_jp='メルトレイクへ向かう',
     deliver='',
     counted=False,
 )
@@ -9986,6 +10817,7 @@ QuestTarget_20300404 = QuestTarget(
     step=20300404,
     quest=203004,
     button='找到电锯螳和导电螳',
+    button_jp='エレキカッターとエレキリーを見つける',
     deliver='',
     counted=False,
 )
@@ -9998,6 +10830,7 @@ QuestTarget_20300405 = QuestTarget(
     step=20300405,
     quest=203004,
     button='击败电锯螳',
+    button_jp='エレキカッターを倒す',
     deliver='',
     counted=False,
 )
@@ -10010,6 +10843,7 @@ QuestTarget_20300406 = QuestTarget(
     step=20300406,
     quest=203004,
     button='击败赤蝎团',
+    button_jp='赤蠍団を倒す',
     deliver='',
     counted=False,
 )
@@ -10022,6 +10856,7 @@ QuestTarget_20300407 = QuestTarget(
     step=20300407,
     quest=203004,
     button='找到能源装置',
+    button_jp='エネルギーコアを見つける',
     deliver='',
     counted=False,
 )
@@ -10034,6 +10869,7 @@ QuestTarget_20300408 = QuestTarget(
     step=20300408,
     quest=203004,
     button='赠送能源装置',
+    button_jp='エネルギーコアをプレゼントする',
     deliver='将能源装置送给电锯螳。',
     counted=False,
 )
@@ -10046,6 +10882,7 @@ QuestTarget_20300800 = QuestTarget(
     step=20300800,
     quest=203008,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10058,6 +10895,7 @@ QuestTarget_20300801 = QuestTarget(
     step=20300801,
     quest=203008,
     button='听听大家在聊什么',
+    button_jp='みんなが何を話しているか聞く',
     deliver='',
     counted=False,
 )
@@ -10070,6 +10908,7 @@ QuestTarget_20300803 = QuestTarget(
     step=20300803,
     quest=203008,
     button='拾取河中货物',
+    button_jp='川から荷物を拾う',
     deliver='',
     counted=True,
 )
@@ -10082,6 +10921,7 @@ QuestTarget_20300804 = QuestTarget(
     step=20300804,
     quest=203008,
     button='前往融冬湖',
+    button_jp='メルトレイクへ向かう',
     deliver='',
     counted=False,
 )
@@ -10094,6 +10934,7 @@ QuestTarget_20300805 = QuestTarget(
     step=20300805,
     quest=203008,
     button='与爆爆鲨作战',
+    button_jp='ボマークを倒す',
     deliver='',
     counted=False,
 )
@@ -10106,6 +10947,7 @@ QuestTarget_20300806 = QuestTarget(
     step=20300806,
     quest=203008,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -10118,6 +10960,7 @@ QuestTarget_20300807 = QuestTarget(
     step=20300807,
     quest=203008,
     button='提交',
+    button_jp='渡す',
     deliver='提交10个软木',
     counted=False,
 )
@@ -10130,6 +10973,7 @@ QuestTarget_20300808 = QuestTarget(
     step=20300808,
     quest=203008,
     button='布置红宝石的装置',
+    button_jp='ルビーナの装置を設置する',
     deliver='',
     counted=False,
 )
@@ -10142,6 +10986,7 @@ QuestTarget_20300809 = QuestTarget(
     step=20300809,
     quest=203008,
     button='等到第二天',
+    button_jp='翌日まで待つ',
     deliver='',
     counted=False,
 )
@@ -10154,6 +10999,7 @@ QuestTarget_20300810 = QuestTarget(
     step=20300810,
     quest=203008,
     button='前往贡多洛镇',
+    button_jp='ゴンドーロへ向かう',
     deliver='',
     counted=False,
 )
@@ -10166,6 +11012,7 @@ QuestTarget_20300818 = QuestTarget(
     step=20300818,
     quest=203008,
     button='前往爆爆鲨出现的地方',
+    button_jp='ボマークの出現場所へ向かう',
     deliver='',
     counted=False,
 )
@@ -10178,6 +11025,7 @@ QuestTarget_20300900 = QuestTarget(
     step=20300900,
     quest=203009,
     button='遇到了什么麻烦吗？',
+    button_jp='なにかお困りですか？',
     deliver='',
     counted=False,
 )
@@ -10190,6 +11038,7 @@ QuestTarget_20300901 = QuestTarget(
     step=20300901,
     quest=203009,
     button='帮艾妮丝找到种子',
+    button_jp='アニスを手伝って種を見つける',
     deliver='',
     counted=False,
 )
@@ -10202,6 +11051,7 @@ QuestTarget_20300902 = QuestTarget(
     step=20300902,
     quest=203009,
     button='交付花种',
+    button_jp='花の種を渡す',
     deliver='',
     counted=False,
 )
@@ -10214,6 +11064,7 @@ QuestTarget_20300903 = QuestTarget(
     step=20300903,
     quest=203009,
     button='返回迷迹森林',
+    button_jp='迷跡の森に戻る',
     deliver='',
     counted=False,
 )
@@ -10226,6 +11077,7 @@ QuestTarget_20300904 = QuestTarget(
     step=20300904,
     quest=203009,
     button='前去查看情况',
+    button_jp='状況を確認しに行く',
     deliver='',
     counted=False,
 )
@@ -10238,6 +11090,7 @@ QuestTarget_20300905 = QuestTarget(
     step=20300905,
     quest=203009,
     button='阻止赤蝎团',
+    button_jp='赤蠍団を阻止する',
     deliver='',
     counted=False,
 )
@@ -10250,6 +11103,7 @@ QuestTarget_20300906 = QuestTarget(
     step=20300906,
     quest=203009,
     button='为林蓬蓬包扎伤口',
+    button_jp='リンディの傷を手当てする',
     deliver='',
     counted=False,
 )
@@ -10262,6 +11116,7 @@ QuestTarget_20300907 = QuestTarget(
     step=20300907,
     quest=203009,
     button='跟随林蓬蓬前进',
+    button_jp='リンディについて進む',
     deliver='',
     counted=False,
 )
@@ -10274,6 +11129,7 @@ QuestTarget_20300908 = QuestTarget(
     step=20300908,
     quest=203009,
     button='清除苏亚化痕迹',
+    button_jp='スーニヤの侵蝕の痕跡を浄化する',
     deliver='',
     counted=False,
 )
@@ -10286,6 +11142,7 @@ QuestTarget_20400300 = QuestTarget(
     step=20400300,
     quest=204003,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10298,6 +11155,7 @@ QuestTarget_20400301 = QuestTarget(
     step=20400301,
     quest=204003,
     button='一起发传单',
+    button_jp='一緒にチラシを配りに行く',
     deliver='',
     counted=False,
 )
@@ -10310,6 +11168,7 @@ QuestTarget_20400302 = QuestTarget(
     step=20400302,
     quest=204003,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10322,6 +11181,7 @@ QuestTarget_20400303 = QuestTarget(
     step=20400303,
     quest=204003,
     button='摸摸啵啵丁',
+    button_jp='ポポティを撫でる',
     deliver='',
     counted=False,
 )
@@ -10334,6 +11194,7 @@ QuestTarget_20400304 = QuestTarget(
     step=20400304,
     quest=204003,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10346,6 +11207,7 @@ QuestTarget_20400305 = QuestTarget(
     step=20400305,
     quest=204003,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10358,6 +11220,7 @@ QuestTarget_20400306 = QuestTarget(
     step=20400306,
     quest=204003,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10370,6 +11233,7 @@ QuestTarget_20400307 = QuestTarget(
     step=20400307,
     quest=204003,
     button='购买材料',
+    button_jp='素材を購入する',
     deliver='',
     counted=False,
 )
@@ -10382,6 +11246,7 @@ QuestTarget_20400308 = QuestTarget(
     step=20400308,
     quest=204003,
     button='把材料交给赛罗罗',
+    button_jp='素材をシロロに渡す',
     deliver='将材料交给赛罗罗。',
     counted=False,
 )
@@ -10394,6 +11259,7 @@ QuestTarget_20400309 = QuestTarget(
     step=20400309,
     quest=204003,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10406,6 +11272,7 @@ QuestTarget_20400401 = QuestTarget(
     step=20400401,
     quest=204004,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10418,6 +11285,7 @@ QuestTarget_20400402 = QuestTarget(
     step=20400402,
     quest=204004,
     button='给尖牙虎上药',
+    button_jp='ティーガに薬を塗る',
     deliver='',
     counted=False,
 )
@@ -10430,6 +11298,7 @@ QuestTarget_20400403 = QuestTarget(
     step=20400403,
     quest=204004,
     button='等待第二天清晨',
+    button_jp='翌朝まで待つ',
     deliver='',
     counted=False,
 )
@@ -10442,6 +11311,7 @@ QuestTarget_20400404 = QuestTarget(
     step=20400404,
     quest=204004,
     button='去探望尖牙虎',
+    button_jp='ティーガの様子を見に行く',
     deliver='',
     counted=False,
 )
@@ -10454,6 +11324,7 @@ QuestTarget_20400405 = QuestTarget(
     step=20400405,
     quest=204004,
     button='护送尖牙虎',
+    button_jp='ティーガを護送する',
     deliver='',
     counted=False,
 )
@@ -10466,6 +11337,7 @@ QuestTarget_20400406 = QuestTarget(
     step=20400406,
     quest=204004,
     button='离开融冬湖',
+    button_jp='メルトレイクを離れる',
     deliver='',
     counted=False,
 )
@@ -10478,6 +11350,7 @@ QuestTarget_20400407 = QuestTarget(
     step=20400407,
     quest=204004,
     button='击败凶兽',
+    button_jp='凶獣を倒す',
     deliver='',
     counted=False,
 )
@@ -10490,6 +11363,7 @@ QuestTarget_20400408 = QuestTarget(
     step=20400408,
     quest=204004,
     button='与科林交谈',
+    button_jp='コリンと話す',
     deliver='',
     counted=False,
 )
@@ -10502,6 +11376,7 @@ QuestTarget_20401001 = QuestTarget(
     step=20401001,
     quest=204010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10514,6 +11389,7 @@ QuestTarget_20401002 = QuestTarget(
     step=20401002,
     quest=204010,
     button='将药草交给游客',
+    button_jp='観光客に薬草を渡す',
     deliver='将喵须草交给游客。',
     counted=False,
 )
@@ -10526,6 +11402,7 @@ QuestTarget_20401003 = QuestTarget(
     step=20401003,
     quest=204010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10538,6 +11415,7 @@ QuestTarget_20401004 = QuestTarget(
     step=20401004,
     quest=204010,
     button='靠近松野鹿',
+    button_jp='ブラウディに近づく',
     deliver='',
     counted=False,
 )
@@ -10550,6 +11428,7 @@ QuestTarget_20401005 = QuestTarget(
     step=20401005,
     quest=204010,
     button='救下游客',
+    button_jp='観光客を救出する',
     deliver='',
     counted=False,
 )
@@ -10562,6 +11441,7 @@ QuestTarget_20401006 = QuestTarget(
     step=20401006,
     quest=204010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10574,6 +11454,7 @@ QuestTarget_20401007 = QuestTarget(
     step=20401007,
     quest=204010,
     button='尝试亲近松野鹿',
+    button_jp='ブラウディに近づいてみる',
     deliver='',
     counted=False,
 )
@@ -10586,6 +11467,7 @@ QuestTarget_20401008 = QuestTarget(
     step=20401008,
     quest=204010,
     button='帮游客拍照',
+    button_jp='観光客の写真を撮る',
     deliver='',
     counted=False,
 )
@@ -10598,6 +11480,7 @@ QuestTarget_20401009 = QuestTarget(
     step=20401009,
     quest=204010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10610,6 +11493,7 @@ QuestTarget_20600100 = QuestTarget(
     step=20600100,
     quest=206001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10622,6 +11506,7 @@ QuestTarget_20600101 = QuestTarget(
     step=20600101,
     quest=206001,
     button='拯救赤焰',
+    button_jp='フレイムを救出する',
     deliver='',
     counted=False,
 )
@@ -10634,6 +11519,7 @@ QuestTarget_20600102 = QuestTarget(
     step=20600102,
     quest=206001,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -10646,6 +11532,7 @@ QuestTarget_20600103 = QuestTarget(
     step=20600103,
     quest=206001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10658,6 +11545,7 @@ QuestTarget_20600104 = QuestTarget(
     step=20600104,
     quest=500002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10670,6 +11558,7 @@ QuestTarget_20600105 = QuestTarget(
     step=20600105,
     quest=500002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10682,6 +11571,7 @@ QuestTarget_20600106 = QuestTarget(
     step=20600106,
     quest=500002,
     button='向果园前进',
+    button_jp='果樹園へ向かう',
     deliver='',
     counted=False,
 )
@@ -10694,6 +11584,7 @@ QuestTarget_20600107 = QuestTarget(
     step=20600107,
     quest=500002,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -10706,6 +11597,7 @@ QuestTarget_20600108 = QuestTarget(
     step=20600108,
     quest=500002,
     button='捡起野猪牙',
+    button_jp='ボアラーガの牙を拾う',
     deliver='',
     counted=False,
 )
@@ -10718,6 +11610,7 @@ QuestTarget_20600109 = QuestTarget(
     step=20600109,
     quest=500002,
     button='交付',
+    button_jp='渡す',
     deliver='将野猪牙交给沃夫。',
     counted=False,
 )
@@ -10730,6 +11623,7 @@ QuestTarget_20600110 = QuestTarget(
     step=20600110,
     quest=500002,
     button='撞开栅栏',
+    button_jp='柵を突き破る',
     deliver='',
     counted=False,
 )
@@ -10742,6 +11636,7 @@ QuestTarget_20600111 = QuestTarget(
     step=20600111,
     quest=500002,
     button='进入果园',
+    button_jp='果樹園に入る',
     deliver='',
     counted=False,
 )
@@ -10754,6 +11649,7 @@ QuestTarget_20600112 = QuestTarget(
     step=20600112,
     quest=500002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10766,6 +11662,7 @@ QuestTarget_20600113 = QuestTarget(
     step=20600113,
     quest=206001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10778,6 +11675,7 @@ QuestTarget_20601100 = QuestTarget(
     step=20601100,
     quest=206011,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10790,6 +11688,7 @@ QuestTarget_20601101 = QuestTarget(
     step=20601101,
     quest=206011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -10802,6 +11701,7 @@ QuestTarget_20601102 = QuestTarget(
     step=20601102,
     quest=206011,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -10814,6 +11714,7 @@ QuestTarget_20601103 = QuestTarget(
     step=20601103,
     quest=206011,
     button='交付',
+    button_jp='渡す',
     deliver='喂菲尔服下水霖花。',
     counted=False,
 )
@@ -10826,6 +11727,7 @@ QuestTarget_20601104 = QuestTarget(
     step=20601104,
     quest=206011,
     button='展示默契',
+    button_jp='コンビネーションを見せる',
     deliver='',
     counted=False,
 )
@@ -10838,6 +11740,7 @@ QuestTarget_20601105 = QuestTarget(
     step=20601105,
     quest=206011,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10850,6 +11753,7 @@ QuestTarget_20601106 = QuestTarget(
     step=20601106,
     quest=206011,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -10862,6 +11766,7 @@ QuestTarget_20601107 = QuestTarget(
     step=20601107,
     quest=206011,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10874,6 +11779,7 @@ QuestTarget_20601108 = QuestTarget(
     step=20601108,
     quest=206011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -10886,6 +11792,7 @@ QuestTarget_20601109 = QuestTarget(
     step=20601109,
     quest=206011,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10898,6 +11805,7 @@ QuestTarget_20602100 = QuestTarget(
     step=20602100,
     quest=206021,
     button='丽莎奶奶的烦恼',
+    button_jp='リサおばあちゃんの悩み',
     deliver='',
     counted=False,
 )
@@ -10910,6 +11818,7 @@ QuestTarget_20602101 = QuestTarget(
     step=20602101,
     quest=206021,
     button='丽莎奶奶的烦恼',
+    button_jp='リサおばあちゃんの悩み',
     deliver='',
     counted=False,
 )
@@ -10922,6 +11831,7 @@ QuestTarget_20602102 = QuestTarget(
     step=20602102,
     quest=206021,
     button='调查可疑点',
+    button_jp='不審な点を調査',
     deliver='',
     counted=False,
 )
@@ -10934,6 +11844,7 @@ QuestTarget_20602103 = QuestTarget(
     step=20602103,
     quest=206021,
     button='驱赶嘻哈蝠',
+    button_jp='ニャバットを追い払う',
     deliver='',
     counted=False,
 )
@@ -10946,6 +11857,7 @@ QuestTarget_20602104 = QuestTarget(
     step=20602104,
     quest=206021,
     button='笑脸的真面目',
+    button_jp='笑顔の正体',
     deliver='',
     counted=False,
 )
@@ -10958,6 +11870,7 @@ QuestTarget_20602105 = QuestTarget(
     step=20602105,
     quest=206021,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -10970,6 +11883,7 @@ QuestTarget_20602106 = QuestTarget(
     step=20602106,
     quest=206021,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -10982,6 +11896,7 @@ QuestTarget_20602107 = QuestTarget(
     step=20602107,
     quest=206021,
     button='收集木柴',
+    button_jp='薪を集める',
     deliver='',
     counted=False,
 )
@@ -10994,6 +11909,7 @@ QuestTarget_20602108 = QuestTarget(
     step=20602107,
     quest=206021,
     button='收集木柴',
+    button_jp='薪を集める',
     deliver='',
     counted=False,
 )
@@ -11006,6 +11922,7 @@ QuestTarget_20602109 = QuestTarget(
     step=20602107,
     quest=206021,
     button='收集木柴',
+    button_jp='薪を集める',
     deliver='',
     counted=False,
 )
@@ -11018,6 +11935,7 @@ QuestTarget_20602110 = QuestTarget(
     step=20602110,
     quest=206021,
     button='万事俱备',
+    button_jp='万事、整った。',
     deliver='',
     counted=False,
 )
@@ -11030,6 +11948,7 @@ QuestTarget_20602111 = QuestTarget(
     step=20602111,
     quest=206021,
     button='万事俱备',
+    button_jp='万事、整った。',
     deliver='',
     counted=False,
 )
@@ -11042,6 +11961,7 @@ QuestTarget_20602112 = QuestTarget(
     step=20602112,
     quest=206021,
     button='交付',
+    button_jp='渡す',
     deliver='将「宝贝」交给伊莎贝尔。',
     counted=False,
 )
@@ -11054,6 +11974,7 @@ QuestTarget_20602200 = QuestTarget(
     step=20602200,
     quest=206022,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11066,6 +11987,7 @@ QuestTarget_20602201 = QuestTarget(
     step=20602201,
     quest=206022,
     button='罗莎的委托',
+    button_jp='ローザの依頼',
     deliver='',
     counted=False,
 )
@@ -11078,6 +12000,7 @@ QuestTarget_20602202 = QuestTarget(
     step=20602202,
     quest=206022,
     button='询问',
+    button_jp='質問する',
     deliver='',
     counted=False,
 )
@@ -11090,6 +12013,7 @@ QuestTarget_20602203 = QuestTarget(
     step=20602203,
     quest=206022,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11102,6 +12026,7 @@ QuestTarget_20602204 = QuestTarget(
     step=20602204,
     quest=206022,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11114,6 +12039,7 @@ QuestTarget_20602205 = QuestTarget(
     step=20602205,
     quest=206022,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11126,6 +12052,7 @@ QuestTarget_20602206 = QuestTarget(
     step=20602206,
     quest=206022,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11138,6 +12065,7 @@ QuestTarget_20602207 = QuestTarget(
     step=20602207,
     quest=206022,
     button='询问',
+    button_jp='質問する',
     deliver='',
     counted=False,
 )
@@ -11150,6 +12078,7 @@ QuestTarget_20602208 = QuestTarget(
     step=20602208,
     quest=206022,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11162,6 +12091,7 @@ QuestTarget_20602209 = QuestTarget(
     step=20602210,
     quest=206022,
     button='等待夜晚降临',
+    button_jp='夜になるのを待つ',
     deliver='',
     counted=False,
 )
@@ -11174,6 +12104,7 @@ QuestTarget_20602210 = QuestTarget(
     step=20602210,
     quest=206022,
     button='观察',
+    button_jp='観察する',
     deliver='',
     counted=False,
 )
@@ -11186,6 +12117,7 @@ QuestTarget_20602211 = QuestTarget(
     step=20602211,
     quest=206022,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -11198,6 +12130,7 @@ QuestTarget_20602212 = QuestTarget(
     step=20602212,
     quest=206022,
     button='喂食',
+    button_jp='餌やり',
     deliver='喂驮驮龙一些波波饼，让它尽快恢复过来。',
     counted=False,
 )
@@ -11210,6 +12143,7 @@ QuestTarget_20602213 = QuestTarget(
     step=20602213,
     quest=206022,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11222,6 +12156,7 @@ QuestTarget_20602214 = QuestTarget(
     step=20602214,
     quest=206022,
     button='等到早上',
+    button_jp='朝まで待つ',
     deliver='',
     counted=False,
 )
@@ -11234,6 +12169,7 @@ QuestTarget_20602215 = QuestTarget(
     step=20602215,
     quest=206022,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11246,6 +12182,7 @@ QuestTarget_20603500 = QuestTarget(
     step=20603500,
     quest=206035,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11258,6 +12195,7 @@ QuestTarget_20603501 = QuestTarget(
     step=20603501,
     quest=206035,
     button='询问烦恼',
+    button_jp='悩みを尋ねる',
     deliver='',
     counted=False,
 )
@@ -11270,6 +12208,7 @@ QuestTarget_20603502 = QuestTarget(
     step=20603502,
     quest=206035,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11282,6 +12221,7 @@ QuestTarget_20603503 = QuestTarget(
     step=20603503,
     quest=206035,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11294,6 +12234,7 @@ QuestTarget_20603504 = QuestTarget(
     step=20603504,
     quest=206035,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -11306,6 +12247,7 @@ QuestTarget_20603505 = QuestTarget(
     step=20603505,
     quest=206035,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11318,6 +12260,7 @@ QuestTarget_20603506 = QuestTarget(
     step=20603506,
     quest=206035,
     button='购买书籍',
+    button_jp='本を買う',
     deliver='',
     counted=False,
 )
@@ -11330,6 +12273,7 @@ QuestTarget_20603507 = QuestTarget(
     step=20603507,
     quest=206035,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11342,6 +12286,7 @@ QuestTarget_20603508 = QuestTarget(
     step=20603508,
     quest=206035,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11354,6 +12299,7 @@ QuestTarget_20603509 = QuestTarget(
     step=20603509,
     quest=206035,
     button='跟随',
+    button_jp='追従',
     deliver='',
     counted=False,
 )
@@ -11366,6 +12312,7 @@ QuestTarget_20603510 = QuestTarget(
     step=20603510,
     quest=206035,
     button='打开繁卉之冠',
+    button_jp='繁花の冠を開く',
     deliver='',
     counted=False,
 )
@@ -11378,6 +12325,7 @@ QuestTarget_20603600 = QuestTarget(
     step=20603600,
     quest=206036,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11390,6 +12338,7 @@ QuestTarget_20603601 = QuestTarget(
     step=20603601,
     quest=206036,
     button='贝壳怪谈',
+    button_jp='貝殻怪談',
     deliver='',
     counted=False,
 )
@@ -11402,6 +12351,7 @@ QuestTarget_20603602 = QuestTarget(
     step=20603602,
     quest=206036,
     button='询问卡库和缇娜娜',
+    button_jp='カークとティナナに尋ねる',
     deliver='',
     counted=False,
 )
@@ -11414,6 +12364,7 @@ QuestTarget_20603603 = QuestTarget(
     step=20603603,
     quest=206036,
     button='询问莫莫和炎角',
+    button_jp='モモとエンカクに尋ねる',
     deliver='',
     counted=False,
 )
@@ -11426,6 +12377,7 @@ QuestTarget_20603604 = QuestTarget(
     step=20603604,
     quest=206036,
     button='询问琪琪雅',
+    button_jp='チルルに尋ねる',
     deliver='',
     counted=False,
 )
@@ -11438,6 +12390,7 @@ QuestTarget_20603605 = QuestTarget(
     step=20603605,
     quest=206036,
     button='前往狼嚎平原',
+    button_jp='遠吠え平原へ向かう',
     deliver='',
     counted=False,
 )
@@ -11450,6 +12403,7 @@ QuestTarget_20603606 = QuestTarget(
     step=20603606,
     quest=206036,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11462,6 +12416,7 @@ QuestTarget_20603607 = QuestTarget(
     step=20603607,
     quest=206036,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11474,6 +12429,7 @@ QuestTarget_20603608 = QuestTarget(
     step=20603608,
     quest=206036,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11486,6 +12442,7 @@ QuestTarget_20603609 = QuestTarget(
     step=20603609,
     quest=206036,
     button='前往卡拉玛娜湖畔',
+    button_jp='カルマーナ湖畔へ向かう',
     deliver='',
     counted=False,
 )
@@ -11498,6 +12455,7 @@ QuestTarget_20603610 = QuestTarget(
     step=20603610,
     quest=206036,
     button='击败汐灵偶',
+    button_jp='タイダレストを倒す',
     deliver='',
     counted=False,
 )
@@ -11510,6 +12468,7 @@ QuestTarget_20603611 = QuestTarget(
     step=20603611,
     quest=206036,
     button='请教村长',
+    button_jp='村長に教えを請う',
     deliver='',
     counted=False,
 )
@@ -11522,6 +12481,7 @@ QuestTarget_20603612 = QuestTarget(
     step=20603612,
     quest=206036,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11534,6 +12494,7 @@ QuestTarget_20603613 = QuestTarget(
     step=20603613,
     quest=206036,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11546,6 +12507,7 @@ QuestTarget_20604701 = QuestTarget(
     step=20604701,
     quest=206047,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11558,6 +12520,7 @@ QuestTarget_20604702 = QuestTarget(
     step=20604702,
     quest=206047,
     button='进行奇波对决',
+    button_jp='キボファイトを行う',
     deliver='',
     counted=False,
 )
@@ -11570,6 +12533,7 @@ QuestTarget_20604703 = QuestTarget(
     step=20604703,
     quest=206047,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11582,6 +12546,7 @@ QuestTarget_20800700 = QuestTarget(
     step=20800700,
     quest=208007,
     button='探险队集结',
+    button_jp='探検隊集結',
     deliver='',
     counted=False,
 )
@@ -11594,6 +12559,7 @@ QuestTarget_20800701 = QuestTarget(
     step=20800701,
     quest=208007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -11606,6 +12572,7 @@ QuestTarget_20800703 = QuestTarget(
     step=20800703,
     quest=208007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -11618,6 +12585,7 @@ QuestTarget_20800704 = QuestTarget(
     step=20800704,
     quest=208007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -11630,6 +12598,7 @@ QuestTarget_20800705 = QuestTarget(
     step=20800705,
     quest=208007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -11642,6 +12611,7 @@ QuestTarget_20800706 = QuestTarget(
     step=20800706,
     quest=208007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11654,6 +12624,7 @@ QuestTarget_20800707 = QuestTarget(
     step=20800707,
     quest=208007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -11666,6 +12637,7 @@ QuestTarget_20800708 = QuestTarget(
     step=20800708,
     quest=208007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -11678,6 +12650,7 @@ QuestTarget_20800709 = QuestTarget(
     step=20800709,
     quest=208007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11690,6 +12663,7 @@ QuestTarget_20800711 = QuestTarget(
     step=20800711,
     quest=208007,
     button='等到第二天',
+    button_jp='翌日まで待つ',
     deliver='',
     counted=False,
 )
@@ -11702,6 +12676,7 @@ QuestTarget_20800712 = QuestTarget(
     step=20800712,
     quest=208007,
     button='下一次冒险',
+    button_jp='次の冒険',
     deliver='',
     counted=False,
 )
@@ -11714,6 +12689,7 @@ QuestTarget_20800713 = QuestTarget(
     step=20800713,
     quest=208007,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11726,6 +12702,7 @@ QuestTarget_21200501 = QuestTarget(
     step=21200501,
     quest=212005,
     button='拉琳的委托',
+    button_jp='ラリンの依頼',
     deliver='',
     counted=False,
 )
@@ -11738,6 +12715,7 @@ QuestTarget_21200502 = QuestTarget(
     step=21200502,
     quest=212005,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11750,6 +12728,7 @@ QuestTarget_21200503 = QuestTarget(
     step=21200503,
     quest=212005,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11762,6 +12741,7 @@ QuestTarget_21200504 = QuestTarget(
     step=21200504,
     quest=212005,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -11774,6 +12754,7 @@ QuestTarget_21200505 = QuestTarget(
     step=21200505,
     quest=212005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11786,6 +12767,7 @@ QuestTarget_21200506 = QuestTarget(
     step=21200506,
     quest=212005,
     button='与贝雷特交谈',
+    button_jp='バレットと話す',
     deliver='',
     counted=False,
 )
@@ -11798,6 +12780,7 @@ QuestTarget_21200507 = QuestTarget(
     step=21200507,
     quest=212005,
     button='跟随',
+    button_jp='追従',
     deliver='',
     counted=False,
 )
@@ -11810,6 +12793,7 @@ QuestTarget_21200508 = QuestTarget(
     step=21200508,
     quest=212005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11822,6 +12806,7 @@ QuestTarget_21200509 = QuestTarget(
     step=21200509,
     quest=212005,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -11834,6 +12819,7 @@ QuestTarget_21200510 = QuestTarget(
     step=21200510,
     quest=212005,
     button='查看情况',
+    button_jp='状況を確認する',
     deliver='',
     counted=False,
 )
@@ -11846,6 +12832,7 @@ QuestTarget_21200511 = QuestTarget(
     step=21200511,
     quest=212005,
     button='提交',
+    button_jp='渡す',
     deliver='将曼德龙草交给贝雷特。',
     counted=False,
 )
@@ -11858,6 +12845,7 @@ QuestTarget_21200512 = QuestTarget(
     step=21200512,
     quest=212005,
     button='与盗猎者交谈',
+    button_jp='密猟者と話す',
     deliver='',
     counted=False,
 )
@@ -11870,6 +12858,7 @@ QuestTarget_21200513 = QuestTarget(
     step=21200513,
     quest=212005,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -11882,6 +12871,7 @@ QuestTarget_21200514 = QuestTarget(
     step=21200514,
     quest=212005,
     button='汇报情况',
+    button_jp='状況を報告する',
     deliver='',
     counted=False,
 )
@@ -11894,6 +12884,7 @@ QuestTarget_21200515 = QuestTarget(
     step=21200515,
     quest=212005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11906,6 +12897,7 @@ QuestTarget_21200516 = QuestTarget(
     step=21200516,
     quest=212005,
     button='汇报情况',
+    button_jp='状況を報告する',
     deliver='',
     counted=False,
 )
@@ -11918,6 +12910,7 @@ QuestTarget_21200517 = QuestTarget(
     step=21200517,
     quest=212005,
     button='与贝雷特交谈',
+    button_jp='バレットと話す',
     deliver='',
     counted=False,
 )
@@ -11930,6 +12923,7 @@ QuestTarget_21300201 = QuestTarget(
     step=21300201,
     quest=213002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11942,6 +12936,7 @@ QuestTarget_21300202 = QuestTarget(
     step=21300202,
     quest=213002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -11954,6 +12949,7 @@ QuestTarget_21300203 = QuestTarget(
     step=21300203,
     quest=213002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -11966,6 +12962,7 @@ QuestTarget_21300204 = QuestTarget(
     step=21300204,
     quest=213002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -11978,6 +12975,7 @@ QuestTarget_21300301 = QuestTarget(
     step=21300301,
     quest=213003,
     button='法兰塔的请求',
+    button_jp='ファランタの依頼',
     deliver='',
     counted=False,
 )
@@ -11990,6 +12988,7 @@ QuestTarget_21300302 = QuestTarget(
     step=21300302,
     quest=213003,
     button='设法帮助米蒂',
+    button_jp='何とかしてミィティを助けよう',
     deliver='',
     counted=False,
 )
@@ -12002,6 +13001,7 @@ QuestTarget_21300303 = QuestTarget(
     step=21300303,
     quest=213003,
     button='请教琪拉雅',
+    button_jp='キアラに教えを請う',
     deliver='',
     counted=False,
 )
@@ -12014,6 +13014,7 @@ QuestTarget_21300304 = QuestTarget(
     step=21300304,
     quest=213003,
     button='请教扎哈',
+    button_jp='ザッハに教えを請う',
     deliver='',
     counted=False,
 )
@@ -12026,6 +13027,7 @@ QuestTarget_21300401 = QuestTarget(
     step=21300401,
     quest=213003,
     button='和法兰塔交谈',
+    button_jp='ファランタと話す',
     deliver='',
     counted=False,
 )
@@ -12038,6 +13040,7 @@ QuestTarget_21300402 = QuestTarget(
     step=21300402,
     quest=213003,
     button='初翼试炼',
+    button_jp='初翼の試練',
     deliver='',
     counted=False,
 )
@@ -12050,6 +13053,7 @@ QuestTarget_21300403 = QuestTarget(
     step=21300403,
     quest=213003,
     button='前往降落点',
+    button_jp='着陸地点へ向かう',
     deliver='',
     counted=False,
 )
@@ -12062,6 +13066,7 @@ QuestTarget_21300901 = QuestTarget(
     step=21300901,
     quest=213009,
     button='进行初翼试炼',
+    button_jp='初翼の試練に挑む',
     deliver='',
     counted=False,
 )
@@ -12074,6 +13079,7 @@ QuestTarget_21301001 = QuestTarget(
     step=21301001,
     quest=213010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12086,6 +13092,7 @@ QuestTarget_21301002 = QuestTarget(
     step=21301002,
     quest=213010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12098,6 +13105,7 @@ QuestTarget_21301003 = QuestTarget(
     step=21301003,
     quest=213010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12110,6 +13118,7 @@ QuestTarget_21301004 = QuestTarget(
     step=21301004,
     quest=213010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12122,6 +13131,7 @@ QuestTarget_21301005 = QuestTarget(
     step=21301005,
     quest=213010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12134,6 +13144,7 @@ QuestTarget_21301006 = QuestTarget(
     step=21301006,
     quest=213010,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12146,6 +13157,7 @@ QuestTarget_21301007 = QuestTarget(
     step=21301007,
     quest=213010,
     button='打招呼',
+    button_jp='挨拶',
     deliver='',
     counted=False,
 )
@@ -12158,6 +13170,7 @@ QuestTarget_21301101 = QuestTarget(
     step=21301101,
     quest=213011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12170,6 +13183,7 @@ QuestTarget_21301102 = QuestTarget(
     step=21301102,
     quest=213011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12182,6 +13196,7 @@ QuestTarget_21301103 = QuestTarget(
     step=21301103,
     quest=213011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12194,6 +13209,7 @@ QuestTarget_21301104 = QuestTarget(
     step=21301104,
     quest=213011,
     button='骑上铁鬃霸主',
+    button_jp='キングラーガに乗る',
     deliver='',
     counted=False,
 )
@@ -12206,6 +13222,7 @@ QuestTarget_21400101 = QuestTarget(
     step=21400101,
     quest=214001,
     button='关心栗栗花',
+    button_jp='リリカを気遣う',
     deliver='',
     counted=False,
 )
@@ -12218,6 +13235,7 @@ QuestTarget_21400102 = QuestTarget(
     step=21400102,
     quest=214001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12230,6 +13248,7 @@ QuestTarget_21400103 = QuestTarget(
     step=21400103,
     quest=214001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12242,6 +13261,7 @@ QuestTarget_21400200 = QuestTarget(
     step=21400200,
     quest=214001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12254,6 +13274,7 @@ QuestTarget_21400201 = QuestTarget(
     step=21400201,
     quest=214001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12266,6 +13287,7 @@ QuestTarget_21400202 = QuestTarget(
     step=21400202,
     quest=214001,
     button='叫醒卡塔露',
+    button_jp='カタルを起こす',
     deliver='',
     counted=False,
 )
@@ -12278,6 +13300,7 @@ QuestTarget_21400203 = QuestTarget(
     step=21400203,
     quest=214001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12290,6 +13313,7 @@ QuestTarget_21400204 = QuestTarget(
     step=21400204,
     quest=214001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12302,6 +13326,7 @@ QuestTarget_21400301 = QuestTarget(
     step=21400301,
     quest=214001,
     button='归还锄头',
+    button_jp='クワを返す',
     deliver='',
     counted=False,
 )
@@ -12314,6 +13339,7 @@ QuestTarget_21400302 = QuestTarget(
     step=21400302,
     quest=214001,
     button='开垦任意田地',
+    button_jp='任意の農地を開墾する',
     deliver='',
     counted=False,
 )
@@ -12326,6 +13352,7 @@ QuestTarget_21400303 = QuestTarget(
     step=21400303,
     quest=214001,
     button='与栗栗花交谈',
+    button_jp='リリカと話す',
     deliver='',
     counted=False,
 )
@@ -12338,6 +13365,7 @@ QuestTarget_21400401 = QuestTarget(
     step=21400401,
     quest=214001,
     button='前往指定区域',
+    button_jp='指定のエリアへ向かう',
     deliver='',
     counted=False,
 )
@@ -12350,6 +13378,7 @@ QuestTarget_21400402 = QuestTarget(
     step=21400402,
     quest=214001,
     button='前往指定区域',
+    button_jp='指定のエリアへ向かう',
     deliver='',
     counted=False,
 )
@@ -12362,6 +13391,7 @@ QuestTarget_21400403 = QuestTarget(
     step=21400403,
     quest=214001,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -12374,6 +13404,7 @@ QuestTarget_21400404 = QuestTarget(
     step=21400404,
     quest=214001,
     button='收集「恩赞石」',
+    button_jp='『恩恵石』を集める',
     deliver='',
     counted=False,
 )
@@ -12386,6 +13417,7 @@ QuestTarget_21400405 = QuestTarget(
     step=21400405,
     quest=214001,
     button='收集「恩赞石」',
+    button_jp='『恩恵石』を集める',
     deliver='',
     counted=False,
 )
@@ -12398,6 +13430,7 @@ QuestTarget_21400406 = QuestTarget(
     step=21400406,
     quest=214001,
     button='收集「恩赞石」',
+    button_jp='『恩恵石』を集める',
     deliver='',
     counted=False,
 )
@@ -12410,6 +13443,7 @@ QuestTarget_21400501 = QuestTarget(
     step=21400501,
     quest=214001,
     button='交付「恩赞石」',
+    button_jp='『恩恵石』を渡す',
     deliver='',
     counted=False,
 )
@@ -12422,6 +13456,7 @@ QuestTarget_21600400 = QuestTarget(
     step=21600400,
     quest=216004,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12434,6 +13469,7 @@ QuestTarget_21600401 = QuestTarget(
     step=21600401,
     quest=216004,
     button='品尝烤鱼',
+    button_jp='焼き魚を味わう',
     deliver='将特制塔塔辣烤鱼交给河狸仔。',
     counted=False,
 )
@@ -12446,6 +13482,7 @@ QuestTarget_21600402 = QuestTarget(
     step=21600402,
     quest=216004,
     button='关于快锦鱼',
+    button_jp='カイキンギョについて',
     deliver='',
     counted=False,
 )
@@ -12458,6 +13495,7 @@ QuestTarget_21600403 = QuestTarget(
     step=21600403,
     quest=216004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12470,6 +13508,7 @@ QuestTarget_21600404 = QuestTarget(
     step=21600404,
     quest=216004,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -12482,6 +13521,7 @@ QuestTarget_21600405 = QuestTarget(
     step=21600405,
     quest=216004,
     button='下水捕鱼',
+    button_jp='水に入って魚を捕る',
     deliver='将快锦鱼交给村长。',
     counted=False,
 )
@@ -12494,6 +13534,7 @@ QuestTarget_21600406 = QuestTarget(
     step=21600406,
     quest=216004,
     button='展示快锦鱼',
+    button_jp='カイキンギョを見せる',
     deliver='向村长展示快锦鱼。',
     counted=False,
 )
@@ -12506,6 +13547,7 @@ QuestTarget_21600407 = QuestTarget(
     step=21600407,
     quest=216004,
     button='展示木块',
+    button_jp='木片を見せる',
     deliver='向琪琪雅展示木块。',
     counted=False,
 )
@@ -12518,6 +13560,7 @@ QuestTarget_21600408 = QuestTarget(
     step=21600408,
     quest=216004,
     button='关于河狸大师',
+    button_jp='マスティーバについて',
     deliver='',
     counted=False,
 )
@@ -12530,6 +13573,7 @@ QuestTarget_21600409 = QuestTarget(
     step=21600409,
     quest=216004,
     button='安慰河狸仔',
+    button_jp='ビリバーを慰める',
     deliver='',
     counted=False,
 )
@@ -12542,6 +13586,7 @@ QuestTarget_21600410 = QuestTarget(
     step=21600410,
     quest=216004,
     button='商量办法',
+    button_jp='対策を相談する',
     deliver='',
     counted=False,
 )
@@ -12554,6 +13599,7 @@ QuestTarget_21600411 = QuestTarget(
     step=21600411,
     quest=216004,
     button='交付尘石',
+    button_jp='片塵石を渡す',
     deliver='将尘石交给河狸仔。',
     counted=False,
 )
@@ -12566,6 +13612,7 @@ QuestTarget_21600412 = QuestTarget(
     step=21600412,
     quest=216004,
     button='交付软木',
+    button_jp='軟らかい木を渡す',
     deliver='将软木交给河狸仔。',
     counted=False,
 )
@@ -12578,6 +13625,7 @@ QuestTarget_21600413 = QuestTarget(
     step=21600413,
     quest=216004,
     button='交付纤维',
+    button_jp='繊維を渡す',
     deliver='将纤维交给河狸仔。',
     counted=False,
 )
@@ -12590,6 +13638,7 @@ QuestTarget_21600414 = QuestTarget(
     step=21600414,
     quest=216004,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12602,6 +13651,7 @@ QuestTarget_21600415 = QuestTarget(
     step=21600415,
     quest=216004,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12614,6 +13664,7 @@ QuestTarget_21600416 = QuestTarget(
     step=21600416,
     quest=216004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12626,6 +13677,7 @@ QuestTarget_21600417 = QuestTarget(
     step=21600417,
     quest=216004,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12638,6 +13690,7 @@ QuestTarget_21600418 = QuestTarget(
     step=21600418,
     quest=216004,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12650,6 +13703,7 @@ QuestTarget_21600419 = QuestTarget(
     step=21600419,
     quest=216004,
     button='交付快锦鱼',
+    button_jp='カイキンギョを渡す',
     deliver='将快锦鱼交给琉麻。',
     counted=False,
 )
@@ -12662,6 +13716,7 @@ QuestTarget_21600420 = QuestTarget(
     step=21600420,
     quest=216004,
     button='查看情况',
+    button_jp='状況を確認する',
     deliver='',
     counted=False,
 )
@@ -12674,6 +13729,7 @@ QuestTarget_21600500 = QuestTarget(
     step=21600500,
     quest=216005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12686,6 +13742,7 @@ QuestTarget_21600501 = QuestTarget(
     step=21600501,
     quest=216005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12698,6 +13755,7 @@ QuestTarget_21600502 = QuestTarget(
     step=21600502,
     quest=216005,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -12710,6 +13768,7 @@ QuestTarget_21600503 = QuestTarget(
     step=21600503,
     quest=216005,
     button='拔出小芽狐',
+    button_jp='リーフォを引き抜く',
     deliver='',
     counted=False,
 )
@@ -12722,6 +13781,7 @@ QuestTarget_21600504 = QuestTarget(
     step=21600504,
     quest=216005,
     button='交付',
+    button_jp='渡す',
     deliver='将喵须草交给小芽狐。',
     counted=False,
 )
@@ -12734,6 +13794,7 @@ QuestTarget_21600505 = QuestTarget(
     step=21600505,
     quest=216005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12746,6 +13807,7 @@ QuestTarget_21600506 = QuestTarget(
     step=21600506,
     quest=216005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12758,6 +13820,7 @@ QuestTarget_21600507 = QuestTarget(
     step=21600507,
     quest=216005,
     button='询问真相',
+    button_jp='真相を尋ねる',
     deliver='',
     counted=False,
 )
@@ -12770,6 +13833,7 @@ QuestTarget_21600508 = QuestTarget(
     step=21600508,
     quest=216005,
     button='修复洞穴入口',
+    button_jp='巣の入口を修理する',
     deliver='',
     counted=False,
 )
@@ -12782,6 +13846,7 @@ QuestTarget_21600509 = QuestTarget(
     step=21600509,
     quest=216005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12794,6 +13859,7 @@ QuestTarget_21600510 = QuestTarget(
     step=21600510,
     quest=216005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12806,6 +13872,7 @@ QuestTarget_21600511 = QuestTarget(
     step=21600511,
     quest=216005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12818,6 +13885,7 @@ QuestTarget_21600512 = QuestTarget(
     step=21600512,
     quest=216005,
     button='调查脚印',
+    button_jp='足跡調査',
     deliver='',
     counted=False,
 )
@@ -12830,6 +13898,7 @@ QuestTarget_21600513 = QuestTarget(
     step=21600513,
     quest=216005,
     button='调查痕迹',
+    button_jp='痕跡を調査する',
     deliver='',
     counted=False,
 )
@@ -12842,6 +13911,7 @@ QuestTarget_21600514 = QuestTarget(
     step=21600514,
     quest=216005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12854,6 +13924,7 @@ QuestTarget_21600515 = QuestTarget(
     step=21600515,
     quest=216005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12866,6 +13937,7 @@ QuestTarget_21600516 = QuestTarget(
     step=21600516,
     quest=216005,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -12878,6 +13950,7 @@ QuestTarget_21600517 = QuestTarget(
     step=21600517,
     quest=216005,
     button='观察',
+    button_jp='観察する',
     deliver='',
     counted=False,
 )
@@ -12890,6 +13963,7 @@ QuestTarget_21600518 = QuestTarget(
     step=21600518,
     quest=216005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -12902,6 +13976,7 @@ QuestTarget_21600519 = QuestTarget(
     step=21600519,
     quest=216005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12914,6 +13989,7 @@ QuestTarget_21600600 = QuestTarget(
     step=21600600,
     quest=216006,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12926,6 +14002,7 @@ QuestTarget_21600601 = QuestTarget(
     step=21600601,
     quest=216006,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -12938,6 +14015,7 @@ QuestTarget_21600602 = QuestTarget(
     step=21600602,
     quest=216006,
     button='训练焰哞哞',
+    button_jp='モーモを訓練する',
     deliver='',
     counted=False,
 )
@@ -12950,6 +14028,7 @@ QuestTarget_21600603 = QuestTarget(
     step=21600603,
     quest=216006,
     button='开始训练',
+    button_jp='訓練開始',
     deliver='',
     counted=False,
 )
@@ -12962,6 +14041,7 @@ QuestTarget_21600604 = QuestTarget(
     step=21600604,
     quest=216006,
     button='安抚',
+    button_jp='なだめる',
     deliver='',
     counted=False,
 )
@@ -12974,6 +14054,7 @@ QuestTarget_21600605 = QuestTarget(
     step=21600605,
     quest=216006,
     button='触摸',
+    button_jp='触れる',
     deliver='',
     counted=False,
 )
@@ -12986,6 +14067,7 @@ QuestTarget_21600606 = QuestTarget(
     step=21600606,
     quest=216006,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -12998,6 +14080,7 @@ QuestTarget_21600607 = QuestTarget(
     step=21600607,
     quest=216006,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13010,6 +14093,7 @@ QuestTarget_21600608 = QuestTarget(
     step=21600608,
     quest=216006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13022,6 +14106,7 @@ QuestTarget_21600609 = QuestTarget(
     step=21600609,
     quest=216006,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -13034,6 +14119,7 @@ QuestTarget_21600610 = QuestTarget(
     step=21600610,
     quest=216006,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13046,6 +14132,7 @@ QuestTarget_21600611 = QuestTarget(
     step=21600611,
     quest=216006,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -13058,6 +14145,7 @@ QuestTarget_21600612 = QuestTarget(
     step=21600612,
     quest=216006,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -13070,6 +14158,7 @@ QuestTarget_21600613 = QuestTarget(
     step=21600613,
     quest=216006,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -13082,6 +14171,7 @@ QuestTarget_21600614 = QuestTarget(
     step=21600614,
     quest=216006,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -13094,6 +14184,7 @@ QuestTarget_21600615 = QuestTarget(
     step=21600615,
     quest=216006,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13106,6 +14197,7 @@ QuestTarget_21600616 = QuestTarget(
     step=21600616,
     quest=216006,
     button='暂时休息下吧',
+    button_jp='いったん休憩しよう',
     deliver='',
     counted=False,
 )
@@ -13118,6 +14210,7 @@ QuestTarget_21600617 = QuestTarget(
     step=21600617,
     quest=216006,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -13130,6 +14223,7 @@ QuestTarget_21600618 = QuestTarget(
     step=21600618,
     quest=216006,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13142,6 +14236,7 @@ QuestTarget_21600619 = QuestTarget(
     step=21600619,
     quest=216006,
     button='交付红果',
+    button_jp='エイプルを渡す',
     deliver='将焰哞哞的红果交给加杜。',
     counted=False,
 )
@@ -13154,6 +14249,7 @@ QuestTarget_21600620 = QuestTarget(
     step=21600620,
     quest=216006,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13166,6 +14262,7 @@ QuestTarget_21600700 = QuestTarget(
     step=21600700,
     quest=216007,
     button='登高眺望',
+    button_jp='高台から見渡す',
     deliver='',
     counted=False,
 )
@@ -13178,6 +14275,7 @@ QuestTarget_21600701 = QuestTarget(
     step=21600701,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13190,6 +14288,7 @@ QuestTarget_21600702 = QuestTarget(
     step=21600702,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13202,6 +14301,7 @@ QuestTarget_21600703 = QuestTarget(
     step=21600703,
     quest=216007,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -13214,6 +14314,7 @@ QuestTarget_21600704 = QuestTarget(
     step=21600704,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13226,6 +14327,7 @@ QuestTarget_21600705 = QuestTarget(
     step=21600705,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13238,6 +14340,7 @@ QuestTarget_21600706 = QuestTarget(
     step=21600706,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13250,6 +14353,7 @@ QuestTarget_21600707 = QuestTarget(
     step=21600707,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13262,6 +14366,7 @@ QuestTarget_21600708 = QuestTarget(
     step=21600708,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13274,6 +14379,7 @@ QuestTarget_21600709 = QuestTarget(
     step=21600709,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13286,6 +14392,7 @@ QuestTarget_21600710 = QuestTarget(
     step=21600710,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13298,6 +14405,7 @@ QuestTarget_21600711 = QuestTarget(
     step=21600711,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13310,6 +14418,7 @@ QuestTarget_21600712 = QuestTarget(
     step=21600712,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13322,6 +14431,7 @@ QuestTarget_21600713 = QuestTarget(
     step=21600713,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13334,6 +14444,7 @@ QuestTarget_21600714 = QuestTarget(
     step=21600714,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13346,6 +14457,7 @@ QuestTarget_21600715 = QuestTarget(
     step=21600715,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13358,6 +14470,7 @@ QuestTarget_21600716 = QuestTarget(
     step=21600716,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13370,6 +14483,7 @@ QuestTarget_21600717 = QuestTarget(
     step=21600717,
     quest=216007,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -13382,6 +14496,7 @@ QuestTarget_21600718 = QuestTarget(
     step=21600718,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13394,6 +14509,7 @@ QuestTarget_21600719 = QuestTarget(
     step=21600719,
     quest=216007,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -13406,6 +14522,7 @@ QuestTarget_21600720 = QuestTarget(
     step=21600719,
     quest=216007,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -13418,6 +14535,7 @@ QuestTarget_21600721 = QuestTarget(
     step=21600721,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13430,6 +14548,7 @@ QuestTarget_21600722 = QuestTarget(
     step=21600722,
     quest=216007,
     button='交付红果',
+    button_jp='エイプルを渡す',
     deliver='将红果交给莱特。',
     counted=False,
 )
@@ -13442,6 +14561,7 @@ QuestTarget_21600723 = QuestTarget(
     step=21600723,
     quest=216007,
     button='收集',
+    button_jp='集める',
     deliver='',
     counted=False,
 )
@@ -13454,6 +14574,7 @@ QuestTarget_21600724 = QuestTarget(
     step=21600724,
     quest=216007,
     button='交付材料',
+    button_jp='素材を渡す',
     deliver='将材料交给莱特。',
     counted=False,
 )
@@ -13466,6 +14587,7 @@ QuestTarget_21600725 = QuestTarget(
     step=21600725,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13478,6 +14600,7 @@ QuestTarget_21600726 = QuestTarget(
     step=21600726,
     quest=216007,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13490,6 +14613,7 @@ QuestTarget_21600727 = QuestTarget(
     step=21600727,
     quest=216007,
     button='告别',
+    button_jp='別れ',
     deliver='',
     counted=False,
 )
@@ -13502,6 +14626,7 @@ QuestTarget_21600800 = QuestTarget(
     step=21600800,
     quest=216008,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -13514,6 +14639,7 @@ QuestTarget_21600801 = QuestTarget(
     step=21600801,
     quest=216008,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -13526,6 +14652,7 @@ QuestTarget_21600802 = QuestTarget(
     step=21600802,
     quest=216008,
     button='拍照',
+    button_jp='写真',
     deliver='',
     counted=False,
 )
@@ -13538,6 +14665,7 @@ QuestTarget_21600803 = QuestTarget(
     step=21600803,
     quest=216008,
     button='拍照',
+    button_jp='写真',
     deliver='',
     counted=False,
 )
@@ -13550,6 +14678,7 @@ QuestTarget_21600804 = QuestTarget(
     step=21600804,
     quest=216008,
     button='拍照',
+    button_jp='写真',
     deliver='',
     counted=False,
 )
@@ -13562,6 +14691,7 @@ QuestTarget_21600805 = QuestTarget(
     step=21600805,
     quest=216008,
     button='将照片交给莉比',
+    button_jp='写真をリビーに渡す',
     deliver='将照片交给莉比。',
     counted=False,
 )
@@ -13574,6 +14704,7 @@ QuestTarget_21600806 = QuestTarget(
     step=21600806,
     quest=216008,
     button='询问衣服的事',
+    button_jp='服について尋ねる',
     deliver='',
     counted=False,
 )
@@ -13586,6 +14717,7 @@ QuestTarget_21600807 = QuestTarget(
     step=21600807,
     quest=216008,
     button='发现足迹',
+    button_jp='足跡を発見する',
     deliver='',
     counted=False,
 )
@@ -13598,6 +14730,7 @@ QuestTarget_21600808 = QuestTarget(
     step=21600808,
     quest=216008,
     button='跟随足迹',
+    button_jp='足跡をたどる',
     deliver='',
     counted=False,
 )
@@ -13610,6 +14743,7 @@ QuestTarget_21600809 = QuestTarget(
     step=21600809,
     quest=216008,
     button='跟随足迹',
+    button_jp='足跡をたどる',
     deliver='',
     counted=False,
 )
@@ -13622,6 +14756,7 @@ QuestTarget_21600810 = QuestTarget(
     step=21600810,
     quest=216008,
     button='找到小马',
+    button_jp='仔馬を見つける',
     deliver='',
     counted=False,
 )
@@ -13634,6 +14769,7 @@ QuestTarget_21600811 = QuestTarget(
     step=21600811,
     quest=216008,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -13646,6 +14782,7 @@ QuestTarget_21600812 = QuestTarget(
     step=21600812,
     quest=216008,
     button='交付',
+    button_jp='渡す',
     deliver='将红果交给瑟琳迪。',
     counted=False,
 )
@@ -13658,6 +14795,7 @@ QuestTarget_21600813 = QuestTarget(
     step=21600813,
     quest=216008,
     button='交付',
+    button_jp='渡す',
     deliver='将衣服交给莉比。',
     counted=False,
 )
@@ -13670,6 +14808,7 @@ QuestTarget_21600814 = QuestTarget(
     step=21600814,
     quest=216008,
     button='交谈',
+    button_jp='会話',
     deliver='将衣服交给莉比。',
     counted=False,
 )
@@ -13682,6 +14821,7 @@ QuestTarget_21600815 = QuestTarget(
     step=21600815,
     quest=216008,
     button='打听真实价格',
+    button_jp='真の価格を聞き出す',
     deliver='',
     counted=False,
 )
@@ -13694,6 +14834,7 @@ QuestTarget_21600816 = QuestTarget(
     step=21600816,
     quest=216008,
     button='购买防锈油',
+    button_jp='錆止め油を購入する',
     deliver='',
     counted=False,
 )
@@ -13706,6 +14847,7 @@ QuestTarget_21600817 = QuestTarget(
     step=21600817,
     quest=216008,
     button='交付',
+    button_jp='渡す',
     deliver='将防锈油交给莉比。',
     counted=False,
 )
@@ -13718,6 +14860,7 @@ QuestTarget_21600818 = QuestTarget(
     step=21600818,
     quest=216008,
     button='交谈',
+    button_jp='会話',
     deliver='将防锈油交给莉比。',
     counted=False,
 )
@@ -13730,6 +14873,7 @@ QuestTarget_21600819 = QuestTarget(
     step=21600819,
     quest=216008,
     button='寻找跳跳稻草人',
+    button_jp='スキャークを探す',
     deliver='',
     counted=False,
 )
@@ -13742,6 +14886,7 @@ QuestTarget_21600820 = QuestTarget(
     step=21600820,
     quest=216008,
     button='解救跳跳稻草人',
+    button_jp='スキャークを救出する',
     deliver='',
     counted=False,
 )
@@ -13754,6 +14899,7 @@ QuestTarget_21600821 = QuestTarget(
     step=21600821,
     quest=216008,
     button='找到秋日守望者',
+    button_jp='オータミットを探す',
     deliver='',
     counted=False,
 )
@@ -13766,6 +14912,7 @@ QuestTarget_21600822 = QuestTarget(
     step=21600822,
     quest=216008,
     button='拦住秋日守望者',
+    button_jp='オータミットを阻止する',
     deliver='',
     counted=False,
 )
@@ -13778,6 +14925,7 @@ QuestTarget_21600823 = QuestTarget(
     step=21600823,
     quest=216008,
     button='拦住秋日守望者',
+    button_jp='オータミットを阻止する',
     deliver='',
     counted=False,
 )
@@ -13790,6 +14938,7 @@ QuestTarget_21600824 = QuestTarget(
     step=21600824,
     quest=216008,
     button='拦住秋日守望者',
+    button_jp='オータミットを阻止する',
     deliver='',
     counted=False,
 )
@@ -13802,6 +14951,7 @@ QuestTarget_21600825 = QuestTarget(
     step=21600825,
     quest=216008,
     button='礼貌告别',
+    button_jp='礼儀正しい別れ',
     deliver='',
     counted=False,
 )
@@ -13814,6 +14964,7 @@ QuestTarget_21600826 = QuestTarget(
     step=21600826,
     quest=216008,
     button='找到声音来源',
+    button_jp='音の出所を探す',
     deliver='',
     counted=False,
 )
@@ -13826,6 +14977,7 @@ QuestTarget_21600827 = QuestTarget(
     step=21600827,
     quest=216008,
     button='解开心结',
+    button_jp='心のわだかまりを解く',
     deliver='',
     counted=False,
 )
@@ -13838,6 +14990,7 @@ QuestTarget_21600901 = QuestTarget(
     step=21600901,
     quest=216009,
     button='与赛罗罗交谈',
+    button_jp='シロロと話す',
     deliver='',
     counted=False,
 )
@@ -13850,6 +15003,7 @@ QuestTarget_21600902 = QuestTarget(
     step=21600902,
     quest=216009,
     button='调查栖息地',
+    button_jp='生息地の調査',
     deliver='',
     counted=False,
 )
@@ -13862,6 +15016,7 @@ QuestTarget_21600903 = QuestTarget(
     step=21600903,
     quest=216009,
     button='调查栖息地',
+    button_jp='生息地の調査',
     deliver='',
     counted=False,
 )
@@ -13874,6 +15029,7 @@ QuestTarget_21600904 = QuestTarget(
     step=21600904,
     quest=216009,
     button='调查栖息地',
+    button_jp='生息地の調査',
     deliver='',
     counted=False,
 )
@@ -13886,6 +15042,7 @@ QuestTarget_21600906 = QuestTarget(
     step=21600906,
     quest=216009,
     button='找商人打探消息',
+    button_jp='行商から情報を聞き出す',
     deliver='',
     counted=False,
 )
@@ -13898,6 +15055,7 @@ QuestTarget_21600908 = QuestTarget(
     step=21600908,
     quest=216009,
     button='追踪脚印',
+    button_jp='足跡を追う',
     deliver='',
     counted=False,
 )
@@ -13910,6 +15068,7 @@ QuestTarget_21600909 = QuestTarget(
     step=21600909,
     quest=216009,
     button='追踪脚印',
+    button_jp='足跡を追う',
     deliver='',
     counted=False,
 )
@@ -13922,6 +15081,7 @@ QuestTarget_21600912 = QuestTarget(
     step=21600912,
     quest=216009,
     button='追踪脚印',
+    button_jp='足跡を追う',
     deliver='',
     counted=False,
 )
@@ -13934,6 +15094,7 @@ QuestTarget_21600913 = QuestTarget(
     step=21600913,
     quest=216009,
     button='探查商人的秘密',
+    button_jp='行商人の行方を発見する',
     deliver='',
     counted=False,
 )
@@ -13946,6 +15107,7 @@ QuestTarget_21600915 = QuestTarget(
     step=21600915,
     quest=216009,
     button='向呱呱说明情况',
+    button_jp='コロコロに事情を説明する',
     deliver='',
     counted=False,
 )
@@ -13958,6 +15120,7 @@ QuestTarget_21600916 = QuestTarget(
     step=21600916,
     quest=216009,
     button='提交',
+    button_jp='渡す',
     deliver='提交1份波波饼',
     counted=False,
 )
@@ -13970,6 +15133,7 @@ QuestTarget_21600917 = QuestTarget(
     step=21600917,
     quest=216009,
     button='与菇噜噜交谈',
+    button_jp='グルルと話す',
     deliver='',
     counted=False,
 )
@@ -13982,6 +15146,7 @@ QuestTarget_21600920 = QuestTarget(
     step=21600920,
     quest=216009,
     button='一天之后',
+    button_jp='翌日',
     deliver='',
     counted=False,
 )
@@ -13994,6 +15159,7 @@ QuestTarget_21600921 = QuestTarget(
     step=21600921,
     quest=216009,
     button='前往弗利斯街道',
+    button_jp='フリス街道へ向かう',
     deliver='',
     counted=False,
 )
@@ -14006,6 +15172,7 @@ QuestTarget_21600927 = QuestTarget(
     step=21600927,
     quest=216009,
     button='追踪脚印',
+    button_jp='足跡を追う',
     deliver='',
     counted=False,
 )
@@ -14018,6 +15185,7 @@ QuestTarget_21600928 = QuestTarget(
     step=21600928,
     quest=216009,
     button='追踪脚印',
+    button_jp='足跡を追う',
     deliver='',
     counted=False,
 )
@@ -14030,6 +15198,7 @@ QuestTarget_21601100 = QuestTarget(
     step=21601100,
     quest=216011,
     button='发现小暮鸮',
+    button_jp='ニャアホを発見する',
     deliver='',
     counted=False,
 )
@@ -14042,6 +15211,7 @@ QuestTarget_21601101 = QuestTarget(
     step=21601101,
     quest=216011,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -14054,6 +15224,7 @@ QuestTarget_21601102 = QuestTarget(
     step=21601102,
     quest=216011,
     button='查看情况',
+    button_jp='状況を確認する',
     deliver='',
     counted=False,
 )
@@ -14066,6 +15237,7 @@ QuestTarget_21601103 = QuestTarget(
     step=21601103,
     quest=216011,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -14078,6 +15250,7 @@ QuestTarget_21601104 = QuestTarget(
     step=21601104,
     quest=216011,
     button='将古书交给塔夏',
+    button_jp='古書をターシャに渡す',
     deliver='将破旧的古书交给塔夏。',
     counted=False,
 )
@@ -14090,6 +15263,7 @@ QuestTarget_21601105 = QuestTarget(
     step=21601105,
     quest=216011,
     button='鉴定古书',
+    button_jp='古書を鑑定する',
     deliver='',
     counted=False,
 )
@@ -14102,6 +15276,7 @@ QuestTarget_21601106 = QuestTarget(
     step=21601106,
     quest=216011,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -14114,6 +15289,7 @@ QuestTarget_21601107 = QuestTarget(
     step=21601107,
     quest=216011,
     button='与塔夏汇合',
+    button_jp='ターシャと合流する',
     deliver='',
     counted=False,
 )
@@ -14126,6 +15302,7 @@ QuestTarget_21601108 = QuestTarget(
     step=21601108,
     quest=216011,
     button='解读古书',
+    button_jp='古書を読み解く',
     deliver='',
     counted=False,
 )
@@ -14138,6 +15315,7 @@ QuestTarget_21601109 = QuestTarget(
     step=21601109,
     quest=216011,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -14150,6 +15328,7 @@ QuestTarget_21601110 = QuestTarget(
     step=21601110,
     quest=216011,
     button='交付',
+    button_jp='渡す',
     deliver='将材料交给塔夏。',
     counted=False,
 )
@@ -14162,6 +15341,7 @@ QuestTarget_21601112 = QuestTarget(
     step=21601112,
     quest=216011,
     button='前往繁卉之冠',
+    button_jp='繁花の冠へ向かう',
     deliver='',
     counted=False,
 )
@@ -14174,6 +15354,7 @@ QuestTarget_21601113 = QuestTarget(
     step=21601113,
     quest=216011,
     button='交付',
+    button_jp='渡す',
     deliver='将加杜莲交给塔夏。',
     counted=False,
 )
@@ -14186,6 +15367,7 @@ QuestTarget_21601114 = QuestTarget(
     step=21601114,
     quest=216011,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -14198,6 +15380,7 @@ QuestTarget_21601115 = QuestTarget(
     step=21601115,
     quest=216011,
     button='投入羽毛',
+    button_jp='羽根を投入する',
     deliver='投入小暮鸮的羽毛。',
     counted=False,
 )
@@ -14210,6 +15393,7 @@ QuestTarget_21601116 = QuestTarget(
     step=21601116,
     quest=216011,
     button='实验结果',
+    button_jp='実験結果',
     deliver='',
     counted=False,
 )
@@ -14222,6 +15406,7 @@ QuestTarget_21601801 = QuestTarget(
     step=21601901,
     quest=216019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -14234,6 +15419,7 @@ QuestTarget_21601802 = QuestTarget(
     step=21601902,
     quest=216019,
     button='收集',
+    button_jp='集める',
     deliver='',
     counted=False,
 )
@@ -14246,6 +15432,7 @@ QuestTarget_21601803 = QuestTarget(
     step=21601903,
     quest=216019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -14258,6 +15445,7 @@ QuestTarget_21601804 = QuestTarget(
     step=21601904,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14270,6 +15458,7 @@ QuestTarget_21601805 = QuestTarget(
     step=21601905,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14282,6 +15471,7 @@ QuestTarget_21601901 = QuestTarget(
     step=21601907,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14294,6 +15484,7 @@ QuestTarget_21601902 = QuestTarget(
     step=21601908,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14306,6 +15497,7 @@ QuestTarget_21601903 = QuestTarget(
     step=21601909,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14318,6 +15510,7 @@ QuestTarget_21601904 = QuestTarget(
     step=21601904,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14330,6 +15523,7 @@ QuestTarget_21601905 = QuestTarget(
     step=21601905,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14342,6 +15536,7 @@ QuestTarget_21601906 = QuestTarget(
     step=21601906,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14354,6 +15549,7 @@ QuestTarget_21601907 = QuestTarget(
     step=21601907,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14366,6 +15562,7 @@ QuestTarget_21601908 = QuestTarget(
     step=21601910,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14378,6 +15575,7 @@ QuestTarget_21601909 = QuestTarget(
     step=21601911,
     quest=216019,
     button='浇灌',
+    button_jp='素材を注ぐ',
     deliver='将风铃草*1、幻蝶粉尘*1、纯净水晶*1、洁净之水*1、红热之土*1浇灌给世界树幼苗',
     counted=False,
 )
@@ -14390,6 +15588,7 @@ QuestTarget_21601910 = QuestTarget(
     step=21601912,
     quest=216019,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -14402,6 +15601,7 @@ QuestTarget_21800140 = QuestTarget(
     step=21800140,
     quest=218001,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=True,
 )
@@ -14414,6 +15614,7 @@ QuestTarget_21800141 = QuestTarget(
     step=21800141,
     quest=218001,
     button='护送',
+    button_jp='護送する',
     deliver='',
     counted=False,
 )
@@ -14426,6 +15627,7 @@ QuestTarget_21801120 = QuestTarget(
     step=21800112,
     quest=218001,
     button='护送',
+    button_jp='護送する',
     deliver='',
     counted=False,
 )
@@ -14438,6 +15640,7 @@ QuestTarget_21801121 = QuestTarget(
     step=21800114,
     quest=218001,
     button='护送',
+    button_jp='護送する',
     deliver='',
     counted=False,
 )
@@ -14450,6 +15653,7 @@ QuestTarget_21801122 = QuestTarget(
     step=21800115,
     quest=218001,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -14462,6 +15666,7 @@ QuestTarget_23100102 = QuestTarget(
     step=23100102,
     quest=231001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14474,6 +15679,7 @@ QuestTarget_23100103 = QuestTarget(
     step=23100103,
     quest=231001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14486,6 +15692,7 @@ QuestTarget_23100104 = QuestTarget(
     step=23100104,
     quest=231001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14498,6 +15705,7 @@ QuestTarget_23100105 = QuestTarget(
     step=23100105,
     quest=231001,
     button='唤醒忒拉拉',
+    button_jp='テララを起こす',
     deliver='',
     counted=False,
 )
@@ -14510,6 +15718,7 @@ QuestTarget_23100106 = QuestTarget(
     step=23100106,
     quest=231001,
     button='与夜蝠交流',
+    button_jp='ニィバットと交流する',
     deliver='',
     counted=False,
 )
@@ -14522,6 +15731,7 @@ QuestTarget_23100107 = QuestTarget(
     step=23100107,
     quest=231001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14534,6 +15744,7 @@ QuestTarget_23100108 = QuestTarget(
     step=23100108,
     quest=231001,
     button='雾叶密林怎么样了',
+    button_jp='霧隠れの森の様子を話す',
     deliver='',
     counted=False,
 )
@@ -14546,6 +15757,7 @@ QuestTarget_23100201 = QuestTarget(
     step=23100201,
     quest=231002,
     button='吉尔斯',
+    button_jp='ジルス',
     deliver='',
     counted=False,
 )
@@ -14558,6 +15770,7 @@ QuestTarget_23100202 = QuestTarget(
     step=23100202,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14570,6 +15783,7 @@ QuestTarget_23100203 = QuestTarget(
     step=23100203,
     quest=231002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14582,6 +15796,7 @@ QuestTarget_23100204 = QuestTarget(
     step=23100204,
     quest=231002,
     button='吉尔斯',
+    button_jp='ジルス',
     deliver='',
     counted=False,
 )
@@ -14594,6 +15809,7 @@ QuestTarget_23100205 = QuestTarget(
     step=23100205,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14606,6 +15822,7 @@ QuestTarget_23100206 = QuestTarget(
     step=23100206,
     quest=231002,
     button='小麦穗',
+    button_jp='コムギ',
     deliver='',
     counted=False,
 )
@@ -14618,6 +15835,7 @@ QuestTarget_23100207 = QuestTarget(
     step=23100207,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14630,6 +15848,7 @@ QuestTarget_23100208 = QuestTarget(
     step=23100208,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14642,6 +15861,7 @@ QuestTarget_23100209 = QuestTarget(
     step=23100209,
     quest=231002,
     button='吉尔斯',
+    button_jp='ジルス',
     deliver='',
     counted=False,
 )
@@ -14654,6 +15874,7 @@ QuestTarget_23100210 = QuestTarget(
     step=23100210,
     quest=231002,
     button='哈维',
+    button_jp='ハーヴェイ',
     deliver='',
     counted=False,
 )
@@ -14666,6 +15887,7 @@ QuestTarget_23100211 = QuestTarget(
     step=23100211,
     quest=231002,
     button='呱呱',
+    button_jp='コロコロ',
     deliver='',
     counted=False,
 )
@@ -14678,6 +15900,7 @@ QuestTarget_23100212 = QuestTarget(
     step=23100212,
     quest=231002,
     button='《甘泉的恩惠》',
+    button_jp='『恩寵の甘露』',
     deliver='',
     counted=False,
 )
@@ -14690,6 +15913,7 @@ QuestTarget_23100213 = QuestTarget(
     step=23100213,
     quest=231002,
     button='吉尔斯',
+    button_jp='ジルス',
     deliver='',
     counted=False,
 )
@@ -14702,6 +15926,7 @@ QuestTarget_23100214 = QuestTarget(
     step=23100214,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14714,6 +15939,7 @@ QuestTarget_23100215 = QuestTarget(
     step=23100215,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14726,6 +15952,7 @@ QuestTarget_23100216 = QuestTarget(
     step=23100216,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14738,6 +15965,7 @@ QuestTarget_23100217 = QuestTarget(
     step=23100217,
     quest=231002,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -14750,6 +15978,7 @@ QuestTarget_23100218 = QuestTarget(
     step=23100218,
     quest=231002,
     button='小麦穗',
+    button_jp='コムギ',
     deliver='',
     counted=False,
 )
@@ -14762,6 +15991,7 @@ QuestTarget_23100219 = QuestTarget(
     step=23100219,
     quest=231002,
     button='查看书籍',
+    button_jp='書籍を調べる',
     deliver='',
     counted=False,
 )
@@ -14774,6 +16004,7 @@ QuestTarget_23100221 = QuestTarget(
     step=23100221,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14786,6 +16017,7 @@ QuestTarget_23100222 = QuestTarget(
     step=23100222,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14798,6 +16030,7 @@ QuestTarget_23100223 = QuestTarget(
     step=23100223,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14810,6 +16043,7 @@ QuestTarget_23100224 = QuestTarget(
     step=23100224,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14822,6 +16056,7 @@ QuestTarget_23100225 = QuestTarget(
     step=23100225,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14834,6 +16069,7 @@ QuestTarget_23100226 = QuestTarget(
     step=23100226,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14846,6 +16082,7 @@ QuestTarget_23100227 = QuestTarget(
     step=23100227,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14858,6 +16095,7 @@ QuestTarget_23100228 = QuestTarget(
     step=23100228,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14870,6 +16108,7 @@ QuestTarget_23100229 = QuestTarget(
     step=23100229,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14882,6 +16121,7 @@ QuestTarget_23100230 = QuestTarget(
     step=23100230,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14894,6 +16134,7 @@ QuestTarget_23100231 = QuestTarget(
     step=23100231,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14906,6 +16147,7 @@ QuestTarget_23100232 = QuestTarget(
     step=23100232,
     quest=231002,
     button='查看求助信',
+    button_jp='助けを求める手紙を確認する',
     deliver='',
     counted=False,
 )
@@ -14918,6 +16160,7 @@ QuestTarget_23100233 = QuestTarget(
     step=23100233,
     quest=231002,
     button='无',
+    button_jp='無',
     deliver='',
     counted=False,
 )
@@ -14930,6 +16173,7 @@ QuestTarget_30201901 = QuestTarget(
     step=30201901,
     quest=302019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -14942,6 +16186,7 @@ QuestTarget_32200600 = QuestTarget(
     step=32200600,
     quest=322006,
     button='似乎有什么么奇怪的传闻',
+    button_jp='なにやら妙な噂があるらしい',
     deliver='',
     counted=False,
 )
@@ -14954,6 +16199,7 @@ QuestTarget_32200601 = QuestTarget(
     step=32200601,
     quest=322006,
     button='关心兰香子的近况',
+    button_jp='蘭香子の近況を気遣う',
     deliver='',
     counted=False,
 )
@@ -14966,6 +16212,7 @@ QuestTarget_32200602 = QuestTarget(
     step=32200602,
     quest=322006,
     button='前往领主宅邸',
+    button_jp='領主邸へ向かう',
     deliver='',
     counted=False,
 )
@@ -14978,6 +16225,7 @@ QuestTarget_32200604 = QuestTarget(
     step=32200604,
     quest=322006,
     button='进入领主宅邸',
+    button_jp='領主邸に入る',
     deliver='',
     counted=False,
 )
@@ -14990,6 +16238,7 @@ QuestTarget_32200605 = QuestTarget(
     step=32200605,
     quest=322006,
     button='进入领主宅邸',
+    button_jp='領主邸に入る',
     deliver='',
     counted=False,
 )
@@ -15002,6 +16251,7 @@ QuestTarget_32200606 = QuestTarget(
     step=32200606,
     quest=322006,
     button='进入领主宅邸',
+    button_jp='領主邸に入る',
     deliver='',
     counted=False,
 )
@@ -15014,6 +16264,7 @@ QuestTarget_32200607 = QuestTarget(
     step=32200607,
     quest=322006,
     button='继续讨论闹鬼之事',
+    button_jp='怪異について引き続き話し合う',
     deliver='',
     counted=False,
 )
@@ -15026,6 +16277,7 @@ QuestTarget_32200608 = QuestTarget(
     step=32200608,
     quest=322006,
     button='回大厅，看看能向谁打听情报',
+    button_jp='ホールに戻り、情報を聞けそうな相手を探す',
     deliver='',
     counted=False,
 )
@@ -15038,6 +16290,7 @@ QuestTarget_32200609 = QuestTarget(
     step=32200609,
     quest=322006,
     button='回大厅，看看能向谁打听情报',
+    button_jp='ホールに戻り、情報を聞けそうな相手を探す',
     deliver='',
     counted=False,
 )
@@ -15050,6 +16303,7 @@ QuestTarget_32200611 = QuestTarget(
     step=32200611,
     quest=322006,
     button='向花园中的人打听情报',
+    button_jp='庭園にいる人たちから情報を集める',
     deliver='',
     counted=False,
 )
@@ -15062,6 +16316,7 @@ QuestTarget_32200612 = QuestTarget(
     step=32200612,
     quest=322006,
     button='向花园中的人打听情报',
+    button_jp='庭園にいる人たちから情報を集める',
     deliver='',
     counted=False,
 )
@@ -15074,6 +16329,7 @@ QuestTarget_32200613 = QuestTarget(
     step=32200613,
     quest=322006,
     button='总结目前获得的情报',
+    button_jp='これまでに得た情報をまとめる',
     deliver='',
     counted=False,
 )
@@ -15086,6 +16342,7 @@ QuestTarget_32200614 = QuestTarget(
     step=32200614,
     quest=322006,
     button='等待至深夜',
+    button_jp='深夜まで待つ',
     deliver='',
     counted=False,
 )
@@ -15098,6 +16355,7 @@ QuestTarget_32200616 = QuestTarget(
     step=32200616,
     quest=322006,
     button='查看四周',
+    button_jp='周囲を調べる',
     deliver='',
     counted=False,
 )
@@ -15110,6 +16368,7 @@ QuestTarget_32200617 = QuestTarget(
     step=32200617,
     quest=322006,
     button='讨论一下夜巡的结果',
+    button_jp='見回りの結果について話し合う',
     deliver='',
     counted=False,
 )
@@ -15122,6 +16381,7 @@ QuestTarget_32200618 = QuestTarget(
     step=32200618,
     quest=322006,
     button='讨论一下夜巡的结果',
+    button_jp='見回りの結果について話し合う',
     deliver='',
     counted=False,
 )
@@ -15134,6 +16394,7 @@ QuestTarget_32200619 = QuestTarget(
     step=32200619,
     quest=322006,
     button='悄悄跟着姬瑟贝露，防止她搞出事',
+    button_jp='キャスベルが問題を起こさないよう、こっそりついていく',
     deliver='',
     counted=False,
 )
@@ -15146,6 +16407,7 @@ QuestTarget_32200620 = QuestTarget(
     step=32200620,
     quest=322006,
     button='悄悄跟着姬瑟贝露，防止她搞出事',
+    button_jp='キャスベルが問題を起こさないよう、こっそりついていく',
     deliver='',
     counted=False,
 )
@@ -15158,6 +16420,7 @@ QuestTarget_32200621 = QuestTarget(
     step=32200621,
     quest=322006,
     button='继续跟着姬瑟贝露',
+    button_jp='引き続きキャスベルについていく',
     deliver='',
     counted=False,
 )
@@ -15170,6 +16433,7 @@ QuestTarget_32200622 = QuestTarget(
     step=32200622,
     quest=322006,
     button='继续跟着姬瑟贝露',
+    button_jp='引き続きキャスベルについていく',
     deliver='',
     counted=False,
 )
@@ -15182,6 +16446,7 @@ QuestTarget_32200623 = QuestTarget(
     step=32200623,
     quest=322006,
     button='继续跟着姬瑟贝露',
+    button_jp='引き続きキャスベルについていく',
     deliver='',
     counted=False,
 )
@@ -15194,6 +16459,7 @@ QuestTarget_32200624 = QuestTarget(
     step=32200624,
     quest=322006,
     button='继续跟着姬瑟贝露',
+    button_jp='引き続きキャスベルについていく',
     deliver='',
     counted=False,
 )
@@ -15206,6 +16472,7 @@ QuestTarget_32200625 = QuestTarget(
     step=32200625,
     quest=322006,
     button='继续跟着姬瑟贝露',
+    button_jp='引き続きキャスベルについていく',
     deliver='',
     counted=False,
 )
@@ -15218,6 +16485,7 @@ QuestTarget_32200626 = QuestTarget(
     step=32200626,
     quest=322006,
     button='问题解决，离开领主宅邸',
+    button_jp='問題解決、領主邸を離れる',
     deliver='',
     counted=False,
 )
@@ -15230,6 +16498,7 @@ QuestTarget_32200627 = QuestTarget(
     step=32200627,
     quest=322006,
     button='问题解决，离开领主宅邸',
+    button_jp='問題解決、領主邸を離れる',
     deliver='',
     counted=False,
 )
@@ -15242,6 +16511,7 @@ QuestTarget_32200628 = QuestTarget(
     step=32200628,
     quest=322006,
     button='问题解决，离开领主宅邸',
+    button_jp='問題解決、領主邸を離れる',
     deliver='',
     counted=False,
 )
@@ -15254,6 +16524,7 @@ QuestTarget_32200701 = QuestTarget(
     step=32200701,
     quest=322007,
     button='与涂山小玉交谈',
+    button_jp='塗山小玉と話す',
     deliver='',
     counted=False,
 )
@@ -15266,6 +16537,7 @@ QuestTarget_32200702 = QuestTarget(
     step=32200702,
     quest=322007,
     button='问小玉为什么在这里',
+    button_jp='小玉にここにいる理由を尋ねる',
     deliver='',
     counted=False,
 )
@@ -15278,6 +16550,7 @@ QuestTarget_32200703 = QuestTarget(
     step=32200703,
     quest=322007,
     button='跟随小玉前行',
+    button_jp='小玉について進む',
     deliver='',
     counted=False,
 )
@@ -15290,6 +16563,7 @@ QuestTarget_32200704 = QuestTarget(
     step=32200704,
     quest=322007,
     button='与缘线连接的女孩交谈',
+    button_jp='縁の糸で繋がった少女と話す',
     deliver='',
     counted=False,
 )
@@ -15302,6 +16576,7 @@ QuestTarget_32200705 = QuestTarget(
     step=32200705,
     quest=322007,
     button='和治安官赛罗罗谈一谈',
+    button_jp='保安官シロロと話す',
     deliver='',
     counted=False,
 )
@@ -15314,6 +16589,7 @@ QuestTarget_32200706 = QuestTarget(
     step=32200706,
     quest=322007,
     button='找到艾维娜',
+    button_jp='アヴィーナを見つける',
     deliver='',
     counted=False,
 )
@@ -15326,6 +16602,7 @@ QuestTarget_32200707 = QuestTarget(
     step=32200707,
     quest=322007,
     button='找到艾维娜',
+    button_jp='アヴィーナを見つける',
     deliver='',
     counted=False,
 )
@@ -15338,6 +16615,7 @@ QuestTarget_32200708 = QuestTarget(
     step=32200708,
     quest=322007,
     button='前往贡多洛镇',
+    button_jp='ゴンドーロへ向かう',
     deliver='',
     counted=False,
 )
@@ -15350,6 +16628,7 @@ QuestTarget_32200709 = QuestTarget(
     step=32200709,
     quest=322007,
     button='前往贡多洛镇',
+    button_jp='ゴンドーロへ向かう',
     deliver='',
     counted=False,
 )
@@ -15362,6 +16641,7 @@ QuestTarget_32200710 = QuestTarget(
     step=32200710,
     quest=322007,
     button='前往贡多洛镇',
+    button_jp='ゴンドーロへ向かう',
     deliver='',
     counted=False,
 )
@@ -15374,6 +16654,7 @@ QuestTarget_32200711 = QuestTarget(
     step=32200711,
     quest=322007,
     button='寻找艾莉娜',
+    button_jp='エリーナを探す',
     deliver='',
     counted=False,
 )
@@ -15386,6 +16667,7 @@ QuestTarget_32200712 = QuestTarget(
     step=32200712,
     quest=322007,
     button='寻找艾莉娜',
+    button_jp='エリーナを探す',
     deliver='',
     counted=False,
 )
@@ -15398,6 +16680,7 @@ QuestTarget_32200801 = QuestTarget(
     step=32200801,
     quest=322008,
     button='与涂山小玉交谈',
+    button_jp='塗山小玉と話す',
     deliver='',
     counted=False,
 )
@@ -15410,6 +16693,7 @@ QuestTarget_32200802 = QuestTarget(
     step=32200802,
     quest=322008,
     button='跟随缘线的指引',
+    button_jp='縁の糸の導きに従う',
     deliver='',
     counted=False,
 )
@@ -15422,6 +16706,7 @@ QuestTarget_32200803 = QuestTarget(
     step=32200803,
     quest=322008,
     button='质问鬼鬼祟祟的人',
+    button_jp='こそこそしている者を問いただす',
     deliver='',
     counted=False,
 )
@@ -15434,6 +16719,7 @@ QuestTarget_32200804 = QuestTarget(
     step=32200804,
     quest=322008,
     button='击败赤蝎团',
+    button_jp='赤蠍団を倒す',
     deliver='',
     counted=False,
 )
@@ -15446,6 +16732,7 @@ QuestTarget_32200805 = QuestTarget(
     step=32200805,
     quest=322008,
     button='质问艾因斯',
+    button_jp='エインズを問い詰める',
     deliver='',
     counted=False,
 )
@@ -15458,6 +16745,7 @@ QuestTarget_32200806 = QuestTarget(
     step=32200806,
     quest=322008,
     button='返回贡多洛镇',
+    button_jp='ゴンドーロに戻る',
     deliver='',
     counted=False,
 )
@@ -15470,6 +16758,7 @@ QuestTarget_32200807 = QuestTarget(
     step=32200807,
     quest=322008,
     button='返回贡多洛镇',
+    button_jp='ゴンドーロに戻る',
     deliver='',
     counted=False,
 )
@@ -15482,6 +16771,7 @@ QuestTarget_32200808 = QuestTarget(
     step=32200808,
     quest=322008,
     button='回领主府邸寻求援助',
+    button_jp='領主邸に戻って支援を求める',
     deliver='',
     counted=False,
 )
@@ -15494,6 +16784,7 @@ QuestTarget_32200809 = QuestTarget(
     step=32200809,
     quest=322008,
     button='告知奈奈茶关于艾因斯兄妹之事',
+    button_jp='エインズ兄妹のことをナナチャに伝える',
     deliver='',
     counted=False,
 )
@@ -15506,6 +16797,7 @@ QuestTarget_32200810 = QuestTarget(
     step=32200810,
     quest=322008,
     button='返回贡多洛镇送信',
+    button_jp='ゴンドーロに戻って手紙を届ける',
     deliver='',
     counted=False,
 )
@@ -15518,6 +16810,7 @@ QuestTarget_32200811 = QuestTarget(
     step=32200811,
     quest=322008,
     button='返回贡多洛镇送信',
+    button_jp='ゴンドーロに戻って手紙を届ける',
     deliver='',
     counted=False,
 )
@@ -15530,6 +16823,7 @@ QuestTarget_32200901 = QuestTarget(
     step=32200901,
     quest=322009,
     button='与小玉交谈',
+    button_jp='小玉と話す',
     deliver='',
     counted=False,
 )
@@ -15542,6 +16836,7 @@ QuestTarget_32200902 = QuestTarget(
     step=32200902,
     quest=322009,
     button='回领主府邸找奈奈茶',
+    button_jp='領主邸に戻りナナチャを探す',
     deliver='',
     counted=False,
 )
@@ -15554,6 +16849,7 @@ QuestTarget_32200903 = QuestTarget(
     step=32200903,
     quest=322009,
     button='回领主府邸找奈奈茶',
+    button_jp='領主邸に戻りナナチャを探す',
     deliver='',
     counted=False,
 )
@@ -15566,6 +16862,7 @@ QuestTarget_32200904 = QuestTarget(
     step=32200904,
     quest=322009,
     button='开始宴会的筹办工作',
+    button_jp='宴会の準備作業を開始する',
     deliver='',
     counted=False,
 )
@@ -15578,6 +16875,7 @@ QuestTarget_32200906 = QuestTarget(
     step=32200906,
     quest=322009,
     button='去贡多洛镇找艾因斯兄妹',
+    button_jp='ゴンドーロへ向かい、エインズ兄妹を探す',
     deliver='',
     counted=False,
 )
@@ -15590,6 +16888,7 @@ QuestTarget_32200907 = QuestTarget(
     step=32200907,
     quest=322009,
     button='去贡多洛镇找艾因斯兄妹',
+    button_jp='ゴンドーロへ向かい、エインズ兄妹を探す',
     deliver='',
     counted=False,
 )
@@ -15602,6 +16901,7 @@ QuestTarget_32200908 = QuestTarget(
     step=32200908,
     quest=322009,
     button='去贡多洛镇找艾因斯兄妹',
+    button_jp='ゴンドーロへ向かい、エインズ兄妹を探す',
     deliver='',
     counted=False,
 )
@@ -15614,6 +16914,7 @@ QuestTarget_32200910 = QuestTarget(
     step=32200910,
     quest=322009,
     button='准备就绪，等待舞会开始！',
+    button_jp='準備完了！試演会がはじまるのを待とう！',
     deliver='',
     counted=False,
 )
@@ -15626,6 +16927,7 @@ QuestTarget_32200911 = QuestTarget(
     step=32200911,
     quest=322009,
     button='找到小玉',
+    button_jp='小玉を見つける',
     deliver='',
     counted=False,
 )
@@ -15638,6 +16940,7 @@ QuestTarget_32200912 = QuestTarget(
     step=32200912,
     quest=322009,
     button='跟随小玉',
+    button_jp='小玉についていく',
     deliver='',
     counted=False,
 )
@@ -15650,6 +16953,7 @@ QuestTarget_32200913 = QuestTarget(
     step=32200913,
     quest=322009,
     button='问小玉为什么来这儿',
+    button_jp='小玉になぜここに来たのか聞く',
     deliver='',
     counted=False,
 )
@@ -15662,6 +16966,7 @@ QuestTarget_32300101 = QuestTarget(
     step=32300101,
     quest=323001,
     button='探望阿比',
+    button_jp='アビィの見舞いに行く',
     deliver='',
     counted=False,
 )
@@ -15674,6 +16979,7 @@ QuestTarget_32300102 = QuestTarget(
     step=32300102,
     quest=323001,
     button='找到阿比',
+    button_jp='アビィを見つける',
     deliver='',
     counted=False,
 )
@@ -15686,6 +16992,7 @@ QuestTarget_32300103 = QuestTarget(
     step=32300103,
     quest=323001,
     button='躲起来',
+    button_jp='隠れる',
     deliver='',
     counted=False,
 )
@@ -15698,6 +17005,7 @@ QuestTarget_32300104 = QuestTarget(
     step=32300104,
     quest=323001,
     button='找到阿比',
+    button_jp='アビィを見つける',
     deliver='',
     counted=False,
 )
@@ -15710,6 +17018,7 @@ QuestTarget_32300105 = QuestTarget(
     step=32300105,
     quest=323001,
     button='康复训练',
+    button_jp='リハビリ訓練',
     deliver='',
     counted=False,
 )
@@ -15722,6 +17031,7 @@ QuestTarget_32300106 = QuestTarget(
     step=32300106,
     quest=323001,
     button='与琉麻婆婆交谈',
+    button_jp='ルマおばあちゃんと話す',
     deliver='',
     counted=False,
 )
@@ -15734,6 +17044,7 @@ QuestTarget_32300107 = QuestTarget(
     step=32300107,
     quest=323001,
     button='享用大餐',
+    button_jp='ごちそうを堪能する',
     deliver='',
     counted=False,
 )
@@ -15746,6 +17057,7 @@ QuestTarget_32300108 = QuestTarget(
     step=32300108,
     quest=323001,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -15758,6 +17070,7 @@ QuestTarget_32300109 = QuestTarget(
     step=32300109,
     quest=323001,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -15770,6 +17083,7 @@ QuestTarget_32300110 = QuestTarget(
     step=32300110,
     quest=323001,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -15782,6 +17096,7 @@ QuestTarget_32300111 = QuestTarget(
     step=32300111,
     quest=323001,
     button='与琉麻婆婆交谈',
+    button_jp='ルマおばあちゃんと話す',
     deliver='',
     counted=False,
 )
@@ -15794,6 +17109,7 @@ QuestTarget_32300112 = QuestTarget(
     step=32300112,
     quest=323001,
     button='阿比的梦',
+    button_jp='アビィの夢',
     deliver='',
     counted=False,
 )
@@ -15806,6 +17122,7 @@ QuestTarget_32300113 = QuestTarget(
     step=32300113,
     quest=323001,
     button='感知阿比的梦',
+    button_jp='アビィの夢を感知する',
     deliver='',
     counted=False,
 )
@@ -15818,6 +17135,7 @@ QuestTarget_32300127 = QuestTarget(
     step=32300114,
     quest=323001,
     button='告诉米砂好消息',
+    button_jp='メーツァによい知らせを伝える',
     deliver='',
     counted=False,
 )
@@ -15830,6 +17148,7 @@ QuestTarget_32300128 = QuestTarget(
     step=32300115,
     quest=323001,
     button='阿比的礼物',
+    button_jp='アビィのプレゼント',
     deliver='',
     counted=False,
 )
@@ -15842,6 +17161,7 @@ QuestTarget_32300201 = QuestTarget(
     step=32300201,
     quest=323002,
     button='寻找星临者',
+    button_jp='星臨者を探す',
     deliver='',
     counted=False,
 )
@@ -15854,6 +17174,7 @@ QuestTarget_32300202 = QuestTarget(
     step=32300202,
     quest=323002,
     button='打倒坏孩子',
+    button_jp='悪い子を討伐する',
     deliver='',
     counted=False,
 )
@@ -15866,6 +17187,7 @@ QuestTarget_32300203 = QuestTarget(
     step=32300203,
     quest=323002,
     button='你在哪',
+    button_jp='どこにいるの',
     deliver='',
     counted=False,
 )
@@ -15878,6 +17200,7 @@ QuestTarget_32300204 = QuestTarget(
     step=32300204,
     quest=323002,
     button='帮帮我',
+    button_jp='助けて',
     deliver='',
     counted=False,
 )
@@ -15890,6 +17213,7 @@ QuestTarget_32300205 = QuestTarget(
     step=32300205,
     quest=323002,
     button='帮帮我',
+    button_jp='助けて',
     deliver='',
     counted=False,
 )
@@ -15902,6 +17226,7 @@ QuestTarget_32300206 = QuestTarget(
     step=32300206,
     quest=323002,
     button='帮帮我',
+    button_jp='助けて',
     deliver='',
     counted=False,
 )
@@ -15914,6 +17239,7 @@ QuestTarget_32300207 = QuestTarget(
     step=32300207,
     quest=323002,
     button='等等阿比',
+    button_jp='アビィを待つ',
     deliver='',
     counted=False,
 )
@@ -15926,6 +17252,7 @@ QuestTarget_32300208 = QuestTarget(
     step=32300208,
     quest=323002,
     button='阿比想帮忙',
+    button_jp='アビィは手伝いたい',
     deliver='',
     counted=False,
 )
@@ -15938,6 +17265,7 @@ QuestTarget_32300209 = QuestTarget(
     step=32300209,
     quest=323002,
     button='阿比想帮忙',
+    button_jp='アビィは手伝いたい',
     deliver='',
     counted=False,
 )
@@ -15950,6 +17278,7 @@ QuestTarget_32300210 = QuestTarget(
     step=32300210,
     quest=323002,
     button='阿比想帮忙',
+    button_jp='アビィは手伝いたい',
     deliver='',
     counted=False,
 )
@@ -15962,6 +17291,7 @@ QuestTarget_32300211 = QuestTarget(
     step=32300211,
     quest=323002,
     button='坏孩子的记录',
+    button_jp='悪い子の記録',
     deliver='',
     counted=False,
 )
@@ -15974,6 +17304,7 @@ QuestTarget_32300212 = QuestTarget(
     step=32300212,
     quest=323002,
     button='好孩子的秘诀',
+    button_jp='いい子の秘訣',
     deliver='',
     counted=False,
 )
@@ -15986,6 +17317,7 @@ QuestTarget_32300213 = QuestTarget(
     step=32300213,
     quest=323002,
     button='「好孩子」阿比',
+    button_jp='『いい子』のアビィ',
     deliver='',
     counted=False,
 )
@@ -15998,6 +17330,7 @@ QuestTarget_32300214 = QuestTarget(
     step=32300214,
     quest=323002,
     button='这是哪里',
+    button_jp='ここはどこ',
     deliver='',
     counted=False,
 )
@@ -16010,6 +17343,7 @@ QuestTarget_33000101 = QuestTarget(
     step=33000101,
     quest=330001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -16022,6 +17356,7 @@ QuestTarget_33000102 = QuestTarget(
     step=33000102,
     quest=330001,
     button='招揽顾客',
+    button_jp='客を呼び込む',
     deliver='',
     counted=True,
 )
@@ -16034,6 +17369,7 @@ QuestTarget_33000103 = QuestTarget(
     step=33000103,
     quest=330001,
     button='开始表演',
+    button_jp='パフォーマンスを開始する',
     deliver='',
     counted=False,
 )
@@ -16046,6 +17382,7 @@ QuestTarget_33000104 = QuestTarget(
     step=33000104,
     quest=330001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -16058,6 +17395,7 @@ QuestTarget_33000105 = QuestTarget(
     step=33000105,
     quest=330001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16070,6 +17408,7 @@ QuestTarget_33000106 = QuestTarget(
     step=33000106,
     quest=330001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16082,6 +17421,7 @@ QuestTarget_33000107 = QuestTarget(
     step=33000107,
     quest=330001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16094,6 +17434,7 @@ QuestTarget_33000108 = QuestTarget(
     step=33000108,
     quest=330001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16106,6 +17447,7 @@ QuestTarget_33000109 = QuestTarget(
     step=33000109,
     quest=330001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16118,6 +17460,7 @@ QuestTarget_33000110 = QuestTarget(
     step=33000110,
     quest=330001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16130,6 +17473,7 @@ QuestTarget_33000201 = QuestTarget(
     step=33000201,
     quest=330002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16142,6 +17486,7 @@ QuestTarget_33000202 = QuestTarget(
     step=33000202,
     quest=330002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -16154,6 +17499,7 @@ QuestTarget_33000203 = QuestTarget(
     step=33000203,
     quest=330002,
     button='关于糖果采购…',
+    button_jp='キャンディを購入する',
     deliver='',
     counted=False,
 )
@@ -16166,6 +17512,7 @@ QuestTarget_33000204 = QuestTarget(
     step=33000204,
     quest=330002,
     button='关于书籍采购…',
+    button_jp='本を買うことについて…',
     deliver='',
     counted=False,
 )
@@ -16178,6 +17525,7 @@ QuestTarget_33000205 = QuestTarget(
     step=33000205,
     quest=330002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16190,6 +17538,7 @@ QuestTarget_33000206 = QuestTarget(
     step=33000206,
     quest=330002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -16202,6 +17551,7 @@ QuestTarget_33000207 = QuestTarget(
     step=33000207,
     quest=330002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -16214,6 +17564,7 @@ QuestTarget_33000208 = QuestTarget(
     step=33000208,
     quest=330002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -16226,6 +17577,7 @@ QuestTarget_33000209 = QuestTarget(
     step=33000209,
     quest=330002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -16238,6 +17590,7 @@ QuestTarget_33000210 = QuestTarget(
     step=33000210,
     quest=330002,
     button='捋清头绪',
+    button_jp='考えを整理する',
     deliver='',
     counted=False,
 )
@@ -16250,6 +17603,7 @@ QuestTarget_33000211 = QuestTarget(
     step=33000211,
     quest=330002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16262,6 +17616,7 @@ QuestTarget_33000212 = QuestTarget(
     step=33000212,
     quest=330002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16274,6 +17629,7 @@ QuestTarget_33000213 = QuestTarget(
     step=33000213,
     quest=330002,
     button='等待涂山小玉',
+    button_jp='塗山小玉を待つ',
     deliver='',
     counted=False,
 )
@@ -16286,6 +17642,7 @@ QuestTarget_33000214 = QuestTarget(
     step=33000214,
     quest=330002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -16298,6 +17655,7 @@ QuestTarget_34000101 = QuestTarget(
     step=34000101,
     quest=340001,
     button='源千代',
+    button_jp='源千代',
     deliver='',
     counted=False,
 )
@@ -16310,6 +17668,7 @@ QuestTarget_34000102 = QuestTarget(
     step=34000102,
     quest=340001,
     button='柳德米拉',
+    button_jp='リュドミラ',
     deliver='',
     counted=False,
 )
@@ -16322,6 +17681,7 @@ QuestTarget_34000103 = QuestTarget(
     step=34000103,
     quest=340001,
     button='源千代',
+    button_jp='源千代',
     deliver='',
     counted=False,
 )
@@ -16334,6 +17694,7 @@ QuestTarget_34000104 = QuestTarget(
     step=34000104,
     quest=340001,
     button='砍价',
+    button_jp='値切る',
     deliver='',
     counted=False,
 )
@@ -16346,6 +17707,7 @@ QuestTarget_34000105 = QuestTarget(
     step=34000105,
     quest=340001,
     button='购买书本',
+    button_jp='書物を購入する',
     deliver='',
     counted=False,
 )
@@ -16358,6 +17720,7 @@ QuestTarget_34000106 = QuestTarget(
     step=34000106,
     quest=340001,
     button='赠送书本',
+    button_jp='本をプレゼントする',
     deliver='把《剑刃与爪牙，决战祈云群山之巅！》送给源千代',
     counted=False,
 )
@@ -16370,6 +17733,7 @@ QuestTarget_34000107 = QuestTarget(
     step=34000107,
     quest=340001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16382,6 +17746,7 @@ QuestTarget_34000108 = QuestTarget(
     step=34000108,
     quest=340001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16394,6 +17759,7 @@ QuestTarget_34000109 = QuestTarget(
     step=34000109,
     quest=340001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16406,6 +17772,7 @@ QuestTarget_34000110 = QuestTarget(
     step=34000110,
     quest=340001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16418,6 +17785,7 @@ QuestTarget_34000401 = QuestTarget(
     step=34000401,
     quest=340004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16430,6 +17798,7 @@ QuestTarget_34000402 = QuestTarget(
     step=34000402,
     quest=340004,
     button='夏儿',
+    button_jp='シャル',
     deliver='',
     counted=False,
 )
@@ -16442,6 +17811,7 @@ QuestTarget_34000403 = QuestTarget(
     step=34000403,
     quest=340004,
     button='夏儿',
+    button_jp='シャル',
     deliver='',
     counted=False,
 )
@@ -16454,6 +17824,7 @@ QuestTarget_34000404 = QuestTarget(
     step=34000404,
     quest=340004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16466,6 +17837,7 @@ QuestTarget_34000405 = QuestTarget(
     step=34000405,
     quest=340004,
     button='',
+    button_jp='',
     deliver='',
     counted=True,
 )
@@ -16478,6 +17850,7 @@ QuestTarget_34000406 = QuestTarget(
     step=34000406,
     quest=340004,
     button='让夏儿品尝红茄炒蛋',
+    button_jp='シャルに潤いトマトのオムレツを味見してもらう',
     deliver='让夏儿品尝红茄炒蛋',
     counted=True,
 )
@@ -16490,6 +17863,7 @@ QuestTarget_34000407 = QuestTarget(
     step=34000407,
     quest=340004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16502,6 +17876,7 @@ QuestTarget_34000501 = QuestTarget(
     step=34000501,
     quest=340005,
     button='夏儿',
+    button_jp='シャル',
     deliver='',
     counted=False,
 )
@@ -16514,6 +17889,7 @@ QuestTarget_34000502 = QuestTarget(
     step=34000502,
     quest=340005,
     button='菲德莉卡',
+    button_jp='フェデリカ',
     deliver='',
     counted=False,
 )
@@ -16526,6 +17902,7 @@ QuestTarget_34000503 = QuestTarget(
     step=34000503,
     quest=340005,
     button='夏恩',
+    button_jp='シャイン',
     deliver='',
     counted=False,
 )
@@ -16538,6 +17915,7 @@ QuestTarget_34000504 = QuestTarget(
     step=34000504,
     quest=340005,
     button='玛茜玛',
+    button_jp='マッシマ',
     deliver='',
     counted=False,
 )
@@ -16550,6 +17928,7 @@ QuestTarget_34000505 = QuestTarget(
     step=34000505,
     quest=340005,
     button='玛茜玛',
+    button_jp='マッシマ',
     deliver='',
     counted=False,
 )
@@ -16562,6 +17941,7 @@ QuestTarget_34000506 = QuestTarget(
     step=34000506,
     quest=340005,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16574,6 +17954,7 @@ QuestTarget_34000507 = QuestTarget(
     step=34000507,
     quest=340005,
     button='夏儿',
+    button_jp='シャル',
     deliver='',
     counted=False,
 )
@@ -16586,6 +17967,7 @@ QuestTarget_34000508 = QuestTarget(
     step=34000508,
     quest=340005,
     button='',
+    button_jp='',
     deliver='',
     counted=True,
 )
@@ -16598,6 +17980,7 @@ QuestTarget_34000509 = QuestTarget(
     step=34000509,
     quest=340005,
     button='请栗栗花品尝美食',
+    button_jp='食事を振る舞う',
     deliver='请栗栗花品尝美食',
     counted=True,
 )
@@ -16610,6 +17993,7 @@ QuestTarget_34000510 = QuestTarget(
     step=34000510,
     quest=340005,
     button='夏儿',
+    button_jp='シャル',
     deliver='34000510',
     counted=False,
 )
@@ -16622,6 +18006,7 @@ QuestTarget_34000511 = QuestTarget(
     step=34000508,
     quest=340005,
     button='夏儿',
+    button_jp='シャル',
     deliver='34000510',
     counted=True,
 )
@@ -16634,6 +18019,7 @@ QuestTarget_34000512 = QuestTarget(
     step=34000508,
     quest=340005,
     button='夏儿',
+    button_jp='シャル',
     deliver='34000510',
     counted=True,
 )
@@ -16646,6 +18032,7 @@ QuestTarget_34000601 = QuestTarget(
     step=34000601,
     quest=340006,
     button='夏儿',
+    button_jp='シャル',
     deliver='',
     counted=False,
 )
@@ -16658,6 +18045,7 @@ QuestTarget_34000602 = QuestTarget(
     step=34000602,
     quest=340006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16670,6 +18058,7 @@ QuestTarget_34000603 = QuestTarget(
     step=34000603,
     quest=340006,
     button='雷克斯',
+    button_jp='レックス',
     deliver='',
     counted=False,
 )
@@ -16682,6 +18071,7 @@ QuestTarget_34000604 = QuestTarget(
     step=34000604,
     quest=340006,
     button='询问雷克斯的下落',
+    button_jp='レックスの行方を尋ねる',
     deliver='',
     counted=True,
 )
@@ -16694,6 +18084,7 @@ QuestTarget_34000605 = QuestTarget(
     step=34000605,
     quest=340006,
     button='',
+    button_jp='',
     deliver='',
     counted=True,
 )
@@ -16706,6 +18097,7 @@ QuestTarget_34000606 = QuestTarget(
     step=34000606,
     quest=340006,
     button='雷克斯',
+    button_jp='レックス',
     deliver='',
     counted=False,
 )
@@ -16718,6 +18110,7 @@ QuestTarget_34000607 = QuestTarget(
     step=34000607,
     quest=340006,
     button='塞罗罗',
+    button_jp='シロロ',
     deliver='',
     counted=False,
 )
@@ -16730,6 +18123,7 @@ QuestTarget_34000608 = QuestTarget(
     step=34000608,
     quest=340006,
     button='奈奈茶',
+    button_jp='ナナチャ',
     deliver='',
     counted=False,
 )
@@ -16742,6 +18136,7 @@ QuestTarget_34000609 = QuestTarget(
     step=34000609,
     quest=340006,
     button='菲德莉卡',
+    button_jp='フェデリカ',
     deliver='',
     counted=False,
 )
@@ -16754,6 +18149,7 @@ QuestTarget_34000610 = QuestTarget(
     step=34000610,
     quest=340006,
     button='夏儿',
+    button_jp='シャル',
     deliver='',
     counted=False,
 )
@@ -16766,6 +18162,7 @@ QuestTarget_34000611 = QuestTarget(
     step=34000611,
     quest=340006,
     button='夏恩',
+    button_jp='シャイン',
     deliver='',
     counted=False,
 )
@@ -16778,6 +18175,7 @@ QuestTarget_34000612 = QuestTarget(
     step=34000612,
     quest=340006,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16790,6 +18188,7 @@ QuestTarget_34001001 = QuestTarget(
     step=34001001,
     quest=340010,
     button='源千代',
+    button_jp='源千代',
     deliver='',
     counted=False,
 )
@@ -16802,6 +18201,7 @@ QuestTarget_34001002 = QuestTarget(
     step=34001002,
     quest=340010,
     button='斩断',
+    button_jp='断ち切る',
     deliver='',
     counted=False,
 )
@@ -16814,6 +18214,7 @@ QuestTarget_34001004 = QuestTarget(
     step=34001004,
     quest=340010,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16826,6 +18227,7 @@ QuestTarget_34001005 = QuestTarget(
     step=34001004,
     quest=340010,
     button='斩断',
+    button_jp='断ち切る',
     deliver='',
     counted=False,
 )
@@ -16838,6 +18240,7 @@ QuestTarget_34001006 = QuestTarget(
     step=34001004,
     quest=340010,
     button='斩断',
+    button_jp='断ち切る',
     deliver='',
     counted=False,
 )
@@ -16850,6 +18253,7 @@ QuestTarget_34001101 = QuestTarget(
     step=34001101,
     quest=340011,
     button='源千代',
+    button_jp='源千代',
     deliver='',
     counted=False,
 )
@@ -16862,6 +18266,7 @@ QuestTarget_34001102 = QuestTarget(
     step=34001102,
     quest=340011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16874,6 +18279,7 @@ QuestTarget_34001103 = QuestTarget(
     step=34001103,
     quest=340011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16886,6 +18292,7 @@ QuestTarget_34001104 = QuestTarget(
     step=34001104,
     quest=340011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -16898,6 +18305,7 @@ QuestTarget_40000101 = QuestTarget(
     step=40000101,
     quest=400001,
     button='家园扩建',
+    button_jp='農園拡張',
     deliver='',
     counted=False,
 )
@@ -16910,6 +18318,7 @@ QuestTarget_40000102 = QuestTarget(
     step=40000102,
     quest=400001,
     button='家园扩建',
+    button_jp='農園拡張',
     deliver='提交「家园扩建许可」',
     counted=False,
 )
@@ -16922,6 +18331,7 @@ QuestTarget_40000103 = QuestTarget(
     step=40000103,
     quest=400001,
     button='家园扩建',
+    button_jp='農園拡張',
     deliver='',
     counted=False,
 )
@@ -16934,6 +18344,7 @@ QuestTarget_40010101 = QuestTarget(
     step=40010101,
     quest=400101,
     button='了解奇波对决',
+    button_jp='キボファイトについて知る',
     deliver='',
     counted=False,
 )
@@ -16946,6 +18357,7 @@ QuestTarget_40010102 = QuestTarget(
     step=40010101,
     quest=400101,
     button='找忒拉拉领取奖励',
+    button_jp='テララから報酬を受け取る',
     deliver='',
     counted=False,
 )
@@ -16958,6 +18370,7 @@ QuestTarget_40010103 = QuestTarget(
     step=40010103,
     quest=400101,
     button='了解奇波对决',
+    button_jp='キボファイトについて知る',
     deliver='',
     counted=False,
 )
@@ -16970,6 +18383,7 @@ QuestTarget_40010200 = QuestTarget(
     step=40010200,
     quest=400102,
     button='了解奇波对决',
+    button_jp='キボファイトについて知る',
     deliver='',
     counted=False,
 )
@@ -16982,6 +18396,7 @@ QuestTarget_40010201 = QuestTarget(
     step=40010201,
     quest=400102,
     button='与忒拉拉进行奇波对决',
+    button_jp='テララとキボファイトを行う',
     deliver='',
     counted=False,
 )
@@ -16994,6 +18409,7 @@ QuestTarget_40010202 = QuestTarget(
     step=40010202,
     quest=400102,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17006,6 +18422,7 @@ QuestTarget_40010300 = QuestTarget(
     step=40010300,
     quest=400103,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17018,6 +18435,7 @@ QuestTarget_40010301 = QuestTarget(
     step=40010301,
     quest=400103,
     button='与璐璐卡进行奇波对决',
+    button_jp='ルルカとキボファイトをする',
     deliver='',
     counted=False,
 )
@@ -17030,6 +18448,7 @@ QuestTarget_40010302 = QuestTarget(
     step=40010302,
     quest=400103,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17042,6 +18461,7 @@ QuestTarget_40010400 = QuestTarget(
     step=40010400,
     quest=400104,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17054,6 +18474,7 @@ QuestTarget_40010401 = QuestTarget(
     step=40010401,
     quest=400104,
     button='与米蒂进行奇波对决',
+    button_jp='ミィティとキボファイトをする',
     deliver='',
     counted=False,
 )
@@ -17066,6 +18487,7 @@ QuestTarget_40010402 = QuestTarget(
     step=40010402,
     quest=400104,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17078,6 +18500,7 @@ QuestTarget_40010500 = QuestTarget(
     step=40010500,
     quest=400105,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17090,6 +18513,7 @@ QuestTarget_40010501 = QuestTarget(
     step=40010501,
     quest=400105,
     button='与村长进行奇波对决',
+    button_jp='村長とキボファイトをする',
     deliver='',
     counted=False,
 )
@@ -17102,6 +18526,7 @@ QuestTarget_40010502 = QuestTarget(
     step=40010502,
     quest=400105,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17114,6 +18539,7 @@ QuestTarget_40010600 = QuestTarget(
     step=40010600,
     quest=400106,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17126,6 +18552,7 @@ QuestTarget_40010601 = QuestTarget(
     step=40010601,
     quest=400106,
     button='与法兰塔进行奇波对决',
+    button_jp='ファランタとキボファイトをする',
     deliver='',
     counted=False,
 )
@@ -17138,6 +18565,7 @@ QuestTarget_40010602 = QuestTarget(
     step=40010602,
     quest=400106,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17150,6 +18578,7 @@ QuestTarget_40010700 = QuestTarget(
     step=40010700,
     quest=400107,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17162,6 +18591,7 @@ QuestTarget_40010701 = QuestTarget(
     step=40010701,
     quest=400107,
     button='与赛罗罗进行奇波对决',
+    button_jp='シロロとキボファイトをする',
     deliver='',
     counted=False,
 )
@@ -17174,6 +18604,7 @@ QuestTarget_40010702 = QuestTarget(
     step=40010702,
     quest=400107,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17186,6 +18617,7 @@ QuestTarget_40010800 = QuestTarget(
     step=40010800,
     quest=400108,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17198,6 +18630,7 @@ QuestTarget_40010801 = QuestTarget(
     step=40010801,
     quest=400108,
     button='与夏儿进行奇波对决',
+    button_jp='シャルとキボファイトをする',
     deliver='',
     counted=False,
 )
@@ -17210,6 +18643,7 @@ QuestTarget_40010802 = QuestTarget(
     step=40010802,
     quest=400108,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17222,6 +18656,7 @@ QuestTarget_40010900 = QuestTarget(
     step=40010900,
     quest=400109,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17234,6 +18669,7 @@ QuestTarget_40010901 = QuestTarget(
     step=40010901,
     quest=400109,
     button='与姬瑟贝露进行奇波对决',
+    button_jp='キャスベルとキボファイトをする',
     deliver='',
     counted=False,
 )
@@ -17246,6 +18682,7 @@ QuestTarget_40010902 = QuestTarget(
     step=40010902,
     quest=400109,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17258,6 +18695,7 @@ QuestTarget_40011000 = QuestTarget(
     step=40011000,
     quest=400110,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17270,6 +18708,7 @@ QuestTarget_40011001 = QuestTarget(
     step=40011001,
     quest=400110,
     button='与小麦穗进行奇波对决',
+    button_jp='コムギとキボファイトをする',
     deliver='',
     counted=False,
 )
@@ -17282,6 +18721,7 @@ QuestTarget_40011002 = QuestTarget(
     step=40011002,
     quest=400110,
     button='强者对决',
+    button_jp='強者との対決',
     deliver='',
     counted=False,
 )
@@ -17294,6 +18734,7 @@ QuestTarget_40011202 = QuestTarget(
     step=40011202,
     quest=400112,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -17306,6 +18747,7 @@ QuestTarget_40011204 = QuestTarget(
     step=40011204,
     quest=400112,
     button='完成考验',
+    button_jp='試練をクリアする',
     deliver='',
     counted=False,
 )
@@ -17318,6 +18760,7 @@ QuestTarget_40011205 = QuestTarget(
     step=40011205,
     quest=400112,
     button='进行奇波对决',
+    button_jp='キボファイトを行う',
     deliver='',
     counted=False,
 )
@@ -17330,6 +18773,7 @@ QuestTarget_40011207 = QuestTarget(
     step=40011207,
     quest=400112,
     button='完成考验',
+    button_jp='試練をクリアする',
     deliver='',
     counted=False,
 )
@@ -17342,6 +18786,7 @@ QuestTarget_40011208 = QuestTarget(
     step=40011208,
     quest=400112,
     button='进行奇波对决',
+    button_jp='キボファイトを行う',
     deliver='',
     counted=False,
 )
@@ -17354,6 +18799,7 @@ QuestTarget_40011210 = QuestTarget(
     step=40011210,
     quest=400112,
     button='完成考验',
+    button_jp='試練をクリアする',
     deliver='',
     counted=False,
 )
@@ -17366,6 +18812,7 @@ QuestTarget_40011211 = QuestTarget(
     step=40011211,
     quest=400112,
     button='进行奇波对决',
+    button_jp='キボファイトを行う',
     deliver='',
     counted=False,
 )
@@ -17378,6 +18825,7 @@ QuestTarget_40011212 = QuestTarget(
     step=40011212,
     quest=400112,
     button='前往高台',
+    button_jp='高台へ向かう',
     deliver='',
     counted=False,
 )
@@ -17390,6 +18838,7 @@ QuestTarget_40011213 = QuestTarget(
     step=40011213,
     quest=400112,
     button='进行奇波对决',
+    button_jp='キボファイトを行う',
     deliver='',
     counted=False,
 )
@@ -17402,6 +18851,7 @@ QuestTarget_40020101 = QuestTarget(
     step=40020101,
     quest=400201,
     button='进入群星的试炼',
+    button_jp='群星の試練に入る',
     deliver='',
     counted=False,
 )
@@ -17414,6 +18864,7 @@ QuestTarget_40020201 = QuestTarget(
     step=40020201,
     quest=400202,
     button='进入群星的试炼',
+    button_jp='群星の試練に入る',
     deliver='',
     counted=False,
 )
@@ -17426,6 +18877,7 @@ QuestTarget_40020301 = QuestTarget(
     step=40020301,
     quest=400203,
     button='进入群星的试炼',
+    button_jp='群星の試練に入る',
     deliver='',
     counted=False,
 )
@@ -17438,6 +18890,7 @@ QuestTarget_40020401 = QuestTarget(
     step=40020401,
     quest=400204,
     button='进入群星的试炼',
+    button_jp='群星の試練に入る',
     deliver='',
     counted=False,
 )
@@ -17450,6 +18903,7 @@ QuestTarget_40020501 = QuestTarget(
     step=40020501,
     quest=400205,
     button='进入群星的试炼',
+    button_jp='群星の試練に入る',
     deliver='',
     counted=False,
 )
@@ -17462,6 +18916,7 @@ QuestTarget_40020601 = QuestTarget(
     step=40020501,
     quest=400205,
     button='进入群星的试炼',
+    button_jp='群星の試練に入る',
     deliver='',
     counted=False,
 )
@@ -17474,6 +18929,7 @@ QuestTarget_40100201 = QuestTarget(
     step=40100201,
     quest=401002,
     button='栗栗花的大计划',
+    button_jp='リリカの大作戦',
     deliver='',
     counted=False,
 )
@@ -17486,6 +18942,7 @@ QuestTarget_40200101 = QuestTarget(
     step=40200101,
     quest=402001,
     button='在闪亮奇珍中完成一次购物',
+    button_jp='煌めく珍品で買い物を1回完了する',
     deliver='',
     counted=False,
 )
@@ -17498,6 +18955,7 @@ QuestTarget_40200102 = QuestTarget(
     step=40200102,
     quest=402001,
     button='在工作台制作交易站并放置在家园中',
+    button_jp='作業台で取引所を製作し、農園に設置する',
     deliver='',
     counted=False,
 )
@@ -17510,6 +18968,7 @@ QuestTarget_40200103 = QuestTarget(
     step=40200103,
     quest=402001,
     button='完成一次货品出售',
+    button_jp='商品を1回売却する',
     deliver='',
     counted=False,
 )
@@ -17522,6 +18981,7 @@ QuestTarget_40200104 = QuestTarget(
     step=40200103,
     quest=402001,
     button='在订单看板中完成一张订单',
+    button_jp='オーダーボードで注文を1件完了する',
     deliver='',
     counted=False,
 )
@@ -17534,6 +18994,7 @@ QuestTarget_40300201 = QuestTarget(
     step=40300201,
     quest=403002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -17546,6 +19007,7 @@ QuestTarget_40400101 = QuestTarget(
     step=40400101,
     quest=404001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17558,6 +19020,7 @@ QuestTarget_40400201 = QuestTarget(
     step=40400201,
     quest=404002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17570,6 +19033,7 @@ QuestTarget_50000101 = QuestTarget(
     step=50000101,
     quest=500001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -17582,6 +19046,7 @@ QuestTarget_50000102 = QuestTarget(
     step=50000102,
     quest=500001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -17594,6 +19059,7 @@ QuestTarget_50000103 = QuestTarget(
     step=50000103,
     quest=500001,
     button='寻找米砂',
+    button_jp='メーツァを探す',
     deliver='',
     counted=False,
 )
@@ -17606,6 +19072,7 @@ QuestTarget_50000104 = QuestTarget(
     step=50000104,
     quest=500001,
     button='与米砂交谈',
+    button_jp='メーツァと話す',
     deliver='',
     counted=False,
 )
@@ -17618,6 +19085,7 @@ QuestTarget_50000105 = QuestTarget(
     step=50000105,
     quest=500001,
     button='前往广场中央',
+    button_jp='広場の中央に向かう',
     deliver='',
     counted=False,
 )
@@ -17630,6 +19098,7 @@ QuestTarget_50000106 = QuestTarget(
     step=50000105,
     quest=500001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=True,
 )
@@ -17642,6 +19111,7 @@ QuestTarget_50000107 = QuestTarget(
     step=50000106,
     quest=500001,
     button='听村长讲话',
+    button_jp='村長の話を聞く',
     deliver='',
     counted=False,
 )
@@ -17654,6 +19124,7 @@ QuestTarget_50000108 = QuestTarget(
     step=50000107,
     quest=500001,
     button='参加塔娜火祀',
+    button_jp='タナの火祭りに参加する',
     deliver='',
     counted=False,
 )
@@ -17666,6 +19137,7 @@ QuestTarget_50000112 = QuestTarget(
     step=50000112,
     quest=500001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -17678,6 +19150,7 @@ QuestTarget_50000113 = QuestTarget(
     step=50000113,
     quest=500001,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -17690,6 +19163,7 @@ QuestTarget_50000201 = QuestTarget(
     step=50000201,
     quest=500002,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -17702,6 +19176,7 @@ QuestTarget_50001101 = QuestTarget(
     step=50001101,
     quest=500011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17714,6 +19189,7 @@ QuestTarget_50001102 = QuestTarget(
     step=50001102,
     quest=500011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17726,6 +19202,7 @@ QuestTarget_50001103 = QuestTarget(
     step=50001102,
     quest=500011,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17738,6 +19215,7 @@ QuestTarget_50001201 = QuestTarget(
     step=50001201,
     quest=500012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17750,6 +19228,7 @@ QuestTarget_50001202 = QuestTarget(
     step=50001202,
     quest=500012,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17762,6 +19241,7 @@ QuestTarget_50001301 = QuestTarget(
     step=50001301,
     quest=500013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17774,6 +19254,7 @@ QuestTarget_50001302 = QuestTarget(
     step=50001302,
     quest=500013,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17786,6 +19267,7 @@ QuestTarget_50001401 = QuestTarget(
     step=50001401,
     quest=500014,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17798,6 +19280,7 @@ QuestTarget_50001402 = QuestTarget(
     step=50001402,
     quest=500014,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17810,6 +19293,7 @@ QuestTarget_50001403 = QuestTarget(
     step=50001403,
     quest=500014,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17822,6 +19306,7 @@ QuestTarget_50001404 = QuestTarget(
     step=50001404,
     quest=500014,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17834,6 +19319,7 @@ QuestTarget_50001405 = QuestTarget(
     step=50001405,
     quest=500014,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17846,6 +19332,7 @@ QuestTarget_50001501 = QuestTarget(
     step=50001501,
     quest=500015,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17858,6 +19345,7 @@ QuestTarget_50001502 = QuestTarget(
     step=50001502,
     quest=500015,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17870,6 +19358,7 @@ QuestTarget_50001503 = QuestTarget(
     step=50001503,
     quest=500015,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17882,6 +19371,7 @@ QuestTarget_50001601 = QuestTarget(
     step=50001601,
     quest=500016,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17894,6 +19384,7 @@ QuestTarget_50001602 = QuestTarget(
     step=50001601,
     quest=500016,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17906,6 +19397,7 @@ QuestTarget_50001801 = QuestTarget(
     step=50001801,
     quest=500018,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17918,6 +19410,7 @@ QuestTarget_50001901 = QuestTarget(
     step=50001901,
     quest=500019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17930,6 +19423,7 @@ QuestTarget_50001902 = QuestTarget(
     step=50001902,
     quest=500019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17942,6 +19436,7 @@ QuestTarget_50001903 = QuestTarget(
     step=50001903,
     quest=500019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17954,6 +19449,7 @@ QuestTarget_50001904 = QuestTarget(
     step=50001904,
     quest=500019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17966,6 +19462,7 @@ QuestTarget_50001905 = QuestTarget(
     step=50001905,
     quest=500019,
     button='调查乱石堆',
+    button_jp='積み上がった石を調べる',
     deliver='',
     counted=False,
 )
@@ -17978,6 +19475,7 @@ QuestTarget_50002001 = QuestTarget(
     step=50002001,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -17990,6 +19488,7 @@ QuestTarget_50002002 = QuestTarget(
     step=50002002,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18002,6 +19501,7 @@ QuestTarget_50002003 = QuestTarget(
     step=50002003,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18014,6 +19514,7 @@ QuestTarget_50002004 = QuestTarget(
     step=50002004,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18026,6 +19527,7 @@ QuestTarget_50002006 = QuestTarget(
     step=50002006,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18038,6 +19540,7 @@ QuestTarget_50002007 = QuestTarget(
     step=50002007,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18050,6 +19553,7 @@ QuestTarget_50002010 = QuestTarget(
     step=50002010,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18062,6 +19566,7 @@ QuestTarget_50002011 = QuestTarget(
     step=50002011,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18074,6 +19579,7 @@ QuestTarget_50002012 = QuestTarget(
     step=50002012,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18086,6 +19592,7 @@ QuestTarget_50002013 = QuestTarget(
     step=50002013,
     quest=500020,
     button='上床休息',
+    button_jp='ベッドで休む',
     deliver='',
     counted=False,
 )
@@ -18098,6 +19605,7 @@ QuestTarget_50002101 = QuestTarget(
     step=50002101,
     quest=500021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18110,6 +19618,7 @@ QuestTarget_50002103 = QuestTarget(
     step=50002103,
     quest=500021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18122,6 +19631,7 @@ QuestTarget_50002104 = QuestTarget(
     step=50002104,
     quest=500021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18134,6 +19644,7 @@ QuestTarget_50002106 = QuestTarget(
     step=50002106,
     quest=500021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18146,6 +19657,7 @@ QuestTarget_50002107 = QuestTarget(
     step=50002107,
     quest=500021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18158,6 +19670,7 @@ QuestTarget_50002108 = QuestTarget(
     step=50002108,
     quest=500021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18170,6 +19683,7 @@ QuestTarget_50002201 = QuestTarget(
     step=50002201,
     quest=500022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18182,6 +19696,7 @@ QuestTarget_50002202 = QuestTarget(
     step=50002202,
     quest=500022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18194,6 +19709,7 @@ QuestTarget_50002203 = QuestTarget(
     step=50002203,
     quest=500022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18206,6 +19722,7 @@ QuestTarget_50002204 = QuestTarget(
     step=50002204,
     quest=500022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18218,6 +19735,7 @@ QuestTarget_50002205 = QuestTarget(
     step=50002205,
     quest=500022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18230,6 +19748,7 @@ QuestTarget_50002206 = QuestTarget(
     step=50002206,
     quest=500022,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18242,6 +19761,7 @@ QuestTarget_50002401 = QuestTarget(
     step=50002401,
     quest=500024,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18254,6 +19774,7 @@ QuestTarget_50002501 = QuestTarget(
     step=50002501,
     quest=500025,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18266,6 +19787,7 @@ QuestTarget_50002502 = QuestTarget(
     step=50002502,
     quest=500025,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18278,6 +19800,7 @@ QuestTarget_50002503 = QuestTarget(
     step=50002503,
     quest=500025,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18290,6 +19813,7 @@ QuestTarget_50002504 = QuestTarget(
     step=50002504,
     quest=500025,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18302,6 +19826,7 @@ QuestTarget_50002601 = QuestTarget(
     step=50002601,
     quest=500026,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18314,6 +19839,7 @@ QuestTarget_50002602 = QuestTarget(
     step=50002602,
     quest=500026,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18326,6 +19852,7 @@ QuestTarget_50002701 = QuestTarget(
     step=50002701,
     quest=500027,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18338,6 +19865,7 @@ QuestTarget_50002702 = QuestTarget(
     step=50002702,
     quest=500027,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18350,6 +19878,7 @@ QuestTarget_50002703 = QuestTarget(
     step=50002702,
     quest=500027,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18362,6 +19891,7 @@ QuestTarget_50002801 = QuestTarget(
     step=50002801,
     quest=500028,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18374,6 +19904,7 @@ QuestTarget_50002901 = QuestTarget(
     step=50002901,
     quest=500029,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18386,6 +19917,7 @@ QuestTarget_50002902 = QuestTarget(
     step=50002902,
     quest=500029,
     button='收集',
+    button_jp='集める',
     deliver='',
     counted=False,
 )
@@ -18398,6 +19930,7 @@ QuestTarget_50003001 = QuestTarget(
     step=50003001,
     quest=500030,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18410,6 +19943,7 @@ QuestTarget_50003101 = QuestTarget(
     step=50003101,
     quest=500031,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18422,6 +19956,7 @@ QuestTarget_60000101 = QuestTarget(
     step=60000101,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18434,6 +19969,7 @@ QuestTarget_60000102 = QuestTarget(
     step=60000102,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18446,6 +19982,7 @@ QuestTarget_60000103 = QuestTarget(
     step=60000103,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18458,6 +19995,7 @@ QuestTarget_60000104 = QuestTarget(
     step=60000104,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18470,6 +20008,7 @@ QuestTarget_60000105 = QuestTarget(
     step=60000105,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18482,6 +20021,7 @@ QuestTarget_60000106 = QuestTarget(
     step=60000106,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18494,6 +20034,7 @@ QuestTarget_60000107 = QuestTarget(
     step=60000107,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18506,6 +20047,7 @@ QuestTarget_60000108 = QuestTarget(
     step=60000108,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18518,6 +20060,7 @@ QuestTarget_60000109 = QuestTarget(
     step=60000109,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18530,6 +20073,7 @@ QuestTarget_60000110 = QuestTarget(
     step=60000110,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18542,6 +20086,7 @@ QuestTarget_60000111 = QuestTarget(
     step=60000111,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18554,6 +20099,7 @@ QuestTarget_60000112 = QuestTarget(
     step=60000112,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18566,6 +20112,7 @@ QuestTarget_60000113 = QuestTarget(
     step=60000113,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18578,6 +20125,7 @@ QuestTarget_60000114 = QuestTarget(
     step=60000114,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18590,6 +20138,7 @@ QuestTarget_60000115 = QuestTarget(
     step=60000115,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18602,6 +20151,7 @@ QuestTarget_60000116 = QuestTarget(
     step=60000116,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18614,6 +20164,7 @@ QuestTarget_60000118 = QuestTarget(
     step=60000118,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18626,6 +20177,7 @@ QuestTarget_60000119 = QuestTarget(
     step=60000119,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18638,6 +20190,7 @@ QuestTarget_60000120 = QuestTarget(
     step=60000120,
     quest=600001,
     button='源千代',
+    button_jp='源千代',
     deliver='',
     counted=False,
 )
@@ -18650,6 +20203,7 @@ QuestTarget_60000121 = QuestTarget(
     step=60000121,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18662,6 +20216,7 @@ QuestTarget_60000122 = QuestTarget(
     step=60000122,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18674,6 +20229,7 @@ QuestTarget_60000123 = QuestTarget(
     step=60000123,
     quest=600001,
     button='洛米米',
+    button_jp='ロミミ',
     deliver='',
     counted=False,
 )
@@ -18686,6 +20242,7 @@ QuestTarget_60000124 = QuestTarget(
     step=60000124,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18698,6 +20255,7 @@ QuestTarget_60000125 = QuestTarget(
     step=60000125,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18710,6 +20268,7 @@ QuestTarget_60000126 = QuestTarget(
     step=60000126,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18722,6 +20281,7 @@ QuestTarget_60000127 = QuestTarget(
     step=60000127,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18734,6 +20294,7 @@ QuestTarget_60000128 = QuestTarget(
     step=60000128,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18746,6 +20307,7 @@ QuestTarget_60000129 = QuestTarget(
     step=60000129,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18758,6 +20320,7 @@ QuestTarget_60000130 = QuestTarget(
     step=60000130,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18770,6 +20333,7 @@ QuestTarget_60000131 = QuestTarget(
     step=60000131,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18782,6 +20346,7 @@ QuestTarget_60000132 = QuestTarget(
     step=60000132,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18794,6 +20359,7 @@ QuestTarget_60000133 = QuestTarget(
     step=60000133,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18806,6 +20372,7 @@ QuestTarget_60000134 = QuestTarget(
     step=60000134,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18818,6 +20385,7 @@ QuestTarget_60000135 = QuestTarget(
     step=60000135,
     quest=600001,
     button='获得才艺灵感',
+    button_jp='パフォーマンスのヒントをもらう',
     deliver='',
     counted=False,
 )
@@ -18830,6 +20398,7 @@ QuestTarget_60000136 = QuestTarget(
     step=60000136,
     quest=600001,
     button='获得才艺灵感',
+    button_jp='パフォーマンスのヒントをもらう',
     deliver='',
     counted=False,
 )
@@ -18842,6 +20411,7 @@ QuestTarget_60000137 = QuestTarget(
     step=60000137,
     quest=600001,
     button='获得才艺灵感',
+    button_jp='パフォーマンスのヒントをもらう',
     deliver='',
     counted=False,
 )
@@ -18854,6 +20424,7 @@ QuestTarget_60000138 = QuestTarget(
     step=60000138,
     quest=600001,
     button='获得才艺灵感',
+    button_jp='パフォーマンスのヒントをもらう',
     deliver='',
     counted=False,
 )
@@ -18866,6 +20437,7 @@ QuestTarget_60000139 = QuestTarget(
     step=60000139,
     quest=600001,
     button='获得才艺灵感',
+    button_jp='パフォーマンスのヒントをもらう',
     deliver='',
     counted=False,
 )
@@ -18878,6 +20450,7 @@ QuestTarget_60000140 = QuestTarget(
     step=60000140,
     quest=600001,
     button='获得才艺灵感',
+    button_jp='パフォーマンスのヒントをもらう',
     deliver='',
     counted=False,
 )
@@ -18890,6 +20463,7 @@ QuestTarget_60000141 = QuestTarget(
     step=60000141,
     quest=600001,
     button='休息',
+    button_jp='休憩',
     deliver='',
     counted=False,
 )
@@ -18902,6 +20476,7 @@ QuestTarget_60000142 = QuestTarget(
     step=60000142,
     quest=600001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18914,6 +20489,7 @@ QuestTarget_60000301 = QuestTarget(
     step=60000301,
     quest=600003,
     button='对话',
+    button_jp='話しかける',
     deliver='',
     counted=False,
 )
@@ -18926,6 +20502,7 @@ QuestTarget_60000302 = QuestTarget(
     step=60000302,
     quest=600003,
     button='对话',
+    button_jp='話しかける',
     deliver='',
     counted=False,
 )
@@ -18938,6 +20515,7 @@ QuestTarget_60000303 = QuestTarget(
     step=60000303,
     quest=600003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18950,6 +20528,7 @@ QuestTarget_60000304 = QuestTarget(
     step=60000304,
     quest=600003,
     button='向士兵打听',
+    button_jp='兵士に話を聞く',
     deliver='',
     counted=False,
 )
@@ -18962,6 +20541,7 @@ QuestTarget_60000305 = QuestTarget(
     step=60000305,
     quest=600003,
     button='打听居峡关情况',
+    button_jp='居峡関の様子を聞く',
     deliver='',
     counted=False,
 )
@@ -18974,6 +20554,7 @@ QuestTarget_60000306 = QuestTarget(
     step=60000306,
     quest=600003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18986,6 +20567,7 @@ QuestTarget_60000307 = QuestTarget(
     step=60000307,
     quest=600003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -18998,6 +20580,7 @@ QuestTarget_60000308 = QuestTarget(
     step=60000308,
     quest=600003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19010,6 +20593,7 @@ QuestTarget_60000309 = QuestTarget(
     step=60000309,
     quest=600003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19022,6 +20606,7 @@ QuestTarget_60000310 = QuestTarget(
     step=60000310,
     quest=600003,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19034,6 +20619,7 @@ QuestTarget_60000401 = QuestTarget(
     step=60000401,
     quest=600004,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19046,6 +20632,7 @@ QuestTarget_90000101 = QuestTarget(
     step=90000101,
     quest=900001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19058,6 +20645,7 @@ QuestTarget_90000201 = QuestTarget(
     step=90000201,
     quest=900002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19070,6 +20658,7 @@ QuestTarget_90000202 = QuestTarget(
     step=90000202,
     quest=900002,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19082,6 +20671,7 @@ QuestTarget_99600100 = QuestTarget(
     step=99600100,
     quest=996001,
     button='返回夏露露村',
+    button_jp='シャルル村へ戻る',
     deliver='',
     counted=False,
 )
@@ -19094,6 +20684,7 @@ QuestTarget_99600101 = QuestTarget(
     step=99600101,
     quest=996001,
     button='村民的心愿',
+    button_jp='村民の願い',
     deliver='',
     counted=False,
 )
@@ -19106,6 +20697,7 @@ QuestTarget_99600102 = QuestTarget(
     step=99600102,
     quest=996001,
     button='完成委托',
+    button_jp='依頼を完了する',
     deliver='',
     counted=False,
 )
@@ -19118,6 +20710,7 @@ QuestTarget_99600103 = QuestTarget(
     step=99600102,
     quest=996001,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19130,6 +20723,7 @@ QuestTarget_102010141 = QuestTarget(
     step=10201014,
     quest=102010,
     button='击败赤蝎团喽啰',
+    button_jp='赤蠍団の下っ端を倒す',
     deliver='',
     counted=False,
 )
@@ -19142,6 +20736,7 @@ QuestTarget_102010142 = QuestTarget(
     step=10201014,
     quest=102010,
     button='击败埃奇奥',
+    button_jp='エツィオを倒す',
     deliver='',
     counted=False,
 )
@@ -19154,6 +20749,7 @@ QuestTarget_102015111 = QuestTarget(
     step=10201511,
     quest=102015,
     button='与忒拉拉谈一谈',
+    button_jp='テララと話す',
     deliver='',
     counted=False,
 )
@@ -19166,6 +20762,7 @@ QuestTarget_102015112 = QuestTarget(
     step=10201511,
     quest=102015,
     button='与露米谈一谈',
+    button_jp='ルミィと話す',
     deliver='',
     counted=False,
 )
@@ -19178,6 +20775,7 @@ QuestTarget_102015113 = QuestTarget(
     step=10201511,
     quest=102015,
     button='与西芙莉雅谈一谈',
+    button_jp='シンフォーリアと話す',
     deliver='',
     counted=False,
 )
@@ -19190,6 +20788,7 @@ QuestTarget_102015114 = QuestTarget(
     step=10201511,
     quest=102015,
     button='查看摩空球',
+    button_jp='モーキュンを調べる',
     deliver='',
     counted=False,
 )
@@ -19202,6 +20801,7 @@ QuestTarget_102018071 = QuestTarget(
     step=102018071,
     quest=102018,
     button='查看',
+    button_jp='確認する',
     deliver='',
     counted=False,
 )
@@ -19214,6 +20814,7 @@ QuestTarget_102025131 = QuestTarget(
     step=10202513,
     quest=102025,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19226,6 +20827,7 @@ QuestTarget_102025132 = QuestTarget(
     step=10202513,
     quest=102025,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19238,6 +20840,7 @@ QuestTarget_102030081 = QuestTarget(
     step=10203008,
     quest=102030,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19250,6 +20853,7 @@ QuestTarget_102030082 = QuestTarget(
     step=10203008,
     quest=102030,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19262,6 +20866,7 @@ QuestTarget_102030151 = QuestTarget(
     step=10203015,
     quest=102030,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19274,6 +20879,7 @@ QuestTarget_102030152 = QuestTarget(
     step=10203015,
     quest=102030,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19286,6 +20892,7 @@ QuestTarget_102030153 = QuestTarget(
     step=10203015,
     quest=102030,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19298,6 +20905,7 @@ QuestTarget_102030201 = QuestTarget(
     step=10203020,
     quest=102030,
     button='询问伤势',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19310,6 +20918,7 @@ QuestTarget_102030202 = QuestTarget(
     step=10203020,
     quest=102030,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19322,6 +20931,7 @@ QuestTarget_102030203 = QuestTarget(
     step=10203020,
     quest=102030,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19334,6 +20944,7 @@ QuestTarget_102030204 = QuestTarget(
     step=10203020,
     quest=102030,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19346,6 +20957,7 @@ QuestTarget_102030241 = QuestTarget(
     step=10203024,
     quest=102030,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19358,6 +20970,7 @@ QuestTarget_102030242 = QuestTarget(
     step=10203024,
     quest=102030,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19370,6 +20983,7 @@ QuestTarget_202001011 = QuestTarget(
     step=202001011,
     quest=202001,
     button='离开领主宅邸',
+    button_jp='領主邸から離れる',
     deliver='',
     counted=False,
 )
@@ -19382,6 +20996,7 @@ QuestTarget_202001081 = QuestTarget(
     step=202001081,
     quest=202001,
     button='离开领主宅邸',
+    button_jp='領主邸から離れる',
     deliver='',
     counted=False,
 )
@@ -19394,6 +21009,7 @@ QuestTarget_206011011 = QuestTarget(
     step=206011011,
     quest=206011,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19406,6 +21022,7 @@ QuestTarget_206021051 = QuestTarget(
     step=206021051,
     quest=206021,
     button='继续前进',
+    button_jp='先へ進む',
     deliver='',
     counted=False,
 )
@@ -19418,6 +21035,7 @@ QuestTarget_206021052 = QuestTarget(
     step=206021052,
     quest=206021,
     button='继续前进',
+    button_jp='先へ進む',
     deliver='',
     counted=False,
 )
@@ -19430,6 +21048,7 @@ QuestTarget_206021053 = QuestTarget(
     step=206021053,
     quest=206021,
     button='继续前进',
+    button_jp='先へ進む',
     deliver='',
     counted=False,
 )
@@ -19442,6 +21061,7 @@ QuestTarget_206021054 = QuestTarget(
     step=206021054,
     quest=206021,
     button='继续前进',
+    button_jp='先へ進む',
     deliver='',
     counted=False,
 )
@@ -19454,6 +21074,7 @@ QuestTarget_216005001 = QuestTarget(
     step=216005001,
     quest=216005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19466,6 +21087,7 @@ QuestTarget_216005160 = QuestTarget(
     step=216005160,
     quest=216005,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19478,6 +21100,7 @@ QuestTarget_216006091 = QuestTarget(
     step=21600609,
     quest=216006,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -19490,6 +21113,7 @@ QuestTarget_216006092 = QuestTarget(
     step=21600609,
     quest=216006,
     button='采集',
+    button_jp='採集',
     deliver='',
     counted=False,
 )
@@ -19502,6 +21126,7 @@ QuestTarget_216006171 = QuestTarget(
     step=216006171,
     quest=216006,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -19514,6 +21139,7 @@ QuestTarget_216006172 = QuestTarget(
     step=216006172,
     quest=216006,
     button='战斗',
+    button_jp='戦闘',
     deliver='',
     counted=False,
 )
@@ -19526,6 +21152,7 @@ QuestTarget_216008111 = QuestTarget(
     step=216008111,
     quest=216008,
     button='交给莉比3个红果',
+    button_jp='リビーにエイプルを3個渡す',
     deliver='交给莉比3个红果',
     counted=False,
 )
@@ -19538,6 +21165,7 @@ QuestTarget_216008112 = QuestTarget(
     step=216008112,
     quest=216008,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19550,6 +21178,7 @@ QuestTarget_216018040 = QuestTarget(
     step=21601904,
     quest=216019,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19562,6 +21191,7 @@ QuestTarget_218001231 = QuestTarget(
     step=218001231,
     quest=218001,
     button='离开室内',
+    button_jp='室内から出る',
     deliver='',
     counted=False,
 )
@@ -19574,6 +21204,7 @@ QuestTarget_322006031 = QuestTarget(
     step=32200603,
     quest=322006,
     button='旁听奇怪的谣言',
+    button_jp='奇妙な噂を立ち聞きする',
     deliver='',
     counted=False,
 )
@@ -19586,6 +21217,7 @@ QuestTarget_322006032 = QuestTarget(
     step=32200603,
     quest=322006,
     button='旁听神情紧张的市民间的对话',
+    button_jp='緊張した様子の市民たちの会話を立ち聞きする',
     deliver='',
     counted=False,
 )
@@ -19598,6 +21230,7 @@ QuestTarget_322006033 = QuestTarget(
     step=32200603,
     quest=322006,
     button='旁听私语的商人间的对话',
+    button_jp='ひそひそ話をする行商たちの会話を立ち聞きする',
     deliver='',
     counted=False,
 )
@@ -19610,6 +21243,7 @@ QuestTarget_322006034 = QuestTarget(
     step=32200603,
     quest=322006,
     button='旁听一惊一乍的市民间的对话',
+    button_jp='大げさに驚く市民たちの会話を立ち聞きする',
     deliver='',
     counted=False,
 )
@@ -19622,6 +21256,7 @@ QuestTarget_322006101 = QuestTarget(
     step=32200610,
     quest=322006,
     button='向商人们打听',
+    button_jp='行商たちに話を聞く',
     deliver='',
     counted=False,
 )
@@ -19634,6 +21269,7 @@ QuestTarget_322006102 = QuestTarget(
     step=32200610,
     quest=322006,
     button='向姬瑟贝露打听',
+    button_jp='キャスベルに話を聞く',
     deliver='',
     counted=False,
 )
@@ -19646,6 +21282,7 @@ QuestTarget_322006151 = QuestTarget(
     step=32200616,
     quest=322006,
     button='查看茶几',
+    button_jp='ティーテーブルを調べる',
     deliver='',
     counted=False,
 )
@@ -19658,6 +21295,7 @@ QuestTarget_322006152 = QuestTarget(
     step=32200616,
     quest=322006,
     button='查看地面',
+    button_jp='地面を調べる',
     deliver='',
     counted=False,
 )
@@ -19670,6 +21308,7 @@ QuestTarget_322006153 = QuestTarget(
     step=32200616,
     quest=322006,
     button='查看书房门',
+    button_jp='書斎の扉を調べる',
     deliver='',
     counted=False,
 )
@@ -19682,6 +21321,7 @@ QuestTarget_322006154 = QuestTarget(
     step=32200616,
     quest=322006,
     button='查看油画',
+    button_jp='油絵を調べる',
     deliver='',
     counted=False,
 )
@@ -19694,6 +21334,7 @@ QuestTarget_322009051 = QuestTarget(
     step=32200905,
     quest=322009,
     button='采购装饰品',
+    button_jp='装飾品を買い入れる',
     deliver='',
     counted=False,
 )
@@ -19706,6 +21347,7 @@ QuestTarget_322009052 = QuestTarget(
     step=32200905,
     quest=322009,
     button='采购食物',
+    button_jp='食べものを買い入れる',
     deliver='',
     counted=False,
 )
@@ -19718,6 +21360,7 @@ QuestTarget_322009091 = QuestTarget(
     step=32200909,
     quest=322009,
     button='去通知外围的镇民',
+    button_jp='周辺の町民に知らせに行く',
     deliver='',
     counted=False,
 )
@@ -19730,6 +21373,7 @@ QuestTarget_322009092 = QuestTarget(
     step=32200909,
     quest=322009,
     button='去通知街道上的镇民',
+    button_jp='通りにいる町民に知らせに行く',
     deliver='',
     counted=False,
 )
@@ -19742,6 +21386,7 @@ QuestTarget_322009093 = QuestTarget(
     step=32200909,
     quest=322009,
     button='去通知运河边的镇民',
+    button_jp='運河沿いの町民に知らせに行く',
     deliver='',
     counted=False,
 )
@@ -19754,6 +21399,7 @@ QuestTarget_400112071 = QuestTarget(
     step=40011207,
     quest=400112,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19766,6 +21412,7 @@ QuestTarget_400112081 = QuestTarget(
     step=40011208,
     quest=400112,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19778,6 +21425,7 @@ QuestTarget_400112121 = QuestTarget(
     step=40011212,
     quest=400112,
     button='交谈',
+    button_jp='会話',
     deliver='',
     counted=False,
 )
@@ -19790,6 +21438,7 @@ QuestTarget_500020042 = QuestTarget(
     step=50002004,
     quest=500020,
     button='旁听',
+    button_jp='側で話を聞く',
     deliver='',
     counted=False,
 )
@@ -19802,6 +21451,7 @@ QuestTarget_500020051 = QuestTarget(
     step=50002005,
     quest=500020,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19814,6 +21464,7 @@ QuestTarget_500020052 = QuestTarget(
     step=50002005,
     quest=500020,
     button='对话',
+    button_jp='話しかける',
     deliver='',
     counted=False,
 )
@@ -19826,6 +21477,7 @@ QuestTarget_500020053 = QuestTarget(
     step=50002005,
     quest=500020,
     button='对话',
+    button_jp='話しかける',
     deliver='',
     counted=False,
 )
@@ -19838,6 +21490,7 @@ QuestTarget_500020054 = QuestTarget(
     step=50002005,
     quest=500020,
     button='旁听',
+    button_jp='側で話を聞く',
     deliver='',
     counted=False,
 )
@@ -19850,6 +21503,7 @@ QuestTarget_500020055 = QuestTarget(
     step=50002005,
     quest=500020,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19862,6 +21516,7 @@ QuestTarget_500020081 = QuestTarget(
     step=50002008,
     quest=500020,
     button='嗯？',
+    button_jp='うん？',
     deliver='',
     counted=False,
 )
@@ -19874,6 +21529,7 @@ QuestTarget_500020082 = QuestTarget(
     step=50002008,
     quest=500020,
     button='对话',
+    button_jp='話しかける',
     deliver='',
     counted=False,
 )
@@ -19886,6 +21542,7 @@ QuestTarget_500020083 = QuestTarget(
     step=50002008,
     quest=500020,
     button='对话',
+    button_jp='話しかける',
     deliver='',
     counted=False,
 )
@@ -19898,6 +21555,7 @@ QuestTarget_500020091 = QuestTarget(
     step=50002009,
     quest=500020,
     button='上床休息',
+    button_jp='ベッドで休む',
     deliver='',
     counted=False,
 )
@@ -19910,6 +21568,7 @@ QuestTarget_500020092 = QuestTarget(
     step=50002009,
     quest=500020,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19922,6 +21581,7 @@ QuestTarget_500020093 = QuestTarget(
     step=50002009,
     quest=500020,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -19934,6 +21594,7 @@ QuestTarget_500020094 = QuestTarget(
     step=50002009,
     quest=500020,
     button='一纸未完的家书',
+    button_jp='書きかけの家族宛の手紙',
     deliver='',
     counted=False,
 )
@@ -19946,6 +21607,7 @@ QuestTarget_500020095 = QuestTarget(
     step=50002009,
     quest=500020,
     button='对话',
+    button_jp='話しかける',
     deliver='',
     counted=False,
 )
@@ -19958,6 +21620,7 @@ QuestTarget_500021021 = QuestTarget(
     step=50002102,
     quest=500021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19970,6 +21633,7 @@ QuestTarget_500021022 = QuestTarget(
     step=50002102,
     quest=500021,
     button='查看',
+    button_jp='確認する',
     deliver='',
     counted=False,
 )
@@ -19982,6 +21646,7 @@ QuestTarget_500021051 = QuestTarget(
     step=50002105,
     quest=500021,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -19994,6 +21659,7 @@ QuestTarget_500021052 = QuestTarget(
     step=50002105,
     quest=500021,
     button='对话',
+    button_jp='話しかける',
     deliver='',
     counted=False,
 )
@@ -20006,6 +21672,7 @@ QuestTarget_500021053 = QuestTarget(
     step=50002105,
     quest=500021,
     button='旁听',
+    button_jp='側で話を聞く',
     deliver='',
     counted=False,
 )
@@ -20018,6 +21685,7 @@ QuestTarget_500021054 = QuestTarget(
     step=50002105,
     quest=500021,
     button='旁听',
+    button_jp='側で話を聞く',
     deliver='',
     counted=False,
 )
@@ -20030,6 +21698,7 @@ QuestTarget_500021055 = QuestTarget(
     step=50002105,
     quest=500021,
     button='旁听',
+    button_jp='側で話を聞く',
     deliver='',
     counted=False,
 )
@@ -20042,6 +21711,7 @@ QuestTarget_500021091 = QuestTarget(
     step=50002109,
     quest=500021,
     button='上床休息',
+    button_jp='ベッドで休む',
     deliver='',
     counted=False,
 )
@@ -20054,6 +21724,7 @@ QuestTarget_500021092 = QuestTarget(
     step=50002109,
     quest=500021,
     button='一沓厚厚的家书',
+    button_jp='分厚い家族宛の手紙の束',
     deliver='',
     counted=False,
 )
@@ -20066,6 +21737,7 @@ QuestTarget_500021093 = QuestTarget(
     step=50002109,
     quest=500021,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -20078,6 +21750,7 @@ QuestTarget_500021094 = QuestTarget(
     step=50002109,
     quest=500021,
     button='调查',
+    button_jp='調べる',
     deliver='',
     counted=False,
 )
@@ -20090,6 +21763,7 @@ QuestTarget_500027011 = QuestTarget(
     step=500027011,
     quest=500027,
     button='',
+    button_jp='',
     deliver='',
     counted=False,
 )
@@ -20102,6 +21776,7 @@ QuestTarget_10000350001 = QuestTarget(
     step=10000350001,
     quest=100003500,
     button='斩断',
+    button_jp='断ち切る',
     deliver='',
     counted=False,
 )
@@ -20114,6 +21789,7 @@ QuestTarget_10000350002 = QuestTarget(
     step=10000350002,
     quest=100003500,
     button='斩断',
+    button_jp='断ち切る',
     deliver='',
     counted=False,
 )
@@ -20126,6 +21802,7 @@ QuestTarget_10000350003 = QuestTarget(
     step=10000350003,
     quest=100003500,
     button='斩断',
+    button_jp='断ち切る',
     deliver='',
     counted=False,
 )

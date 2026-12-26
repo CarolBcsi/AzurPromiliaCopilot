@@ -80,6 +80,8 @@ from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_en
 
 # Minutes until the next look when the story gives way to another task
 STORY_YIELD = 5
+# Minutes until the next look after a restart for an answer that was open before the run did anything
+STORY_ANSWER = 60
 # Seconds inside a story dungeon after the run should have ended: leaving in the middle loses the part being played
 STORY_DUNGEON_GRACE = 900
 # Seconds a fight inside a story dungeon may take, its bosses have a few minutes of HP
@@ -209,12 +211,19 @@ PLAY_SUMMARY_WATCH = ClickButton((240, 556, 480, 592), name='STORY_SUMMARY_WATCH
 # Seconds one scene may play: the longest has 35 lines. A scene that shows no button at all is given up after less
 PLAY_TIMEOUT = 1200
 PLAY_SCENE_TIMEOUT = 600
+# Scenes of one try that are none of its time, and talks one try has at the target: a talk that comes back does not move
+# the step on. One that has more of them goes on in the next try
+PLAY_SCENES = 3
 # Two pictures that differ by more than this somewhere are not of a frozen game
 PLAY_MOVES = 24
 
 
 class StoryScene(Exception):
     """A scene that keeps the world HUD away did not end, args[0] is the reason: 'scene' or 'choice'"""
+
+
+class StorySceneStuck(GameStuckError):
+    """A scene that is played (Scenes: auto) does not end: the way back to the world would play it again"""
 
 
 class StoryGated(Exception):
@@ -235,7 +244,8 @@ class StoryRun:
     quests: list = field(default_factory=list)
     # Target name -> why it did not move
     blocked: dict = field(default_factory=dict)
-    # Why the run ended: 'time', 'yield' (another task is due), 'parked', 'no_quest', 'restart' (the game is stuck)
+    # Why the run ended: 'time', 'yield' (another task is due), 'parked', 'no_quest', 'restart' (the game is stuck),
+    # 'scene' (an answer for the player was open before its first step: a restart too)
     end: str = ''
     # Where the story stands at the end, for the player: CN and EN
     status: tuple = ('', '')
@@ -343,13 +353,16 @@ def target_buttons(target):
         target (QuestTarget):
 
     Returns:
-        list[str]: Texts its HUD row may have: btnDesc and its JP text (the target's own line, or a word of the game)
+        list[str]: Texts its HUD row may have: btnDesc and its JP text (the row's own, the target's line, or a word of
+            the game)
     """
     if target.button in NO_BUTTON:
         return []
     texts = list(variants(target.button))
     if target.jp and normalize(target.button) == normalize(target.cn):
         texts.append(target.jp)
+    if target.button_jp not in ('', '-', *texts):
+        texts.append(target.button_jp)
     return texts
 
 
@@ -411,6 +424,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
     # Scenes played so far (Scenes: auto) and their seconds: none of a walk that stalls or a slice that got nowhere
     scenes_played = 0
     scenes_seconds = 0.
+    # scenes_played at the start of the try at hand
+    _scenes_before = 0
 
     @property
     def WORLD_LEAVE_INDOORS(self):
@@ -750,7 +765,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
 
         Raises:
             StoryScene: 'choice' for an answer that is the player's
-            GameStuckError: If the scene does not end
+            StorySceneStuck: If the scene does not end
         """
         if not self.is_dialogue() and not self.is_skip_asked():
             return self.handle_story_choice()
@@ -759,6 +774,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         self.device.screenshot_interval_set('combat')
         try:
             self.story_play()
+        except GameStuckError as e:
+            raise StorySceneStuck(*e.args) from e
         finally:
             self.device.screenshot_interval_set()
             self.story_scene_played(time.perf_counter() - begun)
@@ -773,7 +790,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         self.scenes_played += 1
         self.scenes_seconds += seconds
         self._scene_timer.clear()
-        self.loop_timeouts_reset()
+        if self.scenes_played - self._scenes_before <= PLAY_SCENES:
+            self.loop_timeouts_reset()
         self.device.stuck_record_clear()
         # Once a scene each, a chain of scenes is no click loop
         self.device.click_record_remove(STORY_AUTO)
@@ -953,6 +971,28 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             last = state
         logger.warning('Quest tracker not readable')
         return None
+
+    def story_look(self):
+        """
+        story_state() between the steps. A scene that begins meanwhile may ask for an answer that is the player's.
+
+        Returns:
+            QuestState | None: None as well if it does, story_blocker is 'choice' then
+        """
+        try:
+            return self.story_state()
+        except StoryScene as e:
+            if str(e) != 'choice':
+                raise
+            self.story_blocker = 'choice'
+            return None
+
+    def is_answer_open(self):
+        """
+        Returns:
+            bool: If the screen waits for an answer of the player. Nothing leaves it without one but a restart
+        """
+        return self.story_blocker == 'choice' and not self.is_story_hud()
 
     def story_resolve(self, state):
         """
@@ -1254,6 +1294,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         logger.hr(f'Story act {state}', level=3)
         acted = False
         nudges = 0
+        played = self.scenes_played
         settle = Timer(STORY_SETTLE, count=4)
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=(STORY_ACT_TIMEOUT, 0)):
             if not self.is_story_hud():
@@ -1291,6 +1332,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     break
                 acted = True
                 continue
+            if self.scenes_played - played >= PLAY_SCENES:
+                logger.info(f'Story act: {PLAY_SCENES} scenes, see where the step stands')
+                break
             row = self.story_row(state)
             if row is not None:
                 settle.clear()
@@ -1400,6 +1444,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             logger.attr('StoryPart', f'{state.quest.cn} of {state.quest.parent_keyword.cn}, '
                                      f'step {state.quest.parent_step}')
         self.story_progress = state
+        self._scenes_before = self.scenes_played
         if state.quest.type == SIDE_QUEST_TYPE:
             classification = self.story_classify_step(state)
             logger.attr(
@@ -1943,6 +1988,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         except (GameStuckError, GameTooManyClickError) as e:
             logger.warning(f'Story step: {type(e).__name__}: {e}')
             self.story_blocker = 'stuck'
+            if isinstance(e, StorySceneStuck):
+                # Its capture is taken. The way back would play it again, only a restart leaves it
+                return False
         self.story_capture('stuck')
         self.device.stuck_record_clear()
         self.device.click_record_clear()
@@ -1951,7 +1999,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if not self.is_story_dungeon():
                 self.ui_goto_main()
             return True
-        except (GameStuckError, GameTooManyClickError) as e:
+        except (GameStuckError, GameTooManyClickError, StoryScene) as e:
             logger.warning(f'Story: no way back to the world, {type(e).__name__}')
             return False
 
@@ -1983,20 +2031,30 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
 
         Pages:
             in: Any
-            out: page_main; anywhere if run.end is 'restart'
+            out: page_main; anywhere if run.end is 'restart' or 'scene'
         """
         logger.hr('Story run', level=1)
         run = StoryRun()
         tried = None
         entered = False
         grace = Timer(STORY_DUNGEON_GRACE)
-        state = self.story_state()
+        self.story_blocker = ''
+        state = self.story_look()
         if state is None and self.is_story_dungeon():
             # A dungeon without a line to follow: from the world the quest log tells where the story stands
             self.story_leave()
-            state = self.story_state()
+            state = self.story_look()
         parked = self.story_parked(state) if state is not None else None
         while 1:
+            if self.is_answer_open():
+                if tried is not None:
+                    self.story_park(state, parked, run)
+                    run.end = 'restart'
+                else:
+                    # Not of a step of this run
+                    run.end = 'scene'
+                    run.status = parked_text(ParkedStep(quest=0, reason='choice'))
+                break
             if state is None:
                 run.end = 'no_quest'
                 run.status = ('没有进行中的主线：已经做完，或星识等级还不够',
@@ -2047,14 +2105,12 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 parked.tries -= 1
                 parked_save(self.config, parked)
                 raise
-            if self.story_blocker == 'choice' and not self.is_story_hud():
-                # Nothing leaves that screen without answering it, but a restart
-                self.story_park(state, parked, run)
-                moves = False
             if not moves:
                 run.end = 'restart'
                 break
-            new = self.story_state()
+            new = self.story_look() if not self.is_answer_open() else None
+            if self.is_answer_open():
+                continue
             if new is None and self.is_story_dungeon():
                 logger.warning('Story: no line on the tracker inside the dungeon')
                 continue
@@ -2079,9 +2135,14 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             run.status = parked_text(parked) if parked.reason else tuple(
                 f'{text}{place}' for text, place in zip(('主线进行到', 'Main story at '),
                                                         place_text(state.quest, state.target)))
-        if run.end == 'restart':
+        if run.end in ('restart', 'scene'):
             return run
-        self.story_leave()
+        try:
+            self.story_leave()
+        except StoryScene:
+            # On the way out of the dungeon
+            run.end = 'restart'
+            return run
         if self.story_indoors is not None and self.world_locate(timeout=2) is None:
             # No map there: the next World task takes her out first (nav's recovery), say where she was left
             plane = self.story_indoors
@@ -2110,12 +2171,17 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                         [run.status[english]])
         if run.steps:
             quests_call(self.config)
-        if run.end == 'restart':
+        if run.end not in ('restart', 'scene'):
+            try:
+                self.ui_goto_main()
+            except StoryScene:
+                # It began after the last step
+                run.end = 'restart'
+        if run.end in ('restart', 'scene'):
             # The step has its try counted, a failure of the task it is not
             self.config.task_call('RestartGame')
-            self.config.task_delay(minute=STORY_YIELD)
+            self.config.task_delay(minute=STORY_YIELD if run.end == 'restart' else STORY_ANSWER)
             return
-        self.ui_goto_main()
         if run.end == 'yield':
             # The task that is due, then the story again
             self.config.task_delay(minute=STORY_YIELD)

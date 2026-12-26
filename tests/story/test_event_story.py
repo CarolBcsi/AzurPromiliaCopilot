@@ -15,7 +15,7 @@ from tasks.story.journal import QUEST_TAB, QUEST_TAB_SIDE_LEFT, QuestJournal
 from tasks.story.keywords import Quest, QuestType
 from tasks.story.marker import quest_marker, tracker_image
 from tasks.story.side_story import SideQuest, SideQuestRun, SideQuestSkipStore
-from tasks.story.story import StoryQuest
+from tasks.story.story import StoryQuest, StoryScene
 from tasks.story.tracker import OCR_TRACKER, QuestState, TrackerEntry, tracker_entries
 from tests.sim import SimDevice
 
@@ -176,6 +176,17 @@ class TestOpening:
         main, done = self.play(monkeypatch, clock, blocker='no_marker')
         assert not done and main.left == 1
         assert SideQuestSkipStore(main.config).is_skipped(OPENING.id)
+
+    def test_decision_beside_the_steps(self, clock):
+        main = EventQuest(Config('template'), device=SimDevice(clock))
+        main.is_story_dungeon = main.is_story_over = lambda: False
+        captures = []
+        main.story_capture = captures.append
+
+        def asks():
+            raise StoryScene('choice')
+        main.ui_additional = asks
+        assert not main.event_opening_run(OPENING, None) and captures == ['event_opening_scene']
 
     def test_part_in_the_data(self):
         assert event_opening_part(OPENING) == INSIDE

@@ -15,6 +15,7 @@ from alasio.logger import logger
 from tasks.base.page import page_event_sim, page_main
 from tasks.story.keywords import Quest
 from tasks.story.side_story import SideQuest, SideQuestRun, SideQuestSkipStore, side_quest_state
+from tasks.story.story import StoryScene
 
 EVENT_QUEST_TAB = 4
 EVENT_QUEST_TYPE = 4
@@ -153,6 +154,20 @@ class EventQuest(SideQuest):
         """
         logger.hr(f'Event opening {quest.cn}', level=1)
         self.side_begin(quest)
+        try:
+            return self.event_opening_play(quest, deadline)
+        except StoryScene as e:
+            logger.warning(f'Event opening: a scene came up beside the steps, {e}')
+            self.story_capture('event_opening_scene')
+            return False
+
+    def event_opening_play(self, quest, deadline):
+        """
+        event_opening_run() from the loading on.
+
+        Raises:
+            StoryScene: If a scene beside the steps asks for an answer that is the player's
+        """
         for _ in self.loop(timeout=EVENT_SCENE_LOAD):
             if self.is_story_dungeon():
                 break
