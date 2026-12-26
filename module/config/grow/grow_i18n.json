@@ -1552,7 +1552,7 @@
         "name": "潜能训练",
         "help": [
           "用奇波小屋里多余的普通奇波当陪练，提升出战奇波的潜能：先攻击，再是游戏推荐的潜能；推荐生命的奇波只练生命。陪练练完就被放生，不能撤销，每次还要用潜能训练补给，所以默认关闭。",
-          "陪练只用同形态的普通奇波：没上锁、没有皇冠、没有紫色或金色因子、20 级以下、没人带着也没在家园工作，而且两次读到的结果一样。比被训练的那只更好的会留下，编队的升级队列里的也不用。上了锁的永远不用，愿意用掉的请先解锁。",
+          "陪练只用同形态的普通奇波：没上锁、没有皇冠、没有紫色或金色因子、不到 20 级（野外抓来的见下面的选项）、没人带着也没在家园工作，而且两次读到的结果一样。比被训练的那只更好的会留下，编队的升级队列里的也不用。上了锁的永远不用，愿意用掉的请先解锁。",
           "奇波小屋整理的「从不放生的种类」、养成规划里图鉴和家园还要的种类都不用；得到过某种特殊奇波、小屋里却没有全部认出来时，这种和它的进化形态也不用。「每种至少保留几只」不管陪练，要留的请上锁。",
           "谁带着、谁在工作，只有放生页面看得到。打开后，奇波小屋整理每天会进放生页面，看一遍有可能当陪练的奇波的小屋：只看标记，不选也不放生，所以它也要打开。只用当天看过的，所以潜能训练和进化等它跑完再做，其他养成照常；看过之后 APC 又给同种奇波安排了位置的，也要等下次看过。看过之后你自己安排了位置的奇波，APC 看不出来，可能会被当成陪练用掉，请先上锁。",
           "用掉了哪些都写在日志里。这一项还没有开放：打开后只在日志里提醒，不会用掉奇波。"
@@ -1562,7 +1562,7 @@
         "name": "Potential training",
         "help": [
           "Raises the potential of the battle kibo with spare ordinary kibo from the 奇波小屋 as partners: attack first, then the potentials the game recommends; a kibo recommended for HP only trains HP. A partner is released after its training, which cannot be undone, and each training takes 潜能训练补给, so this is off by default.",
-          "Only ordinary kibo of the same form are partners: not locked, no crown, no purple or gold factor, below level 20, with no character and not at work, and read twice with the same result. A spare that is better than the trained kibo stays, and so does one in the leveling queue of the squads. A locked kibo is never used: unlock those that may be used up.",
+          "Only ordinary kibo of the same form are partners: not locked, no crown, no purple or gold factor, below level 20 (wild ones: see the option below), with no character and not at work, and read twice with the same result. A spare that is better than the trained kibo stays, and so does one in the leveling queue of the squads. A locked kibo is never used: unlock those that may be used up.",
           "Never used are the \"Species Never Released\" of Kibo Box Organizer and the species the growth plan still wants for the codex or the homestead. If you got a special kibo that was not recognised in the box, its species and what it evolves from or into are not used either. \"Keep per Species\" does not count here: lock the ones you want to keep.",
           "Who carries a kibo and who works shows only on the release page. With this on, Kibo Box Organizer opens that page every day for the boxes with possible partners: it only reads the marks, selects nothing and releases nothing, so that task has to be on too. Only a kibo looked at on the same day is used, so Potential training and Evolve wait until it has run, the rest of Kibo growth does not; one whose species APC has given a place since that look has to wait for the next. APC cannot see a kibo you gave a place by hand after the look and may use it up: lock it first.",
           "The log names every kibo used up. Not open yet: switched on it only says so in the log and uses up no kibo."
@@ -1572,7 +1572,7 @@
         "name": "潜在能力訓練",
         "help": [
           "キボ小屋にいる余った普通のキボをお手伝いキボにして、出撃キボの潜在能力を上げます。まず攻撃力、次にゲームが推奨する潜在能力の順です。HP が推奨のキボは HP だけを訓練します。お手伝いキボは訓練後にお別れとなり、元に戻せません。訓練のたびに潜在能力訓練の補給も使うため、既定では OFF です。",
-          "お手伝いにするのは同じ形態の普通のキボだけです。ロックなし、王冠なし、紫・金の因子なし、レベル20未満、誰も連れておらず農園でも働いていないキボで、2回同じ結果が読めたものに限ります。訓練するキボより優れたキボと、編成の育成待ちのキボは残します。ロックしたキボは決して使いません。使ってよいキボはロックを外してください。",
+          "お手伝いにするのは同じ形態の普通のキボだけです。ロックなし、王冠なし、紫・金の因子なし、レベル20未満（野外のキボは下の設定）、誰も連れておらず農園でも働いていないキボで、2回同じ結果が読めたものに限ります。訓練するキボより優れたキボと、編成の育成待ちのキボは残します。ロックしたキボは決して使いません。使ってよいキボはロックを外してください。",
           "キボ小屋整理の「絶対にお別れしない種類」と、育成計画が図鑑や農園のために必要とする種類は使いません。入手した特殊なキボが小屋ですべて確認できないときは、その種類と進化前後の種類も使いません。「種別ごとの最低保留数」はここでは数えません。残したいキボはロックしてください。",
           "誰が連れているか、働いているかは、お別れの画面でしか分かりません。ON にすると、キボ小屋整理が毎日その画面を開き、お手伝い候補のいる小屋を確認します。印を見るだけで、選択もお別れもしません。そのためキボ小屋整理も ON にしてください。使うのはその日に見たキボだけなので、訓練と進化はキボ小屋整理のあとに行い、ほかの育成は待ちません。見たあとで APC が同じ種類に役割を与えたキボは、次に見るまで使いません。見たあとで手動で編成や作業に入れたキボは APC には分からず、お手伝いとして使ってしまうことがあります。先にロックしてください。",
           "使ったキボはすべてログに書きます。この項目はまだ開放していません。ON にしてもログに書くだけで、キボは減りません。"
@@ -1603,6 +1603,32 @@
           "B": "ランク B 以下",
           "A": "ランク A 以下"
         }
+      }
+    },
+    "TrainingCaught": {
+      "zh-CN": {
+        "name": "野外抓来的高等级奇波也当陪练",
+        "help": [
+          "野外的奇波一抓到手常常就有 20 级以上。关闭时，20 级以上的一律当作练过，不当陪练。",
+          "打开后，等级正好是这种奇波在野外营地的等级、经验还是 0 的，当作没练过，也可以用掉。用之前先打开它自己的喂食页看经验，看到有经验的会记住，以后不再考虑。30、50、60 这类等级，还有喂整颗星语果也能刚好停在经验 0 的等级分不出来，仍然不用。",
+          "其他条件不变：没上锁、没有皇冠、没有紫色或金色因子、没人带着也没在工作。只在「潜能训练」打开时有效。"
+        ]
+      },
+      "en-US": {
+        "name": "Wild kibo of a high level as partners",
+        "help": [
+          "Many wild kibo are level 20 or higher when you catch them. Off, every kibo from level 20 on counts as raised and is no partner.",
+          "On, one whose level is exactly that of a wild camp of its species and whose exp is still 0 counts as never raised and may be used up. Its own feeding page is opened first to read the exp; one that has exp is remembered and never considered again. Levels like 30, 50 and 60, and those where whole 星语果 end at 0 exp too, tell nothing: such a kibo is still not used.",
+          "Everything else stays: not locked, no crown, no purple or gold factor, with no character and not at work. Counts only with Potential training on."
+        ]
+      },
+      "ja-JP": {
+        "name": "野外で捕まえた高レベルのキボもお手伝いにする",
+        "help": [
+          "野外のキボは、捕まえた時点でレベル20以上のことがよくあります。OFF のときは、レベル20以上はすべて育成済みとみなし、お手伝いにしません。",
+          "ON にすると、レベルがその種類の野外の出現レベルとちょうど同じで、経験値がまだ 0 のキボは未育成とみなし、お手伝いとして使うことがあります。使う前にそのキボの餌やり画面を開いて経験値を確認します。経験値があったキボは記録し、以後は候補にしません。30、50、60 などのレベルと、星語果を与えてもちょうど経験値 0 で止まるレベルは区別できないため、使いません。",
+          "ほかの条件は同じです。ロックなし、王冠なし、紫・金の因子なし、誰も連れておらず働いてもいないキボだけです。「潜在能力訓練」が ON のときだけ有効です。"
+        ]
       }
     },
     "TrainingKibo": {

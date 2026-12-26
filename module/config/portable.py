@@ -50,7 +50,8 @@ _LOCAL_ARGS = {
                                        'Unproven')),
     # Uses kibo up for good: only the player switches it on. And places in the box of this account, where another one
     # has other kibo
-    ('KiboGrow', 'Training'), ('KiboGrow', 'TrainingGrade'), ('KiboGrow', 'TrainingKibo'),
+    ('KiboGrow', 'Training'), ('KiboGrow', 'TrainingGrade'), ('KiboGrow', 'TrainingCaught'),
+    ('KiboGrow', 'TrainingKibo'),
     # Keeps the kibo that are on the ranch of this account now, once
     ('HomeRanch', 'KeepCurrent'),
     # Opens an event before the story it comes after: the player's own choice on each account

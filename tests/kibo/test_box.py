@@ -163,7 +163,7 @@ class TestInventory:
         monkeypatch.setattr(box_module, 'training_open', lambda config: True)
         monkeypatch.setattr(box_module, 'release_open', lambda config: released)
         monkeypatch.setattr(box_module, 'trained_species', lambda config: {WOLF})
-        monkeypatch.setattr(box_module, 'partner_houses', lambda box, species: {
+        monkeypatch.setattr(box_module, 'partner_houses', lambda box, species, rules: {
             kibo.house for kibo in box if kibo.species_id in species})
         monkeypatch.setattr(main.config, 'cross_get', lambda task, group, arg, default=None: (
             wanted if arg == 'Training' else default))

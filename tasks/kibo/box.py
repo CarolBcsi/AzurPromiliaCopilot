@@ -33,7 +33,7 @@ from tasks.kibo.release import (
     partners_compared, protected, release_due, release_page, release_plan)
 from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import PARTNER, judge
-from tasks.kibo_grow.train import kibo_named, partner_houses, trained_species, training_open
+from tasks.kibo_grow.train import kibo_named, partner_houses, train_rules, trained_species, training_open
 from tasks.kibo_planner.catalog import family_chain
 
 # A house is looked through once in this many days
@@ -347,7 +347,7 @@ class KiboBox(KiboBoxInspector):
         if not release_open(self.config):
             logger.info('潜能训练：自动放生没有开放，不看谁带着、谁在工作，没有陪练可用')
             return
-        houses = partner_houses(record.kibo, trained_species(self.config))
+        houses = partner_houses(record.kibo, trained_species(self.config), train_rules(self.config))
         logger.attr('KiboTrainingLook', sorted(houses))
         if houses:
             _, changed = self.box_marks(houses, record)

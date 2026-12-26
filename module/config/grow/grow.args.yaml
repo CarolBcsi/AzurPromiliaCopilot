@@ -253,6 +253,8 @@ KiboGrow:
     TrainingGrade:
       value: A
       option: [ B, A ]
+    # A wild kibo of Lv.20 or more is a partner too if its level is one of its camps and its exp is still 0
+    TrainingCaught: false
     # Kibo trained beside those that are carried, one a line: name and place, 小浮蝶 15-5-4
     TrainingKibo:
       dt: textarea

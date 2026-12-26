@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tasks.grow.keywords import GrowLine
 from tasks.kibo.box import worth_locking
 from tasks.kibo.box_record import BoxKibo
 from tasks.kibo.box_rules import STAT_GRADE_RANK, evaluate_kibo
@@ -12,8 +13,8 @@ from tasks.kibo.release import protected
 from tasks.kibo.value import ValueContext
 from tasks.kibo_grow import train
 from tasks.kibo_grow.train import (
-    TrainRules, kibo_named, partner_houses, partner_stays, train_cost, train_next, train_odds, train_series,
-    train_stats, trained_species, wanted_families)
+    TrainRules, caught_levels, kibo_mark, kibo_named, partner_houses, partner_stays, train_cost, train_next, train_odds,
+    train_series, train_stats, trained_species, wanted_families)
 from tasks.kibo_planner.model import KiboGoal, KiboPlan
 
 IO = KiboSpecies.find('星云伊欧').id
@@ -156,6 +157,51 @@ class TestPartner:
 
     def test_itself(self):
         assert partner_stays(main(), main(), RULES)
+
+
+class TestCaught:
+    """Lv.20 and more counts as raised, by a setting not where a kibo stands as it was caught"""
+    SPARK = KiboSpecies.find('雷灵朵').id
+    ON = TrainRules(caught=True)
+
+    def test_partner(self):
+        trained, partner = main(species=self.SPARK), kibo(1, 'ACCCCC', species=self.SPARK, level=23)
+        assert partner_stays(partner, trained, RULES) == '已培养 Lv.23'
+        assert partner_stays(partner, trained, self.ON) == ''
+        # Not a level of its camps, one that showed exp, and everything else a partner must not be
+        for level in (20, 22, 24, 80):
+            assert partner_stays(replace(partner, level=level), trained, self.ON)
+        assert partner_stays(partner, trained, replace(self.ON, raised=frozenset({kibo_mark(partner)})))
+        for change in (dict(locked=True), dict(working=True), dict(any_crown=True), dict(marked=0), dict(gold=1)):
+            assert partner_stays(replace(partner, **change), trained, self.ON)
+
+    def test_levels(self):
+        """Not one at which a raised kibo may stand without exp as well"""
+        assert 23 in caught_levels(self.SPARK)
+        # It waits for the next 星识
+        assert not {level for ident in KiboSpecies.instances for level in caught_levels(ident)} & {30, 50, 60, 70, 80}
+        # A 清甜星语果 takes a Lv.23 to 27, which is a level of the camps of 小浮蝶 as well
+        bug = KiboSpecies.find('小浮蝶').id
+        assert GrowLine.kibo().exp_to(23, 0, 27) == 2000 and {23, 27} <= train._camp_levels(bug)
+        assert 23 in caught_levels(bug) and 27 not in caught_levels(bug)
+
+    def test_paid_evolution(self, monkeypatch):
+        """雷灵苞 is caught at Lv.23 too: if 雷灵朵 took an item, that would be lost"""
+        monkeypatch.setattr(train, 'evolve_items', lambda species: {('common_item', 499001): 1})
+        caught_levels.cache_clear()
+        assert 23 not in caught_levels(self.SPARK) and 23 in caught_levels(KiboSpecies.find('雷灵苞').id)
+        caught_levels.cache_clear()
+
+    def test_last(self):
+        """Of two alike the one whose exp needs no look goes first"""
+        box = kibo(1, 'ADDDDD', species=self.SPARK, level=23), kibo(2, 'ADDDDC', species=self.SPARK)
+        pick = train_next(main(species=self.SPARK), box, self.ON, PLENTY)
+        assert [k.col for k in pick.partners] == [2, 1]
+
+    def test_kibobox_looks(self):
+        box = [kibo(1, species=self.SPARK, level=23, marked=0)]
+        assert partner_houses(box, frozenset({self.SPARK})) == set()
+        assert partner_houses(box, frozenset({self.SPARK}), self.ON) == {1}
 
 
 class TestNext:

@@ -896,6 +896,13 @@
         "value": "A",
         "option": ["B", "A"]
       },
+      "TrainingCaught": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "TrainingCaught",
+        "dt": "checkbox",
+        "value": false
+      },
       "TrainingKibo": {
         "task": "KiboGrow",
         "group": "KiboGrow",
