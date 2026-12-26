@@ -959,8 +959,9 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             self.home_needs.update(short)
         # what the next plan starts from: the cards read, what the rows make, the counts of the board
         seen = {k: max(n, 0) + queued.get(k, 0) for k, n in stock.items()}
-        seen.update(board_stock(board))
-        record.update(seen)
+        counts, least = board_stock(board)
+        seen.update(counts)
+        record.update(seen, least)
         record.save()
         logger.attr('ProduceFinish', finish)
         return finish

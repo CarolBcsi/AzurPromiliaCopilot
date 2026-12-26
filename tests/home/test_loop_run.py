@@ -580,6 +580,34 @@ class TestKitchen:
         day.stock[pumpkin] = 200
         assert main.loop_food_looks() == []
 
+    def test_card_of_a_count_in_doubt(self, make, monkeypatch):
+        # live 12-26: 500 蜜汁 from the order board, 1.2万 on the first card: no count before a second look
+        main = self.picks(make, monkeypatch, {})
+        honey, now = 'common_item:360005', int(time.time())
+        items = {item for recipe in main.loop_work().catalog.recipes.values() for item, _ in recipe.materials}
+        for item in items:
+            main.loop_state.note_count(item, 500, now=now - 12 * HOUR)
+        main.loop_doing = main.loop_work()
+        assert main.loop_food_looks() == []
+        assert not main.loop_state.note_count(honey, 12000)
+        day = main.loop_doing = main.loop_work()
+        assert honey in day.blind
+        [shown] = main.loop_food_looks()
+        assert honey in {item for item, _ in shown.materials}
+        # not again at once: every card that shows it was opened just now
+        for recipe in day.catalog.recipes.values():
+            if honey in {item for item, _ in recipe.materials} and (dish := run._dish(recipe)) is not None:
+                main.loop_state.looks[str(dish.id)] = now
+        assert main.loop_food_looks() == []
+        assert main.loop_state.note_count(honey, 12000) and honey not in main.loop_work().blind
+        # a crop with one of its stars in doubt has the others in the plan
+        main.loop_state.looks.clear()
+        wheat = main.loop_state.counts['common_item:400101']
+        main.loop_state.note_count('common_item:400102', 300)
+        wheat.doubt = 9000
+        main.loop_doing = main.loop_work()
+        assert main.loop_food_looks() == []
+
     def test_food_of_the_plan_on_the_table(self, make, monkeypatch):
         main = self.picks(make, monkeypatch, {})
         main.loop_state.day_plan = {'feed': {'common_item:9003601': 80., 'common_item:9002901': 200.}}

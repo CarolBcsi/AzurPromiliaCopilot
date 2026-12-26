@@ -387,17 +387,21 @@ class HomeLoopRun(HomeLoopNotes):
     def loop_food_looks(self):
         """
         The plan takes an ingredient nobody read for none at all, so it would never pick its food: only the cards of
-        food show 醇厚的奶 or 新鲜的禽肉. What the farm sowed for a food of the plan is on no other card either.
+        food show 醇厚的奶 or 新鲜的禽肉. What the farm sowed for a food of the plan is on no other card either, and a
+        count in doubt is none until a second read.
 
         Returns:
-            list[Recipe]: Food whose cards show the most of what was not read for LOOK_AGE, or lacked LOOK_SHORT ago
+            list[Recipe]: Food whose cards show the most of what was not read for LOOK_AGE, or was lacked or in doubt
+                LOOK_SHORT ago
         """
         if not self.loop_picks_food():
             return []
         day, state, now = self.loop_doing, self.loop_state, time.time()
-        read = Counter()
+        read, doubts = Counter(), set()
         for key, count in state.counts.items():
             read[base_key(key)] = max(read[base_key(key)], count.time)
+            if count.doubt is not None:
+                doubts.add(base_key(key))
         made = {recipe.output for recipe in day.catalog.recipes.values()}
         cards = []
         for recipe in day.catalog.recipes.values():
@@ -406,7 +410,8 @@ class HomeLoopRun(HomeLoopNotes):
             looked, fed = now - state.looks.get(str(dish.id), 0), day.plan.feed.get(recipe.output, 0)
             items = {item for item, each in recipe.materials if item not in made and (
                 min(looked, now - read[item]) > LOOK_AGE
-                or min(looked, now - read[item]) > LOOK_SHORT and day.stock.get(item, 0) < fed * each)}
+                or min(looked, now - read[item]) > LOOK_SHORT and (
+                    item in doubts and item in day.blind or day.stock.get(item, 0) < fed * each))}
             cards.append((items, recipe))
         out = []
         while len(out) < LOOKS and cards:
