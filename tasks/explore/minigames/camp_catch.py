@@ -1,7 +1,8 @@
 """
-CN 守卫金质宝箱 guarded by wild kibo that never fight: take them out of the camp by 星结, never by an attack.
+守卫金质宝箱 guarded by wild kibo that never fight: take them out of the camp by 星结, never by an attack.
 
-What the CN 1.0.1 tables say about the 14 camps left of this kind (camp_roster.KIBO), and PL20286 (KIBO_CHASER):
+What the CN 1.0.1 tables say about the 14 camps left of this kind (camp_roster.KIBO), and PL20286 (KIBO_CHASER),
+and the JP ones too:
 - Every guard is a catchable wild kibo (enemy.petId set, petCategory 5) with catchHp 0: no weakening is needed.
 - Every member has world_obj_property 2019 or 2020: IsAggressive 0, alertStateType 0, no alert gain, and no chase
   subtree in world_ai. They never start a fight, so the guarded camp stays sealed while the solver waits for one,
@@ -183,7 +184,7 @@ def catch_camp_guards(ui, spec, roster, reward, guard, deadline):
     """
     Args:
         ui (WorldMinigames):
-        spec (MinigameSpec): A CN T12 challenge with camp_roster(spec).catchable
+        spec (MinigameSpec): A T12 challenge with camp_roster(spec).catchable
         roster (CampRoster):
         reward (tuple): The chest, world (x, z, y)
         guard (tuple): The guard object, world (x, z, y)

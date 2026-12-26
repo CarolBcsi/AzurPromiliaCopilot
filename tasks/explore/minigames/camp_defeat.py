@@ -1,5 +1,5 @@
 """
-CN 守卫金质宝箱 guarded by wild kibo (camp_roster.KIBO, KIBO_CHASER): defeat them. No card is ever thrown.
+守卫金质宝箱 guarded by wild kibo (camp_roster.KIBO, KIBO_CHASER): defeat them. No card is ever thrown.
 
 Live 12-15 08:50 / 08:53 (wave cl): the star-link catch of camp_catch.py was no way: PL20288's Lv.66/68 guards and
 PL20307's Lv.57 ones showed a 0.7 % / 0.4 % rate with the cheapest card, both throws missed and the chests stayed
@@ -160,7 +160,7 @@ def defeat_camp_guards(ui, spec, roster, reward, guard, deadline):
     """
     Args:
         ui (WorldMinigames):
-        spec (MinigameSpec): A CN T12 challenge with camp_roster(spec).catchable
+        spec (MinigameSpec): A T12 challenge with camp_roster(spec).catchable
         roster (CampRoster):
         reward (tuple): The chest, world (x, z, y)
         guard (tuple): The guard object, world (x, z, y)

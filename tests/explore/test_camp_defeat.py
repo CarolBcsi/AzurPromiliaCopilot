@@ -1,4 +1,4 @@
-"""CN guarded chests of passive wild kibo: defeat them under the special-kibo and tag checks, never a card."""
+"""Guarded chests of passive wild kibo: defeat them under the special-kibo and tag checks, never a card."""
 import math
 import time
 from types import SimpleNamespace
@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+import module.base.lang as lang_module
 from tasks.explore.minigames import camp_catch, camp_defeat, camp_roster, camps, challenge_plates
 from tasks.explore.minigames.camp_boundary import PursuitStopped
 from tasks.explore.minigames.camp_catch import ChestState
@@ -21,10 +22,11 @@ GUARDS = Reading(CONFIRMED, ((500186, 66, 310, 283, 14), (500187, 68, 732, 198, 
 SEALED, OPEN = ChestState(0, 1, True), ChestState(1, 1, False)
 
 
-@pytest.fixture(autouse=True)
-def cn(monkeypatch):
-    monkeypatch.setattr(camp_roster, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
+@pytest.fixture(autouse=True, params=['cn', 'jp'])
+def lang(monkeypatch, request):
+    """The camps are the same on both servers"""
+    monkeypatch.setattr(lang_module, 'GAME_LANG', request.param)
+    return request.param
 
 
 class _Joystick:

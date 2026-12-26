@@ -1171,7 +1171,7 @@ def _ledge_return(ui, spec, reward, deadline):
 
 def _camp_fight(ui, spec, timeout):
     """Fight what attacks at the chest. Nothing is started here"""
-    if spec.type == 12 and game_lang() == 'cn':
+    if spec.type == 12:
         from tasks.explore.minigames.camp_roster import camp_roster
 
         roster = camp_roster(spec)
@@ -1203,7 +1203,7 @@ def _clear_camp(ui, spec):
     interval = float(spec.parsed_params().get('waveIntervals', 0))
     checking_lid = False
     roster = None
-    if spec.type == 12 and game_lang() == 'cn':
+    if spec.type == 12:
         from tasks.explore.minigames.camp_roster import camp_roster
 
         roster = camp_roster(spec)

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from alasio.logger import logger
+from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.kibo.keywords import source
 from tasks.kibo.keywords.classes import KiboSource
@@ -47,7 +48,8 @@ EMPTY, UNKNOWN, PENDING, CONFIRMED, DUPLICATE = 'empty', 'unknown', 'pending', '
 
 _LEVEL = re.compile(r'[Ll][Vv]\.?\s*(\d{1,2})\W{0,2}')
 _LEVEL_LIKE = re.compile(r'[Ll][Vv]')
-_CJK = re.compile(r'[一-鿿]')
+# A letter of a name: hanzi, on JP kanji and kana
+_LETTER = {'cn': re.compile(r'[一-鿿]'), 'jp': re.compile(r'[一-鿿ぁ-ゖァ-ヺ]')}
 
 
 class FieldOcr(Ocr):
@@ -131,6 +133,7 @@ def read_labels(image, area=None):
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
     boxes = _boxes(image, area)
+    letter = _LETTER[game_lang()]
     labels = []
     for text, x1, y1, _, y2 in boxes:
         if not _LEVEL_LIKE.search(text):
@@ -141,22 +144,24 @@ def read_labels(image, area=None):
         dx = min(NAME_DX[0], NAME_SCALE_X[0] * h), max(NAME_DX[1], NAME_SCALE_X[1] * h)
         dy = min(NAME_DY[0], NAME_SCALE_Y[0] * h), max(NAME_DY[1], NAME_SCALE_Y[1] * h)
         under = [(abs(u1 - x1) + abs(v1 - y2), name) for name, u1, v1, _, _ in boxes
-                 if _CJK.search(name) and not _LEVEL_LIKE.search(name)
+                 if letter.search(name) and not _LEVEL_LIKE.search(name)
                  and dx[0] <= u1 - x1 <= dx[1] and dy[0] <= v1 - y2 <= dy[1]]
         labels.append(Label(level, min(under)[1] if under else '', x1, y1, h))
     return labels
 
 
 def species_names():
-    """{cn name: species id} of every kibo species of the shipped keywords."""
-    return {kibo.cn: kibo.id for kibo in vars(source).values() if isinstance(kibo, KiboSource) and kibo.cn}
+    """{name: species id} of every kibo species of the shipped keywords, as the client writes them."""
+    lang = game_lang()
+    return {name: kibo.id for kibo in vars(source).values()
+            if isinstance(kibo, KiboSource) and (name := getattr(kibo, lang))}
 
 
 def name_of(text, names, every):
     """
     Args:
         text (str): Name read under a level tag
-        names (dict): {cn name: species id} of the roster
+        names (dict): {name: species id} of the roster
         every (dict): species_names()
 
     Returns:
@@ -173,11 +178,11 @@ def name_of(text, names, every):
 
 
 def roster_names(roster):
-    """{cn name: species id} of a camp guarded by wild kibo, {} for any other camp."""
+    """{name: species id} of a camp guarded by wild kibo as the client writes them, {} for any other camp."""
     if roster is None or not roster.catchable:
         return {}
-    known = {kibo.id: kibo.cn for kibo in vars(source).values() if isinstance(kibo, KiboSource)}
-    if any(species not in known or not known[species] for species in roster.species):
+    known = {kibo.id: getattr(kibo, game_lang()) for kibo in vars(source).values() if isinstance(kibo, KiboSource)}
+    if any(not known.get(species) for species in roster.species):
         return {}
     return {known[species]: species for species in roster.species}
 

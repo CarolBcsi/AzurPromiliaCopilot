@@ -20,7 +20,6 @@ OPEN = ChestState(1, 1, False)
 
 @pytest.fixture(autouse=True)
 def cn(monkeypatch):
-    monkeypatch.setattr(camp_roster, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
 
 

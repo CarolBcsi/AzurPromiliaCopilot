@@ -2,13 +2,14 @@
 import numpy as np
 import pytest
 
+import module.base.lang as lang
 from tasks.explore.minigames import camp_labels as labels
 from tasks.explore.minigames import camp_roster as roster
 from tasks.explore.minigames.camp_labels import (
     CONFIRMED, DUPLICATE, EMPTY, PENDING, UNKNOWN, CampLabels, Label, name_of, roster_names, species_names,
     unlabelled_plates)
 from tasks.kibo.plate import KiboPlate
-from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.data import minigame_spec, minigame_specs
 
 # PL10311 as read on the saved screenshots: 炎灼角羊 Lv.23 and two 尾火羊 Lv.22.
 RAM = ('Lv.23', 1030, 144, 1068, 162), ('炎灼角羊', 1026, 158, 1074, 174)
@@ -19,7 +20,6 @@ TRACKER = ('炭矿场', 150, 248, 200, 273), ('的请求', 150, 329, 200, 353)
 
 @pytest.fixture
 def camp(monkeypatch):
-    monkeypatch.setattr(roster, 'game_lang', lambda: 'cn')
     shown = {}
     monkeypatch.setattr(labels, '_boxes', lambda image, area=None: list(shown[image[0, 0, 0]]))
     count = iter(range(1, 250))
@@ -141,6 +141,27 @@ def test_one_misread_character_is_the_roster_name_only_when_no_other_species_is_
     # A one-character misread that is as close to another species stays unknown.
     assert all(len([n for n in every if len(n) == len(name) and sum(a != b for a, b in zip(n, name)) <= 1]) == 1
                for name in names)
+
+
+def test_jp_names_are_kana_and_every_kibo_camp_knows_its_own(camp, monkeypatch):
+    _, screenshot = camp
+    bats = (('Lv.63', 348, 187, 387, 205), ('ニャバット', 354, 201, 402, 219)), (
+        ('Lv.62', 784, 202, 813, 219), ('チェシャバット', 789, 214, 855, 228))
+    # Kana are no letters of a name on CN, where only a misread gives them
+    assert {label.name for label in labels.read_labels(screenshot(*bats))} == {''}
+    monkeypatch.setattr(lang, 'GAME_LANG', 'jp')
+    assert {label.name for label in labels.read_labels(screenshot(*bats))} == {'ニャバット', 'チェシャバット'}
+    reader = CampLabels(roster.camp_roster(minigame_spec(20286)))
+    assert reader.names == {'ニャバット': 500180, 'チェシャバット': 500181}
+    assert [reader.observe(screenshot(*bats)).status for _ in range(2)] == [PENDING, CONFIRMED]
+    odd = ('Lv.63', 348, 187, 387, 205), ('星彩のニャバット', 354, 201, 432, 219)
+    assert reader.observe(screenshot(bats[1], odd)).status == UNKNOWN
+    every = species_names()
+    for spec in minigame_specs(types=[12]):
+        for name, kibo in roster_names(roster.camp_roster(spec)).items():
+            assert name in every and name_of(name, {name: kibo}, every) == kibo
+    # サンディ is one letter from リンディ too: a misread that may be either is none
+    assert name_of('ソンディ', {'リンディ': 500517}, every) is None
 
 
 def test_every_plate_icon_needs_a_tag_left_of_it():
