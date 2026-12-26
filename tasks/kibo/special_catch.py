@@ -44,7 +44,7 @@ from tasks.kibo.catch import (
     AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, KNOCK_OUTS, REFUNDS_IN_ROW, AimStopped, wild_fly_sweep)
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
-from tasks.kibo.lost_cards import LOST_IN_ROW, LostCards
+from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MINIMAP_SIMILARITY, SpecialMarker, marker_bearing,
     marker_over_crosshair, marker_turn, minimap_special, rare_markers, special_markers)
@@ -3707,9 +3707,9 @@ class SpecialKiboCatch(SpecialWay):
             'refunded': (f'连续 {REFUNDS_IN_ROW} 张卡都没碰到它，飞回来了，没有抓到，它可能还在原地',
                          f'{REFUNDS_IN_ROW} cards in a row came back without touching it, not caught, it may still be '
                          f'there'),
-            'lost': (f'连续 {LOST_IN_ROW} 张以上星结卡没有抓到特殊奇波，今天不再对它们扔卡，它可能还在原地',
-                     f'more than {LOST_IN_ROW} star-link cards in a row caught no special kibo, none at them today any '
-                     f'more, it may still be there'),
+            'lost': ('连续太多张星结卡没有抓到特殊奇波，今天不再对它们扔卡，它可能还在原地',
+                     'too many star-link cards in a row caught no special kibo, none at them today any more, it may '
+                     'still be there'),
             'far': ('从它的警戒范围外面，每个方向都锁不住它，没有扔卡，也没有攻击',
                     'no lock on it from any side outside the range it attacks at, no card thrown, not attacked'),
             'follower': ('出战奇波收不回来，它会攻击特殊奇波，所以没有靠近，它可能还在原地',

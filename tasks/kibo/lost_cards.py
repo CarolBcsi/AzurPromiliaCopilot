@@ -18,13 +18,20 @@ ZERO_TEXT = {
 # The cards of a row end the day when both hold: their number, and the catches that their rates promised. With the
 # number alone bad luck ended 82 % of the days at a first rate of 5 % and 40 % at 8 % (150 cards a day, simulated). With
 # 4 catches it was 12 %, with 6 of them 1 %: 72 and 48 cards then
-LOST_IN_ROW = 20
+LOST_IN_ROW = 20  # SpecialKibo.LostCards, the default
 LOST_CATCHES = 6.
+# So many end it whatever the rates say: they may be read far too low
+LOST_MOST = 100
 # For a card at a rate that could not be read: a reading that is broken runs into the wall too
 UNREAD_CHANCE = 0.2
-LOST_TEXT = (f'连续 {LOST_IN_ROW} 张以上星结卡没有抓到奇波，按成功率早该抓到了，今天不再扔卡，4:00 之后继续 / '
-             f'More than {LOST_IN_ROW} star-link cards in a row without a catch, against their rates: no more cards '
-             f'today, on again after 04:00')
+
+
+def lost_limit(config) -> int:
+    """
+    Returns:
+        int: SpecialKibo.LostCards, 0 for no end
+    """
+    return getattr(getattr(config, 'SpecialKibo', None), 'LostCards', LOST_IN_ROW)
 
 
 def is_catch_over(config):
@@ -32,8 +39,13 @@ def is_catch_over(config):
     Returns:
         bool: If no ordinary kibo and no boss gets a card any more today, a boss is only beaten then
     """
-    if LostCards.for_config(config).is_over():
-        logger.warning(LOST_TEXT)
+    lost = LostCards.for_config(config)
+    if lost.is_over():
+        cards, _ = lost.rows['cards']
+        logger.warning(f'连续 {cards} 张星结卡没有抓到奇波，今天不再扔卡，04:00 之后继续'
+                       f'（设置：特殊奇波 → 连续多少张没抓到就停） / {cards} star-link cards in a row without a catch, '
+                       f'no more cards today, on again after 04:00 (setting: Special Kibo > Stop after so many cards '
+                       f'without a catch)')
         return True
     return False
 
@@ -46,9 +58,10 @@ class LostCards:
     cards: Of the cards lost in a row at ordinary kibo and bosses: [how many, the sum of their rates (1.0 for 100 %)]
     special: The same at special kibo: a bad day of a farm does not cost the player one of those
     """
-    def __init__(self, file, readonly=False):
+    def __init__(self, file, readonly=False, limit=LOST_IN_ROW):
         self.file = file
         self.readonly = readonly
+        self.limit = limit
         data = file.load() if not readonly and file.exists() else {}
         today = data.get('day') == server_day()
         self.rows = {name: tuple(data.get(name) or (0, 0.)) if today else (0, 0.) for name in ('cards', 'special')}
@@ -57,7 +70,8 @@ class LostCards:
 
     @classmethod
     def for_config(cls, config):
-        return cls(ConfigFile(config, 'kibo_lost_cards'), readonly=bool(getattr(config, 'is_template_config', False)))
+        return cls(ConfigFile(config, 'kibo_lost_cards'), readonly=bool(getattr(config, 'is_template_config', False)),
+                   limit=lost_limit(config))
 
     def is_over(self, special=False):
         """
@@ -66,7 +80,9 @@ class LostCards:
                 take the row above the number
         """
         cards, chance = self.rows['special' if special else 'cards']
-        return cards >= LOST_IN_ROW and chance >= LOST_CATCHES
+        if not self.limit:
+            return False
+        return cards >= LOST_MOST or cards >= self.limit and chance >= LOST_CATCHES
 
     def add(self, throws, special=False):
         """

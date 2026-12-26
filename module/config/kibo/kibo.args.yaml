@@ -226,6 +226,11 @@ SpecialKibo:
     KeepRoom:
       value: 5
       range: 0~60
+    # Star-link cards lost in a row without a catch, over all tasks, that end the throws of the game day, if the rates of
+    # those cards promised a catch long before (tasks/kibo/lost_cards.py). At 100 of them whatever the rates say. 0 = off
+    LostCards:
+      value: 20
+      range: 0~100
     # Enemies that may be a special kibo and look ordinary (tasks/kibo/shiny.py enemy_proof), for every task that fights
     # in the open world. usual: fought with the checks of names, plates and markers. strict: never attacked
     Unproven:

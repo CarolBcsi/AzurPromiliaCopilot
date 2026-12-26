@@ -45,7 +45,7 @@ from tasks.kibo.box_full import LAST_ROOM_TEXT, KiboBoxFull, kibo_room_kept, kib
 from tasks.kibo.card import CARDS, FAMILIES, family_cards
 from tasks.kibo.card_picture import card_kind, card_similarities, is_card_above, is_ordinary_card
 from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
-from tasks.kibo.lost_cards import LOST_TEXT, ZERO_TEXT, LostCards
+from tasks.kibo.lost_cards import ZERO_TEXT, LostCards, is_catch_over
 from tasks.kibo.name_votes import read_name
 from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
@@ -2173,10 +2173,9 @@ class KiboCatchUI(UI):
             logger.warning('奇波小屋满了，不星结 / The kibo house is full, no star-link')
             return 'box_full'
         lost = LostCards.for_config(self.config)
-        if keep_room and not boss and lost.is_over():
+        if keep_room and not boss and is_catch_over(self.config):
             # A boss and a special kibo take several catch(), there it is asked before the first card: see
             # boss_weaken_and_catch(), special_run()
-            logger.warning(LOST_TEXT)
             return 'no_card'
         kept = keep_room and kibo_room_kept(self.config)
         if kept and kibo_room_special(self.config):

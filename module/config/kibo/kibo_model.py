@@ -194,4 +194,5 @@ class SpecialKibo(a.GroupBase):
     CatchCards: e.Annotated[int, m.Meta(ge=0, le=200)] = 15
     CatchMinutes: e.Annotated[int, m.Meta(ge=0, le=60)] = 15
     KeepRoom: e.Annotated[int, m.Meta(ge=0, le=60)] = 5
+    LostCards: e.Annotated[int, m.Meta(ge=0, le=100)] = 20
     Unproven: LITERAL_SpecialKibo_Unproven = 'usual'
