@@ -24,6 +24,7 @@ from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from module.base.button import ClickButton
 from module.base.number import AMOUNT, scale
 from module.ocr.ocr import Ocr, OcrResultButton, to_halfwidth
+from module.ui.draggable_list import VIEW_PLAIN, view_edges
 from tasks.base.ui import UI
 from tasks.shop.keywords import ShopGoods
 from tasks.shop.planner import Offer
@@ -40,6 +41,11 @@ SOLD_TEXT = '售罄'
 LOCK_SIMILAR = 0.7
 # Views of a grid read at most: 闪亮奇珍 is the longest, 111 goods in 20 rows and 5 sections, about 17 views
 SCAN_VIEWS = 24
+# What two views of a grid share is this long at least, a whole row of cards, and this alike. 闪亮奇珍 recorded live
+# (2026-12-23): 0.954 and more after a drag, which leaves 256 px; the rows of 星结卡, one like the other, 0.888, and
+# 0.925 over half a row
+VIEW_OVERLAP = 240
+VIEW_OVERLAP_SIMILARITY = 0.92
 # Unlocked, unsold card pictures sit over a light halo (mean >= 157, p95 >= 246); locked/sold dim below 108/203
 _STATE_BRIGHT_MEAN = 135.0
 _STATE_BRIGHT_P95 = 225.0
@@ -239,6 +245,8 @@ class ShopCard:
     view: int = -1
     # Goods of the same name a sold out card may be as well: it shows no price to tell them apart
     others: tuple = ()
+    # 已售罄 was read on it, not only a limit of 0
+    sold_out: bool = False
 
     def __str__(self):
         state = 'locked' if self.locked else f'left {self.left}'
@@ -419,7 +427,40 @@ def match_card(keyword, candidates, price, period, left, taken):
     return goods, ()
 
 
+def views_overlap(before, after, vertical=True):
+    """
+    Whether nothing between two views of a grid was missed: the end of the first one is the start of the second. Rows of
+    cards look alike, so the distance DragList measures is no proof: with a row skipped it finds one in every case.
+
+    Args:
+        before (np.ndarray): Crop of the grid
+        after (np.ndarray): The same crop, the grid as far on as it may be
+        vertical (bool): If the grid moves up and down
+
+    Returns:
+        bool: False if they share nothing, or too little to be sure
+    """
+    # The list rests between two pixels as well, half a pixel off sharp edges have little in common (live: 0.757 without
+    # this, 0.956 with it)
+    before, after = ((e[:-2] + 2 * e[1:-1] + e[2:]) / 4 for e in (view_edges(before, vertical),
+                                                                 view_edges(after, vertical)))
+    after = after[:-1]
+    length = len(after)
+    for part in (0, 0.25, 0.5, 0.75):
+        moved = (1 - part) * before[:-1] + part * before[1:]
+        for distance in range(length - VIEW_OVERLAP + 1):
+            a, b = moved[distance:], after[:length - distance]
+            power = np.sqrt(np.vdot(a, a) * np.vdot(b, b))
+            if power > VIEW_PLAIN ** 2 * a.size and np.vdot(a, b) >= VIEW_OVERLAP_SIMILARITY * power:
+                return True
+    return False
+
+
 class ShopUI(UI):
+    # Of the last shop_scan(): the goods in each view, and how many views may not go on where the one before ended
+    _shop_scan_views = ()
+    _shop_scan_gaps = 0
+
     def ui_additional(self):
         if super().ui_additional():
             return True
@@ -478,6 +519,7 @@ class ShopUI(UI):
             det_results = lines.read(lambda line: any(_boxes_in([line], area, pad_y=4) for area in areas if area))
 
         cards = []
+        settled = []
         taken = {}
         for result in wanted:
             box = result.box
@@ -488,7 +530,8 @@ class ShopUI(UI):
             if prev is not None:
                 cand = same[0]
                 cards.append(ShopCard(goods=cand, button=ClickButton(card, name=f'SHOP_CARD_{cand.id}'),
-                                      left=prev.left, price=prev.price, locked=prev.locked, view=prev.view))
+                                      left=prev.left, price=prev.price, locked=prev.locked, view=prev.view,
+                                      sold_out=prev.sold_out))
                 continue
 
             limit_areas = grid.limits(box, card)
@@ -504,16 +547,35 @@ class ShopUI(UI):
                         break
 
             state = _det_state(det_results, image, grid.state(box, card))
-            if SOLD_TEXT in state:
+            sold_out = SOLD_TEXT in state
+            if sold_out:
                 left = 0
             locked = lock_read(state, same or [keyword])
-            if not read_unique_price and (len(same) == 1 or locked):
+            if sold_out and len(same) > 1:
+                # 已售罄 hides the price, a number read there would tell the wrong one of the name
+                price = -1
+            elif not read_unique_price and (len(same) == 1 or locked):
                 price = -1 if locked else same[0].price
             else:
                 price = PriceBarOcr(grid.price(box, card), name='OCR_SHOP_PRICE').ocr_single_line(image)
             goods, others = match_card(keyword, candidates, price, period, left, taken)
             cards.append(ShopCard(goods=goods, button=ClickButton(card, name=f'SHOP_CARD_{goods.id}'),
-                                  left=left, price=price, locked=locked, others=others))
+                                  left=left, price=price, locked=locked, others=others, sold_out=sold_out))
+        for card in [card for card in cards if card.others]:
+            # both tiers of a name sold out, side by side: no doubt is left which one is. A name found twice on one card
+            # is one card
+            same = {card.goods, *card.others}
+            group = [c for c in cards if c.left == 0 and {c.goods, *c.others} == same]
+            places = []
+            for c in group:
+                x1, y1, x2, y2 = c.button.area
+                x, y = (x1 + x2) / 2, (y1 + y2) / 2
+                if not any(a[0] < x < a[2] and a[1] < y < a[3] for a in places):
+                    places.append(c.button.area)
+            if same <= {c.goods for c in group} and len(places) >= len(same):
+                settled.append(card)
+        for card in settled:
+            card.others = ()
         logger.attr(grid.name, ', '.join(str(c) for c in cards) or 'no card')
         return cards, matched_keywords
 
@@ -558,7 +620,12 @@ class ShopUI(UI):
                 return card
         return None
 
-    def shop_scan(self, grid, candidates, wanted=None, sections=None):
+    def shop_scan_start(self, grid):
+        """
+        Hook of shop_scan() at the start of the grid, before the first view is read
+        """
+
+    def shop_scan(self, grid, candidates, wanted=None, sections=None, until=None):
         """
         Every card of the grid: read the view, drag on until every wanted item/section is seen or the grid stops.
 
@@ -569,6 +636,7 @@ class ShopUI(UI):
                 None for every candidate
             sections (tuple[int, ...] | list[int] | None): Ordered shop section IDs; stops once a later section
                 past the last wanted section enters view
+            until (callable | None): (cards seen so far) -> bool, ends the scan as well
 
         Returns:
             dict[ShopGoods, ShopCard]: In the order seen
@@ -591,6 +659,10 @@ class ShopUI(UI):
         self.shop_drag_to_start(grid)
         seen = {}
         view_idx = 0
+        self._shop_scan_views = views = []
+        self._shop_scan_gaps = 0
+        last_view = None
+        self.shop_scan_start(grid)
         for _ in range(SCAN_VIEWS):
             past_wanted = False
             cards, matched_keywords = self._read_cards(
@@ -609,11 +681,20 @@ class ShopUI(UI):
                 if card.goods not in seen or (seen[card.goods].left < 0 <= card.left):
                     card.view = view_idx
                     seen[card.goods] = card
+            views.append(set(matched_keywords))
+            view = self.image_crop(grid.area)
+            if last_view is not None and not views_overlap(last_view, view, vertical=grid.drag.vertical):
+                self._shop_scan_gaps += 1
+            last_view = view
             if last_section is not None:
                 past_wanted = any(section_idx.get(kw.shop, -1) > last_section for kw in matched_keywords)
             if all(goods in seen and not seen[goods].others for goods in wanted):
                 logger.info('Every goods that may be bought is seen')
                 break
+            if until is not None and until(seen):
+                logger.info('The goods the plan buys and saves for are seen, stop scan')
+                self._shop_scan_view = view_idx
+                return seen
             if past_wanted:
                 logger.info('Reached section past wanted goods, stop scan')
                 break
