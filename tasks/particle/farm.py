@@ -1043,7 +1043,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         if aim is not None:
             # Away from what is locked on, to the kibo that was read
             self.particle_let_go()
-            self.particle_go(*aim, least=AIM_SECONDS)
+            if abs(self.particle_go(*aim, least=AIM_SECONDS)) > SIDE_DEGREES:
+                # None of what is before her now was in the picture: a whole look first
+                return
             self.device.screenshot()
             if self.field_start_held():
                 return
@@ -1368,6 +1370,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             x (int): Of the plate or the star on screen
             size (float): Of the plate, 0 for a star
             least (float): Seconds to walk at least, she looks where she walked
+
+        Returns:
+            float: Degrees the view was turned
         """
         degree = math.degrees(math.atan((x - SCREEN_CENTRE_X) / FOCAL_PX))
         seconds = max(walk_seconds(size), least)
@@ -1383,6 +1388,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             # Straight ahead of her all the way, the others go apart
             for plate, reads in ahead:
                 plate.x, plate.y, plate.reads = int(x), None, reads
+        return turn
 
     def particle_turn_seen(self, degree):
         """

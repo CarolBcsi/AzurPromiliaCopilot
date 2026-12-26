@@ -1094,6 +1094,14 @@ def test_its_own_kibo_is_attacked_wherever_the_star_is(monkeypatch, seen, star, 
         assert 'attack' not in camp.done
 
 
+def test_a_look_after_a_turn_to_another_side(monkeypatch):
+    camp = _Camp(monkeypatch, {OVER: READ_OTHER, (1100, 300): READ_OWN}, STAR, clear=True)
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(2)
+        assert camp.done == ['lock', 'turn 57', 'walk 1.4'] and camp.ui._field_turned
+        assert not camp.ui._particle_attacks
+
+
 def test_a_special_kibo_comes_while_she_turns_to_its_own_one(monkeypatch):
     """The look right before the attack is one after the turn"""
     camp = _Camp(monkeypatch, {OVER: READ_OTHER, BESIDE: READ_OWN}, STAR, clear=True)
