@@ -317,6 +317,17 @@ class TestKiboFight:
         main.field_fight(timeout=10, provoke=True)
         assert len(reads) == 1 and ('tap', 'FIGHT_LOCKON') in main.inputs
 
+    def test_a_doubt_that_stays(self, clock, tmp_path, monkeypatch):
+        # It may be a plain one: no card for it, and the message says that it is not sure
+        from tasks.combat import boss_catch, field as combat_field
+        reads, told = ['彩蓝羽西格尼', ''], []
+        monkeypatch.setattr(boss_catch, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
+        monkeypatch.setattr(combat_field, 'boss_name_ocr', lambda image: reads.pop(0) if len(reads) > 1 else reads[0])
+        monkeypatch.setattr('module.notify.notify_shiny', lambda config, **kwargs: told.append(kwargs))
+        main = field(clock, frame('combat/field_elite'))
+        assert main.field_fight(timeout=60, shiny_action='starlink_only') == 'shiny'
+        assert told[0]['label'].startswith('可能是') and '看不清' in told[0]['action']
+
     def test_two_plain_names_after_a_doubt(self, clock, monkeypatch):
         from tasks.combat import field as combat_field
         reads, before = ['彩蓝羽西格尼', '蓝羽西格尼'], []

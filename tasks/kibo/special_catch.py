@@ -3407,7 +3407,8 @@ class SpecialKiboCatch(SpecialWay):
         if self._special_again and kibo_box_is_full(self.config):
             # Nothing can be caught: it stays where it is, its place is kept for when there is room
             self.special_place_keep(plane, place, tried=False)
-            if self._special_goal_tried:
+            before = self._special_before
+            if before is not None and SpecialPlaces.key(before) == self._special_goal:
                 # special_back() counted it before the way
                 self.special_place_no_try()
             self._special_again = False
