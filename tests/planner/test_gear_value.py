@@ -265,10 +265,10 @@ class TestCrit:
             return wearer.crits
 
         # 12-26: what 兰香子 has beyond the 150 % of the start is all her weapon's, 18.47 %
-        assert crits('兰香子', 5.0, 168.4) == ((0.05, 0.5), (0.25, 0.5))
+        assert crits('兰香子', 5.0, 168.4) == ((0.05, 0.5), (0.45, 0.5))
         # The weapon of 源千代 gives 13.85 %, the rest is her own
         (crit, damage), high = crits('源千代', 5.0, 195.7)
-        assert (crit, round(damage, 3)) == (0.05, 0.818) and high == (0.25, damage)
+        assert (crit, round(damage, 3)) == (0.05, 0.818) and high == (0.45, damage)
         # Not read, and less than her weapon alone gives
         assert crits('兰香子') == crits('兰香子', 5.0, 150.0) == crits('兰香子', 1.0, 168.4) == CRITS
 

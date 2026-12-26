@@ -484,6 +484,8 @@ class GrowCharacter(UI):
             if not self.appear(DETAIL_MORE_CHECK):
                 break
             self.click_interval(DETAIL_MORE, interval=3)
+        else:
+            logger.warning('属性加成 does not close, it lies over the character')
         return crit
 
     def crit_rows_read(self):

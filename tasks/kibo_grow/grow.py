@@ -53,11 +53,11 @@ from tasks.planner.scan import PlannerScan
 
 from .feed import cjk
 from .plan import (
-    FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, dna_by_name, factor_fruit_wanted, fruit_dna,
-    mutation_keep, evolve_items as evolve_items_of, evolve_next,
+    FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, carry_owner, dna_by_name, factor_fruit_wanted,
+    fruit_dna, mutation_keep, evolve_items as evolve_items_of, evolve_next,
     grow_targets, kibo_replaced,
-    target_of, vein_cost, vein_node, vein_others, vein_presses, vein_short, vein_target, vein_track,
-    vein_unlock_level, vein_unpaid, vein_wait_text)
+    target_of, vein_cost, vein_held, vein_kept, vein_node, vein_others, vein_presses, vein_short, vein_target,
+    vein_track, vein_unlock_level, vein_unpaid, vein_wait_text)
 from .train import kibo_named, queue_rows, training_open
 from .train_page import KiboTrain
 
@@ -510,6 +510,45 @@ class KiboGrow(KiboTrain, PlannerScan):
             'species': target.final.id, 'stage': stage, 'node': node, 'atk': atk, 'day': server_day(),
             'short': [[key_text(item), count] for item, count in (short or {}).items()]}
 
+    # The damage dealer if the kibo of others are grown too, and what its own takes up to its next 源脉蜕变
+    vein_first = ''
+    vein_first_needs = {}
+
+    def vein_needs(self, target: GrowTarget, species):
+        """
+        Returns:
+            dict[tuple, int]: What the kibo takes up to its next 源脉蜕变, by where it stands after this run. {} for one
+                at the plan or soon replaced, and for one nobody has seen the 源脉 of
+        """
+        row = self.veins.get(target.goal.owner) or {}
+        if row.get('species') != target.final.id or self.vein_replaced(target.goal.owner, species):
+            return {}
+        needs = vein_kept(target.final, row['stage'], row['node'],
+                          *vein_target(vein_track(species), target.starsoul, self.config.KiboGrow.VeinStage))
+        if needs:
+            logger.attr('VeinKept', {item.cn if (item := Item.find_or_none(ident)) else ident: count
+                                     for (_, ident), count in needs.items()})
+        return needs
+
+    def rows_ordered(self, rows):
+        """
+        Args:
+            rows (list[int]): Roster rows of the team
+
+        Returns:
+            list[int]: The one of the damage dealer first: what is short goes to its kibo
+
+        Pages:
+            in: page_character
+            out: page_character
+        """
+        for row in rows:
+            if self.character_detail(row)[2] == self.vein_first:
+                return sorted(rows, key=lambda other: other != row)
+        logger.info(f'{self.vein_first} is not on the team, the order of the team')
+        self.vein_first = ''
+        return rows
+
     def vein_bag(self, spent=()):
         """
         Args:
@@ -563,10 +602,12 @@ class KiboGrow(KiboTrain, PlannerScan):
             need = vein_unlock_level(track, stage)
             log.add(f'源脉 阶段{stage}: ' + (f'需奇波等级 {need}' if button == 'level' else '无可注能'))
             return 0
+        # Only the kibo of the damage dealer may take what is kept for it
+        kept = {} if target.goal.owner == self.vein_first else self.vein_first_needs
         # 尤尼 from the tip of the material on a 注能 node. The skills of a 源脉蜕变 cover the materials: one that comes
         # first goes by the stock Planner read last, Grow may have spent of that since
         budget = None
-        reserve = self.config.KiboGrow.UniReserve + ahead
+        reserve = self.config.KiboGrow.UniReserve + ahead + kept.get(UNI, 0)
         done = 0
         bag, short = self.vein_bag(), {}
         # Never more than there are up to the last stage, whatever the screen says
@@ -595,6 +636,10 @@ class KiboGrow(KiboTrain, PlannerScan):
             if short:
                 log.add(vein_wait_text(species, stage, node, short))
                 break
+            if vein_held(species, stage, node, bag, kept):
+                log.add(f'源脉 停在阶段{stage}: ' + ('' if bag else '不知道背包里有多少源脉果，')
+                        + f'源脉果先留给{self.vein_first}的奇波')
+                break
             cost = vein_cost(track, stage)
             if button == 'infuse' and (budget is None or not budget.read):
                 uni = self.uni_read()
@@ -608,7 +653,8 @@ class KiboGrow(KiboTrain, PlannerScan):
                 budget = VeinBudget(uni=uni, reserve=reserve)
             if not budget.allows(cost):
                 log.add(f'源脉 停在阶段{stage}: 尤尼 {budget.uni - budget.spent} 留 {budget.reserve}'
-                        + (f'（角色养成还要 {ahead}）' if ahead else ''))
+                        + (f'（角色养成还要 {ahead}）' if ahead else '')
+                        + (f'（{self.vein_first}的奇波先用 {kept[UNI]}）' if UNI in kept else ''))
                 break
             what = '注能' if button == 'infuse' else '源脉蜕变'
             before = self.vein_panel()
@@ -892,6 +938,8 @@ class KiboGrow(KiboTrain, PlannerScan):
             factors = self.factor_fruit_feed(target, factors, log)
         if self.config.KiboGrow.Vein:
             self.vein_grow(target, species, log)
+            if target.goal.owner == self.vein_first:
+                self.vein_first_needs = self.vein_needs(target, species)
             self.tab_set(vein=False)
         if self.training and not self.train_kibo(species, score, box, log):
             return log
@@ -1017,6 +1065,10 @@ class KiboGrow(KiboTrain, PlannerScan):
         if targets:
             self.character_enter()
             rows = self.roster_team_rows()
+            if len({target.goal.owner for target in targets}) > 1:
+                self.vein_first = carry_owner(targets)
+            if self.vein_first:
+                rows = self.rows_ordered(rows)
             for row in rows:
                 log = self.grow_one(row, targets)
                 if log is not None:

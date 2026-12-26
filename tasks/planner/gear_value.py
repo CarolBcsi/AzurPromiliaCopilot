@@ -54,9 +54,9 @@ CRITS = ((0.05, 0.5), (0.45, 0.9))
 ELEMENTS = (0.0, 0.4)
 # Number of the row of Wearer.crits, elemental damage
 BESIDE = tuple(product((0, 1), ELEMENTS))
-# What a fight adds to the crit rate at most, on top of the page: a kibo gives the squad 9.5 % (twice that at the last
-# level of its skill), 璐璐卡 20 %
-FIGHT_CRIT = 0.2
+# What a fight adds to the crit rate of a squad that has it all, on top of the page: a kibo 9.5 % by its trait, 璐璐卡
+# up to 20 % and 10 % more by her 星决技
+FIGHT_CRIT = 0.4
 # The page cuts off behind the first decimal
 CRIT_CUT = 0.002
 # Part of the damage of the squad that is the damage dealer's

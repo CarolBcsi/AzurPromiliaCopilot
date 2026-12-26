@@ -88,6 +88,12 @@ def grow_targets(plan: KiboPlan, carry: bool = False) -> List[GrowTarget]:
     return out
 
 
+def carry_owner(targets: Sequence[GrowTarget]) -> str:
+    """The damage dealer of the squad whose kibo are grown, '' if none of its members is one."""
+    squad = [target.goal.owner for target in targets if ':queue:' not in target.goal.goal_id]
+    return next((owner for owner in squad if is_carry(owner, squad)), '')
+
+
 def kibo_replaced(queue: Sequence[dict], owner: str, species: KiboSpecies) -> str:
     """
     The kibo TeamSet puts in the place of the one `owner` carries as soon as it has the level, '' if none does: what
@@ -213,6 +219,30 @@ def vein_short(species: KiboSpecies, node, stock: Dict[tuple, int]) -> Dict[tupl
         return {}
     return {item: count - stock[item] for item, count in catalog.starsoul_node_cost(species, node).items()
             if item != UNI and stock.get(item, count) < count}
+
+
+def vein_kept(species: KiboSpecies, stage: int, node: int, stop_stage: int, stop_break: bool) -> Dict[tuple, int]:
+    """
+    What a kibo takes from the press `node` of `stage` (0: not known) to the 源脉蜕变 of that stage,
+    {(table, id): count}. Nothing beyond the plan (vein_target()).
+    """
+    out = {}
+    for press in catalog.starsoul_nodes(species):
+        if press.group != stage or press.node < node or (press.group, press.type) > (stop_stage, 1 + stop_break):
+            continue
+        for item, count in catalog.starsoul_node_cost(species, press).items():
+            out[item] = out.get(item, 0) + count
+    return out
+
+
+def vein_held(species: KiboSpecies, stage: int, node: int, stock: Dict[tuple, int], kept: Dict[tuple, int]) -> bool:
+    """
+    If the press takes what is kept for another kibo (vein_kept()). Of an item `stock` does not know there may be
+    just as much as that one needs. Not 尤尼, see VeinBudget. With node 0 any press of the stage may be the next.
+    """
+    free = {item: max(stock.get(item, 0) - count, 0) for item, count in kept.items()}
+    presses = [n for n in catalog.starsoul_nodes(species) if n.group == stage and node in (0, n.node)]
+    return any(vein_short(species, press, free) for press in presses)
 
 
 def vein_unpaid(species: KiboSpecies, stage: int, stock: Dict[tuple, int]) -> Dict[int, set]:
