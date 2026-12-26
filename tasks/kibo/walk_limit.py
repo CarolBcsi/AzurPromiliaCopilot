@@ -87,6 +87,7 @@ class WalkLimit:
         self.new_ways = 0
         self.planned = 0.
         self.straight = 0.
+        self.ground_only = False
         # Time of the last frame, seconds on the clock and in frames
         self.last = None
         self.clock = 0.
@@ -97,15 +98,30 @@ class WalkLimit:
         self.flew = False
 
     def start(self, position, points):
+        self.way = []
+        self.clock = self.walked = self.planned = 0.
+        self.replan(position, points, ground_only=self.ground_only)
+
+    def replan(self, position, points, ground_only=False):
+        """Replace the way still to walk, keeping the seconds already walked."""
+        points = [(float(p[0]), float(p[1])) for p in points]
+        # Going on to the next waypoint is not a new detour. A fight may have moved her off the same way.
+        same = self.way[-len(points):] == points and self.way_left(position)[1] <= OFF_WAY_METRES
         self.way = [position, *points]
         self.left = [0.] * len(self.way)
         for k in range(len(self.way) - 2, -1, -1):
             self.left[k] = self.left[k + 1] + math.dist(self.way[k], self.way[k + 1])
         self.leg = 0
         self.straight = math.dist(position, self.way[-1])
-        self.planned = self.pace.seconds(self.left[0], self.straight)
-        self.clock = self.walked = self.best_at = 0.
-        self.best = None
+        self.flew = False
+        seconds = self.left[0] / self.pace.ground if ground_only else self.pace.seconds(self.left[0], self.straight)
+        if not same:
+            # Only the remaining way gets the overtime allowance.
+            self.planned = max(self.planned, self.clock / OVERTIME + seconds)
+            self.best, self.best_at = self.left[0], self.walked
+        elif ground_only and not self.ground_only:
+            self.planned = max(self.planned, seconds)
+        self.ground_only = ground_only
 
     def way_left(self, position, whole=False):
         """
@@ -224,6 +240,11 @@ class WalkLimitMixin:
             return super().route_walk(via, stop, threshold=threshold, height=height)
         finally:
             self._walk_limit = outer
+
+    def nav_path_planned(self, position, points):
+        limit = self._walk_limit
+        if limit is not None and self._special_armed and points[-1] == limit.points[-1]:
+            limit.replan(position, points, ground_only=True)
 
     def nav_interrupts(self):
         checks = super().nav_interrupts()

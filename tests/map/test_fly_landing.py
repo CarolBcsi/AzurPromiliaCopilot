@@ -302,7 +302,7 @@ def test_a_flight_to_a_stop_gets_off_before_the_last_metres():
     nav.joystick = type('Stick', (), {'__enter__': lambda self: self, '__exit__': lambda self, *_a: None})()
     walked = []
 
-    def around(waypoint, end, land=False, mount=False):
+    def around(waypoint, end, land=False, mount=False, remaining_positions=()):
         walked.append((waypoint.position, end, land))
         nav.minimap.position = waypoint.position
         return ['arrive']
