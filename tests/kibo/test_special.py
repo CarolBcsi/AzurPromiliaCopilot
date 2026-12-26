@@ -7,16 +7,18 @@ import time
 from datetime import datetime
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 
 from module.base.server_day import next_reset
 from module.config.config import Config
 from module.exception import RequestHumanTakeover
-from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.combat.field import KIBO_AWAY_TRIES, FieldCombat, FieldWorldGuard
 from tasks.kibo import special, special_catch, special_plate, special_record
 from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import MinimapSpecial, SpecialMarker
 from tasks.kibo.special import (
     FLASH, OFF_COLOR, RARE, RARE_SPECIES, STAR_COLOR, SpecialSight, is_rare_name, special_kind, special_reaction,
@@ -628,6 +630,67 @@ class TestFight:
                 main.field_fight(provoke=True)
         else:
             assert main.field_fight(provoke=True) == result
+
+    def test_nothing_is_hit_beside_a_rare_one(self, config, monkeypatch):
+        """
+        星云伊欧 at 11 m, its 「?」 marker instead of its plate, 火岩灵 beside it: no look but this one sees it, and the
+        fight goes away from it like from a plate
+        """
+        monkeypatch.setattr('tasks.stroll.census.special_kibo_near', lambda *args, **kwargs: None)
+        monkeypatch.setattr('tasks.combat.field.special_kibo_near', lambda *args, **kwargs: None)
+        x, _, z = RARE_SPOTS[100000][3][1]
+        main, away = Fighter(config, device=Device()), []
+        main.__dict__['minimap'] = tracker((x, z - 11.))
+        main.device.image = cv2.cvtColor(cv2.imread('collection/kibo/rare_marker.webp'), cv2.COLOR_BGR2RGB)
+        assert not special.special_markers(main.device.image) and not special_plate.special_plates(main.device.image)
+        monkeypatch.setattr(main, 'field_kibo_away', lambda plates=(): away.append(plates))
+        assert main.field_fight(provoke=True) == 'avoid' and len(away) == KIBO_AWAY_TRIES
+        assert main.field_special_kibo()[:3] == ('rare_kibo', x, z)
+        # The fight hides the marker, its place counts on, for 40 m
+        main.device.image = Device.image
+        assert main.is_special_here() and not main.is_special_here(census=False)
+        main.minimap.position = (x, z - 41.)
+        assert not main.is_special_here() and main.field_special_kibo() is None
+        # Another map, and another run
+        main.minimap.plane, main.minimap.position = 101000, (x, z)
+        assert main.field_special_kibo() is None
+        assert Fighter(config, device=Device())._rare_seen is None
+
+    def test_rare_look_only_near_its_places(self, config, monkeypatch):
+        x, _, z = RARE_SPOTS[100000][3][1]
+        looks = []
+        monkeypatch.setattr(special, 'rare_markers', lambda image: looks.append(0) or [])
+        main = Fighter(config, device=Device())
+        for position, seen in (((x, z + 111.), 0), ((x, z + 109.), 1), (None, 1)):
+            main.__dict__['minimap'] = tracker(position)
+            main.rare_look()
+            assert len(looks) == seen
+        # Its marker tells which place, at the edge of the screen too
+        places = [(x, z) for x, _, z in RARE_SPOTS[101000][3]]
+        first, second = (550.9, 1310.7), (556.0, 1182.2)
+        assert {first, second} <= set(places)
+        monkeypatch.setattr(special, 'rare_markers', lambda image: [SpecialMarker((640, 300), 70)])
+        main.minimap.plane, main.minimap.position = 101000, (553., 1240.)
+        main.rare_look()
+        assert main._rare_seen == (101000, *first)
+
+    def test_a_rare_one_read_on_a_plate(self, config, monkeypatch):
+        """Its place counts as after its marker, until it is caught; a misread name far from all places does not"""
+        over = SimpleNamespace(is_over=lambda plane: False)
+        monkeypatch.setattr('tasks.kibo.rare_record.RareRecord.for_config', classmethod(lambda cls, config: over))
+        monkeypatch.setattr('tasks.combat.field.special_kibo_near', lambda *args, **kwargs: None)
+        x, _, z = RARE_SPOTS[100000][3][1]
+        main, results = Fighter(config, device=Device()), ['left', 'caught']
+        monkeypatch.setattr(main, '_special_react', lambda react: results.pop(0))
+        main.__dict__['minimap'] = tracker((x, z + 200.))
+        assert not main.handle_rare_plate('星云伊歌') and main._rare_seen is None
+        main.minimap.position = (x, z + 9.)
+        monkeypatch.setattr(special, '_LEFT', [])
+        for caught in (True, False):
+            assert main.handle_rare_plate('星云伊欧') is caught
+            assert (main.field_special_kibo() is None) is caught
+            results.append('left')
+            monkeypatch.setattr(special, '_LEFT', [])
 
     @pytest.mark.parametrize('clear', [True, False])
     def test_strict_after_a_scan(self, config, monkeypatch, clear):

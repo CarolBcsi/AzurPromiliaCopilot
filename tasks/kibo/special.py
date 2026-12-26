@@ -29,7 +29,7 @@ from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
-    marker_turn, minimap_special, special_markers)
+    marker_turn, minimap_special, rare_markers, special_markers)
 from tasks.kibo.shiny import RARE_SPECIES, is_rare_name  # noqa: F401 (for the modules that take both from here)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.kibo.special_record import ELITE_NEAR, SpecialPlaces, elite_at
@@ -638,8 +638,67 @@ class SpecialWatch(SpecialRideLog):
         plane, here = self.minimap.plane, self.minimap.position
         if not plane or here is None:
             return False
-        return is_special_left(plane, here) or census and special_kibo_near(
-            self.config, plane, here, metres=SPECIAL_KIBO_METRES, since=time.time() - SPECIAL_KIBO_AGE) is not None
+        if census:
+            self.rare_look()
+        return is_special_left(plane, here) or census and (self.rare_near() or special_kibo_near(
+            self.config, plane, here, metres=SPECIAL_KIBO_METRES, since=time.time() - SPECIAL_KIBO_AGE)) is not None
+
+    # Place of the 珍迹 kibo this run saw, (plane, x, z)
+    _rare_seen = None
+
+    def rare_places(self):
+        """
+        Returns:
+            list[tuple[float, float]]: Places (x, z) of the 珍迹 kibo of this map whose kibo the client would show here
+        """
+        _, _, reach, points = RARE_SPOTS.get(self.minimap.plane, (0, (), 0, ()))
+        here = self.minimap.position
+        return [(x, z) for x, _, z in points if here is not None and math.dist(here, (x, z)) <= reach]
+
+    def rare_look(self):
+        """
+        Look for the marker of a 珍迹 kibo near the places of one, up to the first sight of it. It never attacks, but
+        what stands beside it does, and hitting back hits it too. special_markers() does not see it, and the big map
+        shows it only when opened near it
+
+        Pages:
+            in: page_main
+        """
+        if self._rare_seen is not None and self._rare_seen[0] == self.minimap.plane or not self.rare_places():
+            return
+        markers = rare_markers(self.device.image)
+        if markers:
+            self.rare_seen_add(self.special_sight_of(markers[0]).about)
+
+    def rare_seen_add(self, about=None):
+        """
+        A 珍迹 kibo was seen. There is one a map at a time and a fight may hide what shows it: its place counts for the
+        run (rare_near)
+
+        Args:
+            about (tuple[float, float] | None): World (x, z) of it as far as known, None for close by
+        """
+        places = self.rare_places()
+        if not places:
+            return
+        about = about or self.minimap.position
+        place = min(places, key=lambda place: math.dist(about, place))
+        self._rare_seen = (self.minimap.plane, *place)
+        logger.warning(f'附近有珍迹奇波，它旁边不打 / 珍迹 kibo near, no fight beside it: about {about} on '
+                       f'{self.minimap.plane}, its place {place}')
+
+    def rare_near(self):
+        """
+        Returns:
+            tuple | None: ('rare_kibo', x, z, now) like special_kibo_near(), if she is near what rare_look() saw
+        """
+        from tasks.combat.field import SPECIAL_KIBO_METRES
+        if self._rare_seen is None or self.minimap.position is None:
+            return None
+        plane, *place = self._rare_seen
+        if plane != self.minimap.plane or math.dist(self.minimap.position, place) > SPECIAL_KIBO_METRES:
+            return None
+        return 'rare_kibo', *place, int(time.time())
 
     def teleport(self, teleport):
         from tasks.map.keywords import Teleport
@@ -739,6 +798,7 @@ class SpecialWatch(SpecialRideLog):
                 return None
         else:
             self._special_time = now
+            self.rare_look()
             markers = special_markers(self.device.image)
             if not markers and fight:
                 markers = self._special_plate_look()
@@ -1035,7 +1095,11 @@ class SpecialWatch(SpecialRideLog):
         result = self._special_react(lambda catcher: catcher.rare_run(position))
         # Caught or not, its mark on the census stays for two days
         special_left_add(plane, place)
-        return result in ('caught', 'gone')
+        if result not in ('caught', 'gone'):
+            return False
+        # The next one comes with the next refresh
+        self._rare_seen = None
+        return True
 
     def handle_rare_plate(self, name):
         """
@@ -1054,6 +1118,7 @@ class SpecialWatch(SpecialRideLog):
         """
         from tasks.kibo.rare_record import RareRecord
         plane = self.minimap.plane
+        self.rare_seen_add()
         if is_special_left(plane, self.minimap.position):
             logger.info(f'珍迹 kibo on the plate: {name}, left a while ago')
             return False
