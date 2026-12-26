@@ -37,6 +37,9 @@ PARTICLE_CURRENCY = {
 }
 PARTICLE_OPTIONS = tuple(PARTICLE_CURRENCY)
 CURRENCY_PARTICLE = {v: k for k, v in PARTICLE_CURRENCY.items()}
+# 菜鸡 sit there as cabbages and show no plate: none of 5 visits of 12-26 came to a fight. They give 木 alone, as 227
+# other camps do
+DISGUISED_SPECIES = frozenset({500024, 500298})
 # Hold limit of a particle without 元素星楔 (currency.holdLimit)
 PARTICLE_CAP = 6000
 # Maps with particle camps, in the order they are farmed: 新芽山谷, 弗利斯城邦 (夏露露村 has none)
@@ -175,8 +178,9 @@ def particle_targets(plane, weights, protected=(), step=YIELD_STEP):
     found = []
     for target in select_targets(plane, categories=('enemy_fixed', 'enemy_random')):
         camp = target_camp(target)
-        if camp is None or target.appear or RARE_SPECIES & set(camp.species):
-            # Not a particle camp, one that only stands after a story step, or a 珍迹 kibo, never one to defeat
+        if camp is None or target.appear or (RARE_SPECIES | DISGUISED_SPECIES) & set(camp.species):
+            # Not a particle camp, one that only stands after a story step, a 珍迹 kibo, never one to defeat, or one
+            # whose kibo cannot be told
             continue
         if any(math.dist(target.position, p) <= PROTECTED_CAMP_M for p in protected):
             continue
