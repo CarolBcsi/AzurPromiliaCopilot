@@ -108,9 +108,11 @@ class TestCrit:
         # Longer texts of the sets: further down than the popup reaches
         ('detail_more', 100, (5.0, 195.7))])
     def test_read(self, clock, file, hidden, crit):
-        main = Grow(Config('template'), device=DetailSim(clock, file, hidden))
+        main, begun = Grow(Config('template'), device=DetailSim(clock, file, hidden)), clock.perf_counter()
         assert main.character_crit() == crit
         assert not main.device.open and len(main.device.clicks) == 2 and bool(main.device.drags) == bool(hidden)
+        # Opened, read twice and closed: the closing tap does not wait for the interval of the opening one
+        assert hidden or clock.perf_counter() - begun < 3
 
     def test_not_the_crit_of_the_page(self, clock):
         # The icon of something else, or a page that is still the one of the member before
