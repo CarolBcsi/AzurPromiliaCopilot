@@ -35,6 +35,7 @@ from tasks.kibo.box import KiboBox, species_named
 from tasks.kibo.box_inspector import (
     RELEASE_PAGE_OK, kibo_factor_chip, kibo_factor_names, kibo_gold_pixels, kibo_parse_stat_grade, kibo_score_bars,
     kibo_stat_grade, release_page_rewards, release_page_scores)
+from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.release import specials_unseen
 from tasks.kibo.shiny import ShinyRecord
@@ -44,7 +45,7 @@ from tasks.kibo_planner.model import kibo_plan_load
 from .feed import TIP_CLOSE, KiboFeed
 from .plan import GrowLog
 from .train import (
-    TrainPick, TrainRules, kibo_named, named_check, partner_houses, partner_stays, train_next, train_series,
+    TrainPick, TrainRules, kibo_named, named_check, not_read, partner_houses, partner_stays, train_next, train_series,
     training_open, wanted_families)
 
 # The name of the item in the game
@@ -87,6 +88,8 @@ TRAIN_MOST = 12
 TRAIN_LOG = 200
 # More than any number of trainings takes: if there is a partner at all
 SUPPLY_PLENTY = 10 ** 6
+# Why none of a line of species is a partner for now, see train_kept()
+SPECIALS_UNSEEN = '小屋里的特殊奇波比记录的少'
 
 
 def flat(image, area) -> bool:
@@ -556,7 +559,7 @@ class KiboTrain(KiboFeed):
             elif kibo.species_id in wanted:
                 out[kibo.slot] = '养成 / 图鉴目标的种类'
             elif kibo.species_id in unseen:
-                out[kibo.slot] = '小屋里的特殊奇波比记录的少'
+                out[kibo.slot] = SPECIALS_UNSEEN
             elif kibo.slot in named:
                 out[kibo.slot] = '指定要训练的'
             elif kibo.slot in queue:
@@ -580,7 +583,8 @@ class KiboTrain(KiboFeed):
     def evolve_waits(self, species, score: int) -> str:
         """
         Why 进化 has to wait where 潜能训练 is on, '' if no training is lost by it: for the evolved kibo the common ones
-        of the form before are no partners any more, and nothing brings that back.
+        of the form before are no partners any more, and nothing brings that back. So whatever is not known is a
+        reason to wait, and the training itself, which changes the box, puts it off to the next day.
 
         Args:
             species (KiboSpecies): The form it has now
@@ -590,13 +594,27 @@ class KiboTrain(KiboFeed):
             in: 奇波喂食 of the kibo, tab 果实
             out: 奇波喂食 of the kibo, tab 果实
         """
+        if not training_open(self.config):
+            return '潜能训练还没有开放'
         if self.train_stopped:
             return '潜能训练这次没有做完'
-        box = BoxRecord.for_config(self.config).kibo
+        record = BoxRecord.for_config(self.config)
+        box = record.kibo
         why = self.train_blocked(box)
         if why:
             return f'潜能训练没有做，{why}'
+        if not record.is_whole() or any(
+                at >= record.fill['time'] for at in KiboBoxFull.for_config(self.config).came):
+            return '今天还没有盘点完整个奇波小屋，或者盘点之后又有变化，不知道还有没有陪练'
+        blurred = not_read(box, species.id)
+        if blurred:
+            places = '、'.join(f'{k.house}-{k.row + 1}-{k.col + 1}' for k in blurred[:5])
+            return f'小屋 {places} 的奇波没读全，可能是陪练'
         kept = self.train_kept(box)
+        stays = Counter(kept[kibo.slot] for kibo in box if kibo.species_id == species.id and kibo.slot in kept)
+        logger.info(f'潜能训练 {species.cn}：进化前还有这些不当陪练 {dict(stays)}')
+        if stays[SPECIALS_UNSEEN]:
+            return f'{SPECIALS_UNSEEN}，先不用同形态的当陪练'
         box = [kibo for kibo in box if kibo.slot not in kept]
         if partner_houses(box, frozenset({species.id})):
             return '有同形态的奇波今天还没看过谁带着、谁在工作，不知道能不能当陪练'

@@ -30,7 +30,7 @@ from tasks.kibo.box_rules import STAT_GRADE_RANK, parse_kibo_genes
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.classes import KiboTrainCost
 from tasks.kibo.release import READS, protected, worth
-from tasks.kibo.value import FACTOR_PURPLE, STAT_ATTR, grade_rank, judge
+from tasks.kibo.value import FACTOR_PURPLE, STAT_ATTR, UNKNOWN, grade_rank, judge
 from tasks.kibo_planner.catalog import family_chain
 from tasks.kibo_planner.model import KiboPlan, kibo_plan_load
 
@@ -196,7 +196,8 @@ def named_check(named: Sequence[NamedKibo], seen: Dict[str, dict], box: Sequence
             continue
         if before:
             keep[str(kibo)] = before
-        now = f'{there.name} 评分{there.score}' if there is not None else '空的'
+        now = f'{there.name} 评分{there.score}' if there is not None else '空的' \
+            if any(k.house == kibo.house for k in box) else f'空的，或者 {kibo.house} 号小屋还没盘点过'
         moved = ''.join(f'，原来那只在 {k.house}-{k.row + 1}-{k.col + 1}' for k in same)
         again = '，要的就是现在这只就删掉这行、运行一次再写回来' \
             if there is not None and there.species_id == kibo.species.id else ''
@@ -266,12 +267,22 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
     return ''
 
 
+def not_read(box: Sequence[BoxKibo], species: int) -> List[BoxKibo]:
+    """Those that may be of `species`, but were not read well enough to tell if they are partners. A lock tells it"""
+    return [kibo for kibo in box if not kibo.locked and (not kibo.species_id or kibo.species_id == species and (
+        kibo.unread or judge(kibo.kibo_record()).verdict == UNKNOWN))]
+
+
 def partner_houses(box: Sequence[BoxKibo], species: FrozenSet[int]) -> Set[int]:
-    """Houses with a kibo of `species` that lacks but the look of today, or a second read, to be a partner"""
+    """
+    Houses with a kibo of `species` that lacks but the look of today, or a second read, to be a partner. Who carried it
+    or where it worked at an older look says nothing: it may be back
+    """
     out = set()
     for kibo in box:
         if kibo.species_id in species and server_day(kibo.marked) != server_day():
-            looked_at = replace(kibo, marked=int(time.time()), reads=max(kibo.reads, READS))
+            looked_at = replace(
+                kibo, marked=int(time.time()), reads=max(kibo.reads, READS), used=False, working=False)
             if not partner_stays(looked_at, replace(kibo, house=0, row=0, col=0, score=-1), TrainRules()):
                 out.add(kibo.house)
     return out

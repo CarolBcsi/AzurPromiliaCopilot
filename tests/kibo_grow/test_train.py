@@ -83,8 +83,10 @@ def test_partner_houses():
     yesterday = int(time.time()) - 86400
     box = [replace(kibo(0, **changes), house=house) for house, changes in enumerate((
         dict(marked=yesterday), dict(marked=0, reads=1), dict(), dict(marked=0, locked=True),
-        dict(marked=0, level=20), dict(marked=0, species=KiboSpecies.find('小浮蝶').id)), start=1)]
-    assert partner_houses(box, frozenset({IO})) == {1, 2}
+        dict(marked=0, level=20), dict(marked=0, species=KiboSpecies.find('小浮蝶').id),
+        # At work yesterday, and now
+        dict(marked=yesterday, working=True), dict(working=True)), start=1)]
+    assert partner_houses(box, frozenset({IO})) == {1, 2, 7}
     assert partner_houses(box, frozenset()) == set()
 
 
