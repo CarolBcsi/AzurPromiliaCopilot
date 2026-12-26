@@ -22,7 +22,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - An Android emulator or phone (ADB), with the official CN, Bilibili or JP client.
 - Opens the emulator when it is not running (Windows: MuMu 12, LDPlayer 9, BlueStacks 5, Nox, MEmu) and restarts it when it hangs, a limited number of times. An emulator you opened yourself is not closed unless you allow it.
 - Or no emulator at all: the official web cloud game, or Bilibili cloud gaming (scan a code with the phone app). Log in on the cloud game page on the left.
-- An idle cloud session is closed, so it does not use up your play time ("Exit Cloud Session When Idle").
+- An idle cloud session is closed, so it does not use up your play time ("Exit Cloud Session When Idle"). It stays open if the next task is less than 3 minutes away, which saves a new login and the queue.
 
 **Running unattended**
 - Starts the game, waits for resource updates, and restarts after 04:00 to claim the monthly card and the sign-in.

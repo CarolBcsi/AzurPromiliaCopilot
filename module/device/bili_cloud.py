@@ -2119,7 +2119,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
 
     def on_idle(self) -> None:
         self.maatouch_release()
-        if getattr(self.config, 'CloudGame_IdleExit', True) and self.app_process_alive():
+        if self.cloud_idle_exit():
             logger.info('Bilibili Cloud idle: closing cloud session to save cloud time')
             self.app_stop()
         super().on_idle()

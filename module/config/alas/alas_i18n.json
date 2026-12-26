@@ -240,15 +240,15 @@
     "IdleExit": {
       "zh-CN": {
         "name": "空闲自动退出云游戏",
-        "help": "所有任务完成后自动正常退出云游戏会话并关闭后台浏览器，避免挂机空耗云游戏时长或被踢下线；下次任务到点会自动重连"
+        "help": "所有任务完成后自动正常退出云游戏会话并关闭后台浏览器，避免挂机空耗云游戏时长或被踢下线；下次任务到点会自动重连。离下一个任务不到 3 分钟时不退出，省得重新登录和排队"
       },
       "en-US": {
         "name": "Exit Cloud Session When Idle",
-        "help": "Cleanly exit the cloud game session and close the browser while waiting for the next scheduled task, avoiding wasted cloud minutes and idle disconnects"
+        "help": "Cleanly exit the cloud game session and close the browser while waiting for the next scheduled task, avoiding wasted cloud minutes and idle disconnects. It stays open if the next task is due within 3 minutes, which saves a new login and the queue"
       },
       "ja-JP": {
         "name": "待機時にクラウドセッションを自動終了",
-        "help": "すべてのタスクが終わると、クラウドゲームのセッションを自動で正しく終了し、バックグラウンドのブラウザも閉じます。待機中にプレイ時間を無駄に使ったり、切断されたりするのを防ぎます。次のタスクの時間になると自動でつなぎ直します。"
+        "help": "すべてのタスクが終わると、クラウドゲームのセッションを自動で正しく終了し、バックグラウンドのブラウザも閉じます。待機中にプレイ時間を無駄に使ったり、切断されたりするのを防ぎます。次のタスクの時間になると自動でつなぎ直します。次のタスクまで3分以内のときは、再ログインと順番待ちを省くため終了しません。"
       }
     }
   },

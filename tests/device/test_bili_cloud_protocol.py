@@ -1,11 +1,15 @@
 """Unit tests for native Bilibili Cloud Gaming protocol (`module/device/bili_cloud.py`)."""
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import cv2
 import numpy as np
+import pytest
 from starlette.testclient import TestClient
 
+from alasio.base.timer import getnow
+from alasio.device.base import DeviceBase
 from alasio.ext import env
 from alasio.ext.path import PathStr
 from alasio.ext.starapi.router import StarAPI
@@ -27,6 +31,7 @@ from module.device.bili_cloud import (
     render_qr_login_jpeg,
 )
 from module.device.cloud_login import CloudLoginManager
+from module.device.cloud_web import CloudWebDevice
 from module.device.device import create_device
 from module.gui import api as cloud_api
 from Crypto.Cipher import AES
@@ -117,6 +122,27 @@ class TestBilibiliCloudDeviceAndTouch:
         assert dev.provider == 'bilibili'
         assert dev.package == BILI_FOREIGN_GAME_ID
         assert dev.browser_path == 'native-protocol'
+
+    @pytest.mark.parametrize('seconds, setting, closed', [
+        # The login takes longer than the wait
+        (52, True, False), (170, True, False), (-1, True, False),
+        (190, True, True), (3 * 3600, True, True), (None, True, True),
+        (None, False, False), (3 * 3600, False, False)])
+    @pytest.mark.parametrize('provider', ['bilibili', 'web'])
+    def test_idle_exit(self, tmp_path, monkeypatch, provider, seconds, setting, closed):
+        if provider == 'bilibili':
+            dev = self._make_dev(tmp_path, monkeypatch)
+            dev.config.CloudGame_IdleExit = setting
+        else:
+            dev = CloudWebDevice.__new__(CloudWebDevice)
+            dev.config, dev._cdp = SimpleNamespace(CloudGame_IdleExit=setting), None
+        stops = []
+        dev.app_process_alive = lambda: True
+        dev.app_stop = lambda: stops.append(1)
+        monkeypatch.setattr(DeviceBase, 'on_idle', lambda self: None)
+        dev.idle_until = None if seconds is None else getnow() + timedelta(seconds=seconds)
+        dev.on_idle()
+        assert bool(stops) is closed
 
     def test_multitouch_keyback_and_ime_formatting(self, tmp_path, monkeypatch):
         dev = self._make_dev(tmp_path, monkeypatch)

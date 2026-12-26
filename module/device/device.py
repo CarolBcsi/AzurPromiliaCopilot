@@ -3,7 +3,7 @@ import itertools
 import os
 import traceback
 
-from alasio.base.timer import Timer
+from alasio.base.timer import Timer, getnow
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
@@ -29,6 +29,8 @@ def show_function_call():
     logger.info('Function calls:' + text)
 
 
+# A cloud session is not closed for a wait of up to so many seconds: the login takes 80, more with a queue
+IDLE_KEEP = 180
 # Clicks that take a dialog 提示 away
 DIALOG_CLICKS = ('POPUP_CONFIRM', 'POPUP_CANCEL', 'POPUP_CLOSE')
 
@@ -44,6 +46,24 @@ class StuckAndClickMixin:
     stuck_timer_long = Timer(300, count=300).start()
     # Buttons the game legitimately keeps on screen for a long time (loading, combat)
     stuck_long_wait_list = ['LOGIN_LOADING', 'COMBAT_AUTO_ON', 'COMBAT_PAUSE', 'RESOURCE_DOWNLOADING']
+
+    # The time of the next task, the scheduler sets it before on_idle(). None if there is none to wait for
+    idle_until = None
+
+    def cloud_idle_exit(self):
+        """
+        Returns:
+            bool: If on_idle() of a cloud device should close the session, CloudGame.IdleExit
+        """
+        if not getattr(self.config, 'CloudGame_IdleExit', True) or not self.app_process_alive():
+            return False
+        if self.idle_until is None:
+            return True
+        seconds = (self.idle_until - getnow()).total_seconds()
+        if seconds > IDLE_KEEP:
+            return True
+        logger.info(f'The next task is due in {max(seconds, 0):.0f}s, the cloud session stays open')
+        return False
 
     @property
     def frame_time(self):

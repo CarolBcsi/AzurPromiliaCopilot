@@ -162,6 +162,8 @@ class Scheduler(TaskEntryGenerated):
             TaskState.reset_all_subclasses()
             self._send_scheduler_running(None)
             return
+        # Over a short wait a cloud session stays open
+        self.device.idle_until = getattr(self, '_idle_until', None)
         super()._on_idle()
 
     def _skip_first_tasks(self, pending_tasks, next_task):
@@ -242,6 +244,8 @@ class Scheduler(TaskEntryGenerated):
         self._waiting = True
         # The game may be closed for the wait: that it is gone afterwards is not the fault of the next task (12-25)
         self._restarted = False
+        # A restart closes the session anyway
+        self._idle_until = None if task in RESTART_TASKS else future
         try:
             return super()._wait_future(task, future)
         except _RestartCalled as e:
@@ -249,6 +253,7 @@ class Scheduler(TaskEntryGenerated):
             return False
         finally:
             self._waiting = False
+            self._idle_until = None
 
     def _run_task(self, task):
         """

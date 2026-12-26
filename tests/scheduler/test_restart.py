@@ -130,6 +130,25 @@ def test_wait_stops_for_a_restart(monkeypatch):
     assert scheduler._waiting is False
 
 
+@pytest.mark.parametrize('name, restart', [('Home', False), ('RestartGame', True), ('RestartDevice', True)])
+def test_the_device_knows_how_long_the_wait_is(monkeypatch, name, restart):
+    """A cloud session stays open over a short one (12-27: closed at 02:29:08, the next task was due at 02:30:00)"""
+    scheduler = scheduler_of(FakeConfig())
+    seen = []
+    device = scheduler.__dict__['device'] = SimpleNamespace(
+        idle_until='old', backend_send_preview=lambda force: None, on_idle=lambda: seen.append(device.idle_until))
+    monkeypatch.setattr(scheduler, '_send_scheduler_running', lambda task: None)
+    monkeypatch.setattr(AlasioScheduler, '_wait_future', lambda self, task, future: self._on_idle() or True)
+    # The wait got longer meanwhile: it is another one, with its own end
+    ends = [getnow() + timedelta(minutes=minutes) for minutes in (1, 90)]
+    for end in ends:
+        scheduler._wait_future(name, end)
+    # A login has nothing to come back to: the wait of a pause, the end of the scheduler
+    assert seen == ([None, None] if restart else ends)
+    scheduler._on_idle()
+    assert seen[-1] is None
+
+
 def test_wait_continues_without_a_restart(monkeypatch):
     config = FakeConfig()
     scheduler = scheduler_of(config)

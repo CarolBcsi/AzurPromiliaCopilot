@@ -781,7 +781,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 self._eval('window.__apcBridge && window.__apcBridge.releaseAll()', timeout=3.0)
             except Exception:
                 pass
-        if getattr(self.config, 'CloudGame_IdleExit', True) and self.app_process_alive():
+        if self.cloud_idle_exit():
             logger.info('CloudWeb idle: closing cloud session to save cloud time')
             self.app_stop()
         super().on_idle()
