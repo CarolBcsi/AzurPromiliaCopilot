@@ -398,10 +398,12 @@ class TestDungeonFight:
 
     def test_name(self):
         # The boss of the quest is no special kibo by its prefix, a 异色 one still is
-        from tasks.combat.boss_catch import boss_name_is_special
+        from tasks.combat.boss_catch import boss_name_is_special, boss_name_is_unclear
         boss = story.QuestBoss(cn=QuestTarget.find(10203101).cn)
-        assert not boss_name_is_special('苏亚化的雷冠牦', boss=boss)
-        assert boss_name_is_special('异色雷冠牦', boss=boss)
+        for name in ('苏亚化的雷冠牦', '凶化雷冠牦', '侵蝕を受けたライカウモ', '狂化ライカウモ'):
+            assert not boss_name_is_special(name, boss=boss) and not boss_name_is_unclear(name, boss=boss)
+        for name in ('异色雷冠牦', '是彩雷冠牦', '異彩のライカウモ', '興彩のライカウモ'):
+            assert boss_name_is_special(name, boss=boss)
 
     @image('story/dungeon_mine.webp')
     def test_quiet(self, main: StoryQuest):

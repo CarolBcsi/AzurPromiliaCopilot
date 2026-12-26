@@ -156,10 +156,18 @@ class TestShinyNameGuard:
     def test_plain_names(self):
         from tasks.kibo.keywords import KiboSpecies
         names = {name for kibo in KiboSpecies.instances.values() for name in (kibo.cn, kibo.jp)}
-        # Enemies of enemy.json that are written with the name of another kibo
-        names |= {'凶化雷冠牦', '狂化ライカウモ', '充满怨气的爆爆鲨', '怨念に満ちたボマーク', '小玉的绮华灵狐',
-                  '幽蓝火烈鹰', '西格莉德龙形态', 'シークリッド竜形態', '断牙铁鬃霸主', '断牙キングラーガ',
-                  '罡焰战熊', '赤蝎团成员'}
+        # All others of enemy.json that hold the name of a kibo, and enemies with a name of their own
+        names |= {'凶化三角蜥', '凶化幻蝶', '凶化火烈鹰', '凶化烈豹', '凶化碧羽灵龙', '凶化秋日守望者', '凶化雷冠牦',
+                  '充满怨气的爆爆鲨', '充满怨气的球飞鼠', '充满怨气的蝎甲斗士', '充满怨气的蝎螯暴徒', '小玉的绮华灵狐',
+                  '幽蓝火烈鹰', '断牙铁鬃霸主', '西格莉德龙形态', '罡焰战熊', '赤蝎团成员', '暗焰兽'}
+        names |= {'狂化アズドラーン', '狂化オータミット', '狂化スカーレック', '狂化トリマンダ', '狂化ハルシヨン',
+                  '狂化ライカウモ', '狂化レオバーンド', '怨念に満ちたボマーク', '怨念に満ちたボールモウ',
+                  '小玉の綺華の霊狐', '幽藍のスカーレック', '断牙キングラーガ', 'シークリッド竜形態',
+                  'シャドウブレイズ'}
+        # As a quest or a speaker of the story has it
+        names |= {'苏亚化的雷冠牦', '侵蝕を受けたライカウモ', '苏亚化黯灵狼', 'スーニヤに侵蝕されたディーガルム',
+                  '拉鲁的霜刃狼', 'ラルのフィンヴォルフ', '体型巨大的菜鸡', '体の大きなキャバード',
+                  '狼王乌尔', '狼王ウル'}
         # Misread, cut or with other signs, as in the logs
         names |= {'炎霸主', '炎票霸主', '炎察霸主', '猎燃狂', '措燃狂鲨', '面悍狼', '星解', '噜噜', '蓝羽西格', '星',
                   'STARLiNK猎燃狂鲨', '51落星猫', '利牙虎120', 'n落星猫5', 'Lv.63ELITE', '',
