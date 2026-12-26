@@ -459,19 +459,19 @@ class TestGrowth:
     def test_vein(self, clock, monkeypatch):
         """A whole 源脉: 注能 fifteen times, 源脉蜕变 five times"""
         from tasks.kibo_grow import grow as module
+        from tasks.kibo_grow.plan import species_by_name
+        from tasks.kibo_planner import catalog
         main = make(module.KiboGrow, clock, 'KiboGrow')
-        nodes = (['infuse'] * 3 + ['break']) * 5
+        kibo = species_by_name('星云伊欧')
+        nodes = catalog.starsoul_nodes(kibo)
         pressed = [0]
 
         def state(stage=0):
             i = pressed[0]
-            return i // 4 + 1, nodes[i] if i < len(nodes) else '', i
+            return (nodes[i].group, {1: 'infuse', 2: 'break'}[nodes[i].type], i) if i < len(nodes) else (5, '', i)
 
         main.device.on_click = lambda button: pressed.__setitem__(0, pressed[0] + 1)
-        monkeypatch.setattr(module, 'vein_track', lambda species: None)
-        monkeypatch.setattr(module, 'vein_target', lambda track, starsoul, highest: (6, True))
-        monkeypatch.setattr(module, 'vein_cost', lambda track, stage: 1)
-        monkeypatch.setattr(module, 'vein_presses', lambda track, stage, last: 30)
+        main.plan = SimpleNamespace(stock={('currency', 2): 10 ** 9})
         monkeypatch.setattr(module, 'panel_changed', lambda before, after: before != after)
         monkeypatch.setattr(main, 'vein_panel', lambda: pressed[0])
         monkeypatch.setattr(main, 'vein_stable', state)
@@ -480,8 +480,8 @@ class TestGrowth:
         monkeypatch.setattr(main, 'screen_settle', lambda *_: None)
         log = SimpleNamespace(add=lambda text: None)
         monkeypatch.setattr(main, 'vein_replaced', lambda owner, species: '')
-        target = SimpleNamespace(starsoul=0, goal=SimpleNamespace(owner=''))
-        assert main.vein_grow(target, None, log) == 20
+        target = SimpleNamespace(starsoul=21, goal=SimpleNamespace(owner=''), final=kibo)
+        assert main.vein_grow(target, kibo, log) == 20
 
     def test_mutation(self, clock, monkeypatch):
         from tasks.kibo_grow import grow as module
