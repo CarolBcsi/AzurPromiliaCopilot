@@ -31,7 +31,7 @@ from tasks.map.world.world import World
 from tasks.shop.clerk import ShopClerk, ShopDialog, spent
 from tasks.shop.growth import GrowthShop
 from tasks.shop.keywords import Shop_130100
-from tasks.shop.planner import GROWTH, goods_class
+from tasks.shop.planner import GROWTH, ShopFilter, goods_class
 from tasks.shop.ui import PanelGrid, PriceBarOcr
 
 # 村长的好东西 on the map of 夏露露村 (world_markers 2005002): the 村长, object 400026 of worldmap_200, whose
@@ -119,7 +119,9 @@ class SpecialExchangeUI(ShopClerk, GrowthShop, WorldInteract, World):
         conf, goods = self.config.SpecialExchange, Shop_130100.goods
         if not conf.PlanFirst:
             return dict(filter_text=conf.Filter, needs=[], enough=None)
-        needs, enough = self.growth_needs(goods), self.kibo_needs(goods)
+        # It changes the order, never the choice: a class the player took out is not bought for the plan either
+        own = ShopFilter(conf.Filter)
+        needs, enough = self.growth_needs([g for g in goods if own.matches(g)]), self.kibo_needs(goods)
         if needs is None:
             logger.info('Special exchange: what the characters lack is not known, no growth plan or a bag not read')
         if enough is None:

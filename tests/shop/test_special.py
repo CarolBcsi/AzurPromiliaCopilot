@@ -107,9 +107,11 @@ class TestPlanFirst:
 
     @pytest.fixture
     def trade(self, clock, monkeypatch):
-        def run(plan=None, kibo=None, shells=103, first=True, keep=True, left=None, unseen=()):
+        def run(plan=None, kibo=None, shells=103, first=True, keep=True, left=None, unseen=(), order=None):
             main = SpecialExchange(Config('template'), device=SimDevice(clock))
             main.config.override(SpecialExchange_PlanFirst=first, SpecialExchange_KeepNext=keep)
+            if order is not None:
+                main.config.override(SpecialExchange_Filter=order)
             out = SimpleNamespace(bought={}, saved=[], called=[], scans=0)
             cards = {g: ShopCard(goods=g, button=None, left=(LEFT | (left or {}))[g.id], price=g.price)
                      for g in GOODS}
@@ -173,6 +175,14 @@ class TestPlanFirst:
         for kibo in (kibo_plan(goals=((500220, 'combat_build'), (0, 'combat_build'))),
                      kibo_plan(goals=((500220, 'codex'),))):
             assert trade(growth_plan(full=False), kibo, keep=False).bought == then
+
+    @pytest.mark.parametrize('order, bought', [
+        # 灵粹 taken out: the eggs, as without the setting
+        (('gacha', 'runes', 'gear', 'eggs'), 4), ((), 0), (('gacha',), 0)])
+    def test_classes_the_player_took_out(self, trade, order, bought):
+        out = trade(growth_plan(), kibo_plan(), shells=300, order=order)
+        assert out.bought == trade(growth_plan(), kibo_plan(), shells=300, order=order, first=False).bought
+        assert sum(out.bought.values()) == bought and not out.saved
 
     def test_needed_goods_not_seen(self, trade):
         # A permanent good of the plan the scan did not see: a second look before the shells go elsewhere

@@ -847,15 +847,15 @@
     "PlanFirst": {
       "zh-CN": {
         "name": "先换养成规划还缺的",
-        "help": "抽卡券之后最先换养成规划里角色还缺的灵粹等材料，按规划的顺序，缺多少换多少，再按下面的类别换。回响只有要养的奇波还缺的才按类别的顺序换，其他回响排到最后，换完别的还有剩才换，不动留着的贝壳。要养的奇波是规划里的角色携带的、编队正在练级准备换上来的，或者奇波规划里自定义的战斗目标；只加了标记的不算。没有规划时和关闭一样"
+        "help": "抽卡券之后最先换养成规划里角色还缺的灵粹等材料，按规划的顺序，缺多少换多少，再按下面的类别换；下面没选的类别不会因此换。回响只有要养的奇波还缺的才按类别的顺序换，其他回响排到最后，换完别的还有剩才换，不动留着的贝壳。要养的奇波是规划里的角色携带的、编队正在练级准备换上来的，或者奇波规划里自定义的战斗目标；只加了标记的不算。没有规划时和关闭一样"
       },
       "en-US": {
         "name": "What the growth plan lacks first",
-        "help": "After gacha tickets, the 灵粹 and other materials the characters of the growth plan still lack come first, in the order of the plan and no more than it lacks, then the classes below. 回响 keep the place of their class only for the kibo you raise and as many as they lack. Other 回响 come last, if shells are left, and never from the shells that are kept. The kibo you raise are those the characters of the plan carry and those Team Setup levels to take their place, or the combat goals you set yourself in Kibo Plan; a mark alone does not count. Without a plan it is as if this were off"
+        "help": "After gacha tickets, the 灵粹 and other materials the characters of the growth plan still lack come first, in the order of the plan and no more than it lacks, then the classes below. A class you did not select below is not bought for this either. 回响 keep the place of their class only for the kibo you raise and as many as they lack. Other 回响 come last, if shells are left, and never from the shells that are kept. The kibo you raise are those the characters of the plan carry and those Team Setup levels to take their place, or the combat goals you set yourself in Kibo Plan; a mark alone does not count. Without a plan it is as if this were off"
       },
       "ja-JP": {
         "name": "育成計画に足りないものを優先",
-        "help": "ガチャ券の次に、育成計画のキャラにまだ足りない霊精などの素材を、計画の順番で足りない分だけ交換し、その後に下のカテゴリを交換します。共鳴は、育成するキボに足りない分だけがカテゴリの順番で交換され、それ以外の共鳴は最後に、貝殻が余ったときだけ交換します（残しておく貝殻は使いません）。育成するキボとは、計画のキャラが連れているキボ、編成で入れ替えるためにレベルを上げているキボ、またはキボプランナーで自分で設定した戦闘用の目標です。マークを付けただけのキボは含みません。計画がないときは OFF と同じです。"
+        "help": "ガチャ券の次に、育成計画のキャラにまだ足りない霊精などの素材を、計画の順番で足りない分だけ交換し、その後に下のカテゴリを交換します。下で選んでいないカテゴリは、これによって交換されることはありません。共鳴は、育成するキボに足りない分だけがカテゴリの順番で交換され、それ以外の共鳴は最後に、貝殻が余ったときだけ交換します（残しておく貝殻は使いません）。育成するキボとは、計画のキャラが連れているキボ、編成で入れ替えるためにレベルを上げているキボ、またはキボプランナーで自分で設定した戦闘用の目標です。マークを付けただけのキボは含みません。計画がないときは OFF と同じです。"
       }
     },
     "Filter": {
