@@ -9,7 +9,7 @@ from alasio.ext.path import PathStr
 
 from module.base import frames
 from module.base.private import PrivateSheet
-from module.base.frames import KEEP_DAYS, prune_records, remove_stray_frames, save_frame
+from module.base.frames import KEEP_DAYS, prune_records, prune_special, remove_stray_frames, save_frame, save_sheet
 from module.base.private import PRIVACY_AREAS, TEAM_AREA
 from tasks.explore.minigames.runner import WorldMinigames
 
@@ -88,6 +88,50 @@ def test_only_old_records_beyond_the_newest_are_pruned(root, monkeypatch):
     os.utime(folder / 'keep.json', (0, 0))
     assert KEEP_DAYS == 30 and prune_records(now=NOW) == 2
     assert sorted(p.name for p in folder.iterdir()) == ['1.csv', '40.csv', 'keep.json']
+
+
+def special_folder(root, names, size=10):
+    """The first name is the newest one"""
+    folder = root / 'log' / 'bug'
+    folder.mkdir(parents=True)
+    for age, name in enumerate(names):
+        (folder / name).write_bytes(b'0' * size)
+        os.utime(folder / name, (NOW - 1e8 - age * 86400,) * 2)
+    return folder
+
+
+def left_of(folder):
+    return sorted(p.name for p in folder.iterdir() if not p.name.startswith('20'))
+
+
+def test_other_frames_do_not_push_out_the_pictures_of_special_kibo(root, monkeypatch):
+    """12-25 18:21: one frame of a menu that stayed shut took all 71 pictures of the special kibo of the day before"""
+    monkeypatch.setattr(frames, 'KEEP_FILES', 1)
+    special = ['shiny_boss_1.webp', 'special_marker_1.webp', 'special_throw_1.webp']
+    folder = special_folder(root, ['star_confirm_1.png', *special, 'star_confirm_2.png'])
+    save_frame(screen(), 'bug', 'starlink_shut_fight', keep=2, quick=True)
+    assert left_of(folder) == [*special, 'star_confirm_1.png']
+    sheet = PrivateSheet()
+    sheet.add(screen(), [(640, 300)], ['a'])
+    save_sheet(sheet, 'bug', 'sheet', keep=1)
+    prune_records()
+    assert left_of(folder) == special
+
+
+def test_pictures_of_special_kibo_have_a_limit_of_their_own(root, monkeypatch):
+    names = ['special_throw_3.webp', 'special_star_2.webp', 'special_marker_3.webp', 'special_throw_1.webp',
+             'special_caught_1.webp', 'shiny_boss_1.webp']
+    folder = special_folder(root, [*names, 'star_confirm_1.png'])
+    monkeypatch.setattr(frames, 'SPECIAL_BYTES', 60)
+    assert prune_special() == 0
+    # The throws go first, the oldest ones of them
+    monkeypatch.setattr(frames, 'SPECIAL_BYTES', 45)
+    assert prune_special() == 2
+    assert left_of(folder) == sorted({*names, 'star_confirm_1.png'} - {'special_star_2.webp', 'special_throw_1.webp'})
+    # Then the oldest of the others
+    monkeypatch.setattr(frames, 'SPECIAL_BYTES', 20)
+    prune_special()
+    assert left_of(folder) == ['special_caught_1.webp', 'special_marker_3.webp', 'star_confirm_1.png']
 
 
 def stray(tmp_path):
