@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from tasks.kibo.box_rules import KiboRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.value import STAT_ATTR, ValueContext, judge
@@ -22,6 +24,9 @@ class TestJudge:
         assert value.verdict == 'special' and value.lock
         # 全能 is a 闪光因子
         assert judge(kibo(genes=['全能'])).verdict == 'special'
+        # 珍迹, by its species
+        value = judge(replace(kibo(), species_id=500220))
+        assert value.verdict == 'special' and value.lock
 
     def test_combat(self):
         # SS of a recommended stat is enough, even beside a bad factor

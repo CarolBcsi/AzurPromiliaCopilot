@@ -40,12 +40,12 @@ from module.base.words import has_any_word, variants
 from module.config.config_file import ConfigFile
 from module.ocr.models import OCR_MODEL
 from module.ocr.ocr import Ocr
+from tasks.kibo.box_rules import RARE_SPECIES
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.ordinary import ORDINARY_GROUPS
 from tasks.kibo.name_votes import split_tag
 from tasks.kibo.plate import PLATE_AREA, guard_levels, has_label, kibo_plates_fast, plate_icon, plate_scale
 from tasks.kibo.special_plate import PURPLE, read_special
-from tasks.kibo.value import RARE_SPECIES
 
 # CN words of the special variants, has_any_word() matches their JP words too
 SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')

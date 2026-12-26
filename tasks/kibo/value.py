@@ -52,9 +52,6 @@ GRADE_PARTNER = 'A'
 FACTOR_SHINY = 6
 FACTOR_GOLD = 5
 FACTOR_PURPLE = 4
-# KiboSpecies ids of the 珍迹 kibo of the open world, pet.petrare 9: 星云伊欧, 绒心布里尼. In the box nothing but the
-# species tells one: name and slot are those of an ordinary kibo (three 星云伊欧, 12-26)
-RARE_SPECIES = frozenset({500220, 500313})
 
 
 @dataclass(frozen=True)
