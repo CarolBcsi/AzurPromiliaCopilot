@@ -190,6 +190,8 @@ STORY_CHOICE_SKIPS = 2
 # between two; then, and in a scene without AUTO, its lines are tapped on by hand
 PLAY_AUTO_TAPS = 3
 PLAY_AUTO_INTERVAL = 3
+# Seconds AUTO shows as off before a tap: one on a button that is on would stop the scene
+PLAY_AUTO_OFF = 1
 # Seconds a finished line, the one with the arrow under it, waits for that tap. With AUTO on it goes on by itself, one
 # that stands there for this long does not
 PLAY_LINE = 5
@@ -793,6 +795,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         taps = 0
         # If the game goes on by itself, if AUTO was tapped in vain
         auto = refused = False
+        off = Timer(PLAY_AUTO_OFF, count=1)
         last = None
         for _ in self.loop(timeout=(PLAY_TIMEOUT, 0)):
             image = self.device.image
@@ -817,9 +820,10 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             on = is_auto_on(image) if self.appear(STORY_AUTO) else None
             if on:
                 auto = True
+                off.clear()
             elif on is False and not refused:
-                auto = False
-                if self.interval_is_reached(STORY_AUTO, interval=PLAY_AUTO_INTERVAL):
+                if off.start().reached() and self.interval_is_reached(STORY_AUTO, interval=PLAY_AUTO_INTERVAL):
+                    auto = False
                     if taps < PLAY_AUTO_TAPS:
                         logger.info('Story scene: switch AUTO on')
                         self.device.click(STORY_AUTO)

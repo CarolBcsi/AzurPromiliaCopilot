@@ -54,8 +54,21 @@ class TestAutoButton:
             assert is_auto_on((picture * part).astype(np.uint8)) is False
             assert is_auto_on((auto_on(picture) * part).astype(np.uint8)) is True
 
+    def test_compressed(self):
+        # Cloud gaming: the blue of a bright sky gets into the lettering of both
+        import cv2
+        for sky in ((40, 120, 220), (200, 230, 255), (220, 120, 40)):
+            picture = frame('story/dialogue').copy()
+            for area in (AUTO, SKIP):
+                part = picture[area]
+                letters = np.clip((part.min(axis=2, keepdims=True) - 90) / 60., 0, 1)
+                picture[area] = part * letters + np.array(sky) * .45 * (1 - letters)
+            for view, on in ((picture, False), (auto_on(picture), True)):
+                view = cv2.imdecode(cv2.imencode('.jpg', view, [cv2.IMWRITE_JPEG_QUALITY, 75])[1], cv2.IMREAD_COLOR)
+                assert is_auto_on(view) is on
+
     def test_covered(self):
-        # The glow of a tap lies over SKIP: the frame does not tell
+        # The flash of a tap lies over SKIP: the frame does not tell
         picture = frame('story/dialogue').copy()
         picture[SKIP] = (90, 160, 255)
         assert is_auto_on(picture) is None
@@ -208,6 +221,18 @@ class TestPlay:
         # The arrow shows, AUTO waits for the voice: the line is not cut off
         main = quest(StoryQuest, Scene(clock, auto=True, waits=20.))
         assert main.ui_additional() and not main.device.clicks
+
+    def test_misread_once(self, clock, monkeypatch):
+        # On, and one look says off: no tap, it would switch it off
+        main = quest(StoryQuest, Scene(clock, lines=4, auto=True))
+        looks = []
+
+        def read(picture):
+            looks.append(picture)
+            return len(looks) % 5 != 0
+
+        monkeypatch.setattr(story, 'is_auto_on', read)
+        assert main.ui_additional() and len(looks) > 20 and not main.device.clicks
 
     def test_auto_refuses(self, clock):
         main = quest(StoryQuest, Scene(clock, lines=4, button='refuses'))

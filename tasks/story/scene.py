@@ -3,9 +3,10 @@ The AUTO button of a story scene, on or off.
 
 The story page of the client (pageStory, client data 35614636) draws both states at the same place with the same icon
 and lettering: white while AUTO is off, while it is on the gold that SKIP next to it always has. So STORY_AUTO matches
-either and the colour tells them apart. On 57 different frames of CN and JP with AUTO off the lettering is 0.00 to 0.05
-redder than blue, SKIP 0.31 (0.09 in the middle of a fade, in a recording of low quality). AUTO on was not seen live
-yet: SKIP on the same frame is the measure, whatever the picture does to the colours it does to both.
+either and the colour tells them apart, measured against SKIP on the same frame: a fade dims both, a compressed
+picture (cloud gaming) lets the colour of the sky behind into both. On 408 different frames of CN and JP, all with AUTO
+off, SKIP is 0.07 to 0.34 more golden than AUTO. AUTO on was not seen live yet: drawn over 500 backgrounds it is as
+golden as SKIP, and within 0.05 of it on 99 of 100 after a JPEG of quality 75.
 """
 import numpy as np
 
@@ -16,8 +17,8 @@ from module.base.button import get_button
 
 # Pixels of a label that are surely lettering, the brightest ones
 SCENE_LETTERING = 120
-# SKIP less gold than this: something covers it (the glow of a tap), the frame does not tell
-SCENE_GOLD = 0.06
+# How much more golden than AUTO the lettering of SKIP is while AUTO is off
+SCENE_GOLD = 0.07
 
 
 def label_gold(image, asset):
@@ -44,6 +45,7 @@ def is_auto_on(image):
         bool | None: If the game plays the scene by itself, None if the frame does not tell
     """
     gold = label_gold(image, STORY_SKIP)
-    if gold < SCENE_GOLD:
+    if gold < 0:
+        # The blue flash of a tap on it
         return None
-    return label_gold(image, STORY_AUTO) > gold / 2
+    return gold - label_gold(image, STORY_AUTO) < SCENE_GOLD
