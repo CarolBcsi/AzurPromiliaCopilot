@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
@@ -203,7 +205,7 @@ class TestFood:
         monkeypatch.setattr(main, 'strip_drag', drag)
         monkeypatch.setattr(feed_mod.OCR_FOOD_LAST, 'ocr_single_line', lambda img: 12)
         monkeypatch.setattr(main, 'food_view', lambda foods: {f: f.cn for f in foods if f in views[-1]})
-        main.strip_scrolled = False
+        main.food_forget()
         return drags
 
     @image('home/food.webp')
@@ -215,14 +217,15 @@ class TestFood:
         drags = self.strip(monkeypatch, main, [[], [BISCUIT], [], [APPLE]], [[APPLE], [], [BISCUIT], []])
         assert main.find_food([BISCUIT_2, BISCUIT, APPLE]) == (BISCUIT, BISCUIT.cn)
         # no further back than needed
-        assert drags == [True] * 4 + [False] * 3 and main.strip_scrolled
+        assert drags == [True] * 4 + [False] * 3
 
     @image('home/food.webp')
     def test_seen_and_lost_is_not_none(self, main: Home, monkeypatch):
         drags = self.strip(monkeypatch, main, [[], [BISCUIT], []], [[], []])
         assert main.find_food([BISCUIT_2, BISCUIT]) == (BISCUIT, None)
-        assert drags == [True] * 3 + [False] * 3 and not main.strip_scrolled
-        # another food in the view it ended in is better than none
+        # both ways
+        assert drags == [True] * 3 + [False] * 3 + [True]
+        # another food is better than none
         self.strip(monkeypatch, main, [[APPLE], [BISCUIT], []], [[], [APPLE]])
         assert main.find_food([BISCUIT_2, BISCUIT, APPLE]) == (APPLE, APPLE.cn)
         # no food is noted as used up, and nothing is tapped
@@ -246,13 +249,15 @@ class TestFood:
     def test_a_strip_that_does_not_follow(self, main: Home, monkeypatch):
         drags = []
         monkeypatch.setattr(main.device, 'drag', lambda *args, **kwargs: drags.append(kwargs['slow']), raising=False)
+        monkeypatch.setattr('tasks.home.feed.OCR_FOOD_LAST', SimpleNamespace(ocr_single_line=lambda _: 12))
         for seen, lost in ((True, False), (False, True)):
             monkeypatch.setattr(main, 'strip_settle', lambda strip, seen=seen: seen)
             assert not main.strip_drag(FOOD_STRIP) and main.strip_lost == lost
-        assert drags == [False, False, True, True]
-        # it is not back at its start then
-        main.strip_rewind(FOOD_STRIP)
-        assert main.strip_scrolled
+            main.food_forget()
+            main.food_walk([BISCUIT_2])
+            # what may lie behind is looked for again
+            assert main.food_whole == seen
+        assert drags == [False] * 3 + [True, True] + [False, True, True]
 
     @image('home/food_fed.webp')
     def test_food_fed(self, main: Home):
@@ -511,7 +516,7 @@ class TestScroll:
         monkeypatch.setattr(main, 'strip_drag', _fake_drag)
         monkeypatch.setattr(feed_mod.OCR_FOOD_LAST, 'ocr_single_line', lambda img: 12)
         monkeypatch.setattr(main, 'food_view', lambda foods: {})
-        main.strip_scrolled = False
+        main.food_forget()
 
         foods = [BISCUIT_2] * 12
         assert main.find_food(foods) is None

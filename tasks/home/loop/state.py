@@ -125,8 +125,10 @@ class HomeState:
         self.day_plan = data.get('day_plan') or {}
         self.credit = data.get('credit') or {}
         self.credit_time = int(data.get('credit_time') or 0)
-        # Recipe key -> unix seconds the game showed it locked
+        # Recipe key -> unix seconds the list of its station lacked it or showed it locked, 0 after the first look
         self.locked = data.get('locked') or {}
+        # Task -> unix seconds the loop called it, see HomeLoopRun.loop_call()
+        self.called = data.get('called') or {}
         # HomeCooking id -> unix seconds its card was opened to read the ingredients
         self.looks = data.get('looks') or {}
         # Game day -> crop id -> seeds put into the queue beside the ones of the guide, of the last day only
@@ -167,7 +169,7 @@ class HomeState:
             'seed_queue': self.seed_queue, 'seed_free': self.seed_free, 'seed_time': self.seed_time,
             'board': self.board, 'board_time': self.board_time,
             'day_plan': self.day_plan, 'credit': self.credit, 'credit_time': self.credit_time,
-            'locked': self.locked, 'looks': self.looks, 'sown': self.sown,
+            'locked': self.locked, 'called': self.called, 'looks': self.looks, 'sown': self.sown,
             'seedless': self.seedless,
             'seeds_day': self.seeds_day, 'table_max': self.table_max,
             'surplus_day': self.surplus_day, 'waits': self.waits, 'ranch_time': self.ranch_time,
@@ -520,6 +522,13 @@ class HomeState:
     def note_board(self, board, now=None):
         self.board = [(int(o), list(h), list(n)) for o, h, n in board]
         self.board_time = _now(now)
+
+    def note_locked(self, key, now=None):
+        """
+        A recipe the station does not show. One look may be wrong, and a good dish left out for days costs more than a
+        second one: only two in a row count.
+        """
+        self.locked[key] = _now(now) if key in self.locked else 0
 
     def note_cost(self, reading, seconds):
         """How long a reading took on the device, for the time budget of a visit"""

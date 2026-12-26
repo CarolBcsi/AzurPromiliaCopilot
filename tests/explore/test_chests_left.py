@@ -317,3 +317,50 @@ def test_visits_for_chests_get_rarer_and_end(tmp_path):
     rec.chests_left(target, 0)
     rec.chests_left(target, 1)
     assert rec.chests_due(target, now)
+
+
+def test_a_visit_for_the_chests_leaves_the_challenge_as_it_was(tmp_path):
+    # Lost with two stars and to be played again tomorrow
+    rec, spec = record(tmp_path), minigame_spec(10106)
+    target = spec.to_route_target()
+    for _ in range(3):
+        rec.failed(target, now=NOW, reached=True, tried=True)
+    rec.chests_left(target, 2)
+    before = dict(rec.entries[target.key])
+    ui = World(spec, rec, ('chest_0', 'chest_1'), way=False, goto=False)
+    assert rec.chests_due(target) and visit(ui, target) == SKIP and not ui.rounds
+    rec.skipped(target)
+    after = rec.entries[target.key]
+    assert after['chests']['visits'] == 1 and {**after, 'chests': 0} == {**before, 'chests': 0}
+    # What comes after it does not
+    rec.skipped(target)
+    assert rec.entries[target.key]['status'] == 'skipped'
+
+
+def test_no_way_to_the_chests_is_no_lost_round(tmp_path):
+    rec, target = record(tmp_path), minigame_spec(10106).to_route_target()
+    rec.failed(target, now=NOW, reached=True, tried=True)
+    rec.chests_left(target, 2)
+    before = dict(rec.entries[target.key])
+    rec.failed(target, now=NOW + 60)
+    assert {**rec.entries[target.key], 'chests': 0} == {**before, 'chests': 0}
+    assert rec.entries[target.key]['chests']['visits'] == 1
+    # The visit was for its chests, and ended with a round that was lost
+    rec.entries[target.key]['chests'] = {'open': 2}
+    rec.failed(target, now=NOW + 120, reached=True, tried=True)
+    assert rec.entries[target.key]['fails'] == before['fails'] + 1 and rec.entries[target.key]['tries'] == 2
+    before = dict(rec.entries[target.key])
+    # Its round was due too
+    rec.failed(target, now=before['until'] + DAY)
+    assert rec.entries[target.key]['fails'] == before['fails'] + 1
+
+
+def test_the_chests_of_a_type_that_rests_are_fetched(tmp_path):
+    rec, spec = record(tmp_path), minigame_spec(11027)
+    target = spec.to_route_target()
+    rec.done(target, now=NOW, stars=3)
+    ui = World(spec, rec, ('chest_2',))
+    ui.mg_rest_enabled, ui.mg_stats = True, lambda: SimpleNamespace(resting=lambda *a: True)
+    assert visit(ui, target) == SKIP and not ui.gone
+    rec.chests_left(target, 1)
+    assert visit(ui, target) == SKIP and ui.gone == ['chest_2'] and not ui.rounds

@@ -183,6 +183,38 @@ class TestClientCheck:
         monkeypatch.setattr('tasks.base.ui.UI.__init__', lambda self, config, device: None)
         self.stops(self.scheduler(monkeypatch, GameStuckError('Wait too long')))
 
+    @pytest.mark.parametrize('seen', ['stuck', 'rescue', 'raised', 'raised by the rescue'])
+    def test_a_chore_of_home(self, monkeypatch, seen):
+        """Home goes on after a chore that got stuck, but not after this"""
+        from tasks.home import home
+        dialog, world = (image_load(collection(f'base/{name}.webp')) for name in ('popup_confirm', 'world_day'))
+        monkeypatch.setattr(rescue, 'read_dialog', lambda image: CHECKED[0] if image is dialog else '')
+        monkeypatch.setattr(home, 'save_error_zip', lambda *_: None)
+        out = self.scheduler(monkeypatch, None, images=[world])
+        device, rescued, after = out.scheduler.device, [], []
+        main = home.Home.__new__(home.Home)
+        main.config, main.device = None, device
+
+        def feed():
+            if seen == 'raised':
+                raise server_notice(CHECKED[0])
+            if seen == 'stuck':
+                device.dialog_deque.append(dialog)
+            raise GameStuckError('Wait too long')
+
+        def ui_rescue_main():
+            rescued.append(1)
+            if seen == 'raised by the rescue':
+                raise server_notice(CHECKED[0])
+            # clicked away on the way out
+            device.dialog_deque.append(dialog)
+            return True
+
+        main.ui_rescue_main = ui_rescue_main
+        out.scheduler.Gather = lambda: main.chore(feed) or after.append(1)
+        self.stops(out)
+        assert not after and len(rescued) == ('rescue' in seen)
+
     def test_another_dialog_is_restarted_as_before(self, monkeypatch):
         dialog = image_load(collection('base/popup_confirm.webp'))
         out = self.scheduler(monkeypatch, GameNotRunningError('Game died'), images=[dialog] * 3)

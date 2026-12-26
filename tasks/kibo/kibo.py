@@ -15,6 +15,7 @@ comes back 4 hours later when the day's share is not caught yet.
 import math
 import time
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime
 
 from alasio.base.scheduler.task_entry import alasio_task
@@ -37,11 +38,12 @@ from tasks.home.cards import needs_card_crafting
 from tasks.kibo.box_full import (
     BOX_FULL_DELAY, NUMBER_ROOM, kibo_box_room, kibo_room_kept, kibo_room_special, last_room_text)
 from tasks.kibo.catch_record import first_catches
-from tasks.kibo.catch import CROSSHAIR, KIBO_OVER, KNOCK_OUTS, KiboCatchUI, wild_fly_sweep
+from tasks.kibo.catch import CROSSHAIR, KIBO_OVER, KNOCK_OUTS, VIEW_PITCH, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
 from tasks.kibo.farm import (
     KiboFarmMixin, farm_nowhere, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught,
     species_family)
+from tasks.kibo.high import HIGH_LIFT, sight_of
 from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.lost_cards import LostCards
@@ -49,10 +51,12 @@ from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, kibo_plates_fa
 from tasks.kibo.shiny import catch_plates, is_rare_name, is_shiny_name, plate_name
 from tasks.kibo.shut import FIGHT
 from tasks.kibo.special import RARE_SPECIES
+from tasks.kibo.stand import CAMERA_BOOM
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import (
     KIBO_PLANES, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, camp_species, has_camp,
     kibo_camps, kibo_spots, near_camps, spot_prior, spot_seconds, target_species)
+from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.keywords import Teleport
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff
@@ -104,7 +108,6 @@ FOCAL_PX = CAMERA_FOCAL
 # high on the screen was taken for a far one, 11 m of runs past it. With them the other near plates of two slots stand
 # within the 6 m a kibo walks around its camp, and 4 of 4 aims that found nothing were 20 to 78 degrees off
 PLATE_METRES = 10.4
-CAMERA_BOOM = 5.
 # From this size on
 KIBO_NEAR_SCALE = 1.1
 # A plate level this near the one the tables have for a camp there was read right (76 plates of 12-20/21: those read
@@ -476,11 +479,15 @@ class KiboCatch(
         target = getattr(stop, 'target', None)
         self._farm_target_spot = target if target is not None and target.kind == 'kibo' else None
         self.kibo_stand = self.kibo_stand_next = None
+        self.kibo_no_stand = False
         if self._farm_target_spot is not None:
             # Outside of the alarm of kibo that attack by themselves, the target stays what it is
             stand = self.kibo_stand_plan(target.plane or plane, target.position, target)
             if stand is not None:
                 stop.position = stand.position
+                if stand.rise is not None:
+                    # The way goes to the ground there, not to the height of the camp
+                    stop.target = self._farm_target_spot = replace(target, height=stand.height)
         return super().on_route_stop_begin(stop, record=record, plane=plane)
 
     def route_walk(self, via, stop, threshold=None, height=None):
@@ -643,6 +650,9 @@ class KiboCatch(
             bearing = self._kibo_look_stand(stand, wanted)
             if bearing is not None or pack or self.kibo_bar_bearing is not None:
                 return bearing
+            if stand.rise is not None:
+                logger.info('No kibo in sight up there' + ('' if stand.free else ', but something may be in between'))
+                return None
             # Behind something, or nobody there: only from the middle an empty camp is one. With a special kibo here she
             # stays and looks round for it
             self.kibo_stand_into()
@@ -703,30 +713,41 @@ class KiboCatch(
         ranks = [int(wanted(plate)) for plate in plates]
         return [plate for plate, rank in zip(plates, ranks) if rank and rank == max(ranks)]
 
-    def _kibo_sight_set(self, camera, plates):
+    def _kibo_sight_set(self, camera, plates, pitch=None):
         """
         Args:
             camera (float): Bearing of the view of this screenshot
             plates (list[KiboPlate]): On it, the one nearest to the middle is taken
+            pitch (float): Degrees the view looks up if it was lifted, None for the level view
 
         Returns:
             float: World bearing of its kibo
         """
         plate = min(self.kibo_plates_new(plates), key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
-        bearing, metres = self.kibo_place(camera, plate)
+        up = None
+        if pitch is None:
+            bearing, metres = self.kibo_place(camera, plate)
+        else:
+            aside, up = sight_of(plate.body, pitch)
+            bearing, metres = (camera + aside) % 360, None
         logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}'
+                    + (f', {up:.0f} degrees up' if up is not None else '')
                     + (f', {metres:.0f} m away' if metres is not None else '')
                     + (f', {plate.name} by its name' if plate.level else ''))
         self.kibo_sighted = {'plate_y': plate.icon[1], 'bearing': round(bearing),
                              'metres': None if metres is None else round(metres, 1),
                              'screen': round(self._kibo_bearing(camera, plate.body[0]))}
+        if up is not None:
+            # For the aim, and nothing is looked for on the level view
+            self.kibo_sighted['up'] = round(up)
         self.kibo_sighted_plate = plate
         self.kibo_bar_bearing = None
         return bearing
 
     def _kibo_look_stand(self, stand, wanted=None):
         """
-        The look at a camp from outside of its alarm: one view holds the 6 m its kibo walk about, no look round.
+        The look at a camp from outside of its alarm: one view holds the 6 m its kibo walk about, no look round. For a
+        camp above the picture the view is lifted, and level again afterwards. The screenshot stays the one of the look.
 
         Args:
             stand (Stand): Where she is
@@ -738,18 +759,35 @@ class KiboCatch(
         here = self.minimap.position
         bearing = math.degrees(math.atan2(stand.camp[0] - here[0], stand.camp[1] - here[1])) % 360
         self.camera_set(bearing, threshold=10)
+        pitch = None
+        if stand.is_over:
+            pitch = VIEW_PITCH + HIGH_LIFT
+            self._kibo_view_turn(HIGH_LIFT)
+        self.kibo_sighted_plate = found = None
         # A plate is missed on a frame now and then
         for _ in range(STAND_LOOKS):
             camera = self.minimap.update(self.device.screenshot()).camera
             if camera is None:
                 continue
             if plates := self._kibo_plates_wanted(wanted):
-                return self._kibo_sight_set(camera, plates)
+                found = self._kibo_sight_set(camera, plates, pitch=pitch)
+                break
             if self.kibo_bar_bearing is None and (bars := self._kibo_spot_bars()):
                 self.kibo_bar_bearing = self._kibo_bearing(camera, bars[0].x + bars[0].w / 2)
                 logger.info(f'HP bar at bearing {self.kibo_bar_bearing:.0f}: {bars}')
-        self.kibo_sighted_plate = None
-        return None
+        if pitch is not None:
+            image = self.device.image
+            self._kibo_view_turn(-HIGH_LIFT)
+            self.device.image = image
+        return found
+
+    def _kibo_view_turn(self, degrees):
+        """
+        Turn the view up, or down with negative degrees, and wait until it stands.
+        """
+        self.camera_pitch(degrees)
+        for _ in self.loop(timeout=TURN_SECONDS):
+            pass
 
     @staticmethod
     def _kibo_bearing(camera, x):
@@ -1202,7 +1240,9 @@ class KiboCatch(
         finally:
             found = sighted or caught > 0 or self.kibo_seen
             # Enemies next to the camp kept her from looking: that says nothing about its kibo
-            if self.kibo_log is not None and spot is not None and (found or not (refused or self.knocked_out)):
+            # and so does a camp up high that is not in sight
+            if self.kibo_log is not None and spot is not None and (
+                    found or not (refused or self.knocked_out or self.kibo_unsure())):
                 self.kibo_log.visit(spot, found)
                 self.kibo_log.save()
         return caught

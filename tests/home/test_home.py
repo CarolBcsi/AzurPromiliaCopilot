@@ -1,8 +1,16 @@
+from types import SimpleNamespace
+from typing import NamedTuple
+
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.home.cook.asset import COOK_START
 from assets.home.farm.asset import FARM_COLLECT, SEED_DEPOSIT, SEED_SLOT_EMPTY
 from assets.home.hub.asset import HOME_COLLECT, HOME_COLLECT_RANCH
+from module.base.server_day import server_day
+from module.exception import (
+    ChestKeptError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError, GameNotRunningError,
+    GamePageUnknownError, GameStuckError, GameTooManyClickError, GuideWaitsError, RequestHumanTakeover, TaskStop)
 from tasks.base.page import (
     page_home, page_home_building, page_home_cook, page_home_farm, page_home_food, page_home_order, page_home_seed,
     page_main, page_menu)
@@ -269,8 +277,6 @@ class TestSatietyRate:
         assert satiety_rate(None, None, 100, t, 300) == 300
 
     def test_feed_target(self):
-        from types import SimpleNamespace
-
         from tasks.home.home import Home
         main = Home.__new__(Home)
         main.config = SimpleNamespace(is_template_config=False, task='Home',
@@ -291,31 +297,178 @@ class TestSatietyRate:
 
     def test_what_the_table_took(self, monkeypatch):
         # live 12-25 15:39: a tap laid 129 biscuits, then nothing was left in the bag
-        from types import SimpleNamespace
-
         from tasks.home import feed
         from tasks.home.keywords import HomeFood
-        biscuit = HomeFood.find('普通小份波波饼')
-        reads = [(1061, 30700), (0, 0), (1061, 30700), (4000, 30700), (8156, 30700)]
-        seen, stacks = [], [(biscuit, 'stack'), (biscuit, 'stack'), None]
+        biscuit, yam = HomeFood.find('普通小份波波饼'), HomeFood.find('普通狼牙月薯')
+        reads = [(1061, 30700), (1000, 30700), (0, 0), (1000, 30700), (4000, 30700), (0, 0), (8156, 30700)]
+        seen, stacks = [], [(biscuit, 'stack'), (yam, 'stack'), None]
         main = feed.HomeFeed.__new__(feed.HomeFeed)
         main.device = SimpleNamespace(click=lambda _: None)
-        main.loop = lambda skip_first: iter(range(len(reads)))
+        main.loop = lambda skip_first: iter(range(9))
         main.on_page = lambda page: True
+        # one before each tap too: the kibo eat during the look over the strip
         main.get_food_satiety = lambda: reads.pop(0)
         main.find_food = lambda foods: stacks.pop(0)
         main.record_satiety = lambda current, total: None
         main.food_laid = lambda food, satiety: seen.append((food, satiety))
         main.food_out = seen.append
-        assert main.feed_table(25876, [biscuit]) == 2
-        assert seen == [(biscuit, 2939), (biscuit, 4156), [biscuit]]
+        assert main.feed_table(25876, [biscuit, yam]) == 2
+        assert seen == [(biscuit, 3000), (yam, 4156), [biscuit, yam]]
         assert main.hub_satiety == (8156, 30700)
+
+
+class Food(NamedTuple):
+    cn: str
+
+
+class FakeTable:
+    """
+    The food page. Whole foods go on the table as far as they fit, on the second read after the tap, and the strip is at
+    its start then. The kibo eat `rate` an hour. The strip shows 8 cells and a drag moves it by 6, the seconds are those
+    of 12-26: a read 0.3, a drag 2.9, one against the end 1.9, a look for all foods 1.5, for one 0.5
+    """
+
+    def __init__(self, monkeypatch, satiety, total, stacks, rate, deaf=False, cells=None):
+        """
+        Args:
+            stacks (list[tuple[str, int, int]]): Name, count and satiety of one, the best food first
+            deaf (bool): The table takes nothing
+            cells (list[int | None] | None): Place of each stack on the strip, other things stand between them, None if
+                there is none of it. Default side by side
+        """
+        from tasks.home import feed
+        self.now, self.satiety, self.total, self.rate, self.deaf = 0., float(satiety), total, rate, deaf
+        self.foods = [Food(name) for name, _, _ in stacks]
+        self.stacks = {Food(name): [count, each] for name, count, each in stacks}
+        self.strip = [None] * (max(cell or 0 for cell in cells) + 18 if cells else len(stacks))
+        for food, cell in zip(self.foods, cells or range(len(stacks))):
+            if cell is not None:
+                self.strip[cell] = food
+        self.crowded = bool(cells)
+        self.at, self.drags = 0, []
+        self.taps, self.coming, self.out = [], None, []
+        table = self
+
+        class FakeTimer:
+            def __init__(self, limit, count=0):
+                self.limit, self.began = limit, 0.
+
+            def reset(self):
+                self.began = table.now
+
+            def reached(self):
+                return table.now - self.began > self.limit
+
+        monkeypatch.setattr(feed, 'Timer', FakeTimer)
+        monkeypatch.setattr(feed, 'OCR_FOOD_LAST', SimpleNamespace(ocr_single_line=lambda _: int(self.crowded)))
+        main = self.main = feed.HomeFeed.__new__(feed.HomeFeed)
+        main.device = SimpleNamespace(click=self.tap, image=None)
+        main.loop = self.loop
+        main.on_page = lambda page: True
+        main.get_food_satiety = lambda: (int(self.satiety), total)
+        main.food_view = self.view
+        main.strip_drag = self.drag
+        main.record_satiety = lambda current, total: None
+        main.food_out = self.out.append
+
+    def wait(self, seconds):
+        self.now += seconds
+        self.satiety = max(self.satiety - self.rate * seconds / 3600, 0)
+
+    def loop(self, skip_first):
+        while True:
+            assert len(self.taps) < 12, 'GameTooManyClickError'
+            self.wait(.3)
+            yield
+            if self.coming is not None:
+                (food, self.coming), (count, each) = (self.coming, None), self.stacks[self.coming]
+                laid = min(count, int((self.total - self.satiety) // each))
+                self.satiety += laid * each
+                self.stacks[food][0] -= laid
+                if laid == count:
+                    self.strip.remove(food)
+                if laid:
+                    self.at = 0
+
+    def view(self, foods):
+        self.wait(1.5 if len(foods) > 1 else .5)
+        return {food: food for food in self.strip[self.at:self.at + 8] if food in foods}
+
+    def drag(self, strip, forward=True):
+        at = min(self.at + 6, max(len(self.strip) - 8, 0)) if forward else max(self.at - 6, 0)
+        moved, self.at = at != self.at, at
+        self.wait(2.9 if moved else 1.9)
+        self.drags.append(forward)
+        return moved
+
+    def tap(self, food):
+        assert food in self.strip[self.at:self.at + 8]
+        self.taps.append(food.cn)
+        if not self.deaf:
+            self.coming = food
+
+    def feed(self, target):
+        fed = self.main.feed_table(target, self.foods)
+        assert fed == (0 if self.deaf else len(self.taps))
+        return self.satiety
+
+
+class TestFullTable:
+    def test_one_walk_a_visit(self, monkeypatch):
+        # live 12-26 14:49: 5258/h eaten make a target of 31545 for 30700, tapped at 30641 until GameTooManyClickError
+        # with a walk along the whole strip for each of the 15 taps, 574 s
+        stacks = [('biscuit', 40, 55), ('biscuit 2', 0, 82), ('yam', 17, 96), ('yam 2', 15, 110),
+                  ('noodles', 1500, 103)]
+        table = FakeTable(monkeypatch, 23347, 30700, stacks, rate=5258, cells=[0, None, 23, 24, 25])
+        assert table.feed(31545) > 30500
+        assert table.taps == ['biscuit', 'yam', 'yam 2', 'noodles'] and not table.out
+        # to the end and back to the first, then from the start to each of the others
+        assert table.drags == [True] * 7 + [False] * 2 + [True] * 3 + [True] * 3
+        assert table.now < 75
+
+    def test_the_best_is_at_the_start(self, monkeypatch):
+        table = FakeTable(monkeypatch, 17616, 30700, [('biscuit', 148, 55), ('yam', 17, 96)], 1400, cells=[1, 23])
+        assert table.feed(23025) > 25000 and table.taps == ['biscuit'] and not table.drags
+
+    def test_nothing_left(self, monkeypatch):
+        table = FakeTable(monkeypatch, 5000, 30700, [('biscuit', 20, 55), ('yam', 10, 96)], 1400, cells=[9, 23])
+        table.feed(23025)
+        # the strip was seen once, that is enough to know
+        assert table.taps == ['biscuit', 'yam'] and table.out == [table.foods]
+        assert table.drags.count(True) + table.drags.count(False) < 16
+
+    def test_the_table_of_a_new_player(self, monkeypatch):
+        # homestead level 1: the biggest food still fits below the goal
+        for rate in (0, 1000):
+            table = FakeTable(monkeypatch, 40, 3000, [('biscuit', 30, 25), ('feast', 90, 110)], rate)
+            assert table.feed(3300) > 2850
+            assert table.taps == ['biscuit', 'feast'] and not table.drags
+
+    def test_a_small_stack_is_no_miss(self, monkeypatch):
+        # less than the kibo ate during the look over the strip
+        stacks = [(f'berry {k}', 1, 14) for k in range(4)] + [('noodles', 200, 103)]
+        table = FakeTable(monkeypatch, 5000, 30700, stacks, rate=5258, cells=[23, 24, 25, 26, 27])
+        assert table.feed(20000) > 20000 and len(table.taps) == 5
+
+    def test_taps_that_lay_nothing(self, monkeypatch):
+        table = FakeTable(monkeypatch, 5000, 30700, [('noodles', 200, 103)], rate=5258, deaf=True, cells=[23])
+        table.feed(20000)
+        # the second tap where the first one was
+        assert table.taps == ['noodles'] * 2 and not table.out and table.drags == [True] * 3
+
+    def test_the_goal_leaves_room_for_any_food(self):
+        from tasks.home.feed import food_options, table_goal
+        from tasks.home.keywords import HomeLevel
+        biggest = max(food.pet_satiety for food in food_options()) * 1.1
+        # 3000 without what the level adds: 12400 at one that adds 9400, 30700 at one that adds 27700
+        for level in HomeLevel.instances.values():
+            total = 3000 + level.table_food_max
+            assert total - table_goal(10 ** 6, total) > biggest
+        assert table_goal(5000, 30700) == 5000
 
 
 class TestChoreDelay:
     def minutes(self, monkeypatch, finish, food, hours=4, ready=None):
-        from types import SimpleNamespace
-
         from alasio.base.timer import getnow
 
         from tasks.home import home
@@ -362,8 +515,6 @@ class TestChoreDelay:
 
 class TestHomeCookFeeds:
     def run(self, monkeypatch, satiety, fed, enable=True):
-        from types import SimpleNamespace
-
         from tasks.home import home
         done = []
         monkeypatch.setattr(home, 'home_coin_guide', lambda config: True)
@@ -424,8 +575,6 @@ class TestGuideBiscuits:
 class TestHubSatiety:
     def read(self, clock, monkeypatch, reads):
         from itertools import chain, repeat
-        from types import SimpleNamespace
-
         from module.config.config import Config
         from tasks.home.base import OCR_HUB_SATIETY
         from tasks.home.home import Home
@@ -448,28 +597,33 @@ class TestHubSatiety:
 
 
 class TestHomeOrder:
-    def run(self, monkeypatch, loop=None, sell=False, surplus=False, due=True):
+    def run(self, monkeypatch, loop=None, sell=False, surplus=False, due=True, stuck=None, way_out=True):
         """
         Args:
             loop (dict | None): What 家园循环模式 would sell if it leads
             sell (bool): Home.SellBoosted
             surplus (bool): Home.SellSurplus
             due (bool): If the list was not read for these goods today
+            stuck (dict | None): Name of a chore -> the error it ends with
+            way_out (bool): If the game comes back to page_main then
         """
-        from types import SimpleNamespace
-
         from tasks.home import home
-        done = []
+        done = self.done = []
         on = SimpleNamespace(Enable=True, Day='', Buy=True, MaxSubmit=15, SellBoosted=sell, SellSurplus=surplus,
                              RunInterval=4)
+        self.tech = SimpleNamespace(Enable=True, Day='')
         config = SimpleNamespace(
-            HomeCollect=on, HomeFeed=on, HomeLabour=on, HomeRanch=on, HomeBuild=on, HomeFarm=on, HomeTech=on,
+            HomeCollect=on, HomeFeed=on, HomeLabour=on, HomeRanch=on, HomeBuild=on, HomeFarm=on, HomeTech=self.tech,
             HomeTotem=on, HomeForge=on, HomeOrder=on, HomeFruitTree=on, Home=on,
             task_call=lambda name, force_call: done.append(name), task_delay=lambda **kwargs: done.append('delay'))
         monkeypatch.setattr(home, 'home_coin_guide', lambda _: False)
         monkeypatch.setattr(home, 'home_guide_leads', lambda _: False)
         monkeypatch.setattr(home, 'quests_call', lambda *_: done.append('quests'))
+        monkeypatch.setattr(home, 'save_error_zip', lambda *_: done.append('zip'))
         main = home.Home.__new__(home.Home)
+        main.device = SimpleNamespace(stuck_record_clear=lambda: None, click_record_clear=lambda: None,
+                                      dialog_deque=[], screenshot_deque=[])
+        main.ui_rescue_main = lambda: done.append('rescue') or way_out
         main.config = config
         main.hub_chips = {'workers': 1}
         main.table_low = lambda: True
@@ -478,14 +632,25 @@ class TestHomeOrder:
         for name in ('loop_begin', 'home_state'):
             setattr(main, name, lambda: None)
         main.ui_ensure = main.loop_end = lambda _: None
-        main.home_needs_save = lambda *_, **__: None
+        self.needs = []
+        main.home_needs_save = lambda *_, **needs: self.needs.append(needs)
         main.loop_leads = lambda: loop is not None
         main.loop_sale_goods = lambda: done.append('LoopSale') or loop
         main.loop_surplus_due = lambda: due
         main.sell_guide_goods = lambda **kwargs: done.append(('sale', kwargs))
+
+        def chore(name):
+            def run():
+                if stuck and name in stuck:
+                    raise stuck[name](name)
+                done.append(name)
+                return 1
+            run.__name__ = name
+            return run
+
         for name in ('collect_all', 'feed', 'labour', 'ranch', 'construct', 'farm', 'tech', 'totem_buy', 'forge',
                      'order_submit_all', 'expand', 'build', 'totem_scene', 'fruit_trees'):
-            setattr(main, name, lambda name=name: done.append(name) or 1)
+            setattr(main, name, chore(name))
         home.Home.run(main)
         return done
 
@@ -496,6 +661,75 @@ class TestHomeOrder:
         walks = [done.index(name) for name in ('expand', 'build', 'fruit_trees')]
         assert min(walks) > max(done.index(name) for name in ('farm', 'construct', 'order_submit_all', 'quests'))
         assert done[-1] == 'delay'
+
+    def test_a_stuck_chore_costs_itself(self, monkeypatch):
+        # live 12-26 14:49: the feeding ended the visit, twice, and nothing after it was done
+        goods = {'森镜木鼓': (None, True)}
+        whole = self.run(monkeypatch, loop=goods, sell=True)
+        assert self.tech.Day
+        for name, error in (('feed', GameTooManyClickError), ('tech', GameStuckError), ('expand', GameStuckError)):
+            done = self.run(monkeypatch, loop=goods, sell=True, stuck={name: error})
+            at = done.index('zip')
+            assert done[at:at + 2] == ['zip', 'rescue']
+            # what comes after 家园扩建 walks through the same scene
+            lost = [name] if name != 'expand' else ['expand', 'build', 'totem_scene', 'fruit_trees']
+            assert done[:at] + done[at + 2:] == [step for step in whole if step not in lost]
+            # tried again on the next visit
+            assert bool(self.tech.Day) == (name != 'tech')
+
+    def test_stuck_visits_are_counted(self, monkeypatch, home_stuck_file):
+        for visits in (1, 2):
+            self.run(monkeypatch, stuck={'feed': GameStuckError})
+            assert home_stuck_file.load()['feed'] == [visits, server_day()]
+        # another one on the next visit, and the first is over it
+        self.run(monkeypatch, stuck={'forge': GameStuckError})
+        assert home_stuck_file.load()['forge'][0] == 1 and 'feed' not in home_stuck_file.load()
+        # the scheduler has a message of its own for a task that fails
+        with pytest.raises(GameStuckError):
+            self.run(monkeypatch, stuck={'feed': GameStuckError}, way_out=False)
+        assert 'feed' not in home_stuck_file.load()
+
+    def test_every_chore_has_a_name(self):
+        import inspect
+        import re
+
+        from module.config.texts import setting_name
+        from tasks.home.home import Home
+        from tasks.home.stuck import CHORE_NAMES
+        chores = re.findall(r'self\.chore\(self\.(\w+)', inspect.getsource(Home.run))
+        assert len(chores) > 10 and set(chores) == set(CHORE_NAMES)
+        for lang in ('zh-CN', 'en-US', 'ja-JP'):
+            assert all(setting_name(group, arg, lang) != arg for group, arg in CHORE_NAMES.values())
+
+    def test_needs_of_the_visit_before(self, monkeypatch):
+        # HomeProduce would use up what the forge and the buildings are to get
+        for name, noted in (('farm', 1), ('forge', 0), ('construct', 0)):
+            self.run(monkeypatch, stuck={name: GameStuckError})
+            assert len(self.needs) == noted
+
+    def test_more_than_a_chore(self, monkeypatch):
+        click = GameTooManyClickError
+        for stuck, way_out in (({'feed': click, 'farm': click}, True), ({'feed': click}, False),
+                               ({'feed': GuideWaitsError}, True), ({'feed': FieldCombatBlockedError}, True),
+                               ({'feed': ChestKeptError}, True), ({'feed': GameNotRunningError}, True),
+                               ({'feed': EmulatorNotRunningError}, True), ({'feed': GamePageUnknownError}, True),
+                               ({'feed': GameBugError}, True), ({'feed': RequestHumanTakeover}, True),
+                               ({'feed': TaskStop}, True), ({'feed': KeyError}, True)):
+            with pytest.raises(stuck['feed']):
+                self.run(monkeypatch, stuck=stuck, way_out=way_out)
+            assert 'forge' not in self.done and 'delay' not in self.done
+
+    def test_unread_client_check(self, monkeypatch):
+        # the reading failed: the scheduler gets the error of the chore, not that one
+        from tasks.home import home
+
+        def broken(images, last_image):
+            raise ValueError('no model')
+
+        monkeypatch.setattr(home, 'find_client_check', broken)
+        with pytest.raises(GameStuckError):
+            self.run(monkeypatch, stuck={'feed': GameStuckError})
+        assert 'rescue' not in self.done and 'forge' not in self.done
 
     def test_loop_sells_with_its_switch_only(self, monkeypatch):
         goods = {'森镜木鼓': (None, True)}

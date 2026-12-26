@@ -6,7 +6,11 @@ import pytest
 from alasio.testing.screenshot import image
 
 from module.base.base import ModuleBase
+from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import chest_indicators
+from tasks.explore.minigames import chests_left
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.runner import WorldMinigames
 from tasks.map.resource.resource import angle_diff
 
 
@@ -79,3 +83,26 @@ class TestIndicatorPosition:
         # Out of view, also where the arrow was not seen: the place on the ellipse, not the one on the screen
         from tasks.chest.indicator import ChestIndicator
         assert abs(angle_diff(ChestIndicator(point, distance, side).bearing, real)) < 20
+
+
+class TestRewardChests:
+    """The three chests of 10105, won 12-26, that stayed closed"""
+
+    @staticmethod
+    def closed(main, here):
+        main.minimap, main.loop = SimpleNamespace(position=here), lambda **kwargs: range(4)
+        return chests_left.closed(main, minigame_spec(10105))
+
+    @image('explore/chests/chest_ledge_10105.webp')
+    def test_below_the_ledge_they_stand_on(self, main: WorldMinigames):
+        # 15:34:18, with a row that nobody pressed since she had not arrived
+        assert sorted(i.distance for i in chest_indicators(main)) == [4, 5, 5]
+        assert len(main.interact_rows(CHEST_INTERACTIONS)) == 1
+        assert self.closed(main, (182.16, -476.59)) == 3
+
+    @image('explore/chests/chest_behind_her_10105.webp')
+    def test_with_her_back_to_one(self, main: WorldMinigames):
+        # 15:34:24, her heels at the chest: no row
+        assert sorted(i.distance for i in chest_indicators(main)) == [0, 2, 4]
+        assert not main.interact_rows(CHEST_INTERACTIONS)
+        assert self.closed(main, (186.9, -475.39)) == 3

@@ -19,6 +19,7 @@ How it goes on the Android client (CN 1.0.1, 1280x720, found live on 2026-12-02)
   banner (星结成功！) on the world HUD that turns into a notice: Lv.9 嘟噜, 奇波星结进度 3/5, +50.
 - Riding a mount works the same, the throw button sits 35 px further left.
 """
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -50,7 +51,9 @@ from tasks.kibo.name_votes import read_name
 from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, lock_progress
 from tasks.kibo.shut import KEEP_FRAMES, RIDING, StarlinkShut
+from tasks.map.control.joystick import camera_drag_start
 from tasks.map.control.state import is_riding
+from tasks.map.resource.const import CAMERA_FOCAL
 
 # Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526). The attack button of the
 # world HUD lies under all of it: knocked out of the mode between the frame and the press she attacked the kibo (12-23
@@ -69,6 +72,18 @@ AIM_PRESSES = 3
 # px of scene the camera turns per px the finger moves while the throw button is held, across and up / down
 AIM_GAIN = 4.1
 AIM_GAIN_Y = 4.0
+# Degrees the aim goes up or down with a finger px, near the crosshair
+AIM_UP = math.degrees(AIM_GAIN_Y / CAMERA_FOCAL)
+# An aim starts with the finger up at a kibo that is so many degrees off the view or more, below that it is in reach
+AIM_UP_LEAST = 8.
+# The view does not go over her head. An aim cancelled on the red X drags the finger a hundred degrees up
+AIM_UP_MOST = 80.
+# Degrees the view of the world HUD looks up after a ride or a landing: the horizon is 60 px above the middle. Px of a
+# drag that turn it up by one, 80 px for 27 (live 12-25). Where such a drag begins, x, and the highest y of it
+VIEW_PITCH = -5.5
+PITCH_PX = 80 / 27
+PITCH_X = (640, 740, 540)
+PITCH_Y = 260
 # The crosshair, the centre of the screen
 CROSSHAIR = (640, 360)
 # The success rate of the target under the crosshair, white text above it
@@ -571,6 +586,8 @@ class KiboCatchUI(UI):
     knocked_out = 0
     # Finger offset of the last throw released by starlink_aim()
     aim_offset = (0, 0)
+    # Degrees the aims of this catch() turned the view up so far. It stays there: after them the world HUD looks up too
+    aim_up = 0.
     # What the hunt knew of the kibo before star-link (plate y on the world HUD, approach steps), for the throw log
     kibo_sighted = None
     # The throws of the last catch(): dict(how, plate, offset, rate, panel: catches of the species before it, result
@@ -1674,6 +1691,7 @@ class KiboCatchUI(UI):
         quick=False,
         go_on=False,
         unread=True,
+        up=None,
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
@@ -1701,6 +1719,7 @@ class KiboCatchUI(UI):
                 AIM_DOWN_SECONDS are over by then: locks that come and go at a bright sky start aim_check() anew each.
                 For a boss: out of star-link mode and in again takes 6 to 10 s, and it hits her meanwhile
             unread (bool): If the card in hand may be thrown at a rate that could not be read
+            up (float): Degrees from the level up to a kibo above the picture, the aim begins there; None if it is ahead
 
         Returns:
             bool: If thrown at a kibo
@@ -1727,12 +1746,23 @@ class KiboCatchUI(UI):
         hold = self.aim_hold()
         if hold is None:
             return False
+        rise = 0
+        if up is not None and abs(up - VIEW_PITCH - self.aim_up) >= AIM_UP_LEAST:
+            rise = -round((up - VIEW_PITCH - self.aim_up) / AIM_UP)
+            rows = aim_sweep() if sweep is None else sweep
+            sweep = ((dx, dy + rise) for dx, dy in rows)
         try:
-            retry_offset = (offset[0] // 2, offset[1] // 2) if offset != (0, 0) else None
+            if rise:
+                logger.info(f'Star-link aim up to {up:.0f} degrees, {rise:+d} px')
+                hold.move((0, rise), wait=300)
+            retry_offset = (offset[0] // 2, offset[1] // 2 + rise) if offset != (0, 0) else None
             if retry_offset and self.aim_probe(hold, retry_offset):
                 self.aim_how = 'ahead+offset'
             elif self.aim_lock_still(hold):
                 self.aim_how = 'ahead'
+            elif rise and use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_still(hold):
+                # Where it was seen, a few degrees off
+                self.aim_how = 'plate'
             elif self.aim_nudge(hold) and self.aim_lock_still(hold):
                 self.aim_how = 'assist'
             elif use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_still(hold):
@@ -1800,6 +1830,7 @@ class KiboCatchUI(UI):
                 self.aim_stop(hold, stopped)
             else:
                 self.aim_cancel(hold)
+            self.aim_up = min(self.aim_up - hold.offset[1] * AIM_UP, AIM_UP_MOST)
         self.aim_frame('end')
         if thrown:
             logger.info(f'Star-link throw ({self.aim_how}) at {hold.offset[0]:+d},{hold.offset[1]:+d}, '
@@ -1851,14 +1882,41 @@ class KiboCatchUI(UI):
     def _level_camera_pitch(self):
         """
         Gently pitch camera downward toward the horizon after high-elevation aerial throws (`dy <= -25`),
-        so bright blue sky behind top-left `MAIN_GOTO_MENU` never hides `page_main`.
+        so bright blue sky behind top-left `MAIN_GOTO_MENU` never hides `page_main`. After an aim at a kibo above the
+        picture as far as that went up.
         """
         if not hasattr(self, 'device') or not hasattr(self.device, 'touch'):
+            return
+        if (self.kibo_sighted or {}).get('up') is not None:
+            logger.info(f'View down again by {self.aim_up:.0f} degrees after the aim')
+            self.camera_pitch(-self.aim_up)
+            self.aim_up = 0.
             return
         builder = TouchBuilder(self.device, contact=2)
         builder.down(640, 260).commit().wait(30)
         for y in (300, 340, 380, 420):
             builder.move(640, y).commit().wait(20)
+        builder.wait(60).up().commit()
+        builder.send()
+
+    def camera_pitch(self, degrees):
+        """
+        Turn the view up or down. It turns on for about a second after the drag.
+
+        Args:
+            degrees (float): Up, negative for down
+
+        Pages:
+            in: page_main
+        """
+        way = round(degrees * PITCH_PX)
+        start = PITCH_Y + max(way, 0)
+        x, y = camera_drag_start(self.device.image, places=tuple((x, start) for x in PITCH_X))
+        builder = TouchBuilder(self.device, contact=2)
+        builder.down(x, y).commit().wait(30)
+        steps = max(math.ceil(abs(way) / 20), 1)
+        for step in range(1, steps + 1):
+            builder.move(x, y - way * step // steps).commit().wait(20)
         builder.wait(60).up().commit()
         builder.send()
 
@@ -2204,6 +2262,9 @@ class KiboCatchUI(UI):
         unread_left = unread if keep_room else 0
         high_pitch = False
         pitch_leveled = False
+        # Of a kibo above the picture of the level view, see kibo_look()
+        up = None if boss else (self.kibo_sighted or {}).get('up')
+        self.aim_up = 0.
         sidesteps = 0
         consec_refund = refunds = 0
         wait_settle = False
@@ -2230,6 +2291,8 @@ class KiboCatchUI(UI):
         notice_timer = Timer(6, count=12)
         # Bound waiting on an interrupted transition when exiting with a known result (e.g. boss knockback)
         exit_timer = Timer(8, count=16)
+        # A sky that hides the HUD, not the way out of star-link mode: a drag in between may be lost
+        sky_timer = Timer(2, count=3)
         # A last throw that hit can end on the StarLink banner and the catch notice after the card column read
         # "not caught" (live 12-20: 浮蝶 counted missed, its notice on the HUD 3 s later)
         late_timer = Timer(4, count=8)
@@ -2328,7 +2391,8 @@ class KiboCatchUI(UI):
                 if self.ui_additional():
                     continue
                 if result is not None:
-                    if high_pitch and not pitch_leveled:
+                    sky_timer.start()
+                    if high_pitch and not pitch_leveled and (up is None or sky_timer.reached()):
                         # Bright blue sky after a high-elevation throw can mask top-left MAIN_GOTO_MENU
                         self._level_camera_pitch()
                         pitch_leveled = True
@@ -2500,6 +2564,8 @@ class KiboCatchUI(UI):
                 aim_kwargs['quick'] = True
             if boss:
                 aim_kwargs['go_on'] = True
+            if up is not None:
+                aim_kwargs['up'] = up
             aimed = self.starlink_aim(**aim_kwargs)
             # Of this throw only: the next lock may be another species
             progress = self.aim_progress
@@ -2557,7 +2623,7 @@ class KiboCatchUI(UI):
             self.device.click_record_remove(STARLINK_ENTER)
             self.device.click_record_remove(STARLINK_EXIT)
         self.last_card_min_index = card_min_index
-        if high_pitch and not pitch_leveled and self.is_in_main():
+        if (high_pitch and not pitch_leveled or up is not None and self.aim_up > AIM_UP_LEAST) and self.is_in_main():
             self._level_camera_pitch()
         if self._throws_with('caught'):
             result = 'caught'

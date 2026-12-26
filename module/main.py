@@ -10,19 +10,18 @@ from alasio.base.scheduler.scheduler import SchedulerError, SchedulerStop
 from alasio.base.scheduler.task_record import TaskRecord, TaskRecordError
 from alasio.base.state import TaskState
 from alasio.base.timer import getnow
-from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module import notify
 from module.base.server_day import server_day
 from module.base.frames import save_frame
-from module.base.private import is_login_banner, learn_from_plate, privacy_mask
+from module.base.private import privacy_mask
 from module.config._index.task_entry import TaskEntryGenerated
 from module.config.config_file import ConfigFile
 from module.config.portable import BUYING
 from module.config.texts import setting_name, task_name
-from module.error_zip import ErrorZip, error_header
+from module.error_zip import save_error_zip
 from module.exception import (
     BrowserInUseError, ChestKeptError, CloudChannelError, EmulatorNotRunningError, EmulatorStartError,
     FieldCombatBlockedError, GameBugError, GameNotRunningError, GamePageUnknownError, GameStuckError,
@@ -615,6 +614,9 @@ class Scheduler(TaskEntryGenerated):
             if task == 'Home' and (names := self._unstaffed()):
                 self.history.tell('mine_unstaffed', lambda: self._send_explained(
                     'need_you', explain('mine_unstaffed'), extra=('、'.join(names),)))
+            if task == 'Home':
+                from tasks.home.stuck import tell_home_stuck
+                tell_home_stuck(self.config, self.history)
         except Exception as e:
             logger.exception(e)
 
@@ -1127,22 +1129,8 @@ class Scheduler(TaskEntryGenerated):
                     [notify.text(lang, 'APC 已经继续运行', 'APC goes on')])
 
     def _save_error_log(self):
-        """
-        As upstream, with masked screenshots, and a log that says which APC wrote it and opens with every unzip
-        """
-        if 'device' not in self.__dict__ or not self.config.Error.SaveError:
-            return
-        path = f'log/error/{datetime.now():%Y-%m-%d_%H-%M-%S-%f}_{self.config_name}.zip'
-        logger.warning(f'Saving error: {path}')
-        # Before they are masked: the log has to lose the nickname as well. A page may just fade in on another frame
-        plates = [learn_from_plate(data['image']) for data in self.device.screenshot_deque]
-        banner = any(is_login_banner(data['image']) for data in self.device.screenshot_deque)
-        for data in self.device.screenshot_deque:
-            data['image'] = privacy_mask(data['image'], plates=any(plates), banner=banner)
-        with ErrorZip(env.PROJECT_ROOT.joinpath(path), error_header(self.config)) as archive:
-            archive.add_log(logger._writer.file)
-            for file, image in self.device.screenshot_deque_iter():
-                archive.add_image(image, file)
+        if 'device' in self.__dict__:
+            save_error_zip(self.config, self.device)
 
     def _task_loop(self):
         self._started_by_player()

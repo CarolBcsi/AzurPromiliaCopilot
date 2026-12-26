@@ -67,16 +67,17 @@ CAMERA_DRAG_MAX = 360
 CAMERA_DRAG_MIN = 5
 
 
-def camera_drag_start(image):
+def camera_drag_start(image, places=(CAMERA_DRAG_START, *CAMERA_DRAG_ELSE)):
     """
     Args:
         image (np.ndarray | None): Of the world HUD, 1280x720
+        places (tuple[tuple[int, int]]): Where it may begin, the best first
 
     Returns:
         tuple[int, int]: Where a drag that turns the view can begin: not on the marker of a tracked quest
     """
     if not isinstance(image, np.ndarray) or image.ndim != 3:
-        return CAMERA_DRAG_START
+        return places[0]
 
     def white(point):
         x1, y1, x2, y2 = (value + point[k % 2] for k, value in enumerate(MARKER_AROUND))
@@ -84,7 +85,7 @@ def camera_drag_start(image):
         return pixels if pixels >= MARKER_PIXELS else 0
 
     # Before a bright sky all of them are white: the least
-    return min((CAMERA_DRAG_START, *CAMERA_DRAG_ELSE), key=white)
+    return min(places, key=white)
 
 
 def angle_to_point(angle, radius, center=JOYSTICK_CENTER):
@@ -466,8 +467,9 @@ class Joystick:
         distance = degree / self.camera_drag.per_px
         if abs(distance) < CAMERA_DRAG_MIN:
             return False
-        logger.info(f'Camera turn {degree:.0f}')
         x, y = camera_drag_start(getattr(self.device, 'image', None))
+        logger.info(f'Camera turn {degree:.0f}' + (
+            '' if (x, y) == CAMERA_DRAG_START else f', dragged from ({x}, {y}): a marker is at the usual place'))
         builder = self._builder(CONTACT_CAMERA)
         drags = math.ceil(abs(distance) / CAMERA_DRAG_MAX)
         for drag in range(drags):

@@ -235,6 +235,48 @@ class TestHistory:
             scheduler._history_done(task, True, None)
         assert len(sent) == 2 and '特殊' not in sent[1][1]
 
+    @pytest.fixture
+    def after_home(self, monkeypatch, scheduler):
+        """The messages of the others have records of their own"""
+        monkeypatch.setattr(scheduler.history, 'task_done', lambda *args: {'level': {}})
+        monkeypatch.setattr(scheduler, '_tell_event_shop_closing', lambda: None)
+        monkeypatch.setattr(scheduler, '_unstaffed', lambda: [])
+        return lambda task='Home': scheduler._history_done(task, True, None)
+
+    def test_a_chore_of_home_that_stays_stuck(self, monkeypatch, after_home, sent, home_stuck_file):
+        monkeypatch.setattr('tasks.home.stuck.player_lang', lambda config: 'zh-CN')
+        home_stuck_file.save({'feed': [2, server_day()], 'forge': [1, server_day()]})
+        after_home()
+        assert sent == []
+        home_stuck_file.save({'feed': [3, server_day()], 'forge': [1, server_day()]})
+        # not after another task, once a day however often it goes on
+        after_home('HomeCook')
+        assert sent == []
+        for visits in (3, 4):
+            home_stuck_file.save({'feed': [visits, server_day()], 'forge': [1, server_day()]})
+            after_home()
+        (event, title, lines), = sent
+        assert event == 'need_you' and '「奇波餐桌」连续 3 次' in title and len(lines) == 2
+        # each chore has its own
+        home_stuck_file.save({'feed': [5, server_day()], 'forge': [3, server_day()]})
+        after_home()
+        assert len(sent) == 2 and '锻造铺' in sent[1][1]
+
+    def test_a_stuck_chore_that_is_switched_off(self, monkeypatch, after_home, sent, home_stuck_file):
+        # nothing ends its row then, and it is no news on any day after
+        home_stuck_file.save({'feed': [3, '2026-01-01']})
+        after_home()
+        assert sent == []
+
+    @pytest.mark.parametrize('lang, name', [('en-US', '"Food table" got stuck 3 times'),
+                                            ('ja-JP', '「キボの食堂」が3回続けて')])
+    def test_a_stuck_chore_in_the_language_of_the_player(self, monkeypatch, after_home, sent, home_stuck_file, lang,
+                                                         name):
+        monkeypatch.setattr('tasks.home.stuck.player_lang', lambda config: lang)
+        home_stuck_file.save({'feed': [3, server_day()]})
+        after_home()
+        assert name in sent[0][1] and not any('怎么办' in line for line in sent[0][2])
+
     def test_a_full_box_told_by_a_throw(self, monkeypatch, scheduler, sent, kibo_box_file):
         # 奇波盘点 is off, or counted long ago
         from tasks.kibo.box_full import KiboBoxFull

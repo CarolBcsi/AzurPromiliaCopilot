@@ -455,6 +455,11 @@ class KiboSpotLog:
         if data.get('look', 1) != LOOK:
             for entry in self.spots.values():
                 entry.update(zip(('visits', 'sighted'), only_found(entry.get('visits', 0), entry.get('sighted', 0))))
+        if self.spots and not data.get('high'):
+            from tasks.kibo.high import high_camp_at
+            for key, entry in self.spots.items():
+                if entry.get('visits') and high_camp_at(int(key.split(':')[0]), entry['position']) is not None:
+                    entry['visits'] = entry.get('sighted', 0)
 
     @classmethod
     def for_config(cls, config):
@@ -530,4 +535,5 @@ class KiboSpotLog:
         return value
 
     def save(self):
-        self.file.save({'look': LOOK, 'spots': dict(sorted(self.spots.items()))})
+        # The visits below camps high above the ground are forgotten, see forget_high() in high.py
+        self.file.save({'look': LOOK, 'high': True, 'spots': dict(sorted(self.spots.items()))})
