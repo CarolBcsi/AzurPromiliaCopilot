@@ -1,4 +1,5 @@
 """A special kibo at a spot of the farm: SpecialKibo decides, the farm throws nothing of its own."""
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -209,6 +210,10 @@ def test_what_attacks_beside_a_rare_one_is_no_special_one(rare):
     special._LEFT.clear()
     rare.special_once = SimpleNamespace()
     assert rare.farm_special_spot('SPECIAL', None) == 'special' and rare._special_react.call_count == 3
+    # So is the word above a bar that one look of the two read, special_once is not for that
+    special._LEFT.clear()
+    rare.special_look_now = lambda: setattr(rare, '_special_sign_at', time.time())
+    assert rare.farm_special_spot('SPECIAL', None) == 'special' and rare._special_react.call_count == 4
 
 
 def test_a_rare_one_where_another_was_left(rare):
