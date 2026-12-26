@@ -20,7 +20,8 @@ from tasks.combat.field import FIGHT_ATTACK
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.chick_pilot import Motion
 from tasks.explore.minigames.mole_sight import (
-    GLYPH_AT, MOUND_FROM_QUESTION, PLAYER_BOX, VIEW_METRES, mound_y, on_screen, project_x, screen_angle, visible_moles)
+    BEHIND, MOUND_FROM_QUESTION, PLAYER_BOX, VIEW_METRES, glyph_size, mound_y, on_screen, project_x, screen_angle,
+    visible_moles)
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
 
@@ -44,8 +45,6 @@ GONE = .5
 AT_POST = .8
 # Pixels of a push: over 70 she runs, at 85 she goes on by herself after it
 PUSH = 76
-# Metres the camera hangs behind her
-BEHIND = 4.
 
 
 def clear(here, view, hole, rise=0.):
@@ -61,9 +60,9 @@ def clear(here, view, hole, rise=0.):
     dist, angle = math.dist(here, hole[:2]), angle_diff(bearing(here, hole), view)
     if not VIEW_METRES[0] <= dist <= VIEW_METRES[1] or not on_screen(dist, angle):
         return 0.
-    size = GLYPH_AT / (dist + BEHIND)
+    size = glyph_size(dist, angle)
     x = project_x(dist, angle) - MOUND_FROM_QUESTION[0] * size
-    y = mound_y(dist, rise) - MOUND_FROM_QUESTION[1] * size
+    y = mound_y(dist, rise, angle) - MOUND_FROM_QUESTION[1] * size
     left, top, right, bottom = PLAYER_BOX
     if not 40 < x < 1240 or not 130 < y < 640 or left - 10 <= x <= right + 10 and top - 15 <= y <= bottom:
         return 0.
