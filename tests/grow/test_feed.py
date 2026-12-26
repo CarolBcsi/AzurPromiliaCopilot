@@ -74,6 +74,13 @@ class TestWanted:
         grow_record(config, set(), now=T0, refused=rows)
         assert feed.grow_file(config).load()['refused'] == rows
 
+    def test_swaps_of_the_day(self, config):
+        # Grow runs again once a commission gave materials: the report is of all runs of the day
+        for number in range(feed.SWAPS_KEPT + 3):
+            grow_record(config, set(), now=T0, swaps=[{'new': number}] if number else ())
+        rows = feed.grow_file(config).load()['swaps']
+        assert [row['new'] for row in rows] == list(range(3, feed.SWAPS_KEPT + 3))
+
     def test_interval_zero(self, config):
         # Dungeon runs, which has no group Grow: config.Grow is the default there
         config.cross_set('Grow', 'Grow', 'DungeonInterval', 0)

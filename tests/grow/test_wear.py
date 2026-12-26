@@ -12,6 +12,7 @@ from module.base.words import has_word
 from module.config.config import Config
 from tasks.grow import wear
 from tasks.grow.character import Stats
+from tasks.grow.feed import swap_text
 from tasks.grow.gear import GEAR_SLOT_IDS
 from tasks.grow.grow import Grow
 from tasks.grow.keywords import Gear
@@ -237,6 +238,7 @@ def main(clock, monkeypatch):
     monkeypatch.setattr(wear, 'plan_load', lambda config: read)
     monkeypatch.setattr(wear, 'grow_file', lambda config: SimpleNamespace(load=lambda: main.record))
     monkeypatch.setattr(wear, 'apc_version', lambda: '1.0')
+    monkeypatch.setattr(wear, 'save_frame', lambda image, folder, name: f'{folder}/{name}.png')
     return main
 
 
@@ -263,6 +265,35 @@ class TestWear:
         assert clicks(main) == ['REPLACE_CELL', 'REPLACE_SWAP']
         # Nothing waits, the piece is raised in its turn
         assert main.gear_wait is None
+
+    def test_told_why(self, main, monkeypatch):
+        # +0 for +1: the log and the report of the day say from which level on it is better, a frame shows it on
+        frames = []
+        monkeypatch.setattr(wear, 'save_frame', lambda image, folder, name: frames.append((folder, name)) or 'worn.png')
+        main.grow_gear_wear([0], 60)
+        swap, = main.gear_swaps
+        assert (swap['who'], swap['old'], swap['new'], swap['level']) == ('源千代', '望月之芳 +1', '截岳力', 0)
+        assert swap['what'] == 'damage' and swap['set'] == '' and frames == [('grow', 'worn')]
+        # The level of the end of the run
+        monkeypatch.setattr(main, 'grow_gear_plan', lambda rows, level: [(0, RING, 8)])
+        monkeypatch.setattr(main, 'gear_enhance', lambda *args, **kwargs: 5)
+        main.grow_gear_guide([0], 60)
+        assert swap['level'] == 5
+
+    def test_not_told(self, main, monkeypatch):
+        main.device.stays = True
+        main.grow_gear_wear([0], 60)
+        assert main.gear_swaps == []
+
+    def test_set_of_the_plan(self, main):
+        # Three of four: that is what the piece is for
+        names = '激流', '汹潮', '夜幕终曲'
+        wearer, = wear.wearers_of([(2, '星临者', tuple(map(piece, names)), GearPlan(set=11), Stats(9000, 1300, 300))],
+                                  ['星临者'])
+        main.gear_swaps_note([wearer], Choice(moves=(Move(0, piece('未尽的荒路')),), levels=(0,)))
+        swap, = main.gear_swaps
+        assert (swap['set'], swap['pieces']) == ('行旅磨锋', 3)
+        assert '规划的套装行旅磨锋有 3 件了' in swap_text(swap) and '3 pieces of' in swap_text(swap, 'en-US')
 
     def test_only_noted(self, main, monkeypatch):
         # The default: nothing is opened for it

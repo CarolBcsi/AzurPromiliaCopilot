@@ -458,6 +458,22 @@ def _item(key, lang):
     return text(lang, item.cn, item.en or item.cn)
 
 
+def _swapped(data, day, lang):
+    """
+    The gear Grow put on that day over something else, and why
+
+    Args:
+        data (dict): config/<config>.grow.json, `swaps` is of GrowWear.gear_swaps
+        day (str): Of the report
+
+    Returns:
+        list[str]:
+    """
+    from tasks.grow.feed import swap_text
+    return [text(lang, '换装：', 'Gear: ') + swap_text(swap, lang)
+            for swap in data.get('swaps') or [] if swap['day'] == day]
+
+
 def _released(data, row, lang):
     """
     What 自动放生 let go that day, and the free places after it
@@ -571,6 +587,7 @@ def report(config, row, lang='zh-CN', current=True, folder=None, now=None):
     if done:
         lines.append(text(lang, '完成：', 'Done: ') + text(lang, '、', ', ').join(done))
     lines += _released(_side_file(config, 'kibo_box', folder), row, lang)
+    lines += _swapped(_side_file(config, 'grow', folder), row['day'], lang)
     owned = []
     for name, names in AMOUNT_TEXT.items():
         first, last = row['amount'].get(name, (0, 0))

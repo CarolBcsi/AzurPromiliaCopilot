@@ -286,6 +286,22 @@ class TestReport:
         # A run of days ago, and one that found nothing
         assert '规划的装备' not in report(loose, hours=-48) and '规划的装备' not in report({})
 
+    def test_gear_put_on(self, account):
+        account.config.get_all_tasks = lambda: []
+        account.done(NOON)
+        swap = {'day': '2026-12-22', 'who': '源千代', 'old': '燃铁之响 +8', 'new': '暗华缭乱', 'level': 2,
+                'what': 'damage', 'from': 2, 'set': '', 'pieces': 0}
+
+        def report(**changes):
+            self._file(account, 'grow', {'time': int(NOON.timestamp()), 'swaps': [{**swap, **changes}]})
+            return self._report(account)[1]
+
+        assert '换装：源千代：燃铁之响 +8 换成暗华缭乱，从 +2 起全队伤害更高，现在 +2\n' in report()
+        assert '，全队伤害更高，现在 +9' in report(**{'from': 0, 'level': 9})
+        assert '源千代：空位穿上暗华缭乱，现在 +2\n' in report(old='', what='')
+        assert '规划的套装行旅磨锋有 3 件了' in report(set='行旅磨锋', pieces=3)
+        assert '换装' not in report(day='2026-12-21')
+
     def test_queued_kibo_is_ready(self, account):
         account.config.get_all_tasks = lambda: []
         account.done(NOON)
