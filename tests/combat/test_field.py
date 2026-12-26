@@ -280,7 +280,9 @@ class TestKiboFight:
         # As read at the first look, an effect over the name, one letter of the word lost, the JP client
         ['星彩蓝羽西格尼'], ['异色蓝羽西格尼'], ['', '', '星彩蓝羽西格尼'], ['彩蓝羽西格尼'], ['異彩のブルーシィグナ'],
         # A level for the name, one look that says special and then a plain one, and then nothing more
-        ['Lv.58ELITE', '星彩蓝羽西格尼'], ['彩蓝羽西格尼', '蓝羽西格尼', '彩蓝羽西格尼'], ['彩蓝羽西格尼', '']])
+        ['Lv.58ELITE', '星彩蓝羽西格尼'], ['彩蓝羽西格尼', '蓝羽西格尼', '彩蓝羽西格尼'], ['彩蓝羽西格尼', ''],
+        # The word misread, or a letter too many that stays: whoever is expected
+        ['是彩蓝羽西格尼'], ['异也蓝羽西格尼', ''], ['興彩のブルーシィグナ'], ['也蓝羽西格尼'], ['是彩落星猫']])
     @pytest.mark.parametrize('known', [True, False])
     @pytest.mark.parametrize('provoke', [True, False])
     def test_elite_in_its_special_form(self, clock, tmp_path, monkeypatch, names, known, provoke):
@@ -328,8 +330,9 @@ class TestKiboFight:
         assert main.field_fight(timeout=60, shiny_action='starlink_only') == 'shiny'
         assert told[0]['label'].startswith('可能是') and '看不清' in told[0]['action']
 
-    @pytest.mark.parametrize('first', ['钻山蜥', 'Lv.63ELITE'])
-    def test_a_special_one_joins(self, clock, tmp_path, monkeypatch, first):
+    @pytest.mark.parametrize('first, second', [
+        ('钻山蜥', '星彩菜鸡'), ('Lv.63ELITE', '星彩菜鸡'), ('钻山蜥', '是彩菜鸡'), ('钻山蜥', '出菜鸡')])
+    def test_a_special_one_joins(self, clock, tmp_path, monkeypatch, first, second):
         # The bar of a second boss, long after the name of the first one was read: not a hit from its first look on
         from tasks.combat import boss_catch, field as combat_field
         elite, other, began, hits = frame('combat/field_elite'), frame('combat/hp_blue'), time.time(), []
@@ -337,7 +340,7 @@ class TestKiboFight:
         def name(image):
             if (image[14:44] == other[14:44]).all():
                 hits.append(len(main.inputs))
-                return '星彩菜鸡'
+                return second
             return first
 
         monkeypatch.setattr(boss_catch, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
@@ -345,7 +348,7 @@ class TestKiboFight:
         main = field(clock, lambda: elite if time.time() - began < 8 else other)
         assert main.field_fight(timeout=30) == 'shiny'
         # It was fought before, then only away from it
-        assert hits == [len(main.inputs) - 1] and hits[0] > 1
+        assert set(hits) == {len(main.inputs) - 1} and hits[0] > 1
         assert main.inputs[-1][0] == 'hold' and main.inputs[-1][2] > 0
 
     def test_two_plain_names_after_a_doubt(self, clock, monkeypatch):

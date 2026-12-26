@@ -9,6 +9,7 @@ import numpy as np
 from pathlib import Path
 
 from tasks.combat.boss_name import BOSS_NAME_OCR_INTERVAL, BOSS_NAME_SECONDS, BossLetters, BossNames
+from tasks.world.keywords import WorldBoss
 
 COMBAT = Path(__file__).parents[2] / 'collection' / 'combat'
 LOOK = .2
@@ -140,6 +141,24 @@ class TestAnotherBoss:
         assert fight.looks(TWO, ['彩蓝羽西格尼'] + [''] * 99, 2.8) == ('', 2.8)
         assert not fight.names.unsure(fight.now - LOOK)
         assert fight.looks(TWO, [''] * 99, .4) == ('', .4) and fight.names.unsure(fight.now) == '彩蓝羽西格尼'
+
+    def test_the_word_misread(self):
+        # Another one than expected, and its 星彩 was read as 是彩: told by the second reading, not hit before it
+        for boss in (None, WorldBoss.find('WorldBoss_1001010')):
+            fight = known(boss=boss)
+            special, waited = fight.looks(TWO, '是彩环影猴', 5)
+            assert special == '是彩环影猴' and waited == pytest.approx(LOOK)
+
+    def test_a_letter_too_many(self):
+        # 12-07: 落星猫人, 落星猫心, 落星猫 within 1.2 s. No fight is given up for that, it waits until the name is read
+        fight = Fight()
+        assert fight.looks(ONE, ['落星猫人', '落星猫心'] + ['落星猫'] * 9, 5) == ('', pytest.approx(3 * LOOK))
+        assert fight.names.names == ['落星猫'] and fight.number == 4
+
+    def test_a_letter_that_stays(self):
+        fight = Fight()
+        assert fight.looks(ONE, '也环影猴', 3.2) == ('', pytest.approx(3.2))
+        assert fight.names.unsure(fight.now) == '也环影猴' and fight.names.names == []
 
     def test_plain_one(self):
         # Read twice as the first one was, without a wait
