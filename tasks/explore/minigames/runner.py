@@ -2639,7 +2639,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             bool: By the result (_mg_proven), a chest that stood there after it, or the tick on the tent. False if
                 nobody knows: the challenge stays open, its sign or its tent tells the next visit
         """
-        if self._mg_proven or self.chest_count > before_chests or self._mg_ticked:
+        if self._mg_proven or self.chest_count > before_chests or self._mg_ticked or self._mg_chests:
             return True
         here = self.minimap.position
         if (self._mg_ticked is None and self.is_in_main() and not self._mg_exit_unresolved and here is not None
@@ -2755,6 +2755,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             41: self.solve_t41_count_cloud,
         }.get(int(ptype))
 
+    # Of the visit now, see collect_minigame()
+    _mg_chests = _mg_nothing_there = None
     # World enemy groups of the challenge played now, () where nobody looked for a special kibo beside them
     _mg_groups = ()
 
@@ -2834,7 +2836,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         # A solver that knows the stars of a round sets them
         self._mg_stars = self._mg_stars_before = self._mg_ticked = None
         self._mg_proven = False
+        # Reward chests seen closed at the end of the visit
+        self._mg_chests = None
         try:
+            from tasks.explore.minigames import chests_left
             from tasks.explore.minigames.rewards import collect_result, has_pending_gold
             from tasks.explore.minigames.photo_marker import FIRE_LOOKOUTS, PHOTO_LOOKOUTS, observe_photo_marker
 
@@ -2877,6 +2882,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         and self.is_in_main() and not self.appear(POPUP_CONFIRM) and not self.is_flying()):
                     self._mg_dismount()
                     res = observe_camp_marker(self, spec)
+            elif chests_left.due(self, spec):
+                res = chests_left.fetch(self, spec)
             elif has_pending_gold(self, spec):
                 logger.info(f'T{spec.type:02d} pl={spec.id}: resuming earned three-star rewards')
                 self._mg_dismount()
@@ -2910,6 +2917,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # PL20243: the directly rewarded Wumi stayed at 1/1 across three frames.
             # Walking away for a radar check lost the evidence behind the player icon.
             checked = checked or (spec.type == 31 and self._mg_wumi_found)
+            if ((res == DONE or self._mg_stars) and self._mg_chests is None and spec.is_three_star
+                    and spec.type != chests_left.RACE and self.chest_count - before_chests < 3):
+                # Solvers with a claim of their own (T26) go on whatever it brought
+                chests_left.note(self, spec)
+            # Won, and its chests stand there for the next visit
+            checked = checked or bool(self._mg_chests)
             if res == DONE and self.chest_count == before_chests and spec.type not in (4, 21, 29) and not checked:
                 if self._mg_tick_without_chest(spec) is not True:
                     logger.warning(f'Minigame T{spec.type:02d} pl={spec.id}: no chest and no tick on the tent')
@@ -3194,6 +3207,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 from tasks.explore.minigames.race_finish import choose_finish_look
 
                 choose_finish_look(rec, raw)
+            from tasks.explore.minigames.chests_left import choose_looks
+
+            choose_looks(rec, raw)
             targets = rec.filter(raw)
             if 8 in t_list:
                 from tasks.explore.minigames.tiles import tile_route_target

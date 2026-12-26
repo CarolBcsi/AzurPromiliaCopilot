@@ -56,8 +56,10 @@ def test_a_course_played_to_its_end_is_done_with_its_stars(monkeypatch, best, cl
     from tasks.explore.minigames.data import minigame_spec
 
     spec = minigame_spec(20011)
-    ui = SimpleNamespace(_mg_stars=None)
+    ui = SimpleNamespace(_mg_stars=None, _mg_chests=None, chest_count=0)
     asked = []
     monkeypatch.setattr(rewards, 'collect_result', lambda _ui, _spec, gold: asked.append(gold) or claim)
     assert chick._claim_course_tier(ui, spec, best) == expected
     assert ui._mg_stars == stars and asked == [best >= 25]
+    # Nobody saw the chests of the lower tiers: they are looked for later
+    assert ui._mg_chests == (stars if claim == FAILED else None)

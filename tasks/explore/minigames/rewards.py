@@ -12,6 +12,7 @@ from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
+from tasks.explore.minigames.chests_left import note, remember_left
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP
@@ -19,6 +20,11 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 if TYPE_CHECKING:
     from tasks.explore.minigames.runner import WorldMinigames
 
+# Metres on the map from which a row 宝箱 is one of the reward chests: it shows from about 4 m in space
+ROW = 5.
+# Challenges whose round can end anywhere on their ground. Their chests stand at known places and come by the count of
+# the game, so it is no walk to a chest that may not be there
+ON_THE_MAP = (5,)
 OCR_RACE_CRYSTALS = Ocr((612, 407, 668, 433), name='OCR_RACE_CRYSTALS')
 
 
@@ -104,6 +110,54 @@ def _collect_cluster(ui, size, here):
         retry.reset()
         previous = None
     return False
+
+
+def _in_reach(ui, places):
+    """
+    Opens what has a row, wherever she stands. 10105 12-26: the way to the chests ended below their ledge, twice with a
+    row 宝箱 on screen, and nobody pressed it since she had not arrived.
+
+    Returns:
+        int: Chests opened
+    """
+    before = ui.chest_count
+    shown = Timer(.8, count=2)
+    for _ in ui.loop(skip_first=False, timeout=Timer(2., count=3)):
+        if not ui.is_in_main() or ui.is_field_combat():
+            break
+        rows = ui.interact_rows(CHEST_INTERACTIONS)
+        if not rows:
+            if shown.start().reached():
+                break
+            continue
+        here = ui.minimap.update(ui.device.image, rotation=False).position
+        if here is None:
+            continue
+        if min(math.dist(here, p[:2]) for p in places) <= ROW:
+            _collect_cluster(ui, len(rows), here)
+        break
+    return ui.chest_count - before
+
+
+def _turn_to(ui, pos):
+    """
+    She stands at a closed chest and has no row: on its lid, or with her back to it (10105 12-26, .7 m behind it for
+    4 s). Off it and towards it again, as at the chests of the world (ChestOpen.chest_open).
+    """
+    from tasks.chest.indicator import chest_indicators
+    from tasks.map.resource.resource import bearing
+
+    if getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
+        return False
+    here = ui.minimap.update(ui.device.image, rotation=False).position
+    if (here is None or not .15 < math.dist(here, pos[:2]) <= 1.8
+            or not any(i.distance <= 2 for i in chest_indicators(ui))):
+        return False
+    toward = bearing(here, pos)
+    with ui.joystick:
+        ui.joystick.hold((toward + 180.) % 360., .55, run=False)
+        ui.joystick.hold(toward, .3, run=False)
+    return ui.interact_until_gone(CHEST_INTERACTIONS, wait=2.2, settle=.6)
 
 
 def _face_isolated_chest(ui, pos, others):
@@ -288,8 +342,13 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
 
             if ui.is_in_main() and any(i.distance == 0 for i in chest_indicators(ui)):
                 return open_music_remainder(ui, spec, tag)
-        if spec.type != 28 or not ui.is_in_main() or ui.is_field_combat():
+        if not ui.is_in_main() or ui.is_field_combat():
             return False
+        if spec.type != 28:
+            if not _turn_to(ui, pos):
+                return False
+            ui.chest_count += quantity
+            return True
         # A route can arrive on the lid with the character facing away (0 m indicator,
         # no row). Approach from the safe zone, where the chest spawned during delivery.
         end = spec.object_world_pos(spec.objects_by_tag('trigger03')[0])
@@ -423,13 +482,19 @@ def collect_result(ui, spec, *, gold, verified=None):
     if gold and verified:
         remember_gold(ui, spec)
     before = ui.chest_count
-    ui._mg_nothing_there = None
+    ui._mg_nothing_there = ui._mg_chests = None
     reward = ui._mg_claim_all_rewards(spec, require_chest=True)
     opened = ui.chest_count - before
     if opened <= 0:
         # An altar decides by its own finish mark (WorldMinigames.collect_minigame)
-        if ui._mg_nothing_there == spec.id and spec.type != 14:
-            forget_gold(ui, spec)
+        if ui._mg_nothing_there == spec.id:
+            if spec.type != 14:
+                forget_gold(ui, spec)
+        elif gold and verified and ui._mg_chests != 0 and not has_pending_gold(ui, spec):
+            # Three stars, where the record had fewer or the chests are far from the tent. They are fetched later
+            ui._mg_chests = ui._mg_chests or 1
+            remember_left(ui, spec, ui._mg_chests, stars=3)
+            return DONE
         return FAILED
     key = spec.to_route_target().key
     entry = record.entries.setdefault(key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})
@@ -437,6 +502,9 @@ def collect_result(ui, spec, *, gold, verified=None):
     # These three chests do not respawn. A lower result cannot confirm gold,
     # even if a generic 宝箱 prompt was in reach near the gold position.
     total = progress.get('opened', 0) + opened
+    if gold and verified and ui._mg_chests == 0:
+        # The HUD shows none any more: the others were opened before (12035 12-26: 2 of 3, and the tent had its tick)
+        return DONE
     if opened <= total <= 3:
         if gold and (verified or by_chests) and (reward == DONE or total == 3):
             return DONE
@@ -481,32 +549,59 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
     # Race rewards can be several hundred metres from the start. Only approach a reward
     # after the course has actually carried us to its finish, never fly to an unspawned chest.
     here = _music_finish_position(ui, spec) if spec.type == 18 else ui.minimap.position
-    if here is None or min(math.dist(here, pos[:2]) for pos in positions.values()) > 35.0:
+    if here is None or spec.type not in ON_THE_MAP and min(
+            math.dist(here, pos[:2]) for pos in positions.values()) > 35.0:
         logger.info(f'T{spec.type:02d} pl={spec.id}: not at the finish, no tier claim')
         return FAILED
     ui._mg_dismount()
-    if math.dist(here, positions['chest_2'][:2]) > 7.0:
-        if not ui._mg_move_to(spec.plane, positions['chest_2'], threshold=3.0, allow_fly=False, timeout=16.0):
-            return FAILED
-    opened = []
-    empty = 0
     before = ui.chest_count
-    for tag in tags:
+    opened, ui._mg_nothing_there = [], None
+    # A round of these ends anywhere on their ground, on the wrong side of a wall too
+    near = (math.dist(here, positions['chest_2'][:2]) <= 7.0 or math.dist(here, positions['chest_2'][:2]) <= 35.0
+            and ui._mg_move_to(spec.plane, positions['chest_2'], threshold=3.0, allow_fly=False, timeout=16.0))
+    if near:
+        _open_all(ui, spec, positions, opened)
+    else:
+        _in_reach(ui, positions.values())
+    total = ui.chest_count - before
+    if total < 3:
+        left = note(ui, spec)
+        if ((left or left is None and spec.type in ON_THE_MAP) and ui._mg_nothing_there != spec.id
+                and ui.is_in_main() and not ui.is_field_combat()):
+            # Up on an awning, below the ledge they stand on: the way a visit from the map takes (10105, 11027 12-26)
+            logger.info(f'T{spec.type:02d} pl={spec.id}: no way to the reward chests from here, on from a landing')
+            goal = positions['chest_2']
+            if ui.world_goto(spec.plane, goal[:2], threshold=2.5, height=goal[2], landing=True):
+                ui._mg_dismount()
+                _open_all(ui, spec, positions, opened)
+            total = ui.chest_count - before
+            note(ui, spec)
+    if total >= 3:
+        ui._mg_chests = 0
+        remember_left(ui, spec, 0)
+    logger.info(f'T{spec.type:02d} pl={spec.id}: {total} chests opened from {opened}')
+    return DONE if 'chest_2' in opened or total == 3 else FAILED
+
+
+def _open_all(ui, spec, positions, opened):
+    """
+    Args:
+        opened (list[str]): Takes the tags of those opened at their own place
+    """
+    empty, before = 0, ui.chest_count
+    for tag, pos in positions.items():
         if not ui.is_in_main() or ui.is_field_combat():
             break
         # A single interact_until_gone() can clear two rows in succession. A partial
         # group cannot identify gold, but three verified chests account for every tier.
         if open_reward(ui, spec, tag, cluster=tuple(positions.values())):
             opened.append(tag)
-        elif not opened:
-            empty += _nothing_there(ui, positions[tag])
+        elif not _in_reach(ui, positions.values()) and not opened:
+            empty += _nothing_there(ui, pos)
         if ui.chest_count - before >= 3:
             break
-    total = ui.chest_count - before
-    if not total and empty >= 2:
+    if ui.chest_count == before and empty >= 2:
         # 20202 12-21 21:14: 8/10 barrels, then she rolled out of the area with the third roll, which loses the round.
         # She stood 0.3 and 0.4 m from two of the chest places, no chest. The kept gold sent production there again and
         # again, and the challenge was never played.
         ui._mg_nothing_there = spec.id
-    logger.info(f'T{spec.type:02d} pl={spec.id}: {total} chests opened from {opened}')
-    return DONE if 'chest_2' in opened or total == 3 else FAILED

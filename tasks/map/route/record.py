@@ -62,6 +62,10 @@ LOOKS_UNREAD = 3
 # What is kept of a race whose finish chests still stand: three stars, a time too close to tell, fewer stars. 0.3.71 to
 # 0.3.90 wrote 'checked' for a finish without chests, that is nothing to claim
 RACE_FINISHES = ('gold', 'close', 'cleared')
+# What a challenge keeps when it is won again
+KEPT = 'stars', 'counted', 'finish', 'chests'
+# Visits only for the chests of a won challenge before nobody comes for them any more
+CHEST_VISITS = 6
 # Failed on this many server days without being taken in between: unreachable for UNREACHABLE_SECONDS
 UNREACHABLE_DAYS = 2
 UNREACHABLE_SECONDS = 14 * 86400
@@ -147,6 +151,7 @@ class RouteRecord:
         # 'data': objects.json data version an unreachable one was marked with,
         # 'empty': server days a node had nothing there since it was last taken,
         # 'seen': days a daily chest spot was looked at, 1 filled or 0 empty,
+        # 'chests': of a challenge with stars, see chests_left() and look_at_chests(),
         # 'tries', 'solver', 'level': tries of a challenge its solver lost, with which version and 星识等级}
         self.entries = file.load().get('targets', {})
         # 星识等级 of the account, 0 if not known
@@ -174,7 +179,7 @@ class RouteRecord:
         until = respawn_time(target.reborn, now, target.kind)
         taken = self.entries.get(target.key, {}).get('taken', 0) + 1
         seen = self._spot_days(target, now, 1)
-        kept = {k: v for k, v in self.entries.get(target.key, {}).items() if k in ('stars', 'counted', 'finish')}
+        kept = {k: v for k, v in self.entries.get(target.key, {}).items() if k in KEPT}
         self.entries[target.key] = {'status': 'done', 'time': int(now), 'until': None if until == NEVER else int(until),
                                     'fails': 0, 'taken': taken, **seen, **kept}
         if stars is not None:
@@ -316,6 +321,75 @@ class RouteRecord:
         if finish.get('look') == 'due':
             finish['look'] = look
 
+    def chests_left(self, target, count, stars=None):
+        """
+        How many chests of a won challenge still stand there. A fact of its own: it is done or has its stars all the
+        same, and a visit for them starts no round.
+
+        Args:
+            stars (int): Of the round that earned them, if the record is to have them now
+        """
+        entry = self.entries.setdefault(target.key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})
+        old = entry.get('chests', {})
+        keep = ('visits', 'until', 'before') if count and old.get('open') else ('before',)
+        entry['chests'] = {'open': count, **{k: old[k] for k in keep if k in old}}
+        if stars is not None and stars > entry.get('stars', 0):
+            # If there turns out to be nothing it was not won, see chests_unearned()
+            entry['chests']['before'] = entry.get('stars', 0)
+            entry['stars'] = stars
+
+    def chests_missed(self, target, now=None):
+        """A visit for the chests did not get all of them: after half an hour, an hour, ... a day the next one"""
+        now = time.time() if now is None else now
+        chests = self.entries[target.key].setdefault('chests', {})
+        if not chests.get('open'):
+            # Nobody knows, only the look was due: another day
+            chests['late'] = True
+            return
+        chests['visits'] = chests.get('visits', 0) + 1
+        chests['until'] = int(now + min(FAILED_RETRY * 2 ** (chests['visits'] - 1), FAILED_RETRY_LONG))
+
+    def chests_unearned(self, target):
+        """No chest and no tick where a round of three stars was to have left some: it was none"""
+        entry = self.entries[target.key]
+        before = entry['chests'].pop('before', None)
+        if before is not None:
+            entry['stars'] = before
+            if not before:
+                del entry['stars']
+
+    def chests_due(self, target, now=None):
+        """If a visit only for chests is due, of a round won before or the look of look_at_chests()"""
+        chests = self.entries.get(target.key, {}).get('chests')
+        if not chests or target.kind != 'minigame':
+            return False
+        now = time.time() if now is None else now
+        if chests.get('open'):
+            return chests.get('visits', 0) < CHEST_VISITS and now >= chests.get('until', 0)
+        return chests.get('look') == server_day(now) and not chests.get('late')
+
+    def look_at_chests(self, targets, now=None):
+        """
+        Until 0.4.61 the record did not tell if the chests of a won challenge were opened. Each gets one look,
+        LOOKS_A_DAY a day; one that was not reached comes after the others.
+
+        Args:
+            targets: Challenges whose chests stand near their tent
+
+        Returns:
+            list: The chosen ones
+        """
+        today = server_day(time.time() if now is None else now)
+        left = LOOKS_A_DAY - sum(e.get('chests', {}).get('look') == today for e in self.entries.values())
+        waiting = [t for t in targets if self.counted(t) and not self.to_claim(t)
+                   and 'open' not in self.entries[t.key].get('chests', {})
+                   and self.entries[t.key].get('chests', {}).get('look') != today]
+        waiting.sort(key=lambda t: self.entries[t.key].get('chests', {}).get('look', 0))
+        chosen = waiting[:max(0, left)]
+        for target in chosen:
+            self.entries[target.key]['chests'] = {'look': today}
+        return chosen
+
     def confirm(self, target, ticked, now=None):
         """
         The tent of a challenge was seen
@@ -354,6 +428,8 @@ class RouteRecord:
         now = time.time() if now is None else now
         entry = self.entries.get(target.key, {})
         self.finish_looked(target, 'late')
+        if self.chests_due(target, now):
+            self.chests_missed(target, now)
         if self._stays_done(target):
             if self.below_three_stars(target):
                 entry.update(self._solver_tries(target, entry, tried), until=int(now + FAILED_RETRY_LONG))
@@ -370,7 +446,7 @@ class RouteRecord:
         days = sorted(days)
         out = {'status': 'failed', 'time': int(now), 'fails': fails}
         if target.kind == 'minigame':
-            out.update({k: entry[k] for k in ('rewards', 'stars', 'finish') if k in entry})
+            out.update({k: entry[k] for k in ('rewards', 'stars', 'finish', 'chests') if k in entry})
             out.update(self._solver_tries(target, entry, tried))
         if days:
             out['days'] = days
@@ -452,6 +528,8 @@ class RouteRecord:
         """
         now = time.time() if now is None else now
         self.finish_looked(target, 'late')
+        if self.chests_due(target, now):
+            self.chests_missed(target, now)
         if self._stays_done(target):
             return
         empty = set(self.entries.get(target.key, {}).get('empty', []))
@@ -480,7 +558,7 @@ class RouteRecord:
         entry = self.entries.get(target.key, {})
         out = {'status': 'skipped', 'time': int(now), 'until': until}
         if getattr(target, 'kind', '') == 'minigame':
-            out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level', 'finish')
+            out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level', 'finish', 'chests')
                         if k in entry})
         if entry.get('days'):
             out['days'] = list(entry['days'])
@@ -501,7 +579,7 @@ class RouteRecord:
         entry = self.entries.get(target.key)
         if entry is None:
             return True
-        if self.finish_look_due(target, now):
+        if self.finish_look_due(target, now) or self.chests_due(target, now):
             return True
         if self.waits_for_solver(target):
             return False

@@ -246,7 +246,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
             logger.info(f'Held here ({self.world_held}), on by a teleport')
         return bool(self.world_held)
 
-    def world_goto(self, plane, position, threshold=None, height=None, allow_teleport=True):
+    def world_goto(self, plane, position, threshold=None, height=None, allow_teleport=True, landing=False):
         """
         Go to a position: walk from where the player stands or teleport to a landing first, as world_start()
         chooses, then walk around lakes and cliffs with the via points of the walk grid.
@@ -258,6 +258,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
             height (float): y of the position where known (a quest's target): the plans keep to the mesh layer
                 nearest it, and the start's where the walk knows hers (the 灯炭矿场 entrance at 208.7 m under a
                 cliff at 300 m was planned across the two); None plans in 2D as before
+            landing (bool): Start at a landing if one has a way there: the way from where she stands was tried
 
         Returns:
             bool: If arrived
@@ -277,7 +278,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
         standing = here[1] if here is not None and here[0].id == plane.id else None
         held = allow_teleport and self.world_is_held()
         choice = self.world_start(plane, position, standing, radius=self.route_radius(threshold or self.STOP_THRESHOLD),
-                                  height=height, allow_teleport=allow_teleport, landing=held)
+                                  height=height, allow_teleport=allow_teleport, landing=held or landing)
         if choice is None:
             # No walk grid on the plane: walk when it is close, else from the nearest activated landing
             start = None if held else standing
