@@ -209,6 +209,12 @@ HomeLoop:
     Ranch:
       value: keep
       option: [ keep, exchange ]
+    # Dishes the player keeps in the bag, every quality: neither sold by the loop nor picked for the table, see
+    # loop_own_food() in tasks/home/loop/notes.py. 友爱团子 and 幸运甜糕 help to catch kibo
+    KeepDishes:
+      dt: filter-order
+      value: HomeCooking_1034 > HomeCooking_1035
+      option: [ HomeCooking_1034, HomeCooking_1035 ]
     # How long a good waits for a marked-up day before it goes at the base price, see wait_sure() in
     # tasks/home/loop/economy.py
     SaleWait:
