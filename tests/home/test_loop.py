@@ -587,6 +587,13 @@ class TestNotes:
         assert main.loop_state.count('common_item:360005') is None
         assert main.loop_state.count('common_item:305901') == 82
         assert main.loop_state.count('common_item:302011') == 1000
+        # 80 蜜汁 and then 12,000 on a card: 500 or more fits the read in doubt and does not take its place
+        main.loop_state.note_count('common_item:360005', 80, now=now - 2 * HOUR)
+        main.loop_state.note_count('common_item:360005', 12000, now=now - HOUR)
+        main.loop_records()
+        honey = main.loop_state.counts['common_item:360005']
+        assert (honey.value, honey.doubt) == (80, 12000)
+        assert main.loop_state.note_count('common_item:360005', 12000, now=now)
         # a bag not read to its end
         plan.time, plan.stock_full = now + HOUR, False
         plan_save(main.config, plan)
