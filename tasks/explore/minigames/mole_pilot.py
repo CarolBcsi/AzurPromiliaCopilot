@@ -21,6 +21,7 @@ from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.chick_pilot import Motion
 from tasks.explore.minigames.mole_sight import (
     BEHIND, PLAYER_BOX, VIEW_METRES, mark_at, on_screen, screen_angle, visible_moles)
+from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
 
@@ -45,6 +46,8 @@ AT_POST = .8
 # What a swing may meet beside the mole: metres more than it is known to reach, and degrees to a side. A sapling there
 # costs 2 points, and nothing tells that one stands in a hole
 WIDE, SIDE = .6, 60.
+# Degrees the view may be off the one of the post
+TURNED = 20.
 # Pixels of a push: over 70 she runs, at 85 she goes on by herself after it
 PUSH = 76
 
@@ -57,16 +60,90 @@ class Mole:
         first: When it was seen first, the latest it can have come up
         last: When it was seen last
         looks: Pictures it was seen on
+        beside: If a swing at it from where she was would have met another hole
     """
     early: float
     first: float
     last: float
     looks: int = 1
+    beside: bool = False
 
     def there(self, when):
         """How likely it can still be hit at a time, 0 to 1"""
         gone = self.early + UP - QUESTION, self.first + UP - QUESTION
         return min(max((gone[1] - when) / max(gone[1] - gone[0], .01), 0.), 1.)
+
+
+class Heading:
+    """
+    Which way the view looks. It stands for the whole round, the readings do not: on the golden field of 20015 the cone
+    of the minimap was read 33 degrees off for 40 s with nothing moving, 60 degrees off for 10 s and not at all for 19 s
+    (two films of 12-16), and most marks fitted no hole. So where she really went counts for more: her bearing less the
+    angle of the stick is the view.
+    """
+    # What a way counts, and all readings of the cone and all marks of moles together
+    WALK, CONES, MARKS = 15., 20., 10.
+    # Degrees apart that still say the same
+    SAME = 15.
+    # Metres of a way, and how much shorter or longer than the push it may be: along a wall she goes another way too
+    WAY, SHORT, LONG = 1.8, .75, 1.25
+
+    def __init__(self):
+        self.cones, self.marks, self.walks = [], [], []
+        # Her ways as the stick had them, up from where she was at a time of a picture
+        self.sent, self.anchor = Motion(), None
+
+    def cone(self, camera):
+        if camera is not None:
+            self.cones = [*self.cones[-39:], (camera + GotoController.CONE_OFFSET) % 360.]
+
+    def mark(self, view):
+        self.marks = [*self.marks[-19:], view % 360.]
+
+    def went(self, here, taken, delay):
+        """Where she is on a picture"""
+        if self.anchor is None or not 0. < taken - self.anchor[0] < 3.:
+            self.anchor = taken, here
+            return
+        begun, place = self.anchor
+        sent = self.sent.way(begun, taken, delay)
+        far, gone = math.hypot(*sent), math.dist(place, here)
+        if far < self.WAY:
+            if gone < .3 and far < .3:
+                self.anchor = taken, here
+            return
+        self.anchor = taken, here
+        if self.SHORT < gone / far < self.LONG:
+            self.walks = [*self.walks[-5:], (bearing(place, here) - bearing((0., 0.), sent)) % 360.]
+
+    def turned(self, degrees):
+        """The view was turned: the cone is read anew, the ways keep what they told"""
+        self.cones, self.anchor = [], None
+        self.marks = [(v + degrees) % 360. for v in self.marks]
+        self.walks = [(v + degrees) % 360. for v in self.walks]
+
+    def _near(self, view, readings):
+        return [v for v in readings if abs(angle_diff(v, view)) <= self.SAME]
+
+    @property
+    def view(self):
+        """float | None: The bearing most speaks for, None before the first reading"""
+        kinds = (self.cones, self.CONES / 40.), (self.marks, self.MARKS / 20.), (self.walks, self.WALK)
+        every = [v for readings, _ in kinds for v in readings]
+        if not every:
+            return None
+        best = max(every, key=lambda v: sum(len(self._near(v, readings)) * worth for readings, worth in kinds))
+        # A reading is finer than a way, and the middle one of many is right where a third of them are 18 degrees off
+        fine = self._near(best, self.marks) * 2 + self._near(best, self.cones)
+        fine = fine if len(fine) > 2 else self._near(best, every)
+        off = sorted(angle_diff(v, best) for v in fine)
+        return (best + off[len(off) // 2]) % 360.
+
+    @property
+    def sure(self):
+        """If two of her ways say so"""
+        view = self.view
+        return view is not None and len(self._near(view, self.walks)) > 1
 
 
 def clear(here, view, hole, rise=0.):
@@ -178,8 +255,7 @@ class Pilot:
         self.ui, self.spec, self.holes, self.post = ui, spec, [tuple(h) for h in holes], post
         self.floor, self.free, self.see, self.clock = floor, free, see, clock
         self.motion = Motion()
-        # Bearings of the view, by the cone of the minimap and by the moles seen
-        self.views = []
+        self.heading, self.turns = Heading(), 0
         # Hole: Mole, and when the hole was last seen without one, times of pictures
         self.moles, self.empty = {}, {}
         # Hole: when the swing at it hits, and since when its mole was seen, times of pictures
@@ -188,8 +264,8 @@ class Pilot:
         self.looked, self.swing, self.took = None, -math.inf, .35
         # When the last picture was taken, and where she was on it
         self.taken, self.place = -math.inf, None
-        # Until when the swing holds her
-        self.busy = 0.
+        # Until when the swing holds her, and until when the view turns
+        self.busy = self.steady = 0.
         self.strikes = 0
         # Hits and misses from each of REACHES, the one in use, and the swings not known yet: (when, which reach, hole,
         # if the mole was up for sure)
@@ -198,12 +274,9 @@ class Pilot:
 
     @property
     def view(self):
-        """
-        The view stands for the whole round, the middle of all readings is it: a third of them were 18 degrees off
-        (20267, 20505)
-        """
-        off = sorted(angle_diff(v, self.views[-1]) for v in self.views)
-        return (self.views[-1] + off[len(off) // 2]) % 360.
+        """The one of the plan until something tells it"""
+        view = self.heading.view
+        return self.post.view if view is None else view
 
     def look(self, image, fix, now, taken=None):
         """
@@ -226,7 +299,9 @@ class Pilot:
             else:
                 # It may have come too late: 3 of the 9 at 20267 12-26 did, each taken for one that fell short
                 self.swings.remove(swing)
-        self.views = [*self.views[-40:], (fix.camera + GotoController.CONE_OFFSET) % 360.]
+        if taken > self.steady:
+            self.heading.cone(fix.camera)
+            self.heading.went(here, taken, self.motion.delay)
         view, floor = self.view, self.floor(here) if self.floor is not None else None
         shown = set()
         for dist, hole, (column, _) in self.see(image, here, view, self.holes, floor):
@@ -234,7 +309,7 @@ class Pilot:
             shown.add(hole)
             if dist > 2.5 and abs(angle_diff(bearing(here, hole), view)) < 90.:
                 # Where its mark is on the screen tells the view better than the cone
-                self.views += [(bearing(here, hole) - screen_angle(column, dist)) % 360.] * 2
+                self.heading.mark(bearing(here, hole) - screen_angle(column, dist))
             hit, struck = self.struck.get(hole, (-math.inf, None))
             if taken < hit:
                 continue
@@ -296,6 +371,8 @@ class Pilot:
         now = self.clock()
         if self.motion.place is None or now < self.busy - self.took:
             return
+        if self._turn(now):
+            return
         begin = max(now, self.busy)
         # When and where the order takes hold, in the time of the pictures
         when = begin + self.motion.delay
@@ -307,6 +384,10 @@ class Pilot:
                 # The plan checked the ways from the post
                 dist = math.dist(here, self.post.point) + math.dist(self.post.point, hole[:2])
             if not around and not self._alone(here, hole, dist):
+                if not mole.beside:
+                    mole.beside = True
+                    logger.info(f'T24 pl={self.spec.id}: a swing at {hole[:2]} from {here[0]:.1f}, {here[1]:.1f} would '
+                                f'meet another hole, left for now')
                 continue
             run = max(0., dist - REACHES[self.rung]) / RUN
             worth = mole.there(when + run + HIT - .15) / (run + SWING + HIT)
@@ -341,8 +422,27 @@ class Pilot:
         hit = self.swing = then + later
         self.swings.append((hit, rung, hole, mole.there(when + run + HIT) == 1.))
         self.motion.push(hit)
+        self.heading.sent.push(hit)
         self.busy = hit + SWING
         self.struck[hole] = hit + self.motion.delay + HIT, mole
+
+    def _turn(self, now):
+        """
+        Turns the view to the one of the post when her ways say it is another: the cone it was turned by before the
+        round may have been wrong, and then hardly a hole is on the screen
+        """
+        off = angle_diff(self.post.view, self.view)
+        if now < self.steady:
+            return True
+        if abs(off) < TURNED or self.turns >= 2 or not self.heading.sure:
+            return False
+        self.halt()
+        logger.info(f'T24 pl={self.spec.id}: she goes as if the view was {self.view:.0f}, turning it by {off:.0f}')
+        self.turns += 1
+        self.ui.joystick.camera_turn(off)
+        self.heading.turned(off)
+        self.steady = self.clock() + TURN_SECONDS
+        return True
 
     def _alone(self, here, hole, dist):
         """If a swing at a hole, begun as far from it as she does now, meets no other hole"""
@@ -372,6 +472,7 @@ class Pilot:
         joystick.camera = self.view
         joystick.steer(angle, radius=PUSH, after=after)
         self.motion.push(then, angle, RUN)
+        self.heading.sent.push(then, angle - joystick.camera, RUN)
 
     def halt(self, after=0.):
         """Lets the stick go: at her post, and where she must not do anything"""
@@ -379,3 +480,4 @@ class Pilot:
             then = self.clock() + max(after, 0.)
             self.ui.joystick.release(after=after)
             self.motion.push(then)
+            self.heading.sent.push(then)

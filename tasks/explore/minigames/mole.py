@@ -514,7 +514,8 @@ def _rounds(ui, spec, holes, post, pace):
         image = ui.device.image
         # The arrow is not needed here: 59 ms instead of 316 ms on the 12055 16:11 frames
         fix = ui.minimap.update(image, rotation=False)
-        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
+        # The view stands, so a picture without its cone is a good one: 20015 12-16 had none for 19 s in a row
+        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
                 or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
             # She runs on for a look or two, not where nobody knows
             if pilot.lost():

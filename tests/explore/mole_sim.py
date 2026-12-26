@@ -78,23 +78,36 @@ class Round:
         floor: Ground height at a place, None for all at the height of the holes
         rough: Metres the ground at a hole, and where she stands, is higher or lower than the map has it
         sway: Degrees the view turns while she runs, and until it has caught up with her
+        blind: Share of the time the cone of the minimap is read 30 to 75 degrees off or not at all, for 5 to 40 s in a
+            row, as on the golden field of 20015. The view was turned by it before the round
     """
 
     def __init__(self, holes, sign, post, seconds, seed=0, look=.35, late=.2, age=.15, noise=.12, reach=1.7, wide=50.,
-                 root=.45, read=.9, run=4.25, cone=2., check=.15, up=3., shows=2.2, floor=None, rough=.18, sway=2.):
+                 root=.45, read=.9, run=4.25, cone=2., check=.15, up=3., shows=2.2, floor=None, rough=.18, sway=2.,
+                 blind=0.):
         self.random = random.Random(seed)
         self.moles = Moles(holes, seconds, self.random, up=up)
         self.shows, self.floor, self.rough, self.sway = shows, floor, rough, sway
         self.heights = {}
         self.holes, self.seconds, self.now = holes, seconds, 0.
         self.x, self.z = sign[:2]
-        self.view = post.view + self.random.gauss(0, 4)
+        # (until when, degrees the cone is read off, None for not at all)
+        self.cones, until = [], 0.
+        while until < seconds + 40.:
+            until += self.random.uniform(5, 40)
+            lies = blind > 0 and self.random.random() < blind
+            wrong = self.random.choice((-1, 1)) * self.random.uniform(30, 75)
+            self.cones.append((until, 0. if not lies else None if self.random.random() < .3 else wrong))
+        begun = self.cones[0][1]
+        self.view = (post.view + self.random.gauss(0, 4)
+                     - (begun if begun is not None else self.random.uniform(-60, 60))) % 360.
         self.look, self.late, self.age, self.noise, self.read = look, late, age, noise, read
         self.reach, self.wide, self.root, self.run, self.cone, self.check = reach, wide, root, run, cone, check
         self.stick, self.facing, self.held, self.orders, self.swings = None, 0., 0., [], []
         self.pictures = [(0., (self.x, self.z), {})]
         self.scores, self.strikes = [], 0
-        self.joystick = SimpleNamespace(camera=0., steer=self.steer, tap=self.tap, release=self.release, is_down=False)
+        self.joystick = SimpleNamespace(camera=0., steer=self.steer, tap=self.tap, release=self.release,
+                                        camera_turn=self.camera_turn, is_down=False)
 
     def wait(self, seconds):
         end = self.now + seconds
@@ -105,6 +118,8 @@ class Round:
                 _, what, value = self.orders.pop(0)
                 if what == 'stick':
                     self.stick = value
+                elif what == 'turn':
+                    self.view = (self.view + value) % 360.
                 else:
                     self.held = self.now + self.root
                     self.swings.append(self.now + .2)
@@ -136,6 +151,14 @@ class Round:
         self.order('stick')
         self.joystick.is_down = False
 
+    def camera_turn(self, degree):
+        """The drag takes .1 s, and the view a second"""
+        self.wait(.1)
+        for n in range(10):
+            self.orders.append((self.now + self.late + n * .1, 'turn', degree * self.random.uniform(.95, 1.05) / 10.))
+        self.orders.sort(key=lambda o: o[0])
+        return True
+
     def tap(self, point, delay_ms=0):
         self.wait(delay_ms / 1000.)
         self.order('tap')
@@ -166,8 +189,9 @@ class Round:
                 size = GLYPH_AT / depth * self.random.uniform(.85, 1.15) * (1.35 if when - since < .8 else 1.)
                 found.append((x + self.random.gauss(0, 5), y + self.random.gauss(0, 8), size))
         off = self.random.uniform(-18, 18) if self.random.random() < .2 else self.random.gauss(0, self.cone)
-        fix = SimpleNamespace(position=tuple(v + self.random.gauss(0, self.noise) for v in place),
-                              camera=(self.view - GotoController.CONE_OFFSET + off) % 360.)
+        lie = next(c[1] for c in self.cones if c[0] > when)
+        cone = None if lie is None else (self.view - GotoController.CONE_OFFSET + off + lie) % 360.
+        fix = SimpleNamespace(position=tuple(v + self.random.gauss(0, self.noise) for v in place), camera=cone)
         return when, fix, found
 
 

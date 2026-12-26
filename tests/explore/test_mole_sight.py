@@ -106,7 +106,7 @@ def test_question_behind_the_character_or_off_its_hole_is_nobodys():
     # This question would float over a hole straight ahead, on the character's head
     assert sight.behind_player(660, 334)
     assert _read(_night((660, 334)), [('X', 4.8, 1.), ('Y', 3.0, 2.)]) == []
-    assert _read(_night((504, 290)), AFTER) == []
+    assert _read(_night((504, 270)), AFTER) == []
     assert _read(_night((504, 332)), [('E', 7.50, 4.7)]) == []
 
 

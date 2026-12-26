@@ -32,15 +32,16 @@ QUESTION_MIN = .8
 GOLDEN = dict(red=120, red_blue=50)
 GLYPH_SCALES = (.65, .8, .9, 1., 1.1, 1.25, 1.45, 1.7)
 # The camera: metres behind her and over her feet, degrees it looks down. And where the mark floats from the middle of
-# its hole: metres over it and to its right on the screen. By the 13 marks of two rounds of 20267 (12-25, 12-26) on
+# its hole: metres over it and to its right on the screen. By the 13 marks of two rounds of 20267 (12-16, 12-26) on
 # pictures she stood still on, 4 to 9 m away, with the view 3 degrees left of the cone of the minimap (CONE_OFFSET of
 # GotoController) and the focal length of the world: 12 of them within 5 px in the column and 13 in the row, and so are
 # the two of 12055 05:16
 BEHIND, HIGH, DOWN = 2.6, 1.8, 8.
 MARK_UP, MARK_RIGHT = 1.13, .24
 # How far a mark may be from there: degrees the view is off, metres her place and the ground under it and the hole are.
-# On the films of 20267 marks far away were up to 40 px to a side and 17 rows off, those beside her 60 px and 45 rows
-VIEW_OFF, PLACE_OFF, GROUND_OFF = 2.5, .4, .35
+# On the films of 20267 marks far away were up to 40 px to a side and 17 rows off, those beside her 60 px and 45 rows.
+# With .35 m of ground all marks of a simulated round were off when she stood .4 m lower than the map has it
+VIEW_OFF, PLACE_OFF, GROUND_OFF = 2.5, .4, .5
 # Holes the reading looks at
 VIEW_METRES = (1.2, 10.)
 # and the columns of the screen a mark can show in. Until 12-25 only holes up to 34 degrees off the view were read: of
