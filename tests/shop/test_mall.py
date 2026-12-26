@@ -163,7 +163,8 @@ class TestKeepNext:
         scans = []
         monkeypatch.setattr(main, 'shop_scan', lambda *args, **kwargs: scans.append(1) or cards)
         monkeypatch.setattr(main, 'shop_find', lambda grid, goods, *args, **kwargs: cards[goods])
-        monkeypatch.setattr(main, 'shop_buy', lambda grid, dialog, card, count, candidates: count)
+        monkeypatch.setattr(main, 'shop_buy', lambda grid, dialog, card, count, candidates, receipt: count)
+        monkeypatch.setattr(main, 'shop_page', lambda: None)
         bought = main.shop_trade(MALL_GRID, MALL_DIALOG, Shop_502.goods, balance, filter_text=CRISIS_FILTER_DEFAULT,
                                  keep=Shop_502.goods, kibo_wants=None, egg_priority=None)
         return {g.id: n for g, n in bought}, len(scans)

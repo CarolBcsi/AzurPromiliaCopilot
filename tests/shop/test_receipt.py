@@ -62,14 +62,13 @@ class Shop:
         return [(offer.goods, 2) for offer in offers if offer.left != 0]
 
     def buy(self, grid, dialog, card, count, candidates, receipt):
-        # The order of shop_buy(): note, confirm, read, close
+        # The order of shop_buy(): note, confirm, read
         receipt.open(card, count)
         made = self.cut.pop(card.goods, None)
         if made is not False and self.left[card.goods] > 0:
             self.left[card.goods] -= count
         if made is not None:
             raise GameNotRunningError('Cloud session terminated')
-        receipt.result(card.goods, count)
         return count
 
     def trade(self, goods=(A, B), counter='shiny', booked=None):
@@ -122,6 +121,17 @@ def test_earlier_purchases_of_a_cut_run_are_counted(shop):
     with pytest.raises(GameNotRunningError):
         shop.trade()
     assert shop.booked == [(B, 2)]
+
+
+def test_cut_before_the_count(shop):
+    """Bought and read, but the run ends before it is counted: the note is still open"""
+    def book(goods, count):
+        raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        shop.clerk.shop_trade(None, None, [A, B], 10 ** 7, counter='shiny', book=book)
+    assert shop.open == [B.id]
+    shop.trade()
+    assert counted(shop) and shop.open == []
 
 
 def test_no_limit_to_read(shop):
@@ -343,7 +353,6 @@ def not_told(shop, monkeypatch, result, made):
     def buy(grid, dialog, card, count, candidates, receipt):
         monkeypatch.setattr(shop.clerk, 'shop_buy', shop.buy)
         receipt.open(card, count)
-        receipt.result(card.goods, result)
         shop.left[card.goods] -= count if made else 0
         return result
 

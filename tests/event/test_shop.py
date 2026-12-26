@@ -256,6 +256,20 @@ class TestFirst:
         main.shop_trade(mod.EVENT_SHOP_GRID, None, GOODS, 3000, filter_text=ORDER, save=True, counter='event')
         assert made == {'scans': 2, 'bought': [(1001513, 4)]}
 
+    def test_settled_closes_the_need_of_the_first(self, monkeypatch):
+        # 普通的灵粹 is only bought for the plan, a purchase that was cut off closes its need: the goods missed after it
+        # are not skipped for that
+        monkeypatch.setattr('tasks.shop.clerk.ConfigFile', receipt_file())
+        main, made = self.trade(monkeypatch, [None] * 2, [{1001617: (-1, ()), 1001615: (-1, ())}] * 2)
+        monkeypatch.setattr(Game, 'shop_page_shown', lambda *args, **kwargs: True)
+        for ident in (1001512, 1001513):
+            monkeypatch.setitem(SOLD, ident, 0)
+        goods = next(g for g in GOODS if g.id == 1001617)
+        ShopReceipt(main.config, 'event').open(ShopCard(goods=goods, button=None, left=30, price=1), 2)
+        main.shop_trade(mod.EVENT_SHOP_GRID, None, GOODS, 1000, filter_text=(ECHO, 'growth', '特级星赐启辉礼盒'),
+                        needs=[(essence('普通的灵粹'), 2), (essence('涌动的灵粹'), 3)], save=True, counter='event')
+        assert made == {'scans': 2, 'bought': []}
+
     @staticmethod
     def trade(monkeypatch, seen, unread=({}, {})):
         """

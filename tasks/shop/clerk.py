@@ -109,12 +109,13 @@ class ShopReceipt:
             bought (int): What a look at the page says, UNMOVED or UNTOLD. The note stays then, with the mark
                 `unmoved`: if the limit is refreshed before the next look, that says that nothing was bought
         """
-        notes = self.pending()
+        before = notes = self.pending()
         if bought >= 0:
             notes = [n for n in notes if n['id'] != goods.id]
         elif bought == UNMOVED:
             notes = [{**n, 'unmoved': True} if n['id'] == goods.id else n for n in notes]
-        self._save(notes)
+        if notes != before:
+            self._save(notes)
 
     def pending(self):
         """
@@ -328,11 +329,11 @@ class ShopClerk(ShopUI):
             card (ShopCard):
             count (int):
             candidates (list[ShopGoods]): Goods of the shop
-            receipt (ShopReceipt | None): Keeps the purchase until it is read
+            receipt (ShopReceipt | None): Gets the purchase before it is made. It stays open, the caller closes it with
+                ShopReceipt.result() once the purchase is counted
 
         Returns:
-            int: How many were bought, read on the card after. UNMOVED or UNTOLD if nothing tells that they were, the
-                receipt stays open then
+            int: How many were bought, read on the card after. UNMOVED or UNTOLD if nothing tells that they were
 
         Pages:
             in: the page of the grid, the card in view
@@ -353,10 +354,7 @@ class ShopClerk(ShopUI):
         if receipt is not None:
             receipt.open(card, quantity)
         self.device.click(dialog.confirm)
-        bought = self.shop_bought(grid, dialog, card, quantity, candidates, page=page, others=others)
-        if receipt is not None:
-            receipt.result(goods, bought)
-        return bought
+        return self.shop_bought(grid, dialog, card, quantity, candidates, page=page, others=others)
 
     def shop_page(self):
         """
@@ -716,6 +714,9 @@ class ShopClerk(ShopUI):
             goods = ShopGoods.instances[note['id']]
             count, guess, more = self.shop_settle_receipt(
                 note, cards, candidates, page_shown=self.shop_page_shown(grid, page))
+            if count > 0 and book is not None:
+                # Before the note is closed: cut off in between, it is counted twice rather than never
+                book(goods, count)
             receipt.result(goods, count)
             if not more:
                 buyable = [g for g in buyable if g != goods]
@@ -727,8 +728,6 @@ class ShopClerk(ShopUI):
             settled.append((goods, count))
             if guess:
                 assumed.append((goods, count))
-            if book is not None:
-                book(goods, count)
             if budget is not None and goods_class(goods) != GACHA:
                 budget = max(budget - goods.price * count, 0)
                 plan_kwargs['budget'] = budget
@@ -738,6 +737,11 @@ class ShopClerk(ShopUI):
                 plan_kwargs['caps'] = {**caps, item: max(caps[item] - count * max(int(goods.item[2] or 1), 1), 0)}
             plan_kwargs.update(still_needed(goods, count, needs=plan_kwargs.get('needs'),
                                             enough=plan_kwargs.get('enough')))
+        if notes:
+            # What was settled may have closed the need of `first`, other goods that were missed may come first now
+            first = missed()
+            if first is not None and first not in unclear:
+                unclear.append(first)
         plan = plan_purchase(shop_offers(cards, buyable), balance, **plan_kwargs)
         if save and unclear:
             order = purchase_order(cards, looked, buyable=orderable, **plan_kwargs)
@@ -774,11 +778,11 @@ class ShopClerk(ShopUI):
                 note = next((n for n in receipt.pending() if n['id'] == card.goods.id), None)
                 if note is not None:
                     count = self.shop_look_again(grid, note, candidates, sections=sections, page=page)
-                    receipt.result(card.goods, count)
                     # the grid is where that look ended
                     cur_view = getattr(self, '_shop_scan_view', cur_view)
             if count < 0:
                 # Nothing is counted, the next trade looks it up first
+                receipt.result(goods, count)
                 untold.append(goods)
                 bought.append((goods, 0))
                 if count == UNMOVED:
@@ -790,6 +794,7 @@ class ShopClerk(ShopUI):
             self.shop_spent += goods.price * count
             if count > 0 and book is not None:
                 book(goods, count)
+            receipt.result(goods, count)
         planned = {g: n for g, n in plan}
         logger.attr('ShopPlanned', plan_text(plan))
         logger.attr('ShopBought', plan_text(bought))
