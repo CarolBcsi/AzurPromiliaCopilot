@@ -607,6 +607,10 @@ class TestTraining:
         monkeypatch.setattr(main, 'train_enter', lambda: pytest.fail('opened'))
         self.counted(main, bug(**changes))
         assert why in main.evolve_waits(BUG, 6012)
+        # Who carries it is only seen where 自动放生 is open
+        assert ('自动放生还没有开放' in main.evolve_waits(BUG, 6012)) == ('marked' in changes)
+        monkeypatch.setattr(train_page, 'release_open', lambda config: True)
+        assert '自动放生' not in main.evolve_waits(BUG, 6012)
 
     def test_evolve_waits_for_the_box(self, main, monkeypatch):
         """Not known as a whole: no row of the form is no sign that there is no partner"""

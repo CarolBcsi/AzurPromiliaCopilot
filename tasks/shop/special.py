@@ -153,7 +153,6 @@ class SpecialExchangeUI(ShopClerk, GrowthShop, WorldInteract, World):
                                      steady=False, reserve=conf.ShellReserve, record=self.shop_codex,
                                      labour=self.shop_labour, keep=Shop_130100.goods if conf.KeepNext else None,
                                      **wants)
-            self.growth_fed(bought, wants['needs'])
             after = self.shop_balance(self.special_shells)
             logger.attr('Balance', f'{shells} -> {after}, spent {spent(bought)}')
             eggs = sum(n for goods, n in bought if goods_class(goods) == 'eggs')
@@ -163,6 +162,8 @@ class SpecialExchangeUI(ShopClerk, GrowthShop, WorldInteract, World):
                 self.config.KiboEggWeek.update()
                 if eggs:
                     self.config.KiboEggWeek.add(eggs)
+            # Last: the eggs of the week count, whatever happens to the plan
+            self.growth_fed(bought, wants['needs'])
         self.ui_goto(page_main)
         return sum(n for _, n in bought) if shells >= 0 else -1
 

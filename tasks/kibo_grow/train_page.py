@@ -34,7 +34,7 @@ from tasks.grow.character import POPUP_BLANK
 from tasks.kibo.box import KiboBox, species_named
 from tasks.kibo.box_inspector import (
     RELEASE_PAGE_OK, kibo_factor_chip, kibo_factor_names, kibo_gold_pixels, kibo_parse_stat_grade, kibo_score_bars,
-    kibo_stat_grade, release_page_rewards, release_page_scores)
+    kibo_stat_grade, release_open, release_page_rewards, release_page_scores)
 from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.release import specials_unseen
@@ -609,15 +609,16 @@ class KiboTrain(KiboFeed):
         blurred = not_read(box, species.id)
         if blurred:
             places = '、'.join(f'{k.house}-{k.row + 1}-{k.col + 1}' for k in blurred[:5])
-            return f'小屋 {places} 的奇波没读全，可能是陪练'
+            return f'小屋 {places} 的奇波没读全，可能是陪练。不当陪练的话给它上锁就不再等'
         kept = self.train_kept(box)
         stays = Counter(kept[kibo.slot] for kibo in box if kibo.species_id == species.id and kibo.slot in kept)
         logger.info(f'潜能训练 {species.cn}：进化前还有这些不当陪练 {dict(stays)}')
         if stays[SPECIALS_UNSEEN]:
-            return f'{SPECIALS_UNSEEN}，先不用同形态的当陪练'
+            return f'{SPECIALS_UNSEEN}（{species.cn}这条进化线），先不用同形态的当陪练'
         box = [kibo for kibo in box if kibo.slot not in kept]
         if partner_houses(box, frozenset({species.id})):
-            return '有同形态的奇波今天还没看过谁带着、谁在工作，不知道能不能当陪练'
+            why = '' if release_open(self.config) else '（自动放生还没有开放，只有它的页面看得到）'
+            return f'有同形态的奇波今天还没看过谁带着、谁在工作{why}，不知道能不能当陪练'
         trained = BoxKibo(house=0, row=-1, col=-1, score=score, species_id=species.id, name=species.cn)
         rules = replace(self.train_rules(), reads=1)
         if all(partner_stays(kibo, trained, rules) for kibo in box):

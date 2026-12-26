@@ -119,6 +119,20 @@ class TestCount:
         # The attack was not read after the last 源脉蜕变
         assert not visit(FIRST, veins={'源千代': {**row, 'node': 1, 'atk': 0}}).looks
 
+    @pytest.mark.parametrize('at, materials, taps, looks, node', [
+        # As counted, and tips that do not read: it waits
+        (FOURTH, ('', '星云伊欧的回响', '尤尼'), 0, 3, 4), (FOURTH, (), 0, 3, 4),
+        # 注能 3 is not pressed yet: the page asks for another fruit. The tap tells, and the count begins anew
+        (FIRST + 2, ('', '饱满的源脉果', '尤尼'), 2, 6, 0)])
+    def test_count_of_an_earlier_day(self, visit, at, materials, taps, looks, node):
+        """A wrong count may not hold it back for ever"""
+        row = {'species': KIBO.id, 'stage': 4, 'node': 4, 'atk': 0, 'day': '2026-12-20', 'short': []}
+        out = visit(at, materials=materials, veins={'源千代': row})
+        assert (out.taps, out.looks, out.row['node']) == (taps, looks, node)
+        assert (out.log.actions[-1] == WAITS) == (taps == 0)
+        # On the same day it is known
+        assert not visit(FOURTH, veins={'源千代': {**row, 'day': grow.server_day()}}).looks
+
     def test_bag_not_known(self, visit):
         # Read to a part only: the game refuses the fourth
         out = visit(FIRST - 1, echoes=3, full=False)
