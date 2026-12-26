@@ -34,6 +34,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.field import FIELD_REFUSED
+from tasks.combat.state import JOYSTICK_RADIUS
 from tasks.explore.minigames.camp_catch import (
     CATCH_FROM, CLOSE_ENOUGH, CLOSER, COMBAT, _busy, chest_state, read_guards, special_near)
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, CampLabels
@@ -84,6 +85,8 @@ CLEAR_M = 8.
 WATCH_FLOOR_M = 4.
 # Seconds between two readings of the name of a boss bar that stays
 BAR_READ_SECONDS = 1.5
+# Result of a bout that somebody joined who is not fought
+LEAVE = 'leave'
 # Seconds a clear special-kibo scan (census and big map) covers the following bouts
 SCAN_FRESH = 60.
 
@@ -440,7 +443,10 @@ def _guards_alone(ui):
             name = boss_name_ocr(image)
             if boss_name_says_special(name) or is_boss_name(name) and not ui._mg_plate_gate.resolves(name):
                 ui.control_release()
-                raise PursuitStopped(f'a wild {name} joined, not one of the guards', 'avoid')
+                if ui.is_auto_fighting():
+                    # The game's own auto battle hits on, a push of the stick takes over from it
+                    ui.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=.1)
+                raise PursuitStopped(f'a wild {name} joined, not one of the guards', LEAVE)
         # At least 1, also where the dots under the bar are not read
         lives = max(bar.lives, 1)
 
@@ -470,6 +476,11 @@ def _bout(ui, spec, bouts, provoke, deadline):
     except PursuitStopped as exc:
         ui.device.screenshot_interval_set()
         logger.warning(f'T12 pl={spec.id}: bout stopped, {exc}')
+        if exc.result == LEAVE:
+            # Away at once: a menu does not open in a fight, and then what attacks is fought back, whoever it is
+            # (field_leave_combat). If no teleport works, `_field_turned` keeps it from that until one does
+            ui._field_turned = True
+            ui.field_go_away()
         return SKIP
     finally:
         ui._mg_provoked = False

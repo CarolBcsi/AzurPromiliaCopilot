@@ -185,18 +185,22 @@ def test_pl20286_nothing_is_struck_before_the_big_map_was_asked(monkeypatch, bus
     camp[0]._mg_move_to.assert_not_called()
 
 
+@pytest.mark.parametrize('auto', [False, True])
 @pytest.mark.parametrize('bars, outcome', [
     # The bar of the ELITE guard was there first and read twice, then that of the 辣鸡 after it, or in its place
     ([(1, 'Lv.63 ELITE')] * 3 + [None, (1, '辣鸡')], SKIP), ([(1, 'Lv.63 ELITE')] * 3 + [(3, '辣鸡')], SKIP),
     ([(0, 'Lv.63 ELITE')] * 3 + [(0, '辣鸡')], SKIP), ([(1, '异色幽灯'), None], SKIP),
     ([(1, 'Lv.63 ELITE'), None] * 3, DONE), ([(1, '')] * 3, DONE), ([(1, 'own')] * 3, DONE)])
-def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome):
+def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome, auto):
     from tasks.combat import boss_catch
 
     camp = _camp(monkeypatch, pl=20286, readings=[Reading(camp_catch.COMBAT)],
                  chest=lambda bouts: OPEN if bouts else SEALED)
     ui, own = camp[0], KiboSpecies.find(500180).cn
-    ui.control_release = Mock()
+    ui.control_release, ui.joystick_hold = Mock(), Mock()
+    ui.is_auto_fighting, ui._field_turned = (lambda: auto), False
+    # Nothing is fought back either should the teleport fail
+    ui.field_go_away = Mock(side_effect=lambda: struck.append(ui._field_turned))
     monkeypatch.setattr(boss_catch, 'boss_bar', lambda image: image and boss_catch.BossBar(.5, image[0]))
     monkeypatch.setattr(boss_catch, 'boss_name_ocr', lambda image: image[1].replace('own', own))
     # Time for the next reading of a bar that stays
@@ -212,8 +216,10 @@ def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome)
 
     ui.field_fight.side_effect = fight
     assert _run(*camp) == outcome
-    assert struck == (bars if outcome == DONE else bars[:[b and b[1][0] in '辣异' for b in bars].index(True)])
-    assert ui.control_release.call_count == (outcome == SKIP)
+    left = outcome == SKIP
+    assert struck == (bars[:[b and b[1][0] in '辣异' for b in bars].index(True)] + [True] if left else bars)
+    assert (ui.control_release.call_count, ui.joystick_hold.call_count) == (left, left and auto)
+    assert ui.field_go_away.call_count == left
     assert ui._mg_stranger is None
 
 
@@ -228,6 +234,9 @@ def test_a_bout_asks_for_a_stranger_on_every_picture_before_a_hit(monkeypatch):
     assert ui.field_special_kibo() is None and asked == ['special']
     ui._mg_stranger = asked.append
     assert ui.field_special_kibo() is None and asked == ['special', 'picture', 'special']
+    # What the end of such a bout asks of it, and that no fallback hits back meanwhile
+    assert all(callable(getattr(ui, name)) for name in ('field_go_away', 'joystick_hold', 'is_auto_fighting'))
+    assert ui.FIELD_CAN_LEAVE and ui._field_turned is False
 
 
 def test_only_the_camp_with_an_attacking_kibo_is_landed_at_from_outside_its_alarm():
