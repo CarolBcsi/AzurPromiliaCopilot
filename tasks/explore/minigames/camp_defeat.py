@@ -26,6 +26,7 @@ import math
 import time
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
+from functools import lru_cache
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -94,19 +95,31 @@ def watch_target(target):
     Returns:
         RouteTarget: With another position, or `target` itself for any other camp
     """
-    from tasks.explore.minigames.cage_route import _clear_pad
-    from tasks.explore.minigames.stronghold import _dry_height
-    from tasks.map.route.walk import load_walk
-
     spec = minigame_spec(target.ref)
     roster = camp_roster(spec) if target.spawner == 12 else None
     if roster is None or not (roster.catchable and roster.fights):
         return target
-    walk = load_walk(target.plane)
+    place = _watch_place(spec.id)
+    return target if place is None else replace(target, position=place[0], height=place[1])
+
+
+@lru_cache(maxsize=None)
+def _watch_place(pl):
+    """
+    Returns:
+        tuple | None: (x, z) and height of the place nearest to the chest, None if there is none. Some seconds of work,
+            and every planning asks
+    """
+    from tasks.explore.minigames.cage_route import _clear_pad
+    from tasks.explore.minigames.stronghold import _dry_height
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(pl)
+    walk = load_walk(spec.plane)
     if walk.mesh is None or walk.mesh.vertex_y is None or walk.mesh.tags is None:
-        return target
+        return None
     guard = spec.object_world_pos(spec.objects_by_spawner(99010, 99016)[0])
-    others = [(x, z) for x, z, y, ident, *_ in load_objects(target.plane).rows('challenge') if ident != spec.wm_id]
+    others = [(x, z) for x, z, y, ident, *_ in load_objects(spec.plane).rows('challenge') if ident != spec.wm_id]
     places = []
     for deg in range(0, 360, 15):
         angle = math.radians(deg)
@@ -119,10 +132,7 @@ def watch_target(target):
         line = walk.line(place, spec.pos[:2])
         if not (line.water or line.steep or line.is_blocked):
             places.append((math.dist(place, spec.pos[:2]), place, height))
-    if not places:
-        return target
-    _, place, height = min(places)
-    return replace(target, position=place, height=height)
+    return min(places)[1:] if places else None
 
 
 def tag_bearing(camera, tag):
@@ -191,8 +201,11 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     # PL20307 12-15 13:57: the deer were seen, then lost during the 35 s big-map look that followed. The scan comes
     # first now and covers SCAN_FRESH seconds of bouts; a stale one is renewed before the next provoke
     if roster.fights and _busy(ui):
-        logger.warning(f'T12 pl={spec.id}: attacked before the big map could be asked for special kibo, leaving')
-        return SKIP
+        # One picture without the main page is no attack
+        ui._mg_settle(.5)
+        if _busy(ui):
+            logger.warning(f'T12 pl={spec.id}: attacked before the big map could be asked for special kibo, leaving')
+            return SKIP
     reason = special_near(ui, spec, guard)
     if reason:
         logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
@@ -413,14 +426,11 @@ def _guards_alone(ui):
     from tasks.combat.boss_catch import boss_bar, boss_name_ocr, boss_name_says_special, is_boss_name
     from tasks.explore.minigames.camp_boundary import PursuitStopped
 
-    previous = getattr(ui.minimap, 'observer', None)
     again = Timer(BAR_READ_SECONDS)
     lives = 0
 
-    def observe(image, fix):
+    def look(image):
         nonlocal lives
-        if previous is not None:
-            previous(image, fix)
         bar = boss_bar(image)
         if bar is None:
             lives = 0
@@ -434,11 +444,11 @@ def _guards_alone(ui):
         # At least 1, also where the dots under the bar are not read
         lives = max(bar.lives, 1)
 
-    ui.minimap.observer = observe
+    ui._mg_stranger = look
     try:
         yield
     finally:
-        ui.minimap.observer = previous
+        ui._mg_stranger = None
 
 
 def _bout(ui, spec, bouts, provoke, deadline):

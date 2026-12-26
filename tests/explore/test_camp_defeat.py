@@ -171,12 +171,16 @@ def test_pl20286_the_big_map_then_the_guard_that_attacks_then_the_others(monkeyp
     assert steps == ['map', 'chest', False, False, True]
 
 
-@pytest.mark.parametrize('busy, special', [(True, None), (False, 'special_kibo marker within 40 m')])
+@pytest.mark.parametrize('busy, special', [
+    ((True, True), None), ((False,), 'special_kibo marker within 40 m'),
+    # The main page was not seen on one picture
+    ((True, False), 'special_kibo marker within 40 m')])
 def test_pl20286_nothing_is_struck_before_the_big_map_was_asked(monkeypatch, busy, special):
     camp = _camp(monkeypatch, pl=20286, readings=[Reading(camp_catch.COMBAT)], special=[special])
-    monkeypatch.setattr(camp_defeat, '_busy', lambda ui: busy)
+    looks = iter(busy)
+    monkeypatch.setattr(camp_defeat, '_busy', lambda ui: next(looks))
     assert _run(*camp) == SKIP
-    assert camp_defeat.special_near.call_count == (not busy)
+    assert camp_defeat.special_near.call_count == (special is not None) and not list(looks)
     camp[0].field_fight.assert_not_called()
     camp[0]._mg_move_to.assert_not_called()
 
@@ -193,7 +197,6 @@ def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome)
                  chest=lambda bouts: OPEN if bouts else SEALED)
     ui, own = camp[0], KiboSpecies.find(500180).cn
     ui.control_release = Mock()
-    other = ui.minimap.observer = Mock()
     monkeypatch.setattr(boss_catch, 'boss_bar', lambda image: image and boss_catch.BossBar(.5, image[0]))
     monkeypatch.setattr(boss_catch, 'boss_name_ocr', lambda image: image[1].replace('own', own))
     # Time for the next reading of a bar that stays
@@ -203,7 +206,7 @@ def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome)
     def fight(**kwargs):
         ui.bouts += 1
         for bar in bars:
-            ui.minimap.observer(bar, None)
+            ui._mg_stranger(bar)
             struck.append(bar)
         return 'win'
 
@@ -211,7 +214,20 @@ def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome)
     assert _run(*camp) == outcome
     assert struck == (bars if outcome == DONE else bars[:[b and b[1][0] in '辣异' for b in bars].index(True)])
     assert ui.control_release.call_count == (outcome == SKIP)
-    assert ui.minimap.observer is other and other.call_count == len(struck) + (outcome == SKIP)
+    assert ui._mg_stranger is None
+
+
+def test_a_bout_asks_for_a_stranger_on_every_picture_before_a_hit(monkeypatch):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames.runner import WorldMinigames
+
+    asked = []
+    monkeypatch.setattr(WorldCollectibles, 'field_special_kibo', lambda self: asked.append('special'))
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.device = SimpleNamespace(image='picture')
+    assert ui.field_special_kibo() is None and asked == ['special']
+    ui._mg_stranger = asked.append
+    assert ui.field_special_kibo() is None and asked == ['special', 'picture', 'special']
 
 
 def test_only_the_camp_with_an_attacking_kibo_is_landed_at_from_outside_its_alarm():
