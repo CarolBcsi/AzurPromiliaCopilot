@@ -176,3 +176,32 @@ def test_story_dungeon_entrance():
     # A talk elsewhere has no door
     talk = step_objectives(quest, QuestTarget.find(10201906).step_keyword, QuestTarget.find(10201906))[0]
     assert step_door(talk) is None
+
+
+def test_follow_npc_that_waits(monkeypatch):
+    # It walks on once she is within its few metres. A few metres behind it she stood 5 m off for two minutes (JP live
+    # 12-26): seen at the same place again, the walk goes to it
+    from types import SimpleNamespace
+
+    from module.config.config import Config
+    from tasks.story import story
+    from tasks.story.keywords import QuestTarget
+    from tasks.story.tracker import QuestState
+    target = QuestTarget.find(32200802)
+    state = QuestState(quest=target.quest_keyword, target=target, text=target.cn)
+    main = story.StoryQuest(Config('template'), device=SimpleNamespace(screenshot=lambda: None, image=None))
+    walked, looks = [], [15, 15, 18]
+    main.story_tracker = lambda: state if looks else None
+    main.is_in_main = lambda: True
+    main.story_minimap_target = lambda plane, marker: None
+    main.world_locate = lambda timeout=None: (SimpleNamespace(id=100000), (0., 0.))
+    main.world_goto = lambda plane, position, threshold: walked.append(position[0])
+    monkeypatch.setattr(story, 'load_walk', lambda plane: plane)
+    monkeypatch.setattr(story, 'quest_marker',
+                        lambda image, kind: SimpleNamespace(distance=looks.pop(0), held=False, bearing=0.))
+    # A second for each look
+    now = iter(range(1000, 2000))
+    monkeypatch.setattr(story.time, 'time', lambda: next(now))
+    main.story_follow(state, SimpleNamespace(path_points=[(0., 0., 0.), (40., 0., 0.)], plane=100000))
+    along = 15 - int(story.FOLLOW_SLACK)
+    assert walked == [along - story.FOLLOW_BEHIND, along, along + 3 - story.FOLLOW_BEHIND]

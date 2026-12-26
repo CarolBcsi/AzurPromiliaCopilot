@@ -5,8 +5,9 @@ The story page of the client (pageStory, client data 35614636) draws both states
 and lettering: white while AUTO is off, while it is on the gold that SKIP next to it always has. So STORY_AUTO matches
 either and the colour tells them apart, measured against SKIP on the same frame: a fade dims both, a compressed
 picture (cloud gaming) lets the colour of the sky behind into both. On 408 different frames of CN and JP, all with AUTO
-off, SKIP is 0.07 to 0.34 more golden than AUTO. AUTO on was not seen live yet: drawn over 500 backgrounds it is as
-golden as SKIP, and within 0.05 of it on 99 of 100 after a JPEG of quality 75.
+off, SKIP is 0.07 to 0.34 more golden than AUTO. AUTO on, a talk of 78 seconds on JP (12-26): within 0.02 of SKIP, the
+button has a lit frame as well. While it comes in after the tap and in the last frame of the scene a picture of JPEG
+quality 75 is up to 0.09 off, one frame each: two looks have to agree before a tap (StoryQuest.PLAY_AUTO_OFF).
 """
 import numpy as np
 

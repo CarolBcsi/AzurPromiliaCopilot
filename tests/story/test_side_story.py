@@ -623,6 +623,33 @@ class TestRead:
         assert quest_marker(main.device.image).distance == 784
         assert quest_marker(main.device.image, 2) is None
 
+    @image('story/jp_tracker_side.webp')
+    def test_tracker_jp(self, main: SideQuest, jp):
+        # The finished main story (準備中 / to be continued...) above it, the map to go to below it
+        main.side_active_quest = Quest.find(322008)
+        main.device.screenshot = lambda: main.device.image
+        state = main.story_tracker()
+        assert state.quest.id == 322008 and state.target.id == 32200801 and state.goto
+
+    @pytest.mark.parametrize('name, line, target', [
+        # Over a bright scene the end or the beginning of the name is lost (JP live 12-26). Two others share its name
+        ('一期の縁結び', '小玉について進む', 32200802),
+        ('期の縁結び・2', '小玉について進む', 32200802),
+        ('一期の縁結び・2', '小玉について進む', 32200802),
+        # Neither the quest nor its target
+        ('一期の縁結び', 'レノを探す', None),
+        ('縁', '小玉について進む', None),
+        ('波の音', '小玉について進む', None),
+    ])
+    def test_name_cut_off(self, jp, name, line, target):
+        main = SideQuest(Config('template'), device=SimpleNamespace())
+        main.side_active_quest = Quest.find(322008)
+        state = main.side_state(self.entry(name, line))
+        if target is None:
+            assert state is None or state.target is None
+        else:
+            assert state.quest.id == 322008 and state.target.id == target
+
     def entry(self, name, line):
         return TrackerEntry(name=name, colour=-124., lines=[line])
 
