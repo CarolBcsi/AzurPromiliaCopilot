@@ -7,6 +7,7 @@ from alasio.testing.screenshot import image
 from assets.home.cook.asset import COOK_START
 from assets.home.farm.asset import FARM_COLLECT, SEED_DEPOSIT, SEED_SLOT_EMPTY
 from assets.home.hub.asset import HOME_COLLECT, HOME_COLLECT_RANCH
+from module.base.server_day import server_day
 from module.exception import (
     ChestKeptError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError, GameNotRunningError,
     GamePageUnknownError, GameStuckError, GameTooManyClickError, GuideWaitsError, RequestHumanTakeover, TaskStop)
@@ -675,6 +676,30 @@ class TestHomeOrder:
             assert done[:at] + done[at + 2:] == [step for step in whole if step not in lost]
             # tried again on the next visit
             assert bool(self.tech.Day) == (name != 'tech')
+
+    def test_stuck_visits_are_counted(self, monkeypatch, home_stuck_file):
+        for visits in (1, 2):
+            self.run(monkeypatch, stuck={'feed': GameStuckError})
+            assert home_stuck_file.load()['feed'] == [visits, server_day()]
+        # another one on the next visit, and the first is over it
+        self.run(monkeypatch, stuck={'forge': GameStuckError})
+        assert home_stuck_file.load()['forge'][0] == 1 and 'feed' not in home_stuck_file.load()
+        # the scheduler has a message of its own for a task that fails
+        with pytest.raises(GameStuckError):
+            self.run(monkeypatch, stuck={'feed': GameStuckError}, way_out=False)
+        assert 'feed' not in home_stuck_file.load()
+
+    def test_every_chore_has_a_name(self):
+        import inspect
+        import re
+
+        from module.config.texts import setting_name
+        from tasks.home.home import Home
+        from tasks.home.stuck import CHORE_NAMES
+        chores = re.findall(r'self\.chore\(self\.(\w+)', inspect.getsource(Home.run))
+        assert len(chores) > 10 and set(chores) == set(CHORE_NAMES)
+        for lang in ('zh-CN', 'en-US', 'ja-JP'):
+            assert all(setting_name(group, arg, lang) != arg for group, arg in CHORE_NAMES.values())
 
     def test_needs_of_the_visit_before(self, monkeypatch):
         # HomeProduce would use up what the forge and the buildings are to get
