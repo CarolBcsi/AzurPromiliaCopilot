@@ -6,6 +6,7 @@ from alasio.base.exception import GameNotRunningError, GameStuckError
 from alasio.testing.screenshot import image
 
 from module.config.config import Config
+from module.history import DayHistory
 from tasks.story import parking, progress, story
 from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.parking import ParkedStep, parked_reason, parked_text, step_key, step_place
@@ -271,9 +272,17 @@ class TestOpenAnswer:
     """A scene asks for an answer that is the player's while no step is at work: only a restart leaves it"""
 
     @pytest.fixture
-    def run(self, record, monkeypatch):
+    def told(self, monkeypatch, tmp_path):
+        """Titles of the messages to the player, no channel took them"""
+        out = []
+        monkeypatch.setattr(story, 'DayHistory', lambda config: DayHistory(config, folder=str(tmp_path)))
+        monkeypatch.setattr(story.notify, 'notify_lang', lambda config: 'zh-CN')
+        monkeypatch.setattr(story.notify, 'send', lambda config, event, title, lines: out.append(title))
+        return out
+
+    @pytest.fixture
+    def run(self, record, told, monkeypatch):
         """Returns a function(story) that runs the task: its calls and the minutes until the next run"""
-        monkeypatch.setattr(story.notify, 'send', lambda *args, **kwargs: None)
         monkeypatch.setattr(story, 'quests_call', lambda config: None)
 
         def run(main):
@@ -308,12 +317,14 @@ class TestOpenAnswer:
         assert run(main) == (['RestartGame'], [story.STORY_YIELD])
         assert record.parked.reason == 'choice'
 
-    def test_before_the_first_step(self, run, record):
-        # No step of this run led to it: none is parked for it, and no restart every few minutes
-        main = Story(None, None)
-        main.story_state = lambda: self.asks(main)
-        assert run(main) == (['RestartGame'], [story.STORY_ANSWER])
-        assert record.parked is None and '需要你自己选择' in main.config.StoryQuest.Status
+    def test_before_the_first_step(self, run, record, told):
+        # No step of this run led to it: none is parked for it. One more look today, not a restart every hour
+        for delay in (story.STORY_ANSWER, 'update'):
+            main = Story(None, None)
+            main.story_state = lambda: self.asks(main)
+            assert run(main) == (['RestartGame'], [delay])
+            assert record.parked is None and '需要你自己选择' in main.config.StoryQuest.Status
+        assert told == ['主线：有一段剧情要你自己选'], 'the player is told once'
 
     def test_after_the_last_step(self, run):
         main = Story(None, None)

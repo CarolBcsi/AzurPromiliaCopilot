@@ -10,6 +10,7 @@ from alasio.testing.screenshot import image
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from module.exception import GameStuckError, GameTooManyClickError, OtherDeviceError
+from module.history import DayHistory
 from tasks.story import side_journal, side_story, story
 from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.marker import quest_marker
@@ -36,6 +37,16 @@ def project(tmp_path, monkeypatch):
     from module.config.config_file import ConfigFile
     for module in (side_story, side_journal):
         monkeypatch.setattr(module, 'ConfigFile', lambda config, name: ConfigFile(config, name, folder=str(tmp_path)))
+
+
+@pytest.fixture(autouse=True)
+def told(monkeypatch, tmp_path):
+    """Titles of the messages to the player, no channel took them"""
+    out = []
+    monkeypatch.setattr(story, 'DayHistory', lambda config: DayHistory(config, folder=str(tmp_path)))
+    monkeypatch.setattr(story.notify, 'notify_lang', lambda config: 'zh-CN')
+    monkeypatch.setattr(story.notify, 'send', lambda config, event, title, lines: out.append(title))
+    return out
 
 
 @pytest.fixture
@@ -113,6 +124,10 @@ class Runner(SideQuest):
         if outcome == 'scene':
             self.hud = False
             skip_store.mark_skipped(quest, 0, 'scene')
+            return 'skipped'
+        if outcome == 'choice':
+            skip_store.mark_skipped(quest, 0, 'choice')
+            run.skipped[quest.cn] = '将能源装置送给电锯螳:choice'
             return 'skipped'
         if outcome == 'advanced':
             run.steps += 1
@@ -254,17 +269,29 @@ class TestDay:
         main.run()
         assert len(main.begun) == 1 and main.calls == ['RestartGame'] and main.delays == [side_story.RETRY_MINUTES]
 
-    @pytest.mark.parametrize('name', ['journal_side_list', 'ui_goto_main'])
-    def test_decision_beside_the_quests(self, name):
+    @pytest.mark.parametrize('name, reason, title', [
+        ('journal_side_list', 'choice', '有一段剧情要你自己选'), ('ui_goto_main', 'choice', '有一段剧情要你自己选'),
+        ('journal_side_list', 'scene', '有一段剧情没有放完')])
+    def test_scene_beside_the_quests(self, name, reason, title, told):
         # While the quest log is read, on the way back at the end: a restart, no failed task
         def asks(*args, **kwargs):
             main.hud = False
-            raise StoryScene('choice')
+            raise StoryScene(reason)
 
         main = Runner([], {})
         setattr(main, name, asks)
         main.run()
         assert main.calls == ['RestartGame'] and main.delays == [side_story.RETRY_MINUTES]
+        # It came back after the restart: enough for today, and the player is told once
+        main.run()
+        assert main.calls == ['RestartGame'] * 2 and main.delays[1:] == ['update']
+        assert told == [f'支线：{title}']
+
+    def test_decision_in_a_quest(self, told):
+        main = Runner([ECHO, WAVES], {ECHO.id: 'choice', WAVES.id: 'scene'})
+        main.run()
+        assert told == [f'支线「{ECHO.cn}」：有一段剧情要你自己选'] and main.calls == []
+        assert main.delays == ['update'], 'the quest is off for today'
 
     def test_scene_left_without_restart(self):
         main = Runner([ECHO, WAVES], {ECHO.id: 'scene', WAVES.id: 'scene'})

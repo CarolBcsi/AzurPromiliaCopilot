@@ -259,6 +259,9 @@ class SideQuestRun:
     quests: list = field(default_factory=list)
     skipped: dict = field(default_factory=dict)
     end: str = ''
+    # Reason of a scene beside the quests that the player has to play, 'choice' if it waits for an answer: no quest is
+    # skipped for it
+    answer: str = ''
     indoors: str = ''
     started: float = field(default_factory=time.time)
 
@@ -818,6 +821,7 @@ class SideQuest(SideJournal, StoryQuest):
         except StoryScene as e:
             logger.warning(f'SideQuest: a scene came up beside the quests, {e}')
             run.end = 'scene'
+            run.answer = str(e)
         if run.end != 'scene' and self.story_indoors is not None and self.world_locate(timeout=2) is None:
             plane = self.story_indoors
             run.indoors = plane.cn
@@ -933,14 +937,20 @@ class SideQuest(SideJournal, StoryQuest):
         if not restart:
             try:
                 self.ui_goto_main()
-            except StoryScene:
+            except StoryScene as e:
                 # It began after the last quest
-                restart, run.end = True, 'scene'
+                restart, run.end, run.answer = True, 'scene', str(e)
         if restart:
             self.config.task_call('RestartGame')
         if run.steps:
             quests_call(self.config)
-        if run.end in ('retry', 'scene'):
+        for name, why in run.skipped.items():
+            if why.split(':')[-1] == 'choice':
+                self.story_answer_tell((f'支线「{name}」', f'Side quest 「{name}」'))
+        if run.answer and not self.story_answer_tell(('支线', 'Side quests'), run.answer):
+            # Again after the restart: not one every half an hour
+            turn_delay(self.config, more=False)
+        elif run.end in ('retry', 'scene'):
             self.config.task_delay(minute=RETRY_MINUTES)
         else:
             turn_delay(self.config, more=run.end == 'time')
