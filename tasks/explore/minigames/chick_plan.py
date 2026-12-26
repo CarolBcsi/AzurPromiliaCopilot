@@ -41,7 +41,7 @@ MOVES = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 class Step:
     """
     `how`: run, lift, glide, fold. `points`: (x, z, feet, lowest, highest) of the corners, the last two of the floor
-    since the corner before, or where she folds her leaves. `height`: of her feet at its end
+    since the corner before, or where she takes off or folds her leaves. `height`: of her feet at its end
     """
     how: str
     points: tuple
@@ -952,6 +952,9 @@ class Planner:
                 points = tuple((*place(c), height, height, height) for c, _ in cells)
             elif how == 'fold':
                 points = (*place(at), height, height, height),
+            elif how == 'lift':
+                floor = self.height(at)
+                points = (*place(self.cell(at)), floor, floor, floor),
             if not points and how in ('run', 'glide'):
                 if out:
                     out[-1] = out[-1][0], out[-1][1] | took

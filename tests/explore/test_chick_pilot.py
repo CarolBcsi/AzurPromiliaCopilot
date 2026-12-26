@@ -9,8 +9,8 @@ from tests.explore.chick_sim import Screen, play, shut_in
 from tasks.explore.minigames import chick, chick_field
 from tasks.explore.minigames.chick_feet import Feet
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
-from tasks.explore.minigames.chick_pilot import LATE, ROUND, Compass, Motion, Pilot
-from tasks.explore.minigames.chick_plan import EDGE, RUN, Planner
+from tasks.explore.minigames.chick_pilot import AT, LATE, ROUND, Compass, Motion, Pilot
+from tasks.explore.minigames.chick_plan import EDGE, RUN, Planner, Step
 from tasks.explore.minigames.data import minigame_specs
 
 SPEC = SimpleNamespace(id=1, plane=100000, pos=(0., 0., 50.))
@@ -676,6 +676,42 @@ def test_the_floors_of_every_course(pl):
     # She starts on a floor, and there is a way to all seeds in the time of a round
     assert abs(here.floor(spec.pos[:2], .5)) < 1.
     assert not course.first(spec.pos[:2]).left
+
+
+def test_a_lift_is_given_its_take_off(plan):
+    steps = [s for s, _ in plan.steps(plan.first((0., 0.)))]
+    run, lift = next((a, b) for a, b in zip(steps, steps[1:]) if b.how == 'lift')
+    assert run.how == 'run' and math.dist(run.points[-1][:2], lift.points[0][:2]) < .01
+    assert lift.points[0][2] == pytest.approx(run.height)
+
+
+@pytest.mark.parametrize('metres, taps, blocks', ((1., 2, 0), (.1, 1, 1)))
+def test_after_a_lift_under_a_roof_she_goes_to_the_take_off_first(plan, metres, taps, blocks):
+    # 20011 12-26, 10106: the last metre is timed by the clock. She took off 1.2 m before the place, came up against the
+    # same roof, folded her leaves, and so on for the rest of the round
+    clock = [5.]
+    pilot = _pilot(plan, clock)
+    pilot.motion.place, pilot.motion.time = (0., 0.), 5.
+    pilot.height, pilot.sure = 3., 1.
+    lift, done = Step('lift', ((1.2, 0., 0., 0., 0.),), 7.), []
+
+    def follow(points):
+        x, z = pilot.motion.place
+        pilot.motion.place = min(x + metres, points[0][0]), z
+        return True
+
+    def look():
+        clock[0] += .3
+
+    pilot.follow, pilot.look = follow, look
+    pilot.tap = lambda: done.append(('tap', pilot.motion.place))
+    pilot._block = lambda towards: done.append(('block', pilot.motion.place))
+    pilot._loose = lambda *args, **kwargs: None
+    # The first time as ever: beside it nobody knows of the roof
+    assert not pilot.do(lift) and done == [('tap', (0., 0.))]
+    assert not pilot.do(lift)
+    assert [what for what, _ in done].count('tap') == taps and [what for what, _ in done].count('block') == blocks
+    assert math.dist(done[-1][1], (1.2, 0.)) < AT or blocks
 
 
 def test_a_course_without_its_floors_is_not_played(monkeypatch, tmp_path):
