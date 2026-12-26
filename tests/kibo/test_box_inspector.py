@@ -1,5 +1,6 @@
 from dataclasses import replace
 
+import cv2
 import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
@@ -753,6 +754,33 @@ class TestSigns:
         img = image_load(collection('kibo/release_outfit.webp'))
         assert self.signs(img) == {(1, 0): SIGN_OUTFIT}
         assert sum(kibo_slot_has_pill(img, *slot) for slot in box_occupied_slots(img)) == 9
+
+    @pytest.mark.parametrize('shape', ['disc', 'diamond', 'heart', 'cross', 'blue', 'green', 'beside'])
+    def test_another_red_sign(self, shape):
+        """Of the size of the "!" and at its place, the "!" in another colour, and the "!" with something below it"""
+        img = image_load(collection('kibo/box_locks.webp')).copy()
+        row, col = 4, 2
+        assert kibo_slot_sign(img, row, col) == '' and not kibo_slot_is_locked(img, row, col)
+        x, y, red, white = 126 + 104 * col + 37, 114 + 111 * row - 43, (222, 92, 92), (245, 235, 235)
+        mark = img[y - 9:y + 10, x - 9:x + 10]
+        if shape in ('blue', 'green'):
+            mark[:] = mark[..., [2, 1, 0] if shape == 'blue' else [1, 0, 2]]
+        elif shape == 'beside':
+            img[y + 10:y + 18, x - 2:x + 14] = (90, 120, 200)
+        else:
+            mark[:] = mark[0, 0]
+            if shape == 'diamond':
+                cv2.fillPoly(img, [np.array([(x, y - 8), (x + 8, y), (x, y + 8), (x - 8, y)])], red)
+            elif shape == 'heart':
+                for side in (-3, 3):
+                    cv2.circle(img, (x + side, y - 2), 4, red, -1)
+                cv2.fillPoly(img, [np.array([(x - 7, y), (x + 7, y), (x, y + 7)])], red)
+            else:
+                cv2.circle(img, (x, y), 7, red, -1)
+            if shape == 'cross':
+                cv2.line(img, (x - 3, y - 3), (x + 3, y + 3), white, 2)
+                cv2.line(img, (x + 3, y - 3), (x - 3, y + 3), white, 2)
+        assert self.signs(img) == {(row, col): SIGN_UNKNOWN}
 
     @pytest.mark.parametrize('x, y, sign', [
         (-46, -8, SIGN_OUTFIT), (-46, -46, SIGN_UNKNOWN), (34, -46, SIGN_UNKNOWN), (34, -8, SIGN_UNKNOWN)])
