@@ -26,7 +26,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Running unattended**
 - Starts the game, waits for resource updates, and restarts after 04:00 to claim the monthly card and the sign-in.
-- Skips story dialogues, and revives the team when everyone is down in the open world.
+- Skips story dialogues (the main story and the quests can be set to play them), and revives the team when everyone is down in the open world.
 
 **Error Handling**
 - Unknown dialogs are only left by close, cancel or back. APC never confirms them and never presses a button with a price.
@@ -98,7 +98,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - You can pick one of the two events, all endings only or a certain ending, and limit the time of a turn. The game keeps a run that is not finished, the next turn goes on with it.
 - Missions and ending rewards that are done are claimed the same day, whatever the goal.
 - An event that asks for a part of the story first waits, and the daily report says so. With "Unlock Events Early" on, APC opens it with the game's 提前体验, which changes the order of the story.
-- An event that then wants a quest of its own (such as 开幕，狩猎盛典！) has it played, its story skipped (can be turned off).
+- An event that then wants a quest of its own (such as 开幕，狩猎盛典！) has it played (can be turned off). Its scenes are skipped or played as set for the side quests.
 - If the page that opens is not the one of the event, nothing on it is clicked, you get a message and the next try is tomorrow.
 
 **Stamina Potions**
@@ -377,13 +377,14 @@ What is spent cannot be got back, so buying is off by default: look at the class
 
 **Main Story** (in development, off by default)
 - Advances the main story in idle time: only when no other task is due, and it gives way after the step at hand.
-- Follows the quest like a player, talks, fights and hands items in. Scenes are skipped by default, or played with the game's AUTO.
+- Follows the quest like a player, talks, fights and hands items in. Scenes are skipped by default, or played with the game's AUTO (not proven in the live game yet).
 - A step it cannot do (story dungeons, puzzles, lost fights, missing items) is left after a try or two. "Progress" names the step and what to do by hand, and you get a message.
 - Once you have done that step, or tick "Try Again", it goes on.
 - Does not change your team.
 
 **Side Quests** (in development, off by default)
 - Advances the 长路余音 side quests you have accepted, first those it can finish by itself, then by reward.
+- Scenes of side and event quests are skipped by default, or played, set apart from the main story (not proven in the live game yet).
 - Hands in what a quest asks for when it is in the bag. Missing items and steps it cannot do (photos, kibo duels, story dungeons) leave a screenshot and are tried again the next day.
 - A quest without progress in 3 tries waits for the next day too.
 - Afterwards it tracks the side quest you had tracked before.

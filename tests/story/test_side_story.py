@@ -68,6 +68,8 @@ class Runner(SideQuest):
         self.delays, self.calls = [], []
         # The run of the event quests before the side quests
         self.event = side_story.SideQuestRun(end='done')
+        # Part of the time limit a run spends on scenes that are played
+        self.scenes = 0
         # Whether the world HUD shows, and whether the rescue brings it back
         self.hud, self.rescued, self.rescues = True, True, 0
         self.config.task_call = lambda task, force_call=True: self.calls.append(task)
@@ -119,6 +121,7 @@ class Runner(SideQuest):
         if isinstance(outcome, float):
             # Part of the time limit it is in this quest until the time is up
             self.clock.sleep(self.config.SideQuest.TimeLimit * 60 * outcome)
+            self.scenes_seconds += self.config.SideQuest.TimeLimit * 60 * self.scenes
             return 'time'
         return outcome
 
@@ -211,6 +214,14 @@ class TestDay:
     def test_rest_of_a_run_is_not_counted(self, slices):
         # Begun late, or a stop of the scheduler ended the run
         main, slow, other = slices([.2] * 5)
+        for _ in range(5):
+            main.run()
+        assert main.begun == [slow] * 5 and SideQuestSkipStore(main.config).slow == {}
+
+    def test_played_scenes_are_not_counted(self, slices):
+        # Setting Scenes: auto. The run was over in the middle of a long story, the quest is not slow
+        main, slow, other = slices([1.] * 5)
+        main.scenes = .6
         for _ in range(5):
             main.run()
         assert main.begun == [slow] * 5 and SideQuestSkipStore(main.config).slow == {}

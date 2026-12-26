@@ -18,6 +18,10 @@ SideQuest:
   args:
     # The quests of tab 活动任务 first, the ones that open an event
     EventQuest: true
+    # As StoryQuest.Scenes, for the side quests and the quests of events
+    Scenes:
+      value: skip
+      option: [ skip, auto ]
     TimeLimit:
       value: 30
       range: 5~240

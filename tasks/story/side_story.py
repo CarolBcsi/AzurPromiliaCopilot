@@ -326,6 +326,8 @@ class SideQuest(SideJournal, StoryQuest):
     # State of QUEST_TAB with these quests
     side_tab = 'side'
     story_dark_grace = SIDE_SCENE_DARK_GRACE
+    # Also for the quests of an event, which are done here or in the EventSim task
+    story_scenes_task = 'SideQuest'
     side_active_quest = None
 
     def side_match(self, name):
@@ -461,11 +463,7 @@ class SideQuest(SideJournal, StoryQuest):
         last = None
         # A step that is done fades out before the next one comes in
         misses = Timer(1.5, count=1)
-        timeout = Timer(8, count=8).start()
-        for _ in self.loop(skip_first=skip_first_screenshot):
-            if timeout.reached():
-                logger.warning('Side quest tracker not readable')
-                return None
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=(8, 8)):
             if not self.is_story_hud():
                 self.ui_additional()
                 continue
@@ -493,6 +491,8 @@ class SideQuest(SideJournal, StoryQuest):
                 logger.attr('SideTracker', state)
                 return state
             last = state
+        logger.warning('Side quest tracker not readable')
+        return None
 
     def story_state(self):
         """
@@ -509,11 +509,7 @@ class SideQuest(SideJournal, StoryQuest):
         logger.hr(f'Side target {state.quest.cn}', level=3)
         self.ui_ensure(page_main)
         opened = False
-        timeout = Timer(12, count=12).start()
-        for _ in self.loop():
-            if timeout.reached():
-                logger.warning('Side target: tracker tap opened nothing')
-                break
+        for _ in self.loop(timeout=(12, 12)):
             if self.appear(BIGMAP_GOTO_WORLD):
                 opened = True
                 break
@@ -527,6 +523,8 @@ class SideQuest(SideJournal, StoryQuest):
                 continue
             if self.ui_additional():
                 continue
+        else:
+            logger.warning('Side target: tracker tap opened nothing')
         if not opened:
             self.ui_goto_main()
             return None
@@ -849,7 +847,7 @@ class SideQuest(SideJournal, StoryQuest):
 
             self.track_player((quest.cn, quest.jp))
             skip_store.add_try(quest)
-            steps, begun = run.steps, time.perf_counter()
+            steps, scenes, begun = run.steps, self.scenes_seconds, time.perf_counter()
             try:
                 outcome = self.side_run_quest(quest, deadline, skip_store, run)
             except GameNotRunningError:
@@ -868,9 +866,11 @@ class SideQuest(SideJournal, StoryQuest):
                     break
             if outcome == 'time':
                 skip_store.clear_tries(quest)
-                # Not for the rest of a run, nor for one that a stop of the scheduler ended early
+                # Not for the rest of a run, nor for one that a stop of the scheduler ended early. The minutes of the
+                # scenes that were played say nothing about the quest
                 whole = self.config.SideQuest.TimeLimit * 60 * SIDE_SLICE_SHARE
-                if run.steps == steps and time.perf_counter() - begun >= whole:
+                worked = time.perf_counter() - begun - (self.scenes_seconds - scenes)
+                if run.steps == steps and worked >= whole:
                     skip_store.add_slow(quest)
                 run.end = 'time'
                 break

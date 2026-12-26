@@ -347,15 +347,15 @@
     "OpeningQuest": {
       "zh-CN": {
         "name": "自动做活动的开启任务",
-        "help": "活动要求先完成它自己的任务（例如「开幕，狩猎盛典！」）时，从活动页面直接前往并做完，任务里的剧情会直接跳过。只确认这一种提示，提到任何消耗的都会取消。关闭或做不了时通知你自己完成。剧情没到的活动不会因此提前开放，那是上面单独的「提前解锁活动」，默认关闭。"
+        "help": "活动要求先完成它自己的任务（例如「开幕，狩猎盛典！」）时，从活动页面直接前往并做完，任务里的剧情跳过还是播放，按「推进支线」里的「剧情」设置。只确认这一种提示，提到任何消耗的都会取消。关闭或做不了时通知你自己完成。剧情没到的活动不会因此提前开放，那是上面单独的「提前解锁活动」，默认关闭。"
       },
       "en-US": {
         "name": "Play the Opening Quest",
-        "help": "If an event first wants a quest of its own (such as 开幕，狩猎盛典！), go there from the page of the event and finish it. The story of the quest is skipped. Only that question is confirmed, one that names any cost is cancelled. If this is off or the quest can not be done, you are told to finish it. It does not open an event before the story got there: that is Unlock Events Early above, a setting of its own that is off by default."
+        "help": "If an event first wants a quest of its own (such as 开幕，狩猎盛典！), go there from the page of the event and finish it. Its scenes are skipped or played as set under Side Quests, Scenes. Only that question is confirmed, one that names any cost is cancelled. If this is off or the quest can not be done, you are told to finish it. It does not open an event before the story got there: that is Unlock Events Early above, a setting of its own that is off by default."
       },
       "ja-JP": {
         "name": "イベントの開始クエストを自動で行う",
-        "help": "イベントが、先にそのイベント自身のクエスト（例：「開幕、狩猟の祭典！」）を終えることを求めるとき、イベント画面からそのまま移動して終わらせます。クエスト内のストーリーはスキップします。確定するのはこの種類の案内だけで、何かを消費する案内はすべてキャンセルします。OFF のとき、または終わらせられないときは、ご自身で終えるように通知します。ストーリーがまだ届いていないイベントが、これで早く開放されることはありません。それは上にある別の設定「イベントを早期解放」で、既定では OFF です。"
+        "help": "イベントが、先にそのイベント自身のクエスト（例：「開幕、狩猟の祭典！」）を終えることを求めるとき、イベント画面からそのまま移動して終わらせます。クエスト内のストーリーをスキップするか再生するかは、「サブクエスト進行」の「ストーリー」の設定に従います。確定するのはこの種類の案内だけで、何かを消費する案内はすべてキャンセルします。OFF のとき、または終わらせられないときは、ご自身で終えるように通知します。ストーリーがまだ届いていないイベントが、これで早く開放されることはありません。それは上にある別の設定「イベントを早期解放」で、既定では OFF です。"
       }
     }
   }
