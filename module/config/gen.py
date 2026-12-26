@@ -204,7 +204,9 @@ class Generator(IndexGenerator):
         from tasks.home.cards import CARD_TIERS, tier_recipes
         from tasks.home.cook import cook_recipes
         from tasks.home.feed import food_options
-        data = deep_set(data, keys='HomeCook.args.Recipe.option', value=[r.name for r in cook_recipes()])
+        dishes = [r.name for r in cook_recipes()]
+        data = deep_set(data, keys='HomeCook.args.Recipe.option', value=dishes)
+        data = deep_set(data, keys='HomeLoop.args.KeepDishes.option', value=dishes)
         # every food the game data has an icon for, see tasks/home/strip.py
         data = deep_set(data, keys='HomeFeed.args.Foods.option', value=[f.name for f in food_options()])
         for tier, key in zip(CARD_TIERS, ('BasicCard', 'BlueCard', 'BossCard')):
@@ -232,8 +234,9 @@ class Generator(IndexGenerator):
         for lang in LANGS:
             # en is empty in the current client, text() falls back to Chinese
             for recipe in cook_recipes():
-                data = deep_set(data, keys=['HomeCook', 'Recipe', lang, 'option_i18n', recipe.name],
-                                value=recipe.text(lang))
+                for group, arg in (('HomeCook', 'Recipe'), ('HomeLoop', 'KeepDishes')):
+                    data = deep_set(data, keys=[group, arg, lang, 'option_i18n', recipe.name],
+                                    value=recipe.text(lang))
             for food in food_options():
                 # the name carries the quality: 普通小份波波饼, 优质小份波波饼 ...
                 data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', food.name],
