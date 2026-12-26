@@ -48,6 +48,9 @@ _LOCAL_ARGS = {
     # What happens to a special kibo, and the cards it may cost, is each player's own choice
     *(('SpecialKibo', arg) for arg in ('OffColor', 'Flash', 'StarColor', 'Rare', 'RareRate', 'Card', 'CardReserve',
                                        'Unproven')),
+    # Uses kibo up for good: only the player switches it on. And places in the box of this account, where another one
+    # has other kibo
+    ('KiboGrow', 'Training'), ('KiboGrow', 'TrainingGrade'), ('KiboGrow', 'TrainingKibo'),
     # Keeps the kibo that are on the ranch of this account now, once
     ('HomeRanch', 'KeepCurrent'),
     # Opens an event before the story it comes after: the player's own choice on each account

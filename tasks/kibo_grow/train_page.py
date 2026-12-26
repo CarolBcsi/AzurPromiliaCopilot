@@ -43,7 +43,8 @@ from tasks.kibo_planner.model import kibo_plan_load
 
 from .feed import TIP_CLOSE, KiboFeed
 from .plan import GrowLog
-from .train import TrainPick, TrainRules, partner_stays, train_next, train_series, training_open, wanted_families
+from .train import (
+    TrainPick, TrainRules, kibo_named, partner_stays, train_next, train_series, training_open, wanted_families)
 
 # The name of the item in the game
 SUPPLY_NAME = '潜能训练补给'
@@ -425,6 +426,8 @@ class KiboTrain(KiboFeed):
             return False
         record.released(partner.house, [partner])
         record.times.update(times)
+        # The trained one has another score now
+        record.times[trained.house] = 0
         record.save()
         now = self.train_read()
         grade = now.get(pick.stat, '?')
@@ -511,7 +514,7 @@ class KiboTrain(KiboFeed):
                 player wants to keep:
                 - the species he keeps (a setting of 自动放生), and what the growth plan counts on
                 - a line with fewer special ones marked in the box than the player got by the record, as for a release
-                - the leveling queue of TeamSet, ten a row there and six a row in the box
+                - the ones he wants trained, and the leveling queue of TeamSet, ten a row there and six a row in the box
                 - what 选择陪练奇波 cannot tell: two of a species with the same score, more factors than it shows
         """
         species, wrong = species_named(self.config.cross_get('KiboBox', 'KiboBox', 'ReleaseKeepSpecies', ''))
@@ -522,6 +525,7 @@ class KiboTrain(KiboFeed):
             return {kibo.slot: why for kibo in box}
         unseen = specials_unseen(box, ShinyRecord.for_config(self.config).got())
         wanted = wanted_families(plan)
+        named = {kibo.slot for kibo in kibo_named(self.config.KiboGrow.TrainingKibo)[0]}
         queue = {(int(row.get('house') or 0), *divmod(int(row.get('row') or 0) * 10 + int(row.get('col') or 0), 6))
                  for row in ConfigFile(self.config, 'team').load().get('kibo_targets') or []}
         scores = Counter((kibo.species_id, kibo.score) for kibo in box)
@@ -534,6 +538,8 @@ class KiboTrain(KiboFeed):
                 out[kibo.slot] = '养成 / 图鉴目标的种类'
             elif kibo.species_id in unseen:
                 out[kibo.slot] = '小屋里的特殊奇波比记录的少'
+            elif kibo.slot in named:
+                out[kibo.slot] = '指定要训练的'
             elif kibo.slot in queue:
                 out[kibo.slot] = '编队的升级队列'
             elif scores[kibo.species_id, kibo.score] > 1:

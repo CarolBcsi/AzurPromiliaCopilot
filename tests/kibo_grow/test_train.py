@@ -1,5 +1,6 @@
 import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,8 +10,10 @@ from tasks.kibo.box_rules import STAT_GRADE_RANK, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import protected
 from tasks.kibo.value import ValueContext
+from tasks.kibo_grow import train
 from tasks.kibo_grow.train import (
-    TrainRules, partner_stays, train_cost, train_next, train_odds, train_series, train_stats, wanted_families)
+    TrainRules, kibo_named, partner_houses, partner_stays, train_cost, train_next, train_odds, train_series,
+    train_stats, trained_species, wanted_families)
 from tasks.kibo_planner.model import KiboGoal, KiboPlan
 
 IO = KiboSpecies.find('星云伊欧').id
@@ -49,6 +52,40 @@ class TestData:
         assert train_odds(9, rank['B'], rank['A']) == {rank['A']: 1}
         assert train_odds(9, rank['A'], rank['SS']) == {rank['S']: 1}
         assert train_odds(9, rank['A'], rank['A']) == {}
+
+
+def test_kibo_named():
+    named, wrong = kibo_named(' 小浮蝶 15-5-4\n\n星云伊欧1-1-1\n小浮蝶 3 - 5 - 6\n'
+                              '星云伊欧\n星云伊欧 1-6-1\n星云伊欧 1-0-1\n谁 1-1-1')
+    assert [(str(k), k.slot) for k in named] == [
+        ('小浮蝶 15-5-4', (15, 4, 3)), ('星云伊欧 1-1-1', (1, 0, 0)), ('小浮蝶 3-5-6', (3, 4, 5))]
+    assert wrong == ['星云伊欧', '星云伊欧 1-6-1', '星云伊欧 1-0-1', '谁 1-1-1']
+    assert kibo_named('') == ([], []) == kibo_named(None)
+
+
+@pytest.mark.parametrize('members, queued, names', [
+    ('team', True, ['星云伊欧', '火花雀', '小浮蝶']), ('team', False, ['星云伊欧', '小浮蝶']),
+    ('carry', True, ['星云伊欧', '小浮蝶'])])
+def test_trained_species(monkeypatch, members, queued, names):
+    """For whose partners KiboBox looks: the battle kibo, the leveling queue where it is raised, the ones named"""
+    values = {'Members': members, 'QueueKibo': queued, 'TrainingKibo': '小浮蝶 3-1-1'}
+    config = SimpleNamespace(cross_get=lambda task, group, arg, default=None: values[arg])
+    monkeypatch.setattr(train, 'ConfigFile', lambda config, name: SimpleNamespace(
+        load=lambda: {'kibo_targets': [{'kibo': '火花雀'}]}))
+    goal = KiboGoal(goal_id='a', pillar=1, kind='combat_build', species_id=IO, species_name='星云伊欧', owner='源千代',
+                    current_species_id=IO)
+    monkeypatch.setattr(train, 'kibo_plan_load', lambda config: KiboPlan(goals=[goal]))
+    assert trained_species(config) == {KiboSpecies.find(name).id for name in names}
+
+
+def test_partner_houses():
+    """Those that lack nothing but the look of today, which 自动放生 may have taken already"""
+    yesterday = int(time.time()) - 86400
+    box = [replace(kibo(0, **changes), house=house) for house, changes in enumerate((
+        dict(marked=yesterday), dict(marked=0, reads=1), dict(), dict(marked=0, locked=True),
+        dict(marked=0, level=20), dict(marked=0, species=KiboSpecies.find('小浮蝶').id)), start=1)]
+    assert partner_houses(box, frozenset({IO})) == {1, 2}
+    assert partner_houses(box, frozenset()) == set()
 
 
 @pytest.mark.parametrize('kind, now, count, line', [

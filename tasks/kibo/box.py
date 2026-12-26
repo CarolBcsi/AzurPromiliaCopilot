@@ -33,7 +33,7 @@ from tasks.kibo.release import (
     partners_compared, protected, release_due, release_page, release_plan)
 from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import PARTNER, judge
-from tasks.kibo_grow.train import training_open
+from tasks.kibo_grow.train import partner_houses, trained_species, training_open
 
 # A house is looked through once in this many days
 INVENTORY_DAYS = 7
@@ -334,6 +334,25 @@ class KiboBox(KiboBoxInspector):
         self.device.click_record_remove(RELEASE_MODE_CHECK)
         return marks, changed
 
+    def box_training_look(self, record: BoxRecord):
+        """
+        Who is carried and who works in the houses with possible partners of 潜能训练, unless 自动放生 looked today: it
+        does only with a kibo on its list. Not where 自动放生 is not open, the look opens its mode.
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        if not release_open(self.config):
+            logger.info('潜能训练：自动放生没有开放，不看谁带着、谁在工作，没有陪练可用')
+            return
+        houses = partner_houses(record.kibo, trained_species(self.config))
+        logger.attr('KiboTrainingLook', sorted(houses))
+        if houses:
+            _, changed = self.box_marks(houses, record)
+            # Saves the marks. What is not as recorded is read in the next run
+            record.look_again(changed)
+
     def box_look_through(self, record: BoxRecord, fill: dict) -> bool:
         """
         Look at every house right before a release. A house with the kibo that are recorded is known by their scores and
@@ -632,6 +651,8 @@ class KiboBox(KiboBoxInspector):
         if released:
             self.config.KiboBoxFill.set(occupied - released, capacity)
             known.room()
+        if self.box_for_training() and self.release_state not in ('asked', 'wrong'):
+            self.box_training_look(record)
         self.ui_goto_main()
         self.config.task_delay(server_update=True)
         if self.box_for_training():

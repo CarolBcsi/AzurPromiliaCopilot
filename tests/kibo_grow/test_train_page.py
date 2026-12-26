@@ -220,23 +220,86 @@ class TestRun:
         main.run()
         assert len(self.trained) == opened and main.record.load()['trained'] == ['before']
 
-
     @pytest.mark.parametrize('wanted, opened, due, single, waits', [
         (True, True, True, False, True), (True, True, False, False, False), (True, True, True, True, False),
         (True, False, True, False, False), (False, True, True, False, False)])
     def test_after_the_box(self, main, monkeypatch, wanted, opened, due, single, waits):
-        """With the training on the look of KiboBox comes first, without it nothing about the order changes"""
+        """The training waits for the look of KiboBox, which calls the task again. Nothing else does"""
         delays = []
         monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: delays.append(kwargs))
         monkeypatch.setattr(main.config, 'single_task', single)
         monkeypatch.setattr(main.config, 'get_task_schedule', lambda: (
             [SimpleNamespace(TaskName=name) for name in ['KiboGrow'] + ['KiboBox'] * due], []))
-        monkeypatch.setattr(grow, 'grow_targets', lambda plan, carry: [])
+        target = SimpleNamespace(goal=SimpleNamespace(owner='末音'), name='小浮蝶', final=BUG)
+        monkeypatch.setattr(grow, 'grow_targets', lambda plan, carry: [target])
+        grown = []
+        monkeypatch.setattr(main, 'character_enter', lambda: None)
+        monkeypatch.setattr(main, 'roster_team_rows', lambda: [0])
+        monkeypatch.setattr(main, 'grow_one', lambda *args: grown.append(main.train_later))
+        monkeypatch.setattr(main, 'kibo_leave', lambda: None)
         monkeypatch.setattr(train, 'TRAIN_LANGS', ('jp',) * opened)
         main.config.KiboGrow.Training = wanted
         main.run()
-        assert delays == [dict(minute=60, server_update=True) if waits else dict(server_update=True)]
+        assert delays == [dict(server_update=True)] and grown == [waits]
         assert len(self.trained) == (wanted and opened and not waits)
+
+
+class TestNamed:
+    """KiboGrow.TrainingKibo, the kibo a player wants trained beside those that fight"""
+
+    @pytest.fixture
+    def main(self, clock, monkeypatch, folder):
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        self.trained, self.entered, self.score = [], [], 6012
+        monkeypatch.setattr(main, 'kibo_queue_enter', lambda row: self.entered.append(row) or True)
+        monkeypatch.setattr(main, 'feed_kibo_read', lambda: (BUG, 40, self.score))
+        monkeypatch.setattr(main, 'train_kibo', lambda species, score, house, log: self.trained.append(
+            (species.cn, score, house)) or True)
+        record = BoxRecord.for_config(main.config)
+        trained = replace(bug(score=6012, level=40), house=15, row=4, col=3)
+        record.house_set(3, [bug()])
+        record.house_set(15, [trained], now=1000)
+        record.save()
+        plan_save(main.config)
+        return main
+
+    def test_trained(self, main):
+        main.config.KiboGrow.TrainingKibo = '\n小浮蝶 15-5-4\n'
+        assert [log.kibo for log in main.train_named()] == ['小浮蝶 15-5-4']
+        # The place as TeamSet counts it, ten a row
+        assert self.entered == [{'kibo': '小浮蝶', 'house': 15, 'row': 2, 'col': 7}]
+        assert self.trained == [('小浮蝶', 6012, 15)]
+
+    @pytest.mark.parametrize('text', [
+        '', '小浮蝶', '没有这种 15-5-4', '小浮蝶 15-5-3', '火花雀 15-5-4', '小浮蝶 3-1-2'])
+    def test_not_entered(self, main, text):
+        """No kibo, another species or nothing on the place. The last one: the only partner there is is the one named"""
+        main.config.KiboGrow.TrainingKibo = text
+        assert main.train_named() == [] == self.entered == self.trained
+
+    def test_other_score(self, main):
+        """Raised since, or another one of its species: KiboBox looks first"""
+        main.config.KiboGrow.TrainingKibo = '小浮蝶 15-5-4'
+        self.score = 6100
+        log, = main.train_named()
+        assert self.trained == [] and '等下次盘点核对过再练' in log.actions[0]
+        assert BoxRecord.for_config(main.config).times[15] == 0
+
+    def test_stopped(self, main):
+        main.config.KiboGrow.TrainingKibo, main.train_stopped = '小浮蝶 15-5-4', True
+        assert main.train_named() == [] == self.entered
+
+    def test_order(self, main, monkeypatch):
+        """What the player names comes before the leveling queue, and the queue only without `carry`"""
+        order = []
+        monkeypatch.setattr(main, 'train_named', lambda: order.append('named') or [])
+        monkeypatch.setattr(main, 'train_queue', lambda: order.append('queue') or [])
+        monkeypatch.setattr(main, 'training_on', lambda: True)
+        monkeypatch.setattr(main.config, 'single_task', True)
+        monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: None)
+        monkeypatch.setattr(grow, 'grow_targets', lambda plan, carry: [])
+        main.run()
+        assert order == ['named', 'queue']
 
 
 class Training(SimDevice):
@@ -447,6 +510,22 @@ class TestTraining:
         self.box(main, bug())
         box_record.marks_drop(main.config, '小浮蝶')
         assert self.run(main) == [] and main.device.names == []
+
+    def test_named(self, main):
+        """The kibo the player wants trained are no partners of each other"""
+        self.box(main, bug(col=1))
+        main.config.KiboGrow.TrainingKibo = '小浮蝶 3-1-2'
+        assert self.run(main) == [] and main.device.names == []
+
+    def test_read_again(self, main):
+        """The trained one has another score now, KiboBox reads its house in the next run"""
+        self.box(main, bug())
+        record = BoxRecord.for_config(main.config)
+        record.house_set(1, [replace(bug(score=6012), house=1)])
+        record.save()
+        assert len(self.run(main)) == 1
+        times = BoxRecord.for_config(main.config).times
+        assert times[1] == 0 and times[3] > 0
 
     def test_waiting(self, main):
         """A kibo in the leveling queue of TeamSet is no partner"""
