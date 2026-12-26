@@ -23,8 +23,7 @@ from tasks.event.page import EventPage
 from tasks.event.record import event_record_set, event_records, event_window
 from tasks.shop.clerk import ShopClerk, ShopDialog, plan_text, plan_unlocked, shop_hold, spent
 from tasks.shop.keywords import Shop
-from tasks.grow.feed import grow_wanted, item_kinds
-from tasks.planner.model import item_text, plan_load, plan_save
+from tasks.shop.growth import GrowthShop
 from tasks.shop.planner import GACHA, GROWTH, ShopFilter, plan_purchase
 from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr, shop_offers
 
@@ -53,7 +52,7 @@ EVENT_SHOP_DIALOG = ShopDialog(
 OCR_EVENT_POINTS = PriceBarOcr((996, 24, 1094, 52), name='OCR_EVENT_POINTS')
 
 
-class EventShop(ShopClerk, EventPage):
+class EventShop(ShopClerk, GrowthShop, EventPage):
     @staticmethod
     def event_shops(event):
         """
@@ -181,19 +180,9 @@ class EventShop(ShopClerk, EventPage):
     def event_shop_needs(self, goods, conf):
         """
         Returns:
-            list[tuple[tuple, int]] | None: What the growth plan is short of and this shop sells, in the order of the
-                plan, for plan_purchase(). Items only: 尤尼 and experience come in all day and have classes of their
-                own. None if it is not known: no plan yet, or a bag that was not read to its end
+            list[tuple[tuple, int]] | None: growth_needs(), nothing without `growth` in ShopEvent.First
         """
-        if GROWTH not in conf.First:
-            return []
-        plan = plan_load(self.config)
-        if plan is None or not plan.stock_full:
-            return None
-        sold = {tuple(g.item[:2]) for g in goods if g.item[0] == 'common_item'}
-        needs = [(need.item, need.short) for need in plan.needs if need.short > 0 and need.item in sold]
-        logger.attr('ShopGrowth', ', '.join(f'{item_text(item)} {short}' for item, short in needs) or 'nothing')
-        return needs
+        return self.growth_needs(goods) if GROWTH in conf.First else []
 
     def event_shop_wants(self, goods, conf, save):
         """
@@ -212,27 +201,6 @@ class EventShop(ShopClerk, EventPage):
             if save:
                 order = (*conf.First[:conf.First.index(GROWTH)], GACHA)
         return dict(filter_text=order, needs=needs or [])
-
-    def event_shop_fed(self, bought, needs):
-        """
-        Count what was bought for the growth plan into it, so that Dungeon does not farm it today, and call Grow if it
-        waits for this.
-
-        Args:
-            bought (list[tuple[ShopGoods, int]]):
-            needs (list[tuple[tuple, int]]): event_shop_needs()
-        """
-        short = {item for item, _ in needs}
-        fed = [(tuple(g.item[:2]), n * g.item[2]) for g, n in bought if tuple(g.item[:2]) in short]
-        if not fed:
-            return
-        plan = plan_load(self.config)
-        for item, amount in fed:
-            plan.take(item, amount)
-        plan_save(self.config, plan)
-        logger.attr('ShopGrowthBought', ', '.join(f'{item_text(item)} {amount}' for item, amount in fed))
-        if grow_wanted(self.config, item_kinds(item for item, _ in fed)):
-            self.config.task_call('Grow', force_call=False)
 
     def event_shop_locked(self, event, held):
         """
@@ -319,5 +287,5 @@ class EventShop(ShopClerk, EventPage):
         if bought:
             after = self.shop_balance(self.event_points)
             logger.attr('Balance', f'{balance} -> {after}, spent {spent(bought)}')
-            self.event_shop_fed(bought, order['needs'])
+            self.growth_fed(bought, order['needs'])
         return bought

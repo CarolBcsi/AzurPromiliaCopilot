@@ -10,8 +10,12 @@ panel at the side for the card tapped (name, quantity, 消耗 [shell] price, 全
 
 精致的贝壳 come from exploring 夏露露村, a finite stock: the plan (tasks/shop/planner.py) buys by value class alone,
 gacha tickets would come first, then 星赐 boxes, equipment, 回响, 灵粹, eggs (codex-missing species, then labour)
-last; never below SpecialExchange.ShellReserve. The 320 for the 回响 of the next week stay in the purse before 灵粹,
-星语果 and what comes after them (KeepNext).
+last; never below SpecialExchange.ShellReserve. The price of the 回响 of the next week, 320 at most, stays in the purse
+before 灵粹, 星语果 and what comes after them (KeepNext).
+
+With PlanFirst the growth plans decide before that order: what the characters lack comes first, 灵粹 here, and of the
+回响 only those a kibo of the plan lacks keep their place, the others are bought with what is left at the end (12-21:
+the last 100 shells went into the 回响 of two kibo nobody raised, 萦光的灵粹 for 40 were missing for the gear).
 """
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
@@ -25,8 +29,9 @@ from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_1011
 from tasks.map.world.world import World
 from tasks.shop.clerk import ShopClerk, ShopDialog, spent
+from tasks.shop.growth import GrowthShop
 from tasks.shop.keywords import Shop_130100
-from tasks.shop.planner import goods_class
+from tasks.shop.planner import GROWTH, ShopFilter, goods_class
 from tasks.shop.ui import PanelGrid, PriceBarOcr
 
 # 村长的好东西 on the map of 夏露露村 (world_markers 2005002): the 村长, object 400026 of worldmap_200, whose
@@ -57,7 +62,7 @@ SPECIAL_PANEL = ShopDialog(
 OCR_SHELLS = Digit((1090, 22, 1185, 52), name='OCR_SHELLS')
 
 
-class SpecialExchangeUI(ShopClerk, WorldInteract, World):
+class SpecialExchangeUI(ShopClerk, GrowthShop, WorldInteract, World):
     def special_walk(self):
         """
         Returns:
@@ -106,6 +111,23 @@ class SpecialExchangeUI(ShopClerk, WorldInteract, World):
         """
         return OCR_SHELLS.ocr_single_line(self.device.image) if self.appear(SHOP_SHELL) else -1
 
+    def special_wants(self):
+        """
+        Returns:
+            dict: `filter_text`, `needs` and `enough` of plan_purchase()
+        """
+        conf, goods = self.config.SpecialExchange, Shop_130100.goods
+        if not conf.PlanFirst:
+            return dict(filter_text=conf.Filter, needs=[], enough=None)
+        # It changes the order, never the choice: a class the player took out is not bought for the plan either
+        own = ShopFilter(conf.Filter)
+        needs, enough = self.growth_needs([g for g in goods if own.matches(g)]), self.kibo_needs(goods)
+        if needs is None:
+            logger.info('Special exchange: what the characters lack is not known, no growth plan or a bag not read')
+        if enough is None:
+            logger.info('Special exchange: which 回响 are needed is not known, no kibo plan or a kibo not read')
+        return dict(filter_text=(GROWTH, *conf.Filter), needs=needs or [], enough=enough)
+
     def special_trade(self):
         """
         Buy what the plan asks for.
@@ -126,9 +148,12 @@ class SpecialExchangeUI(ShopClerk, WorldInteract, World):
             logger.warning('Special exchange: the balance of 精致的贝壳 is not read')
         bought = []
         if shells >= 0:
-            bought = self.shop_trade(SPECIAL_GRID, SPECIAL_PANEL, Shop_130100.goods, shells, filter_text=conf.Filter,
+            wants = self.special_wants()
+            bought = self.shop_trade(SPECIAL_GRID, SPECIAL_PANEL, Shop_130100.goods, shells,
                                      steady=False, reserve=conf.ShellReserve, record=self.shop_codex,
-                                     labour=self.shop_labour, keep=Shop_130100.goods if conf.KeepNext else None)
+                                     labour=self.shop_labour, keep=Shop_130100.goods if conf.KeepNext else None,
+                                     **wants)
+            self.growth_fed(bought, wants['needs'])
             after = self.shop_balance(self.special_shells)
             logger.attr('Balance', f'{shells} -> {after}, spent {spent(bought)}')
             eggs = sum(n for goods, n in bought if goods_class(goods) == 'eggs')

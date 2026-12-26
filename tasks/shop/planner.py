@@ -13,6 +13,8 @@ What to buy in the shops that sell for a soft currency, using ALAS-style filter 
    before them costs stays in the purse, e.g. 1650 游离的星轨 for the tickets and 煌 of the next month (NextStock).
 5. The token `growth` (GROWTH, an option of ShopEvent.First): what the growth plan is short of comes in its place, in
    the order of the plan and no more than is short; what is left of these goods waits for the turn of its class.
+   特殊兑换 has it in front of its filter (SpecialExchange.PlanFirst). The 回响 it sells keep their place only for a
+   kibo that is raised and up to what it lacks (`enough`), the others are bought last, with what is left then.
 Never: a price in 秘虹晶, stamina (原初水滴) outside 闪亮奇珍's free home-coin offer, goods without a limit (currency
 waits for the next limited goods), vehicles, 幻彩的星结卡 (APC never throws it), quest items (家园扩建许可: HomeBuild).
 Not in the default filter: kibo evolution items, affection gifts, home buildings, lore books, 尤尼, and 潜能训练补给
@@ -394,6 +396,38 @@ def growth_shares(offers, needs):
     return out
 
 
+def in_place(goods, left, enough):
+    """
+    Args:
+        goods (ShopGoods):
+        left (int): Purchases there are
+        enough (dict[tuple, int] | None): plan_purchase()
+
+    Returns:
+        int: How many of them have the place of their class, the others come last
+    """
+    item = tuple(goods.item[:2])
+    if enough is None or item not in enough:
+        return left
+    return min(left, math.ceil(enough[item] / max(goods.item[2], 1)))
+
+
+def still_short(offers, enough):
+    """
+    Returns:
+        dict[tuple, int] | None: `enough` of plan_purchase() for the next stock. What is on sale now is bought before
+            the first goods that have to leave the price of the next stock
+    """
+    if enough is None:
+        return None
+    out = dict(enough)
+    for offer in offers:
+        item = tuple(offer.goods.item[:2])
+        if item in out:
+            out[item] = max(out[item] - max(offer.left, 0) * max(offer.goods.item[2], 1), 0)
+    return out
+
+
 class NextStock:
     """
     What the next refresh of a shop sells that is worth more than its fillers. Its price stays in the purse when the
@@ -401,12 +435,13 @@ class NextStock:
     the next month. Nothing is earned until then for certain, so all of it is kept.
     """
 
-    def __init__(self, goods_list, filter_text=FILTER_DEFAULT, expensive=False):
+    def __init__(self, goods_list, filter_text=FILTER_DEFAULT, expensive=False, enough=None):
         """
         Args:
             goods_list (list[ShopGoods] | None): Every goods of the shop the account can buy, None to keep nothing
             filter_text (str | tuple[str, ...]): plan_purchase()
             expensive (bool): plan_purchase()
+            enough (dict[tuple, int] | None): plan_purchase(), of the time of the next stock (still_short())
         """
         self.filter = ShopFilter(filter_text)
         goods_list = [g for g in goods_list or () if g.limit > 0]
@@ -415,10 +450,11 @@ class NextStock:
         # Place of the first filler, None if the filter has none
         self.first = min((rank for g, rank in ranks.items() if goods_class(g) in FILLER_CLASSES), default=None)
         cheapest = cheapest_tiers(goods_list)
+        # [(goods, how many)]
         self.goods = [] if self.first is None else [
-            g for g, rank in ranks.items() if rank < self.first and g.period in PERIODIC_PERIODS
-            and (expensive or not is_expensive(g, cheapest))]
-        self.cost = sum(g.price * g.limit for g in self.goods)
+            (g, count) for g, rank in ranks.items() if rank < self.first and g.period in PERIODIC_PERIODS
+            and (expensive or not is_expensive(g, cheapest)) and (count := in_place(g, g.limit, enough))]
+        self.cost = sum(g.price * count for g, count in self.goods)
 
     def kept(self, rank):
         """
@@ -440,7 +476,7 @@ class Offer:
 
 def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, level=999, reserve=0, budget=None,
                   expensive=False, record=None, labour=LABOUR_PRIORITY, kibo_wants=None, egg_priority=None,
-                  caps=None, worth=None, save=False, keep=None, needs=()):
+                  caps=None, worth=None, save=False, keep=None, needs=(), enough=None):
     """
     Args:
         offers (list[Offer]): Goods in the shop and the purchases left
@@ -467,6 +503,8 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
             after it leave the price of their NextStock in the purse. None to spend all of it
         needs (list[tuple[tuple, int]]): (table, id) of an item and how many the growth plan is short of, in the order
             of the plan. Only used with `growth` in the filter
+        enough (dict[tuple, int] | None): (table, id) of an item -> how many of it have the place of their class, more
+            of them come after everything else, unless the filter names them in front
 
     Returns:
         list[tuple[ShopGoods, int]]: (goods, how many) in the order to buy
@@ -551,10 +589,14 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
                 continue
             candidates.append((key + (1,) + tuple(rank) + tail, goods, offer.left))
             continue
-        candidates.append((key + tail, goods, offer.left))
+        here = in_place(goods, offer.left, enough)
+        if here:
+            candidates.append((key + tail, goods, here))
+        if offer.left > here and sf.matches(goods, cls):
+            candidates.append(((2,) + key[1:] + tail, goods, offer.left - here))
     candidates.sort(key=lambda c: c[0])
     money = balance - reserve
-    stock = NextStock(keep, filter_text, expensive)
+    stock = NextStock(keep, filter_text, expensive, still_short(offers, enough))
     spend = budget
     wants = dict(caps) if caps else {}
     worth = worth or {}
@@ -587,3 +629,31 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         if not gacha and spend is not None:
             spend -= count * price
     return list(counts.items())
+
+
+def plan_reasons(offers, plan, needs=(), enough=None):
+    """
+    Args:
+        offers (list[Offer]): What the page showed
+        plan (list[tuple[ShopGoods, int]]): plan_purchase()
+        needs (list[tuple[tuple, int]]): plan_purchase()
+        enough (dict[tuple, int] | None): plan_purchase()
+
+    Returns:
+        list[str]: For the log, one line for each good with a limit: what the plans lack of it, and what is bought.
+            Not for those that are sold out and not needed
+    """
+    short = dict(enough or {})
+    for item, amount in needs:
+        short[item] = short.get(item, 0) + amount
+    count = dict(plan)
+    out = []
+    for offer in offers:
+        goods, item = offer.goods, tuple(offer.goods.item[:2])
+        lack = short.get(item, 0)
+        if goods.limit < 0 or (offer.left == 0 and not lack):
+            continue
+        need = f'规划缺 {lack}' if lack else '规划不缺'
+        left = '卖完了' if offer.left == 0 else f'还能买 {offer.left if offer.left > 0 else "?"}'
+        out.append(f'{goods.cn}：{need}，{left}，买 {count.get(goods, 0)}')
+    return out

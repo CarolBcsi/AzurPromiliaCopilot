@@ -227,6 +227,13 @@
   "card-SpecialExchange-SpecialExchange": {
     "_info": {"group": "SpecialExchange", "arg": "_info", "card": "card-SpecialExchange-SpecialExchange"},
     "SpecialExchange": {
+      "PlanFirst": {
+        "task": "SpecialExchange",
+        "group": "SpecialExchange",
+        "arg": "PlanFirst",
+        "dt": "checkbox",
+        "value": true
+      },
       "Filter": {
         "task": "SpecialExchange",
         "group": "SpecialExchange",

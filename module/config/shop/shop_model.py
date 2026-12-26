@@ -90,6 +90,7 @@ class SchedulerSpecialExchange(a.Scheduler):
 
 
 class SpecialExchange(a.GroupBase):
+    PlanFirst: bool = True
     Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
         'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
     )

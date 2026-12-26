@@ -3,7 +3,7 @@ from tasks.codex.record import CodexRecord
 from tasks.shop.keywords import Shop, Shop_401, ShopGoods
 from tasks.shop.planner import (
     CRISIS_FILTER_DEFAULT, FILTER_DEFAULT, NextStock, Offer, SHINY_FILTER_DEFAULT, filter_wanted, goods_class,
-    parse_filter, plan_purchase
+    parse_filter, plan_purchase, plan_reasons, still_short
 )
 
 SHINY = (200022, 200023, 200024, 200025, 200026)
@@ -297,6 +297,33 @@ class TestNextStock:
         plan = keep_plan(402, 100, filter_text='幻彩的灵粹 > gacha > materials')
         assert names(plan) == [('幻彩的灵粹', 2)]
         assert NextStock(None).cost == 0
+
+    def test_only_what_is_needed(self):
+        # 小雪狼的回响 for a kibo that is raised, the other three for none
+        goods = Shop.find(130100).goods
+        wolf, others = ('common_item', 2200003), [('common_item', i) for i in (2200050, 2200053, 2200054)]
+        enough = {wolf: 11} | {item: 0 for item in others}
+        assert NextStock(goods, enough=enough).cost == 80
+        # Eight of the 11 are on sale now, three are left for the next stock
+        assert NextStock(goods, enough=still_short(offers(130100), enough)).cost == 30
+        assert NextStock(goods, enough=dict.fromkeys(enough, 0)).cost == 0
+
+    def test_named_goods_stay(self):
+        plan = plan_purchase(offers(130100), 100, filter_text='焰哞哞的回响 > materials',
+                             enough={('common_item', 2200050): 0})
+        assert names(plan)[0] == ('焰哞哞的回响', 8)
+
+
+class TestReasons:
+    def test_lines(self):
+        o = [Offer(goods=g, left=left) for g, left in (
+            (ShopGoods.find(1301019), 10), (ShopGoods.find(1301025), 0), (ShopGoods.find(1301009), 8),
+            (ShopGoods.find(1301013), 0), (ShopGoods.find(1301028), -1), (ShopGoods.find(1301005), -1))]
+        needs = [(('common_item', 1600034), 5), (('common_item', 1600031), 3), (('common_item', 1600034), 7)]
+        lines = plan_reasons(o, [(ShopGoods.find(1301019), 2)], needs, {('common_item', 2200003): 0})
+        # Neither what is sold out and not needed, nor goods without a limit
+        assert lines == ['萦光的灵粹：规划缺 12，还能买 10，买 2', '普通的灵粹*2：规划缺 3，卖完了，买 0',
+                         '小雪狼的回响：规划不缺，还能买 8，买 0', '小雪狼蛋：规划不缺，还能买 ?，买 0']
 
 
 class TestStarReturn:
