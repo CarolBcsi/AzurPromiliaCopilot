@@ -17,10 +17,10 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from module.gui import mirror_source
-from module.gui.mirror_source import MIRROR
+from module.gui.mirror_source import MIRROR, installed, newer, own_version
 from module.gui.update_net import Failure, classify
 from module.gui.update_watch import MOD
-from module.update import last_check, save_check
+from module.update import last_check, newer_version, save_check
 
 # Seconds a click on 检查更新 waits for its result. The page gives up after 5 s and says so in red, the check goes on
 ANSWER_WAIT = 2
@@ -103,6 +103,27 @@ REST = {
 }
 HEAD = {'zh-CN': '一直这样的话，下面的办法任选一个：', 'en-US': 'If it stays like this, one of these helps:',
         'ja-JP': '続く場合は、次のいずれかをお試しください：'}
+HEAD_NEW = {'zh-CN': '想现在就更新到 {newest}，下面的办法任选一个：',
+            'en-US': 'To get {newest} now, use one of these:',
+            'ja-JP': '今すぐ {newest} に更新するには、次のいずれかを行ってください：'}
+# Beside the button if the newest version is known without GitHub. Mirror酱 may say it, that costs nothing and needs no
+# CDK (MirrorSource.hint): 'same', 'new', or 'unsure' for a copy whose own version is not known. 'seen': a check before
+# this one found it, and maybe Mirror酱 does not have it yet
+NO_ANSWER = {'zh-CN': 'GitHub 连不上；', 'en-US': 'GitHub cannot be reached; ', 'ja-JP': 'GitHub に接続できません。'}
+BAD_ANSWER = {'zh-CN': 'GitHub 出错了；', 'en-US': 'GitHub had an error; ', 'ja-JP': 'GitHub でエラーが発生しました。'}
+KNOWN = {
+    'same': {'zh-CN': 'Mirror酱 显示已是最新版本（{own}）',
+             'en-US': 'MirrorChyan says this is the newest version ({own})',
+             'ja-JP': 'MirrorChyan によると最新バージョンです（{own}）'},
+    'new': {'zh-CN': 'Mirror酱 显示最新版是 {newest}，你现在是 {own}',
+            'en-US': 'MirrorChyan says {newest} is the newest version, this is {own}',
+            'ja-JP': 'MirrorChyan によると最新は {newest}、現在は {own} です'},
+    'seen': {'zh-CN': '已经有新版本 {newest}，你现在是 {own}', 'en-US': '{newest} is out, this is {own}',
+             'ja-JP': '新しいバージョン {newest} があります。現在は {own} です'},
+    'unsure': {'zh-CN': 'Mirror酱 显示最新版是 {newest}，读不出你现在的版本',
+               'en-US': 'MirrorChyan says {newest} is the newest version, the version of this copy is unknown',
+               'ja-JP': 'MirrorChyan によると最新は {newest} です。現在のバージョンは不明です'},
+}
 WAYS_OUT = {
     'mirror': {'zh-CN': '在下面的「更新来源」填写 Mirror酱 CDK，从国内下载更新',
                'en-US': 'Enter a MirrorChyan CDK under "Update source" below, it downloads from mainland China',
@@ -201,6 +222,22 @@ def reasons(failure, lang):
     return out
 
 
+def newest_known():
+    """
+    Returns:
+        tuple[str, dict]: Of KNOWN and the numbers for it, '' and {} if nobody knows whether there is a new version
+    """
+    told, seen = MIRROR.answer().removeprefix('v'), newer_version()
+    if not told and not seen:
+        return '', {}
+    own = own_version().removeprefix('v') if installed() is not None else ''
+    if not own:
+        return ('unsure', {'newest': told, 'own': own}) if told else ('', {})
+    if seen and (not told or newer(seen, told)):
+        return 'seen', {'newest': seen, 'own': own}
+    return 'new' if newer(told, own) else 'same', {'newest': told, 'own': own}
+
+
 def ways_out(failure, lang):
     """
     Returns:
@@ -224,15 +261,17 @@ def ways_out(failure, lang):
 class Failed:
     """The failure an update state of Alasio stands for"""
 
-    def __init__(self, failure, what, set_state):
+    def __init__(self, failure, what, set_state, name=MOD):
         """
         Args:
             failure (Failure):
             what (str): 'check', 'update' or 'restart'
             set_state (Callable): With the text as `error`, returns the UpdateInfo
+            name (str): Of the mod
         """
         self.failure = failure
         self.what = what
+        self.name = name
         self.set_state = set_state
         # UpdateInfo it belongs to: with the next state it is over
         self.info = None
@@ -240,21 +279,34 @@ class Failed:
     def show(self):
         self.info = self.set_state(error=self.text(app_lang()))
 
+    def known(self):
+        return newest_known() if self.what == 'check' and self.name == MOD else ('', {})
+
     def rest(self, lang):
         return [words(REST[self.what], lang)] if self.what in REST else []
 
     def text(self, lang):
-        return sentences(reasons(self.failure, lang) + self.rest(lang), lang)
+        key, numbers = self.known()
+        answer = [words(KNOWN[key], lang, **numbers)] if key else []
+        return sentences(reasons(self.failure, lang) + answer + self.rest(lang), lang)
 
     def view(self, lang):
-        ways = ways_out(self.failure, lang)
-        return {
+        key, numbers = self.known()
+        # With the newest version nothing is to be done
+        ways = [] if key == 'same' else ways_out(self.failure, lang)
+        out = {
             'failed': self.what,
             'reason': sentences(reasons(self.failure, lang), lang),
             'rest': sentences(self.rest(lang), lang),
-            'head': words(HEAD, lang) if ways else '',
+            'head': '' if not ways else words(HEAD_NEW, lang, **numbers) if key in ('new', 'seen') else
+            words(HEAD, lang),
             'ways': ways,
         }
+        if key:
+            github = BAD_ANSWER if self.failure.kind in ('http', 'content', 'other') else NO_ANSWER
+            out |= {'known': 'new' if key == 'seen' else key, 'newest': numbers['newest'],
+                    'line': words(github, lang) + words(KNOWN[key], lang, **numbers)}
+        return out
 
 
 def view(lang):
@@ -264,7 +316,8 @@ def view(lang):
 
     Returns:
         dict[str, dict]: By mod. checked: seconds since 1970 of the last check that got an answer, 0 if there was none.
-            failed, reason, rest, head, ways: only if the last one failed
+            failed, reason, rest, head, ways: only if the last one failed. known, newest, line: only if the newest
+            version is known all the same
     """
     from alasio.backend.app.restart.update_check import UPDATE_CHECK
     out = {}
@@ -273,7 +326,23 @@ def view(lang):
         failed = getattr(mod, 'apc_failed', None)
         if failed is not None and failed.info is mod.info:
             out[name] |= failed.view(lang)
+            if name == MOD and MIRROR.answer():
+                out[name]['checked'] = max(out[name]['checked'], MIRROR.newest_at)
     return out
+
+
+def mirror_told(mod):
+    """
+    Mirror酱 was asked, after GitHub maybe. The page looks here again when the state changes, its text does
+
+    Args:
+        mod (ModUpdateCheck): Of Alasio
+    """
+    if MIRROR.newest:
+        save_check(MIRROR.newest_at)
+        failed = getattr(mod, 'apc_failed', None)
+        if failed is not None and failed.info is mod.info:
+            failed.show()
 
 
 @router.get('/state')
@@ -285,6 +354,7 @@ def install():
     """After mirror_source.install(), what that adds to a check by hand takes its time as well"""
     from alasio.backend.app.restart.update_check import ModUpdateCheck
 
+    MIRROR.told = mirror_told
     if hasattr(ModUpdateCheck.set_state, 'apc_reason'):
         return
     set_state, check, request_check = \
@@ -310,7 +380,8 @@ def install():
             failure = Failure('restart')
         elif failure.kind in ('files', 'parts', 'late'):
             what = 'update'
-        self.apc_failed = Failed(failure, what, partial(set_state, self, state, current, latest, checked_at))
+        self.apc_failed = Failed(failure, what, partial(set_state, self, state, current, latest, checked_at),
+                                 self.name)
         self.apc_failed.show()
         return self.info
 

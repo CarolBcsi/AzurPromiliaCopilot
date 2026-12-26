@@ -773,6 +773,43 @@ def test_a_cut_question_and_no_line_at_all(small, monkeypatch):
     assert MIRROR.result[0] == 'network' and not MIRROR.state['unsure']
 
 
+def test_closed_while_the_question_is_out(small):
+    slow_answer(small.server, 1)
+
+    async def close(step, mod):
+        # APC is closed, or killed
+        mod.check_module.nursery.start_soon(step.update_mods, ['apc'])
+        while not small.server.asked:
+            await trio.sleep(0.01)
+        mod.check_module.nursery.cancel_scope.cancel()
+    small.run(close)
+    assert small.cdks() == [CDK]
+    small.run(small.start)
+    assert small.cdks() == [CDK, ''] and MIRROR.result[:2] == ('once', 'v0.4.40')
+
+
+def test_the_number_cannot_be_saved(small, monkeypatch):
+    # Windows, while another process has config/update.json open. The url is good for one request, it is used
+    def held(version):
+        raise PermissionError(13, 'x')
+    monkeypatch.setattr(mirror_source, 'save_newest', held)
+    small.run(small.start)
+    assert small.version() == '0.4.40' and small.cdks() == [CDK] and MIRROR.state['asked'] == 'v0.4.40'
+
+
+def test_an_error_of_the_page_does_not_end_the_checks(small):
+    small.settings('auto', '')
+
+    async def check(step, mod):
+        def told(mod):
+            raise RuntimeError
+        MIRROR.told = told
+        await small.check(step, mod)
+        await MIRROR.finished()
+    # It would come out of the nursery here
+    assert small.run(check).info.state == 'error' and MIRROR.result[:2] == ('no_cdk', 'v0.4.40')
+
+
 def test_a_copy_without_a_known_version(small):
     # The number says it is the newest, but nobody knows which files are here
     small.settings('auto', '')

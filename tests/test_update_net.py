@@ -555,9 +555,19 @@ def test_an_update_that_fails(world):
 
 # The words
 
+def test_the_proxy_has_the_name_the_player_knows(monkeypatch):
+    # The switch of the proxy software on Windows and macOS, the variable on Linux
+    for platform, name, other in (('win32', '「系统代理」', 'HTTPS_PROXY'), ('darwin', '「系统代理」', 'HTTPS_PROXY'),
+                                  ('linux', 'HTTPS_PROXY', '「系统代理」')):
+        monkeypatch.setattr(update_page.sys, 'platform', platform)
+        text = ''.join(way['text'] for way in update_page.ways_out(Failure('timeout', proxy='none'), 'zh-CN'))
+        assert name in text and other not in text
+
+
 @pytest.mark.parametrize('proxy, source, cdk, platform, expected', [
     ('none', 'auto', '', 'win32', ['mirror', 'proxy_on', 'manual']),
     ('none', 'auto', '', 'linux', ['mirror', 'proxy_env', 'manual']),
+    ('none', 'auto', '', 'darwin', ['mirror', 'proxy_on', 'manual']),
     ('dead', 'mirror', 'x', 'win32', ['proxy_start', 'manual']),
     ('failed', 'github', 'x', 'darwin', ['mirror_off', 'proxy_node', 'manual']),
     ('socks', 'auto', 'x', 'win32', ['proxy_http', 'manual']),
@@ -590,6 +600,63 @@ def test_words():
         update_page.Failed(Failure('timeout', 'raw.githubusercontent.com'), 'check', None).text('zh-CN')
     # A proxy that has no address
     assert '（）' not in update_page.Failed(Failure('timeout', proxy='failed'), 'check', None).text('zh-CN')
+
+
+@pytest.mark.parametrize('newest, own, known, pill, line', [
+    ('v0.4.48', 'v0.4.46', 'new', '0.4.48', 'GitHub 连不上；Mirror酱 显示最新版是 0.4.48，你现在是 0.4.46'),
+    ('v0.4.46', 'v0.4.46', 'same', '0.4.46', 'GitHub 连不上；Mirror酱 显示已是最新版本（0.4.46）'),
+    # Mirror酱 gets a release some minutes later
+    ('v0.4.45', 'v0.4.46', 'same', '0.4.45', 'GitHub 连不上；Mirror酱 显示已是最新版本（0.4.46）'),
+    # A check before this one found 0.4.48, Mirror酱 does not have it yet
+    ('v0.4.46', 'v0.4.46', 'seen', '0.4.48', 'GitHub 连不上；已经有新版本 0.4.48，你现在是 0.4.46'),
+    # A copy the updater did not install
+    ('v0.4.46', '', 'unsure', '0.4.46', 'GitHub 连不上；Mirror酱 显示最新版是 0.4.46，读不出你现在的版本'),
+])
+def test_mirror_knows_the_newest_version(world, monkeypatch, newest, own, known, pill, line):
+    """12-26: "nobody knows whether there is a new version" stood above "Mirror酱：已是最新版本" """
+    monkeypatch.setattr(update_page, 'own_version', lambda: own or newest)
+    monkeypatch.setattr(update_page, 'installed', lambda: own or None)
+    monkeypatch.setattr(MIRROR, 'newest', '')
+    monkeypatch.setattr(MIRROR, 'newest_at', 0)
+    seen = ['']
+    monkeypatch.setattr(update_page, 'newer_version', lambda: seen[0])
+    world.url = SERVER
+    mod = world.run(click)
+    before = update_page.view('zh-CN')['apc']
+    assert 'known' not in before and before['checked'] == 0
+    # Its answer comes later: the state is pushed once more, the page looks again
+    MIRROR.newest, MIRROR.newest_at = newest, int(time.time())
+    if known == 'seen':
+        seen[0], known = pill, 'new'
+    pushed = len(world.pushed)
+    MIRROR.told(mod)
+    assert len(world.pushed) == pushed + 1 and line.partition('；')[2] in world.pushed[-1].error
+    view = update_page.view('zh-CN')['apc']
+    assert (view['known'], view['newest'], view['line']) == (known, pill, line)
+    assert view['reason'] == before['reason'] and view['checked'] == MIRROR.newest_at == last_check()
+    if known == 'same':
+        assert view['ways'] == [] and view['head'] == ''
+    else:
+        assert view['ways'] == before['ways'] and (pill in view['head']) == (known == 'new')
+    for lang in ('en-US', 'ja-JP', 'zh-TW'):
+        assert pill in update_page.view(lang)['apc']['line'] or known == 'same'
+    # An update that broke off is something else, and nobody asked Mirror酱 with the source GitHub
+    monkeypatch.setattr(mod.apc_failed, 'what', 'update')
+    assert 'known' not in update_page.view('zh-CN')['apc']
+    monkeypatch.setattr(mod.apc_failed, 'what', 'check')
+    monkeypatch.setattr(MIRROR, '_settings', Settings('github'))
+    assert ('known' in update_page.view('zh-CN')['apc']) == bool(seen[0])
+    monkeypatch.setattr(MIRROR, '_settings', Settings())
+    # Hours later nobody knows, the card of Mirror酱 does not say so either. A version that is out stays out
+    MIRROR.newest_at -= 7 * 3600
+    monkeypatch.setattr(MIRROR, 'result', ('uptodate', own, 0))
+    assert ('known' in update_page.view('zh-CN')['apc']) == bool(seen[0]) and MIRROR.message('zh-CN') == ''
+    MIRROR.newest_at = int(time.time())
+    assert MIRROR.message('zh-CN')
+    # The next state is over it, a late answer does not bring the failure back
+    mod.set_state('uptodate')
+    MIRROR.told(mod)
+    assert mod.info.state == 'uptodate' and 'known' not in update_page.view('zh-CN')['apc']
 
 
 def test_the_language_cannot_be_read(world, monkeypatch):
