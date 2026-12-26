@@ -70,7 +70,7 @@ class RideStart:
         """
         if self.sign:
             return f'{self.sign}, after {self.seconds:.1f} s'
-        return (f'NOTHING in {self.seconds:.1f} s, {self.looks} looks' if self.looks else 'not looked') + (
+        return f'NOTHING in {self.seconds:.1f} s, {self.looks} looks' + (
             ', a doubtful figure on her arrow' if self.doubt else '')
 
 
@@ -177,20 +177,27 @@ class SpecialRideLog:
 
     def special_ride_end(self):
         """The first seconds are over, or it showed: a line if one was known near, or if it is a new one"""
+        from tasks.kibo.special import FIGHT_HIDES
         ride = _RIDES[-1] if _RIDES else None
         if ride is None or ride.over:
             return
         ride.over = True
+        if not ride.sign and ride.time - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES:
+            # Nor does a look tell anything that a fight may have hidden the marker from (12-23 17:36, chased by three)
+            ride.looks = 0
         known = self.special_ride_known(ride)
         if known is None:
             if ride.sign:
                 logger.attr('SpecialRide', f'{ride.how}, one not known before: {ride.told}')
             return
+        if not ride.looks:
+            # Nobody looks for one on a way out of a fight: that tells nothing
+            return
         metres, place, age = known
         camera = getattr(getattr(self.minimap, 'result', None), 'camera', None)
         logger.attr('SpecialRide', f'{ride.how}, {metres:.0f} m {side_told(ride.here, place, camera)}, of a known one'
                     + (f' ({age / 60:.0f} min ago)' if age >= 60 else '') + f': {ride.told}')
-        if not ride.sign and ride.looks and metres <= RIDE_MISS and age < MISS_SECONDS:
+        if not ride.sign and metres <= RIDE_MISS and age < MISS_SECONDS:
             self.special_ride_picture(ride)
 
     def special_ride_known(self, ride):
@@ -210,7 +217,8 @@ class SpecialRideLog:
 
     def special_ride_missed(self, plane, place):
         """
-        One is noticed now: the starts before near it that showed nothing are misses, one line for all of them.
+        One is noticed now: the starts before near it that showed nothing are misses, one line for all of them. Those
+        without a look that counts are none.
 
         Args:
             plane (int):
@@ -220,8 +228,8 @@ class SpecialRideLog:
         if place is None:
             return
         rides = [(math.dist(ride.here, place), ride) for ride in _RIDES
-                 if ride.over and not ride.sign and not ride.missed and ride.plane == plane and ride.here is not None
-                 and now - ride.time <= MISS_SECONDS]
+                 if ride.over and ride.looks and not ride.sign and not ride.missed and ride.plane == plane
+                 and ride.here is not None and now - ride.time <= MISS_SECONDS]
         rides = [(metres, ride) for metres, ride in rides if metres <= RIDE_MISS]
         if not rides:
             return

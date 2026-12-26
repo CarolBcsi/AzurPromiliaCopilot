@@ -333,6 +333,7 @@ def _is_name_in_place(image, plate, box, text, name, middle, sure):
     Returns:
         bool: Never in a language without NAME_GLYPHS_PROVEN, the measure is only written down there
     """
+    start = time.time()
     found = name_glyphs(image, plate, box, name, middle)
     if found is None:
         return False
@@ -342,7 +343,8 @@ def _is_name_in_place(image, plate, box, text, name, middle, sure):
               and NAME_PITCH[0] <= pitch <= NAME_PITCH[1])
     proven = game_lang() in NAME_GLYPHS_PROVEN
     logger.info(f'Plate {name}: read as {text}, its glyphs {off:+.1f} off the middle, {pitch:.1f} apart, '
-                f'{"in place" if inside else "not in place"}{"" if proven else ", only written down"}')
+                f'{"in place" if inside else "not in place"}{"" if proven else ", only written down"}, '
+                f'{time.time() - start:.3f}s')
     return inside and proven
 
 
