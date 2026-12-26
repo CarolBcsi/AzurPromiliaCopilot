@@ -28,7 +28,7 @@ from tasks.base.page import page_codex_shop, page_main
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_1011
 from tasks.map.world.world import World
-from tasks.shop.clerk import ShopClerk, ShopDialog, spent
+from tasks.shop.clerk import ShopClerk, ShopDialog
 from tasks.shop.growth import GrowthShop
 from tasks.shop.keywords import Shop_130100
 from tasks.shop.planner import GROWTH, ShopFilter, goods_class
@@ -133,7 +133,7 @@ class SpecialExchangeUI(ShopClerk, GrowthShop, WorldInteract, World):
         Buy what the plan asks for.
 
         Returns:
-            int: Goods bought, -1 if the shop was not reached or its balance not read
+            int: Goods bought, -1 if the shop was not reached, its balance not read or a purchase is not told
 
         Pages:
             in: Any
@@ -149,23 +149,25 @@ class SpecialExchangeUI(ShopClerk, GrowthShop, WorldInteract, World):
         bought = []
         if shells >= 0:
             wants = self.special_wants()
+            eggs = self.config.KiboEggWeek
+            eggs.update()
+
+            def book(goods, count):
+                if goods_class(goods) == 'eggs':
+                    eggs.add(count)
+                self.growth_fed([(goods, count)], wants['needs'])
+
             bought = self.shop_trade(SPECIAL_GRID, SPECIAL_PANEL, Shop_130100.goods, shells,
                                      steady=False, reserve=conf.ShellReserve, record=self.shop_codex,
                                      labour=self.shop_labour, keep=Shop_130100.goods if conf.KeepNext else None,
-                                     **wants)
+                                     book=book, **wants)
             after = self.shop_balance(self.special_shells)
-            logger.attr('Balance', f'{shells} -> {after}, spent {spent(bought)}')
-            eggs = sum(n for goods, n in bought if goods_class(goods) == 'eggs')
-            with self.config.batch_set():
-                if after >= 0:
-                    self.config.KiboShell.set(after)
-                self.config.KiboEggWeek.update()
-                if eggs:
-                    self.config.KiboEggWeek.add(eggs)
-            # Last: the eggs of the week count, whatever happens to the plan
-            self.growth_fed(bought, wants['needs'])
+            logger.attr('Balance', f'{shells} -> {after}, spent {self.shop_spent}')
+            if after >= 0:
+                self.config.KiboShell.set(after)
         self.ui_goto(page_main)
-        return sum(n for _, n in bought) if shells >= 0 else -1
+        # a purchase not told keeps its note: look it up again today, not next Monday when the note is over
+        return sum(n for _, n in bought) if shells >= 0 and not self.shop_untold else -1
 
 
 class SpecialExchange(SpecialExchangeUI):

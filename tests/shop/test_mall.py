@@ -220,7 +220,7 @@ class TestTradeFromEnd:
         main = MallShop(Config('template'), device=device)
         bought = []
 
-        def buy(grid, dialog, card, count, candidates):
+        def buy(grid, dialog, card, count, candidates, receipt=None):
             bought.append((card.goods, count))
             return count
 
@@ -248,7 +248,7 @@ class TestTradeFromEnd:
 
         monkeypatch.setattr(Ocr, 'ocr_single_line', wrap_single)
         monkeypatch.setattr(Ocr, 'text_lines', wrap_det)
-        monkeypatch.setattr(main, 'shop_buy', lambda grid, dialog, card, count, candidates: count)
+        monkeypatch.setattr(main, 'shop_buy', lambda grid, dialog, card, count, candidates, **kwargs: count)
 
         result = main.shop_trade(MALL_GRID, MALL_DIALOG, Shop_502.goods, 692)
         assert len(result) == 5

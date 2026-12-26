@@ -32,7 +32,7 @@ class GrowthShop:
     def growth_fed(self, bought, needs):
         """
         Count what was bought for the growth plan into it, so that Dungeon does not farm it today, and call Grow if it
-        waits for this.
+        waits for this. After each purchase: a run that is cut off is repeated, and would buy for the same needs again.
 
         Args:
             bought (list[tuple[ShopGoods, int]]):

@@ -21,7 +21,7 @@ from module.ui.draggable_list import DragList
 from tasks.base.page import page_event_shop
 from tasks.event.page import EventPage
 from tasks.event.record import event_record_set, event_records, event_window
-from tasks.shop.clerk import ShopClerk, ShopDialog, plan_text, plan_unlocked, shop_hold, spent
+from tasks.shop.clerk import ShopClerk, ShopDialog, plan_text, plan_unlocked, shop_hold
 from tasks.shop.keywords import Shop
 from tasks.shop.growth import GrowthShop
 from tasks.shop.planner import GACHA, GROWTH, ShopFilter, plan_purchase
@@ -282,10 +282,10 @@ class EventShop(ShopClerk, GrowthShop, EventPage):
         named = self.event_shop_named(goods, conf) if save else []
         order = self.event_shop_wants(goods, conf, save)
         bought = self.shop_trade(EVENT_SHOP_GRID, EVENT_SHOP_DIALOG, goods, balance,
-                                 record=self.shop_codex, labour=self.shop_labour, save=save, hold=named, **order)
+                                 record=self.shop_codex, labour=self.shop_labour, save=save, hold=named,
+                                 book=lambda g, n: self.growth_fed([(g, n)], order['needs']), **order)
         self.event_shop_locked(event, self.shop_held)
         if bought:
             after = self.shop_balance(self.event_points)
-            logger.attr('Balance', f'{balance} -> {after}, spent {spent(bought)}')
-            self.growth_fed(bought, order['needs'])
+            logger.attr('Balance', f'{balance} -> {after}, spent {self.shop_spent}')
         return bought
