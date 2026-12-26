@@ -1169,11 +1169,12 @@ class TestBossGapClose:
         assert fight.steps and not fight.sprints
 
     def test_urgent_swap_preempts_gap_close(self, fight):
-        fight.hp_ratio = lambda: 0.9 if fight.seconds() < 3.25 else 0.05
+        # Gap-close becomes eligible at 3.75s (same tick the second critical-HP frame triggers urgent swap).
+        fight.hp_ratio = lambda: 0.05 if 3.5 <= fight.seconds() < 4.5 else 0.9
         fight.team_side_hp = lambda: [None, 0.8]
-        fight.run()
-        assert fight.inputs == [('tap', 'TEAM_SIDE_BOTTOM')] * 2
-        assert not fight.sprints
+        fight.run(6)
+        assert fight.inputs == [('tap', 'TEAM_SIDE_BOTTOM')]
+        assert fight.sprints and fight.sprints[0] >= 5.5
 
     def test_unreadable_sides_start_fresh_each_fight(self, fight):
         fight.hp_ratio = lambda: 0.05
@@ -1247,6 +1248,51 @@ class TestBossGapClose:
             assert len(fight.sprints) == 2 and fight.sprints[0] > taps[0][1]
         else:
             assert not fight.sprints
+
+    def test_dropped_lockon_tap_retries_and_closes_gap(self, fight):
+        taps = []
+        fight.is_field_locked_on = lambda: len(taps) >= 2
+        fight.field_tap = lambda button: taps.append((str(button), fight.seconds()))
+        fight.run(12)
+        assert len(taps) == 2 and all(button == 'FIGHT_LOCKON' for button, _ in taps)
+        assert taps[1][1] - taps[0][1] >= 1.5
+        assert len(fight.sprints) == 1 and fight.sprints[0] > taps[1][1]
+
+    def test_add_present_skips_gap_close(self, fight, monkeypatch):
+        from tasks.combat import field as combat_field
+        from tasks.combat.enemy import EnemyBar
+
+        monkeypatch.setattr(
+            combat_field,
+            'enemy_bars',
+            lambda _: [EnemyBar(566, 47, 279, 8), EnemyBar(600, 300, 60, 5)],
+        )
+        fight.run(12)
+        assert fight.steps and not fight.sprints
+
+    def test_add_spawn_relocks_when_hp_locked(self, fight, monkeypatch):
+        from tasks.combat import field as combat_field
+        from tasks.combat.enemy import EnemyBar
+
+        taps = []
+        fight.field_tap = lambda button: taps.append((str(button), fight.seconds()))
+        boss_only = [EnemyBar(566, 47, 279, 8)]
+        with_add = [EnemyBar(566, 47, 279, 8), EnemyBar(600, 300, 60, 5)]
+        monkeypatch.setattr(
+            combat_field,
+            'enemy_bars',
+            lambda _: boss_only if fight.seconds() < 1. else with_add,
+        )
+
+        def step(bars, throttle=False, no_burst=False):
+            # Enter HP-lock on the solo boss, then clear it once adds appear (like real control_step).
+            fight._control_hp_locked = len(bars) < 2
+            fight.steps.append((fight.seconds(), throttle, no_burst))
+            return 'attack'
+
+        fight.control_step = step
+        fight.run(3)
+        assert [(b, t) for b, t in taps if b == 'FIGHT_LOCKON'] == [('FIGHT_LOCKON', 1.)]
 
     def test_gap_close_preserves_catch_safety(self, fight):
         fight.bar = lambda: BossBar(0.6 if fight.seconds() < 5 else 0.24 if fight.seconds() < 12 else 0.2)
