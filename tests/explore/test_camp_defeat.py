@@ -509,6 +509,25 @@ def test_pl10307_she_turns_to_the_guard_also_when_the_map_lost_her(monkeypatch):
     ui.field_fight.assert_called_once()
 
 
+@pytest.mark.parametrize('tag, turn', [
+    # PL10307 at the left edge, PL20288 beside her, at the right side, and one far off
+    ((137, 383, 24), -85), ((732, 198, 35), 13), ((600, 200, 32), 1), ((1100, 300, 32), 109), ((900, 300, 15), 40)])
+def test_the_turn_to_a_guard(tag, turn):
+    assert camp_defeat.tag_bearing(0., tag) == pytest.approx(turn % 360, abs=1.)
+
+
+@pytest.mark.parametrize('after, bouts', [(UNKNOWN, 0), (EMPTY, 1), (CONFIRMED, 1)])
+@pytest.mark.parametrize('x', [137, 600])
+def test_what_a_wide_turn_shows_is_read_before_the_bout(monkeypatch, x, after, bouts):
+    # Turned by 85 degrees she looks at a side no reading has seen: another kibo may stand there
+    guard = Reading(CONFIRMED, ((500084, 48, x, 383, 24),))
+    looks = [guard, Reading(after, guard.guards if after == CONFIRMED else ())]
+    camp = _camp(monkeypatch, pl=10307, readings=looks, chest=lambda bouts: OPEN if bouts else SEALED)
+    _run(*camp)
+    # Right before her there is nothing new to read
+    assert camp[0].field_fight.call_count == (bouts if x == 137 else 1)
+
+
 def test_far_guards_are_closed_in_on_also_when_the_map_lost_her(monkeypatch):
     far = Reading(CONFIRMED, ((500186, 66, 900, 300, 19),))
     close = Reading(CONFIRMED, ((500186, 66, 600, 300, 30),))
