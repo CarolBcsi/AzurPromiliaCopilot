@@ -156,6 +156,8 @@ class RouteRecord:
         self.entries = file.load().get('targets', {})
         # 星识等级 of the account, 0 if not known
         self.player_level = 0
+        # Key of the target visited now if that is only for its chests, see fetching()
+        self.fetched = None
 
     @classmethod
     def for_config(cls, config):
@@ -338,6 +340,10 @@ class RouteRecord:
             entry['chests']['before'] = entry.get('stars', 0)
             entry['stars'] = stars
 
+    def fetching(self, target):
+        """This visit starts no round: whatever it brings, only 'chests' may change by it"""
+        self.fetched = target.key
+
     def chests_missed(self, target, now=None):
         """A visit for the chests did not get all of them: after half an hour, an hour, ... a day the next one"""
         now = time.time() if now is None else now
@@ -427,9 +433,13 @@ class RouteRecord:
         """
         now = time.time() if now is None else now
         entry = self.entries.get(target.key, {})
+        self.fetched = None
         self.finish_looked(target, 'late')
         if self.chests_due(target, now):
             self.chests_missed(target, now)
+            if now < (entry.get('until') or 0):
+                # Its next round was not due yet, this was a way to its chests
+                return
         if self._stays_done(target):
             if self.below_three_stars(target):
                 entry.update(self._solver_tries(target, entry, tried), until=int(now + FAILED_RETRY_LONG))
@@ -527,10 +537,11 @@ class RouteRecord:
             seen (bool): False if nobody looked at a daily chest spot, its group was finished
         """
         now = time.time() if now is None else now
+        fetched, self.fetched = self.fetched, None
         self.finish_looked(target, 'late')
         if self.chests_due(target, now):
             self.chests_missed(target, now)
-        if self._stays_done(target):
+        if fetched == target.key or self._stays_done(target):
             return
         empty = set(self.entries.get(target.key, {}).get('empty', []))
         if cooldown is None:
