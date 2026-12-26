@@ -33,12 +33,16 @@ DELIVERY_DONE = Asset(
 # The arrow of 前往查看 on the tab of an event of type 30, leads to its hand-in page, before its quest is done to the quest log
 DELIVERY_GOTO = Asset(
     path=_path_, name='DELIVERY_GOTO',
-    button=(900, 638, 1150, 660),
+    button=(940, 640, 1120, 660),
     match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(1167, 638, 1193, 661), color=(196, 134, 73)
             # source='~event_delivery_no_dot.webp'
+        ),
+        Template(
+            lang='jp', area=(904, 640, 923, 659), color=(254, 181, 78)
+            # source='~event_delivery_goto_jp.webp'
         ),
     )
 )
