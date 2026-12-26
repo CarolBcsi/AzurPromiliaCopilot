@@ -81,7 +81,7 @@ def test_any_other_layout_or_client_has_no_roster(monkeypatch, change):
     assert camp_roster(replace(minigame_spec(10311), id=99999)) is None and camp_roster(None) is None
 
 
-@pytest.mark.parametrize('pl', [10168, 10311, 20281, 20290, 20307, 20316])
+@pytest.mark.parametrize('pl', [10168, 10311, 20281, 20286, 20290, 20307, 20316])
 def test_unrelated_battle_is_not_a_camp_encounter(monkeypatch, pl):
     from unittest.mock import Mock
 

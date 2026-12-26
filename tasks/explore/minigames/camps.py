@@ -1175,9 +1175,10 @@ def _camp_fight(ui, spec, timeout):
         from tasks.explore.minigames.camp_roster import camp_roster
 
         roster = camp_roster(spec)
-        if roster is None or not roster.fights:
+        if roster is None or roster.catchable or not roster.fights:
             # Several species have no card icon on their nameplates.
             # A nearby battle alone cannot identify one of them as a guard.
+            # Kibo are fought in camp_defeat.py only, under its checks
             logger.info(f'T12 pl={spec.id}: cannot attribute combat to this group, leaving')
             return 'avoid'
     return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
