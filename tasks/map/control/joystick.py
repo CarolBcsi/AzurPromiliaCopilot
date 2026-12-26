@@ -55,9 +55,36 @@ FLY_DOWN_BUTTON = (1148, 483)
 # Above the list of prompts: from y=300 a drag pressed the first of three and picked it up, the camera stood still
 # (20002, 12-22 18:41:43). Seven rows were seen (10101, 12-18), the first one 217 high, eight would begin at 174
 CAMERA_DRAG_START = (900, 165)
+# The marker of a tracked quest takes the finger like a button, no such drag turns the view (12-26: 4 of 4 with its
+# distance there, none of 29 others; 12-22 at a monument). Then the drag begins at one of these
+CAMERA_DRAG_ELSE = ((800, 165), (700, 165))
+# Its distance is written in white, that is how it is seen: around the start, a marker has it 36 px below its middle
+MARKER_AROUND = (-30, -30, 30, 50)
+MARKER_WHITE = 235
+MARKER_PIXELS = 8
 # Pixels of one drag: the right edge is 380 px away. A longer turn takes several. Below the least the game takes a tap
 CAMERA_DRAG_MAX = 360
 CAMERA_DRAG_MIN = 5
+
+
+def camera_drag_start(image):
+    """
+    Args:
+        image (np.ndarray | None): Of the world HUD, 1280x720
+
+    Returns:
+        tuple[int, int]: Where a drag that turns the view can begin: not on the marker of a tracked quest
+    """
+    if not isinstance(image, np.ndarray) or image.ndim != 3:
+        return CAMERA_DRAG_START
+
+    def white(point):
+        x1, y1, x2, y2 = (value + point[k % 2] for k, value in enumerate(MARKER_AROUND))
+        pixels = int((image[y1:y2, x1:x2].min(axis=2) >= MARKER_WHITE).sum())
+        return pixels if pixels >= MARKER_PIXELS else 0
+
+    # Before a bright sky all of them are white: the least
+    return min((CAMERA_DRAG_START, *CAMERA_DRAG_ELSE), key=white)
 
 
 def angle_to_point(angle, radius, center=JOYSTICK_CENTER):
@@ -440,7 +467,7 @@ class Joystick:
         if abs(distance) < CAMERA_DRAG_MIN:
             return False
         logger.info(f'Camera turn {degree:.0f}')
-        x, y = CAMERA_DRAG_START
+        x, y = camera_drag_start(getattr(self.device, 'image', None))
         builder = self._builder(CONTACT_CAMERA)
         drags = math.ceil(abs(distance) / CAMERA_DRAG_MAX)
         for drag in range(drags):
