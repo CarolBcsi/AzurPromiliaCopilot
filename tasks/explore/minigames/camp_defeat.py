@@ -40,8 +40,9 @@ from tasks.explore.minigames.camp_catch import (
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, CampLabels
 from tasks.explore.minigames.camp_roster import camp_roster
 from tasks.explore.minigames.data import minigame_spec
+from tasks.kibo.plate_view import plate_metres
 from tasks.map.resource.const import CAMERA_FOCAL
-from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.resource.resource import angle_diff, bearing, view_turn
 from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -51,6 +52,8 @@ BOUT_SECONDS = 90.
 # Camera steps of the look for guards out of view, degrees, and how many
 LOOK_STEP = 84.
 LOOK_STEPS = 6
+# Height of the level tag of a plate of normal size, px: 17 to 35 px on plates of 1.12 to 2.45 (10307, 10311, 20288)
+TAG_PX = 15.5
 # Seconds the view takes to turn when the map can not tell that it is there
 TURN_SECONDS = 1.2
 # Before a provoke the nearest guard's tag must be this tall, px, reached by up to CLOSE_STEPS runs of CLOSE_PULSE s,
@@ -141,9 +144,13 @@ def _watch_place(pl):
 
 
 def tag_bearing(camera, tag):
-    """World bearing of the kibo under a level tag (x, y, height): its body sits 1.5 tag heights right of the tag."""
+    """
+    World bearing from her to the kibo under a level tag (x, y, height): its body sits 1.5 tag heights right of the tag,
+    and the height tells how far it is. The camera stands behind her: the 覆甲犰 beside her at PL10307 (JP 12-26
+    18:25), at the left edge, was 37 degrees off on the screen and 85 for her
+    """
     x, _, h = tag
-    return (camera + math.degrees(math.atan((x + 1.5 * h - 640) / CAMERA_FOCAL))) % 360
+    return (camera + view_turn(x + 1.5 * h, plate_metres(h / TAG_PX))) % 360
 
 
 def in_corridor(ui, spec, guard, plate):
