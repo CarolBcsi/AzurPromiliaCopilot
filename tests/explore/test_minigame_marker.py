@@ -1,5 +1,6 @@
 """Use only masked minimap icons from a verified transition and a second terrain."""
 from dataclasses import replace
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -160,6 +161,9 @@ def test_a_tent_behind_another_one_shows_no_open_leg():
     assert marker._neighbours(minigame_spec(10117))[1] and marker._neighbours(minigame_spec(20203)) == (False, False)
     # Two challenges at the same place: nobody knows whose tick it is
     assert marker._neighbours(minigame_spec(20102))[1] and marker._neighbours(minigame_spec(20133))[1]
+    # Nothing to walk for, a ui without any method does
+    for pl in 10117, 20100, 20102, 20132, 20133:
+        assert marker.log_marker_tick(SimpleNamespace(), minigame_spec(pl), 'after') is None
 
 
 def test_her_own_arrow_over_the_leg_gives_nothing():

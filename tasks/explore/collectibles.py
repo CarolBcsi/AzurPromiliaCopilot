@@ -21,6 +21,7 @@ non-gated collectibles — including clifftops and rooftops — are planned via 
 to route underground/cave collectibles along 3D mesh-layered ground paths. Without flight, safe near-landing
 height and ground-walk filtering (`COLLECTIBLE_HEIGHT_LIMIT`, `COLLECTIBLE_WALK`) is applied.
 """
+import itertools
 import math
 import re
 from dataclasses import dataclass
@@ -3911,9 +3912,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         walk = self.nav_walk(plane) if hasattr(self, 'nav_walk') and self._has_nav_context() else None
         mesh = getattr(walk, 'mesh', None) if walk is not None else None
         stop_h = getattr(stop.target, 'height', None) if getattr(stop, 'target', None) is not None else None
-        for deg_off in (0, 45, -45, 90, -90, 135, -135, 180):
+        for off, deg_off in itertools.product((out, out + 4., out + 8.), (0, 45, -45, 90, -90, 135, -135, 180)):
             ang = base_rad + math.radians(deg_off)
-            cand = (float(stop.position[0] + out * math.sin(ang)), float(stop.position[1] + out * math.cos(ang)))
+            cand = (float(stop.position[0] + off * math.sin(ang)), float(stop.position[1] + off * math.cos(ang)))
             if mesh is not None and stop_h is not None:
                 near_y = [
                     abs(float(mesh.height(tr, cand)) - float(stop_h))
@@ -3924,10 +3925,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             probe_pt = cand
             break
         if probe_pt is None:
-            probe_pt = (
-                float(stop.position[0] + out * math.sin(base_rad)),
-                float(stop.position[1] + out * math.cos(base_rad)),
-            )
+            # No ground near this height on any side: over the edge she would land somewhere below
+            return None
         if hasattr(self, 'goto_no_chest_detour'):
             self.goto_no_chest_detour(Waypoint(probe_pt, threshold=PROBE_SHORT, speed='run', timeout=10.0))
         absent_hits = 0
@@ -3957,9 +3956,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 present_hits += 1
                 if present_hits >= 2:
                     return False
-            if sample_t.reached():
+            # A first "gone" at the end, as after a late fix, gets a second look
+            if sample_t.reached() and absent_hits != 1:
                 break
-        if absent_hits > 0 and present_hits == 0:
+        if absent_hits > 1 and present_hits == 0:
             return True
         if present_hits > 0 and absent_hits == 0:
             return False

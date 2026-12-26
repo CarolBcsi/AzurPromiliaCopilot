@@ -199,6 +199,10 @@ def log_marker_tick(ui, spec, when, *, back=False, walk=True):
                 return value
         return None
 
+    if _neighbours(spec)[1]:
+        # 10117, 20100, 20102, 20132, 20133: nothing to walk for
+        logger.info(f'T{spec.type:02d} pl={spec.id}: marker not looked at {when}, another tent at the same place')
+        return None
     here = ui.minimap.position
     value = None
     if here is not None:

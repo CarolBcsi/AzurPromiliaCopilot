@@ -367,7 +367,56 @@ def test_an_icon_is_looked_at_from_outside_the_arrow_on_every_map(pl):
     out, px = math.dist(points[0].position, place), load_map(spec.plane).px_per_m
     assert points[0].threshold == PROBE_SHORT
     assert (out - PROBE_SHORT) * px > MIN_RADAR_RADIUS_PX
-    assert (out + PROBE_SHORT) * px < RADAR_SPECS['kibo_puzzle'][2]
+    assert (out + 8. + PROBE_SHORT) * px < RADAR_SPECS['kibo_puzzle'][2]
+    # Ground at the height of the place only from 3 m further on, or on no side at all
+    mg._has_nav_context = lambda: True
+    for ground, walks in (out + 3., 1), (99., 0):
+        points.clear()
+        mesh = SimpleNamespace(height=lambda triangle, at: spec.pos[2],
+                               candidates=lambda at, radius: [0] if math.dist(at, place) > ground else [])
+        mg.nav_walk = lambda plane: SimpleNamespace(mesh=mesh)
+        assert mg._verify_minimap_icon_cleared(stop) is None
+        assert [round(math.dist(p.position, place) - out) for p in points] == [4] * walks
+
+
+@pytest.mark.parametrize('looks, cleared', [('....-', None), ('....--', True), ('-+', None), ('....+', False)])
+def test_one_look_alone_never_shows_that_an_icon_is_gone(monkeypatch, looks, cleared):
+    # A lost fix (.) up to the last look, then the icon there (+) or not (-)
+    from tasks.explore import collectibles
+    from tasks.map.route.planner import RouteStop
+
+    class Over:
+        def __init__(self, *a, **k):
+            self.looks = 0
+
+        def start(self):
+            return self
+
+        def clear(self):
+            pass
+
+        def reached(self):
+            # Only the time for looks is over, "gone" for a second is another matter
+            return self is timers[1]
+
+    timers = []
+    monkeypatch.setattr(collectibles, 'Timer', lambda *a, **k: timers.append(Over()) or timers[-1])
+    now = iter(looks)
+    seen = []
+
+    def update(_):
+        seen.append(next(now))
+        return SimpleNamespace(position=None if seen[-1] == '.' else (15., 0.), similarity=.96, inlier=.67)
+
+    monkeypatch.setattr('tasks.map.minimap.radar.minimap_check_target_icon', lambda *a: seen[-1] == '+')
+    mg = WorldMinigames.__new__(WorldMinigames)
+    mg.device = SimpleNamespace(stuck_record_add=lambda _: None, image=None)
+    mg.minimap = SimpleNamespace(position=(.5, 0.), plane=100000, update=update)
+    mg.is_in_main = lambda: True
+    mg._has_nav_context = lambda: False
+    mg.goto_no_chest_detour = lambda _: None
+    mg.loop = lambda **kwargs: range(len(looks))
+    assert mg._verify_minimap_icon_cleared(RouteStop((0., 0.), 'kibo_puzzle')) is cleared
 
 
 @pytest.mark.parametrize('count, allowed', [(None, True), ((1, 14), True), ((2, 14), False)])
