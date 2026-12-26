@@ -13,10 +13,10 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stand import (
     OTHER_CAMPS, SAME_CAMP, STAND_HEIGHT, STAND_TURN, Stand, attackers_near, ground_heights, is_dry, is_sight_free)
 from tasks.kibo.target import kibo_camps
-from tasks.map.resource.const import CAMERA_FOCAL
+from tasks.map.resource.const import CAMERA_BACK, CAMERA_FOCAL
 from tasks.map.route.walk import STEEP, load_walk
 
-# Metres above the ground below it. 焰火雀 and 火烈鹰 sit up to 9 m up: seven visits below three of their camps found
+# Metres above the ground below it. 焰火雀 and 火烈鹰 sit up to 9 m up: eleven visits below five of their camps found
 # nobody, and at two of these they were there with the view lifted twice (live 12-26)
 HIGH_METRES = 3.
 # The ground of a camp may be so much higher than the camp itself: the edge of a rock in the mesh
@@ -150,17 +150,26 @@ def high_stand(walk, plane, camp, height, start=None, landings=()):
     return behind
 
 
-def sight_of(point, pitch):
+def sight_of(point, pitch, metres):
     """
+    The view_angle() of a view that looks up. The camera goes round her, up and down too: turned by these degrees it has
+    in the middle what it saw at the point. From the camera itself they are 5 of 17 less at 12 m.
+
     Args:
         point (tuple[float, float]): On the screen
         pitch (float): Degrees the view looks up
+        metres (float): How far it is from her
 
     Returns:
-        tuple[float, float]: Degrees to the side of the view, and up from the level
+        tuple[float, float]: For her, degrees to the side of the view, and up from the level
     """
     x, y = point[0] - 640, 360 - point[1]
     pitch = math.radians(pitch)
-    ahead = CAMERA_FOCAL * math.cos(pitch) - y * math.sin(pitch)
-    up = CAMERA_FOCAL * math.sin(pitch) + y * math.cos(pitch)
+    far = math.hypot(CAMERA_FOCAL, x, y)
+    # Metres from the camera, CAMERA_BACK behind her in the direction of the view
+    cos = CAMERA_FOCAL / far
+    along = CAMERA_BACK * cos + math.sqrt(max(metres, CAMERA_BACK) ** 2 - CAMERA_BACK ** 2 * (1 - cos ** 2))
+    x, y, z = x * along / far, y * along / far, CAMERA_FOCAL * along / far - CAMERA_BACK
+    ahead = z * math.cos(pitch) - y * math.sin(pitch)
+    up = z * math.sin(pitch) + y * math.cos(pitch)
     return math.degrees(math.atan2(x, ahead)), math.degrees(math.atan2(up, math.hypot(x, ahead)))
