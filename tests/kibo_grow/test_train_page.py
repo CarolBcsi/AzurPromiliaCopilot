@@ -289,6 +289,46 @@ class TestNamed:
         main.config.KiboGrow.TrainingKibo, main.train_stopped = '小浮蝶 15-5-4', True
         assert main.train_named() == [] == self.entered
 
+    def test_who_it_was(self, main):
+        """After a sorting by hand another 小浮蝶 may stand on the place: nothing is trained, and nothing used up"""
+        main.config.KiboGrow.TrainingKibo = '小浮蝶 15-5-4'
+        assert len(main.train_named()) == 1
+        first = main.record.load()['named']
+        assert first == {'小浮蝶 15-5-4': {'score': 6012, 'level': 40, 'stats': GRADES}}
+
+        def stand(**kibo):
+            record = BoxRecord.for_config(main.config)
+            record.house_set(15, [replace(bug(**{**dict(score=6012, level=40), **kibo}), house=15, row=4, col=3)])
+            record.save()
+            return main.train_blocked(record.kibo), len(main.train_named())
+        # A training and a few levels made it better
+        assert stand(score=6300, level=42, stats={**GRADES, 'crit': 'A'}) == ('', 1)
+        why, trained = stand(score=5000, level=40)
+        assert '小浮蝶 15-5-4（盘点里这个位置是小浮蝶 评分5000，要的就是现在这只就删掉这行' in why and not trained
+        # As good, but one of its grades was better
+        why, trained = stand(score=6400, level=42)
+        assert why and not trained
+        assert main.record.load()['named']['小浮蝶 15-5-4']['score'] == 6300
+        # Taken out and written again
+        main.config.KiboGrow.TrainingKibo = ''
+        assert main.train_blocked([]) == '' and main.record.load()['named'] == {}
+        main.config.KiboGrow.TrainingKibo = '小浮蝶 15-5-4'
+        assert stand(score=5000, level=40) == ('', 1)
+
+    def test_moved(self, main):
+        main.config.KiboGrow.TrainingKibo = '小浮蝶 15-5-4'
+        main.train_named()
+        record = BoxRecord.for_config(main.config)
+        record.house_set(15, [])
+        record.house_set(3, [bug(), bug(score=6012, col=5, level=40)])
+        assert '（盘点里这个位置是空的，原来那只在 3-1-6）' in main.train_blocked(record.kibo)
+
+    def test_line_not_understood(self, main):
+        """The other lines are right, but one of the partners may be the one the player means"""
+        main.config.KiboGrow.TrainingKibo = '小浮蝶 15-5-4\n小浮蝶'
+        assert main.train_named() == [] == self.trained
+        assert '看不懂' in main.train_blocked(BoxRecord.for_config(main.config).kibo)
+
     def test_order(self, main, monkeypatch):
         """What the player names comes before the leveling queue, and the queue only without `carry`"""
         order = []
@@ -516,6 +556,46 @@ class TestTraining:
         self.box(main, bug(col=1))
         main.config.KiboGrow.TrainingKibo = '小浮蝶 3-1-2'
         assert self.run(main) == [] and main.device.names == []
+
+    def test_evolve_waits(self, main, monkeypatch):
+        """进化 loses the common ones of the form for good: only where no training is left"""
+        monkeypatch.setattr(main, 'train_enter', lambda: True)
+        monkeypatch.setattr(main, 'train_leave', lambda: None)
+        stats = [TRAINED]
+        monkeypatch.setattr(main, 'train_read', lambda: dict(stats[0]))
+        # The crit rate of the kibo is D, the partner has B
+        self.box(main, bug())
+        assert '还有能提升它潜能的陪练' in main.evolve_waits(BUG, 6012)
+        stats[0] = {**TRAINED, 'crit': 'B'}
+        assert main.evolve_waits(BUG, 6012) == ''
+        stats[0] = {}
+        assert '没读到' in main.evolve_waits(BUG, 6012)
+        # Nobody to train with: the page is not opened
+        monkeypatch.setattr(main, 'train_enter', lambda: pytest.fail('opened'))
+        self.box(main, bug(locked=True))
+        assert main.evolve_waits(BUG, 6012) == ''
+        # Not looked at today, a run that broke off, no plan
+        self.box(main, bug(marked=int(time.time()) - 86400))
+        assert '今天还没看过' in main.evolve_waits(BUG, 6012)
+        main.train_stopped = True
+        assert '没有做完' in main.evolve_waits(BUG, 6012)
+        main.train_stopped = False
+        kibo_plan_save(main.config, KiboPlan())
+        assert '没有奇波规划' in main.evolve_waits(BUG, 6012)
+
+    @pytest.mark.parametrize('training, why, evolved', [
+        (True, '还有陪练', False), (True, '', True), (False, '还有陪练', True)])
+    def test_evolve_asks(self, main, monkeypatch, training, why, evolved):
+        main.training = training
+        final = KiboSpecies.find('幻蝶')
+        monkeypatch.setattr(grow, 'evolve_next', lambda species, target, level: final if species is BUG else None)
+        monkeypatch.setattr(main, 'evolve_waits', lambda species, score: why)
+        # Stop where the taps begin
+        monkeypatch.setattr(main, 'items_owned', lambda species: False)
+        monkeypatch.setattr(BUG, 'evo_items', (('common_item', 1, 1),), raising=False)
+        log = GrowLog(kibo='')
+        assert main.evolve(None, BUG, 40, 6012, log) is BUG
+        assert ('先不进化：还有陪练' in log.actions[0]) != evolved and ('缺' in log.actions[0]) == evolved
 
     def test_read_again(self, main):
         """The trained one has another score now, KiboBox reads its house in the next run"""

@@ -23,6 +23,19 @@ from tests.sim import SimDevice, shows
 OWNER = SimpleNamespace(owner='源千代')
 
 
+def target_named(owner, kibo):
+    species = species_by_name(kibo)
+    return GrowTarget(goal=SimpleNamespace(owner=owner), species=species, final=species)
+
+
+def kept(monkeypatch):
+    """kibo_grow.json of the test"""
+    data = {}
+    monkeypatch.setattr(KiboGrow, 'record', SimpleNamespace(
+        load=lambda: dict(data), save=lambda new: data.update(new)))
+    return data
+
+
 class TestFeed:
     @image('kibo_grow/feed_bat.webp')
     def test_kibo(self, main: KiboGrow):
@@ -369,5 +382,27 @@ class TestMutation:
         monkeypatch.setattr(OCR_MUTATION_CHARGES, 'ocr_single_line', lambda image: 3)
         monkeypatch.setattr(MutationStop, 'next_roll', lambda self, *args: True)
         monkeypatch.setattr(main, 'mutation_roll', lambda target: rolls.append(target))
-        assert main.mutate(None, None, ('old',), None) == ['old']
-        assert len(rolls) == 1
+        record = kept(monkeypatch)
+        assert main.mutate(target_named('源千代', '星云伊欧'), None, ('old',), None) == ['old']
+        # It may have taken a charge all the same
+        assert len(rolls) == 1 and record['mutated']['rolls'] == {'源千代:星云伊欧': 1}
+
+    def test_budget_of_a_day(self, clock, monkeypatch):
+        """The task runs again on the same day, after KiboBox: the budget is not for each run"""
+        record, days, rolls = kept(monkeypatch), iter(['2026-12-26'] * 99), []
+        monkeypatch.setattr(grow, 'server_day', lambda: next(days))
+        monkeypatch.setattr(OCR_MUTATION_CHARGES, 'ocr_single_line', lambda image: 9)
+
+        def run(kibo):
+            main = KiboGrow(Config('template'), device=SimDevice(clock))
+            main.config.KiboGrow.MutationBudget = 4
+            shows(main, {'MUTATION_BUTTON'})
+            monkeypatch.setattr(main, 'mutation_roll', lambda target: rolls.append(kibo) or (None, None))
+            before = len(rolls)
+            main.mutate(target_named('源千代', kibo), None, (), GrowLog(kibo=''))
+            return len(rolls) - before
+        assert [run('星云伊欧'), run('星云伊欧'), run('小浮蝶')] == [4, 0, 4]
+        assert record['mutated'] == {'day': '2026-12-26', 'rolls': {'源千代:星云伊欧': 4, '源千代:小浮蝶': 4}}
+        # The next day
+        days = iter(['2026-12-27'] * 99)
+        assert run('星云伊欧') == 4 and record['mutated']['rolls'] == {'源千代:星云伊欧': 4}

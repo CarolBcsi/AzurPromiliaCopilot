@@ -171,6 +171,46 @@ def kibo_named(text: str) -> Tuple[List[NamedKibo], List[str]]:
     return out, wrong
 
 
+def named_check(named: Sequence[NamedKibo], seen: Dict[str, dict], box: Sequence[BoxKibo]) \
+        -> Tuple[Dict[str, dict], List[str]]:
+    """
+    If the kibo the player names still stand where he wrote it: after a sorting by hand another one is there, of the
+    same species maybe. So the score, level and grades of each are kept from the first time it was found.
+
+    Args:
+        named:
+        seen: What was kept, by the text of the NamedKibo
+        box: Every kibo of the box
+
+    Returns:
+        tuple[dict[str, dict], list[str]]: What to keep now, and what does not fit, for the player
+    """
+    keep, wrong = {}, []
+    for kibo in named:
+        before = seen.get(str(kibo)) or {}
+        there = next((k for k in box if k.slot == kibo.slot), None)
+        same = [k for k in box if k.species_id == kibo.species.id and k.score == before.get('score')]
+        if there is not None and there.species_id == kibo.species.id and (
+                not before or there in same or not same and _raised(before, there)):
+            keep[str(kibo)] = {'score': there.score, 'level': there.level, 'stats': dict(there.stats)}
+            continue
+        if before:
+            keep[str(kibo)] = before
+        now = f'{there.name} 评分{there.score}' if there is not None else '空的'
+        moved = ''.join(f'，原来那只在 {k.house}-{k.row + 1}-{k.col + 1}' for k in same)
+        again = '，要的就是现在这只就删掉这行、运行一次再写回来' \
+            if there is not None and there.species_id == kibo.species.id else ''
+        wrong.append(f'{kibo}（盘点里这个位置是{now}{moved}{again}）')
+    return keep, wrong
+
+
+def _raised(before: dict, there: BoxKibo) -> bool:
+    """If this can be the kibo of before after a training or some levels: nothing of it is lower"""
+    return (there.score > before.get('score', 0) and there.level >= before.get('level', 0)
+            and all(grade_rank(there.stats.get(stat, '')) >= grade_rank(grade)
+                    for stat, grade in (before.get('stats') or {}).items()))
+
+
 def queue_rows(config, members: str) -> List[dict]:
     """The leveling queue of TeamSet if KiboGrow trains it: not where KiboGrow.Members leaves one kibo to grow"""
     if members == 'carry' or not config.cross_get('Grow', 'Grow', 'QueueKibo', True):

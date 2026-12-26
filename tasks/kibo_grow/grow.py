@@ -10,7 +10,7 @@ TeamKibo, and on 奇波小屋 for 因子突变:
    counted from run to run (`vein` of the record): what the next one takes is known before the tap, and KiboPlanner
    plans only the rest. Not for a kibo that TeamSet is about to replace.
 3. 因子果实 of a planned or recommended factor the kibo does not hold as good, into a free slot.
-4. 因子突变 charges, while the plan's target factor is missing and up to the run's budget.
+4. 因子突变 charges, while the plan's target factor is missing and up to the day's budget.
 潜能训练 (tasks/kibo_grow/train_page.py, off by default: it uses partner kibo up) comes before 进化, for the kibo in
 TeamSet's leveling queue as well. Levels are Grow's (TeamKibo).
 
@@ -258,7 +258,7 @@ class KiboGrow(KiboTrain, PlannerScan):
     Evolution
     """
 
-    def evolve(self, target: GrowTarget, species, level, log: GrowLog):
+    def evolve(self, target: GrowTarget, species, level, score, log: GrowLog):
         """
         Evolve the kibo one stage on the way to the plan's final species, again while the next one is allowed.
 
@@ -272,6 +272,11 @@ class KiboGrow(KiboTrain, PlannerScan):
         for _ in range(3):
             nxt = evolve_next(species, target, level)
             if nxt is None:
+                return species
+            # Asked for each form, the one just reached may have common ones to train with as well
+            why = self.evolve_waits(species, score) if self.training else ''
+            if why:
+                log.add(f'可进化 {species.cn} -> {nxt.cn}，先不进化：{why}。不想等可以关掉潜能训练')
                 return species
             logger.hr(f'Evolve {species.cn} -> {nxt.cn}', level=3)
             if species.evo_items and not self.items_owned(species):
@@ -287,7 +292,7 @@ class KiboGrow(KiboTrain, PlannerScan):
                     continue
                 if self.appear(FEED_CHECK) and self.appear(FEED_BUTTON):
                     if confirmed:
-                        now, level, _ = self.feed_kibo_read()
+                        now, level, score = self.feed_kibo_read()
                         if now is not None and now.id != species.id:
                             break
                         continue
@@ -419,7 +424,8 @@ class KiboGrow(KiboTrain, PlannerScan):
                 UniReserve. None if the plan does not know all of it
 
         By the game data (12-25, three characters at Lv80) 10,000 尤尼 in a better piece of gear or in levels give the
-        squad 0.5 % to 3 %, in the 源脉 stages II to V 0.3 %, if a kibo does 5 % of the damage.
+        squad 0.5 % to 3 %. In the 源脉 stages II to V it is 0.4 % to 0.7 % for the kibo of the damage dealer, and less
+        than 0.5 % for all others together (two fights of 12-26: 20 % of the damage against 1 %).
         """
         if not self.config.KiboGrow.PlanFirst:
             return 0
@@ -675,6 +681,15 @@ class KiboGrow(KiboTrain, PlannerScan):
                 self.appear_then_click(MUTATION_BUTTON, interval=4)
         return result
 
+    def mutations_today(self):
+        """
+        Returns:
+            dict[str, int]: Owner and final species of a kibo -> its 因子突变 of this game day. The task may run again
+                on a day, after KiboBox
+        """
+        data = self.record.load().get('mutated') or {}
+        return dict(data.get('rolls') or {}) if data.get('day') == server_day() else {}
+
     def mutate(self, target: GrowTarget, species, factors, log: GrowLog):
         """
         Roll the kibo's 因子突变 charges under the stop rule.
@@ -683,7 +698,8 @@ class KiboGrow(KiboTrain, PlannerScan):
             in: page_kibo, the kibo selected
             out: page_kibo
         """
-        stop = MutationStop(budget=self.config.KiboGrow.MutationBudget)
+        name = f'{target.goal.owner}:{target.final.cn}'
+        stop = MutationStop(budget=self.config.KiboGrow.MutationBudget, used=self.mutations_today().get(name, 0))
         owned = list(factors)
         for _ in range(stop.budget + 1):
             self.device.screenshot()
@@ -692,11 +708,14 @@ class KiboGrow(KiboTrain, PlannerScan):
                 logger.info(f'Mutation stops: {stop.reason}')
                 break
             rolled = self.mutation_roll(target)
+            # One without a result may have taken a charge as well
+            stop.used += 1
+            self.record.save({**self.record.load(), 'mutated': {
+                'day': server_day(), 'rolls': {**self.mutations_today(), name: stop.used}}})
             if rolled is None:
                 logger.warning('Mutation stops: the result of the roll did not show')
                 break
             gone, come = rolled
-            stop.used += 1
             self.device.click_record_remove(MUTATION_BUTTON)
             self.device.click_record_remove(POPUP_BLANK)
             if gone is None:
@@ -853,7 +872,7 @@ class KiboGrow(KiboTrain, PlannerScan):
         if self.train_later:
             log.add('潜能训练和进化：等今天的奇波小屋整理跑完再做')
         elif self.config.KiboGrow.Evolve:
-            species = self.evolve(target, species, level, log)
+            species = self.evolve(target, species, level, score, log)
         else:
             nxt = evolve_next(species, target, level)
             if nxt is not None:
@@ -920,8 +939,8 @@ class KiboGrow(KiboTrain, PlannerScan):
 
     def train_named(self):
         """
-        潜能训练 of the kibo the player names by their place in 奇波小屋 (KiboGrow.TrainingKibo). The species has to be
-        the one KiboBox saw there: after a sorting by hand another one may stand on the place.
+        潜能训练 of the kibo the player names by their place in 奇波小屋 (KiboGrow.TrainingKibo). If one of them is not
+        the kibo KiboBox saw there no kibo is a partner in this run, see train_blocked().
 
         Returns:
             list[GrowLog]:
@@ -930,22 +949,17 @@ class KiboGrow(KiboTrain, PlannerScan):
             in: Any
             out: page_kibo or 奇波喂食
         """
-        named, wrong = kibo_named(self.config.KiboGrow.TrainingKibo)
-        if wrong:
-            logger.warning(f'潜能训练：「另外要训练的奇波」里这几行看不懂：{wrong}，要写成「小浮蝶 15-5-4」')
         logs = []
-        for kibo in named:
+        for kibo in kibo_named(self.config.KiboGrow.TrainingKibo)[0]:
             if self.train_stopped:
                 break
             # The training before wrote to it
             record = BoxRecord.for_config(self.config)
             there = record.at(*kibo.slot)
-            if there is None or there.species_id != kibo.species.id:
-                logger.warning(f'潜能训练：{kibo}，盘点里这个位置是{there.name if there else "空的"}，不训练')
-                continue
             index = kibo.row * 6 + kibo.col
-            if not self.train_spares(kibo.species, there.score, record.kibo) or not self.kibo_queue_enter(
-                    {'kibo': kibo.species.cn, 'house': kibo.house, 'row': index // 10, 'col': index % 10}):
+            if there is None or not self.train_spares(kibo.species, there.score, record.kibo) \
+                    or not self.kibo_queue_enter(
+                        {'kibo': kibo.species.cn, 'house': kibo.house, 'row': index // 10, 'col': index % 10}):
                 continue
             _, level, score = self.feed_kibo_read()
             log = GrowLog(kibo=str(kibo))

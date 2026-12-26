@@ -498,7 +498,7 @@ class TestGrowth:
         class Stop:
             used, budget, reason = 0, 30, 'done'
 
-            def __init__(self, budget):
+            def __init__(self, budget, used):
                 pass
 
             def next_roll(self, charges, owned, target):
@@ -507,7 +507,9 @@ class TestGrowth:
         monkeypatch.setattr(module, 'MutationStop', Stop)
         monkeypatch.setattr(module.OCR_MUTATION_CHARGES, 'ocr_single_line', lambda image: 15)
         monkeypatch.setattr(main, 'mutation_roll', roll)
-        main.mutate(SimpleNamespace(target_dna=[]), None, (), SimpleNamespace(add=lambda text: None))
+        monkeypatch.setattr(module.KiboGrow, 'record', SimpleNamespace(load=dict, save=lambda data: None))
+        target = SimpleNamespace(target_dna=[], goal=SimpleNamespace(owner=''), final=SimpleNamespace(cn=''))
+        main.mutate(target, None, (), SimpleNamespace(add=lambda text: None))
         assert rolls == [15]
 
     @staticmethod

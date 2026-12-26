@@ -44,7 +44,8 @@ from tasks.kibo_planner.model import kibo_plan_load
 from .feed import TIP_CLOSE, KiboFeed
 from .plan import GrowLog
 from .train import (
-    TrainPick, TrainRules, kibo_named, partner_stays, train_next, train_series, training_open, wanted_families)
+    TrainPick, TrainRules, kibo_named, named_check, partner_houses, partner_stays, train_next, train_series,
+    training_open, wanted_families)
 
 # The name of the item in the game
 SUPPLY_NAME = '潜能训练补给'
@@ -84,6 +85,8 @@ REFUND_MORE = (830, 310, 1240, 425)
 # Trainings of one kibo, trainings kept in the record file
 TRAIN_MOST = 12
 TRAIN_LOG = 200
+# More than any number of trainings takes: if there is a partner at all
+SUPPLY_PLENTY = 10 ** 6
 
 
 def flat(image, area) -> bool:
@@ -507,22 +510,38 @@ class KiboTrain(KiboFeed):
     def train_rules(self) -> TrainRules:
         return TrainRules(grade_ceiling=self.config.KiboGrow.TrainingGrade)
 
+    def train_blocked(self, box: Sequence[BoxKibo]) -> str:
+        """Why no kibo of the box may be used up at all, '' if some may: nobody knows then what the player keeps"""
+        _, wrong = species_named(self.config.cross_get('KiboBox', 'KiboBox', 'ReleaseKeepSpecies', ''))
+        if wrong:
+            return f'自动放生的保留种类里有认不出的名字 {wrong}'
+        if not kibo_plan_load(self.config).goals:
+            return '没有奇波规划，不知道哪些种类还要用'
+        named, wrong = kibo_named(self.config.KiboGrow.TrainingKibo)
+        if wrong:
+            return f'「另外要训练的奇波」里这几行看不懂 {wrong}，要写成「小浮蝶 15-5-4」'
+        data = self.record.load()
+        seen = data.get('named') or {}
+        keep, wrong = named_check(named, seen, box)
+        if keep != seen:
+            self.record.save({**data, 'named': keep})
+        return f'「另外要训练的奇波」和盘点对不上，请改正：{"；".join(wrong)}' if wrong else ''
+
     def train_kept(self, box: Sequence[BoxKibo]) -> Dict[Tuple[int, int, int], str]:
         """
         Returns:
-            dict[tuple, str]: Slot -> why it is no partner whoever is trained, all of them if nobody knows what the
-                player wants to keep:
+            dict[tuple, str]: Slot -> why it is no partner whoever is trained, all of them if train_blocked():
                 - the species he keeps (a setting of 自动放生), and what the growth plan counts on
                 - a line with fewer special ones marked in the box than the player got by the record, as for a release
                 - the ones he wants trained, and the leveling queue of TeamSet, ten a row there and six a row in the box
                 - what 选择陪练奇波 cannot tell: two of a species with the same score, more factors than it shows
         """
-        species, wrong = species_named(self.config.cross_get('KiboBox', 'KiboBox', 'ReleaseKeepSpecies', ''))
-        plan = kibo_plan_load(self.config)
-        if wrong or not plan.goals:
-            why = f'自动放生的保留种类里有认不出的名字 {wrong}' if wrong else '没有奇波规划，不知道哪些种类还要用'
+        why = self.train_blocked(box)
+        if why:
             logger.warning(f'潜能训练：{why}，不训练')
             return {kibo.slot: why for kibo in box}
+        species, _ = species_named(self.config.cross_get('KiboBox', 'KiboBox', 'ReleaseKeepSpecies', ''))
+        plan = kibo_plan_load(self.config)
         unseen = specials_unseen(box, ShinyRecord.for_config(self.config).got())
         wanted = wanted_families(plan)
         named = {kibo.slot for kibo in kibo_named(self.config.KiboGrow.TrainingKibo)[0]}
@@ -557,6 +576,42 @@ class KiboTrain(KiboFeed):
         spare = stay.pop('', 0)
         logger.info(f'潜能训练 {species.cn}：可当陪练 {spare} 只，留下 {dict(stay)}')
         return spare > 0
+
+    def evolve_waits(self, species, score: int) -> str:
+        """
+        Why 进化 has to wait where 潜能训练 is on, '' if no training is lost by it: for the evolved kibo the common ones
+        of the form before are no partners any more, and nothing brings that back.
+
+        Args:
+            species (KiboSpecies): The form it has now
+            score: Its score
+
+        Pages:
+            in: 奇波喂食 of the kibo, tab 果实
+            out: 奇波喂食 of the kibo, tab 果实
+        """
+        if self.train_stopped:
+            return '潜能训练这次没有做完'
+        box = BoxRecord.for_config(self.config).kibo
+        why = self.train_blocked(box)
+        if why:
+            return f'潜能训练没有做，{why}'
+        kept = self.train_kept(box)
+        box = [kibo for kibo in box if kibo.slot not in kept]
+        if partner_houses(box, frozenset({species.id})):
+            return '有同形态的奇波今天还没看过谁带着、谁在工作，不知道能不能当陪练'
+        trained = BoxKibo(house=0, row=-1, col=-1, score=score, species_id=species.id, name=species.cn)
+        rules = replace(self.train_rules(), reads=1)
+        if all(partner_stays(kibo, trained, rules) for kibo in box):
+            return ''
+        if self.train_enter():
+            trained.stats = self.train_read()
+        self.train_leave()
+        if not trained.stats:
+            return '没读到它的潜能，不知道还能不能训练'
+        if train_next(trained, box, rules, SUPPLY_PLENTY):
+            return '还有能提升它潜能的陪练，补给不够或者这次没练成'
+        return ''
 
     def train_return(self, species, score: int, house: int) -> bool:
         """

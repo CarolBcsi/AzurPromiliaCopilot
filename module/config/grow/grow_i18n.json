@@ -1536,15 +1536,15 @@
     "Evolve": {
       "zh-CN": {
         "name": "进化",
-        "help": "进化到方案里的最终形态，等级够了才进化，排在因子果和源脉之后。进化不可逆，潜能训练又要同形态的陪练奇波，建议先练完潜能再开；关闭时只在日志里提示可进化"
+        "help": "进化到方案里的最终形态，等级够了才进化，排在因子果和源脉之后。进化不可逆，潜能训练又要同形态的陪练奇波，建议先练完潜能再开；和潜能训练一起打开时，每个形态都等能用的陪练用完再进化，等什么写在日志里。关闭时只在日志里提示可进化"
       },
       "en-US": {
         "name": "Evolve",
-        "help": "Evolve towards the final form in the plan once the level allows, after factor fruits and 源脉. It cannot be undone and potential training needs partners of the same form: best turned on once the potential is trained. Off: the log only says who could evolve"
+        "help": "Evolve towards the final form in the plan once the level allows, after factor fruits and 源脉. It cannot be undone and potential training needs partners of the same form: best turned on once the potential is trained. With Potential training on as well, each form evolves only once no partner can raise it any more, and the log says what it waits for. Off: the log only says who could evolve"
       },
       "ja-JP": {
         "name": "進化",
-        "help": "計画にある最終形態まで進化させます。レベルが足りたときだけ、因子の実と源脈の後に行います。進化は元に戻せず、潜在能力訓練には同じ形態のお手伝いキボが必要なため、潜在能力を先に訓練し終えてから ON にすることをおすすめします。OFF のときは、進化できることをログに書くだけです。"
+        "help": "計画にある最終形態まで進化させます。レベルが足りたときだけ、因子の実と源脈の後に行います。進化は元に戻せず、潜在能力訓練には同じ形態のお手伝いキボが必要なため、潜在能力を先に訓練し終えてから ON にすることをおすすめします。潜在能力訓練も ON のときは、形態ごとに、使えるお手伝いキボがいなくなってから進化させ、何を待っているかをログに書きます。OFF のときは、進化できることをログに書くだけです。"
       }
     },
     "Training": {
@@ -1610,21 +1610,24 @@
         "name": "另外要训练的奇波",
         "help": [
           "除了出战奇波，还想做潜能训练的奇波。每行一只：名字和在奇波小屋里的位置（小屋号-第几行-第几列），例如「小浮蝶 15-5-4」。",
-          "训练前会核对：这个位置要是这种奇波，评分也要和盘点时一样，对不上就不练，写进日志。写在这里的奇波不会当陪练。打开「潜能训练」才有用。"
+          "写在这里的奇波不会当陪练，这一种也不会被自动放生。训练前会核对位置、种类和评分。有一行看不懂，或者那个位置换成了别的奇波（比如你手动整理过小屋），这次就谁都不练，日志里会写原来那只在哪里，请把位置改对。",
+          "打开「潜能训练」才会训练。"
         ]
       },
       "en-US": {
         "name": "Other kibo to train",
         "help": [
           "Kibo to train beside the battle kibo, one a line: the name and the place in the 奇波小屋 (box-row-column), for example \"小浮蝶 15-5-4\".",
-          "Checked before the training: the species on that place, and the same score as when the box was read. If one differs it is not trained and the log says so. A kibo named here is never a partner. Only used with Potential training on."
+          "A kibo named here is never a partner, and its species is never released. Place, species and score are checked before the training. If a line cannot be read, or another kibo stands on the place (after you sorted the box by hand), nothing at all is trained in that run: the log says where the one from before is, then correct the line.",
+          "Trained only with Potential training on."
         ]
       },
       "ja-JP": {
         "name": "ほかに訓練するキボ",
         "help": [
           "出撃キボのほかに潜在能力を訓練したいキボ。1行に1体、名前とキボ小屋での位置（小屋番号-行-列）を書きます。例：「小浮蝶 15-5-4」",
-          "訓練の前に、その位置のキボの種類と、小屋を読んだときと同じスコアかを確認します。違うときは訓練せず、ログに書きます。ここに書いたキボはお手伝いに使いません。「潜在能力訓練」が ON のときだけ有効です。"
+          "ここに書いたキボはお手伝いに使わず、その種類は自動でお別れもしません。訓練の前に位置、種類、スコアを確認します。読めない行があるとき、またはその位置に別のキボがいるとき（手動で並べ替えたあとなど）は、その回は何も訓練しません。元のキボの位置をログに書くので、行を直してください。",
+          "訓練は「潜在能力訓練」が ON のときだけ行います。"
         ]
       }
     },
@@ -1673,15 +1676,15 @@
     "Mutation": {
       "zh-CN": {
         "name": "因子突变",
-        "help": "用掉奇波的突变次数，拿到目标因子或用完本次上限就停。"
+        "help": "用掉奇波的突变次数，拿到目标因子或用完当天上限就停。"
       },
       "en-US": {
         "name": "Factor mutation",
-        "help": "Use the kibo's mutation charges; stops once the target factor is there or the run's limit is used."
+        "help": "Use the kibo's mutation charges; stops once the target factor is there or the day's limit is used."
       },
       "ja-JP": {
         "name": "因子変異",
-        "help": "キボの変異回数を使い、目標の因子が出るか、1回の上限を使い切ると止まります。"
+        "help": "キボの変異回数を使い、目標の因子が出るか、1日の上限を使い切ると止まります。"
       }
     },
     "PlanFirst": {
@@ -1714,16 +1717,16 @@
     },
     "MutationBudget": {
       "zh-CN": {
-        "name": "每次突变上限",
-        "help": "每只奇波每次运行最多突变几次。"
+        "name": "每天突变上限",
+        "help": "每只奇波每天最多突变几次，一天里运行几次都算在一起。"
       },
       "en-US": {
-        "name": "Mutations per run",
-        "help": "At most this many mutations per kibo in one run."
+        "name": "Mutations per day",
+        "help": "At most this many mutations per kibo a day, all runs of the day together."
       },
       "ja-JP": {
-        "name": "1回の変異回数の上限",
-        "help": "キボ1体につき、1回の実行で行う変異の最大回数です。"
+        "name": "1日の変異回数の上限",
+        "help": "キボ1体につき、1日に行う変異の最大回数です。同じ日に何度実行しても合計で数えます。"
       }
     }
   },
