@@ -53,6 +53,29 @@ CHARACTER_LEVEL_UP = Asset(
         ),
     )
 )
+# The icon of 暴击伤害 in 属性加成. On three members 0.89 (fading out at the lower edge) and more, the other icons 0.78
+DETAIL_CRIT_DAMAGE = Asset(
+    path=_path_, name='DETAIL_CRIT_DAMAGE',
+    search=(115, 229, 142, 612),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(119, 540, 138, 559), color=(175, 176, 180)
+            # source='~more_carry.webp'
+        ),
+    )
+)
+# Characters, 详情: 属性加成 over the character, the left end of its first header, without a word
+DETAIL_MORE_CHECK = Asset(
+    path=_path_, name='DETAIL_MORE_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(118, 160, 206, 194), color=(132, 130, 130)
+            # source='~more_carry.webp'
+        ),
+    )
+)
 # Characters: the tab 详情 selected, a white pill
 DETAIL_TAB_ON = Asset(
     path=_path_, name='DETAIL_TAB_ON',
