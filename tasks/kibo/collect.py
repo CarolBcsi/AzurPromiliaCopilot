@@ -25,7 +25,7 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_found
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
-from tasks.kibo.box_full import kibo_room_kept, kibo_room_special
+from tasks.kibo.box_full import kibo_room_kept, kibo_room_special, last_room_text
 from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
     FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
@@ -66,8 +66,8 @@ ROUTES_PLANNED = 6
 COMPARE_SECONDS = 1800
 # Kibo caught at one stop
 STOP_CATCHES = 6
-SPECIAL_ROOM_TEXT = ('[KiboCollect] 奇波小屋最后一个空位只留给特殊奇波和珍迹，这一轮结束 / '
-                     'the last place is only for special and 珍迹 kibo, the round ends')
+# Before last_room_text()
+SPECIAL_ROOM_TEXT = '[KiboCollect] 这一轮结束 / the round ends: '
 # Seconds before a stop is looked at again: found empty, and a kibo that got away from the throws
 EMPTY_RETRY = 2700
 MISSED_RETRY = 300
@@ -607,7 +607,7 @@ class KiboCollectMixin:
                 logger.info('Kibo collect: time is up')
                 break
             if kibo_room_special(self.config):
-                logger.info(SPECIAL_ROOM_TEXT)
+                logger.info(SPECIAL_ROOM_TEXT + last_room_text(self.config))
                 self.kibo_box_full = True
                 break
             # Not for those a lock showed as done: their codex page is read after the run

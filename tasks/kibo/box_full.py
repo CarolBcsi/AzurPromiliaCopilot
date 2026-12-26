@@ -7,6 +7,9 @@ import time
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
+from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords.rare_spot import RARE_SPOTS
+from tasks.kibo.rare_record import rare_open
 
 # Minutes a sign of a full house counts, by how many came in a row: then the next look or throw may tell anew. A look at
 # all houses takes about half a minute, a throw no card
@@ -24,6 +27,9 @@ EXACT_DAYS = 7
 # Places of SpecialKibo.KeepRoom that first catches and hatched eggs leave free as well. On 12-26 they had taken all of
 # them, and a special kibo seen seven minutes later could not be caught
 SPECIAL_ROOM = 1
+# One more while KiboRare still goes for a 珍迹 kibo today, see rare_open(): five to seven special kibo a day took the
+# last place (12-24 to 12-26). It is the KeepRoom of the player that has them, never more
+RARE_ROOM = 1
 LAST_ROOM_TEXT = ('奇波小屋最后一个空位只留给特殊奇波和珍迹 / '
                   'The last place of the kibo house is only for special and 珍迹 kibo')
 # With this many places left nothing goes in any more that only makes a number: the catches of the daily and the weekly
@@ -219,12 +225,29 @@ def kibo_room_kept(config, least=0) -> bool:
 def kibo_room_special(config) -> bool:
     """
     Returns:
-        bool: If no more than SPECIAL_ROOM of the kept places are left, for special kibo and 珍迹 alone. False if it is
-            not known how many are left, or if the player keeps none
+        bool: If no more than SPECIAL_ROOM of the kept places are left, and RARE_ROOM for a 珍迹 kibo, for special kibo
+            and 珍迹 alone. False if it is not known how many are left, or if the player keeps none
     """
     keep = kibo_room_setting(config)
     free = kibo_box_free(config) if keep else None
-    return free is not None and free <= SPECIAL_ROOM
+    if free is None:
+        return False
+    return free <= SPECIAL_ROOM or free <= min(SPECIAL_ROOM + RARE_ROOM, keep) and bool(rare_open(config))
+
+
+def last_room_text(config) -> str:
+    """
+    Returns:
+        str: Why nothing ordinary gets a place, where kibo_room_special() is True
+    """
+    free = kibo_box_free(config)
+    planes = rare_open(config) if free is not None and free > SPECIAL_ROOM else ()
+    if not planes:
+        return LAST_ROOM_TEXT
+    names = '、'.join(KiboSpecies.instances[RARE_SPOTS[plane][0]].cn for plane in planes)
+    return (f'奇波小屋最后 {free} 个空位只留给特殊奇波和珍迹：{names}今天可能还能抓，「珍迹奇波」今天跑完就不再多留 / '
+            f'The last {free} places of the kibo house are only for special and 珍迹 kibo until Rare Kibo is done for '
+            f'today: {names} may still be caught')
 
 
 def kibo_room_unknown(config) -> bool:

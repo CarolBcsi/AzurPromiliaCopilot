@@ -22,7 +22,7 @@ from tasks.home.building import (
     LIST_ROW_PITCH, TILE_LABEL_NEAR, HomeBuildingList)
 from tasks.home.hatch_rows import HatchRows
 from tasks.home.keywords import HomeBuilding
-from tasks.kibo.box_full import LAST_ROOM_TEXT, NUMBER_ROOM, KiboBoxFull, kibo_room_kept, kibo_room_special
+from tasks.kibo.box_full import NUMBER_ROOM, KiboBoxFull, kibo_room_kept, kibo_room_special, last_room_text
 from tasks.kibo.card import CARDS
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
@@ -517,7 +517,7 @@ class HomeHatch(HomeBuildingList):
         if not kibo_room_kept(self.config):
             return True
         if kibo_room_special(self.config):
-            logger.warning(LAST_ROOM_TEXT)
+            logger.warning(last_room_text(self.config))
             return False
         title = OCR_EGG_TITLE.ocr_single_line(self.device.image)
         eggs = egg_candidates(title)

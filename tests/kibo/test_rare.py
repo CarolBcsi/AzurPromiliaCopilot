@@ -3,14 +3,14 @@ The search for the 珍迹 kibo of a map: refresh, order of the points, what is a
 """
 import math
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import cv2
 import numpy as np
 import pytest
 
-from alasio.base.timer import Timer
+from alasio.base.timer import Timer, getnow
 
 from assets.map.bigmap.asset import BIGMAP_RARE_CARD
 from module import notify
@@ -19,11 +19,12 @@ from module.base.server_day import SERVER_TZ
 from module.config.config import Config
 from module.exception import GameStuckError, RequestHumanTakeover
 from tasks.combat.enemy import EnemyBar, enemy_bars
-from tasks.kibo import shiny, special_catch
+from tasks.kibo import rare_record, shiny, special_catch
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.marker import RARE_ICON, marker_over_crosshair, rare_markers, special_markers
 from tasks.kibo.rare import MARK_SIMILARITY, KiboRare, map_mark, rare_order
-from tasks.kibo.rare_record import CATCH_TRIES, RareRecord, rare_refresh
+from tasks.kibo.rare_record import CATCH_TRIES, RareRecord, rare_open, rare_refresh
 from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.special_catch import RareSign, SpecialKiboCatch, bar_share, rare_height, rare_plates
 from tasks.map.bigmap.bigmap import MAP_TAP_AREA
@@ -176,6 +177,24 @@ class TestSearch:
                 task.rare_visit(VALLEY, limit())
         assert task.rare_visit(VALLEY, limit()) is False and len(task.ran) == CATCH_TRIES
 
+    @pytest.mark.parametrize('full, lost, result', [(True, False, 'box_full'), (False, True, 'lost')])
+    def test_no_card_may_fly(self, monkeypatch, full, lost, result):
+        """A full house, or too many cards lost today: that was no try, on any day of the week"""
+        x, _, z = RARE_SPOTS[VALLEY][3][6]
+        task = Search(kibo=(x, z))
+        task.config.override(SpecialKibo_Rare='weaken')
+        monkeypatch.setattr(special_catch, 'kibo_box_is_full', lambda config, old=False: full)
+        monkeypatch.setattr(special_catch, 'LostCards', SimpleNamespace(
+            for_config=lambda config: SimpleNamespace(is_over=lambda special: lost)))
+        ends = []
+        task.special_result = lambda result, kind: ends.append(result) or result
+        task.rare_run = SpecialKiboCatch.rare_run.__get__(task)
+        for _ in range(CATCH_TRIES + 1):
+            task.rare_visit(VALLEY, limit())
+        assert ends == [result] * (CATCH_TRIES + 1)
+        row = task.rare_record.row(VALLEY)
+        assert row['tries'] == 0 and row['state'] == 'found' and not task.rare_record.is_over(VALLEY)
+
     def test_wait_stops_once(self):
         """The player starts APC again: it is not stopped by the same kibo until the next refresh"""
         x, _, z = RARE_SPOTS[VALLEY][3][6]
@@ -279,7 +298,12 @@ class TestSearch:
         task = Search(card=card)
         assert task.rare_visit(VALLEY, limit()) is False
         assert not task.reports and not task.went
-        assert task.rare_record.row(VALLEY)['state'] == ''
+        row = task.rare_record.row(VALLEY)
+        assert row['state'] == '' and bool(row.get('empty')) == (card is False)
+        # Its notice came late
+        task.card = True
+        task.rare_visit(VALLEY, limit(0))
+        assert row['state'] == 'seen' and not row['empty']
 
     def test_time_up(self):
         """What is left is looked at in the next run"""
@@ -301,6 +325,59 @@ class TestSearch:
 
 def load(name):
     return cv2.cvtColor(cv2.imread(f'collection/kibo/{name}.webp'), cv2.COLOR_BGR2RGB)
+
+
+class TestOpen:
+    """If a place of the house is kept for it"""
+
+    @pytest.fixture
+    def config(self, monkeypatch):
+        """KiboRare is due, nobody looked at the maps since the refresh, nothing caught, no card lost"""
+        self.record, self.shiny = RareRecord(None, readonly=True), SimpleNamespace(rows=[])
+        monkeypatch.setattr(RareRecord, 'for_config', classmethod(lambda cls, config: self.record))
+        monkeypatch.setattr(shiny.ShinyRecord, 'for_config', classmethod(lambda cls, config: self.shiny))
+        self.over = False
+        monkeypatch.setattr(rare_record, 'LostCards', SimpleNamespace(
+            for_config=lambda config: SimpleNamespace(is_over=lambda special: special and self.over)))
+        config = Config('template')
+        config.override(SpecialKibo_Rare='weaken')
+        self.settings = {'Enable': True, 'Search': 'search', 'NextRun': getnow() - timedelta(hours=1)}
+        monkeypatch.setattr(config, 'cross_get', lambda task, group, arg, default=None: self.settings[arg])
+        return config
+
+    def test_until_the_run_of_today_is_over(self, config):
+        assert rare_open(config) == [VALLEY, CITY]
+        reset = config.servertime.get_next_update('04:00')
+        # Full house: again in two hours. Done: tomorrow
+        self.settings['NextRun'] = reset - timedelta(seconds=1)
+        assert rare_open(config) == [VALLEY, CITY]
+        self.settings['NextRun'] = reset
+        assert rare_open(config) == []
+
+    @pytest.mark.parametrize('change', [
+        {'Enable': False}, {'Search': 'notify'}, {'Rare': 'notify'}, {'Rare': 'wait'}, {'over': True}])
+    def test_only_who_wants_it_caught(self, config, change):
+        self.over = change.get('over', False)
+        config.override(SpecialKibo_Rare=change.get('Rare', 'weaken'))
+        self.settings.update(change)
+        assert rare_open(config) == []
+
+    @pytest.mark.parametrize('row, there', [
+        ({'state': 'seen'}, True), ({'state': 'found', 'tries': 1}, True), ({'state': 'found', 'tries': 3}, False),
+        ({'state': 'none'}, False), ({'state': 'done'}, False), ({'empty': True}, False)])
+    def test_maps(self, config, row, there):
+        self.record.row(VALLEY).update(row)
+        assert rare_open(config) == [VALLEY] * there + [CITY]
+
+    def test_two_a_week(self, config):
+        name = '珍迹奇波 ' + KiboSpecies.instances[RARE_SPOTS[VALLEY][0]].cn
+        self.shiny.rows = [{'status': 'caught', 'name': name, 'time': time.time()}]
+        assert rare_open(config) == [VALLEY, CITY]
+        self.shiny.rows *= 2
+        assert rare_open(config) == [CITY]
+
+    def test_the_template_keeps_none(self):
+        assert rare_open(Config('template')) == []
 
 
 class TestFrames:

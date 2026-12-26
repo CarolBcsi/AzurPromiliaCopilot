@@ -302,7 +302,11 @@ class KiboRare(SpecialKiboCatch):
             if card is False and row['state']:
                 # It was here: caught by the player, or defeated. The next one comes with the refresh
                 self.rare_done(row)
+            elif card is False:
+                row['empty'] = True
+                record.save()
             return False
+        row['empty'] = False
         search = self.config.KiboRare.Search == 'search' and self._rare_room
         if search and self.rare_week_done(plane):
             search = False
