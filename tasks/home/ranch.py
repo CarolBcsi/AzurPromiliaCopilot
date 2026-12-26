@@ -590,9 +590,11 @@ class HomeRanch(HomeUI):
         plan = plan_load(self.config)
         if plan is not None:
             stock.update({tuple(k): v for k, v in plan.stock.items() if tuple(k) in ranch_goods()})
-        for key, amount in OrderRecord(self.config).amounts().items():
+        record = OrderRecord(self.config)
+        stock.update({key: amount for key, (amount, _) in record.stock.items() if key in ranch_goods()})
+        for key, (amount, _) in record.least.items():
             if key in ranch_goods():
-                stock[key] = amount
+                stock[key] = max(stock.get(key, 0), amount)
         return stock
 
     def ranch_wants(self, orders=True):

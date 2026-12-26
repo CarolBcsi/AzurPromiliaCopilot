@@ -173,14 +173,20 @@ def order_days(raw, blocked, seconds, rates, constructible=()):
 
 def board_stock(demands):
     """
+    A card shows no more than it asks for: 500/500 蜜汁 with 12,000 there.
+
     Returns:
-        dict[tuple[str, int], int]: What the cards of the board show the homestead has of what they ask for
+        tuple[dict[tuple[str, int], int], dict[tuple[str, int], int]]: What the homestead has of the goods a card
+            lacks, and what it has at least of the others
     """
-    out = {}
+    stock, lacked = {}, set()
     for order, have, need in demands:
-        for key, h, _ in iter_order_needs(order, have, need):
-            out[key] = max(out.get(key, 0), h)
-    return out
+        for key, h, n in iter_order_needs(order, have, need):
+            stock[key] = max(stock.get(key, 0), h)
+            if h < n:
+                lacked.add(key)
+    return ({key: h for key, h in stock.items() if key in lacked},
+            {key: h for key, h in stock.items() if key not in lacked})
 
 
 def plan_orders(demands, stock, rates, absent=(), constructible=(), reserve=0, levels=None, focus=FOCUS,
@@ -202,7 +208,10 @@ def plan_orders(demands, stock, rates, absent=(), constructible=(), reserve=0, l
     """
     absent = set(absent)
     stock = dict(stock)
-    stock.update(board_stock(demands))
+    counts, least = board_stock(demands)
+    stock.update(counts)
+    for key, amount in least.items():
+        stock[key] = max(stock.get(key, 0), amount)
     open_ = []
     for demand in demands:
         if is_ready(*demand):
@@ -243,28 +252,28 @@ class OrderRecord:
     config/<config>.orders.json: what the homestead had when last read, and how the counts grew.
 
         {"stock": {"common_item:302017": [118, 1797452546]},              # amount, time read
-         "seen": {"common_item:302017": [1797200000, 107, 1797452546, 118]}}  # first and last read of a growth
+         "seen": {"common_item:302017": [1797200000, 107, 1797452546, 118]},  # first and last read of a growth
+         "least": {"common_item:360005": [500, 1797452546]}}                  # no count: there is this much or more
     """
 
     def __init__(self, config):
         self.file = ConfigFile(config, 'orders')
         self.readonly = bool(getattr(config, 'is_template_config', False))
         data = self.file.load() if (not self.readonly and self.file.exists()) else {}
-        self.stock = {}
-        for key, value in (data.get('stock') or {}).items():
-            ref = _ref(key)
-            if ref is not None:
-                self.stock[ref] = (int(value[0]), int(value[1]))
+        self.stock, self.least = ({
+            ref: (int(value[0]), int(value[1])) for key, value in (data.get(name) or {}).items()
+            if (ref := _ref(key)) is not None} for name in ('stock', 'least'))
         self.seen = {}
         for key, value in (data.get('seen') or {}).items():
             ref = _ref(key)
             if ref is not None and len(value) == 4:
                 self.seen[ref] = tuple(int(v) for v in value)
 
-    def update(self, stock, now=None):
+    def update(self, stock, least=(), now=None):
         """
         Args:
             stock (dict[tuple[str, int], int]): Amounts read now
+            least (dict[tuple[str, int], int]): Goods of which there is this much or more, see board_stock()
             now (float):
         """
         now = int(time.time() if now is None else now)
@@ -273,15 +282,24 @@ class OrderRecord:
             if amount < 0:
                 continue
             self.stock[key] = (amount, now)
+            self.least.pop(key, None)
             first = self.seen.get(key)
             if first is None or amount < first[3]:
                 # a new count, or the count went down: something used it, the pace starts again
                 self.seen[key] = (now, amount, now, amount)
             else:
                 self.seen[key] = (first[0], first[1], now, amount)
+        for key, amount in dict(least).items():
+            # a card of a building read after the board knows better
+            if key not in stock and amount > self.stock.get(key, (0, 0))[0]:
+                self.least[key] = (int(amount), now)
 
     def amounts(self):
-        return {key: amount for key, (amount, _) in self.stock.items()}
+        """
+        Returns:
+            dict[tuple[str, int], int]: What there is at least
+        """
+        return {key: amount for key, (amount, _) in {**self.stock, **self.least}.items()}
 
     def pace(self, key):
         """
@@ -299,6 +317,7 @@ class OrderRecord:
         self.file.save({
             'stock': {f'{t}:{i}': list(v) for (t, i), v in sorted(self.stock.items())},
             'seen': {f'{t}:{i}': list(v) for (t, i), v in sorted(self.seen.items())},
+            'least': {f'{t}:{i}': list(v) for (t, i), v in sorted(self.least.items())},
         })
 
 

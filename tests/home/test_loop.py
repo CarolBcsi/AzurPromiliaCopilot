@@ -578,6 +578,15 @@ class TestNotes:
         assert counts == {'common_item:305901': 82, 'common_item:302011': 900, 'common_item:302024': 9500}
         # the gear of the characters takes some, of what a building makes as well
         assert main.loop_needs == {'common_item:302024': 72, 'common_item:353005': 6}
+        # full cards of the order board: 500 蜜汁 of an unknown amount are no count, 50 月麻 nothing new to 82 of them,
+        # 1000 星质原液 are more than there were
+        record.update({}, {('common_item', 360005): 500, ('common_item', 305901): 50, ('common_item', 302011): 1000},
+                      now=now)
+        record.save()
+        main.loop_records()
+        assert main.loop_state.count('common_item:360005') is None
+        assert main.loop_state.count('common_item:305901') == 82
+        assert main.loop_state.count('common_item:302011') == 1000
         # a bag not read to its end
         plan.time, plan.stock_full = now + HOUR, False
         plan_save(main.config, plan)

@@ -180,7 +180,8 @@ class HomeLoopNotes:
         from tasks.home.order_plan import OrderRecord
         from tasks.home.produce import item_recipe
         from tasks.planner.model import plan_load
-        read = {key_of(key): seen for key, seen in OrderRecord(self.config).stock.items() if item_recipe(key) is None}
+        orders = OrderRecord(self.config)
+        read = {key_of(key): seen for key, seen in orders.stock.items() if item_recipe(key) is None}
         plan = plan_load(self.config)
         if plan is not None:
             for item, amount in plan.stock.items():
@@ -195,6 +196,11 @@ class HomeLoopNotes:
             last = self.loop_state.counts.get(key)
             if last is None or last.time < seen:
                 self.loop_state.note_count(key, amount, now=seen, comes=True)
+        for key, (amount, seen) in orders.least.items():
+            # 500/500 on the board says nothing new to a count of 1000, and is no count where there was none
+            last = self.loop_state.counts.get(key_of(key))
+            if last is not None and last.time < seen and last.value < amount and item_recipe(key) is None:
+                self.loop_state.note_count(key_of(key), amount, now=seen, comes=True)
 
     def loop_kept(self):
         """

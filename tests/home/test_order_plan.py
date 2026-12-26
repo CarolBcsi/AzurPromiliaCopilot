@@ -104,7 +104,23 @@ class TestPlan:
     def test_sig(self):
         # the same order of the three factions is one kind of card
         assert order_sig(order(1103030)) == order_sig(order(1113030))
-        assert board_stock(BOARD)[item(302017)] == 118
+        assert board_stock(BOARD)[0][item(302017)] == 118
+
+    def test_board_shows_no_more_than_it_asks(self):
+        # live 12-26: 蜜汁海量收购 500/500 with 12,000 there; 28 轻羽冠 of 28 are no count either
+        key, honey = item(360005), next(
+            o for o in HomeOrder.instances.values() if [need[1] for need in o.needs] == [360005])
+        need = honey.needs[0][2]
+        counts, least = board_stock([*BOARD, (honey, need, need)])
+        assert least == {item(BOARD[13][0].needs[0][1]): 28, key: need} and not set(least) & set(counts)
+        # a second card that lacks some shows all there is
+        parts = order(1103030)
+        assert board_stock([(parts, 50, 50), (parts, 118, 133)]) == ({item(302017): 118}, {})
+        # the 月麻 of the cards stay for the other orders when one of the board asks for 50 of them
+        flax = next(o for o in HomeOrder.instances.values() if [need[1] for need in o.needs] == [305901])
+        for stock, short in ((STOCK, {item(305901): 66 - 28}), ({**STOCK, item(305901): 900}, {})):
+            plan = plan_orders([(flax, 50, 50), demand(1103054, 8)], stock, {}, reserve=0)
+            assert [a.raw for a in plan.ranked] == [short]
 
 
 class TestRecord:
@@ -114,7 +130,7 @@ class TestRecord:
         record = OrderRecord.__new__(OrderRecord)
         record.file = ConfigFile('test', 'orders', folder=str(tmp_path))
         record.readonly = False
-        record.stock, record.seen = {}, {}
+        record.stock, record.seen, record.least = {}, {}, {}
         day = 86400
         record.update({item(302017): 107}, now=0)
         assert record.pace(item(302017)) is None
@@ -123,6 +139,7 @@ class TestRecord:
         # submitted: the count went down, the pace starts again
         record.update({item(302017): 0}, now=4 * day)
         assert record.pace(item(302017)) is None
+        record.update({}, {item(360005): 500}, now=5 * day)
         record.save()
         config = SimpleNamespace(config_name='test', is_template_config=False)
         import tasks.home.order_plan as plan
@@ -132,7 +149,27 @@ class TestRecord:
             again = OrderRecord(config)
         finally:
             plan.ConfigFile = old
-        assert again.amounts() == {item(302017): 0}
+        assert again.amounts() == {item(302017): 0, item(360005): 500}
+        assert again.least == {item(360005): (500, 5 * day)}
+
+    def test_at_least(self):
+        record = OrderRecord.__new__(OrderRecord)
+        record.stock, record.seen, record.least = {}, {}, {}
+        key = item(360005)
+        record.update({}, {key: 500}, now=10)
+        # there are 500, how many nobody knows: no count and no pace
+        assert record.amounts() == {key: 500} and record.stock == {} and record.seen == {}
+        record.update({key: 12000}, now=20)
+        assert record.amounts() == {key: 12000} and record.least == {}
+        record.update({}, {key: 500}, now=30)
+        assert record.stock == {key: (12000, 20)} and record.least == {}
+        # used up in between, and more again
+        record.update({key: 80}, now=40)
+        record.update({}, {key: 500}, now=50)
+        assert record.amounts() == {key: 500} and record.stock[key] == (80, 40)
+        # the card of a building is read after the board, its rows took some
+        record.update({key: 300}, {key: 500}, now=60)
+        assert record.amounts() == {key: 300} and record.least == {}
 
 
 class TestUnread:
