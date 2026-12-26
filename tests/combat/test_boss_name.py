@@ -9,7 +9,8 @@ import numpy as np
 from pathlib import Path
 
 from tasks.combat.boss_name import (
-    BOSS_HIDDEN_SECONDS, BOSS_NAME_OCR_INTERVAL, BOSS_NAME_SECONDS, BOSS_UNREAD_READINGS, BossLetters, BossNames)
+    BOSS_HIDDEN_LOOKS, BOSS_HIDDEN_SECONDS, BOSS_NAME_OCR_INTERVAL, BOSS_NAME_SECONDS, BOSS_UNREAD_READINGS,
+    BossLetters, BossNames)
 from tasks.world.keywords import WorldBoss
 
 COMBAT = Path(__file__).parents[2] / 'collection' / 'combat'
@@ -39,14 +40,14 @@ class Fight:
         self.read_at.append(self.now)
         return self.text.pop(0) if isinstance(self.text, list) else self.text
 
-    def looks(self, image, text, seconds, shown=True):
+    def looks(self, image, text, seconds, shown=True, ends=2):
         """
         Returns:
             tuple[str, float]: Special name, and the seconds in which nothing may be pressed
         """
         self.text, waited = text, 0.
         for _ in range(round(seconds / self.look)):
-            special = self.names.look(image, shown, self.now)
+            special = self.names.look(image, shown, self.now, ends)
             if special:
                 return special, waited
             if self.names.is_given_up(self.now):
@@ -99,12 +100,12 @@ class TestOneBoss:
         assert fight.looks(COVERED, '', LOOK) == ('', LOOK)
         assert fight.looks(ONE, '', 30) == ('', 0) and fight.number == 3
 
-    @pytest.mark.parametrize('seconds, readings', ((LOOK, 2), (3, 3)))
-    def test_the_bar_is_gone_for_a_moment(self, seconds, readings):
-        # For a look: the same boss. For longer: read once more, and nothing waits as the same letters are back
+    @pytest.mark.parametrize('seconds', (LOOK, 3))
+    def test_the_bar_is_gone_for_a_moment(self, seconds):
+        # The same letters are back: the same boss
         fight = known()
         assert fight.looks(ONE, '', seconds, shown=False) == ('', 0)
-        assert fight.looks(ONE, '钻山蜥', 30) == ('', 0) and fight.number == readings
+        assert fight.looks(ONE, '钻山蜥', 30) == ('', 0) and fight.number == 2
 
     def test_it_fades_out(self):
         # The letters go before the bar: no long wait next to the others that still fight
@@ -226,6 +227,7 @@ class TestNameNeeded:
     def test_the_fight_of_12_24(self):
         # 20:22:49.555 and 53.180 on a host under load: 3 s were over after two readings, and it was fought to the end
         fight = Fight(strict=True)
+        # On a real bar here. It was the plate over a head that time, see TestPlate
         for now, text in ((49.555, 'Lv.63ELITE'), (53.180, 'LV.63EI.ITE'), (56.8, ''), (60.4, 'Lv.63ELITE')):
             fight.now = 100. + now
             assert fight.looks(ONE, text, LOOK) == ('', LOOK)
@@ -256,13 +258,36 @@ class TestNameNeeded:
             assert fight.looks(COVERED, '', 4, shown=False) == ('', 4)
         assert fight.looks(ONE, '', LOOK) == ('given up', 0)
 
-    @pytest.mark.parametrize('text', ('', '钻山蜥'))
-    def test_the_bar_does_not_come_back(self, text):
-        # Not read, or once only
+    @pytest.mark.parametrize('text, looks, end', (('', 2, 'given up'), ('钻山蜥', 1, 'given up'), ('', 1, '')))
+    def test_the_bar_does_not_come_back(self, text, looks, end):
+        # Not read, or once only. On one look and without a name it was no bar (12-24 02:45): forgotten after the wait
         fight = Fight(strict=True)
-        fight.looks(ONE, text, LOOK)
+        fight.looks(ONE, text, looks * LOOK)
         assert fight.looks(COVERED, '', 30, shown=False) == (
-            'given up', pytest.approx(BOSS_HIDDEN_SECONDS - LOOK, abs=LOOK + .01))
+            end, pytest.approx(BOSS_HIDDEN_SECONDS - LOOK, abs=LOOK + .01))
+        if not end:
+            # And it starts anew if it comes back
+            assert not fight.names.first and fight.looks(ONE, '', 30)[0] == 'given up'
+
+    def test_the_bar_is_hidden_on_a_slow_host(self):
+        # 5 s are three looks there, an effect hides the bar for as long now and then
+        fight = Fight(strict=True, look=1.7)
+        fight.looks(ONE, '', 3.4)
+        assert fight.looks(COVERED, '', 1.7 * (BOSS_HIDDEN_LOOKS - 1), shown=False)[0] == ''
+        assert fight.looks(ONE, '钻山蜥', 10)[0] == '' and fight.names.confirmed
+        fight = Fight(strict=True, look=1.7)
+        fight.looks(ONE, '', 3.4)
+        assert fight.looks(COVERED, '', 1.7 * (BOSS_HIDDEN_LOOKS + 1), shown=False)[0] == 'given up'
+
+    def test_two_names_in_turn_are_no_name(self):
+        # Two plain readings of two names, of letters that change each time: no hit, and not forever
+        fight = Fight(strict=True)
+        for look in range(200):
+            special, seconds = fight.looks((ONE, TWO)[look // 3 % 2], ('钻山蜥', '菜鸡')[look // 3 % 2], LOOK)
+            if special:
+                break
+            assert seconds
+        assert special == 'given up' and look < 30
 
     @pytest.mark.parametrize('look', (.2, 1.5))
     def test_a_plain_reading_and_then_a_special_one(self, look):
@@ -284,18 +309,24 @@ class TestNameNeeded:
         assert not special and waited == pytest.approx(BOSS_NAME_SECONDS, abs=LOOK)
 
     def test_the_bar_of_a_known_one_comes_back(self):
-        # A moment later it may be another one: one more reading, on its first look
+        # A moment later it may be another one. The same letters say that it is not
         fight = self.known()
         fight.looks(COVERED, '', 10, shown=False)
-        assert fight.looks(ONE, '钻山蜥', 30) == ('', 0) and fight.number == 3
+        assert fight.looks(ONE, '', 30) == ('', 0) and fight.number == 2
+        # Other letters are read twice, also with the name of before
         fight.looks(COVERED, '', 10, shown=False)
+        assert fight.looks(TWO, '钻山蜥', 30) == ('', pytest.approx(fight.names.confirm, abs=LOOK + .01))
+        assert fight.number == 4
+        fight.looks(COVERED, '', 10, shown=False)
+        fight.names.letters = BossLetters(ONE)
         assert fight.looks(TWO, '', 30)[0] == 'given up'
         # The other one shows for a look only
         fight = self.known()
         fight.looks(COVERED, '', 10, shown=False)
         assert fight.looks(TWO, '', LOOK) == ('', LOOK)
-        special, waited = fight.looks(COVERED, '', 30, shown=False)
-        assert special == 'given up' and waited >= BOSS_HIDDEN_SECONDS - 2 * LOOK
+        # That was no bar: forgotten after the wait
+        assert fight.looks(COVERED, '', 30, shown=False) == (
+            '', pytest.approx(BOSS_HIDDEN_SECONDS - LOOK, abs=LOOK + .01))
 
     @pytest.mark.parametrize('gap', (0, LOOK, 5))
     def test_a_special_one_in_place_of_a_known_one(self, gap):
@@ -325,3 +356,51 @@ class TestNameNeeded:
         # Told to the player as one that may be special, see unsure()
         assert fight.looks(ONE, ['彩蓝羽西格尼'] + [''] * 99, 3) == ('', 3)
         assert fight.names.unsure(fight.now) == '彩蓝羽西格尼'
+
+
+class TestPlate:
+    """
+    Close up the plate over the head of an elite, `Lv.63 ELITE`, stands where the boss bar is, and its outline looks
+    like the middle of one (live 12-24 20:22, a camp). It never has a name
+    """
+    PLATE = np.roll(frame('enemy_golem'), 5, 0)
+
+    @pytest.mark.parametrize('strict', (True, False))
+    @pytest.mark.parametrize('text, ends', (('Lv.35ELITE', 0), ('LV.35EI.ITE', 0), ('', 0), ('Lv.35ELI', 1)))
+    def test_no_bar(self, text, ends, strict):
+        fight = Fight(strict=strict)
+        assert fight.looks(self.PLATE, text, 60, shown=bool(ends), ends=ends) == ('', 0)
+        assert fight.names.is_plate and not fight.names.first and not fight.names.is_shown(fight.now)
+        assert fight.number <= 60 / fight.names.confirm + 1
+
+    @pytest.mark.parametrize('ends', (0, 1))
+    def test_a_name_makes_it_a_bar(self, ends):
+        # An effect over the ends of a real one
+        fight = Fight(strict=True)
+        assert fight.looks(ONE, '星彩钻山蜥', 5, shown=bool(ends), ends=ends) == ('星彩钻山蜥', 0)
+        fight = Fight(strict=True)
+        special, waited = fight.looks(ONE, '钻山蜥', 5, shown=bool(ends), ends=ends)
+        assert not special and waited == pytest.approx(fight.names.confirm, abs=.01) and not fight.names.is_plate
+
+    def test_one_end_and_nothing_read(self):
+        # That is no proof of a plate
+        fight = Fight(strict=True)
+        assert fight.looks(COVERED, '', 30, ends=1)[0] == 'given up'
+
+    def test_the_ends_of_a_known_one_are_covered(self):
+        fight = Fight(strict=True)
+        fight.looks(ONE, '钻山蜥', 5)
+        assert fight.looks(ONE, '', 30, shown=False, ends=0) == ('', 0)
+        assert fight.number == 2 and not fight.names.is_plate
+
+    def test_a_special_one_joins(self):
+        fight = Fight(strict=True)
+        fight.looks(self.PLATE, 'Lv.35ELITE', 5, shown=False, ends=0)
+        assert fight.looks(TWO, '星彩菜鸡', 5) == ('星彩菜鸡', 0)
+
+    def test_the_bar_of_an_unread_one_goes_behind_it(self):
+        # What was a bar stays one: the plate is no reason to hit
+        fight = Fight(strict=True)
+        fight.looks(ONE, '', 2 * LOOK)
+        special, waited = fight.looks(self.PLATE, 'Lv.35ELITE', 30, shown=False, ends=0)
+        assert special == 'given up' and waited == pytest.approx(BOSS_HIDDEN_SECONDS, abs=2 * LOOK)

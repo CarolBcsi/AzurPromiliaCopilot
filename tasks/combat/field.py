@@ -9,6 +9,7 @@ from module.base.button import ClickButton
 from tasks.combat.boss_catch import (
     STAGE2_MARGIN,
     boss_bar,
+    boss_bar_ends,
     boss_name_fits,
     boss_name_ocr,
     mask_and_save_boss_screenshot,
@@ -981,10 +982,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
 
                 # Its HP on its last bar: 1.0 while there is one more below the bar shown
                 bar = boss_bar(self.device.image)
-                boss_hp = bar.last if bar is not None else None
                 now = time.time()
+                boss_special = whose.look(self.device.image, bar is not None, now, boss_bar_ends(self.device.image))
+                if whose.is_plate:
+                    # Over the head of an elite, not a boss bar
+                    bar = None
+                boss_hp = bar.last if bar is not None else None
                 boss_was_read = boss_was_read or boss_hp is not None
-                boss_special = whose.look(self.device.image, bar is not None, now)
                 boss_active = whose.is_shown(now)
                 self._field_boss_shown = self._field_boss_shown or boss_active
                 # Nothing since then says that it is a plain one: left alone, and no card for it either
@@ -1006,9 +1010,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     break
                 if whose.is_given_up(now):
                     self.control_release()
-                    logger.warning(f'头目/精英的名字读不出来（{whose.unread} 次），可能是异色/特殊奇波，不打，离开 / '
-                                   f'The name of this boss or elite cannot be read, it may be a special kibo: not '
-                                   f'fought')
+                    logger.warning(f'{boss.cn if boss is not None else "头目/精英"}：血条上的名字读不出来，'
+                                   f'可能是异色/特殊奇波，不打，离开 / The name on its bar cannot be read '
+                                   f'({whose.unread} readings), it may be a special kibo: not fought')
                     mask_and_save_boss_screenshot(self.device.image, prefix='boss_unread')
                     self.field_retreat()
                     result = 'unproven'
