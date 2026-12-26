@@ -215,4 +215,5 @@ class HomeLoop(a.GroupBase):
     Mode: LITERAL_HomeLoop_Mode = 'off'
     Foods: LITERAL_HomeLoop_Foods = 'allowed'
     Ranch: LITERAL_HomeLoop_Ranch = 'keep'
+    KeepDishes: t.Tuple[LITERAL_HomeCook_Recipe, ...] = ('HomeCooking_1034', 'HomeCooking_1035')
     SaleWait: LITERAL_HomeLoop_SaleWait = 'usual'

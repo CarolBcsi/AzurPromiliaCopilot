@@ -25,7 +25,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIELD_REFUSED
-from tasks.map.resource.const import CAMERA_FOCAL
+from tasks.map.resource.const import CAMERA_BACK, CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
@@ -49,16 +49,23 @@ def bar_bearing(camera, bar):
     return (camera + math.degrees(math.atan((bar.center[0] - 640) / CAMERA_FOCAL))) % 360
 
 
-def ray_gap(here, heading, point):
+def ray_gap(here, camera, heading, point):
     """
+    Args:
+        here: (x, z) of the character
+        camera: Bearing of the camera, it hangs CAMERA_BACK behind her
+        heading: Bearing on which the camera sees something
+        point: (x, z)
+
     Returns:
-        float: Metres between a point and the line of sight from `here` along a bearing, inf behind the viewer
+        float: Metres between a point and that line of sight, inf behind her. Taken from her place, not from the
+            camera's, the line ran up to 3.5 m beside what stood at the side of the screen
     """
-    ahead = bearing(here, point)
-    diff = math.radians(abs(angle_diff(heading, ahead)))
-    if diff > math.pi / 2:
+    if abs(angle_diff(heading, bearing(here, point))) > 90.:
         return math.inf
-    return math.dist(here, point[:2]) * math.sin(diff)
+    turn = math.radians(camera)
+    eye = here[0] - CAMERA_BACK * math.sin(turn), here[1] - CAMERA_BACK * math.cos(turn)
+    return math.dist(eye, point[:2]) * abs(math.sin(math.radians(angle_diff(heading, bearing(eye, point)))))
 
 
 def own_bar(fix, bars, spawns):
@@ -72,7 +79,7 @@ def own_bar(fix, bars, spawns):
     near = [spawn for spawn in spawns if math.dist(fix.position, spawn[:2]) <= SPAWN_M]
     for bar in bars:
         heading = bar_bearing(fix.camera, bar)
-        if any(ray_gap(fix.position, heading, spawn) <= PATROL for spawn in near):
+        if any(ray_gap(fix.position, fix.camera, heading, spawn) <= PATROL for spawn in near):
             return bar
     return None
 

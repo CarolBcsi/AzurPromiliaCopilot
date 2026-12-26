@@ -30,6 +30,7 @@ from tasks.home.produce import HomeProduce
 from tasks.home.ranch import HomeRanch
 from tasks.home.sale import HomeSale
 from tasks.home.scene import HomeExpand
+from tasks.home.stuck import HomeStuck
 from tasks.home.tech import HomeTech
 from tasks.home.totem import HomeTotem
 from tasks.kibo.box_full import NUMBER_ROOM, kibo_box_room, kibo_room_kept, kibo_room_unknown
@@ -107,7 +108,7 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
             What it returns, None if it got stuck
         """
         try:
-            return run(*args, **kwargs)
+            out = run(*args, **kwargs)
         except (GameStuckError, GameTooManyClickError) as e:
             # the kinds of them have a way of their own, see module/exception.py
             if self.home_stuck or type(e) not in (GameStuckError, GameTooManyClickError) or self.chore_reported():
@@ -121,7 +122,10 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
             if not self.ui_rescue_main() or self.chore_reported():
                 raise
             logger.warning(f'Home goes on without {run.__name__}, the next visit tries it again')
+            HomeStuck.for_config(self.config).note(run.__name__, stuck=True)
             return None
+        HomeStuck.for_config(self.config).note(run.__name__, stuck=False)
+        return out
 
     def chore_reported(self):
         """

@@ -152,6 +152,16 @@ class TestLook:
         assert bearing is not None and main.log == ['to 0'] and main.kibo_stand is STAND
         assert main.kibo_sighted['metres'] is None
 
+    def test_beside_the_camp(self, plates, monkeypatch):
+        # 5 m to the right of the middle of the camp, as the camera 5 m behind her has it: not the 13 degrees of the
+        # picture, for her it is 17
+        x = 640 + 623.5 * 5 / (16 + 5)
+        monkeypatch.setattr(kibo_module, 'catch_plates', lambda image: [
+            KiboPlate(icon=(x - KiboPlate((0, 0), 1.).body[0], 200), similarity=.9)])
+        main, bearing = self.look(plates, ['kibo'])
+        assert bearing == pytest.approx(math.degrees(math.atan2(5, 16)), abs=1.)
+        assert main.kibo_sighted['screen'] == round(math.degrees(math.atan2(5, 21)))
+
     def test_a_fight_that_has_begun(self, plates):
         main, bearing = self.look(plates, ['bar', 'bar', 'bar'])
         assert bearing is None and main.kibo_bar_bearing == 0. and main.log == ['to 0']

@@ -391,14 +391,14 @@ What is spent cannot be got back, so buying is off by default: look at the class
 
 **Main Story** (in development, off by default)
 - Advances the main story in idle time: only when no other task is due, and it gives way after the step at hand.
-- Follows the quest like a player, talks, fights and hands items in. Scenes are skipped by default, or played with the game's AUTO (not proven in the live game yet).
+- Follows the quest like a player, talks, fights and hands items in. Scenes are skipped by default, or played with the game's AUTO (one talk of a side quest played to its end in the live JP game).
 - A step it cannot do (story dungeons, puzzles, lost fights, missing items) is left after a try or two. "Progress" names the step and what to do by hand, and you get a message.
 - Once you have done that step, or tick "Try Again", it goes on.
 - Does not change your team.
 
 **Side Quests** (in development, off by default)
 - Advances the 长路余音 side quests you have accepted, first those it can finish by itself, then by reward.
-- Scenes of side and event quests are skipped by default, or played, set apart from the main story (not proven in the live game yet).
+- Scenes of side and event quests are skipped by default, or played, set apart from the main story.
 - Hands in what a quest asks for when it is in the bag. Missing items and steps it cannot do (photos, kibo duels, story dungeons) leave a screenshot and are tried again the next day.
 - A quest without progress in 3 tries waits for the next day too.
 - Afterwards it tracks the side quest you had tracked before.

@@ -87,6 +87,20 @@ class MemoryFile:
 
 
 @pytest.fixture(autouse=True)
+def home_stuck_file(monkeypatch):
+    """
+    The chores of Home that got stuck (HomeStuck) stay in the test, whatever config it has.
+
+    Returns:
+        MemoryFile:
+    """
+    from tasks.home.stuck import HomeStuck
+    file = MemoryFile()
+    monkeypatch.setattr(HomeStuck, 'for_config', classmethod(lambda cls, config: cls(file)))
+    return file
+
+
+@pytest.fixture(autouse=True)
 def kibo_box_file(monkeypatch):
     """
     What is known of a full 奇波小屋 (KiboBoxFull) stays in the test, whatever config it has. There is room unless the

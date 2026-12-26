@@ -81,14 +81,16 @@ class TestPlace:
 @pytest.mark.parametrize('pitch', [VIEW_PITCH, VIEW_PITCH + HIGH_LIFT, 48.])
 @pytest.mark.parametrize('point', [(640, 360), (640, 120), (200, 150), (1100, 600)])
 def test_sight(pitch, point):
-    aside, up = sight_of(point, pitch)
+    aside, up = sight_of(point, pitch, 15.)
     if point == (640, 360):
         assert (aside, up) == pytest.approx((0., pitch))
-    # There and back: the direction in the picture of that view
+    # There and back: 15 m from her in that direction, and the camera 5 m behind her in the direction of the view
     a, u, p = map(math.radians, (aside, up, pitch))
-    x, y, z = math.cos(u) * math.sin(a), math.sin(u), math.cos(u) * math.cos(a)
-    ahead, above = z * math.cos(p) + y * math.sin(p), y * math.cos(p) - z * math.sin(p)
+    x, y, z = 15 * math.cos(u) * math.sin(a), 15 * math.sin(u), 15 * math.cos(u) * math.cos(a)
+    ahead, above = z * math.cos(p) + y * math.sin(p) + 5, y * math.cos(p) - z * math.sin(p)
     assert (640 + 623.5 * x / ahead, 360 - 623.5 * above / ahead) == pytest.approx(point)
+    # Farther to the side for her than for the camera
+    assert abs(aside) >= abs(sight_of(point, pitch, 1e6)[0]) - 1e-6
 
 
 class TestMemory:

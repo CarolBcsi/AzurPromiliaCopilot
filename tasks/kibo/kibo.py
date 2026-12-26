@@ -48,6 +48,7 @@ from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, kibo_plates_fast, plate_level, plate_scale
+from tasks.kibo.plate_view import PLATE_NEAR, plate_metres
 from tasks.kibo.shiny import catch_plates, is_rare_name, is_shiny_name, plate_name
 from tasks.kibo.shut import FIGHT
 from tasks.kibo.special import RARE_SPECIES
@@ -59,7 +60,7 @@ from tasks.kibo.target import (
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.keywords import Teleport
 from tasks.map.resource.const import CAMERA_FOCAL
-from tasks.map.resource.resource import angle_diff
+from tasks.map.resource.resource import angle_diff, view_angle, view_spot
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget
@@ -102,14 +103,6 @@ STAND_LOOKS = 3
 KIBO_FAR_Y = 250
 # Focal length of the camera in px: screen x -> bearing
 FOCAL_PX = CAMERA_FOCAL
-# How far a kibo stands is told by the size of its plate: 1 at so many metres from the camera and further, nearer it
-# grows. The camera is some metres behind her, so what stands beside her is not where the screen has it. Both from one
-# kibo whose place is known (蓝角刺, a rock until she stood at 1.8 m, live 12-25 10:47): 78 degrees off, and its plate
-# high on the screen was taken for a far one, 11 m of runs past it. With them the other near plates of two slots stand
-# within the 6 m a kibo walks around its camp, and 4 of 4 aims that found nothing were 20 to 78 degrees off
-PLATE_METRES = 10.4
-# From this size on
-KIBO_NEAR_SCALE = 1.1
 # A plate level this near the one the tables have for a camp there was read right (76 plates of 12-20/21: those read
 # right were within 2 of a camp there, four lost a digit or had a wrong one)
 LEVEL_NEAR = 2
@@ -713,11 +706,12 @@ class KiboCatch(
         ranks = [int(wanted(plate)) for plate in plates]
         return [plate for plate, rank in zip(plates, ranks) if rank and rank == max(ranks)]
 
-    def _kibo_sight_set(self, camera, plates, pitch=None):
+    def _kibo_sight_set(self, camera, plates, stand=None, pitch=None):
         """
         Args:
             camera (float): Bearing of the view of this screenshot
             plates (list[KiboPlate]): On it, the one nearest to the middle is taken
+            stand (Stand): Where she looks from outside of the camp, None in the middle of it: how far it is to the kibo
             pitch (float): Degrees the view looks up if it was lifted, None for the level view
 
         Returns:
@@ -727,8 +721,10 @@ class KiboCatch(
         up = None
         if pitch is None:
             bearing, metres = self.kibo_place(camera, plate)
+            if metres is None and stand is not None:
+                bearing = (camera + view_angle(plate.body[0], stand.metres)) % 360
         else:
-            aside, up = sight_of(plate.body, pitch)
+            aside, up = sight_of(plate.body, pitch, math.hypot(stand.metres, stand.rise))
             bearing, metres = (camera + aside) % 360, None
         logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}'
                     + (f', {up:.0f} degrees up' if up is not None else '')
@@ -770,7 +766,7 @@ class KiboCatch(
             if camera is None:
                 continue
             if plates := self._kibo_plates_wanted(wanted):
-                found = self._kibo_sight_set(camera, plates, pitch=pitch)
+                found = self._kibo_sight_set(camera, plates, stand, pitch=pitch)
                 break
             if self.kibo_bar_bearing is None and (bars := self._kibo_spot_bars()):
                 self.kibo_bar_bearing = self._kibo_bearing(camera, bars[0].x + bars[0].w / 2)
@@ -805,14 +801,11 @@ class KiboCatch(
                 has the size of a far one
         """
         scale = plate_scale(self.device.image, plate) or plate.scale
-        if scale < KIBO_NEAR_SCALE:
+        if scale < PLATE_NEAR:
             return self._kibo_bearing(camera, plate.body[0]), None
         # The size of one found by its icon is only known now
-        bearing = self._kibo_bearing(camera, plate.icon[0] + PLATE_BODY[0] * scale)
-        view, sight = math.radians(camera), math.radians(bearing)
-        x = PLATE_METRES / scale * math.sin(sight) - CAMERA_BOOM * math.sin(view)
-        z = PLATE_METRES / scale * math.cos(sight) - CAMERA_BOOM * math.cos(view)
-        return math.degrees(math.atan2(x, z)) % 360, math.hypot(x, z)
+        right, ahead = view_spot(plate.icon[0] + PLATE_BODY[0] * scale, plate_metres(scale))
+        return (camera + math.degrees(math.atan2(right, ahead))) % 360, math.hypot(right, ahead)
 
     @staticmethod
     def _kibo_sight(camera, bearing, metres):

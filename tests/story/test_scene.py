@@ -1,8 +1,11 @@
 """
 Setting Scenes: the scenes of a quest skipped, or played with the game's AUTO.
 
-AUTO on has no frame yet: it is drawn here as the client's own page has it, the same button in the gold of SKIP.
+AUTO on is one frame of JP, else it is drawn here as the client's own page has it: the same button in the gold of SKIP.
 """
+from types import SimpleNamespace
+
+import cv2
 import numpy as np
 import pytest
 from alasio.base.exception import GameStuckError
@@ -15,11 +18,14 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.base.ui import UI
+from tasks.map.keywords import MapPlane
 from tasks.story import story
 from tasks.story.event_story import EventQuest
+from tasks.story.keywords import QuestTarget
 from tasks.story.scene import is_auto_on, label_gold
 from tasks.story.side_story import SideQuest
 from tasks.story.story import StoryQuest, StoryScene, StorySceneStuck
+from tasks.story.tracker import QuestState
 from tests.sim import SimDevice
 
 AUTO = (slice(20, 60), slice(1029, 1135))
@@ -31,6 +37,13 @@ GOLD = np.array([1., .92, .685])
 
 def frame(name):
     return image_load(f'{env.PROJECT_ROOT}/collection/{name}.webp')
+
+
+@pytest.fixture
+def jp():
+    set_game_lang('jp')
+    yield
+    set_game_lang('cn')
 
 
 def auto_on(picture):
@@ -56,7 +69,6 @@ class TestAutoButton:
 
     def test_compressed(self):
         # Cloud gaming: the blue of a bright sky gets into the lettering of both
-        import cv2
         for sky in ((40, 120, 220), (200, 230, 255), (220, 120, 40)):
             picture = frame('story/dialogue').copy()
             for area in (AUTO, SKIP):
@@ -80,18 +92,24 @@ class TestAutoButton:
         main.device.set_image(auto_on(main.device.image))
         assert main.appear(STORY_AUTO)
 
-    def test_jp(self):
+    def test_jp(self, jp):
         # The labels of the JP client, cut from its page
         picture = np.zeros((720, 1280, 3), dtype=np.uint8)
         for asset in ('STORY_AUTO', 'STORY_SKIP'):
             part = image_load(f'{env.PROJECT_ROOT}/assets/story/{asset}.jp.webp')
             x, y = (1046, 30) if asset == 'STORY_AUTO' else (1166, 28)
             picture[y:y + part.shape[0], x:x + part.shape[1]] = part
-        set_game_lang('jp')
-        try:
-            assert is_auto_on(picture) is False and is_auto_on(auto_on(picture)) is True
-        finally:
-            set_game_lang('cn')
+        assert is_auto_on(picture) is False and is_auto_on(auto_on(picture)) is True
+
+    @image('story/jp_dialogue_auto.webp')
+    def test_live(self, main: UI, jp):
+        # Switched on by a tap of the script (JP 12-26): gold, and a lit frame round the button
+        picture = main.device.image
+        assert is_auto_on(picture) is True and main.appear(STORY_AUTO) and main.appear(STORY_NEXT)
+        for quality in (75, 50):
+            view = cv2.imdecode(cv2.imencode('.jpg', picture, [cv2.IMWRITE_JPEG_QUALITY, quality])[1],
+                                cv2.IMREAD_COLOR)
+            assert is_auto_on(view) is True
 
 
 class Scene(SimDevice):
@@ -384,3 +402,134 @@ class TestCallers:
         assert set(clicks(main)) == {'STORY_SCENE_LINE'}
         if scenes == 'auto':
             assert len(main.device.clicks) == 3 and clock.now - start >= 3 * (4 + story.PLAY_LINE)
+
+    @pytest.mark.parametrize('scenes', ['skip', 'auto'])
+    def test_walk_set_back_by_scenes_without_buttons(self, clock, scenes):
+        # As goto() asks: the check stops the walk, which begins with new time. After some times the scene is played
+        # without a stop, and its seconds are the walk's
+        main = quest(StoryQuest, Scene(clock, lines=0), scenes=scenes)
+        main.is_dialogue = lambda: False
+        main.ui_additional = lambda: False
+        main.is_decision = lambda: False
+        (check, handler), = [pair for pair in main.world_interrupts() if pair[0] == main.is_walk_scene]
+        stops, scenes_over = 0, 0
+        for _ in range(story.PLAY_SCENES + 2):
+            main.device.lines, main.device.since = 2, clock.now
+            main.device.screenshot()
+            while not main.is_in_main():
+                if check():
+                    stops += 1
+                    assert handler()
+                else:
+                    assert not main.nav_uncover(), 'no new time'
+                    main.device.screenshot()
+            assert not check(), 'the world is back'
+            scenes_over += 1
+        assert scenes_over == story.PLAY_SCENES + 2 and stops == story.PLAY_SCENES
+        # A new try has its own
+        main.story_step_do = lambda st: None
+        main.story_step(state(32200801))
+        assert not main._walk_scenes
+
+    def test_buttons_come_late(self, clock):
+        # Faded in without its buttons, then the scene that is played: one scene, not two (JP live 12-26)
+        main = quest(StoryQuest, Scene(clock, lines=2))
+        additional, looks = main.ui_additional, []
+
+        def late():
+            looks.append(1)
+            return len(looks) > 3 and additional()
+
+        main.ui_additional = late
+        assert main.handle_story_scene() and main.scenes_played == 1 and clicks(main) == ['STORY_AUTO']
+
+
+def state(target):
+    target = QuestTarget.find(target)
+    return QuestState(quest=target.quest_keyword, target=target, text=target.cn)
+
+
+class TestSceneOnTheWay:
+    """Coming near a character is often the step: its talk begins by itself (JP live 12-26, 一期の縁結び・2)"""
+    HERE, NEXT = 32200801, 32200802
+
+    def walk(self, clock, reads, cls=SideQuest, scenes='auto', times=1):
+        """
+        A step whose walk runs into a scene, `times` times. `reads`: what the tracker shows after it, one look after the
+        other.
+        """
+        main = quest(cls, Scene(clock, lines=0), scenes=scenes)
+        # Scenes, and walks that were stopped after one
+        main.looks, main.walked, main.stops = list(reads), [], 0
+        main.story_tracker = lambda: main.looks.pop(0)
+
+        def step(st):
+            for _ in range(times):
+                main.device.lines, main.device.since = 2, clock.now
+                main.device.screenshot()
+                assert main.ui_additional()
+                # As World.world_goto() does on the world HUD: armed while it walks, the handler comes after
+                main._special_armed = True
+                passed = main.is_scene_passed()
+                main._special_armed = False
+                if passed:
+                    main.stops += 1
+                    dict(main.world_hud_interrupts())[main.is_scene_passed]()
+            main.walked.append(st)
+
+        main.story_step_do = step
+        main.story_step(state(self.HERE))
+        return main
+
+    @pytest.mark.parametrize('cls', [StoryQuest, SideQuest])
+    def test_step_is_done(self, clock, cls):
+        main = self.walk(clock, [state(self.NEXT)], cls=cls)
+        assert not main.walked and not main.looks
+
+    def test_scene_that_is_skipped(self, clock):
+        main = quest(SideQuest, Scene(clock, lines=2), scenes='skip')
+        main._in_step = main._special_armed = True
+        assert not main.is_scene_passed()
+        assert main.ui_additional() and main.is_scene_passed()
+
+    def test_line_comes_in_late(self, clock):
+        assert not self.walk(clock, [None, None, state(self.NEXT)]).walked
+
+    @pytest.mark.parametrize('reads', [[state(HERE), None], [None] * story.SCENE_LOOKS])
+    def test_walk_goes_on(self, clock, reads):
+        # The same step, or a tracker that is not read: one look too many is none, the walk is not stopped for it
+        main = self.walk(clock, reads)
+        assert main.walked and main.stops == 1 and not main._scene_passed
+
+    def test_set_back_by_every_scene(self, clock):
+        # The step does not move on: a walk that is stopped begins with new time, so it is stopped some times only
+        main = self.walk(clock, [state(self.HERE)] * 6, times=6)
+        assert main.walked and main.stops == story.PLAY_SCENES and main._scene_passed
+        # The next try has its own
+        main.looks[:] = [state(self.NEXT)]
+        main.story_step(state(self.HERE))
+        assert main.stops == story.PLAY_SCENES + 1 and len(main.walked) == 1
+
+    def test_time_of_a_walk(self, clock):
+        # The first played scenes are none of the time of a walk, the others are
+        main = quest(StoryQuest, Scene(clock, auto=True))
+        anew = []
+        for _ in range(story.PLAY_SCENES + 2):
+            main.device.lines, main.device.since = 1, clock.now
+            main.device.screenshot()
+            anew.append(main.nav_uncover())
+        assert anew == [True] * story.PLAY_SCENES + [False] * 2
+
+    def test_walk_along_a_path(self, clock):
+        # story_follow_path() walks with goto() itself, nobody would handle it: the path was not walked at all
+        main = quest(StoryQuest, Scene(clock, lines=0))
+        main._in_step = main._scene_passed = True
+        main.world_position = lambda: (MapPlane.find(100000), (0., 0.))
+        main.goto = lambda *waypoints: ['is_scene_passed' if main.is_scene_passed() else 'arrive']
+        assert main.story_follow_path(SimpleNamespace(plane=100000, path_points=[(0., 0., 0.), (9., 0., 0.)]))
+
+    def test_no_step(self, clock):
+        # The talk at the end of a step, then a walk of something else
+        main = self.walk(clock, [state(self.HERE)])
+        main._scene_passed = main._special_armed = True
+        assert not main.is_scene_passed()

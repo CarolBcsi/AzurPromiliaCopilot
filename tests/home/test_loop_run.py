@@ -13,8 +13,8 @@ from tasks.home.cook import GUIDE_BISCUIT, KITCHEN_ID, HomeCook
 from tasks.home.farm import GUIDE_CROPS
 from tasks.home.keywords import HomeCooking, HomeFood, HomeProduct, HomeSeed
 from tasks.home.loop import notes, run
-from tasks.home.loop.catalog import seed_crops
-from tasks.home.loop.day import home_stock
+from tasks.home.loop.catalog import home_catalog, seed_crops
+from tasks.home.loop.day import home_stock, sold_goods
 from tasks.home.loop.economy import PLOT_USE, SaleRule
 from tasks.home.loop.run import HomeLoopRun
 from tasks.home.loop.state import HomeState
@@ -317,6 +317,8 @@ class TestSale:
 class Stove(HomeCook, HomeMill):
     """The panels of the kitchen and the mill: what the bag has of each star, and what is started"""
     sure = True
+    # Dishes the list does not have
+    unknown = ()
 
     def __init__(self):
         self.bag, self.idle, self.high = Counter(), 4, False
@@ -325,7 +327,8 @@ class Stove(HomeCook, HomeMill):
 
     def panel_select(self, name, **kwargs):
         self.dish = next(dish for dish in HomeCooking.all() if dish.cn == name)
-        return True
+        self.looked = [*getattr(self, 'looked', ()), name]
+        return name not in self.unknown
 
     cook_select = panel_select
 
@@ -351,7 +354,11 @@ class Stove(HomeCook, HomeMill):
         # the average as the game counts it (calculateFoodGrade), the rest is the chance of one more
         stars = [(m.items.index(item) + 1, m.amount) for m, item in zip(self.dish.materials, self.ingredients())
                  if len(m.items) > 1]
-        return sum(star * amount for star, amount in stars) // sum(amount for _, amount in stars)
+        return sum(star * amount for star, amount in stars) // sum(amount for _, amount in stars) if stars else 0
+
+    def name(self):
+        star = self.quality()
+        return (DISH_QUALITIES[star - 1] if star else '') + self.dish.cn
 
     def panel_card(self, needs, quantity=True):
         self.cards += 1
@@ -384,8 +391,7 @@ class TestKitchen:
 
     @pytest.fixture
     def cook(self, make, monkeypatch):
-        monkeypatch.setattr(OCR_PANEL_NAME, 'ocr_single_line',
-                            lambda panel: DISH_QUALITIES[panel.quality() - 1] + panel.dish.cn)
+        monkeypatch.setattr(OCR_PANEL_NAME, 'ocr_single_line', Stove.name)
 
         def cook(bag, dish=self.STEW, amount=50, feed=(), kept=None, stock=None, idle=4, rate=1000):
             main = make(hands=Stove)
@@ -428,21 +434,100 @@ class TestKitchen:
         main = cook({}, amount=0)
         main.bag.update({**self.PLAIN, **self.BEST})
         product = self.STEW.variants[0][1]
-        recipe = SimpleNamespace(product=product, output='common_item:9001401', limit=50)
+        recipe = SimpleNamespace(product=product, output='common_item:9001401', limit=50, key=str(product))
         assert main.loop_rows([(recipe, 50), (recipe, 20), (recipe, 5)], main.loop_dish) == 45
         assert [row[1:] for row in main.started] == [(5, 10), (3, 10), (1, 20), (1, 5)]
         # the last one cannot start: its row goes to what is left of the first
         main.idle, main.started = 3, []
         main.bag.update(self.BEST)
-        locked = SimpleNamespace(product=0, output='', limit=50)
+        locked = SimpleNamespace(product=0, output='', limit=50, key='0')
         assert main.loop_rows([(recipe, 40), (recipe, 5), (locked, 5)], main.loop_dish) == 45
         assert [row[1:] for row in main.started] == [(5, 10), (3, 5), (1, 30)]
         # the food of the table does not wait for the others
-        biscuit = SimpleNamespace(product=HomeCooking.find(GUIDE_BISCUIT).variants[0][1], output='common_item:9002901')
+        product = HomeCooking.find(GUIDE_BISCUIT).variants[0][1]
+        biscuit = SimpleNamespace(product=product, output='common_item:9002901', key=str(product))
         main.idle, main.started, main.loop_doing.plan.feed = 2, [], {biscuit.output: 1}
         main.bag.update({400101: 40, 400102: 400})
         assert main.loop_rows([(biscuit, 100), (recipe, 5)], main.loop_dish) == 100
         assert main.started == [('小份波波饼', 1, 10), ('小份波波饼', 2, 90)]
+
+    def pot(self, make, monkeypatch, bag, wanted):
+        """A pot, and a plan that wants [(dish, amount)], the first ones for the free rows"""
+        monkeypatch.setattr(OCR_PANEL_NAME, 'ocr_single_line', Stove.name)
+        main = make(hands=Stove)
+        main.bag.update(bag)
+        main.loop_station, main.asked = 10001, []
+        main.loop_doing = SimpleNamespace(plan=SimpleNamespace(feed=(), rate={}), orders=[], stock={}, hours=6)
+        dishes = {name: next(dish for dish in HomeCooking.all() if dish.cn == name) for name, _ in wanted}
+        plan = [(SimpleNamespace(product=dishes[name].variants[0][1], key=str(dishes[name].variants[0][1]),
+                                 output=f'common_item:{dishes[name].variants[0][2]}', limit=50, amount=1), amount)
+                for name, amount in wanted]
+
+        def batches(task):
+            main.asked.append(task)
+            return {10001: [(r, n) for r, n in plan if r.key not in main.loop_refused
+                            and dishes_begun(main)[r.key] == 0][:main.idle]}
+
+        def dishes_begun(main):
+            return Counter(dict(main.loop_begun))
+
+        monkeypatch.setattr(main, 'loop_batches', batches)
+        return main
+
+    # live 12-26 13:01: what the plan had for the four rows of the pot, and what was next
+    WANTED = [('小份波波饼', 11), ('飞燕舒芙蕾', 2), ('奶香薯泥', 7), ('红茄烘蛋', 10), ('红萝排骨汤', 50)]
+    # 普通金麦, 飞燕花, 新鲜的蛋, 醇厚的奶, one 普通新月薯泥, 普通脆心红萝, 新鲜的兽肉
+    BAG = {400101: 2819, 314003: 30, 308009: 4173, 308010: 31000, 1400201: 1, 400401: 4306, 308000: 5800}
+
+    def test_dead_batches_give_their_rows(self, make, monkeypatch):
+        monkeypatch.setattr(Stove, 'unknown', ('红茄烘蛋',))
+        dishes = {dish.cn: dish for dish in HomeCooking.all()}
+        assert all(self.BAG[m.items[0]] >= 50 * m.amount for m in dishes['红萝排骨汤'].materials)
+        main = self.pot(make, monkeypatch, self.BAG, self.WANTED)
+        rows = main.loop_batches('HomeCook')[10001]
+        assert [run._dish(recipe).cn for recipe, _ in rows] == [name for name, _ in self.WANTED[:4]]
+        made = main.loop_rows(rows, main.loop_dish, task='HomeCook')
+        # a dish without stars is one as well, the row of the two that cannot start goes to the fifth
+        assert main.started == [('小份波波饼', 1, 11), ('飞燕舒芙蕾', 0, 2), ('红萝排骨汤', 1, 50)] and made == 63
+        assert main.asked == ['HomeCook'] * 2 and main.idle == 1
+        # asked once more, not on and on
+        main = self.pot(make, monkeypatch, {}, self.WANTED)
+        assert main.loop_rows(main.loop_batches('HomeCook')[10001], main.loop_dish, task='HomeCook') == 0
+        assert main.asked == ['HomeCook'] * 2
+        # all of them began: the plan has nothing to say to the row that stays free
+        main = self.pot(make, monkeypatch, self.BAG, self.WANTED[:2])
+        assert main.loop_rows(main.loop_batches('HomeCook')[10001], main.loop_dish, task='HomeCook') == 13
+        assert main.asked == ['HomeCook'] and main.idle == 2
+
+    def test_unconfirmed_start_ends_the_station(self, make, monkeypatch):
+        monkeypatch.setattr(Stove, 'unknown', ('小份波波饼',))
+        monkeypatch.setattr(Stove, 'sure', False)
+        main = self.pot(make, monkeypatch, self.BAG, self.WANTED)
+        main.loop_rows(main.loop_batches('HomeCook')[10001], main.loop_dish, task='HomeCook')
+        assert len(main.started) == 1 and main.asked == ['HomeCook']
+
+    def test_recipe_that_is_not_there(self, make, monkeypatch):
+        # 红茄烘蛋 is learned from an item: 30 to 40 s through the whole list, on every visit
+        monkeypatch.setattr(Stove, 'unknown', ('红茄烘蛋',))
+        egg = str(next(dish for dish in HomeCooking.all() if dish.cn == '红茄烘蛋').variants[0][1])
+        now = int(time.time())
+
+        def visit():
+            main = self.pot(make, monkeypatch, self.BAG, [('红茄烘蛋', 10)])
+            main.loop_rows(main.loop_batches('HomeCook')[10001], main.loop_dish, task='HomeCook')
+            main.loop_state.save()
+            return main.loop_state.locked
+
+        # one look may be wrong, the second in a row counts
+        assert visit() == {egg: 0}
+        assert now <= visit()[egg] <= time.time()
+        # there it is
+        monkeypatch.setattr(Stove, 'unknown', ())
+        assert visit() == {}
+        # cooked this week: the list was misread, however often
+        monkeypatch.setattr(Stove, 'unknown', ('红茄烘蛋',))
+        monkeypatch.setattr(run.HomeDaily, 'measured', lambda self, now: ({egg: 20}, {}, 1.))
+        assert visit() == {} == visit()
 
     def test_food_of_the_lowest_star(self, cook):
         biscuit = HomeCooking.find(GUIDE_BISCUIT)
@@ -486,8 +571,7 @@ class TestKitchen:
         """A homestead of a pot, a kitchen and a mill, its bag as `counts` has it and the record as `stock()` left it"""
         monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: dict.fromkeys((10001, KITCHEN_ID, MILL_ID), 1))
         monkeypatch.setattr(HomeLoopRun, 'loop_foods', lambda self: [9002901])
-        monkeypatch.setattr(OCR_PANEL_NAME, 'ocr_single_line',
-                            lambda panel: DISH_QUALITIES[panel.quality() - 1] + panel.dish.cn)
+        monkeypatch.setattr(OCR_PANEL_NAME, 'ocr_single_line', Stove.name)
         main = make(hands=Stove)
         main.bag.update(counts)
         main.opened, main.cook_open = [], lambda ident: main.opened.append(ident) or setattr(
@@ -529,11 +613,13 @@ class TestKitchen:
         main = self.kitchen(make, monkeypatch, counts)
         monkeypatch.setattr(HomeLoopRun, 'loop_foods', notes.HomeLoopNotes.loop_foods)
         monkeypatch.setattr(HomeLoopRun, 'loop_group_on', lambda self, task, group: settings.get('feed', True))
-        values = {'HomeLoop': settings.get('foods', 'auto'), 'HomeFeed': settings.get('table', ('HomeFood_9002901',)),
-                  'HomeCook': settings.get('recipe', 'HomeCooking_1051')}
+        values = {('HomeLoop', 'Foods'): settings.get('foods', 'auto'),
+                  ('HomeFeed', 'Foods'): settings.get('table', ('HomeFood_9002901',)),
+                  ('HomeCook', 'Recipe'): settings.get('recipe', 'HomeCooking_1051'),
+                  ('HomeLoop', 'KeepDishes'): settings.get('keep', ())}
         get = main.config.cross_get
-        main.config.cross_get = lambda task, group, arg, default=None: values[group] if arg in (
-            'Foods', 'Recipe') else get(task, group, arg, default)
+        main.config.cross_get = lambda task, group, arg, default=None: values[group, arg] if (
+            group, arg) in values else get(task, group, arg, default)
         for building in (10001, KITCHEN_ID, MILL_ID):
             main.loop_state.note_rows(building, [], 4)
         return main
@@ -552,6 +638,29 @@ class TestKitchen:
         assert self.picks(make, monkeypatch, {}, feed=False).loop_foods() == []
         # what is picked is no reason to keep a gold dish from the sale
         assert f'common_item:{gold}' not in self.picks(make, monkeypatch, {}).loop_own_food()
+
+    def test_dishes_to_keep(self, make, monkeypatch):
+        # 友爱团子, 幸运甜糕 and a gold dish, every quality of them
+        cake, gold = 'HomeCooking_1035', 'HomeCooking_1010'
+        kept = {f'common_item:{item}' for item in (9006301, 9006401, 9001401)}
+        every = {*range(9006301, 9006306), *range(9006401, 9006406)}
+        assert every <= set(self.picks(make, monkeypatch, {}).loop_foods())
+        for keep in (('HomeCooking_1034', cake, gold), f'HomeCooking_1034 > {cake} > {gold}'):
+            main = self.picks(make, monkeypatch, {}, keep=keep)
+            assert not every & set(main.loop_foods())
+            assert kept <= main.loop_own_food() and kept <= main.loop_no_food()
+        # the plan of the last visit wanted it, the player keeps it since
+        main.loop_state.day_plan = {'feed': {'common_item:9006401': 5, 'common_item:9000101': 5}}
+        assert [food.id for food in main.feed_allowed_foods() if food.id in every] == []
+        assert 9000101 in [food.id for food in main.feed_allowed_foods()]
+        # allowed on the table by hand it goes there
+        main = self.picks(make, monkeypatch, {}, keep=(cake,), table=('HomeFood_9006401',))
+        assert main.loop_foods()[0] == 9006401
+        assert not {f'common_item:{item}' for item in (9001401, 9006301)} & main.loop_own_food()
+
+    def test_kept_by_default(self):
+        from module.config.home.home_model import HomeLoop
+        assert [HomeCooking.find(name).cn for name in HomeLoop().KeepDishes] == ['友爱团子', '幸运甜糕']
 
     def test_cards_of_what_nobody_read(self, make, monkeypatch):
         main = self.picks(make, monkeypatch, {})
@@ -723,6 +832,71 @@ class TestKitchen:
         assert crops['common_item', 400101] > 100 and ('common_item', 400301) not in crops
         # 红茄 is in the plan too, nobody read how many there are
         assert 'common_item:400501' in main.loop_doing.blind and ('common_item', 400501) not in crops
+
+    # live 12-26, the plan at the end of the visits: 普通红茄酱, 普通狼椒粉, 普通派派粉 for the mill, 普通奶香薯泥 and
+    # 普通红萝排骨汤 for the pot, 普通暖洋洋炖菜 for the kitchen
+    DAY_COINS = 2400731
+    WORTH = {'common_item:1400401': 598.35, 'common_item:1400301': 269.27, 'common_item:1400601': 11.25,
+             'common_item:9001001': 838.71, 'common_item:9002501': 200.56, 'common_item:9001401': 3024.}
+    ENDS = [('10:57', 'HomeCook', {1400401: 186, 1400301: 75, 1400601: 218, 9001001: 5}, ['HomeMill']),
+            # an hour later it would be called again, if it had not come
+            ('11:41', 'HomeProduce', {1400401: 199, 1400301: 86, 9002501: 50}, []),
+            ('13:03', 'HomeCook', {1400401: 224, 1400301: 106, 9002501: 50}, ['HomeMill']),
+            # 50 红萝排骨汤 and a few 薯泥 are no visit
+            ('14:32', 'HomeProduce', {9001001: 9, 9002501: 50}, []),
+            ('15:53', 'Home', {9001001: 12, 9002501: 50, 9001401: 60, 1400501: 190}, ['HomeCook'])]
+
+    @staticmethod
+    def day(start, worth, coins):
+        makers = {recipe.output: recipe for recipe in home_catalog(
+            55, {10001: 1, KITCHEN_ID: 1, MILL_ID: 1}, sells=sold_goods()).recipes.values()}
+        rows = [(makers[f'common_item:{item}'], amount) for item, amount in start.items()]
+        return SimpleNamespace(start=[(recipe.key, amount) for recipe, amount in rows],
+                               catalog=SimpleNamespace(recipes={recipe.key: recipe for recipe, _ in rows}),
+                               plan=SimpleNamespace(worth=worth, coins=coins))
+
+    def caller(self, make, mode='run', enabled=True):
+        main = make(mode, hands=Stove)
+        main.called = []
+        main.config.HomeLevel = SimpleNamespace(Value=0)
+        main.config.task_call = lambda task, force_call=True: main.called.append((task, force_call)) or enabled
+        return main
+
+    def test_stations_that_wait_are_called(self, make):
+        main = self.caller(make)
+        for clock, task, start, calls in self.ENDS:
+            now = int(time.mktime(time.strptime(f'2026-12-26 {clock}', '%Y-%m-%d %H:%M')))
+            main.called = []
+            main.loop_call(task, self.day(start, self.WORTH, self.DAY_COINS), now)
+            assert main.called == [(name, False) for name in calls], clock
+
+    def test_who_is_not_called(self, make):
+        sauce = self.day({1400401: 500}, self.WORTH, self.DAY_COINS)
+        now = int(time.time())
+        # the task that ends had its chance, a mode that only looks calls nobody
+        for main, task in ((self.caller(make), 'HomeMill'), (self.caller(make, 'dry_run'), 'Home')):
+            main.loop_call(task, sauce, now)
+            assert main.called == []
+        # a plan without a price knows no worth
+        main = self.caller(make)
+        main.loop_call('Home', self.day({1400401: 500}, {}, 0), now)
+        assert main.called == []
+        # switched off by the player: not noted as called
+        main = self.caller(make, enabled=False)
+        main.loop_call('Home', sauce, now)
+        assert main.called == [('HomeMill', False)] and main.loop_state.called == {}
+
+    def test_called_at_the_end_of_a_visit(self, make, monkeypatch):
+        monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: {MILL_ID: 1, KITCHEN_ID: 1})
+        monkeypatch.setattr(HomeLoopRun, 'loop_mines', lambda self: None)
+        main = self.caller(make)
+        stock(main, {item: 4000 for item in self.PLAIN})
+        for building in (MILL_ID, KITCHEN_ID):
+            main.loop_state.note_rows(building, [], 4)
+        assert main.loop_end('Home') is not None
+        assert main.called == [('HomeCook', False)]
+        # it is kept, the task that starts next reads it
+        assert set(self.caller(make).loop_state.called) == {'HomeCook'}
 
     def test_nothing_to_plan(self, make, monkeypatch):
         # a plan without the level makes nothing: the mode the player has on cooks

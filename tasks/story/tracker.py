@@ -19,6 +19,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from module.base.lang import game_lang
 from module.base.words import new_kanji
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -169,14 +170,17 @@ class TrackerEntry:
     __repr__ = __str__
 
 
-@lru_cache(maxsize=1)
-def _quest_texts():
+@lru_cache(maxsize=2)
+def _quest_texts(lang):
     """
+    Args:
+        lang (str): game_lang()
+
     Returns:
         tuple[frozenset, frozenset]: Normalised names of the quests, normalised texts of their targets
     """
-    names = frozenset(normalize(q.cn) for q in Quest.instances.values() if q.cn)
-    targets = frozenset(normalize(t.cn) for t in QuestTarget.instances.values() if t.cn)
+    names = frozenset(name for q in Quest.instances.values() for name in q.keywords(lang))
+    targets = frozenset(text for t in QuestTarget.instances.values() for text in t.keywords(lang))
     return names, targets
 
 
@@ -189,7 +193,7 @@ def line_kind(text):
         str: 'name' if the line is the name of a quest and no target's text, 'target' the other way round, '' if
             the data does not tell (a quest not in the data, a suffix, a misread)
     """
-    names, targets = _quest_texts()
+    names, targets = _quest_texts(game_lang())
     key = normalize(text)
     stripped = normalize(COUNT.sub('', parse_window(text)[0]))
     name = key in names
@@ -233,8 +237,11 @@ def tracker_entries(image, results):
         if kind == 'name' and colour is None:
             # white over a bright scene: the colour of its type
             colour = float(MAIN_COLOUR) if any(
-                is_story(q) for q in Quest.instances.values() if normalize(q.cn) == normalize(text)) else 0.
+                is_story(q) for q in Quest.instances.values() if normalize(text) in q.keywords(game_lang())) else 0.
         if colour is not None:
+            if not kind and len(normalize(text)) < 2:
+                # The icon left of the line, read as 文 (JP live 12-26): it took the target below from its quest
+                continue
             entries.append(TrackerEntry(name=text, colour=colour, box=result.box))
             continue
         if not entries:
@@ -373,7 +380,7 @@ def match_prefix(text, candidates):
         part = key[:len(key) - cut] if cut else key
         if len(part) < PREFIX_MIN:
             break
-        found = [t for t in candidates if normalize(t.cn).startswith(part)]
+        found = [t for t in candidates if any(name.startswith(part) for name in t.keywords(game_lang()))]
         if found and len({t.cn for t in found}) == 1:
             return found[0]
         if found:

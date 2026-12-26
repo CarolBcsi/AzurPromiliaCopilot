@@ -149,14 +149,18 @@ class PlateGate:
             tuple[int, str, str]: plate_reading(), once per screenshot. No plate is sure while one with the word SPECIAL
                 is on screen
         """
-        if self._is_word_shown(image):
+        if self.is_word_shown(image):
             return 0, '', 'special'
         read = self._readings[1]
         if plate.icon not in read:
             read[plate.icon] = plate_reading(image, plate, self.known)
         return read[plate.icon]
 
-    def _is_word_shown(self, image):
+    def is_word_shown(self, image):
+        """
+        Returns:
+            bool: If the word SPECIAL is anywhere on the screenshot, beside a plate or not
+        """
         if self._readings[0] is not image:
             self._readings = (image, None if special_plates(image) else {})
             self._words = (image, {})
@@ -258,7 +262,7 @@ class PlateGate:
                 self.locked = kibo = 0 if off == math.inf else kibo
             self.own = self.sure and kibo in self.names.values()
         # A close plate has no position: any readable name that is not of the group keeps it
-        mismatch = bool(others) or (close and (self._is_word_shown(image) or any(
+        mismatch = bool(others) or (close and (self.is_word_shown(image) or any(
             not self.resolves(label.name) for label in self._labels(image))))
         verdict = PAUSE if mismatch else CLEAR
         read = [names.get(kibo) or '?{1} ({2})'.format(*self.reading(image, plate))

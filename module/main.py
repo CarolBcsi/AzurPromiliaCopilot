@@ -614,6 +614,9 @@ class Scheduler(TaskEntryGenerated):
             if task == 'Home' and (names := self._unstaffed()):
                 self.history.tell('mine_unstaffed', lambda: self._send_explained(
                     'need_you', explain('mine_unstaffed'), extra=('、'.join(names),)))
+            if task == 'Home':
+                from tasks.home.stuck import tell_home_stuck
+                tell_home_stuck(self.config, self.history)
         except Exception as e:
             logger.exception(e)
 

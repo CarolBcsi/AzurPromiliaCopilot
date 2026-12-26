@@ -183,6 +183,8 @@ STORY_SCENE_TIMEOUT = 120
 STORY_SCENE_LINE = ClickButton((440, 560, 840, 640), name='STORY_SCENE_LINE')
 # Mean brightness below which the screen is a loading screen (black, the loading kibo in a corner): no taps
 STORY_SCENE_DARK = 12
+# Looks at the tracker after a scene on the way: its lines come in one by one, four seconds in all (JP live 12-26)
+SCENE_LOOKS = 3
 # A choice in a dialogue: seconds it shows before the first answer is tapped, the right end of its rows and their half
 # height; SKIP goes past most of them (one tapped this often without effect does not)
 STORY_CHOICE_WAIT = 1.5
@@ -225,6 +227,10 @@ class StoryScene(Exception):
 
 class StorySceneStuck(GameStuckError):
     """A scene that is played (Scenes: auto) does not end: the way back to the world would play it again"""
+
+
+class StoryMoved(Exception):
+    """A scene on the way did the step: the walk to its place is over, args[0] is where the quest stands now"""
 
 
 class StoryGated(Exception):
@@ -427,6 +433,13 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
     scenes_seconds = 0.
     # scenes_played at the start of the try at hand
     _scenes_before = 0
+    # If a scene was skipped or played since the tracker was looked at, and if a step is being done (its walks ask)
+    _scene_passed = False
+    _in_step = False
+    # Walks of the try at hand that were stopped to look
+    _scene_stops = 0
+    # The same for the scenes without buttons
+    _walk_scenes = 0
 
     @property
     def WORLD_LEAVE_INDOORS(self):
@@ -506,11 +519,39 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
 
     def world_hud_interrupts(self):
         # The companion's line is read on the world HUD only
-        return super().world_hud_interrupts() + [(self.is_story_gated, self.handle_story_gated)]
+        return super().world_hud_interrupts() + [(self.is_scene_passed, self.handle_scene_passed),
+                                                 (self.is_story_gated, self.handle_story_gated)]
 
     """
     Scenes on the way
     """
+
+    def is_scene_passed(self):
+        """
+        Returns:
+            bool: If a scene on the way of a step's walk is over. Of world_goto() only, which handles it, and
+                PLAY_SCENES times a try: the walk begins anew with new time after each, for ever where a scene sets
+                her back
+        """
+        return self._scene_passed and self._in_step and self._special_armed and self._scene_stops < PLAY_SCENES
+
+    def handle_scene_passed(self):
+        """
+        Coming near a character is often the step: its talk begins by itself, and the walk went on to the place of the
+        step that was done (JP live 12-26: two minutes round a tree, the character was gone from there).
+
+        Raises:
+            StoryMoved: If the tracker shows another step
+        """
+        self._scene_passed = False
+        self._scene_stops += 1
+        for _ in range(SCENE_LOOKS):
+            new = self.story_tracker()
+            if new is None:
+                continue
+            if not new.same(self.story_progress):
+                raise StoryMoved(str(new))
+            return
 
     @cached_property
     def _scene_timer(self):
@@ -529,6 +570,20 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             self._scene_timer.start()
         return self._scene_timer.reached()
 
+    def is_walk_scene(self):
+        """
+        The check of the walks. One that is stopped begins anew with new time, for ever where a scene sets her back:
+        after PLAY_SCENES a try the scene is played in nav_uncover(), in the time of the walk.
+
+        Returns:
+            bool: is_story_scene(), and the walk is to be stopped for it
+        """
+        return self.is_story_scene() and self._walk_scenes < PLAY_SCENES
+
+    def handle_walk_scene(self):
+        self._walk_scenes += 1
+        return self.handle_story_scene()
+
     def handle_story_scene(self):
         """
         Play a scene that keeps the world HUD away: the popups (SKIP, 剧情梗概), else a tap on its dialogue line
@@ -544,6 +599,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         """
         logger.info('Story scene: the world HUD is away')
         play = self.story_scenes == 'auto'
+        played = self.scenes_played
         idle = Timer(PLAY_IDLE if play else STORY_SCENE_TAP).start()
         dark = Timer(self.story_dark_grace or 0)
         kept = False
@@ -554,7 +610,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 self._scene_timer.clear()
                 if reason:
                     raise StoryScene(reason)
-                if play:
+                self._scene_passed = True
+                if play and self.scenes_played == played:
+                    # Not one that showed its buttons in the end, it is counted
                     self.story_scene_played(0)
                 return True
             if self.is_story_over():
@@ -705,6 +763,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             self._choice_skips = 0
         elif clicked:
             self._choice_skips += 1
+        self._scene_passed |= clicked
         return clicked
 
     """
@@ -790,6 +849,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         logger.info(f'Story scene: over after {seconds:.0f} s' if seconds else 'Story scene: over')
         self.scenes_played += 1
         self.scenes_seconds += seconds
+        self._scene_passed = True
         self._scene_timer.clear()
         if self.scenes_played - self._scenes_before <= PLAY_SCENES:
             self.loop_timeouts_reset()
@@ -878,13 +938,20 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         return clicked
 
     def nav_uncover(self):
-        # A scene that was played is left like a page: the walk starts its time anew
+        # A scene that was played is left like a page: the walk starts its time anew, not for ever where each scene sets
+        # her back
         played = self.scenes_played
-        return super().nav_uncover() or self.scenes_played != played
+        if super().nav_uncover():
+            return True
+        if self.is_story_scene():
+            # Not stopped for it any more, see is_walk_scene()
+            self.handle_story_scene()
+            return False
+        return played != self.scenes_played <= self._scenes_before + PLAY_SCENES
 
     def world_interrupts(self):
         # Checked on every frame of a walk, before the HUD
-        return super().world_interrupts() + [(self.is_story_scene, self.handle_story_scene)]
+        return super().world_interrupts() + [(self.is_walk_scene, self.handle_walk_scene)]
 
     def story_goto(self, plane, position, threshold, height=None):
         """
@@ -1474,6 +1541,22 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                                      f'step {state.quest.parent_step}')
         self.story_progress = state
         self._scenes_before = self.scenes_played
+        self._scene_passed, self._in_step = False, True
+        self._scene_stops = self._walk_scenes = 0
+        try:
+            self.story_step_do(state)
+        except StoryMoved as e:
+            logger.info(f'Story step done on the way, the quest stands at {e}')
+        finally:
+            self._in_step = False
+
+    def story_step_do(self, state):
+        """
+        The step itself, by what the data says of it.
+
+        Raises:
+            StoryMoved: If a scene on the way did it
+        """
         if state.quest.type == SIDE_QUEST_TYPE:
             classification = self.story_classify_step(state)
             logger.attr(
@@ -1686,10 +1769,13 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                         # It walks a few metres a second at most: not farther on than that since it was seen
                         end = len(path) if not seen else along + int(FOLLOW_NPC_SPEED * (now - seen)) + 1
                         npc = follow_point(path[:end], here[1], marker.distance, start=min(along, end - 1))
+                    # Still there: it walks on once she is within FOLLOW_NEAR. FOLLOW_BEHIND and FOLLOW_ARRIVE together
+                    # are farther than that (JP live 12-26: 5 m off for two minutes), so to its place itself
+                    waits = bool(seen) and npc <= along
                     if npc > along:
                         timer.reset()
                     along, seen = npc, now
-                    behind = path[max(along - FOLLOW_BEHIND, 0)]
+                    behind = path[max(along - (0 if waits else FOLLOW_BEHIND), 0)]
                     logger.info(f'Story follow: the NPC at {along} m of its path, {marker.distance} m off')
                     self.world_goto(objective.plane, behind, threshold=FOLLOW_ARRIVE)
                     if self.story_blocker:

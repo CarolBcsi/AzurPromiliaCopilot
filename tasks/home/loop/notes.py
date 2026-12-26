@@ -71,6 +71,8 @@ class HomeLoopNotes:
     loop_begun = ()
     # [(item, owned, needed of one dish)] of the dish card read last
     loop_seen = ()
+    # Keys of the recipes that could not be started on this visit
+    loop_refused = ()
 
     """
     The visit
@@ -87,6 +89,7 @@ class HomeLoopNotes:
         self.loop_planned = None
         self.loop_eaten = (0., 0, 0)
         self.loop_begun = []
+        self.loop_refused = set()
         self.loop_needs = {}
         self.loop_events = {}
         self.loop_hatching = False
@@ -138,6 +141,7 @@ class HomeLoopNotes:
             reset=next_reset(now), params=HomeParams(eats=HomeDaily(self.config).eats(now)),
         )
         day = self.loop_planned = self.loop_today(now)
+        self.loop_call(task, day, now)
         state.note_waiting(day.sales, day.stock, now)
         self.loop_count(state, plan, now, day.plan.coins)
         state.save()
@@ -145,6 +149,14 @@ class HomeLoopNotes:
         day.log()
         self.loop_log_places(day.plan)
         return plan
+
+    def loop_call(self, task, day, now):
+        """
+        Args:
+            task (str): The one that ends
+            day (LoopDay): What could be started now
+            now (int): Unix seconds
+        """
 
     def loop_mines(self):
         """
@@ -246,7 +258,7 @@ class HomeLoopNotes:
         """
         Returns:
             list[int]: HomeFood ids for the table, none with the feeding off. If the plan picks them, every food but
-                what is sold and the dish the player picked by name (HomeCook.Recipe)
+                what is sold and the dishes of the player, see loop_no_food()
         """
         foods = self.loop_table_foods()
         if not self.loop_picks_food() or not self.loop_group_on('Home', 'HomeFeed'):
@@ -258,8 +270,9 @@ class HomeLoopNotes:
     def loop_no_food(self):
         """
         Returns:
-            set[str]: Keys (first star) of the food the plan does not pick for the table by itself: what is sold and
-                the dish the player picked by name, unless they allow it on the table (HomeFeed.Foods)
+            set[str]: Keys (first star) of the food the plan does not pick for the table by itself: what is sold, the
+                dish the player picked by name and the dishes they keep, unless they allow it on the table
+                (HomeFeed.Foods)
         """
         return (sold_goods() | self.loop_own_food()) - {
             base_key(f'common_item:{food}') for food in self.loop_table_foods()}
@@ -280,10 +293,14 @@ class HomeLoopNotes:
         """
         Returns:
             set[str]: Keys (first star) of the food that is the player's and not for sale: the dish picked by name
-                (HomeCook.Recipe) and the foods of the table (HomeFeed.Foods)
+                (HomeCook.Recipe), the dishes to keep (HomeLoop.KeepDishes) and the foods of the table (HomeFeed.Foods)
         """
-        recipe = HomeCooking.find_or_none(self.config.cross_get('HomeCook', 'HomeCook', 'Recipe', default='') or '')
-        items = [item for _, _, item in recipe.variants] if recipe is not None else []
+        kept = home_arg(self.config, 'HomeLoop', 'KeepDishes', ()) or ()
+        if isinstance(kept, str):
+            kept = [name.strip() for name in kept.split('>')]
+        names = [self.config.cross_get('HomeCook', 'HomeCook', 'Recipe', default=''), *kept]
+        recipes = [recipe for name in names if name and (recipe := HomeCooking.find_or_none(name)) is not None]
+        items = [item for recipe in recipes for _, _, item in recipe.variants]
         return {base_key(f'common_item:{item}') for item in [*items, *self.loop_table_foods()]}
 
     def loop_ranks(self):
@@ -309,7 +326,7 @@ class HomeLoopNotes:
                         hours=horizon_hours(state.gaps()), began=self.loop_begun, keep=self.loop_kept(),
                         foods=self.loop_foods(), ranks=self.loop_ranks(), own=self.loop_own_food(),
                         measured=daily.measured(now, self.loop_begun, self.loop_handed),
-                        eats=daily.eats(now), gathers=self.loop_slots(),
+                        eats=daily.eats(now), gathers=self.loop_slots(), refused=self.loop_refused,
                         patient=home_arg(self.config, 'HomeLoop', 'SaleWait', 'usual') == 'long')
 
     def loop_group_on(self, task, group):

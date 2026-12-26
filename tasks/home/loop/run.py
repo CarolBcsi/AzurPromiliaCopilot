@@ -15,12 +15,13 @@ from collections import Counter
 from alasio.logger import logger
 
 from module.base.server_day import server_day
-from tasks.home.base import home_arg, home_loop_leads, known_player_level
+from tasks.home.base import home_arg, home_hours, home_loop_leads, known_player_level
 from tasks.home.cook import GUIDE_GOLD_DISHES
 from tasks.home.farm import GUIDE_CROPS
 from tasks.home.feed import food_options
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct, HomeSeed
 from tasks.home.loop.catalog import base_key, seed_crops
+from tasks.home.loop.daily import HomeDaily
 from tasks.home.loop.day import item_name
 from tasks.home.loop.economy import PLOT_USE, SaleRule
 from tasks.home.loop.gather import ranch_swaps
@@ -48,6 +49,9 @@ FOOD_VISIT = 2
 LOOKS = 4
 # Seconds until such a number is read again: of any ingredient, and of one the food of the plan lacks
 LOOK_AGE, LOOK_SHORT = 7 * 86400, 8 * 3600
+# The mill or the kitchen is called if what it could start is worth so many hours of the whole plan, a visit takes one
+# to two minutes
+CALL_HOURS = 1
 # Seconds until the ranch is looked through again for exchanges, the 20 boxes take 100 s
 RANCH_AGE = 7 * 86400
 
@@ -79,6 +83,29 @@ class HomeLoopRun(HomeLoopNotes):
         for key, amount in self.loop_reserves.items():
             kept[key] = kept.get(key, 0) + amount
         return kept
+
+    def loop_call(self, task, day, now):
+        """
+        The mill, the pot and the kitchen have tasks of their own, and those come back at the pace of Home if nothing
+        works: live 12-26 the mill was free from 09:40 to 14:26 with 185 红茄酱 to make since 10:55, and the kitchen
+        had no sauce until then. The home is open at the end of any of its tasks, no start of the game is needed.
+        Twice in the pace at most, whatever goes wrong there.
+        """
+        if not self.loop_leads():
+            return
+        worth = Counter()
+        for key, amount in day.start:
+            recipe = day.catalog.recipes[key]
+            if (other := STATION_TASKS.get(recipe.building)) and other != task:
+                worth[other] += day.plan.worth.get(recipe.output, 0) * recipe.yields * amount
+        for other, coins in worth.items():
+            if coins <= day.plan.coins / 24 * CALL_HOURS:
+                continue
+            if now - self.loop_state.called.get(other, 0) < home_hours(self.config) * 3600 / 2:
+                continue
+            logger.info(f'[LoopCall] {other} could start {coins:.0f} coins of the plan')
+            if self.config.task_call(other, force_call=False):
+                self.loop_state.called[other] = now
 
     def loop_work(self):
         """
@@ -205,16 +232,19 @@ class HomeLoopRun(HomeLoopNotes):
                                     for b, rows in out.items()})
         return out
 
-    def loop_rows(self, batches, start):
+    def loop_rows(self, batches, start, task=''):
         """
         Args:
             batches (list[tuple[Recipe, int]]): For the station whose panel is open
             start (callable): (recipe, amount) -> pieces started, None if the start is not confirmed
+            task (str): Of the station. The plan has a batch for each free row: if one cannot be started, it is asked
+                once more, without that one (live 12-26: three of four batches were none, and the pot stood still with
+                50 红萝排骨汤 next in line)
 
         Returns:
             int: Pieces started
         """
-        started = 0
+        started, refused = 0, False
         while batches:
             more = []
             for at, (recipe, amount) in enumerate(batches):
@@ -228,6 +258,9 @@ class HomeLoopRun(HomeLoopNotes):
                         # no second tap on a start that may have gone through
                         return started
                     if not made:
+                        if not rows:
+                            self.loop_refused.add(recipe.key)
+                            refused = True
                         break
                     started += made
                     amount -= made
@@ -237,6 +270,9 @@ class HomeLoopRun(HomeLoopNotes):
                         # the batches after it may leave their rows
                         more.append((recipe, amount))
             batches = more
+            if not batches and refused and task and self.panel_idle_rows():
+                batches = (self.loop_batches(task) or {}).get(self.loop_station, ())
+                task = ''
         return started
 
     def loop_spare(self, item, owned, reserve):
@@ -311,7 +347,7 @@ class HomeLoopRun(HomeLoopNotes):
             if ident in looks:
                 # with these numbers the plan may cook them now
                 batches = self.loop_batches('HomeCook') or batches
-            started += self.loop_rows(batches.get(ident, ()), self.loop_dish)
+            started += self.loop_rows(batches.get(ident, ()), self.loop_dish, task='HomeCook')
             # when the whole queue is done: the next visit is no matter of the first small rows
             self.panel_finish_times()
             finish += self.loop_left(ident)
@@ -347,8 +383,15 @@ class HomeLoopRun(HomeLoopNotes):
             in: page_home_cook of the station
         """
         dish = _dish(recipe)
-        if dish is None or not self.cook_select(dish.cn) or self.panel_is_locked():
+        if dish is None:
             return 0
+        if not self.cook_select(dish.cn) or self.panel_is_locked():
+            # some are learned from an item, the level does not tell: 红茄烘蛋 was looked for 30 to 40 s on each visit.
+            # What was cooked this week is learned, the list was misread
+            if recipe.key not in HomeDaily(self.config).measured(int(time.time()))[0]:
+                self.loop_state.note_locked(recipe.key)
+            return 0
+        self.loop_state.locked.pop(recipe.key, None)
         if recipe.output in self.loop_doing.plan.feed:
             tries = ((False, 1),)
         else:
@@ -529,7 +572,7 @@ class HomeLoopRun(HomeLoopNotes):
         if MILL in batches:
             if not self.mill_open():
                 return None
-            self.loop_rows(batches[MILL], self.loop_flour)
+            self.loop_rows(batches[MILL], self.loop_flour, task='HomeMill')
             self.device.screenshot()
             self.panel_finish_times()
         return self.loop_left(MILL)
