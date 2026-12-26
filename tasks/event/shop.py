@@ -63,7 +63,7 @@ class EventShopMemory(ShopMemory):
     templates = ('assets/event/shop/EVENT_SHOP_CHECK', 'assets/freebies/SHOP_DIALOG_CLOSE')
 
 
-class EventShop(ShopClerk, GrowthShop, EventPage):
+class EventShop(GrowthShop, ShopClerk, EventPage):
     @staticmethod
     def event_shops(event):
         """

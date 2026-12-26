@@ -372,7 +372,7 @@ What is spent cannot be got back, so buying is off by default: look at the class
 
 **Shops** (off by default)
 - Visits 危机讨伐, 日渡尘影, 星轨兑换 and 闪亮奇珍 every day, each with its own switch and classes to buy.
-- Gacha tickets first, then goods with a purchase limit in the order you set. The weekly 潜能训练补给 of 危机讨伐 come before the monthly 灵粹.
+- Gacha tickets first, then goods with a purchase limit in the order you set. The weekly 潜能训练补给 of 危机讨伐 come before the monthly 灵粹. 灵粹 that your growth plan lacks are counted into it once bought, so the commissions of that day do not farm them again.
 - 回归的星轨 are not spent by default, they stay for the tickets you choose. Name other goods under "Goods to buy at 星辉重聚" to have APC buy them.
 - Before common goods (灵粹, experience, star bond cards) are bought, enough for the better goods of the next refresh stays: 1,650 游离的星轨, 660 晦影星沙, 92 钥晶片, up to 320 shells. Each shop has a switch for it.
 - 闪亮奇珍 spends at most 50,000 闪亮的硬币 a week by default (tickets not counted) and keeps 20,000. The weekly 原初水滴 is bought here with coins. Goods that are sold out are remembered until their limit refreshes (daily, weekly, monthly or never), so the shop is not searched for them every day. It is read in full again once a week, after a change of the shop settings, and after an update that changed the shops.
