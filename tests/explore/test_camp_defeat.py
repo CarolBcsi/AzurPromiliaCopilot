@@ -523,9 +523,13 @@ def test_what_a_wide_turn_shows_is_read_before_the_bout(monkeypatch, x, after, b
     guard = Reading(CONFIRMED, ((500084, 48, x, 383, 24),))
     looks = [guard, Reading(after, guard.guards if after == CONFIRMED else ())]
     camp = _camp(monkeypatch, pl=10307, readings=looks, chest=lambda bouts: OPEN if bouts else SEALED)
+    pictures = []
+    monkeypatch.setattr(camp_defeat, 'save_frame', lambda image, folder, name, **kw: pictures.append(name) or name)
     _run(*camp)
     # Right before her there is nothing new to read
     assert camp[0].field_fight.call_count == (bouts if x == 137 else 1)
+    # A bout with no guard in view leaves its picture
+    assert pictures == (['T12_pl10307_turned'] if x == 137 and after == EMPTY else [])
 
 
 def test_far_guards_are_closed_in_on_also_when_the_map_lost_her(monkeypatch):

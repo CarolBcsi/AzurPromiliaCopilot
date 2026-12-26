@@ -32,6 +32,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from module.base.frames import save_frame
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.field import FIELD_REFUSED
 from tasks.combat.state import JOYSTICK_RADIUS
@@ -358,7 +359,12 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         if reading.status == CONFIRMED and _face(ui, max(reading.guards, key=lambda tag: tag[4])[2:]) > WIDE_TURN:
             # What stands on that side was on no picture yet. The guard's own tag may be over the edge so close to her
             again = read_guards(ui, reader, timeout=CLOSE_READ, corridor=corridor)
-            reading = reading if again.status == EMPTY else again
+            if again.status == EMPTY:
+                picture = save_frame(ui.device.image, 'minigames', f'T12_pl{spec.id}_turned', quick=True)
+                logger.info(f'T12 pl={spec.id}: no tag in view after the turn, the bout goes by the reading before it, '
+                            f'{reading.guards}: {picture}')
+            else:
+                reading = again
         if reading.status == COMBAT:
             # The approach woke the guards: answer them
             outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
@@ -459,10 +465,11 @@ def _close_in(ui, spec, reader, corridor, reading):
 @contextmanager
 def _guards_alone(ui):
     """
-    Ends the bout when the bar at the top names something else than a guard, as the 辣鸡 beside PL20286. Of an ELITE it
-    may be read as the level only (`Lv.63ELITE`, a particle camp 12-24 20:22; no picture of it). It is read for every
-    new bar, when other letters stand over it, and now and then. Letters that are no kibo's name end it when the next
-    picture shows a stranger too: 7 of the 3,877 names in the logs until 12-26 had a letter too many.
+    Ends the bout when the bar at the top names something else than a guard, as the 辣鸡 beside PL20286. `Lv.63ELITE` is
+    the plate over an elite's head, boss_bar() takes it for the bar when only one end shows: no name, it ends nothing.
+    The bar is read when it is new, when other letters stand over it, and now and then. Letters that are no kibo's name
+    end it when the next picture shows a stranger too: 7 of the 3,877 names in the logs until 12-26 had a letter too
+    many.
     A special one is left to field_fight(), which presses nothing, tells the player and ends the fight.
     """
     from tasks.combat.boss_catch import boss_bar, boss_name_ocr, boss_name_says_special, is_boss_name
