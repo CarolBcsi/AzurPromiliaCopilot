@@ -454,7 +454,7 @@ class TestTraining:
 
     @pytest.mark.parametrize('change', [
         dict(level=20), dict(locked=True), dict(used=True), dict(working=True), dict(marked=0), dict(any_crown=True),
-        dict(gold=2), dict(rare=True), dict(genes=['锐不可当', '开朗·优良'])])
+        dict(gold=2), dict(rare=True), dict(genes=['锐不可当', '开朗·优良']), dict(sign='标记')])
     def test_no_partner(self, main, change):
         """By the record there is no partner: 潜能训练 is not even opened"""
         self.box(main, bug(**change))

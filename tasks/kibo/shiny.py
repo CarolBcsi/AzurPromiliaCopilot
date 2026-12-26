@@ -45,6 +45,7 @@ from tasks.kibo.keywords.ordinary import ORDINARY_GROUPS
 from tasks.kibo.name_votes import split_tag
 from tasks.kibo.plate import PLATE_AREA, guard_levels, has_label, kibo_plates_fast, plate_icon, plate_scale
 from tasks.kibo.special_plate import PURPLE, read_special
+from tasks.kibo.value import RARE_SPECIES
 
 # CN words of the special variants, has_any_word() matches their JP words too
 SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
@@ -139,8 +140,6 @@ WORD_SECONDS = 1.5
 # Buttons and pictures of the world HUD, what stands behind them is not seen: map, scan, menu, team, card, fight
 WORD_HUD = ((0, 0, 245, 205), (275, 22, 332, 78), (680, 22, 1255, 78), (1090, 120, 1255, 312), (1170, 350, 1240, 412),
             (800, 350, 1240, 690))
-# KiboSpecies ids of the 珍迹 kibo of the open world, pet.petrare 9: 星云伊欧, 绒心布里尼
-RARE_SPECIES = frozenset({500220, 500313})
 # KiboSpecies ids whose 闪光 variant has a name of its own (pet.nameSp, second entry): 小浮蝶 浮蝶 幻蝶 森彩灵蝶. Only
 # for these a plain name means a plain kibo
 FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})

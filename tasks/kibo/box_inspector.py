@@ -46,12 +46,15 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_kibo
 from tasks.base.ui import UI
 from tasks.kibo.box_rules import (
+    SIGN_OUTFIT,
+    SIGN_UNKNOWN,
     BoxReleasePolicy,
     KiboRecord,
     evaluate_kibo,
     parse_kibo_genes,
 )
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.name_votes import split_tag
 from tasks.kibo.shiny import is_shiny_name
 
 # 6x5 grid (30 slots per box) calibrated on live 1280x720 page_kibo capture
@@ -60,6 +63,20 @@ KIBO_GRID_ROWS = 5
 KIBO_GRID_ORIGIN = (125, 115)
 KIBO_GRID_STRIDE = (104, 110)
 KIBO_GRID_HALF = 32
+# The corners of a slot, where the client puts its signs beside crown and pill (petConst.TagPosEnum): upper right the
+# red "!", NEW and who carries it, lower right the padlock, lower left an outfit, upper left the minus of a selected
+# one. They are looked for in a strip beyond the platform, against the free gap between two slots: side, first and last
+# row from the centre, which is measured, KIBO_GRID_STRIDE is rounded
+KIBO_SIGN_ORIGIN = (126, 114)
+KIBO_SIGN_STRIDE = (104, 111)
+KIBO_SIGN_CORNERS = {
+    'upper left': (-1, -58, -26), 'upper right': (1, -58, -26), 'lower left': (-1, -8, 20), 'lower right': (1, -8, 20)}
+KIBO_SIGN_STRIP = (41, 49)
+KIBO_SIGN_GAP = (50, 55)
+# Where the pill of the slot above ends
+KIBO_SIGN_BELOW_PILL = -40
+# Width and height of a red "!" and of NEW, drawn 2 px larger
+KIBO_SIGN_RED = (((13, 24), (13, 24)), ((25, 46), (10, 28)))
 
 # Box navigation and bottom controls
 KIBO_BOX_PREV = ClickButton((25, 346, 56, 376), name='KIBO_BOX_PREV')
@@ -370,6 +387,56 @@ def kibo_slot_has_pill(image: np.ndarray, row: int, col: int) -> bool:
     return patch.size > 0 and float((patch[:, :, 2] - patch[:, :, 0]).mean()) >= 13
 
 
+def _red_signs(image: np.ndarray, x: int, y: int) -> np.ndarray:
+    """
+    Returns:
+        np.ndarray: Pixels of a red "!" or NEW right above the slot around (x, y), as bool of the size of the image part
+            [y - 64, y - 20), [x + 14, x + 60)
+    """
+    pixels = image[y - 64:y - 20, x + 14:x + 60].astype(np.int16)
+    red, green, blue = pixels[..., 0], pixels[..., 1], pixels[..., 2]
+    mask = ((red > 180) & (red - green > 40) & (red - blue > 40)).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(cv2.dilate(mask, np.ones((5, 5), np.uint8)))
+    known = [i for i in range(1, count) if any(
+        w1 <= stats[i][cv2.CC_STAT_WIDTH] <= w2 and h1 <= stats[i][cv2.CC_STAT_HEIGHT] <= h2
+        for (w1, w2), (h1, h2) in KIBO_SIGN_RED)]
+    return np.isin(labels, known)
+
+
+def kibo_slot_sign(image: np.ndarray, row: int, col: int, pill_above: bool = False, threshold: int = 12) -> str:
+    """
+    A sign at a corner of grid cell (row, col) that says more of the kibo than the red "!" and NEW. None for a locked
+    one: it stays anyway.
+    Pixels left in the strip of a corner on 600 slots of a CN box, 12-26: 41 with an outfit, 26 and more with the
+    portrait of who carries it. On the others 11 at most, but for five wide special kibo, up to 35.
+
+    Args:
+        pill_above: If the slot above has a pill, it reaches down to the upper corners
+
+    Returns:
+        str: SIGN_OUTFIT, SIGN_UNKNOWN or ''
+    """
+    x = KIBO_SIGN_ORIGIN[0] + col * KIBO_SIGN_STRIDE[0]
+    y = KIBO_SIGN_ORIGIN[1] + row * KIBO_SIGN_STRIDE[1]
+    found = ''
+    if kibo_slot_is_locked(image, row, col):
+        return found
+    for corner, (side, y1, y2) in KIBO_SIGN_CORNERS.items():
+        if corner.startswith('upper') and pill_above:
+            y1 = KIBO_SIGN_BELOW_PILL
+        rows = image[y + y1:y + y2].astype(np.int16)
+        strip = [x + side * i for i in range(*KIBO_SIGN_STRIP)]
+        gap = np.median(rows[:, [x + side * i for i in range(*KIBO_SIGN_GAP)]], axis=1, keepdims=True)
+        there = np.abs(rows[:, strip] - gap).max(axis=2) > 30
+        if corner == 'upper right' and there.sum() > threshold:
+            there &= ~_red_signs(image, x, y)[64 + y1:64 + y2, [i - x - 14 for i in strip]]
+        if there.sum() > threshold:
+            if corner != 'lower left':
+                return SIGN_UNKNOWN
+            found = SIGN_OUTFIT
+    return found
+
+
 def kibo_slot_release_status(image: np.ndarray, row: int, col: int, ocr_fn=None) -> str:
     """
     Read the live status pill directly beneath grid cell (row, col) in `放生` mode.
@@ -484,7 +551,8 @@ def kibo_species_named(name: str) -> KiboSpecies | None:
     if not name:
         return None
     if is_shiny_name(name):
-        return KiboSpecies.find_ocr(name)
+        # Two species have the name 苗鸡, and two 菜鸡: found without the word before it, as for a plain one
+        return KiboSpecies.find_ocr(name) or KiboSpecies.find_ocr(split_tag(name)[1])
     species = KiboSpecies.find_or_none(name)
     if species is not None or len(name) < 3:
         return species
@@ -1171,7 +1239,8 @@ class KiboBoxInspector(UI):
         """
         Returns:
             dict[tuple[int, int], str]: (row, col) -> status pill for the slots with one, UNKNOWN_PILL for one that is
-                not read. Read once no more of them come: a pill that is drawn late would be none
+                not read, and one of KIBO_SIGNS for a slot without a pill that has such a sign, see
+                kibo_slot_sign(). Read once no more pills come: one that is drawn late would be none
 
         Pages:
             in: page_kibo, 放生 mode
@@ -1187,7 +1256,10 @@ class KiboBoxInspector(UI):
             elif still.reached():
                 break
         image = self.device.image
-        return {slot: kibo_slot_release_status(image, *slot) or UNKNOWN_PILL for slot in slots or []}
+        marks = {slot: kibo_slot_release_status(image, *slot) or UNKNOWN_PILL for slot in slots or []}
+        signs = {(row, col): kibo_slot_sign(image, row, col, pill_above=(row - 1, col) in marks)
+                 for row, col in box_occupied_slots(image) if (row, col) not in marks}
+        return marks | {slot: sign for slot, sign in signs.items() if sign}
 
     def box_index(self) -> int | None:
         """

@@ -57,6 +57,11 @@ STAT_GRADE_RANK: Dict[str, int] = {
     'SSS': 9,
 }
 
+# Marks of a slot of the house beside the pills, and why a kibo with one is never released: by the client only the sign
+# of an outfit is at the lower left, any other place has one APC does not know
+KIBO_SIGNS: Dict[str, str] = {'装扮': '穿着装扮', '标记': '格子上有 APC 不认识的标记'}
+SIGN_OUTFIT, SIGN_UNKNOWN = KIBO_SIGNS
+
 # Explicit DNA quality suffixes in `pet_dna` (`X·普通` / `X·优良` / `X·卓越`)
 DNA_TIER_SUFFIXES: Tuple[str, ...] = ('普通', '优良', '卓越')
 

@@ -26,7 +26,7 @@ from tasks.kibo.box_inspector import (
     KIBO_BOX_NEXT, KIBO_BOX_PREV, KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, kibo_slot_has_crown,
     kibo_slot_is_locked, kibo_slot_score, release_open, release_open_alone)
 from tasks.kibo.box_record import BoxKibo, BoxRecord
-from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
+from tasks.kibo.box_rules import KIBO_SIGNS, BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
     OFF, PAGE_MOST, PARTNERS_ALL, PARTNERS_PLANNED, PREVIEW, ReleasePlan, ReleasePolicy, needed_families,
@@ -94,9 +94,14 @@ def worth_locking(kibo: BoxKibo, context, training: bool = False) -> tuple:
 
 
 def pills_set(kibo, pills: dict):
-    """Who has the kibo of a house, by the pills the 放生 mode shows under their slots"""
+    """Who has the kibo of a house and which one has a sign, by the marks the 放生 mode shows, see box_pills_read()"""
     for k in kibo:
         pill = pills.get((k.row, k.col), '')
+        k.sign = pill if pill in KIBO_SIGNS else ''
+        if k.sign:
+            logger.info(f'奇波小屋 {k.house} 第 {k.row + 1} 行第 {k.col + 1} 个 {k.name}：'
+                        f'{KIBO_SIGNS[k.sign]}，不会放生')
+            pill = ''
         k.used = pill in ('出战中', '编队中', '骑乘中')
         k.working = bool(pill) and not k.used
         k.rare = k.rare or pill == '特殊'
@@ -149,9 +154,9 @@ class KiboBox(KiboBoxInspector):
             if auto_lock and not kibo.locked and worth_locking(kibo, context, training):
                 if not shown:
                     # Known from an earlier run: the lock is of the kibo on the panel, so it is read first
-                    marks = kibo.used, kibo.working, kibo.marked
+                    marks = kibo.used, kibo.working, kibo.marked, kibo.sign
                     kibo = self.box_read(house, row, col)
-                    kibo.used, kibo.working, kibo.marked = marks
+                    kibo.used, kibo.working, kibo.marked, kibo.sign = marks
                 reasons = worth_locking(kibo, context, training)
                 if reasons and not kibo.locked and 'panel' not in kibo.unread:
                     kibo.locked = self.box_lock_current()
@@ -317,7 +322,7 @@ class KiboBox(KiboBoxInspector):
                 slots = self.box_slots_still()
                 image = self.device.image
                 known = [kibo for slot in slots if (kibo := record.at(house, *slot)) is not None and (
-                    slot in pills or kibo.score == kibo_slot_score(image, *slot))]
+                    pills.get(slot) not in (None, *KIBO_SIGNS) or kibo.score == kibo_slot_score(image, *slot))]
                 locked = [slot for slot in slots if kibo_slot_is_locked(image, *slot)]
                 if not self.box_is(house):
                     continue
@@ -410,7 +415,7 @@ class KiboBox(KiboBoxInspector):
             new.locked = new.locked or kibo_slot_is_locked(self.device.image, old.row, old.col)
             new.crown = new.crown or kibo_slot_has_crown(self.device.image, old.row, old.col)
             new.rare = new.rare or old.rare
-            new.used, new.working, new.marked = old.used, old.working, old.marked
+            new.used, new.working, new.marked, new.sign = old.used, old.working, old.marked, old.sign
             new.reads = old.reads + 1 if old.same_read(new) else 1
             read.append(new)
         if not self.box_is(house):
@@ -561,7 +566,8 @@ class KiboBox(KiboBoxInspector):
                     record.fill['occupied'] -= sum(map(len, gone.values()))
             if self.release_state == 'rewards':
                 record.rewards_over()
-            if self.release_state == 'released':
+            if self.release_state in ('released', 'rewards', 'asked'):
+                # The kibo selected were those of the list
                 record.differs = 0
             elif self.release_state == 'differs':
                 logger.warning('自动放生：选中的和名单不一样，已经取消，这次不再放生')
