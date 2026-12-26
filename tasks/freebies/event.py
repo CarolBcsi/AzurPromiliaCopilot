@@ -216,6 +216,10 @@ class EventReward(SurveyReward):
         for _ in range(30):
             # Down the tab list to the next tab with a red dot, None at its end
             tab = EVENT_TAB_LIST.insight(self, find=lambda: self.event_tab_unvisited(visited))
+            if tab is None and claimed:
+                # An event that is done goes to the end of the list and the view with it, past the tabs between
+                # (原初の星灯り, JP live 12-26: two red dots were not seen)
+                tab = EVENT_TAB_LIST.insight(self, find=lambda: self.event_tab_unvisited(visited), forward=False)
             if tab is None:
                 break
             title, button = tab

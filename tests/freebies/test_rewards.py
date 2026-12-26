@@ -174,6 +174,43 @@ class TestEvent:
         # Only those that keep their dot
         assert kept == [(f'活动{i}', None) for i in (4, 5, 6)]
 
+    @pytest.mark.parametrize('claims', [1, 0])
+    def test_event_that_is_done_goes_to_the_end(self, monkeypatch, claims):
+        # The view goes there with it: the tabs between are found on the way back
+        ui = Freebies.__new__(Freebies)
+        ui.config, ui.device = None, SimpleNamespace()
+        tabs, view, opened, looks = ['原初的星灯', '星影的预兆', '栗栗花的大计划'], [0], [], []
+
+        def insight(self_, find, forward=True):
+            looks.append(forward)
+            while 0 <= view[0] < len(tabs):
+                found = find()
+                if found is not None:
+                    return found
+                view[0] += 1 if forward else -1
+            view[0] = min(max(view[0], 0), len(tabs) - 1)
+            return None
+
+        def claim_tab():
+            if opened[-1] == '原初的星灯' and claims:
+                tabs.append(tabs.pop(0))
+                view[0] = len(tabs) - 1
+                return claims
+            return 0
+
+        for name in ('ui_ensure', 'wait_until_stable'):
+            monkeypatch.setattr(ui, name, lambda *args, **kwargs: None)
+        monkeypatch.setattr(EVENT_TAB_LIST, 'insight', insight)
+        monkeypatch.setattr(ui, 'event_tabs', lambda: [(tabs[view[0]], None)])
+        monkeypatch.setattr(ui, 'event_tab_open', lambda title, button: opened.append(title))
+        monkeypatch.setattr(ui, 'event_claim_tab', claim_tab)
+        monkeypatch.setattr(ui, 'event_tab_waits', lambda: False)
+        monkeypatch.setattr('tasks.freebies.event.event_tabs_seen', lambda config, seen: None)
+        assert ui.event_claim_all() == claims
+        assert sorted(opened) == sorted(tabs) and ui.event_dotted >= {30001}
+        # Without a claim nothing moved, and nobody looks back
+        assert (False in looks) is bool(claims)
+
 
 class TestJourney:
     @image('freebies/journey_claimable.webp')
