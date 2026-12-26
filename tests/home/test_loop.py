@@ -417,11 +417,17 @@ class TestDaily:
         # a visit that goes on: what it started and the hours since the last one count too
         begun, handed, days = daily.measured(T + 66 * HOUR, [('304003', 50), ('304003', 7)], {STATUE: 1})
         assert (begun['304003'], handed[STATUE], round(days, 3)) == (357, 77, 2.5)
-        # the loop off for a day: no hours of it, and the oldest day of a week ago drops out
+        # the loop off for a day: no hours of it
         daily.count(T + 78 * HOUR, {})
         assert round(daily.measured(T + 90 * HOUR, [])[2], 3) == 2
-        assert daily.measured(T + 7 * 24 * HOUR)[0]['304003'] == 200
-        assert daily.measured(T + 30 * 24 * HOUR) == ({}, {}, 0.)
+        # two weeks away: it still makes what it made before
+        begun, _, days = daily.measured(T + 14 * 24 * HOUR)
+        assert (begun['304003'], round(days, 3)) == (300, 2)
+        # of a longer time the last seven days it led count
+        for day in range(14, 21):
+            daily.count(T + (24 * day) * HOUR, {}, ran=True)
+            daily.count(T + (24 * day + 6) * HOUR, {}, ran=True, begun=[('304003', 1)])
+        assert daily.measured(T + (24 * 20 + 6) * HOUR)[0]['304003'] == 7
 
     def test_eats(self, tmp_path):
         # satiety gone over satiety expected; a few hours tell nothing, and one wild day is none to plan by

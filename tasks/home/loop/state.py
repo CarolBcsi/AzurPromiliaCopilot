@@ -41,6 +41,8 @@ ROW_UNREAD = 60
 VISITS = 60
 # Two reads this close belong to one visit
 VISIT_GAP = 20 * 60
+# A longer gap is time away, and only this much of it is time a good waited: the game draws one 行情 a day
+AWAY = 86400
 
 
 @dataclass
@@ -374,6 +376,16 @@ class HomeState:
             count.value = max(left, 0)
             if left < 0 and key in self.pending:
                 self.pending[key] = max(self.pending[key] + left, 0)
+
+    def note_back(self, now=None):
+        """
+        At the start of a visit: the days nobody came are none a good waited, its marked-up day may have come and gone
+        on them. Counted, everything went at the base price on the first visit after four days away.
+        """
+        now = int(_now(now))
+        away = now - self.visits[-1] - AWAY if self.visits else 0
+        if away > 0:
+            self.waits = {key: int(min(since + away, now)) for key, since in self.waits.items()}
 
     def note_waiting(self, goods, stock, now=None):
         """

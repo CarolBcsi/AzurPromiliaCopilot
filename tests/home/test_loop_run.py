@@ -295,6 +295,24 @@ class TestSale:
         state.save()
         assert make().loop_state.waits == {'a': 100}
 
+    def test_the_days_away_are_not_waited(self, make):
+        state, day = make().loop_state, 86400
+        state.note_visit(10 * day)
+        state.waits = {'a': 8 * day, 'b': 10 * day}
+        # a visit a day: every one is a chance
+        state.note_back(11 * day)
+        assert state.waits == {'a': 8 * day, 'b': 10 * day}
+        # ten days without one: they had two days and none, and today
+        state.note_back(20 * day)
+        assert state.waits == {'a': 17 * day, 'b': 19 * day}
+        # the visit broke off before it was noted
+        state.note_back(20 * day)
+        assert max(state.waits.values()) == 20 * day
+        # nothing was ever noted
+        empty = make().loop_state
+        empty.note_back(20 * day)
+        assert empty.waits == {}
+
 
 class Stove(HomeCook, HomeMill):
     """The panels of the kitchen and the mill: what the bag has of each star, and what is started"""

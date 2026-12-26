@@ -145,14 +145,15 @@ class HomeDaily:
 
         Returns:
             tuple[Counter, Counter, float]: Recipe key -> pieces started, item key -> pieces the orders took, and the
-                days it took: the last week, as far as the loop led
+                days it took: the last week of days the loop led, of the ones kept. After days away the homestead makes
+                what it made before
         """
-        since = game_days(now - MEASURED_DAYS * 86400, now)[0][0]
+        led = sorted(name for name, entry in self.days.items() if 'run' in entry)[-MEASURED_DAYS:]
         started, taken = Counter(), Counter(handed or {})
         for key, amount in begun:
             started[key] += amount
         hours = (now - self.time) / 3600 if self.led(now) else 0.
-        for run in (entry['run'] for name, entry in self.days.items() if name > since and 'run' in entry):
+        for run in (self.days[name]['run'] for name in led):
             started.update(run['begun'])
             taken.update(run['handed'])
             hours += run['hours']

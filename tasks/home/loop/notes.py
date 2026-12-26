@@ -94,6 +94,7 @@ class HomeLoopNotes:
             return
         self.loop_began = time.monotonic()
         self.loop_state = HomeState(self.config)
+        self.loop_state.note_back()
 
     def loop_end(self, task):
         """
