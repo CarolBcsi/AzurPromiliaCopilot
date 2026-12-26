@@ -9,7 +9,8 @@ When 日常委托 activity (DailyQuest) and 游记 (BattlePass) are claimed. Bot
   them as well DailyQuest rests until 02:30
 - once after 02:30 whatever else waits: quests_delay(). What ends between then and the server update is claimed at once
 - a claim whose own look found that nothing the tasks can still do before the server update gives it anything rests
-  until then: claim_rests(). Only the looks of quests_delay() come. A new process does not know it and looks once
+  until then: claim_rests(). Only the looks of quests_delay() come, each of them decides anew. A new process does not
+  know it and looks once
 """
 from datetime import timedelta
 
@@ -93,11 +94,26 @@ def quests_call(config, *quests):
             config.task_call(task, force_call=False)
 
 
+def claim_looks(task):
+    """
+    A look begins. Its rest is over until it finds the same again: right after the server update the page can still show
+    the day before (12-27 04:00:02), and a look that fails knows nothing.
+
+    Args:
+        task (str): One of CLAIMS
+
+    Returns:
+        str: The server day it looks at, for claim_rests()
+    """
+    _rest.pop(task, None)
+    return server_day()
+
+
 def claim_rests(task, day):
     """
     Args:
         task (str): One of CLAIMS, it has all there is to get before the next server update
-        day (str): server_day() from before its look: one that goes on over the update knows nothing of the new day
+        day (str): From claim_looks(): a look that goes on over the update knows nothing of the new day
     """
     logger.info(f'{task} has all of today, it rests until the server update')
     _rest[task] = day

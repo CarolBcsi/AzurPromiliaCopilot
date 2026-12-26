@@ -223,12 +223,15 @@ def test_nothing_is_missed(play, seed, busy, week, level, start):
                 assert len(rest) <= 5
             else:
                 assert all(b - a >= timedelta(hours=4) for a, b in zip(rest[5:], rest[6:]))
-        # What ended in that time is claimed next, but by a claim that found nothing left to get before
+        # What ended in that time is claimed next, DailyQuest first. But for a claim that had its look at 02:30 and
+        # found nothing left to get
+        late = reset - timedelta(minutes=90)
         for i, (_, end, name) in enumerate(day.log):
-            if name not in calls.CLAIMS and reset - timedelta(minutes=88) < end < reset:
-                claims = [claim for claim in calls.CLAIMS
-                          if not any(reset - timedelta(days=1) < at < end for at in day.over_at[claim])]
-                assert set(claims) <= set(names[i + 1:i + 3]), day.log[i:i + 3]
+            if name not in calls.CLAIMS and late + timedelta(minutes=2) < end < reset:
+                looked = {name for _, at, name in day.log[:i] if late <= at}
+                claims = [claim for claim in calls.CLAIMS if claim not in looked or not any(
+                    reset - timedelta(days=1) < at < end for at in day.over_at[claim])]
+                assert names[i + 1:i + 1 + len(claims)] == claims, day.log[i:i + 3]
 
 
 @pytest.mark.parametrize('off', [('DailyQuest',), ('BattlePass',), calls.CLAIMS])

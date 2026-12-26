@@ -8,14 +8,14 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.battle_pass.asset import (
     BATTLE_PASS_CHECK, CARD_FIRST_CLAIMED, CLAIM_ALL, LEVEL_UP, SEASON_START, TAB_REWARD_ON, TAB_TASK_ON,
     TASK_DAILY_ON, TASK_SEASON_ON, TASK_WEEKLY_ON)
-from module.base.server_day import is_week_end, server_day
+from module.base.server_day import is_week_end
 from module.base.words import has_word
 from module.ocr.ocr import Digit, Ocr
 from module.ui.switch import Switch
 from tasks.base.page import page_battle_pass
 from tasks.battle_pass.soul import SOUL_BOX_LEVEL, SoulChoice
 from tasks.daily.activity import red_count
-from tasks.daily.calls import claim_rests, is_late, quests_delay
+from tasks.daily.calls import claim_looks, claim_rests, is_late, quests_delay
 from tasks.event.page import time_left
 
 BATTLE_PASS_TAB = Switch('BattlePassTab', is_selector=True)
@@ -149,27 +149,27 @@ class BattlePass(SoulChoice):
     def battle_pass_rests(self, level, over):
         """
         Args:
-            level (int): 0 if it was not read
+            level (int): The lower one of this look and the one before: a misread digit costs no day. 0 if not read
             over (set[str]): Task tabs with all of their tasks claimed
 
         Returns:
             bool: If nothing done before the server update can earn a reward that is lost then. The tasks give nothing
                 but experience, of no use at the last level. Below it the open tasks of the week and of the season can
-                wait for the next day, unless theirs is over as well
+                wait for the next day, unless the week is over as well. Never on the last day of a season: the next one
+                may open before the server update
 
         Pages:
             in: page_battle_pass
         """
-        if level >= BATTLE_PASS_LEVEL_MAX:
-            return True
-        if not is_late(self.config) or 'daily' not in over or ('weekly' not in over and is_week_end()):
+        if level < BATTLE_PASS_LEVEL_MAX and (
+                not is_late(self.config) or 'daily' not in over or ('weekly' not in over and is_week_end())):
             return False
         left = time_left(OCR_SEASON_LEFT.ocr_single_line(self.device.image))
         return left is not None and left >= timedelta(days=1)
 
     @alasio_task('BattlePass')
     def run(self):
-        day = server_day()
+        day = claim_looks('BattlePass')
         self.ui_ensure(page_battle_pass)
 
         logger.hr('Battle pass tasks', level=2)
@@ -197,10 +197,10 @@ class BattlePass(SoulChoice):
             self.ui_ensure(page_battle_pass)
             BATTLE_PASS_TAB.set('reward', main=self)
 
-        level = self.battle_pass_level()
+        level, before = self.battle_pass_level(), self.config.BattlePassLevel.Value
         logger.attr('BattlePassLevel', level)
         if level:
             self.config.BattlePassLevel.set(level)
-        if self.battle_pass_rests(level, over):
+        if self.battle_pass_rests(min(level, before), over):
             claim_rests('BattlePass', day)
         quests_delay(self.config)

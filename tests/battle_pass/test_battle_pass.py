@@ -7,6 +7,7 @@ from alasio.testing.screenshot import image
 from assets.battle_pass.asset import CARD_FIRST_CLAIMED, LEVEL_UP
 from tasks.base.page import page_battle_pass
 from tasks.battle_pass.battle_pass import BATTLE_PASS_TAB, BATTLE_PASS_TASK_TAB, OCR_SEASON_LEFT, BattlePass
+from tasks.daily import calls
 from tasks.event.page import time_left
 
 
@@ -104,12 +105,13 @@ class TestAllClaimed:
 class TestRests:
     @pytest.mark.parametrize('level, over, late, week_end, left, rests', [
         # Level 70, the last one: at any time of the day
-        (70, (), False, False, '34天7小时', True), (70, (), True, True, '1小时20分', True),
+        (70, (), False, False, '34天7小时', True), (70, (), True, True, '13日12時間', True),
         # Below it a task that can still move is worth a visit
         (69, ('daily', 'weekly', 'season'), False, False, '34天7小时', False),
         (69, (), True, False, '34天7小时', False), (69, ('weekly',), True, False, '34天7小时', False),
         (69, ('daily',), True, False, '34天7小时', True), (0, ('daily',), True, False, '13日12時間', True),
-        # The week or the season ends with the day
+        # The week or the season ends with the day, the next season may open before the update
+        (70, (), False, False, '1小时20分', False), (70, (), True, False, '', False),
         (69, ('daily',), True, True, '34天7小时', False), (69, ('daily', 'weekly'), True, True, '34天7小时', True),
         (69, ('daily', 'weekly'), True, False, '1小时20分', False), (69, ('daily', 'weekly'), True, False, '', False)])
     def test_rests(self, monkeypatch, level, over, late, week_end, left, rests):
@@ -121,27 +123,42 @@ class TestRests:
         task.__dict__.update(config=None, device=SimpleNamespace(image=None))
         assert task.battle_pass_rests(level, set(over)) is rests
 
-    @pytest.mark.parametrize('claimed, over', [((), {'daily'}), (('daily',), set())])
-    def test_run(self, monkeypatch, claimed, over):
+    @pytest.mark.parametrize('claimed, over, before, level', [
+        ((), {'daily'}, 70, 70), (('daily',), set(), 70, 70),
+        # 17 read as 70, and a new season that starts at 1
+        ((), {'daily'}, 16, 16), ((), {'daily'}, 0, 0)])
+    def test_run(self, monkeypatch, claimed, over, before, level):
         """A tab where something was claimed may not be sorted again: nothing is known until the next visit"""
         module = 'tasks.battle_pass.battle_pass'
         tab, seen, rests = [None], [], []
         monkeypatch.setattr(f'{module}.BATTLE_PASS_TAB', SimpleNamespace(set=lambda name, main: tab.append(name)))
         monkeypatch.setattr(f'{module}.BATTLE_PASS_TASK_TAB', SimpleNamespace(set=lambda name, main: tab.append(name)))
-        monkeypatch.setattr(f'{module}.server_day', lambda: '2026-12-26')
+        monkeypatch.setattr(f'{module}.claim_looks', lambda task: '2026-12-26')
         monkeypatch.setattr(f'{module}.claim_rests', lambda *args: rests.append(args))
         monkeypatch.setattr(f'{module}.quests_delay', lambda config: None)
         task = BattlePass.__new__(BattlePass)
         task.__dict__['config'] = SimpleNamespace(
             BattlePass=SimpleNamespace(SoulChoice=False, SoulBox=False),
-            BattlePassLevel=SimpleNamespace(Value=0, set=lambda level: None))
+            BattlePassLevel=SimpleNamespace(Value=before, set=lambda level: None))
         task.ui_ensure = lambda page: None
         task.battle_pass_claim_all = lambda: tab[-1] in claimed
-        task.battle_pass_level = lambda: 30
+        task.battle_pass_level = lambda: 70
         task.appear = lambda button: button is CARD_FIRST_CLAIMED and tab[-1] == 'daily'
         task.battle_pass_rests = lambda level, over: seen.append((level, over)) or True
         task.run()
-        assert seen == [(30, over)] and rests == [('BattlePass', '2026-12-26')]
+        assert seen == [(level, over)] and rests == [('BattlePass', '2026-12-26')]
+
+
+    def test_the_next_look_decides_anew(self, monkeypatch):
+        monkeypatch.setattr(calls, '_rest', {})
+        calls.claim_rests('BattlePass', calls.server_day())
+        assert calls.is_resting('BattlePass')
+        task = BattlePass.__new__(BattlePass)
+        # Whatever comes of it, here it fails on the way to the page
+        task.ui_ensure = None
+        with pytest.raises(TypeError):
+            task.run()
+        assert not calls.is_resting('BattlePass')
 
 
 class TestBattlePassJP:

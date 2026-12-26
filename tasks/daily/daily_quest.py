@@ -1,10 +1,10 @@
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from module.base.server_day import is_week_end, server_day
+from module.base.server_day import is_week_end
 from tasks.base.page import page_activity
 from tasks.daily.activity import ActivityUI
-from tasks.daily.calls import ACTIVITY_FULL, claim_rests, is_late, quests_delay, quests_seen
+from tasks.daily.calls import ACTIVITY_FULL, claim_looks, claim_rests, is_late, quests_delay, quests_seen
 from tasks.daily.left import quests_left_tell
 
 
@@ -51,7 +51,7 @@ class DailyQuest(ActivityUI):
 
     @alasio_task('DailyQuest')
     def run(self):
-        day = server_day()
+        day = claim_looks('DailyQuest')
         self.ui_ensure(page_activity)
         daily = self.activity_tab_run('daily')
         self.config.DailyActivity.set(daily)

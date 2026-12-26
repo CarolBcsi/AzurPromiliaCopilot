@@ -146,13 +146,47 @@ def test_what_daily_quest_found(monkeypatch, now, daily, weekly, week_end, rests
     monkeypatch.setattr(DailyQuest, 'quests', {'daily': []})
     monkeypatch.setattr('tasks.daily.daily_quest.quests_left_tell', lambda *args: None)
     monkeypatch.setattr('tasks.daily.daily_quest.is_week_end', lambda: week_end)
-    # The server update comes while it looks: the new day has nothing yet
     days = ['2026-12-21']
-    monkeypatch.setattr('tasks.daily.daily_quest.server_day', lambda: days[0])
-    task.run()
     monkeypatch.setattr(calls, 'server_day', lambda: days[0])
+    task.run()
     assert calls.is_resting('DailyQuest') is rests
-    days[0] = '2026-12-22'
+    # The server update comes while it looks: the new day has nothing yet
+    task.ui_ensure = lambda page: days.insert(0, '2026-12-22')
+    task.run()
+    assert days[0] == '2026-12-22' and not calls.is_resting('DailyQuest')
+
+
+def test_the_page_of_yesterday(owed, monkeypatch):
+    """
+    12-27 04:00:02 the page still showed 100 of 100, on a PC whose clock is ahead that is a look at the new day. The one
+    at 06:00 sees 20 and ends the rest, also if it fails half way
+    """
+    c = config(now=datetime(2026, 12, 22, 4, 1), week=0)
+    c.DailyActivity.set = lambda value: setattr(c.DailyActivity, 'Value', value)
+    c.WeeklyActivity.set = lambda value: setattr(c.WeeklyActivity, 'Value', value)
+    points = {'daily': 100, 'weekly': 100}
+    task = DailyQuest.__new__(DailyQuest)
+    task.__dict__['config'] = c
+    task.ui_ensure = lambda page: None
+    task.activity_tab_run = lambda tab: points[tab]
+    monkeypatch.setattr(DailyQuest, 'quests', {'daily': []})
+    monkeypatch.setattr('tasks.daily.daily_quest.quests_left_tell', lambda *args: None)
+    monkeypatch.setattr(calls, 'server_day', lambda: '2026-12-22')
+    task.run()
+    assert calls.is_resting('DailyQuest')
+    c.servertime.now = datetime(2026, 12, 22, 6, 0)
+    points['daily'] = 20
+    task.run()
+    calls.quests_ran(c, 'Dungeon')
+    quests_call(c)
+    assert ('DailyQuest', False) in c.calls and 'DailyQuest' in owed
+
+    points['daily'] = 100
+    task.run()
+    assert calls.is_resting('DailyQuest')
+    task.ui_ensure = None
+    with pytest.raises(TypeError):
+        task.run()
     assert not calls.is_resting('DailyQuest')
 
 
