@@ -264,8 +264,8 @@ def view_turn(x, metres, to=640):
     """
     The turn of the view (Joystick.camera_turn) that brings something from one place of the screen to another. The angle
     between them on the screen is not enough: of 17 turns by that to a kibo less than 5 m from the camera (12-24 to
-    12-26) two brought it within 100 px of the middle. With a wall behind her the camera is nearer, and the turn too
-    far.
+    12-26) two brought it within 100 px of the middle. On 22 turns of a film this has the place after it within 44 px in
+    the middle, one was more than 100 off. With a wall behind her the camera is nearer, and the turn too far.
 
     Args:
         x (float): On the screen
