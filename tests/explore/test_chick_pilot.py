@@ -10,7 +10,7 @@ from tasks.explore.minigames import chick, chick_field
 from tasks.explore.minigames.chick_feet import Feet
 from tasks.explore.minigames.chick_field import CELL, NONE, Field
 from tasks.explore.minigames.chick_pilot import AT, LATE, ROUND, Compass, Motion, Pilot
-from tasks.explore.minigames.chick_plan import EDGE, LIFT, RUN, Planner, Step
+from tasks.explore.minigames.chick_plan import EDGE, LIFT, RIM, RUN, SLIP, SLIPS, Planner, Step
 from tasks.explore.minigames.data import minigame_specs
 
 SPEC = SimpleNamespace(id=1, plane=100000, pos=(0., 0., 50.))
@@ -216,6 +216,43 @@ def test_a_missed_landing_is_tried_again_when_no_other_leads_on():
     pilot.planner.missed((15., 3.), radius=7.)
     assert pilot.plan() is None
     assert not pilot.plan().left
+    # However often: what costs too much is not flown to at all
+    for _ in range(30):
+        pilot.planner.missed((15., 3.), radius=7.)
+    assert pilot.plan() is None
+    assert not pilot.plan().left
+
+
+def test_a_landing_she_missed_twice_comes_after_the_others(plan):
+    plan.first((0., 0.))
+    cell = lambda x, z: plan.cell(plan.ways.nodes[plan.field.cell((x, z))][0])  # noqa: E731
+    seconds = lambda x, z: plan._fold(cell(x, z), 13.)[1]  # noqa: E731
+    before = seconds(15., 3.), seconds(15.8, 3.), seconds(15., 0.)
+    plan.missed((15., 3.))
+    # Another plan came down a step beside it: the same landing
+    plan.missed((15.6, 3.), (15.2, 3.))
+    assert plan._fold(cell(15., 3.), 13.) is None
+    # No way from where she is, and none of the landings is to blame
+    plan.reopen(landings=False)
+    assert plan._fold(cell(15., 3.), 13.) is None
+    plan.reopen()
+    plan.start((0., 0.), 0.)
+    after = seconds(15., 3.), seconds(15.8, 3.), seconds(15., 0.)
+    assert np.subtract(after, before) == pytest.approx((2 * SLIP, 2 * SLIP, 0.))
+    for _ in range(30):
+        plan.missed((15., 3.))
+    assert plan.slips.max() == SLIPS
+    plan.first((0., 0.))
+    assert not plan.slips.any()
+
+
+def test_the_edge_of_a_roof_close_under_her_feet_counts_more():
+    weight = {roof: Planner(course(roof=roof), SEEDS).ways.table(7.)[1] for roof in (600, 680)}
+    field = course()
+    at = {x: int(np.ravel_multi_index(field.cell((x, 3.)), (field.rows, field.columns))) for x in (9., 12.1, 15.)}
+    assert [weight[680][c] - weight[600][c] for c in at.values()] == pytest.approx([0., RIM, 0.])
+    # Dear, but no wall: the only way to what stands on it
+    assert not Planner(course(roof=680), [(15., 3., 7.4)]).first((0., 0.)).left
 
 
 def test_a_seed_she_was_never_at_is_not_swapped_for_a_taken_one():
@@ -755,10 +792,30 @@ def _to_the_landing(seed, stops, blind=False, over=True):
     return done and abs(here.y - roof) < .5, here, here.now - begun
 
 
+@pytest.mark.parametrize('stops', range(3))
+@pytest.mark.parametrize('seed', range(4))
+def test_she_folds_her_leaves_over_the_roof_not_beside_its_edge(seed, stops):
+    there, here, seconds = _to_the_landing(seed, stops)
+    assert there and seconds < 15, (here.x, here.y, here.z)
+
+
 @pytest.mark.parametrize('seed', range(4))
 def test_by_the_forecast_alone_she_folds_them_beside_it(seed):
     there, here, _ = _to_the_landing(seed, 0, over=False)
     assert not there and here.level is None
+
+
+@pytest.mark.parametrize('seed', range(4))
+def test_a_landing_she_does_not_get_over_is_left_and_she_stays_in_the_air(seed):
+    there, here, seconds = _to_the_landing(seed, 99)
+    assert not there and here.level is not None and seconds < 15
+    plan = here.planner
+    assert plan.lost.any() and plan.slips.max() > 0
+
+
+def test_without_a_picture_of_her_place_she_comes_down_all_the_same():
+    _, here, seconds = _to_the_landing(0, 0, blind=True)
+    assert here.level is None and len(here.taps) == 2 and seconds < 6
 
 
 def test_a_course_without_its_floors_is_not_played(monkeypatch, tmp_path):
