@@ -448,6 +448,37 @@ class TestKits:
         assert main.control_summary()['fails'].get('skill', 0) >= 2
 
     @image('combat/hud_xiaoyu.webp')
+    @pytest.mark.parametrize('hero, readings, taken', [
+        # 12-26 06:50, 星临者: the first look was too high, the icon stayed bright
+        (199001, [(0, 1.05), (.34, None), (.55, .98), (.83, 1.), (1.1, .96), (1.22, .95)], None),
+        # 源千代: one flicker below DIM
+        (104001, [(0, .84), (.2, .84), (.4, .76), (.6, 1.49), (.8, 1.), (1., .75), (1.15, .69), (1.3, .76)], None),
+        # Taken: far below, or below DIM twice, also when the second reading comes after ACK_TIMEOUT
+        (199001, [(0, .96), (.25, .97), (.42, .97), (.58, .22)], .58),
+        (104001, [(0, .99), (.2, .79), (.5, .82), (.6, .71), (.8, .67), (1.2, .68)], 1.2),
+        (104001, [(0, .94), (.5, .9), (1.1, .66), (1.5, .67)], 1.5),
+        # Hidden by the cut-in
+        (199001, [(0, 1.), (.4, None), (1.4, None), (2., .15)], 2.),
+        # 末音 has two charges, one is left
+        (109001, [(0, .96), (.3, .87)], .3),
+    ])
+    def test_skill_taken_when_dark(self, main: Combat, clock, monkeypatch, hero, readings, taken):
+        from tasks.combat.controller import Member
+        from tasks.combat.profile import character_profile
+        FakeGame(main, clock, monkeypatch, {2: hero}, active=2)
+        member = Member(slot=2, hero=hero, profile=character_profile(hero))
+        start, noted = 100., None
+        for t, reading in readings:
+            if not t:
+                main.control_skill_tap(member, reading, start)
+                continue
+            main.control_skill_due(member, reading, start + t)
+            if noted is None and member.cast_here is not None:
+                noted = t
+        assert noted == taken
+        assert member.used == (taken is not None)
+
+    @image('combat/hud_xiaoyu.webp')
     def test_state_hold(self, main: Combat, clock, monkeypatch):
         # 涂山小玉's ultimate gives her 「与君结缘」 for 10 s, during which holding attack makes her empowered attacks:
         # attack held until shortly before the state ends, then taps again

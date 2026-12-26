@@ -90,8 +90,13 @@ SKILL_DIM = 0.7
 SKILL_BRIGHT = 0.84
 # The ready share of an icon not seen ready yet is taken as at least this (ready icons measure 0.65-0.85)
 SKILL_LEVEL_FLOOR = 0.5
-# A skill tap is taken when the reading drops this much within ACK_TIMEOUT (末音 two charges to one: 0.96 to 0.87).
+# A skill tap is taken when the icon goes dark within ACK_TIMEOUT: below SKILL_DARK, or below SKILL_DIM on two readings.
+# A drop is no sign for a skill of one charge, an effect of the last one makes the first reading too high (12-26: 1.05,
+# then 0.98 and bright for 2 s). By the logs of December, 997 taps not taken and 2143 taken: 182 of the first were noted
+# as casts before, 23 this way, and 85 % of the casts are seen, 89 % before. A member with charges stays bright and
+# drops by SKILL_ACK_DROP (末音 two charges to one: 0.96 to 0.87).
 # A skill cut-in hides the HUD: without a reading the tap waits up to SKILL_ACK_HIDDEN for one
+SKILL_DARK = 0.5
 SKILL_ACK_DROP = 0.06
 SKILL_ACK_HIDDEN = 4.
 # No reading below this match of the member's own icon: an effect or an animation over the button (its icon scores
@@ -367,6 +372,8 @@ class Pending:
     # The slot a switch goes to, the skill reading before a skill tap
     slot: int = None
     reading: float = 0.
+    # The skill icon was dark on the last reading
+    dark: bool = False
 
 
 @dataclass
@@ -1233,7 +1240,7 @@ class CombatController:
 
     def control_skill_due(self, member, reading, now):
         """
-        The skill of the member on the field, by the button and by the data: a tap taken when the reading drops, a tap
+        The skill of the member on the field, by the button and by the data: a tap taken when the icon goes dark, a tap
         not taken is tried again.
 
         Returns:
@@ -1246,13 +1253,22 @@ class CombatController:
             del self._control_pending['skill']
             pending = None
         if pending is not None:
-            if reading is not None and (reading <= pending.reading - SKILL_ACK_DROP or reading < SKILL_DIM):
-                # The icon went dark or lost a charge: taken
+            taken = False
+            if reading is not None:
+                taken = reading < SKILL_DARK or (reading < SKILL_DIM and pending.dark)
+                if member.profile.skill_charges > 1:
+                    taken = reading < SKILL_DIM or reading <= pending.reading - SKILL_ACK_DROP
+                pending.dark = reading < SKILL_DIM
+            if taken:
+                # The icon went dark or lost a charge
                 member.cast(pending.issued)
                 member.cast_here = pending.issued
                 member.misses = 0
                 record.count(record.acks, 'skill')
                 del self._control_pending['skill']
+            elif reading is not None and pending.dark:
+                # Dark on one reading, the next one tells
+                return False
             elif now - pending.issued >= (ACK_TIMEOUT if reading is not None else SKILL_ACK_HIDDEN):
                 record.count(record.fails, 'skill')
                 del self._control_pending['skill']
