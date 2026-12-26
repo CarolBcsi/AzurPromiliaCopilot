@@ -35,7 +35,7 @@ from tasks.daily.calls import quests_call
 from tasks.daily.keywords import ActivityQuest_6, ActivityQuest_7, ActivityQuest_11
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.box_full import (
-    BOX_FULL_DELAY, LAST_ROOM_TEXT, NUMBER_ROOM, kibo_box_room, kibo_room_kept, kibo_room_special)
+    BOX_FULL_DELAY, NUMBER_ROOM, kibo_box_room, kibo_room_kept, kibo_room_special, last_room_text)
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.catch import CROSSHAIR, KIBO_OVER, KNOCK_OUTS, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
@@ -289,7 +289,7 @@ class KiboCatch(
                 only the last one is left
         """
         if kibo_room_special(self.config):
-            logger.warning(LAST_ROOM_TEXT)
+            logger.warning(last_room_text(self.config))
             return False
         least = NUMBER_ROOM if mode == 'codex' else 0
         if not kibo_room_kept(self.config, least) or first_catches(self.config, self.kibo_run_species(mode)):
@@ -1164,7 +1164,7 @@ class KiboCatch(
                     if kibo_room_special(self.config):
                         # No way to the next one for nothing
                         self.kibo_box_full = True
-                        raise KiboHuntOver(LAST_ROOM_TEXT)
+                        raise KiboHuntOver(last_room_text(self.config))
                     if caught >= SPOT_CATCHES:
                         break
                     continue

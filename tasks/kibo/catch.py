@@ -41,7 +41,7 @@ from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.combat.enemy import enemy_bars
-from tasks.kibo.box_full import LAST_ROOM_TEXT, KiboBoxFull, kibo_room_kept, kibo_room_special
+from tasks.kibo.box_full import KiboBoxFull, kibo_room_kept, kibo_room_special, last_room_text
 from tasks.kibo.card import CARDS, FAMILIES, family_cards
 from tasks.kibo.card_picture import card_kind, card_similarities, is_card_above, is_ordinary_card
 from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
@@ -2179,7 +2179,7 @@ class KiboCatchUI(UI):
             return 'no_card'
         kept = keep_room and kibo_room_kept(self.config)
         if kept and kibo_room_special(self.config):
-            logger.info(LAST_ROOM_TEXT)
+            logger.info(last_room_text(self.config))
             return 'box_full'
         if kept:
             logger.info('奇波小屋剩下的空位留给特殊奇波，只抓没星结过的种类 / '

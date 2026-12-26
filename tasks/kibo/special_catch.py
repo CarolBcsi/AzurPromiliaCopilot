@@ -50,7 +50,7 @@ from tasks.kibo.marker import (
     marker_over_crosshair, marker_turn, minimap_special, rare_markers, special_markers)
 from tasks.kibo.name_votes import ASIDE, NameVotes
 from tasks.kibo.plate import PLATE_BODY, KiboPlate, guard_plates, has_label, plate_scale
-from tasks.kibo.rare_record import RareRecord
+from tasks.kibo.rare_record import RARE_WEEK, RareRecord, rare_week_caught
 from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_name, plate_width, plate_word
 from tasks.kibo.special import (
     ENDS_ALL, FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, is_special_left, special_kind,
@@ -262,8 +262,6 @@ RARE_LEVEL_BELOW = 35
 RARE_HIT_SECONDS = 1.5
 RARE_SETTLE_SECONDS = 0.6
 RARE_SETTLE_LIMIT = 5.
-# Star-links of each 珍迹 species a week
-RARE_WEEK = 2
 # A mark this close to a place of the data is its kibo, metres
 RARE_SPOT_METRES = 60.
 # Luma of the letters of its name, and the widest gap between two of them, px
@@ -2999,6 +2997,15 @@ class SpecialKiboCatch(SpecialWay):
                 row['state'] = 'done'
             self.rare_record.save()
 
+    def rare_count_back(self, plane):
+        """
+        What rare_count() counted was no try: nothing could be caught, whatever was done
+        """
+        if plane in RARE_SPOTS:
+            row = self.rare_record.row(plane)
+            row['tries'] = max(row.get('tries', 0) - 1, 0)
+            self.rare_record.save()
+
     def rare_week_done(self, plane):
         """
         Args:
@@ -3007,16 +3014,9 @@ class SpecialKiboCatch(SpecialWay):
         Returns:
             bool: If this week's star-links of this species are used up, by the record of what APC caught
         """
-        from module.base.server_day import server_week
-        from tasks.kibo.shiny import ShinyRecord
-        week = server_week()
-        species = KiboSpecies.instances[RARE_SPOTS[plane][0]] if plane in RARE_SPOTS else None
-        # Rows of before 12-22 have the name only
-        caught = [row for row in ShinyRecord.for_config(self.config).rows
-                  if species is not None and row['status'] == 'caught' and server_week(row['time']) == week
-                  and (row.get('species') == species.id or row['name'].endswith((species.cn, species.jp)))]
-        logger.attr('RareWeek', f'{species} {len(caught)}/{RARE_WEEK}')
-        return len(caught) >= RARE_WEEK
+        caught = rare_week_caught(self.config, plane)
+        logger.attr('RareWeek', f'{plane} {caught}/{RARE_WEEK}')
+        return caught >= RARE_WEEK
 
     def rare_min_rate(self):
         """
@@ -3633,10 +3633,13 @@ class SpecialKiboCatch(SpecialWay):
         if plane in RARE_SPOTS:
             self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn
         reaction = special_reaction(self.config, RARE)
-        if reaction == 'weaken' and kibo_box_is_full(self.config, old=True):
-            return self.special_result('box_full', RARE)
-        if reaction == 'weaken' and LostCards.for_config(self.config).is_over(special=True):
-            return self.special_result('lost', RARE)
+        if reaction == 'weaken':
+            full = kibo_box_is_full(self.config, old=True)
+            if full or LostCards.for_config(self.config).is_over(special=True):
+                # Not a card may fly
+                if counted:
+                    self.rare_count_back(plane)
+                return self.special_result('box_full' if full else 'lost', RARE)
         if reaction != 'notify' and not counted:
             self.rare_count(plane)
         if reaction == 'wait':
@@ -3676,11 +3679,8 @@ class SpecialKiboCatch(SpecialWay):
             if result == 'special':
                 self._rare = False
                 return self.special_all(None)
-            if result == 'box_full' and plane in RARE_SPOTS:
-                # That was no try
-                row = self.rare_record.row(plane)
-                row['tries'] = max(row.get('tries', 0) - 1, 0)
-                self.rare_record.save()
+            if result == 'box_full':
+                self.rare_count_back(plane)
             if result == 'caught' and self.caught_kibo is None and plane in RARE_SPOTS:
                 # Its notice was not read (12-22). The number of the last lock may be of a kibo beside it
                 record = self.kibo_catch_record()

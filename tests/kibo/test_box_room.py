@@ -18,7 +18,7 @@ from tasks.kibo import box_full, catch, collect, collector, farm, kibo
 from tasks.kibo.box import KiboBox
 from tasks.kibo.box_full import (
     BOX_FULL_DELAY, EXACT_DAYS, FILL_HOURS, NUMBER_ROOM, KiboBoxFull, kibo_box_free, kibo_box_is_full,
-    kibo_box_room, kibo_room_kept, kibo_room_special, kibo_room_unknown)
+    kibo_box_room, kibo_room_kept, kibo_room_special, kibo_room_unknown, last_room_text)
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.farm import species_family
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
@@ -113,6 +113,19 @@ class TestCount:
         assert (kibo_room_kept(config), kibo_room_special(config)) == (kept_now, special)
         # Full for an ordinary one, not for a special one
         assert (kibo_box_is_full(config, ordinary=True), kibo_box_is_full(config)) == (special, False)
+
+    @pytest.mark.parametrize('keep, free, special, rare', [
+        (5, 3, False, False), (5, 2, True, True), (5, 1, True, False), (2, 2, True, True), (1, 2, False, False),
+        (0, 1, False, False)])
+    def test_one_more_for_a_rare_one(self, left, config, monkeypatch, keep, free, special, rare):
+        """Never more places than the player keeps, and the log says for whom"""
+        monkeypatch.setattr(box_full, 'rare_open', lambda config: [100000])
+        config.override(SpecialKibo_KeepRoom=keep)
+        left(free)
+        assert kibo_room_special(config) == special == kibo_box_is_full(config, ordinary=True)
+        if special:
+            assert ('最后 2 个空位只留给特殊奇波和珍迹：星云伊欧今天可能还能抓' in last_room_text(config)) == rare
+            assert ('最后一个空位' in last_room_text(config)) != rare
 
     def test_the_last_one_not_counted(self, houses, config):
         houses.save({})

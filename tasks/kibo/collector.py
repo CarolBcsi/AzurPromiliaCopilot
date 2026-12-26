@@ -35,7 +35,7 @@ from tasks.explore.region_plan import ExplorePanelStore
 from tasks.gather.gather import EGG_THRESHOLD, Gather
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.box_full import (
-    BOX_FULL_DELAY, kibo_box_room, kibo_room_kept, kibo_room_special, kibo_room_unknown)
+    BOX_FULL_DELAY, kibo_box_room, kibo_room_kept, kibo_room_special, kibo_room_unknown, last_room_text)
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.collect import SPECIAL_ROOM_TEXT, collect_blockers, collect_stops, stops_for_team
 from tasks.kibo.hunt import HUNT_PLANES
@@ -720,7 +720,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         if full:
             logger.warning('[KiboCollect] 奇波小屋满了，等有空位再抓 / no room for kibo, nothing to do until there is')
         elif kibo_room_special(self.config):
-            logger.info(SPECIAL_ROOM_TEXT)
+            logger.info(SPECIAL_ROOM_TEXT + last_room_text(self.config))
             full = True
         self.map_level_restore()
         self.ui_goto_main()
@@ -739,7 +739,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
                 break
             self.collect_boss(boss)
             if not self.kibo_box_full and kibo_room_special(self.config):
-                logger.info(SPECIAL_ROOM_TEXT)
+                logger.info(SPECIAL_ROOM_TEXT + last_room_text(self.config))
                 self.kibo_box_full = True
         if not self.kibo_box_full:
             self.kibo_collect(
