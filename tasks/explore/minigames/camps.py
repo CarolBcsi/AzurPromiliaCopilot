@@ -1169,14 +1169,8 @@ def _ledge_return(ui, spec, reward, deadline):
     return FAILED
 
 
-class _CampBoundary(Exception):
-    """Interrupt FieldCombat before another input in the neighbouring territory."""
-
-
-def _camp_fight(ui, spec, guard, timeout):
-    """Keep PL20286's encounter at group 6418, away from the adjacent level 70 boss."""
-    from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
-
+def _camp_fight(ui, spec, timeout):
+    """Fight what attacks at the chest. Nothing is started here"""
     if spec.type == 12 and game_lang() == 'cn':
         from tasks.explore.minigames.camp_roster import camp_roster
 
@@ -1186,55 +1180,7 @@ def _camp_fight(ui, spec, guard, timeout):
             # A nearby battle alone cannot identify one of them as a guard.
             logger.info(f'T12 pl={spec.id}: cannot attribute combat to this group, leaving')
             return 'avoid'
-    if spec.id != 20286 or spec.type != 12 or game_lang() != 'cn':
-        return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
-    group = spec.objects_by_spawner(99010, 99016)
-    if (spec.plane != 101000 or len(group) != 1 or group[0].expand_id != 6418
-            or not ui.is_in_main() or ui.is_mounted() or ui.is_flying() or ui.appear(POPUP_CONFIRM)):
-        return FAILED
-    if _protected(ui) or _close_plate(ui.device.image):
-        return 'avoid'
-
-    def inside(image, fix):
-        # The territory message first appeared at (727.5, 13.7), 14.7 m
-        # from the guards. The boss later followed back to within 7.2 m.
-        return (fix.plane == spec.plane and fix.local and fix.position is not None
-                and fix.similarity >= .68 and fix.inlier >= .42 and math.dist(fix.position, guard[:2]) <= 12.
-                and boss_hp_ratio(image) is None and boss_active_layer_ratio(image) is None)
-
-    if not inside(ui.device.image, ui.minimap.update(ui.device.image, rotation=False)):
-        return FAILED
-    previous = getattr(ui.minimap, 'observer', None)
-
-    def observe(image, fix):
-        if previous is not None:
-            previous(image, fix)
-        if not inside(image, fix):
-            # 12-16 22:45:29: left 12 s in with the group's Lv.63 elite in view; say which check fired
-            distance = None if fix.position is None else round(math.dist(fix.position, guard[:2]), 1)
-            raise _CampBoundary(f'{distance} m from the guards, local={fix.local}, boss bar={boss_hp_ratio(image)}, '
-                                f'boss layer={boss_active_layer_ratio(image)}')
-
-    # FieldWorldGuard refreshes the minimap before acting. Keep its special
-    # kibo census, plate checks and normal field combat cleanup in force.
-    from tasks.explore.minigames.camp_boundary import CampPursuit, PursuitStopped
-
-    previous_pursuit = getattr(ui, '_mg_camp_pursuit', None)
-    ui._mg_camp_pursuit = CampPursuit(spec, guard)
-    ui.minimap.observer = observe
-    try:
-        return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
-    except PursuitStopped as exc:
-        ui.device.screenshot_interval_set()
-        logger.info(f'T12 pl=20286: leaving the encounter, {exc}')
-        return exc.result
-    except _CampBoundary as exc:
-        ui.device.screenshot_interval_set()
-        logger.info(f'T12 pl=20286: lost the guard position or saw a neighbouring boss ({exc}), leaving the encounter')
-        return FAILED
-    finally:
-        ui.minimap.observer = previous
-        ui._mg_camp_pursuit = previous_pursuit
+    return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
 
 
 def clear_camp(ui, spec):
@@ -1282,9 +1228,8 @@ def _clear_camp(ui, spec):
             # 星结 of the guards (camp_catch.py), off since 12-15 08:50: 0.4-0.7 % rates at Lv.57-68
             outcome = camp_catch.catch_camp_guards(ui, spec, roster, reward, guards[0],
                                                    time.monotonic() + CATCH_SECONDS)
-        elif roster.passive:
-            # Passive wild kibo guard the chest: defeat them under the special-kibo and tag checks (camp_defeat.py).
-            # PL20286's chasing bat keeps the bounded fight below.
+        else:
+            # Wild kibo guard the chest: defeat them under the special-kibo and tag checks (camp_defeat.py)
             from tasks.explore.minigames.camp_defeat import defeat_camp_guards
 
             outcome = defeat_camp_guards(ui, spec, roster, reward, guards[0], time.monotonic() + CATCH_SECONDS)
@@ -1407,7 +1352,7 @@ def _clear_camp(ui, spec):
                 finally:
                     ui._mg_purification = None
             else:
-                result = _camp_fight(ui, spec, guards[0], min(100, remaining))
+                result = _camp_fight(ui, spec, min(100, remaining))
             if result in FIELD_REFUSED:
                 return SKIP
             if result not in ('win', 'none', 'timeout'):
@@ -1422,14 +1367,6 @@ def _clear_camp(ui, spec):
             here = _position(ui)
         if here is None or math.dist(here, spec.pos[:2]) > spec.range:
             return FAILED
-        if spec.id == 20286 and spec.type == 12 and game_lang() == 'cn':
-            from tasks.explore.minigames.camp_bank import quiet_bank_visit
-
-            outcome = quiet_bank_visit(ui, spec, here, reward, deadline, after_fight=bool(fights))
-            if outcome == 'combat':
-                checking_lid = True
-                continue
-            return outcome
         if offset and not fights and not visited_anchor and math.dist(here, spec.pos[:2]) <= 1.4:
             visited_anchor = _offset_visit(ui, spec, spec.pos)
         if waves and not fights and cleared is None and not visited_core:

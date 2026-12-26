@@ -16,8 +16,7 @@ What the CN 1.0.1 tables say about the 14 camps left of this kind (camp_roster.K
   chests). The chest is logged before and after every catch; with the whole group caught and the chest still
   sealed the catch path stops for the rest of the run and never falls back to an attack.
 - PL20286: one of its three bats has world_obj_property 2001 (weak alert within 10 m, strong within 5 m) and a chase
-  tree; the camp lies 14.7 m from a level 70 boss that every fight there pulled in. Its two passive bats and the
-  chaser itself are caught from the chest, 7.8 m from their spawn, before anything fights.
+  tree, the chest stands 7.8 m from their spawn. 14.7 m from it begins the territory of a wild 辣鸡 of level 70.
 """
 import math
 import time
@@ -54,6 +53,8 @@ LOOK_TURN = 126.
 MAP_CLEAR = (200, 120, 1080, 600)
 # Reading status of a screenshot with a fight on it
 COMBAT = 'combat'
+# Why special_near() could not look, as when a guard attacks first
+NO_MAP = 'big map did not open on the camp plane'
 # Results of KiboCatchUI.catch() that end the catch path for the run
 STOPS = {'no_card': 'no 星结卡 above KiboCatch.CardReserve', 'card_unreadable': 'star-link card not confirmed',
          'box_full': '奇波小屋没有空位可用'}
@@ -108,7 +109,7 @@ def special_near(ui, spec, guard):
     plane = MapPlane.find(spec.plane)
     if not ui.bigmap_plane_set(plane):
         ui.ui_goto_main()
-        return 'big map did not open on the camp plane'
+        return NO_MAP
     # All marker types: a marker is named by the icon it matches best, a kibo icon alone names other markers too.
     # The view is the one bigmap_markers() localised now, never one left from an earlier visit of the map.
     ui.view = None
@@ -230,7 +231,7 @@ def _catch_guards(ui, spec, roster, reward, guard, deadline):
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
                 return FAILED
             # PL20286: its chasing bat (world_obj_property 2001, weak alert within 10 m) attacked first. That
-            # fight is camps._camp_fight's, bounded away from the neighbouring boss.
+            # fight is camps._camp_fight's
             return None if roster.kind == KIBO_CHASER else SKIP
         here = _position(ui)
         if here is None or math.dist(here, guard[:2]) > CATCH_FROM:

@@ -1,5 +1,5 @@
 """
-CN 守卫金质宝箱 guarded by passive wild kibo (camp_roster.KIBO): defeat them. No card is ever thrown.
+CN 守卫金质宝箱 guarded by wild kibo (camp_roster.KIBO, KIBO_CHASER): defeat them. No card is ever thrown.
 
 Live 12-15 08:50 / 08:53 (wave cl): the star-link catch of camp_catch.py was no way: PL20288's Lv.66/68 guards and
 PL20307's Lv.57 ones showed a 0.7 % / 0.4 % rate with the cheapest card, both throws missed and the chests stayed
@@ -16,6 +16,10 @@ fought. Before every bout:
    plate of any other kibo in every check, so nothing is pressed beside it.
 
 The chest state is logged before and after every bout, as for the catch path.
+
+PL20286 has a member that attacks by itself: that fight is answered first, the steps above are for those left. It had a
+fight of its own until 12-26, that ended when she was 12 m from the spawn or near the territory of the 辣鸡 beside the
+camp. That ended every visit after 3 to 18 s with all three guards alive.
 """
 import math
 import time
@@ -26,7 +30,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.camp_catch import (
-    CATCH_FROM, CLOSE_ENOUGH, CLOSER, COMBAT, chest_state, read_guards, special_near)
+    CATCH_FROM, CLOSE_ENOUGH, CLOSER, COMBAT, NO_MAP, _busy, chest_state, read_guards, special_near)
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, CampLabels
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import bearing
@@ -89,7 +93,7 @@ def defeat_camp_guards(ui, spec, roster, reward, guard, deadline):
     """
     Args:
         ui (WorldMinigames):
-        spec (MinigameSpec): A CN T12 challenge with camp_roster(spec).passive
+        spec (MinigameSpec): A CN T12 challenge with camp_roster(spec).catchable
         roster (CampRoster):
         reward (tuple): The chest, world (x, z, y)
         guard (tuple): The guard object, world (x, z, y)
@@ -127,16 +131,19 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     reader = CampLabels(roster)
     if not reader.names:
         return FAILED
-    logger.info(f'T12 pl={spec.id}: {roster.members} passive wild kibo guard the chest, defeating them; '
+    logger.info(f'T12 pl={spec.id}: {roster.members} wild kibo guard the chest, defeating them; '
                 f'chest {chest_state(ui)}')
     bouts = provoked = turns = closer = returns = searched = unknowns = 0
     # PL20307 12-15 13:57: the deer were seen, then lost during the 35 s big-map look that followed. The scan comes
     # first now and covers SCAN_FRESH seconds of bouts; a stale one is renewed before the next provoke
-    reason = special_near(ui, spec, guard)
-    if reason:
-        logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
-        return SKIP
-    scanned = time.monotonic()
+    scanned = None
+    if not roster.fights:
+        reason = special_near(ui, spec, guard)
+        if reason:
+            logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
+            return SKIP
+        scanned = time.monotonic()
+    # With a member that attacks by itself (PL20286) the fight comes first, the big map does before a bout is provoked
     while time.monotonic() < deadline - 20.:
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -185,6 +192,8 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             # PL20288 10:20:31 / 10:20:57: after bout 1 the Lv.68 蓝羽西格尼 ELITE kept attacking (HP 4887 -> 3736),
             # the reading came back unknown, a walk to the spawn ran through the fight and the visit was left.
             # Once a bout started, an attack at the camp is the remaining guards': answer it.
+            if roster.fights:
+                gate.confirmed = True
             if not gate.confirmed:
                 logger.warning(f'T12 pl={spec.id}: a fight before any bout, not the guards\' doing, leaving')
                 return SKIP
@@ -241,6 +250,8 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             return SKIP
         if scanned is None or time.monotonic() - scanned > SCAN_FRESH:
             reason = special_near(ui, spec, guard)
+            if reason == NO_MAP and roster.fights and _busy(ui):
+                continue
             if reason:
                 logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
                 return SKIP

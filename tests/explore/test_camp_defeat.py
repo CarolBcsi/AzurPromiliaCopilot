@@ -150,6 +150,33 @@ def test_a_fight_before_any_bout_is_not_taken_for_the_guards(monkeypatch):
     camp[0].field_fight.assert_not_called()
 
 
+BATS = Reading(CONFIRMED, ((500180, 62, 700, 300, 26),))
+
+
+def test_pl20286_the_guard_that_attacks_by_itself_is_answered_before_the_others(monkeypatch):
+    # 12-26 03:01: the visit ended after 10 s, "no safe pursuit inside the guard area", with all three alive
+    combat = Reading(camp_catch.COMBAT)
+    camp = _camp(monkeypatch, pl=20286, readings=[combat, combat, BATS, BATS], results=['win', 'timeout', 'win'],
+                 chest=lambda bouts: OPEN if bouts == 3 else SEALED)
+    maps = camp_defeat.special_near
+    fight = camp[0].field_fight.side_effect
+    camp[0].field_fight.side_effect = lambda **kw: seen.append((kw['provoke'], maps.call_count)) or fight(**kw)
+    seen = []
+    assert camp[2].fights and _run(*camp) == DONE
+    # The big map only when nothing attacks any more, and before the first strike at a calm one
+    assert seen == [(False, 0), (False, 0), (True, 1)]
+
+
+@pytest.mark.parametrize('reason, busy, bouts', [
+    (camp_catch.NO_MAP, True, 1), (camp_catch.NO_MAP, False, 0), ('special_kibo marker within 40 m', True, 0)])
+def test_pl20286_an_attack_that_keeps_the_big_map_shut_is_answered(monkeypatch, reason, busy, bouts):
+    camp = _camp(monkeypatch, pl=20286, readings=[BATS, Reading(camp_catch.COMBAT)], special=[reason],
+                 chest=lambda bouts: OPEN if bouts else SEALED)
+    monkeypatch.setattr(camp_defeat, '_busy', lambda ui: busy)
+    assert _run(*camp) == (DONE if bouts else SKIP)
+    assert camp[0].bouts == bouts
+
+
 def test_unknown_tags_take_two_walks_towards_the_spawn_then_leave(monkeypatch):
     # PL20313: 啵啵丁 garbled from 20 m; its spawn is 4.9 m from the chest.
     looks = 1 + camp_defeat.CLOSER + camp_defeat.UNKNOWN_LOOKS
