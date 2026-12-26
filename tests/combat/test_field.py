@@ -9,6 +9,7 @@ from alasio.testing.screenshot import image
 
 from module.config.config import Config
 
+from assets.combat.state.asset import COMBAT_EXIT
 from tasks.combat.boss_catch import BossBar
 from tasks.combat.field import (
     KIBO_AWAY_TRIES, KIBO_QUIET, KIBO_QUIET_FIGHT, KIBO_RING_CENTER, KIBO_RING_RADIUS, FieldCombat, ring_fill)
@@ -706,6 +707,7 @@ class TestWorldGuard:
                 self.device = SimpleNamespace(image=None)
                 self.joystick = SimpleNamespace(camera=0.)
                 self.minimap = SimpleNamespace(plane=100000, update=self.update)
+                self.inside = False
 
             def update(self, image, rotation=True):
                 self.seen += 1
@@ -718,12 +720,24 @@ class TestWorldGuard:
             def nav_height_here(self, position):
                 return 189.6
 
+            def appear(self, button):
+                assert button is COMBAT_EXIT
+                return self.inside
+
+            def is_in_main(self):
+                return not self.inside
+
             def joystick_hold(self, dx, dy, duration=2.):
                 self.runs.append((self.joystick.camera, dx, dy, duration))
 
         world = World()
         world.field_search_walk(0, -1, 2.5)
         assert world.runs == ([(camera, 0, -JOYSTICK_RADIUS, seconds)] if seconds else [])
+        # In a story dungeon the plane is still that of the world outside, and no minimap shows (code-b, 12-26)
+        world.inside, world.runs, looked = True, [], world.seen
+        world.field_search_walk(0, -1, 2.5)
+        assert [run[1:] for run in world.runs] == [(0, -JOYSTICK_RADIUS, 2.5)] and world.seen == looked
+        world.inside = False
         # Where there is no map of the ground it is as before
         world.minimap.plane, world.runs = None, []
         world.field_search_walk(1, 0, 2.5)

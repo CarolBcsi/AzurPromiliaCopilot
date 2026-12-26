@@ -4,6 +4,7 @@ import time
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.combat.state.asset import COMBAT_EXIT
 from module.base.button import ClickButton
 from tasks.combat.boss_catch import (
     STAGE2_MARGIN,
@@ -1354,7 +1355,9 @@ class FieldWorldGuard:
         runs went down the cliff beside the camp.
         """
         mesh = load_navmesh(self.minimap.plane) if self.minimap.plane else None
-        if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        # In a story dungeon, that has a door instead of the menu, `plane` is still that of the world outside
+        inside = self.appear(COMBAT_EXIT) and not self.is_in_main()
+        if inside or mesh is None or mesh.vertex_y is None or mesh.tags is None:
             super().field_search_walk(dx, dy, duration)
             return
         fix = self.field_search_fix()

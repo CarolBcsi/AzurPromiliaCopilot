@@ -40,6 +40,12 @@ def test_a_run_ends_with_the_floor(floors, free):
     assert floor_ahead(Strip(*floors), (0., 0.), 270., 16., height=10.) == pytest.approx(2., abs=.5)
 
 
+def test_her_height_may_be_from_some_metres_before():
+    # A slope of 20 degrees, 3.5 m on
+    assert floor_ahead(Strip((-2., 30., 8.7)), (0., 0.), 90., 16., height=10.) == 16.
+    assert floor_ahead(Strip((-2., 30., 7.)), (0., 0.), 90., 16., height=10.) == 0.
+
+
 def test_one_of_two_floors_without_her_height_is_no_run():
     mesh = Strip((-2., 30., 10.), (-2., 30., -20.))
     assert floor_ahead(mesh, (0., 0.), 90., 16.) == 0.

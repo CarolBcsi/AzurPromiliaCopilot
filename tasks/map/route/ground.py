@@ -10,6 +10,8 @@ RISE = .5
 # may differ by SLOPE metres a metre more
 GAP = 2.5
 SLOPE = .35
+# Metres the first floor may be from the height she is known at, that was taken up to 3.5 m from here
+START = 1.5
 # Metres to both sides of the run that need the floor as well: a place on the map is a metre off, a view some degrees
 SIDE = .8
 
@@ -36,24 +38,22 @@ def floor_ahead(mesh, start, heading, metres, height=None):
     steps = max(1, math.ceil(metres / STEP))
     free = metres
     for beside in (0., -SIDE, SIDE):
-        last, reached = height, 0.
+        last, reached, most = height, 0., START
         for n in range(steps + 1):
             gone = min(n * STEP, metres)
+            if gone - reached > GAP + STEP:
+                break
             floors = _dry(mesh, tuple(start[k] + ahead[k] * gone + side[k] * beside for k in (0, 1)))
-            if last is None and floors:
+            if not floors:
+                continue
+            if last is None:
                 if max(floors) - min(floors) > RISE:
                     return 0.
-                last, reached = floors[0], gone
-            elif floors:
-                near = min(floors, key=lambda y: abs(y - last))
-                if abs(near - last) > RISE + SLOPE * (gone - reached):
-                    # A layer far above or below is not hers, she is over a hole then
-                    if gone - reached > GAP:
-                        break
-                    continue
-                last, reached = near, gone
-            elif gone - reached > GAP:
-                break
+                last = floors[0]
+            near = min(floors, key=lambda y: abs(y - last))
+            # A layer far above or below is not hers, she is over a hole then
+            if abs(near - last) <= most + SLOPE * (gone - reached):
+                last, reached, most = near, gone, RISE
         free = min(free, reached)
         if not free:
             break
