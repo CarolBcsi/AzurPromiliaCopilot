@@ -646,9 +646,11 @@ class Planner:
         for move in moves:
             taken |= move.seeds
         yield from moves
-        # What is too high for one flight
+        # What is too high for one flight. That she can have one seed of a group from here says nothing of the others:
+        # down in a pit it was one she had long taken, and to the last four there was "no way" for a minute (10105)
         for g, seeds in enumerate(self.groups):
-            hop = None if seeds & taken else self._hop(at, g)
+            seeds &= ~taken
+            hop = self._hop(at, g) if seeds else None
             if hop is None or hop.node[1] == at:
                 continue
             for move in self._known_direct(hop.node[1]):
