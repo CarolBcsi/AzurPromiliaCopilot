@@ -703,10 +703,10 @@ class SideQuest(SideJournal, StoryQuest):
             return 'skipped'
 
         self.side_begin(quest)
-        state = self.story_state()
-        if state is None:
+        state = self.story_look()
+        if state is None and not self.story_blocker:
             if self.journal_side_track(quest):
-                state = self.story_state()
+                state = self.story_look()
         return self.side_play(quest, state, deadline, skip_store, run)
 
     def side_begin(self, quest):
@@ -728,6 +728,10 @@ class SideQuest(SideJournal, StoryQuest):
         """
         if state is None:
             self.story_capture(f'side_untracked_{quest.id}')
+            if self.story_blocker:
+                skip_store.mark_skipped(quest, 0, self.story_blocker)
+                run.skipped[quest.cn] = self.story_blocker
+                return 'skipped'
             return 'retry'
         tries = {}
         while True:
@@ -769,9 +773,12 @@ class SideQuest(SideJournal, StoryQuest):
                     self.story_blocker = 'ui_error'
             if self.story_blocker:
                 continue
-            new = self.story_state()
-            if new is None and not time_up(deadline):
-                new = self.story_state()
+            new = self.story_look()
+            if new is None and not self.story_blocker and not time_up(deadline):
+                new = self.story_look()
+            if self.story_blocker:
+                # A scene after the step, its answer is the player's
+                continue
             if new is None:
                 logger.info(f'Side quest left the tracker: {quest.cn} ({quest.id})')
                 return 'retry'
@@ -806,6 +813,29 @@ class SideQuest(SideJournal, StoryQuest):
         """
         logger.hr('Side quest run', level=1)
         run = SideQuestRun()
+        try:
+            self.side_run_quests(deadline, run)
+        except StoryScene as e:
+            logger.warning(f'SideQuest: a scene came up beside the quests, {e}')
+            run.end = 'scene'
+        if run.end != 'scene' and self.story_indoors is not None and self.world_locate(timeout=2) is None:
+            plane = self.story_indoors
+            run.indoors = plane.cn
+            logger.warning(f'SideQuest: character left indoors in {plane.cn} ({plane.id}), '
+                           'the next World task takes her out')
+        self.side_active_quest = None
+        logger.attr('SideQuestRun', run)
+        return run
+
+    def side_run_quests(self, deadline, run):
+        """
+        Args:
+            deadline (Timer | float): See time_up()
+            run (SideQuestRun): Filled in
+
+        Raises:
+            StoryScene: If a scene asks for an answer that is the player's while the quest log is read
+        """
         skip_store = SideQuestSkipStore(self.config)
         pending = []
         attempted = set()
@@ -880,15 +910,6 @@ class SideQuest(SideJournal, StoryQuest):
         else:
             run.end = 'time'
 
-        if run.end != 'scene' and self.story_indoors is not None and self.world_locate(timeout=2) is None:
-            plane = self.story_indoors
-            run.indoors = plane.cn
-            logger.warning(f'SideQuest: character left indoors in {plane.cn} ({plane.id}), '
-                           'the next World task takes her out')
-        self.side_active_quest = None
-        logger.attr('SideQuestRun', run)
-        return run
-
     def event_quest_run(self, deadline):
         """
         The quests of tab 活动任务, before the side quests: an event stays closed without its quest, and it ends.
@@ -908,10 +929,15 @@ class SideQuest(SideJournal, StoryQuest):
                 run = self.side_run(deadline).after(run)
             # A scene that did not end is left by a restart only
             hold.leave = run.end == 'scene'
-        if run.end == 'scene' and not self.is_in_main():
+        restart = run.end == 'scene' and not self.is_in_main()
+        if not restart:
+            try:
+                self.ui_goto_main()
+            except StoryScene:
+                # It began after the last quest
+                restart, run.end = True, 'scene'
+        if restart:
             self.config.task_call('RestartGame')
-        else:
-            self.ui_goto_main()
         if run.steps:
             quests_call(self.config)
         if run.end in ('retry', 'scene'):

@@ -9,7 +9,7 @@ from module.config.config import Config
 from tasks.story import parking, progress, story
 from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.parking import ParkedStep, parked_reason, parked_text, step_key, step_place
-from tasks.story.story import StoryQuest
+from tasks.story.story import StoryQuest, StoryScene, StorySceneStuck
 from tasks.story.tracker import QuestState
 from tests.sim import SimDevice
 
@@ -71,6 +71,7 @@ class TestParkedStep:
 class Story(StoryQuest):
     """The run loop with a story of its own: play(state) is what a try of the step leads to"""
     dungeon = False
+    hud = True
     due = False
     left = 0
 
@@ -92,6 +93,9 @@ class Story(StoryQuest):
 
     def is_story_dungeon(self):
         return self.dungeon
+
+    def is_in_main(self):
+        return self.hud
 
     def story_leave(self, skip_first_screenshot=True):
         self.left += self.dungeon
@@ -160,6 +164,27 @@ class TestStoryRun:
         main = Story(at(10203027), play)
         assert main.story_run(later()).end == 'parked', 'back in the world by itself: no restart, no task failure'
         assert len(main.tries) == 2 and record.parked.reason == 'stuck'
+
+    def test_scene_without_end(self, record):
+        # On the way back to the world it would play a second time
+        def play(main, state):
+            raise StorySceneStuck('A story scene does not end')
+
+        main = Story(at(10203027), play)
+        main.ui_goto_main = lambda: pytest.fail('back to the world')
+        assert main.story_run(later()).end == 'restart'
+        assert len(main.tries) == 1 and record.parked.tries == 1
+
+    def test_answer_on_the_way_back(self, record):
+        def play(main, state):
+            raise GameStuckError('Wait too long')
+
+        def back():
+            raise StoryScene('choice')
+
+        main = Story(at(10203027), play)
+        main.ui_goto_main = back
+        assert main.story_run(later()).end == 'restart' and record.parked.tries == 1
 
     def test_crash_counts(self, record):
         # Each run dies in the step (a restart): the third one does not start it
@@ -240,6 +265,70 @@ class TestStoryRun:
         main.dungeon = True
         assert main.story_run(time.time() - 1).end == 'time'
         assert len(main.tries) == 2 and main.left == 1
+
+
+class TestOpenAnswer:
+    """A scene asks for an answer that is the player's while no step is at work: only a restart leaves it"""
+
+    @pytest.fixture
+    def run(self, record, monkeypatch):
+        """Returns a function(story) that runs the task: its calls and the minutes until the next run"""
+        monkeypatch.setattr(story.notify, 'send', lambda *args, **kwargs: None)
+        monkeypatch.setattr(story, 'quests_call', lambda config: None)
+
+        def run(main):
+            calls, delays = [], []
+            main.config.task_call = lambda task, force_call=True: calls.append(task)
+            main.config.task_delay = lambda minute=None, server_update=None, target=None: delays.append(
+                minute or 'update')
+            main.run()
+            return calls, delays
+        return run
+
+    @staticmethod
+    def asks(main, *args, **kwargs):
+        main.hud = False
+        raise StoryScene('choice')
+
+    def test_after_a_step(self, run, record):
+        # The tracker is read, and the scene behind the step begins: the step is the player's, not a failed task
+        def play(main, state):
+            main.story_state = lambda: self.asks(main)
+
+        main = Story(at(10203027), play)
+        assert run(main) == (['RestartGame'], [story.STORY_YIELD])
+        assert main.tries == [10203027] and record.parked.reason == 'choice'
+        assert '需要你自己选择' in main.config.StoryQuest.Status
+        # After the restart it is left alone
+        main = Story(at(10203027), None)
+        assert run(main) == ([], ['update']) and main.tries == []
+
+    def test_in_a_step(self, run, record):
+        main = Story(at(10203027), self.asks)
+        assert run(main) == (['RestartGame'], [story.STORY_YIELD])
+        assert record.parked.reason == 'choice'
+
+    def test_before_the_first_step(self, run, record):
+        # No step of this run led to it: none is parked for it, and no restart every few minutes
+        main = Story(None, None)
+        main.story_state = lambda: self.asks(main)
+        assert run(main) == (['RestartGame'], [story.STORY_ANSWER])
+        assert record.parked is None and '需要你自己选择' in main.config.StoryQuest.Status
+
+    def test_after_the_last_step(self, run):
+        main = Story(None, None)
+        main.ui_goto_main = lambda: self.asks(main)
+        assert run(main) == (['RestartGame'], [story.STORY_YIELD])
+
+    def test_other_scenes(self):
+        # Not known to come up there: not taken for an answer
+        main = Story(None, None)
+
+        def state():
+            raise StoryScene('scene')
+        main.story_state = state
+        with pytest.raises(StoryScene, match='scene'):
+            main.story_look()
 
 
 class TestDungeonHud:

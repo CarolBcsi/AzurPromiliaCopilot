@@ -11,7 +11,7 @@ from alasio.ext import env
 from alasio.testing.screenshot import image
 
 from assets.story.asset import STORY_AUTO, STORY_NEXT, STORY_SKIP
-from module.base.button import get_button
+from module.base.button import ClickButton, get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.base.ui import UI
@@ -19,7 +19,7 @@ from tasks.story import story
 from tasks.story.event_story import EventQuest
 from tasks.story.scene import is_auto_on, label_gold
 from tasks.story.side_story import SideQuest
-from tasks.story.story import StoryQuest, StoryScene
+from tasks.story.story import StoryQuest, StoryScene, StorySceneStuck
 from tests.sim import SimDevice
 
 AUTO = (slice(20, 60), slice(1029, 1135))
@@ -293,9 +293,10 @@ class TestPlay:
 
     def test_never_ends(self, clock):
         main = quest(StoryQuest, Scene(clock, lines=2, told=1e9, auto=True, screenshot_cost=10.))
-        with pytest.raises(GameStuckError):
+        with pytest.raises(StorySceneStuck):
             main.ui_additional()
         assert not main.device.clicks and main.captures == ['scene']
+        assert issubclass(StorySceneStuck, GameStuckError), 'a side quest leaves it to the scheduler'
 
     @pytest.mark.parametrize('moves', [True, False])
     def test_frozen_game(self, clock, moves):
@@ -333,6 +334,35 @@ class TestCallers:
         monkeypatch.setattr(story.logger, 'warning', warnings.append)
         main.story_act('state', nudge=False)
         assert main.scenes_seconds > story.STORY_ACT_TIMEOUT and main.is_in_main() and not warnings
+
+    def test_talk_that_comes_back(self, clock, monkeypatch):
+        # The step does not move on: some talks, not one after the other until the click guard
+        main = quest(StoryQuest, Scene(clock, lines=0, screenshot_cost=1.))
+        talk = ClickButton((900, 300, 1000, 330), name='TALK')
+        monkeypatch.setattr(main, 'story_row', lambda state: talk)
+        monkeypatch.setattr(main, 'is_world_combat', lambda: False)
+        on_click = main.device.on_click
+
+        def tap(button):
+            if str(button) == 'TALK':
+                main.device.lines, main.device.since = 3, clock.now
+            on_click(button)
+
+        monkeypatch.setattr(main.device, 'on_click', tap)
+        assert main.story_act('state')
+        assert main.scenes_played == clicks(main).count('TALK') == story.PLAY_SCENES and main.is_in_main()
+
+    def test_scenes_without_end(self, clock):
+        # The first ones are none of the time of a try, the others are
+        main = quest(StoryQuest, Scene(clock, lines=0, auto=True, screenshot_cost=1.))
+        main.scenes_played = main._scenes_before = 5
+        for _ in main.loop(timeout=(20, 0)):
+            if main.is_in_main():
+                assert main.scenes_played < 15
+                main.device.lines, main.device.since = 3, clock.now
+            else:
+                assert main.ui_additional()
+        assert story.PLAY_SCENES < main.scenes_played - 5 <= story.PLAY_SCENES + 2
 
     def test_walk(self, clock):
         # The controller of the walk starts anew, as after a page that was left
