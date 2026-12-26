@@ -329,9 +329,13 @@ class KiboRare(SpecialKiboCatch):
             return any(self.rare_point_open(plane, index) and given_up.count(index) < WALK_TRIES
                        for index, _ in rare_order(RARE_SPOTS[plane][3], self.rare_landings(plane)))
         self.rare_count(plane)
+        self.special_way_begin(at)
         self.world_goto(plane, at, threshold=15., height=rare_height(plane, at))
         with self.special_watch_off():
             result = self.rare_run(tuple(at), counted=True)
+        if self._special_way:
+            # Nothing was tried
+            self.special_follower_back(over=False)
         logger.attr('KiboRare', result)
         if kibo_box_is_full(self.config, old=True):
             # Nothing is done with it: another time, when there is room
