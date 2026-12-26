@@ -65,6 +65,8 @@ RADAR_ALWAYS_ON_KINDS = frozenset({
 
 # Keep clear of the centre player arrow (`ARROW_RADIUS = 11` + icon half-size ~5.5 px)
 MIN_RADAR_RADIUS_PX = 16.5
+# Metres before the point to look from at which the walk there may end
+PROBE_SHORT = 2.
 ICON_TINT = 0.94
 
 
@@ -83,6 +85,19 @@ def _load_radar_template(icon_rel_path: str, scale: float, pad: int = 2) -> Tupl
     trgb[pad:pad + nh, pad:pad + nw] = rs[:, :, :3].astype(np.float32)
     ta[pad:pad + nh, pad:pad + nw] = rs[:, :, 3].astype(np.float32) / 255.0
     return trgb, ta
+
+
+def radar_probe_distance(plane):
+    """
+    Args:
+        plane (int):
+
+    Returns:
+        float: Metres from a place at which its icon is clear of the player arrow, also if the walk there ends
+            PROBE_SHORT early. The maps differ in scale: MIN_RADAR_RADIUS_PX are 11.5 m in 新芽山谷 and 13.7 m in
+            弗利斯城邦
+    """
+    return MIN_RADAR_RADIUS_PX / load_map(int(plane)).px_per_m + PROBE_SHORT + .5
 
 
 def minimap_check_target_icon(

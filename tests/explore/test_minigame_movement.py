@@ -1,3 +1,4 @@
+import math
 from types import SimpleNamespace
 
 import pytest
@@ -342,31 +343,31 @@ def test_solid_cage_and_npc_use_interaction_range_at_the_route_endpoint():
         assert mg.route_threshold(RouteStop(target.position, 'minigame', target=target)) == expected
 
 
-@pytest.mark.parametrize('fixes, visible, result', [
-    ([True, True], [False, False], True),
-    ([True, False], [False], None),
-    ([True, True, True], [False, None, False], None),
-    ([True, True], [True, True], False),
-])
-@pytest.mark.usefixtures('slow_looks')
-def test_challenge_icon_needs_consecutive_fresh_absences(monkeypatch, fixes, visible, result):
+@pytest.mark.parametrize('pl', [10145, 20113])
+def test_an_icon_is_looked_at_from_outside_the_arrow_on_every_map(pl):
+    # 11.8 m on both maps: 10145 12-25 16:50 ended 10.5 m from its place, 20113 12-21 18:54 13.6 m. Neither can be read
+    from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX, PROBE_SHORT, RADAR_SPECS, load_map
     from tasks.map.route.planner import RouteStop
+    from tasks.map.route.target import RouteTarget
 
-    spec = minigame_spec(62097)
-    target = spec.to_route_target()
-    stop = RouteStop(target.position, 'minigame', target=target)
+    spec = minigame_spec(pl)
+    place = spec.pos[:2]
+    stop = RouteStop(place, 'kibo_puzzle',
+                     target=RouteTarget(place, 'kibo_puzzle', 1, 1, spec.plane, height=spec.pos[2], region=spec.region))
     mg = WorldMinigames.__new__(WorldMinigames)
     mg.device = SimpleNamespace(stuck_record_add=lambda _: None, image=None)
-    pos = (spec.pos[0] + 12., spec.pos[1])
-    updates = iter(_fix(*pos) if good else SimpleNamespace(position=None) for good in fixes)
-    mg.minimap = SimpleNamespace(position=pos, update=lambda _: next(updates))
+    mg.minimap = SimpleNamespace(position=(place[0] + .5, place[1]),
+                                 update=lambda _: SimpleNamespace(position=None))
     mg.is_in_main = lambda: True
-    mg.goto_no_chest_detour = lambda wp: ['arrive']
     mg._has_nav_context = lambda: False
-    mg.loop = lambda **kwargs: range(len(fixes))
-    detections = iter(visible)
-    monkeypatch.setattr('tasks.map.minimap.radar.minimap_check_target_icon', lambda *args: next(detections))
-    assert mg._verify_minimap_icon_cleared(stop) is result
+    mg.loop = lambda **kwargs: range(2)
+    points = []
+    mg.goto_no_chest_detour = points.append
+    assert mg._verify_minimap_icon_cleared(stop) is None
+    out, px = math.dist(points[0].position, place), load_map(spec.plane).px_per_m
+    assert points[0].threshold == PROBE_SHORT
+    assert (out - PROBE_SHORT) * px > MIN_RADAR_RADIUS_PX
+    assert (out + PROBE_SHORT) * px < RADAR_SPECS['kibo_puzzle'][2]
 
 
 @pytest.mark.parametrize('count, allowed', [(None, True), ((1, 14), True), ((2, 14), False)])

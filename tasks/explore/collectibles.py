@@ -3884,7 +3884,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         """
         Verify whether an `ast_level_pet_puzzle_area` direct-reward (`ResultRewardUpload`, chestless) puzzle's
         unfinished HUD minimap marker (`MapMarkerType_23`) vanished after blind-casting:
-        steps ~11.5m outside the centre player arrow (`MIN_RADAR_RADIUS_PX = 16.5`, ~9.5m) onto walkable terrain
+        steps out onto walkable terrain until the centre player arrow is clear of it (`radar_probe_distance`)
         and samples `minimap_check_target_icon` across up to 4 frames.
         Returns `True` if confirmed vanished (`icon is False`), `False` if still present (`icon is True`),
         or `None` if inconclusive.
@@ -3898,19 +3898,22 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if not plane or here is None:
             return None
         from tasks.map.control.waypoint import Waypoint
-        from tasks.map.minimap.radar import minimap_check_target_icon
+        from tasks.map.minimap.radar import PROBE_SHORT, minimap_check_target_icon, radar_probe_distance
 
         stop_kind = getattr(stop, 'kind', '') or (
             getattr(stop.target, 'kind', '') if getattr(stop, 'target', None) is not None else 'kibo_puzzle'
         )
         base_rad = math.atan2(here[0] - stop.position[0], here[1] - stop.position[1])
         probe_pt = None
+        # It was 11.8 m on every map: in 新芽山谷 a walk that ended a bit short left the place under the arrow, in
+        # 弗利斯城邦 it was there nearly always (13.7 m). Nothing could be read, and a solved puzzle counted as failed
+        out = radar_probe_distance(plane)
         walk = self.nav_walk(plane) if hasattr(self, 'nav_walk') and self._has_nav_context() else None
         mesh = getattr(walk, 'mesh', None) if walk is not None else None
         stop_h = getattr(stop.target, 'height', None) if getattr(stop, 'target', None) is not None else None
         for deg_off in (0, 45, -45, 90, -90, 135, -135, 180):
             ang = base_rad + math.radians(deg_off)
-            cand = (float(stop.position[0] + 11.8 * math.sin(ang)), float(stop.position[1] + 11.8 * math.cos(ang)))
+            cand = (float(stop.position[0] + out * math.sin(ang)), float(stop.position[1] + out * math.cos(ang)))
             if mesh is not None and stop_h is not None:
                 near_y = [
                     abs(float(mesh.height(tr, cand)) - float(stop_h))
@@ -3922,11 +3925,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             break
         if probe_pt is None:
             probe_pt = (
-                float(stop.position[0] + 11.8 * math.sin(base_rad)),
-                float(stop.position[1] + 11.8 * math.cos(base_rad)),
+                float(stop.position[0] + out * math.sin(base_rad)),
+                float(stop.position[1] + out * math.cos(base_rad)),
             )
         if hasattr(self, 'goto_no_chest_detour'):
-            self.goto_no_chest_detour(Waypoint(probe_pt, threshold=2.0, speed='run', timeout=10.0))
+            self.goto_no_chest_detour(Waypoint(probe_pt, threshold=PROBE_SHORT, speed='run', timeout=10.0))
         absent_hits = 0
         # The icon of a place comes up late too
         absent = Timer(1., count=1)
@@ -3937,15 +3940,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 break
             upd = self.minimap.update(self.device.image) if hasattr(self.minimap, 'update') else None
             p_now = getattr(upd, 'position', None)
-            if stop_kind == 'minigame':
-                # The tracker retains its previous position through missing frames. A blank patch
-                # projected from that stale position does not show that the challenge marker cleared.
-                if p_now is None or upd.similarity < 0.68 or upd.inlier < 0.42:
-                    absent_hits = 0
-                    absent.clear()
-                    continue
-            else:
-                p_now = p_now or getattr(self.minimap, 'position', None)
+            p_now = p_now or getattr(self.minimap, 'position', None)
             verdict = minimap_check_target_icon(
                 self.device.image, int(plane), p_now, tuple(stop.position), stop_kind
             )
@@ -3954,18 +3949,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if absent.start().reached():
                     return True
             elif verdict is True:
-                if stop_kind == 'minigame':
-                    absent_hits = 0
-                    absent.clear()
                 present_hits += 1
                 if present_hits >= 2:
                     return False
-            elif stop_kind == 'minigame':
-                absent_hits = 0
-                absent.clear()
             if sample_t.reached():
                 break
-        if stop_kind != 'minigame' and absent_hits > 0 and present_hits == 0:
+        if absent_hits > 0 and present_hits == 0:
             return True
         if present_hits > 0 and absent_hits == 0:
             return False

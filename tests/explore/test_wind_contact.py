@@ -112,7 +112,7 @@ def test_node_evidence_belongs_to_this_stop_and_must_be_rechecked(monkeypatch, b
     assert result == (DONE if bad is None else FAILED)
     assert '_wind_node_review' not in vars(ui)
     assert ui._mg_checked_wind == (spec.id if bad is None else None)
-    ui._verify_minimap_icon_cleared.assert_not_called()
+    ui._mg_tick_without_chest.assert_not_called()
     ui._mg_move_to.assert_not_called()
     ui.device.click.assert_not_called()
     assert not ui.chest_count

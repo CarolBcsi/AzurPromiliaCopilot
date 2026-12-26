@@ -35,7 +35,7 @@ def test_observation_stop_requires_the_original_tent(pl, bad, states, expected):
     assert ui._mg_changed_planes == ({100000} if expected == DONE else set())
     assert solver.call_count == int(bad == 'original_target')
     ui._mg_move_to.assert_not_called()
-    ui._verify_minimap_icon_cleared.assert_not_called()
+    ui._mg_tick_without_chest.assert_not_called()
     ui.field_fight.assert_not_called()
     ui.device.click.assert_not_called()
 

@@ -692,7 +692,7 @@ def test_tent_tick_only_certifies_the_current_unscored_camp_or_rescue(pl, kind, 
     ui.field_special_kibo = lambda: None
     ui.is_stop_blocked_by_energy_door = lambda stop: False
     ui._mg_stats_record = ui._mg_diag = lambda *a: None
-    ui._verify_minimap_icon_cleared = lambda stop: False
+    ui._mg_tick_without_chest = lambda spec: None
 
     def run(_):
         assert ui._mg_checked_escort is None and ui._mg_checked_camp is None

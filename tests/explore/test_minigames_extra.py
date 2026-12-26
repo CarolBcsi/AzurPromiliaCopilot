@@ -302,7 +302,7 @@ def test_t29_rejects_an_egg_even_when_it_is_the_only_named_interaction(monkeypat
     assert _treasure_row(None) == (124, 'treasure')
 
 
-def test_collect_minigame_verifies_chestless_minimap_icon_and_suppresses_fly_shortcut():
+def test_collect_minigame_verifies_chestless_minimap_icon_and_suppresses_fly_shortcut(monkeypatch):
     from types import SimpleNamespace
     from tasks.explore.minigames.data import minigame_spec
     from tasks.map.route.planner import RouteStop
@@ -330,16 +330,22 @@ def test_collect_minigame_verifies_chestless_minimap_icon_and_suppresses_fly_sho
     wm.is_in_main = lambda: True
     wm.solver_for_type = lambda _t: (lambda _sp: DONE)
 
-    # With no reward, an unreadable marker cannot prove a clear. Stats must follow the final outcome.
+    # With no reward only the tick on the tent proves a clear. Stats must follow the final outcome.
     outcomes = []
     wm._mg_stats_record = lambda spec, res: outcomes.append(res)
-    wm._verify_minimap_icon_cleared = lambda s: (s is stop) and False
-    assert wm.collect_minigame(stop) == FAILED
-    wm._verify_minimap_icon_cleared = lambda s: True if s is stop else False
-    assert wm.collect_minigame(stop) == DONE
-    wm._verify_minimap_icon_cleared = lambda s: None
-    assert wm.collect_minigame(stop) == FAILED
+    for tick in False, True, None:
+        monkeypatch.setattr('tasks.explore.minigames.marker.log_marker_tick', lambda ui, spec, when: tick)
+        wm.collect_minigame(stop)
     assert outcomes == [FAILED, DONE, FAILED]
+    # Close to the tent the look itself steps out, from far off she goes back first
+    back = []
+    with monkeypatch.context() as patch:
+        patch.setattr(wm, '_mg_move_to', lambda *a, **k: back.append(a[1]), raising=False)
+        patch.setattr(wm, '_mg_dismount', lambda: None, raising=False)
+        for metres in 1., 28., 60.:
+            wm.minimap.position = spec.pos[0] + metres, spec.pos[1]
+            assert wm._mg_tick_without_chest(spec) is None
+    assert back == [spec.pos]
 
     # 2. `_mg_move_to(..., allow_fly=False, speed='run')` disables `NAV_FLY` during `goto_no_chest_detour`
     #    and bypasses slow `speed='walk'` `_nudge_goto` on 4..8m flower-trail sprints.
