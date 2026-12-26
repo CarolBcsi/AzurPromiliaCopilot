@@ -163,8 +163,30 @@ class TestLeft:
         stub.particle_gain = ParticleGain()
         stub.results, stub.away, stub.steps = ['left'], True, []
         stub.particle_capture = lambda name: stub.steps.append(name)
-        stub.field_go_away = lambda: stub.steps.append('teleport') or stub.away
+        stub.toward = []
+        stub.field_go_away = lambda toward=None: stub.toward.append(toward) or stub.steps.append(
+            'teleport') or stub.away
         return stub
+
+    def test_away_towards_the_next_camp(self, left):
+        first, second, third = (stop.target for stop in left.stops[:3])
+        left.particle_leg_targets = (first, second, third)
+        left.results = ['left'] * 5
+        left.particle_stop(left.stops[0])
+        assert left.toward.pop() == second.position
+        # One that rests is not gone to
+        left.particle_record.skipped(second)
+        left.particle_stop(left.stops[0])
+        assert left.toward.pop() == third.position
+        left.particle_stop(left.stops[2])
+        assert left.toward.pop() is None
+        # On the way the camp she walks to rests with it
+        left.particle_walking = left.stops[0]
+        assert left.handle_world_combat() is False
+        assert left.toward.pop() == third.position
+        left.particle_leg_targets = ()
+        left.handle_world_combat()
+        assert left.toward.pop() is None
 
     def test_at_the_camp(self, left):
         # Neither won nor a failure of the camp. The frame is kept before the teleport

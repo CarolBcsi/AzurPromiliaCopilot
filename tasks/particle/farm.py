@@ -1289,7 +1289,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             with self.particle_gate(target):
                 result = self.field_fight(provoke=provoke, **boss)
             if result == 'left':
-                self.particle_go_away()
+                self.particle_go_away(target)
             return result
         except ParticleSpecialStop as e:
             logger.warning(f'A special kibo is near {e.args[0]}: the camp is left, nothing pressed')
@@ -1303,15 +1303,33 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         finally:
             self.combat_enemies = ()
 
-    def particle_go_away(self):
+    def particle_next_place(self, target):
+        """
+        Args:
+            target (RouteTarget | None): The camp she leaves, None on the way: the one she walks to rests then too
+
+        Returns:
+            tuple[float, float] | None: World (x, z) the leg goes to next, None after its last camp
+        """
+        if target is None and self.particle_walking is not None:
+            target = self.particle_walking.target
+        targets = list(self.particle_leg_targets)
+        after = targets[targets.index(target) + 1:] if target in targets else ()
+        return next((other.position for other in after
+                     if self.particle_record is None or self.particle_record.available(other)), None)
+
+    def particle_go_away(self, target=None):
         """
         Away from an enemy that is not hit (field_fight() 'left')
+
+        Args:
+            target (RouteTarget | None): The camp she leaves
 
         Raises:
             ParticleFarmOver: If no teleport works, the next walk would meet it again
         """
         self.particle_capture('left')
-        if not self.field_go_away():
+        if not self.field_go_away(self.particle_next_place(target)):
             raise ParticleFarmOver('no way out of a fight')
 
     def particle_team_ok(self):
