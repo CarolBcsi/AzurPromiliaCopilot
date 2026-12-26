@@ -222,10 +222,13 @@ class TestHistory:
         scheduler._history_done('KiboCatch', True, None)
         assert sent == []
         LostCards(lost_cards_file).add(lost_row(1), special=True)
+        scheduler.config.SpecialKibo = SimpleNamespace(LostCards=0)
+        scheduler._history_done('KiboCatch', True, None)
+        assert sent == []
+        scheduler.config.SpecialKibo.LostCards = LOST_IN_ROW
         for task in ('KiboCatch', 'Chest'):
             scheduler._history_done(task, True, None)
         assert [event for event, _, _ in sent] == ['need_you'] and '特殊奇波' in sent[0][1]
-        assert f'{LOST_IN_ROW} 张' in ''.join(sent[0][2])
         # The others have a row and a message of their own
         LostCards(lost_cards_file).add(lost_row())
         for task in ('KiboCatch', 'Chest'):

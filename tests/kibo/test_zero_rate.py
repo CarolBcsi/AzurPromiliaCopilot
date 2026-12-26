@@ -12,7 +12,7 @@ from module.base.server_day import server_day
 from module.config.config import Config
 from tasks.kibo import lost_cards
 from tasks.kibo.catch import REFUNDS_IN_ROW, CardSlot
-from tasks.kibo.lost_cards import LOST_CATCHES, LOST_IN_ROW, UNREAD_CHANCE, LostCards
+from tasks.kibo.lost_cards import LOST_CATCHES, LOST_IN_ROW, LOST_MOST, UNREAD_CHANCE, LostCards, is_catch_over
 from tasks.kibo.special_catch import REFUNDS_AROUND, ZERO_LOOKS
 from tests.conftest import lost_row
 from tests.kibo.test_catch import _StubCatchUI, _StubTimer
@@ -142,6 +142,11 @@ class _Cards(_StubCatchUI):
         return catch_mod.KiboCatchUI.starlink_aim(self, **kwargs)
 
 
+@pytest.fixture
+def config():
+    return Config('template', task='KiboCatch')
+
+
 @pytest.fixture(autouse=True)
 def timers(monkeypatch):
     monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
@@ -217,7 +222,9 @@ class TestLostCards:
         assert not LostCards(lost_cards_file).is_over() and server_day() != 'tomorrow'
 
     @pytest.mark.parametrize('rate, cards', [
-        (100., LOST_IN_ROW), (50., LOST_IN_ROW), (8., LOST_CATCHES / .08), (5., LOST_CATCHES / .05),
+        (100., LOST_IN_ROW), (50., LOST_IN_ROW), (8., LOST_CATCHES / .08),
+        # Whatever the rates say: they may be read far too low
+        (5., LOST_MOST), (0.5, LOST_MOST),
         # A reading that is broken runs into the wall as well
         (0., LOST_CATCHES / UNREAD_CHANCE)])
     def test_weak_cards_get_more(self, lost_cards_file, rate, cards):
@@ -227,6 +234,15 @@ class TestLostCards:
         assert not LostCards(lost_cards_file).is_over()
         LostCards(lost_cards_file).add(lost_row(1, rate=rate))
         assert LostCards(lost_cards_file).is_over()
+
+    def test_the_number_of_the_player(self, config, lost_cards_file):
+        LostCards(lost_cards_file).add(lost_row(30))
+        assert is_catch_over(config)
+        config.SpecialKibo.LostCards = 31
+        assert not is_catch_over(config)
+        config.SpecialKibo.LostCards = 0
+        LostCards(lost_cards_file).add(lost_row(500))
+        assert not is_catch_over(config) and not LostCards.for_config(config).is_over(special=True)
 
     def test_told_after_each_card(self, lost_cards_file):
         LostCards(lost_cards_file).add(throws(*['hit_failed'] * 3))
@@ -267,10 +283,6 @@ class TestLostCards:
 
 
 class TestSpecial:
-    @pytest.fixture
-    def config(self):
-        return Config('template', task='KiboCatch')
-
     @pytest.mark.parametrize('why, words', [('hp', '血量过高'), ('level', '等级过高'), ('', '0%')])
     def test_a_rate_of_nothing(self, config, why, words):
         main, told = Catcher(config, '异色小浮蝶', ['zero_rate'] * 9), []

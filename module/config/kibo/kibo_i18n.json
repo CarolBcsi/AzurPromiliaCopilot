@@ -2253,6 +2253,20 @@
         "help": "キボ小屋の空きがこの数まで減ると、捕獲したことのある普通のキボは捕獲せず、孵化したタマゴも受け取りません。特殊キボ・珍種と、初めて捕獲する種類は続けます（最後の1枠は特殊キボと珍種だけに残します）。空きが 20 になった時点で、数を満たすだけのもの（毎日・毎週の捕獲目標と、新しい種類が生まれないタマゴ）を先に止めます。空きの数は「キボ小屋整理」が毎日数えます。オフのときは、キボを捕獲する前やタマゴを受け取る前にタスク側で数えます（約30時間に1回、毎回30秒ほど）。0 にすると空けておきません。"
       }
     },
+    "LostCards": {
+      "zh-CN": {
+        "name": "连续多少张没抓到就停",
+        "help": "对所有任务生效，不只是特殊奇波。连续这么多张星结卡都没抓到，按成功率又早该抓到好几只了，多半是捕捉出了问题：当天不再扔卡（首领照打，04:00 之后继续），并发消息告诉你。成功率低时会多扔一些才停，最多 100 张。抓到一只就重新算，没碰到奇波、飞回来的卡不算；特殊奇波和其他奇波分开算。填 0 不停"
+      },
+      "en-US": {
+        "name": "Stop after so many cards without a catch",
+        "help": "For every task, not only for special kibo. When this many star-link cards in a row caught nothing although their rates promised several catches, something is probably wrong with catching: no more cards are thrown that day (bosses are still beaten, it goes on after 04:00), and you get a message. At low rates it takes more cards, 100 at most. A catch starts the count anew, cards that come back without touching a kibo do not count; special kibo and the others are counted apart. 0 never stops"
+      },
+      "ja-JP": {
+        "name": "連続で捕獲できないとき止める枚数",
+        "help": "特殊キボだけでなく、すべてのタスクに共通です。ステラカードをこの枚数続けて使っても捕獲できず、捕獲率から見て何体も捕獲できているはずのときは、捕獲処理に問題がある可能性が高いため、その日はカードを投げるのをやめ（ボスは倒します。05:00 以降に再開）、通知を送ります。捕獲率が低いときはもう少し多く投げてから止めます（最大 100 枚）。1体捕獲すると数え直し、キボに当たらず戻ってきたカードは数えません。特殊キボとそれ以外は別々に数えます。0 にすると止めません。"
+      }
+    },
     "Unproven": {
       "zh-CN": {
         "name": "认不准的敌人",

@@ -116,9 +116,10 @@ def lost_cards_file(monkeypatch):
     Returns:
         MemoryFile:
     """
-    from tasks.kibo.lost_cards import LostCards
+    from tasks.kibo.lost_cards import LostCards, lost_limit
     file = MemoryFile()
-    monkeypatch.setattr(LostCards, 'for_config', classmethod(lambda cls, config: cls(file)))
+    monkeypatch.setattr(LostCards, 'for_config', classmethod(
+        lambda cls, config: cls(file, limit=lost_limit(config))))
     return file
 
 

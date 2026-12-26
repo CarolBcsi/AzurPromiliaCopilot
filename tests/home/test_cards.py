@@ -316,6 +316,7 @@ def test_needs_reserve_roundtrip(tmp_path, monkeypatch):
 def test_hatch_and_kibo_trigger_home_produce(tmp_path):
     def make_config(craft_cards=True):
         cfg = MagicMock()
+        cfg.SpecialKibo.LostCards = 20
         cfg.is_template_config = True
         cfg.SpecialKibo.KeepRoom = 5
 

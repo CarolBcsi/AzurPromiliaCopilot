@@ -87,6 +87,15 @@
         "ge": 0,
         "le": 60
       },
+      "LostCards": {
+        "task": "SpecialKibo",
+        "group": "SpecialKibo",
+        "arg": "LostCards",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 0,
+        "le": 100
+      },
       "Unproven": {
         "task": "SpecialKibo",
         "group": "SpecialKibo",
