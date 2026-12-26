@@ -27,7 +27,7 @@ from tasks.kibo.card import CARDS
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.name_votes import read_name
-from tasks.kibo.shiny import ShinyRecord, is_shiny_name
+from tasks.kibo.shiny import ShinyRecord, is_rare_name, is_shiny_name
 from tasks.kibo.stock import CardStockRecord
 
 # 孵化桩. A 高级孵化桩 has a name that ends the same
@@ -244,8 +244,8 @@ class HomeHatch(HomeBuildingList):
         """
         The showcase of a hatched kibo: put its species into the codex record, the codex shows it now
         (a new one says 该奇波图鉴已解锁), and count it: a hatch is one of the five star-link catches that pay
-        (codex pages against the hatches of 12-22). A special one (异色 / 闪光 / 星彩, about one egg in 130) is recorded
-        and announced.
+        (codex pages against the hatches of 12-22). A special one (异色 / 闪光 / 星彩, about one egg in 130, and 珍迹)
+        is recorded and announced.
 
         Returns:
             KiboSpecies | None:
@@ -255,6 +255,9 @@ class HomeHatch(HomeBuildingList):
                                        candidates=[e.species_keyword for e in CodexEntry.instances.values()])
         if is_shiny_name(name):
             self.hatch_special(name)
+        elif is_rare_name(name):
+            # No word before its name
+            self.hatch_special(f'珍迹奇波 {name}')
         if species is None:
             return None
         record = self.hatch_codex()
@@ -274,7 +277,7 @@ class HomeHatch(HomeBuildingList):
         A special kibo came out of an egg: kept in the record of the special kibo, on the dashboard, sent as a push.
 
         Args:
-            name (str): Its name as read, 异色火花雀
+            name (str): Its name as read, 异色火花雀, 珍迹奇波 星云伊欧
         """
         from module.notify import notify_shiny
         from tasks.combat.boss_catch import mask_and_save_boss_screenshot
