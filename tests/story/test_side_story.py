@@ -269,12 +269,14 @@ class TestDay:
         main.run()
         assert len(main.begun) == 1 and main.calls == ['RestartGame'] and main.delays == [side_story.RETRY_MINUTES]
 
-    @pytest.mark.parametrize('name', ['journal_side_list', 'ui_goto_main'])
-    def test_decision_beside_the_quests(self, name, told):
+    @pytest.mark.parametrize('name, reason, title', [
+        ('journal_side_list', 'choice', '有一段剧情要你自己选'), ('ui_goto_main', 'choice', '有一段剧情要你自己选'),
+        ('journal_side_list', 'scene', '有一段剧情没有放完')])
+    def test_scene_beside_the_quests(self, name, reason, title, told):
         # While the quest log is read, on the way back at the end: a restart, no failed task
         def asks(*args, **kwargs):
             main.hud = False
-            raise StoryScene('choice')
+            raise StoryScene(reason)
 
         main = Runner([], {})
         setattr(main, name, asks)
@@ -283,7 +285,7 @@ class TestDay:
         # It came back after the restart: enough for today, and the player is told once
         main.run()
         assert main.calls == ['RestartGame'] * 2 and main.delays[1:] == ['update']
-        assert told == ['支线：有一段剧情要你自己选']
+        assert told == [f'支线：{title}']
 
     def test_decision_in_a_quest(self, told):
         main = Runner([ECHO, WAVES], {ECHO.id: 'choice', WAVES.id: 'scene'})

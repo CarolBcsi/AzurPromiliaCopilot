@@ -988,12 +988,13 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             self.story_blocker = 'choice'
             return None
 
-    def story_answer_tell(self, name):
+    def story_answer_tell(self, name, reason='choice'):
         """
-        Tells the player that a scene waited for their answer, once a game day.
+        Tells the player that a scene waited for their answer, or did not end, once a game day.
 
         Args:
             name (tuple[str, str]): Of the task or the quest it came up in, CN and EN
+            reason (str): Of the StoryScene
 
         Returns:
             bool: If it is the first one of it today, told or not: the game is restarted for another look then. One that
@@ -1001,11 +1002,16 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         """
         def tell():
             lang = notify.notify_lang(self.config)
-            title = notify.text(lang, f'{name[0]}：有一段剧情要你自己选', f'{name[1]}: a scene waits for your answer')
+            if reason == 'choice':
+                title = '有一段剧情要你自己选', 'a scene waits for your answer'
+                left = 'APC 不替你选，先离开了那段剧情', 'APC does not choose for you and left the scene'
+            else:
+                title = '有一段剧情没有放完', 'a scene did not end'
+                left = 'APC 先离开了那段剧情', 'APC left the scene'
+            title = notify.text(lang, f'{name[0]}：{title[0]}', f'{name[1]}: {title[1]}')
             notify.send(self.config, 'need_you', title, [
-                notify.text(lang, 'APC 不替你选，先离开了那段剧情。请进游戏自己点完，之后的运行会接着做',
-                            'APC does not choose for you and left the scene. Please play it yourself, the next runs go '
-                            'on from there')])
+                notify.text(lang, f'{left[0]}。请进游戏自己点完，最晚明天会接着做',
+                            f'{left[1]}. Please play it yourself, APC goes on from there tomorrow at the latest')])
             return True
 
         return DayHistory(self.config).tell(f'story_answer_{name[1]}', tell)
