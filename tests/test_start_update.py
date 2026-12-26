@@ -549,6 +549,8 @@ def test_an_old_install_has_no_pack(download, monkeypatch):
 
 
 def test_backend_goes_on_without_the_limits(monkeypatch):
+    from alasio.backend.app.restart import update_check
+
     from module import gui
     from module.gui import api, update_watch
 
@@ -556,11 +558,13 @@ def test_backend_goes_on_without_the_limits(monkeypatch):
         raise ImportError
     monkeypatch.setattr(start_update, 'install', changed_alasio)
     monkeypatch.setattr(update_watch.UPDATE_WATCH, 'start', lambda: None)
-    routers = api.get_routers()
+    routers, client = api.get_routers(), update_check.UpdateCheck.client
     # Nor does Mirror酱 take the other routes with it
     monkeypatch.setitem(sys.modules, 'module.gui.mirror_api', None)
     monkeypatch.delattr(gui, 'mirror_api', raising=False)
     assert len(api.get_routers()) == len(routers) - 1 >= 2
+    # The one of Mirror酱 stays
+    assert update_check.UpdateCheck.client is client
 
 
 def test_mirror_download_is_enough(download, monkeypatch):

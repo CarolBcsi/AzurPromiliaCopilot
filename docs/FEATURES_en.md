@@ -410,5 +410,5 @@ Press Start and they run once.
 
 - "Now running" on the overview shows the current task, its step and what comes next. If APC stopped by itself, it says why and what to do.
 - The dashboard shows stamina, activity, currencies and progress. Cards without data yet are left out; press "All" to see them, the choice is remembered.
-- Desktop apps for Windows, macOS and Linux, a web mode and Docker. APC updates itself.
+- Desktop apps for Windows, macOS and Linux, a web mode and Docker. APC updates itself, tries the system proxy when the direct way fails, and says why if an update did not work.
 - Settings can be exported and imported when you change computers, without accounts and keys.

@@ -1,0 +1,703 @@
+Say why a check for updates failed, and "up to date" only if it is
+
+A failed check had the title "Update failed" and the text of the error, which is
+empty for a timeout; beside the button stood "All mods are up to date" while a
+check ran and after it had failed.
+
+The mod answers /api/mod/apc/update/state with the reason in the language of the
+page, what it does by itself, what the player can do, and the time of the last
+check that got an answer (module/gui/update_page.py of APC). The card shows
+that, with "Check failed" if it was only the check; a mod without the route
+shows the text of the topic as before. The line beside the button follows the
+states, and says how old the last answer is after a day.
+
+The cancel button of that line is not offered for a check any more: it cancels
+the update flow, and there is none.
+
+The steps of an update by hand are one more fixed destination of the desktop
+shell, see 0026.
+
+diff --git a/frontend/src/i18n/Update.json b/frontend/src/i18n/Update.json
+index ffee8ea..2f238af 100644
+--- a/frontend/src/i18n/Update.json
++++ b/frontend/src/i18n/Update.json
+@@ -202,6 +202,13 @@
+     "zh-TW": "需要重啟",
+     "es-ES": "Requiere reinicio"
+   },
++  "StateCheckFailed": {
++    "en-US": "Check failed",
++    "zh-CN": "检查失败",
++    "ja-JP": "確認に失敗",
++    "zh-TW": "檢查失敗",
++    "es-ES": "Error al comprobar"
++  },
+   "StateError": {
+     "en-US": "Update failed",
+     "zh-CN": "更新失败",
+@@ -237,12 +244,12 @@
+     "zh-TW": "無法取得本地版本",
+     "es-ES": "Versión local no disponible"
+   },
+-  "ButtonUpdate": {
+-    "en-US": "Update",
+-    "zh-CN": "更新",
+-    "ja-JP": "更新",
+-    "zh-TW": "更新",
+-    "es-ES": "Actualizar"
++  "LastChecked": {
++    "en-US": "last successful check: {time}",
++    "zh-CN": "上次成功检查：{time}",
++    "ja-JP": "前回の確認：{time}",
++    "zh-TW": "上次成功檢查：{time}",
++    "es-ES": "última comprobación correcta: {time}"
+   },
+   "AvailableCount": {
+     "en-US": "{count} mod(s) can be updated",
+@@ -265,6 +272,13 @@
+     "zh-TW": "插件更新已停用（Deploy.Update.AutoUpdate）",
+     "es-ES": "Las actualizaciones de mods están desactivadas (Deploy.Update.AutoUpdate)"
+   },
++  "LineUpdating": {
++    "en-US": "Updating…",
++    "zh-CN": "正在更新…",
++    "ja-JP": "更新しています…",
++    "zh-TW": "正在更新…",
++    "es-ES": "Actualizando…"
++  },
+   "NoAvailable": {
+     "en-US": "All mods are up to date",
+     "zh-CN": "所有插件已是最新",
+@@ -272,6 +286,41 @@
+     "zh-TW": "所有插件已是最新",
+     "es-ES": "Todos los mods están actualizados"
+   },
++  "LineChecking": {
++    "en-US": "Checking for updates…",
++    "zh-CN": "正在检查更新…",
++    "ja-JP": "更新を確認しています…",
++    "zh-TW": "正在檢查更新…",
++    "es-ES": "Buscando actualizaciones…"
++  },
++  "LineCheckFailed": {
++    "en-US": "The check failed, whether there is a new version is unknown",
++    "zh-CN": "检查失败，不知道有没有新版本",
++    "ja-JP": "確認に失敗したため、新しいバージョンの有無は不明です",
++    "zh-TW": "檢查失敗，不知道有沒有新版本",
++    "es-ES": "La comprobación falló, no se sabe si hay una versión nueva"
++  },
++  "LineUpdateFailed": {
++    "en-US": "The update did not go through",
++    "zh-CN": "更新没有成功",
++    "ja-JP": "更新は完了していません",
++    "zh-TW": "更新沒有成功",
++    "es-ES": "La actualización no se completó"
++  },
++  "LineIdle": {
++    "en-US": "Not checked yet",
++    "zh-CN": "还没有检查过",
++    "ja-JP": "まだ確認していません",
++    "zh-TW": "還沒有檢查過",
++    "es-ES": "Sin comprobar todavía"
++  },
++  "ButtonUpdate": {
++    "en-US": "Update",
++    "zh-CN": "更新",
++    "ja-JP": "更新",
++    "zh-TW": "更新",
++    "es-ES": "Actualizar"
++  },
+   "ToastTitle": {
+     "en-US": "Update available",
+     "zh-CN": "有可用更新",
+diff --git a/frontend/src/lib/components/community/links.ts b/frontend/src/lib/components/community/links.ts
+index 01eeb60..c61ff4c 100644
+--- a/frontend/src/lib/components/community/links.ts
++++ b/frontend/src/lib/components/community/links.ts
+@@ -1,6 +1,8 @@
+ export const APC_GITHUB_REPO_URL = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
+ export const APC_WEBSITE_URL = "https://apc.moe";
+ export const MIRROR_URL = "https://mirrorchyan.com/?source=apc_update_page";
++// The chapter 升级, with the steps of an update by hand
++export const UPGRADE_URL = `${APC_GITHUB_REPO_URL}/blob/main/docs/INSTALL.md#%E5%8D%87%E7%BA%A7`;
+ 
+ // The desktop shell opens only the links listed in webapp/shared/communityLink.ts.
+ // Add a new link there as well; webapp/shared/communityLink.test.ts fails otherwise.
+@@ -14,6 +16,7 @@ export type CommunityUrls = {
+   releases: string;
+   website: string;
+   mirror: string;
++  upgrade: string;
+ };
+ 
+ export function isChineseLocale(lang: string | null | undefined): boolean {
+@@ -32,5 +35,6 @@ export function getCommunityUrls(lang: string | null | undefined): CommunityUrls
+     releases: `${APC_GITHUB_REPO_URL}/releases`,
+     website: APC_WEBSITE_URL,
+     mirror: MIRROR_URL,
++    upgrade: UPGRADE_URL,
+   };
+ }
+diff --git a/frontend/src/lib/components/update/MirrorCard.svelte b/frontend/src/lib/components/update/MirrorCard.svelte
+index 6f92a11..7b5096a 100644
+--- a/frontend/src/lib/components/update/MirrorCard.svelte
++++ b/frontend/src/lib/components/update/MirrorCard.svelte
+@@ -39,7 +39,8 @@
+   // Every change of an update state may come with another answer of MirrorChyan
+   $effect(() => {
+     const lang = i18nState.l;
+-    void updateTopic.data;
++    // The topic changes in place: only what is read of it is noticed
++    void JSON.stringify(updateTopic.data);
+     void look;
+     const request = new AbortController();
+     let timer = 0;
+diff --git a/frontend/src/lib/components/update/MirrorCard.svelte.test.ts b/frontend/src/lib/components/update/MirrorCard.svelte.test.ts
+index 3ed36a3..eac2d7f 100644
+--- a/frontend/src/lib/components/update/MirrorCard.svelte.test.ts
++++ b/frontend/src/lib/components/update/MirrorCard.svelte.test.ts
+@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
+ import { MIRROR_URL } from "$lib/components/community/links";
+ import { setLang } from "$lib/i18n";
+ import { flushEffects } from "$lib/test-utils/flush-effects";
++import { websocketClient } from "$lib/ws";
+ import MirrorCard from "./MirrorCard.svelte";
+ 
+ const view = { enabled: true, source: "auto", has_cdk: false, expires: 0, busy: false, message: "" };
+@@ -121,3 +122,12 @@ it("looks again while a download runs", async () => {
+   await vi.advanceTimersByTimeAsync(5000);
+   expect(request.mock.calls.length).toBe(count);
+ });
++
++it("looks again when a push changes the state in place", async () => {
++  websocketClient.topics.Update = { apc: { state: "checking" } };
++  await open(view);
++  answer = { ...view, message: "MirrorChyan cannot be reached" };
++  websocketClient.topics.Update.apc.state = "error";
++  await settle();
++  expect(document.querySelector('[role="status"]')?.textContent).toContain("cannot be reached");
++});
+diff --git a/frontend/src/lib/components/update/ModInfo.svelte b/frontend/src/lib/components/update/ModInfo.svelte
+index 4afd150..10381ad 100644
+--- a/frontend/src/lib/components/update/ModInfo.svelte
++++ b/frontend/src/lib/components/update/ModInfo.svelte
+@@ -1,6 +1,8 @@
+ <script lang="ts">
+   import { untrack } from "svelte";
++  import ExternalLink from "@lucide/svelte/icons/external-link";
+   import type { UpdateInfoLike, UpdateTopicLike } from "$lib/components/aside/types";
++  import { UPGRADE_URL } from "$lib/components/community/links";
+   import { readableTime } from "$lib/components/dashboard/readableTime";
+   import { Badge } from "$lib/components/ui/badge";
+   import { Button } from "$lib/components/ui/button";
+@@ -11,11 +13,14 @@
+   import { useTopic } from "$lib/ws";
+   import ModCommit from "./ModCommit.svelte";
+   import ModVersion from "./ModVersion.svelte";
++  import type { UpdateNote } from "./updateNotes";
+   import { type ModHistory, type ModOption, prettyVersion } from "./utils";
+ 
+   // One mod of the ModManager list as a card: the title row (the mod, the
+   // version of its pack, the state of its update and the check button), the
+-  // message of a failure below the title row and the commit history.
++  // message of a failure below the title row and the commit history. With a
++  // note of APC the message says what happened and what helps, without one it
++  // is the text of the topic.
+   //
+   // The update entry comes from the prop (the list reads the Update topic) but
+   // the check button calls the rpc of that topic itself, like the rest of the
+@@ -24,8 +29,9 @@
+     mod: ModOption;
+     history?: ModHistory;
+     info?: UpdateInfoLike;
++    note?: UpdateNote;
+   };
+-  let { mod, history, info }: $props = $props();
++  let { mod, history, info, note }: $props = $props();
+ 
+   // Number of commits shown before expanding
+   const PREVIEW_COUNT = 3;
+@@ -63,6 +69,9 @@
+   // subscription of it)
+   const updateState = $derived(info?.state ?? "idle");
+ 
++  // the note of a failure that is over may still be here for a moment
++  const failure = $derived(["error", "restart-required"].includes(updateState) && note?.failed ? note : undefined);
++
+   // --- flash of the state pill ---
+ 
+   // The pill flashes when the moment of the last finished check changes: the
+@@ -127,7 +136,7 @@
+       case "restart-required":
+         return t.Update.StateRestartRequired();
+       case "error":
+-        return t.Update.StateError();
++        return failure?.failed === "check" ? t.Update.StateCheckFailed() : t.Update.StateError();
+       default:
+         // 'idle', or no entry at all: nothing checked this mod yet
+         return t.Update.StateIdle();
+@@ -152,7 +161,7 @@
+        not to the history below the gap of the card -->
+   <Card.Header class="flex flex-col items-stretch gap-2">
+     <div class="flex w-full items-center justify-between gap-2">
+-      <div class="flex min-w-0 items-center gap-2">
++      <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+         <Card.Title class="truncate">{mod.label}</Card.Title>
+         <!-- the version pill is always there, even when the pack of the mod is
+              unknown (the layout of the title row stays the same) -->
+@@ -187,7 +196,35 @@
+         {/if}
+       </span>
+     </div>
+-    {#if info?.error}
++    {#if failure}
++      <div class="flex flex-col gap-1.5 rounded-md bg-muted/40 px-3 py-2 text-sm" role="status">
++        <p class="text-destructive">{failure.reason}</p>
++        {#if failure.rest}
++          <p>{failure.rest}</p>
++        {/if}
++        {#if failure.ways?.length}
++          <p>{failure.head}</p>
++          <ul class="list-disc space-y-1 pl-5">
++            {#each failure.ways as way (way.text)}
++              <li>
++                {way.text}
++                {#if way.link}
++                  <a
++                    href={UPGRADE_URL}
++                    target="_blank"
++                    rel="noopener noreferrer"
++                    class="ml-1 inline-flex items-center gap-1 whitespace-nowrap text-primary hover:underline"
++                  >
++                    {way.link}
++                    <ExternalLink class="h-3 w-3" />
++                  </a>
++                {/if}
++              </li>
++            {/each}
++          </ul>
++        {/if}
++      </div>
++    {:else if info?.error}
+       <div class="text-xs text-destructive">{info.error}</div>
+     {/if}
+   </Card.Header>
+diff --git a/frontend/src/lib/components/update/UpdateControl.svelte b/frontend/src/lib/components/update/UpdateControl.svelte
+index c690aaa..383e7b5 100644
+--- a/frontend/src/lib/components/update/UpdateControl.svelte
++++ b/frontend/src/lib/components/update/UpdateControl.svelte
+@@ -1,9 +1,12 @@
+ <script lang="ts">
+   import type { UpdateTopicLike } from "$lib/components/aside/types";
++  import { readableTime } from "$lib/components/dashboard/readableTime";
+   import { Button } from "$lib/components/ui/button";
+   import { t } from "$lib/i18n";
++  import { globalClock } from "$lib/use/clock.svelte";
+   import { cn } from "$lib/utils";
+   import { useTopic } from "$lib/ws";
++  import type { UpdateNotes } from "./updateNotes";
+   import { type ModOption } from "./utils";
+ 
+   // The control row of the whole update flow: the button that applies every
+@@ -24,13 +27,15 @@
+     mods: ModOption[];
+     /** Update states of the mods: a prop for testing, the Update topic without */
+     update?: UpdateTopicLike;
++    /** What APC says about the last checks */
++    notes?: UpdateNotes;
+     /** Click of the update button: replaces the update_apply call when given */
+     onUpdate?: () => void;
+     /** Click of the cancel button: replaces the cancel_apply call when given */
+     onCancel?: () => void;
+     class?: string;
+   };
+-  let { mods, update, onUpdate, onCancel, class: className }: $props = $props();
++  let { mods, update, notes = {}, onUpdate, onCancel, class: className }: $props = $props();
+ 
+   const updateTopic = useTopic<UpdateTopicLike>("Update");
+   const updateApplyRpc = updateTopic.rpc();
+@@ -38,10 +43,16 @@
+ 
+   const updateData = $derived(update ?? updateTopic.data);
+ 
+-  // states of the update flow that may still be cancelled (the check of a mod,
+-  // the stop of the workers, the download): 'updating' is past the point of no
+-  // return, the flow restarts the backend by itself when it finishes
+-  const UPDATE_CANCELLABLE = ["checking", "queued", "stopping", "downloading"];
++  // states of the update flow that may still be cancelled (the stop of the
++  // workers, the download): 'updating' is past the point of no return, the flow
++  // restarts the backend by itself when it finishes. A check is no flow, this
++  // button would only get an error for it: the card of the mod cancels it
++  const UPDATE_CANCELLABLE = ["queued", "stopping", "downloading"];
++  const UPDATE_RUNNING = [...UPDATE_CANCELLABLE, "updating"];
++  // Seconds after which the age of the last good check is worth a word
++  const OLD_CHECK = 86400;
++
++  globalClock.use();
+ 
+   function updateInfo(mod: string) {
+     return updateData?.[mod];
+@@ -61,6 +72,40 @@
+     }),
+   );
+ 
++  /** States of the mods the backend updates. */
++  const states = $derived(
++    mods.map((mod) => updateInfo(mod.value)?.state).filter((state) => state !== undefined && state !== "unmanaged"),
++  );
++  const checkFailed = $derived(
++    mods.some((mod) => updateInfo(mod.value)?.state === "error" && notes[mod.value]?.failed !== "update"),
++  );
++  /** Since when nobody knows whether there is a new version, "" within a day. */
++  const lastChecked = $derived.by(() => {
++    const checked = mods.map((mod) => Math.max(notes[mod.value]?.checked ?? 0, updateInfo(mod.value)?.checked_at ?? 0));
++    const oldest = Math.min(...checked.filter((time) => time > 0));
++    if (!Number.isFinite(oldest) || globalClock.now / 1000 - oldest < OLD_CHECK) return "";
++    return t.Update.LastChecked({ time: readableTime(new Date(oldest * 1000), globalClock.now) });
++  });
++
++  /** The state of the updates in one line. "Up to date" only if every mod is. */
++  const line = $derived.by(() => {
++    const some = (wanted: string[]) => states.some((state) => state !== undefined && wanted.includes(state));
++    if (availableMods.length) return t.Update.AvailableCount({ count: String(availableMods.length) });
++    if (noSupervisor) return t.Update.UpdatesNoSupervisor();
++    if (updatesDisabled) return t.Update.UpdatesDisabled();
++    if (some(UPDATE_RUNNING)) return t.Update.LineUpdating();
++    if (some(["restart-required"])) return t.Update.StateRestartRequired();
++    if (states.length > 0 && states.every((state) => state === "uptodate")) return t.Update.NoAvailable();
++    const unknown = some(["checking"])
++      ? t.Update.LineChecking()
++      : checkFailed
++        ? t.Update.LineCheckFailed()
++        : some(["error"])
++          ? t.Update.LineUpdateFailed()
++          : t.Update.LineIdle();
++    return lastChecked ? `${unknown} · ${lastChecked}` : unknown;
++  });
++
+   function handleUpdate() {
+     if (onUpdate) {
+       onUpdate();
+@@ -89,15 +134,5 @@
+       </Button>
+     {/if}
+   </span>
+-  <span class="truncate text-sm text-muted-foreground">
+-    {#if availableMods.length}
+-      {t.Update.AvailableCount({ count: String(availableMods.length) })}
+-    {:else if noSupervisor}
+-      {t.Update.UpdatesNoSupervisor()}
+-    {:else if updatesDisabled}
+-      {t.Update.UpdatesDisabled()}
+-    {:else}
+-      {t.Update.NoAvailable()}
+-    {/if}
+-  </span>
++  <span class="min-w-0 text-sm text-muted-foreground">{line}</span>
+ </div>
+diff --git a/frontend/src/lib/components/update/UpdateControl.test.ts b/frontend/src/lib/components/update/UpdateControl.test.ts
+index 640b942..f54fa5a 100644
+--- a/frontend/src/lib/components/update/UpdateControl.test.ts
++++ b/frontend/src/lib/components/update/UpdateControl.test.ts
+@@ -9,6 +9,7 @@
+ import { mount, unmount } from "svelte";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import type { UPDATE_STATE, UpdateInfoLike, UpdateTopicLike } from "$lib/components/aside/types";
++import type { UpdateNotes } from "$lib/components/update/updateNotes";
+ import { type ModOption } from "$lib/components/update/utils";
+ import { t } from "$lib/i18n";
+ import { FakeWebSocket } from "$lib/test-utils/fake-websocket";
+@@ -42,6 +43,7 @@ function update(state: UPDATE_STATE, current = "", latest = "", error = ""): Upd
+ type Props = {
+   mods?: ModOption[];
+   update?: UpdateTopicLike;
++  notes?: UpdateNotes;
+   onUpdate?: () => void;
+   onCancel?: () => void;
+ };
+@@ -132,9 +134,45 @@ describe("TestUpdateControl", () => {
+     expect(text(target)).toContain(t.Update.NoAvailable());
+   });
+ 
++  it("says up to date only if every mod is", async () => {
++    const line = async (states: UPDATE_STATE[], notes?: UpdateNotes) => {
++      const data = Object.fromEntries(states.map((state, index) => [MODS[index].value, update(state)]));
++      const target = await mountControl({ mods: MODS.slice(0, states.length), update: data, notes });
++      return text(target.querySelector<HTMLElement>("div > span:last-child")!);
++    };
++    expect(await line(["uptodate"])).toBe(t.Update.NoAvailable());
++    // a mod without an update source is never checked, it says nothing about the others
++    expect(await line(["uptodate", "unmanaged"])).toBe(t.Update.NoAvailable());
++    expect(await line(["uptodate", "checking"])).toBe(t.Update.LineChecking());
++    expect(await line(["uptodate", "error"])).toBe(t.Update.LineCheckFailed());
++    expect(await line(["error"], { alasio: { checked: 0, failed: "update", reason: "", ways: [] } })).toBe(
++      t.Update.LineUpdateFailed(),
++    );
++    expect(await line(["idle"])).toBe(t.Update.LineIdle());
++    expect(await line(["downloading"])).toBe(t.Update.LineUpdating());
++    expect(await line(["restart-required"])).toBe(t.Update.StateRestartRequired());
++    // no entry of the backend yet
++    expect(text(await mountControl({ update: {} }))).toContain(t.Update.LineIdle());
++  });
++
++  it("says how old the last good check is after a day", async () => {
++    const now = Math.floor(Date.now() / 1000);
++    const failed = { ...update("error"), checked_at: 0 };
++    const target = async (checked: number) =>
++      text(await mountControl({ mods: [MODS[0]], update: { alasio: failed }, notes: { alasio: { checked } } }));
++    expect(await target(now - 3 * 86400)).toContain(
++      `${t.Update.LineCheckFailed()} · ${t.Update.LastChecked({ time: t.Dashboard.DaysAgo({ time: 3 }) })}`,
++    );
++    expect(await target(now - 3600)).not.toContain("·");
++    expect(await target(0)).not.toContain("·");
++  });
++
+   it("shows the cancel button while the flow may still be cancelled", async () => {
+-    const target = await mountControl({ update: { alasio: update("downloading") } });
++    let target = await mountControl({ update: { alasio: update("downloading") } });
+     expect(findButton(target, t.Update.ButtonCancel())).not.toBeNull();
++    // a check is no flow, the card of the mod cancels it
++    target = await mountControl({ update: { alasio: update("checking") } });
++    expect(findButton(target, t.Update.ButtonCancel())).toBeNull();
+   });
+ 
+   it("applies the update and cancels the flow through the rpcs of the topic", async () => {
+diff --git a/frontend/src/lib/components/update/updateNotes.ts b/frontend/src/lib/components/update/updateNotes.ts
+new file mode 100644
+index 0000000..494c7d7
+--- /dev/null
++++ b/frontend/src/lib/components/update/updateNotes.ts
+@@ -0,0 +1,45 @@
++/** Something the player can do about a failure */
++export type UpdateWay = {
++  text: string;
++  /** Words of the link to the steps, only for the way that has some */
++  link?: string;
++};
++
++/** What APC says about the updates of a mod, in the language of the page */
++export type UpdateNote = {
++  /** Seconds since 1970 of the last check that got an answer, also of one before a restart. 0 without one */
++  checked: number;
++  /** The rest is only there while the last check, or the last update, failed */
++  failed?: "check" | "update" | "restart";
++  /** What happened */
++  reason?: string;
++  /** What APC does about it by itself */
++  rest?: string;
++  /** Headline of the ways, "" without one */
++  head?: string;
++  ways?: UpdateWay[];
++};
++
++export type UpdateNotes = Record<string, UpdateNote>;
++
++const URL = "/api/mod/apc/update/state";
++
++function isNote(value: unknown): value is UpdateNote {
++  if (typeof value !== "object" || !value) return false;
++  const note = value as Record<string, unknown>;
++  if (typeof note.checked !== "number") return false;
++  return note.failed === undefined || (typeof note.reason === "string" && Array.isArray(note.ways));
++}
++
++/** The notes of every mod. An APC without them has no such route: {} */
++export async function loadUpdateNotes(lang: string, signal: AbortSignal): Promise<UpdateNotes> {
++  const response = await fetch(`${URL}?lang=${encodeURIComponent(lang)}`, {
++    credentials: "same-origin",
++    headers: { Accept: "application/json" },
++    cache: "no-store",
++    signal,
++  });
++  const data: unknown = response.ok ? await response.json().catch(() => null) : null;
++  if (typeof data !== "object" || !data) return {};
++  return Object.fromEntries(Object.entries(data).filter(([, note]) => isNote(note)));
++}
+diff --git a/frontend/src/routes/(private)/dev/updater/ModManager.svelte b/frontend/src/routes/(private)/dev/updater/ModManager.svelte
+index 29367f1..3aba26c 100644
+--- a/frontend/src/routes/(private)/dev/updater/ModManager.svelte
++++ b/frontend/src/routes/(private)/dev/updater/ModManager.svelte
+@@ -2,8 +2,9 @@
+   import type { UpdateTopicLike } from "$lib/components/aside/types";
+   import ModInfo from "$lib/components/update/ModInfo.svelte";
+   import UpdateControl from "$lib/components/update/UpdateControl.svelte";
++  import { type UpdateNotes, loadUpdateNotes } from "$lib/components/update/updateNotes";
+   import { type ModHistoryData, type ModOption } from "$lib/components/update/utils";
+-  import { t } from "$lib/i18n";
++  import { i18nState, t } from "$lib/i18n";
+   import { cardWidth } from "$lib/use/cardWidth.svelte";
+   import { elementSize } from "$lib/use/size.svelte";
+   import { cn } from "$lib/utils";
+@@ -28,6 +29,22 @@
+   const historyData = $derived(historyProp ?? modHistoryTopic.data);
+   const updateData = $derived(updateProp ?? updateTopic.data);
+ 
++  // Why a check or an update failed, in the language of the page: APC knows
++  // it, the Update topic carries one text at most. Asked for again with every
++  // change of a state
++  let notes = $state<UpdateNotes>({});
++  $effect(() => {
++    // The topic changes in place: only what is read of it is noticed
++    void JSON.stringify(updateTopic.data);
++    const request = new AbortController();
++    loadUpdateNotes(i18nState.l, request.signal)
++      .then((data) => (notes = data))
++      .catch(() => {
++        // Without an answer the page shows what the topic has
++      });
++    return () => request.abort();
++  });
++
+   function updateInfo(mod: string) {
+     return updateData?.[mod];
+   }
+@@ -49,9 +66,9 @@
+         {t.Mod.NoMod()}
+       </div>
+     {:else}
+-      <UpdateControl {mods} update={updateData} />
++      <UpdateControl {mods} update={updateData} {notes} />
+       {#each mods as mod (mod.value)}
+-        <ModInfo {mod} history={historyData?.[mod.value]} info={updateInfo(mod.value)} />
++        <ModInfo {mod} history={historyData?.[mod.value]} info={updateInfo(mod.value)} note={notes[mod.value]} />
+       {/each}
+     {/if}
+   </div>
+diff --git a/frontend/src/routes/(private)/dev/updater/ModManager.svelte.test.ts b/frontend/src/routes/(private)/dev/updater/ModManager.svelte.test.ts
+index 0d5be79..96eb555 100644
+--- a/frontend/src/routes/(private)/dev/updater/ModManager.svelte.test.ts
++++ b/frontend/src/routes/(private)/dev/updater/ModManager.svelte.test.ts
+@@ -10,6 +10,7 @@
+ import { mount, unmount } from "svelte";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import type { UPDATE_STATE, UpdateInfoLike, UpdateTopicLike } from "$lib/components/aside/types";
++import { UPGRADE_URL } from "$lib/components/community/links";
+ import { type HistoryItem, type ModHistoryData, type ModOption } from "$lib/components/update/utils";
+ import { t } from "$lib/i18n";
+ import { FakeWebSocket } from "$lib/test-utils/fake-websocket";
+@@ -413,6 +414,92 @@ describe("TestModManagerUpdateStates", () => {
+   });
+ });
+ 
++describe("TestModManagerNotes", () => {
++  const NOTE = {
++    checked: 0,
++    failed: "check",
++    reason: "GitHub does not answer.",
++    rest: "APC tries again by itself.",
++    head: "One of these helps:",
++    ways: [{ text: "Enter a CDK" }, { text: "Download the package by hand", link: "Show the steps" }],
++  };
++  const request = vi.fn();
++  let answer: unknown;
++  let status = 200;
++
++  beforeEach(() => {
++    status = 200;
++    answer = { alasio: NOTE };
++    request.mockReset();
++    request.mockImplementation(async () => ({ ok: status === 200, status, json: async () => answer }));
++    vi.stubGlobal("fetch", request);
++  });
++
++  afterEach(() => {
++    vi.unstubAllGlobals();
++    vi.stubGlobal("WebSocket", FakeWebSocket);
++  });
++
++  async function failed(state: UPDATE_STATE = "error") {
++    const target = await mountManager({
++      mods: [MODS[0]],
++      history: { alasio: pack(["commit one"]) },
++      update: { alasio: update(state, "0beb992", "", "the text of the topic") },
++    });
++    for (let i = 0; i < 5; i++) await flushEffects();
++    return target;
++  }
++
++  it("says why a check failed, what goes on and what helps", async () => {
++    const card = cards(await failed())[0];
++    expect(request.mock.calls[0][0]).toMatch(/^\/api\/mod\/apc\/update\/state\?lang=/);
++    expect(statePill(card).textContent?.trim()).toBe(t.Update.StateCheckFailed());
++    const note = card.querySelector<HTMLElement>('[role="status"]')!;
++    expect(text(note)).toContain(`${NOTE.reason} ${NOTE.rest} ${NOTE.head}`);
++    expect([...note.querySelectorAll("li")].map((item) => text(item).trim())).toEqual([
++      "Enter a CDK",
++      "Download the package by hand Show the steps",
++    ]);
++    expect(note.querySelector("a")?.getAttribute("href")).toBe(UPGRADE_URL);
++    expect(text(card)).not.toContain("the text of the topic");
++  });
++
++  it("asks again when a push changes the state in place", async () => {
++    answer = { alasio: { checked: 0 } };
++    websocketClient.topics.Update = { alasio: update("checking", "0beb992") };
++    const target = await mountManager({ mods: [MODS[0]], history: { alasio: pack(["commit one"]) } });
++    for (let i = 0; i < 5; i++) await flushEffects();
++    const count = request.mock.calls.length;
++    answer = { alasio: NOTE };
++    websocketClient.topics.Update.alasio = update("error", "0beb992");
++    for (let i = 0; i < 5; i++) await flushEffects();
++    expect(request.mock.calls.length).toBe(count + 1);
++    expect(statePill(cards(target)[0]).textContent?.trim()).toBe(t.Update.StateCheckFailed());
++    expect(text(cards(target)[0])).toContain(NOTE.reason);
++  });
++
++  it("calls a failed update by its name", async () => {
++    answer = { alasio: { ...NOTE, failed: "update" } };
++    expect(statePill(cards(await failed())[0]).textContent?.trim()).toBe(t.Update.StateError());
++  });
++
++  it("drops the note of a failure that is over", async () => {
++    const card = cards(await failed("uptodate"))[0];
++    expect(card.querySelector('[role="status"]')).toBeNull();
++  });
++
++  it("shows the text of the topic without a note", async () => {
++    status = 404;
++    let card = cards(await failed())[0];
++    expect(text(card)).toContain("the text of the topic");
++    expect(statePill(card).textContent?.trim()).toBe(t.Update.StateError());
++    status = 200;
++    answer = { alasio: { checked: "x" } };
++    card = cards(await failed())[0];
++    expect(text(card)).toContain("the text of the topic");
++  });
++});
++
+ describe("TestModManagerUpdateLine", () => {
+   it("counts the available updates and applies them from the single entry", async () => {
+     const target = await mountManager({
+@@ -474,7 +561,7 @@ describe("TestModManagerUpdateLine", () => {
+     ]);
+     // and the state of the updates follows the two buttons
+     const parts = [...line.children].map((child) => text(child as HTMLElement));
+-    expect(parts).toEqual([`${t.Update.ButtonUpdate()} ${t.Update.ButtonCancel()}`, t.Update.NoAvailable()]);
++    expect(parts).toEqual([`${t.Update.ButtonUpdate()} ${t.Update.ButtonCancel()}`, t.Update.LineUpdating()]);
+   });
+ 
+   it("cancels a flow that may still be cancelled through the rpc", async () => {
+diff --git a/webapp/shared/communityLink.test.ts b/webapp/shared/communityLink.test.ts
+index e5835c3..038b3c8 100644
+--- a/webapp/shared/communityLink.test.ts
++++ b/webapp/shared/communityLink.test.ts
+@@ -14,6 +14,7 @@ describe("APC community targets", () => {
+     repo + "/pulls",
+     repo + "/releases",
+     repo + "/blob/main/docs/DEVELOPMENT.md",
++    repo + "/blob/main/docs/INSTALL.md#%E5%8D%87%E7%BA%A7",
+     repo + "/blob/main/docs/PLAN.md",
+     ...["cn", "en"].flatMap((lang) =>
+       ["bug_report", "feature_request"].map((kind) => repo + "/issues/new?template=" + kind + "_" + lang + ".yaml"),
+diff --git a/webapp/shared/communityLink.ts b/webapp/shared/communityLink.ts
+index 5e9809e..5ee9e3f 100644
+--- a/webapp/shared/communityLink.ts
++++ b/webapp/shared/communityLink.ts
+@@ -9,6 +9,7 @@ const destinations = new Set([
+   repo + "/pulls",
+   repo + "/releases",
+   repo + "/blob/main/docs/DEVELOPMENT.md",
++  repo + "/blob/main/docs/INSTALL.md#%E5%8D%87%E7%BA%A7",
+   repo + "/blob/main/docs/PLAN.md",
+   ...["bug_report", "feature_request"].flatMap((kind) =>
+     ["cn", "en"].map((locale) => repo + "/issues/new?template=" + kind + "_" + locale + ".yaml"),

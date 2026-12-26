@@ -27,6 +27,7 @@ import trio
 from alasio.logger import logger
 
 from module.gui.mirror_zip import MirrorZip, MirrorZipError
+from module.gui.update_net import Network
 from module.pause import apc_version
 from module.update import newer_version, save_newest, version_tuple
 
@@ -39,8 +40,13 @@ SCHEMES = ('https',)
 SOURCES = ('auto', 'github', 'mirror')
 MOD = 'apc'
 
-# Seconds for the answer to the one question
+# Seconds without a word of the answer to the one question, and for all of it. A question that was given up may have
+# cost a download, so one that takes the way through the proxy of the system has the same 10 s there
 ASK_TIMEOUT = 10
+ASK_LIMIT = 20
+# Seconds for a connection. With a url in hand it is worth more patience, the url is good for one request
+CONNECT_TIMEOUT = 4
+FETCH_CONNECT_TIMEOUT = 10
 # Seconds an update flow waits for the download, then it goes on with GitHub. A start has its own, shorter limit
 FETCH_WAIT = 240
 # Seconds until a download is given up that no flow waits for any more
@@ -63,6 +69,8 @@ RESULTS = {
               'ja-JP': '{version} を MirrorChyan からダウンロードしました。「更新」を押すか、次回起動時に適用します'},
     'uptodate': {'zh-CN': 'Mirror酱：已是最新版本（{version}）', 'en-US': 'MirrorChyan: up to date ({version})',
                  'ja-JP': 'MirrorChyan：最新バージョンです（{version}）'},
+    'newest': {'zh-CN': 'Mirror酱：最新版本是 {version}', 'en-US': 'MirrorChyan: the newest version is {version}',
+               'ja-JP': 'MirrorChyan：最新バージョンは {version} です'},
     'no_cdk': {'zh-CN': '有新版本 {version}。没有填写 CDK，从 GitHub 更新；GitHub 连不上时，填写 Mirror酱 CDK 就能下载',
                'en-US': '{version} is available. Without a CDK it comes from GitHub. If GitHub cannot be reached, a '
                         'MirrorChyan CDK gets it',
@@ -141,15 +149,17 @@ ASK = ContextVar('apc_mirror_ask', default=None)
 
 
 class MirrorError(Exception):
-    def __init__(self, key, code=0):
+    def __init__(self, key, code=0, unsure=False):
         """
         Args:
             key (str): Of RESULTS
             code (int): Of Mirror酱
+            unsure (bool): If the question left and no answer came: it may have cost a download
         """
         super().__init__(key)
         self.key = key
         self.code = code
+        self.unsure = unsure
 
 
 class Settings:
@@ -241,6 +251,19 @@ def local_index():
     return index
 
 
+def installed():
+    """
+    Returns:
+        PackDecodeBase: local_index() if it is the one of the version that runs, else None
+    """
+    index = local_index()
+    info = index and index.fileinfo.get('deploy/VERSION')
+    if info is None or hashlib.sha1(f'{own_version()[1:]}\n'.encode()).digest() != info.sha1:
+        # An update was cut off, this index belongs to the version before
+        return None
+    return index
+
+
 def server_path(url):
     """
     Args:
@@ -262,10 +285,18 @@ async def only_https(request):
         raise MirrorError('broken')
 
 
-def http_client(timeout):
-    """One connection. Like the client of Alasio it knows no proxy, one that is gone would stop every request"""
-    return httpx2.AsyncClient(trust_env=False, follow_redirects=True, max_redirects=5, timeout=timeout,
-                              limits=httpx2.Limits(max_connections=1), event_hooks={'request': [only_https]})
+def http_client(timeout, connect=CONNECT_TIMEOUT):
+    """
+    One connection. A request that got through may have cost a download, only one that did not goes another way
+
+    Args:
+        timeout (float): Seconds between two parts of an answer
+        connect (float): Seconds for a connection
+    """
+    network = Network(once=True, limits=httpx2.Limits(max_connections=1))
+    return httpx2.AsyncClient(trust_env=False, follow_redirects=True, max_redirects=5, transport=network,
+                              timeout=httpx2.Timeout(timeout, connect=connect),
+                              event_hooks={'request': [only_https]})
 
 
 class Answer:
@@ -296,6 +327,8 @@ class MirrorSource:
         self.missed = False
         # Version of APC that Mirror酱 called the newest in this process
         self.current = ''
+        # Newest version at Mirror酱 by its last answer, '' if the last question got none
+        self.newest = ''
         # Set at the end of the task that asks and downloads, None if there is none
         self.work = None
         self.progress = 0
@@ -304,8 +337,9 @@ class MirrorSource:
         # When the CDK ends, as Mirror酱 said in this process. Seconds since 1970, 0 if it did not
         self.expires = 0
         self._settings = None
-        # What outlives the process. asked: version whose url was handed out. full: own version that needs the whole
-        # ZIP. behind: own version that was given a url though nothing is newer. version, sha256: of the kept ZIP
+        # What outlives the process. asked: version whose url was handed out. unsure: own version whose question left
+        # and got no answer. full: own version that needs the whole ZIP. behind: own version that was given a url
+        # though nothing is newer. version, sha256: of the kept ZIP
         self.state = {}
 
     @property
@@ -505,12 +539,18 @@ class MirrorSource:
 
     async def fetch(self, settings, clicked):
         own, cdk = own_version(), settings.cdk
-        self.current = ''
+        self.current = self.newest = ''
         self.result = ('', '', 0)
         asked, whole = str(self.state.get('asked', '')), self.state.get('full') == own
         once = not clicked and newer(asked, own)
-        if cdk and (once or whole or self.state.get('behind') == own):
+        unsure = not clicked and self.state.get('unsure') == own
+        if cdk and (once or unsure or whole or self.state.get('behind') == own):
             answer = await self.ask(own, '')
+            if unsure:
+                if newer(answer.version, own):
+                    # Its url may have been handed out
+                    asked, once = answer.version, True
+                self.remember(asked=asked, unsure='')
             if once and not newer(answer.version, asked):
                 # Only a version that came after that one is worth another url
                 raise self.failed('once', asked)
@@ -520,7 +560,17 @@ class MirrorSource:
         if cdk:
             # A disk that cannot be written shows now, not after a url was handed out
             self.remember()
-        answer = await self.ask('' if whole else own, cdk)
+        try:
+            answer = await self.ask('' if whole else own, cdk)
+        except MirrorError as e:
+            if not cdk or not e.unsure:
+                raise
+            # Not with the CDK again: the question that costs nothing says if there was a url to hand out
+            self.remember(unsure=own)
+            await self.fetch(settings, False)
+            return
+        if self.state.get('unsure'):
+            self.remember(unsure='')
         self.expires = answer.expires
         if not newer(answer.version, own):
             if answer.url:
@@ -540,7 +590,11 @@ class MirrorSource:
 
     def up_to_date(self, own):
         self.current = own
-        self.say('uptodate', own)
+        if installed() is None:
+            # A copy the updater never installed, or not to the end: the number alone does not make it the newest
+            self.say('newest', self.newest)
+        else:
+            self.say('uptodate', own)
 
     def failed(self, key, version):
         self.result = (key, version, 0)
@@ -559,22 +613,30 @@ class MirrorSource:
             MirrorError: Never with another exception behind it, the text of that has the CDK in it
         """
         params = {'current_version': current_version, 'cdk': cdk, 'channel': 'stable', 'user_agent': 'apc'}
-        body = bytearray()
+        body, sent = bytearray(), []
+
+        async def trace(event, info):
+            # Of httpcore. A proxy gets a CONNECT first, that is not the question
+            if event.endswith('.send_request_headers.started') and info['request'].method != b'CONNECT':
+                sent.append(event)
         try:
-            with trio.fail_after(ASK_TIMEOUT):
+            with trio.fail_after(ASK_LIMIT):
                 async with http_client(ASK_TIMEOUT) as client:
-                    async with client.stream('GET', API.format(RID), params=params) as response:
+                    async with client.stream('GET', API.format(RID), params=params,
+                                             extensions={'trace': trace}) as response:
                         async for chunk in response.aiter_bytes():
                             body += chunk
                             if len(body) > MAX_ANSWER:
                                 raise MirrorError('network')
         except (httpx2.HTTPError, httpx2.InvalidURL, httpx2.StreamError, OSError, trio.TooSlowError):
-            raise MirrorError('network') from None
+            raise MirrorError('network', unsure=bool(sent)) from None
         try:
             data = json.loads(body)
             code = data['code']
             if code == 0:
-                return Answer(data['data'])
+                answer = Answer(data['data'])
+                self.newest = answer.version
+                return answer
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             # A page of a provider, or an error of the server: no answer to the question
             raise MirrorError('network') from None
@@ -597,7 +659,7 @@ class MirrorSource:
         try:
             with open(part, 'wb') as f:
                 with trio.fail_after(FETCH_LIMIT):
-                    async with http_client(httpx2.Timeout(30, connect=10)) as client:
+                    async with http_client(30, FETCH_CONNECT_TIMEOUT) as client:
                         async with client.stream('GET', answer.url,
                                                  headers={'Accept-Encoding': 'identity'}) as response:
                             if response.status_code != 200:
@@ -697,10 +759,8 @@ class MirrorSource:
         ask = ASK.get()
         if self.settings.source != 'mirror' and (ask is None or ask.flow != 'start' or newer_version()):
             return None
-        index = local_index()
-        info = index and index.fileinfo.get('deploy/VERSION')
-        if info is None or hashlib.sha1(f'{self.current[1:]}\n'.encode()).digest() != info.sha1:
-            # An update was cut off, this index belongs to the version before
+        index = installed()
+        if index is None:
             return None
         return 200, index.current_version.encode() + bytes.fromhex(index.index_checksum)
 
@@ -741,8 +801,7 @@ def install():
 
     def client(self):
         if self._client is None:
-            self._client = httpx2.AsyncClient(
-                trust_env=False, transport=MirrorTransport(httpx2.AsyncHTTPTransport(trust_env=False)))
+            self._client = httpx2.AsyncClient(trust_env=False, transport=MirrorTransport(Network()))
         return self._client
 
     async def job(self):
@@ -784,7 +843,7 @@ def install():
         self.blocks = [block for block in self.blocks if not MIRROR.holds(self.decoder, block)]
         return probe(self, root)
 
-    update_mods.apc_mirror = True
+    client.apc_network = update_mods.apc_mirror = True
     UpdateCheck.client = client
     ModUpdateCheck.job = job
     ModUpdateCheck.update_check = update_check

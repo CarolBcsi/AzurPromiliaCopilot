@@ -1,5 +1,6 @@
 import io
 import json
+import time
 
 import pytest
 from alasio.ext import env
@@ -9,7 +10,7 @@ from module import update
 from module.explain import EXPLAIN, UPDATE_FIRST, explain
 from module.gui import update_watch
 from module.gui.update_watch import UpdateWatch
-from module.update import newer_version, save_newest, version_tuple
+from module.update import last_check, newer_version, save_check, save_newest, version_tuple
 
 COMMIT = 'a' * 40
 
@@ -40,6 +41,27 @@ def test_newer_version(root, monkeypatch):
     assert newer_version() == ''
 
 
+def test_last_check(root):
+    """It is on the page after days without an answer, a restart or two are between"""
+    now = int(time.time())
+    assert last_check() == 0
+    save_newest('0.4.10')
+    save_check(now - 7200)
+    # Every 5 minutes, but not every time to the disk
+    save_check(now - 7000)
+    assert last_check() == now - 7200 and newer_version() == '0.4.10'
+    save_check(now)
+    save_newest('0.4.11')
+    assert last_check() == now and newer_version() == '0.4.11'
+    # The clock was wrong then
+    with open(root / 'config' / 'update.json', 'w') as f:
+        json.dump({'checked': now + 9999}, f)
+    assert last_check() == 0
+    with open(root / 'config' / 'update.json', 'w') as f:
+        f.write('[')
+    assert last_check() == 0 and newer_version() == ''
+
+
 def test_failure_says_update_first(root):
     before = explain('stuck').step()
     save_newest('0.4.10')
@@ -59,13 +81,13 @@ def server(root, monkeypatch):
     """The update server, its manifest.json can be changed"""
     answers = {'version': COMMIT, 'label': 'v0.4.10', 'asked': []}
 
-    def urlopen(url, timeout):
+    def open_url(url, timeout):
         answers['asked'].append(url)
         if answers.get('down'):
             raise OSError('no network')
         return io.BytesIO(json.dumps({k: answers[k] for k in ('version', 'label') if k in answers}).encode())
 
-    monkeypatch.setattr(update_watch.urllib.request, 'urlopen', urlopen)
+    monkeypatch.setattr(update_watch, 'open_url', open_url)
     monkeypatch.setattr(update_watch, 'mirror_urls', lambda: ['https://example.org/packs/packrepo'])
     monkeypatch.setattr(update_watch, 'updater_version', lambda: COMMIT)
     return answers
