@@ -5,6 +5,7 @@ The chick runs, falls off every edge unhurt, and the flight button spreads her l
 the place she stood on and stays there, slowly to be steered. The second tap folds them, she drops. So half of the seeds
 stand on roofs or in the air, three above each other where the game wants her to take off.
 """
+import heapq
 import math
 from dataclasses import dataclass
 from functools import lru_cache
@@ -330,7 +331,9 @@ class Ways:
         if height in self._tables:
             return self._tables[height]
         free = self.free(height)
-        weight = np.where(self.field.wide(free, self.field.clear), 1., CLOSE).ravel()
+        weight = np.where(self.field.wide(free, self.field.clear), 1., CLOSE)
+        weight[self.field.rim(height)] += RIM
+        weight = weight.ravel()
         nodes = np.arange(self.size).reshape(free.shape)
         tables = []
         for dj, di in MOVES:
@@ -408,8 +411,15 @@ ASIDE = .4
 LEAVE = 6.
 # Seconds a take-off beside a wall counts more, and a landing beside an edge
 TIGHT, EDGE = 1.5, 4.
+# What a metre in the air counts more on the edge of a roof close under her feet. It is a cell wide: some 2.5 s
+RIM = 25.
+# Seconds a landing counts more for each time she missed one within that many metres of it, and the most it can be: it
+# may be the only one
+SLIP, SLIPPED, SLIPS = 8., 2., 40.
 # Every how many cells she may take off
 COARSE = 3
+# Floors looked at for a way over more than one of them
+BEYOND = 12
 # What the kept hops were made with, and the mark for no way
 MOVED = RUN, GLIDE, LIFT, LIFT_TIME, DROP, LAND, REACH, CLOSE, PIT, TIGHT
 NEVER = 65535
@@ -443,6 +453,8 @@ class Planner:
         self.never = 0
         # Cells beside an edge by height, and those she did not come down on in this round
         self.edges, self.lost = {}, np.zeros(self.ways.size, bool)
+        # Seconds more for a landing where she missed one in this round, see missed()
+        self.slips = np.zeros(self.ways.size)
         f = field
         # Where she can take off, and at which level she flies then
         cells = np.zeros((f.rows, f.columns), bool)
@@ -576,7 +588,8 @@ class Planner:
         if node is None or self.lost[cell]:
             return None
         end = self.height(node)
-        return node, (y - end) / DROP + LAND + self._edge(cell, y) * EDGE, self.taken(*self._spot(cell), end, y)
+        return (node, (y - end) / DROP + LAND + self._edge(cell, y) * EDGE + self.slips[cell],
+                self.taken(*self._spot(cell), end, y))
 
     def _edge(self, cell, y):
         """If she comes down on another floor a step beside a cell."""
@@ -587,22 +600,38 @@ class Planner:
             self.edges[y] = np.any([np.abs(np.roll(floors, move, (0, 1)) - floors) > 1. for move in MOVES], 0).ravel()
         return self.edges[y][cell]
 
+    def beside_edge(self, point, height):
+        """If she is to come down where up to a metre beside it she comes down on another floor"""
+        floor = self.field.floor(point, height)
+        around = [(point[0] + far * math.sin(a), point[1] + far * math.cos(a))
+                  for far in (.5, 1.) for a in np.radians(range(0, 360, 45))]
+        beside = [self.field.floor(p, height) for p in around]
+        return floor is None or any(b is None or abs(b - floor) > 1. for b in beside)
+
     def missed(self, *points, radius=.4):
         """
-        She folded her leaves there and came down on another floor, or was shut in there: not there again in this round.
+        She folded her leaves there and came down on another floor, did not get over it, or was shut in there: not
+        there again as long as another way is left, and not gladly near there for the rest of the round.
         """
         cells = self.field.place(np.indices((self.field.rows, self.field.columns)))
-        for point in points:
-            self.lost |= (np.hypot(*np.subtract(cells, np.reshape(point, (2, 1, 1)))) < radius).ravel()
+        gaps = np.min([np.hypot(*np.subtract(cells, np.reshape(p, (2, 1, 1)))) for p in points], 0).ravel()
+        self.lost |= gaps < radius
+        self.slips = np.minimum(self.slips + SLIP * (gaps < SLIPPED), SLIPS)
         self.ways.forget_moves()
 
-    def reopen(self):
+    def reopen(self, landings=True):
         """
         No way is left: what was blocked and where she missed a landing may be tried again. To the last seed of 20010
-        leads one landing, and once she had slipped off it she went up and down for the rest of the round.
+        leads one landing, and once she had slipped off it she went up and down for the rest of the round. How often
+        she missed one there still counts.
+
+        Args:
+            landings: False if none of them was in the way
         """
         if self.ways.changed:
             self.ways.unblock()
+        if not landings:
+            return
         if self.lost.any():
             self.lost[:] = False
             self.ways.forget_moves()
@@ -805,7 +834,7 @@ class Planner:
         """
         dist = self.ways.ground(at)[0]
         far, lands = self._far(g)
-        total = np.where(self.lost[lands], np.inf, dist[self.takeoffs] / RUN + far)
+        total = np.where(self.lost[lands], np.inf, dist[self.takeoffs] / RUN + far + self.slips[lands])
         n = int(np.argmin(total)) if len(total) else -1
         if n < 0 or not np.isfinite(total[n]):
             return None
@@ -858,9 +887,9 @@ class Planner:
         """
         # Of an earlier round
         self.ways.unblock()
-        if self.reach != self.planned or self.lost.any():
+        if self.reach != self.planned or self.slips.any():
             self.reach = list(self.planned)
-            self.lost[:] = False
+            self.lost[:], self.slips[:] = False, 0.
             self.ways.forget_moves()
         node = self.start(point, .5)
         if node is None:
@@ -990,6 +1019,9 @@ class Planner:
                     # Up there her leaves fold by themselves
                     folds = move.steps[-1][0] == 'fold'
                     aloft = new.time - new.up if folds or new.node[0] == 'air' else 0.
+                    if folds:
+                        # No time she is in the air
+                        aloft -= self.slips[self.cell(new.node[1])]
                     if new.time > limit or aloft > FLIGHT + folds:
                         continue
                     # Over no floor at all they must not
@@ -1003,6 +1035,39 @@ class Planner:
                     if (n, new.time) < (best.left.bit_count(), best.time):
                         best = new
         return best
+
+    def beyond(self, node, left):
+        """
+        When `search` finds no way: over as many floors as it takes to the first of the seeds. A search knows of one
+        flight more than a seed needs, and out of the yard below the last but one of 20010 it takes two.
+
+        Args:
+            node: See `search`
+            left (int): Bits of the seeds that are still there
+
+        Returns:
+            Way | None: That ends at one of them
+        """
+        ways, seen, count = [(0., 0, Way(0., node, left))], set(), 0
+        while ways and len(seen) < BEYOND:
+            _, _, way = heapq.heappop(ways)
+            if way.left != left:
+                return way
+            if way.node in seen:
+                continue
+            seen.add(way.node)
+            moves = [m for m in self._moves(way.node) if m.seeds & left]
+            if way.node[0] == 'ground':
+                moves += [m for m in (self._hop(way.node[1], g) for g in range(len(self.groups))) if m is not None]
+            elif (down := self._fold(*self._over(way.node))) is not None:
+                cell = way.node[1]
+                moves.append(Move(down[1], ('ground', down[0]), down[2],
+                                  (('fold', cell, cell, self.height(down[0])),)))
+            for move in moves:
+                count += 1
+                on = way.go(move)
+                heapq.heappush(ways, (on.time, count, on))
+        return None
 
 
 @lru_cache(maxsize=1)

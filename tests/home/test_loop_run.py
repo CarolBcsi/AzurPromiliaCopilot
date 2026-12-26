@@ -613,11 +613,13 @@ class TestKitchen:
         main = self.kitchen(make, monkeypatch, counts)
         monkeypatch.setattr(HomeLoopRun, 'loop_foods', notes.HomeLoopNotes.loop_foods)
         monkeypatch.setattr(HomeLoopRun, 'loop_group_on', lambda self, task, group: settings.get('feed', True))
-        values = {'HomeLoop': settings.get('foods', 'auto'), 'HomeFeed': settings.get('table', ('HomeFood_9002901',)),
-                  'HomeCook': settings.get('recipe', 'HomeCooking_1051')}
+        values = {('HomeLoop', 'Foods'): settings.get('foods', 'auto'),
+                  ('HomeFeed', 'Foods'): settings.get('table', ('HomeFood_9002901',)),
+                  ('HomeCook', 'Recipe'): settings.get('recipe', 'HomeCooking_1051'),
+                  ('HomeLoop', 'KeepDishes'): settings.get('keep', ())}
         get = main.config.cross_get
-        main.config.cross_get = lambda task, group, arg, default=None: values[group] if arg in (
-            'Foods', 'Recipe') else get(task, group, arg, default)
+        main.config.cross_get = lambda task, group, arg, default=None: values[group, arg] if (
+            group, arg) in values else get(task, group, arg, default)
         for building in (10001, KITCHEN_ID, MILL_ID):
             main.loop_state.note_rows(building, [], 4)
         return main
@@ -636,6 +638,29 @@ class TestKitchen:
         assert self.picks(make, monkeypatch, {}, feed=False).loop_foods() == []
         # what is picked is no reason to keep a gold dish from the sale
         assert f'common_item:{gold}' not in self.picks(make, monkeypatch, {}).loop_own_food()
+
+    def test_dishes_to_keep(self, make, monkeypatch):
+        # 友爱团子, 幸运甜糕 and a gold dish, every quality of them
+        cake, gold = 'HomeCooking_1035', 'HomeCooking_1010'
+        kept = {f'common_item:{item}' for item in (9006301, 9006401, 9001401)}
+        every = {*range(9006301, 9006306), *range(9006401, 9006406)}
+        assert every <= set(self.picks(make, monkeypatch, {}).loop_foods())
+        for keep in (('HomeCooking_1034', cake, gold), f'HomeCooking_1034 > {cake} > {gold}'):
+            main = self.picks(make, monkeypatch, {}, keep=keep)
+            assert not every & set(main.loop_foods())
+            assert kept <= main.loop_own_food() and kept <= main.loop_no_food()
+        # the plan of the last visit wanted it, the player keeps it since
+        main.loop_state.day_plan = {'feed': {'common_item:9006401': 5, 'common_item:9000101': 5}}
+        assert [food.id for food in main.feed_allowed_foods() if food.id in every] == []
+        assert 9000101 in [food.id for food in main.feed_allowed_foods()]
+        # allowed on the table by hand it goes there
+        main = self.picks(make, monkeypatch, {}, keep=(cake,), table=('HomeFood_9006401',))
+        assert main.loop_foods()[0] == 9006401
+        assert not {f'common_item:{item}' for item in (9001401, 9006301)} & main.loop_own_food()
+
+    def test_kept_by_default(self):
+        from module.config.home.home_model import HomeLoop
+        assert [HomeCooking.find(name).cn for name in HomeLoop().KeepDishes] == ['友爱团子', '幸运甜糕']
 
     def test_cards_of_what_nobody_read(self, make, monkeypatch):
         main = self.picks(make, monkeypatch, {})

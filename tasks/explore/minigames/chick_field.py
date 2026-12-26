@@ -18,6 +18,9 @@ BODY = 1.2
 # Half her width, and what she keeps from walls and edges where there is room
 WIDE = .35
 CLEAR = .4
+# In the air the edge of a roof less than this under her feet stops her every other time (12-26, the films of four
+# courses)
+LOW = .5
 
 
 class Field:
@@ -93,6 +96,14 @@ class Field:
         """bool (rows, columns): where she can fly with her feet at a height"""
         # She is never exactly at a height
         return self.wide(self.room(height - .3) & self.room(height + .3))
+
+    def rim(self, height):
+        """
+        bool (rows, columns): the edges of the roofs that are close under her feet when she flies at a height, a cell
+        wide. To cross one costs her time, not to fly along it
+        """
+        low = (~self.none & (self.floors > height - LOW) & (self.floors <= height + STEP)).any(2)
+        return low & ~np.all([np.roll(low, move, (0, 1)) for move in ((1, 0), (-1, 0), (0, 1), (0, -1))], 0)
 
 
 @lru_cache(maxsize=2)
