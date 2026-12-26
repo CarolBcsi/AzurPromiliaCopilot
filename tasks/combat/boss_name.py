@@ -8,7 +8,13 @@ again when they are not, and when the bar was gone for a moment.
 import cv2
 import numpy as np
 
-from tasks.combat.boss_catch import OCR_BOSS_NAME, boss_name_is_special, boss_name_says_special, is_boss_name
+from tasks.combat.boss_catch import (
+    OCR_BOSS_NAME,
+    boss_name_is_special,
+    boss_name_is_unclear,
+    boss_name_says_special,
+    is_boss_name,
+)
 
 # Re-check the name every so many seconds while it is not known
 BOSS_NAME_OCR_INTERVAL = 1.5
@@ -95,7 +101,7 @@ class BossNames:
         self.plain = 0
         self.letters = None
         self.same = False
-        # Readings that say a special one, and the first of them with its time
+        # Readings that say a special one, and the first one that does or may, with its time
         self.hits = 0
         self.doubt = None
 
@@ -158,7 +164,7 @@ class BossNames:
     def _is_due(self, now):
         if self.plain >= 2 and self.same:
             return False
-        if self.hits or self.looks == 1 and self.plain < 2:
+        if self.doubt or self.looks == 1 and self.plain < 2:
             return True
         quick = self.reads < 2 or not self.known and now - self.first < BOSS_NAME_SECONDS
         return now - self.read_at >= (self.confirm if quick else BOSS_NAME_OCR_INTERVAL)
@@ -176,6 +182,11 @@ class BossNames:
             self.plain = 0
             self.doubt = self.doubt or (name, now)
             return name if boss_name_says_special(name) or self.hits >= 2 else ''
+        if boss_name_is_unclear(name, boss=self.boss):
+            # A letter too many: no plain one, and alone no special one either
+            self.plain = 0
+            self.doubt = self.doubt or (name, now)
+            return ''
         if not is_boss_name(name):
             # 「Lv.63 ELITE」 or nothing: that does not say whose bar it is. Other letters than those of the last name
             # are waited for, as on the first bar

@@ -16,6 +16,7 @@ from tasks.combat.boss_catch import (
     boss_catch_hp_ratio,
     boss_hp_ratio,
     boss_name_is_special,
+    boss_name_is_unclear,
     boss_name_says_special,
     boss_name_fits,
     boss_name_ocr,
@@ -129,6 +130,49 @@ class TestShinyNameGuard:
                 assert not boss_name_is_special(name, boss=boss), name
         for boss in WorldBoss.instances.values():
             assert not any(boss_name_is_special(name) for name in (boss.cn, boss.jp) if name)
+
+    def test_the_word_misread(self):
+        # 12-26: 是彩 was read for 星彩. Whichever boss is expected: a second one may join, or there is none
+        every = list(WorldBoss.instances.values())
+        for boss, other in zip(every, every[1:] + every[:1]):
+            for name, words in ((boss.cn, ('是彩', '异也', '早彩', '昇包', '门光')),
+                                (boss.jp, ('是彩の', '興影の', '異影の'))):
+                for word in words:
+                    for expected in (None, boss, other):
+                        assert boss_name_is_special(word + name, boss=expected), (word + name, expected)
+                        assert boss_name_is_unclear(word + name, boss=expected)
+
+    @pytest.mark.parametrize('name', [
+        # An elite that is no WorldBoss, and a letter of the name itself misread or left out
+        '是彩落星猫', '彩落星猫', '是彩炎票霸主', '异也炎霸主', '是彩のダルクナイト', '是彩利虎', 'STAR是彩环影猴'])
+    def test_the_word_misread_elsewhere(self, name):
+        assert boss_name_is_special(name)
+
+    @pytest.mark.parametrize('name', ['也环影猴', '乡雷雷云', '落星猫人', '出 ⊕落星猫', '④落星猫一', '是夜蝠'])
+    def test_a_letter_too_many(self, name):
+        # Read again: 7 of the 3,877 plain readings until 12-26 had one, the next or the one after it had none
+        assert boss_name_is_unclear(name) and not boss_name_is_special(name)
+
+    def test_plain_names(self):
+        from tasks.kibo.keywords import KiboSpecies
+        names = {name for kibo in KiboSpecies.instances.values() for name in (kibo.cn, kibo.jp)}
+        # All others of enemy.json that hold the name of a kibo, and enemies with a name of their own
+        names |= {'凶化三角蜥', '凶化幻蝶', '凶化火烈鹰', '凶化烈豹', '凶化碧羽灵龙', '凶化秋日守望者', '凶化雷冠牦',
+                  '充满怨气的爆爆鲨', '充满怨气的球飞鼠', '充满怨气的蝎甲斗士', '充满怨气的蝎螯暴徒', '小玉的绮华灵狐',
+                  '幽蓝火烈鹰', '断牙铁鬃霸主', '西格莉德龙形态', '罡焰战熊', '赤蝎团成员', '暗焰兽'}
+        names |= {'狂化アズドラーン', '狂化オータミット', '狂化スカーレック', '狂化トリマンダ', '狂化ハルシヨン',
+                  '狂化ライカウモ', '狂化レオバーンド', '怨念に満ちたボマーク', '怨念に満ちたボールモウ',
+                  '小玉の綺華の霊狐', '幽藍のスカーレック', '断牙キングラーガ', 'シークリッド竜形態',
+                  'シャドウブレイズ'}
+        # As a quest or a speaker of the story has it
+        names |= {'苏亚化的雷冠牦', '侵蝕を受けたライカウモ', '苏亚化黯灵狼', 'スーニヤに侵蝕されたディーガルム',
+                  '拉鲁的霜刃狼', 'ラルのフィンヴォルフ', '体型巨大的菜鸡', '体の大きなキャバード',
+                  '狼王乌尔', '狼王ウル'}
+        # Misread, cut or with other signs, as in the logs
+        names |= {'炎霸主', '炎票霸主', '炎察霸主', '猎燃狂', '措燃狂鲨', '面悍狼', '星解', '噜噜', '蓝羽西格', '星',
+                  'STARLiNK猎燃狂鲨', '51落星猫', '利牙虎120', 'n落星猫5', 'Lv.63ELITE', '',
+                  'メ一ウルフ'}
+        assert [name for name in names if boss_name_is_special(name) or boss_name_is_unclear(name)] == []
 
     def test_mask_and_save_boss_screenshot(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc

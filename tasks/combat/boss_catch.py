@@ -64,6 +64,11 @@ MAX_BOSS_REALIGNS = 3
 SPECIAL_BOSS_KEYWORDS = ('异色', '星彩', '珍迹', '闪光', '特殊')
 # What they are written with, JP too
 SPECIAL_BOSS_LETTERS = ''.join(SPECIAL_BOSS_KEYWORDS) + '異の'
+# Words of plain enemies around the name of a kibo, CN and JP: every one of enemy.json (the bar has its names), and
+# those of the story and of illustratedhandbook_enemy.json that a fight may have
+PLAIN_WORDS_RE = re.compile(
+    '^(凶化|断牙|幻域兽|幽蓝|苏亚化的?|狼王|小玉的|狂化|幻域獣|幽藍の|小玉の|ラルの|怨念に満ちた|体の大きな|スーニヤに侵蝕された)|'
+    '(龙形态|竜形態)$')
 # Boss-tier Star-link cards (`bossStartNum == 1`, purple & gold: 4/6/5/9; never 1000091 幻彩)
 BOSS_CARD_FAMILIES = ('purple', 'gold')
 BOSS_CARDS = tuple(
@@ -269,6 +274,91 @@ def _all_boss_names():
     return frozenset().union(*(_boss_names(boss) for boss in WorldBoss.instances.values()))
 
 
+@lru_cache(maxsize=None)
+def _all_names():
+    """
+    Returns:
+        frozenset[str]: Names of all bosses and of all kibo (an elite is one with a bar), CN and JP, letters only
+    """
+    from tasks.kibo.keywords import KiboSpecies
+    names = {_cjk_only(name) for kibo in KiboSpecies.instances.values() for name in (kibo.cn, kibo.jp)}
+    # One of a single letter says nothing
+    return frozenset(name for name in _all_boss_names() | names if len(name) >= 2)
+
+
+def _is_misread(text, name):
+    """
+    Returns:
+        bool: If `text` is `name` with one letter left out, added or read as another one
+    """
+    if len(text) > len(name):
+        text, name = name, text
+    if len(name) - len(text) > 1:
+        return False
+    same = next((i for i, (one, other) in enumerate(zip(text, name)) if one != other), len(text))
+    return text[same + (len(text) == len(name)):] == name[same + 1:]
+
+
+@lru_cache(maxsize=1024)
+def _letters_around(text):
+    """
+    The letters a name has too many: a special one is its plain name with a word in front (`petColorName` and `nameSp`
+    of all 254 of them in pet.json, CN and JP), and OCR reads 是彩 or 异也 for that word.
+
+    Args:
+        text (str): Letters of a name
+
+    Returns:
+        tuple[str, str, bool]: The ones in front of a known name, the ones behind it, and if `text` may as well be
+            another plain name with one letter misread. ('', '', False) if there are none
+    """
+    names = _all_names()
+    # The long vowel mark may be read as the number one
+    text = PLAIN_WORDS_RE.sub('', re.sub('(?<=[ァ-ヶ])一', 'ー', text))
+    if text in names:
+        return '', '', False
+    misread = any(len(text) <= len(name) <= len(text) + 1 and len(name) >= 3 and _is_misread(text, name)
+                  for name in names)
+    found = [(len(name), *text.split(name, 1)) for name in names if name in text]
+    if not found and not misread:
+        # A letter of the name is misread or left out too. Its end counts, nothing stands behind it
+        found = [(size, text[:-size], '') for name in names if len(name) >= 3
+                 for size in (len(name), len(name) - 1) if len(text) > size and _is_misread(text[-size:], name)]
+    if not found:
+        return '', '', False
+    # The longest name tells
+    _, front, behind = max(found, key=lambda one: (one[0], -len(one[1])))
+    return front, behind, misread
+
+
+@lru_cache(maxsize=None)
+def _quest_texts():
+    """
+    Returns:
+        str: What all quest steps say, CN and JP, letters only, a line each
+    """
+    from tasks.story.keywords import QuestTarget
+    return '\n'.join(_cjk_only(text) for target in QuestTarget.instances.values() for text in (target.cn, target.jp))
+
+
+def _letters_too_many(text, boss):
+    """
+    _letters_around() without the words the game itself writes there: 苏亚化的雷冠牦 is the boss of a quest.
+
+    Args:
+        text (str): Letters of a name
+        boss (WorldBoss | None): Expected boss, the one of a quest step has its line for a name
+    """
+    names = _boss_names(boss) if boss is not None else set()
+    front, behind, misread = ('', '', False) if text in names else _letters_around(text)
+    if front and not front.strip(SPECIAL_BOSS_LETTERS):
+        return front, behind, misread
+    # The word of a special one has two letters, or three with its の
+    if len(front) >= 3 and (front.endswith('的') or text in _quest_texts()) or any(text in name for name in names):
+        return '', '', False
+    return front, behind, misread
+
+
 def boss_name_fits(text, boss):
     """
     Args:
@@ -293,14 +383,13 @@ def boss_name_is_special(text, boss=None):
 
     Checks:
     1. Any special/shiny word of either client (`异色` / `異彩`, `星彩`, `珍迹`, `闪光`, `特殊`) anywhere in `text`.
-    2. `KiboSpecial` / `KiboSpecies` names combined with special prefixes/suffixes.
-    3. Letters of such a word are left of it, `彩蓝羽西格尼`, and the rest is the name of a boss.
-    4. When `boss` (`WorldBoss`) is given, detects a >=2-CJK-char prefix/suffix attached to the CN or JP
-       name of `boss` or its pet (handles minor OCR misreads of the `异色`/`星彩` prefix like `异也森彩灵蝶`).
+    2. Letters of such a word are left in front of a known name, `彩蓝羽西格尼`.
+    3. Two or more other letters are in front of it, `是彩环影猴`: the word misread. Any known name, as the bar may be
+       the one of an elite or of a second boss, not of the expected one.
 
     Args:
         text (str): OCR string read from `OCR_BOSS_NAME`
-        boss (WorldBoss | None): Expected boss keyword if known
+        boss (WorldBoss | None): Expected boss keyword if known, its names are plain ones
 
     Returns:
         bool: True if special/shiny (MUST NOT BE ATTACKED), False otherwise
@@ -310,23 +399,23 @@ def boss_name_is_special(text, boss=None):
         return False
     if boss_name_says_special(text):
         return True
-
-    clean_text = _cjk_only(text)
-    if not clean_text:
-        return False
-
-    every = _all_boss_names()
-    if clean_text not in every and clean_text.lstrip(SPECIAL_BOSS_LETTERS) in every:
+    front, _, misread = _letters_too_many(_cjk_only(text), boss)
+    if front and not front.strip(SPECIAL_BOSS_LETTERS):
         return True
+    return len(front) >= 2 and not misread
 
-    if boss is not None:
-        normal_names = _boss_names(boss)
-        if clean_text in normal_names:
-            return False
-        for base in normal_names:
-            if len(base) >= 2 and base in clean_text and len(clean_text) - len(base) >= 2:
-                return True
-    return False
+
+def boss_name_is_unclear(text, boss=None):
+    """
+    Args:
+        text (str): OCR string read from `OCR_BOSS_NAME`
+        boss (WorldBoss | None): Expected boss keyword if known, its names are plain ones
+
+    Returns:
+        bool: If more letters than a known name were read, `也环影猴`: no proof of a plain one, it is read again and
+            not attacked meanwhile
+    """
+    return any(_letters_too_many(_cjk_only(text), boss)[:2])
 
 
 def is_boss_catchable(boss):

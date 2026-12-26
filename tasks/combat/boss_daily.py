@@ -29,6 +29,7 @@ from tasks.combat.boss_catch import (
     boss_bar,
     boss_name_fits,
     boss_name_is_special,
+    boss_name_is_unclear,
     boss_name_ocr,
     is_boss_catchable,
     mask_and_save_boss_screenshot,
@@ -477,7 +478,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, BossCountMixin, FieldWorldGuard, 
                 self.farm_shiny_found('left', name, screenshot=shot)
                 self.field_retreat()
                 return BossCatchOutcome(status='shiny', shiny_name=name, screenshot=shot)
-            plain += bool(boss_name_fits(name, boss))
+            plain += bool(boss_name_fits(name, boss)) and not boss_name_is_unclear(name, boss=boss)
             if plain >= 2 or wait.reached():
                 break
             self.device.screenshot()
