@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from alasio.testing.screenshot import image
 
-from assets.battle_pass.asset import CARD_FIRST_CLAIMED, LEVEL_UP
+from assets.battle_pass.asset import LEVEL_UP
 from tasks.base.page import page_battle_pass
 from tasks.battle_pass.battle_pass import BATTLE_PASS_TAB, BATTLE_PASS_TASK_TAB, OCR_SEASON_LEFT, BattlePass
 from tasks.daily import calls
@@ -68,14 +68,14 @@ class TestAllClaimed:
     @image('battle_pass/task_daily.webp')
     def test_a_task_in_progress(self, main: BattlePass):
         # 星结1只奇波 is open, the two behind it are claimed
-        assert not main.appear(CARD_FIRST_CLAIMED)
+        assert not main.battle_pass_tab_over()
 
     @image('battle_pass/task_daily.webp')
     def test_all_claimed(self, main: BattlePass):
         screen = main.device.image.copy()
         screen[330:595, 212:392] = screen[330:595, 392:572]
         main.device.image = screen
-        assert main.appear(CARD_FIRST_CLAIMED)
+        assert main.battle_pass_tab_over()
 
     @pytest.mark.parametrize('lang', ['cn', 'jp'])
     @image('battle_pass/jp_task_daily.webp')
@@ -84,13 +84,13 @@ class TestAllClaimed:
         set_game_lang(lang)
         try:
             # It has the tick as well, on gold
-            assert not main.appear(CARD_FIRST_CLAIMED)
+            assert not main.battle_pass_tab_over()
         finally:
             set_game_lang('cn')
 
     @image('battle_pass/task_weekly_progress.webp')
     def test_weekly(self, main: BattlePass):
-        assert not main.appear(CARD_FIRST_CLAIMED)
+        assert not main.battle_pass_tab_over()
 
     @image('battle_pass/reward.webp')
     def test_season_left(self, main: BattlePass):
@@ -143,7 +143,7 @@ class TestRests:
         task.ui_ensure = lambda page: None
         task.battle_pass_claim_all = lambda: tab[-1] in claimed
         task.battle_pass_level = lambda: 70
-        task.appear = lambda button: button is CARD_FIRST_CLAIMED and tab[-1] == 'daily'
+        task.battle_pass_tab_over = lambda: tab[-1] == 'daily'
         task.battle_pass_rests = lambda level, over: seen.append((level, over)) or True
         task.run()
         assert seen == [(level, over)] and rests == [('BattlePass', '2026-12-26')]

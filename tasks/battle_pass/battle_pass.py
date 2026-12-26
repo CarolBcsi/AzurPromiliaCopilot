@@ -6,8 +6,9 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.battle_pass.asset import (
-    BATTLE_PASS_CHECK, CARD_FIRST_CLAIMED, CLAIM_ALL, LEVEL_UP, SEASON_START, TAB_REWARD_ON, TAB_TASK_ON,
+    BATTLE_PASS_CHECK, CARD_CLAIMED, CLAIM_ALL, LEVEL_UP, SEASON_START, TAB_REWARD_ON, TAB_TASK_ON,
     TASK_DAILY_ON, TASK_SEASON_ON, TASK_WEEKLY_ON)
+from module.base.button import get_button
 from module.base.server_day import is_week_end
 from module.base.words import has_word
 from module.ocr.ocr import Digit, Ocr
@@ -27,6 +28,8 @@ BATTLE_PASS_TASK_TAB.add_state('daily', check_button=TASK_DAILY_ON)
 BATTLE_PASS_TASK_TAB.add_state('weekly', check_button=TASK_WEEKLY_ON)
 BATTLE_PASS_TASK_TAB.add_state('season', check_button=TASK_SEASON_ON)
 
+# Where a claimed card has its tick, on the first card of the row
+FIRST_CARD_TICK = (325, 484, 375, 528)
 # Level in the badge at the left, e.g. "23" above 游记等级
 OCR_LEVEL = Digit((78, 268, 122, 302), name='OCR_BATTLE_PASS_LEVEL')
 # What is left of the season below the title, 34天7小时 / 13日12時間
@@ -146,6 +149,17 @@ class BattlePass(SoulChoice):
             return 0
         return level
 
+    def battle_pass_tab_over(self):
+        """
+        Returns:
+            bool: If all tasks of the tab are claimed. The cards are sorted when it opens, claimable, in progress and
+                claimed: the first one tells
+
+        Pages:
+            in: page_battle_pass, tab task
+        """
+        return bool(get_button(CARD_CLAIMED).match(self.device.image, search=FIRST_CARD_TICK))
+
     def battle_pass_rests(self, level, over):
         """
         Args:
@@ -177,8 +191,8 @@ class BattlePass(SoulChoice):
         over = set()
         for tab in ('daily', 'weekly', 'season'):
             BATTLE_PASS_TASK_TAB.set(tab, main=self)
-            # The cards are sorted when the tab opens: claimable, in progress, claimed. After a claim they may not be
-            if not self.battle_pass_claim_all() and self.appear(CARD_FIRST_CLAIMED):
+            # After a claim the cards may not be sorted again
+            if not self.battle_pass_claim_all() and self.battle_pass_tab_over():
                 over.add(tab)
 
         logger.hr('Battle pass rewards', level=2)

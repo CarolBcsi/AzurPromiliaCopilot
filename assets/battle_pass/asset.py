@@ -55,10 +55,9 @@ BATTLE_PASS_CHECK = Asset(
         ),
     )
 )
-# The pale green tick of a claimed task card, on the first card of the row. The tick of a claimable one is on gold
-CARD_FIRST_CLAIMED = Asset(
-    path=_path_, name='CARD_FIRST_CLAIMED',
-    search=(325, 484, 375, 528),
+# The pale green tick of a claimed task card, here the second of the row. The tick of a claimable one is on gold
+CARD_CLAIMED = Asset(
+    path=_path_, name='CARD_CLAIMED',
     match=Template.match_template_color,
     template=lambda: (
         Template(
