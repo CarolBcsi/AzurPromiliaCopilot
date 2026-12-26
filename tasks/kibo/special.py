@@ -151,6 +151,8 @@ KIND_CN = {OFF_COLOR: '异色', FLASH: '闪光', STAR_COLOR: '星彩', RARE: '�
 
 # (plane, x, z, time, places she stood at on the way) of the special kibo that were left, for all tasks of the process
 _LEFT = []
+# The same of the 珍迹 ones: none of these is why a 异色 / 闪光 / 星彩 one beside it stays
+_RARE_LEFT = []
 # The same of the signs seen for one look only
 _ONCE = []
 # When a look from the mount for one of these found nothing, time.time()
@@ -322,7 +324,7 @@ def special_left_add(plane, position, now=None, rows=None, stood=()):
 def is_special_left(plane, position, now=None, rows=None, metres=LEFT_METRES):
     """
     Args:
-        rows (list): _LEFT or _ONCE
+        rows (list): _LEFT, _RARE_LEFT or _ONCE
         metres (float): How near
 
     Returns:
@@ -1075,7 +1077,7 @@ class SpecialWatch(SpecialRideLog):
             return False
         row = Census(ConfigFile(self.config, 'census')).near(plane, here, ('rare_kibo',), RARE_METRES,
                                                              since=now - RARE_AGE)
-        if row is None or is_special_left(plane, row[1:3], now=now):
+        if row is None or is_special_left(plane, row[1:3], now=now, rows=_RARE_LEFT):
             return False
         self._rare_position = (row[1], row[2])
         logger.warning(f'附近有珍迹奇波 / 珍迹 kibo near: {self._rare_position} on {plane}')
@@ -1094,7 +1096,7 @@ class SpecialWatch(SpecialRideLog):
         plane, place = self.minimap.plane, position or self.minimap.position
         result = self._special_react(lambda catcher: catcher.rare_run(position))
         # Caught or not, its mark on the census stays for two days
-        special_left_add(plane, place)
+        special_left_add(plane, place, rows=_RARE_LEFT)
         if result not in ('caught', 'gone'):
             return False
         # The next one comes with the next refresh
@@ -1119,7 +1121,7 @@ class SpecialWatch(SpecialRideLog):
         from tasks.kibo.rare_record import RareRecord
         plane = self.minimap.plane
         self.rare_seen_add()
-        if is_special_left(plane, self.minimap.position):
+        if is_special_left(plane, self.minimap.position, rows=_RARE_LEFT):
             logger.info(f'珍迹 kibo on the plate: {name}, left a while ago')
             return False
         if RareRecord.for_config(self.config).is_over(plane):

@@ -74,10 +74,11 @@ def rare_open(config):
 class RareRecord:
     """
     config/<config>.kibo_rare.json: {plane: {'refresh', 'state', 'visited', 'failed', 'given_up', 'position',
-    'tries', 'empty'}}, of the current refresh.
+    'tries', 'empty', 'told'}}, of the current refresh.
 
     state: 'seen' (the notice, not looked for or not found yet), 'found', 'none' (every point looked at), 'done'
     empty: If the last look at the map showed no notice, and none before it
+    told: If the player was told of it on a walk, with SpecialKibo.Rare = notify
     tries: Of catching it, by any task, counted before each one: a try that ends in an error is one too
     """
 

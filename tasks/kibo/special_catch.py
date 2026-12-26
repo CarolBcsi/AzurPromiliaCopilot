@@ -3006,6 +3006,18 @@ class SpecialKiboCatch(SpecialWay):
             row['tries'] = max(row.get('tries', 0) - 1, 0)
             self.rare_record.save()
 
+    def rare_told(self, plane):
+        """
+        Returns:
+            bool: If the player was told of the kibo of a map before, since the last refresh. From now on yes
+        """
+        if plane not in RARE_SPOTS:
+            return False
+        row = self.rare_record.row(plane)
+        told, row['told'] = row.get('told', False), True
+        self.rare_record.save()
+        return told
+
     def rare_week_done(self, plane):
         """
         Args:
@@ -3645,6 +3657,9 @@ class SpecialKiboCatch(SpecialWay):
         if reaction == 'wait':
             self.special_wait(RARE)
         if reaction != 'weaken':
+            if self.rare_told(plane):
+                logger.info(f'珍迹 kibo on {plane}: the player was told of this one')
+                return 'left'
             self.special_report('seen', RARE, ('只提醒，没有靠近，也没有攻击',
                                                'only told you, not approached, not attacked'))
             return 'left'

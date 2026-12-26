@@ -47,6 +47,7 @@ class Device:
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     monkeypatch.setattr(special, '_LEFT', [])
+    monkeypatch.setattr(special, '_RARE_LEFT', [])
     monkeypatch.setattr(special, '_FOLLOWER_DUE', [])
     monkeypatch.setattr(special, '_ONCE', [])
     monkeypatch.setattr(special, '_ONCE_EMPTY', [])
@@ -685,12 +686,14 @@ class TestFight:
         main.__dict__['minimap'] = tracker((x, z + 200.))
         assert not main.handle_rare_plate('星云伊歌') and main._rare_seen is None
         main.minimap.position = (x, z + 9.)
-        monkeypatch.setattr(special, '_LEFT', [])
         for caught in (True, False):
+            special._RARE_LEFT.clear()
             assert main.handle_rare_plate('星云伊欧') is caught
             assert (main.field_special_kibo() is None) is caught
             results.append('left')
-            monkeypatch.setattr(special, '_LEFT', [])
+        # Not gone to a second time, but a 异色 one beside it is no one that was left
+        assert not main.handle_rare_plate('星云伊欧') and results == ['left']
+        assert not main.special_sight_of(MARKER).left
 
     @pytest.mark.parametrize('clear', [True, False])
     def test_strict_after_a_scan(self, config, monkeypatch, clear):
@@ -1395,6 +1398,13 @@ class TestRare:
         config.SpecialKibo.Rare = 'notify'
         main, result = self.run(config, [])
         assert result == 'left' and main.log == [] and main.reports == [('seen', RARE)]
+        # The same one at the next spot: told once, until the next one comes
+        record = main.rare_record
+        main, result = self.run(config, [], rare_record=record)
+        assert result == 'left' and not main.reports
+        record.row(100000)['refresh'] -= 1
+        main, _ = self.run(config, [], rare_record=record)
+        assert main.reports == [('seen', RARE)]
 
 
 class TestAfterFight:
