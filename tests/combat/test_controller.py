@@ -1,6 +1,7 @@
+import pytest
 from alasio.testing.screenshot import image
 
-from tasks.combat.controller import parse_clock, parse_wave
+from tasks.combat.controller import FIELD_STAY, SUPPORT_STAY, parse_clock, parse_wave
 from tasks.combat.combat import Combat
 
 
@@ -366,6 +367,45 @@ class TestKits:
         main_casts = [t for t, slot in game.casts if slot == 1]
         assert len(main_casts) == 4
         assert all(15.5 <= b - a <= 17 for a, b in zip(main_casts, main_casts[1:]))
+
+    @image('combat/hud_xiaoyu.webp')
+    @pytest.mark.parametrize('fill, stay', [(0.3, SUPPORT_STAY), (0.9, FIELD_STAY), (None, FIELD_STAY)])
+    def test_support_leaves_after_its_skill(self, main: Combat, clock, monkeypatch, fill, stay):
+        # A support that cast its skill leaves SUPPORT_STAY after it. FIELD_STAY holds it while its kibo may still cast
+        # or its ring is not read
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(16)
+        main.control_kibo_fill = lambda: fill
+        fielded = len(game.fielded)
+        while game.active != 3:
+            game.run(0.25)
+        assert len(game.fielded) > fielded
+        came = clock.perf_counter()
+        while game.active == 3:
+            game.run(0.25)
+        assert stay <= clock.perf_counter() - came <= stay + 0.75
+        assert game.casts[-1][1] == 3
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_support_done(self, main: Combat, clock, monkeypatch):
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(16)
+        support, dealer = main._control_members[3], main._control_members[1]
+        main._control_pending.clear()
+        for member in (support, dealer):
+            member.cast_here, member.reading = clock.perf_counter(), 0.2
+        assert main._control_support_done(support, 0.3)
+        assert not main._control_support_done(dealer, 0.3)
+        # Its kibo sent a moment ago, the ring not drained yet
+        assert not main._control_support_done(support, 1.)
+        main._control_sent('kibo', clock.perf_counter())
+        assert main._control_support_done(support, 1.)
+        # Noted as taken but the icon is bright, or hidden
+        for reading in (0.98, None):
+            support.reading = reading
+            assert not main._control_support_done(support, 0.3)
+        support.cast_here, support.reading = None, 0.2
+        assert not main._control_support_done(support, 0.3)
 
     @image('combat/hud_xiaoyu.webp')
     def test_buff_of_the_ultimate_visits(self, main: Combat, clock, monkeypatch):

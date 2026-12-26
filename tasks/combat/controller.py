@@ -104,9 +104,15 @@ FIELD_STAY = 2.
 # A switch is taken when the slot on the field changes within this, tried twice, then the slot rests REFUSED_REST
 SWITCH_ACK = 1.5
 REFUSED_REST = 10.
-# A support leaves the field this long after its skill was taken, at the latest after SUPPORT_MAX
+# A support leaves the field this long after its skill was taken, at the latest after SUPPORT_MAX. FIELD_STAY holds it
+# only while its skill is not seen dark or its kibo may still cast. By the logs of 12-24..26 this ends 1 visit in 8
+# about a second earlier (3 s of 322 in 恒溯圜影VII room 2). No sign that the game refuses such a switch: 60 taps
+# 1.4-2 s after the arrival were taken like the later ones, and so were the 9 before that
 SUPPORT_STAY = 1.
 SUPPORT_MAX = 5.
+# The kibo ring of a support from here on fills up during the visit: of 168 visits 12-24..26, 23 had the kibo cast 1-3 s
+# after the skill, and the ring one second after the skill read 0.8 or more in 18 of the 20 it could be read in
+KIBO_NEAR = 0.8
 # A second damage dealer visits for its entry, its skill and their follow-ups while the main one cools down, if the
 # main one has this long to wait for its skill; it leaves when its skill has no charge, at the latest after VISIT_MAX
 VISIT_WAIT = 4.
@@ -1405,7 +1411,24 @@ class CombatController:
             return max(support_cands, key=lambda s: side_map[s])
         return None
 
-    def control_plan(self, member, now, ultimate=False):
+    def _control_support_done(self, member, kibo_fill):
+        """
+        Args:
+            member (Member | None): On the field
+            kibo_fill (float | None): Its kibo skill ring, None if the HUD is hidden
+
+        Returns:
+            bool: If a support of a known team cast its skill on this visit, seen dark on this look, and its kibo has
+                nothing to cast either: SUPPORT_STAY alone holds it then
+        """
+        if not self._control_resolved or member is None or not member.is_support or member.cast_here is None:
+            return False
+        if member.reading is None or member.reading >= SKILL_DIM:
+            # A tap is noted as taken on a small drop too: the icon stayed bright on 10 of 58 such visits (12-25, 12-26)
+            return False
+        return 'kibo' in self._control_pending or kibo_fill is not None and kibo_fill < KIBO_NEAR
+
+    def control_plan(self, member, now, ultimate=False, kibo_fill=None):
         """
         The switch of this look:
         - the team is learned by visiting each slot (SCOUT_STAY each)
@@ -1414,13 +1437,14 @@ class CombatController:
         - the main damage dealer (the first of the team in slot order) keeps the field; another one visits for its
           entry, its skill and their follow-ups while the main one cools down
         - a member whose ultimate has been full off the field for BENCH_FULL comes in for it
-        - no switch during a follow-up, right after an ultimate, before FIELD_STAY, or with the ultimate of the one on
-          the field full (cast first)
+        - no switch during a follow-up, right after an ultimate, before FIELD_STAY (a support that is done waits
+          SUPPORT_STAY alone), or with the ultimate of the one on the field full (cast first)
 
         Args:
             member (Member | None): On the field
             now (float):
             ultimate (bool): The ultimate ring of the one on the field is full on this look
+            kibo_fill (float | None): The kibo skill ring of the one on the field, None if the HUD is hidden
 
         Returns:
             int | None: The slot to put on the field, None to stay
@@ -1431,7 +1455,9 @@ class CombatController:
         if slot is None or self._control_generic or now < self._control_transit:
             return None
         here = now - self._control_arrived
-        if here < FIELD_STAY or now < self._control_followup or now < self._control_stay:
+        if here < FIELD_STAY and not self._control_support_done(member, kibo_fill):
+            return None
+        if now < self._control_followup or now < self._control_stay:
             return None
         if ultimate and now >= self._control_rest.get('ultimate', 0.):
             # Its ultimate is cast before it leaves (not taken twice: it rests, and the member may leave)
@@ -1685,7 +1711,7 @@ class CombatController:
         else:
             skill = (not throttle and not hp_locked and self._field_skill.reached()
                      and now - self._control_arrived >= IDENTIFY_WAIT and now >= self._control_transit)
-        plan = self.control_plan(member, now, ultimate=ultimate and not suppress_burst) if (
+        plan = self.control_plan(member, now, ultimate=ultimate and not suppress_burst, kibo_fill=kibo_fill) if (
             not approach and not throttle) else None
         main_slot = (self._control_main_slot(now)
                      if (burst_window or self._control_rotation_runner is not None) else None)
