@@ -478,10 +478,11 @@ class TestKiboFight:
     def test_the_plate_of_an_elite_is_no_bar(self, clock, tmp_path, monkeypatch, names, seconds):
         # Live 12-24 20:22, a camp: read as `Lv.63ELITE` for a name. It is fought like every enemy
         main, reads = self.elites(clock, monkeypatch, tmp_path, names, seconds=seconds)
-        shot = self.plate()
-        main.device.frame = shot
+        main.device.frame = main.device.image = self.plate()
         main.is_combo = lambda: True
-        assert main.field_fight(timeout=20) == 'timeout'
+        # The game's own auto battle is on in this picture, and would fight it without an input
+        main.is_auto_fighting = lambda: False
+        assert main.field_fight(timeout=8) == 'timeout'
         assert any(kind == 'attack' for kind, *_ in main.inputs)
         assert reads and not main._field_boss_shown
 
@@ -510,6 +511,7 @@ class TestKiboFight:
         monkeypatch.setattr(boss_catch, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
         monkeypatch.setattr(combat_field, 'boss_name_ocr', name)
         main = field(clock, lambda: elite if time.time() - began < 8 else other)
+        main.is_auto_fighting = lambda: False
         assert main.field_fight(timeout=30) == 'shiny'
         # It was fought before, then only away from it
         assert set(hits) == {len(main.inputs) - 1} and hits[0] > 1
