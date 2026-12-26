@@ -26,6 +26,7 @@ The decision, from the amounts the game shows and the user's choice:
 import math
 from dataclasses import dataclass, field
 
+from tasks.kibo.shiny import RARE_SPECIES
 from tasks.map.route.target import select_targets
 from tasks.particle.keywords import ELEMENT_PARTICLE, ParticleCamp
 
@@ -174,8 +175,8 @@ def particle_targets(plane, weights, protected=(), step=YIELD_STEP):
     found = []
     for target in select_targets(plane, categories=('enemy_fixed', 'enemy_random')):
         camp = target_camp(target)
-        if camp is None or target.appear:
-            # Not a particle camp, or one that only stands after a story step
+        if camp is None or target.appear or RARE_SPECIES & set(camp.species):
+            # Not a particle camp, one that only stands after a story step, or a 珍迹 kibo, never one to defeat
             continue
         if any(math.dist(target.position, p) <= PROTECTED_CAMP_M for p in protected):
             continue

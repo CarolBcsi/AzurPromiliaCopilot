@@ -16,9 +16,11 @@ from module.exception import RequestHumanTakeover
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.kibo import special, special_catch, special_plate, special_record
 from tasks.kibo.box_full import KiboBoxFull
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.marker import MinimapSpecial, SpecialMarker
 from tasks.kibo.special import (
-    FLASH, OFF_COLOR, RARE, STAR_COLOR, SpecialSight, special_kind, special_reaction, species_cut)
+    FLASH, OFF_COLOR, RARE, RARE_SPECIES, STAR_COLOR, SpecialSight, is_rare_name, special_kind, special_reaction,
+    species_cut)
 from tasks.kibo.special_catch import IDLE_ROUNDS, SpecialKiboCatch
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate
 from tasks.map.keywords import Teleport
@@ -95,6 +97,22 @@ class TestKind:
         ('星云伊欧', RARE), ('绒心布里尼', RARE), ('异色星云伊欧', OFF_COLOR), ('猎燃狂鲨', ''), ('', '')])
     def test_without_marker(self, name, kind):
         assert special_kind(name, marker=False) == kind
+
+    @pytest.mark.parametrize('text, rare, exact', [
+        ('星云伊欧', True, True), ('绒心布里尼', True, True), ('ネビュリオン', True, True), ('モフリーネ', True, True),
+        ('Lv.45 星云 伊欧.', True, True), ('星彩星云伊欧', True, True), ('星云伊欢', True, False),
+        ('绒必布里尼', True, False), ('ネビュリオソ', True, False), ('星云伊', False, False),
+        ('星云乐乐', False, False), ('', False, False), (None, False, False)])
+    def test_name_of_a_rare_one(self, text, rare, exact):
+        """One character misread still protects it, but allows no hit"""
+        assert (is_rare_name(text), is_rare_name(text, misread=0)) == (rare, exact)
+        assert bool(special_kind(text or '', marker=False) == RARE) == (exact and '星彩' not in text)
+
+    def test_no_other_species_is_rare(self):
+        """Also with one more character misread than what is let pass"""
+        for species in KiboSpecies.instances.values():
+            for name in (species.cn, species.jp, f'星彩{species.cn}', f'異彩の{species.jp}'):
+                assert is_rare_name(name, misread=2) == (species.id in RARE_SPECIES), name
 
     @pytest.mark.parametrize('name, cut', [
         ('闪光乐乐蛙乐乐', '闪光乐乐蛙'), ('星彩乐乐蛙', '星彩乐乐蛙'), ('不认识的', '不认识的'), ('', '')])

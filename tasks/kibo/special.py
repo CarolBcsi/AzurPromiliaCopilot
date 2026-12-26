@@ -30,7 +30,7 @@ from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
     marker_turn, minimap_special, special_markers)
-from tasks.kibo.shiny import RARE_SPECIES
+from tasks.kibo.shiny import RARE_SPECIES, is_rare_name  # noqa: F401 (for the modules that take both from here)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.kibo.special_record import ELITE_NEAR, SpecialPlaces, elite_at
 from tasks.kibo.special_ride import SpecialRideLog
@@ -261,7 +261,7 @@ def special_kind(name, marker=True):
     if marker:
         # With the marker and without a tag in its name: 闪光. Read clean, 「显影松野厕」 was a 星彩松野鹿 (live 12-23)
         return FLASH if is_species_name(name) else ''
-    return RARE if is_rare_name(name) else ''
+    return RARE if is_rare_name(name, misread=0) else ''
 
 
 def is_species_name(name):
@@ -271,16 +271,6 @@ def is_species_name(name):
     """
     from tasks.kibo.keywords import KiboSpecies
     return bool(name) and any(name in (species.cn, species.jp) for species in KiboSpecies.instances.values())
-
-
-def is_rare_name(name):
-    """
-    Returns:
-        bool: If it is the plain name of a 珍迹 kibo, CN or JP
-    """
-    from tasks.kibo.keywords import KiboSpecies
-    names = [n for i in RARE_SPECIES for n in (KiboSpecies.instances[i].cn, KiboSpecies.instances[i].jp) if n]
-    return bool(name) and any(n in name for n in names)
 
 
 def species_cut(name):
@@ -1041,10 +1031,38 @@ class SpecialWatch(SpecialRideLog):
             out: page_main, on foot
         """
         position, self._rare_position = self._rare_position, None
+        plane, place = self.minimap.plane, position or self.minimap.position
         result = self._special_react(lambda catcher: catcher.rare_run(position))
         # Caught or not, its mark on the census stays for two days
-        special_left_add(self.minimap.plane, position)
+        special_left_add(plane, place)
         return result in ('caught', 'gone')
+
+    def handle_rare_plate(self, name):
+        """
+        A plate here has the name of a 珍迹 kibo, nothing else tells one from an ordinary kibo: the task that read it
+        neither attacks it nor throws a card at it, what is done is up to SpecialKibo.Rare as with one on the big map.
+
+        Args:
+            name (str): As read, for the log
+
+        Returns:
+            bool: If it is caught or gone. False if it was left, now or a while ago, or is over until the next one comes
+
+        Pages:
+            in: page_main
+            out: page_main, on foot
+        """
+        from tasks.kibo.rare_record import RareRecord
+        plane = self.minimap.plane
+        if is_special_left(plane, self.minimap.position):
+            logger.info(f'珍迹 kibo on the plate: {name}, left a while ago')
+            return False
+        if RareRecord.for_config(self.config).is_over(plane):
+            logger.info(f'珍迹 kibo on the plate: {name}, over until the next one comes, left alone')
+            return False
+        logger.warning(f'名牌上是珍迹奇波，按「特殊奇波」的珍迹设置处理 / 珍迹 kibo on the plate: {name}')
+        self._rare_position = None
+        return self.handle_rare_kibo()
 
     def special_go_back(self):
         """

@@ -46,7 +46,7 @@ from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, kibo_plates_fast, plate_level, plate_scale
-from tasks.kibo.shiny import catch_plates, is_shiny_name, plate_name
+from tasks.kibo.shiny import catch_plates, is_rare_name, is_shiny_name, plate_name
 from tasks.kibo.shut import FIGHT
 from tasks.kibo.special import RARE_SPECIES
 from tasks.kibo.stock import CardStockRecord
@@ -597,18 +597,20 @@ class KiboCatch(
             plates (list[KiboPlate]): Of catch_plates()
 
         Returns:
-            list[KiboPlate]: The special ones, else those of species the codex lacks, else all. A species never caught
-                has no icon, but not every plate without one is new: a dim icon is missed too
+            list[KiboPlate]: The special ones, 珍迹 too, else those of species the codex lacks, else all. A species
+                never caught has no icon, but not every plate without one is new: a dim icon is missed too
         """
         if len(plates) < 2:
             return plates
-        special = [p for p in plates if is_shiny_name(p.name or '')]
+        # One with the icon was found without its name, and nothing but the name tells a 珍迹 kibo
+        names = [plate_name(self.device.image, p) for p in plates]
+        special = [p for p, name in zip(plates, names) if is_shiny_name(name) or is_rare_name(name)]
         return special or [p for p in plates if self.kibo_is_new(p)] or plates
 
     def kibo_is_new(self, plate):
         """
         Args:
-            plate (KiboPlate): Of catch_plates(), only one without the icon has a name
+            plate (KiboPlate): Of catch_plates()
 
         Returns:
             bool: If the codex lacks its species
@@ -1098,7 +1100,7 @@ class KiboCatch(
                 name = plate_name(self.device.image, plate) if plate is not None else ''
                 if name:
                     logger.attr('KiboPlateName', name)
-                if is_shiny_name(name):
+                if is_shiny_name(name) or is_rare_name(name):
                     # Not the cards of the hunt: its own settings
                     sighted = defended = True
                     if self.farm_special_spot(name, bearing) == 'special':

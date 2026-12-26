@@ -58,7 +58,7 @@ from tasks.home.base import home_coin_guide
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, species_family
 from tasks.kibo.kibo import FOCAL_PX
 from tasks.kibo.plate import plate_scale
-from tasks.kibo.shiny import is_shiny_name, plate_name, unproven_strict
+from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
 from tasks.kibo.special import CLEAR_SECONDS
 from tasks.map.bigmap.scan import areas_meet
 from tasks.map.control.camera_drag import TURN_SECONDS
@@ -757,6 +757,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
 
         Returns:
             list[KiboPlate]: Those that are to stop it
+
+        Raises:
+            ParticleSpecialStop: With the name of a 珍迹 kibo, nothing but that tells one
         """
         gate, image = self._particle_gate, self.device.image
         self._field_own = False
@@ -769,6 +772,9 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
         unsure = gate.filter(self, seen, tags=not calm)
         self._field_own = gate.own
         readings = [gate.reading(image, plate) for plate in seen]
+        rare = next((text for _, text, why in readings if why == 'special' and is_rare_name(text)), '')
+        if rare:
+            raise ParticleSpecialStop(('name', rare))
         if any(why == 'special' for _, _, why in readings):
             self._particle_named, calm = True, False
         if any(species in gate.names.values() for species, _, _ in readings):
@@ -798,6 +804,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             bool: If there is a name on it
         """
         name = plate_name(self.device.image, plate)
+        if is_rare_name(name):
+            raise ParticleSpecialStop(('name', name))
         if is_shiny_name(name):
             self._particle_named = True
         return is_plate_named(name, 'text')
@@ -1297,6 +1305,8 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             self.device.screenshot_interval_set()
             if e.args[0][0] == 'marker' and self.field_special_marker():
                 logger.info('The special kibo is gone, the camp is fought at its next turn')
+                return 'special'
+            if e.args[0][0] == 'name' and is_rare_name(e.args[0][1]) and self.handle_rare_plate(e.args[0][1]):
                 return 'special'
             self.field_kibo_away()
             return 'special'

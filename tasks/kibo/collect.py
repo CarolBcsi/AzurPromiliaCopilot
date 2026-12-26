@@ -709,12 +709,12 @@ class KiboCollectMixin:
         """
         Returns:
             int: 0 if the plate names a species that has its goal, 1 for an unreadable name, that may be a wanted one, 2
-                for the name of a wanted one: it comes before the others of its camp. 3 for a special kibo
+                for the name of a wanted one: it comes before the others of its camp. 3 for a special kibo, 珍迹 too
         """
-        from tasks.kibo.shiny import is_shiny_name, plate_name
+        from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name
         # Without the icon its name was read when it was found
         name = plate.name or plate_name(self.device.image, plate)
-        if is_shiny_name(name):
+        if is_shiny_name(name) or is_rare_name(name):
             return 3
         kibo = KiboSpecies.find_ocr(name) if name else None
         if kibo is None:

@@ -162,6 +162,24 @@ def is_shiny_name(text):
     return bool(text) and has_any_word(text, *SHINY_WORDS)
 
 
+def is_rare_name(text, misread=1):
+    """
+    The other half of is_shiny_name(): a 珍迹 kibo has no word before its name, only its species tells it.
+
+    Args:
+        text (str): A kibo name read off the screen, CN or JP, with a tag, a level or spaces around it at times
+        misread (int): Characters that may be wrong. Every other species, tagged or not, is three and more away from
+            these names. 0 where the answer allows something, as a hit on a 珍迹 kibo (special_kind)
+
+    Returns:
+        bool: If it is the name of a species of RARE_SPECIES
+    """
+    clean = _clean(text)
+    names = [name for i in RARE_SPECIES for name in (KiboSpecies.instances[i].cn, KiboSpecies.instances[i].jp) if name]
+    return any(sum(a != b for a, b in zip(name, clean[at:])) <= misread
+               for name in names for at in range(len(clean) - len(name) + 1))
+
+
 def enemy_proof(groups=(), name='', species=(), special=False):
     """
     Whether an enemy can be a special kibo. Every task that attacks in the open world asks here.
@@ -175,7 +193,7 @@ def enemy_proof(groups=(), name='', species=(), special=False):
     Returns:
         str: PROOF_SPECIAL, never attacked; PROOF_ORDINARY; PROOF_UNPROVEN if nothing tells
     """
-    if special or is_shiny_name(name):
+    if special or is_shiny_name(name) or is_rare_name(name):
         return PROOF_SPECIAL
     if groups and all(group in ORDINARY_GROUPS for group in groups):
         return PROOF_ORDINARY

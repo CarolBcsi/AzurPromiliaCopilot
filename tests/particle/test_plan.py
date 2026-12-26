@@ -3,6 +3,7 @@ import math
 from dev_tools.particle_extract import Tables, random_list
 from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.shiny import RARE_SPECIES
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import select_targets
@@ -69,6 +70,12 @@ class TestData:
 
 
 class TestDecision:
+    def test_no_rare_kibo(self):
+        """Up to 0.4.60 the camp of the 珍迹 kibo of each map was one to defeat, for its 微粒"""
+        for plane in (100000, 101000):
+            found = particle_targets(plane, dict.fromkeys(PARTICLE_CURRENCY.values(), 1.))
+            assert found and not any(RARE_SPECIES & set(target_camp(target).species) for target in found)
+
     def test_targets(self):
         caps = {702: 7000}
         goals = particle_targets_of(caps, 0)
