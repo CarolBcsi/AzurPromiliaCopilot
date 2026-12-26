@@ -692,7 +692,7 @@ def _read_and_play(ui, spec, sign, holes):
     post = post or _front(sign, positions)
     logger.info(f'T24 pl={spec.id}: post {post.point}, view {post.view:.0f}')
     # The view stands for the whole round. Before it begins there is time to turn it
-    ui.camera_set(post.view, threshold=10)
+    ui.camera_set((post.view - GotoController.CONE_OFFSET) % 360., threshold=10)
     previous = False
     quiet = time.monotonic()
     stepped = False
