@@ -77,6 +77,19 @@ def test_what_is_too_high_for_one_flight_takes_two():
     assert [s.how for s, _ in plan.steps(way)].count('lift') == 2
 
 
+def test_the_longer_way_is_known_to_the_rest_of_a_group():
+    # Down in a pit: a flight from there takes the lower seed, which is counted already, and is too low for the other
+    field = course()
+    x, z = field.place(np.indices((field.rows, field.columns)))
+    field.floors[(abs(x + 10) < 4) & (abs(z) < 4), 0] = -6.
+    plan = Planner(field, [(2., 0., 1.6), (4., 0., 4.9)])
+    assert plan.groups == [0b11]
+    start = plan.start((-10., 0.), -6.)
+    assert {move.seeds for move in plan._known_direct(start[1])} == {0b01}
+    way = plan.search(start, 0b10)
+    assert not way.left and sum(s.how == 'lift' for s, _ in plan.steps(way)) == 2
+
+
 def test_the_way_keeps_off_a_hole_she_does_not_come_out_of_on_foot():
     field = course()
     rows, columns = np.indices((field.rows, field.columns))
