@@ -1,6 +1,7 @@
 """The name of a special kibo out of all looks at its plate"""
 import itertools
 from collections import deque
+from dataclasses import replace
 from functools import lru_cache
 from types import SimpleNamespace
 
@@ -10,9 +11,9 @@ import pytest
 
 from tasks.kibo import catch, name_votes, special_catch
 from tasks.kibo.box_record import BoxKibo
-from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords import KiboDna, KiboSpecies
 from tasks.kibo.name_votes import NameVotes, known_names, line_fits, name_by_picture, read_name, species_near, split_tag
-from tasks.kibo.release import ReleasePolicy, release_plan, specials_unseen
+from tasks.kibo.release import ReleasePolicy, is_special, protected, release_plan, specials_unseen
 from tasks.kibo.shiny import SHINY_RECORD_LIMIT, ShinyRecord
 from tasks.kibo.special_catch import SpecialKiboCatch
 from tasks.kibo.special_plate import SpecialPlate, level_below, special_plate_read, special_plates
@@ -357,5 +358,17 @@ class TestRelease:
         kibo = [BoxKibo(house=1, row=0, col=c, species_id=500365, level=1, verdict='ordinary', reads=2,
                         shiny=c < marked) for c in range(6)]
         assert (500365 in specials_unseen(kibo, got)) != go
+        # Only the pill 特殊, as under the 菜鸡 of the story: it is none of the special ones the record counts
+        story = [replace(k, shiny=False, rare=k.shiny, verdict='special' if k.shiny else k.verdict) for k in kibo]
+        assert (500365 in specials_unseen(story, got)) == bool(got.get(500365))
         plan = release_plan(kibo, ReleasePolicy(mode='always', keep_count=3), specials=got)
         assert bool(plan.go) == go and not any(k.shiny for k in plan.go)
+
+    def test_what_makes_one_special(self):
+        kibo = BoxKibo(house=1, row=0, col=0, species_id=500024, verdict='special')
+        flash = next(dna for dna in KiboDna.instances.values() if dna.rarity == 6)
+        assert not is_special(kibo) and not is_special(replace(kibo, rare=True))
+        for change in (dict(shiny=True), dict(starlight=True), dict(genes=[flash.cn]),
+                       dict(species_id=500220), dict(species_id=500313)):
+            assert is_special(replace(kibo, **change)), change
+            assert protected(replace(kibo, verdict='ordinary', reads=2, **change)) == '特殊奇波'

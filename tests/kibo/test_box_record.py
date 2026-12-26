@@ -114,8 +114,10 @@ class TestRelease:
         assert one not in release_plan(rows, policy).go
 
     def test_good_stat_with_a_bad_factor_stays(self, tmp_path):
-        good = kibo(0, species=IO, stats={'atk': 'SS'}, genes=['好胜·普通', '鲁莽'])
-        rows = judged(tmp_path, [good] + [kibo(i, species=IO) for i in range(1, 5)]).kibo
+        # 攻击 is recommended for it
+        alby = KiboSpecies.find('黄羽阿尔比').id
+        good = kibo(0, species=alby, stats={'atk': 'SS'}, genes=['好胜·普通', '鲁莽'])
+        rows = judged(tmp_path, [good] + [kibo(i, species=alby) for i in range(1, 5)]).kibo
         plan = release_plan(rows, ReleasePolicy(mode='always', keep_count=1, grade_ceiling='SSS'))
         assert good not in plan.go and '攻击 SS' in plan.stay[good.slot]
 
@@ -178,6 +180,7 @@ class TestPartnersKept:
         dict(locked=True), dict(crown=True), dict(any_crown=True), dict(shiny=True), dict(starlight=True),
         dict(rare=True), dict(used=True), dict(working=True), dict(reads=1), dict(level=20), dict(gold=1),
         dict(genes=['全能']), dict(genes=['胆识·优良']), dict(genes=['乱码乱码']), dict(unread=['factors']),
+        dict(sign='装扮'), dict(sign='标记'),
     ])
     def test_no_other_rule_changes(self, tmp_path, change):
         rows = self.box(tmp_path, **change)

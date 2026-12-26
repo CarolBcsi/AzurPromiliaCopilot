@@ -17,7 +17,8 @@ from tasks.kibo_grow.train import (
     train_series, train_stats, trained_species, wanted_families)
 from tasks.kibo_planner.model import KiboGoal, KiboPlan
 
-IO = KiboSpecies.find('星云伊欧').id
+# Any but the 珍迹, which are never partners: 攻击 and 暴击率 are recommended for it
+IO = KiboSpecies.find('黄羽阿尔比').id
 RULES = TrainRules()
 PLENTY = 100000
 
@@ -73,8 +74,8 @@ def test_trained_species(monkeypatch, members, queued, names):
     config = SimpleNamespace(cross_get=lambda task, group, arg, default=None: values[arg])
     monkeypatch.setattr(train, 'ConfigFile', lambda config, name: SimpleNamespace(
         load=lambda: {'kibo_targets': [{'kibo': '火花雀'}]}))
-    goal = KiboGoal(goal_id='a', pillar=1, kind='combat_build', species_id=IO, species_name='星云伊欧', owner='源千代',
-                    current_species_id=IO)
+    goal = KiboGoal(goal_id='a', pillar=1, kind='combat_build', species_id=500220, species_name='星云伊欧',
+                    owner='源千代', current_species_id=500220)
     monkeypatch.setattr(train, 'kibo_plan_load', lambda config: KiboPlan(goals=[goal]))
     assert trained_species(config) == {KiboSpecies.find(name).id for name in names}
 
@@ -112,10 +113,14 @@ class TestPartner:
         dict(any_crown=True), dict(used=True), dict(working=True), dict(level=20), dict(reads=1),
         dict(unread=['factors']), dict(genes=[]), dict(genes=['开朗·优良']), dict(genes=['好战·卓越']),
         dict(genes=['全能']), dict(marked=0), dict(marked=int(time.time()) - 86400), dict(score=4000),
-        dict(species=KiboSpecies.find('小黑小白').id)])
+        dict(species=KiboSpecies.find('小黑小白').id), dict(sign='装扮'), dict(sign='标记')])
     def test_never(self, change):
         assert partner_stays(kibo(1, 'ACCCCC'), main(), RULES) == ''
         assert partner_stays(kibo(1, 'ACCCCC', **change), main(), RULES)
+
+    def test_a_rare_one(self):
+        """Not even for a kibo of its own species"""
+        assert partner_stays(kibo(1, 'ACCCCC', species=500220), main(species=500220), RULES) == '特殊奇波'
 
     def test_grade(self):
         for grades in ('SCCCCC', 'ACCSCC'):

@@ -342,7 +342,7 @@ def partner_houses(box: Sequence[BoxKibo], species: FrozenSet[int], rules: Train
     for kibo in box:
         if kibo.species_id in species and server_day(kibo.marked) != server_day():
             looked_at = replace(
-                kibo, marked=int(time.time()), reads=max(kibo.reads, READS), used=False, working=False)
+                kibo, marked=int(time.time()), reads=max(kibo.reads, READS), used=False, working=False, sign='')
             if not partner_stays(looked_at, replace(kibo, house=0, row=0, col=0, score=-1), rules):
                 out.add(kibo.house)
     return out

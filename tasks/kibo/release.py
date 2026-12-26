@@ -19,9 +19,10 @@ from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from module.config.config_file import ConfigFile
 from tasks.kibo.box_record import RAISED_LEVEL, BoxKibo
-from tasks.kibo.box_rules import parse_kibo_genes
+from tasks.kibo.box_rules import KIBO_SIGNS, parse_kibo_genes
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.value import FACTOR_GOLD, FACTOR_PURPLE, ORDINARY, PARTNER, SPECIAL, STAT_ATTR, grade_rank
+from tasks.kibo.value import (
+    FACTOR_GOLD, FACTOR_PURPLE, FACTOR_SHINY, ORDINARY, PARTNER, RARE_SPECIES, STAT_ATTR, grade_rank)
 from tasks.kibo_planner.catalog import family_chain
 from tasks.kibo_planner.model import kibo_plan_load
 
@@ -107,7 +108,7 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, p
     """
     if kibo.locked:
         return '已上锁'
-    if kibo.shiny or kibo.starlight or kibo.rare:
+    if kibo.rare or is_special(kibo):
         return '特殊奇波'
     if kibo.crown or kibo.any_crown:
         return '带皇冠'
@@ -117,6 +118,8 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, p
         return '角色携带或编队中'
     if kibo.working:
         return '家园工作中'
+    if kibo.sign:
+        return KIBO_SIGNS.get(kibo.sign, kibo.sign)
     if kibo.verdict != ORDINARY and not (kibo.verdict == PARTNER and partners == PARTNERS_PLANNED):
         return '，'.join(kibo.reasons) or kibo.verdict
     if kibo.reads < reads:
@@ -128,6 +131,15 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, p
     if kibo.species_id in families:
         return '养成 / 图鉴目标的种类'
     return ''
+
+
+def is_special(kibo: BoxKibo) -> bool:
+    """
+    If it is 异色, 闪光, 星彩 or 珍迹. The pill 特殊 (`rare`) does not tell it: the kibo of the story have it (菜鸡,
+    乌尔), and one of those stood for a special one of its line that was not seen. The 珍迹 in the box have none.
+    """
+    return kibo.shiny or kibo.starlight or kibo.species_id in RARE_SPECIES or any(
+        g.matched and g.rarity >= FACTOR_SHINY for g in parse_kibo_genes(kibo.genes))
 
 
 def specials_unseen(kibo: Sequence[BoxKibo], got: Dict[int, int]) -> FrozenSet[int]:
@@ -142,7 +154,7 @@ def specials_unseen(kibo: Sequence[BoxKibo], got: Dict[int, int]) -> FrozenSet[i
         frozenset[int]: The lines with fewer marked in the box than there are by the record, of a species or of what
             it evolves into: one was overlooked or is gone. None of such a line goes then
     """
-    marked = Counter(k.species_id for k in kibo if k.shiny or k.starlight or k.rare or k.verdict == SPECIAL)
+    marked = Counter(k.species_id for k in kibo if is_special(k))
     out = set()
     for line in {tuple(s.id for s in family_chain(ident)) or (ident,) for ident in got}:
         # From the last stage back: one too many there was a stage before when the player got it

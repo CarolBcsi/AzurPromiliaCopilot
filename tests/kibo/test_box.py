@@ -563,6 +563,20 @@ class TestStrategy:
         main.run()
         assert count(main) == 1 and BoxRecord.for_config(main.config).differs == 0
 
+    @pytest.mark.parametrize('change', [dict(rewards=0), dict(asks_first='其中包括高等级奇波')])
+    def test_the_list_was_right_though_nothing_went(self, make, change):
+        """The rewards of the day are used up, or the game asks: no run in a row with other kibo than those listed"""
+        main = make({1: row(5)}, ReleaseMode='always')
+        main.releases = True
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        record.differs = 2
+        record.save()
+        for key, value in change.items():
+            setattr(main.device, key, value)
+        main.run()
+        assert count(main) == 5 and BoxRecord.for_config(main.config).differs == 0
+
     def test_a_question_instead_of_the_page(self, make):
         main = make({1: row(5)}, ReleaseMode='always')
         main.releases, main.device.asks_first = True, '其中包括高等级奇波'
@@ -805,6 +819,31 @@ class TestMarks:
             (1, 0, 0): (False, False, False), (1, 0, 1): (True, False, False), (1, 0, 2): (False, False, False),
             (2, 0, 0): (False, True, False), (2, 0, 1): (False, True, True)}
         assert len(opened) == 1 and not main.device.release and not main.device.picked and not main.device.stray
+
+    @pytest.mark.parametrize('sign, seen', [('装扮', 1), ('标记', 1), ('标记', 2)])
+    def test_a_sign_keeps_it(self, make, monkeypatch, sign, seen):
+        """Seen with the pills of the house, or not before the kibo is about to be selected"""
+        main = make({1: row(5)}, ReleaseMode='always')
+        main.releases = True
+        was, looks = main.box_release_open, []
+        main.box_release_open = lambda: looks.append(1) or was()
+        monkeypatch.setattr('tasks.kibo.box_inspector.kibo_slot_sign',
+                            lambda img, r, c, pill_above=False: sign if (r, c) == (0, 2) and len(looks) >= seen else '')
+        main.run()
+        looks.clear()
+        main.run()
+        assert set(main.device.houses[1]) == {(0, 2)} if seen == 1 else (0, 2) in main.device.houses[1]
+        kibo = BoxRecord.for_config(main.config).at(1, 0, 2)
+        assert (kibo.sign, kibo.used, kibo.working) == (sign if seen == 1 else '', False, False)
+
+    def test_a_sign_hides_no_score(self, make, monkeypatch):
+        """Another kibo with a sign stands in the slot: a pill lies over its score, the sign does not"""
+        main, record, _ = self.looked(make, monkeypatch, {})
+        monkeypatch.setattr('tasks.kibo.box_inspector.kibo_slot_sign',
+                            lambda img, r, c, pill_above=False: '装扮' if (r, c) == (0, 1) else '')
+        assert main.box_marks([1], record) == ({1: {(0, 1): '装扮'}}, set()) and record.at(1, 0, 1).sign == '装扮'
+        main.device.scores[1, 0, 1] = 5555
+        assert main.box_marks([1], record) == ({1: {(0, 1): '装扮'}}, {1})
 
     def test_a_mark_that_is_gone(self, make, monkeypatch):
         marks = {(1, 0, 1): '家园中'}

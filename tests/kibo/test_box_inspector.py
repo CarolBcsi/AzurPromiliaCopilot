@@ -37,17 +37,20 @@ from tasks.kibo.box_inspector import (
     kibo_slot_button,
     kibo_slot_center,
     kibo_slot_has_crown,
+    kibo_slot_has_pill,
     kibo_slot_is_locked,
     kibo_slot_is_occupied,
     kibo_slot_is_selected,
     kibo_slot_release_status,
     kibo_slot_score,
+    kibo_slot_sign,
+    kibo_species_named,
     kibo_stat_grade,
     release_only_rewards,
     release_page_rewards,
     release_page_scores,
 )
-from tasks.kibo.box_rules import BoxReleasePolicy, KiboRecord, evaluate_kibo
+from tasks.kibo.box_rules import SIGN_OUTFIT, SIGN_UNKNOWN, BoxReleasePolicy, KiboRecord, evaluate_kibo
 from tasks.kibo.shiny import is_shiny_name
 from tests.home.test_sale import collection
 from tests.sim import SimDevice
@@ -721,6 +724,41 @@ class TestSpecial:
         # The top row had 23 gold px of the 22 asked for
         assert locks('box_locks') == [(0, 4), (0, 5), (1, 1), (2, 4), (3, 4)]
         assert locks('box_bronze_crown') == []
+
+
+def test_a_special_name_two_species_have():
+    """There are two 苗鸡 and two 菜鸡: a 星彩 one of them was read as no species at all"""
+    for name in ('苗鸡', '菜鸡', '椒鸡'):
+        species = kibo_species_named(name)
+        assert species is not None and all(kibo_species_named(word + name) == species for word in ('星彩', '异色'))
+
+
+class TestSigns:
+    @staticmethod
+    def signs(img):
+        return {(r, c): sign for r, c in box_occupied_slots(img) if (
+            sign := kibo_slot_sign(img, r, c, pill_above=r > 0 and kibo_slot_has_pill(img, r - 1, c)))}
+
+    def test_new_and_red_marks_say_nothing(self):
+        """30 NEW and red "!" each, and in the last one the frame of the slot selected"""
+        assert self.signs(image_load(collection('kibo/box_locks.webp'))) == {}
+        assert self.signs(image_load(collection('kibo/jp_release_selected.webp'))) == {(3, 3): SIGN_UNKNOWN}
+
+    def test_only_kibo_with_a_pill_reach_so_far(self):
+        img = image_load(collection('kibo/jp_release_mode.webp'))
+        assert all(kibo_slot_has_pill(img, *slot) for slot in self.signs(img))
+
+    @pytest.mark.parametrize('x, y, sign', [
+        (-46, -8, SIGN_OUTFIT), (-46, -46, SIGN_UNKNOWN), (34, -46, SIGN_UNKNOWN), (34, -8, SIGN_UNKNOWN)])
+    @pytest.mark.parametrize('colour', [(150, 120, 200), (90, 200, 120), (40, 40, 40)])
+    def test_any_other_sign(self, x, y, sign, colour):
+        """12 by 14 px at each of the corners, on slots with NEW, a red "!", at the edges and in the middle"""
+        was = image_load(collection('kibo/box_locks.webp'))
+        for row, col in ((0, 0), (2, 2), (4, 2), (4, 5)):
+            img = was.copy()
+            left, top = 126 + 104 * col + x, 114 + 111 * row + y
+            img[top:top + 14, left:left + 12] = colour
+            assert self.signs(img) == {(row, col): sign}
 
 
 class TestReleaseModeJP:

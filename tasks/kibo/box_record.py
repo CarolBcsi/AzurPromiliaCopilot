@@ -58,6 +58,8 @@ class BoxKibo:
     # Unix time of the look that told these two, 0 if there was none since a task of APC last gave a kibo of this
     # species a place, see marks_drop(): only the 放生 mode shows them
     marked: int = 0
+    # The sign that look found at a corner of its slot, see kibo_slot_sign(): '' if there was none
+    sign: str = ''
     # Parts of the panel that were not read (KiboRecord.unread)
     unread: List[str] = field(default_factory=list)
     # Times it was read with the same result
