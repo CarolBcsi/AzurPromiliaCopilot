@@ -1,10 +1,14 @@
 from types import SimpleNamespace
 
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.home.cook.asset import COOK_START
 from assets.home.farm.asset import FARM_COLLECT, SEED_DEPOSIT, SEED_SLOT_EMPTY
 from assets.home.hub.asset import HOME_COLLECT, HOME_COLLECT_RANCH
+from module.exception import (
+    ChestKeptError, EmulatorNotRunningError, FieldCombatBlockedError, GameBugError, GameNotRunningError,
+    GamePageUnknownError, GameStuckError, GameTooManyClickError, GuideWaitsError, RequestHumanTakeover, TaskStop)
 from tasks.base.page import (
     page_home, page_home_building, page_home_cook, page_home_farm, page_home_food, page_home_order, page_home_seed,
     page_main, page_menu)
@@ -541,26 +545,33 @@ class TestHubSatiety:
 
 
 class TestHomeOrder:
-    def run(self, monkeypatch, loop=None, sell=False, surplus=False, due=True):
+    def run(self, monkeypatch, loop=None, sell=False, surplus=False, due=True, stuck=None, way_out=True):
         """
         Args:
             loop (dict | None): What 家园循环模式 would sell if it leads
             sell (bool): Home.SellBoosted
             surplus (bool): Home.SellSurplus
             due (bool): If the list was not read for these goods today
+            stuck (dict | None): Name of a chore -> the error it ends with
+            way_out (bool): If the game comes back to page_main then
         """
         from tasks.home import home
-        done = []
+        done = self.done = []
         on = SimpleNamespace(Enable=True, Day='', Buy=True, MaxSubmit=15, SellBoosted=sell, SellSurplus=surplus,
                              RunInterval=4)
+        self.tech = SimpleNamespace(Enable=True, Day='')
         config = SimpleNamespace(
-            HomeCollect=on, HomeFeed=on, HomeLabour=on, HomeRanch=on, HomeBuild=on, HomeFarm=on, HomeTech=on,
+            HomeCollect=on, HomeFeed=on, HomeLabour=on, HomeRanch=on, HomeBuild=on, HomeFarm=on, HomeTech=self.tech,
             HomeTotem=on, HomeForge=on, HomeOrder=on, HomeFruitTree=on, Home=on,
             task_call=lambda name, force_call: done.append(name), task_delay=lambda **kwargs: done.append('delay'))
         monkeypatch.setattr(home, 'home_coin_guide', lambda _: False)
         monkeypatch.setattr(home, 'home_guide_leads', lambda _: False)
         monkeypatch.setattr(home, 'quests_call', lambda *_: done.append('quests'))
+        monkeypatch.setattr(home, 'save_error_zip', lambda *_: done.append('zip'))
         main = home.Home.__new__(home.Home)
+        main.device = SimpleNamespace(stuck_record_clear=lambda: None, click_record_clear=lambda: None,
+                                      dialog_deque=[], screenshot_deque=[])
+        main.ui_rescue_main = lambda: done.append('rescue') or way_out
         main.config = config
         main.hub_chips = {'workers': 1}
         main.table_low = lambda: True
@@ -569,14 +580,25 @@ class TestHomeOrder:
         for name in ('loop_begin', 'home_state'):
             setattr(main, name, lambda: None)
         main.ui_ensure = main.loop_end = lambda _: None
-        main.home_needs_save = lambda *_, **__: None
+        self.needs = []
+        main.home_needs_save = lambda *_, **needs: self.needs.append(needs)
         main.loop_leads = lambda: loop is not None
         main.loop_sale_goods = lambda: done.append('LoopSale') or loop
         main.loop_surplus_due = lambda: due
         main.sell_guide_goods = lambda **kwargs: done.append(('sale', kwargs))
+
+        def chore(name):
+            def run():
+                if stuck and name in stuck:
+                    raise stuck[name](name)
+                done.append(name)
+                return 1
+            run.__name__ = name
+            return run
+
         for name in ('collect_all', 'feed', 'labour', 'ranch', 'construct', 'farm', 'tech', 'totem_buy', 'forge',
                      'order_submit_all', 'expand', 'build', 'totem_scene', 'fruit_trees'):
-            setattr(main, name, lambda name=name: done.append(name) or 1)
+            setattr(main, name, chore(name))
         home.Home.run(main)
         return done
 
@@ -587,6 +609,39 @@ class TestHomeOrder:
         walks = [done.index(name) for name in ('expand', 'build', 'fruit_trees')]
         assert min(walks) > max(done.index(name) for name in ('farm', 'construct', 'order_submit_all', 'quests'))
         assert done[-1] == 'delay'
+
+    def test_a_stuck_chore_costs_itself(self, monkeypatch):
+        # live 12-26 14:49: the feeding ended the visit, twice, and nothing after it was done
+        goods = {'森镜木鼓': (None, True)}
+        whole = self.run(monkeypatch, loop=goods, sell=True)
+        assert self.tech.Day
+        for name, error in (('feed', GameTooManyClickError), ('tech', GameStuckError), ('expand', GameStuckError)):
+            done = self.run(monkeypatch, loop=goods, sell=True, stuck={name: error})
+            at = done.index('zip')
+            assert done[at:at + 2] == ['zip', 'rescue']
+            # what comes after 家园扩建 walks through the same scene
+            lost = [name] if name != 'expand' else ['expand', 'build', 'totem_scene', 'fruit_trees']
+            assert done[:at] + done[at + 2:] == [step for step in whole if step not in lost]
+            # tried again on the next visit
+            assert bool(self.tech.Day) == (name != 'tech')
+
+    def test_needs_of_the_visit_before(self, monkeypatch):
+        # HomeProduce would use up what the forge and the buildings are to get
+        for name, noted in (('farm', 1), ('forge', 0), ('construct', 0)):
+            self.run(monkeypatch, stuck={name: GameStuckError})
+            assert len(self.needs) == noted
+
+    def test_more_than_a_chore(self, monkeypatch):
+        click = GameTooManyClickError
+        for stuck, way_out in (({'feed': click, 'farm': click}, True), ({'feed': click}, False),
+                               ({'feed': GuideWaitsError}, True), ({'feed': FieldCombatBlockedError}, True),
+                               ({'feed': ChestKeptError}, True), ({'feed': GameNotRunningError}, True),
+                               ({'feed': EmulatorNotRunningError}, True), ({'feed': GamePageUnknownError}, True),
+                               ({'feed': GameBugError}, True), ({'feed': RequestHumanTakeover}, True),
+                               ({'feed': TaskStop}, True), ({'feed': KeyError}, True)):
+            with pytest.raises(stuck['feed']):
+                self.run(monkeypatch, stuck=stuck, way_out=way_out)
+            assert 'forge' not in self.done and 'delay' not in self.done
 
     def test_loop_sells_with_its_switch_only(self, monkeypatch):
         goods = {'森镜木鼓': (None, True)}
