@@ -1251,6 +1251,12 @@ def test_one_turn_for_each_plate_behind_something(monkeypatch, looks, turns):
     assert _covered(monkeypatch, *looks)[0]._particle_cover_turns == turns
 
 
+def test_the_plate_beside_it_does_not_answer_for_it(monkeypatch):
+    # Behind the one that is read after the turn, it is not gone. Here the camp's own kibo stand, no other plate counts
+    ui, done = _covered(monkeypatch, {MENU: UNREAD, (1010, 300): READ_OWN}, *[{OPEN: READ_OWN}] * 3)
+    assert [plate.crowd for plate in ui._particle_unsure] == [2] and 'attack' not in done and 'lock' not in done
+
+
 def test_a_plate_of_unknown_size_is_not_found_again(monkeypatch):
     monkeypatch.setattr(farm, 'plate_scale', lambda image, plate: 0)
     ui, _ = _covered(monkeypatch, {SQUAD: UNREAD}, {OPEN: READ_OWN}, {OPEN: READ_OWN})
