@@ -5,12 +5,15 @@ import io
 import os
 import platform
 import zipfile
+from datetime import datetime
 
+from alasio.ext import env
 from alasio.ext.cache import cached_property_threadsafe
+from alasio.logger import logger
 from alasio.logger.error import ErrorZipWriter, extract_last_task
 
 from module.base.lang import game_lang
-from module.base.private import hide_names
+from module.base.private import hide_names, is_login_banner, learn_from_plate, privacy_mask
 from module.pause import apc_version
 
 
@@ -57,3 +60,27 @@ class ErrorZip(ErrorZipWriter):
             task = io.BytesIO()
             extract_last_task(file, task)
             target_fd.write(hide_names(task.getvalue()))
+
+
+def save_error_zip(config, device):
+    """
+    As upstream, with masked screenshots, and a log that says which APC wrote it and opens with every unzip. Nothing
+    with Error.SaveError off.
+
+    Args:
+        config (Config):
+        device (Device): Of the task that failed, its last screenshots
+    """
+    if not config.Error.SaveError:
+        return
+    path = f'log/error/{datetime.now():%Y-%m-%d_%H-%M-%S-%f}_{config.config_name}.zip'
+    logger.warning(f'Saving error: {path}')
+    # Before they are masked: the log has to lose the nickname as well. A page may just fade in on another frame
+    plates = [learn_from_plate(data['image']) for data in device.screenshot_deque]
+    banner = any(is_login_banner(data['image']) for data in device.screenshot_deque)
+    for data in device.screenshot_deque:
+        data['image'] = privacy_mask(data['image'], plates=any(plates), banner=banner)
+    with ErrorZip(env.PROJECT_ROOT.joinpath(path), error_header(config)) as archive:
+        archive.add_log(logger._writer.file)
+        for file, image in device.screenshot_deque_iter():
+            archive.add_image(image, file)

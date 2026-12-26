@@ -63,6 +63,12 @@ def food_stars():
 # A working kibo spends 1 satiety every 576 s on gathering/ranch/hatchery jobs (HomeLaborJob = 6.25/h)
 KIBO_SATIETY_PER_HOUR = 6.25
 FEED_MARGIN = 1.5
+# So much of the capacity is a full table. Whole foods only go on it and the kibo eat on, the last of it is never
+# reached: with 30700 as the target a dish of 103 was tapped at 30641 until GameTooManyClickError, twice, and the visits
+# ended there (live 12-26 14:49). The smallest table holds 3000 and the biggest food gives 110: below this one fits
+FEED_FULL = 0.95
+# Taps in a row that lay nothing: the table takes no more
+FEED_MISSES = 2
 # Extra satiety buffer so a mid/high production batch does not empty the table and trigger the -40% fatigue penalty
 PRODUCTION_SATIETY_BUFFER = 600
 # 野果鉴别 can raise common wild fruit from +1 to +2. The inventory label is the live value.
@@ -84,6 +90,18 @@ def satiety_boosts():
         if SATIETY_BUFF in tech.buffs and str(tech.buff_params).isdigit():
             out.add(int(tech.buff_params))
     return tuple(sorted(out))
+
+
+def table_goal(target, total):
+    """
+    Args:
+        target (int): HomeFeed.feed_target()
+        total (int): Capacity of the table
+
+    Returns:
+        int: Satiety to fill the table to
+    """
+    return min(target, int(total * FEED_FULL))
 
 
 def satiety_fits(food_satiety, label):
@@ -272,16 +290,17 @@ class HomeFeed(HomeStrip):
 
     def feed_table(self, target, foods):
         """
-        Put whole food stacks on the table until satiety reaches the target.
-        One click on a stack puts all of it.
+        Put whole food stacks on the table until satiety reaches the target, or the table is full.
+        One click on a stack puts all of it, as much as fits.
 
         Pages:
             in: page_home_food
             out: page_home_food
         """
         fed = 0
-        satiety = None
         food, seen = None, 0
+        # the last stack is still on its way to the table, taps in a row that laid nothing
+        flying, missed = False, 0
         wait = Timer(5, count=10)
         for _ in self.loop(skip_first=False):
             if not self.on_page(page_home_food):
@@ -292,12 +311,20 @@ class HomeFeed(HomeStrip):
                 continue
             if food is not None and current > seen:
                 self.food_laid(food, current - seen)
+                flying, missed = False, 0
             seen = current
-            if satiety is not None and current == satiety and not wait.reached():
-                # the last stack is still flying to the table
-                continue
-            if current >= target:
-                logger.info(f'Satiety {current} reached target {target}')
+            if flying:
+                # the kibo eat meanwhile, less than before is no stack that arrived
+                if not wait.reached():
+                    continue
+                flying = False
+                missed += 1
+                if missed >= FEED_MISSES:
+                    logger.warning(f'Satiety {current}/{total}, the table takes no more {food.cn}')
+                    break
+            goal = table_goal(target, total)
+            if current >= goal:
+                logger.info(f'Satiety {current}/{total} reached {goal}, target {target}')
                 break
             found = self.find_food(foods)
             if found is None:
@@ -308,10 +335,12 @@ class HomeFeed(HomeStrip):
             if found[1] is None:
                 break
             food, button = found
-            logger.info(f'Satiety {current}/{total} < {target}, feed {food.cn}')
+            logger.info(f'Satiety {current}/{total} < {goal}, feed {food.cn}')
+            # the kibo ate during the look over the strip, up to 40 s
+            seen = self.get_food_satiety()[0] or seen
             self.device.click(button)
             fed += 1
-            satiety = current
+            flying = True
             wait.reset()
         self.record_satiety(current, total)
         self.hub_satiety = current, total
@@ -373,7 +402,7 @@ class HomeFeed(HomeStrip):
                 is not read: feed() looks at the table itself
         """
         current, total = self.hub_satiety
-        return total <= 0 or current < min(self.feed_target(), total)
+        return total <= 0 or current < table_goal(self.feed_target(), total)
 
     def table_hours(self):
         """
@@ -407,9 +436,9 @@ class HomeFeed(HomeStrip):
         current, total = self.hub_satiety = self.get_hub_satiety()
         self.record_satiety(current, total)
         if total > 0:
-            target = min(target, total)
-            if current >= target:
-                logger.info(f'Satiety {current}/{total} already reached target {target}')
+            goal = table_goal(target, total)
+            if current >= goal:
+                logger.info(f'Satiety {current}/{total} already reached {goal}, target {target}')
                 return 0
         self.ui_goto(page_home_food)
         self.strip_scrolled = False

@@ -6,8 +6,11 @@ from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from module.base.server_day import server_day
+from module.error_zip import save_error_zip
+from module.exception import GameStuckError, GameTooManyClickError
 from module.turns import turn_stopped
 from tasks.base.page import page_home, page_home_cook, page_home_produce
+from tasks.base.rescue import find_client_check
 from tasks.daily.calls import quests_call
 from tasks.daily.keywords import ActivityQuest_10
 from tasks.home.base import home_arg, home_coin_guide, home_guide_leads, home_hours
@@ -88,6 +91,47 @@ def chore_delay(config, finish, *, food_hours=None, food_ready=None):
 
 class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, HomeForge, HomeConstruct,
            HomeOrder, HomeTech, HomeTotem, HomeSale, HomeFruitTree):
+    # The chore of this visit that got stuck
+    home_stuck = ''
+
+    def chore(self, run, *args, **kwargs):
+        """
+        A chore that gets stuck costs only itself: a table that took no more food ended two visits before workers,
+        ranch, farm, forge, orders and sale (live 12-26 14:49). With a second one, without a way out, or if the game
+        said why, it is more than the chore, and the scheduler takes over as for any task.
+
+        Args:
+            run (callable): A chore, from any page
+
+        Returns:
+            What it returns, None if it got stuck
+        """
+        try:
+            return run(*args, **kwargs)
+        except (GameStuckError, GameTooManyClickError) as e:
+            # the kinds of them have a way of their own, see module/exception.py
+            if self.home_stuck or type(e) not in (GameStuckError, GameTooManyClickError) or self.chore_reported():
+                raise
+            self.home_stuck = run.__name__
+            logger.error(f'{type(e).__name__}: {e}')
+            save_error_zip(self.config, self.device)
+            self.device.stuck_record_clear()
+            self.device.click_record_clear()
+            # the way out may have clicked the dialog away
+            if not self.ui_rescue_main() or self.chore_reported():
+                raise
+            logger.warning(f'Home goes on without {run.__name__}, the next visit tries it again')
+            return None
+
+    def chore_reported(self):
+        """
+        Returns:
+            bool: If the game reported the client (客户端行为检测异常), a ban or a login on another device: nothing is
+                tried after that, the scheduler stops, see Scheduler._stop_on_client_check()
+        """
+        images = [*self.device.dialog_deque, *(data['image'] for data in self.device.screenshot_deque)]
+        return find_client_check(images, last_image=images[-1] if images else None) is not None
+
     @alasio_task('Home')
     def run(self):
         """
@@ -98,41 +142,44 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
         """
         # feeding, forging and orders count for daily / weekly quests
         quest = False
+        self.home_stuck = ''
         self.loop_begin()
         self.home_needs = Counter()
         if self.config.HomeCollect.Enable:
-            self.collect_all()
+            self.chore(self.collect_all)
         self.ui_ensure(page_home)
         self.home_state()
         # the food first: an empty table stops the work
         if self.config.HomeFeed.Enable:
-            fed = self.feed() > 0
+            fed = (self.chore(self.feed) or 0) > 0
             quest |= fed
             if fed or self.table_low():
                 # the stock of food went down or is gone, the pot cooks what the next feeds need
                 self.config.task_call('HomeCook', force_call=False)
         # free places at once, a full pool once a day for better kibo
         if self.config.HomeLabour.Enable and (self.hub_chips.get('workers', 0) > 0 or self.labour_upgrade_due()):
-            self.labour()
+            self.chore(self.labour)
         elif self.config.HomeLabour.Enable and self.labour_watch_due():
-            self.labour_watch()
+            self.chore(self.labour_watch)
         if self.config.HomeRanch.Enable:
-            self.ranch()
+            self.chore(self.ranch)
         if self.config.HomeBuild.Enable:
             # takes what the buildings made
-            self.construct()
+            self.chore(self.construct)
         if self.config.HomeFarm.Enable:
-            self.farm()
+            self.chore(self.farm)
         # once a game day: the 心得点 of new levels, the totems still on sale
         today = server_day()
         if self.config.HomeTech.Enable and self.config.HomeTech.Day != today:
-            self.tech()
-            self.config.HomeTech.Day = today
+            self.chore(self.tech)
+            if self.home_stuck != 'tech':
+                self.config.HomeTech.Day = today
         if self.config.HomeTotem.Buy and self.config.HomeTotem.Day != today:
-            self.totem_buy()
+            self.chore(self.totem_buy)
         if self.config.HomeForge.Enable:
-            quest |= self.forge() > 0
-        if self.config.HomeOrder.Enable and self.config.HomeOrder.MaxSubmit > 0 and self.order_submit_all() > 0:
+            quest |= (self.chore(self.forge) or 0) > 0
+        if (self.config.HomeOrder.Enable and self.config.HomeOrder.MaxSubmit > 0
+                and (self.chore(self.order_submit_all) or 0) > 0):
             quest = True
             # new orders on the board, production makes what they miss
             self.config.task_call('HomeProduce', force_call=False)
@@ -143,7 +190,9 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
         reserve = dict(self.forge_reserve or {})
         for ref, amount in self.construct_reserve.items():
             reserve[ref] = reserve.get(ref, 0) + amount
-        self.home_needs_save('home', make=make, reserve=reserve)
+        if self.home_stuck not in ('forge', 'construct'):
+            # one that got stuck counted nothing, what the visit before noted stays
+            self.home_needs_save('home', make=make, reserve=reserve)
         goods = self.loop_sale_goods() if self.loop_leads() else None
         if goods and not self.config.Home.SellBoosted:
             logger.info('出售涨价成品 is off: the goods of LoopSale stay')
@@ -151,11 +200,11 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
         guide_sale = self.config.Home.SellBoosted and home_guide_leads(self.config)
         surplus = self.config.Home.SellSurplus and self.loop_surplus_due()
         if guide_sale or goods or surplus:
-            self.sell_guide_goods(guide=guide_sale, surplus=surplus, goods=goods)
+            self.chore(self.sell_guide_goods, guide=guide_sale, surplus=surplus, goods=goods)
         if quest:
             quests_call(self.config, ActivityQuest_10)
         # last what walks about the homestead for minutes (12-23: a search for ground kept the table without food)
-        self.home_walks(today)
+        self.chore(self.home_walks, today)
         self.loop_end('Home')
         minutes = self.config.Home.RunInterval * 60
         logger.info(f'Home done, next run in {minutes} min or after the server update')
