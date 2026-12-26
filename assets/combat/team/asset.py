@@ -52,6 +52,14 @@ SLOT_2 = Asset(
             area=(1223, 190, 1232, 201), color=(101, 109, 118)
             # source='~s1_switch1.webp'
         ),
+        Template(
+            lang='jp', area=(1224, 257, 1235, 270), color=(89, 88, 90)
+            # source='~jp_stage_side_1_2.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(1225, 187, 1236, 200), color=(82, 87, 84)
+            # source='~jp_world_side_2_3.webp'
+        ),
     )
 )
 # World HUD, the white 3 on the slot badge of a side portrait
@@ -67,6 +75,10 @@ SLOT_3 = Asset(
         Template(
             lang='jp', area=(1222, 260, 1231, 271), color=(85, 87, 99)
             # source='~kiboskill_5b_stage_hud_start.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(1225, 258, 1236, 271), color=(82, 87, 84)
+            # source='~jp_world_side_2_3.webp'
         ),
     )
 )
