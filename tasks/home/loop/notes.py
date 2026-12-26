@@ -94,6 +94,7 @@ class HomeLoopNotes:
             return
         self.loop_began = time.monotonic()
         self.loop_state = HomeState(self.config)
+        self.loop_state.note_back()
 
     def loop_end(self, task):
         """
@@ -308,7 +309,8 @@ class HomeLoopNotes:
                         hours=horizon_hours(state.gaps()), began=self.loop_begun, keep=self.loop_kept(),
                         foods=self.loop_foods(), ranks=self.loop_ranks(), own=self.loop_own_food(),
                         measured=daily.measured(now, self.loop_begun, self.loop_handed),
-                        eats=daily.eats(now), gathers=self.loop_slots())
+                        eats=daily.eats(now), gathers=self.loop_slots(),
+                        patient=home_arg(self.config, 'HomeLoop', 'SaleWait', 'usual') == 'long')
 
     def loop_group_on(self, task, group):
         """If the task and the group of a chore are on"""

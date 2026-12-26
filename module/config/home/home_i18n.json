@@ -2090,6 +2090,47 @@
           "exchange": "APC が入れたキボのみ"
         }
       }
+    },
+    "SaleWait": {
+      "zh-CN": {
+        "name": "等涨价多久",
+        "help": [
+          "「运行」并打开「出售涨价成品」时，手工艺品和金料理留到涨价那天卖，等太久就按原价卖。这里选最多等多久；会让它涨价的行情越少，等得越久。",
+          "一般：约 2~15 天。",
+          "更久：约 7~60 天。模拟十周多赚 1%~2%，但有些家园币晚一点才到手，还没有实机跑过。",
+          "两种都会顾及每周的出售额度：下周的额度装不下的货，这周末前按原价先卖。循环模式的产量记录满 3 天以前，选「更久」也按「一般」等。"
+        ],
+        "option_i18n": {
+          "usual": "一般",
+          "long": "更久"
+        }
+      },
+      "en-US": {
+        "name": "Wait for a mark-up",
+        "help": [
+          "With \"Run\" and \"Sell boosted finished goods\" on, handicrafts and gold dishes are kept for a day that marks them up. What waits too long goes at the base price. This sets how long that is; the fewer market events mark a good up, the longer it waits.",
+          "Usual: about 2 to 15 days.",
+          "Longer: about 7 to 60 days. Simulated over ten weeks it brought 1 to 2 % more, but some home coins come later. It has not run in the game yet.",
+          "Both keep to the weekly sale limit: what next week's limit has no room for goes at the base price before this week ends. Until the loop mode has recorded 3 days of production, \"Longer\" waits as \"Usual\" does."
+        ],
+        "option_i18n": {
+          "usual": "Usual",
+          "long": "Longer"
+        }
+      },
+      "ja-JP": {
+        "name": "高騰を待つ期間",
+        "help": [
+          "「実行」で「高騰中の完成品を売却」がオンのとき、工芸品と金品質の料理は高騰する日まで取っておき、待ちすぎたものは通常価格で売ります。ここでは最長で何日待つかを選びます。高騰させる相場が少ない品ほど長く待ちます。",
+          "標準：約2～15日。",
+          "長め：約7～60日。10週間のシミュレーションでは収入が1～2%増えましたが、農園コインの一部は入るのが遅くなります。実機ではまだ動かしていません。",
+          "どちらも週の売却上限を考慮します。翌週の上限に収まらない分は、今週末までに通常価格で売ります。ループモードの生産記録が3日分たまるまでは、「長め」でも「標準」と同じ期間だけ待ちます。"
+        ],
+        "option_i18n": {
+          "usual": "標準",
+          "long": "長め"
+        }
+      }
     }
   }
 }

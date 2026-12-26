@@ -381,6 +381,14 @@
         "dt": "select",
         "value": "keep",
         "option": ["keep", "exchange"]
+      },
+      "SaleWait": {
+        "task": "Home",
+        "group": "HomeLoop",
+        "arg": "SaleWait",
+        "dt": "select",
+        "value": "usual",
+        "option": ["usual", "long"]
       }
     }
   },
