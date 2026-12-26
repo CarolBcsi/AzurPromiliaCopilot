@@ -83,12 +83,32 @@ class KiboFeed(GrowKibo):
         Returns:
             int: 0 if it is another item or not read
         """
-        count, looks, done = 0, [], False
+        return self.tip_look(button, lambda: self.tip_parse(name)) or 0
+
+    def tip_name(self, button):
+        """
+        Returns:
+            str: Name of the material behind `button`, from its item tip, '' if there is none or it is not read
+        """
+        return self.tip_look(button, lambda: cjk(OCR_TIP_NAME.ocr_single_line(self.device.image))) or ''
+
+    def tip_look(self, button, read):
+        """
+        Open the item tip behind `button` and close it.
+
+        Args:
+            button (ClickButton):
+            read (Callable): Reads the tip on the current screenshot
+
+        Returns:
+            What it read twice in a row, None without a tip or if it did not
+        """
+        count, looks, done = None, [], False
         # A tap between two icons opens nothing
         for _ in self.loop(timeout=6):
             if self.appear(ITEM_TIP):
                 if not done:
-                    looks.append(self.tip_parse(name))
+                    looks.append(read())
                     # The tip fades in: what two looks in a row say
                     if looks[-2:] == [looks[-1]] * 2:
                         count = looks[-1]

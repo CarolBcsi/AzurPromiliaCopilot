@@ -8,7 +8,9 @@ nodes of 源脉, target_dna factors). KiboGrow grows nothing the plan does not n
 Game facts this follows (live 12-18, client 35102512):
 - 源脉 (the game's 星魂, pet_starsoul) is the tab 源脉 of 奇波喂食: stage I..V (蜕变阶段 x/5), 注能 for a node and
   源脉蜕变 for the last node of a stage, each press spends at once (尤尼, from stage II 源脉果 and 回响 too).
-  A stage asks a kibo level (前往升级 below it): 0, 50, 60, 70, 80.
+  A stage asks a kibo level (前往升级 below it): 0, 50, 60, 70, 80. 回响 are asked by the 源脉蜕变 of stage II on and
+  by the last 注能 of IV and V, 21 in all for a rare line; the bag has only those of its own line. A press the bag
+  does not pay is refused with a toast, nothing is lost.
 - 进化 is the badge of the portrait, its dialog says 奇波成长不可逆转; species with evoItems need the item. Off by
   default and done last: 潜能训练 takes a partner of the same form, so players train before they evolve. 源脉 (the
   same track for the whole family) and factors do not depend on the form.
@@ -23,10 +25,12 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from module.base.lang import game_lang
+from tasks.item.keywords import Item
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
 from tasks.kibo_planner import catalog
 from tasks.kibo_planner.model import KiboGoal, KiboPlan
 from tasks.planner.gear import is_carry
+from tasks.planner.model import UNI
 
 # Factors a kibo holds at most (奇波因子果 系统说明: 每只奇波最多拥有8个因子)
 FACTOR_SLOTS = 8
@@ -193,6 +197,47 @@ def vein_unlock_level(track: Optional[KiboStarSoul], stage: int) -> int:
 def vein_presses(track: Optional[KiboStarSoul], stage: int, last: int) -> int:
     """Presses there are at most from the first node of `stage` to the end of stage `last`."""
     return sum(1 for n in track.nodes if stage <= n.group <= last and n.type in (1, 2)) if track is not None else 0
+
+
+def vein_node(species: KiboSpecies, stage: int, node: int):
+    """The press `node` of `stage` (StarSoulNode), from 1, None for 0: not known"""
+    return next((n for n in catalog.starsoul_nodes(species) if (n.group, n.node) == (stage, node)), None)
+
+
+def vein_short(species: KiboSpecies, node, stock: Dict[tuple, int]) -> Dict[tuple, int]:
+    """
+    What the bag lacks for a press, {(table, id): count}. Not 尤尼, which are read on the page (VeinBudget), and not
+    what `stock` does not know.
+    """
+    if node is None:
+        return {}
+    return {item: count - stock[item] for item, count in catalog.starsoul_node_cost(species, node).items()
+            if item != UNI and stock.get(item, count) < count}
+
+
+def vein_unpaid(species: KiboSpecies, stage: int, stock: Dict[tuple, int]) -> Dict[int, set]:
+    """
+    The 注能 of `stage` the bag does not pay, by what tells them on the page: node -> the items it lacks that no 注能
+    takes which the bag pays. In stage V four of them take 完美的源脉果: with 7 of these the tip does not tell the one
+    for 5 from those for 10
+    """
+    nodes = [n for n in catalog.starsoul_nodes(species) if n.group == stage and n.type == 1]
+    short = {n.node: set(vein_short(species, n, stock)) for n in nodes}
+    paid = {item for n in nodes if not short[n.node] for item in catalog.starsoul_node_cost(species, n)}
+    return {node: items - paid for node, items in short.items() if items - paid}
+
+
+def vein_wait_text(species: KiboSpecies, stage: int, node: int, short: Dict[tuple, int], lang: str = 'zh-CN') -> str:
+    """星云伊欧 源脉 4 阶 3/4，还缺 2 个「星云伊欧的回响」"""
+    zh = lang == 'zh-CN'
+    press = vein_node(species, stage, node)
+    place = catalog.starsoul_place(species, stage, node)
+    items = [(Item.find_or_none(ident), count) for (_, ident), count in short.items()]
+    if zh:
+        lack = '、'.join(f'{count} 个「{item.cn if item else "?"}」' for item, count in items)
+        return f'{species.cn} 源脉 {place}，{"蜕变" if press is not None and press.type == 2 else ""}还缺 {lack}'
+    lack = ', '.join(f'{count} "{(item.en or item.cn) if item else "?"}"' for item, count in items)
+    return f'{species.en or species.cn}: 源脉 stage {place.replace(" 阶", ",")} waits for {lack}'
 
 
 @dataclass

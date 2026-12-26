@@ -117,7 +117,7 @@ def _queue_goals(config, level_cap: int, seen: set) -> List[KiboGoal]:
     """
     TeamSet's leveling queue (team.json `kibo_targets`, team_guide.guide_targets): the kibo the guide picks for a
     character that still waits below the level of the kibo it carries. Raised to that level, a later TeamSet run
-    swaps it in, so it is planned like the team's own kibo (EXP and Uni to that level), a little behind them.
+    swaps it in, so it is planned like the team's own kibo (EXP and Uni to that level, its 源脉), a little behind them.
     """
     goals = []
     rows = ConfigFile(config, 'team').load().get('kibo_targets') or []
@@ -132,10 +132,20 @@ def _queue_goals(config, level_cap: int, seen: set) -> List[KiboGoal]:
             goal_id=f'pillar1:queue:{species.id}', pillar=1, kind='combat_build', species_id=species.id,
             species_name=species.cn, owner=str(row.get('member') or ''), weight=max(1.0, 1.5 - 0.1 * idx),
             target_count=1, done_count=1, current_species_id=species.id, target_level=target,
-            current_level=int(row.get('level') or 1), target_starsoul=0, train_attempts=0, target_potential=0,
+            current_level=int(row.get('level') or 1), target_starsoul=21, train_attempts=0, target_potential=0,
             card_tier='basic', cards_needed=0, routes=(),
         ))
     return goals
+
+
+def _veins_done(config, goals: List[KiboGoal]):
+    """Put where KiboGrow last saw the 源脉 of each kibo (`vein` of kibo_grow.json) into its goal"""
+    veins = ConfigFile(config, 'kibo_grow').load().get('vein') or {}
+    for goal in goals:
+        row = veins.get(goal.owner) or {}
+        if goal.kind == 'combat_build' and goal.species_id and row.get('species') == goal.species_id:
+            goal.starsoul_done = catalog.starsoul_done(
+                KiboSpecies.instances.get(goal.species_id), row.get('stage', 0), row.get('node', 0))
 
 
 def _pillar1_combat_goals(
@@ -474,6 +484,7 @@ def synthesize_plan(
             )
         )
 
+    _veins_done(config, goals)
     # `planner_data.stock` ALREADY protected Grow.FruitReserve & Grow.UniReserve
     stock_pool = bill.build_stock_pool(planner_stock=planner_data.stock)
     return bill.allocate_plan(

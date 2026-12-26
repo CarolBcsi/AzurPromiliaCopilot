@@ -153,38 +153,53 @@ def evolution_cost(target_species_id: int, from_species_id: int = 0) -> Dict[tup
     return totals
 
 
+def starsoul_nodes(species: Optional[KiboSpecies]) -> list:
+    """The presses of the 源脉 of a kibo in their order, 注能 and 源脉蜕变 (StarSoulNode)."""
+    track = KiboStarSoul.instances.get(species.starsoul_id) if species is not None and species.starsoul_id else None
+    return [node for node in track.nodes if node.type in (1, 2)] if track is not None else []
+
+
+def starsoul_node_cost(species: KiboSpecies, node) -> Dict[tuple, int]:
+    """What one press takes: 尤尼, 源脉果 and, in a column of its own of the table, 回响 of the species."""
+    out: Dict[tuple, int] = {}
+    for ref in node.cost:
+        if item_amount(ref) > 0:
+            out[item_key(ref)] = out.get(item_key(ref), 0) + item_amount(ref)
+    if node.echo_count > 0 and species.starsoul_item:
+        echo = ('common_item', species.starsoul_item)
+        out[echo] = out.get(echo, 0) + node.echo_count
+    return out
+
+
+def starsoul_done(species: Optional[KiboSpecies], stage: int, node: int) -> int:
+    """Presses done when `node` of `stage` is the next one, from 1; 0 for a node that is not known, those of the stages
+    before it count then."""
+    return sum(1 for n in starsoul_nodes(species) if n.group < stage or (n.group == stage and n.node < node))
+
+
+def starsoul_place(species: KiboSpecies, stage: int, node: int) -> str:
+    """Where a 源脉 stands before `node` of `stage`: 4 阶 3/4 with three of its four 注能 done"""
+    infuse = sum(1 for n in starsoul_nodes(species) if n.group == stage and n.type == 1)
+    return f'{stage} 阶 {min(node - 1, infuse)}/{infuse}'
+
+
 def starsoul_cost(
     species_id: int,
     level_cap: Optional[int] = None,
     max_nodes: Optional[int] = None,
+    done: int = 0,
 ) -> Dict[tuple, int]:
     """
     Exact StarSoul upgrade bill (`尤尼`, Echo item `220xxxx`, `源脉果 1720001..1720004`)
-    for `species_id`. Respects `node.unlock_level <= level_cap` when given.
+    for `species_id`. Respects `node.unlock_level <= level_cap` when given. `done`: presses made already.
     """
     species = KiboSpecies.instances.get(species_id)
-    if species is None or not species.starsoul_id:
-        return {}
-    track = KiboStarSoul.instances.get(species.starsoul_id)
-    if track is None:
-        return {}
-
     totals: Dict[tuple, int] = {}
-    taken = 0
-    for node in track.nodes:
+    for node in starsoul_nodes(species)[done:max_nodes]:
         if level_cap is not None and node.unlock_level > level_cap:
             continue
-        if max_nodes is not None and taken >= max_nodes:
-            break
-        taken += 1
-        for ref in node.cost:
-            key = item_key(ref)
-            amt = item_amount(ref)
-            if amt > 0:
-                totals[key] = totals.get(key, 0) + amt
-        if node.echo_count > 0 and species.starsoul_item:
-            echo_key = ('common_item', species.starsoul_item)
-            totals[echo_key] = totals.get(echo_key, 0) + node.echo_count
+        for key, amount in starsoul_node_cost(species, node).items():
+            totals[key] = totals.get(key, 0) + amount
     return totals
 
 

@@ -3,6 +3,9 @@ Dashboard values and console summary formatting for KiboPlanner (`奇波捕捉�
 """
 from typing import Dict, List, Optional
 
+from tasks.kibo.keywords import KiboSpecies
+from tasks.planner.model import key_item
+
 from . import catalog
 from .bill import card_stock_by_tier
 from .model import KiboGoal, KiboPlan
@@ -162,6 +165,13 @@ def format_summary_lines(plan: KiboPlan) -> List[str]:
         lines.append(
             f'  {name}: {row.have}/{row.need} short={row.short} src={",".join(row.sources)}'
         )
+    for row in plan.echoes:
+        reach = ''
+        if row['stage']:
+            species = KiboSpecies.instances.get(row['species_ids'][-1])
+            reach = '，源脉能点到 ' + catalog.starsoul_place(species, row['stage'], row['node'])
+        lines.append(f'  {row["owner"]} {row["name"]}：「{catalog.item_display_name(key_item(row["item"]))}」'
+                     f'有 {row["have"]}，还要 {row["need"]}，缺 {row["short"]}{reach}')
     if plan.card_floors:
         lines.append(f'  CardFloors: {plan.card_floors}')
     if plan.shop_wants:

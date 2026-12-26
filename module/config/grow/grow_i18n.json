@@ -1631,29 +1631,29 @@
     "Vein": {
       "zh-CN": {
         "name": "源脉",
-        "help": "给源脉注能、源脉蜕变，直到方案的阶段；尤尼不够保留量就停。"
+        "help": "给源脉注能、源脉蜕变，直到方案的阶段；尤尼不够保留量就停。回响或源脉果不够时不点，日志和日报写还缺几个。"
       },
       "en-US": {
         "name": "源脉 (star soul)",
-        "help": "Infuse 源脉 nodes up to the plan, stopping before 尤尼 would fall below the reserve."
+        "help": "Infuse 源脉 nodes up to the plan, stopping before 尤尼 would fall below the reserve. When 回响 or 源脉果 are short it does not press, the log and the daily report say how many are missing."
       },
       "ja-JP": {
         "name": "源脈",
-        "help": "計画の段階まで、源脈へのエネルギー注入と源脈変異を行います。ユニが保留数に足りなくなると止まります。"
+        "help": "計画の段階まで、源脈へのエネルギー注入と源脈変異を行います。ユニが保留数に足りなくなると止まります。共鳴や源脈の果実が足りないときは押さず、あと何個必要かをログと日報に書きます。"
       }
     },
     "VeinStage": {
       "zh-CN": {
         "name": "源脉最高阶段",
-        "help": "每只奇波的源脉做完这一阶段（含蜕变）就停。从头做到第 1～5 阶段一共要尤尼 1.5 万、7.1 万、17.3 万、35.1 万、63.1 万，越往后越贵"
+        "help": "每只奇波的源脉做完这一阶段（含蜕变）就停。从头做到第 1～5 阶段一共要尤尼 1.5 万、7.1 万、17.3 万、35.1 万、63.1 万，越往后越贵。第 2～5 阶段还各要同种奇波的回响，多数奇波是 1、2、6、12 个，几乎只能靠抓和孵同种奇波得到"
       },
       "en-US": {
         "name": "Highest 源脉 stage",
-        "help": "Each kibo stops once this stage is finished, its 源脉蜕变 included. From the start, stages 1 to 5 take 15,000, 71,000, 173,000, 351,000 and 631,000 尤尼 in all: the later, the dearer"
+        "help": "Each kibo stops once this stage is finished, its 源脉蜕变 included. From the start, stages 1 to 5 take 15,000, 71,000, 173,000, 351,000 and 631,000 尤尼 in all: the later, the dearer. Stages 2 to 5 also take 回响 of the same kibo, 1, 2, 6 and 12 for most kibo, which come almost only from catching and hatching it"
       },
       "ja-JP": {
         "name": "源脈の最高段階",
-        "help": "各キボの源脈は、この段階を源脈変異まで終えると止まります。最初から第1～5段階までに必要なユニは、合計で1.5万、7.1万、17.3万、35.1万、63.1万です。後の段階ほど高くなります"
+        "help": "各キボの源脈は、この段階を源脈変異まで終えると止まります。最初から第1～5段階までに必要なユニは、合計で1.5万、7.1万、17.3万、35.1万、63.1万です。後の段階ほど高くなります。第2～5段階には同じキボの共鳴も必要で、多くのキボでは1、2、6、12個です。共鳴はほとんどが同じキボの捕獲と孵化で手に入ります"
       }
     },
     "FactorFruit": {

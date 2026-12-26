@@ -9,7 +9,7 @@ from tasks.codex.keywords import EggHatch
 from tasks.home.cards import tier_candidates
 from tasks.kibo.card import CARDS
 from tasks.kibo.keywords import KiboSpecies
-from tasks.planner.model import FRUIT, UNI
+from tasks.planner.model import FRUIT, UNI, key_text
 from tasks.shop.keywords import ShopGoods
 
 from . import catalog
@@ -114,9 +114,9 @@ def goal_bill(goal: KiboGoal, player_level: int = 0) -> Dict[tuple, int]:
             if evo_from and evo_from != species_id:
                 add_all(catalog.evolution_cost(species_id, from_species_id=evo_from))
 
-            # StarSoul upgrade costs gated by level cap & optional max_nodes
-            max_nodes = goal.target_starsoul or None
-            ss = catalog.starsoul_cost(species_id, level_cap=target_lv, max_nodes=max_nodes)
+            # StarSoul upgrade costs gated by level cap, without the presses done already
+            ss = catalog.starsoul_cost(species_id, level_cap=target_lv, max_nodes=goal.target_starsoul,
+                                       done=max(goal.starsoul_done, 0))
             if goal.owned_echoes > 0:
                 sp = KiboSpecies.instances.get(species_id)
                 if sp and sp.starsoul_item:
@@ -155,6 +155,44 @@ def goal_bill(goal: KiboGoal, player_level: int = 0) -> Dict[tuple, int]:
 
     goal.needs = needs
     return needs
+
+
+def echo_rows(goals: List[KiboGoal], stock_pool: Dict[tuple, int], player_level: int = 0) -> List[Dict]:
+    """
+    The 回响 of each kibo that is raised: they come from kibo of its own line only, the farm may choose its species by
+    them.
+
+    Returns:
+        list[dict]: In the order of the goals: `owner`, `name` and `species_ids` (its evolution line), `item`, `have`,
+            `need` (for the rest of its 源脉 up to the goal), `short`; `stage`, `node`: the press the 回响 there do not
+            pay, None if they pay all or where it stands is not known
+    """
+    cap = catalog.kibo_level_cap(player_level)
+    pool, rows = dict(stock_pool), []
+    for goal in goals:
+        species = KiboSpecies.instances.get(goal.species_id)
+        if goal.kind != 'combat_build' or species is None or not species.starsoul_item:
+            continue
+        nodes = [node for node in catalog.starsoul_nodes(species)[max(goal.starsoul_done, 0):goal.target_starsoul]
+                 if node.unlock_level <= min(goal.target_level or cap, cap)]
+        need = sum(node.echo_count for node in nodes)
+        if not need:
+            continue
+        item = ('common_item', species.starsoul_item)
+        have = left = pool.get(item, 0)
+        stop = None
+        for node in nodes:
+            if node.echo_count > left:
+                stop = node
+                break
+            left -= node.echo_count
+        pool[item] = max(have - need, 0)
+        known = stop is not None and goal.starsoul_done >= 0
+        rows.append({
+            'owner': goal.owner, 'name': species.cn, 'species_ids': [s.id for s in catalog.family_chain(species.id)],
+            'item': key_text(item), 'have': have, 'need': need, 'short': max(need - have, 0),
+            'stage': stop.group if known else None, 'node': stop.node if known else None})
+    return rows
 
 
 def _is_purchasable_wanted(item_key_tuple: tuple) -> bool:
@@ -347,5 +385,6 @@ def allocate_plan(
         egg_priority=egg_priority,
         catch_queue=_build_catch_queue(goals),
         farm_hints=farm_hints,
+        echoes=echo_rows(goals, stock_pool, player_level),
         warnings=list(warnings or ()),
     )
