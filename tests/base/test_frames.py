@@ -107,7 +107,7 @@ def left_of(folder):
 def test_other_frames_do_not_push_out_the_pictures_of_special_kibo(root, monkeypatch):
     """12-25 18:21: one frame of a menu that stayed shut took all 71 pictures of the special kibo of the day before"""
     monkeypatch.setattr(frames, 'KEEP_FILES', 1)
-    special = ['shiny_boss_1.webp', 'special_marker_1.webp', 'special_throw_1.webp']
+    special = ['shiny_boss_1.webp', 'special_marker_1.webp', 'special_starcolor_1.webp', 'special_throw_1.webp']
     folder = special_folder(root, ['star_confirm_1.png', *special, 'star_confirm_2.png'])
     save_frame(screen(), 'bug', 'starlink_shut_fight', keep=2, quick=True)
     assert left_of(folder) == [*special, 'star_confirm_1.png']
@@ -120,7 +120,7 @@ def test_other_frames_do_not_push_out_the_pictures_of_special_kibo(root, monkeyp
 
 def test_pictures_of_special_kibo_have_a_limit_of_their_own(root, monkeypatch):
     names = ['special_throw_3.webp', 'special_star_2.webp', 'special_marker_3.webp', 'special_throw_1.webp',
-             'special_caught_1.webp', 'shiny_boss_1.webp']
+             'special_starcolor_1.webp', 'shiny_boss_1.webp']
     folder = special_folder(root, [*names, 'star_confirm_1.png'])
     monkeypatch.setattr(frames, 'SPECIAL_BYTES', 60)
     assert prune_special() == 0
@@ -131,7 +131,7 @@ def test_pictures_of_special_kibo_have_a_limit_of_their_own(root, monkeypatch):
     # Then the oldest of the others
     monkeypatch.setattr(frames, 'SPECIAL_BYTES', 20)
     prune_special()
-    assert left_of(folder) == ['special_caught_1.webp', 'special_marker_3.webp', 'star_confirm_1.png']
+    assert left_of(folder) == ['special_marker_3.webp', 'special_starcolor_1.webp', 'star_confirm_1.png']
 
 
 def stray(tmp_path):
