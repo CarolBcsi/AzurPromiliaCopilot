@@ -384,11 +384,12 @@ class GrowWear(PlannerScan):
         logger.attr('GearLoose', [gear_text(piece) for piece in loose])
         if outside:
             logger.attr('GearOutside', [gear_text(piece) for piece in outside])
-        wearers = wearers_of([(row, name, gear, plans[row], self.gear_page_stats(row))
+        wearers = wearers_of([(row, name, gear, plans[row], self.gear_page_stats(row, crit=wear))
                               for row, (name, gear) in members.items()], squad)
         if not all(wearer.hp and wearer.attack for wearer in wearers):
             logger.warning('HP or attack of a member not read, no change of gear is weighed')
             return {}
+        self.gear_crit_log(wearers)
         guide = self.config.Grow.GearOrder == 'guide'
         if wear and self.config.Grow.GearOutside == 'take':
             # Of two alike it could not be told which one is on the team later: these are left to the player
@@ -587,6 +588,15 @@ class GrowWear(PlannerScan):
         who, slot = min(turns)
         self.gear_wait = wearers[who].row, slot, kept
 
+    @staticmethod
+    def gear_crit_log(wearers):
+        for wearer in wearers:
+            low, high = wearer.crits
+            text = f'crit rate {low[0]:.1%} (up to {high[0]:.1%} in a fight), crit damage {1 + low[1]:.1%}' \
+                if wearer.crit_read else \
+                f'not read, weighed with {low[0]:.0%} / {1 + low[1]:.0%} and with {high[0]:.0%} / {1 + high[1]:.0%}'
+            logger.attr(f'CritBesideGear {wearer.name}', text)
+
     def gear_choices_log(self, wearers, choices, seconds):
         logger.attr('GearChoices', f'{len(choices)} in {seconds:.1f} s')
         for choice in choices[:3]:
@@ -616,8 +626,12 @@ class GrowWear(PlannerScan):
         plan = plan_load(self.config)
         return plan is not None and time.time() - plan.time < STOCK_DAYS * 86400
 
-    def gear_page_stats(self, row):
+    def gear_page_stats(self, row, crit=False):
         """
+        Args:
+            row (int): Roster row
+            crit (bool): Its crit too, for which 属性加成 has to be opened
+
         Returns:
             Stats: Of the page 详情 with the gear the member wears now
 
@@ -628,6 +642,14 @@ class GrowWear(PlannerScan):
         stats = self.member(row).stats
         if stats is None or not (stats.hp and stats.atk) or row in self.raised:
             stats = self.member_look(row).stats
+        if crit and not stats.crit_damage:
+            self.character_enter()
+            self.character_select(row)
+            read, page = self.character_crit(), self.character_stats_read()
+            if (page.hp, page.atk) == (stats.hp, stats.atk):
+                stats.crit, stats.crit_damage = read
+            else:
+                logger.warning(f'The page shows {page}, not {stats}: its crit is not counted')
         return stats
 
     def gear_loose_read(self, rows, wanted, look=True):

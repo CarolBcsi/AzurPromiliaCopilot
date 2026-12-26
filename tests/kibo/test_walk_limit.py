@@ -1,12 +1,15 @@
 import math
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
 
 from tasks.kibo.kibo import KiboCatch
-from tasks.kibo.walk_limit import ON_FOOT, Pace, WalkLimit
+from tasks.kibo.walk_limit import ON_FOOT, Pace, WalkLimit, WalkLimitMixin
 from tasks.map.route.planner import RouteStop
+from tasks.map.route.walk import WalkPath, load_walk
 from tasks.map.world import world
+from tests.map.test_flight_nav import _DummyNav
 
 
 def walk(limit, positions, frame=.5, start=0., **kwargs):
@@ -126,6 +129,138 @@ class TestWalkLimit:
     def test_position_not_known(self):
         assert walk(WalkLimit([(50., 0.)], ON_FOOT), [None] * 200) is None
 
+    @pytest.mark.parametrize('frame, frames, reason', [
+        (1., 16, 'no nearer than 180 m in 16 s'),
+        (4., 12, '48 s for a way of 30 s'),
+    ])
+    def test_identical_replans_do_not_extend_deadline(self, frame, frames, reason):
+        start, via, stop = (0., 0.), (0., 60.), (120., 60.)
+        limit = WalkLimit([stop], ON_FOOT)
+        limit.replan(start, [via, stop], ground_only=True)
+        assert limit.step(start, now=0.) == ''
+        for k in range(1, frames + 1):
+            limit.replan(start, [via, stop], ground_only=True)
+            assert limit.step(start, now=k * frame) == ('' if k < frames else reason)
+            assert limit.planned == 30. and limit.clock == k * frame
+
+    def test_fly_capable_ground_detour_uses_ground_budget(self):
+        start, points = (0., 0.), [(0., 150.), (100., 150.), (100., 0.)]
+        pace = Pace(fly=6.5)
+        limit = WalkLimit(points, pace)
+        assert limit.step(start, now=0.) == ''
+        assert limit.planned == pace.air(100.)
+        limit.replan(start, points, ground_only=True)
+        assert limit.planned == pytest.approx(400 / pace.ground)
+        way = [p for a, b in zip([start] + points, points) for p in line(a, b, 5.)]
+        assert walk(limit, way) is None
+
+    def test_ground_switch_preserves_elapsed_clock(self):
+        start, points = (0., 0.), [(0., 150.), (100., 150.), (100., 0.)]
+        pace = Pace(fly=6.5)
+        limit = WalkLimit(points, pace)
+        first_leg = line(start, (0., 150.), 5.)
+        assert walk(limit, first_leg) is None
+        elapsed = limit.clock
+        assert elapsed == pytest.approx(30.)
+        # Same remaining suffix switches from aerial estimate to ground-only after 30 s elapsed.
+        rest = [(100., 150.), (100., 0.)]
+        limit.replan((0., 150.), rest, ground_only=True)
+        assert limit.planned == pytest.approx(elapsed / 1.5 + 250 / pace.ground)
+        way = line((0., 150.), (100., 150.), 4.5) + line((100., 150.), (100., 0.), 4.5)
+        assert walk(limit, way[1:], start=limit.last + .5) is None
+
+    @pytest.mark.parametrize('flying', [False, True])
+    def test_replan_after_combat_or_landing(self, flying):
+        stop = (120., 0.)
+        limit = WalkLimit([(60., 0.), stop], ON_FOOT)
+        assert walk(limit, line((0., 0.), (30., 0.), 5.), flying=flying) is None
+        here = (30., 80.)
+        points = [stop] if flying else [(120., 80.), stop]
+        limit.replan(here, points, ground_only=True)
+        assert limit.clock == limit.walked == 6.
+        assert limit.way == [here, *points] and limit.leg == 0
+        assert limit.left == ([math.dist(here, stop), 0.] if flying else [170., 80., 0.])
+        way = [p for a, b in zip([here] + points, points) for p in line(a, b, 5.)]
+        assert walk(limit, way, start=300.) is None
+        assert limit.new_ways == 0
+
+
+class GroundWalk(WalkLimitMixin, _DummyNav):
+    """Run goto() and its ground plans without a mount."""
+    _special_armed = True
+
+    def __init__(self, start, points):
+        super().__init__()
+        self.minimap.position = start
+        self.joystick = nullcontext()
+        self.NAV_FLY = self.map_mount = False
+        self.nav_learn = lambda: None
+        self._walk_limit = WalkLimit(points, Pace(fly=6.5))
+
+
+def test_fly_fallback_expanded_to_ground_path():
+    # 森彩灵蝶: fly_fallback has no via points. The mesh takes her 433 m round the mountain.
+    start, stop = (-407.64, 369.07), (-301.52, 167.34)
+    task = GroundWalk(start, [stop])
+    task.nav_walk = lambda plane=None: load_walk(100000)
+    limit = task._walk_limit
+    assert limit.step(start, now=0.) == ''
+
+    def move(waypoint, end, motion):
+        if task.minimap.position == start:
+            assert len(limit.way) == 52 and limit.left[0] == pytest.approx(433., abs=1.)
+            assert limit.way[1] == waypoint.position
+        way = line(task.minimap.position, waypoint.position, 5.)
+        assert walk(limit, way[1:], start=limit.last + .5) is None
+        task.minimap.position = waypoint.position
+        return ['arrive']
+
+    task._goto = move
+    assert task.goto(stop) == ['arrive']
+    assert task.minimap.position == stop and limit.new_ways == 0
+
+
+def test_inner_via_keep_outer_tail():
+    start, inner, outer, stop = (0., 0.), (0., 30.), (40., 30.), (60., 30.)
+    task = GroundWalk(start, [outer, stop])
+    task.nav_plan = lambda a, b, **kwargs: WalkPath([inner, b] if a == start else [b], 'mesh')
+    plans = []
+
+    def move(waypoint, end, motion):
+        plans.append(task._walk_limit.way)
+        task.minimap.position = waypoint.position
+        return ['arrive']
+
+    task._goto = move
+    assert task.goto(outer, stop) == ['arrive', 'arrive']
+    assert plans == [[start, inner, outer, stop]] * 2 + [[outer, stop]]
+
+
+def test_obstacle_replan_updates_remaining_path():
+    start, here, via, stop = (0., 0.), (30., 0.), (30., 100.), (120., 0.)
+    task = GroundWalk(start, [stop])
+    limit = task._walk_limit
+    task.nav_plan = lambda a, b, **kwargs: WalkPath([b] if a == start else [via, b], 'mesh')
+    task.nav_back_off = lambda heading: 1.
+    task.nav_block = lambda *args, **kwargs: None
+    task.is_locked_on = lambda image: False
+
+    def move(waypoint, end, motion):
+        if task.minimap.position == start:
+            assert walk(limit, line(start, here, 5.) + [here] * 26) is None
+            task.minimap.position = here
+            return ['stuck']
+        if task.minimap.position == here:
+            assert waypoint.position == via
+            assert limit.way == [here, via, stop] and limit.clock == 19.
+            assert walk(limit, [here] * 8, start=19.5) is None
+        task.minimap.position = waypoint.position
+        return ['arrive']
+
+    task._goto = move
+    assert task.goto(stop) == ['arrive']
+    assert task.nav_stats['replan'] == 1
+
 
 class Walk(KiboCatch):
     """The real route_walk() and kibo_goto(), goto() asks the interrupts as the walk does"""
@@ -185,3 +320,37 @@ def test_what_is_met_on_the_way_has_no_limit(monkeypatch):
     task = Walk(monkeypatch, meets=True)
     assert task.kibo_goto(101000, (100., 0.)) is False
     assert task.met == 'arrive' and task.walk_given_up
+
+
+def test_nested_walk_does_not_replace_outer_plan(monkeypatch):
+    task = Walk(monkeypatch)
+    stop, other = (100., 0.), (9., 9.)
+    outer = task._walk_limit = WalkLimit([stop], ON_FOOT)
+    assert outer.step(task.minimap.position, now=0.) == ''
+
+    def nested(*waypoints):
+        assert task._walk_limit is None
+        task.nav_path_planned(task.minimap.position, [other])
+        return ['arrive'] * len(waypoints)
+
+    task.goto = nested
+    assert task.route_walk((), RouteStop(position=other, kind='goto')) == 'arrive'
+    # A step aside between two attempts at the outer walk
+    task.nav_path_planned(task.minimap.position, [other])
+    # Riding to a temporary dismount point while the outer walk is armed
+    task._special_armed = True
+    task.nav_path_planned(task.minimap.position, [other])
+    assert task._walk_limit is outer and outer.way == [(0., 0.), stop]
+
+
+@pytest.mark.parametrize('pace', [Pace(fly=6.5), ON_FOOT])
+def test_airborne_replan_keeps_air_budget(pace):
+    start, stop = (0., 0.), (100., 0.)
+    detour = [(0., 150.), (100., 150.), stop]
+    task = GroundWalk(start, [stop])
+    task._walk_limit = WalkLimit([stop], pace)
+    task.nav_flying = True
+    assert task._walk_limit.step(start, flying=True, now=0.) == ''
+    task.nav_path_planned(start, detour)
+    assert task._walk_limit.ground_only is False
+    assert task._walk_limit.planned == pytest.approx(pace.air(100.))

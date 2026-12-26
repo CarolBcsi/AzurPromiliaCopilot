@@ -32,6 +32,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from module.base.frames import save_frame
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.field import FIELD_REFUSED
 from tasks.combat.state import JOYSTICK_RADIUS
@@ -43,7 +44,7 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.kibo.plate_view import plate_metres
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.resource.const import CAMERA_FOCAL
-from tasks.map.resource.resource import angle_diff, bearing, view_turn
+from tasks.map.resource.resource import angle_diff, bearing, view_spot, view_turn
 from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -53,6 +54,11 @@ BOUT_SECONDS = 90.
 # Camera steps of the look for guards out of view, degrees, and how many
 LOOK_STEP = 84.
 LOOK_STEPS = 6
+# Metres to a guard under which its direction is not told by its tag: at 35 px in the middle of the screen (PL20288) the
+# turn came out as 116 to 167 degrees
+BESIDE = 1.5
+# Degrees of a turn to a guard after which the tags are read once more before the bout: half the screen is 46
+WIDE_TURN = 45.
 # Height of the level tag of a plate of normal size, px: 17 to 35 px on plates of 1.12 to 2.45 (10307, 10311, 20288)
 TAG_PX = 15.5
 # Before a provoke the nearest guard's tag must be this tall, px, reached by up to CLOSE_STEPS runs of CLOSE_PULSE s,
@@ -146,10 +152,14 @@ def tag_bearing(camera, tag):
     """
     World bearing from her to the kibo under a level tag (x, y, height): its body sits 1.5 tag heights right of the tag,
     and the height tells how far it is. The camera stands behind her: the 覆甲犰 beside her at PL10307 (JP 12-26
-    18:25), at the left edge, was 37 degrees off on the screen and 85 for her
+    18:25), at the left edge, was 37 degrees off on the screen and 85 for her. What stands within BESIDE of her is in
+    the picture whichever way she looks, and half a metre decides on which side of her it is: then by the screen
     """
     x, _, h = tag
-    return (camera + view_turn(x + 1.5 * h, plate_metres(h / TAG_PX))) % 360
+    body, metres = x + 1.5 * h, plate_metres(h / TAG_PX)
+    if math.hypot(*view_spot(body, metres)) < BESIDE:
+        return (camera + math.degrees(math.atan((body - 640) / CAMERA_FOCAL))) % 360
+    return (camera + view_turn(body, metres)) % 360
 
 
 def in_corridor(ui, spec, guard, plate):
@@ -346,6 +356,15 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         # The guards' plates are attackers from now on, any other kibo's keeps every check (challenge_plates.py)
         gate.confirmed = True
         reading = _close_in(ui, spec, reader, corridor, reading)
+        if reading.status == CONFIRMED and _face(ui, max(reading.guards, key=lambda tag: tag[4])[2:]) > WIDE_TURN:
+            # What stands on that side was on no picture yet. The guard's own tag may be over the edge so close to her
+            again = read_guards(ui, reader, timeout=CLOSE_READ, corridor=corridor)
+            if again.status == EMPTY:
+                picture = save_frame(ui.device.image, 'minigames', f'T12_pl{spec.id}_turned', quick=True)
+                logger.info(f'T12 pl={spec.id}: no tag in view after the turn, the bout goes by the reading before it, '
+                            f'{reading.guards}: {picture}')
+            else:
+                reading = again
         if reading.status == COMBAT:
             # The approach woke the guards: answer them
             outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
@@ -354,7 +373,6 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             continue
         if reading.status != CONFIRMED:
             continue
-        _face(ui, max(reading.guards, key=lambda tag: tag[4])[2:])
         logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, provoked bout {provoked}/{BOUTS}')
         outcome = _bout(ui, spec, bouts, provoke=True, deadline=deadline)
         if outcome is not None:
@@ -392,6 +410,9 @@ def _face(ui, tag):
     Turn the view to a guard before a bout: the lock-on takes what stands in front of her. JP 12-26 18:25 PL10307: the
     tags took 13 s to read on a busy host, the map had to find her anew for one picture, nobody turned, and the lock-on
     took nothing with the guard 4 m off at the left edge. The turn needs no map, only the picture the tag was read on.
+
+    Returns:
+        float: Degrees it was turned by, either way
     """
     fix = ui.minimap.update(ui.device.image, rotation=False)
     turn = angle_diff(tag_bearing(0., tag), 0.)
@@ -399,9 +420,9 @@ def _face(ui, tag):
                 f'{"" if fix.camera is None else f" from {fix.camera:.0f}°"}')
     if fix.camera is not None:
         ui.camera_set((fix.camera + turn) % 360, threshold=10, trials=2)
-        return
-    if abs(turn) > 10. and ui.joystick.camera_turn(turn):
+    elif abs(turn) > 10. and ui.joystick.camera_turn(turn):
         ui._mg_settle(TURN_SECONDS)
+    return abs(turn)
 
 
 def _close_in(ui, spec, reader, corridor, reading):
@@ -444,10 +465,11 @@ def _close_in(ui, spec, reader, corridor, reading):
 @contextmanager
 def _guards_alone(ui):
     """
-    Ends the bout when the bar at the top names something else than a guard, as the 辣鸡 beside PL20286. The bar of an
-    ELITE guard shows its level only. It is read for every new bar, when other letters stand over it, and now and then.
-    Letters that are no kibo's name end it when the next picture shows a stranger too: an effect over `Lv.68 ELITE` was
-    read as one hanzi on a few of 3,877 pictures (12-26).
+    Ends the bout when the bar at the top names something else than a guard, as the 辣鸡 beside PL20286. `Lv.63ELITE` is
+    the plate over an elite's head, boss_bar() takes it for the bar when only one end shows: no name, it ends nothing.
+    The bar is read when it is new, when other letters stand over it, and now and then. Letters that are no kibo's name
+    end it when the next picture shows a stranger too: 7 of the 3,877 names in the logs until 12-26 had a letter too
+    many.
     A special one is left to field_fight(), which presses nothing, tells the player and ends the fight.
     """
     from tasks.combat.boss_catch import boss_bar, boss_name_ocr, boss_name_says_special, is_boss_name

@@ -1247,6 +1247,232 @@ class TestMultiBarBossCatch:
         assert main._control_disable_hp_lock is False
 
 
+class TestBossGapClose:
+    @pytest.fixture
+    def fight(self, clock, monkeypatch):
+        from tasks.combat import field as combat_field
+        from tasks.world.keywords import WorldBoss
+
+        # Timers and the controller see the same quarter-second per look.
+        monkeypatch.setattr(time, 'time', clock.perf_counter)
+        start = clock.now
+        boss = WorldBoss.find('WorldBoss_1011004')
+        main = field(clock, frame('combat/field_elite'))
+        main.device.screenshot_cost = 0.25
+        main.seconds = lambda: clock.now - start
+        main.bar = lambda: BossBar(0.6)
+        monkeypatch.setattr(combat_field, 'boss_bar', lambda _: main.bar())
+        monkeypatch.setattr(combat_field, 'boss_name_ocr', lambda _: boss.cn)
+        main.is_auto_fighting = lambda: False
+        main.is_combo = lambda: main.seconds() <= 1
+        main.is_hp_bar = lambda: True
+        main.hp_ratio = lambda: 0.9
+        main.is_field_locked_on = lambda: True
+        main.sprints = []
+        main.steps = []
+
+        def walk(dx, dy, duration):
+            assert (dx, dy, duration) == (0, -JOYSTICK_RADIUS, 0.85)
+            main.sprints.append(main.seconds())
+
+        def step(bars, throttle=False, no_burst=False):
+            main.steps.append((main.seconds(), throttle, no_burst))
+            return 'attack'
+
+        main.joystick_hold = walk
+        main.control_step = step
+        main.run = lambda timeout=12, catch_hp=0.: main.field_fight(timeout=timeout, boss=boss, catch_hp=catch_hp)
+        return main
+
+    def test_combo_missing_but_boss_hp_dropping(self, fight):
+        # Small hits add up even if no single hit takes half a percentage point.
+        fight.bar = lambda: BossBar(0.8 - fight.seconds() * 0.008)
+        assert fight.run() == 'timeout'
+        assert fight.steps and not fight.sprints
+
+    def test_flat_boss_hp_gap_close_is_bounded(self, fight):
+        jitter = (0.165, 0.168, 0.170, 0.168)
+        fight.bar = lambda: BossBar(jitter[int(fight.seconds()) % len(jitter)])
+        assert fight.run(22) == 'timeout'
+        first, second = fight.sprints
+        assert 2.4 <= first - 1 < 3
+        assert second - first >= 5
+        assert fight.steps[-1][0] == 22
+
+    @pytest.mark.parametrize('hit', ['damage', 'combo', 'layer'])
+    def test_gap_close_rearms_after_real_damage(self, fight, hit):
+        if hit == 'combo':
+            fight.is_combo = lambda: fight.seconds() <= 1 or fight.seconds() == 11
+        elif hit == 'layer':
+            fight.bar = lambda: BossBar(0.1, 2) if fight.seconds() < 11 else BossBar(0.99)
+        else:
+            fight.bar = lambda: BossBar(0.6 if fight.seconds() < 11 else 0.595)
+        fight.run(22)
+        first, second, third, fourth = fight.sprints
+        assert first < second < 11
+        assert 2.4 <= third - 11 < 3
+        assert fourth - third >= 5
+
+    @pytest.mark.parametrize('bar', [BossBar(0.6, shield=True), None])
+    def test_shielded_boss_does_not_trigger_blind_sprint(self, fight, bar):
+        fight.bar = lambda: bar
+        fight.run()
+        assert fight.steps and not fight.sprints
+
+    def test_multibar_progress_uses_active_layer(self, fight):
+        fight.bar = lambda: BossBar(0.9 - fight.seconds() * 0.04, 2)
+        fight.run()
+        assert fight.steps and not fight.sprints
+
+    def test_urgent_swap_preempts_gap_close(self, fight):
+        # Gap-close becomes eligible at 3.75s (same tick the second critical-HP frame triggers urgent swap).
+        fight.hp_ratio = lambda: 0.05 if 3.5 <= fight.seconds() < 4.5 else 0.9
+        fight.team_side_hp = lambda: [None, 0.8]
+        fight.run(6)
+        assert fight.inputs == [('tap', 'TEAM_SIDE_BOTTOM')]
+        assert fight.sprints and fight.sprints[0] >= 5.5
+
+    def test_unreadable_sides_start_fresh_each_fight(self, fight):
+        fight.hp_ratio = lambda: 0.05
+        fight.team_side_hp = lambda: [None, None]
+        fight._urgent_side_tries = {0: 2, 1: 2}
+        fight._urgent_null_tries = 2
+        fight.run()
+        assert fight.inputs == [('tap', 'TEAM_SIDE_TOP'), ('tap', 'TEAM_SIDE_BOTTOM')]
+
+    def test_gap_close_waits_for_switch(self, fight):
+        def step(bars, throttle=False):
+            if fight.seconds() == 3.25:
+                return 'switch'
+            if 4.75 <= fight.seconds() < 7:
+                fight._control_pending['switch'] = object()
+            else:
+                fight._control_pending.clear()
+            return 'attack'
+
+        fight.control_step = step
+        fight.run(9)
+        assert len(fight.sprints) == 1 and fight.sprints[0] >= 7
+
+    def test_urgent_swap_requires_ack(self, fight):
+        fight.control_reset()
+        fight._field_switch = SwitchClock(5)
+        fight._control_slot = 1
+        fight._control_sides = [2, 3]
+        fight.team_side_hp = lambda: [0.3, 0.8]
+        assert fight.field_switch(0.05, urgent=True)
+        assert fight._control_pending['switch'].slot == 3
+        assert not fight.field_switch(0.05, urgent=True)
+        assert fight.inputs == [('tap', 'TEAM_SIDE_BOTTOM')]
+        assert not fight._control_record.acks
+        fight.team_side_slots = lambda: [1, 2]
+        fight.control_who(time.time())
+        assert 'switch' in fight._control_pending
+        fight.control_who(time.time())
+        assert fight._control_slot == 3 and 'switch' not in fight._control_pending
+        assert fight._control_record.acks == {'switch': 1}
+
+    def test_dropped_urgent_swap_while_throttled(self, fight):
+        # The controller skips its normal switch plan while weakening a boss.
+        fight.bar = lambda: BossBar(0.24)
+        fight.hp_ratio = lambda: 0.9 if fight.seconds() < 2 else 0.05
+        fight.team_side_slots = lambda: [2, 3]
+        fight.team_side_hp = lambda: [None, 0.13]
+        del fight.control_step
+        fight.run(6, catch_hp=0.21)
+        assert fight.inputs.count(('tap', 'TEAM_SIDE_BOTTOM')) == 2
+        assert fight._control_record.fails == {'switch': 1}
+        assert 'switch' not in fight._control_pending
+
+    def test_dodge_preempts_gap_close(self, fight):
+        from tasks.combat.wind_up import WindUp
+        fight.control_kits = False
+        fight._control_wind_up = lambda now: WindUp('cross')
+        del fight.control_step
+        fight.run(6)
+        assert ('tap', 'FIGHT_EVADE') in fight.inputs
+        assert not fight.sprints
+
+    @pytest.mark.parametrize('confirmed', [False, True])
+    def test_lockon_requires_confirmation_before_sprint(self, fight, confirmed):
+        taps = []
+        fight.is_field_locked_on = lambda: confirmed and bool(taps)
+        fight.field_tap = lambda button: taps.append((str(button), fight.seconds()))
+        fight.run(22)
+        assert 1 <= len(taps) <= 2 and all(button == 'FIGHT_LOCKON' for button, _ in taps)
+        if confirmed:
+            assert len(fight.sprints) == 2 and fight.sprints[0] > taps[0][1]
+        else:
+            assert not fight.sprints
+
+    def test_dropped_lockon_tap_retries_and_closes_gap(self, fight):
+        taps = []
+        fight.is_field_locked_on = lambda: len(taps) >= 2
+        fight.field_tap = lambda button: taps.append((str(button), fight.seconds()))
+        fight.run(12)
+        assert len(taps) == 2 and all(button == 'FIGHT_LOCKON' for button, _ in taps)
+        assert taps[1][1] - taps[0][1] >= 1.5
+        assert len(fight.sprints) == 1 and fight.sprints[0] > taps[1][1]
+
+    def test_add_present_skips_gap_close(self, fight, monkeypatch):
+        from tasks.combat import field as combat_field
+        from tasks.combat.enemy import EnemyBar
+
+        monkeypatch.setattr(
+            combat_field,
+            'enemy_bars',
+            lambda _: [EnemyBar(566, 47, 279, 8), EnemyBar(600, 300, 60, 5)],
+        )
+        fight.run(12)
+        assert fight.steps and not fight.sprints
+
+    def test_add_spawn_relocks_when_hp_locked(self, fight, monkeypatch):
+        from tasks.combat import field as combat_field
+        from tasks.combat.enemy import EnemyBar
+
+        taps = []
+        fight.field_tap = lambda button: taps.append((str(button), fight.seconds()))
+        boss_only = [EnemyBar(566, 47, 279, 8)]
+        with_add = [EnemyBar(566, 47, 279, 8), EnemyBar(600, 300, 60, 5)]
+        monkeypatch.setattr(
+            combat_field,
+            'enemy_bars',
+            lambda _: boss_only if fight.seconds() < 1. else with_add,
+        )
+
+        def step(bars, throttle=False, no_burst=False):
+            # Enter HP-lock on the solo boss, then clear it once adds appear (like real control_step).
+            fight._control_hp_locked = len(bars) < 2
+            fight.steps.append((fight.seconds(), throttle, no_burst))
+            return 'attack'
+
+        fight.control_step = step
+        fight.run(3)
+        assert [(b, t) for b, t in taps if b == 'FIGHT_LOCKON'] == [('FIGHT_LOCKON', 1.)]
+
+    def test_gap_close_preserves_catch_safety(self, fight):
+        fight.bar = lambda: BossBar(0.6 if fight.seconds() < 5 else 0.24 if fight.seconds() < 12 else 0.2)
+        assert fight.run(15, catch_hp=0.21) == 'catch_ready'
+        assert len(fight.sprints) == 1 and fight.sprints[0] < 5
+        assert all(no_burst and throttle == (t >= 5) for t, throttle, no_burst in fight.steps)
+
+    @pytest.mark.parametrize('locked', [True, False])
+    def test_gap_close_starts_after_the_name(self, fight, monkeypatch, locked):
+        # Another bar with other letters: nobody hits for 4 s, so the boss is not out of reach after them
+        from tasks.combat.boss_name import BossNames
+        wait, taps = BossNames.wait, []
+        monkeypatch.setattr(BossNames, 'wait', lambda self, now: 4 <= fight.seconds() < 8 or wait(self, now))
+        fight.is_combo = lambda: fight.seconds() <= (3 if locked else 1)
+        fight.is_field_locked_on = lambda: locked
+        fight.field_tap = lambda button: taps.append(fight.seconds())
+        fight.run(16)
+        assert not [t for t, *_ in fight.steps if 4 <= t < 8]
+        if locked:
+            assert 10.4 <= fight.sprints[0] < 11
+        else:
+            # A tap of before the wait is no lost one
+            assert not fight.sprints and taps[0] < 4 and 10.4 <= taps[1] < 11 and len(taps) == 3
+        assert 11 <= fight.steps[-1][0] < 12
 
 
 def test_buttons_on_their_rings():

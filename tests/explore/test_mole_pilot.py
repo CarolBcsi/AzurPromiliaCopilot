@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from tasks.explore.minigames import mole_pilot
-from tasks.explore.minigames.mole_pilot import REACHES, Pilot, Post, clear, plan_post
+from tasks.explore.minigames.mole_pilot import REACHES, Heading, Pilot, Post, clear, plan_post
 from tasks.map.route.walk import load_walk
 from tests.explore import mole_sim
 
@@ -27,6 +27,9 @@ class Stick:
         self.now += after
         self.sent.append(('stop', round(self.now, 2)))
         self.is_down = False
+
+    def camera_turn(self, degree):
+        self.sent.append(('turn', degree))
 
     def tap(self, point, delay_ms=0):
         self.now += delay_ms / 1000.
@@ -160,7 +163,7 @@ def test_no_swing_on_an_old_picture_nor_at_a_hole_that_is_not_on_it():
     pilot, stick, look, seen = _pilot([(HOLES[0], 640)], (0., 3.8))
     look()
     seen.clear()
-    pilot.views = [180.] * 40
+    pilot.heading.cones = [180.] * 40
     look((0., 2.), camera=180.)
     pilot.act()
     assert HOLES[0] in pilot.moles and [s[0] for s in stick.sent] == ['go']
@@ -200,7 +203,65 @@ def test_the_view_is_the_middle_of_its_readings():
     for camera in (44., 30., 44., 29., 43., 359., 44.):
         stick.now += .3
         look(camera=camera)
-    assert pilot.view == 40.
+    assert pilot.view == pytest.approx(40., abs=1.)
+
+
+def _walk(heading, start, bearing, seconds=.6, speed=mole_pilot.RUN, stick=0., ways=1):
+    """She is sent `stick` degrees off the view and goes to a bearing, seen on two pictures a way"""
+    turn, x, z, now = math.radians(bearing), 0., 0., start
+    heading.sent.push(now - .3, stick, mole_pilot.RUN)
+    heading.went((x, z), now, .3)
+    for _ in range(ways):
+        now += seconds
+        x, z = x + speed * seconds * math.sin(turn), z + speed * seconds * math.cos(turn)
+        heading.went((x, z), now, .3)
+    return now
+
+
+def test_her_ways_tell_the_view_where_the_cone_is_read_wrong():
+    """20015 12-16 22:24: the cone said 260 for 40 s, by the moles on the screen the view was 290"""
+    heading = Heading()
+    for _ in range(40):
+        heading.cone(43.)
+    assert heading.view == 40. and not heading.sure
+    now = _walk(heading, 10., 100.)
+    assert heading.view == 40.
+    _walk(heading, now + 5., 130., stick=30.)
+    assert heading.view == pytest.approx(100.) and heading.sure
+    heading.turned(-60.)
+    assert heading.view == pytest.approx(40.)
+
+
+def test_a_way_along_a_wall_says_nothing():
+    heading = Heading()
+    heading.cone(43.)
+    _walk(heading, 10., 100., seconds=.9, speed=mole_pilot.RUN / 2, ways=3)
+    assert heading.view == 40. and not heading.walks
+
+
+def test_a_picture_without_a_cone_counts():
+    pilot, stick, look, _ = _pilot(moles=[(HOLES[0], 640)])
+    look(camera=None)
+    assert pilot.view == pytest.approx(POST.view, abs=3.) and HOLES[0] in pilot.moles
+
+
+def test_the_view_is_turned_to_the_one_of_the_post():
+    pilot, stick, look, _ = _pilot(moles=[(HOLES[0], 640)])
+    pilot.heading.walks = [60., 62.]
+    look(camera=3.)
+    pilot.act()
+    assert [s[0] for s in stick.sent] == ['turn'] and stick.sent[0][1] == pytest.approx(-61., abs=2.)
+    stick.now += .5
+    look(camera=3.)
+    pilot.act()
+    assert len(stick.sent) == 1
+    # The cone of the turning view is not read
+    assert not pilot.heading.cones
+    # Another mole by then
+    stick.now += 3.
+    look(camera=3.)
+    pilot.act()
+    assert stick.sent[1][0] == 'go' and pilot.view == pytest.approx(0., abs=3.)
 
 
 def test_what_can_be_read():
@@ -219,7 +280,7 @@ def test_every_field_has_a_post(plid):
 
 
 @pytest.mark.parametrize('plid', (20267, 12056))
-@pytest.mark.parametrize('kwargs', ({}, dict(look=.5, age=.3)))
+@pytest.mark.parametrize('kwargs', ({}, dict(look=.5, age=.3), dict(blind=.5)))
 def test_rounds(plid, kwargs):
     spec, holes, sign = mole_sim.course(plid)
     post = plan_post(load_walk(spec.plane), sign, holes)

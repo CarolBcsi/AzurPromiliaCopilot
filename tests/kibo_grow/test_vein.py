@@ -8,7 +8,8 @@ from module.config.config import Config
 from module.report import _vein_waits
 from tasks.kibo_grow import feed, grow
 from tasks.kibo_grow.grow import KiboGrow
-from tasks.kibo_grow.plan import GrowLog, GrowTarget, species_by_name, vein_unpaid, vein_wait_text
+from tasks.kibo_grow.plan import (
+    GrowLog, GrowTarget, carry_owner, species_by_name, vein_held, vein_kept, vein_unpaid, vein_wait_text)
 from tasks.kibo_planner import catalog
 from tasks.planner.model import UNI, Plan
 from tests.sim import SimDevice
@@ -25,7 +26,7 @@ WAITS = '星云伊欧 源脉 4 阶 3/4，还缺 2 个「星云伊欧的回响」
 @pytest.fixture
 def visit(clock, monkeypatch):
     """One visit of KiboGrow to a kibo with `at` presses done"""
-    def run(at, echoes=1, veins=None, full=True, materials=(), atk=0, fruits=()):
+    def run(at, echoes=1, veins=None, full=True, materials=(), atk=0, fruits=(), kept=None, uni=10 ** 7):
         main = KiboGrow(Config('template'), device=SimDevice(clock))
         monkeypatch.setattr(main.config.KiboGrow, 'UniReserve', 0)
         plan = Plan(time=int(time.time()), stock={ECHO: echoes, **FRUITS, **dict(fruits)}, stock_full=full)
@@ -50,7 +51,7 @@ def visit(clock, monkeypatch):
             return dict(zip([b.name for b in grow.VEIN_MATERIALS], materials)).get(button.name, '')
         refused = [0]
         main.device.on_click = tap
-        for name, value in (('tab_set', lambda vein: None), ('uni_read', lambda: 10 ** 7), ('vein_stable', state),
+        for name, value in (('tab_set', lambda vein: None), ('uni_read', lambda: uni), ('vein_stable', state),
                             ('screen_settle', lambda *_: None), ('tip_name', look),
                             ('vein_panel', lambda: out.taps - refused[0]), ('vein_ahead', lambda: 0)):
             monkeypatch.setattr(main, name, value)
@@ -59,6 +60,8 @@ def visit(clock, monkeypatch):
         monkeypatch.setattr(grow, 'plan_save', lambda config, plan: None)
         main.plan = SimpleNamespace(stock={UNI: 10 ** 7})
         main.veins = dict(veins or {})
+        if kept is not None:
+            main.vein_first, main.vein_first_needs = '末音', kept
         target = GrowTarget(goal=SimpleNamespace(owner='源千代'), species=KIBO, final=KIBO)
         out.done = main.vein_grow(target, KIBO, out.log)
         out.row = main.veins.get('源千代')
@@ -157,6 +160,77 @@ class TestCount:
         reads = iter(['星云', '星云伊欧的回响', '星云伊欧的回响'])
         monkeypatch.setattr(feed.OCR_TIP_NAME, 'ocr_single_line', lambda image: next(reads))
         assert main.tip_name(grow.VEIN_MATERIALS[0]) == '星云伊欧的回响'
+
+
+class TestDamageDealerFirst:
+    FRUIT_4, FRUIT_5 = ('common_item', 1720003), ('common_item', 1720004)
+
+    def test_kept(self):
+        # 12-26: 星云伊欧 waits at the fourth 注能 of IV, up to the 源脉蜕变 it takes this
+        assert vein_kept(KIBO, 4, 4, 5, True) == {UNI: 76_000, self.FRUIT_4: 30, ECHO: 6}
+        assert vein_kept(KIBO, 4, 4, 4, False) == {UNI: 36_000, ECHO: 3}
+        # Not known which 注能: all of the stage. At the plan: nothing
+        assert vein_kept(KIBO, 5, 0, 5, True) == {UNI: 280_000, self.FRUIT_5: 50, ECHO: 12}
+        assert vein_kept(KIBO, 4, 4, 3, True) == vein_kept(KIBO, 6, 1, 5, True) == {}
+
+    def test_held(self):
+        kept = {UNI: 76_000, self.FRUIT_4: 30}
+        # 注能 3 of IV takes 30
+        assert vein_held(KIBO, 4, 3, {self.FRUIT_4: 59}, kept) and not vein_held(KIBO, 4, 3, {self.FRUIT_4: 60}, kept)
+        assert not vein_held(KIBO, 4, 2, {self.FRUIT_4: 30}, kept)
+        # Neither the bag nor the 注能 is known
+        assert vein_held(KIBO, 4, 0, {}, kept) and not vein_held(KIBO, 5, 0, {}, kept)
+
+    def test_others_leave_it(self, visit):
+        kept = {UNI: 76_000, self.FRUIT_4: 180}
+        out = visit(FIRST - 1, echoes=20, kept=kept)
+        assert out.done == 3 and out.log.actions[-1] == '源脉 停在阶段4: 源脉果先留给末音的奇波'
+        out = visit(FIRST, kept=kept, full=False)
+        assert not out.done and out.log.actions == ['源脉 停在阶段4: 不知道背包里有多少源脉果，源脉果先留给末音的奇波']
+        # 40,000 is the most a press of IV takes
+        out = visit(FIRST, echoes=20, kept={UNI: 76_000}, uni=150_000)
+        assert out.done == 1 and out.log.actions[-1] == '源脉 停在阶段4: 尤尼 110000 留 76000（末音的奇波先用 76000）'
+        # The kibo it is kept for
+        out = visit(FIRST, echoes=6, kept={}, uni=200_000)
+        assert out.done == 5
+
+    def test_needs(self, clock, monkeypatch):
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        target = GrowTarget(goal=SimpleNamespace(owner='源千代'), species=KIBO, final=KIBO)
+        row = {'species': KIBO.id, 'stage': 4, 'node': 4, 'atk': 0, 'day': '', 'short': []}
+        main.veins, soon = {'源千代': row}, []
+        monkeypatch.setattr(main, 'vein_replaced', lambda owner, species: soon)
+        assert main.vein_needs(target, KIBO)[UNI] == 76_000
+        soon.append('雷灵朵')
+        assert main.vein_needs(target, KIBO) == {}
+        soon.clear()
+        main.veins = {'源千代': {**row, 'species': 1}}
+        assert main.vein_needs(target, KIBO) == {}
+
+    def test_rows(self, clock, monkeypatch):
+        names = ['兰香子', '星临者', '源千代']
+        goals = [SimpleNamespace(owner=name, goal_id=f'pillar1:{i}') for i, name in enumerate(names)]
+        goals.append(SimpleNamespace(owner='末音', goal_id='pillar1:queue:1'))
+        targets = [GrowTarget(goal=goal, species=KIBO, final=KIBO) for goal in goals]
+        assert carry_owner(targets) == '源千代'
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        monkeypatch.setattr(main, 'character_detail', lambda row: (90, 0, names[row], 0, 90))
+        main.vein_first = '源千代'
+        assert main.rows_ordered([0, 1, 2]) == [2, 0, 1]
+        # Not on the team any more
+        main.vein_first = '末音'
+        assert main.rows_ordered([0, 1, 2]) == [0, 1, 2] and not main.vein_first
+
+        # The whole run, and with one kibo to grow no look at who is who
+        for name, value in (('character_enter', lambda: None), ('roster_team_rows', lambda: [0, 1, 2]),
+                            ('kibo_leave', lambda: None), ('grow_one', lambda row, targets: grown.append(row))):
+            monkeypatch.setattr(main, name, value)
+        monkeypatch.setattr(main.config, 'task_delay', lambda **kwargs: None)
+        for wanted, order in ((targets, [2, 0, 1]), (targets[2:3], [0, 1, 2])):
+            main.vein_first, grown = '', []
+            monkeypatch.setattr(grow, 'grow_targets', lambda plan, carry: wanted)
+            main.run()
+            assert grown == order and main.vein_first == ('源千代' if wanted is targets else '')
 
 
 class TestReport:

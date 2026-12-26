@@ -1032,7 +1032,7 @@ def test_hybrid_fly_to_cave_entrance_propagates_3d_layer_heights_on_400298():
         nav.minimap.position = wp.position
         return ['arrive']
 
-    def _fake_around(wp, end=True):
+    def _fake_around(wp, end=True, **kwargs):
         walked_wps.append(wp)
         nav.minimap.position = wp.position
         return ['arrive']
@@ -1099,7 +1099,7 @@ def test_wumi_300078_under_floating_sky_island_propagates_ground_layer_and_block
     flown = []
     walked = []
     nav._goto_fly = lambda wp, end=True, climb_s=None: (flown.append(wp), ['arrive'])[1]
-    nav._goto_around = lambda wp, end=True, land=False, mount=False: (walked.append((wp, end)), ['arrive'])[1]
+    nav._goto_around = lambda wp, end=True, **kwargs: (walked.append((wp, end)), ['arrive'])[1]
 
     wps = [
         Waypoint((281.2, -321.9)),

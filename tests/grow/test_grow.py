@@ -13,8 +13,8 @@ from module.config.config import Config
 from tasks.base.page import (
     Page, page_character, page_kibo, page_level, page_menu, page_soul, page_soul_picker, page_soul_replace)
 from tasks.grow.character import (
-    DETAIL_TAB, OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, Stats, leading_number, roster_button,
-    roster_selected)
+    DETAIL_MORE, DETAIL_TAB, OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, Stats, crit_percent,
+    leading_number, roster_button, roster_selected)
 from tasks.grow.content import stage_of, unlock_player_level
 from tasks.grow.grow import Grow
 from tasks.grow.keywords import ExpItem, Gear, GrowLine
@@ -69,6 +69,76 @@ class TestCharacterPage:
     def test_player_level(self, main: Grow):
         assert main.ui_get_current_page() == page_menu
         assert leading_number(OCR_PLAYER_LEVEL.ocr_single_line(main.device.image).replace('Lv.', '')) == 20
+
+
+class DetailSim(GuardDevice):
+    """详情 with 属性加成, which MORE opens and closes. `hidden` px of its texts are still to come from below"""
+
+    def __init__(self, clock, file='detail_more', hidden=0):
+        self.more = image_load(f'{env.PROJECT_ROOT}/collection/grow/{file}.webp')
+        self.open, self.hidden = False, hidden
+        super().__init__(clock)
+
+    def render(self):
+        frame = self.more.copy()
+        if not self.open:
+            frame[140:624, 85:787] = (240, 150, 120)
+        elif self.hidden:
+            frame[200 + self.hidden:606, 115:415] = self.more[200:606 - self.hidden, 115:415]
+        return frame
+
+    def on_click(self, button):
+        assert button == DETAIL_MORE
+        self.open = not self.open
+
+    def on_drag(self, p1, p2):
+        assert self.open
+        self.hidden = max(self.hidden - (p1[1] - p2[1]), 0)
+
+
+class TestCrit:
+    @pytest.mark.parametrize('text, value', [
+        ('5.0%', 5.0), ('195.7%', 195.7), ('5.0', 5.0), ('50%', 0), ('1957%', 0), ('', 0), ('2256', 0)])
+    def test_percent(self, text, value):
+        assert crit_percent(text) == value
+
+    @pytest.mark.parametrize('file, hidden, crit', [
+        # 源千代; 兰香子, whose row is half faded out at the lower edge
+        ('detail_more', 0, (5.0, 195.7)), ('detail_more_low', 0, (5.0, 168.4)),
+        # Longer texts of the sets: further down than the popup reaches
+        ('detail_more', 100, (5.0, 195.7))])
+    def test_read(self, clock, file, hidden, crit):
+        main = Grow(Config('template'), device=DetailSim(clock, file, hidden))
+        assert main.character_crit() == crit
+        assert not main.device.open and len(main.device.clicks) == 2 and bool(main.device.drags) == bool(hidden)
+
+    def test_not_the_crit_of_the_page(self, clock):
+        # The icon of something else, or a page that is still the one of the member before
+        device = DetailSim(clock)
+        device.more[448:470, 1160:1206] = device.more[419:441, 1160:1206]
+        main = Grow(Config('template'), device=device)
+        assert main.character_crit() == (0, 0) and not device.open
+
+    def test_does_not_open(self, clock, monkeypatch):
+        main = Grow(Config('template'), device=DetailSim(clock))
+        monkeypatch.setattr(main.device, 'on_click', lambda button: None)
+        assert main.character_crit() == (0, 0)
+
+    def test_only_when_asked(self, clock, monkeypatch):
+        main, asked = Grow(Config('template'), device=GuardDevice(clock)), []
+        monkeypatch.setattr(main, 'character_enter', lambda: None)
+        monkeypatch.setattr(main, 'character_select', asked.append)
+        monkeypatch.setattr(main, 'character_crit', lambda: (5.0, 195.7))
+        shown = [Stats(10190, 1928, 389), Stats(13974, 2082, 388)]
+        monkeypatch.setattr(main, 'character_stats_read', lambda: shown.pop(0))
+        main.member(1).stats = Stats(13974, 2082, 388)
+        assert main.gear_page_stats(1) == Stats(13974, 2082, 388) and not asked
+        # The page of somebody else
+        assert main.gear_page_stats(1, crit=True) == Stats(13974, 2082, 388) and asked == [1]
+        asked.clear()
+        # Read once a run
+        for _ in range(2):
+            assert main.gear_page_stats(1, crit=True) == Stats(13974, 2082, 388, 5.0, 195.7) and asked == [1]
 
 
 class TestLevelPanel:
