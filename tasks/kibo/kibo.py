@@ -1259,11 +1259,19 @@ class KiboCatch(
             self.follower_set(True)
         return self.kibo_caught
 
+    def kibo_craft_cards(self):
+        """
+        Returns:
+            bool: If cards that ran out are made at home. After too many lost ones today they did not run out
+        """
+        return self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True) and not (
+            LostCards.for_config(self.config).is_over())
+
     def _kibo_post_run(self, caught, need, card_reserve_check=False):
         self.ui_goto_main()
         if caught:
             quests_call(self.config, ActivityQuest_6, ActivityQuest_7, ActivityQuest_11)
-        if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+        if self.kibo_craft_cards():
             # A confirmed shortage on an earlier boss still counts if the
             # subsequent wild-card selection was interrupted.
             if self.kibo_no_card or self.kibo_boss_no_card or card_reserve_check or (
@@ -1326,7 +1334,7 @@ class KiboCatch(
         self.ui_goto_main()
         if caught:
             quests_call(self.config, ActivityQuest_6, ActivityQuest_7, ActivityQuest_11)
-        if self.kibo_no_card and self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+        if self.kibo_no_card and self.kibo_craft_cards():
             # Cards are made at home, the farm goes on with them
             self.config.task_call('HomeProduce', force_call=False)
         if self.kibo_box_full:

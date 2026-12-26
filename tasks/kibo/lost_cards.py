@@ -20,6 +20,17 @@ LOST_TEXT = (f'连续 {LOST_IN_ROW} 张星结卡没有抓到奇波，今天不�
              f'{LOST_IN_ROW} star-link cards in a row without a catch, no more cards today, on again after 04:00')
 
 
+def is_catch_over(config):
+    """
+    Returns:
+        bool: If no ordinary kibo and no boss gets a card any more today, a boss is only beaten then
+    """
+    if LostCards.for_config(config).is_over():
+        logger.warning(LOST_TEXT)
+        return True
+    return False
+
+
 class LostCards:
     """
     config/<config>.kibo_lost_cards.json: {'day', 'cards', 'special'}
@@ -35,6 +46,8 @@ class LostCards:
         today = data.get('day') == server_day()
         self.cards = int(data.get('cards') or 0) if today else 0
         self.special = int(data.get('special') or 0) if today else 0
+        # Before the kibo that add() is told of
+        self._before = {'cards': self.cards, 'special': self.special}
 
     @classmethod
     def for_config(cls, config):
@@ -51,20 +64,19 @@ class LostCards:
     def add(self, results, special=False):
         """
         Args:
-            results (list[str]): Of the throws at one kibo in their order, as in KiboCatchUI.throws_log. A card that
-                came back is none, one that was most likely a catch neither counts nor ends the row
+            results (list[str]): Of all throws at this kibo so far in their order, as in KiboCatchUI.throws_log:
+                told again after each card, 'unknown' in the air. A card that came back is none, one that was most
+                likely a catch neither counts nor ends the row
         """
         name = 'special' if special else 'cards'
-        before = count = getattr(self, name)
+        count = self._before[name]
         for result in results:
             if result == 'caught':
                 count = 0
             elif result in ('hit_failed', 'unknown'):
                 count += 1
-        if count == before:
+        if count == getattr(self, name):
             return
         setattr(self, name, count)
-        if count >= LOST_IN_ROW > before:
-            logger.warning(LOST_TEXT)
         if not self.readonly:
             self.file.save({'day': server_day(), 'cards': self.cards, 'special': self.special})

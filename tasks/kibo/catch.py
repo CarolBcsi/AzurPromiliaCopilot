@@ -83,6 +83,8 @@ RATE_LOOKS = 4
 # and out, and a lock that has just begun or ended says 0.0. One frame dropped 15 of 114 aims on 12-25, 环影猴's among
 # them, and two of those at camps read 39.7 and 30.7 % at the same place right after
 RATE_UNSURE = 4
+# A lock that has just begun shows 0.0 for some frames: seconds between two of them for a 0 % beside the bonus rows
+ZERO_SECONDS = 0.5
 # Frames kept of a star-link at a boss or at a kibo whose plate was seen, by what they show: the first one, locks that
 # begin and end, the looks for the plate, those at a lock without a rate, the end
 AIM_FRAMES = {'open': 1, 'plate': 5, 'lock': 2, 'lost': 2, 'unsure': 4, 'end': 1}
@@ -1807,11 +1809,12 @@ class KiboCatchUI(UI):
     def aim_rate_read(self, looks=RATE_LOOKS):
         """
         The rate of the kibo that is locked, read again while its number does not show: it fades and comes back within
-        the lock (live 12-25 07:38, noted as 0.0 for a kibo at 61.5 %). A 0.0 is one if two frames say so with the bonus
-        rows beside it: a weak card on a strong kibo. Or if the game says twice that nothing catches it, `aim_zero_why`.
+        the lock (live 12-25 07:38, noted as 0.0 for a kibo at 61.5 %). A 0.0 is one if two frames ZERO_SECONDS apart
+        say so with the bonus rows beside it, and all between them: a weak card on a strong kibo. Or if the game says
+        twice that nothing catches it, `aim_zero_why`.
 
         Args:
-            looks (int): Frames at most while the bonus rows show, without them it is RATE_UNSURE
+            looks (int): Frames at most while the bonus rows show, without them it is RATE_UNSURE; a 0.0 has its time
 
         Returns:
             float | None: In percent, None if it was not read or the lock is gone
@@ -1819,7 +1822,7 @@ class KiboCatchUI(UI):
         Pages:
             in: star-link mode, the throw button held
         """
-        zero, sure, unsure = False, 0, 0
+        zero, sure, unsure = None, 0, 0
         while True:
             rate = self.starlink_rate_shown()
             if rate:
@@ -1828,17 +1831,17 @@ class KiboCatchUI(UI):
             if refused or self.appear(LOCK_BONUS):
                 sure += 1
                 if rate is None and not refused:
-                    zero = False
-                elif zero:
+                    zero = None
+                elif zero is None:
+                    zero = Timer(ZERO_SECONDS).start()
+                elif refused or zero.reached():
                     self.aim_zero_why = self.lock_refused_why() if refused else ''
                     return 0.
-                else:
-                    zero = True
-                if sure >= max(looks, 2):
+                if sure >= max(looks, 2) and zero is None:
                     logger.info(f'Star-link rate not read on {sure} frames')
                     return None
             else:
-                zero = False
+                zero = None
                 unsure += 1
                 self.aim_frame('unsure')
                 if unsure >= RATE_UNSURE:
@@ -2170,8 +2173,9 @@ class KiboCatchUI(UI):
             logger.warning('奇波小屋满了，不星结 / The kibo house is full, no star-link')
             return 'box_full'
         lost = LostCards.for_config(self.config)
-        if keep_room and lost.is_over():
-            # At a special kibo that is asked before the first card, see special_run()
+        if keep_room and not boss and lost.is_over():
+            # A boss and a special kibo take several catch(), there it is asked before the first card: see
+            # boss_weaken_and_catch(), special_run()
             logger.warning(LOST_TEXT)
             return 'no_card'
         kept = keep_room and kibo_room_kept(self.config)
@@ -2512,6 +2516,8 @@ class KiboCatchUI(UI):
                 better = card_can_upgrade if self.aim_low_rate else (
                     self.aim_zero_rate and not self.aim_zero_why and stronger)
                 if better and card_upgrades < MAX_WILD_CARD_UPGRADES:
+                    # On from a 0 % it climbs as usual: the next card may have next to nothing too
+                    card_can_upgrade = True
                     card_upgrades += 1
                     card_min_index = card_slot_index + 1
                     card_checked = False
@@ -2540,6 +2546,8 @@ class KiboCatchUI(UI):
             self.throws_log.append({'how': self.aim_how, 'rate': self.aim_rate, 'plate': plate,
                                     'offset': offset if plate else None, 'sighted': self.kibo_sighted,
                                     'count': card_count, 'panel': progress, 'result': 'unknown'})
+            # At once: a run that ends with an error has lost its cards too
+            lost.add([row['result'] for row in self.throws_log], special=not keep_room)
             logger.info(f'Star-link throw {thrown}: plate {plate}, offset {offset if plate else "-"}')
 
         self.knocked_out = self.knocked_out + 1 if knocked and result != 'caught' else 0

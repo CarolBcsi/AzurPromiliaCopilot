@@ -30,7 +30,7 @@ from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
 from tasks.kibo.box_full import KiboBoxFull, kibo_box_is_full
 from tasks.kibo.card import CARDS, FAMILIES
-from tasks.kibo.lost_cards import LOST_TEXT, ZERO_TEXT, LostCards
+from tasks.kibo.lost_cards import ZERO_TEXT, LostCards, is_catch_over
 from tasks.kibo.shiny import is_shiny_name
 from tasks.kibo.stock import CardStockRecord
 from tasks.map.keywords import MapPlane
@@ -569,13 +569,15 @@ class BossCatchMixin:
 
     def boss_shiny_refused(self, name):
         """
-        The player was told that the special boss gets cards, now that no card catches it with its HP: it lives.
+        Leave a special boss that no card catches with its HP: it lives. The player was told that it gets cards.
         """
-        plane = MapPlane.find(self.minimap.plane)
+        plane, position, why = MapPlane.find(self.minimap.plane), self.minimap.position, self.aim_zero_why
+        # Before the message, sending one can take seconds
+        self.field_retreat()
         notify.notify_shiny(
             self.config, label=f'异色/特殊头目 {name}', plane=plane.cn if plane is not None else '',
-            position=self.minimap.position, result='left',
-            action=notify.text(notify.notify_lang(self.config), *ZERO_TEXT[self.aim_zero_why].split(' / ')))
+            position=position, result='left',
+            action=notify.text(notify.notify_lang(self.config), *ZERO_TEXT[why].split(' / ')))
 
     def boss_weaken_and_catch(
         self,
@@ -616,8 +618,7 @@ class BossCatchMixin:
             logger.warning(f'奇波小屋没有能用的空位，不抓 {boss.cn} / No place in the kibo house for {boss.cn}')
             return BossCatchOutcome(status='box_full')
 
-        if LostCards.for_config(self.config).is_over():
-            logger.warning(LOST_TEXT)
+        if is_catch_over(self.config):
             return BossCatchOutcome(status='no_boss_cards')
 
         stock = self.kibo_card_stock() if hasattr(self, 'kibo_card_stock') else CardStockRecord.for_config(self.config)
@@ -776,7 +777,6 @@ class BossCatchMixin:
                     if shiny_starlink:
                         # Never attacked, and no card catches it as it is
                         self.boss_shiny_refused(shiny_info['name'] or boss.cn)
-                        self.field_retreat()
                     elif self.aim_zero_why != 'level' and zeros <= MAX_BOSS_REALIGNS:
                         # Its HP is above the mark after all: it healed, or its bar was read too low
                         target_hp = round(target_hp * ZERO_WEAKEN, 4)

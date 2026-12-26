@@ -743,14 +743,17 @@ class TestBossWeakenAndCatch:
     def test_a_special_boss_at_a_rate_of_nothing(self, tmp_path, monkeypatch):
         from module import notify
         told = []
-        monkeypatch.setattr(notify, 'send', lambda config, event, title, lines: told.append((title, *lines)) or True)
         notify.reset_shiny_notify_cache()
-        stub = StubBossCatch(tmp_path, ['shiny_starlink'], [('zero_rate', [], None, None)])
+        stub, gone = StubBossCatch(tmp_path, ['shiny_starlink'], [('zero_rate', [], None, None)]), []
+        monkeypatch.setattr(notify, 'send', lambda config, event, title, lines: (
+            gone.append(stub.retreated), told.append((title, *lines))))
         stub.minimap = SimpleNamespace(plane=100000, position=(10., 20.))
         stub.aim_zero_why = 'hp'
         out = stub.boss_weaken_and_catch(WorldBoss.find('WorldBoss_1001004'), shiny_action='starlink_only')
         # Left where it is: not hit, no card
         assert out.status == 'shiny' and not out.throws and stub.fight_calls == stub.retreated == 1
+        # Away from it before the message, that can take seconds
+        assert gone == [1]
         assert len(told) == 1 and '血量过高' in ''.join(told[0]) and '没有扔卡' in ''.join(told[0])
 
     def test_one_card_at_an_unread_rate(self, tmp_path, monkeypatch):
@@ -934,6 +937,25 @@ class TestBossWeakenAndCatch:
             wf.world_fight_stop(stop)
         assert wf.world_fight_no_cards
         assert calls == ['HomeProduce']
+
+
+    def test_world_fight_after_too_many_lost_cards(self, monkeypatch, lost_cards_file):
+        # The elite is beaten all the same, and no card is missing
+        LostCards(lost_cards_file).add(['hit_failed'] * LOST_IN_ROW)
+        wf = WorldFight(config=Config('template', task='WorldFight'),
+                        device=type('D', (), {'image': np.zeros((720, 1280, 3), dtype=np.uint8)})())
+        wf.config.WorldFight.CatchBoss = True
+        fights = []
+        monkeypatch.setattr(wf.config, 'task_call', lambda *args, **kwargs: pytest.fail('no card is missing'))
+        monkeypatch.setattr(wf, 'world_fight_team_ok', lambda: True)
+        monkeypatch.setattr(wf, 'boss_weaken_and_catch', lambda *args, **kwargs: pytest.fail('no card today'))
+        monkeypatch.setattr(wf, 'field_fight', lambda **kwargs: fights.append(1) or 'none')
+        monkeypatch.setattr(wf, 'field_boss_result', lambda result, boss: 'timeout')
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        target = RouteTarget(position=butterfly.position, kind='boss', object_id=0, spawner=0, plane=butterfly.plane_id,
+                             ref=butterfly.enemy_group)
+        wf.world_fight_stop(RouteStop(position=butterfly.position, kind='boss', target=target))
+        assert fights == [1]
 
 
 class TestBarInStarlink:

@@ -166,7 +166,7 @@ class Place(SpecialKiboCatch):
     def special_frame(self, what):
         return ''
 
-    def special_report(self, status, kind, action, plane=None):
+    def special_report(self, status, kind, action, plane=None, end=False):
         self.reports.append((status, action[0]))
 
     def special_lift_view(self, lifts=1.):

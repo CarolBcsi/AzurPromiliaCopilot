@@ -780,7 +780,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self.config.task_call('Home', force_call=False)
         if self.kibo_caught:
             quests_call(self.config, ActivityQuest_6, ActivityQuest_7, ActivityQuest_11)
-        if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+        if self.kibo_craft_cards():
             if self.kibo_no_card or self.kibo_boss_no_card or (
                 self.kibo_caught and not self.kibo_card_unreadable
                 and needs_card_crafting(self.config, stock_record=CardStockRecord.for_config(self.config))

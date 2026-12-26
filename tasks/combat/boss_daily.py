@@ -54,6 +54,7 @@ from tasks.kibo.farm import (
 )
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.lost_cards import is_catch_over
 from tasks.kibo.progress import LIMIT as CATCH_EXP_LIMIT
 from tasks.map.keywords import Teleport
 from tasks.map.control.waypoint import Waypoint
@@ -510,7 +511,7 @@ class BossDaily(BossCatchMixin, KiboFarmMixin, BossCountMixin, FieldWorldGuard, 
         if kibo_room_kept(self.config):
             catch_goal = 1
         if self.boss_daily_should_catch(boss, action, catch_goal, catch_record) \
-                and not kibo_box_is_full(self.config, ordinary=True):
+                and not kibo_box_is_full(self.config, ordinary=True) and not is_catch_over(self.config):
             # catch() writes the catch into the record itself
             outcome = self.farm_boss_spot(spot, card, reserve, max_throws, 'abort')
             if outcome.status != 'box_full' or outcome.shiny_name:
