@@ -1510,7 +1510,11 @@
     "Members": {
       "zh-CN": {
         "name": "养谁的奇波",
-        "help": "源脉、因子果实、因子突变和进化给谁带着的奇波做。只养输出位：尤尼和源脉果先集中给输出角色带着的那一只，其他人的不动",
+        "help": [
+          "源脉、因子果实、因子突变和进化给谁带着的奇波做",
+          "只养输出位：尤尼和源脉果先集中给输出角色带着的那一只，其他人的不动。尤尼或源脉果不够时选它",
+          "全队：辅助奇波给全队的加成也靠源脉变强，从第二阶段起每次源脉蜕变都升一级技能，5 级的加成大约是 1 级的两倍。输出位那只养够了，或者尤尼和源脉果充裕时选它"
+        ],
         "option_i18n": {
           "team": "全队",
           "carry": "只养输出位"
@@ -1518,7 +1522,11 @@
       },
       "en-US": {
         "name": "Whose kibo",
-        "help": "Whose kibo gets 源脉, factor fruits, mutations and evolution. Damage dealer only: 尤尼 and 源脉果 go to the kibo of the damage dealer first, the kibo of the others stay as they are",
+        "help": [
+          "Whose kibo gets 源脉, factor fruits, mutations and evolution.",
+          "Damage dealer only: 尤尼 and 源脉果 go to the kibo of the damage dealer first, the kibo of the others stay as they are. For when 尤尼 or 源脉果 are short",
+          "Whole team: what a support kibo gives the team grows with its 源脉 too. From stage 2 on each 源脉蜕变 raises its skills by a level, and at level 5 the bonus is about twice that of level 1. For when the kibo of the damage dealer is done, or there is enough of both"
+        ],
         "option_i18n": {
           "team": "Whole team",
           "carry": "Damage dealer only"
@@ -1526,7 +1534,11 @@
       },
       "ja-JP": {
         "name": "育成するキボ",
-        "help": "源脈、因子の実、因子変異、進化を、誰が連れているキボに行うか。「アタッカーのみ」では、ユニと源脈の実をアタッカーのキボに集中させ、ほかのメンバーのキボには何もしません",
+        "help": [
+          "源脈、因子の実、因子変異、進化を、誰が連れているキボに行うか。",
+          "アタッカーのみ：ユニと源脈の実をアタッカーのキボに集中させ、ほかのメンバーのキボには何もしません。ユニや源脈の実が足りないとき向けです",
+          "チーム全員：サポートのキボがチームに与える強化も、源脈で強くなります。2段階目からは源脈変異のたびにスキルが1レベル上がり、レベル5の強化はレベル1の約2倍です。アタッカーのキボが育ち終わったとき、またはユニと源脈の実に余裕があるとき向けです"
+        ],
         "option_i18n": {
           "team": "チーム全員",
           "carry": "アタッカーのみ"
