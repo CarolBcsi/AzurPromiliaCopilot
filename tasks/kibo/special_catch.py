@@ -42,7 +42,6 @@ from tasks.kibo.box_full import kibo_box_free, kibo_box_is_full
 from tasks.kibo.catch import AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, KNOCK_OUTS, AimStopped, wild_fly_sweep
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
-from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MINIMAP_SIMILARITY, SpecialMarker, marker_bearing,
     marker_over_crosshair, marker_turn, minimap_special, rare_markers, special_markers)
@@ -56,6 +55,7 @@ from tasks.kibo.special import (
 from tasks.kibo.special_plate import (
     WORD_REACH, read_special, special_fight_plates, special_plate_read, special_plates, track_special)
 from tasks.kibo.special_record import SpecialPlaces, is_other, species_told
+from tasks.kibo.special_way import SpecialWay
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.state import is_riding
 from tasks.map.control.waypoint import Waypoint
@@ -220,8 +220,6 @@ READ_LOOKS = 4
 # Walks at most, each after the first only if the one before brought her this much nearer
 CHECK_WAYS = 3
 CHECK_NEARER = 10.
-# Its button is looked at so long until it can be read
-FOLLOWER_SECONDS = 2
 # The same for the place on the minimap
 MINIMAP_SECONDS = 2
 # The HUD after a throw
@@ -499,7 +497,7 @@ class SpecialSeen(Exception):
     """Ends the walk of special_check(), with the SpecialSight"""
 
 
-class SpecialKiboCatch(KiboCatch):
+class SpecialKiboCatch(SpecialWay):
     # No look for the marker on its own walks
     SPECIAL_WATCH = False
     # A lock after a hit is the same kibo again
@@ -548,8 +546,6 @@ class SpecialKiboCatch(KiboCatch):
     _special_floats = False
     _special_floats_from = None
     _special_seen_saved = False
-    # Where it was seen last, world (x, z); the sides it was tried from (special_around), and the first of them
-    _special_at = None
     # If that is a guess: so far in the direction of its figure on the rim of the minimap
     _special_guess = False
     # The RideFix of the last ride for the approach, False if its marker only told a side
@@ -558,6 +554,7 @@ class SpecialKiboCatch(KiboCatch):
     _special_far_off = False
     # Where she stood on the way to it, for a sighting after it was left (special.special_left_again)
     _special_stood = ()
+    # The sides it was tried from (special_around), and the first of them
     _special_side = 0
     _special_from = 0.
     # map_camera as it was when the game turned the view, and where she was, see special_view()
@@ -589,13 +586,10 @@ class SpecialKiboCatch(KiboCatch):
     _special_covered = False
     # If it ended so because of another kibo at the crosshair
     _special_other = False
-    # On the way out of a fight; the Timer of the whole catch, None for a 珍迹 kibo
-    _special_flees = False
+    # The Timer of the whole catch, None for a 珍迹 kibo
     _special_limit = None
     # It is caught or gone, the follower kibo may come out again
     _special_over = False
-    # The signs are those of a 珍迹 kibo, not of the special ones
-    _rare = False
     # Its level by its plate, no (more) hits at it, the share of its HP after the last one, 0 before the first
     _rare_level = 0
     _rare_hits_over = False
@@ -1045,16 +1039,22 @@ class SpecialKiboCatch(KiboCatch):
         place, again = sight.about, None
         # Only a message: its marker again is enough, she does not go near
         ways = CHECK_WAYS if self.special_reactions() != {'notify'} else 0
-        self._special_not_there = False
+        self._special_not_there = hidden = False
         before = far = math.inf
         for way in range(ways + 1):
+            self.special_way_begin(place)
             if self.is_special_hidden():
-                why = 'a fight hides it'
+                why, hidden = 'a fight hides it', True
                 break
             again = self.special_check_look()
             here = self.minimap.position
             far = distance(here, place) if None not in (here, place) else math.inf
             why = f'{far:.0f} m from its place' if far < math.inf else 'its place is not known'
+            if again is None and self.is_special_hidden():
+                # One that began while she looked, by the kibo itself it may be (12-26 07:10:23, a 星彩 elite taken for
+                # gone): nothing that is not seen now is gone
+                why, hidden = f'a fight hides it, {why}', True
+                break
             if again is not None or far <= CHECK_METRES or far == math.inf or way == ways:
                 break
             if before - far < CHECK_NEARER:
@@ -1075,7 +1075,10 @@ class SpecialKiboCatch(KiboCatch):
                 place, self.special_once = self.special_once.about or place, None
                 before = math.inf
         self.ensure_on_foot()
-        self._special_not_there = again is None and far <= CHECK_METRES
+        self._special_not_there = again is None and not hidden and far <= CHECK_METRES
+        if self._special_goal is None:
+            # special_back() does that for its ways
+            self.special_follower_back(over=again is None and not hidden)
         if again is not None:
             logger.warning(f'Special kibo: seen again, {again.marker or "on the minimap"}, at {again.position}')
         else:
@@ -1109,8 +1112,10 @@ class SpecialKiboCatch(KiboCatch):
             if sight is None and self.minimap.plane == plane and self._special_not_there:
                 logger.warning(f'Special kibo: not at its place any more, {place}')
                 self.special_goal_update(None)
+                self.special_follower_back(over=True)
                 return 'gone'
             if sight is None:
+                self.special_follower_back(over=False)
                 return 'left'
             result = self.special_all(sight)
             if self._special_goal_tried or SpecialPlaces.for_config(self.config).find(self._special_goal) is None:
@@ -1152,6 +1157,7 @@ class SpecialKiboCatch(KiboCatch):
         """
         plane, place = row['plane'], (row['x'], row['z'])
         self._special_not_there = False
+        self.special_way_begin(place)
         self.SPECIAL_WATCH = self._special_checking = True
         try:
             near, teleport = self.special_layer_start(plane, place, row.get('y'), CHECK_METRES)
@@ -2395,18 +2401,6 @@ class SpecialKiboCatch(KiboCatch):
             return self.special_aim(min_rate=kwargs.get('min_rate', 0.))
         return super().starlink_aim(*args, **kwargs)
 
-    def special_follower_away(self):
-        """
-        The own kibo is put away. Its button is unread for a moment while it comes out, or over a bright scene: that is
-        no proof that it is away.
-        """
-        for _ in self.loop(timeout=FOLLOWER_SECONDS, skip_first=False):
-            if self.follower_state():
-                break
-        else:
-            logger.warning('Special kibo: the button of the own kibo is not readable')
-        self.kibo_follower_away()
-
     def special_throw_log(self):
         """
         What the way it is caught is judged by, before every star-link: a line and a frame. The rate and what became of
@@ -3376,6 +3370,7 @@ class SpecialKiboCatch(KiboCatch):
         self.special_steps_clear(seen)
         self._special_plate = self._special_thrown = None
         self._special_at = self._special_seen = self._special_icon = None
+        self.special_way_begin()
         self._special_end, self._special_most, self._special_who = '', 0, (0, '')
         self._special_row = self._special_before = None
         self._special_height = 0.
@@ -3426,7 +3421,8 @@ class SpecialKiboCatch(KiboCatch):
             minutes = self.config.SpecialKibo.CatchMinutes
             self._special_limit = Timer(minutes * 60).start() if minutes > 0 else None
             self._special_guess = sight is not None and sight.on_rim
-            self.special_follower_away()
+            if not self.special_follower_sure():
+                return self.special_result('follower', '')
             marker = self.special_approach(sight.position if sight is not None else None)
             gone = rested = False
             fights = unsure = rounds = 0
@@ -3609,6 +3605,9 @@ class SpecialKiboCatch(KiboCatch):
             'crowded': ('别的奇波一直挡着它，小屋又放不下两只，没有扔卡，它可能还在原地；腾出位置更容易抓到它',
                         'another kibo stands before it from every side and the kibo house has no room for two, '
                         'no card thrown, it may still be there; make room, that makes it easier to catch'),
+            'follower': ('出战奇波收不回来，它会攻击特殊奇波，所以没有靠近，它可能还在原地',
+                         'your own kibo could not be put away and would attack it, so not approached, it may still be '
+                         'there'),
             'left': ('试了很多次没有抓到，它可能还在原地', 'many tries, not caught, it may still be there'),
             'stopped': ('收到停止请求或快到每日重置，先离开了它，它可能还在原地',
                         'left for a stop or the daily reset, it may still be there'),
@@ -3640,11 +3639,7 @@ class SpecialKiboCatch(KiboCatch):
     def special_end(self):
         logger.attr('SpecialSteps', ' > '.join([*self._special_steps, 'over' if self._special_over else 'left']))
         self.kibo_card_stock().save()
-        if not self.kibo_follower_was_out:
-            return
-        # Its throws, or the fight around it, hid the marker of another one until now
-        self._special_fight_at = time.time()
-        if self._special_over and self.is_in_main() and not self._special_all_on:
-            self.follower_set(True)
-        else:
-            self.follower_later()
+        if self.kibo_follower_was_out:
+            # Its throws, or the fight around it, hid the marker of another one until now
+            self._special_fight_at = time.time()
+        self.special_follower_back(over=self._special_over and not self._special_all_on)

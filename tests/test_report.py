@@ -9,8 +9,9 @@ from module.config.config import Config
 from module.exception import GameStuckError
 from module.history import DayHistory, day_start, week_start
 from module.pause import PauseRecord
-from module.report import report, report_of
+from module.report import event_wait_text, report, report_of
 from tasks.daily.daily_quest import DailyQuest
+from tasks.event.keywords import GameEvent
 from tasks.kibo.keywords import KiboSpecies
 from tasks.shop.keywords import ShopGoods
 
@@ -221,7 +222,11 @@ class TestReport:
             self._file(account, 'event_waits', {'version': 1, 'tabs': tabs})
             return self._report(account)[1]
 
-        assert '要你自己去做：栗栗花的大计划：还剩 3 天（' in report()
+        assert '栗栗花的大计划' not in report()
+        account.config.cross_set('Freebies', 'Freebies', 'EventDelivery', False)
+        content = report()
+        assert '要你自己去做：栗栗花的大计划：还剩 3 天（' in content
+        assert '，打开「免费福利 → 活动交付」后 APC 也会做' in content
         # A task that is off would play it
         tabs['花会缘结之约'] = dict(tabs['栗栗花的大计划'], end=end - 3600)
         account.config.cross_set('EventSim', 'Scheduler', 'Enable', False)
@@ -233,6 +238,41 @@ class TestReport:
         # Done since: the last sweep has not seen its dot
         tabs['栗栗花的大计划']['day'] = '2026-12-21'
         assert '没有落下的' in report()
+
+    def test_event_deliveries(self, account):
+        account.config.get_all_tasks = lambda: []
+        account.set(NOON, DailyActivity=100)
+        account.done(NOON)
+        end = NOON + timedelta(days=2, hours=5)
+        sugar = {'common_item:360004': 5}
+        record = {'end': int(end.timestamp()), 'handed': {'day': '2026-12-22', 'ids': [101, 102]},
+                  'wait': {'107': {'open': False, 'why': 'short', 'items': sugar}}}
+
+        def report():
+            self._file(account, 'events', {'version': 1, 'events': {'30001': record}})
+            return self._report(account)[1]
+
+        content = report()
+        assert ('栗栗花的大计划：交了第 1、2 份（尘石 x5、桃荔子 x5、软木 x5、汁石 x5），得到'
+                '纯粹忆痕 x4、尤尼 x10000、纯澈的星脉结晶 x12\n') in content.split('没做完')[0]
+        assert '结束）：第 7 份（还没开放）还差 白糖 x5' in content
+        # The next day nothing went in
+        record['handed']['day'] = '2026-12-21'
+        record['wait'] = {'107': {'open': True, 'why': 'short', 'items': sugar},
+                          '103': {'open': True, 'why': 'kept', 'items': {'common_item:317001': 5}}}
+        content = report()
+        assert '交了第' not in content
+        assert '：第 7 份还差 白糖 x5；第 3 份没有交，养成规划或家园还缺 纤维 x5' in content
+        # Once in the report, though the notice before the end names it as well
+        self._file(account, 'event_waits', {'version': 1, 'tabs': {'栗栗花的大计划': {
+            'since': '2026-12-21', 'day': '2026-12-22', 'end': int(end.timestamp())}}})
+        assert '要你自己去做' not in report()
+        from tasks.event.waiting import EventWait
+        wait = EventWait('栗栗花的大计划', GameEvent.find(30001), end, '', 0, {'107': record['wait']['107']})
+        assert event_wait_text(wait, 'zh-CN', NOON).endswith('结束），第 7 份还差 白糖 x5')
+        assert event_wait_text(wait, 'en-US', NOON).endswith(', delivery 7 is short of 白糖 x5')
+        record['wait'] = {'0': {'open': True, 'why': 'talk', 'items': {}}}
+        assert '要先做它的活动任务，在家园说一次话' in report()
 
     def test_crisis_stages_left_out(self, account):
         account.config.get_all_tasks = lambda: []

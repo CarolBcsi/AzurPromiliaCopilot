@@ -93,7 +93,8 @@ def generate(folder):
 
     events, events_jp = tables.load('game_events'), tables.load('game_events', 'JP')
     for ident, row in sorted(events.items()):
-        add('GameEvent', ident, names(row, events_jp.get(ident)), type=row['type'], points=row.get('ptCurrencyId') or 0)
+        add('GameEvent', ident, names(row, events_jp.get(ident)), type=row['type'], points=row.get('ptCurrencyId') or 0,
+            quest=row.get('guideTaskId') or 0)
 
     dungeons, enemies = tables.load('dungeon'), tables.load('enemy')
     chests = {}

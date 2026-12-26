@@ -3,6 +3,7 @@ Where a flight ends on a simulated flyer: it glides on until the dismount reache
 takes a second. Measured landings (log of 12-22 12:52): 0.8 s per frame, 12.6 m carried on, 13 m off the chest.
 """
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -104,7 +105,7 @@ class Ledge:
 
 
 def land(monkeypatch, frame, seed, metres=45., brake=0.33, ledge=None, height=0., held=0, peak=None,
-         cloud=False, turn=0., deaf=False):
+         cloud=False, turn=0., deaf=False, threshold=1.4, keep_off=None):
     """
     Args:
         brake (float): Seconds in which the flyer slows down without the stick, None: it never does
@@ -114,6 +115,7 @@ def land(monkeypatch, frame, seed, metres=45., brake=0.33, ledge=None, height=0.
         deaf (bool): Without the stick she flies on, after the second touch too
         turn (float): Degrees the view turns once she flies near the target, the cone shows it
         cloud (bool): The timings of the cloud game
+        keep_off (KeepOff): Metres to keep off the target
         ledge (float): Radius of the ledge the target is on, 10 m above the ground; None: open ground
 
     Returns:
@@ -214,7 +216,9 @@ def land(monkeypatch, frame, seed, metres=45., brake=0.33, ledge=None, height=0.
         return ['arrive']
 
     nav._goto = walk
-    flyer.result = nav._goto_fly(Waypoint(target, threshold=1.4, speed='walk', height=0.), end=True,
+    if keep_off is not None:
+        nav.nav_keep_off, threshold = replace(keep_off, position=target), keep_off.metres
+    flyer.result = nav._goto_fly(Waypoint(target, threshold=threshold, speed='walk', height=0.), end=True,
                                    climb_s=None if peak else 0.)
     flyer.walked = bool(stood)
     if not stood:

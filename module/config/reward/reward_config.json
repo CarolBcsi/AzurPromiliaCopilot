@@ -121,6 +121,13 @@
         "dt": "checkbox",
         "value": true
       },
+      "EventDelivery": {
+        "task": "Freebies",
+        "group": "Freebies",
+        "arg": "EventDelivery",
+        "dt": "checkbox",
+        "value": true
+      },
       "Codex": {
         "task": "Freebies",
         "group": "Freebies",

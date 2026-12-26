@@ -7,9 +7,9 @@ from datetime import datetime, timedelta
 
 from alasio.base.timer import getnow
 
-from module.base.server_day import server_day
+from module.base.server_day import SERVER_TZ, server_day
 from module.config.config_file import ConfigFile
-from module.config.texts import task_name
+from module.config.texts import setting_name, task_name
 from module.explain import explain
 from module.history import DayHistory, day_start
 from module.notify import text
@@ -389,6 +389,7 @@ def _events(config, records, day, lang, now):
             else:
                 out.append(text(lang, f'{name}：要先完成前面的剧情；也可以在「养成活动」里打开「提前解锁活动」',
                                 f'{name}: opens with the story, or with "Unlock Events Early" in Event Training Sims'))
+        out += _deliveries(int(ident), record, lang)
         if record.get('shop_locked') and config.cross_get('Shop', 'ShopEvent', 'Enable'):
             goods = text(lang, '、', ', ').join(
                 f'{g.cn}{text(lang, "（", " (")}{g.unlock_text}{text(lang, "）", ")")}'
@@ -396,6 +397,101 @@ def _events(config, records, day, lang, now):
             out.append(text(lang, f'活动商店在为还没解锁的商品留着货币：{goods}',
                             f'The event shop keeps its currency for locked goods: {goods}'))
     return out
+
+
+def _handed_in(records, day, lang):
+    """
+    What the deliveries of the events took on that day, and what they gave
+
+    Args:
+        records (dict): Event id to its record, `handed` is of tasks/event/delivery.py
+        day (str): Of the report
+
+    Returns:
+        list[str]:
+    """
+    from tasks.event.keywords import EventDelivery, GameEvent
+    out = []
+    for ident, record in records.items():
+        handed = record.get('handed') or {}
+        if handed.get('day') != day or not handed.get('ids'):
+            continue
+        rows = [EventDelivery.find(i) for i in handed['ids']]
+        given, got = {}, {}
+        for row in rows:
+            for refs, total in ((row.items, given), (row.reward, got)):
+                for table, item, amount in refs:
+                    total[f'{table}:{item}'] = total.get(f'{table}:{item}', 0) + amount
+        name = GameEvent.find(int(ident)).text(lang)
+        days = text(lang, '、', ', ').join(str(row.day) for row in rows)
+        out.append(text(lang, f'{name}：交了第 {days} 份（{_items(given, lang)}），得到{_items(got, lang)}',
+                        f'{name}: handed in delivery {days} ({_items(given, lang)}) for {_items(got, lang)}'))
+    return out
+
+
+def _deliveries(ident, record, lang):
+    """
+    What the deliveries of an event wait for
+
+    Args:
+        ident (int): Event id
+        record (dict): `wait` is of tasks/event/delivery.py
+
+    Returns:
+        list[str]:
+    """
+    from tasks.event.keywords import GameEvent
+    wait = record.get('wait')
+    if not wait:
+        return []
+    until = ''
+    if record.get('end'):
+        clock = _clock(datetime.fromtimestamp(record['end'], tz=SERVER_TZ))
+        until = text(lang, f'（{clock} 结束）', f' (ends {clock})')
+    return [f'{GameEvent.find(ident).text(lang)}{until}{text(lang, "：", ": ")}{delivery_waits_text(wait, lang)}']
+
+
+def _items(amounts, lang):
+    """
+    Args:
+        amounts (dict[str, int]): 'common_item:360004' to the amount
+    """
+    return text(lang, '、', ', ').join(f'{_item(key, lang)} x{n}' for key, n in amounts.items())
+
+
+# Why a delivery was not handed in, `why` of tasks/event/delivery.py. {items}: what it is about
+DELIVERY_WAITS = {
+    'short': ('还差 {items}', 'is short of {items}'),
+    'kept': ('没有交，养成规划或家园还缺 {items}',
+             'is kept back, the growth plan or the homestead is short of {items}'),
+    'goods': ('要你自己交，{items} 不是家园的原材料', 'is left to you, {items} is no raw material of the homestead'),
+    'asked': ('要你自己交，游戏会先问你要不要交出珍惜品质的道具',
+              'is left to you, the game asks before it takes items of a precious quality'),
+    'unread': ('没有交成，下次再试', 'did not go through, tried again next time'),
+}
+
+
+def delivery_waits_text(wait, lang):
+    """
+    Args:
+        wait (dict[str, dict]): EventDelivery id to {'open': bool, 'why': str, 'items': dict}, '0' for the talk before
+            the first one
+
+    Returns:
+        str: 第 7 份（还没开放）还差 白糖 x5
+    """
+    from tasks.event.keywords import EventDelivery
+    out = []
+    for ident, row in wait.items():
+        if row['why'] == 'talk':
+            out.append(text(lang, '要先做它的活动任务，在家园说一次话',
+                            'its event quest comes first, a talk in the homestead'))
+            continue
+        number = EventDelivery.find(int(ident)).day
+        closed = '' if row['open'] else text(lang, '（还没开放）', ' (not open yet)')
+        why = text(lang, *DELIVERY_WAITS[row['why']]).format(items=_items(row['items'], lang))
+        out.append(text(lang, f'第 {number} 份{closed}{why}', f'delivery {number}{closed} {why}'))
+    return text(lang, '；', '; ').join(out)
 
 
 def event_wait_text(wait, lang, now=None):
@@ -413,7 +509,12 @@ def event_wait_text(wait, lang, now=None):
                f'{wait.name(lang)}: {days} {"day" if days == 1 else "days"} left (ends {until})')
     if wait.task:
         name = task_name(wait.task, lang)
+        if wait.task == 'Freebies':
+            # The task is on, its setting is not
+            name += ' → ' + setting_name('Freebies', 'EventDelivery', lang)
         out += text(lang, f'，打开「{name}」后 APC 也会做', f', APC plays it with {name} on')
+    if wait.deliveries:
+        out += text(lang, '，', ', ') + delivery_waits_text(wait.deliveries, lang)
     return out
 
 
@@ -430,7 +531,8 @@ def _event_waits(config, tabs, day, lang, now):
         list[str]:
     """
     from tasks.event.waiting import event_waits
-    waits = event_waits(config, tabs, day, now)
+    # Deliveries have their own line in _deliveries()
+    waits = [wait for wait in event_waits(config, tabs, day, now) if not wait.deliveries]
     if not waits:
         return []
     listed = text(lang, '；', '; ').join(event_wait_text(wait, lang, now) for wait in waits)
@@ -448,11 +550,10 @@ def _due(config, task, now):
 def _item(key, lang):
     """
     Args:
-        key (str): 'common_item:303007'
+        key (str): 'common_item:303007', 'currency:2'
     """
-    from tasks.item.keywords import Item
-    ident = key.partition(':')[2]
-    item = Item.find_or_none(int(ident)) if ident.isdecimal() else None
+    from tasks.item.keywords import resolve_item
+    item = resolve_item(key)
     if item is None:
         return key
     return text(lang, item.cn, item.en or item.cn)
@@ -609,6 +710,7 @@ def report(config, row, lang='zh-CN', current=True, folder=None, now=None):
     lines += _released(_side_file(config, 'kibo_box', folder), row, lang)
     lines += _swapped(_side_file(config, 'grow', folder), row['day'], lang)
     lines += _vein_waits(_side_file(config, 'kibo_grow', folder), row['day'], lang)
+    lines += _handed_in(_side_file(config, 'events', folder).get('events') or {}, row['day'], lang)
     owned = []
     for name, names in AMOUNT_TEXT.items():
         first, last = row['amount'].get(name, (0, 0))

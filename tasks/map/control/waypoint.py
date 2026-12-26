@@ -21,6 +21,21 @@ from alasio.logger import logger
 from tasks.map.resource.resource import angle_diff, bearing, distance
 
 
+@dataclass(frozen=True)
+class KeepOff:
+    """
+    A place she does not come nearer to on the whole way to a waypoint. Its `threshold` counts where the way ends only:
+    the corners before that are walked to, and a flight comes down on the waypoint itself. Live 12-26: 34 m asked for,
+    landed 6 m from a kibo that attacks, and the corners of the way to it lie 12 and 10 m from it.
+    """
+    position: tuple
+    # Metres to it at which a leg on foot ends, and at which a flight comes down
+    metres: float
+    landing: float
+    # If there is no ground for that landing: True to fly as without it, False to stay on the ground
+    or_land: bool = True
+
+
 @dataclass
 class Waypoint:
     # Position to go to, (x, z) world metres
@@ -45,6 +60,8 @@ class Waypoint:
     fly_lip: bool = False
     # Challenge triggers need an actual stop within their radius, without a running vault across them.
     precise: bool = False
+    # Of the last waypoint, for all of the way
+    keep_off: KeepOff = None
 
     def __str__(self):
         return f'Waypoint(({self.position[0]:.1f}, {self.position[1]:.1f}), {self.speed})'

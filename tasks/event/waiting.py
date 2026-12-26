@@ -11,7 +11,7 @@ of days before the end at which the player got the last message. Events that the
 title of their tab.
 """
 import difflib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from alasio.base.timer import getnow
@@ -19,12 +19,13 @@ from alasio.base.timer import getnow
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from tasks.event.keywords import GameEvent
-from tasks.event.record import SERVER_TZ
+from tasks.event.record import SERVER_TZ, event_records
 
 # Days before the end at which the player is told, one message each
 TELL_DAYS = (1, 3)
 # GameEvent.type -> the task that plays such events when it is on
-PLAYED_BY = {60: 'EventSim', 100: 'Dungeon', 110: 'Training'}
+EVENT_TYPE_DELIVERY = 30
+PLAYED_BY = {EVENT_TYPE_DELIVERY: 'Freebies', 60: 'EventSim', 100: 'Dungeon', 110: 'Training'}
 # A countdown that differs by more is of another event, a later one with the same name (星芒预演)
 SAME_END = timedelta(days=1)
 # The title of an event the data does not know, read a little differently, with the same end: the same event
@@ -41,6 +42,8 @@ class EventWait:
     # The task that would play it, but is off. '' if APC has none
     task: str
     told: int
+    # The deliveries APC leaves to the player, `wait` of tasks/event/delivery.py
+    deliveries: dict = field(default_factory=dict)
 
     def name(self, lang):
         return self.event.text(lang) if self.event is not None else self.key
@@ -150,9 +153,16 @@ def event_waits(config, tabs, day, now=None):
             continue
         event = GameEvent.find_ocr(key)
         task = PLAYED_BY.get(event.type, '') if event is not None else ''
+        deliveries = {}
         if task and event_task_on(config, task):
-            continue
-        out.append(EventWait(key, event, end, task, tab.get('told') or 0))
+            if event.type == EVENT_TYPE_DELIVERY:
+                # It keeps the dot for a delivery that lacks its items as well
+                wait = event_records(config).get(str(event.id), {}).get('wait') or {}
+                deliveries = {ident: row for ident, row in wait.items() if row.get('open')}
+            if not deliveries:
+                continue
+            task = ''
+        out.append(EventWait(key, event, end, task, tab.get('told') or 0, deliveries))
     return sorted(out, key=lambda wait: wait.end)
 
 
@@ -163,6 +173,8 @@ def event_task_on(config, task):
     """
     if not config.cross_get(task, 'Scheduler', 'Enable', default=False):
         return False
+    if task == 'Freebies':
+        return config.cross_get('Freebies', 'Freebies', 'EventDelivery', default=True)
     return task != 'Dungeon' or config.cross_get('Dungeon', 'Dungeon', 'EventStage', default='bonus') != 'skip'
 
 
