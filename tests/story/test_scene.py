@@ -3,6 +3,8 @@ Setting Scenes: the scenes of a quest skipped, or played with the game's AUTO.
 
 AUTO on is one frame of JP, else it is drawn here as the client's own page has it: the same button in the gold of SKIP.
 """
+from types import SimpleNamespace
+
 import cv2
 import numpy as np
 import pytest
@@ -16,6 +18,7 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.base.ui import UI
+from tasks.map.keywords import MapPlane
 from tasks.story import story
 from tasks.story.event_story import EventQuest
 from tasks.story.keywords import QuestTarget
@@ -422,20 +425,28 @@ class TestSceneOnTheWay:
     """Coming near a character is often the step: its talk begins by itself (JP live 12-26, 一期の縁結び・2)"""
     HERE, NEXT = 32200801, 32200802
 
-    def walk(self, clock, reads, cls=SideQuest, scenes='auto'):
+    def walk(self, clock, reads, cls=SideQuest, scenes='auto', times=1):
         """
-        A step whose walk runs into a scene. `reads`: what the tracker shows after it, one look after the other.
+        A step whose walk runs into a scene, `times` times. `reads`: what the tracker shows after it, one look after the
+        other.
         """
-        main = quest(cls, Scene(clock, lines=2), scenes=scenes)
-        main.looks, main.walked = list(reads), []
+        main = quest(cls, Scene(clock, lines=0), scenes=scenes)
+        # Scenes, and walks that were stopped after one
+        main.looks, main.walked, main.stops = list(reads), [], 0
         main.story_tracker = lambda: main.looks.pop(0)
 
         def step(st):
-            assert main.ui_additional()
-            # As World.world_goto() does on the world HUD
-            for check, handler in main.world_hud_interrupts():
-                if check == main.is_scene_passed and check():
-                    handler()
+            for _ in range(times):
+                main.device.lines, main.device.since = 2, clock.now
+                main.device.screenshot()
+                assert main.ui_additional()
+                # As World.world_goto() does on the world HUD: armed while it walks, the handler comes after
+                main._special_armed = True
+                passed = main.is_scene_passed()
+                main._special_armed = False
+                if passed:
+                    main.stops += 1
+                    dict(main.world_hud_interrupts())[main.is_scene_passed]()
             main.walked.append(st)
 
         main.story_step_do = step
@@ -449,7 +460,7 @@ class TestSceneOnTheWay:
 
     def test_scene_that_is_skipped(self, clock):
         main = quest(SideQuest, Scene(clock, lines=2), scenes='skip')
-        main._in_step = True
+        main._in_step = main._special_armed = True
         assert not main.is_scene_passed()
         assert main.ui_additional() and main.is_scene_passed()
 
@@ -460,10 +471,37 @@ class TestSceneOnTheWay:
     def test_walk_goes_on(self, clock, reads):
         # The same step, or a tracker that is not read: one look too many is none, the walk is not stopped for it
         main = self.walk(clock, reads)
-        assert main.walked and not main.is_scene_passed()
+        assert main.walked and main.stops == 1 and not main._scene_passed
+
+    def test_set_back_by_every_scene(self, clock):
+        # The step does not move on: a walk that is stopped begins with new time, so it is stopped some times only
+        main = self.walk(clock, [state(self.HERE)] * 6, times=6)
+        assert main.walked and main.stops == story.PLAY_SCENES and main._scene_passed
+        # The next try has its own
+        main.looks[:] = [state(self.NEXT)]
+        main.story_step(state(self.HERE))
+        assert main.stops == story.PLAY_SCENES + 1 and len(main.walked) == 1
+
+    def test_time_of_a_walk(self, clock):
+        # The first played scenes are none of the time of a walk, the others are
+        main = quest(StoryQuest, Scene(clock, auto=True))
+        anew = []
+        for _ in range(story.PLAY_SCENES + 2):
+            main.device.lines, main.device.since = 1, clock.now
+            main.device.screenshot()
+            anew.append(main.nav_uncover())
+        assert anew == [True] * story.PLAY_SCENES + [False] * 2
+
+    def test_walk_along_a_path(self, clock):
+        # story_follow_path() walks with goto() itself, nobody would handle it: the path was not walked at all
+        main = quest(StoryQuest, Scene(clock, lines=0))
+        main._in_step = main._scene_passed = True
+        main.world_position = lambda: (MapPlane.find(100000), (0., 0.))
+        main.goto = lambda *waypoints: ['is_scene_passed' if main.is_scene_passed() else 'arrive']
+        assert main.story_follow_path(SimpleNamespace(plane=100000, path_points=[(0., 0., 0.), (9., 0., 0.)]))
 
     def test_no_step(self, clock):
         # The talk at the end of a step, then a walk of something else
         main = self.walk(clock, [state(self.HERE)])
-        main._scene_passed = True
+        main._scene_passed = main._special_armed = True
         assert not main.is_scene_passed()

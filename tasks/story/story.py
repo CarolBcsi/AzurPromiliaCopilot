@@ -436,6 +436,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
     # If a scene was skipped or played since the tracker was looked at, and if a step is being done (its walks ask)
     _scene_passed = False
     _in_step = False
+    # Walks of the try at hand that were stopped to look
+    _scene_stops = 0
 
     @property
     def WORLD_LEAVE_INDOORS(self):
@@ -525,9 +527,11 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
     def is_scene_passed(self):
         """
         Returns:
-            bool: If a scene on the way of a step's walk is over
+            bool: If a scene on the way of a step's walk is over. Of world_goto() only, which handles it, and
+                PLAY_SCENES times a try: the walk begins anew with new time after each, for ever where a scene sets
+                her back
         """
-        return self._scene_passed and self._in_step
+        return self._scene_passed and self._in_step and self._special_armed and self._scene_stops < PLAY_SCENES
 
     def handle_scene_passed(self):
         """
@@ -538,6 +542,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             StoryMoved: If the tracker shows another step
         """
         self._scene_passed = False
+        self._scene_stops += 1
         for _ in range(SCENE_LOOKS):
             new = self.story_tracker()
             if new is None:
@@ -917,9 +922,10 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         return clicked
 
     def nav_uncover(self):
-        # A scene that was played is left like a page: the walk starts its time anew
+        # A scene that was played is left like a page: the walk starts its time anew, not for ever where each scene sets
+        # her back
         played = self.scenes_played
-        return super().nav_uncover() or self.scenes_played != played
+        return super().nav_uncover() or played != self.scenes_played <= self._scenes_before + PLAY_SCENES
 
     def world_interrupts(self):
         # Checked on every frame of a walk, before the HUD
@@ -1513,7 +1519,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                                      f'step {state.quest.parent_step}')
         self.story_progress = state
         self._scenes_before = self.scenes_played
-        self._scene_passed, self._in_step = False, True
+        self._scene_passed, self._in_step, self._scene_stops = False, True, 0
         try:
             self.story_step_do(state)
         except StoryMoved as e:
