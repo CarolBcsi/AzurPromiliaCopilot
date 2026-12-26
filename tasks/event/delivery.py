@@ -149,9 +149,19 @@ def delivery_needs(config, now=None):
         needs_save(config, NEEDS_SOURCE, short)
 
 
+def delivery_needs_clear(config):
+    """
+    Nothing is gathered or bought for the deliveries when APC does not hand them in.
+    """
+    if needs_load(config, only=NEEDS_SOURCE):
+        needs_save(config, NEEDS_SOURCE, {})
+
+
 class EventDeliver(EventPage):
     # When the opened event ends
     delivery_end = None
+    # 提交 did nothing in this visit: it is not tapped again
+    delivery_stuck = False
 
     """
     The page
@@ -258,30 +268,35 @@ class EventDeliver(EventPage):
         提交 of the opened tab. It takes the items without a question, only 珍惜品质道具 get one: answered with 取消.
 
         Returns:
-            bool: If the tab has its mark afterwards. The page goes on to the next open one by itself
+            str: DONE if the tab has its mark afterwards, the page goes on to the next open one by itself. 'asked', or
+                'unread' if nothing came of it
 
         Pages:
             in, out: The hand-in page
         """
         self.claims_forget(DELIVERY_SUBMIT)
         self.interval_clear(DELIVERY_SUBMIT)
-        refused = False
+        asked = False
         for _ in self.loop(skip_first=False, timeout=25):
             if self.handle_popup_cancel():
-                refused = True
+                asked = True
                 continue
             if self.handle_reward() or self.appear(POPUP_CANCEL) or not self.is_delivery_page():
                 continue
             if self.delivery_marks(count)[index] == DONE:
-                return True
-            if refused:
+                return DONE
+            if asked:
                 logger.warning('The game asks before it takes these items, left to the player')
-                return False
+                # The question proves that 提交 took, it does not count as a button without effect
+                self.device.click_record_remove(DELIVERY_SUBMIT)
+                self.device.click_record_remove(POPUP_CANCEL)
+                return 'asked'
             # Never the button of the tab the page went on to
             if self.is_delivery_opened(index):
                 self.appear_then_click(DELIVERY_SUBMIT, interval=6)
         logger.warning(f'{self.delivery_tab(index)} was not handed in')
-        return False
+        self.delivery_stuck = True
+        return 'unread'
 
     """
     The event
@@ -373,6 +388,7 @@ class EventDeliver(EventPage):
         delivered = [d.id for d, mark in zip(deliveries, marks) if mark == DONE]
         event_record_set(self.config, event.id, delivered=delivered)
         handed, wait = [], {}
+        self.delivery_stuck = False
         for index, (delivery, mark) in enumerate(zip(deliveries, marks)):
             if mark == DONE:
                 continue
@@ -395,7 +411,7 @@ class EventDeliver(EventPage):
         """
         Returns:
             tuple[str, dict]: DONE if it was handed in, '' if it only is not open yet, else why it waits, and for which
-                items: 'short', see delivery_kept(), 'unread'
+                items: 'short', see delivery_kept() and delivery_submit()
         """
         if not self.delivery_open(index):
             return 'unread', {}
@@ -412,10 +428,12 @@ class EventDeliver(EventPage):
         if why:
             logger.info(f'{delivery.cn} waits, {why}: {items}')
             return why, items
-        if self.delivery_submit(index, count):
+        if self.delivery_stuck:
+            return 'unread', {}
+        result = self.delivery_submit(index, count)
+        if result == DONE:
             logger.info(f'Handed in {delivery.cn}: {delivery.items}')
-            return DONE, {}
-        return 'unread', {}
+        return result, {}
 
     def event_handed(self, event, ids):
         """

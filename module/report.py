@@ -465,6 +465,8 @@ DELIVERY_WAITS = {
     'kept': ('没有交，养成规划或家园还缺 {items}',
              'is kept back, the growth plan or the homestead is short of {items}'),
     'goods': ('要你自己交，{items} 不是家园的原材料', 'is left to you, {items} is no raw material of the homestead'),
+    'asked': ('要你自己交，游戏会先问你要不要交出珍惜品质的道具',
+              'is left to you, the game asks before it takes items of a precious quality'),
     'unread': ('没有交成，下次再试', 'did not go through, tried again next time'),
 }
 

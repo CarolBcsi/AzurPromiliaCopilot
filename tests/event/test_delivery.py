@@ -222,7 +222,25 @@ class TestHandIn:
             else Page.on_click(device, button)
         assert main.event_deliver_page(EVENT)
         assert asked == [0, 1, 2] and device.marks[:3] == [OPEN] * 3
-        assert {row['why'] for row in event_records(config)['30001']['wait'].values()} == {'unread'}
+        assert {row['why'] for row in event_records(config)['30001']['wait'].values()} == {'asked'}
+        assert device.records_removed.count('DELIVERY_SUBMIT') == 3
+
+    @pytest.mark.parametrize('count', [3, 7])
+    def test_a_button_without_effect(self, config, clock, now, count):
+        # One delivery is tried, not one after the other until the click guard restarts the game
+        device = Page(clock, [OPEN] * count + [LOCKED] * (7 - count))
+        main = EventDeliver(config, device=device)
+        device.on_click = lambda button: None if str(button) == 'DELIVERY_SUBMIT' else Page.on_click(device, button)
+        assert main.event_deliver_page(EVENT)
+        assert 1 <= [str(b) for b in device.clicks].count('DELIVERY_SUBMIT') <= 5
+        wait = event_records(config)['30001']['wait']
+        assert [row['why'] for row in wait.values()] == ['unread'] * count
+        # The next visit tries again
+        device.on_click = lambda button: Page.on_click(device, button)
+        device.click_record_clear()
+        device.marks[count:] = [LOCKED] * (7 - count)
+        if count < 7:
+            assert main.event_deliver_page(EVENT) and device.marks[:count] == [DONE] * count
 
 
 class TestKept:
@@ -271,6 +289,12 @@ class TestDue:
         delivery.delivery_needs(config, at(30))
         assert needs_load(config) == {SUGAR: 7} and needs_load(config, only='event') == {SUGAR: 5}
         delivery.delivery_needs(config, END + timedelta(hours=1))
+        assert needs_load(config) == {SUGAR: 2}
+
+    def test_switched_off(self, config):
+        needs_save(config, 'orders', {SUGAR: 2})
+        needs_save(config, 'event', {SUGAR: 5})
+        delivery.delivery_needs_clear(config)
         assert needs_load(config) == {SUGAR: 2}
 
     def test_run(self, config, now, monkeypatch):
@@ -378,3 +402,19 @@ class TestTalk:
         for after, start, done in (('event', 'menu', True), ('scene', 'menu', True), ('scene', 'scene', False)):
             state.update(at=start, after=after)
             assert ui.talk_play(None) is done
+        # Her row stays: three taps a try, nine in all are no button without effect for the click guard
+        ui.device.clicks.clear()
+        ui.device.click_record_clear()
+        ui.device.on_click = lambda button: None
+        state.update(at='menu')
+        assert [ui.talk_play(None) for _ in range(talk.TALK_TRIES)] == [False] * 3
+        assert len(ui.device.clicks) == 9
+
+    def test_no_homestead(self, clock, monkeypatch):
+        ui = talk.EventTalk(Config('template'), device=GuardDevice(clock))
+        left = []
+        monkeypatch.setattr(ui, 'scene_enter', lambda: None)
+        monkeypatch.setattr(ui, 'is_in_scene', lambda: False)
+        monkeypatch.setattr(ui, 'scene_leave', lambda: left.append(1))
+        # No walk: world_goto would need a map
+        assert ui.event_talk(Quest.find(401002)) is False and left == [1]

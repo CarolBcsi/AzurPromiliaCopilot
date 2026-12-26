@@ -1,7 +1,7 @@
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from tasks.event.delivery import EventDeliver
+from tasks.event.delivery import EventDeliver, delivery_needs_clear
 from tasks.freebies.achievement import AchievementReward
 from tasks.freebies.codex import CodexReward
 from tasks.freebies.event import EventReward
@@ -26,8 +26,6 @@ class Freebies(Mail, SignIn, JourneyReward, EventReward, CodexReward, Achievemen
             self.journey_claim_all()
         if self.config.Freebies.Event:
             self.event_claim_all()
-        if self.config.Freebies.EventDelivery:
-            EventDeliver(self.config, self.device).event_deliver_all(self.event_dotted)
         if self.config.Freebies.Codex:
             self.codex_claim()
         if self.config.Freebies.Achievement:
@@ -37,4 +35,9 @@ class Freebies(Mail, SignIn, JourneyReward, EventReward, CodexReward, Achievemen
                 self.shop_claim_all()
             else:
                 logger.warning('The shop of this server is not supported yet: its free packs are not claimed')
+        # Last: it is the only step that may walk in the homestead, the free rewards do not wait for it
+        if self.config.Freebies.EventDelivery:
+            EventDeliver(self.config, self.device).event_deliver_all(self.event_dotted)
+        else:
+            delivery_needs_clear(self.config)
         self.config.task_delay(server_update=True)

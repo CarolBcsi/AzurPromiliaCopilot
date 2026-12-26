@@ -15,6 +15,8 @@ from tasks.story.objective import objective_goal, step_objectives
 from tasks.story.story import row_matches, target_buttons
 
 TALK_TRIES = 3
+# Taps on the row in one try. She walks off now and then, the next try walks to her again
+TALK_TAPS = 3
 
 
 def talk_words(quest, target):
@@ -81,6 +83,7 @@ class EventTalk(HomeSeedShop):
             out: page_event, or the homestead scene
         """
         talked = False
+        taps = 0
         quiet = Timer(4, count=4)
         for _ in self.loop(skip_first=False, timeout=60):
             if self.appear(EVENT_CHECK) or self.appear(DELIVERY_CHECK):
@@ -89,7 +92,10 @@ class EventTalk(HomeSeedShop):
                 row = self.talk_row(words)
                 if row is not None:
                     quiet.clear()
-                    self.click_interval(row, interval=3)
+                    if self.interval_is_reached(row, interval=3):
+                        if taps >= TALK_TAPS:
+                            break
+                        taps += self.click_interval(row, interval=3)
                 elif quiet.start().reached():
                     return talked
                 continue
@@ -118,6 +124,11 @@ class EventTalk(HomeSeedShop):
             return False
         target, position = found
         self.scene_enter()
+        # It returns after 90 s in any case, and the map of the homestead leads astray in the open world
+        if not any(self.is_in_scene() for _ in self.loop(skip_first=False, timeout=5)):
+            logger.warning('The homestead did not open')
+            self.scene_leave()
+            return False
         talked = False
         for attempt in range(TALK_TRIES):
             if self.world_goto(SCENE_PLANE, position, threshold=1.5) and self.seed_shop_face() \
