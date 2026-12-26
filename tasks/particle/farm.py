@@ -1329,7 +1329,7 @@ class ParticleFarm(BossCountMixin, FieldWorldGuard, FieldCombat, World, Particle
             ParticleFarmOver: If no teleport works, the next walk would meet it again
         """
         self.particle_capture('left')
-        if not self.field_go_away(self.particle_next_place(target)):
+        if not self.field_go_away(toward=self.particle_next_place(target), camp=target and target.position):
             raise ParticleFarmOver('no way out of a fight')
 
     def particle_team_ok(self):

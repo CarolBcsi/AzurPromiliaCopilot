@@ -163,9 +163,15 @@ class TestLeft:
         stub.particle_gain = ParticleGain()
         stub.results, stub.away, stub.steps = ['left'], True, []
         stub.particle_capture = lambda name: stub.steps.append(name)
-        stub.toward = []
-        stub.field_go_away = lambda toward=None: stub.toward.append(toward) or stub.steps.append(
-            'teleport') or stub.away
+        stub.toward, stub.camps = [], []
+
+        def go_away(toward=None, camp=None):
+            stub.toward.append(toward)
+            stub.camps.append(camp)
+            stub.steps.append('teleport')
+            return stub.away
+
+        stub.field_go_away = go_away
         return stub
 
     def test_away_towards_the_next_camp(self, left):
@@ -173,7 +179,7 @@ class TestLeft:
         left.particle_leg_targets = (first, second, third)
         left.results = ['left'] * 5
         left.particle_stop(left.stops[0])
-        assert left.toward.pop() == second.position
+        assert left.toward.pop() == second.position and left.camps.pop() == first.position
         # One that rests is not gone to
         left.particle_record.skipped(second)
         left.particle_stop(left.stops[0])
@@ -183,7 +189,7 @@ class TestLeft:
         # On the way the camp she walks to rests with it
         left.particle_walking = left.stops[0]
         assert left.handle_world_combat() is False
-        assert left.toward.pop() == third.position
+        assert left.toward.pop() == third.position and left.camps.pop() is None
         left.particle_leg_targets = ()
         left.handle_world_combat()
         assert left.toward.pop() is None
