@@ -102,6 +102,9 @@ FIELD_LOOK_SECONDS = 1
 # Metres from here to the landing of the teleport that ends such a fight, and teleports to try. Enemies turn back 20 m
 # from their group
 FIELD_AWAY_METRES = 50
+# The same from her and from the camp she leaves, where that is known. Its kibo notice her from 10 m and walk within 6 m
+# of their places, and they lost her before a teleport is over (docs/DATA.md)
+FIELD_AWAY_CAMP = 30
 FIELD_AWAY_TRIES = 2
 FIELD_LEAVE_HEADINGS = ((0, 1), (0, 1), (0.7, 0.7), (0.7, 0.7), (-0.7, 0.7), (-0.7, 0.7))
 # Switch to another member below this HP
@@ -1309,10 +1312,15 @@ class FieldWorldGuard:
         for _ in self.loop(timeout=Timer(TURN_SECONDS, count=2)):
             pass
 
-    def field_go_away(self):
+    def field_go_away(self, toward=None, camp=None):
         """
         Teleport out of a fight. The big map opens in one, and its teleport works (12-21 22:54, 17 s after 编队 was
         refused). A world challenge that runs is given up by it.
+
+        Args:
+            toward (tuple[float, float] | None): World (x, z) on this plane she goes to next: the landing nearest to it
+                spares a second teleport (12-26 13:35: 288 m away, and 19 s later to one 32 m from the camp she left)
+            camp (tuple[float, float] | None): Where what she leaves belongs, None if that is not known
 
         Returns:
             bool: If she stands at another landing
@@ -1326,10 +1334,13 @@ class FieldWorldGuard:
         if found is None:
             return False
         plane, position = found
-        away = [(math.dist(teleport.landing[:2], position), teleport) for teleport in self.world_teleports(plane)]
+        least = FIELD_AWAY_METRES if camp is None else FIELD_AWAY_CAMP
+        away = [(math.dist(teleport.landing[:2], position), teleport) for teleport in self.world_teleports(plane)
+                if camp is None or math.dist(teleport.landing[:2], camp) >= least]
         # One that worked before first, any other may be locked
-        away = sorted((row for row in away if row[0] >= FIELD_AWAY_METRES),
-                      key=lambda row: (row[1] not in self.teleports_activated, row[0]))
+        away = sorted((row for row in away if row[0] >= least),
+                      key=lambda row: (row[1] not in self.teleports_activated,
+                                       math.dist(row[1].landing[:2], toward or position)))
         for metres, teleport in away[:FIELD_AWAY_TRIES]:
             logger.info(f'Out of the fight: teleport to {teleport.cn}, {metres:.0f} m away')
             if self.teleport(teleport):

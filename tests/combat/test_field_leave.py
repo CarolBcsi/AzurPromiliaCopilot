@@ -261,6 +261,26 @@ class TestGoAway:
         assert main.field_go_away() is True
         assert main.went == ['next'] and main.placed == [(-329., -123.)]
 
+    def test_the_one_next_to_the_place_she_goes_to(self, main):
+        assert main.field_go_away(toward=(-120., -123.)) is True
+        assert main.went == ['far']
+        main.went.clear()
+        # Where what she leaves belongs is not known: 49 m from her is too near
+        assert main.field_go_away(toward=(-360., -123.)) is True
+        assert main.went == ['next']
+
+    def test_out_of_reach_of_the_camp(self, main):
+        assert main.field_go_away(toward=(-360., -123.), camp=(-409., -123.)) is True
+        assert main.went == ['near']
+        main.went.clear()
+        # The camp is on the side of the landings: 49 m from her is 13 m from it, 80 m from her 18 m
+        assert main.field_go_away(toward=(-360., -123.), camp=(-347., -123.)) is True
+        assert main.went == ['far']
+        main.went.clear()
+        main.locked = {'near'}
+        assert main.field_go_away(toward=(-405., -123.), camp=(-409., -123.)) is True
+        assert main.went == ['near', 'next']
+
     def test_one_that_is_locked(self, main):
         main.locked = {'next'}
         assert main.field_go_away() is True
