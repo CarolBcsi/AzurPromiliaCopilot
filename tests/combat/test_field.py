@@ -1457,6 +1457,7 @@ class TestBossGapClose:
         assert fight.run(15, catch_hp=0.21) == 'catch_ready'
         assert len(fight.sprints) == 1 and fight.sprints[0] < 5
         assert all(no_burst and throttle == (t >= 5) for t, throttle, no_burst in fight.steps)
+        assert 11 <= fight.steps[-1][0] < 12
 
     @pytest.mark.parametrize('locked', [True, False])
     def test_gap_close_starts_after_the_name(self, fight, monkeypatch, locked):
@@ -1474,7 +1475,6 @@ class TestBossGapClose:
         else:
             # A tap of before the wait is no lost one
             assert not fight.sprints and taps[0] < 4 and 10.4 <= taps[1] < 11 and len(taps) == 3
-        assert 11 <= fight.steps[-1][0] < 12
 
 
 def test_buttons_on_their_rings():
