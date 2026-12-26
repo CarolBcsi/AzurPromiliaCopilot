@@ -355,12 +355,9 @@ class EventDeliver(EventPage):
             # The quest that opens the event, of the main story
             logger.info(f'{event.cn} is not open for this account yet, the quest log shows {names}')
             return False
-        if self.config.cross_get('StoryQuest', 'StoryQuest', 'Scenes', default='skip') != 'skip':
-            logger.info(f'The scenes are to be played, not skipped: {quest.cn} is left to the player')
-        else:
-            from tasks.event.talk import EventTalk
-            if EventTalk(self.config, self.device).event_talk(quest):
-                return True
+        from tasks.event.talk import EventTalk
+        if EventTalk(self.config, self.device).event_talk(quest):
+            return True
         event_record_set(self.config, event.id, wait={'0': {'open': True, 'why': 'talk', 'items': {}}})
         return False
 

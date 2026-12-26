@@ -87,15 +87,15 @@
     "EventDelivery": {
       "zh-CN": {
         "name": "活动交付",
-        "help": "「栗栗花的大计划」这类每天开放一份的活动：自动交出材料，领取奖励。只交家园的原材料（木石、矿、兽皮、农作物、蛋奶、野果、调味品），养成规划和家园各项还缺的先不交；活动最后两天，家园还缺的也会交。材料不够就等攒够再交，交了什么、还差什么写在「今日收获」里。第一次要先在家园和栗栗花说一次话，对话会直接跳过；「推进主线」的「剧情」选了自动播放时，这次对话留给你"
+        "help": "「栗栗花的大计划」这类每天开放一份的活动：自动交出材料，领取奖励。只交家园的原材料（木石、矿、兽皮、农作物、蛋奶、野果、调味品），养成规划和家园各项还缺的先不交；活动最后两天，家园还缺的也会交。材料不够就等攒够再交，交了什么、还差什么写在「今日收获」里。第一次要先在家园和栗栗花说一次话，这段对话跳过还是播放，按「推进支线」里的「剧情」设置"
       },
       "en-US": {
         "name": "Event deliveries",
-        "help": "For events like 栗栗花的大计划 that open one delivery a day: hands in the materials and takes the rewards. Only raw materials of the homestead go (wood, stone, ore, hides, crops, eggs and milk, wild fruits, seasonings), and none that the growth plan or a homestead task is short of; in the last two days of the event those the homestead waits for go as well. What is missing is handed in once it is there. The Daily Report says what went and what is missing. The event starts with one talk to 栗栗花 in the homestead, which is skipped; with Scenes of Main Story on auto play this talk is left to you"
+        "help": "For events like 栗栗花的大计划 that open one delivery a day: hands in the materials and takes the rewards. Only raw materials of the homestead go (wood, stone, ore, hides, crops, eggs and milk, wild fruits, seasonings), and none that the growth plan or a homestead task is short of; in the last two days of the event those the homestead waits for go as well. What is missing is handed in once it is there. The Daily Report says what went and what is missing. The event starts with one talk to 栗栗花 in the homestead, which is skipped or played as set under Side Quests, Scenes"
       },
       "ja-JP": {
         "name": "イベントの納品",
-        "help": "「リリカの大作戦」のように毎日1つずつ開放されるイベントで、素材を自動で納品し、報酬を受け取ります。納品するのは農園の素材（木材・石材・鉱石・獣皮・農作物・卵とミルク・野生の果実・調味料）だけで、育成プランナーや農園の作業で不足している素材は納品しません。イベントの最後の2日間は、農園で不足している素材も納品します。素材が足りないものは、そろってから納品します。納品したものと不足分は「本日の収穫」に書きます。最初に一度だけ農園でリリカと話す必要があり、会話はスキップします。「メインストーリー進行」の「ストーリー」を自動再生にしている場合、この会話はご自身で行ってください"
+        "help": "「リリカの大作戦」のように毎日1つずつ開放されるイベントで、素材を自動で納品し、報酬を受け取ります。納品するのは農園の素材（木材・石材・鉱石・獣皮・農作物・卵とミルク・野生の果実・調味料）だけで、育成プランナーや農園の作業で不足している素材は納品しません。イベントの最後の2日間は、農園で不足している素材も納品します。素材が足りないものは、そろってから納品します。納品したものと不足分は「本日の収穫」に書きます。最初に一度だけ農園でリリカと話す必要があります。この会話をスキップするか再生するかは、「サブクエスト進行」の「ストーリー」の設定に従います"
       }
     },
     "Codex": {

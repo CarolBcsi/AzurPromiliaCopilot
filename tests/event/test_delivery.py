@@ -10,6 +10,7 @@ from alasio.testing.screenshot import image
 
 import module.config.config_file as config_file
 from assets.event.delivery.asset import DELIVERY_GOTO, DELIVERY_SUBMIT
+from module.base.button import get_button
 from module.config.config import Config
 from tasks.base.page import page_event, page_event_delivery
 from tasks.event import delivery, talk
@@ -21,7 +22,9 @@ from tasks.home.needs import needs_load, needs_save
 from tasks.home.seed_shop import HomeSeedShop
 from tasks.item.keywords import Item
 from tasks.story.keywords import Quest
+from tasks.story.story import StoryScene
 from tests.sim import GuardDevice
+from tests.story.test_scene import Scene
 
 COLLECTION = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'collection')
 EVENT = GameEvent.find(30001)
@@ -357,10 +360,10 @@ class TestWay:
         names[:] = ['狼的指引']
         assert not main.event_deliver_quest(EVENT) and done == [401002]
         assert event_records(config) == {}
-        # The player watches the story
+        # The talk did not take place: the player is told
         names[:] = ['リリカの大作戦']
-        config.cross_set('StoryQuest', 'StoryQuest', 'Scenes', 'auto')
-        assert not main.event_deliver_quest(EVENT) and done == [401002]
+        monkeypatch.setattr(talk.EventTalk, 'event_talk', lambda self, quest: False)
+        assert not main.event_deliver_quest(EVENT)
         assert event_records(config)['30001']['wait']['0']['why'] == 'talk'
 
 
@@ -409,6 +412,35 @@ class TestTalk:
         state.update(at='menu')
         assert [ui.talk_play(None) for _ in range(talk.TALK_TRIES)] == [False] * 3
         assert len(ui.device.clicks) == 9
+
+    @pytest.mark.parametrize('scenes, taps', [('skip', ['STORY_SKIP']), ('auto', ['STORY_AUTO'])])
+    def test_scenes(self, clock, monkeypatch, scenes, taps):
+        # The setting of side and event quests, not the one of the main story
+        config = Config('template')
+        config.cross_set('SideQuest', 'SideQuest', 'Scenes', scenes)
+        config.cross_set('StoryQuest', 'StoryQuest', 'Scenes', 'skip' if scenes == 'auto' else 'auto')
+        device = Scene(clock, lines=30)
+        ui = talk.EventTalk(config, device=device)
+        play = device.on_click
+        device.on_click = lambda button: setattr(device, 'lines', 0) if str(button) == 'STORY_SKIP' else play(button)
+        monkeypatch.setattr(ui, 'is_in_scene', lambda: device.lines <= 0)
+        monkeypatch.setattr(ui, 'talk_row', lambda words: None)
+        start = clock.now
+        assert ui.talk_play(None) is True
+        assert [str(get_button(b)) for b in device.clicks] == taps
+        # Longer than a talk that is skipped may take
+        assert (clock.now - start > 120) is (scenes == 'auto')
+
+    def test_players_answer(self, clock, monkeypatch):
+        ui = talk.EventTalk(Config('template'), device=GuardDevice(clock))
+
+        def scene():
+            raise StoryScene('choice')
+
+        monkeypatch.setattr(ui, 'is_in_scene', lambda: False)
+        monkeypatch.setattr(ui, 'appear', lambda button, **_: False)
+        monkeypatch.setattr(ui, 'handle_talk_scene', scene)
+        assert ui.talk_play(None) is False and not ui.device.clicks
 
     def test_no_homestead(self, clock, monkeypatch):
         ui = talk.EventTalk(Config('template'), device=GuardDevice(clock))
