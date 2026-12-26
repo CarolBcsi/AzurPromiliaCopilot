@@ -25,10 +25,10 @@ WAITS = '星云伊欧 源脉 4 阶 3/4，还缺 2 个「星云伊欧的回响」
 @pytest.fixture
 def visit(clock, monkeypatch):
     """One visit of KiboGrow to a kibo with `at` presses done"""
-    def run(at, echoes=1, veins=None, full=True, materials=(), atk=0):
+    def run(at, echoes=1, veins=None, full=True, materials=(), atk=0, fruits=()):
         main = KiboGrow(Config('template'), device=SimDevice(clock))
         monkeypatch.setattr(main.config.KiboGrow, 'UniReserve', 0)
-        plan = Plan(time=int(time.time()), stock={ECHO: echoes, **FRUITS}, stock_full=full)
+        plan = Plan(time=int(time.time()), stock={ECHO: echoes, **FRUITS, **dict(fruits)}, stock_full=full)
         bag = dict(plan.stock)
         out = SimpleNamespace(plan=plan, main=main, log=GrowLog(kibo=''), taps=0, looks=0)
 
@@ -84,7 +84,7 @@ class TestCount:
 
     def test_source_fruit(self, visit):
         fruit = next(item for item in catalog.starsoul_node_cost(KIBO, NODES[FIRST + 2]) if item != UNI)
-        assert vein_unpaid(KIBO, 4, {ECHO: 9, **FRUITS, fruit: 10}) == {3: {fruit: 20}}
+        assert vein_unpaid(KIBO, 4, {ECHO: 9, **FRUITS, fruit: 10}) == {3: {fruit}}
         # What nobody counted is not called short
         assert vein_unpaid(KIBO, 4, FRUITS) == {}
 
@@ -100,6 +100,17 @@ class TestCount:
         assert (out.taps, out.looks) == (taps, looks)
         assert (out.log.actions[-1] == WAITS) == (taps == 0)
         assert out.row['node'] == (4 if taps == 0 else 0)
+
+    def test_same_fruit_for_more(self, visit):
+        # 注能 2 of V takes 5 完美的源脉果, 3 to 5 take 10 each: 7 pay it, the tip shows the same fruit
+        perfect = ('common_item', 1720004)
+        assert perfect in catalog.starsoul_node_cost(KIBO, NODES[FOURTH + 3])
+        assert vein_unpaid(KIBO, 5, {ECHO: 9, **FRUITS, perfect: 7}) == {}
+        # What the bag has none of, and 回响 beside it, still tell
+        assert vein_unpaid(KIBO, 5, {ECHO: 9, **FRUITS, perfect: 4}) == dict.fromkeys((2, 3, 4, 5), {perfect})
+        assert vein_unpaid(KIBO, 5, {ECHO: 1, **FRUITS, perfect: 7}) == dict.fromkeys((4, 5), {ECHO})
+        out = visit(FOURTH + 3, echoes=9, fruits={perfect: 7}, materials=('', '尤尼', '完美的源脉果'))
+        assert out.done == 1 and out.taps == 2
 
     def test_count_not_of_this_kibo(self, visit):
         # Pressed by hand, or another 星云伊欧: the count is not used

@@ -463,7 +463,7 @@ class KiboGrow(KiboTrain, PlannerScan):
         Which 注能 it is by its materials, if the bag does not pay all of the stage and nobody counted the presses.
 
         Returns:
-            int: Node of the stage, 0 if the bag pays them all or the page does not ask for what is short
+            int: Node of the stage, 0 if the bag pays them all or the page does not tell one it does not pay
 
         Pages:
             in: 奇波喂食, tab 源脉, a 注能 to press
@@ -476,8 +476,8 @@ class KiboGrow(KiboTrain, PlannerScan):
         names |= {self.tip_name(button) for button in (VEIN_MATERIALS[3:] if any(names) else VEIN_MATERIALS[1:3])}
         logger.attr('VeinMaterials', names - {''})
         lang = game_lang()
-        return next((node for node, short in unpaid.items()
-                     if any(cjk(Item.find(ident).text(lang)) in names for _, ident in short)), 0)
+        return next((node for node, items in unpaid.items()
+                     if any(cjk(Item.find(ident).text(lang)) in names for _, ident in items)), 0)
 
     def vein_note(self, target: GrowTarget, stage, node, atk=0, short=None):
         self.veins[target.goal.owner] = {

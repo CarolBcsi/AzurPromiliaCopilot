@@ -215,11 +215,16 @@ def vein_short(species: KiboSpecies, node, stock: Dict[tuple, int]) -> Dict[tupl
             if item != UNI and stock.get(item, count) < count}
 
 
-def vein_unpaid(species: KiboSpecies, stage: int, stock: Dict[tuple, int]) -> Dict[int, Dict[tuple, int]]:
-    """The 注能 of `stage` the bag does not pay: node -> vein_short()"""
-    nodes = {n.node: vein_short(species, n, stock) for n in catalog.starsoul_nodes(species)
-             if n.group == stage and n.type == 1}
-    return {node: short for node, short in nodes.items() if short}
+def vein_unpaid(species: KiboSpecies, stage: int, stock: Dict[tuple, int]) -> Dict[int, set]:
+    """
+    The 注能 of `stage` the bag does not pay, by what tells them on the page: node -> the items it lacks that no 注能
+    takes which the bag pays. In stage V four of them take 完美的源脉果: with 7 of these the tip does not tell the one
+    for 5 from those for 10
+    """
+    nodes = [n for n in catalog.starsoul_nodes(species) if n.group == stage and n.type == 1]
+    short = {n.node: set(vein_short(species, n, stock)) for n in nodes}
+    paid = {item for n in nodes if not short[n.node] for item in catalog.starsoul_node_cost(species, n)}
+    return {node: items - paid for node, items in short.items() if items - paid}
 
 
 def vein_wait_text(species: KiboSpecies, stage: int, node: int, short: Dict[tuple, int], lang: str = 'zh-CN') -> str:
