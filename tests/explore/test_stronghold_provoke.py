@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from tasks.combat.enemy import EnemyBar
-from tasks.explore.minigames import camp_roster, camps, challenge_plates, stronghold_edge
+from tasks.explore.minigames import camps, challenge_plates, stronghold_edge
 from tasks.explore.minigames import stronghold_provoke as provoke
 from tasks.explore.minigames.challenge_plates import challenge_gate
 from tasks.explore.minigames.data import minigame_spec
@@ -19,7 +19,6 @@ HOVER = EnemyBar(783, 46, 36, 3)
 
 @pytest.fixture(autouse=True)
 def cn(monkeypatch):
-    monkeypatch.setattr(camp_roster, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(stronghold_edge, 'game_lang', lambda: 'cn')
 
 

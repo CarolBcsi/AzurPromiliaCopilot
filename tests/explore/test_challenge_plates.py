@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from tasks.explore.minigames import camp_roster, camps, challenge_plates
+from tasks.explore.minigames import camps, challenge_plates
 from tasks.explore.minigames.camp_labels import Label, plate_part
 from tasks.explore.minigames.challenge_plates import (
     CLEAR, PAUSE, STOP, TAG_DX, TAG_DY, PlateGate, challenge_gate, group_species)
@@ -20,11 +20,6 @@ SPARROW = Label(12, '火花雀', 700, 180, 18), KiboPlate((746, 188), .8)
 BAT = Label(31, '小夜蝠', 700, 180, 18), KiboPlate((746, 188), .8)
 # PL20128 06:24:57: the icon left of a 凶兽's bare `Lv.61`.
 BEAST = Label(61, '', 640, 250, 14), KiboPlate((626, 257), .70)
-
-
-@pytest.fixture(autouse=True)
-def cn(monkeypatch):
-    monkeypatch.setattr(camp_roster, 'game_lang', lambda: 'cn')
 
 
 def _ui(monkeypatch, labels=(), plates=(), special=None, close=False):
