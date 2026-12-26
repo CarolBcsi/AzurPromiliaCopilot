@@ -20,7 +20,7 @@ from tasks.base.ui import UI
 from tasks.kibo import box as box_module
 from tasks.kibo import box_full, box_inspector
 from tasks.kibo.box import INVENTORY_DAYS, KiboBox, species_named
-from tasks.kibo.box_inspector import KIBO_BOX_NEXT, KIBO_BOX_PREV, KiboBoxInspector
+from tasks.kibo.box_inspector import KIBO_BOX_NEXT, KIBO_BOX_PREV, OCR_KIBO_BOX_INDEX, KiboBoxInspector
 from tasks.kibo.box_full import KiboBoxFull, kibo_box_free, kibo_box_room, kibo_room_unknown
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
@@ -863,6 +863,12 @@ def test_a_filter_of_the_player_is_taken_off(clock, monkeypatch):
     appear = main.appear
     monkeypatch.setattr(main, 'appear', lambda b, **kwargs: b == RELEASE_MODE_CHECK or appear(b, **kwargs))
     assert main.box_index_still() is None and not main.device.clicks
+
+
+def test_a_box_number_has_two_digits():
+    # a third one is the first stroke of the name, one alone is not the number
+    texts = {'02': 2, '021': 2, '107': 10, '2O': 20, 'O7H': 7, '01 7Home': 1, '7': 0, 'Home 12': 0, '丰': 0, '': 0}
+    assert {text: OCR_KIBO_BOX_INDEX.format_result(text) for text in texts} == texts
 
 
 @pytest.mark.usefixtures(jp.__name__)

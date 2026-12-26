@@ -136,9 +136,13 @@ KIBO_ARROW_PX = 20
 
 class HouseNumber(Digit):
     """
-    The number of a house, always two digits. 12 was read as 121 while the house slid in, and the scan ended there
-    because 13 is less (JP, 12-26).
+    The number of a house, always two digits, in white on a drawn house of up to 179. With the lines of the house in the
+    picture 12 was read as 121 again and again, and the scan ended there because 13 is less (JP, 12-26).
     """
+
+    def pre_process(self, image):
+        light = np.clip((image.min(axis=2).astype(np.float32) - 180) * (255 / 55), 0, 255).astype(np.uint8)
+        return cv2.cvtColor(255 - light, cv2.COLOR_GRAY2RGB)
 
     def format_result(self, result) -> int:
         return super().format_result(result) if re.fullmatch(r'[\dOoIl]{2}', result.strip()) else 0
@@ -146,7 +150,7 @@ class HouseNumber(Digit):
 
 # The number of the house, 01 to 20, in the picture above its name: the player may call a house what he likes, house 01
 # was 「7Home」 (JP, 12-26). With 所有小屋 of the filter there is no number
-OCR_KIBO_HOUSE = HouseNumber((626, 274, 672, 296), name='OCR_KIBO_HOUSE')
+OCR_KIBO_HOUSE = HouseNumber((630, 274, 668, 294), name='OCR_KIBO_HOUSE')
 # The filter button of the kibo list, its funnel is golden while a filter is on, and 重置筛选 of the popup
 KIBO_FILTER = ClickButton((66, 662, 102, 698), name='TEAM_KIBO_FILTER')
 KIBO_FILTER_ON = (247, 227, 135)
@@ -156,6 +160,12 @@ KIBO_LIST_SHUT = (
     'The kibo list of the quick team editor did not open, or APC does not know it. Screenshot: {path}, please send it '
     'with your report / '
     'クイック編成のキボ一覧が開かないか、APC が認識できません。スクリーンショット：{path}。報告に添付してください')
+KIBO_HOUSE_UNREAD = (
+    '快捷编队：奇波小屋 {house} 的编号读不出来，这里停下，不再往后翻。截图：{path}。请把截图发给 APC 的反馈 / '
+    'Quick team editor: the number of kibo house {house} is not to be read, no further house is opened. '
+    'Screenshot: {path}, please send it with your report / '
+    'クイック編成：キボ小屋 {house} の番号を読み取れないため、ここで止めます。'
+    'スクリーンショット：{path}。報告に添付してください')
 OCR_KIBO_CELLS = [
     [
         Ocr((KIBO_CELL_X0 + c * KIBO_CELL_DX - 50, KIBO_CELL_Y[r] - 12, KIBO_CELL_X0 + c * KIBO_CELL_DX + 50,
@@ -867,7 +877,7 @@ class TeamSet(World):
         return self.appear(KIBO_PICK_HOUSE) or self.appear(KIBO_PICK_CHECK)
 
     def team_kibo_filtered(self) -> bool:
-        return self.image_color_count(KIBO_FILTER, color=KIBO_FILTER_ON, threshold=200, count=40)
+        return self.image_color_count(KIBO_FILTER.area, color=KIBO_FILTER_ON, threshold=200, count=40)
 
     def team_kibo_unfilter(self) -> bool:
         """
@@ -942,23 +952,32 @@ class TeamSet(World):
         read the same house again and ended the scan after one house ("2 at hand in 1 houses"); 12-21 squad 3's
         scan stopped the same way at house 11 of 20.
 
+        A tap turns one house and the first and the last have no arrow, so any other number is a misread one: it is
+        read again, and with no better one the houses end here. Another tap would leave a house out (JP 12-26: 12 was
+        read as 121, the scan went on without 12 and 13).
+
         Returns:
-            int: The house on show now, `current` if it did not change (the first or the last house)
+            int: The house on show now, `current` if it did not change (the first or the last house), 0 if its number
+                is not to be read
         """
+        wanted = current + (1 if arrow is KIBO_NEXT else -1)
         for _ in range(KIBO_FLIP_TRIES):
             self.device.click(arrow)
             # All houses are walked through each way, which is no stuck tap
             self.device.click_record_clear()
             wait = Timer(KIBO_FLIP_WAIT, count=3).start()
-            for _ in self.loop(skip_first=False, timeout=KIBO_FLIP_WAIT + 3):
+            for _ in self.loop(skip_first=False, timeout=KIBO_FLIP_WAIT + 6):
                 page = self.team_kibo_page()
-                # A tap turns one house, another number is one read while the house slides in
-                if page and page != current and (abs(page - current) == 1 or wait.reached()):
+                if page == wanted:
                     # the new house slides in: one more frame for its cells
                     self.team_settle(0.4)
                     return page
-                if wait.reached():
+                if page == current and wait.reached():
                     break
+            else:
+                path = save_frame(self.device.image, 'team', 'kibo_house')
+                logger.warning(KIBO_HOUSE_UNREAD.format(house=wanted, path=path or '-'))
+                return 0
         return current
 
     def team_kibo_goto(self, page: int) -> bool:

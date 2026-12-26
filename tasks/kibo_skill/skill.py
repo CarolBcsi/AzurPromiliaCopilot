@@ -302,6 +302,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         table = species_by_name()
         found = {}
         kibo = 0
+        self.skill_houses_unread = False
         self.team_kibo_goto(1)
         house = self.team_kibo_page()
         houses = 0
@@ -317,6 +318,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             # the first). 12-21: team_kibo_flip() took the house on show, the call without it raised TypeError under
             # the restore of the squad, which then stood in 编队's question until GameStuckError
             page = self.team_kibo_flip(KIBO_NEXT, house) if self.team_kibo_arrow(KIBO_NEXT) else house
+            self.skill_houses_unread = not page
             house = page if page > house else 0
         logger.info(f'[KiboSkill] {len(found)} species at hand in {houses} houses')
         if not houses or (kibo and not found):
@@ -365,6 +367,8 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             logger.info(f'Slot {slot}: the tap took its kibo off, again')
         return False
 
+    # The scan ended at a house whose number was not to be read, there are more behind it
+    skill_houses_unread = False
     # 编队 stayed shut in this run (战斗中不可调整编队, a running challenge, a mount that did not land)
     skill_team_refused = False
 
@@ -597,7 +601,11 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
                         # unreadable: not taken again in this run
                         at_hand.pop(species, None)
             if not targets:
-                logger.info('No kibo at hand has a skill task left')
+                if self.skill_houses_unread:
+                    # the houses after it may have some, said and tried again like a list that was not read
+                    self.team_list_shut = True
+                else:
+                    logger.info('No kibo at hand has a skill task left')
                 return
             logger.attr('KiboSkillTargets', ', '.join(f'{p.species} {p.casts}/{p.tier}' for p in targets))
 
