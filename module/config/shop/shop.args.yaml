@@ -107,6 +107,7 @@ SchedulerSpecialExchange:
 
 SpecialExchange:
   args:
+    PlanFirst: true
     Filter:
       dt: filter-order
       value: gacha

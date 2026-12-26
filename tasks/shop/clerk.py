@@ -18,7 +18,7 @@ from tasks.codex.plan import labour_order
 from tasks.codex.record import CodexRecord
 from tasks.shop.keywords import ShopGoods
 from tasks.shop.planner import (
-    FILTER_DEFAULT, GACHA, NextStock, Offer, filter_wanted, goods_class, plan_purchase)
+    FILTER_DEFAULT, GACHA, NextStock, Offer, filter_wanted, goods_class, plan_purchase, plan_reasons, still_short)
 from tasks.shop.ui import PriceOcr, ShopUI, parse_price, same_goods, shop_offers
 
 
@@ -332,16 +332,20 @@ class ShopClerk(ShopUI):
         filter_text = plan_kwargs.get('filter_text', FILTER_DEFAULT)
         if buyable is None:
             buyable = candidates
-        wanted = filter_wanted(buyable, filter_text, kibo_wants=plan_kwargs.get('kibo_wants'),
-                               needs=plan_kwargs.get('needs', ()))
+        needs, enough = plan_kwargs.get('needs', ()), plan_kwargs.get('enough')
+        wanted = filter_wanted(buyable, filter_text, kibo_wants=plan_kwargs.get('kibo_wants'), needs=needs)
         reserve = plan_kwargs.get('reserve', 0)
         budget = plan_kwargs.get('budget', None)
         spendable = max(balance - reserve, 0)
-        stock = NextStock(plan_kwargs.get('keep'), filter_text)
+        stock = NextStock(plan_kwargs.get('keep'), filter_text, enough=enough)
+        growth = {item for item, _ in needs} if stock.filter.growth is not None else ()
+
+        def kept(goods):
+            cost = stock.kept(stock.filter.rank(goods))
+            return min(cost, stock.kept((1, stock.filter.growth))) if tuple(goods.item[:2]) in growth else cost
         affordable = [
             g for g in wanted
-            if g.price <= spendable - stock.kept(stock.filter.rank(g))
-            and (budget is None or goods_class(g) == GACHA or g.price <= budget)
+            if g.price <= spendable - kept(g) and (budget is None or goods_class(g) == GACHA or g.price <= budget)
         ]
         if not affordable:
             logger.info(f'Skip grid scan: balance {balance} (reserve {reserve}, budget {budget}) affords nothing')
@@ -363,9 +367,9 @@ class ShopClerk(ShopUI):
         if stock.goods:
             # Nothing is kept for goods the account cannot buy yet
             plan_kwargs['keep'] = [g for g in plan_kwargs['keep'] if goods_open(g, cards)]
-            stock = NextStock(plan_kwargs['keep'], filter_text)
-            logger.attr('ShopKeep', f'{stock.cost} for the next stock of '
-                                    f'{plan_text([(g, g.limit) for g in stock.goods])}')
+            stock = NextStock(plan_kwargs['keep'], filter_text,
+                              enough=still_short(shop_offers(cards, buyable), enough))
+            logger.attr('ShopKeep', f'{stock.cost} for the next stock of {plan_text(stock.goods)}')
         cur_view = getattr(self, '_shop_scan_view', 0)
         first = missed()
         if first is not None:
@@ -390,6 +394,9 @@ class ShopClerk(ShopUI):
             plan = plan_purchase(offers_with(cards, missing, buyable), balance, **plan_kwargs)
             plan = [(g, n) for g, n in plan if g not in missing and order.index(g) < order.index(first)]
         plan = plan_unlocked(plan, cards)
+        if needs or enough is not None:
+            for line in plan_reasons(shop_offers(cards, buyable), plan, needs, enough):
+                logger.info(line)
         logger.attr('ShopPlan', plan_text(plan))
         bought = []
         # the grid is where the scan stopped, buy from the end back
@@ -466,7 +473,7 @@ def unseen_first(cards, wanted, balance, buyable=None, **plan_kwargs):
     that the filter may buy and that was not seen counts as on sale with its whole limit, unless it needs a 星识等级
     that a locked card shows the account lacks (the game leaves goods far above the level out of the grid). Goods
     of a permanent limit leave the grid once sold out (live: 纯粹忆痕 after both were bought), a periodic one stays
-    with 0 left until its refresh.
+    with 0 left until its refresh. Only those the growth plan is short of (`needs`) are worth a second look then.
 
     Args:
         cards (dict[ShopGoods, ShopCard]): shop_scan()
@@ -478,8 +485,9 @@ def unseen_first(cards, wanted, balance, buyable=None, **plan_kwargs):
     Returns:
         ShopGoods | None:
     """
+    needed = {item for item, _ in plan_kwargs.get('needs', ())}
     unseen = [Offer(goods=g, left=g.limit) for g in wanted if g not in cards and g.limit > 0
-              and g.period in ('daily', 'weekly', 'monthly') and goods_open(g, cards)]
+              and (g.period in ('daily', 'weekly', 'monthly') or tuple(g.item[:2]) in needed) and goods_open(g, cards)]
     if not unseen:
         return None
     ideal = plan_purchase(shop_offers(cards, buyable) + unseen, balance, **plan_kwargs)

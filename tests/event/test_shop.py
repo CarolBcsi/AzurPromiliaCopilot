@@ -14,6 +14,7 @@ from module.config.config import Config
 from tasks.base.page import page_event_shop, page_shop
 from tasks.event.keywords import GameEvent
 from tasks.planner.model import UNI, Need, Plan
+from tasks.shop import growth
 from tasks.shop.clerk import limit_read, shop_hold, unseen_before
 from tasks.shop.planner import (
     EVENT_FILTER_DEFAULT, Offer, filter_wanted, goods_class, growth_shares, parse_filter, plan_purchase)
@@ -342,7 +343,7 @@ class TestGrowth:
         # The points stay for it: only what stands before it and the tickets are bought, until the last days
         main, records = shop(monkeypatch, days, True)
         records['10001'] = {'shop_seen': '2026-12-01'}
-        monkeypatch.setattr(mod, 'plan_load', lambda config: None)
+        monkeypatch.setattr(growth, 'plan_load', lambda config: None)
         asked = {}
         monkeypatch.setattr(Game, 'shop_trade', lambda self, *args, **kwargs: asked.update(kwargs) or [])
         conf = SimpleNamespace(First=(ECHO, 'growth', '源金果'), Filter=Config('template').ShopEvent.Filter)
@@ -355,12 +356,12 @@ class TestGrowth:
     def test_needs(self, monkeypatch):
         main, _ = shop(monkeypatch, 13, True)
         conf = SimpleNamespace(First=(ECHO, 'growth'))
-        monkeypatch.setattr(mod, 'plan_load', lambda config: None)
+        monkeypatch.setattr(growth, 'plan_load', lambda config: None)
         assert main.event_shop_needs(GOODS, conf) is None
         # Items in the part of the bag that was not read count as short
-        monkeypatch.setattr(mod, 'plan_load', lambda config: replace(growth_plan(), stock_full=False))
+        monkeypatch.setattr(growth, 'plan_load', lambda config: replace(growth_plan(), stock_full=False))
         assert main.event_shop_needs(GOODS, conf) is None
-        monkeypatch.setattr(mod, 'plan_load', lambda config: growth_plan())
+        monkeypatch.setattr(growth, 'plan_load', lambda config: growth_plan())
         # In the order of the plan; not what is there, not what the shop does not sell, no 尤尼
         assert main.event_shop_needs(GOODS, conf) == [(essence('普通的灵粹'), 10), (essence('涌动的灵粹'), 15)]
         assert main.event_shop_needs(GOODS, SimpleNamespace(First=(ECHO,))) == []
@@ -376,9 +377,9 @@ class TestGrowth:
             assert needs == [(essence('普通的灵粹'), 10), (essence('涌动的灵粹'), 15)]
             return [(common, 12), (chest, 2)]
         monkeypatch.setattr(Game, 'shop_trade', trade)
-        monkeypatch.setattr(mod, 'plan_load', lambda config: plan)
-        monkeypatch.setattr(mod, 'plan_save', lambda config, plan: saved.append(plan))
-        monkeypatch.setattr(mod, 'grow_wanted', lambda config, drops: kinds.append(drops) or waits)
+        monkeypatch.setattr(growth, 'plan_load', lambda config: plan)
+        monkeypatch.setattr(growth, 'plan_save', lambda config, plan: saved.append(plan))
+        monkeypatch.setattr(growth, 'grow_wanted', lambda config, drops: kinds.append(drops) or waits)
         monkeypatch.setattr(main.config, 'task_call', lambda task, force_call=True: called.append(task))
         main.event_shop_trade(SimpleNamespace(First=(ECHO, 'growth'), Filter=Config('template').ShopEvent.Filter))
         # Dungeon does not farm it again, Grow is asked for the kind it waits for
@@ -387,7 +388,7 @@ class TestGrowth:
 
     def test_first_visit(self, monkeypatch):
         main, records = shop(monkeypatch, 13, True)
-        monkeypatch.setattr(mod, 'plan_load', lambda config: growth_plan())
+        monkeypatch.setattr(growth, 'plan_load', lambda config: growth_plan())
         monkeypatch.setattr(Game, 'shop_scan', lambda self, *args, **kwargs: {
             g: ShopCard(goods=g, button=None, left=BOUGHT.get(g.id, g.limit), price=g.price) for g in GOODS})
         main.event_shop_trade(SimpleNamespace(First=(ECHO, 'growth'), Filter=Config('template').ShopEvent.Filter))
