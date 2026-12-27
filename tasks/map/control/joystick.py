@@ -525,7 +525,7 @@ class Joystick:
             ask, before = degree - done, getattr(self.device, 'image', None)
             if not self.camera_turn(ask):
                 break
-            self.camera_rest()
+            self._camera_rest_read()
             turned = self._camera_turned(ask, before)
             if turned is not None and turned / ask < self.TURN_TAKEN:
                 # Or it is only late: that takes a second picture
@@ -534,7 +534,7 @@ class Joystick:
                 turned = self._camera_turned(ask, before)
                 if turned is not None and abs(turned - first) > CameraDrag.ALIKE:
                     self.camera_drag.ended = time.time()
-                    self.camera_rest()
+                    self._camera_rest_read()
                     turned = self._camera_turned(ask, before)
             if turned is None:
                 return Turned(degree, False)
@@ -543,6 +543,19 @@ class Joystick:
                 return Turned(done, True)
             logger.info(f'Camera turn {ask:.0f} was not taken')
         return Turned(done, False)
+
+    def _camera_rest_read(self):
+        """
+        Wait until the view stands, and for the cone to tell of the turn: camera_rest() ends by the clock, its last
+        picture came from the game a little sooner and may not count as one of a view that stands
+        """
+        self.camera_rest()
+        drag = self.camera_drag
+        for _ in range(4):
+            # No cone since the turn or none to start from, or she moves: more pictures do not tell it either
+            if drag.turned is not None or drag.last is None or (drag.drag is None and drag.told_of is None):
+                return
+            self._camera_frame()
 
     def _camera_turned(self, ask, before):
         """
