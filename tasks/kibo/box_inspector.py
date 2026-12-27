@@ -138,6 +138,9 @@ RELEASE_REWARD_QUESTION = '今日奇波放生额外奖励已达上限，确认�
 RELEASE_REWARD_USED = ('额外奖励已达上限', 'お別れ追加報酬が上限に達し')
 # Below 获得, where 奇波小屋 has nothing: 放生 and 整理 start at y 653, a tap may come when the page is gone already
 RELEASE_REWARD_CLOSE = ClickButton((560, 622, 720, 640), name='RELEASE_REWARD_CLOSE')
+# 点击下方空白处关闭 of 获得, both languages. Its text is white once the page is open (140 to 410 pixels), nothing is
+# while it fades in: a tap then does nothing (12-28, the next one came RELEASE_WAIT later)
+RELEASE_REWARD_HINT = (516, 572, 762, 595)
 PROTECTED_STATUS_PILLS = ('特殊', '家园中', '出战中', '编队中', '骑乘中')
 # A pill is there, its words are none of the above
 UNKNOWN_PILL = '?'
@@ -1149,6 +1152,8 @@ class KiboBoxInspector(UI):
         # 奇波小屋 shows for a moment between the page and 获得
         done = Timer(3, count=5)
         close = Timer(RELEASE_WAIT)
+        # In case the text never gets that white
+        opening = Timer(3, count=6)
         asked = closed = False
         for _ in self.loop(timeout=(3 * RELEASE_WAIT, 15)):
             if self.appear(POPUP_CONFIRM):
@@ -1159,7 +1164,9 @@ class KiboBoxInspector(UI):
                         return 'rewards' if has_any_word(text, *RELEASE_REWARD_USED) else 'unclear'
                     asked = self.handle_popup_confirm()
             elif self.appear(GET_REWARD):
-                if not closed or close.reached():
+                opening.start()
+                still = self.image_color_count(RELEASE_REWARD_HINT, color=(255, 255, 255), threshold=200, count=100)
+                if close.reached() if closed else still or opening.reached():
                     self.device.click(RELEASE_REWARD_CLOSE)
                     closed = True
                     close.reset()
