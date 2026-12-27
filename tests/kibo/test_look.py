@@ -26,6 +26,8 @@ class Look(Walker):
     # In the middle of the camp, see test_stand.py
     kibo_stand = None
     kibo_stand_here = staticmethod(lambda: None)
+    # What flies above her, see test_high.py
+    kibo_looks_up = False
     # Frames of the minimap without a bearing
     blind = 0
 
