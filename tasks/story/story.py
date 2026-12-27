@@ -50,7 +50,8 @@ from assets.combat.state.asset import COMBAT_EXIT
 from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
 from assets.story.asset import (
     STORY_AUTO, STORY_HIDE, STORY_NEXT, STORY_OPTION, STORY_SKIP, STORY_SKIP_QUESTION, STORY_SUMMARY_CHECK)
-from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET, QUEST_PANEL_GOTO
+from assets.story.quest.asset import (
+    HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET, QUEST_PANEL_GOTO, QUEST_TAB_MAIN)
 from module.base.button import ClickButton
 from module.base.words import has_any_word, variants
 from module import notify
@@ -2089,7 +2090,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 # Teleported near the target, the loading screen and the HUD follow
                 self.ui_ensure(page_main)
                 return None
-            if self.appear_then_click(QUEST_GOTO_TARGET, interval=3):
+            # An arrow without words: only on its own tab
+            if self.appear(QUEST_TAB_MAIN) and self.appear_then_click(QUEST_GOTO_TARGET, interval=3):
                 continue
         if not opened:
             self.ui_goto_main()

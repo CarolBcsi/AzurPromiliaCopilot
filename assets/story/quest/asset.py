@@ -48,7 +48,6 @@ QUEST_CHECK = Asset(
 QUEST_GOTO_TARGET = Asset(
     path=_path_, name='QUEST_GOTO_TARGET',
     button=(832, 492, 1184, 530),
-    match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(836, 494, 896, 530), color=(218, 218, 213)
