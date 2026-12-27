@@ -1282,14 +1282,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         # That is no boss out of reach
                         boss_no_hit.clear()
                         gap_lock_at = 0.
-                        if order != 'wait':
-                            mask_and_save_boss_screenshot(self.device.image, prefix=f'elite_{order}')
                         if auto or order != 'wait':
                             # A push of the stick takes over from native auto battle for about 30 s, also while she
                             # looks for the way and opens the map
                             self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
                         if order == 'wait':
                             continue
+                        # After the push: writing it takes a slow computer some tenths of a second
+                        mask_and_save_boss_screenshot(self.device.image, prefix=f'elite_{order}')
                         if order == 'leave' or not self.field_elite_out(self.field_elite_near(boss)):
                             if not (self.FIELD_CAN_LEAVE and self.field_go_away()):
                                 self.field_retreat()
