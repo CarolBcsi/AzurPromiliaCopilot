@@ -79,6 +79,8 @@ NEST_FLOOR = 0.05
 # One try at a world boss for its species: seconds after which no new visit is started, and tries a day
 BOSS_SECONDS = 600
 BOSS_TRIES = 2
+# Ways to it a day that did not reach it, those are no tries. The next round may come from another side
+BOSS_WAYS = 4
 # Visits to the camps of a species without a catch, over the days, after which its elite is worth purple cards (Bosses).
 # Each one brings it in about 12 % (OCCUPANCY x CAUGHT_SHARE), and some have one camp only
 BOSS_AFTER = 3
@@ -531,7 +533,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         """
         if BossCards.for_config(self.config).left() == 0:
             return False
-        return self.kibo_collect_state().missed.get(f'boss:{boss.id}', 0) < BOSS_TRIES
+        missed = self.kibo_collect_state().missed
+        return missed.get(f'boss:{boss.id}', 0) < BOSS_TRIES and missed.get(f'boss_way:{boss.id}', 0) < BOSS_WAYS
 
     def collect_boss_spared(self, boss, bosses, species):
         """
@@ -575,8 +578,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
     def collect_boss(self, boss):
         """
         One try at a boss over the farm: the way, the look for a special kibo, the fight down to its catch HP, the
-        cards, the clears of the day. A visit counts as a try whatever came of it, one that ends in an error or meets
-        a special one closes the boss for the day.
+        cards, the clears of the day. A visit counts as a try whatever came of it, but for a way that did not reach it.
+        One that ends in an error or meets a special one closes the boss for the day.
 
         Args:
             boss (WorldBoss):
@@ -613,8 +616,13 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             if stats is None or not stats.shiny_seen:
                 # No try: no landing for it, no clear left, or it respawns. Without cards it is one, HomeProduce is
                 # called for them and that is enough twice a day
-                visited = stats is not None and stats.visits > 0
+                visited = stats is not None and stats.visits > stats.unreached
                 state.missed[key] = tries + int(visited or self.kibo_boss_no_card)
+                if stats is not None and stats.unreached:
+                    way = f'boss_way:{boss.id}'
+                    state.missed[way] = state.missed.get(way, 0) + 1
+                    logger.info(f'[KiboCollect] {boss.cn} 没走到跟前，不算一次尝试 / '
+                                f'not reached, no try used up, {state.missed[way]} of {BOSS_WAYS} ways today')
         else:
             state.missed[key] = tries + 1
         state.save()

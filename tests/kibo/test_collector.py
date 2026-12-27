@@ -489,7 +489,8 @@ class TestBosses:
                 if result == 'no landing':
                     return 0
                 self._farm_stats = FarmStats(
-                    start=0, visits=int(result != 'no card'), shiny_seen=int(result == 'shiny'))
+                    start=0, visits=int(result != 'no card'), shiny_seen=int(result == 'shiny'),
+                    unreached=int(result == 'not reached'))
                 self.kibo_boss_no_card = result == 'no card'
                 if result == 'caught':
                     self.wanted[0].discard(species)
@@ -572,6 +573,14 @@ class TestBosses:
         assert task.state.missed == {'boss:1011012': tries}
         # Purple and gold cards are made at home
         assert ('HomeProduce' in task.calls) is (result == 'no card')
+
+    def test_a_way_that_did_not_reach_it(self, task):
+        """Live 12-28 01:48: blocked 11.2 m off, that is no try. But not each round of the day the same way"""
+        task.results = ['not reached'] * 9
+        for _ in range(collector.BOSS_WAYS + 2):
+            task.run()
+        assert [run[0] for run in task.runs].count('boss') == collector.BOSS_WAYS > collector.BOSS_TRIES
+        assert task.state.missed == {'boss:1011012': 0, 'boss_way:1011012': collector.BOSS_WAYS}
 
     @pytest.mark.parametrize('team, map_level, reads, fights', [
         # Lv.54 / 64 / 74 on the map levels 1 to 3, 100 on the highest: what a level not read counts as

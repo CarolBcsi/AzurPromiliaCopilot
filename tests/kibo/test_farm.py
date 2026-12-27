@@ -12,6 +12,7 @@ from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
     BOSS_ABSENT_RETRY,
     BOSS_DAILY_LIMIT,
+    BOSS_METRES,
     BossDailyRecord,
     FarmSpot,
     farm_species_options,
@@ -30,6 +31,7 @@ from tasks.kibo.special import LEFT_SECONDS
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import BOSS_EXCLUSION_METRES
 from tasks.map.keywords import Teleport
+from tasks.map.route.planner import RouteStop
 from module.base.server_day import SERVER_TZ, server_day
 from tasks.world.keywords import WorldBoss
 
@@ -702,6 +704,7 @@ class TestKiboFarmLoop:
 
         def fake_goto(*waypoints):
             goto_calls.append(len(waypoints))
+            assert waypoints[-1].blocked_threshold == BOSS_METRES
             return ['is_world_combat']
 
         main.goto = fake_goto
@@ -709,6 +712,54 @@ class TestKiboFarmLoop:
         assert main.farm_goto_spot(spot) is True
         # Must NOT loop back into goto() after handle_world_combat() returns False!
         assert goto_calls[0] == 'away' and len(goto_calls) == 2
+
+    @pytest.mark.parametrize('ends, special, held, near, arrived', [
+        # Live 12-28 01:48: the walk ended at 11.2 m
+        (11.2, False, '', True, True), (13., False, '', False, False), (11.2, True, '', False, False),
+        (11.2, False, 'fight', False, False), (9.5, False, '', False, True)])
+    def test_blocked_short_of_the_boss(self, monkeypatch, ends, special, held, near, arrived):
+        main = KiboCatch(config=Config('template', task='KiboCatch'), device=_FakeDev())
+        boss = WorldBoss.find('WorldBoss_1001016')
+        place = tuple(boss.position[:2])
+        spot = FarmSpot(key='boss:1001016', kind='boss', species=KiboSpecies.find(500140), plane=boss.plane_id,
+                        position=place, reborn_seconds=60, boss=boss, detail=boss.cn)
+        main.minimap.plane = boss.plane_id
+        main.special_elite_at = lambda plane, position: special
+        main.is_in_main = lambda: False
+        stop, camp = RouteStop(position=place, kind='goto'), RouteStop(position=(1., 2.), kind='goto')
+        walks = []
+
+        def walk(plane, position, threshold=None, height=None):
+            # On the way to it only: blocked at 11.2 m is no arrival, she goes round or over what is there
+            assert main.route_blocked(stop, 12.) == threshold == BOSS_METRES and main.route_blocked(camp, 12.) == 12.
+            walks.append(position)
+            main.minimap.position, main.world_held = (place[0] - ends, place[1]), held
+            return ends <= threshold
+
+        main.kibo_goto = walk
+        assert main.farm_goto_spot(spot) is arrived and main.farm_near_only is near
+        assert main.route_blocked(stop, 12.) == 12.
+        # She stands within AT_SPOT_METRES. The next visit goes on to it, but for one that arrived
+        main.farm_goto_spot(spot)
+        assert len(walks) == (1 if ends == 9.5 else 2)
+
+    @pytest.mark.parametrize('near, unreached, absent', [(True, 1, 0), (False, 0, 1)])
+    def test_nothing_seen_from_afar(self, tmp_path, near, unreached, absent):
+        from tasks.kibo.farm import FarmState
+        main, state = StubFarmKibo(tmp_path, outcomes=[BossCatchOutcome(status='none')]), FarmState()
+        main.kibo_farm_state = lambda: state
+        goto = main.farm_goto_spot
+        main.farm_goto_spot = lambda spot: (goto(spot), setattr(main, 'farm_near_only', near))[0]
+        main.kibo_farm('森彩灵蝶', count=1, method='boss_only', max_wait=0, now_fn=lambda: main.now[0])
+        stats = main._farm_stats
+        assert (stats.visits, stats.unreached, sum(state.absent.values())) == (1, unreached, absent)
+
+    def test_caught_from_afar(self, tmp_path):
+        main = StubFarmKibo(tmp_path, outcomes=[BossCatchOutcome(status='caught', throws=1, cards_spent=1)])
+        goto = main.farm_goto_spot
+        main.farm_goto_spot = lambda spot: (goto(spot), setattr(main, 'farm_near_only', True))[0]
+        assert main.kibo_farm('森彩灵蝶', count=1, method='boss_only', max_wait=0, now_fn=lambda: main.now[0]) == 1
+        assert main._farm_stats.unreached == 0
 
 
 class TestPlannerQueueAndModeDispatch:
