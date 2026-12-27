@@ -23,6 +23,8 @@ from module.pause import PauseRecord, apc_version
 ISSUE_URL = 'https://github.com/X-Zero-L/AzurPromiliaCopilot/issues/new'
 # Error zips of this config that go into the pack, the newest ones
 ERROR_ZIPS = 3
+# Records of lost rounds of 嘟噜回巢 (dulu_record.py), places on the map and times only, 50 KB each before packing
+LOST_ROUNDS = 5
 # The end of the log of today, ~3 hours of a busy run
 LOG_BYTES = 4 * 1024 * 1024
 
@@ -141,6 +143,8 @@ class FeedbackPack:
                     self._add_error(pack, source)
                 except (OSError, zipfile.BadZipFile) as e:
                     logger.warning(f'{source.name} is left out: {type(e).__name__}')
+            for source in sorted((root / 'log/minigames').glob('*_lost.csv'))[-LOST_ROUNDS:]:
+                pack.writestr(f'minigames/{source.name}', self.clean(source.read_bytes()))
             logs = sorted((root / 'log').glob(f'*_{name}.txt'))
             if logs:
                 with open(logs[-1], 'rb') as f:
