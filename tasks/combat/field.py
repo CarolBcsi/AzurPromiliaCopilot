@@ -1757,6 +1757,9 @@ class FieldWorldGuard:
                 and (not hasattr(self, 'is_in_main') or self.is_in_main())
                 and time.time() - getattr(self.minimap, 'position_time', 0.) >= SPECIAL_KIBO_REFRESH):
             self.minimap.update(self.device.image, rotation=False)
+            if self.minimap.position is None:
+                # Lost, and searched on the whole map: field_elite_near() comes next with this very picture
+                self._elite_picture = self.device.image
         plane, position = self.minimap.plane, self.minimap.position
         if not plane or position is None:
             return None
