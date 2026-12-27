@@ -1,8 +1,11 @@
+from unittest.mock import Mock
+
 import pytest
 from alasio.testing.screenshot import image
 
 from tasks.combat.controller import FIELD_STAY, SUPPORT_STAY, parse_clock, parse_wave
 from tasks.combat.combat import Combat
+from tasks.combat.field import FIGHT_ATTACK
 
 
 class TestReaders:
@@ -134,6 +137,25 @@ class TestControlStep:
         clock.tick(0.25)
         assert main.control_step([]) not in ('ultimate', 'kibo')
         assert [str(tap) for tap in inputs.taps[:2]] == ['FIGHT_ULTIMATE', 'FIGHT_KIBO']
+
+    @image('combat/abyss_v_ready.webp')
+    def test_without_the_kibo_and_only_basic_attacks(self, main: Combat, clock, monkeypatch):
+        # T23: the own kibo picks its enemies itself, and what has an area waits for a look at the plates
+        monkeypatch.setattr('time.time', clock.perf_counter)
+        inputs = Inputs(main)
+        main.combat_manual_reset()
+        main.appear = lambda button, **kw: str(button) == 'FIGHT_JOINT'
+        switched = main.field_switch = main.control_switch_to = Mock(return_value=True)
+        for _ in range(8):
+            assert main.control_step([], no_kibo=True, basic=True) in ('attack', 'followup', 'lockon')
+            clock.tick(.5)
+        assert not switched.called and {str(tap) for tap in inputs.taps} == {str(FIGHT_ATTACK)}
+        # The next look at the plates has them again, but for the kibo
+        actions = []
+        for _ in range(8):
+            actions.append(main.control_step([], no_kibo=True))
+            clock.tick(.5)
+        assert 'ultimate' in actions and not {'kibo', 'joint'} & set(actions)
 
 
 class TestFrameGrabber:

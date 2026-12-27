@@ -1663,7 +1663,7 @@ class CombatController:
         self.control_tap(FIGHT_EVADE, wait_ms=wait)
         return 'evade'
 
-    def control_step(self, bars, approach=False, throttle=False, no_burst=False):
+    def control_step(self, bars, approach=False, throttle=False, no_burst=False, no_kibo=False, basic=False):
         """
         One look of the fight by hand and the one input it calls for.
 
@@ -1674,6 +1674,9 @@ class CombatController:
                 skills / ultimates / kibo bursts / offensive switches, and use spaced light basic taps
             no_burst (bool): Suppress ultimate and kibo bursts even during Stage 1 weakening so
                 over-leveled teams do not burst a WorldBoss from >50% straight to 0%
+            no_kibo (bool): The own kibo does not join in: no kibo burst, no 星结合击
+            basic (bool): Only basic attacks, lock-on and dodges on this look: no skill, ultimate or kibo, and nobody
+                tags in with an entry skill
 
         Returns:
             str: The input made
@@ -1708,13 +1711,13 @@ class CombatController:
         hp_locked = self._control_update_hp_lock(boss_hp, hit_active, now, adds_present=len(bars) >= 2)
         boss_broken = (not approach) and (not hp_locked) and self.control_boss_broken(boss_hp=boss_hp)
         mark_primed = (not approach) and (not hp_locked) and hp is not None and self.control_elemental_mark()
-        suppress_burst = bool(no_burst or hp_locked)
+        suppress_burst = bool(no_burst or hp_locked or basic)
         burst_window = (not suppress_burst) and (not throttle) and (boss_broken or mark_primed)
         # The energy of the member on the field, recorded: members come back with their ultimate charged
         ultimate_fill = self.control_ultimate_fill() if hp is not None else None
         kibo_fill = self.control_kibo_fill() if hp is not None else None
         ultimate = self.is_ultimate_ready()
-        kibo = self.is_kibo_ready()
+        kibo = not no_kibo and self.is_kibo_ready()
         top = max((bar.w for bar in bars if bar.y < 80), default=0)
 
         ultimate_taken = self._control_track('ultimate', ultimate, now)
@@ -1737,8 +1740,9 @@ class CombatController:
         else:
             skill = (not throttle and not hp_locked and self._field_skill.reached()
                      and now - self._control_arrived >= IDENTIFY_WAIT and now >= self._control_transit)
+        skill = skill and not basic
         plan = self.control_plan(member, now, ultimate=ultimate and not suppress_burst, kibo_fill=kibo_fill) if (
-            not approach and not throttle) else None
+            not approach and not throttle and not basic) else None
         main_slot = (self._control_main_slot(now)
                      if (burst_window or self._control_rotation_runner is not None) else None)
         # A held attack: the empowered attacks of a state (涂山小玉 与君结缘), a heavy attack derived after a skill
@@ -1768,13 +1772,14 @@ class CombatController:
         # Weakening a boss to its catch threshold: a member tagging in hits with its entry skill, only for a member
         # about to fall
         low_swap_slot = self._control_low_hp_swap_slot(hp, now) if (
-            not self._control_generic and (not throttle or (hp is not None and hp < THROTTLE_SWAP_HP))) else None
+            not basic and not self._control_generic
+            and (not throttle or (hp is not None and hp < THROTTLE_SWAP_HP))) else None
         action = 'attack'
         if approach and not bars:
             self.control_release()
             self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=1.)
             action = 'approach'
-        elif self._control_rotation_runner is not None and not throttle:
+        elif self._control_rotation_runner is not None and not throttle and not basic:
             state = RotationState(
                 now=now,
                 ult_ready=bool(ultimate and not suppress_burst and self._control_wants('ultimate', ultimate, now)),
@@ -1794,7 +1799,7 @@ class CombatController:
             )
         elif attack.stage:
             action = self._control_dodge(now, attack)
-        elif self.control_joint and not throttle and self.appear(FIGHT_JOINT):
+        elif self.control_joint and not throttle and not no_kibo and not basic and self.appear(FIGHT_JOINT):
             # 星结合击: the kibo joins in, a burst on the broken stance
             self.control_release()
             self.control_tap(get_button(FIGHT_JOINT))
@@ -1805,7 +1810,7 @@ class CombatController:
             logger.info(f'Low-HP tracked swap from {hp:.0%} -> slot {low_swap_slot}')
             action = 'switch'
         elif ((self._control_generic and hp is not None and hp < FIELD_SWITCH_HP)
-              or (not throttle and self._control_generic)) and self.field_switch(hp):
+              or (not throttle and self._control_generic)) and not basic and self.field_switch(hp):
             # Generic rotation fallback when team slots are not resolved
             self.control_release()
             if not (hasattr(self, 'is_field_locked_on') and self.is_field_locked_on()):
