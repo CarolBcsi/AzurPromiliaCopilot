@@ -109,15 +109,20 @@ BLOCKER_FORMS = ('level',)
 FOLLOW_WAIT = 90
 FOLLOW_NEAR = 4
 FOLLOW_LEG = 30
-# Following along the NPC's path: metres behind the point it is at, metres from there that count as there, metres
-# of disagreement between the marker's distance and a point's that still places the NPC there
-FOLLOW_BEHIND = 3
+# Following along the NPC's path: metres from the point it is at that count as there, metres of disagreement between the
+# marker's distance and a point's that still places the NPC there
 FOLLOW_ARRIVE = 2.
 FOLLOW_SLACK = 2.
-# Metres a second an NPC walks at most, degrees off the view a held star is behind her, seconds of a whole follow
+# Metres a second an NPC walks at most, degrees off the view a held star is behind her, seconds of a whole follow at
+# least and for each metre of the path (JP live 12-27: 38 m in 91 s, the longest path has 255 m)
 FOLLOW_NPC_SPEED = 3.
 FOLLOW_BEHIND_BEARING = 120
 FOLLOW_TIMEOUT = 480
+FOLLOW_METRE = 3
+# Seconds between two looks at the tracker while the marker shows, and until an NPC that does not walk on stands still:
+# only then its row is looked for (JP live 12-27: 3 s and 10 s of each round, it walked on meanwhile)
+FOLLOW_TRACKER = 10
+FOLLOW_STANDS = 10
 # Metres an NPC placed by the minimap has to move between two looks to count as walking on, metres from it the walk
 # to it stops at (within its MoveStart#4 for sure)
 FOLLOW_MOVED = 2.
@@ -1726,31 +1731,41 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 self.story_blocker = 'follow'
                 return
         timer = Timer(FOLLOW_WAIT).start()
-        # the whole follow, the waits reset by progress included
-        limit = Timer(FOLLOW_TIMEOUT)
         played = self.scenes_played
-        # Looks in a row without the marker, walks along the path
+        # Looks in a row without the marker, walks along the path since the NPC walked on
         lost, paths = 0, 0
         # The NPC's path in the data, a point a metre, how far along it the NPC was seen last and when
         path = path_densify([xz(p) for p in objective.path_points]) \
             if objective.path_points and objective.plane and load_walk(objective.plane) is not None else []
         along, seen = 0, 0.
+        # Where it was seen last, by its path or the minimap
         last_npc, closest = None, None
+        # the whole follow, the waits reset by progress included
+        limit = Timer(max(FOLLOW_TIMEOUT, FOLLOW_METRE * len(path)))
+        tracked, stands = Timer(FOLLOW_TRACKER), Timer(FOLLOW_STANDS)
         for _ in self.loop(screenshot=False, timeout=limit):
-            if timer.reached():
-                break
-            new = self.story_tracker()
-            if new is None or (new.target is not None and not new.same(state)):
-                return
             if self.scenes_played != played:
-                # A scene on the way that was played, nothing walked meanwhile
+                # A scene on the way that was played, nothing walked meanwhile. It may have been the step
                 played = self.scenes_played
                 timer.reset()
+                tracked.clear()
+            if timer.reached():
+                break
+            fresh = tracked.reached()
+            if fresh:
+                new = self.story_tracker()
+                if new is None or (new.target is not None and not new.same(state)):
+                    logger.info(f'Story follow: over at {along} of {len(path)} m, {limit.current_time():.0f} s')
+                    return
+                tracked.reset()
             marker = self.story_marker(timeout=FOLLOW_LOOK)
-            if marker is None and not self.is_story_hud():
-                # A scene that began meanwhile, the tracker's look plays it
+            if marker is None and not (fresh and self.is_story_hud()):
+                # The step may be done, or a scene began that the tracker's look plays
+                tracked.clear()
                 continue
             lost = 0 if marker is not None else lost + 1
+            if lost:
+                tracked.clear()
             if marker is not None and marker.distance and (closest is None or marker.distance < closest - FOLLOW_MOVED):
                 # Closer to it is progress too: a long walk to it outlasts the wait (live 12-04: 97 s across
                 # 弗利斯城 to 小麦穗, 11 m from her when the wait ran out)
@@ -1765,6 +1780,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     logger.info(f'Story follow: the NPC at ({npc[0]:.1f}, {npc[1]:.1f}), {marker.distance} m off')
                     if last_npc is None or math.dist(npc, last_npc) > FOLLOW_MOVED:
                         timer.reset()
+                        stands.reset()
+                        paths = 0
                     last_npc = npc
                     self.world_goto(objective.plane, npc, threshold=FOLLOW_CLOSE)
                     if self.story_blocker:
@@ -1773,7 +1790,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if path and marker is not None and marker.distance > FOLLOW_NEAR:
                 # Where on its path the NPC is: the first point from the last one on that lies as far from her as
                 # the marker says; walk the walk grid's way (stairs, the levels of 弗利斯城: a straight walk at the
-                # star went into a corner, live 12-04) to a few metres behind it
+                # star went into a corner, live 12-04) to it
                 # the big map when the minimap has no fix: after the quest panel's teleport its plane is the old
                 # map's (live 12-04: 新芽山谷 -> 弗利斯城邦, the follow fell back to a straight walk into a wall)
                 here = self.world_locate(timeout=2) or self.world_position()
@@ -1789,18 +1806,20 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                         # It walks a few metres a second at most: not farther on than that since it was seen
                         end = len(path) if not seen else along + int(FOLLOW_NPC_SPEED * (now - seen)) + 1
                         npc = follow_point(path[:end], here[1], marker.distance, start=min(along, end - 1))
-                    # Still there: it walks on once she is within FOLLOW_NEAR. FOLLOW_BEHIND and FOLLOW_ARRIVE together
-                    # are farther than that (JP live 12-26: 5 m off for two minutes), so to its place itself
-                    waits = bool(seen) and npc <= along
                     if npc > along:
                         timer.reset()
-                    along, seen = npc, now
-                    behind = path[max(along - (0 if waits else FOLLOW_BEHIND), 0)]
-                    logger.info(f'Story follow: the NPC at {along} m of its path, {marker.distance} m off')
-                    self.world_goto(objective.plane, behind, threshold=FOLLOW_ARRIVE)
-                    if self.story_blocker:
-                        return
-                    continue
+                        stands.reset()
+                        paths = 0
+                    along, seen, last_npc = npc, now, path[npc]
+                    logger.info(f'Story follow: the NPC at {along} of {len(path)} m, {marker.distance} m off')
+                    # To its place itself: it starts only when she is within FOLLOW_NEAR (JP live 12-26: 3 m behind
+                    # it and FOLLOW_ARRIVE off that she stood 5 m from it for two minutes). There already: the marker
+                    # shows the way to where it is
+                    if math.dist(here[1], last_npc) > FOLLOW_ARRIVE:
+                        self.world_goto(objective.plane, last_npc, threshold=FOLLOW_ARRIVE)
+                        if self.story_blocker:
+                            return
+                        continue
             if marker is None:
                 if lost == 1:
                     logger.info('Story follow: no marker, turn the view')
@@ -1808,9 +1827,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                         joystick.camera_turn(MARKER_TURN_SMALL)
                         joystick.camera_rest()
                     continue
-                if lost == 2 and seen:
-                    logger.info(f'Story follow: no marker, to where the NPC was, {along} m of its path')
-                    self.world_goto(objective.plane, path[along], threshold=FOLLOW_ARRIVE)
+                if lost == 2 and last_npc is not None:
+                    logger.info(f'Story follow: no marker, to its last place {last_npc[0]:.1f}, {last_npc[1]:.1f}')
+                    self.world_goto(objective.plane, last_npc, threshold=FOLLOW_ARRIVE)
                     if self.story_blocker:
                         return
                     continue
@@ -1840,10 +1859,14 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             # 小麦穗 stopped on the way to 冒险公会 with the player 4 m behind; 3 m off on the left, the follow walked
             # to a marker it was at, again and again, until GameStuckError). Standing by it is no stuck screen
             self.device.stuck_record_clear()
+            if not stands.reached():
+                continue
             if self.story_act(state):
                 timer.reset()
+            tracked.clear()
         if not self.story_wait_step(state, FOLLOW_NEAR * 5):
-            logger.warning(f'Story follow {state.target.cn}: the step does not move on')
+            logger.warning(f'Story follow {state.target.cn}: the step does not move on, the NPC at {along} of '
+                           f'{len(path)} m, {limit.current_time():.0f} s')
             self.story_blocker = 'follow'
 
     def story_minimap_target(self, plane, marker):

@@ -484,7 +484,8 @@ class SideQuest(SideJournal, StoryQuest):
         image = tracker_image(self.device.image, self.quest_type)
         for entry in tracker_entries(image, OCR_TRACKER.detect_and_ocr(image), self.side_is_name):
             read = self.side_state(entry)
-            if read is not None and read.quest == state.quest and entry.box:
+            # One without its line may be another quest of the same name
+            if read is not None and read.text and read.quest == state.quest and entry.box:
                 return entry.box
         return None
 

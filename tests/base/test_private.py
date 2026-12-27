@@ -213,12 +213,14 @@ def test_team_card_of_the_player(logged, names, monkeypatch):
 
     from module.config.config import Config
     from tasks.tool.team import AVATAR, TeamSet
-    texts = iter(['末音', NAME, '夏儿'])
+    # The card of nobody's name is read twice more, in narrower boxes: a piece of the name is not to be logged either
+    piece = NAME[1:-1]
+    texts = iter(['末音', NAME, piece, piece, '夏儿'])
     monkeypatch.setattr('module.ocr.ocr.OCR_MODEL', type('Model', (), {'rec': lambda self, image: (next(texts), 1.)})())
     monkeypatch.setattr(TeamSet, 'team_cell_has_card', lambda self, r, c: r == 0 and c < 3)
     main = TeamSet(Config('template'), device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
     assert [card.name for card in main.team_cards_read(names=True)] == ['末音', AVATAR, '夏儿']
-    assert '末音' in str(logged) and NAME not in str(logged)
+    assert '末音' in str(logged) and piece not in str(logged) and not list(texts)
     assert names == {NAME}
 
 

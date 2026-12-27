@@ -223,29 +223,46 @@ class TestFollowNpc:
         target = QuestTarget.find(32200802)
         return QuestState(quest=target.quest_keyword, target=target, text=target.cn)
 
-    def follow(self, main, looks):
+    def follow(self, main, looks, metres=40.):
         main.looks[:] = looks
-        main.story_follow(self.state, SimpleNamespace(path_points=[(0., 0., 0.), (40., 0., 0.)], plane=100000))
+        main.story_follow(self.state, SimpleNamespace(path_points=[(0., 0., 0.), (metres, 0., 0.)], plane=100000))
         return main.done
 
     # Where on its path the NPC is that the marker shows 15 m off
     ALONG = 15 - int(story.FOLLOW_SLACK)
 
     def test_npc_that_waits(self, main):
-        # It walks on once she is within its few metres. A few metres behind it she stood 5 m off for two minutes: seen
-        # at the same place again, the walk goes to it
-        behind = self.ALONG - story.FOLLOW_BEHIND
-        assert self.follow(main, [15, 15, 18]) == [behind, self.ALONG, behind + 3]
+        # It walks on once she is within its few metres, and a few metres behind its place are too far: she stood 5 m
+        # off for two minutes
+        assert self.follow(main, [15, 15, 18]) == [self.ALONG, self.ALONG, self.ALONG + 3]
 
     def test_marker_behind_a_button(self, main):
         # Not drawn for a look or two (story/jp_marker_buttons.webp is .7 s later): she ran 188 m ahead of the NPC
-        assert self.follow(main, [15, None, None, 15]) == [self.ALONG - story.FOLLOW_BEHIND, self.ALONG]
+        assert self.follow(main, [15, None, None, 15]) == [self.ALONG, self.ALONG]
 
     def test_marker_that_is_gone(self, main):
-        # The view, its last place, then its path. That took longer than the wait, and the follow gave up at its end
+        # The view, its last place, then its path. That took longer than the wait, and the follow gave up at its end.
+        # The tracker is asked before the first of them
         gone = [None] * (story.FOLLOW_LOOK + 1)
-        done = self.follow(main, [15] + gone * 3 + [15])
-        assert done == [self.ALONG - story.FOLLOW_BEHIND, 'turn', self.ALONG, 'path', self.ALONG]
+        done = self.follow(main, [15] + gone * 4 + [15])
+        assert done == [self.ALONG, 'turn', self.ALONG, 'path', self.ALONG]
+
+    @pytest.mark.parametrize('minimap', [False, True])
+    def test_last_place(self, main, minimap):
+        # The one of the two ways to place it that saw it last
+        places = [(30., 0.)] if minimap else []
+        main.story_minimap_target = lambda plane, marker: places.pop() if places else None
+        gone = [None] * (story.FOLLOW_LOOK + 1)
+        place = 30 if minimap else self.ALONG
+        assert self.follow(main, [15] + gone * 3 + [15])[:3] == [place, 'turn', place]
+
+    def test_at_its_place_but_not_there(self, main):
+        # It left its path at the end, she stands there already: the marker shows the way
+        here = [0.]
+        main.world_locate = lambda timeout=None: (SimpleNamespace(id=100000), (here[0], 0.))
+        main.world_goto = lambda plane, position, threshold: here.__setitem__(0, position[0])
+        main.story_walk_marker = lambda state, **kwargs: main.done.append('marker')
+        assert self.follow(main, [15, 30], metres=self.ALONG + 1) == ['marker'] and here == [self.ALONG]
 
     def test_marker_never_seen(self, main):
         main.story_wait_step = lambda state, timeout: False
@@ -267,5 +284,41 @@ class TestFollowNpc:
             return read()
 
         main.story_tracker, main.is_story_dungeon = tracker, lambda: False
-        behind = self.ALONG - story.FOLLOW_BEHIND
-        assert self.follow(main, [15, 15]) == [behind, self.ALONG]
+        assert self.follow(main, [15, None, None, None, None, 15]) == [self.ALONG, self.ALONG]
+
+    @pytest.mark.parametrize('metres, speed', [(255, .45), (255, 1.2), (118, .45)])
+    def test_whole_path(self, main, clock, monkeypatch, metres, speed):
+        # At the pace of 12-27 the longest path (322008) takes 10 minutes. The NPC walks while she is within 6 m, a walk
+        # of hers takes 3 s at least. Its row is not looked for while it walks on
+        npc, her, last, acts = [0.], [0.], [clock.now], []
+
+        def look(image, kind):
+            if abs(npc[0] - her[0]) <= 6:
+                npc[0] = min(npc[0] + speed * (clock.now - last[0]), metres)
+            last[0] = clock.now
+            return SimpleNamespace(distance=max(round(abs(npc[0] - her[0])), 1), held=False, bearing=0.)
+
+        def walk(plane, position, threshold):
+            clock.sleep(max(abs(position[0] - her[0]) / 4, 3))
+            her[0] = position[0]
+
+        def act(state):
+            clock.sleep(8)
+            acts.append(npc[0])
+
+        def tracker():
+            clock.sleep(1)
+            return self.state if npc[0] < metres else None
+
+        main.story_tracker = tracker
+        main.world_locate = lambda timeout=None: (SimpleNamespace(id=100000), (her[0], 0.))
+        main.world_goto = walk
+        main.story_act = act
+        main.device.stuck_record_clear = lambda: None
+        monkeypatch.setattr(story, 'quest_marker', look)
+        start = clock.now
+        main.story_follow(self.state, SimpleNamespace(path_points=[(0., 0., 0.), (metres, 0., 0.)], plane=100000))
+        assert npc[0] == metres and not main.story_blocker
+        assert clock.now - start < 1.3 * metres / speed + 15
+        # At its beginning and where it stops
+        assert len(acts) <= 3

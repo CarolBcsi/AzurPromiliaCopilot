@@ -657,6 +657,16 @@ class TestRead:
         state = main.side_state(TrackerEntry(name='一期の縁結び', colour=0.))
         assert state.quest.id == 322008 and state.target is None and not state.text
 
+    @pytest.mark.parametrize('lines', [[], ['小玉について進む']])
+    @image('story/jp_tracker_bright.webp')
+    def test_box_only_of_a_read_line(self, main: SideQuest, jp, monkeypatch, lines):
+        # Two others share the name, a tap on one of them shows another target on the big map
+        entry = TrackerEntry(name='一期の縁結び', colour=0., lines=lines, box=(80, 285, 220, 307))
+        monkeypatch.setattr(side_story, 'tracker_entries', lambda *args: [entry])
+        main.side_active_quest = Quest.find(322008)
+        state = QuestState(quest=main.side_active_quest)
+        assert main.story_tracker_box(state) == (entry.box if lines else None)
+
     @pytest.mark.parametrize('name, line, target', [
         # Over a bright scene the end or the beginning of the name is lost (JP live 12-26). Two others share its name
         ('一期の縁結び', '小玉について進む', 32200802),
