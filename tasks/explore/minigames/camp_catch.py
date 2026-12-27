@@ -32,6 +32,7 @@ from tasks.explore.minigames.camp_labels import (
     CONFIRMED, DUPLICATE, EMPTY, PENDING, TAG_PX, UNKNOWN, CampLabels, Reading, plate_part, unlabelled_plates)
 from tasks.explore.minigames.camp_roster import KIBO_CHASER
 from tasks.kibo.catch import KIBO_OVER
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import plate_scale
 from tasks.kibo.plate_view import OPEN_X, is_plate_covered, plate_turn
 from tasks.kibo.shiny import plate_word
@@ -282,6 +283,9 @@ def _catch_guards(ui, spec, roster, reward, guard, deadline):
 
     reserve = int(ui.config.cross_get('KiboCatch', 'KiboCatch', 'CardReserve', default=5))
     extra = {'sweep': wild_fly_sweep, 'use_plates': False} if roster.plateless else {}
+    # All that can guard this chest, whichever tags were read. The sweep goes for no other plate in the picture: a card
+    # on an ordinary kibo beside them would be lost. Where no name is read it goes on as without plates
+    guards = tuple(KiboSpecies.instances[species] for species in roster.species if species in KiboSpecies.instances)
     reader = CampLabels(roster)
     if not reader.names:
         return FAILED
@@ -340,7 +344,7 @@ def _catch_guards(ui, spec, roster, reward, guard, deadline):
             ui._mg_camp_follower = ui.follower_state()
             if ui._mg_camp_follower == 'out':
                 ui.follower_set(False)
-        result = ui.catch(card='cheapest', reserve=reserve, throws=THROWS, step_up=False, **extra)
+        result = ui.catch(card='cheapest', reserve=reserve, throws=THROWS, step_up=False, wanted=guards, **extra)
         ui._mg_settle(1.)
         logger.info(f'T12 pl={spec.id}: catch {visits} {result}; chest after: {chest_state(ui)}')
         if result in STOPS:

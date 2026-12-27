@@ -182,6 +182,9 @@ AIM_ADSORB_STEPS = 60
 # Finger px between two probes of the selection, and how far from where it was found its edge is looked for
 AIM_STEP = 6
 AIM_REACH = 72
+# Steps of a sweep between two looks for a plate, 0.09 s each, and how many plates one sweep goes for
+SWEEP_LOOK = 5
+SWEEP_PLATES = 3
 # Seconds for a number of catches that shows and cannot be read yet: live 12-27 1/5 was drawn 0.77 s after the lock
 NUMBER_SECONDS = 1.2
 # Finger offsets tried for a release that throws at nothing, and the red X that shows while the button is held
@@ -1553,10 +1556,15 @@ class KiboCatchUI(UI):
         self.aim_screenshot()
         return self.is_target_locked()
 
-    def aim_find(self, hold, sweep=None, settle=AIM_SETTLE, move_wait=0):
+    def aim_find(self, hold, sweep=None, settle=AIM_SETTLE, move_wait=0, use_plates=False, wanted=None):
         """
         Sweep the camera until a kibo is selected. The rate shows one or two screenshots after the crosshair passed
         the kibo, so the sweep stops there and steps back on a still camera until the selection holds.
+
+        Args:
+            use_plates (bool): If a plate that comes into the picture on the way is aimed at. Live 12-27 a 环尾猴 stood
+                there with its plate at the end of 25 s of sweeps, twice, and nobody had looked for one
+            wanted (KiboSpecies): See aim_sweep_plate()
 
         Returns:
             bool: If a kibo is selected, the finger where it is
@@ -1566,7 +1574,7 @@ class KiboCatchUI(UI):
         """
         if sweep is None:
             sweep = aim_sweep()
-        trail = []
+        trail, plates = [], SWEEP_PLATES if use_plates else 0
         for offset in sweep:
             hold.move(offset, wait=move_wait)
             trail.append(offset)
@@ -1574,6 +1582,14 @@ class KiboCatchUI(UI):
                 self.device.stuck_record_clear()
             self.aim_screenshot()
             if not self.is_target_locked():
+                if plates and len(trail) % SWEEP_LOOK == 0 and guard_plates(self.device.image):
+                    plates -= 1
+                    aimed = self.aim_sweep_plate(hold, wanted)
+                    if aimed:
+                        return True
+                    if aimed is None:
+                        # The same one again on each look, 3 s and more each time
+                        plates = 0
                 continue
             for back in [trail[-1]] + trail[-2:-4:-1]:
                 if self.aim_probe(hold, back, settle=settle):
@@ -1670,6 +1686,33 @@ class KiboCatchUI(UI):
         logger.info(f'Star-link selection edges {middle}, middle {x:+d},{y:+d}')
         return self.aim_probe(hold, (x, y), settle=settle)
 
+    def aim_sweep_plate(self, hold, wanted=None):
+        """
+        A plate came into the picture during a sweep: onto its kibo.
+
+        Args:
+            wanted (KiboSpecies | tuple[KiboSpecies]): The one or those she came for, others are passed over. None for
+                any whose name was read. Never a special one, its cards are up to its own settings
+
+        Returns:
+            bool | None: If a kibo is selected, else the sweep goes on. None if the crosshair was on its body and the
+                game did not select it, too far off
+
+        Pages:
+            in: star-link mode, the throw button held
+        """
+        hold.move(hold.offset, wait=AIM_SETTLE)
+        self.aim_screenshot()
+        if self.is_target_locked():
+            return True
+        plate = self.aim_plate_named(wanted)
+        if plate is None:
+            return False
+        logger.info(f'A plate on the way of the sweep: {plate}')
+        if not self.aim_plate(hold, start=plate.body):
+            return False
+        return self.aim_lock_still(hold) or None
+
     def aim_plate(self, hold, steps=8, start=None, offset=(0, 0), leave=False):
         """
         Put the crosshair on the body of a kibo by its name plate: find the plate nearest to the crosshair (or to
@@ -1679,7 +1722,8 @@ class KiboCatchUI(UI):
         Args:
             hold (AimHold):
             steps (int): Looks at most
-            start (tuple): Screen point to take the nearest plate to, the crosshair if None
+            start (tuple): Screen point where its plate was just read, on a still camera: one farther than AIM_SAME from
+                it is another kibo, maybe a special one. None for the plate nearest to the crosshair
             offset (tuple): Screen px from the body point to aim at, see AIM_PATTERN
             leave (bool): If the lock is on another kibo, and the way leads off it
 
@@ -1694,7 +1738,7 @@ class KiboCatchUI(UI):
         # Where the plate of the kibo is expected on the next look: after a turn of the camera the scene moves by
         # the turn, so the same kibo is looked for where it was minus that shift, not where it was
         expect = start if start is not None else CROSSHAIR
-        tracking = False
+        tracking = start is not None
         on = 0
         # How far off the crosshair each look had it, and the finger
         looks = []
@@ -1740,15 +1784,22 @@ class KiboCatchUI(UI):
 
     def aim_plate_named(self, species):
         """
+        Args:
+            species (KiboSpecies | tuple[KiboSpecies]): None for any
+
         Returns:
             KiboPlate | None: On this frame, the one nearest to the crosshair of those that name the species. Not a
                 special one, its cards are up to its own settings
         """
-        from tasks.kibo.shiny import catch_plates, is_shiny_name, plate_name
+        from tasks.kibo.shiny import catch_plates, is_rare_name, is_shiny_name, plate_name
         named = []
+        several = species if isinstance(species, tuple) else (species,)
         for plate in catch_plates(self.device.image):
             name = plate_name(self.device.image, plate)
-            if name and not is_shiny_name(name) and KiboSpecies.find_ocr(name) is species:
+            if not name or is_shiny_name(name):
+                continue
+            kibo = KiboSpecies.find_ocr(name)
+            if kibo is not None and (kibo in several if species is not None else not is_rare_name(name)):
                 named.append(plate)
         return min(named, key=lambda p: p.distance(CROSSHAIR), default=None)
 
@@ -1862,7 +1913,8 @@ class KiboCatchUI(UI):
             up (float): Degrees from the level up to a kibo above the picture, the aim begins there; None if it is ahead
             wanted (KiboSpecies): The one she came for, by its plate. A lock that shows `goal` catches is that of
                 another kibo then, unless the plate over the crosshair names this one: the aim goes on to its plate,
-                without one in sight it ends with `self.aim_beside = True`. None if no name was read
+                without one in sight it ends with `self.aim_beside = True`. None if no name was read. Several of them
+                (tuple) are for the sweep only, that goes for no other plate: with `goal` they count as None
             theirs (iterable[int] | None): Star-link catches of the others that live here, all of them. With `wanted`: a
                 lock with another number is on that one, whether its plate is in sight or not. None if not all are known
             spared (iterable[int]): KiboSpecies ids that get no card now: where the plate over the crosshair names one,
@@ -1919,7 +1971,7 @@ class KiboCatchUI(UI):
                 self.aim_how = 'plate'
             elif quick and not enemy_bars(self.device.image):
                 logger.info('Nothing under the crosshair and no HP bar in sight after the hit, no sweep')
-            elif self.aim_find(hold, sweep, **({'move_wait': move_wait} if move_wait else {})):
+            elif self.aim_find(hold, sweep, move_wait=move_wait, use_plates=use_plates, wanted=wanted):
                 found_offset = hold.offset
                 if not use_plates or offset == (0, 0):
                     # aim_find() already confirmed a settled lock via aim_probe(AIM_SETTLE); release at once
@@ -1953,18 +2005,20 @@ class KiboCatchUI(UI):
                     if goal is not None and self.aim_progress is not None and max(self.aim_progress, 1) >= goal:
                         logger.info(f'Star-link catches {self.aim_progress or "?"}/{LIMIT}, goal {goal} reached, '
                                     f'card kept')
-                        plate = self.aim_plate_named(wanted) if wanted is not None else None
-                        its_own = bool(wanted is not None and theirs is not None and self.aim_progress
+                        # The number does not tell which of several it is
+                        one = None if isinstance(wanted, tuple) else wanted
+                        plate = self.aim_plate_named(one) if one is not None else None
+                        its_own = bool(one is not None and theirs is not None and self.aim_progress
                                        and self.aim_progress not in theirs)
                         if its_own:
                             # Live 12-27: caught by a card nobody noted, and its 1/5 was taken for another one's, twice
-                            logger.info(f'No other kibo here has {self.aim_progress}/{LIMIT}, it is {wanted.cn}')
-                        if wanted is None or its_own or (
+                            logger.info(f'No other kibo here has {self.aim_progress}/{LIMIT}, it is {one.cn}')
+                        if one is None or its_own or (
                                 plate is not None and abs(plate.body[0] - CROSSHAIR[0]) <= AIM_OVER):
                             self.aim_full, self.aim_beside = True, False
                             break
                         # Live 12-26 02:37: a card at 星鳐, the next lock on another kibo with 3/5
-                        logger.info(f'The lock is on another kibo, {wanted.cn}: {plate or "not in sight"}')
+                        logger.info(f'The lock is on another kibo, {one.cn}: {plate or "not in sight"}')
                         if plate is not None and not self.aim_beside:
                             self.aim_beside = True
                             if self.aim_plate(hold, start=plate.body, offset=offset, leave=True) \
@@ -2000,7 +2054,8 @@ class KiboCatchUI(UI):
                 if again and use_plates and self.aim_plate(hold) and self.aim_lock_held(hold):
                     self.aim_how = 'plate'
                 else:
-                    self.aim_how = 'sweep' if (go_on or again) and self.aim_find(hold, sweep) else ''
+                    self.aim_how = 'sweep' if (go_on or again) and self.aim_find(
+                        hold, sweep, use_plates=use_plates, wanted=wanted) else ''
                 again = False
         except AimStopped as e:
             stopped = e
@@ -2446,8 +2501,10 @@ class KiboCatchUI(UI):
                 place is left. False for a special kibo
             unread (int): Cards at most that fly at a rate that could not be read, none at a special kibo. Of three
                 such throws two lost their card and none was a catch (12-20 to 12-26)
-            wanted (KiboSpecies): With `goal`, see starlink_aim(): a lock on another kibo that is done is no 'full'. It
-                ends with 'missed' or 'none', and `aim_beside`
+            wanted (KiboSpecies | tuple[KiboSpecies]): With `goal`, see starlink_aim(): a lock on another kibo that is
+                done is no 'full'. It ends with 'missed' or 'none', and `aim_beside`. A sweep goes for no other
+                plate. Several (tuple) are for the sweep only: `goal`, also the one of the last places kept, takes them
+                as None
             theirs (iterable[int] | None): See starlink_aim()
             spared (iterable[int]): KiboSpecies ids that get no card now, see starlink_aim(): 'missed' or 'none' too
 
@@ -2860,7 +2917,8 @@ class KiboCatchUI(UI):
                 if better and card_upgrades < MAX_WILD_CARD_UPGRADES:
                     # On from a 0 % it climbs as usual: the next card may have next to nothing too
                     if stock_synced or not thrown:
-                        self.card_left(thrown_card, card_count, wanted, boss=boss_cards is not None)
+                        self.card_left(thrown_card, card_count, None if isinstance(wanted, tuple) else wanted,
+                                       boss=boss_cards is not None)
                     card_can_upgrade = True
                     card_upgrades += 1
                     card_min_index = card_slot_index + 1
@@ -2937,7 +2995,8 @@ class KiboCatchUI(UI):
         if boss_cards is not None:
             boss_cards.add(self.throws_log)
         if stock_synced or not self.throws_log or self.throws_log[-1]['result'] in ('miss_refunded', 'hit_failed'):
-            self.card_left(thrown_card, card_count, wanted, boss=boss_cards is not None)
+            self.card_left(thrown_card, card_count, None if isinstance(wanted, tuple) else wanted,
+                           boss=boss_cards is not None)
         self.aim_frames_save(result, boss=bool(boss))
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')

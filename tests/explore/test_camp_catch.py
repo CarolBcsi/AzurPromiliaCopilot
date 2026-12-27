@@ -11,6 +11,7 @@ from tasks.explore.minigames.camp_catch import ChestState, catch_camp_guards
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, PENDING, UNKNOWN, Reading, plate_part
 from tasks.explore.minigames.data import minigame_spec
 from tasks.kibo.catch import KIBO_OVER, wild_fly_sweep
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import KiboPlate
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -84,7 +85,8 @@ def test_three_catches_then_an_open_chest_is_done_with_the_cheapest_card_above_t
     assert _run(*camp) == DONE
     assert ui.catch.call_count == 3 and ui.chest_count == 1
     for call in ui.catch.call_args_list:
-        assert call.kwargs == {'card': 'cheapest', 'reserve': 5, 'throws': 3, 'step_up': False}
+        assert call.kwargs == {'card': 'cheapest', 'reserve': 5, 'throws': 3, 'step_up': False,
+                               'wanted': (KiboSpecies.find('尾火羊'), KiboSpecies.find('炎灼角羊'))}
     # The census and the big map before every approach, never a fight.
     assert camp_catch.special_near.call_count == 3
     ui.field_fight.assert_not_called()
@@ -182,7 +184,19 @@ def test_plateless_guards_are_swept_for_by_their_rate(monkeypatch):
                  results=['caught'], chest=lambda caught: OPEN if caught else SEALED)
     assert _run(*camp) == DONE
     assert camp[0].catch.call_args.kwargs == {'card': 'cheapest', 'reserve': 5, 'throws': 3, 'step_up': False,
+                                              'wanted': (KiboSpecies.find('啵啵丁'),),
                                               'sweep': wild_fly_sweep, 'use_plates': False}
+
+
+def test_the_sweep_goes_for_every_guard_of_the_camp_whichever_tags_were_read(monkeypatch):
+    # Only one of the two species read
+    camp = _camp(monkeypatch, readings=[Reading(CONFIRMED, RAMS.guards[:1])] * 2, results=['caught'],
+                 chest=lambda caught: OPEN if caught else SEALED)
+    assert _run(*camp) == DONE
+    assert [kibo.id for kibo in camp[0].catch.call_args.kwargs['wanted']] == [500038, 500039]
+    # And none is missing in the tables at any camp
+    rosters = [camp_roster.camp_roster(minigame_spec(pl)) for pl in camp_roster._BY_ID]
+    assert all(set(roster.species) <= set(KiboSpecies.instances) for roster in rosters if roster and roster.catchable)
 
 
 def test_only_the_fourteen_passive_camps_left_take_the_catch_path(monkeypatch):

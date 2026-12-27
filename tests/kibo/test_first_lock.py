@@ -319,6 +319,15 @@ class TestWhoseLock:
         assert not ui.starlink_aim(adsorb=True, goal=1, wanted=RAY, theirs=theirs)
         assert (ui.aim_full, ui.aim_beside) == (full, not full)
 
+    @pytest.mark.parametrize('wanted', [None, (RAY,), (RAY, BEAST), ()])
+    @pytest.mark.parametrize('progress, full', [(2, True), (None, False)])
+    def test_one_of_several(self, wanted, progress, full):
+        # The guards of a camp while the last places of the house are kept, no plate over the crosshair
+        ui = _Hold([True])
+        ui.starlink_progress, ui.aim_plate_named = lambda: progress, lambda species: None
+        assert ui.starlink_aim(adsorb=True, goal=1, wanted=wanted) is not full
+        assert (ui.aim_full, ui.aim_beside) == (full, False)
+
     @pytest.mark.parametrize('goal, thrown', [(1, False), (5, True)])
     def test_a_number_that_stays_unread(self, clock, goal, thrown):
         # Caught before, and by whom is not told: no second one of a kind in one of the last places
@@ -427,3 +436,118 @@ def test_a_sky_after_the_red_x_hides_the_hud(monkeypatch, cancelled_x, pitched):
     assert ui.catch(card='blue', reserve=5) == 'none' and len(looks) == pitched
     # Not at once: star-link mode closes first, a drag then is lost
     assert not looks or looks[0] >= 2
+
+
+class TestSweepPlate:
+    """Live 12-27 22:36: 25 s of sweeps with the plate of a 环尾猴 in the picture, twice"""
+
+    @staticmethod
+    def run(monkeypatch, plates, wanted=RAY, locks_at=None, shown=range(8, 99), still=True):
+        # `shown`: steps of the sweep with a plate in the picture
+        ui, steps = _Hold([False]), []
+        ui.hold.move = lambda offset, wait=0: setattr(ui.hold, 'offset', offset)
+
+        def look():
+            steps.append(ui.hold.offset)
+            ui.locked = False
+        ui.aim_screenshot = look
+        ui.aim_plate_named = lambda species: plates.pop(0) if plates else None
+        ui.aim_plate = lambda hold, start=None, **kwargs: start == locks_at
+        ui.aim_lock_still = lambda hold: still
+        monkeypatch.setattr(catch, 'guard_plates', lambda image, fine=False: [1] if len(steps) in shown else [])
+        found = KiboCatchUI.aim_find(ui, ui.hold, use_plates=True, wanted=wanted)
+        return found, len(steps)
+
+    def test_aimed_at(self, monkeypatch):
+        plate = SimpleNamespace(body=(456, 160))
+        found, looks = self.run(monkeypatch, [plate], locks_at=(456, 160))
+        assert found and looks < 12
+
+    def test_in_vain(self, monkeypatch):
+        # Another species, then the plate of one that stays out of reach: the sweep goes on to its end
+        plates = [None, SimpleNamespace(body=(1, 1))]
+        found, looks = self.run(monkeypatch, plates, locks_at=(2, 2))
+        assert not found and looks == len(list(catch.aim_sweep())) + catch.SWEEP_PLATES
+
+    def test_out_of_reach(self, monkeypatch):
+        # On its body and not selected: the rest of the sweep is not for that one
+        plates = [SimpleNamespace(body=(456, 160))] * 3
+        found, looks = self.run(monkeypatch, plates, locks_at=(456, 160), still=False)
+        assert not found and len(plates) == 2 and looks == len(list(catch.aim_sweep())) + 1
+
+    @pytest.mark.parametrize('metres, near', [(300, False), (10, True)])
+    def test_not_onto_another_one(self, monkeypatch, metres, near):
+        # The plate that was read is missed on one frame, and another one is in the picture, maybe a special one
+        plate = KiboPlate(icon=(456 + metres, 160), similarity=.9)
+        monkeypatch.setattr(catch, 'guard_plates', lambda image, fine=False: [plate])
+        ui, moves = _Hold([False]), []
+        ui.hold.move = lambda offset, wait=0: moves.append(offset)
+        body = KiboPlate(icon=(456, 160), similarity=.9).body
+        assert not KiboCatchUI.aim_plate(ui, ui.hold, start=body, steps=1) and bool(moves) == near
+
+    def test_none_in_the_picture(self, monkeypatch):
+        assert self.run(monkeypatch, [], shown=()) == (False, len(list(catch.aim_sweep())))
+
+    @pytest.mark.parametrize('names, aimed', [
+        # An ordinary kibo beside the guards of a camp, alone and nearer than one of them; a special one; nothing read
+        (('呼姆猴',), None), (('呼姆猴', '磐甲兽'), 1), (('异色星鳐', '呼姆猴'), None), (('',), None),
+        (('', '星鳐'), 1)])
+    def test_only_the_guards_of_a_camp(self, monkeypatch, names, aimed):
+        plates = [SimpleNamespace(name=name, body=(400 + k, 160), distance=lambda point, k=k: k)
+                  for k, name in enumerate(names)]
+        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image: plates)
+        monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: plate.name)
+        monkeypatch.setattr(catch, 'guard_plates', lambda image, fine=False: plates)
+        ui, looks, starts = _Hold([False]), [], []
+        ui.hold.move = lambda offset, wait=0: setattr(ui.hold, 'offset', offset)
+        ui.aim_screenshot = lambda: looks.append(1)
+        ui.locked = False
+        ui.aim_plate = lambda hold, start=None, **kwargs: starts.append(start) or True
+        ui.aim_lock_still = lambda hold: True
+        assert KiboCatchUI.aim_find(ui, ui.hold, use_plates=True, wanted=(RAY, BEAST)) is (aimed is not None)
+        assert starts == ([] if aimed is None else [plates[aimed].body])
+        # Without a guard's name the whole sweep is gone through, as without plates
+        assert aimed is not None or len(looks) == len(list(catch.aim_sweep())) + catch.SWEEP_PLATES
+
+    def test_a_guard_without_a_name_is_still_found_by_the_sweep(self, monkeypatch):
+        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image: [SimpleNamespace(body=(1, 1))])
+        monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '')
+        monkeypatch.setattr(catch, 'guard_plates', lambda image, fine=False: [1])
+        ui = _Hold([False] * 20 + [True])
+        ui.aim_probe = lambda hold, offset, settle=0: True
+        assert KiboCatchUI.aim_find(ui, ui.hold, use_plates=True, wanted=(RAY, BEAST))
+
+    def test_several_through_the_whole_catch(self, monkeypatch):
+        monkeypatch.setattr(catch, 'Timer', _StubTimer)
+        ui, aims, left = _StubCatchUI(), [], []
+        ui.starlink_aim = lambda **kwargs: aims.append(kwargs['wanted']) or False
+        ui.card_left = lambda card, count, species, boss=False: left.append(species)
+        assert ui.catch(card='blue', reserve=5, wanted=(RAY, BEAST)) == 'none'
+        assert set(aims) == {(RAY, BEAST)} and set(left) == {None}
+
+    def test_several_while_the_last_places_are_kept(self, monkeypatch):
+        # No goal is given, the catch has one of its own then
+        monkeypatch.setattr(catch, 'Timer', _StubTimer)
+        monkeypatch.setattr(catch, 'kibo_room_kept', lambda config: True)
+        monkeypatch.setattr(catch, 'kibo_room_special', lambda config: False)
+        ui, hold, goals = _StubCatchUI(), _Hold([True]), []
+        hold.starlink_progress, hold.aim_plate_named = lambda: 2, lambda species: None
+
+        def aim(**kwargs):
+            goals.append(kwargs['goal'])
+            thrown = hold.starlink_aim(**kwargs)
+            ui.aim_full, ui.aim_beside, ui.aim_progress = hold.aim_full, hold.aim_beside, hold.aim_progress
+            return thrown
+
+        ui.starlink_aim = aim
+        assert ui.catch(card='blue', reserve=5, wanted=(RAY, BEAST)) == 'box_full'
+        assert goals == [1] and not hold.hold.release_moving.called and not hold.hold.release.called
+
+    @pytest.mark.parametrize('names, found', [
+        (('环尾猴',), 0), (('异色环尾猴', '呼姆猴'), 1), (('异色环尾猴',), None), (('',), None), (('星云伊欧',), None)])
+    def test_any_ordinary_one(self, monkeypatch, names, found):
+        plates = [SimpleNamespace(name=name, distance=lambda point, k=k: k) for k, name in enumerate(names)]
+        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image: plates)
+        monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: plate.name)
+        ui = SimpleNamespace(device=SimpleNamespace(image=None))
+        assert KiboCatchUI.aim_plate_named(ui, None) is (None if found is None else plates[found])

@@ -108,6 +108,37 @@ class TestCount:
         KiboBoxFull(kibo_box_file).came_in()
         assert collect.KiboCollectMixin.collect_room_over(ui) and counted == [True]
 
+    @pytest.mark.parametrize('noted, others, places', [(1, {}, 2), (2, {}, 0), (None, {}, 0), (1, {500044: 0}, 0)])
+    def test_a_first_catch_after_likely_ones(self, monkeypatch, left, kibo_box_file, config, noted, others, places):
+        # Live 12-27: four cards at 灼加野猪 booked as caught, then its first catch. The round ended four places early
+        boar = KiboSpecies.find('灼加野猪')
+        left(9)
+        monkeypatch.setattr(collect, 'species_around', lambda spot, trial=None: {boar.id, *others})
+        counts = {boar.id: 0, 500812: 2, **others}
+        ui = SimpleNamespace(config=config, kibo_trial=None, _collect_likely={}, caught_kibo=None, caught_count=None,
+                             kibo_catch_record=lambda: SimpleNamespace(count=counts.get))
+        stop = SimpleNamespace(target=None, members={500812: 1.})
+        ui.collect_new_here = lambda stop: collect.KiboCollectMixin.collect_new_here(ui, stop)
+        assert ui.collect_new_here(stop) == (None if others else boar.id)
+
+        def visit(result, *rows):
+            ui.throws_log = [{'result': row, 'panel': panel} for row, panel in rows]
+            if came := sum(row in ('caught', 'likely') for row, _ in rows):
+                KiboBoxFull(kibo_box_file).came_in(came, likely=result != 'caught')
+            collect.KiboCollectMixin.collect_likely(ui, stop, result)
+        visit('full', ('likely', None), ('hit_failed', None), ('likely', None))
+        # A number: another species
+        visit('missed', ('likely', 2))
+        assert kibo_box_free(config) == 6 and kibo_room_doubt(config)
+        ui.caught_kibo, ui.caught_count = boar, noted
+        visit('caught', ('caught', None))
+        assert kibo_box_free(config) == 5 + places
+        # The last places are counted all the same
+        assert kibo_room_doubt(config)
+        # Told once
+        visit('caught', ('caught', 1))
+        assert kibo_box_free(config) == 4 + places
+
     def test_a_full_house(self, houses, kibo_box_file, config):
         """The toast knows better than the count"""
         KiboBoxFull(kibo_box_file).add()
