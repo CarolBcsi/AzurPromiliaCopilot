@@ -756,6 +756,10 @@
       "zh-CN": "特殊奇波只闪了一眼，再看一次",
       "en-US": "Special kibo seen for a moment, looking again"
     },
+    "Special elite: down to {} of its HP": {
+      "zh-CN": "特殊精英：先打到 {} 血量再抓",
+      "en-US": "Special elite: down to {} HP, then cards"
+    },
     "Special kibo, back to it": {
       "zh-CN": "回去找之前没抓到的特殊奇波",
       "en-US": "Back to the special kibo that was not caught"

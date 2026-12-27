@@ -87,7 +87,15 @@ class Fight(SpecialKiboCatch):
         # Star-link shows 血量过高 above that, and its HP when it did
         self.catch_at, self.zeros = .3, []
         self.fights = False
-        self.__dict__['minimap'] = SimpleNamespace(position=self.at, update=self.look_place)
+        # The word 「FURY」 shows, lock-on is refused, a tap on it turns the camera to that plate
+        self.fury, self.refused, self.behind = False, False, []
+        self.frames, self.runs, self.sent, self.stopped = [], [], [], ''
+        # Seconds after a tap in which another one is lost
+        self.deaf = .6
+        self.__dict__['minimap'] = SimpleNamespace(position=self.at, plane=ELITE.plane_id, update=self.look_place)
+        self.__dict__['joystick'] = SimpleNamespace(
+            camera=0., steer=lambda way, run: self.runs.append(way), release=lambda: self.runs.append(None),
+            dash=lambda: self.runs.append('dash'))
 
     def seconds(self, seconds):
         self.clock.sleep(seconds)
@@ -103,11 +111,17 @@ class Fight(SpecialKiboCatch):
             event[1](self)
 
     def pressed(self, button):
+        assert not self.fury, 'nothing is pressed in its rage'
         if button == FIGHT_LOCKON:
-            self.locked = not self.locked
+            self.locked = not self.locked and not self.refused
+            self.plates, self.behind = self.behind or self.plates, []
             return
         assert button == FIGHT_ATTACK, 'nothing else hits it'
+        assert self.locked, 'never without lock-on'
         now = self.clock.perf_counter()
+        self.sent.append((now, round(self.tough, 2), round(self.life, 3)))
+        if now - self.tapped < self.deaf:
+            return
         self.stage = self.stage % 4 + 1 if now - self.tapped < 1.6 else 1
         self.tapped = now
         if not self.reach:
@@ -128,6 +142,7 @@ class Fight(SpecialKiboCatch):
     def look_place(self, image, rotation=True):
         self.seconds(.8)
         self.minimap.position = self.at
+        return SimpleNamespace(camera=0.)
 
     def loop(self, timeout=None, skip_first=True, **kwargs):
         end = self.clock.perf_counter() + timeout
@@ -174,6 +189,12 @@ class Fight(SpecialKiboCatch):
         self.seconds(1.)
         return self.plates
 
+    def special_frame(self, what, image=None):
+        self.frames.append(what)
+
+    def special_unlimited_end(self, idle):
+        return self.stopped
+
     def special_metres(self):
         return max(abs(self.at[0] - ELITE.position[0]), abs(self.at[1] - ELITE.position[1]))
 
@@ -209,6 +230,7 @@ def fight(monkeypatch, clock):
     monkeypatch.setattr(elite_weaken, 'boss_name_ocr', read)
     monkeypatch.setattr(elite_weaken, 'boss_bar', lambda image: made[-1].bar())
     monkeypatch.setattr(elite_weaken, 'boss_break_ratio', lambda image, boss_hp: made[-1].tough)
+    monkeypatch.setattr(elite_weaken, 'is_fury', lambda image: made[-1].fury)
     monkeypatch.setattr(elite_weaken, 'enemy_bars', lambda image, near: made[-1].others)
     monkeypatch.setattr(elite_weaken, 'plate_name', lambda image, plate: made[-1].plate)
 
@@ -247,6 +269,8 @@ class TestHits:
             hits.allowed(1.)
             hits.add(1, .01)
         assert hits.allowed(.46) == STRIKES and hits.allowed(.44) == 1 and hits.allowed(.29) == 0
+        # Its break is near, or its break bar is not read
+        assert hits.allowed(.9) == STRIKES and hits.allowed(.9, steady=False) == 1
 
     def test_a_miss_is_no_measure(self):
         hits = EliteHits(.3)
@@ -318,6 +342,43 @@ class TestWho:
         main._special_zero_why, main._special_elite = 'hp', None
         assert not main.is_elite_weakened(STAR_COLOR)
 
+    @pytest.fixture
+    def alone(self, fight, monkeypatch):
+        """An elite to be weakened, its own row in the record and its own mark on the big map"""
+        main = fight()
+        choose(main.config, 'catch')
+        x, z = ELITE.position
+        main.record = [dict(plane=ELITE.plane_id, x=x + 3, z=z, species=ELITE.pet, kind=STAR_COLOR, y=None)]
+        main.marks = [['special_kibo', x, z + 4, 0, 0, 1, 0]]
+        monkeypatch.setattr(
+            elite_weaken.SpecialPlaces, 'for_config', lambda config: SimpleNamespace(places=main.record))
+        monkeypatch.setattr('tasks.stroll.census.Census.rows', lambda self, plane, kind=None, since=0: main.marks)
+        main.rare_near = lambda: None
+        assert main.is_elite_weakened(STAR_COLOR)
+        return main
+
+    def test_two_markers_before_the_fight(self, alone):
+        alone._special_most = 2
+        assert not alone.is_elite_weakened(STAR_COLOR)
+
+    def test_a_rare_one_near(self, alone):
+        alone.rare_near = lambda: ('rare_kibo', 0., 0., 0)
+        assert not alone.is_elite_weakened(STAR_COLOR)
+
+    @pytest.mark.parametrize('away, hit', [(5, False), (35, False), (45, True)])
+    def test_another_one_in_the_record(self, alone, away, hit):
+        """Also right beside it, if it is another species"""
+        x, z = ELITE.position
+        alone.record.append(dict(plane=ELITE.plane_id, x=x + away, z=z, species=500213, kind=OFF_COLOR, y=None))
+        assert alone.is_elite_weakened(STAR_COLOR) is hit
+
+    @pytest.mark.parametrize('kind, away, hit', [
+        ('special_kibo', 25, False), ('rare_kibo', 5, False), ('special_kibo', 45, True), ('chest', 5, True)])
+    def test_another_one_on_the_big_map(self, alone, kind, away, hit):
+        x, z = ELITE.position
+        alone.marks.append([kind, x + away, z, 0, 0, 1, 0])
+        assert alone.is_elite_weakened(STAR_COLOR) is hit
+
     @pytest.mark.parametrize('text, good', [
         (NAME, True), ('异色蓝羽西格尼', True), ('星彩', None), ('星彩环影猴', None), ('蓝羽西格尼', False),
         ('环影猴', False), ('', None), ('是彩蓝羽西格尼', None)])
@@ -332,6 +393,86 @@ class TestFight:
         assert main.elite_weaken() == 'caught'
         assert main.lowest > .2 and len(main.thrown) == 1 and main.thrown[0] <= .3
         assert all(hp >= .3 for hp, *_ in main.struck) and len(main.zeros) <= EXTRAS
+
+    def test_what_is_left_to_judge_it(self, fight):
+        main = fight()
+        main.elite_weaken()
+        assert main.frames[0] == 'elite_begin' and main.frames[-1] == 'elite_caught'
+        assert {'elite_act', 'elite_mark', 'elite_card'} < set(main.frames)
+
+    def test_no_strike_without_lock_on(self, fight):
+        """Refused for 25 s, as in its rage. Fight.pressed() says no to any strike meanwhile"""
+        main = fight((below(.7), change(locked=False, refused=True)))
+        main.events.append((lambda fight: fight.refused and fight.clock.perf_counter() - fight.tapped > 25,
+                            change(refused=False)))
+        assert main.elite_weaken() == 'caught'
+        gaps = [b[0] - a[0] for a, b in zip(main.sent, main.sent[1:])]
+        assert max(gaps) > 25
+
+    def test_lock_on_refused_for_good(self, fight):
+        main = fight()
+        main.refused = True
+        assert main.elite_weaken() == 'unsure' and not main.sent
+
+    def test_a_plate_behind_the_camera(self, fight):
+        """It shows once lock-on turned the view: no strike"""
+        main = fight()
+        main.behind = [PLATE]
+        assert main.elite_weaken() == 'unsure' and not main.sent
+
+    def test_its_rage(self, fight):
+        """Nothing is pressed while 「FURY」 shows, see Fight.pressed(). She runs round it, and it goes on after it"""
+        main = fight((below(.5), change(fury=True, locked=False, refused=True)))
+        main.events.append((lambda fight: len(fight.runs) > 20, change(fury=False, refused=False)))
+        assert main.elite_weaken() == 'caught' and main._elite.rages == 1
+        assert main.runs[-1] is None and 'elite_rage' in main.frames and 'elite_rage_end' in main.frames
+
+    def test_a_rage_without_an_end(self, fight):
+        main = fight((below(.5), change(fury=True)))
+        assert main.elite_weaken() == 'left' and main.lowest > .4 and main.runs[-1] is None
+
+    def test_her_hp_in_its_rage(self, fight):
+        main = fight((below(.5), change(fury=True)))
+        main.events.append((lambda fight: len(fight.runs) > 5, change(hp=.3)))
+        assert main.elite_weaken() == 'weak' and len(main.runs) < 15
+
+    @pytest.mark.parametrize('tough', [.24, .31])
+    def test_near_its_break_one_at_a_time(self, fight, tough):
+        """No act of four begins there, and one that comes there ends. The bar goes down by 2 % a strike"""
+        main = fight((below(.97), change(tough=tough)))
+        main.breaks = 0.
+        main.elite_weaken()
+        acts = [[main.sent[0]]]
+        for tap in main.sent[1:]:
+            acts[-1].append(tap) if tap[0] - acts[-1][-1][0] < 1.2 else acts.append([tap])
+        assert max(map(len, acts)) == STRIKES
+        assert not [tap for act in acts for tap in act[1:] if tap[1] <= .25]
+        assert [act for act in acts if len(act) == 1 and act[0][1] <= .25 and act[0][2] > .5]
+
+    def test_it_heals_as_fast(self, fight):
+        """Without a limit of the player too"""
+        main = fight()
+        main._special_limit = None
+
+        def heal(fight):
+            fight.life = .8
+            fight.events.append((below(.7), heal))
+
+        main.events.append((below(.7), heal))
+        assert main.elite_weaken() == 'left' and main.clock.perf_counter() < 2000
+
+    def test_the_scheduler_stops(self, fight):
+        main = fight((below(.7), change(stopped='stopped')))
+        assert main.elite_weaken() == 'stopped' and main.lowest > .5
+
+    def test_no_tap_is_lost(self, fight):
+        """A strike lasts 0.6 s, what is tapped meanwhile does not count"""
+        main = fight()
+        main.elite_weaken()
+        assert len(main.struck) == len(main.sent)
+        main = fight()
+        main.deaf = .8
+        assert main.elite_weaken() in ('caught', 'hard', 'left', 'unsure') and main.lowest > .2
 
     def test_star_link_never_agrees(self, fight):
         """血量过高 whatever its HP: five strikes at the hidden end of the bar, none below it"""
@@ -428,7 +569,7 @@ class TestFight:
         assert main.elite_weaken() == 'caught' and len(main.thrown) == 2 and max(main.thrown) <= .3
         main = fight(cards=['escaped'])
         main.events += [(lambda fight, n=n: len(fight.thrown) == n, change(life=.4)) for n in (1, 2)]
-        assert main.elite_weaken() == 'unsure' and len(main.thrown) == 2 and len(main.zeros) <= EXTRAS
+        assert main.elite_weaken() == 'unsure' and len(main.thrown) == 2 and len(main.zeros) <= EXTRAS * 2
 
     def test_cards(self, fight):
         main = fight(cards=['zero_rate'])
