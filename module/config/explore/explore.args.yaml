@@ -239,7 +239,9 @@ Gather:
     EggTimeLimit:
       value: 10
       range: 1~60
-    HomeNeeds: true
+    HomeNeeds:
+      value: chosen
+      option: [ 'off', chosen, all ]
 
 Explore:
   args:

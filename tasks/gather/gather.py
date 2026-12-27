@@ -24,7 +24,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module.turns import TurnLimit, time_up, turn_delay, turn_stopped
-from tasks.gather.home_trip import GATHER_PLANES, TRIP_SECONDS, HomeTrips, item_planes
+from tasks.gather.home_trip import GATHER_PLANES, TRIP_SECONDS, HomeTrips
 from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount, toast_name
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
@@ -382,8 +382,8 @@ class Gather(World, GatherInteract):
 
     def gather_home(self, trips, needs, record, deadline):
         """
-        What the homestead is short of, on the maps that have it, also on one that is not in Gather.Planes: without it
-        a production or a building waits.
+        What the homestead is short of, on the maps Gather.HomeNeeds allows: without it a production or a building
+        waits.
 
         Args:
             trips (HomeTrips):
@@ -401,7 +401,7 @@ class Gather(World, GatherInteract):
                 return self.gather_amounts.get(item, 0) - before
 
             taken, left, places = 0, 0, []
-            for plane in item_planes(item):
+            for plane in trips.planes(item):
                 targets = select_targets(plane, items=[item])
                 run = self.gather_targets(plane, targets, record, deadline, enough=lambda: got() >= amount,
                                           label=item.cn)

@@ -917,8 +917,9 @@
         "task": "Gather",
         "group": "Gather",
         "arg": "HomeNeeds",
-        "dt": "checkbox",
-        "value": true
+        "dt": "select",
+        "value": "chosen",
+        "option": ["off", "chosen", "all"]
       }
     },
     "Scheduler": {

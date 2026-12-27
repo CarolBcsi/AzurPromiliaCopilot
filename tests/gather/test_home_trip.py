@@ -1,6 +1,7 @@
 """A homestead that is short of something gets a trip for just that (tasks/gather/home_trip.py)"""
 from types import SimpleNamespace
 
+import msgspec
 import pytest
 
 from module.config.config_file import ConfigFile
@@ -37,7 +38,7 @@ def config(tmp_path, monkeypatch):
     monkeypatch.setattr(home_trip, 'ConfigFile', lambda config, name: ConfigFile('apc', name, folder=str(tmp_path)))
     now = [1_800_000_000.]
     monkeypatch.setattr(home_trip, 'server_day', lambda: str(int(now[0] // 86400)))
-    needs, settings = {}, {'HomeNeeds': True}
+    needs, settings = {}, {'HomeNeeds': 'all', 'Planes': ('MapPlane_100000',), 'Enable': True}
     monkeypatch.setattr(home_trip, 'load_needs', lambda name: dict(needs))
     monkeypatch.setattr(gather, 'load_needs', lambda name: dict(needs))
     return SimpleNamespace(
@@ -105,9 +106,9 @@ def test_the_homestead_calls_only_for_what_a_trip_fetches(config):
         HomeTrips(config).made(COTTON, 115, 115, 24, 90)
         assert not short(COTTON) and short(COTTON, STONE)
         # The player does not want it
-        config.settings['HomeNeeds'] = False
+        config.settings['HomeNeeds'] = 'off'
         assert not short(STONE)
-        config.settings['HomeNeeds'] = True
+        config.settings['HomeNeeds'] = 'all'
         config.now[0] += 86400
         assert short(COTTON)
 
@@ -145,10 +146,41 @@ def test_the_general_trip_once_a_day(main, config):
 
 
 def test_switched_off(main, config):
-    config.settings['HomeNeeds'] = False
+    config.settings['HomeNeeds'] = 'off'
     config.needs[COTTON] = 115
     main.run()
     assert main.trips == [('', VALLEY)]
+
+
+def test_only_the_chosen_maps(main, config, monkeypatch):
+    # The default, and what a config without the value has
+    said = []
+    monkeypatch.setattr(home_trip.logger, 'info', said.append)
+    del config.settings['HomeNeeds']
+    config.needs.update({COTTON: 115, STONE: 30})
+    trips = HomeTrips(config)
+    assert trips.planes(COTTON) == [] and trips.planes(STONE) == [VALLEY]
+    for _ in range(3):
+        assert trips.ask() and list(trips.due()) == [STONE]
+    # Once a day: the item, where it grows, the setting that fetches it
+    line, = [text for text in said if '云棉' in text]
+    assert '弗利斯城邦' in line and '有这种材料的地图都去' in line and not [text for text in said if '尘石' in text]
+    main.run()
+    assert main.trips == [('尘石', VALLEY), ('', VALLEY)]
+    config.now[0] += 86400
+    trips.ask()
+    assert len([text for text in said if '云棉' in text]) == 2
+    # Chosen, or allowed everywhere
+    config.settings['Planes'] = ('MapPlane_100000', 'MapPlane_101000')
+    assert trips.planes(COTTON) == [FRIS]
+    config.settings.update(HomeNeeds='all', Planes=('MapPlane_100000',))
+    assert trips.planes(COTTON) == [FRIS]
+
+
+def test_a_config_without_the_value():
+    from module.config.explore.explore_model import Gather as Settings
+    assert msgspec.convert({}, Settings).HomeNeeds == 'chosen'
+    assert msgspec.convert({'TimeLimit': 45}, Settings).HomeNeeds == 'chosen'
 
 
 def test_the_time_is_up(main, config):
