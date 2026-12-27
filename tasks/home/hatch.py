@@ -666,11 +666,30 @@ class HomeHatch(HomeBuildingList):
                 out[index] = options[source]
         return [out[i] for i in range(len(out)) if i not in late], [options[i] for i in sorted(late)]
 
+    def hatch_unread_last(self, options, titles):
+        """
+        No tap is left to read a card: a label that leaves the egg open counts as the worst egg it can be, so the eggs
+        that are known go before it.
+
+        Args:
+            options (list): hatch_egg_options()
+            titles (dict[int, list[KiboEgg]]): The places whose cards were read
+
+        Returns:
+            list: The options in their new order
+        """
+        out = []
+        for rank, button, eggs in options:
+            if nest_place(button.nest) not in titles:
+                rank = max((self.hatch_rank([egg]) for egg in eggs), default=rank)
+            out.append((rank, button, eggs))
+        return sorted(out, key=lambda option: option[0])
+
     def hatch_pick(self, options, busy, titles, wanted=None, others=None):
         """
         Select the best egg. The grid cuts 普通奇波蛋·冰 and 普通奇波蛋·火 to the same label, which ranks as the best
         egg it can be. Such an egg is started if the title of its card is no worse than the next egg, else the next
-        one has its turn.
+        one has its turn. After TITLE_TAPS of them in a run it ranks as the worst one.
 
         Args:
             options (list): hatch_egg_options()
@@ -691,6 +710,8 @@ class HomeHatch(HomeBuildingList):
         while options or late:
             if not options:
                 options, late = late, []
+            if self.hatch_title_taps >= TITLE_TAPS:
+                options = self.hatch_unread_last(options, titles)
             option = options.pop(0)
             rank, button, eggs = option
             place = nest_place(button.nest)
@@ -928,8 +949,8 @@ class HomeHatch(HomeBuildingList):
     def hatch_incubate(self):
         """
         Start an egg in each free row, the best one first (tasks/codex/plan.egg_rank): eggs of species the codex
-        lacks, then any that can hatch one never star-linked, then of species with a strong labour score, other
-        random eggs last (SRC-style: select, then start, each a loop of its own).
+        lacks, then those of the kibo plan, then any that can hatch a species never star-linked, then of species with
+        a strong labour score, other random eggs last (SRC-style: select, then start, each a loop of its own).
 
         Returns:
             int: Eggs started

@@ -70,9 +70,11 @@ class TestEggGains:
         snow = KiboEgg.find('绒雪之蛋')
         assert gains[snow.id] > gains[ice.id] > gains[earth.id] > 0
         eggs = [RANDOM, FIRE, earth, SPARROW, FOX, ice, WOLF, snow]
-        for priority in (None, {FOX.id: 5., FIRE.id: 5.}):
+        # The player chose the eggs of the plan, they stay in front
+        for priority, front in ((None, []), ({FIRE.id: 5., FOX.id: 4.}, [FIRE, FOX]), ({earth.id: 5.}, [earth])):
             ranked = sorted(eggs, key=lambda e: egg_rank(e, everything, priority=priority, gains=gains))
-            assert ranked[:3] == [snow, ice, earth] and FOX in ranked[3:5]
+            chances = [egg for egg in (snow, ice, earth) if egg not in front]
+            assert ranked[:len(front) + len(chances)] == front + chances
             # Nothing new to hatch: the order of before
             assert sorted(eggs, key=lambda e: egg_rank(e, everything, priority=priority, gains={})) == sorted(
                 eggs, key=lambda e: egg_rank(e, everything, priority=priority))
