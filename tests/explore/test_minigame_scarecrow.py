@@ -1085,3 +1085,23 @@ def test_plates_on_a_picture_without_a_direction_are_kept():
     assert len(before.places) == 1
     _looks(before, [[]] * 5, now=now)
     assert not before.unread()
+
+
+def test_an_unread_plate_on_a_picture_without_a_direction_is_not_hidden_by_a_known_place():
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(0., 'ordinary', '小岩蹄')]], camera=100.)
+    assert not before.unread()
+    # The known one out of view, the cone not read, an unread one there
+    now = _looks(before, [[_at(5., 'unknown', '云')]], camera=None, now=now)
+    assert before.unread()
+    _looks(before, [[]], camera=250., now=now)
+    assert not before.unread()
+
+
+@pytest.mark.parametrize('empty, seconds, known', [(0, 4., True), (0, 6., False), (5, 1.2, False)])
+def test_a_part_of_the_name_keeps_a_kibo_known_for_5_seconds_and_not_after_its_place_was_empty(empty, seconds, known):
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., 'unknown', '浮云')]] * 2 + [[]] * empty)
+    assert not before.unread()
+    _looks(before, [[_at(5., 'unknown')]] * round(seconds / .4), now=now)
+    assert before.unread() is not known

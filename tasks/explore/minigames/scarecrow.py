@@ -345,11 +345,14 @@ class PlateAt:
         """
         A species is known after two exact reads, by PlateReader in a row, here also with others between them: 20394
         12-27 read 浮云 twice in 1.6 s with 云 and 得云 in between. Not with a word above the name, another name in
-        between or a second plate beside it.
+        between or a second plate beside it. Parts keep it known for NAME_AGAIN too, not longer: it may have walked off
+        and another one come.
         """
         from tasks.explore.minigames.plate_identity import ORDINARY, UNKNOWN, edits
 
         before, self.kind = self.kind, kind
+        if self.gone or now - self.named > NAME_AGAIN:
+            self.name = ''
         self.gone, self.looks = False, 0
         if track is None or kind not in (ORDINARY, UNKNOWN):
             self.name = ''
@@ -357,7 +360,7 @@ class PlateAt:
         if track.word or not alone:
             self.name = ''
         elif track.kind == ORDINARY:
-            if track.text == self.name and (before == ORDINARY or now - self.named <= NAME_AGAIN):
+            if track.text == self.name:
                 self.kind = ORDINARY
             self.name, self.named = track.text, now
         elif track.text in self.name or edits(track.text, self.name) <= 1:
@@ -379,6 +382,8 @@ class PlatesBefore:
         self.places = []
         self.image = self.camera = None
         self.started = False
+        # An unread plate on a picture that did not tell the direction of the view, until the next one that does
+        self.blind = False
 
     def look(self, kinds, camera, now, started=False, tracks=()):
         """
@@ -405,7 +410,9 @@ class PlatesBefore:
                 self.places.append(PlateAt(None, None, UNKNOWN))
             for place in self.places:
                 place.looks = 0
+            self.blind = any(kind == UNKNOWN for _, kind in kinds)
             return
+        self.blind = False
         plates = [(camera + math.degrees(math.atan2(plate.body[0] - 640, CAMERA_FOCAL)), kind, track)
                   for (plate, kind), track in zip(kinds, tracks)]
         wild = [plate for plate in plates if plate[1] != ATTACKER]
@@ -454,7 +461,7 @@ class PlatesBefore:
     def unread(self):
         from tasks.explore.minigames.plate_identity import UNKNOWN
 
-        return any(p.kind == UNKNOWN and not p.gone for p in self.places)
+        return self.blind or any(p.kind == UNKNOWN and not p.gone for p in self.places)
 
     def turn(self):
         """
