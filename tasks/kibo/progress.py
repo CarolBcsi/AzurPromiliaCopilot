@@ -26,9 +26,18 @@ EXP = (100, 50, 50, 50, 50)
 STRIPS = ((746, 320, 756, 335), (740, 308, 750, 321))
 # Share of the strip in the colour of the banner: solid at full opacity, none while it fades
 STRIP_SHARE = 0.9
-# Where the first bonus row (LOCK_BONUS) is below a banner that has two rows under it. Without a banner it is 12 px
-# higher, and so it is below the banner that is higher itself
-ROW_BELOW = (740, 350, 885, 371)
+# Where the first bonus row (LOCK_BONUS) can be. The rows are ROW_STEP apart and stand around one middle: every row more
+# moves the first one up by ROW_UP, a banner above them moves it down as much. Below a banner its top is at
+# ROW_TOP - ROW_UP * rows, without one ROW_UP higher (140 pictures of 12-25 to 12-27, two and three rows)
+ROW_AREA = (740, 312, 885, 384)
+ROW_STEP = 25
+ROW_UP = 12
+ROW_TOP = 377
+ROWS_MOST = 4
+# The green arrow each row begins with: its columns, and the pixels in its colour. 18 to 70 in a row that shows, none
+# where there is no row
+ARROW = (720, 745)
+ARROW_PIXELS = 12
 # Bottom line of the blue banner at the two places: (its row, a row of the banner above it, x where the line of no
 # catch would end), one catch is LINE_STEP longer. The banner is translucent, only the step in green against the row
 # above tells the line (live 12-21: over a pink sky the line reads (90, 176, 219), over the dark (47, 197, 237))
@@ -65,10 +74,33 @@ def is_numbered(image):
             number can be read yet or not. The line under it grows for a moment (live 12-27: 1/5 read as none, and a
             second one of a kind took one of the last places)
     """
-    x1, y1, x2, y2 = ROW_BELOW
+    x1, y1, x2, y2 = ROW_AREA
     luma = rgb2luma(np.ascontiguousarray(image[y1:y2, x1:x2]))
-    return any(cv2.matchTemplate(luma, template.image_luma, cv2.TM_CCOEFF_NORMED).max() >= template.similarity
-               for template in get_button(LOCK_BONUS).templates)
+    best, top = 0, None
+    for template in get_button(LOCK_BONUS).templates:
+        _, similarity, _, (_, y) = cv2.minMaxLoc(cv2.matchTemplate(luma, template.image_luma, cv2.TM_CCOEFF_NORMED))
+        if similarity >= template.similarity and similarity > best:
+            best, top = similarity, y1 + y
+    if top is None:
+        return False
+    return top > ROW_TOP - ROW_UP * _row_count(image, top) - ROW_UP / 2
+
+
+def _row_count(image, top):
+    """
+    Args:
+        top (int): Top of the first bonus row
+
+    Returns:
+        int: Bonus rows, 1 to ROWS_MOST. Two, as most have, while the arrow of the first one does not show itself
+    """
+    x1, x2 = ARROW
+    hue, sat, val = cv2.split(cv2.cvtColor(image[top:top + ROW_STEP * ROWS_MOST, x1:x2], cv2.COLOR_RGB2HSV))
+    green = (hue >= 60) & (hue <= 80) & (sat > 120) & (val > 170)
+    count = 0
+    while count < ROWS_MOST and green[ROW_STEP * count:ROW_STEP * count + 16].sum() >= ARROW_PIXELS:
+        count += 1
+    return count or 2
 
 
 def _line_count(image, y, above, zero):

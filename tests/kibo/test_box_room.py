@@ -87,7 +87,7 @@ class TestCount:
     def test_the_houses_are_counted_then(self, monkeypatch, left, kibo_box_file, config):
         left(2)
         KiboBoxFull(kibo_box_file).came_in(likely=True)
-        ui = SimpleNamespace(config=config)
+        ui = SimpleNamespace(config=config, world_held='', is_field_combat=lambda: True)
         counted = []
 
         def room(ui, kept):
@@ -98,6 +98,11 @@ class TestCount:
             record.save()
             return True
         monkeypatch.setattr(collect, 'kibo_box_room', room)
+        # The kibo page is not opened in a fight
+        assert collect.KiboCollectMixin.collect_room_over(ui) and not counted
+        ui.world_held, ui.is_field_combat = 'fight', lambda: False
+        assert collect.KiboCollectMixin.collect_room_over(ui) and not counted
+        ui.world_held = ''
         assert not collect.KiboCollectMixin.collect_room_over(ui) and counted == [True]
         # Sure of it, that is the end without another count
         KiboBoxFull(kibo_box_file).came_in()

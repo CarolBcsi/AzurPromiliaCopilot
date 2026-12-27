@@ -320,12 +320,22 @@ class TestWhoseLock:
         assert (ui.aim_full, ui.aim_beside) == (full, not full)
 
     @pytest.mark.parametrize('goal, thrown', [(1, False), (5, True)])
-    def test_a_number_that_stays_unread(self, goal, thrown):
+    def test_a_number_that_stays_unread(self, clock, goal, thrown):
         # Caught before, and by whom is not told: no second one of a kind in one of the last places
         ui = _Hold([True])
-        ui.starlink_progress, ui.aim_plate_named = lambda: 0, lambda species: None
+        ui.starlink_progress, ui.aim_plate_named = lambda: clock.tick(.2) or 0, lambda species: None
         assert ui.starlink_aim(adsorb=True, goal=goal, wanted=RAY, theirs={5}) == thrown
         assert (ui.aim_full, ui.aim_beside) == (False, not thrown)
+
+    def test_the_lock_goes_away_meanwhile(self, clock):
+        # No card into the air: the finger looks for the kibo once more, or lets go
+        ui = _Hold([True, True, False], rates=[100.])
+        ui.starlink_progress = lambda: clock.tick(.2) or 0
+        assert not ui.starlink_aim(adsorb=True, goal=5) and not ui.hold.release_moving.called
+        assert len(ui.plates) == 1 and (ui.cancelled.called or ui.hold.cancel_x.called)
+        ui = _Hold([True, True] + [False] * 5 + [True], rates=[100., 100.])
+        ui.starlink_progress = lambda: clock.tick(.2) or 0
+        assert ui.starlink_aim(adsorb=True, goal=5) and ui.hold.release_moving.called and not ui.rates
 
     @pytest.mark.parametrize('counts, numbers', [
         ({RAY.id: 0, BEAST.id: 3}, {3}), ({RAY.id: 0, BEAST.id: None}, None)])

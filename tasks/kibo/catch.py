@@ -182,8 +182,8 @@ AIM_ADSORB_STEPS = 60
 # Finger px between two probes of the selection, and how far from where it was found its edge is looked for
 AIM_STEP = 6
 AIM_REACH = 72
-# Frames more for a number of catches that shows and cannot be read yet
-NUMBER_LOOKS = 4
+# Seconds for a number of catches that shows and cannot be read yet: live 12-27 1/5 was drawn 0.77 s after the lock
+NUMBER_SECONDS = 1.2
 # Finger offsets tried for a release that throws at nothing, and the red X that shows while the button is held
 AIM_CANCEL = ((0, 0), (-110, 0), (110, 0), (0, -110))
 AIM_CANCEL_X = (151, 274)
@@ -751,18 +751,21 @@ class KiboCatchUI(UI):
         """
         return lock_progress(self.device.image) or (0 if is_numbered(self.device.image) else None)
 
-    def aim_progress_read(self):
+    def aim_progress_read(self, goal=None):
         """
+        Args:
+            goal (int): Catches wanted of the species. None: the number decides nothing, no wait for it
+
         Returns:
-            int | None: starlink_progress(), a number that is still being drawn looked at again
+            int | None: starlink_progress(), a number that is still being drawn looked at again. After a 0 the lock may
+                be gone
 
         Pages:
             in: star-link mode, the throw button held
         """
         progress = self.starlink_progress()
-        for _ in range(NUMBER_LOOKS):
-            if progress != 0:
-                break
+        timer = Timer(NUMBER_SECONDS).start()
+        while goal is not None and progress == 0 and not timer.reached():
             self.aim_screenshot()
             # The lock may be gone by then, a number was there all the same
             progress = self.starlink_progress() or 0
@@ -1939,8 +1942,13 @@ class KiboCatchUI(UI):
                 self.aim_rate = rate or 0.
                 has_bonus = bool(hasattr(self, 'device') and self.appear(LOCK_BONUS))
                 # Reject bright-sky / glare false positives where neither OCR rate nor LOCK_BONUS confirms a target
-                if rate is not None or has_bonus:
-                    self.aim_progress = self.aim_progress_read()
+                shown = rate is not None or has_bonus
+                if shown:
+                    self.aim_progress = self.aim_progress_read(goal)
+                    if self.aim_progress == 0 and goal is not None and goal > 1 and not self.is_target_locked():
+                        logger.info('The lock went away while its number was looked at')
+                        shown = False
+                if shown:
                     # A number that was not read is one catch at least
                     if goal is not None and self.aim_progress is not None and max(self.aim_progress, 1) >= goal:
                         logger.info(f'Star-link catches {self.aim_progress or "?"}/{LIMIT}, goal {goal} reached, '
@@ -1985,7 +1993,7 @@ class KiboCatchUI(UI):
                         thrown = True
                     break
                 logger.info(
-                    f'Star-link lock without a rate and its bonus rows ({self.aim_how}) '
+                    f'Star-link lock gone or without a rate and its bonus rows ({self.aim_how}) '
                     f'at {hold.offset[0]:+d},{hold.offset[1]:+d}, no throw'
                 )
                 go_on = go_on and not go_on_timer.reached()
