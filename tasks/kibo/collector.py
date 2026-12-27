@@ -79,8 +79,6 @@ NEST_FLOOR = 0.05
 # One try at a world boss for its species: seconds after which no new visit is started, and tries a day
 BOSS_SECONDS = 600
 BOSS_TRIES = 2
-# Ways to it a day that did not reach it, those are no tries. The next round may come from another side
-BOSS_WAYS = 4
 # Visits to the camps of a species without a catch, over the days, after which its elite is worth purple cards (Bosses).
 # Each one brings it in about 12 % (OCCUPANCY x CAUGHT_SHARE), and some have one camp only
 BOSS_AFTER = 3
@@ -529,12 +527,14 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
     def collect_boss_open(self, boss):
         """
         Returns:
-            bool: If there is a try left today, and a card of those for all bosses together
+            bool: If there is a try left today, a card of those for all bosses together, and no bad way to it, see
+                FarmState.unreachable
         """
         if BossCards.for_config(self.config).left() == 0:
             return False
-        missed = self.kibo_collect_state().missed
-        return missed.get(f'boss:{boss.id}', 0) < BOSS_TRIES and missed.get(f'boss_way:{boss.id}', 0) < BOSS_WAYS
+        key = f'boss:{boss.id}'
+        return self.kibo_collect_state().missed.get(key, 0) < BOSS_TRIES \
+            and key not in self.kibo_farm_state().unreachable
 
     def collect_boss_spared(self, boss, bosses, species):
         """
@@ -619,10 +619,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
                 visited = stats is not None and stats.visits > stats.unreached
                 state.missed[key] = tries + int(visited or self.kibo_boss_no_card)
                 if stats is not None and stats.unreached:
-                    way = f'boss_way:{boss.id}'
-                    state.missed[way] = state.missed.get(way, 0) + 1
-                    logger.info(f'[KiboCollect] {boss.cn} 没走到跟前，不算一次尝试 / '
-                                f'not reached, no try used up, {state.missed[way]} of {BOSS_WAYS} ways today')
+                    logger.info(f'[KiboCollect] {boss.cn} 没走到跟前，不算一次尝试 / not reached, no try used up')
         else:
             state.missed[key] = tries + 1
         state.save()

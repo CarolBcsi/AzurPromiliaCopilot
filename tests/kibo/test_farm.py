@@ -13,6 +13,7 @@ from tasks.kibo.farm import (
     BOSS_ABSENT_RETRY,
     BOSS_DAILY_LIMIT,
     BOSS_METRES,
+    BOSS_WAYS,
     BossDailyRecord,
     FarmSpot,
     farm_species_options,
@@ -753,6 +754,33 @@ class TestKiboFarmLoop:
         main.kibo_farm('森彩灵蝶', count=1, method='boss_only', max_wait=0, now_fn=lambda: main.now[0])
         stats = main._farm_stats
         assert (stats.visits, stats.unreached, sum(state.absent.values())) == (1, unreached, absent)
+
+    @pytest.mark.parametrize('looks', [True, False])
+    def test_a_boss_never_reached(self, tmp_path, looks):
+        """The waits grow over the runs, then it is left out for the day. One that is reached starts anew"""
+        from tasks.kibo.farm import FarmState
+        main, state = StubFarmKibo(tmp_path, outcomes=[BossCatchOutcome(status='none')] * 9), FarmState(now=1000.)
+        main.kibo_farm_state = lambda: state
+        ways, reached = [], []
+
+        def walk(spot):
+            ways.append(main.now[0])
+            main.farm_near_only = looks and not reached
+            return looks or bool(reached)
+
+        def run():
+            main.kibo_farm('森彩灵蝶', count=1, method='boss_only', max_wait=0, now_fn=lambda: main.now[0])
+        main.farm_goto_spot = walk
+        for _ in range(100):
+            run()
+            main.now[0] += 300.
+        assert [b - a for a, b in zip(ways, ways[1:])] == [300., 1200., 4800.] and len(ways) == BOSS_WAYS
+        assert state.unreachable == {'boss:1001004'} and not state.absent
+        # The third way of another day arrives
+        state.given_up['boss:1001004'] = 2
+        reached.append(1)
+        run()
+        assert not state.given_up and state.absent
 
     def test_caught_from_afar(self, tmp_path):
         main = StubFarmKibo(tmp_path, outcomes=[BossCatchOutcome(status='caught', throws=1, cards_spent=1)])
