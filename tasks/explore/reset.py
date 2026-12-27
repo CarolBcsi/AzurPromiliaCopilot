@@ -17,6 +17,7 @@ Supports:
 """
 from __future__ import annotations
 
+import time
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from alasio.base.scheduler.task_entry import alasio_task
@@ -199,6 +200,22 @@ def reset_regions_in_record(
     return cleared_by_region
 
 
+def full_tries_for_challenges(config, scope):
+    """
+    A player who resets challenges wants them played: the kinds that lost too often lately are not held back today
+    (MinigameStats), whoever asked for a reading of the panel or for the daily chests did not ask for that.
+    """
+    name = getattr(config, 'config_name', None)
+    if not isinstance(name, str) or scope not in ('all', 'chest', 'minigame', 'failed'):
+        return
+    from tasks.explore.minigames.stats import MinigameStats
+
+    stats = MinigameStats.for_config(name)
+    if stats.types:
+        stats.full_tries(time.time())
+        stats.save()
+
+
 def consume_pending_region_reset(
     config,
     record: RouteRecord,
@@ -236,6 +253,7 @@ def consume_pending_region_reset(
         preserve_official_100=False,
     )
     record.save()
+    full_tries_for_challenges(config, scope)
 
     cleared_cfg = False
     if hasattr(config, 'cross_set'):
@@ -378,6 +396,7 @@ class ExploreReset(ModuleBase):
                     panel_store=panel_store,
                     preserve_official_100=bool(live_stats and effective_scope != 'failed'),
                 )
+                full_tries_for_challenges(self.config, effective_scope)
 
         record.save()
         sync_explore_dashboard(self.config, record, panel_store=panel_store)

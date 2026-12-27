@@ -932,3 +932,120 @@ def test_chests_of_a_resting_kind_are_fetched(tmp_path):
     rec.done(won)
     rec.chests_left(won, 1)
     assert without_resting([won, other], stats, rec, time.time()) == [won]
+
+
+@pytest.mark.parametrize('result, stars, before, known, expected', [
+    (FAILED, None, None, 0, (0, 1, 1)), (DONE, None, None, 0, (1, 0, 0)),
+    # One star is a win, also with a solver that only calls three stars done
+    (FAILED, 1, 0, 0, (1, 0, 0)), (FAILED, 2, 1, 0, (1, 0, 0)),
+    # No new one at a challenge with stars, by its sign or by the record: the solver did not lose this kind
+    (FAILED, 1, 1, 0, (0, 0, 1)), (FAILED, None, None, 2, (0, 0, 1)),
+    # Nothing was played
+    (SKIP, None, None, 0, (0, 0, 0)), (FAILED, None, 3, 0, (0, 0, 0)),
+])
+def test_what_a_round_says_of_its_solver(tmp_path, monkeypatch, result, stars, before, known, expected):
+    from tasks.map.route.planner import RouteStop
+
+    monkeypatch.setattr('tasks.explore.minigames.marker.log_marker_tick', lambda *a, **k: None)
+    monkeypatch.setattr('tasks.explore.minigames.chests_left.note', lambda *a: None)
+    spec = minigame_spec(20405)
+    target = spec.to_route_target()
+    ui = scored_board(spec)
+    ui.config = SimpleNamespace(config_name='test')
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    ui._mg_stats, ui._mg_diag = MinigameStats(), lambda *a: None
+    ui._active_route_record = rec = record(tmp_path)
+    if known:
+        rec.entries[target.key] = {'status': 'failed', 'time': 0, 'fails': 1, 'until': 0, 'stars': known}
+
+    def play(_):
+        ui._mg_stars, ui._mg_stars_before, ui._mg_proven = stars, before, True
+        ui.chest_count += result == DONE
+        return result
+
+    ui.solver_for_type = lambda _: play
+    ui._mg_visit_begun = time.time() - 200
+    ui.collect_minigame(RouteStop(target.position, 'minigame', target=target))
+    entry = ui._mg_stats._entry(spec.type, time.time())
+    assert (entry['won'], entry['lost'], entry['failed_today']) == expected
+    assert entry['seconds_today'] >= 200 or entry['won']
+    assert ui._mg_visit_begun is None
+
+
+@pytest.mark.parametrize('played, expected', [(False, (0, 0)), (True, (1, 0))])
+def test_a_tick_found_without_a_round_is_no_win_of_the_solver(tmp_path, monkeypatch, played, expected):
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(20405)
+    target = spec.to_route_target()
+    ui = scored_board(spec)
+    ui.config = SimpleNamespace(config_name='test')
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    ui._mg_stats, ui._mg_diag = MinigameStats(), lambda *a: None
+    ui._active_route_record = record(tmp_path)
+
+    def tick(*_, **__):
+        ui._mg_ticked = True
+        return True
+
+    def play(_):
+        # Three stars by its own count and no page: the tent proves them
+        ui._mg_stars = 3 if played else None
+        return FAILED
+
+    monkeypatch.setattr('tasks.explore.minigames.marker.log_marker_tick', tick)
+    monkeypatch.setattr('tasks.explore.minigames.chests_left.note', lambda *a: None)
+    ui.solver_for_type = lambda _: play
+    assert ui.collect_minigame(RouteStop(target.position, 'minigame', target=target)) == (FAILED if played else DONE)
+    entry = ui._mg_stats._entry(spec.type, time.time())
+    assert (entry['won'], entry['lost']) == expected
+
+
+def test_only_one_spot_of_a_losing_kind_is_planned(tmp_path):
+    from tasks.explore.minigames.chests_left import places
+
+    ui = _regional_runner(False)
+    ui.nav_fly_has_stamina = True
+    ui.nav_mount_profile_load = lambda: None
+    rec, planned = record(tmp_path), []
+    won = next(s.to_route_target() for s in minigame_specs(100000) if s.type == 5 and places(s))
+    for _ in range(6):
+        ui.mg_stats().record(5, False, time.time() - 86400)
+    ui._mg_playable = lambda targets: targets
+    ui.mg_team_combat = lambda targets: planned.extend(targets)
+    ui.bigmap_plane_set = lambda _: False
+    # Chests of an earlier round are no try
+    rec.done(won)
+    rec.chests_left(won, 1)
+    ui.sweep_minigame_types([12, 5], record=rec, region_mode='auto')
+    assert len([t for t in planned if t.spawner == 12]) > 1
+    first = [t for t in planned if t.spawner == 5 and t.key != won.key]
+    assert len(first) == 1 and won.key in {t.key for t in planned}
+    planned.clear()
+    ui.sweep_minigame_types([5], record=rec, region_mode='auto')
+    again = [t for t in planned if t.key != won.key]
+    assert len(again) == 1 and again[0].key != first[0].key
+    planned.clear()
+    ui.mg_rest_enabled = False
+    ui.sweep_minigame_types([5], record=rec, region_mode='auto')
+    assert len(planned) > 2
+
+
+def test_the_way_that_ended_nowhere_costs_its_time(tmp_path):
+    from tasks.explore.minigames.chests_left import places
+
+    ui = _regional_runner(False)
+    ui.config.config_name = 'test'
+    ui._active_route_record = rec = record(tmp_path)
+    target = next(s.to_route_target() for s in minigame_specs(100000) if s.type == 5 and places(s))
+    stop = SimpleNamespace(kind='minigame', target=target, position=target.position)
+    for due in False, True:
+        ui._mg_stats = MinigameStats()
+        if due:
+            rec.done(target)
+            rec.chests_left(target, 1)
+        ui._mg_visit_begun = time.time() - 100
+        ui.on_route_stop_walk_failed(stop, 'stuck', record=rec, plane=100000)
+        assert (5 in ui._mg_stats.types) is not due
+    # What the class above says of the stop is passed on, False leaves it out
+    assert ui.on_route_stop_begin(SimpleNamespace(kind='chest', target=None)) is True and ui._mg_visit_begun is None

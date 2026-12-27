@@ -73,6 +73,9 @@ from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+# A round lost at a challenge that had stars, see WorldMinigames._mg_outcome()
+MORE_STARS = 'more_stars'
+
 # Live-calibrated 1280x720 right-side world interact row (excludes right-edge Lv badges & skill cluster at x>=1000)
 OCR_MG_INTERACT = Ocr((730, 190, 995, 545), name='OCR_MG_INTERACT')
 OCR_MG_TOP_LEFT_GOAL = Ocr((18, 116, 280, 182), name='OCR_MG_TOP_LEFT_GOAL')
@@ -2618,15 +2621,54 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         return stats
 
     def _mg_stats_record(self, spec: MinigameSpec, res: str) -> None:
-        if res not in (DONE, FAILED) or not hasattr(getattr(self, 'config', None), 'config_name'):
+        """
+        Args:
+            res: DONE, FAILED or MORE_STARS as _mg_outcome() tells. SKIP for a visit without a round: only its time
+        """
+        begun, self._mg_visit_begun = self._mg_visit_begun, None
+        if not hasattr(getattr(self, 'config', None), 'config_name'):
             return
         try:
-            stats = self.mg_stats()
-            stats.record(spec.type, res == DONE, time.time())
+            stats, now = self.mg_stats(), time.time()
+            if res != SKIP:
+                stats.record(spec.type, res == DONE, now, more_stars=res == MORE_STARS)
+            if res != DONE and begun is not None:
+                stats.spent(spec.type, now - begun, now)
             stats.save()
         except Exception as e:
             logger.warning(f'Minigame stats not kept: {e}')
 
+    def _mg_outcome(self, res, before):
+        """
+        What a visit says of the solver. Most solvers only call three stars DONE, one star is a win all the same.
+
+        Args:
+            res (str): Of the visit
+            before (int): Stars the challenge had in the record
+
+        Returns:
+            str: DONE, FAILED, MORE_STARS for a lost round at a challenge with stars, SKIP if there was no round
+        """
+        before = max(before, self._mg_stars_before or 0)
+        if before >= 3 or res != DONE and self._mg_nobody:
+            return SKIP
+        if res == DONE or (self._mg_stars or 0) > before or self._mg_ticked:
+            return DONE
+        return MORE_STARS if res == FAILED and before else res
+
+    def on_route_stop_begin(self, stop, record=None, plane=None):
+        self._mg_visit_begun = time.time() if getattr(stop, 'kind', '') == 'minigame' else None
+        return super().on_route_stop_begin(stop, record=record, plane=plane)
+
+    def on_route_stop_walk_failed(self, stop, walk_result, record=None, plane=None):
+        super().on_route_stop_walk_failed(stop, walk_result, record=record, plane=plane)
+        if self._mg_visit_begun is None or stop.target is None:
+            return
+        from tasks.explore.minigames import chests_left
+
+        spec = minigame_spec(stop.target.ref)
+        if spec is not None and not chests_left.due(self, spec):
+            self._mg_stats_record(spec, SKIP)
 
     def on_route_stop_done(self, stop, record=None):
         """What is known of a won challenge besides that: its stars, or that its tent has the tick now"""
@@ -2652,6 +2694,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     _mg_proven = False
     # A solver could not get out of its challenge
     _mg_exit_unresolved = False
+    # When the way to the challenge began
+    _mg_visit_begun = None
 
     def _mg_seen_won(self, spec, before_chests):
         """
@@ -2904,6 +2948,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if not self._mg_look(stop, spec):
             return SKIP
         before_chests = self.chest_count
+        entries = getattr(getattr(self, '_active_route_record', None), 'entries', {})
+        stars_known = entries.get(stop.target.key, {}).get('stars', 0)
         self._mg_active_race = None
         self._mg_checked_totem = None
         self._mg_checked_grass = None
@@ -2961,6 +3007,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self._mg_dismount()
                     res = observe_camp_marker(self, spec)
             elif chests_left.due(self, spec):
+                # Not the time of a round
+                self._mg_visit_begun = None
                 res = chests_left.fetch(self, spec)
             elif has_pending_gold(self, spec):
                 logger.info(f'T{spec.type:02d} pl={spec.id}: resuming earned three-star rewards')
@@ -3052,11 +3100,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     if hasattr(self.device, 'click_record_clear'):
                         self.device.click_record_clear()
                     self._mg_exit_unresolved = True
-        self._mg_stats_record(spec, res)
         if spec.is_three_star:
             if (self._mg_stars or 0) > (self._mg_stars_before or 0) and not self._mg_seen_won(spec, before_chests):
                 self._mg_stars, res = None, FAILED
+        outcome = self._mg_outcome(res, stars_known)
+        if spec.is_three_star:
             res = self._mg_count_stars(stop, spec, res)
+            if res == DONE and outcome == FAILED:
+                # Only its tent told it, after a visit that got no round: finished by hand or long ago
+                outcome = SKIP
+        self._mg_stats_record(spec, outcome)
         # A lower-tier reward can advance the regional total without
         # completing our separate three-star objective.
         changed = getattr(self, '_mg_changed_planes', None)
@@ -3100,6 +3153,49 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return targets
         scarecrow.unplayed_log()
         return [t for t in targets if minigame_spec(t.ref).type != 23]
+
+    def _mg_one_try(self, types, planes, record, scope):
+        """
+        A kind its solver nearly always loses gets one try a day (MinigameStats.is_losing). Which spot that is, is
+        chosen before the sweep, from all its maps.
+
+        Args:
+            types (list[int]):
+            planes (Iterable[int]):
+            record (RouteRecord):
+            scope (callable): scope(plane, types) -> list[RouteTarget], what the settings of the player leave
+
+        Returns:
+            dict[int, str]: Type -> key of the target, only the kinds with one try
+        """
+        from tasks.explore.minigames import chests_left
+
+        stats, now, chosen = self.mg_stats(), time.time(), {}
+        if not getattr(self, 'mg_rest_enabled', True):
+            return chosen
+        for ptype in types:
+            if not stats.is_losing(ptype, now) or stats.resting(ptype, now):
+                continue
+            targets = []
+            for plane in planes:
+                pid = MapPlane.find(plane).id
+                if pid in (100000, 101000):
+                    gates = self.nav_gates_closed(pid)
+                    targets += [t for t in record.filter(scope(pid, [ptype]))
+                                if not chests_left.no_round(record, t, now)
+                                and not any(g.covers(*t.position) for g in gates)]
+            targets = self._mg_playable(targets) if targets else targets
+            if not targets:
+                continue
+            target, entry = stats.one_spot(targets, record, now), stats.types[ptype]
+            chosen[ptype] = target.key
+            logger.info(f'探索挑战 T{ptype:02d}：现在的打法 {entry["won"] + entry["lost"]} 局只赢了 {entry["won"]} 局，'
+                        f'每天只试一处，这次去 {target.ref}（可去 {len(targets)} 处）/ Challenge type T{ptype:02d}: '
+                        f'{entry["won"]} of {entry["won"] + entry["lost"]} rounds won with the present solver, one try '
+                        f'a day, now at {target.ref} of {len(targets)}')
+        if chosen and hasattr(getattr(self, 'config', None), 'config_name'):
+            stats.save()
+        return chosen
 
     def _mg_waiting_log(self, record, planes):
         """The spots left out of the sweep because their solver keeps losing them, by type"""
@@ -3279,28 +3375,35 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return (getattr(self, 'mg_rest_enabled', True)
                     and all(self.mg_stats().resting(t, time.time()) for t in t_list))
 
+        def scope(pid, kinds):
+            found = minigame_targets(pid, types=kinds, scored_only=scored_only)
+            panel_only = self._challenges_only()
+            found = [t for t in found if not minigame_spec(t.ref).is_story
+                     and (not panel_only or minigame_spec(t.ref).counts_for_exploration)]
+            if eff_regions is not None or eff_mode is not None:
+                found = filter_targets_by_regions(pid, found, region_mode=eff_mode, configured_regions=eff_regions)
+            return found
+
+        planes = list(planes)
+        one_try = self._mg_one_try(t_list, planes, rec, scope)
         for plane in planes:
             pid = MapPlane.find(plane).id
             if pid not in (100000, 101000):
                 continue
             if (limit is not None and limit.reached()) or all_resting():
                 break
-            raw = minigame_targets(pid, types=t_list, scored_only=scored_only)
-            panel_only = self._challenges_only()
-            raw = [t for t in raw if not minigame_spec(t.ref).is_story
-                   and (not panel_only or minigame_spec(t.ref).counts_for_exploration)]
-            if eff_regions is not None or eff_mode is not None:
-                raw = filter_targets_by_regions(pid, raw, region_mode=eff_mode, configured_regions=eff_regions)
+            raw = scope(pid, t_list)
             if 2 in t_list:
                 from tasks.explore.minigames.race_finish import choose_finish_look
 
                 choose_finish_look(rec, raw)
-            from tasks.explore.minigames.chests_left import choose_looks, without_resting
+            from tasks.explore.minigames.chests_left import choose_looks, no_round, without_resting
 
             choose_looks(rec, raw)
             targets = rec.filter(raw)
             if getattr(self, 'mg_rest_enabled', True):
                 targets = without_resting(targets, self.mg_stats(), rec, time.time())
+            targets = [t for t in targets if one_try.get(t.spawner, t.key) == t.key or no_round(rec, t, time.time())]
             if 8 in t_list:
                 from tasks.explore.minigames.tiles import tile_route_target
 
@@ -3529,8 +3632,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if self._mg_exit_unresolved:
                 break
             if self.mg_stats().resting(ptype, time.time()):
-                logger.warning(f'Explore Challenges T{ptype:02d} failed {self.mg_stats().types[ptype]["failed_today"]} '
-                               f'times today without a clear, it rests until the next server day')
+                today = self.mg_stats().types[ptype]
+                logger.warning(f'Explore Challenges T{ptype:02d} failed {today["failed_today"]} times in '
+                               f'{today["seconds_today"] / 60:.0f} min today without a clear, it rests until the next '
+                               f'server day')
         self._mg_waiting_log(rec, planes)
         changed, self._mg_changed_planes = self._mg_changed_planes, None
         last, self._mg_unfinished_stronghold = self._mg_unfinished_stronghold, None
