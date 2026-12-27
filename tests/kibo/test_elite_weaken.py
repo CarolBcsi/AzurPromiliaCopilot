@@ -7,11 +7,13 @@ much.
 import random
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 
 from module.config.config import Config
-from tasks.combat.field import FIGHT_ATTACK, FIGHT_LOCKON
+from tasks.combat.boss_catch import boss_bar
+from tasks.combat.field import FIGHT_ATTACK, FIGHT_LOCKON, FieldCombat
 from tasks.kibo import elite_weaken
 from tasks.kibo.elite_weaken import EXTRAS, FLOOR, MISSES, PAST, STRIKES, EliteHits
 from tasks.kibo.special import FLASH, OFF_COLOR, RARE, STAR_COLOR
@@ -20,7 +22,7 @@ from tasks.world.keywords import WorldBoss
 
 ELITE = WorldBoss.find('蓝羽西格尼')
 NAME = '星彩蓝羽西格尼'
-PLATE = SimpleNamespace(icon=(600, 300))
+PLATE = SimpleNamespace(icon=(600, 300), level=True)
 
 
 class Finger:
@@ -546,6 +548,24 @@ class TestFight:
     def test_a_special_one_beside_it(self, fight):
         main = fight((below(.7), change(plates=[PLATE], plate='异色木兜兜')))
         assert main.elite_weaken() == 'unsure' and not main.thrown and main.lowest > .5
+
+    @pytest.mark.parametrize('name', ['field_elite', 'hp_blue', 'windup_fire_burst'])
+    def test_its_own_level_is_no_plate(self, fight, monkeypatch, name):
+        """The 「Lv.64」 beside its HP bar was read as the plate of another kibo in every second look (12-26)"""
+        main = fight()
+        monkeypatch.setattr(elite_weaken, 'boss_bar', boss_bar)
+        main.device.image = cv2.cvtColor(cv2.imread(f'collection/combat/{name}.webp'), cv2.COLOR_BGR2RGB)
+        own, = FieldCombat.field_plates_shown(main)
+        assert main.is_elite_level(own)
+        # One with an icon there, one elsewhere, and a level there without a bar: another kibo
+        assert not main.is_elite_level(SimpleNamespace(icon=own.icon, level=False))
+        assert not main.is_elite_level(SimpleNamespace(icon=(own.icon[0], own.icon[1] + 20), level=True))
+        main.plates = [own, PLATE]
+        main._elite = elite_weaken.EliteFight(EliteHits(.3), slot=2)
+        main.elite_look_plates()
+        assert main._elite.plates == [PLATE]
+        main.device.image = np.zeros((720, 1280, 3), np.uint8)
+        assert not main.is_elite_level(own)
 
     def test_a_break_that_does_not_end(self, fight):
         main = fight(seed=2, one=(.02, .03), last=(.041, .047))

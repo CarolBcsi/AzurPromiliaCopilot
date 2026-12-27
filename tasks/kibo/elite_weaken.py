@@ -95,6 +95,10 @@ SURE = 3
 # Seconds between two looks that take long, and how long one counts: name, plates, place
 NAME_EVERY, PLATES_EVERY, MAP_EVERY = 10., 4., 7.
 NAME_GOOD, PLATES_GOOD, MAP_GOOD, STATE_GOOD = 20., 10., 30., 8.
+# The 「Lv.64」 left of its own HP bar reads as the level of a plate, in 108 of 177 looks at the plates in two fights
+# with 环影猴 (12-26): middle of the icon that would belong to it, and px around that. The game draws it over all that
+# stands there
+OWN_LEVEL, OWN_LEVEL_OFF = (429, 48), (14, 8)
 # Metres from its place at which she leaves, the group fights within 20 m
 FIELD_METRES = 18.
 # Acts in a row that took nothing before she gives up, and after how many she steps nearer
@@ -412,9 +416,18 @@ class EliteWeaken(SpecialWay):
         elif good is False:
             fight.named = min(fight.named, 0) - 1
 
+    def is_elite_level(self, plate):
+        """
+        Returns:
+            bool: If this is no plate but the level beside its own HP bar: a 「Lv.」 alone, in that place, the bar shows
+        """
+        return plate.level and boss_bar(self.device.image) is not None and all(
+            abs(at - own) <= off for at, own, off in zip(plate.icon, OWN_LEVEL, OWN_LEVEL_OFF))
+
     def elite_look_plates(self):
         fight, before = self._elite, self._elite.plates
-        fight.plates, fight.plates_at = self.field_plates_shown(), time.time()
+        fight.plates = [plate for plate in self.field_plates_shown() if not self.is_elite_level(plate)]
+        fight.plates_at = time.time()
         if not fight.plates or before:
             return
         for plate in fight.plates[:SURE]:
