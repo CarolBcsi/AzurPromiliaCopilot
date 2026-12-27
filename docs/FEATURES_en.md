@@ -243,6 +243,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Open-World Gathering** (off by default)
 - Gathers what you choose, by default building materials and wild kibo eggs. What your orders lack is a choice too.
+- What you chose is gathered once a day. When the homestead lacks a field material, a trip of at most 10 minutes fetches just that (can be switched off).
 - The best route goes first; it can also follow the order of your list.
 
 **Activate Teleports** (off by default)

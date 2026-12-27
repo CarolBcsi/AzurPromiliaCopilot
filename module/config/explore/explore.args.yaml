@@ -239,6 +239,7 @@ Gather:
     EggTimeLimit:
       value: 10
       range: 1~60
+    HomeNeeds: true
 
 Explore:
   args:

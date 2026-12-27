@@ -69,6 +69,8 @@ def test_run_order(monkeypatch, order, expected):
         Gather=SimpleNamespace(Targets=('GatherItem_5003', 'GatherEgg', 'GatherCategory_1'), Order=order,
                                Planes=('MapPlane_100000',), TimeLimit=30, EggTimeLimit=10))
     monkeypatch.setattr(gather, 'home_coin_guide', lambda config: False)
+    monkeypatch.setattr(gather, 'HomeTrips', lambda config: SimpleNamespace(
+        is_asked=False, due=dict, general_done=lambda: None, answered=lambda: None))
     monkeypatch.setattr(gather, 'TurnLimit', lambda config, seconds: SimpleNamespace(
         start=lambda: SimpleNamespace(part=lambda seconds: None)))
     monkeypatch.setattr(gather, 'select_targets', lambda plane, items=(), item_categories=(): '+'.join(

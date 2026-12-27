@@ -1424,6 +1424,20 @@
         "name": "キボのタマゴ採集上限（分）",
         "help": "1回にフィールドのキボのタマゴを拾いに行く時間の上限です（上の制限時間に含まれます）。選んだマップのタマゴをまとめて並べ、1分あたりに拾える数が最も多いルートから回ります。まだスターリンクしていないキボがフィールドのタマゴから孵化できる間は、そのタマゴがあるマップを優先します。タマゴの巣は3日ごとの 05:00 に入れ替わります。"
       }
+    },
+    "HomeNeeds": {
+      "zh-CN": {
+        "name": "家园缺料时去采",
+        "help": "家园生产、订单或建造缺少野外能采到的材料时，专门去有这种材料的地图采一趟，每趟最多 10 分钟，每种材料每天最多两趟。没有选进“地图”的地图也会去。关闭后只采上面选的采集物。"
+      },
+      "en-US": {
+        "name": "Gather what the homestead lacks",
+        "help": "When production, orders or buildings of the homestead lack a material that is gathered in the field, make a trip for just that on the maps that have it: at most 10 minutes a trip and two trips a day for a material. This includes maps that are not chosen under \"Maps\". Off: only the items chosen above are gathered."
+      },
+      "ja-JP": {
+        "name": "農園の不足素材を採集",
+        "help": "農園の生産・オーダー・建設で、フィールドで採集できる素材が足りないとき、その素材があるマップへ採りに行きます。1回最大10分、素材ごとに1日2回までです。「対象マップ」で選んでいないマップにも行きます。オフにすると、上で選んだ素材だけを採集します。"
+      }
     }
   },
   "Explore": {

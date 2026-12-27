@@ -153,6 +153,7 @@ class Gather(a.GroupBase):
     Planes: t.Tuple[LITERAL_Gather_Planes, ...] = ('MapPlane_100000', 'MapPlane_101000')
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
     EggTimeLimit: e.Annotated[int, m.Meta(ge=1, le=60)] = 10
+    HomeNeeds: bool = True
 
 
 class Explore(a.GroupBase):
