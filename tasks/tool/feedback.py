@@ -144,7 +144,10 @@ class FeedbackPack:
                 except (OSError, zipfile.BadZipFile) as e:
                     logger.warning(f'{source.name} is left out: {type(e).__name__}')
             for source in sorted((root / 'log/minigames').glob('*_lost.csv'))[-LOST_ROUNDS:]:
-                pack.writestr(f'minigames/{source.name}', self.clean(source.read_bytes()))
+                try:
+                    pack.writestr(f'minigames/{source.name}', self.clean(source.read_bytes()))
+                except OSError as e:
+                    logger.warning(f'{source.name} is left out: {type(e).__name__}')
             logs = sorted((root / 'log').glob(f'*_{name}.txt'))
             if logs:
                 with open(logs[-1], 'rb') as f:
