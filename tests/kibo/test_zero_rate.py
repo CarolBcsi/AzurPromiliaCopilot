@@ -58,6 +58,20 @@ class TestSign:
         assert not main.starlink_aim(use_plates=False) and main.done == ['cancelled']
         assert main.aim_zero_rate and main.aim_zero_why == 'hp' and not main.aim_low_rate
 
+    def test_too_much_hp_beside_the_distance(self):
+        """Live 12-27 at 异色星鳐: 「24m」 stood left of 「0%」 and the crop read as 24.0 %, a card flew at nothing"""
+        main = _Still(load('starlink_hp_high_distance'))
+        assert main.is_target_locked() and main.is_lock_refused()
+        assert catch_mod.OCR_RATE.ocr_single_line(main.device.image) == 0.0
+        assert main.starlink_rate_shown() == 0.0
+        assert not main.starlink_aim(use_plates=False) and main.done == ['cancelled']
+        assert main.aim_zero_rate and main.aim_zero_why == 'hp' and not main.aim_low_rate
+
+    @pytest.mark.parametrize('words, rate', [
+        ('24 0', 0.0), ('24 91.7', 91.7), ('100%', 100.0), ('48.3%', 48.3), ('0%', 0.0), ('240%', None), ('', None)])
+    def test_the_rate_is_the_rightmost_number(self, words, rate):
+        assert catch_mod.OCR_RATE.format_result(words) == rate
+
     @pytest.mark.parametrize('words, why', [
         ('血量过高', 'hp'), ('等级过高', 'level'), ('HP制限', 'hp'), ('レベル制限', 'level'), ('', 'hp')])
     def test_why(self, monkeypatch, words, why):

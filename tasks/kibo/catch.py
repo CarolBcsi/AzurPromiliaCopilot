@@ -121,12 +121,14 @@ class OcrRate(Ocr):
     def format_result(self, result):
         """
         Returns:
-            float | None: Success rate in percent, None if unreadable. 「100%」, 「48.3%」, also 「0.0%」
+            float | None: Success rate in percent, None if unreadable. 「100%」, 「48.3%」, also 「0.0%」. The distance
+                of a special elite's marker (「24m」) stands left of the rate in the same crop (live 12-27 at 异色星鳐:
+                「24 0」 read as 24.0 %): the rate is the rightmost number
         """
-        res = re.search(r'(\d{1,3}(?:\.\d)?)', result.replace(',', '.'))
-        if res is None:
+        res = re.findall(r'\d{1,3}(?:\.\d)?', result.replace(',', '.'))
+        if not res:
             return None
-        rate = float(res.group(1))
+        rate = float(res[-1])
         return rate if rate <= 100 else None
 
 
@@ -744,6 +746,10 @@ class KiboCatchUI(UI):
         """
         if not self.is_target_locked():
             return None
+        if self.is_lock_refused():
+            # 血量过高 / 等级过高: the game tells why nothing catches it. The OCR must not read the marker's distance
+            # beside it as the rate (live 12-27 at 异色星鳐: 「24m 0%」 read as 24.0 %)
+            return 0.
         return OCR_RATE.ocr_single_line(self.device.image)
 
     def starlink_progress(self):
