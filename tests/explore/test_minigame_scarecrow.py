@@ -325,9 +325,20 @@ def test_scarecrow_an_early_end_is_won_with_the_banner_or_the_chest(monkeypatch,
 def test_the_own_kibo_is_put_away_and_comes_back_only_if_it_was_out(states, sets, away, later):
     reads = iter(states)
     ui = SimpleNamespace(follower_state=lambda: next(reads, states[-1]), follower_set=Mock(return_value=away),
-                         follower_later=Mock(), loop=lambda **kw: range(9))
+                         follower_later=Mock(), loop=lambda **kw: range(9), _t23_kibo_out=False)
     assert scarecrow._kibo_away(ui) == away
     assert ui.follower_set.call_args_list == [((False,),)] * sets and ui.follower_later.call_count == later
+
+
+def test_the_own_kibo_comes_back_when_its_button_is_unread_after_the_round(monkeypatch):
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 4 + ['end'] * 3)
+    ui.follower, due = 'out', []
+    # What is due goes with every follower_set()
+    ui.follower_set.side_effect = lambda out: due.clear() or setattr(ui, 'follower', 'away') or True
+    ui.follower_later.side_effect = lambda: due.append(True)
+    ui.follower_state = lambda: '' if ui.now > 8 else ui.follower
+    ui.solve_t23_defense_wave(spec)
+    assert ui.follower_set.call_count == 2 and due == [True]
 
 
 def test_scarecrow_no_round_while_the_own_kibo_cannot_be_put_away(monkeypatch):
