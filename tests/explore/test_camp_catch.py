@@ -246,10 +246,10 @@ class _Census:
         _Census.rows.append('saved')
 
 
-def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True, late=()):
+def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True):
     """
     Args:
-        late: Markers that are drawn after the first picture was read
+        markers: None if the map was not seen to its end
     """
     from tasks.stroll import census as module
 
@@ -258,14 +258,9 @@ def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True, late
     ui = SimpleNamespace(config='camp_test', ui_goto_main=Mock())
     ui.field_special_kibo = lambda: census
     ui.bigmap_plane_set = Mock(return_value=opens)
-    view = SimpleNamespace(contains=lambda x, z, area: covered)
-
-    def located(finder, settle=True):
-        ui.view = view
-        return list(markers) + ([] if settle else list(late))
-
-    ui.bigmap_markers = Mock(side_effect=located)
-    ui.view = view
+    # That of an earlier visit of the map is still there if this one was not located
+    ui.view = SimpleNamespace(contains=lambda x, z, area: covered)
+    ui.bigmap_markers_all = Mock(return_value=None if markers is None else list(markers))
     return ui
 
 
@@ -279,8 +274,7 @@ def test_special_marker_on_the_big_map_near_the_guards_is_recorded_and_ends_the_
     near, far = (guard[0] + 25., guard[1]), (guard[0] + 60., guard[1])
     ui = _bigmap(monkeypatch, [_marker(92, near), _marker(97, far), _marker(1, guard[:2])])
     assert camp_catch.special_near(ui, spec, guard) == 'special_kibo marker within 40 m'
-    # Read on two pictures
-    assert _Census.rows == [(101000, 'special_kibo', near), (101000, 'rare_kibo', far)] * 2 + ['saved']
+    assert _Census.rows == [(101000, 'special_kibo', near), (101000, 'rare_kibo', far), 'saved']
     ui.ui_goto_main.assert_called()
     # A rare kibo 60 m away is recorded, the camp is still free.
     ui = _bigmap(monkeypatch, [_marker(97, far)])
@@ -296,28 +290,21 @@ def test_the_look_for_a_special_kibo_compares_only_what_may_be_one_with_every_ic
     from tasks.stroll.census import KIBO_KINDS
 
     spec = minigame_spec(20288)
-    guard = spec.object_world_pos(spec.objects_by_spawner(99010)[0])
-    # Drawn when the first picture was read already: 15 markers at 08:28:23, 20 at 08:28:29
-    ui = _bigmap(monkeypatch, late=[_marker(99, guard[:2])])
-    assert camp_catch.special_near(ui, spec, guard) == 'special_kibo marker within 40 m'
-    finder = ui.bigmap_markers.call_args.kwargs['finder']
+    ui = _bigmap(monkeypatch)
+    assert camp_catch.special_near(ui, spec, spec.object_world_pos(spec.objects_by_spawner(99010)[0])) is None
+    finder = ui.bigmap_markers_all.call_args.args[0]
     kinds = [MapMarkerType.find(kind) for kind in KIBO_KINDS]
     assert {icon.file for icon in finder.wanted} == {file for kind in kinds for file in kind.icon_files if file}
     # Named by the best of all types
     assert len(finder.icons) > 20 * len(finder.wanted)
-    # The first waits for the markers, the second does not
-    assert [call.kwargs.get('settle', True) for call in ui.bigmap_markers.call_args_list] == [True, False]
 
 
 @pytest.mark.parametrize('case', ['census', 'closed', 'uncovered', 'unlocated'])
 def test_a_census_row_or_a_big_map_that_does_not_show_the_camp_ends_the_visit(monkeypatch, case):
     spec = minigame_spec(20288)
     guard = spec.object_world_pos(spec.objects_by_spawner(99010)[0])
-    ui = _bigmap(monkeypatch, census=('special_kibo', 1., 2., 0) if case == 'census' else None,
-                 opens=case != 'closed', covered=case != 'uncovered')
-    if case == 'unlocated':
-        # The view of an earlier visit of the map is still there, this one was not localised.
-        ui.bigmap_markers = Mock(return_value=[])
+    ui = _bigmap(monkeypatch, None if case == 'unlocated' else (), opens=case != 'closed',
+                 census=('special_kibo', 1., 2., 0) if case == 'census' else None, covered=case != 'uncovered')
     assert camp_catch.special_near(ui, spec, guard)
     if case == 'census':
         ui.bigmap_plane_set.assert_not_called()
