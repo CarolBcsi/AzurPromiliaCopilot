@@ -20,8 +20,8 @@ KEEP_FILES = 200
 KEEP_DAYS = 30
 # Folders below log/ with one file per fight, plan or problem. log/error is handled by Alasio
 RECORD_FOLDERS = (
-    'boss_count', 'boss_starlink', 'bug', 'camp_starlink', 'combat', 'duel', 'minigames', 'particle', 'particle_fight',
-    'plates', 'rescue', 'story', 'stroll', 'team')
+    'boss_count', 'boss_starlink', 'bug', 'camp_starlink', 'card_back', 'combat', 'duel', 'empty_camp', 'minigames',
+    'particle', 'particle_fight', 'plates', 'rescue', 'story', 'stroll', 'team')
 RECORD_SUFFIXES = ('.csv', '.jpg', '.png', '.webp')
 IMAGE_SUFFIXES = ('.jpg', '.png', '.webp')
 # Pictures of special kibo in log/bug: the only proof of what was met, often looked for days later. The other frames

@@ -57,8 +57,8 @@ def far_plates(monkeypatch):
 
 @pytest.fixture
 def look(monkeypatch):
-    def run(at, seed=0, bearing=30., held=False, per_px=.35, bars=None, blind=0, **kwargs):
-        view = View(monkeypatch, bearing=bearing, seed=seed, noise=1., held=held, per_px=per_px)
+    def run(at, seed=0, bearing=30., held=False, per_px=.35, bars=None, blind=0, lost=0, **kwargs):
+        view = View(monkeypatch, bearing=bearing, seed=seed, noise=1., held=held, per_px=per_px, lost=lost)
         view.joystick.camera_drag = known()
         view.shots = []
 
@@ -134,6 +134,15 @@ class TestUnread:
         # Nor without such a plate
         found, _, _ = look(None, pack=True)
         assert found is None
+
+
+def test_no_gap_after_a_turn_that_was_lost(look):
+    """Right after a landing, 12-26 and 12-27 in 37 of 156 looks: the next turn was 90 degrees, wider than the view"""
+    for seed in range(20):
+        _, _, shots = look(None, seed=seed, lost=1)
+        assert len(shots) <= 6 and abs(angle_diff(shots[1], shots[0])) < 5
+        assert angle_diff(shots[2], shots[1]) < kibo.KIBO_VIEW
+        assert abs(angle_diff(shots[-1], shots[0])) <= kibo.KIBO_VIEW
 
 
 def test_factor_of_the_drag_wrong(look):

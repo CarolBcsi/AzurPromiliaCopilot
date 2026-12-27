@@ -182,6 +182,9 @@ AIM_ADSORB_STEPS = 60
 # Finger px between two probes of the selection, and how far from where it was found its edge is looked for
 AIM_STEP = 6
 AIM_REACH = 72
+# Steps of a sweep between two looks for a plate, 0.09 s each, and how many plates one sweep goes for
+SWEEP_LOOK = 5
+SWEEP_PLATES = 3
 # Seconds for a number of catches that shows and cannot be read yet: live 12-27 1/5 was drawn 0.77 s after the lock
 NUMBER_SECONDS = 1.2
 # Finger offsets tried for a release that throws at nothing, and the red X that shows while the button is held
@@ -1553,10 +1556,15 @@ class KiboCatchUI(UI):
         self.aim_screenshot()
         return self.is_target_locked()
 
-    def aim_find(self, hold, sweep=None, settle=AIM_SETTLE, move_wait=0):
+    def aim_find(self, hold, sweep=None, settle=AIM_SETTLE, move_wait=0, use_plates=False, wanted=None):
         """
         Sweep the camera until a kibo is selected. The rate shows one or two screenshots after the crosshair passed
         the kibo, so the sweep stops there and steps back on a still camera until the selection holds.
+
+        Args:
+            use_plates (bool): If a plate that comes into the picture on the way is aimed at. Live 12-27 a 环尾猴 stood
+                there with its plate at the end of 25 s of sweeps, twice, and nobody had looked for one
+            wanted (KiboSpecies): See aim_sweep_plate()
 
         Returns:
             bool: If a kibo is selected, the finger where it is
@@ -1566,7 +1574,7 @@ class KiboCatchUI(UI):
         """
         if sweep is None:
             sweep = aim_sweep()
-        trail = []
+        trail, plates = [], SWEEP_PLATES if use_plates else 0
         for offset in sweep:
             hold.move(offset, wait=move_wait)
             trail.append(offset)
@@ -1574,6 +1582,10 @@ class KiboCatchUI(UI):
                 self.device.stuck_record_clear()
             self.aim_screenshot()
             if not self.is_target_locked():
+                if plates and len(trail) % SWEEP_LOOK == 0 and guard_plates(self.device.image):
+                    plates -= 1
+                    if self.aim_sweep_plate(hold, wanted):
+                        return True
                 continue
             for back in [trail[-1]] + trail[-2:-4:-1]:
                 if self.aim_probe(hold, back, settle=settle):
@@ -1670,6 +1682,30 @@ class KiboCatchUI(UI):
         logger.info(f'Star-link selection edges {middle}, middle {x:+d},{y:+d}')
         return self.aim_probe(hold, (x, y), settle=settle)
 
+    def aim_sweep_plate(self, hold, wanted=None):
+        """
+        A plate came into the picture during a sweep: onto its kibo.
+
+        Args:
+            wanted (KiboSpecies): The one she came for, others are passed over. None for any whose name was read. Never
+                a special one, its cards are up to its own settings
+
+        Returns:
+            bool: If a kibo is selected, else the sweep goes on
+
+        Pages:
+            in: star-link mode, the throw button held
+        """
+        hold.move(hold.offset, wait=AIM_SETTLE)
+        self.aim_screenshot()
+        if self.is_target_locked():
+            return True
+        plate = self.aim_plate_named(wanted)
+        if plate is None:
+            return False
+        logger.info(f'A plate on the way of the sweep: {plate}')
+        return self.aim_plate(hold, start=plate.body) and self.aim_lock_still(hold)
+
     def aim_plate(self, hold, steps=8, start=None, offset=(0, 0), leave=False):
         """
         Put the crosshair on the body of a kibo by its name plate: find the plate nearest to the crosshair (or to
@@ -1740,15 +1776,21 @@ class KiboCatchUI(UI):
 
     def aim_plate_named(self, species):
         """
+        Args:
+            species (KiboSpecies): None for any
+
         Returns:
             KiboPlate | None: On this frame, the one nearest to the crosshair of those that name the species. Not a
                 special one, its cards are up to its own settings
         """
-        from tasks.kibo.shiny import catch_plates, is_shiny_name, plate_name
+        from tasks.kibo.shiny import catch_plates, is_rare_name, is_shiny_name, plate_name
         named = []
         for plate in catch_plates(self.device.image):
             name = plate_name(self.device.image, plate)
-            if name and not is_shiny_name(name) and KiboSpecies.find_ocr(name) is species:
+            if not name or is_shiny_name(name):
+                continue
+            kibo = KiboSpecies.find_ocr(name)
+            if kibo is species if species is not None else kibo is not None and not is_rare_name(name):
                 named.append(plate)
         return min(named, key=lambda p: p.distance(CROSSHAIR), default=None)
 
@@ -1919,7 +1961,7 @@ class KiboCatchUI(UI):
                 self.aim_how = 'plate'
             elif quick and not enemy_bars(self.device.image):
                 logger.info('Nothing under the crosshair and no HP bar in sight after the hit, no sweep')
-            elif self.aim_find(hold, sweep, **({'move_wait': move_wait} if move_wait else {})):
+            elif self.aim_find(hold, sweep, move_wait=move_wait, use_plates=use_plates, wanted=wanted):
                 found_offset = hold.offset
                 if not use_plates or offset == (0, 0):
                     # aim_find() already confirmed a settled lock via aim_probe(AIM_SETTLE); release at once
@@ -2000,7 +2042,8 @@ class KiboCatchUI(UI):
                 if again and use_plates and self.aim_plate(hold) and self.aim_lock_held(hold):
                     self.aim_how = 'plate'
                 else:
-                    self.aim_how = 'sweep' if (go_on or again) and self.aim_find(hold, sweep) else ''
+                    self.aim_how = 'sweep' if (go_on or again) and self.aim_find(
+                        hold, sweep, use_plates=use_plates, wanted=wanted) else ''
                 again = False
         except AimStopped as e:
             stopped = e

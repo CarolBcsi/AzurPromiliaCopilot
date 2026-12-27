@@ -116,6 +116,18 @@ class KiboBoxFull:
             self.likely = now
         self.save()
 
+    def came_not(self, times):
+        """
+        Args:
+            times (list[int]): Of `came`, of those that were only likely: none of them came in
+        """
+        for at in times:
+            if at in self.came:
+                self.came.remove(at)
+        if self.likely in times:
+            self.likely = 0
+        self.save()
+
     def wait(self, label):
         """
         Args:

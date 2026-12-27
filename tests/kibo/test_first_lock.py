@@ -427,3 +427,47 @@ def test_a_sky_after_the_red_x_hides_the_hud(monkeypatch, cancelled_x, pitched):
     assert ui.catch(card='blue', reserve=5) == 'none' and len(looks) == pitched
     # Not at once: star-link mode closes first, a drag then is lost
     assert not looks or looks[0] >= 2
+
+
+class TestSweepPlate:
+    """Live 12-27 22:36: 25 s of sweeps with the plate of a 环尾猴 in the picture, twice"""
+
+    @staticmethod
+    def run(monkeypatch, plates, wanted=RAY, locks_at=None, shown=range(8, 99)):
+        # `shown`: steps of the sweep with a plate in the picture
+        ui, steps = _Hold([False]), []
+        ui.hold.move = lambda offset, wait=0: setattr(ui.hold, 'offset', offset)
+
+        def look():
+            steps.append(ui.hold.offset)
+            ui.locked = False
+        ui.aim_screenshot = look
+        ui.aim_plate_named = lambda species: plates.pop(0) if plates else None
+        ui.aim_plate = lambda hold, start=None, **kwargs: start == locks_at
+        ui.aim_lock_still = lambda hold: True
+        monkeypatch.setattr(catch, 'guard_plates', lambda image, fine=False: [1] if len(steps) in shown else [])
+        found = KiboCatchUI.aim_find(ui, ui.hold, use_plates=True, wanted=wanted)
+        return found, len(steps)
+
+    def test_aimed_at(self, monkeypatch):
+        plate = SimpleNamespace(body=(456, 160))
+        found, looks = self.run(monkeypatch, [plate], locks_at=(456, 160))
+        assert found and looks < 12
+
+    def test_in_vain(self, monkeypatch):
+        # Another species, then the plate of one that stays out of reach: the sweep goes on to its end
+        plates = [None, SimpleNamespace(body=(1, 1))]
+        found, looks = self.run(monkeypatch, plates, locks_at=(2, 2))
+        assert not found and looks == len(list(catch.aim_sweep())) + catch.SWEEP_PLATES
+
+    def test_none_in_the_picture(self, monkeypatch):
+        assert self.run(monkeypatch, [], shown=()) == (False, len(list(catch.aim_sweep())))
+
+    @pytest.mark.parametrize('names, found', [
+        (('环尾猴',), 0), (('异色环尾猴', '呼姆猴'), 1), (('异色环尾猴',), None), (('',), None), (('星云伊欧',), None)])
+    def test_any_ordinary_one(self, monkeypatch, names, found):
+        plates = [SimpleNamespace(name=name, distance=lambda point, k=k: k) for k, name in enumerate(names)]
+        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image: plates)
+        monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: plate.name)
+        ui = SimpleNamespace(device=SimpleNamespace(image=None))
+        assert KiboCatchUI.aim_plate_named(ui, None) is (None if found is None else plates[found])

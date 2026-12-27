@@ -15,6 +15,7 @@ comes back 4 hours later when the day's share is not caught yet.
 import math
 import time
 from contextlib import contextmanager
+from copy import copy
 from dataclasses import replace
 from datetime import datetime
 
@@ -204,6 +205,8 @@ class KiboCatch(
     kibo_sighted_plate = None
     # If the look round at the last spot of the farm or the collection found one
     kibo_spot_sighted = False
+    # Of the last look round: (bearing, screenshot) of each view
+    kibo_look_views = ()
     # If the last look of the collection found an HP bar instead: a kibo of the camp, or an enemy beside an empty one
     kibo_spot_bar = False
     # Level of the kibo in front by its plate and the tables, 0 if not known, see kibo_beatable()
@@ -675,7 +678,7 @@ class KiboCatch(
             # Behind something, or nobody there: only from the middle an empty camp is one. With a special kibo here she
             # stays and looks round for it
             self.kibo_stand_into()
-        unread, self._kibo_unread = [], []
+        unread, self._kibo_unread, self.kibo_look_views = [], [], []
         # The first step is not measured yet, a bit less
         turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
         bearing_timer = Timer(KIBO_BEARING_SECONDS).start()
@@ -690,7 +693,10 @@ class KiboCatch(
                 # What the view really turned: more views if it was less than asked, the next one closer if it was more
                 step = max(angle_diff(camera, last), 0) if None not in (camera, last) else KIBO_LOOK_STEP
                 turned += step
-                ask = min(max(ask * KIBO_LOOK_STEP / max(step, 1), 55), 90)
+                if step >= ask / 2:
+                    ask = min(max(ask * KIBO_LOOK_STEP / step, 55), 90)
+                # Else the drag was lost, right after a landing mostly (12-26, 12-27: 37 of 156 looks), and the next one
+                # turns as far as any: 90 degrees left a gap beside the first view
             last = camera
             more = k < len(PACK_TURNS) if pack else turned < 360 - KIBO_VIEW and k < KIBO_LOOKS - 1
             if more:
@@ -699,6 +705,7 @@ class KiboCatch(
                 self.joystick.camera_turn(PACK_TURNS[k] if pack else ask)
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
             plates = self._kibo_plates_wanted(wanted)
+            self.kibo_look_views.append((camera, copy(self.device.image)))
             if camera is not None:
                 unread += [self._kibo_bearing(camera, plate.body[0]) for plate in self._kibo_unread]
             if not plates and camera is not None and self.kibo_bar_bearing is None and (bars := self._kibo_spot_bars()):

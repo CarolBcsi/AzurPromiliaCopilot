@@ -24,12 +24,13 @@ from dataclasses import dataclass, field, replace
 
 from alasio.logger import logger
 
+from module.base.frames import save_frame
 from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_found
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
 from tasks.kibo.box_full import (
-    kibo_box_room, kibo_room_doubt, kibo_room_first, kibo_room_kept, kibo_room_special, last_room_text)
+    KiboBoxFull, kibo_box_room, kibo_room_doubt, kibo_room_first, kibo_room_kept, kibo_room_special, last_room_text)
 from tasks.kibo.camp_story import CampStory, condition_at
 from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
@@ -42,7 +43,7 @@ from tasks.kibo.progress import LIMIT
 from tasks.kibo.special import LEFT_SECONDS, RARE_SPECIES
 from tasks.kibo.stand import attackers_near
 from tasks.kibo.target import (
-    LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_LINK, camp_fights, camp_reborn, near_camps)
+    LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_LINK, camp_fights, camp_reborn, near_camps, species_around)
 from tasks.kibo.walk_limit import DETOUR
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.target import RouteTarget
@@ -72,6 +73,8 @@ ROUTES_PLANNED = 6
 COMPARE_SECONDS = 1800
 # Kibo caught at one stop
 STOP_CATCHES = 6
+# Pictures kept of look rounds that found nobody where a species never caught lives, log/empty_camp
+EMPTY_FRAMES_KEEP = 100
 # Before last_room_text()
 SPECIAL_ROOM_TEXT = '[KiboCollect] 这一轮结束 / the round ends: '
 # Seconds before a stop is looked at again: found empty, and a kibo that got away from the throws
@@ -323,6 +326,8 @@ class KiboCollectMixin:
     # The species never caught, and those of them that can still be reached in this round, the hardest first
     collect_missing = frozenset()
     collect_ranked = ()
+    # KiboSpecies id never caught -> when cards in this round likely caught one, see collect_likely()
+    _collect_likely = {}
 
     def kibo_collect_state(self):
         if getattr(self.config, 'is_template_config', False):
@@ -394,8 +399,10 @@ class KiboCollectMixin:
             # A catch may have taken the last place but those of harder ones
             self._farm_spared = self.collect_spared()
             stop.species = self.collect_species(stop, goal)
+            self.throws_log = []
             result = self.farm_wild_spot(stop, card=card, reserve=reserve, max_throws=max_throws, goal=goal,
                                          pack=caught > 0)
+            self.collect_likely(stop, result)
             logger.info(f'[KiboCollect] {stop.detail}: {result} {self.caught_kibo if result == "caught" else ""} '
                         f'{time.time() - before:.0f}s')
             if result == 'caught':
@@ -430,6 +437,12 @@ class KiboCollectMixin:
             return 'caught'
         if result in ('strong', 'special', 'bar', *KIBO_OVER):
             return result
+        if result == 'none' and not sighted and not self.kibo_spot_sighted and self.collect_left(stop, goal)[0]:
+            # Live 12-27: 蓝晶刺, three visits, and nothing told an empty camp from one that was looked past
+            for camera, image in self.kibo_look_views:
+                save_frame(image, 'empty_camp', '_'.join(map(str, (
+                    stop.plane, *map(round, stop.position), '-' if camera is None else round(camera)))),
+                           keep=EMPTY_FRAMES_KEEP, quick=True)
         if result == 'none' and self.kibo_spot_unnamed:
             # Left on purpose: no miss, and no empty camp
             return 'unnamed'
@@ -438,6 +451,37 @@ class KiboCollectMixin:
             return 'missed'
         # Knocked out before a card flew: a kibo is there, MISSED_VISITS counts it
         return 'none' if result in ('none', 'full') and not self.knocked_out else 'missed'
+
+    def collect_new_here(self, stop):
+        """
+        Returns:
+            int | None: KiboSpecies id of the one around the stop that was never caught, None if there are none or more
+        """
+        record = self.kibo_catch_record()
+        there = species_around(stop.target, trial=self.kibo_trial) | set(getattr(stop, 'members', ()))
+        new = [s for s in there if not record.count(s)]
+        return new[0] if len(new) == 1 else None
+
+    def collect_likely(self, stop, result):
+        """
+        A card that was used up and may have caught its kibo takes a place in the house. If the kibo was of a species
+        never caught, its first catch later in the round proves that none of those cards did. Live 12-27: four of them
+        at 灼加野猪 before its first catch, a stop with one still missing was passed over, and the round ended with four
+        places free.
+
+        Args:
+            stop (CollectStop):
+            result (str): Of farm_wild_spot() there
+        """
+        species = self.caught_kibo.id if result == 'caught' and self.caught_kibo is not None else None
+        if self.caught_count == 1 and (times := self._collect_likely.pop(species, None)):
+            KiboBoxFull.for_config(self.config).came_not(times)
+            logger.info(f'[KiboCollect] 之前那几张没抓到，奇波小屋多出 {len(times)} 个空位 / the first catch of '
+                        f'{self.caught_kibo.cn}: the cards before it caught none, {len(times)} places more')
+        # No number beside the lock: never caught
+        likely = sum(row['result'] == 'likely' and row['panel'] is None for row in self.throws_log)
+        if likely and result != 'caught' and (new := self.collect_new_here(stop)) is not None:
+            self._collect_likely.setdefault(new, []).extend(KiboBoxFull.for_config(self.config).came[-likely:])
 
     def collect_open(self, stops, state, done=()):
         """
@@ -711,6 +755,7 @@ class KiboCollectMixin:
         self.farm_cards_only = True
         self._farm_card_min = {}
         self._farm_spared = frozenset()
+        self._collect_likely = {}
         state = self.kibo_collect_state()
         caught = 0
         # Stops left in a fight in this round, and those left out of it: high above the ground, no place shows them

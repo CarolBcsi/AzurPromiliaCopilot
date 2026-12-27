@@ -902,7 +902,7 @@ class TestCatchCardConsumption:
                 h.move((300, 0))
                 return False
 
-            def aim_find(self, h, sweep=None):
+            def aim_find(self, h, sweep=None, **kwargs):
                 h.move((102, 24))
                 return True
 

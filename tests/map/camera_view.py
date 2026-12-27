@@ -13,11 +13,13 @@ class View:
     """The clock, the device and the cone in one: a frame takes `look` seconds, commands take their waits"""
 
     def __init__(self, monkeypatch, bearing=0., per_px=.35, seed=0, look=.3, noise=2., config=None, held=False,
-                 lag=(-.1, .3), takes=.9):
+                 lag=(-.1, .3), takes=.9, lost=0):
         self.now, self.bearing, self.per_px, self.held = 1000., bearing, per_px, held
         self.look, self.noise, self.random = look, noise, random.Random(seed)
         # Seconds from the end of a drag until the picture turns, and how long it does
         self.lag, self.takes = lag, takes
+        # Drags at the start that turn nothing
+        self.lost = lost
         self.turns, self.drags, self.looks = [], [], 0
         self.config, self.image = config, None
         clock = SimpleNamespace(time=lambda: self.now)
@@ -46,7 +48,9 @@ class View:
             elif part[0] == 'u' and last != down:
                 self.drags.append(last - down)
                 start = self.now + self.random.uniform(*self.lag)
-                if not self.held:
+                if self.lost:
+                    self.lost -= 1
+                elif not self.held:
                     turned = (last - down) * self.per_px * self.random.gauss(1., .05)
                     self.turns.append((start, start + self.takes, turned))
                 down = last = 0
