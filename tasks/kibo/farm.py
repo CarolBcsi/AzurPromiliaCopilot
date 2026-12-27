@@ -1030,6 +1030,8 @@ class KiboFarmMixin(WalkLimitMixin):
     _farm_beside = frozenset()
     # Species the collection keeps the last places from, see collect_spared()
     _farm_spared = frozenset()
+    # True if the last spot was left without a card because no name was read, see collect_name_needed()
+    kibo_spot_unnamed = False
     # time.time() of the last teleport, which makes the client show every respawn around the landing
     _farm_synced_at = 0.
     # The Stand outside of the alarm of the camp she goes to, None for any other camp; and the one of the camp she is
@@ -1526,6 +1528,7 @@ class KiboFarmMixin(WalkLimitMixin):
         if pack:
             look['pack'] = True
         bearing = self.kibo_look(**look)
+        self.kibo_spot_unnamed = False
         self.kibo_spot_sighted = bearing is not None
         self.kibo_spot_bar = False
         if bearing is not None:
@@ -1543,6 +1546,7 @@ class KiboFarmMixin(WalkLimitMixin):
                 extra['wanted'] = seen
             elif goal is not None and self.collect_name_needed(spot):
                 logger.info('[KiboCollect] its name was not read, and one that gets no card now lives here too')
+                self.kibo_spot_unnamed = True
                 return 'none'
             species = seen or spot.species
             flying = species is not None and species.id in FLYING_SPECIES
@@ -1612,6 +1616,7 @@ class KiboFarmMixin(WalkLimitMixin):
                 return 'strong'
             if goal is not None and self.collect_name_needed(spot):
                 logger.info('[KiboCollect] nothing names it, and one that gets no card now lives here too')
+                self.kibo_spot_unnamed = True
                 return 'none'
             if self._kibo_spot_has_aggro_bar():
                 self.field_tap(FIGHT_LOCKON)

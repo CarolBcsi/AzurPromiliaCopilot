@@ -78,6 +78,8 @@ MISSED_RETRY = 300
 # Visits in a row without a catch of the kibo there: the second one waits as long as an empty stop, after the last one
 # the stop is left for the day. Each visit costs up to five cards, eight at a good rate
 MISSED_VISITS = 3
+# Results of a visit no card could fly at: they tell nothing of how hard the kibo is to get
+NOT_TRIED = ('no_card', 'card_unreadable', 'strong')
 # Species the way goes to at a time with the hardest to get first: for one alone she would go back and forth
 HARDEST_AT_ONCE = 4
 
@@ -371,8 +373,8 @@ class KiboCollectMixin:
         Returns:
             str: 'caught' | 'none' (no wanted kibo in sight) | 'missed' | 'strong' (too strong for the team by its
                 plate) | 'special' (a special kibo was left here) | 'bar' (something with an HP bar fights her and
-                star-link did not select it) | one of KIBO_OVER, or a result that ends the run: 'no_card' |
-                'card_unreadable' | 'box_full'
+                star-link did not select it) | 'unnamed' (no name was read where one lives that gets no card now) |
+                one of KIBO_OVER, or a result that ends the run: 'no_card' | 'card_unreadable' | 'box_full'
 
         Pages:
             in: page_main, at the stop
@@ -426,6 +428,9 @@ class KiboCollectMixin:
             return 'caught'
         if result in ('strong', 'special', 'bar', *KIBO_OVER):
             return result
+        if result == 'none' and self.kibo_spot_unnamed:
+            # Left on purpose: no miss, and no empty camp
+            return 'unnamed'
         if result == 'none' and (sighted or self.kibo_spot_sighted) or result == 'full' and beside:
             # Not an empty camp (live 12-25: 蓝角刺, 25 s of aiming, and it was booked as empty)
             return 'missed'
@@ -747,9 +752,9 @@ class KiboCollectMixin:
                 self.kibo_box_full = True
                 break
             near_only = self.farm_near_only and result == 'none'
-            # Nothing is known of the kibo of the stop beside a special kibo, with a bar that may be an enemy's, and
-            # where a camp up high is not in sight
-            unknown = result in ('special', 'bar') or result == 'none' and self.kibo_unsure()
+            # Nothing is known of the kibo of the stop beside a special kibo, with a bar that may be an enemy's, where a
+            # name was not read, and where a camp up high is not in sight
+            unknown = result in ('special', 'bar', 'unnamed') or result == 'none' and self.kibo_unsure()
             if not near_only and not unknown:
                 state.learn(stop, result != 'none', refill=stop.reborn_seconds)
             missed = state.missed.get(stop.key, 0)
@@ -793,7 +798,7 @@ class KiboCollectMixin:
             for s in before & set(stop.wants):
                 if s not in first:
                     state.tried.pop(s, None)
-                elif not near_only and not unknown and s not in self._farm_spared:
+                elif not near_only and not unknown and s not in self._farm_spared and result not in NOT_TRIED:
                     # Of those after which a world boss of its kind is worth its cards, see collect_bosses()
                     state.tried[s] = state.tried.get(s, 0) + 1
             state.save()

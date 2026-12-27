@@ -183,6 +183,33 @@ class TestVisits:
         run.kibo_collect({SMALL}, goal=1)
         assert state.tried == tried
 
+    @pytest.mark.parametrize('result, tried, missed, learned', [
+        ('none', 1, 0, 1), ('missed', 1, 1, 1),
+        # No card flew, the kibo may be an easy one
+        ('no_card', 0, 0, 1), ('card_unreadable', 0, 0, 1), ('strong', 0, MISSED_VISITS, 1),
+        # And here nobody was looked at: no empty camp either
+        ('unnamed', 0, 0, 0)])
+    def test_visits_that_tell_nothing(self, tmp_path, monkeypatch, result, tried, missed, learned):
+        monkeypatch.setattr(collect, 'collect_stops',
+                            lambda species, locked=(), planes=(), trial=None: [stop('near', {SMALL: 1.})])
+        run, state, results = _Run(tmp_path, {}), FarmState(), [result]
+        run.kibo_collect_state = lambda: state
+        run.collect_visit = lambda stop, **kwargs: results.pop()
+        run.kibo_collect({SMALL}, goal=1)
+        assert not results and state.tried.get(SMALL, 0) == tried and state.missed.get('near', 0) == missed
+        assert state.learned.get('near', [0])[0] == learned
+
+    @pytest.mark.parametrize('sighted', [True, False])
+    def test_no_name_is_no_miss(self, tmp_path, sighted):
+        run = _Run(tmp_path, {})
+        run._farm_spared = frozenset()
+
+        def look(spot, **kwargs):
+            run.kibo_spot_sighted, run.kibo_spot_unnamed = sighted, True
+            return 'none'
+        run.farm_wild_spot = look
+        assert run.collect_visit(stop('near', {SMALL: 1.}), card='cheapest', reserve=0, goal=1) == 'unnamed'
+
     def test_kept_over_the_days(self):
         file = MemoryFile()
         state = FarmState(file, now=1798300000.)
@@ -269,7 +296,7 @@ class TestAim:
         spot = camp()
         spot.wants = {LIZARD: 1., ZAD: 1.}
         assert main.farm_wild_spot(spot, goal=1) == ('caught' if caught else 'none')
-        assert calls == [frozenset({LIZARD})] * caught
+        assert calls == [frozenset({LIZARD})] * caught and main.kibo_spot_unnamed == (not caught)
 
 
 def test_the_species_are_on_the_lists():

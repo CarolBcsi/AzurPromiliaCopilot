@@ -301,8 +301,7 @@ def collect_settings_changed(config):
         return False
     now = {key: config.cross_get('KiboCollect', 'KiboCollect', key) for key in KiboCollect.SETTINGS}
     before = file.load()
-    # In the file of a release before the setting it was off
-    if all(before.get(key, False) == value for key, value in now.items()):
+    if all(before.get(key, KiboCollect.SETTINGS_BEFORE.get(key, False)) == value for key, value in now.items()):
         return False
     file.save(now)
     return True
@@ -333,7 +332,9 @@ def collect_planes(order, counts, area='all'):
 
 class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
     # Those that say what there is to collect
-    SETTINGS = ('Scope', 'Goal', 'Area', 'WildEggs', 'Bosses')
+    SETTINGS = ('Scope', 'Goal', 'Area', 'WildEggs', 'Bosses', 'SpeciesOrder')
+    # What one was in the file of a release before the setting, if not off
+    SETTINGS_BEFORE = {'SpeciesOrder': 'fastest'}
     # Eggs taken out of nests in this run
     nest_eggs = 0
     # RouteTarget.key of the nests no walk from a stop got to in this run
