@@ -480,6 +480,8 @@ class GrowCharacter(UI):
                 if not DETAIL_LIST.drag(self):
                     break
                 unseen.reset()
+        # The same place closes it: that tap does not wait for the interval of the one that opened it
+        self.interval_clear(DETAIL_MORE, interval=3)
         for _ in self.loop(timeout=(10, 20), skip_first=False):
             if not self.appear(DETAIL_MORE_CHECK):
                 break
