@@ -972,6 +972,35 @@ def test_what_a_round_says_of_its_solver(tmp_path, monkeypatch, result, stars, b
     assert ui._mg_visit_begun is None
 
 
+@pytest.mark.parametrize('played, expected', [(False, (0, 0)), (True, (1, 0))])
+def test_a_tick_found_without_a_round_is_no_win_of_the_solver(tmp_path, monkeypatch, played, expected):
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(20405)
+    target = spec.to_route_target()
+    ui = scored_board(spec)
+    ui.config = SimpleNamespace(config_name='test')
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    ui._mg_stats, ui._mg_diag = MinigameStats(), lambda *a: None
+    ui._active_route_record = record(tmp_path)
+
+    def tick(*_, **__):
+        ui._mg_ticked = True
+        return True
+
+    def play(_):
+        # Three stars by its own count and no page: the tent proves them
+        ui._mg_stars = 3 if played else None
+        return FAILED
+
+    monkeypatch.setattr('tasks.explore.minigames.marker.log_marker_tick', tick)
+    monkeypatch.setattr('tasks.explore.minigames.chests_left.note', lambda *a: None)
+    ui.solver_for_type = lambda _: play
+    assert ui.collect_minigame(RouteStop(target.position, 'minigame', target=target)) == (FAILED if played else DONE)
+    entry = ui._mg_stats._entry(spec.type, time.time())
+    assert (entry['won'], entry['lost']) == expected
+
+
 def test_only_one_spot_of_a_losing_kind_is_planned(tmp_path):
     from tasks.explore.minigames.chests_left import places
 

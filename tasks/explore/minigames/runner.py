@@ -2638,13 +2638,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         except Exception as e:
             logger.warning(f'Minigame stats not kept: {e}')
 
-    def _mg_outcome(self, res, stars, before):
+    def _mg_outcome(self, res, before):
         """
         What a visit says of the solver. Most solvers only call three stars DONE, one star is a win all the same.
 
         Args:
             res (str): Of the visit
-            stars (int): Won in this round
             before (int): Stars the challenge had in the record
 
         Returns:
@@ -2653,7 +2652,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         before = max(before, self._mg_stars_before or 0)
         if before >= 3 or res != DONE and self._mg_nobody:
             return SKIP
-        if res == DONE or stars > before or self._mg_ticked:
+        if res == DONE or (self._mg_stars or 0) > before or self._mg_ticked:
             return DONE
         return MORE_STARS if res == FAILED and before else res
 
@@ -2950,7 +2949,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return SKIP
         before_chests = self.chest_count
         entries = getattr(getattr(self, '_active_route_record', None), 'entries', {})
-        stars_known, stars_now = entries.get(stop.target.key, {}).get('stars', 0), 0
+        stars_known = entries.get(stop.target.key, {}).get('stars', 0)
         self._mg_active_race = None
         self._mg_checked_totem = None
         self._mg_checked_grass = None
@@ -3104,9 +3103,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if spec.is_three_star:
             if (self._mg_stars or 0) > (self._mg_stars_before or 0) and not self._mg_seen_won(spec, before_chests):
                 self._mg_stars, res = None, FAILED
-            stars_now = self._mg_stars or 0
+        outcome = self._mg_outcome(res, stars_known)
+        if spec.is_three_star:
             res = self._mg_count_stars(stop, spec, res)
-        self._mg_stats_record(spec, self._mg_outcome(res, stars_now, stars_known))
+            if res == DONE and outcome == FAILED:
+                # Only its tent told it, after a visit that got no round: finished by hand or long ago
+                outcome = SKIP
+        self._mg_stats_record(spec, outcome)
         # A lower-tier reward can advance the regional total without
         # completing our separate three-star objective.
         changed = getattr(self, '_mg_changed_planes', None)
