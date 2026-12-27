@@ -631,6 +631,32 @@ class TestRead:
         state = main.story_tracker()
         assert state.quest.id == 322008 and state.target.id == 32200801 and state.goto
 
+    @image('story/jp_tracker_bright.webp')
+    def test_name_without_its_end_jp(self, main: SideQuest, jp):
+        # The marker lies over the end of the name and of the line, both white over the bright wings: the entry was read
+        # as the line of the one above (live 12-27)
+        main.side_active_quest = Quest.find(322008)
+        main.device.screenshot = lambda: main.device.image
+        state = main.story_tracker()
+        assert state.quest.id == 322008 and state.target.id == 32200802
+        assert main.story_tracker_box(state)
+
+    def test_what_is_no_name(self, jp):
+        main = SideQuest(Config('template'), device=SimpleNamespace())
+        assert not main.side_is_name('一期の縁結び')
+        main.side_active_quest = Quest.find(322008)
+        assert main.side_is_name('一期の縁結ひ')
+        # The main story above, a target, the scene
+        for text in ('to be continued...', '小玉につい', '小玉について進む', '縁結び'):
+            assert not main.side_is_name(text)
+
+    def test_name_without_a_line(self, jp):
+        # The line was not read: the quest is on the tracker, look again
+        main = SideQuest(Config('template'), device=SimpleNamespace())
+        main.side_active_quest = Quest.find(322008)
+        state = main.side_state(TrackerEntry(name='一期の縁結び', colour=0.))
+        assert state.quest.id == 322008 and state.target is None and not state.text
+
     @pytest.mark.parametrize('name, line, target', [
         # Over a bright scene the end or the beginning of the name is lost (JP live 12-26). Two others share its name
         ('一期の縁結び', '小玉について進む', 32200802),
