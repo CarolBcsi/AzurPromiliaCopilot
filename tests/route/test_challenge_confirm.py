@@ -388,14 +388,26 @@ def test_a_camp_with_nobody_and_no_chest_rests(record, monkeypatch):
     visit(ui, stop, record, NOON + DAY, True)
     assert record.available(target, now=NOON + 2 * DAY)
     visit(ui, stop, record, NOON + 2 * DAY, True)
-    # A new solver and a higher level bring nobody back. It is not done, and it was not lost: a week later it is visited
-    newer(monkeypatch, target)
+    # A higher level brings nobody back. It is not done, and it was not lost: a week later it is visited
     record.player_level = 80
     last = NOON + 2 * DAY + NOBODY_SECONDS
     assert not record.available(target, now=last - 1) and record.available(target, now=last)
     assert not record.counted(target) and not record.waits_for_solver(target)
     visit(ui, stop, record, last, True)
     assert not record.available(target, now=last + NOBODY_SECONDS - 1)
+    # A new solver may see the guards the old one did not: one visit, after that it rests again
+    newer(monkeypatch, target)
+    assert record.available(target, now=last + DAY)
+    visit(ui, stop, record, last + DAY, True)
+    assert not record.available(target, now=last + DAY + NOBODY_SECONDS - 1)
+
+
+def test_nobody_there_and_skipped_rests_too(record, monkeypatch):
+    target = camp()
+    for day in range(3):
+        record.nobody(target, now=NOON + day * DAY)
+        record.skipped(target, now=NOON + day * DAY)
+    assert not record.available(target, now=NOON + 2 * DAY + NOBODY_SECONDS - 1)
 
 
 @pytest.mark.parametrize('seen', [False, None])

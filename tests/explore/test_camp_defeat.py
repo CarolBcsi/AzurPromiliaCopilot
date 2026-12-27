@@ -76,8 +76,7 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
     ui.interact_rows = lambda keyword: [object()] * state(ui.bouts).rows
     ui.interact_until_gone = Mock(return_value=True)
     seen = list(readings)
-    monkeypatch.setattr(camp_defeat, 'read_guards', lambda ui, reader, corridor=None, timeout=None, known=(): seen.pop(0)
-                        if seen else Reading(EMPTY))
+    monkeypatch.setattr(camp_defeat, 'read_guards', lambda *args, **kwargs: seen.pop(0) if seen else Reading(EMPTY))
     specials = list(special) if special else []
     monkeypatch.setattr(camp_defeat, 'special_near', Mock(side_effect=lambda *a: specials.pop(0) if specials
                                                           else None))
@@ -497,8 +496,8 @@ def test_pl20316_a_chest_row_at_this_chest_opens_it_whatever_the_fix_says(monkey
 
 def test_pl10307_she_turns_to_the_guard_also_when_the_map_lost_her(monkeypatch):
     # JP 12-26 18:25: 13 s of reading, no fix on the picture after it, no turn, the lock-on took nothing, the guard at
-    # the left edge
-    guard = Reading(CONFIRMED, ((500084, 48, 137, 383, 24),))
+    # the left edge. One 4 m off is walked to first (test_camp_follow.py), this one is beside her
+    guard = Reading(CONFIRMED, ((500084, 48, 301, 383, 33),))
     camp = _camp(monkeypatch, pl=10307, readings=[guard], chest=lambda bouts: OPEN if bouts else SEALED)
     ui = camp[0]
     fix, looks = ui.minimap.update(), []
@@ -512,8 +511,8 @@ def test_pl10307_she_turns_to_the_guard_also_when_the_map_lost_her(monkeypatch):
     assert _run(*camp) == DONE and looks
     ui.camera_set.assert_not_called()
     turn = ui.joystick.camera_turn.call_args.args[0]
-    # Beside her: 37 degrees off on the screen, from the camera behind her
-    assert -90. < turn < -80.
+    # 25 degrees off on the screen, from the camera behind her
+    assert -110. < turn < -100.
     assert ui._mg_settle.call_args_list[-2].args == (camp_defeat.TURN_SECONDS,)
     ui.field_fight.assert_called_once()
 
@@ -526,16 +525,16 @@ def test_the_turn_to_a_guard(tag, turn):
 
 
 @pytest.mark.parametrize('after, bouts', [(UNKNOWN, 0), (EMPTY, 1), (CONFIRMED, 1)])
-@pytest.mark.parametrize('x', [137, 600])
+@pytest.mark.parametrize('x', [301, 600])
 def test_what_a_wide_turn_shows_is_read_before_the_bout(monkeypatch, x, after, bouts):
-    # Turned by 85 degrees she looks at a side no reading has seen: another kibo may stand there
-    guard = Reading(CONFIRMED, ((500084, 48, x, 383, 24),))
+    # Turned by 105 degrees she looks at a side no reading has seen: another kibo may stand there
+    guard = Reading(CONFIRMED, ((500084, 48, x, 383, 33),))
     looks = [guard, Reading(after, guard.guards if after == CONFIRMED else ())]
     camp = _camp(monkeypatch, pl=10307, readings=looks, chest=lambda bouts: OPEN if bouts else SEALED)
     pictures = []
     monkeypatch.setattr(camp_defeat, 'save_frame', lambda image, folder, name, **kw: pictures.append(name) or name)
     _run(*camp)
     # Right before her there is nothing new to read
-    assert camp[0].field_fight.call_count == (bouts if x == 137 else 1)
+    assert camp[0].field_fight.call_count == (bouts if x == 301 else 1)
     # A bout with no guard in view leaves its picture
-    assert pictures == (['T12_pl10307_turned'] if x == 137 and after == EMPTY else [])
+    assert pictures == (['T12_pl10307_turned'] if x == 301 and after == EMPTY else [])

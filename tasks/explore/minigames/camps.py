@@ -22,6 +22,8 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 # Seconds for camp_defeat / camp_catch at a camp of wild kibo, before the ordinary 180 s
 # PL20288 12-15 21:55-22:01: five bouts with the Lv.68 ELITE ran out the old 330 s mid-fight
 CATCH_SECONDS = 480
+# Metres from where the guards spawn within which she sees that nobody is there
+SPAWN_SEEN_M = 4.
 # 清除凶兽波次 2/3. The narrow slash frequently reads as a 1 on the grey screen (PL10096, PL20122).
 OCR_WAVE_CURRENT = Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT')
 OCR_WAVE_TOTAL = Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL')
@@ -1238,6 +1240,12 @@ def _clear_camp(ui, spec):
         if outcome is not None:
             return outcome
         deadline = time.monotonic() + 180
+    # Nobody after the whole look round. That is so for the visit only at its end, before the empty place of the chest
+    nobody = ui._mg_nobody
+    if nobody:
+        ui._mg_nobody = None
+    # If she was where the guards spawn after that was looked at
+    stood = False
     checked = set()
     fights = 0
     last_win = False
@@ -1370,6 +1378,7 @@ def _clear_camp(ui, spec):
             here = _position(ui)
         if here is None or math.dist(here, spec.pos[:2]) > spec.range:
             return FAILED
+        stood = stood or 0 in checked and math.dist(here, guards[0][:2]) <= SPAWN_SEEN_M
         if offset and not fights and not visited_anchor and math.dist(here, spec.pos[:2]) <= 1.4:
             visited_anchor = _offset_visit(ui, spec, spec.pos)
         if waves and not fights and cleared is None and not visited_core:
@@ -1497,7 +1506,7 @@ def _clear_camp(ui, spec):
             if not waves and not fights and ui._mg_nobody is not False:
                 # She stood where the guards spawn and now where the chest is. Kibo do not come by themselves, for those
                 # the whole look round counts (camp_defeat.py)
-                looked = ui._mg_nobody or not (roster and roster.catchable) and 0 in checked
+                looked = nobody or not (roster and roster.catchable) and stood
                 ui._mg_nobody = False if chest_indicators(ui) else \
                     looked and math.dist(here, reward[:2]) <= 1.8 or None
             if (spec.id == 20316 and spec.type == 12 and game_lang() == 'cn'

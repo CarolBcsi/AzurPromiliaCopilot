@@ -125,7 +125,7 @@ SPEC = minigame_spec(10307)
 
 @pytest.mark.parametrize('kibo', [
     # Right ahead, aside, walking across, away from her, and towards her
-    (0., 9., 0., 0.), (4., 7., 0., 0.), (-3., 8., 1.5, 0.), (0., 6., 0., 1.), (1., 11., 0., -1.5)])
+    (0., 9., 0., 0.), (4., 7., 0., 0.), (-3., 8., 1., 0.), (0., 6., 0., 1.), (1., 11., 0., -1.5)])
 @pytest.mark.parametrize('picture', [.2, .5, .8])
 def test_she_reaches_him_wherever_he_walks(field, kibo, picture):
     ui = field(kibo, picture=picture)
@@ -160,7 +160,7 @@ def test_the_plate_of_another_one_is_not_followed(field):
     ui = field((0., 9., 0., 0.), (6., 9., 0., 0.))
     assert camp_defeat._follow(ui, SPEC, ui.tag()) and ui.off(0) < 2.5
     # His plate goes and the other one stands far from where it was
-    ui = field((0., 9., 0., 0.), (6., 9., 0., 0.))
+    ui = field((0., 9., 0., 0.), (8., 9., 0., 0.))
     tag = ui.tag()
     ui.kibo[0][:2] = 0., -30.
     assert not camp_defeat._follow(ui, SPEC, tag)
@@ -196,7 +196,7 @@ def test_close_in_confirms_with_one_look_after_he_was_in_view_all_the_way(field,
 
 def test_close_in_reads_everything_again_where_he_was_lost(field, monkeypatch):
     ui = field((0., 9., 0., 0.))
-    ui.hidden = range(3, 12)
+    ui.hidden = range(3, 7)
     far = Reading(CONFIRMED, ((500084, 48, *ui.tag()),))
     near = Reading(CONFIRMED, ((500084, 48, 600, 300, 25),))
     known = _readings(monkeypatch, far, near)

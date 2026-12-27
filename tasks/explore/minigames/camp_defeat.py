@@ -60,21 +60,21 @@ LOOK_STEPS = 6
 BESIDE = 1.5
 # Degrees of a turn to a guard after which the tags are read once more before the bout: half the screen is 46
 WIDE_TURN = 45.
-# A provoke needs a guard in reach: his plate is this big, 1.9 m from her (PL20288: 14 to 20 px tags out of reach, 30 to
-# 35 px beside her). Up to CLOSE_TRIES walks to one, each followed by a reading of up to CLOSE_READ s
-PLATE_REACH = 1.5
+# Metres from her within which a guard is provoked, by the size of his plate (PL20288: 14 to 20 px tags out of reach, 30
+# to 35 px beside her; 24 px is 1.7 m). Up to CLOSE_TRIES walks to one, each followed by a reading of up to CLOSE_READ s
+REACH_M = 2.2
 CLOSE_TRIES = 3
 CLOSE_READ = 5.
-# Seconds of one walk, 16 m of running
-FOLLOW_SECONDS = 4.
-# Size of his plate up to which she runs, 3 m from her, and seconds between two pictures up to which she does: a run is
-# 5 m a second, and past him (PL20297 12-16 18:24, the small 啵啵丁)
-RUN_PLATE = 1.25
+# Seconds of one walk
+FOLLOW_SECONDS = 8.
+# Metres to him up to which she runs, and seconds between two pictures up to which she does: a run is 5 m a second, and
+# past him (PL20297 12-16 18:24, the small 啵啵丁)
+RUN_M = 3.7
 RUN_PICTURE = .6
 # Seconds without his plate after which the walk ends, and how far it may be from where it was, px and px per second: he
-# walks 1.5 m in one, half of that is his and half is hers
+# walks 1.5 m in one, that is 130 px where the plate is of normal size
 LOST_SECONDS = 1.
-PLATE_MOVES = 80, 200
+PLATE_MOVES = 60, 150
 # Degrees to a guard from which the view is turned to him before the walk: at 30 his plate is at the edge of what is not
 # covered by buttons
 FACE_FIRST = 20.
@@ -165,6 +165,18 @@ def tag_bearing(camera, tag):
     if math.hypot(*view_spot(body, metres)) < BESIDE:
         return (camera + math.degrees(math.atan((body - 640) / CAMERA_FOCAL))) % 360
     return (camera + view_turn(body, metres)) % 360
+
+
+def _metres_to(body, size):
+    """
+    Args:
+        body (float): x of a kibo on the screen
+        size (float): Of its plate
+
+    Returns:
+        float: From her
+    """
+    return math.hypot(*view_spot(body, plate_metres(size)))
 
 
 def in_corridor(ui, spec, guard, plate):
@@ -457,7 +469,8 @@ def _follow(ui, spec, tag):
     # The icon is right of the tag (camp_labels.PLATE_DX)
     icon = x + 3 * h, y + h // 2
     turn = view_turn(x + 1.5 * h, plate_metres(size))
-    logger.info(f'T12 pl={spec.id}: going to the guard under {tag}, {plate_metres(size):.1f} m by its tag, {turn:.0f}°')
+    logger.info(f'T12 pl={spec.id}: going to the guard under {tag}, '
+                f'{_metres_to(x + 1.5 * h, size):.1f} m off by its tag, {turn:.0f}°')
     if abs(turn) > FACE_FIRST and ui.joystick.camera_turn(turn):
         ui._mg_settle(TURN_SECONDS)
         icon = plate_after(*icon, size, turn) or (640, icon[1])
@@ -471,7 +484,7 @@ def _follow(ui, spec, tag):
             if _busy(ui):
                 return False
             image = ui.device.image
-            reach = PLATE_MOVES[0] + PLATE_MOVES[1] * (now - seen)
+            reach = PLATE_MOVES[0] + PLATE_MOVES[1] * min(now - seen, LOST_SECONDS)
             plate = min(ui.field_plates_shown(), key=lambda plate: math.dist(plate.icon, icon), default=None)
             slow, last = now - last > RUN_PICTURE, now
             if plate is None or math.dist(plate.icon, icon) > reach:
@@ -483,11 +496,12 @@ def _follow(ui, spec, tag):
                 continue
             icon, seen = plate.icon, now
             size = plate_scale(image, plate) or size
-            if size >= PLATE_REACH:
-                logger.info(f'T12 pl={spec.id}: in reach of the guard at {icon}, plate {size:.2f}')
+            metres = _metres_to(plate.body[0], size)
+            if metres <= REACH_M:
+                logger.info(f'T12 pl={spec.id}: in reach of the guard at {icon}, {metres:.1f} m by his plate')
                 return True
             turn = view_turn(plate.body[0], plate_metres(size))
-            ui.joystick.steer(ui.joystick.camera + turn, run=size < RUN_PLATE and not slow)
+            ui.joystick.steer(ui.joystick.camera + turn, run=metres > RUN_M and not slow)
             started = True
     return False
 
@@ -503,7 +517,7 @@ def _close_in(ui, spec, reader, corridor, reading):
     """
     for _ in range(CLOSE_TRIES):
         target = max(reading.guards, key=lambda tag: tag[4])
-        if target[4] / TAG_PX >= PLATE_REACH:
+        if _metres_to(target[2] + 1.5 * target[4], target[4] / TAG_PX) <= REACH_M:
             break
         reached = _follow(ui, spec, target[2:])
         # He was in view all the way: one look more at every plate there confirms it
