@@ -63,7 +63,7 @@ LOOKS_UNREAD = 3
 # 0.3.90 wrote 'checked' for a finish without chests, that is nothing to claim
 RACE_FINISHES = ('gold', 'close', 'cleared')
 # What a challenge keeps when it is won again
-KEPT = 'stars', 'counted', 'finish', 'chests'
+KEPT = 'stars', 'counted', 'finish', 'chests', 'panel'
 # Visits only for the chests of a won challenge before nobody comes for them any more
 CHEST_VISITS = 6
 # A challenge with neither its enemies nor its chest there on this many server days rests for NOBODY_SECONDS, also at a
@@ -157,6 +157,7 @@ class RouteRecord:
         # 'seen': days a daily chest spot was looked at, 1 filled or 0 empty,
         # 'nobody': server days a challenge had nobody and no chest there since anything of it was last seen,
         # 'chests': of a challenge with stars, see chests_left() and look_at_chests(),
+        # 'panel': day the 探索度 panel counted every challenge of its region, see panel_counts(),
         # 'tries', 'solver', 'level': tries of a challenge its solver lost, with which version and 星识等级}
         self.entries = file.load().get('targets', {})
         # 星识等级 of the account, 0 if not known
@@ -220,10 +221,41 @@ class RouteRecord:
     def counted(self, target):
         """
         Returns:
-            bool: If the panel counts a challenge: done, or won with one star or more
+            bool: If the panel counts a challenge: done, won with one star or more, or its whole region is counted
         """
+        return self._won(target) or self.panel_only(target)
+
+    def _won(self, target):
         entry = self.entries.get(target.key, {})
         return entry.get('status') == 'done' or entry.get('stars', 0) > 0
+
+    def panel_only(self, target):
+        """If the panel counts a challenge that is neither done nor has a star here: another round adds nothing to it"""
+        return bool(self.entries.get(target.key, {}).get('panel')) and not self._won(target)
+
+    def panel_counts(self, targets, full, now=None):
+        """
+        The 探索度 panel tells how many challenges of a region are finished. With all of them it tells of each: one
+        without a star here was won by hand, or in a round that was taken for lost. Its stars nobody knows, so that
+        and its status stay what they are.
+
+        Args:
+            targets: All challenges of a region
+            full (bool): If the panel counts all of them, else it does not tell which
+
+        Returns:
+            list: Those it newly tells of
+        """
+        if not full:
+            for target in targets:
+                self.entries.get(target.key, {}).pop('panel', None)
+            return []
+        now = time.time() if now is None else now
+        found = [t for t in targets if not self.counted(t)]
+        for target in found:
+            entry = self.entries.setdefault(target.key, {'status': 'skipped', 'time': int(now), 'until': 0})
+            entry['panel'] = server_day(now)
+        return found
 
     def _spot_days(self, target, now=0., found=None):
         """
@@ -382,7 +414,8 @@ class RouteRecord:
     def look_at_chests(self, targets, now=None):
         """
         Until 0.4.61 the record did not tell if the chests of a won challenge were opened. Each gets one look,
-        LOOKS_A_DAY a day; one that was not reached comes after the others.
+        LOOKS_A_DAY a day; one that was not reached comes after the others. So does one that only the panel counts, if a
+        round of it was booked as lost: that one was won, then.
 
         Args:
             targets: Challenges whose chests stand near their tent
@@ -392,7 +425,8 @@ class RouteRecord:
         """
         today = server_day(time.time() if now is None else now)
         left = LOOKS_A_DAY - sum(e.get('chests', {}).get('look') == today for e in self.entries.values())
-        waiting = [t for t in targets if self.counted(t) and not self.to_claim(t)
+        waiting = [t for t in targets if not self.to_claim(t)
+                   and (self._won(t) or self.panel_only(t) and self.entries[t.key].get('tries'))
                    and 'open' not in self.entries[t.key].get('chests', {})
                    and self.entries[t.key].get('chests', {}).get('look') != today]
         waiting.sort(key=lambda t: self.entries[t.key].get('chests', {}).get('look', 0))
@@ -488,7 +522,8 @@ class RouteRecord:
         days = sorted(days)
         out = {'status': 'failed', 'time': int(now), 'fails': fails}
         if target.kind == 'minigame':
-            out.update({k: entry[k] for k in ('rewards', 'stars', 'finish', 'chests', 'nobody') if k in entry})
+            out.update({k: entry[k] for k in ('rewards', 'stars', 'finish', 'chests', 'panel',
+                                              'nobody') if k in entry})
             out.update(self._solver_tries(target, entry, tried))
         if days:
             out['days'] = days
@@ -604,7 +639,7 @@ class RouteRecord:
         out = {'status': 'skipped', 'time': int(now), 'until': until}
         if getattr(target, 'kind', '') == 'minigame':
             out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level', 'finish', 'chests',
-                                              'nobody') if k in entry})
+                                              'panel', 'nobody') if k in entry})
             out['until'] = max(until, self._nobody_until(target, now))
             if len(out.get('nobody', ())) >= NOBODY_DAYS:
                 out.update(self._solver_tries(target, entry, False))
