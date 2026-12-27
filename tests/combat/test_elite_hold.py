@@ -279,6 +279,26 @@ def test_a_place_that_is_not_known(world):
     assert main.field_elite_near() is None
 
 
+def test_a_place_lost_on_the_same_picture(world):
+    """The look for a special kibo goes first in every round, and it searches the whole map for a place too old"""
+    main = world(frame('combat/manual_wave'))
+    main.special_look_now = lambda: None
+    main.minimap.map, main.minimap.pending = object(), None
+
+    def update(image, rotation):
+        # As MinimapTracker: a place of the whole map counts when a second search finds it too
+        if main.minimap.pending is None:
+            main.minimap.position, main.minimap.pending = None, (0., 9999.)
+        else:
+            main.minimap.position = main.minimap.pending
+
+    main.minimap.update = update
+    assert Guarded.field_special_kibo(main) is None and main.minimap.pending
+    assert main.field_elite_near() is not None
+    main.device.image = main.device.image.copy()
+    assert main.field_elite_near() is None
+
+
 PLATE = 'Lv.63ELITE'
 GUARD = ProvenEnemy(('蓝',), (62, 63), CAMP.pos[:2], 18.)
 
