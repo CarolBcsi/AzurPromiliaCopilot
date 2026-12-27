@@ -884,6 +884,28 @@ def _ended(ui):
     return False
 
 
+def _rings_gone(ui, pos):
+    """
+    Returns:
+        bool: If three pictures beside the pillar, with the goals of the challenge up, show none of its rings
+    """
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    absent = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=4)):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not _active(ui):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if fix.position is None or math.dist(fix.position, pos[:2]) > 2.8:
+            return False
+        if _ring_words(OCR_MG_INTERACT.detect_and_ocr(ui.device.image)):
+            return False
+        absent += 1
+        if absent >= 3:
+            return True
+    return False
+
+
 def _rotary(ui, spec, pos, path, known=0):
     """
     Turn the rings of one pillar. The goal does not move with it: once both pillars stand right the sign of the child
@@ -918,6 +940,10 @@ def _rotary(ui, spec, pos, path, known=0):
             return 'unopened'
     for count, layer in enumerate(path, 1):
         if not _press(ui, pos, RINGS, layer=layer):
+            if count > 1 and _rings_gone(ui, pos):
+                # The press before was the last one, its rings left after the look at them
+                logger.info(f'T14 pl={spec.id}: rotary pillar at {pos[:2]} solved with {count - 1} presses')
+                return 'locked'
             return ENDED if _ended(ui) else FAILED
         # Either the controls leave and come back, or (PL10210 10:47 wave 7b) they stay while the layer
         # turns: its glyph changed between frames 5849097238 and 5849098167 with the rows in place.

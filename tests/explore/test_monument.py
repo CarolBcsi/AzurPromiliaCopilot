@@ -4,6 +4,7 @@ import math
 from dataclasses import replace
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from tasks.explore.minigames import monument, runner
@@ -79,7 +80,9 @@ class Board:
 
     def loop(self, *, skip_first, timeout):
         assert not skip_first
-        return range(4)
+        for look in range(4):
+            self.device.image = np.full(4, look)
+            yield look
 
     def is_in_main(self):
         return True
@@ -174,6 +177,35 @@ def test_a_press_that_left_the_pillar_up_is_made_once_more(monkeypatch, taken, c
     assert board._toggle(ui.pillar) is (taken <= 2)
     assert ui.clicks == ['按压'] * clicks
     assert (ui.pillar in board.raised) is (taken > 2)
+
+
+@pytest.mark.parametrize('looks, clicks', [
+    # What the pictures after the press show, the last one goes on
+    ([False, True], 1), ([None], 1), ([None, True], 2), ([True], 2)])
+def test_a_second_press_needs_two_pictures_of_the_old_state_and_none_of_the_new(monkeypatch, looks, clicks):
+    # audit 12-27: a look at the new colour and then the old one is an effect or a neighbour in view
+    ui = Board(monkeypatch)
+    ui.active = True
+    board = monument.MonumentSquare(ui, ui.spec)
+    seen = {}
+
+    def up(_image):
+        if not ui.clicks:
+            return True
+        n = seen[len(ui.clicks)] = seen.get(len(ui.clicks), -1) + 1
+        return looks[min(n, len(looks) - 1)]
+
+    monkeypatch.setattr(monument, 'pillar_up', up)
+    assert not board._toggle(ui.pillar)
+    assert ui.clicks == ['按压'] * clicks
+
+
+def test_one_picture_that_stands_still_is_no_second_look(monkeypatch):
+    ui = Board(monkeypatch, 'ignored_press')
+    ui.active = True
+    ui.loop = lambda **kw: range(4)
+    board = monument.MonumentSquare(ui, ui.spec)
+    assert not board._toggle(ui.pillar) and ui.clicks == ['按压']
 
 
 def test_a_pressed_pillar_beside_the_view_is_looked_at_before_the_next_press(monkeypatch):
@@ -708,7 +740,7 @@ def test_pl20385_short_walk_timeout_still_requires_the_exact_pillar_and_transiti
         ui.failure = 'ignored_press'
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('按压', '按压'))
     assert board._toggle(pillar) == (bad is None)
-    assert ui.clicks == (['按压'] * (2 if bad == 'unchanged' else 1) if bad in (None, 'unchanged') else [])
+    assert ui.clicks == (['按压'] if bad in (None, 'unchanged') else [])
     assert (pillar in board.raised) == (bad is not None)
     assert not ui.tried_reward
 
@@ -778,7 +810,7 @@ def test_20385_switch_walk_around_the_verified_tablet(monkeypatch, bad):
         ui.appear = lambda *a, **k: False
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('按压', '按压'))
     assert board._toggle(point) is (bad is None)
-    assert ui.clicks == (['按压'] * (2 if bad == 'unchanged' else 1) if bad in (None, 'unchanged') else [])
+    assert ui.clicks == (['按压'] if bad in (None, 'unchanged') else [])
     assert (point in board.raised) == (bad is not None)
     assert not ui.tried_reward
     if bad is None:

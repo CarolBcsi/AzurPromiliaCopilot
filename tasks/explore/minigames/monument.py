@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -596,6 +597,26 @@ class MonumentSquare:
             return False
         return self._row(START, click=True)
 
+    def _still(self, point, before):
+        """
+        Returns:
+            bool: If two different pictures in a row show the switch as it was, and none before them as it should be
+        """
+        last = None
+        for _ in self.ui.loop(skip_first=False, timeout=2.0):
+            if not self.ui.is_in_main() or not self._active():
+                return False
+            image, state = self.ui.device.image, self._pillar_state(point)
+            if state is (not before):
+                return False
+            if state is not before:
+                last = None
+            elif last is None:
+                last = image
+            elif not np.array_equal(last, image):
+                return True
+        return False
+
     def _check_ring(self, point):
         return (self.spec.id == 10182 and game_lang() == 'cn'
                 and point == (221.053, 350.491, 142.784))
@@ -849,6 +870,7 @@ class MonumentSquare:
         for again in ((True, False) if plain else (False,)):
             if not self._row(PRESS, click=True):
                 return False
+            self.switch_seen = False
             self.ui._mg_settle(1.0)
             for turn in ((False, True) if stance or plain else (False,)):
                 if turn and self.ui.minimap.position is not None:
@@ -861,12 +883,10 @@ class MonumentSquare:
                     return True
             if not again or not self.ui.is_in_main() or not self._active():
                 break
-            state = self._pillar_state(point)
-            logger.info(f'T13 pl={self.spec.id}: the pillar at {point[:2]} was {"up" if before else "down"} and reads '
-                        f'{ {True: "up", False: "down"}.get(state, "unknown")} after the press, from '
-                        f'{self.ui.minimap.position}')
-            if state is not before:
+            if self.switch_seen or not self._still(point, before):
                 break
+            logger.info(f'T13 pl={self.spec.id}: the pillar at {point[:2]} is still {"up" if before else "down"} '
+                        f'after the press, from {self.ui.minimap.position}, pressing once more')
             # The game did not take it: a press that was taken shows
         if self.spec.id == 20388 and not before and game_lang() == 'cn':
             from tasks.explore.minigames.monument_fork import verify_west_lift
@@ -895,6 +915,7 @@ class MonumentSquare:
             else:
                 state = _night_pillar(self.ui.device.image) if check_light else self._pillar_state(point)
             if state is (not before):
+                self.switch_seen = True
                 stable += 1
                 if stable == 2:
                     self.raised.symmetric_difference_update({point})

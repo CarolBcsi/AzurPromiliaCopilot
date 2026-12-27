@@ -198,6 +198,28 @@ def test_a_press_that_was_not_taken_is_made_up_by_the_other_combinations(clock, 
     assert game.repaired and 12 < game.ring_presses <= 12 + 64
 
 
+def test_a_pillar_solved_by_a_combination_is_seen_at_the_press_after_it(clock, monkeypatch):
+    # Its rings are still there 1.2 s after the press, the next press finds none
+    game = Altar(clock, monkeypatch, deaf=(3,))
+    pressed, last = [-9.], [[]]
+    click, rows = game.click, game.rows
+
+    def press(word):
+        if word in altar.RINGS:
+            pressed.append(clock.now)
+        click(word)
+
+    def read(_image):
+        if clock.now - pressed[-1] >= 1.5:
+            last[0] = rows()
+        return last[0]
+
+    game.ui.device.click = press
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', read)
+    assert altar.altar(game.ui, game.spec) == DONE
+    assert game.repaired and 12 < game.ring_presses <= 12 + 64
+
+
 def test_a_challenge_that_ended_on_the_way_is_opened_once_more(clock, monkeypatch):
     # 12-25 16:53: 59 to 62 s from 开启 to the first pillar
     game = Altar(clock, monkeypatch, flight=35.)
