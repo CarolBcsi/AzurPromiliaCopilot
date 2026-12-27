@@ -59,15 +59,16 @@ DOUBT, DOUBT_SHOWN, AGREE = 3.5, 9., 7.
 READ, READ_STILL, STROLLS = .6, .2, 1.5
 # Metres from what was read to a place on the side of the fence it was on up to which it is taken to be there still
 SAME_SIDE = 1.2
-# Degrees of one turn of the view, a single drag, and when it turns: from .15 s after its start, for .2 s (182 turns of
-# the rounds of 12-26 and 12-27; 1.1 s until then, and for a second after a turn the Dulu were taken to be up to 57
-# degrees beside where they were). How far a drag turns is measured by the walks (CameraDrag): here the stick is held
+# Degrees of one turn of the view, a single drag, and when it turns: from .2 s after its start, for .4 s. On the film of
+# 20111 (12-24 15:36, the stick held) 67 % of a turn were still to go .3 s after the order, 23 % after .5 s and nothing
+# after .65 s, in 39 turns of 31 to 126 degrees. It was 1.1 s here until then, and for a second after a turn the Dulu
+# were taken to be up to 57 degrees beside where they were. How far a drag turns is measured by the walks (CameraDrag)
 TURN_MOST = 126.
-DRAG_START, DRAG_SECONDS = .15, .2
+DRAG_START, DRAG_SECONDS = .2, .4
 # A device that is slower shows it by the cone: how long a turn takes is the middle of the last TURN_KEPT that the cone
 # told. The turn goes on while the cone is short of TURN_DONE of it, up to so many seconds after its start. The cone may
 # be TURN_BESIDE of the turn before its start or past its end
-TURN_DONE, TURN_LONGEST, TURN_BESIDE, TURN_KEPT = .85, 1.3, .15, 5
+TURN_DONE, TURN_LONGEST, TURN_BESIDE, TURN_KEPT = .85, 2., .15, 5
 # Degrees beside the middle of the view up to which a Dulu is on the screen
 VIEW = 31.
 # What a marker says about the direction counts this much against where its Dulu should be, up to so many degrees

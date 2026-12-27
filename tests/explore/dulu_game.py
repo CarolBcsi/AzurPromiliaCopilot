@@ -71,14 +71,13 @@ class Errors:
     posts: int = 3
     steps: int = 2
     # A drag turns the camera by what was asked (CameraDrag), 3 of 39 much less. Seconds from its start until the view
-    # moves, and until it stands: the bearings of the Dulu after 182 turns of the rounds of 12-26 and 12-27, in the
-    # pictures .1, .2, .3 s after the order 0, .1 and .95 of a turn of up to 70 degrees are done, .9 of a longer one
-    # after .4 s; and 9 turns with the marker of a chest on the screen. It was 1.1 s here until then
+    # moves, and from then until it stands: 39 turns on the film of 20111 (12-24 15:36), the stick held. While she
+    # stands it takes longer
     turn: float = 1.
     turn_spread: float = .055
     turn_weak: float = .08
-    turn_start: float = .15
-    turn_seconds: float = .2
+    turn_start: float = .2
+    turn_seconds: float = .45
     # Seconds the drag itself takes, nothing else is done meanwhile
     drag: float = .25
 
