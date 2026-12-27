@@ -361,14 +361,23 @@ class SideQuest(SideJournal, StoryQuest):
         """
         state = side_quest_state(entry)
         active = self.side_active_quest
-        if active is not None and (state is None or state.quest.id != active.id) \
-                and may_be_quest(active.text(game_lang()), entry.name):
+        if self.side_is_name(entry.name) and (state is None or state.quest.id != active.id):
             # 一期の縁結び of 一期の縁結び・2 over a bright scene is the name of another one (JP live 12-26). Its
-            # target tells
+            # target tells, one without a line is to be read again
             cut = side_quest_state(entry, quest=active)
-            if cut.target is not None and cut.target.quest == active.id:
+            if not cut.text or (cut.target is not None and cut.target.quest == active.id):
                 return cut
         return state
+
+    def side_is_name(self, text):
+        """
+        Returns:
+            bool: If a line of the HUD tracker may be the name of the quest being done, without its end or first letter
+        """
+        active = self.side_active_quest
+        if active is None or not may_be_quest(active.text(game_lang()), text):
+            return False
+        return match_target(active, text) is None
 
     def side_is_active(self, quest):
         """
@@ -473,9 +482,10 @@ class SideQuest(SideJournal, StoryQuest):
             tuple | None: Area of the side quest's name in the HUD tracker, None if it is not there
         """
         image = tracker_image(self.device.image, self.quest_type)
-        for entry in tracker_entries(image, OCR_TRACKER.detect_and_ocr(image)):
+        for entry in tracker_entries(image, OCR_TRACKER.detect_and_ocr(image), self.side_is_name):
             read = self.side_state(entry)
-            if read is not None and read.quest == state.quest and entry.box:
+            # One without its line may be another quest of the same name
+            if read is not None and read.text and read.quest == state.quest and entry.box:
                 return entry.box
         return None
 
@@ -494,7 +504,7 @@ class SideQuest(SideJournal, StoryQuest):
                 self.ui_additional()
                 continue
             image = tracker_image(self.device.image, self.quest_type)
-            entries = tracker_entries(image, OCR_TRACKER.detect_and_ocr(image))
+            entries = tracker_entries(image, OCR_TRACKER.detect_and_ocr(image), self.side_is_name)
             state = None
             # Blue entries of 长路余音 first
             for entry in sorted(entries, key=lambda e: not (e.colour <= SIDE_COLOUR)):

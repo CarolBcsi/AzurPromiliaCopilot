@@ -205,11 +205,13 @@ def line_kind(text):
     return ''
 
 
-def tracker_entries(image, results):
+def tracker_entries(image, results, is_name=None):
     """
     Args:
         image (np.ndarray): Screenshot, RGB
         results (list[BoxedResult]): OCR of OCR_TRACKER, top to bottom
+        is_name (callable): is_name(text) -> bool, if a line the data does not know is the name of the quest being
+            done, read without its end
 
     Returns:
         list[TrackerEntry]: Tracked quests, top to bottom
@@ -232,6 +234,10 @@ def tracker_entries(image, results):
         # white left of it like a bullet (live 12-04). Else a target starts with its white bullet, whatever is behind
         # its text (live 12-04: a kibo's glowing blue spikes behind 带驮驮龙回去 made the line look coloured, a name)
         kind = line_kind(text)
+        if not kind and is_name is not None and is_name(text):
+            # White over a bright scene, the marker over its end: 一期の縁結び of 一期の縁結び・2 was taken for a target
+            # of the entry above (JP live 12-27)
+            kind = 'name'
         bullet = kind == 'target' or (kind != 'name' and has_bullet(image, result.box))
         colour = None if bullet else line_colour(image, result.box)
         if kind == 'name' and colour is None:

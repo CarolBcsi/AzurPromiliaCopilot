@@ -93,16 +93,32 @@ class CardOcr(Ocr):
             super()._log(result, start_time)
 
 
+def cell_ocrs(half, y1, y2, name):
+    """
+    Args:
+        half (int): Half the width of the box, round the middle of the card
+        y1 (int): Top of the box below the middle of the card
+        y2 (int): Bottom
+
+    Returns:
+        list[list[CardOcr]]: One OCR box per card, by row and column
+    """
+    return [
+        [
+            CardOcr((CARD_X0 + c * CARD_DX - half, CARD_Y[r] + y1, CARD_X0 + c * CARD_DX + half, CARD_Y[r] + y2),
+                    name=f'{name}_{r}_{c}')
+            for c in range(CARD_COLS)
+        ]
+        for r in range(CARD_ROWS)
+    ]
+
+
 # One OCR box per card, a tight single line: names and "Lv.67" read well that way, the strip of a whole row
 # drops the two-character names
-OCR_TEAM_CELLS = [
-    [
-        CardOcr((CARD_X0 + c * CARD_DX - 45, CARD_Y[r] + 27, CARD_X0 + c * CARD_DX + 45, CARD_Y[r] + 51),
-                name=f'OCR_TEAM_CELL_{r}_{c}')
-        for c in range(CARD_COLS)
-    ]
-    for r in range(CARD_ROWS)
-]
+OCR_TEAM_CELLS = cell_ocrs(45, 27, 51, 'OCR_TEAM_CELL')
+# For a name that reads as nobody's: a short one is lost in the wide box (JP live 12-27). There リリィ reads as D7 and
+# テララ as デラ, both right in the first of these. ノノ reads as グ, ノ in the second
+OCR_TEAM_CELLS_NARROW = [cell_ocrs(30, 27, 51, 'OCR_TEAM_SHORT'), cell_ocrs(37, 29, 49, 'OCR_TEAM_SHORT_2')]
 # One kibo serves in several presets of the squad list at once (KiboSkill 12-19 live; the list shows the kibo of
 # every squad and a tap takes it without asking, 12-21), see plan_all
 KIBO_SHARE = True
@@ -471,6 +487,15 @@ def is_slip(read: str, name: str) -> bool:
     return re.sub(r'(.)\1', r'\1', name) == read
 
 
+def is_card_name(text: str) -> bool:
+    """If a text is the name of one character, or a slip of it"""
+    if match_non_avatar_kit(text) is not None:
+        return True
+    read = fold_name(text)
+    return bool(read) and len({kit.cn for kit in CharacterKit.all()
+                               if kit.cn != AVATAR and is_slip(read, kit_name(kit))}) == 1
+
+
 def name_likeness(text: str, taken=()) -> float:
     """
     Returns:
@@ -667,6 +692,8 @@ class TeamSet(World):
                 if not self.team_cell_has_card(r, c):
                     continue
                 text = OCR_TEAM_CELLS[r][c].ocr_single_line(self.device.image)
+                if names and (r, c) not in self._team_named:
+                    text = self.team_short_name(r, c, text)
                 if not text.strip() and not (names and (r, c) in self._team_named):
                     continue
                 cells.append((r, c))
@@ -683,6 +710,23 @@ class TeamSet(World):
             digits = ''.join(ch for ch in text if ch.isdigit())
             cards.append(Card(r, c, '', level=int(digits) if digits else 0))
         return cards
+
+    def team_short_name(self, row: int, col: int, text: str) -> str:
+        """
+        Args:
+            text: What the box as wide as the card reads
+
+        Returns:
+            str: The name in a narrower box if the text is nobody's name and that one is. Not a shorter one: it is
+                the middle of the nickname
+        """
+        if is_card_name(text):
+            return text
+        for ocrs in OCR_TEAM_CELLS_NARROW:
+            short = ocrs[row][col].ocr_single_line(self.device.image)
+            if len(fold_name(short)) >= len(fold_name(text)) and is_card_name(short):
+                return short
+        return text
 
     def team_named(self, cells: Sequence[Tuple[int, int]], texts: Sequence[str]) -> List[str]:
         """

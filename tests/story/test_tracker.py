@@ -211,12 +211,17 @@ class TestGate:
         assert '家园能变成今天这个样子' in OCR_STORY_LINE.ocr_single_line(main.device.image)
         assert not main.is_story_gated()
 
+    @pytest.mark.parametrize('line', [
+        '呜哇…那边看起来很不妙，我们还是…不要过去吧…',
+        # The JP client's rows of the two lines
+        'うわぁ……なんかキケンな感じだぞ！', '行くのはやめておくのだ……',
+        '行かないったら、いーかーなーいー！', '年長者の言うことを聞くのだ、星臨者！',
+    ])
     @image('base/world_day.webp')
-    def test_warning(self, main: StoryQuest, monkeypatch):
-        # 露米 near 迹影崖谷 before the story opens it (story_convenient 111001)
+    def test_warning(self, main: StoryQuest, monkeypatch, line):
+        # 露米 near 迹影崖谷 before the story opens it (story_convenient 111001, 111002)
         from tasks.story import story
-        monkeypatch.setattr(story.OCR_STORY_LINE, 'ocr_single_line',
-                            lambda image: '呜哇…那边看起来很不妙，我们还是…不要过去吧…')
+        monkeypatch.setattr(story.OCR_STORY_LINE, 'ocr_single_line', lambda image: line)
         assert main.is_story_gated()
         assert not main.is_story_gated(), 'read every GATE_INTERVAL seconds'
         handlers = {check.__name__: handler for check, handler in main.world_hud_interrupts()}

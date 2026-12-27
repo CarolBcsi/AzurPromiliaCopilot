@@ -5,11 +5,14 @@ import pytest
 from alasio.base.exception import GameNotRunningError, GameStuckError
 from alasio.testing.screenshot import image
 
+from module.base.words import variants
 from module.config.config import Config
 from module.history import DayHistory
 from tasks.story import parking, progress, story
+from tasks.story.journal import JOURNAL_EMPTY
 from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.parking import ParkedStep, parked_reason, parked_text, step_key, step_place
+from tasks.story.side_story import SIDE_NEXT_DAY_WORDS
 from tasks.story.story import StoryQuest, StoryScene, StorySceneStuck
 from tasks.story.tracker import QuestState
 from tests.sim import SimDevice
@@ -369,7 +372,25 @@ class TestDungeonHud:
         assert story.is_dialog('确定退出副本?', story.LEAVE_DIALOGS)
         assert story.is_dialog('ダンジョンから退出しますか？', story.LEAVE_DIALOGS)
         assert story.is_dialog('目的地付近にワープしますか', story.QUEST_DIALOGS)
+        # The quest panel's away from the map of the target (JP live 12-27: it was not known and she did not get there)
+        assert story.is_dialog('現在「都市国家フリス」にはいません。近くにワープしますか?', story.QUEST_DIALOGS)
+        assert story.is_dialog('当前并未身处「弗利斯领主家」，是否传送至附近?', story.QUEST_DIALOGS)
+        # Other questions that name a place or a teleport
+        for text in ('現在のマーカー付近の星脈ノードにワープしますか？', 'ボスエリアへワープしますか？',
+                     '是否传送至首领场地？', ''):
+            assert not story.is_dialog(text, story.QUEST_DIALOGS)
         assert not story.is_dialog('是否要离开家园？', story.LEAVE_DIALOGS)
+
+
+@pytest.mark.parametrize('words', [
+    story.QUEST_DIALOGS, story.LEAVE_DIALOGS, story.DECISION_BUTTONS, story.DECISION_WORDS, story.GATE_WARNINGS,
+    (story.DOOR_ROW,), JOURNAL_EMPTY, SIDE_NEXT_DAY_WORDS,
+])
+def test_words_have_a_jp_text(words):
+    # A question that is known in Chinese only stops the story there (JP live 12-27). The same word on both clients, and
+    # one that no line of the JP client has
+    same = {'分解', '秘虹晶', '明日', '一天之后'}
+    assert [word for word in words if word not in same and len(variants(word)) < 2] == []
 
 
 class TestDecision:
