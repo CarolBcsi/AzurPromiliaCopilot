@@ -319,6 +319,15 @@ class TestWhoseLock:
         assert not ui.starlink_aim(adsorb=True, goal=1, wanted=RAY, theirs=theirs)
         assert (ui.aim_full, ui.aim_beside) == (full, not full)
 
+    @pytest.mark.parametrize('wanted', [None, (RAY,), (RAY, BEAST), ()])
+    @pytest.mark.parametrize('progress, full', [(2, True), (None, False)])
+    def test_one_of_several(self, wanted, progress, full):
+        # The guards of a camp while the last places of the house are kept, no plate over the crosshair
+        ui = _Hold([True])
+        ui.starlink_progress, ui.aim_plate_named = lambda: progress, lambda species: None
+        assert ui.starlink_aim(adsorb=True, goal=1, wanted=wanted) is not full
+        assert (ui.aim_full, ui.aim_beside) == (full, False)
+
     @pytest.mark.parametrize('goal, thrown', [(1, False), (5, True)])
     def test_a_number_that_stays_unread(self, clock, goal, thrown):
         # Caught before, and by whom is not told: no second one of a kind in one of the last places
@@ -515,6 +524,24 @@ class TestSweepPlate:
         ui.card_left = lambda card, count, species, boss=False: left.append(species)
         assert ui.catch(card='blue', reserve=5, wanted=(RAY, BEAST)) == 'none'
         assert set(aims) == {(RAY, BEAST)} and set(left) == {None}
+
+    def test_several_while_the_last_places_are_kept(self, monkeypatch):
+        # No goal is given, the catch has one of its own then
+        monkeypatch.setattr(catch, 'Timer', _StubTimer)
+        monkeypatch.setattr(catch, 'kibo_room_kept', lambda config: True)
+        monkeypatch.setattr(catch, 'kibo_room_special', lambda config: False)
+        ui, hold, goals = _StubCatchUI(), _Hold([True]), []
+        hold.starlink_progress, hold.aim_plate_named = lambda: 2, lambda species: None
+
+        def aim(**kwargs):
+            goals.append(kwargs['goal'])
+            thrown = hold.starlink_aim(**kwargs)
+            ui.aim_full, ui.aim_beside, ui.aim_progress = hold.aim_full, hold.aim_beside, hold.aim_progress
+            return thrown
+
+        ui.starlink_aim = aim
+        assert ui.catch(card='blue', reserve=5, wanted=(RAY, BEAST)) == 'box_full'
+        assert goals == [1] and not hold.hold.release_moving.called and not hold.hold.release.called
 
     @pytest.mark.parametrize('names, found', [
         (('环尾猴',), 0), (('异色环尾猴', '呼姆猴'), 1), (('异色环尾猴',), None), (('',), None), (('星云伊欧',), None)])

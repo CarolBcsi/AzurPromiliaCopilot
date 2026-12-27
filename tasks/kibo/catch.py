@@ -1914,7 +1914,7 @@ class KiboCatchUI(UI):
             wanted (KiboSpecies): The one she came for, by its plate. A lock that shows `goal` catches is that of
                 another kibo then, unless the plate over the crosshair names this one: the aim goes on to its plate,
                 without one in sight it ends with `self.aim_beside = True`. None if no name was read. Several of them
-                (tuple) only without `goal`: the sweep goes for the plates of these then, and for no other
+                (tuple) are for the sweep only, that goes for no other plate: with `goal` they count as None
             theirs (iterable[int] | None): Star-link catches of the others that live here, all of them. With `wanted`: a
                 lock with another number is on that one, whether its plate is in sight or not. None if not all are known
             spared (iterable[int]): KiboSpecies ids that get no card now: where the plate over the crosshair names one,
@@ -2005,18 +2005,20 @@ class KiboCatchUI(UI):
                     if goal is not None and self.aim_progress is not None and max(self.aim_progress, 1) >= goal:
                         logger.info(f'Star-link catches {self.aim_progress or "?"}/{LIMIT}, goal {goal} reached, '
                                     f'card kept')
-                        plate = self.aim_plate_named(wanted) if wanted is not None else None
-                        its_own = bool(wanted is not None and theirs is not None and self.aim_progress
+                        # The number does not tell which of several it is
+                        one = None if isinstance(wanted, tuple) else wanted
+                        plate = self.aim_plate_named(one) if one is not None else None
+                        its_own = bool(one is not None and theirs is not None and self.aim_progress
                                        and self.aim_progress not in theirs)
                         if its_own:
                             # Live 12-27: caught by a card nobody noted, and its 1/5 was taken for another one's, twice
-                            logger.info(f'No other kibo here has {self.aim_progress}/{LIMIT}, it is {wanted.cn}')
-                        if wanted is None or its_own or (
+                            logger.info(f'No other kibo here has {self.aim_progress}/{LIMIT}, it is {one.cn}')
+                        if one is None or its_own or (
                                 plate is not None and abs(plate.body[0] - CROSSHAIR[0]) <= AIM_OVER):
                             self.aim_full, self.aim_beside = True, False
                             break
                         # Live 12-26 02:37: a card at 星鳐, the next lock on another kibo with 3/5
-                        logger.info(f'The lock is on another kibo, {wanted.cn}: {plate or "not in sight"}')
+                        logger.info(f'The lock is on another kibo, {one.cn}: {plate or "not in sight"}')
                         if plate is not None and not self.aim_beside:
                             self.aim_beside = True
                             if self.aim_plate(hold, start=plate.body, offset=offset, leave=True) \
@@ -2500,8 +2502,9 @@ class KiboCatchUI(UI):
             unread (int): Cards at most that fly at a rate that could not be read, none at a special kibo. Of three
                 such throws two lost their card and none was a catch (12-20 to 12-26)
             wanted (KiboSpecies | tuple[KiboSpecies]): With `goal`, see starlink_aim(): a lock on another kibo that is
-                done is no 'full'. It ends with 'missed' or 'none', and `aim_beside`. Without one, the only plates a
-                sweep goes for, several are possible
+                done is no 'full'. It ends with 'missed' or 'none', and `aim_beside`. A sweep goes for no other
+                plate. Several (tuple) are for the sweep only: `goal`, also the one of the last places kept, takes them
+                as None
             theirs (iterable[int] | None): See starlink_aim()
             spared (iterable[int]): KiboSpecies ids that get no card now, see starlink_aim(): 'missed' or 'none' too
 
