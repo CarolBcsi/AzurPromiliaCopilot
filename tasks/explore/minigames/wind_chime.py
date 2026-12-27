@@ -305,6 +305,30 @@ def off_mesh(walk, p):
                    for t in mesh.candidates(p[:2]))
 
 
+# A run ends up to 5.9 m past a flower (PL10191, four rounds of 12-21 and 12-24)
+OVERRUN = 6.
+
+
+def near_edge(spec, pos):
+    """If a run past this flower would leave the board.
+
+    PL10191 12-21 22:59 .. 12-24 04:09: every flower passed within 1.3 m and no chest in four rounds. Its board ends
+    12 m from the sign, the flowers stand up to 11.4 m out and the run went on to 12.6 .. 17.3 m. The boards won so
+    far reach 40 m and more, and were not left before the last flower.
+    """
+    return bool(spec.aoi) and math.dist(spec.pos[:2], pos[:2]) + OVERRUN > spec.aoi
+
+
+def _walk(ui, spec, pos):
+    """Walk to a flower and stop there."""
+    mount = ui.map_mount
+    try:
+        ui.map_mount = False
+        return ui._mg_move_to(spec.plane, pos, threshold=.8, allow_fly=False, speed='walk', timeout=20.)
+    finally:
+        ui.map_mount = mount
+
+
 def _direct(ui, pos):
     """Run straight at a flower. `end=False` lets the walk jump when it makes no progress."""
     waypoint = Waypoint(pos[:2], threshold=1.2, height=pos[2], speed='run', timeout=8., precise=True)
@@ -371,6 +395,22 @@ def run_trail(ui, spec, start, path):
             if not reached and not (index == len(path) - 1 and _near(ui, pos, 2.5)):
                 logger.info(f'T06 pl={spec.id}: flower {index + 1} not reached')
                 return 'fight' if ui.is_field_combat() else FAILED
+        elif index < len(path) - 1 and near_edge(spec, pos):
+            # Past the last flower it does not matter: 20013 was won 15 m outside of its board
+            if batch and not _run(ui, spec, batch):
+                logger.info(f'T06 pl={spec.id}: the flower run stopped before flower {index + 1}')
+                return 'fight' if ui.is_field_combat() else FAILED
+            batch.clear()
+            if not _walk(ui, spec, pos) and not _near(ui, pos, 1.3):
+                logger.info(f'T06 pl={spec.id}: flower {index + 1} not reached at a walk')
+                return 'fight' if ui.is_field_combat() else FAILED
+            if ui.is_field_combat():
+                logger.info(f'T06 pl={spec.id}: attacked at flower {index + 1}')
+                return 'fight'
+            fix = _position(ui)
+            if fix is not None:
+                logger.info(f'T06 pl={spec.id}: at flower {index + 1}, {math.dist(fix.position, pos[:2]):.1f} m off,'
+                            f' {math.dist(fix.position, spec.pos[:2]):.1f} of {spec.aoi:.0f} m from the sign')
         else:
             batch.append(pos)
         previous = pos
