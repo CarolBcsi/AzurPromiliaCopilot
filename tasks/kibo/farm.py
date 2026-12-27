@@ -34,7 +34,7 @@ from tasks.kibo.special import LEFT_SECONDS, is_special_left
 from tasks.kibo.stand import SAME_CAMP, attackers_near, camp_stand
 from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, HIGH_LOOK, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights,
-    camp_reborn, figure_species, near_world_boss, only_found)
+    camp_reborn, figure_species, near_world_boss, only_found, species_around)
 from tasks.kibo.walk_limit import DETOUR, ON_FOOT, TELEPORT_SECONDS, WalkLimitMixin
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, MapRegion, Teleport
@@ -1544,6 +1544,7 @@ class KiboFarmMixin(WalkLimitMixin):
             seen = KiboSpecies.find_ocr(name) if name and goal is not None else None
             if seen is not None:
                 extra['wanted'] = seen
+                extra['theirs'] = self.farm_neighbours(spot, seen)
             elif goal is not None and self.collect_name_needed(spot):
                 logger.info('[KiboCollect] its name was not read, and one that gets no card now lives here too')
                 self.kibo_spot_unnamed = True
@@ -1561,7 +1562,9 @@ class KiboFarmMixin(WalkLimitMixin):
                     # 12-20); a blue one at 97-100 %
                     throw_card = FLYING_CARD
             elif card == 'cheapest' and not card_min and plate is not None:
-                extra['level'] = plate_level(self.device.image, plate)
+                # With a digit lost on the plate the tables know better, see kibo_beatable()
+                extra['level'] = self.kibo_level if goal is not None and self.kibo_team else plate_level(
+                    self.device.image, plate)
             far = plate_y < KIBO_FAR_Y and not flying
             steps = self.kibo_approach(bearing, far=far, plate_y=plate_y)
             if self.kibo_sighted is not None:
@@ -1618,6 +1621,10 @@ class KiboFarmMixin(WalkLimitMixin):
                 logger.info('[KiboCollect] nothing names it, and one that gets no card now lives here too')
                 self.kibo_spot_unnamed = True
                 return 'none'
+            if goal is not None and self.kibo_team and card == 'cheapest' and not card_min:
+                # By the tables: 钻山蜥 of level 48 had 0.7 % with a green card on three visits, twice it was gone
+                # before the blue one was in hand
+                extra['level'] = self.kibo_level
             if self._kibo_spot_has_aggro_bar():
                 self.field_tap(FIGHT_LOCKON)
             res = self.catch(card=card, reserve=reserve, throws=throws, sweep=wild_fly_sweep, use_plates=False,
@@ -1632,6 +1639,24 @@ class KiboFarmMixin(WalkLimitMixin):
             if is_shiny_name(name) or is_rare_name(name):
                 self.farm_shiny_found('caught', name)
         return res
+
+    def farm_neighbours(self, spot, species):
+        """
+        Returns:
+            set[int] | None: Star-link catches of all other species around the stop, None if one was never read
+        """
+        record = self.kibo_catch_record()
+        # `wants` has lost those that are too strong for the team
+        there = species_around(spot.target, trial=self.kibo_trial) | set(getattr(spot, 'members', ()))
+        numbers = {record.count(s) for s in there if s != species.id}
+        return None if None in numbers else numbers
+
+    def kibo_card_slipped(self, species, rate):
+        # Its own number is read from its codex page after the run. At 100 % it was caught, nobody goes there before
+        if species is not None and rate >= 99:
+            self._farm_full |= {species.id}
+        elif species is not None:
+            self._farm_beside |= {species.id}
 
     def farm_special_spot(self, name, bearing):
         """
