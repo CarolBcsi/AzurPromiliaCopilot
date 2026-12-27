@@ -19,16 +19,17 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN, TALK_SHOP_ROW
-from module.base.button import ClickButton, get_button
+from module.base.button import ClickButton
 from module.base.lang import game_lang
 from module.base.number import REGEX_AMOUNT, scale
-from module.base.words import variants
+from module.base.words import has_word, variants
 from module.config.config_file import ConfigFile
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.home.keywords import HomeSeed, HomeShopGoods
 from tasks.home.scene import HomeScene
+from tasks.map.keywords import WorldInteraction
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.shop.ui import PriceBarOcr, parse_limit
 
@@ -135,6 +136,19 @@ class SeedShopRecord(msgspec.Struct):
     @property
     def given_up(self):
         return {goods for goods in self.failed if self.failed.count(goods) >= SEED_TRIES}
+
+
+def names_other_shop(text):
+    """
+    Args:
+        text (str): OCR of a row of a talk menu
+
+    Returns:
+        bool: If it is the row of a shop of the game that is not TALK_SHOP, 呱呱小铺 / コロコロショップ
+    """
+    text = normalize(text)
+    return any(name and name in text for shop in WorldInteraction.instances.values()
+               if shop.ability == 'shop' and shop.cn != TALK_SHOP for name in map(normalize, (shop.cn, shop.jp)))
 
 
 def shop_plate(results):
@@ -486,11 +500,9 @@ class HomeSeedShop(HomeScene):
                 # the shop opens about 2 s after the tap
                 if tapped is not None and time.time() - tapped < 4:
                     continue
-                # the row of the talk menu by its icon: her nameplate above her head reads 栗栗花小铺 too
-                if self.appear(TALK_SHOP_ROW):
-                    # the whole row, from where its icon matched this time
-                    x1, y1, x2, y2 = get_button(TALK_SHOP_ROW).button
-                    self.device.click(ClickButton((x1, y1, x1 + 280, y2), name='TALK_SHOP'))
+                row = self.seed_shop_row()
+                if row is not None:
+                    self.device.click(row)
                     tapped = time.time()
                     continue
                 if tapped is not None:
@@ -500,6 +512,31 @@ class HomeSeedShop(HomeScene):
         logger.error('Bug: the seed shop did not open')
         self.bug_capture('seed_shop_open')
         return False
+
+    def seed_shop_row(self):
+        """
+        The row 栗栗花小铺 of the talk menu, by its icon: the nameplate above her head reads the same. When several rows
+        have it, as 呱呱 and 呱呱小铺 do with 呱呱 (live 12-27), the words choose. The only one is hers unless the words
+        name another shop: a misread name costs no visit.
+
+        Returns:
+            ClickButton | None: The whole row
+
+        Pages:
+            in: the homestead scene
+        """
+        if not self.appear(TALK_SHOP_ROW):
+            return None
+        icons = [icon.button for icon in self.match_multi(TALK_SHOP_ROW, search=None)]
+        results = OCR_TALK.detect_and_ocr(self.device.image)
+        for x1, y1, x2, y2 in icons:
+            # at the height of the icon; the dots between the two, or the icon, are read into the words now and then
+            words = [r.ocr_text for r in results if x1 - 8 <= r.box[0] <= x2 + 40
+                     and abs(r.box[1] + r.box[3] - y1 - y2) <= 16]
+            if any(has_word(text, TALK_SHOP) for text in words) \
+                    or len(icons) == 1 and not any(names_other_shop(text) for text in words):
+                return ClickButton((x1, y1, x1 + 280, y2), name='TALK_SHOP')
+        return None
 
     def seed_shop_face(self):
         """
@@ -518,7 +555,7 @@ class HomeSeedShop(HomeScene):
         for _ in range(SHOP_STEPS):
             # the rows come a moment after the character stopped
             for _ in self.loop(skip_first=False, timeout=2):
-                if self.appear(TALK_SHOP_ROW) or self.appear(SEED_SHOP_CHECK):
+                if self.seed_shop_row() is not None or self.appear(SEED_SHOP_CHECK):
                     return True
             plate = shop_plate(OCR_SHOP_PLATE.detect_and_ocr(self.device.image))
             if plate is None:
@@ -532,7 +569,7 @@ class HomeSeedShop(HomeScene):
             seconds = min(max((distance - 1) / WALK_SPEED, 0.2), 1.5)
             self.joystick.hold(self.joystick.camera + angle, seconds)
         self.device.screenshot()
-        return self.appear(TALK_SHOP_ROW) or self.appear(SEED_SHOP_CHECK)
+        return self.seed_shop_row() is not None or self.appear(SEED_SHOP_CHECK)
 
     def seed_shop_close(self):
         """
