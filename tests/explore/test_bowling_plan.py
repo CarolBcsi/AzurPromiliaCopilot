@@ -19,6 +19,8 @@ def _gauge(fill_from=None, shift=0):
         left = int(np.interp(y, [e[0] for e in plan.GAUGE_EDGES], [e[1] for e in plan.GAUGE_EDGES])) + shift
         right = int(np.interp(y, [e[0] for e in plan.GAUGE_EDGES], [e[2] for e in plan.GAUGE_EDGES])) + shift
         filled = fill_from is not None and y >= fill_from
+        # Its two near-white lines
+        image[y, left - 5:right + 6] = 252, 248, 230
         image[y, left:right + 1] = (238, 145, 80) if filled else (249, 190, 152)
     return image
 
@@ -30,6 +32,38 @@ def test_gauge_reads_the_filled_part_of_the_arc():
         (plan.GAUGE_BOTTOM - 585) / (plan.GAUGE_BOTTOM - plan.GAUGE_TOP))
     # Orange scenery at another place: wheat and pink flowers read 0.5-1.0 before the edges were required
     assert plan.gauge_fill(_gauge(585, shift=12)) is None
+
+
+def _on_wheat(image, rng, share=.6):
+    """Sunlit stalks, as orange as the gauge, everywhere but on it"""
+    out = image.copy()
+    behind = (image == 40).all(axis=2) & (rng.random(image.shape[:2]) < share)
+    out[behind] = 235, 195, 110
+    return out
+
+
+@pytest.mark.parametrize('fill_from', [None, 585, 505])
+@pytest.mark.parametrize('share', [.6, 1.])
+def test_the_gauge_over_a_field_of_wheat(fill_from, share):
+    # 20203 12-27 11:52: 37 of 40 holds showed none, the wheat beside the arc was taken for its edge
+    rng = np.random.default_rng(3)
+    gauge = _gauge(fill_from)
+    assert all(plan.gauge_fill(_on_wheat(gauge, rng, share)) == plan.gauge_fill(gauge) for _ in range(20))
+
+
+def test_the_row_where_the_fill_ends_hides_no_gauge():
+    # 20202 12-25: that row is neither pale nor full, the whole gauge was not read for it
+    image = _gauge(545)
+    image[545, 1027:1062] = 250, 175, 129
+    assert plan.gauge_fill(image) == plan.gauge_fill(_gauge(565))
+
+
+def test_wheat_alone_is_no_gauge():
+    rng = np.random.default_rng(3)
+    empty = np.full((720, 1280, 3), 40, np.uint8)
+    assert not any(plan.gauge_fill(_on_wheat(empty, rng)) is not None for _ in range(20))
+    assert plan.gauge_fill(_on_wheat(empty, rng, 1.)) is None
+    assert plan.gauge_fill(np.full((720, 1280, 3), 255, np.uint8)) is None
 
 
 class Screen:
