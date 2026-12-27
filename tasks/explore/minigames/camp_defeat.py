@@ -42,10 +42,11 @@ from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, TAG_PX, CampLa
 from tasks.explore.minigames.camp_roster import camp_roster
 from tasks.explore.minigames.data import minigame_spec
 from tasks.kibo.plate import plate_scale
-from tasks.kibo.plate_view import plate_after, plate_metres
+from tasks.kibo.plate_view import plate_metres
 from tasks.map.control.camera_drag import TURN_SECONDS
+from tasks.map.control.waypoint import MotionModel
 from tasks.map.resource.const import CAMERA_FOCAL
-from tasks.map.resource.resource import angle_diff, bearing, view_spot, view_turn
+from tasks.map.resource.resource import angle_diff, bearing, view_shown, view_spot, view_turn
 from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -66,20 +67,30 @@ REACH_M = 2.2
 CLOSE_TRIES = 3
 CLOSE_READ = 5.
 # Seconds of one walk
-FOLLOW_SECONDS = 8.
-# Metres to him up to which she runs, and seconds between two pictures up to which she does: a run is 5 m a second, and
-# past him (PL20297 12-16 18:24, the small 啵啵丁)
+FOLLOW_SECONDS = 10.
+# Metres from him where a push of the walk ends, up to which it is a run, and the longest one, seconds
+BESIDE_M = 1.5
 RUN_M = 3.7
-RUN_PICTURE = .6
-# Seconds without his plate after which the walk ends, and how far it may be from where it was, px and px per second: he
-# walks 1.5 m in one, that is 130 px where the plate is of normal size
+PUSH_SECONDS = 1.2
+# Seconds after a push until she stands
+STAND_SECONDS = .4
+# Pictures and seconds without his plate after which the walk ends, and how far aside it may be from where it should be,
+# px and px per second: he walks 1.5 m in one, that is 130 px where the plate is of normal size
+LOST_PICTURES = 3
 LOST_SECONDS = 1.
 PLATE_MOVES = 60, 150
+PLATE_SECONDS = 2.
+# Metres a second a kibo that nobody attacks walks at most: .9 at PL10307
+KIBO_SPEED = 1.2
 # Degrees to a guard from which the view is turned to him before the walk: at 30 his plate is at the edge of what is not
 # covered by buttons
 FACE_FIRST = 20.
 # Looks from another angle at a view whose tags were not read, before it ends the visit
 UNKNOWN_LOOKS = 2
+# Metres from the chest beyond which she goes back to it before she looks around: the guards stay around it
+LOOK_FROM = 2.5
+# Seconds without a guard in view, once a bout was begun, after which the visit ends
+LOOK_SECONDS = 60.
 # Points around the guard spawn walked to when a full look finds no guard: the passive members patrol 6 m around it
 SEARCH = ((6., 0.), (0., 6.), (-6., 0.), (0., -6.))
 # Metres from the chest beyond which an answering bout first goes back to it
@@ -253,6 +264,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
         return SKIP
     scanned = time.monotonic()
+    back, empty = False, None
     if roster.fights:
         # From here on an attack is the guards'
         gate.confirmed = True
@@ -304,6 +316,10 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         met = met or reading.status != EMPTY or ui._mg_nobody is False
         if reading.guards or reading.status == COMBAT:
             ui._mg_nobody = False
+        if reading.status != EMPTY:
+            back, empty = False, None
+        elif empty is None:
+            empty = time.monotonic()
         if reading.status == COMBAT:
             # PL20288 10:20:31 / 10:20:57: after bout 1 the Lv.68 蓝羽西格尼 ELITE kept attacking (HP 4887 -> 3736),
             # the reading came back unknown, a walk to the spawn ran through the fight and the visit was left.
@@ -324,6 +340,19 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             # PL20288 11:46-11:47: three answering bouts came back 'win' with the Lv.68 ELITE still fighting at 75 %,
             # and the old limit of four bouts ended the visit at a sealed chest. Answering bouts last while the
             # guards attack and time remains
+            continue
+        if reading.status == EMPTY and bouts and time.monotonic() - empty > LOOK_SECONDS:
+            logger.warning(f'T12 pl={spec.id}: the guards were here, no plate of them in view for '
+                           f'{time.monotonic() - empty:.0f} s, no more looks')
+            break
+        if reading.status == EMPTY and not back and math.dist(here, reward[:2]) > LOOK_FROM:
+            # JP 12-27 11:25 PL10307: 5 m down the slope both guards stood at the upper edge of the picture, their
+            # plates outside, and six looks around took 80 s
+            back = True
+            logger.info(f'T12 pl={spec.id}: no guard tag in view {math.dist(here, reward[:2]):.0f} m from the chest, '
+                        f'back to it')
+            ui._mg_move_to(spec.plane, reward, threshold=1.5, speed='run', allow_fly=False, timeout=12.)
+            turns = 0
             continue
         if reading.status == EMPTY:
             if turns >= LOOK_STEPS:
@@ -463,56 +492,79 @@ def _follow(ui, spec, tag):
 
 def _walk_to_plate(ui, spec, tag):
     """
-    Walk to a guard with the eye on his plate, wherever he walks meanwhile. Nothing is read on the way, a picture takes
-    .1 to .2 s instead of the .3 to 3 of the tags. JP 12-27 08:27 PL10307: after each second of a run the tags were read
-    for 5 to 36 s, and he was gone.
+    Walk to a guard with the eye on his plate, wherever he walks meanwhile. Nothing is read on the way. JP 12-27 08:27
+    PL10307: after each second of a run the tags were read for 5 to 36 s, and he was gone.
+    She goes in pushes no longer than the way to him, their end is part of the touch, and looks standing. 11:24:55: a
+    picture took 1.1 s, she ran on through it and stood 5 m behind him, down a slope where no plate was in the picture.
 
     Args:
         tag (tuple): His level tag, x, y, height
 
     Returns:
-        bool: If he is in reach and his plate was in view all the way
+        tuple[bool, bool]: If he is in reach, and if no other plate stood where his could be on the way
     """
-    x, y, h = tag
+    x, _, h = tag
     size = h / TAG_PX
-    # The icon is right of the tag (camp_labels.PLATE_DX)
-    icon = x + 3 * h, y + h // 2
-    turn = view_turn(x + 1.5 * h, plate_metres(size))
-    logger.info(f'T12 pl={spec.id}: going to the guard under {tag}, '
-                f'{_metres_to(x + 1.5 * h, size):.1f} m off by its tag, {turn:.0f}°')
+    body = x + 1.5 * h
+    turn = view_turn(body, plate_metres(size))
+    # Metres to the right of her and ahead of her, in the view
+    spot = view_spot(body, plate_metres(size))
+    logger.info(f'T12 pl={spec.id}: going to the guard under {tag}, {math.hypot(*spot):.1f} m off by its tag, '
+                f'{turn:.0f}°')
     if abs(turn) > FACE_FIRST and ui.joystick.camera_turn(turn):
         ui._mg_settle(TURN_SECONDS)
-        icon = plate_after(*icon, size, turn) or (640, icon[1])
-    last = time.monotonic()
+        spot = 0., math.hypot(*spot)
     # The tag was read on an older picture than the first one here
-    seen = last - LOST_SECONDS
-    started = False
+    seen = time.monotonic() - LOST_SECONDS
+    alone, lost, pushes, pace = True, 0, 0, (0., 0.)
     with ui.joystick:
-        for _ in ui.loop(skip_first=False, timeout=Timer(FOLLOW_SECONDS, count=4)):
+        for _ in ui.loop(skip_first=False, timeout=Timer(FOLLOW_SECONDS, count=6)):
             now = time.monotonic()
             if _busy(ui):
-                return False
-            image = ui.device.image
-            reach = PLATE_MOVES[0] + PLATE_MOVES[1] * min(now - seen, LOST_SECONDS)
-            plate = min(ui.field_plates_shown(), key=lambda plate: math.dist(plate.icon, icon), default=None)
-            slow, last = now - last > RUN_PICTURE, now
-            if plate is None or math.dist(plate.icon, icon) > reach:
-                if now - seen > (LOST_SECONDS if started else 2 * LOST_SECONDS):
-                    logger.info(f'T12 pl={spec.id}: his plate is not in view any more, last at {icon}')
-                    return False
-                if started:
-                    ui.joystick.steer(ui.joystick.camera + turn)
+                return False, False
+            # Aside only: on a slope the plate is up to 150 px higher or lower than on level ground (11:26:35)
+            due = view_shown(spot)
+            due = 640. if due is None else due[0]
+            aside = PLATE_MOVES[0] + PLATE_MOVES[1] * min(now - seen, PLATE_SECONDS)
+            plates = [plate for plate in ui.field_plates_shown() if abs(plate.body[0] - due) <= aside]
+            if not plates:
+                lost += 1
+                if lost >= LOST_PICTURES and now - seen > LOST_SECONDS:
+                    logger.info(f'T12 pl={spec.id}: his plate is not in view any more, due at {due:.0f}')
+                    return False, False
                 continue
-            icon, seen = plate.icon, now
-            size = plate_scale(image, plate) or size
-            metres = _metres_to(plate.body[0], size)
+            alone = alone and len(plates) == 1
+            plate = min(plates, key=lambda plate: abs(plate.body[0] - due))
+            size = plate_scale(ui.device.image, plate) or size
+            place = view_spot(plate.body[0], plate_metres(size))
+            metres = math.hypot(*place)
             if metres <= REACH_M:
-                logger.info(f'T12 pl={spec.id}: in reach of the guard at {icon}, {metres:.1f} m by his plate')
-                return True
-            turn = view_turn(plate.body[0], plate_metres(size))
-            ui.joystick.steer(ui.joystick.camera + turn, run=metres > RUN_M and not slow)
-            started = True
-    return False
+                logger.info(f'T12 pl={spec.id}: in reach of the guard at {plate.icon}, {metres:.1f} m by his plate')
+                return True, alone
+            # Before his pace is known he may come to meet her while a picture is judged
+            spare = 0. if pushes else KIBO_SPEED * (time.monotonic() - now)
+            if pushes:
+                # What he is off the place he would have standing still is his own way
+                pace = [(new - old) / max(now - seen, .1) for new, old in zip(place, spot)]
+                pace = [value * min(1., KIBO_SPEED / max(math.hypot(*pace), .01)) for value in pace]
+            seen, lost, pushes = now, 0, pushes + 1
+            seconds = 0.
+            for _ in range(3):
+                # Where he is when the push ends
+                ahead = time.monotonic() - now + seconds
+                aim = [value + step * ahead for value, step in zip(place, pace)]
+                way = max(math.hypot(*aim) - BESIDE_M - spare, .1)
+                run = way > RUN_M - BESIDE_M
+                speed, coast = ((MotionModel.RUN_SPEED, MotionModel.COAST_RUN) if run
+                                else (MotionModel.WALK_SPEED, MotionModel.COAST_WALK))
+                seconds = min(max((way - coast) / speed, 0.) + MotionModel.INPUT_LAG, PUSH_SECONDS)
+            toward = math.degrees(math.atan2(*aim))
+            ui.joystick.steer(ui.joystick.camera + toward, run=run)
+            ui.joystick.release(after=seconds)
+            ui._mg_settle(STAND_SECONDS)
+            gone = ((seconds - MotionModel.INPUT_LAG) * speed + coast) / math.hypot(*aim)
+            spot = place[0] - aim[0] * gone, place[1] - aim[1] * gone
+    return False, False
 
 
 def _close_in(ui, spec, reader, corridor, reading):
@@ -528,9 +580,9 @@ def _close_in(ui, spec, reader, corridor, reading):
         target = max(reading.guards, key=lambda tag: tag[4])
         if _metres_to(target[2] + 1.5 * target[4], target[4] / TAG_PX) <= REACH_M:
             break
-        reached = _follow(ui, spec, target[2:])
-        # He was in view all the way: one look more at every plate there confirms it
-        known = reading.guards if reached else ()
+        reached, alone = _follow(ui, spec, target[2:])
+        # His plate was the only one there all the way: one look more at every plate there confirms it
+        known = reading.guards if reached and alone else ()
         reading = read_guards(ui, reader, timeout=CLOSE_READ, corridor=corridor, known=known)
         if reached or reading.status != CONFIRMED:
             break

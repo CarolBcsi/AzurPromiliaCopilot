@@ -136,6 +136,47 @@ def test_pl20307_deer_out_of_view_are_found_by_looking_around(monkeypatch):
     camp_defeat.special_near.assert_called_once()
 
 
+def _stand(ui, *place):
+    """She stands there until a walk to the chest"""
+    chest = ui.minimap.update().position
+    at = [place]
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=at[0], camera=90., similarity=.95, inlier=.7, local=True, plane=100000)
+    ui._mg_move_to = Mock(side_effect=lambda *a, **k: at.__setitem__(0, chest))
+
+
+def test_pl10307_down_the_slope_she_goes_back_to_the_chest_before_she_looks_around(monkeypatch):
+    # JP 12-27 11:25: 5 m from the chest, both guards at the upper edge of the picture, six looks around in 80 s
+    ui, spec, roster, reward, guard = camp = _camp(monkeypatch, readings=[Reading(EMPTY), GUARDS],
+                                                   chest=lambda bouts: OPEN if bouts else SEALED)
+    monkeypatch.setattr(camp_defeat, '_close_in', lambda ui, spec, reader, corridor, reading: reading)
+    _stand(ui, reward[0] + 5., reward[1])
+    assert _run(*camp) == DONE
+    ui._mg_move_to.assert_called_once()
+    assert ui._mg_move_to.call_args.args[1] == reward and not ui.joystick.camera_turn.called
+
+
+def test_one_walk_back_to_the_chest_that_does_not_arrive_is_not_repeated(monkeypatch):
+    ui, spec, roster, reward, guard = camp = _camp(monkeypatch)
+    _stand(ui, reward[0] + 5., reward[1])
+    ui._mg_move_to = Mock()
+    monkeypatch.setattr(camp_defeat, '_search_point', lambda *args: None)
+    _run(*camp)
+    assert ui.joystick.camera_turn.call_count == camp_defeat.LOOK_STEPS
+
+
+def test_the_look_for_guards_that_were_met_has_a_limit(monkeypatch):
+    camp = _camp(monkeypatch, readings=[GUARDS], results=['win'])
+    monkeypatch.setattr(camp_defeat, '_close_in', lambda ui, spec, reader, corridor, reading: reading)
+    monkeypatch.setattr(camp_defeat, 'LOOK_SECONDS', 0.)
+    assert _run(*camp) == FAILED
+    assert camp[0].joystick.camera_turn.call_count <= 1
+    # Nobody seen yet: the whole camp is looked through
+    camp = _camp(monkeypatch)
+    _run(*camp)
+    assert camp[0].joystick.camera_turn.call_count >= camp_defeat.LOOK_STEPS
+
+
 def test_pl20288_the_remaining_guard_attacking_after_a_bout_is_answered(monkeypatch):
     # 10:20:31: bout 1 won, then the Lv.68 ELITE kept attacking; the reading is a fight, not an unknown tag.
     combat = Reading(camp_catch.COMBAT)
@@ -383,7 +424,7 @@ def test_pl20288_far_guards_are_closed_in_on_before_the_provoke(monkeypatch):
     close = Reading(CONFIRMED, ((500186, 66, 600, 300, 30),))
     camp = _camp(monkeypatch, readings=[far, close], chest=lambda bouts: OPEN if bouts else SEALED)
     walks = []
-    monkeypatch.setattr(camp_defeat, '_follow', lambda ui, spec, tag: walks.append(tag) or True)
+    monkeypatch.setattr(camp_defeat, '_follow', lambda ui, spec, tag: (walks.append(tag) is None, True))
     assert _run(*camp) == DONE and walks == [(640, 300, 14)]
     camp[0].field_fight.assert_called_once()
     assert camp[0].field_fight.call_args.kwargs['provoke'] is True
@@ -393,7 +434,7 @@ def test_guards_waking_during_the_approach_are_answered(monkeypatch):
     far = Reading(CONFIRMED, ((500186, 66, 640, 300, 14),))
     camp = _camp(monkeypatch, readings=[far, Reading(camp_catch.COMBAT)],
                  chest=lambda bouts: OPEN if bouts else SEALED)
-    monkeypatch.setattr(camp_defeat, '_follow', lambda *args: False)
+    monkeypatch.setattr(camp_defeat, '_follow', lambda *args: (False, False))
     ui = camp[0]
     assert _run(*camp) == DONE
     assert ui.field_fight.call_args.kwargs['provoke'] is False
