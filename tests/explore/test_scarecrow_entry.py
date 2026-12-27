@@ -41,6 +41,7 @@ def arrival(monkeypatch):
         monkeypatch.setattr(mod, 'game_lang', lambda: 'cn')
         monkeypatch.setattr(mod, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(entry, '_close_plate', lambda _: False)
+    monkeypatch.setattr(scarecrow, 'chest_indicators', lambda ui: [])
     monkeypatch.setattr(scarecrow, '_wave_bars', lambda _: [])
     # Who the plates belong to, and going round the post: test_scarecrow_plate, test_minigame_prompt
     monkeypatch.setattr(scarecrow, '_plates', lambda ui, spec: [])
