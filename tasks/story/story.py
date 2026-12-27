@@ -127,8 +127,8 @@ FOLLOW_STANDS = 10
 # to it stops at (within its MoveStart#4 for sure)
 FOLLOW_MOVED = 2.
 FOLLOW_CLOSE = 2.5
-# Seconds to look for its marker, drawn under the skill buttons while it passes behind them (JP live 12-27: gone for one
-# look, back .7 s later), and walks of its path in the data at most
+# Seconds to look for its marker, not found for a look or two over the blue wings of a kibo or at night (JP live 12-27),
+# and walks of its path in the data at most
 FOLLOW_LOOK = 3
 FOLLOW_PATHS = 3
 # Walking to the HUD marker: metres to it that count as there (the step's row ends the walk before: 进入庄园 showed
@@ -180,7 +180,7 @@ OCR_STORY_LINE = Ocr((240, 566, 1040, 602), name='OCR_STORY_LINE')
 GATE_WARNINGS = ('看起来很不妙', '不去那边')
 # Seconds between two reads of that line during a walk
 GATE_INTERVAL = 2
-# Seconds for the way in through the quest panel: the tap, the panel, the teleport and its loading
+# Seconds for the way in through the quest panel: the tap, the panel, the teleport. Its loading does not count
 STORY_ENTER_TIMEOUT = 40
 # A screen that is not the world HUD and that no popup handler takes, on a walk or at the target: a cutscene or a
 # dialogue whose SKIP does not show (live 12-04: the walk to 讨论下一步旅程 waited 60 s on one until GameStuckError).
@@ -1294,7 +1294,13 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         """
         logger.hr(f'Story enter {state.target.cn if state.target else state.text}', level=3)
         teleported = False
-        for _ in self.loop(skip_first=skip_first_screenshot, timeout=(STORY_ENTER_TIMEOUT, 0)):
+        limit = Timer(STORY_ENTER_TIMEOUT)
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=limit):
+            if self.is_loading():
+                # 46 s (JP live 12-27), the quest was given up just before she stood there. A screen that never ends is
+                # for the stuck check
+                limit.reset()
+                continue
             if self.is_in_main():
                 if teleported:
                     logger.info('Story enter: in')
@@ -1744,6 +1750,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         last_npc, closest = None, None
         # the whole follow, the waits reset by progress included
         limit = Timer(max(FOLLOW_TIMEOUT, FOLLOW_METRE * len(path)))
+        # A scene sets the limit back, this one counts the scenes as well
+        whole = Timer(0).start()
         tracked, stands = Timer(FOLLOW_TRACKER), Timer(FOLLOW_STANDS)
         for _ in self.loop(screenshot=False, timeout=limit):
             if self.scenes_played != played:
@@ -1757,7 +1765,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if fresh:
                 new = self.story_tracker()
                 if new is None or (new.target is not None and not new.same(state)):
-                    logger.info(f'Story follow: over at {along} of {len(path)} m, {limit.current_time():.0f} s')
+                    logger.info(f'Story follow: over at {along} of {len(path)} m, {whole.current_time():.0f} s')
                     return
                 tracked.reset()
             marker = self.story_marker(timeout=FOLLOW_LOOK)
@@ -1868,7 +1876,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             tracked.clear()
         if not self.story_wait_step(state, FOLLOW_NEAR * 5):
             logger.warning(f'Story follow {state.target.cn}: the step does not move on, the NPC at {along} of '
-                           f'{len(path)} m, {limit.current_time():.0f} s')
+                           f'{len(path)} m, {whole.current_time():.0f} s')
             self.story_blocker = 'follow'
 
     def story_minimap_target(self, plane, marker):

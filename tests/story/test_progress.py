@@ -1,11 +1,14 @@
+import pytest
 from alasio.testing.screenshot import image
 
+from module.config.config import Config
 from tasks.map.keywords import MapRegion, Teleport, WorldGate, closed_gates
 from tasks.story.keywords import Quest, QuestStep, QuestTarget
 from tasks.story.objective import step_objectives
 from tasks.story.progress import main_chain, story_done
 from tasks.story.story import StoryQuest
 from tasks.story.tracker import QuestState
+from tests.sim import SimDevice
 
 
 def state(quest, step):
@@ -362,3 +365,18 @@ class TestEnter:
         # 当前并未身处「弗利斯领主家」，是否传送至附近? : the game's free teleport, confirmed
         assert main.handle_quest_popup()
         assert [str(c) for c in main.device.clicks] == ['POPUP_CONFIRM']
+
+    @pytest.mark.parametrize('loading, arrives', [(46, True), (0, False)])
+    def test_long_loading(self, clock, monkeypatch, loading, arrives):
+        # The loading takes longer than the time for all the rest (JP live 12-27, 46 s). Without a loading screen the
+        # time runs
+        main = StoryQuest(Config('template'), device=SimDevice(clock))
+        asked = [True]
+        start = clock.now
+        monkeypatch.setattr(main, 'handle_quest_popup', lambda: bool(asked) and asked.pop())
+        monkeypatch.setattr(main, 'is_loading', lambda: not asked and clock.now - start < loading)
+        monkeypatch.setattr(main, 'is_in_main', lambda: not asked and clock.now - start >= 46)
+        monkeypatch.setattr(main, 'ui_additional', lambda: False)
+        monkeypatch.setattr(main, 'appear_then_click', lambda *args, **kwargs: False)
+        monkeypatch.setattr(main, 'ui_goto_main', lambda: None)
+        assert main.story_enter(state(322008, 32200802)) is arrives
