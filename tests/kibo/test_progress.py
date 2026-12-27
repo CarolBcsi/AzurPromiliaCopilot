@@ -5,9 +5,9 @@ from alasio.testing.screenshot import image
 
 from module.config.config_file import ConfigFile
 from module.base.lang import set_game_lang
-from tasks.kibo.catch import NUMBER_LOOKS, KiboCatchUI
+from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.catch_record import KiboCatchRecord
-from tasks.kibo.progress import LINES, lock_progress
+from tasks.kibo.progress import LINES, is_numbered, lock_progress
 
 
 class TestLockProgress:
@@ -77,14 +77,36 @@ class TestNumber:
     def test_never_caught_after_a_try(self, main: KiboCatchUI):
         assert main.is_target_aimed() and main.starlink_progress() is None
 
-    @pytest.mark.parametrize('seen, read, frames', [
-        ([None], None, 0), ([3], 3, 0), ([0, 0, 1], 1, 2), ([0, None, 2], 2, 2), ([0] * 9, 0, NUMBER_LOOKS),
+    @image('kibo/lock_5of5_lifted.webp')
+    def test_three_rows(self, main: KiboCatchUI):
+        # A kibo with little HP left, never caught: three rows, all 12 px higher than below the banner
+        frame = main.device.image
+        assert is_numbered(frame)
+        frame[300:336, 700:900] = 90
+        assert is_numbered(frame)
+        frame[318:398, 700:900] = frame[330:410, 700:900].copy()
+        assert not is_numbered(frame)
+
+    @image('kibo/starlink_never_caught.webp')
+    def test_one_row(self, main: KiboCatchUI):
+        # 12 px lower than the first of two, where that one stands below a banner
+        frame = main.device.image
+        frame[350:398, 700:900] = frame[338:386, 700:900].copy()
+        assert is_numbered(frame)
+        frame[374:398, 700:900] = 40
+        assert not is_numbered(frame)
+
+    @pytest.mark.parametrize('goal, seen, read, seconds', [
+        (1, [None], None, 0), (1, [3], 3, 0), (1, [0, 0, 1], 1, .4), (5, [0, None, 2], 2, .4), (1, [0] * 9, 0, 1.2),
         # The lock went away, a number was there
-        ([0] + [None] * 9, 0, NUMBER_LOOKS)])
-    def test_looked_at_again(self, seen, read, frames):
-        looks = []
-        ui = SimpleNamespace(starlink_progress=iter(seen).__next__, aim_screenshot=lambda: looks.append(1))
-        assert KiboCatchUI.aim_progress_read(ui) == read and len(looks) == frames
+        (1, [0] + [None] * 9, 0, 1.2),
+        # Nobody asks for it
+        (None, [0], 0, 0)])
+    def test_looked_at_again(self, clock, goal, seen, read, seconds):
+        start = clock.now
+        ui = SimpleNamespace(starlink_progress=iter(seen).__next__, aim_screenshot=lambda: clock.tick(.2))
+        assert KiboCatchUI.aim_progress_read(ui, goal) == read
+        assert clock.now - start == pytest.approx(seconds, abs=.21)
 
 
 class TestCatchRecord:

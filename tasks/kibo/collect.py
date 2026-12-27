@@ -656,7 +656,8 @@ class KiboCollectMixin:
         """
         if not kibo_room_special(self.config):
             return False
-        if kibo_room_doubt(self.config):
+        # The kibo page is not opened in a fight, the last one counts as caught then
+        if kibo_room_doubt(self.config) and not self.world_held and not self.is_field_combat():
             logger.info('[KiboCollect] 不确定刚才那只抓到没有，数一下奇波小屋 / '
                         'the last one may have got away, the houses are counted')
             if not kibo_box_room(self, kept=True):
