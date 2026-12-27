@@ -22,7 +22,9 @@ from tasks.map.resource.resource import angle_diff
 
 # Degrees the view turns per pixel of drag, until the player's own turns are measured
 TURN_PER_PX = .35
-# Seconds from the end of a drag until the view stands: it starts .2 s later and turns for about a second
+# Seconds from the end of a drag until the view stands, where nothing tells it sooner. A cloud stream shows the end of
+# the turn .5 to .9 s after the drag, now and then later, a phone over MaaTouch turns with the finger and stands at
+# once: the view cone says it (CameraDrag.rest)
 TURN_SECONDS = 1.2
 
 
@@ -44,6 +46,12 @@ class CameraDrag:
     GIVE_UP = 6.
     # Degrees between two reads of a view that stands
     ALIKE = 4.
+    # The view stands before TURN_SECONDS are over if the cones stay this near each other for ALIKE_SECONDS where the
+    # drag was to turn it, within NEAR degrees or that share of the turn. Alike alone is no proof: a cloud stream shows
+    # the view from before the drag for up to .7 s
+    STANDS = 2.
+    ALIKE_SECONDS = .2
+    NEAR = 8., .1
     # Metres between two reads of a place she stands at. The minigames step without the Joystick, a hit moves her too
     STILL = .35
 
@@ -71,10 +79,11 @@ class CameraDrag:
         self.seen = None
         # Bearing before the drag, its pixels, when it ended, the place
         self.drag = None
-        # The last cone since the drag
-        self.last = None
-        # When the last drag ended
+        # The last cone since the drag, and the first of those since then that are alike: bearing and time
+        self.last = self.first = None
+        # When the last drag ended, and if the cone has shown since that the view stands
         self.ended = 0.
+        self.stands = False
 
     # The CameraDrag of a config and way: every Joystick of the process measures into the same one
     _shared = {}
@@ -141,7 +150,43 @@ class CameraDrag:
             self.drag = self.seen[0], px, now, self.seen[2]
         else:
             self.drag = None
-        self.seen = self.last = None
+        self.seen = self.last = self.first = None
+        self.stands = False
+
+    def rest(self, now=None):
+        """
+        Args:
+            now (float): Time of a frame
+
+        Returns:
+            bool: If the view stands on it: the cone said so, or TURN_SECONDS are over since the last drag
+        """
+        return self.stands or (time.time() if now is None else now) - self.ended >= TURN_SECONDS
+
+    def _turned(self, camera):
+        """
+        Returns:
+            float: Degrees from the view before the drag to this bearing, to the side the drag turns it
+        """
+        before, px, *_ = self.drag
+        turned = angle_diff(camera, before)
+        if px * turned < 0 and abs(px * self.per_px) > 90:
+            # Past the half circle
+            turned += 360 if px > 0 else -360
+        return turned
+
+    def _is_there(self, camera, now):
+        """
+        Returns:
+            bool: If this cone and the ones just before it are of the view at the end of the turn
+        """
+        if self.first is None or abs(angle_diff(camera, self.first[0])) > self.STANDS:
+            self.first = camera, now
+        if now - self.first[1] < self.ALIKE_SECONDS:
+            return False
+        told, turned = self.drag[1] * self.per_px, self._turned(camera)
+        degrees, share = self.NEAR
+        return abs(turned - told) <= max(degrees, share * abs(told)) and abs(turned) >= abs(told) / 2
 
     def cone(self, camera, now=None, place=None):
         """
@@ -154,24 +199,21 @@ class CameraDrag:
             float: Degrees turned by the last drag if this read completes a measurement, else None
         """
         now = time.time() if now is None else now
-        last, self.last = self.last, camera
-        rest = now - self.ended >= TURN_SECONDS
+        last, self.last = self.last, (camera, now)
+        if self.drag is not None:
+            _, px, end, start = self.drag
+            if now - end > self.GIVE_UP or (start and place and math.dist(start, place) > self.STILL):
+                self.drag = None
+            elif self._is_there(camera, now):
+                self.stands = True
+        rest = self.rest(now)
         # A view still turning is no start for the next measurement
         self.seen = (camera, now, place) if rest else None
-        if self.drag is None:
-            return None
-        before, px, end, start = self.drag
-        if now - end > self.GIVE_UP or (start and place and math.dist(start, place) > self.STILL):
-            self.drag = None
-            return None
         # This read is of a view that stands, the one before it says that it is no misread
-        if not rest or last is None or abs(angle_diff(camera, last)) > self.ALIKE:
+        if self.drag is None or not rest or last is None or abs(angle_diff(camera, last[0])) > self.ALIKE:
             return None
+        turned = self._turned(camera)
         self.drag = None
-        turned = angle_diff(camera, before)
-        if px * turned < 0 and abs(px * self.per_px) > 90:
-            # Past the half circle
-            turned += 360 if px > 0 else -360
         logger.info(f'Camera turned {turned:.0f} of {px * self.per_px:.0f}')
         self.learn(px, turned)
         return turned

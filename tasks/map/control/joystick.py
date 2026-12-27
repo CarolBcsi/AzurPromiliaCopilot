@@ -23,7 +23,7 @@ from alasio.logger import logger
 from assets.map.control.asset import STICK_IDLE
 from module.base.button import get_button
 from module.device.control import CONTACT_JOYSTICK, TOUCH_LIFT_REST, TouchBuilder, is_touch_down
-from tasks.map.control.camera_drag import TURN_SECONDS, CameraDrag
+from tasks.map.control.camera_drag import CameraDrag
 
 # Idle knob of the joystick, bottom left of the world HUD
 JOYSTICK_CENTER = (200, 533)
@@ -116,13 +116,15 @@ def walk_pulse(device, heading, duration_ms, *, hop=False):
 
 
 class Joystick:
-    def __init__(self, device, mounted=None):
+    def __init__(self, device, mounted=None, look=None):
         """
         Args:
             device (module.device.device.Device):
             mounted (callable): () -> bool, if she rides or flies on a mount now
+            look (callable): Reads the view cone on the frame at hand, camera_rest() is over sooner with it
         """
         self.device = device
+        self.look = look
         self.mounted = mounted or (lambda: False)
         # Pixels per degree of a camera turn, learnt per config and way of control
         way = 'cloud' if getattr(device, 'is_cloud_web', False) else 'touch'
@@ -455,8 +457,7 @@ class Joystick:
     def camera_turn(self, degree):
         """
         Turn the view by dragging the scene, by the degrees asked: within about 5 degrees, the drag's effect is measured
-        (CameraDrag). The view starts .2 s after the drag and turns for about a second, a cone read before that is of
-        a view on the way.
+        (CameraDrag). What is on screen right after it is of a view on the way: camera_rest().
 
         Args:
             degree (float): Positive is clockwise (to the right)
@@ -499,7 +500,7 @@ class Joystick:
             bool: If the view is still on its way after a camera turn: what is on screen moves on, another turn for its
                 place would come on top
         """
-        return time.time() - self.camera_drag.ended < TURN_SECONDS
+        return not self.camera_drag.rest()
 
     def camera_rest(self):
         """
@@ -507,3 +508,5 @@ class Joystick:
         """
         while self.turning:
             self.device.screenshot()
+            if self.look is not None:
+                self.look()
