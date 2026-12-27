@@ -25,6 +25,10 @@ NAME = '星彩蓝羽西格尼'
 PLATE = SimpleNamespace(icon=(600, 300), level=True)
 
 
+def frame(name):
+    return cv2.cvtColor(cv2.imread(f'collection/{name}.webp'), cv2.COLOR_BGR2RGB)
+
+
 class Finger:
     """The device of the model: a tap on a button of the fight, a look that takes 0.3 s"""
 
@@ -61,6 +65,9 @@ class Finger:
     def stuck_record_clear(self):
         pass
 
+    def stuck_record_add(self, button):
+        pass
+
     def click_record_remove(self, button):
         pass
 
@@ -91,6 +98,8 @@ class Fight(SpecialKiboCatch):
         self.fights = False
         # The word 「FURY」 shows, lock-on is refused, a tap on it turns the camera to that plate
         self.fury, self.refused, self.behind = False, False, []
+        # Taps on the guide card, which shows as the picture of the device
+        self.closed = []
         self.frames, self.runs, self.sent, self.stopped = [], [], [], ''
         # Seconds after a tap in which another one is lost
         self.deaf = .6
@@ -112,7 +121,17 @@ class Fight(SpecialKiboCatch):
             self.events.remove(event)
             event[1](self)
 
+    @property
+    def card(self):
+        return bool(self.device.image.any())
+
     def pressed(self, button):
+        if 'GUIDE_CARD_CLOSE' in str(button):
+            assert self.runs[-1:] in ([], [None]), 'she still runs'
+            self.closed.append(self.clock.perf_counter())
+            self.device.image = np.zeros_like(self.device.image)
+            return
+        assert not self.card, 'nothing else is pressed under the card'
         assert not self.fury, 'nothing is pressed in its rage'
         if button == FIGHT_LOCKON:
             self.locked = not self.locked and not self.refused
@@ -135,7 +154,7 @@ class Fight(SpecialKiboCatch):
         self.struck.append((round(self.life, 3), len(self.plates), self.own, self.slot, self.name))
 
     def bar(self):
-        if not self.fights or not self.shown or self.life <= 0:
+        if not self.fights or not self.shown or self.life <= 0 or self.card:
             return None
         last = round(max(self.life + self.random.uniform(-.002, .002), 0.), 4)
         # The icon of the mark hides the end of the bar
@@ -201,7 +220,7 @@ class Fight(SpecialKiboCatch):
         return max(abs(self.at[0] - ELITE.position[0]), abs(self.at[1] - ELITE.position[1]))
 
     ensure_on_foot = special_turn = special_step = lambda self, *args: None
-    is_in_main = lambda self: True  # noqa: E731
+    is_in_main = lambda self: not self.card  # noqa: E731
     is_starlink_open = is_auto_fighting = lambda self: False  # noqa: E731
     is_field_locked_on = lambda self, image=None: self.locked  # noqa: E731
     is_special_hidden = lambda self: self.fights  # noqa: E731
@@ -232,7 +251,7 @@ def fight(monkeypatch, clock):
     monkeypatch.setattr(elite_weaken, 'boss_name_ocr', read)
     monkeypatch.setattr(elite_weaken, 'boss_bar', lambda image: made[-1].bar())
     monkeypatch.setattr(elite_weaken, 'boss_break_ratio', lambda image, boss_hp: made[-1].tough)
-    monkeypatch.setattr(elite_weaken, 'is_fury', lambda image: made[-1].fury)
+    monkeypatch.setattr(elite_weaken, 'is_fury', lambda image: made[-1].fury and not made[-1].card)
     monkeypatch.setattr(elite_weaken, 'enemy_bars', lambda image, near: made[-1].others)
     monkeypatch.setattr(elite_weaken, 'plate_name', lambda image, plate: made[-1].plate)
 
@@ -428,6 +447,33 @@ class TestFight:
         main.events.append((lambda fight: len(fight.runs) > 20, change(fury=False, refused=False)))
         assert main.elite_weaken() == 'caught' and main._elite.rages == 1
         assert main.runs[-1] is None and 'elite_rage' in main.frames and 'elite_rage_end' in main.frames
+
+    @pytest.mark.parametrize('lang, name', [('cn', 'base/guide_card_last'), ('jp', 'kiboduel/jp_guide_card_last')])
+    @pytest.mark.parametrize('rage', [False, True])
+    def test_a_guide_card(self, fight, monkeypatch, lang, name, rage):
+        """
+        It explains a move of a boss in the middle of the fight (live 12-28 in a crisis). Closed, nothing else is
+        pressed under it, and one that comes in its rage does not end that
+        """
+        from module.base import lang as game
+        before = game.game_lang()
+        main = fight()
+
+        def card(fight):
+            fight.device.image = frame(name)
+
+        if rage:
+            main.events = [
+                (below(.5), change(fury=True, locked=False, refused=True)), (lambda fight: len(fight.runs) > 10, card),
+                (lambda fight: len(fight.runs) > 30, change(fury=False, refused=False))]
+        else:
+            main.events = [(below(.7), card)]
+        game.set_game_lang(lang)
+        try:
+            assert main.elite_weaken() == 'caught'
+        finally:
+            game.set_game_lang(before)
+        assert len(main.closed) == 1 and main._elite.rages == rage
 
     def test_a_rage_without_an_end(self, fight):
         main = fight((below(.5), change(fury=True)))

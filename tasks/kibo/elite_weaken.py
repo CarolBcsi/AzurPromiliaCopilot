@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import GUIDE_CARD_CHECK
 from tasks.combat.boss_catch import (
     boss_bar, boss_catch_hp_ratio, boss_name_is_special, boss_name_ocr, boss_name_says_special, is_boss_catchable,
     is_boss_name)
@@ -600,6 +601,10 @@ class EliteWeaken(SpecialWay):
             if now != why:
                 logger.info(f'Special elite: no {"strike" if self._elite.striking else "card"}, {now}')
                 self._elite.why = why = now
+            if why == 'no HUD' and self.handle_fight_guide():
+                held.reset()
+                plates.reset()
+                continue
             if why == RAGE:
                 if over := self.elite_rage():
                     return over
@@ -683,6 +688,13 @@ class EliteWeaken(SpecialWay):
             for _ in self.loop(timeout=RAGE_MOST, skip_first=False):
                 if fight.rages > RAGES:
                     break
+                if self.appear(GUIDE_CARD_CHECK):
+                    # It explains what comes now, and hides the word: the rage is not over
+                    self.joystick.release()
+                    self.handle_fight_guide()
+                    gone.clear()
+                    steps = []
+                    continue
                 image, now = self.device.image, time.time()
                 if is_fury(image):
                     gone.clear()
