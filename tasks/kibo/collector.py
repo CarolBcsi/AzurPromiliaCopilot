@@ -36,6 +36,7 @@ from tasks.gather.gather import EGG_THRESHOLD, Gather
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.box_full import (
     BOX_FULL_DELAY, kibo_box_room, kibo_room_kept, kibo_room_special, kibo_room_unknown, last_room_text)
+from tasks.kibo.camp_story import CampStory
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.collect import SPECIAL_ROOM_TEXT, UNCOUNTED_WORTH, collect_blockers, collect_stops, stops_for_team
 from tasks.kibo.hunt import HUNT_PLANES
@@ -92,6 +93,7 @@ BLOCKERS = {
     'rare': '珍迹奇波，按「特殊奇波」的设置处理 / 珍迹 kibo, see the settings of Special Kibo',
     'locked': '地区未解锁 / region not open yet',
     'trial': '完成群星的试炼·一后野外才有 / in the wild only after 群星的试炼·一',
+    'story': '主线再往后做，营地里才有 / their camps stand only further on in the main story',
     'level': '比队伍强太多，升级队伍或调低地图等级后再去 / too strong: level up the team or lower the map level',
     'area': '不在所选地图 / not on the chosen map',
     'uncatchable': '不能星结 / can not be star-linked',
@@ -479,6 +481,9 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         trial = first_trial_load(self.config)
         stops = collect_stops(first | more, locked=locked, trial=trial)
         blocked = collect_blockers(first | more, stops, trial)
+        served = {s for stop in stops for s in stop.wants}
+        stops = CampStory.for_config(self.config).open(stops, tell=False)
+        blocked |= dict.fromkeys(served - {s for stop in stops for s in stop.wants}, 'story')
         planes = AREAS[self.config.KiboCollect.Area]
         here = {s for stop in stops if stop.plane in planes for s in stop.wants}
         blocked |= {s: 'area' for s in first | more if s not in blocked and s not in here}
@@ -541,6 +546,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         trial = first_trial_load(self.config)
         stops = collect_stops(species, self.collect_locked(), AREAS[self.config.KiboCollect.Area], trial=trial)
         stops = stops_for_team(stops, team_level(self.config), self.kibo_map_levels or {}, trial)
+        stops = CampStory.for_config(self.config).open(stops, tell=False)
         pets = {b.pet for b in bosses if self.collect_boss_open(b)}
         first = self.kibo_collect_wanted(species | pets, 1)[0]
         self.collect_rank(first, stops, self.kibo_collect_state(), extra=pets)
@@ -791,7 +797,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
                 return
             # New species, newly opened regions, a grown team and nests filled anew: looked up in the records, without
             # the game
-            soon = nests or bosses or {'locked', 'level'} & set(blocked.values())
+            soon = nests or bosses or {'locked', 'level', 'story'} & set(blocked.values())
             self.config.task_delay(server_update=True if soon else 'weekday1-04:00')
             return
 

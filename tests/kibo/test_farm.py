@@ -1192,7 +1192,9 @@ def test_hunt_catches_what_the_codex_lacks(monkeypatch, name, missing, done):
                      device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
     spot = FarmSpot(key='fight:1', kind='fight', species=KiboSpecies.find('小浮蝶'), plane=100000, position=(0., 0.))
 
-    def look():
+    def look(above):
+        # A fight does not reach what flies above her
+        assert not above
         task.kibo_sighted = {'plate_y': 300, 'bearing': 10}
         task.kibo_sighted_plate = KiboPlate(icon=(640, 300), similarity=.8, level=name is not None, name=name)
         return 10.

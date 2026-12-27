@@ -59,9 +59,10 @@ REBORN_DAILY = '5|1|4'
 # Version of the look for plates. Until 0.4.20 (1) a kibo often stood in sight and was not seen: at 11 of 16 camps
 # booked empty on 12-21 one of its own kibo is on the frames. The empty looks of an older version do not count
 LOOK = 2
-# How a camp high above the ground (high.py) is looked at, its empty visits of before are forgotten when that changes:
-# True from the ground below (until 0.4.61), and also from 12 m beside it, too far for the plates (0.4.62 to 0.4.64)
-HIGH_LOOK = 2
+# How a camp high above the ground (high.py) is looked at and one of kibo that fly, the empty visits of before are
+# forgotten when that changes: True from the ground below (until 0.4.61), and also from 12 m beside it, too far for the
+# plates (0.4.62 to 0.4.64). 2: only KiboCollect looked up at kibo that fly
+HIGH_LOOK = 3
 # Chance of a kibo at a camp never visited (production 12-02..24, with the look of version 1: one in sight on 72 of 188
 # visits within 15 m of a camp), and at a spot with a catch or only a lock in the old log that has no visits written
 SPOT_PRIOR = 0.38
@@ -473,9 +474,9 @@ class KiboSpotLog:
             for entry in self.spots.values():
                 entry.update(zip(('visits', 'sighted'), only_found(entry.get('visits', 0), entry.get('sighted', 0))))
         if self.spots and data.get('high') != HIGH_LOOK:
-            from tasks.kibo.high import high_camp_at
+            from tasks.kibo.high import is_above
             for key, entry in self.spots.items():
-                if entry.get('visits') and high_camp_at(int(key.split(':')[0]), entry['position']) is not None:
+                if entry.get('visits') and is_above(int(key.split(':')[0]), entry['position']):
                     entry['visits'] = entry.get('sighted', 0)
 
     @classmethod
@@ -552,5 +553,5 @@ class KiboSpotLog:
         return value
 
     def save(self):
-        # The visits below camps high above the ground are forgotten, see forget_high() in high.py
+        # The visits of camps nobody looked up at are forgotten, see forget_high() in high.py
         self.file.save({'look': LOOK, 'high': HIGH_LOOK, 'spots': dict(sorted(self.spots.items()))})

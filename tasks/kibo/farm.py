@@ -23,6 +23,7 @@ from tasks.base.account import first_trial_load
 from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
 from tasks.combat.boss_count import BOSS_DAILY_LIMIT, BOSS_LOOK_SECONDS, BossUsedUp
 from tasks.kibo.box_full import kibo_room_kept, kibo_room_special
+from tasks.kibo.camp_story import CampStory
 from tasks.kibo.catch import KIBO_OVER, KNOCK_OUTS
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.high import forget_high, high_camp_at, high_stand
@@ -989,7 +990,7 @@ class FarmState:
             return
         self.file.save({
             'look': LOOK,
-            # The visits below camps high above the ground are forgotten, see forget_high()
+            # The visits of camps nobody looked up at are forgotten, see forget_high()
             'high': HIGH_LOOK,
             'date': self.date,
             'ready': {k: round(v, 1) for k, v in self.ready.items()},
@@ -1867,7 +1868,8 @@ class KiboFarmMixin(WalkLimitMixin):
             self.farm_special_look(spot.plane)
             self._farm_special_at = time.time()
         self.kibo_follower_away()
-        bearing = self.kibo_look()
+        # What flies above her cannot be hit
+        bearing = self.kibo_look(above=False)
         if bearing is None:
             return 'none'
         plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
@@ -1996,6 +1998,9 @@ class KiboFarmMixin(WalkLimitMixin):
             logger.warning(f'No reachable farm spots found for {species_spec!r} (method={method})')
             if not boss_id:
                 farm_nowhere(species_spec, include_family=family)
+            return 0
+        spots_list = CampStory.for_config(self.config).open(spots_list)
+        if not spots_list:
             return 0
         logger.info(f'Farm spots ({len(spots_list)}): {[s.detail for s in spots_list[:8]]}')
 

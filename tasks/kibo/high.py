@@ -45,14 +45,15 @@ SPOT_KEY = re.compile(r'fight:(?:\d+:)?(\d+):(-?\d+),(-?\d+)$')
 
 def forget_high(learned):
     """
-    Drop the empty visits of camps high above the ground from before HIGH_LOOK (target.py): she could not see anybody.
+    Drop the empty visits of camps high above the ground and of those of kibo that fly from before HIGH_LOOK
+    (target.py): she could not see anybody.
 
     Args:
         learned (dict[str, list[int]]): Spot key -> [visits, visits that found a kibo], changed in place
     """
     for key in list(learned):
         spot = SPOT_KEY.match(key)
-        if spot is None or high_camp_at(int(spot[1]), (int(spot[2]), int(spot[3]))) is None:
+        if spot is None or not is_above(int(spot[1]), (int(spot[2]), int(spot[3]))):
             continue
         found = learned[key][1]
         if found:
@@ -118,6 +119,14 @@ def is_flying_near(plane, position):
         bool: If she stands at a camp whose kibo fly: one may be right above her, out of the level view (live 12-27)
     """
     return position is not None and any(math.dist(camp, position) <= SAME_CAMP for camp in flying_camps(plane))
+
+
+def is_above(plane, position):
+    """
+    Returns:
+        bool: If a level view may not show the kibo of the camp there
+    """
+    return high_camp_at(plane, position) is not None or is_flying_near(plane, position)
 
 
 def is_reached(walk, point, height, starts):

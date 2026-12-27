@@ -83,7 +83,7 @@ class Walker:
     def __init__(self, view):
         self.device, self.joystick = view, view.joystick
         self.place = (0., 0.)
-        self.minimap = SimpleNamespace(update=self.update)
+        self.minimap = SimpleNamespace(plane=100000, position=None, update=self.update)
 
     def map_screenshot(self):
         self.camera = self.device.cone()
