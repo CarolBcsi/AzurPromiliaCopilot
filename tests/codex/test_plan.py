@@ -5,7 +5,7 @@ from tasks.codex.keywords import EggHatch
 from tasks.codex.plan import LABOUR_PRIORITY, egg_gains, egg_rank, hatch_card, labour_best, labour_order
 from tasks.codex.record import CodexRecord
 from tasks.kibo.card import CARDS
-from tasks.kibo.keywords import KiboEgg
+from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.shop.keywords import Shop_130100
 from tasks.shop.planner import Offer, plan_purchase
 
@@ -58,16 +58,40 @@ class TestEggGains:
         r = record([])
         gains = egg_gains({500254: 1.})
         ice = KiboEgg.find_all('普通奇波蛋·冰')[0]
-        rich = KiboEgg.find('稀有的丰壤奇波蛋')
         assert sorted([FIRE, ice], key=lambda e: egg_rank(e, r)) == [FIRE, ice]
         assert sorted([FIRE, ice], key=lambda e: egg_rank(e, r, gains=gains)) == [ice, FIRE]
-        # Rarity, a named species and the plan of the player stay before it
-        eggs = [RANDOM, ice, rich, HINT, SPARROW, WOLF]
-        plain = sorted(eggs, key=lambda e: egg_rank(e, r)[:5])
-        assert [egg_rank(e, r, gains=gains)[:5] for e in sorted(eggs, key=lambda e: egg_rank(e, r, gains=gains))] == [
-            egg_rank(e, r)[:5] for e in plain]
-        assert egg_rank(FIRE, r, priority={FIRE.id: 1.}, gains=gains) < egg_rank(ice, r, priority={FIRE.id: 1.},
-                                                                              gains=gains)
+
+    def test_an_egg_that_can_hatch_a_new_species_goes_first(self):
+        """蓝宝刺, one of the last five missing on 12-28: every named egg went before the 冰 one that may hatch it"""
+        gem = KiboSpecies.find('蓝宝刺').id
+        everything = record([*KiboSpecies.instances])
+        gains = egg_gains({gem: 1.})
+        ice, earth = (KiboEgg.find_all(f'普通奇波蛋·{element}')[0] for element in '冰地')
+        snow = KiboEgg.find('绒雪之蛋')
+        assert gains[snow.id] > gains[ice.id] > gains[earth.id] > 0
+        eggs = [RANDOM, FIRE, earth, SPARROW, FOX, ice, WOLF, snow]
+        for priority in (None, {FOX.id: 5., FIRE.id: 5.}):
+            ranked = sorted(eggs, key=lambda e: egg_rank(e, everything, priority=priority, gains=gains))
+            assert ranked[:3] == [snow, ice, earth] and FOX in ranked[3:5]
+            # Nothing new to hatch: the order of before
+            assert sorted(eggs, key=lambda e: egg_rank(e, everything, priority=priority, gains={})) == sorted(
+                eggs, key=lambda e: egg_rank(e, everything, priority=priority))
+
+    def test_a_sure_egg_of_a_new_species_stays_before_a_chance(self):
+        gem, wolf = KiboSpecies.find('蓝宝刺').id, EggHatch.instances[WOLF.id].species[0]
+        r = record([i for i in KiboSpecies.instances if i != wolf])
+        ice = KiboEgg.find_all('普通奇波蛋·冰')[0]
+        assert egg_rank(WOLF, r, gains=egg_gains({gem: 1.})) < egg_rank(ice, r, gains=egg_gains({gem: 1.}))
+
+    def test_a_hint_of_a_new_species_only_in_the_hatchery(self):
+        # Its chance is in no table: after the eggs with one, before the owned ones. The shops buy as before
+        hinted = EggHatch.instances[HINT.id].species
+        assert hinted
+        r = record([i for i in KiboSpecies.instances if i not in hinted])
+        gains = egg_gains({KiboSpecies.find('蓝宝刺').id: 1.})
+        ice = KiboEgg.find_all('普通奇波蛋·冰')[0]
+        assert sorted([SPARROW, HINT, ice], key=lambda e: egg_rank(e, r, gains=gains)) == [ice, HINT, SPARROW]
+        assert sorted([SPARROW, HINT, ice], key=lambda e: egg_rank(e, r)) == [SPARROW, HINT, ice]
 
 
     def test_a_sure_egg_of_an_owned_species(self):

@@ -107,19 +107,21 @@ def egg_rank(egg, record, order=LABOUR_PRIORITY, priority=None, gains=None):
     Sort key of an egg in the hatchery, the smallest first:
     1. eggs that always hatch a species the codex lacks, the larger the share of such species the earlier; then those
        of a species the 探索度 still wants (`gains`): one that was only evolved is owned, and has no star-link yet;
-    2. when `priority` (`egg_id -> bonus`) is supplied, KiboPlanner goal eggs rank ahead of generic eggs (0.5 vs 1..4)
+    2. with `gains`, the hatchery: random and hinted eggs that can hatch such a species, the best chance times worth
+       first, those without a known chance last. The last species are hard to meet in the wild, the other eggs can
+       wait;
+    3. when `priority` (`egg_id -> bonus`) is supplied, KiboPlanner goal eggs rank ahead of generic eggs (0.5 vs 1..4)
        while keeping `tier == 0` for codex-completing sure eggs;
-    3. eggs that always hatch a species with a strong labour score (LABOUR_WANTED), the best score first;
-    4. other named eggs, then eggs with a hint or a pity count of a species (闪耀的奇波蛋·火: 似乎含有青华幼狐);
-    5. random eggs; a rarer egg first, it rolls better talents (pet_builder);
-    6. of equal ones the egg more likely to hatch a species the 探索度 still wants (`gains`).
+    4. eggs that always hatch a species with a strong labour score (LABOUR_WANTED), the best score first;
+    5. other named eggs, then eggs with a hint or a pity count of a species (闪耀的奇波蛋·火: 似乎含有青华幼狐);
+    6. random eggs; a rarer egg first, it rolls better talents (pet_builder).
 
     Args:
         egg (KiboEgg):
         record (CodexRecord | None):
         order (tuple[int, ...]): Work types by need, labour_order(), breaks ties of equal scores
         priority (dict[int, float] | None): Optional KiboPlanner egg priority bonuses
-        gains (dict[int, float] | None): egg_gains()
+        gains (dict[int, float] | None): egg_gains(), None where eggs are bought
 
     Returns:
         tuple:
@@ -135,6 +137,8 @@ def egg_rank(egg, record, order=LABOUR_PRIORITY, priority=None, gains=None):
     labour = max((labour_best(s) for s in species), default=0)
     need = min((labour_need(s, order) for s in species), default=len(order))
     gain = gains.get(egg.id, 0.) if gains else 0.
+    if gains is not None and not sure and (gain > 0 or missing > 0):
+        return 0.25, -gain, -missing, -labour, need, -egg.rarity, egg.id
     if sure and (missing > 0 or gain > 0):
         tier = 0
     elif sure and labour >= LABOUR_WANTED:

@@ -928,8 +928,8 @@ class HomeHatch(HomeBuildingList):
     def hatch_incubate(self):
         """
         Start an egg in each free row, the best one first (tasks/codex/plan.egg_rank): eggs of species the codex
-        lacks, then of species with a strong labour score, random eggs last, of these the ones first that may hatch a
-        species the 探索度 still wants (SRC-style: select, then start, each a loop of its own).
+        lacks, then any that can hatch one never star-linked, then of species with a strong labour score, other
+        random eggs last (SRC-style: select, then start, each a loop of its own).
 
         Returns:
             int: Eggs started

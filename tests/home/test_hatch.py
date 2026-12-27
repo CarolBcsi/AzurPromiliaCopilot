@@ -376,6 +376,24 @@ class TestIncubate:
         options = [(main.hatch_rank(label), first, label), (main.hatch_rank([]), second, [])]
         assert main.hatch_pick(options, set(), {}) == options[0] and tapped == options[:1]
 
+    @pytest.mark.parametrize('title, started', [('冰', 'label'), ('水', 'named')])
+    def test_a_named_egg_waits_for_one_that_can_hatch_a_new_species(self, clock, monkeypatch, title, started):
+        """With room for any egg too. The card tells if the cut label is one, else the named egg has its turn"""
+        main = HomeHatchTask.__new__(HomeHatchTask)
+        main.config, main.interval_timer, main.device = Config('template', task='HomeHatch'), {}, SimDevice(clock)
+        monkeypatch.setattr(HomeHatchTask, '_hatch_egg_gains', self.gains(冰=.5))
+        tapped, eggs = [], KiboEgg.find_all(f'普通奇波蛋·{title}')
+        main.hatch_select = lambda option: tapped.append(option) or True
+        main.hatch_selected = lambda: (main.hatch_rank(eggs), eggs)
+        first, second = (SimpleNamespace(nest=(round(NEST_ORIGIN[0] + NEST_PITCH[0] * place), NEST_ORIGIN[1]))
+                         for place in range(2))
+        options = {'label': egg_candidates('普通奇波蛋...'), 'named': egg_candidates('柔风鹰蛋')}
+        options = {name: (main.hatch_rank(rows), nest, rows)
+                   for (name, rows), nest in zip(options.items(), (first, second))}
+        order = sorted(options.values(), key=lambda option: option[0])
+        assert order[0] is options['label']
+        assert main.hatch_pick(order, set(), {}) == options[started] and tapped[0] == options['label']
+
     def test_started_egg_without_its_pill(self, clock, monkeypatch):
         # production 12-25 08:46: the hatching egg looked free, it was tapped after the first start and again after the
         # second one
