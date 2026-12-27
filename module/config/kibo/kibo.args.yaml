@@ -128,7 +128,8 @@ KiboBox:
       range: 50~100
     ReleaseGrade:
       value: B
-      option: [ D, C, B, A ]
+      # A stat of SS or SSS always stays
+      option: [ D, C, B, A, S ]
     KeepPurpleGenes: true
     ReservePerSpecies:
       value: 3

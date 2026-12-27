@@ -140,12 +140,14 @@ class BoxReleasePolicy:
     Unbreakable hard-lock invariants (`is_shiny`, `is_starlight`, `is_rare`, `has_crown`, `is_locked`,
     `is_in_team`, `is_working`, any gold-tier gene, `6SSS`, and `protect_last_of_species` when enabled)
     ALWAYS take precedence over every release rule below. So do an unread panel and `min_purple_genes`, which keep a
-    kibo without locking it in the game.
+    kibo without locking it in the game, and a stat better than `grade_ceiling`.
     """
     protect_last_of_species: bool = True
     min_sss_count: int = 3
     cull_negative_traits: bool = True
     min_purple_genes: int = 0
+    # KiboBox.ReleaseGrade. Only 'S' changes something here: a kibo whose best stat is S may go then, one with SS never
+    grade_ceiling: str = 'A'
     min_ss_plus_count: int = 0
     min_level_keep: int = 0
     keep_work_traits: bool = False
@@ -654,8 +656,10 @@ def evaluate_kibo(
         return KeepDecision(keep=True, lock=False, never_release=True,
                             reasons=(f'policy:purple_genes:{purple_count}>={policy.min_purple_genes}',))
 
-    # 4. A stat of S or better stays, a bad factor besides it changes nothing: factors can be exchanged, grades not
-    good = sum(count for grade, count in stat_counts.items() if STAT_GRADE_RANK[grade] >= STAT_GRADE_RANK['S'])
+    # 4. A stat of S or better stays, a bad factor besides it changes nothing: factors can be exchanged, grades not.
+    # S may go where the player chose it as the limit, SS never
+    stays = STAT_GRADE_RANK['SS' if policy.grade_ceiling == 'S' else 'S']
+    good = sum(count for grade, count in stat_counts.items() if STAT_GRADE_RANK[grade] >= stays)
     if good:
         return KeepDecision(keep=True, lock=False, never_release=True, reasons=(f'policy:good_grades:{good}',))
 

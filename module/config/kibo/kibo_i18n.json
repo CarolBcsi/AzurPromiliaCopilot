@@ -1754,32 +1754,35 @@
     "ReleaseGrade": {
       "zh-CN": {
         "name": "最高放生评级",
-        "help": "六维里有任何一项高于这个评级的奇波都留下。",
+        "help": "六维里有任何一项高于这个评级的奇波都留下。有 SS 或 SSS 的永远留下。",
         "option_i18n": {
           "D": "D 级",
           "C": "C 级",
           "B": "B 级",
-          "A": "A 级"
+          "A": "A 级",
+          "S": "S 级"
         }
       },
       "en-US": {
         "name": "Highest Grade to Release",
-        "help": "A kibo with any of its six grades above this one stays.",
+        "help": "A kibo with any of its six grades above this one stays. One with an SS or SSS always stays.",
         "option_i18n": {
           "D": "Grade D",
           "C": "Grade C",
           "B": "Grade B",
-          "A": "Grade A"
+          "A": "Grade A",
+          "S": "Grade S"
         }
       },
       "ja-JP": {
         "name": "お別れする評価の上限",
-        "help": "6項目のうち1つでもこの評価より高いキボは残します。",
+        "help": "6項目のうち1つでもこの評価より高いキボは残します。SS か SSS があるキボは必ず残します。",
         "option_i18n": {
           "D": "ランク D 以下",
           "C": "ランク C 以下",
           "B": "ランク B 以下",
-          "A": "ランク A 以下"
+          "A": "ランク A 以下",
+          "S": "ランク S 以下"
         }
       }
     },

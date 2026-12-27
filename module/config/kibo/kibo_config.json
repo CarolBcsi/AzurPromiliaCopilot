@@ -546,7 +546,7 @@
         "arg": "ReleaseGrade",
         "dt": "select",
         "value": "B",
-        "option": ["D", "C", "B", "A"]
+        "option": ["D", "C", "B", "A", "S"]
       },
       "KeepPurpleGenes": {
         "task": "KiboBox",
