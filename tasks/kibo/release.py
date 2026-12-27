@@ -5,7 +5,8 @@ A kibo goes only if everything holds; what the settings say comes after what no 
 - its verdict is 'ordinary' (tasks/kibo/value.py: no special, no combat or training value, not the last ones of its
   species, read completely) and it was read twice with the same result;
 - it is not locked, has no crown of any colour, is with no character, squad, duel deck or homestead job, is not raised
-  (level) and not of a family the growth plan, a codex goal or a five-of-each goal still counts on;
+  (by its level now or at any look before) and not of a family the growth plan, a codex goal or a five-of-each goal
+  still counts on;
 - the player's choices: the best grade it may have, purple factors, the species kept, how many of a species stay (the
   best ones), whose training partners stay, most a run.
 
@@ -122,12 +123,17 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, p
         return KIBO_SIGNS.get(kibo.sign, kibo.sign)
     if kibo.verdict != ORDINARY and not (kibo.verdict == PARTNER and partners == PARTNERS_PLANNED):
         return '，'.join(kibo.reasons) or kibo.verdict
+    if kibo.unread:
+        # The verdict of a record that was judged before that says nothing about it
+        return '面板未读全'
     if kibo.reads < reads:
         return '两次读数不一致'
     if not kibo.species_id:
         return '种类未识别'
     if kibo.level >= RAISED_LEVEL:
         return f'已培养 Lv.{kibo.level}'
+    if kibo.top >= RAISED_LEVEL:
+        return f'以前读到过 Lv.{kibo.top}'
     if kibo.species_id in families:
         return '养成 / 图鉴目标的种类'
     return ''

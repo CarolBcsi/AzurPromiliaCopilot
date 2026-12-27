@@ -1,9 +1,11 @@
 from dataclasses import replace
+from unittest.mock import patch
 
 import pytest
 
 from module.config.config_file import ConfigFile
-from tasks.kibo.box_record import RELEASE_REWARDS, BoxKibo, BoxRecord
+from tasks.kibo import box_record
+from tasks.kibo.box_record import RAISED_LEVEL, RELEASE_REWARDS, BoxKibo, BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
     PAGE_MOST, ReleasePolicy, partners_compared, protected, release_due, release_page, release_plan)
@@ -68,6 +70,61 @@ class TestBoxRecord:
         record = judged(tmp_path, rows)
         plan = release_plan(record.kibo, ReleasePolicy(mode='always', grade_ceiling='A', keep_count=3), ())
         assert [k.col for k in plan.go] == [1, 2] and '面板未读全' in plan.stay[rows[0].slot]
+
+    def test_a_raised_one_that_reads_low(self, tmp_path):
+        """
+        The level of a raised kibo may be misread as 1. It stays after the first and the second such look, at another
+        place, after the file was written and read again, and it is said in the log
+        """
+        policy = ReleasePolicy(mode='always', grade_ceiling='A', keep_count=3)
+        record = judged(tmp_path, [])
+        record.house_set(1, [kibo(0, level=57)] + [kibo(i) for i in range(1, 7)])
+        said = []
+        with patch.object(box_record.logger, 'warning', side_effect=said.append):
+            for reads in (1, 2, 3):
+                record.house_set(1, [kibo(0, reads=1)] + [kibo(i) for i in range(1, 7)])
+                record.judge()
+                low = record.at(1, 0, 0)
+                assert (low.level, low.reads, low.verdict) == (1, reads, 'ordinary')
+                assert protected(low, reads=1) == '以前读到过 Lv.57'
+                plan = release_plan(record.kibo, policy, reads=1)
+                assert low not in plan.go and plan.go and plan.stay[low.slot] == '以前读到过 Lv.57'
+                record.save()
+                record = BoxRecord(record.file)
+            assert len(said) == 3 and '读成 Lv.1' in said[0] and 'Lv.57' in said[0]
+            # Gone from its house, read low in another one, by a look at the house and by one at the slot alone
+            record.house_set(1, [kibo(i) for i in range(1, 7)])
+            record.save()
+            record = BoxRecord(record.file)
+            record.house_set(5, [kibo(0, house=5, row=2, verdict='ordinary'),
+                                 kibo(4, house=5, score=9, verdict='ordinary')])
+            assert protected(record.at(5, 2, 0)) == '以前读到过 Lv.57' and not protected(record.at(5, 0, 4))
+            moved = kibo(4, house=5, score=4000, verdict='ordinary')
+            record.replace(moved)
+            assert protected(moved) == '以前读到过 Lv.57'
+        assert len(said) == 5
+        # Another species with the same score is another kibo
+        other = kibo(1, house=6, species=IO, score=4000, verdict='ordinary')
+        record.house_set(6, [other])
+        assert not protected(other)
+
+    def test_a_raised_one_of_an_old_record(self, tmp_path):
+        """The file of a version before that knows them by the level alone, nothing is read again for it"""
+        record = judged(tmp_path, [kibo(0, level=RAISED_LEVEL), kibo(1, level=RAISED_LEVEL - 1)])
+        record.save()
+        data = record.file.load()
+        del data['raised']
+        for k in data['houses']['1']['kibo']:
+            del k['top']
+        record.file.save(data)
+        record = BoxRecord(record.file)
+        assert record.raised == {f'{BIRD}/4000': RAISED_LEVEL} and [k.top for k in record.kibo] == [RAISED_LEVEL, 0]
+        record.house_set(1, [kibo(0, verdict='ordinary'), kibo(1, verdict='ordinary')])
+        assert protected(record.at(1, 0, 0)) == f'以前读到过 Lv.{RAISED_LEVEL}' and not protected(record.at(1, 0, 1))
+
+    def test_a_kibo_not_read_completely_stays_whatever_its_verdict(self):
+        assert protected(kibo(0, verdict='ordinary', unread=['factors'])) == '面板未读全'
+        assert not protected(kibo(0, verdict='ordinary'))
 
     def test_due(self, tmp_path):
         record = judged(tmp_path, [])
