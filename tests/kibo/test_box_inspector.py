@@ -112,6 +112,21 @@ def test_lock_pixel_detectors():
     assert not kibo_slot_is_locked(locked, 0, 1)
 
 
+@pytest.mark.parametrize('text, grade', [
+    ('S132', ''), ('S 132', ''), ('SS 132', 'SS'), ('SSS132', 'SSS'), ('$132', ''), ('A441', 'A')])
+def test_an_s_of_the_text_reader_alone_is_unread(text, grade):
+    """The template saw no clear letter. The text loses an S of SS, and with S as the limit an SS would be released"""
+    img = np.full((720, 1280, 3), 175, dtype=np.uint8)
+    img[560:574, 832:928] = (90, 120, 250)
+    lines = {'KiboNameLvl': ['迅狼', '2/20'], 'KiboStat_def': [text], 'KiboFactor': ['勇敢·普通']}
+    rec = kibo_read_inspector(img, ocr_fn=lambda area, name: lines.get(name, ['C230']))
+    assert rec.stats.get('def', '') == grade and ('grades' in rec.unread) == (not grade)
+    if not grade:
+        for ceiling in 'AS':
+            kept = evaluate_kibo(rec, BoxReleasePolicy(grade_ceiling=ceiling), {rec.species_id: 9})
+            assert kept.keep and kept.never_release
+
+
 def test_read_inspector_integrates_with_box_rules():
     img = np.full((720, 1280, 3), 175, dtype=np.uint8)
     fake_ocr = {
