@@ -321,10 +321,11 @@ WorldFight:
     MaxThrows:
       value: 5
       range: 1~20
-    # Safety rule when a boss/elite spawns as 异色 / 星彩 / 珍迹
+    # What to do when a boss/elite spawns as 异色 / 星彩 / 珍迹: abort, throw cards without attacking, or weaken it to its
+    # catch HP and then star-link it like an ordinary boss
     ShinyBossAction:
       value: abort
-      option: [ abort, starlink_only ]
+      option: [ abort, starlink_only, catch ]
 
 # 每日野外首领（tasks/combat/boss_daily.py）：7 只 kind=='boss' 野外首领，每只每天最多 5 次
 BossDaily:

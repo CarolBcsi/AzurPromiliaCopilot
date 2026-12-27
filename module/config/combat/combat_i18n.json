@@ -1663,26 +1663,29 @@
     "ShinyBossAction": {
       "zh-CN": {
         "name": "异色/特殊头目处理",
-        "help": "发现异色、星彩、珍迹等特殊头目时的安全策略：默认「立即停手撤退」绝不攻击，也可仅在不攻击的前提下丢星结卡",
+        "help": "发现异色、星彩、珍迹等特殊头目时的策略：默认「立即停手撤退」绝不攻击，也可仅在不攻击的前提下丢星结卡，或「打残再收服」——先打到可收服血量，再用星结卡收服",
         "option_i18n": {
           "abort": "立即停手撤退",
-          "starlink_only": "不攻击，只丢星结卡"
+          "starlink_only": "不攻击，只丢星结卡",
+          "catch": "打残再收服（先打到可收服血量，再用星结卡抓）"
         }
       },
       "en-US": {
         "name": "Shiny / Special Boss Guard",
-        "help": "Safety policy when a shiny/special boss spawns: default Abort Combat releases all attacks and retreats safely; Star-link Only throws without attacking",
+        "help": "What to do when a shiny/special boss spawns: default Abort Combat releases all attacks and retreats safely; Star-link Only throws without attacking; Weaken and catch fights it down to its catch HP, then star-links it",
         "option_i18n": {
           "abort": "Stop and retreat",
-          "starlink_only": "Never attack, only throw star-link cards"
+          "starlink_only": "Never attack, only throw star-link cards",
+          "catch": "Weaken and catch (fight to catch HP, then star-link)"
         }
       },
       "ja-JP": {
         "name": "異彩・特殊ボスに会ったときの動作",
-        "help": "異彩・星彩・珍種などの特殊なボスを見つけたときの動作です。既定の「すぐに攻撃を止めて離れる」は絶対に攻撃しません。攻撃せずにステラカードだけを投げることもできます。",
+        "help": "異彩・星彩・珍種などの特殊なボスを見つけたときの動作です。既定の「すぐに攻撃を止めて離れる」は攻撃せず離れます。攻撃せずステラカードだけを投げることも、「弱らせて捕獲」で捕獲可能な HP まで削ってからステラカードで捕まえることもできます。",
         "option_i18n": {
           "abort": "すぐに攻撃を止めて離れる",
-          "starlink_only": "攻撃せず、ステラカードのみ投げる"
+          "starlink_only": "攻撃せず、ステラカードのみ投げる",
+          "catch": "弱らせて捕獲（捕獲可能な HP まで削り、ステラカードで捕まえる）"
         }
       }
     }

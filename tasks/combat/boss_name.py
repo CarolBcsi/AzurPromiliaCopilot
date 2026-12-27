@@ -187,6 +187,23 @@ class BossNames:
         return self._is_nameless and bool(self.first) and not self.known and not self.doubt and (
             self.unread >= BOSS_UNREAD_READINGS or self._is_gone(now))
 
+    def allow(self, image):
+        """
+        A special boss that is fought on purpose (`shiny_action='catch'`): its name is known, nothing is waited for any
+        more, and the letters on this picture are kept as the known ones so later looks do not read it again and again.
+        """
+        self.hits = 0
+        self.doubt = None
+        self.unread = 0
+        self.first = 0.
+        self.plate = False
+        self.plate_at = 0.
+        self.plain = max(self.plain, self.needed)
+        self.confirmed = True
+        self.known = True
+        self.letters = BossLetters(image)
+        self.same = bool(self.letters)
+
     def is_shown(self, now):
         """
         Returns:

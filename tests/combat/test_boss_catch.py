@@ -496,6 +496,39 @@ class TestFieldCatchHpAndShinyGuard:
         assert res == 'shiny_starlink'
         assert all(it[0] != 'attack' for it in main.inputs)
 
+    def test_shiny_boss_catch_mode_fights_with_catch_hp(self, clock, tmp_path, monkeypatch):
+        from tasks.combat import boss_catch as bc
+        from tasks.combat import field as cf
+        monkeypatch.setattr(bc, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
+        monkeypatch.setattr(cf, 'boss_name_ocr', lambda im: '异色森彩灵蝶')
+
+        main = field(clock, frame('combat/field_elite'))
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        seen_cb = []
+        res = main.field_fight(
+            timeout=8,
+            provoke=True,
+            catch_hp=0.15,
+            boss=butterfly,
+            shiny_action='catch',
+            on_shiny=lambda name, path: seen_cb.append((name, path)),
+        )
+        assert res in ('timeout', 'catch_ready')
+        assert any(kind == 'attack' for kind, *_ in main.inputs)
+        assert len(seen_cb) == 1 and seen_cb[0][0] == '异色森彩灵蝶' and os.path.exists(seen_cb[0][1])
+
+    def test_shiny_boss_catch_mode_without_catch_hp_still_aborts(self, clock, tmp_path, monkeypatch):
+        from tasks.combat import boss_catch as bc
+        from tasks.combat import field as cf
+        monkeypatch.setattr(bc, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
+        monkeypatch.setattr(cf, 'boss_name_ocr', lambda im: '异色森彩灵蝶')
+
+        main = field(clock, frame('combat/field_elite'))
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        res = main.field_fight(timeout=30, provoke=True, boss=butterfly, shiny_action='catch')
+        assert res == 'shiny'
+        assert all(it[0] != 'attack' for it in main.inputs)
+
 
 class StubBossCatch(BossCatchMixin):
     def __init__(self, tmp_path, fight_results, catch_runs):
@@ -516,6 +549,7 @@ class StubBossCatch(BossCatchMixin):
         self.met = []
         self.unread = []
         self.fight_hps = []
+        self.shiny_actions = []
         self.aim_zero_why = 'hp'
 
     def field_boss_met(self, boss):
@@ -523,6 +557,9 @@ class StubBossCatch(BossCatchMixin):
 
     def kibo_card_stock(self):
         return self.stock
+
+    def _notify_shiny_boss(self, *args, **kwargs):
+        pass
 
     def kibo_follower_away(self):
         pass
@@ -534,6 +571,7 @@ class StubBossCatch(BossCatchMixin):
         self.fight_calls += 1
         self.fight_catch_hp = kwargs['catch_hp']
         self.fight_hps.append(kwargs['catch_hp'])
+        self.shiny_actions.append(kwargs.get('shiny_action'))
         return self.fight_results.pop(0)
 
     def catch(self, card='boss', reserve=5, throws=5, boss=True, stop_on_escape=True, keep_room=True, unread=1):
@@ -769,6 +807,25 @@ class TestBossWeakenAndCatch:
         out = stub.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
         assert out.status == 'escaped'
         assert stub.catch_calls <= 5 + MAX_BOSS_REALIGNS + 2
+
+    def test_a_special_boss_can_be_weakened_and_caught(self, tmp_path, monkeypatch):
+        from tasks.combat import boss_catch as bc
+        monkeypatch.setattr(bc, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
+        monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '异色森彩灵蝶')
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        hp_high = make_boss_hp_frame(0.42)
+        stub = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready', 'catch_ready'],
+            catch_runs=[
+                ('escaped', [{'result': 'hit_failed'}], None, hp_high),
+                ('caught', [{'result': 'caught'}], butterfly.pet_keyword, None),
+            ],
+        )
+        out = stub.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5, shiny_action='catch')
+        assert out.status == 'caught' and out.shiny_name == '异色森彩灵蝶'
+        assert stub.shiny_actions == ['catch', 'catch']
+        assert stub.fight_calls == 2 and stub.catch_calls == 2 and stub.retreated == 0
 
     def test_a_rate_of_nothing_is_weakened_on(self, tmp_path):
         # 「0% 血量过高」 at a boss: no card, hit on to a lower HP than its mark, and that ends
