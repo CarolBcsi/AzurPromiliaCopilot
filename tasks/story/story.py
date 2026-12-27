@@ -1661,6 +1661,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             self.story_goto(goal.plane, goal.position, threshold=goal.radius, height=goal.height)
             if not self.story_blocker and not self.story_walk_marker(state):
                 self.story_target_goto(state)
+                # Another way than the straight one: a marker still far on says so below
+                self.story_way_blocked = False
         else:
             self.story_target_goto(state)
         if self.story_blocker:

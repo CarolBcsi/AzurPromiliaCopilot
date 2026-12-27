@@ -244,6 +244,26 @@ class TestMarkerWalk:
         main.story_marker_goto(None, 101000, QuestMarker(point=self.AHEAD, distance=171))
         assert main.places == ['big map'] and main.story_way_blocked is blocked
 
+    def test_no_marker_after_the_big_map(self, main, monkeypatch):
+        # Only a landing is known, the straight walk from it stalls, the big map gets her there and no marker shows: a
+        # step that does not move on then has its own reason
+        goal = SimpleNamespace(kind='landing', plane=101000, position=(0., 0.), radius=2., height=None)
+        monkeypatch.setattr(story, 'step_objectives', lambda *args: [])
+        monkeypatch.setattr(story, 'load_walk', lambda plane: plane)
+        main.story_goal, main.is_story_dungeon = lambda objectives: goal, lambda: False
+        main.story_goto = lambda *args, **kwargs: True
+        main.story_act = lambda state, fight=False: main.places.append('act')
+        main.looks = [(171, self.AHEAD)]
+
+        def goto(state):
+            assert main.story_way_blocked
+            main.places.append('big map')
+            monkeypatch.setattr(story, 'quest_marker', lambda image, kind: None)
+
+        main.story_target_goto = goto
+        main.story_step_do(SimpleNamespace(quest=SimpleNamespace(type=1), step=None, target=None, window=None, goto=''))
+        assert main.places == ['big map', 'act'] and not main.story_way_blocked
+
     def test_place_on_the_minimap(self, main):
         main.story_minimap_target = lambda plane, marker: (5., 6.)
         main.story_marker_goto(None, 101000, QuestMarker(point=self.AHEAD, distance=30))
