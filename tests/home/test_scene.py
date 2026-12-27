@@ -435,13 +435,64 @@ class TestShopOpening:
         assert not main.appear(SEED_SHOP_CHECK)
         # her nameplate reads 栗栗花小铺 like the row of the menu, only the row's icon tells the menu
         assert any(TALK_SHOP in r.ocr_text for r in OCR_TALK.detect_and_ocr(main.device.image))
-        assert not main.appear(TALK_SHOP_ROW)
+        assert not main.appear(TALK_SHOP_ROW) and main.seed_shop_row() is None
 
     @image('home/scene_talk.webp')
     def test_menu_row(self, main: Home):
-        from assets.home.scene.asset import TALK_SHOP_ROW
-        assert main.appear(TALK_SHOP_ROW)
+        # 家园扩建, 栗栗花小铺, 栗栗花
+        assert main.seed_shop_row().button == pytest.approx((744, 352, 1024, 380), abs=2)
 
+    @image('home/scene_talk.webp')
+    @pytest.mark.parametrize('text, row', [
+        # the icon is there once: a misread name (果栗花 on 12-25) or none costs no visit
+        ('果栗花小铺', True), ('', True), ('リリカの購買店', True),
+        ('呱呱小铺', False), ('コロコロショップ', False)])
+    def test_only_icon(self, main: Home, monkeypatch, text, row):
+        from types import SimpleNamespace
+
+        from tasks.home.seed_shop import OCR_TALK
+        monkeypatch.setattr(OCR_TALK, 'detect_and_ocr', lambda image: [
+            SimpleNamespace(ocr_text=text, box=(790, 354, 876, 377))])
+        assert (main.seed_shop_row() is not None) is row
+
+    @image('event/talk_event_row.webp')
+    def test_menu_row_event(self, main: Home):
+        # 栗栗花的大计划 above it
+        assert main.seed_shop_row().button == pytest.approx((744, 352, 1024, 380), abs=2)
+
+    @image('home/jp_talk_event_row.webp')
+    def test_menu_row_jp(self, main: Home):
+        # リリカの大作戦, リリカの購買店, リリカ
+        assert main.seed_shop_row().button == pytest.approx((744, 352, 1024, 380), abs=2)
+
+    @image('map/mount_roulette_guide.webp')
+    def test_menu_under_a_guide(self, main: Home):
+        # rows with the icon, dark below a page of the game
+        assert main.seed_shop_row() is None
+
+    @image('home/talk_guagua.webp')
+    def test_two_rows_with_the_icon(self, main: Home, monkeypatch):
+        # live 12-27: 呱呱 and 呱呱小铺 below it have the same icon, the best match of it is the upper one
+        from tasks.home import seed_shop
+        assert main.seed_shop_row() is None
+        monkeypatch.setattr(seed_shop, 'TALK_SHOP', '呱呱小铺')
+        assert main.seed_shop_row().button == pytest.approx((744, 376, 1024, 404), abs=2)
+
+    @image('home/talk_guagua.webp')
+    @pytest.mark.parametrize('box, row', [
+        ((789, 378, 861, 401), True),
+        # the icon read into the words, seen on the JP menu
+        ((741, 378, 861, 401), True),
+        # the plate over the head: beside the rows, or between two heights
+        ((837, 378, 947, 401), False), ((771, 404, 877, 446), False)])
+    def test_words_beside_the_icon(self, main: Home, monkeypatch, box, row):
+        from types import SimpleNamespace
+
+        from tasks.home.seed_shop import OCR_TALK
+        monkeypatch.setattr(OCR_TALK, 'detect_and_ocr', lambda image: [
+            SimpleNamespace(ocr_text='リリカの購買店', box=box)])
+        found = main.seed_shop_row()
+        assert (found is not None) is row and (not row or 374 <= found.button[1] <= 378)
 
     @image('home/seed_shop_visitor.webp')
     def test_visitor_beside_her(self, main: Home):
@@ -497,8 +548,8 @@ class TestShopFace:
         monkeypatch.setattr(seed_shop, 'shop_plate', lambda results: next(plates))
         monkeypatch.setattr(seed_shop.OCR_SHOP_PLATE, 'detect_and_ocr', lambda image: [])
         monkeypatch.setattr(main, 'loop', lambda **kwargs: iter([None]), raising=False)
-        monkeypatch.setattr(main, 'appear', lambda button: button is seed_shop.TALK_SHOP_ROW and
-                            len(held) >= row_after, raising=False)
+        monkeypatch.setattr(main, 'appear', lambda button: False, raising=False)
+        monkeypatch.setattr(main, 'seed_shop_row', lambda: True if len(held) >= row_after else None)
         return main.seed_shop_face(), held, turned
 
     def test_row_there(self, monkeypatch):
