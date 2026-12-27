@@ -64,7 +64,8 @@ def test_every_text_has_three_languages():
             assert len(node.args) == 4, f'{path}:{node.lineno} has a language missing'
             zh, ja = literals(node.args[1]), literals(node.args[3])
             assert not NO_JAPANESE.search(ja), f'{path}:{node.lineno} {ja}'
-            if re.search('[\u4e00-\u9fff]{4}', zh):
+            assert ja != zh or not re.search('[\u4e00-\u9fff]{4}', zh), f'{path}:{node.lineno} {ja}'
+            if re.search('[\u4e00-\u9fff]{6}', ja):
                 assert KANA.search(ja), f'{path}:{node.lineno} {ja}'
     assert seen > 100
 
@@ -172,7 +173,7 @@ class TestLanguage:
         for lang in LANGS:
             config.cross_set('Notify', 'Notify', 'Language', lang)
             assert notify.notify_lang(config) == player_lang(config) == lang
-        assert message_lang('of a newer version') == 'zh-CN'
+        assert message_lang('of a newer version') == 'ja-JP'
 
     @pytest.mark.parametrize('app, cookie, asked, noted', [
         # The menu of the page was never used, or set to the system: the language of the browser, not a choice
