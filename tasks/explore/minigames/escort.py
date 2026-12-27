@@ -413,11 +413,11 @@ def _guard_signal(ui):
                 and enemy_bars(ui.device.image))
 
 
-def _fight_at_cage(ui, spec, cage, engaged, *, returning=False):
+def _fight_at_cage(ui, spec, cage, engaged, **kwargs):
     """_cage_encounter(), where the fight is over only after a look behind her: the guards run up to 46 m around."""
     ui.FIELD_LOOK_ROUND = True
     try:
-        return _cage_encounter(ui, spec, cage, engaged, returning=returning)
+        return _cage_encounter(ui, spec, cage, engaged, **kwargs)
     finally:
         del ui.FIELD_LOOK_ROUND
 
