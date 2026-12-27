@@ -832,6 +832,7 @@ class FarmState:
     cleared: spot key -> when the farm caught a kibo there last (a camp respawns `reborn_seconds` after it is empty)
     absent: boss spot key -> visits in a row that found no boss
     missed: spot key -> visits in a row that caught none of the kibo there (KiboCollect)
+    tried: KiboSpecies id -> visits to its camps without a catch of it, kept over the days (KiboCollect)
     given_up: spot key -> walks given up to it today (WalkLimit), WALK_TRIES of them and it is left out until 04:00
     caught_today: kibo the farm mode caught today, for FarmCount
     learned: spot key -> [visits, visits that found a kibo], kept over the days, for the order of the spots
@@ -852,6 +853,7 @@ class FarmState:
         self.missed = {k: int(v) for k, v in (data.get('missed') or {}).items()}
         self.given_up = {k: int(v) for k, v in (data.get('given_up') or {}).items()}
         self.caught_today = int(data.get('caught_today') or 0)
+        self.tried = {int(k): int(v) for k, v in (data.get('tried') or {}).items()}
         # Learned over the days: spot key -> [visits that could find a kibo, visits that found one]
         self.learned = {k: [int(v[0]), int(v[1])] for k, v in (data.get('learned') or {}).items()}
         if data.get('look', 1) != LOOK:
@@ -997,6 +999,7 @@ class FarmState:
             'missed': self.missed,
             'given_up': self.given_up,
             'caught_today': self.caught_today,
+            'tried': self.tried,
             'learned': self.learned,
             'looked': {k: round(v) for k, v in self.looked.items()},
             'ways': self.ways,
@@ -1025,6 +1028,8 @@ class KiboFarmMixin(WalkLimitMixin):
     _farm_full = frozenset()
     # And those that stood beside such a lock. The own number of both is read from the codex after the run
     _farm_beside = frozenset()
+    # Species the collection keeps the last places from, see collect_spared()
+    _farm_spared = frozenset()
     # time.time() of the last teleport, which makes the client show every respawn around the landing
     _farm_synced_at = 0.
     # The Stand outside of the alarm of the camp she goes to, None for any other camp; and the one of the camp she is
@@ -1515,6 +1520,8 @@ class KiboFarmMixin(WalkLimitMixin):
         if goal is not None:
             extra['goal'] = goal
             extra['throws_more'] = COLLECT_THROWS_MORE
+            if self._farm_spared:
+                extra['spared'] = self._farm_spared
             look['wanted'] = lambda p: self.collect_plate_wanted(p, goal)
         if pack:
             look['pack'] = True
@@ -1534,6 +1541,9 @@ class KiboFarmMixin(WalkLimitMixin):
             seen = KiboSpecies.find_ocr(name) if name and goal is not None else None
             if seen is not None:
                 extra['wanted'] = seen
+            elif goal is not None and self.collect_name_needed(spot):
+                logger.info('[KiboCollect] its name was not read, and one that gets no card now lives here too')
+                return 'none'
             species = seen or spot.species
             flying = species is not None and species.id in FLYING_SPECIES
             if flying:
@@ -1600,6 +1610,9 @@ class KiboFarmMixin(WalkLimitMixin):
                 return self.farm_special_spot('SPECIAL', at)
             if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target):
                 return 'strong'
+            if goal is not None and self.collect_name_needed(spot):
+                logger.info('[KiboCollect] nothing names it, and one that gets no card now lives here too')
+                return 'none'
             if self._kibo_spot_has_aggro_bar():
                 self.field_tap(FIGHT_LOCKON)
             res = self.catch(card=card, reserve=reserve, throws=throws, sweep=wild_fly_sweep, use_plates=False,
@@ -2202,7 +2215,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     # Escaped, missed, refused, timeout: the boss may still be up and aggroed
                     if hasattr(self, 'field_retreat'):
                         self.field_retreat()
-                    state.ready[spot.key] = now_ts + 15
+                    # From here: the way out can take longer, and a run of one visit would begin a second one
+                    state.ready[spot.key] = now_fn() + 15
                     boss_failures += 1
                     if boss_failures >= self.BOSS_FAILURES_IN_ROW:
                         block_bosses('Boss not caught several times in a row')

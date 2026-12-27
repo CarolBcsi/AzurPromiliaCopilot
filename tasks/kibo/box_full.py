@@ -235,6 +235,19 @@ def kibo_room_special(config) -> bool:
     return free <= SPECIAL_ROOM or free <= min(SPECIAL_ROOM + RARE_ROOM, keep) and bool(rare_open(config))
 
 
+def kibo_room_first(config):
+    """
+    Returns:
+        int | None: First catches that go into the house before kibo_room_special(), None if it is not known how many
+            places are left
+    """
+    free, keep = kibo_box_free(config), kibo_room_setting(config)
+    if free is None or not keep:
+        return free
+    kept = min(SPECIAL_ROOM + RARE_ROOM, keep) if rare_open(config) else SPECIAL_ROOM
+    return max(free - kept, 0)
+
+
 def last_room_text(config) -> str:
     """
     Returns:

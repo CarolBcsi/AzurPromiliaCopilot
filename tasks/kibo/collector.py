@@ -37,7 +37,7 @@ from tasks.home.cards import needs_card_crafting
 from tasks.kibo.box_full import (
     BOX_FULL_DELAY, kibo_box_room, kibo_room_kept, kibo_room_special, kibo_room_unknown, last_room_text)
 from tasks.kibo.catch_record import first_catches
-from tasks.kibo.collect import SPECIAL_ROOM_TEXT, collect_blockers, collect_stops, stops_for_team
+from tasks.kibo.collect import SPECIAL_ROOM_TEXT, UNCOUNTED_WORTH, collect_blockers, collect_stops, stops_for_team
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.kibo import KiboCatch
@@ -77,9 +77,16 @@ NEST_FLOOR = 0.05
 # One try at a world boss for its species: seconds after which no new visit is started, and tries a day
 BOSS_SECONDS = 600
 BOSS_TRIES = 2
+# Visits to the camps of a species without a catch, over the days, after which its elite is worth purple cards (Bosses).
+# Each one brings it in about 12 % (OCCUPANCY x CAUGHT_SHARE), and some have one camp only
+BOSS_AFTER = 3
+# An egg that hatches a species this often is a way to it: the hardest to get first leaves it for last
+EGG_CHANCE = 0.1
+# 探索度 a region has to reach with its missing kibo to count as finished by them, the panel shows whole numbers
+FINISHED = 99.5
 # Why a species is not to be had now, for the log
 BLOCKERS = {
-    'boss': '野外只有头目或首领，见设置「抓只有野外头目才有的奇波」 / world boss only, see the setting Bosses',
+    'boss': '野外只有头目或首领，见设置「抓野外头目身上的新奇波」 / world boss only, see the setting Bosses',
     'evolution': '野外没有，只能进化或孵化 / not in the wild, evolve or hatch',
     'rare': '珍迹奇波，按「特殊奇波」的设置处理 / 珍迹 kibo, see the settings of Special Kibo',
     'locked': '地区未解锁 / region not open yet',
@@ -164,6 +171,51 @@ def open_gains(config):
     """
     gains = species_gains(ExplorePanelStore.for_config(config))
     return {s: gains[s] for s in first_catches(config, gains)}
+
+
+def finished_species(store, count, stops):
+    """
+    Args:
+        store (ExplorePanelStore | None): What the panel 探索度 showed last
+        count (callable): KiboSpecies id -> star-link catches or None
+        stops (list[CollectStop]):
+
+    Returns:
+        set[int]: Species never star-linked of the regions that their kibo bring to 100 %: nothing else is missing there
+    """
+    out, there = set(), {s for stop in stops for s in stop.wants}
+    for ident, (plane, species) in explore_regions().items():
+        stats = store.region_stats(plane, ident) if store is not None else None
+        one = stats.percent_of_one('kibo_catch') if stats is not None else None
+        if not one or stats.percent is None:
+            continue
+        missing = {s for s in species if not count(s)}
+        # Those the panel does not have yet, less the ones that stand nowhere
+        caught, total = stats.kibo_catch
+        if stats.percent + (total - caught - len(missing - there)) * one >= FINISHED:
+            out |= missing & there
+    return out
+
+
+def hardest_first(species, stops, store, count):
+    """
+    Args:
+        species (iterable[int]): Never star-linked
+        stops (list[CollectStop]): Of the collection, all of them
+        store, count: See finished_species()
+
+    Returns:
+        list[int]: The hardest to get first: those no egg hatches with EGG_CHANCE, of them those that finish their
+            region (finished_species()), then by the points of 探索度 for the way to them, less with every further camp
+    """
+    gains, finished = species_gains(store), finished_species(store, count, stops)
+
+    def key(s):
+        egg = max((chance for _, chance in regional_egg_chances(s)), default=0.)
+        # One without a camp stands at its world boss
+        camps = max(sum(stop.wants.get(s, 0.) for stop in stops), 1.)
+        return egg >= EGG_CHANCE, s not in finished, -gains.get(s, UNCOUNTED_WORTH) / math.sqrt(camps), s
+    return sorted(species, key=key)
 
 
 @dataclass(frozen=True)
@@ -453,12 +505,13 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             blocked (dict[int, str]): collect_report()
 
         Returns:
-            list[WorldBoss]: Those of the chosen maps that are the only one of such a species in the wild. Not the
-                幻域兽, they are the hardest fights there are
+            list[WorldBoss]: Those of the chosen maps that are the only one of such a species in the wild, or of one
+                whose camps gave nothing in BOSS_AFTER visits. Not the 幻域兽, they are the hardest fights there are
         """
         if not self.config.KiboCollect.Bosses:
             return []
-        wanted = {s for s in first if blocked.get(s) == 'boss'}
+        tried = self.kibo_collect_state().tried
+        wanted = {s for s in first if blocked.get(s) == 'boss' or tried.get(s, 0) >= BOSS_AFTER}
         planes = AREAS[self.config.KiboCollect.Area]
         return [boss for boss in WorldBoss.all() if boss.pet in wanted and boss.plane_id in planes
                 and boss.kind != 'phantom' and is_boss_catchable(boss)]
@@ -469,6 +522,25 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             bool: If there is a try left today
         """
         return self.kibo_collect_state().missed.get(f'boss:{boss.id}', 0) < BOSS_TRIES
+
+    def collect_boss_spared(self, boss, bosses, species):
+        """
+        Args:
+            bosses (list[WorldBoss]): Of collect_bosses()
+            species (set[int]): Those the camps are asked for
+
+        Returns:
+            bool: If the places that are left are for species harder to get, see collect_spared()
+        """
+        if self.collect_hardest is None:
+            return False
+        trial = first_trial_load(self.config)
+        stops = collect_stops(species, self.collect_locked(), AREAS[self.config.KiboCollect.Area], trial=trial)
+        stops = stops_for_team(stops, team_level(self.config), self.kibo_map_levels or {}, trial)
+        pets = {b.pet for b in bosses if self.collect_boss_open(b)}
+        first = self.kibo_collect_wanted(species | pets, 1)[0]
+        self.collect_rank(first, stops, self.kibo_collect_state(), extra=pets)
+        return boss.pet in self.collect_spared()
 
     def collect_boss_fits(self, boss):
         """
@@ -733,10 +805,17 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         self.kibo_follower_was_out = None
         self.collect_gains = species_gains(ExplorePanelStore.for_config(self.config))
         self.kibo_collect_deadline = TurnLimit(self.config, config.TimeLimit * 60).start()
+        self.collect_hardest = None
+        if config.SpeciesOrder == 'hardest':
+            store = ExplorePanelStore.for_config(self.config)
+            self.collect_hardest = lambda s, stops: hardest_first(s, stops, store, self.kibo_catch_record().count)
         # Before the camps, their results are those the schedule goes by
         for boss in filter(self.collect_boss_open, bosses):
             if self.kibo_box_full or time_up(self.kibo_collect_deadline):
                 break
+            if self.collect_boss_spared(boss, bosses, catchable):
+                logger.info(f'[KiboCollect] 空位留给更难抓的，先不打 {boss.cn} / few places left, not {boss.cn} now')
+                continue
             self.collect_boss(boss)
             if not self.kibo_box_full and kibo_room_special(self.config):
                 logger.info(SPECIAL_ROOM_TEXT + last_room_text(self.config))

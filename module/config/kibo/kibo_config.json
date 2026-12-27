@@ -326,6 +326,14 @@
         "value": "fastest",
         "option": ["fastest", "lowest", "valley", "city"]
       },
+      "SpeciesOrder": {
+        "task": "KiboCollect",
+        "group": "KiboCollect",
+        "arg": "SpeciesOrder",
+        "dt": "select",
+        "value": "fastest",
+        "option": ["fastest", "hardest"]
+      },
       "Card": {
         "task": "KiboCollect",
         "group": "KiboCollect",

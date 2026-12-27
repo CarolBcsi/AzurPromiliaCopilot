@@ -582,6 +582,8 @@ class KiboCatchUI(UI):
     aim_full = False
     # True when it did because the lock was on such a species beside the `wanted` one
     aim_beside = False
+    # True when it did because the plate over the crosshair names a species that gets no card now
+    aim_spared = False
     # Since when the finger is down without a change of the rate, and if the rate showed
     _aim_down_timer = None
     _aim_locked = False
@@ -1664,6 +1666,18 @@ class KiboCatchUI(UI):
                 named.append(plate)
         return min(named, key=lambda p: p.distance(CROSSHAIR), default=None)
 
+    def aim_species(self):
+        """
+        Returns:
+            KiboSpecies | None: The one whose plate is over the crosshair on this frame, None if it was not read
+        """
+        from tasks.kibo.shiny import catch_plates, plate_name
+        plates = [p for p in catch_plates(self.device.image) if abs(p.body[0] - CROSSHAIR[0]) <= AIM_OVER]
+        if not plates:
+            return None
+        name = plate_name(self.device.image, min(plates, key=lambda p: p.distance(CROSSHAIR)))
+        return KiboSpecies.find_ocr(name) if name else None
+
     def aim_nudge(self, hold):
         """
         Small finger moves around where the crosshair is: the aim assist of the game (准心吸附, mobile strength 3,
@@ -1712,6 +1726,7 @@ class KiboCatchUI(UI):
         unread=True,
         up=None,
         wanted=None,
+        spared=(),
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
@@ -1743,6 +1758,8 @@ class KiboCatchUI(UI):
             wanted (KiboSpecies): The one she came for, by its plate. A lock that shows `goal` catches is that of
                 another kibo then, unless the plate over the crosshair names this one: the aim goes on to its plate,
                 without one in sight it ends with `self.aim_beside = True`. None if no name was read
+            spared (iterable[int]): KiboSpecies ids that get no card now: where the plate over the crosshair names one,
+                it ends with `self.aim_spared = True`
 
         Returns:
             bool: If thrown at a kibo
@@ -1760,7 +1777,7 @@ class KiboCatchUI(UI):
         self.aim_low_rate = self.aim_zero_rate = False
         self.aim_zero_why = ''
         self.aim_progress = None
-        self.aim_full = self.aim_beside = False
+        self.aim_full = self.aim_beside = self.aim_spared = False
         self.aim_offset = (0, 0)
         if go_on:
             # Gone through once, over all locks of this aim
@@ -1832,6 +1849,9 @@ class KiboCatchUI(UI):
                                 continue
                         self.aim_beside = True
                         self.aim_how = ''
+                    elif spared and (kibo := self.aim_species()) is not None and kibo.id in spared:
+                        logger.info(f'The lock is on {kibo.cn}, card kept for one that is harder to get')
+                        self.aim_spared = True
                     elif rate == 0:
                         logger.info('Star-link rate 0%, card kept')
                         self.aim_zero_rate = True
@@ -2205,6 +2225,7 @@ class KiboCatchUI(UI):
         keep_room=True,
         unread=1,
         wanted=None,
+        spared=(),
     ):
         """
         Catch the kibo in front of the player.
@@ -2233,6 +2254,7 @@ class KiboCatchUI(UI):
                 such throws two lost their card and none was a catch (12-20 to 12-26)
             wanted (KiboSpecies): With `goal`, see starlink_aim(): a lock on another kibo that is done is no 'full'. It
                 ends with 'missed' or 'none', and `aim_beside`
+            spared (iterable[int]): KiboSpecies ids that get no card now, see starlink_aim(): 'missed' or 'none' too
 
         Returns:
             str: 'caught', also if a throw after it was not: `caught_times` tells how many;
@@ -2607,6 +2629,8 @@ class KiboCatchUI(UI):
                 aim_kwargs['up'] = up
             if wanted is not None:
                 aim_kwargs['wanted'] = wanted
+            if spared:
+                aim_kwargs['spared'] = spared
             aimed = self.starlink_aim(**aim_kwargs)
             # Of this throw only: the next lock may be another species
             progress = self.aim_progress
