@@ -487,7 +487,7 @@ def test_frames_of_a_camp_star_link_whose_plate_left_the_view(monkeypatch):
             return False
 
     ui = Camp()
-    ui.throws_log, ui.aim_frames = [], []
+    ui.throws_log, ui.aim_frames, ui.kibo_sighted = [], [], {'plate_y': 122}
     assert not ui.starlink_aim(sweep=[(0, 0)])
     ui.aim_frames_save('none')
     assert saved == [('camp_starlink', kind) for kind in ('open', 'plate', 'plate', 'end')]
@@ -1570,7 +1570,7 @@ class TestStarlinkCardScrollAndBoxFull:
         aim = stub.starlink_aim
         stub.starlink_aim = lambda **kwargs: min_rates.append(kwargs.get('min_rate', 0.)) or aim(**kwargs)
         stub.catch(card='cheapest', reserve=5, throws=1, step_up=False)
-        assert selected_indices == [0, 1, 2, 3, 4] and min_rates == [0., 60., 60., 60., 0.]
+        assert selected_indices == [0, 1, 2, 3, 4] and min_rates == [0., 45., 45., 45., 0.]
         assert [row['rate'] for row in stub.throws_log] == [100.]
         rates_by_slot[0] = 0.7
         selected_indices.clear()

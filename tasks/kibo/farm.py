@@ -1544,6 +1544,7 @@ class KiboFarmMixin(WalkLimitMixin):
             seen = KiboSpecies.find_ocr(name) if name and goal is not None else None
             if seen is not None:
                 extra['wanted'] = seen
+                extra['theirs'] = self.farm_neighbours(spot, seen)
             elif goal is not None and self.collect_name_needed(spot):
                 logger.info('[KiboCollect] its name was not read, and one that gets no card now lives here too')
                 self.kibo_spot_unnamed = True
@@ -1561,7 +1562,9 @@ class KiboFarmMixin(WalkLimitMixin):
                     # 12-20); a blue one at 97-100 %
                     throw_card = FLYING_CARD
             elif card == 'cheapest' and not card_min and plate is not None:
-                extra['level'] = plate_level(self.device.image, plate)
+                # With a digit lost on the plate the tables know better, see kibo_beatable()
+                extra['level'] = self.kibo_level if goal is not None and self.kibo_team else plate_level(
+                    self.device.image, plate)
             far = plate_y < KIBO_FAR_Y and not flying
             steps = self.kibo_approach(bearing, far=far, plate_y=plate_y)
             if self.kibo_sighted is not None:
@@ -1618,6 +1621,10 @@ class KiboFarmMixin(WalkLimitMixin):
                 logger.info('[KiboCollect] nothing names it, and one that gets no card now lives here too')
                 self.kibo_spot_unnamed = True
                 return 'none'
+            if goal is not None and self.kibo_team and card == 'cheapest' and not card_min:
+                # By the tables: 钻山蜥 of level 48 had 0.7 % with a green card on three visits, twice it was gone
+                # before the blue one was in hand
+                extra['level'] = self.kibo_level
             if self._kibo_spot_has_aggro_bar():
                 self.field_tap(FIGHT_LOCKON)
             res = self.catch(card=card, reserve=reserve, throws=throws, sweep=wild_fly_sweep, use_plates=False,
@@ -1632,6 +1639,22 @@ class KiboFarmMixin(WalkLimitMixin):
             if is_shiny_name(name) or is_rare_name(name):
                 self.farm_shiny_found('caught', name)
         return res
+
+    def farm_neighbours(self, spot, species):
+        """
+        Returns:
+            set[int] | None: Star-link catches of the other species at the stop, None if one was never read
+        """
+        record = self.kibo_catch_record()
+        numbers = {record.count(s) for s in getattr(spot, 'wants', ()) if s != species.id}
+        return None if None in numbers else numbers
+
+    def kibo_card_slipped(self, species, rate):
+        # Its own number is read from its codex page after the run. At 100 % it was caught, nobody goes there before
+        if species is not None and rate >= 99:
+            self._farm_full |= {species.id}
+        elif species is not None:
+            self._farm_beside |= {species.id}
 
     def farm_special_spot(self, name, bearing):
         """

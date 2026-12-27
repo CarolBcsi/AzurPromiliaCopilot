@@ -150,13 +150,23 @@ class BossCards:
         self._today()
         self._before = self.cards
 
+    def slipped(self):
+        """
+        A card that flew without a throw in the log
+        """
+        self._today()
+        self._before += 1
+        self._set(self.cards + 1)
+
     def add(self, throws):
         """
         Args:
             throws (list[dict]): As for LostCards.add(). Whatever is not known to have come back is used up, also a card
                 nothing told the end of
         """
-        cards = self._before + sum(throw['result'] != 'miss_refunded' for throw in throws)
+        self._set(self._before + sum(throw['result'] != 'miss_refunded' for throw in throws))
+
+    def _set(self, cards):
         if cards == self.cards:
             return
         self.cards = cards
