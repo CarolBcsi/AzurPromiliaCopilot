@@ -2631,7 +2631,7 @@ class KiboCatchUI(UI):
                     continue
                 if self.aim_zero_rate:
                     self.kibo_seen = True
-                    logger.warning(ZERO_TEXT[self.aim_zero_why])
+                    logger.warning(' / '.join(ZERO_TEXT[self.aim_zero_why][:2]))
                     result = 'zero_rate'
                     continue
                 if min_rate > 0 and self.aim_low_rate:

@@ -406,8 +406,11 @@ def classify_pami_letter(
         notified = False
         if should_notify and config is not None:
             label = f'{variant}{species}' if species else f'{variant}奇波'
-            expire_note = f'（有效期至 {expires_at}）' if expires_at else ''
-            action = f'帕咪来信目击警报{expire_note}，请尽快上线前往收服'
+            until = ('', '', '') if not expires_at else (
+                f'（有效期至 {expires_at}）', f' (until {expires_at})', f'（{expires_at} まで）')
+            action = (f'帕咪来信目击警报{until[0]}，请尽快上线前往收服',
+                      f'seen by the Pami post{until[1]}, please go and catch it soon',
+                      f'パミー郵便局の目撃情報です{until[2]}。早めに捕まえに行ってください')
             notified = bool(
                 apc_notify.notify_shiny(
                     config,

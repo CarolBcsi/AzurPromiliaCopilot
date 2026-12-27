@@ -549,7 +549,9 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
                     kind=NOTIFY_KINDS[kind],
                     plane=plane.cn,
                     position=marker.position,
-                    action='大地图已标定位置并留存打码截图，40 米内零攻击保护',
+                    action=('大地图已标定位置并留存打码截图，40 米内零攻击保护',
+                            'marked on the big map, nothing is attacked within 40 m of it',
+                            'マップで位置を確認しました。40m 以内では攻撃しません'),
                     screenshot=shot,
                 )
             census.add(plane.id, kind, marker.position)
@@ -574,7 +576,8 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
             kind=NOTIFY_KINDS[row[0]],
             plane=plane_obj.cn if plane_obj is not None else str(self.stroll_plane_id),
             position=(row[1], row[2]),
-            action='巡图经过目标附近，已零攻击绕行保护并留存打码截图',
+            action=('巡图经过目标附近，已零攻击绕行保护并留存打码截图', 'passed near it without an attack',
+                    '近くを通りましたが、攻撃せずに避けました'),
             screenshot=shot,
         )
 

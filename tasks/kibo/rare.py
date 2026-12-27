@@ -295,7 +295,7 @@ class KiboRare(SpecialKiboCatch):
         row = record.row(plane)
         if row['state'] == 'none' or record.is_over(plane):
             return False
-        cn = MapPlane.find(plane).cn
+        cn, jp = MapPlane.find(plane).cn, MapPlane.find(plane).text('jp')
         self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn
         card = self.rare_card(plane)
         logger.attr('KiboRare', f'{cn}: {"unknown" if card is None else "here" if card else "none"}')
@@ -323,7 +323,8 @@ class KiboRare(SpecialKiboCatch):
             record.save()
             self.special_report('seen', RARE, (
                 f'它在{cn}出现了，' + ('正在找它' if search else '没有去找它'),
-                f'it is somewhere in {cn}, ' + ('looking for it' if search else 'not looking for it')), plane=plane)
+                f'it is somewhere in {cn}, ' + ('looking for it' if search else 'not looking for it'),
+                f'{jp}に現れました。' + ('探しています' if search else '探しには行きません')), plane=plane)
         if not search:
             return False
         at = row['position'] if row['state'] == 'found' else self.rare_search(plane, limit)
@@ -332,7 +333,8 @@ class KiboRare(SpecialKiboCatch):
                 seen, points = len(row['visited']), len(RARE_SPOTS[plane][3])
                 self.special_report('left', RARE, (
                     f'{cn}的 {points} 个出没地点看过 {seen} 个，没有找到它',
-                    f'looked at {seen} of its {points} places in {cn}, not found'), plane=plane)
+                    f'looked at {seen} of its {points} places in {cn}, not found',
+                    f'{jp}の出現場所{points}か所のうち{seen}か所を見ましたが、見つかりませんでした'), plane=plane)
                 return False
             # Those the walks were given up to twice have their next try tomorrow
             given_up = record.given_up(plane)

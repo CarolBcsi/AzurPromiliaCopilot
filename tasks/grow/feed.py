@@ -13,6 +13,7 @@ import time
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
+from module.config.texts import game_name
 from module.notify import text
 
 # Item types of the bag (item.type)
@@ -24,9 +25,10 @@ UNI = ('currency', 2)
 KINDS = ('crystal', 'gear', 'uni', 'fruit')
 # A piece of gear that could not be put on in so many runs in a row waits for the next version, its materials go on
 REFUSED_RUNS = 2
-# What a new piece of gear is better in (tasks/planner/gear_value.py Gain.what): zh, en
+# What a new piece of gear is better in (tasks/planner/gear_value.py Gain.what): zh, en, ja
 GAIN_TEXT = {
-    'damage': ('全队伤害', 'more squad damage'), 'hp': ('生命', 'more HP'), 'defence': ('防御', 'more defence')}
+    'damage': ('全队伤害', 'more squad damage', 'チームの総ダメージ'), 'hp': ('生命', 'more HP', 'HP'),
+    'defence': ('防御', 'more defence', '防御力')}
 # Swaps the record holds: those of two days with room to spare, the report of a day comes hours after its end
 SWAPS_KEPT = 20
 
@@ -78,22 +80,27 @@ def swap_text(swap, lang='zh-CN'):
     """
     Args:
         swap (dict): Of GrowWear.gear_swaps
-        lang (str): 'zh-CN' or 'en-US'
+        lang (str): Of module.config.texts.LANGS
 
     Returns:
         str: '源千代：燃铁之响 +8 换成暗华缭乱，从 +2 起全队伤害更高，现在 +2'
     """
     names = GAIN_TEXT.get(swap['what'])
+    who, old, new = (game_name(swap[key], lang) for key in ('who', 'old', 'new'))
     out = text(lang, f'{swap["who"]}：{swap["old"]} 换成{swap["new"]}' if swap['old'] else
                f'{swap["who"]}：空位穿上{swap["new"]}',
-               f'{swap["who"]}: {swap["new"]} for {swap["old"] or "an empty slot"}')
+               f'{swap["who"]}: {swap["new"]} for {swap["old"] or "an empty slot"}',
+               f'{who}：{old} を{new}に変更' if swap['old'] else f'{who}：空き枠に{new}を装備')
     if names is not None:
-        since = text(lang, f'从 +{swap["from"]} 起', f' from +{swap["from"]} on') if swap['from'] else ''
-        out += text(lang, f'，{since}{names[0]}更高', f', {names[1]}{since}')
-    out += text(lang, f'，现在 +{swap["level"]}', f', now +{swap["level"]}')
+        since = text(lang, f'从 +{swap["from"]} 起', f' from +{swap["from"]} on',
+                     f'+{swap["from"]} から') if swap['from'] else ''
+        out += text(lang, f'，{since}{names[0]}更高', f', {names[1]}{since}', f'、{since}{names[2]}が上がります')
+    out += text(lang, f'，现在 +{swap["level"]}', f', now +{swap["level"]}', f'、現在 +{swap["level"]}')
     if swap['set']:
         out += text(lang, f'；规划的套装{swap["set"]}有 {swap["pieces"]} 件了，4 件一起效果才完整',
-                    f'; {swap["pieces"]} pieces of the planned set {swap["set"]} now, all of its effect takes 4')
+                    f'; {swap["pieces"]} pieces of the planned set {swap["set"]} now, all of its effect takes 4',
+                    f'；計画のセット{game_name(swap["set"], lang)}は{swap["pieces"]}個目です。'
+                    '4個そろうと完全な効果になります')
     return out
 
 

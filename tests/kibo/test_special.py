@@ -1229,6 +1229,7 @@ class TestReaction:
         main._special_elite, main._special_zero_why = WorldBoss.find('幻域兽·阿玛尔蒂亚'), 'hp'
         main.special_result('zero', STAR_COLOR)
         assert '最后一管血的 26% 以下' in told[0][0] and 'below 26% of its last HP bar' in told[0][1]
+        assert '最後の HP ゲージを 26% 未満に' in told[0][2]
 
     def test_never_hit_whatever_happens(self, config, clock):
         main = Catcher(config, '星彩小浮蝶', ['none', 'none', 'refused', 'missed'] * 50)
@@ -1338,8 +1339,8 @@ class TestRare:
         main.special_report = lambda status, kind, action, **kwargs: told.append(action)
         for main._rare in (True, False):
             main.special_result('zero', RARE)
-        assert ['没有攻击' in zh or 'not attacked' in en for zh, en in told] == [False, True]
-        assert all('没有扔卡' in zh for zh, _ in told)
+        assert ['没有攻击' in zh or 'not attacked' in en or '攻撃も' in ja for zh, en, ja in told] == [False, True]
+        assert all('没有扔卡' in zh and 'カードを投げ' in ja for zh, _, ja in told)
 
     @pytest.mark.parametrize('bars, hits', [((100, 75, 70), 1), ((100, 95, 70, 65), 2)])
     def test_a_strong_hit_ends_the_hitting(self, config, bars, hits):
@@ -1445,9 +1446,10 @@ class TestAfterFight:
 
 
 def test_where():
-    assert special.special_where(44, 44.) == ('东北方向 44 米', '44 m to the north-east')
-    assert special.special_where(36, 359., high=True) == ('北方向 36 米，在高处', '36 m to the north, high up')
-    assert special.special_where(0, 180.) == ('南方向', 'to the south')
+    assert special.special_where(44, 44.) == ('东北方向 44 米', '44 m to the north-east', '北東の方向44m')
+    assert special.special_where(36, 359., high=True) == (
+        '北方向 36 米，在高处', '36 m to the north, high up', '北の方向36m、高い所')
+    assert special.special_where(0, 180.) == ('南方向', 'to the south', '南の方向')
 
 
 def test_position():

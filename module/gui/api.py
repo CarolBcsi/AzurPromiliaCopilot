@@ -253,6 +253,11 @@ def get_routers():
     except Exception as e:
         # Another Alasio than the one it was written for: its update runs without limits
         logger.warning(f'No limits for the update at the start: {type(e).__name__}: {e}')
+    try:
+        from module.gui import page_lang
+        page_lang.install()
+    except Exception as e:
+        logger.warning(f'The messages do not know the language of the page: {type(e).__name__}: {e}')
     routers = [router, transfer_router]
     try:
         from module.gui import update_net

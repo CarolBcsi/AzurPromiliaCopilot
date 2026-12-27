@@ -266,11 +266,13 @@ def vein_others(species: KiboSpecies, stage: int, node: int) -> set:
 
 def vein_wait_text(species: KiboSpecies, stage: int, node: int, short: Dict[tuple, int], lang: str = 'zh-CN') -> str:
     """星云伊欧 源脉 4 阶 3/4，还缺 2 个「星云伊欧的回响」"""
-    zh = lang == 'zh-CN'
     press = vein_node(species, stage, node)
     place = catalog.starsoul_place(species, stage, node)
     items = [(Item.find_or_none(ident), count) for (_, ident), count in short.items()]
-    if zh:
+    if lang == 'ja-JP':
+        lack = '、'.join(f'「{item.text(lang) if item else "?"}」{count}個' for item, count in items)
+        return f'{species.text(lang)}の源脈（{place.replace(" 阶", "段階")}）：{lack}が不足しています'
+    if lang == 'zh-CN':
         lack = '、'.join(f'{count} 个「{item.cn if item else "?"}」' for item, count in items)
         return f'{species.cn} 源脉 {place}，{"蜕变" if press is not None and press.type == 2 else ""}还缺 {lack}'
     lack = ', '.join(f'{count} "{(item.en or item.cn) if item else "?"}"' for item, count in items)

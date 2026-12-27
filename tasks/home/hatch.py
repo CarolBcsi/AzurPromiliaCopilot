@@ -286,7 +286,9 @@ class HomeHatch(HomeBuildingList):
         record.add('hatched', name, screenshot=screenshot)
         record.save()
         self.config.KiboShinyCaught.add()
-        notify_shiny(self.config, label=name, plane='孵化桩', action='已孵出并放入奇波小屋', screenshot=screenshot)
+        notify_shiny(
+            self.config, label=name, plane='孵化桩', screenshot=screenshot,
+            action=('已孵出并放入奇波小屋', 'hatched, it is in the kibo house', '孵化し、キボ小屋に入りました'))
 
     def hatch_tiles(self):
         """

@@ -574,10 +574,12 @@ class KiboBox(KiboBoxInspector):
                 record.differs += 1
                 if record.differs == DIFFERS_TOLD:
                     self.box_release_tell(
-                        ('自动放生没有放生', 'Auto Release released nothing'),
+                        ('自动放生没有放生', 'Auto Release released nothing', '自動お別れを行いませんでした'),
                         (f'连续 {DIFFERS_TOLD} 次选中的奇波和名单不一样，都取消了',
-                         f'{DIFFERS_TOLD} times in a row the kibo selected were not those of the list, all cancelled'),
-                        ('原因在日志里，请反馈给 APC', 'The log has the reason, please report it to APC'))
+                         f'{DIFFERS_TOLD} times in a row the kibo selected were not those of the list, all cancelled',
+                         f'選んだキボが{DIFFERS_TOLD}回続けて一覧と違ったため、すべて取り消しました'),
+                        ('原因在日志里，请反馈给 APC', 'The log has the reason, please report it to APC',
+                         '理由はログにあります。APC に報告してください'))
             record.save()
             if self.release_state in ('asked', 'wrong'):
                 self.box_release_stop()
@@ -588,19 +590,22 @@ class KiboBox(KiboBoxInspector):
     def box_release_stop(self):
         """Something came that is not known: 自动放生 only lists from now on, until the player has seen it"""
         self.config.KiboBox.ReleaseMode = PREVIEW
-        why = (f'游戏问：{self.release_question}', f'the game asked: {self.release_question}') \
+        why = (f'游戏问：{self.release_question}', f'the game asked: {self.release_question}',
+               f'ゲームからの確認：{self.release_question}') \
             if self.release_state == 'asked' else (
-                '放生之后小屋和预期不一样', 'the house is not as expected after a release')
+                '放生之后小屋和预期不一样', 'the house is not as expected after a release',
+                'お別れの後、小屋の中身が想定と違います')
         logger.error(f'自动放生：{why[0]}。已改成「只预览」，请看一下奇波小屋，再自己改回来')
         self.box_release_tell(
-            ('自动放生停下了', 'Auto Release has stopped'), why, (
+            ('自动放生停下了', 'Auto Release has stopped', '自動お別れを止めました'), why, (
                 '已改成「只预览」，请看一下奇波小屋，再自己改回来',
-                'It only lists from now on. Have a look at the kibo house, then switch it on again'))
+                'It only lists from now on. Have a look at the kibo house, then switch it on again',
+                '「プレビューのみ」に変更しました。キボ小屋を確認してから、ご自身で元に戻してください'))
 
     def box_release_tell(self, title: tuple, *lines: tuple):
         """
         Args:
-            title, *lines: (Chinese, English) of the message to the player
+            title, *lines: (Chinese, English, Japanese) of the message to the player
         """
         lang = notify.notify_lang(self.config)
         notify.send(self.config, 'need_you', notify.text(lang, *title), [notify.text(lang, *line) for line in lines])

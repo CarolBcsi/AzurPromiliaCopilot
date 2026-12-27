@@ -132,10 +132,13 @@ class EventQuest(SideQuest):
         store.told.append(quest.id)
         store.save()
         lang = notify_lang(self.config)
-        title = text(lang, f'活动任务「{quest.cn}」留给你', f'Event quest 「{quest.cn}」 is left to you')
+        title = text(lang, f'活动任务「{quest.cn}」留给你', f'Event quest 「{quest.cn}」 is left to you',
+                     f'イベントクエスト「{quest.text(lang)}」はご自身で進めてください')
         send(self.config, 'need_you', title, [
             text(lang, '它开启与其他玩家的排位对决，APC 不会代打，也不会再提醒',
-                 'It opens the ranked duels against other players. APC does not play them, this is the only reminder')])
+                 'It opens the ranked duels against other players. APC does not play them, this is the only reminder',
+                 'ほかのプレイヤーとのランク対戦が始まるクエストです。APC は代わりに対戦せず、'
+                 'このお知らせも一度だけです')])
 
     def event_opening_run(self, quest, deadline):
         """

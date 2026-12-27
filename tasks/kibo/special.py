@@ -219,6 +219,7 @@ class SpecialSight:
 
 
 COMPASS = ('北', '东北', '东', '东南', '南', '西南', '西', '西北')
+COMPASS_JA = ('北', '北東', '東', '南東', '南', '南西', '西', '北西')
 COMPASS_EN = ('north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west')
 
 
@@ -231,18 +232,20 @@ def special_where(metres, bearing, high=False, height=0.):
         height (float): Metres it is above her, negative below, 0 if unknown
 
     Returns:
-        tuple[str, str]: For the player, 「东北方向 44 米，在高处」 and '44 m to the north-east, high up'
+        tuple[str, str, str]: For module.notify.text(), 「东北方向 44 米，在高处」, '44 m to the north-east, high up',
+            「北東へ44m、高い所」
     """
     side = round(bearing / 45) % 8
-    zh, en = f'{COMPASS[side]}方向', f'to the {COMPASS_EN[side]}'
+    zh, en, ja = f'{COMPASS[side]}方向', f'to the {COMPASS_EN[side]}', f'{COMPASS_JA[side]}の方向'
     if metres:
-        zh, en = f'{zh} {metres:.0f} 米', f'{metres:.0f} m {en}'
+        zh, en, ja = f'{zh} {metres:.0f} 米', f'{metres:.0f} m {en}', f'{ja}{metres:.0f}m'
     if height:
-        zh, en = (f'{zh}，{"高" if height > 0 else "低"} {abs(height):.0f} 米左右',
-                  f'{en}, about {abs(height):.0f} m {"up" if height > 0 else "down"}')
+        zh, en, ja = (f'{zh}，{"高" if height > 0 else "低"} {abs(height):.0f} 米左右',
+                      f'{en}, about {abs(height):.0f} m {"up" if height > 0 else "down"}',
+                      f'{ja}、約{abs(height):.0f}m{"上" if height > 0 else "下"}')
     elif high:
-        zh, en = f'{zh}，在高处', f'{en}, high up'
-    return zh, en
+        zh, en, ja = f'{zh}，在高处', f'{en}, high up', f'{ja}、高い所'
+    return zh, en, ja
 
 
 def special_kind(name, marker=True):

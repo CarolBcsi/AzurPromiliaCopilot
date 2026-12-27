@@ -52,6 +52,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 **Notifications** (nothing is sent until you choose a Channel)
 - Bark, ServerChan, PushPlus, WeCom, DingTalk, Lark, Telegram, Discord and ntfy. Start sends a test message.
 - Five kinds of messages, each with its own switch: APC Stopped, Task Paused / Maintenance, Needs You (the kibo box is full, a mine at home has no kibo; at most once a day; an event with rewards left that APC does not play for: once 3 days and once 1 day before it ends), Special Kibo and Daily Report.
+- Messages and the report are in Chinese, English or Japanese: the language of the APC page you opened last, or the one set as Message Language.
 - The key stays on your computer.
 
 **Daily Report**

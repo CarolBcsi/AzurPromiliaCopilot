@@ -734,12 +734,12 @@ class SpecialKiboCatch(SpecialWay):
         Args:
             status (str): 'seen', 'caught', 'left'
             kind (str): Kind or ''
-            action (tuple[str, str]): What APC did, for the message, in Chinese and English
+            action (tuple[str, str, str]): What APC did, for the message, see module.notify.text()
             plane (int | None): Map it is somewhere on, None if it is here
             end (bool): If the player is told how it ended, one more message after the one that it was seen
             position (tuple[float, float] | None): World (x, z) of it, None for where she is
         """
-        from module.notify import notify_lang, notify_shiny, text
+        from module.notify import notify_shiny
         from tasks.kibo.shiny import ShinyRecord
         from tasks.map.keywords import MapPlane
         label = f'{KIND_CN[kind]}奇波'
@@ -770,7 +770,7 @@ class SpecialKiboCatch(SpecialWay):
         # The label carries the status: the message of the catch is not a repeat of the one of the sighting
         notify_shiny(self.config, label=label + ('（已抓到）' if status == 'caught' else ''),
                      plane=plane_obj.cn if plane_obj is not None else '', position=position,
-                     action=text(notify_lang(self.config), *action), screenshot=self.special_shot,
+                     action=action, screenshot=self.special_shot,
                      result='caught' if status == 'caught' else 'left' if end else '')
 
     """
@@ -3162,7 +3162,8 @@ class SpecialKiboCatch(SpecialWay):
     """
 
     def special_wait(self, kind):
-        self.special_report('seen', kind, ('APC 已停下，等你上线处理', 'stopped, waiting for you'))
+        self.special_report('seen', kind, ('APC 已停下，等你上线处理', 'stopped, waiting for you',
+                                          'APC は停止し、ご自身の対応を待っています'))
         raise RequestHumanTakeover('附近有特殊奇波，按设置停下等玩家处理 / Special kibo near, stopped for the player')
 
     def special_reactions(self):
@@ -3496,10 +3497,11 @@ class SpecialKiboCatch(SpecialWay):
         every = self.special_reactions()
         if every == {'notify'}:
             self.special_face()
-            zh, en = self.special_place or ('', '')
+            zh, en, ja = self.special_place or ('', '', '')
             self.special_report('seen', '', (
                 (f'它在{zh}。' if zh else '') + '只提醒，没有靠近，也没有攻击',
-                (f'it is {en}; ' if en else '') + 'only told you, not approached, not attacked'))
+                (f'it is {en}; ' if en else '') + 'only told you, not approached, not attacked',
+                (f'場所は{ja}です。' if ja else '') + 'お知らせだけです。近づかず、攻撃もしていません'))
             return 'left'
         if every == {'wait'}:
             self.special_wait('')
@@ -3567,13 +3569,16 @@ class SpecialKiboCatch(SpecialWay):
                     logger.info('Special kibo: still here, once more')
                 marker = self.special_approach()
             if marker is None:
-                zh, en = self.special_place or ('', '')
+                zh, en, ja = self.special_place or ('', '', '')
                 if gone is not False:
-                    action = '看到过它，走过去没有找到', 'it was seen, not found there'
+                    action = ('看到过它，走过去没有找到', 'it was seen, not found there',
+                              '見かけましたが、その場所に行くといませんでした')
                 else:
                     action = (f'它还在，在{zh}，走不过去，没有抓到' if zh else '它还在附近，走不过去，没有抓到',
                               f'it is still there, {en}, no way to it, not caught' if en
-                              else 'it is still near, no way to it, not caught')
+                              else 'it is still near, no way to it, not caught',
+                              f'まだ{ja}にいますが、近づけず捕獲できませんでした' if ja
+                              else 'まだ近くにいますが、近づけず捕獲できませんでした')
                 self.special_report('left', '', action)
                 return 'left'
             self.special_name = self.special_name_here(marker)
@@ -3597,14 +3602,19 @@ class SpecialKiboCatch(SpecialWay):
             if reaction != 'catch':
                 # Unread it may be one to catch: from another side, another time
                 self._special_again = not kind
-                self.special_report('seen', kind, ('只提醒，没有攻击', 'only told you, not attacked') if kind else (
+                self.special_report('seen', kind, (
+                    '只提醒，没有攻击', 'only told you, not attacked',
+                    'お知らせだけです。攻撃していません') if kind else (
                     '看不清是异色、闪光还是星彩，所以只提醒，没有攻击',
-                    'its kind could not be read, so only told you, not attacked'))
+                    'its kind could not be read, so only told you, not attacked',
+                    '異彩・輝く・星彩のどれか判別できないため、お知らせだけです。攻撃していません'))
                 return 'left'
-            self.special_report('seen', kind, ('正在用星结卡抓，绝不攻击', 'catching it with cards, never attacked')
+            self.special_report('seen', kind, ('正在用星结卡抓，绝不攻击', 'catching it with cards, never attacked',
+                                               'ステラカードで捕獲中です。攻撃は一切しません')
                                 if self.special_name else (
                 '名字看不清，按特殊奇波处理：正在用星结卡抓，绝不攻击',
-                'its name could not be read, taken as a special one: catching it with cards, never attacked'))
+                'its name could not be read, taken as a special one: catching it with cards, never attacked',
+                '名前を読み取れないため、特殊なキボとして扱います。ステラカードで捕獲中で、攻撃は一切しません'))
             result = self.special_catch(marker, kind)
             if result == 'caught' and self.caught_kibo is None:
                 self.special_caught_voted()
@@ -3660,11 +3670,13 @@ class SpecialKiboCatch(SpecialWay):
                 logger.info(f'珍迹 kibo on {plane}: the player was told of this one')
                 return 'left'
             self.special_report('seen', RARE, ('只提醒，没有靠近，也没有攻击',
-                                               'only told you, not approached, not attacked'), position=position)
+                                               'only told you, not approached, not attacked',
+                                               'お知らせだけです。近づかず、攻撃もしていません'), position=position)
             return 'left'
         if self.rare_week_done(plane):
             self.special_report('left', RARE, ('这周的两只已经抓完了，没有动手',
-                                               'the two of this week are caught, left alone'))
+                                               'the two of this week are caught, left alone',
+                                               '今週の2体は捕獲済みのため、手を出していません'))
             return 'left'
         self._special_over = False
         try:
@@ -3678,17 +3690,20 @@ class SpecialKiboCatch(SpecialWay):
                                 allow_teleport=False)
             if self.special_approach(position) is None:
                 self.special_report('left', RARE, ('走到标记处没有看到它，没有攻击',
-                                                   'not seen at its mark, not attacked'))
+                                                   'not seen at its mark, not attacked',
+                                                   'マークの場所にいませんでした。攻撃していません'))
                 return 'left'
             self.special_shot = self.special_frame('rare')
             beatable = self.rare_beatable()
             if beatable is False:
                 self.special_report('left', RARE, ('它比队伍等级高太多，没有动手',
-                                                   'too far above the level of the team, left alone'))
+                                                   'too far above the level of the team, left alone',
+                                                   'チームよりレベルが高すぎるため、手を出していません'))
                 return 'left'
             self._rare_hits_over = beatable is None
             self.special_report('seen', RARE, ('正在抓：成功率够就直接星结，不够才先打残',
-                                               'catching it with cards, weakened first if the rate is too low'))
+                                               'catching it with cards, weakened first if the rate is too low',
+                                               '捕獲中です。捕獲率が足りなければ、先に弱らせます'))
             result = self.special_catch(None, RARE)
             if result == 'special':
                 self._rare = False
@@ -3710,62 +3725,85 @@ class SpecialKiboCatch(SpecialWay):
 
     def special_result(self, result, kind):
         actions = {
-            'caught': ('已用星结卡抓到', 'caught with a star-link card'),
-            'gone': ('它不见了，没有抓到', 'it is gone, not caught'),
+            'caught': ('已用星结卡抓到', 'caught with a star-link card', 'ステラカードで捕獲しました'),
+            'gone': ('它不见了，没有抓到', 'it is gone, not caught', 'いなくなり、捕獲できませんでした'),
             'no_card': ('星结卡用到保留数量了，没有抓到，它可能还在原地',
-                        'down to the cards kept back, not caught, it may still be there'),
+                        'down to the cards kept back, not caught, it may still be there',
+                        'カードが保留枚数まで減ったため、捕獲できませんでした。まだその場にいるかもしれません'),
             'box_full': ('奇波小屋满了，抓不了，它可能还在原地；腾出位置后 APC 会回来抓它',
                          'the kibo house is full, nothing can be caught, it may still be there; make room and APC '
-                         'comes back for it'),
+                         'comes back for it',
+                         'キボ小屋が満杯で捕獲できません。まだその場にいるかもしれません。'
+                         '枠を空けると APC が捕まえに戻ります'),
             'knocked': ('它每次都把星结打断，没有抓到，它可能还在原地',
-                        'it broke off every star-link, not caught, it may still be there'),
+                        'it broke off every star-link, not caught, it may still be there',
+                        'スターリンクを毎回中断され、捕獲できませんでした。まだその場にいるかもしれません'),
             'weak': ('队伍血量太低，没能恢复，没有抓到，它可能还在原地',
-                     'the team is too low and could not be healed, not caught, it may still be there'),
+                     'the team is too low and could not be healed, not caught, it may still be there',
+                     'チームの HP が低く回復できなかったため、捕獲できませんでした。まだその場にいるかもしれません'),
             'limit': ('用掉的星结卡到设置的上限了，没有抓到，它可能还在原地',
-                      'as many cards thrown as you set, not caught, it may still be there'),
+                      'as many cards thrown as you set, not caught, it may still be there',
+                      '設定した上限までカードを使いましたが、捕獲できませんでした。まだその場にいるかもしれません'),
             'crowded': ('别的奇波一直挡着它，小屋又放不下两只，没有扔卡，它可能还在原地；腾出位置更容易抓到它',
                         'another kibo stands before it from every side and the kibo house has no room for two, '
-                        'no card thrown, it may still be there; make room, that makes it easier to catch'),
+                        'no card thrown, it may still be there; make room, that makes it easier to catch',
+                        'ほかのキボが前をふさぎ、小屋に2体分の空きもないため、カードを投げていません。'
+                        'まだその場にいるかもしれません。枠を空けると捕まえやすくなります'),
             'zero': ('它的星结成功率是 0%，没有扔卡，也没有攻击',
-                     'its catch rate is 0%, no card thrown, not attacked'),
+                     'its catch rate is 0%, no card thrown, not attacked',
+                     '捕獲率が 0% のため、カードを投げず、攻撃もしていません'),
             'refunded': (f'连续 {REFUNDS_IN_ROW} 张卡都没碰到它，飞回来了，没有抓到，它可能还在原地',
                          f'{REFUNDS_IN_ROW} cards in a row came back without touching it, not caught, it may still be '
-                         f'there'),
+                         f'there',
+                         f'カードが{REFUNDS_IN_ROW}枚続けて当たらずに戻り、捕獲できませんでした。'
+                         f'まだその場にいるかもしれません'),
             'lost': ('连续太多张星结卡没有抓到特殊奇波，今天不再对它们扔卡，它可能还在原地',
                      'too many star-link cards in a row caught no special kibo, none at them today any more, it may '
-                     'still be there'),
+                     'still be there',
+                     '特殊なキボに連続で多くのカードを使っても捕獲できなかったため、今日はもう使いません。'
+                     'まだその場にいるかもしれません'),
             'far': ('从它的警戒范围外面，每个方向都锁不住它，没有扔卡，也没有攻击',
-                    'no lock on it from any side outside the range it attacks at, no card thrown, not attacked'),
+                    'no lock on it from any side outside the range it attacks at, no card thrown, not attacked',
+                    '警戒範囲の外からはどの方向でもロックできず、カードを投げず、攻撃もしていません'),
             'follower': ('出战奇波收不回来，它会攻击特殊奇波，所以没有靠近，它可能还在原地',
                          'your own kibo could not be put away and would attack it, so not approached, it may still be '
-                         'there'),
-            'left': ('试了很多次没有抓到，它可能还在原地', 'many tries, not caught, it may still be there'),
+                         'there',
+                         '出撃中のキボを戻せず、攻撃してしまうおそれがあるため、近づいていません。'
+                         'まだその場にいるかもしれません'),
+            'left': ('试了很多次没有抓到，它可能还在原地', 'many tries, not caught, it may still be there',
+                     '何度も試しましたが、捕獲できませんでした。まだその場にいるかもしれません'),
             'stopped': ('收到停止请求或快到每日重置，先离开了它，它可能还在原地',
-                        'left for a stop or the daily reset, it may still be there'),
+                        'left for a stop or the daily reset, it may still be there',
+                        '停止の指示か日付の更新が近いため、離れました。まだその場にいるかもしれません'),
         }
         if result == 'zero' and self._special_zero_why == 'level':
             actions[result] = ('等级过高，星结成功率是 0%，没有扔卡，也没有攻击',
-                               'its level is too high, the catch rate is 0%, no card thrown, not attacked')
+                               'its level is too high, the catch rate is 0%, no card thrown, not attacked',
+                               'レベルが高すぎて捕獲率が 0% のため、カードを投げず、攻撃もしていません')
         elif result == 'zero' and self._special_zero_why:
             from tasks.combat.boss_catch import boss_catch_hp_ratio
-            zh = en = ''
+            zh = en = ja = ''
             if (elite := self._special_elite) is not None:
                 most, last = f'{boss_catch_hp_ratio(elite):.0%}', len(elite.hp_bars) > 1
                 zh = f'要先打到{"最后一管血的" if last else ""} {most} 以下才抓得到，'
                 en = f': it can only be caught below {most} {"of its last HP bar" if last else "HP"}'
+                ja = f'{"最後の HP ゲージ" if last else "HP"}を {most} 未満にすると捕獲できます。'
             actions[result] = (f'血量过高，星结成功率是 0%，{zh}没有扔卡，也没有攻击',
-                               f'its HP is too high, the catch rate is 0%{en}, no card thrown, not attacked')
+                               f'its HP is too high, the catch rate is 0%{en}, no card thrown, not attacked',
+                               f'HP が高すぎて捕獲率が 0% です。{ja}カードを投げず、攻撃もしていません')
         if result == 'zero' and self._rare:
             # That one may have been hit before
             actions[result] = tuple(text.replace('，也没有攻击', '').replace(', not attacked', '')
+                                    .replace('投げず、攻撃もしていません', '投げていません')
                                     for text in actions[result])
         if result not in ('caught', 'gone') and self.special_place:
-            (zh, en), place = actions[result], self.special_place
-            actions[result] = f'{zh}（{place[0]}）', f'{en} ({place[1]})'
+            (zh, en, ja), place = actions[result], self.special_place
+            actions[result] = f'{zh}（{place[0]}）', f'{en} ({place[1]})', f'{ja}（{place[2]}）'
         if result not in ('caught', 'gone') and self.is_special_elite():
-            (zh, en), end = actions[result], datetime.fromtimestamp(next_reset()).strftime('%m-%d %H:%M')
+            (zh, en, ja), end = actions[result], datetime.fromtimestamp(next_reset()).strftime('%m-%d %H:%M')
             actions[result] = (f'{zh}。它是野外头目，最晚到 {end} 就会换成新的一只',
-                               f'{en}. It is an elite of the open world, a new one stands there by {end} at the latest')
+                               f'{en}. It is an elite of the open world, a new one stands there by {end} at the latest',
+                               f'{ja}。フィールドボスなので、遅くとも {end} には新しい個体に入れ替わります')
         if result == 'caught' and self.caught_notice:
             # Only the species, without the tag: 黑白无安 for a 星彩 one (live 12-25). That is no 闪光
             if not self.is_special_caught():
@@ -3776,7 +3814,8 @@ class SpecialKiboCatch(SpecialWay):
             if is_shiny_name(self.caught_name) or not kind:
                 kind = special_kind(self.caught_name)
         elif result == 'caught' and not self.special_name and self.caught_kibo is None:
-            actions[result] = '已用星结卡抓到，名字看不清', 'caught with a star-link card, its name could not be read'
+            actions[result] = ('已用星结卡抓到，名字看不清', 'caught with a star-link card, its name could not be read',
+                               'ステラカードで捕獲しました。名前は読み取れませんでした')
         if result == 'caught' and not self._rare:
             self._special_who = (self.caught_kibo.id if self.caught_kibo is not None
                                  else species_told(self.special_name)), kind

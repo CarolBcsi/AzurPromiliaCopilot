@@ -11,9 +11,11 @@ from module.config.config_file import ConfigFile
 
 # For KiboCatchUI.aim_zero_why
 ZERO_TEXT = {
-    '': '成功率 0%，没有扔卡 / Catch rate 0%, no card thrown',
-    'hp': '成功率 0%（血量过高），没有扔卡 / Catch rate 0% (its HP is too high), no card thrown',
-    'level': '成功率 0%（等级过高），没有扔卡 / Catch rate 0% (its level is too high), no card thrown',
+    '': ('成功率 0%，没有扔卡', 'Catch rate 0%, no card thrown', '捕獲率 0% のため、カードを投げていません'),
+    'hp': ('成功率 0%（血量过高），没有扔卡', 'Catch rate 0% (its HP is too high), no card thrown',
+           '捕獲率 0%（HP が高すぎます）のため、カードを投げていません'),
+    'level': ('成功率 0%（等级过高），没有扔卡', 'Catch rate 0% (its level is too high), no card thrown',
+              '捕獲率 0%（レベルが高すぎます）のため、カードを投げていません'),
 }
 # The cards of a row end the day when both hold: their number, and the catches that their rates promised. With the
 # number alone bad luck ended 82 % of the days at a first rate of 5 % and 40 % at 8 % (150 cards a day, simulated). With

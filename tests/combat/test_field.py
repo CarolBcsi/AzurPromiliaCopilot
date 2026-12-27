@@ -464,7 +464,7 @@ class TestKiboFight:
         monkeypatch.setattr('module.notify.notify_shiny', lambda config, **kwargs: told.append(kwargs))
         main = field(clock, frame('combat/field_elite'))
         assert main.field_fight(timeout=60, shiny_action='starlink_only') == 'shiny'
-        assert told[0]['label'].startswith('可能是') and '看不清' in told[0]['action']
+        assert told[0]['label'].startswith('可能是') and '看不清' in told[0]['action'][0]
 
     @staticmethod
     def plate():

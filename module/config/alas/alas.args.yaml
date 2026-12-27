@@ -83,9 +83,10 @@ Notify:
     Target:
       dt: input
       value: ""
+    # auto: that of the interface, module.config.texts.message_lang()
     Language:
-      value: zh-CN
-      option: [ zh-CN, en-US ]
+      value: auto
+      option: [ auto, zh-CN, en-US, ja-JP ]
     # The events, module.notify.EVENTS
     Stop: true
     Pause: true

@@ -59,14 +59,14 @@ class ErrorHandling(a.GroupBase):
 LITERAL_Notify_Channel = t.Literal[
     'onepush', 'bark', 'serverchan', 'pushplus', 'wechatwork', 'dingtalk', 'lark', 'telegram', 'discord', 'ntfy',
 ]
-LITERAL_Notify_Language = t.Literal['zh-CN', 'en-US']
+LITERAL_Notify_Language = t.Literal['auto', 'zh-CN', 'en-US', 'ja-JP']
 
 
 class Notify(a.GroupBase):
     Channel: LITERAL_Notify_Channel = 'onepush'
     Key: str = ''
     Target: str = ''
-    Language: LITERAL_Notify_Language = 'zh-CN'
+    Language: LITERAL_Notify_Language = 'auto'
     Stop: bool = True
     Pause: bool = True
     NeedYou: bool = True

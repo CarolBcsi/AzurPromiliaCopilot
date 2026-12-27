@@ -283,11 +283,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             plane=plane_obj.cn if plane_obj is not None else '',
             position=getattr(mm, 'position', None) if mm is not None else None,
             action=(
-                '名字看不清，没有攻击，已经离开'
+                ('名字看不清，没有攻击，已经离开', 'its name was not clear, not attacked, left alone',
+                 '名前を読み取れないため、攻撃せずに離れました')
                 if doubt
-                else '已零攻击切入星结模式'
+                else ('已零攻击切入星结模式', 'star-link mode without an attack', '攻撃せずにスターリンクを始めました')
                 if shiny_action == 'starlink_only'
-                else '已零攻击立刻撤退保护，等待你上线收服'
+                else ('已零攻击立刻撤退保护，等待你上线收服', 'left at once without an attack, it waits for you',
+                      '攻撃せずにすぐ離れました。ご自身で捕まえてください')
             ),
             screenshot=shot,
         )

@@ -16,6 +16,7 @@ from module.base.lang import game_lang
 from module.base.server_day import server_day
 from module.base.words import has_any_word
 from module.config.config_file import ConfigFile
+from module.config.texts import game_name
 from module.exception import GameNotRunningError, GameTooManyClickError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -979,8 +980,9 @@ class SideQuest(SideJournal, StoryQuest):
             quests_call(self.config)
         for name, why in run.skipped.items():
             if why.split(':')[-1] == 'choice':
-                self.story_answer_tell((f'支线「{name}」', f'Side quest 「{name}」'))
-        if run.answer and not self.story_answer_tell(('支线', 'Side quests'), run.answer):
+                self.story_answer_tell((f'支线「{name}」', f'Side quest 「{name}」',
+                                        f'サブクエスト「{game_name(name, "ja-JP")}」'))
+        if run.answer and not self.story_answer_tell(('支线', 'Side quests', 'サブクエスト'), run.answer):
             # Again after the restart: not one every half an hour
             turn_delay(self.config, more=False)
         elif run.end in ('retry', 'scene'):

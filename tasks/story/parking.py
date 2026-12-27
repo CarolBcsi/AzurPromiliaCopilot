@@ -25,23 +25,37 @@ DUNGEON_TRIES = 1
 STEP_REVISION = {}
 # Reasons that another try right away does not change
 REASONS_AT_ONCE = ('level', 'items', 'craft', 'choice', 'unread')
-# Reason -> what the player reads, CN and EN
+# Reason -> what the player reads, for module.notify.text()
 REASONS = {
-    'level': ('需要更高的星识等级，升级后自动继续', 'a higher account level is needed, it goes on by itself then'),
-    'items': ('要交付的物品不够，备齐并交付后自动继续', 'items to hand in are missing, hand them in by hand'),
-    'craft': ('需要制作物品，需要手动完成', 'something has to be crafted, please do it by hand'),
-    'fight': ('战斗没打过，需要手动完成', 'the fight was lost, please do it by hand'),
-    'dungeon': ('剧情副本，需要手动完成', 'a story dungeon, please do it by hand'),
-    'puzzle': ('解谜或小游戏，需要手动完成', 'a puzzle or mini-game, please do it by hand'),
-    'choice': ('需要你自己选择', 'a choice that is yours to make'),
-    'gated': ('前面的区域还没开放或走不过去，需要手动完成', 'the way there is still closed, please do it by hand'),
-    'way': ('走向目标的路被挡住，需要手动完成', 'the way to the target is blocked, please do it by hand'),
-    'follow': ('跟随没有完成，需要手动完成', 'following the character failed, please do it by hand'),
-    'outside': ('进不去目标所在的地方，需要手动完成', 'the place could not be entered, please do it by hand'),
-    'scene': ('停在没见过的画面，需要手动完成', 'an unknown screen came up, please do it by hand'),
-    'stuck': ('画面卡住，需要手动完成', 'the game got stuck, please do it by hand'),
-    'unread': ('这一步不在现有的游戏数据里，需要手动完成或等更新', 'a step unknown to this version, do it by hand'),
-    'no progress': ('试过了但没有进展，需要手动完成', 'tried without progress, please do it by hand'),
+    'level': ('需要更高的星识等级，升级后自动继续', 'a higher account level is needed, it goes on by itself then',
+              '星識レベルが足りません。上がると自動で続けます'),
+    'items': ('要交付的物品不够，备齐并交付后自动继续', 'items to hand in are missing, hand them in by hand',
+              '納品するアイテムが足りません。そろえて納品すると自動で続けます'),
+    'craft': ('需要制作物品，需要手动完成', 'something has to be crafted, please do it by hand',
+              'アイテムの製作が必要です。手動で進めてください'),
+    'fight': ('战斗没打过，需要手动完成', 'the fight was lost, please do it by hand',
+              '戦闘に勝てませんでした。手動で進めてください'),
+    'dungeon': ('剧情副本，需要手动完成', 'a story dungeon, please do it by hand',
+                'ストーリーのステージです。手動で進めてください'),
+    'puzzle': ('解谜或小游戏，需要手动完成', 'a puzzle or mini-game, please do it by hand',
+               '謎解きかミニゲームです。手動で進めてください'),
+    'choice': ('需要你自己选择', 'a choice that is yours to make', 'ご自身で選ぶ必要があります'),
+    'gated': ('前面的区域还没开放或走不过去，需要手动完成', 'the way there is still closed, please do it by hand',
+              'この先のエリアが未開放か、通れません。手動で進めてください'),
+    'way': ('走向目标的路被挡住，需要手动完成', 'the way to the target is blocked, please do it by hand',
+            '目標への道がふさがれています。手動で進めてください'),
+    'follow': ('跟随没有完成，需要手动完成', 'following the character failed, please do it by hand',
+               '同行に失敗しました。手動で進めてください'),
+    'outside': ('进不去目标所在的地方，需要手动完成', 'the place could not be entered, please do it by hand',
+                '目標の場所に入れません。手動で進めてください'),
+    'scene': ('停在没见过的画面，需要手动完成', 'an unknown screen came up, please do it by hand',
+              '知らない画面で止まりました。手動で進めてください'),
+    'stuck': ('画面卡住，需要手动完成', 'the game got stuck, please do it by hand',
+              '画面が止まりました。手動で進めてください'),
+    'unread': ('这一步不在现有的游戏数据里，需要手动完成或等更新', 'a step unknown to this version, do it by hand',
+               'この手順は今のゲームデータにありません。手動で進めるか、更新をお待ちください'),
+    'no progress': ('试过了但没有进展，需要手动完成', 'tried without progress, please do it by hand',
+                    '試しましたが進みませんでした。手動で進めてください'),
 }
 # Kinds of steps that tell more than "no progress"
 FORM_REASONS = {
@@ -140,7 +154,7 @@ def place_text(quest, target):
         target (QuestTarget | None):
 
     Returns:
-        tuple[str, str]: 《风起前夕》第 37 步「寻找融冬湖出没的雷冠牦」, CN and EN wording
+        tuple[str, str, str]: 《风起前夕》第 37 步「寻找融冬湖出没的雷冠牦」, for module.notify.text()
     """
     line = target.text(game_lang()) if target is not None else ''
     quest, number = step_place(quest, target)
@@ -148,6 +162,7 @@ def place_text(quest, target):
     return (
         f'《{name}》' + (f'第 {number} 步' if number else '') + (f'「{line}」' if line else ''),
         f'"{name}"' + (f' step {number}' if number else '') + (f' ({line})' if line else ''),
+        f'『{name}』' + (f'手順{number}' if number else '') + (f'「{line}」' if line else ''),
     )
 
 
@@ -157,11 +172,12 @@ def parked_text(parked):
         parked (ParkedStep):
 
     Returns:
-        tuple[str, str]: Where the story stopped and what to do by hand, CN and EN
+        tuple[str, str, str]: Where the story stopped and what to do by hand, for module.notify.text()
     """
     quest = Quest.instances.get(parked.quest)
-    cn, en = REASONS.get(parked.reason, REASONS['no progress'])
+    cn, en, ja = REASONS.get(parked.reason, REASONS['no progress'])
     if quest is None:
-        return f'主线停下了：{cn}', f'Main story stopped: {en}'
-    place_cn, place_en = place_text(quest, QuestTarget.instances.get(parked.target))
-    return f'主线停在{place_cn}：{cn}', f'Main story stopped at {place_en}: {en}'
+        return f'主线停下了：{cn}', f'Main story stopped: {en}', f'メインストーリーが止まりました：{ja}'
+    place_cn, place_en, place_ja = place_text(quest, QuestTarget.instances.get(parked.target))
+    return (f'主线停在{place_cn}：{cn}', f'Main story stopped at {place_en}: {en}',
+            f'メインストーリーが{place_ja}で止まりました：{ja}')

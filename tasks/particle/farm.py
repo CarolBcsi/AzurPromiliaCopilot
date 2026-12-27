@@ -558,7 +558,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 logger.warning(f'发现{KIBO_NAMES[kind]} at ({x:.0f}, {z:.0f}) on {plane.cn}, never attacked')
                 from module.notify import notify_special_kibo
                 notify_special_kibo(self.config, kind=NOTIFY_KINDS[kind], plane=plane.cn, position=marker.position,
-                             action='锄大地已避开它附近的奇波营地，零攻击')
+                             action=(
+                    '锄大地已避开它附近的奇波营地，零攻击', 'the sweep keeps away from the camps near it, not attacked',
+                    '近くのキボの群れを避けて周回します。攻撃しません'))
             census.add(plane.id, kind, marker.position)
         census.save()
         self.ui_goto_main()

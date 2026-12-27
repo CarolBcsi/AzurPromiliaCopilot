@@ -266,8 +266,8 @@ class StoryRun:
     # Why the run ended: 'time', 'yield' (another task is due), 'parked', 'no_quest', 'restart' (the game is stuck),
     # 'scene' (an answer for the player was open before its first step: a restart too)
     end: str = ''
-    # Where the story stands at the end, for the player: CN and EN
-    status: tuple = ('', '')
+    # Where the story stands at the end, for the player: for notify.text()
+    status: tuple = ('', '', '')
     # The place without a map the character is left in (弗利斯领主家), '' if outside
     indoors: str = ''
     started: float = field(default_factory=time.time)
@@ -1077,7 +1077,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         Tells the player that a scene waited for their answer, or did not end, once a game day.
 
         Args:
-            name (tuple[str, str]): Of the task or the quest it came up in, CN and EN
+            name (tuple[str, str, str]): Of the task or the quest it came up in, for notify.text()
             reason (str): Of the StoryScene
 
         Returns:
@@ -1087,15 +1087,17 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         def tell():
             lang = notify.notify_lang(self.config)
             if reason == 'choice':
-                title = '有一段剧情要你自己选', 'a scene waits for your answer'
-                left = 'APC 不替你选，先离开了那段剧情', 'APC does not choose for you and left the scene'
+                title = '有一段剧情要你自己选', 'a scene waits for your answer', '選択が必要な場面があります'
+                left = ('APC 不替你选，先离开了那段剧情', 'APC does not choose for you and left the scene',
+                        'APC は代わりに選ばず、その場面を離れました')
             else:
-                title = '有一段剧情没有放完', 'a scene did not end'
-                left = 'APC 先离开了那段剧情', 'APC left the scene'
-            title = notify.text(lang, f'{name[0]}：{title[0]}', f'{name[1]}: {title[1]}')
+                title = '有一段剧情没有放完', 'a scene did not end', '終わらない場面がありました'
+                left = 'APC 先离开了那段剧情', 'APC left the scene', 'APC はその場面を離れました'
+            title = notify.text(lang, f'{name[0]}：{title[0]}', f'{name[1]}: {title[1]}', f'{name[2]}：{title[2]}')
             notify.send(self.config, 'need_you', title, [
                 notify.text(lang, f'{left[0]}。请进游戏自己点完，最晚明天会接着做',
-                            f'{left[1]}. Please play it yourself, APC goes on from there tomorrow at the latest')])
+                            f'{left[1]}. Please play it yourself, APC goes on from there tomorrow at the latest',
+                            f'{left[2]}。ゲームでご自身で進めてください。遅くとも明日には続きから再開します')])
             return True
 
         return DayHistory(self.config).tell(f'story_answer_{name[1]}', tell)
@@ -2299,7 +2301,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if state is None:
                 run.end = 'no_quest'
                 run.status = ('没有进行中的主线：已经做完，或星识等级还不够',
-                              'No main quest open: all done, or the level is too low')
+                              'No main quest open: all done, or the level is too low',
+                              '進行中のメインストーリーがありません：すべて完了したか、星識レベルが足りません')
                 break
             if parked.reason:
                 logger.info('Story: this step is parked')
@@ -2374,7 +2377,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 parked = self.story_parked(state)
         if state is not None:
             run.status = parked_text(parked) if parked.reason else tuple(
-                f'{text}{place}' for text, place in zip(('主线进行到', 'Main story at '),
+                f'{text}{place}' for text, place in zip(('主线进行到', 'Main story at ', 'メインストーリーの現在地：'),
                                                         place_text(state.quest, state.target)))
         if run.end in ('restart', 'scene'):
             return run
@@ -2402,14 +2405,16 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             return
         deadline = TurnLimit(self.config, self.config.StoryQuest.TimeLimit * 60).start()
         run = self.story_run(deadline)
-        self.config.StoryQuest.Status = '\n'.join(run.status)
+        # The card and the log in the two they always had
+        self.config.StoryQuest.Status = '\n'.join(run.status[:2])
         logger.info(run.status[0])
         logger.info(run.status[1])
         if run.blocked:
             # Parked in this run, told once
-            english = notify.notify_lang(self.config) == 'en-US'
-            notify.send(self.config, 'need_you', 'Main story needs you' if english else '主线需要手动完成一步',
-                        [run.status[english]])
+            lang = notify.notify_lang(self.config)
+            title = notify.text(lang, '主线需要手动完成一步', 'Main story needs you',
+                                'メインストーリーに手動の操作が必要です')
+            notify.send(self.config, 'need_you', title, [notify.text(lang, *run.status)])
         if run.steps:
             quests_call(self.config)
         if run.end not in ('restart', 'scene'):
@@ -2423,7 +2428,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             self.config.task_call('RestartGame')
             if run.end == 'restart':
                 self.config.task_delay(minute=STORY_YIELD)
-            elif self.story_answer_tell(('主线', 'Main story')):
+            elif self.story_answer_tell(('主线', 'Main story', 'メインストーリー')):
                 self.config.task_delay(minute=STORY_ANSWER)
             else:
                 turn_delay(self.config, more=False)

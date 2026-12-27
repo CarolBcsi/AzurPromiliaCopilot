@@ -729,12 +729,12 @@ class TestUnreadName:
         main.special_catch = catch_it
         main.field_attack = lambda *args, **kwargs: pytest.fail('attacked')
         assert main.special_run() == 'caught' and thrown == ['']
-        assert '名字看不清' in told[0]['action'] and '绝不攻击' in told[0]['action']
+        assert '名字看不清' in told[0]['action'][0] and '绝不攻击' in told[0]['action'][0]
         seen, last = record.rows
         assert (seen['status'], last['status']) == ('seen', 'caught')
         assert kept in seen['name'] and seen['name'] == last['name']
         assert bool(seen.get('unread')) == (not caught)
-        assert ('名字看不清' in told[1]['action']) == (not caught)
+        assert ('名字看不清' in told[1]['action'][0]) == (not caught)
 
     @pytest.mark.parametrize('plate, kind, caught, notice, label', [
         # Live 12-25: the plate at the throw said 星彩黑白无安, the notice of the catch only 黑白无安

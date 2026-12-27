@@ -169,7 +169,7 @@ class FeedbackPack:
         env_text = ' / '.join(str(v) for k, v in self.environment().items() if k in ('System', 'Platform', 'Client'))
         problems = self.summary()[:3]
         fields = {
-            'template': text(lang, 'bug_report_cn.yaml', 'bug_report_en.yaml'),
+            'template': text(lang, 'bug_report_cn.yaml', 'bug_report_en.yaml', 'bug_report_en.yaml'),
             'device': f'{env_text} / v{apc_version()}',
         }
         if problems:

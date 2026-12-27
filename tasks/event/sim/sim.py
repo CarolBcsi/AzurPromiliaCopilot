@@ -688,13 +688,18 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
         if at:
             why = text(lang, '今天在这个活动里反复卡住。打到一半的进度游戏会保留，明天接着打；其他任务照常',
                        'It got stuck in this event again and again today. The game keeps a run in progress, it goes on '
-                       'tomorrow. The other tasks go on')
+                       'tomorrow. The other tasks go on',
+                       '今日はこのイベントで何度も止まりました。途中の進行状況はゲームに残り、明日続きから進めます。'
+                       'ほかのタスクは通常どおりです')
         else:
             why = text(lang, '打开的页面不是这个活动，或者读不出活动名。没有点击页面上的任何内容，明天再试',
                        'The page that opened is not the one of this event, or its name was not readable. Nothing on '
-                       'it was clicked, the next try is tomorrow')
-        send(self.config, 'need_you', text(lang, f'今天不打{event.cn}', f'{event.cn} is left out today'), [
-            why, text(lang, f'截图：{file}', f'Screenshot: {file}') if file else ''])
+                       'it was clicked, the next try is tomorrow',
+                       '開いた画面がこのイベントのものではないか、イベント名を読み取れませんでした。'
+                       '画面上では何もタップしていません。明日もう一度試します')
+        send(self.config, 'need_you', text(lang, f'今天不打{event.cn}', f'{event.cn} is left out today',
+                                           f'{event.text(lang)}は今日は進めません'), [
+            why, text(lang, f'截图：{file}', f'Screenshot: {file}', f'スクリーンショット：{file}') if file else ''])
 
     def sim_quest_tell(self, quest):
         """
@@ -711,10 +716,13 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
             return
         self.sim_record_set(quest=quest)
         lang = notify_lang(self.config)
-        send(self.config, 'need_you', text(lang, f'{event.cn}：先完成任务', f'{event.cn} opens after a quest'), [
+        send(self.config, 'need_you', text(lang, f'{event.cn}：先完成任务', f'{event.cn} opens after a quest',
+                                           f'{event.text(lang)}：先にクエストが必要です'), [
             text(lang, f'请在游戏里完成任务「{quest}」，活动才会开放。完成后，养成活动任务下次运行时会自动开始',
                  f'Please finish the quest 「{quest}」 in the game. The next run of the event sims after that starts '
-                 f'the event by itself')])
+                 f'the event by itself',
+                 f'ゲームでクエスト「{quest}」を完了するとイベントが解放されます。完了後、'
+                 '育成イベントのタスクが次の実行時に自動で始めます')])
 
     @alasio_task('EventSim')
     def run(self):

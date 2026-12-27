@@ -21,6 +21,8 @@ import time
 import yaml
 from alasio.logger import logger
 
+from module.config.texts import game_name, message_lang
+
 # event -> its switch in the group Notify
 EVENTS = {
     # APC stopped and waits for the player
@@ -54,17 +56,17 @@ SHINY_NOTIFY_TTL = 12 * 3600
 SHINY_NOTIFY_MERGE_M = 35.0
 _SHINY_NOTIFIED = {}
 KIBO_KIND_TEXT = {
-    'shiny': ('异色', 'Shiny'),
-    'glitter': ('闪光', 'Glittering'),
-    'star': ('星彩', 'Star-coloured'),
-    'rare': ('珍迹', 'Rare'),
-    '': ('特殊', 'Special'),
+    'shiny': ('异色', 'Shiny', '異彩の'),
+    'glitter': ('闪光', 'Glittering', '輝く'),
+    'star': ('星彩', 'Star-coloured', '星彩の'),
+    'rare': ('珍迹', 'Rare', '珍種の'),
+    '': ('特殊', 'Special', '特殊な'),
 }
 KIBO_RESULT_TEXT = {
-    'caught': ('已收服', 'caught'),
-    'escaped': ('逃走了', 'got away'),
-    'left': ('已离开，没有攻击', 'left alone, not attacked'),
-    'timeout': ('等不到你，已离开', 'waited in vain, left'),
+    'caught': ('已收服', 'caught', '捕獲しました'),
+    'escaped': ('逃走了', 'got away', '逃げられました'),
+    'left': ('已离开，没有攻击', 'left alone, not attacked', '攻撃せずに離れました'),
+    'timeout': ('等不到你，已离开', 'waited in vain, left', '待ち時間が過ぎたため離れました'),
 }
 
 
@@ -86,13 +88,18 @@ def _setting(config, arg, default=None):
 def notify_lang(config):
     """
     Returns:
-        str: 'zh-CN' or 'en-US', the language of the messages
+        str: 'zh-CN', 'en-US' or 'ja-JP', the language of the messages
     """
-    return _setting(config, 'Language', 'zh-CN')
+    return message_lang(_setting(config, 'Language', 'auto'))
 
 
-def text(lang, zh, en):
-    return en if lang == 'en-US' else zh
+def text(lang, zh, en, ja=''):
+    """
+    Returns:
+        str: The one of `lang`. Every message has all three (tests/test_message_langs.py), English for one that has no
+            Japanese
+    """
+    return {'en-US': en, 'ja-JP': ja or en}.get(lang, zh)
 
 
 def channel_config(config):
@@ -148,7 +155,7 @@ def send(config, event, title, lines):
         name = getattr(config, 'config_name', '') or ''
         lines = [line for line in lines if line]
         if name:
-            lines.append(text(notify_lang(config), f'配置：{name}', f'Config: {name}'))
+            lines.append(text(notify_lang(config), f'配置：{name}', f'Config: {name}', f'設定：{name}'))
         sent = bool(handle_notify(channel, title=title, content='\n'.join(lines)))
     except Exception as e:
         logger.warning(f'Notify {event} error: {type(e).__name__}')
@@ -184,8 +191,8 @@ def _kibo_seen(config, kind, species, plane, position, result, now):
 
 
 # Names of the directions, clockwise from the north
-DIRECTIONS = (('北', 'north'), ('东北', 'northeast'), ('东', 'east'), ('东南', 'southeast'),
-              ('南', 'south'), ('西南', 'southwest'), ('西', 'west'), ('西北', 'northwest'))
+DIRECTIONS = (('北', 'north', '北'), ('东北', 'northeast', '北東'), ('东', 'east', '東'), ('东南', 'southeast', '南東'),
+              ('南', 'south', '南'), ('西南', 'southwest', '南西'), ('西', 'west', '西'), ('西北', 'northwest', '北西'))
 
 
 def place_hint(lang, plane, position):
@@ -213,7 +220,33 @@ def place_hint(lang, plane, position):
     way = DIRECTIONS[round(math.degrees(math.atan2(x, z)) / 45) % 8]
     name = teleport.text(game_lang())
     metres = math.hypot(x, z)
-    return text(lang, f'「{name}」{way[0]}边约 {metres:.0f} 米', f'about {metres:.0f} m {way[1]} of {name}')
+    return text(lang, f'「{name}」{way[0]}边约 {metres:.0f} 米', f'about {metres:.0f} m {way[1]} of {name}',
+                f'「{name}」から{way[2]}へ約{metres:.0f}m')
+
+
+def kibo_name(lang, kind, species=''):
+    """
+    Args:
+        kind (str): Of notify_special_kibo()
+        species (str): As the game or the records name it, '' if unknown
+
+    Returns:
+        str: 异色小浮蝶, Shiny 小浮蝶, 異彩のハルウ
+    """
+    word = text(lang, *KIBO_KIND_TEXT.get(kind, KIBO_KIND_TEXT['']))
+    species = game_name(species, lang)
+    return text(lang, f'{word}{species or "奇波"}', f'{word} {species or "kibo"}', f'{word}{species or "キボ"}')
+
+
+def label_text(lang, label):
+    """
+    Args:
+        label (str): In Chinese, as of notify_shiny()
+
+    Returns:
+        str: For a message
+    """
+    return label if lang == 'zh-CN' else kibo_name(lang, *_split_label(label))
 
 
 def notify_special_kibo(config, *, kind, species='', plane='', position=None, action='', wait_until=None, result='',
@@ -228,7 +261,7 @@ def notify_special_kibo(config, *, kind, species='', plane='', position=None, ac
         species (str): Its name, '' if unknown
         plane (str): Name of the map
         position (tuple[float, float] | None): World (x, z)
-        action (str): What APC does now
+        action (str | tuple[str, str, str]): What APC does now, for text()
         wait_until (float | None): Unix time until which APC waits for the player there
         result (str): '' while it is open, then 'caught', 'escaped', 'left', 'timeout'
         screenshot (str): A capture that is masked already
@@ -244,29 +277,31 @@ def notify_special_kibo(config, *, kind, species='', plane='', position=None, ac
         seen, row, rows = _kibo_seen(config, kind, species, plane, position, result, now)
         if seen:
             return False
-        kind_text = text(lang, *KIBO_KIND_TEXT.get(kind, KIBO_KIND_TEXT['']))
-        name = name or text(lang, f'{kind_text}{species or "奇波"}', f'{kind_text} {species or "kibo"}')
-        place = plane or text(lang, '未知地图', 'unknown map')
+        name = name or kibo_name(lang, kind, species)
+        shown = game_name(plane, lang)
+        place = shown or text(lang, '未知地图', 'unknown map', '不明なマップ')
         if position is not None:
             hint = place_hint(lang, plane, position) if plane else ''
             place = f'{place} ({float(position[0]):.0f}, {float(position[1]):.0f})'
             if hint:
-                place += text(lang, '，', ', ') + hint
+                place += text(lang, '，', ', ', '、') + hint
         if result:
             head = text(lang, *KIBO_RESULT_TEXT.get(result, (result, result)))
-            title = text(lang, f'{name}：{head}', f'{name}: {head}')
+            title = text(lang, f'{name}：{head}', f'{name}: {head}', f'{name}：{head}')
         else:
-            title = text(lang, f'发现{name}', f'{name} found')
+            title = text(lang, f'发现{name}', f'{name} found', f'{name}を発見')
         if plane:
-            title = text(lang, f'{title}（{plane}）', f'{title} ({plane})')
-        lines = [text(lang, f'位置：{place}', f'Place: {place}')]
+            title = text(lang, f'{title}（{shown}）', f'{title} ({shown})', f'{title}（{shown}）')
+        lines = [text(lang, f'位置：{place}', f'Place: {place}', f'場所：{place}')]
         if action:
-            lines.append(text(lang, f'APC：{action}', f'APC: {action}'))
+            action = action if isinstance(action, str) else text(lang, *action)
+            lines.append(text(lang, f'APC：{action}', f'APC: {action}', f'APC：{action}'))
         if wait_until:
             clock = time.strftime('%H:%M', time.localtime(wait_until))
-            lines.append(text(lang, f'等你到：{clock}', f'Waits for you until: {clock}'))
+            lines.append(text(lang, f'等你到：{clock}', f'Waits for you until: {clock}', f'{clock} まで待ちます'))
         if screenshot:
-            lines.append(text(lang, f'截图（在电脑上）：{screenshot}', f'Capture (on the computer): {screenshot}'))
+            lines.append(text(lang, f'截图（在电脑上）：{screenshot}', f'Capture (on the computer): {screenshot}',
+                              f'スクリーンショット（パソコン内）：{screenshot}'))
     except Exception as e:
         logger.warning(f'Special kibo notify error: {type(e).__name__}: {e}')
         return False
@@ -279,14 +314,14 @@ def notify_special_kibo(config, *, kind, species='', plane='', position=None, ac
 def _split_label(label):
     """
     Args:
-        label (str): '异色森彩灵蝶', '珍迹奇波', '异色/特殊头目 利牙虎'
+        label (str): '异色森彩灵蝶', '珍迹奇波', '异色/特殊头目 利牙虎', '异色奇波 異彩のハルウ' of the JP client
 
     Returns:
         tuple[str, str]: kind and species
     """
     label = str(label or '')
-    kind = next((k for k, (zh, _) in KIBO_KIND_TEXT.items() if k and zh in label), '')
-    species = re.sub(r'异色|闪光|星彩|珍迹|特殊|头目|奇波|[/\s]', '', label)
+    kind = next((k for k, (zh, _, ja) in KIBO_KIND_TEXT.items() if k and (zh in label or ja in label)), '')
+    species = re.sub(r'异色|闪光|(?:異彩|星彩|珍種)の|輝く|星彩|珍迹|特殊|头目|奇波|[/\s]', '', label)
     return kind, species
 
 
@@ -295,22 +330,27 @@ def notify_shiny(config, *, label, plane='', position=None, action='', screensho
     notify_special_kibo() for a caller that has the name in one text, e.g. '异色森彩灵蝶'.
 
     Args:
+        label (str): In Chinese, with the name as the game shows it
+        action (str | tuple[str, str, str]): Of notify_special_kibo()
         result (str): Of notify_special_kibo(). For a catch in Chinese the label has it
 
     Returns:
         bool: If sent
     """
     kind, species = _split_label(label)
-    if notify_lang(config) == 'en-US':
-        # The kind and the default action in English, the label is Chinese
-        species = species.replace('（已抓到）', '')
-        return notify_special_kibo(
-            config, kind=kind, species=species, plane=str(plane or ''), position=position, result=result,
-            action=action or 'not attacked, please come and catch it', screenshot=screenshot, now=now)
+    lang, name = notify_lang(config), str(label or '')
+    if lang != 'zh-CN':
+        # The label is Chinese
+        doubt = '可能是' in species
+        species = species.replace('（已抓到）', '').replace('可能是', '')
+        name = '' if not doubt else text(
+            lang, '', f'Possibly special {species}', f'特殊な個体の可能性がある{game_name(species, lang)}')
+    elif result == 'caught':
+        result = ''
     return notify_special_kibo(
-        config, kind=kind, species=species, plane=str(plane or ''), position=position,
-        action=action or '没有攻击它，请尽快上线收服', screenshot=screenshot, name=str(label or ''), now=now,
-        result='' if result == 'caught' else result)
+        config, kind=kind, species=species, plane=str(plane or ''), position=position, result=result, name=name,
+        now=now, action=action or ('没有攻击它，请尽快上线收服', 'not attacked, please come and catch it',
+                                   '攻撃していません。早めにゲームに入って捕まえてください'), screenshot=screenshot)
 
 
 def _load_yaml(content):

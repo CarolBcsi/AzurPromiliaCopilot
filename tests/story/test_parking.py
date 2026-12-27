@@ -54,9 +54,10 @@ class TestParkedStep:
     def test_text(self):
         quest, number = step_place(Quest.find(102030), QuestTarget.find(10203028))
         assert quest.id == 102030 and quest.steps[number - 1] == 10203028
-        cn, en = parked_text(ParkedStep(102030, 10203028, reason='dungeon'))
+        cn, en, ja = parked_text(ParkedStep(102030, 10203028, reason='dungeon'))
         assert cn == f'主线停在《风起前夕》第 {number} 步「阻止苏亚化的雷冠牦」：剧情副本，需要手动完成'
         assert f'step {number}' in en and 'by hand' in en
+        assert f'手順{number}「' in ja and ja.endswith('手動で進めてください')
 
     def test_file(self, monkeypatch, tmp_path):
         # The position and the parked step share a file, one write keeps the other

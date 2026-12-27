@@ -726,8 +726,7 @@ class BossCatchMixin:
         self.field_retreat()
         notify.notify_shiny(
             self.config, label=f'异色/特殊头目 {name}', plane=plane.cn if plane is not None else '',
-            position=position, result='left',
-            action=notify.text(notify.notify_lang(self.config), *ZERO_TEXT[why].split(' / ')))
+            position=position, result='left', action=ZERO_TEXT[why])
 
     def boss_weaken_and_catch(
         self,

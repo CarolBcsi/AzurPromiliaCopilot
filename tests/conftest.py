@@ -37,6 +37,12 @@ def slow_looks(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_page_language(monkeypatch):
+    """No page of APC was opened: the messages are in the language of the game, whatever this computer has in config/"""
+    monkeypatch.setattr('module.config.texts.interface_lang', lambda: '')
+
+
+@pytest.fixture(autouse=True)
 def activity_unread(monkeypatch):
     """quests_call() on a template config: DailyActivity is not read today, its expiry needs the servertime of a task"""
     from module.config.dashboard.dashboard_model import DailyActivity

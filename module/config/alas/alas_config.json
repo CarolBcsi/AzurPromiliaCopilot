@@ -286,8 +286,8 @@
         "group": "Notify",
         "arg": "Language",
         "dt": "select",
-        "value": "zh-CN",
-        "option": ["zh-CN", "en-US"]
+        "value": "auto",
+        "option": ["auto", "zh-CN", "en-US", "ja-JP"]
       },
       "Stop": {
         "task": "Notify",

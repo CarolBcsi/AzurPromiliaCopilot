@@ -14,6 +14,7 @@ from tasks.daily.daily_quest import DailyQuest
 from tasks.event.keywords import GameEvent
 from tasks.kibo.keywords import KiboSpecies
 from tasks.shop.keywords import ShopGoods
+from tests.test_message_langs import NO_JAPANESE
 
 CN = timezone(timedelta(hours=8))
 # Tuesday
@@ -121,7 +122,11 @@ class TestHistory:
 
 class TestReport:
     def _report(self, account, now=NOON, lang='zh-CN'):
-        title, lines = report(account.config, account.history.today(now), lang, folder=account.folder, now=now)
+        row = account.history.today(now)
+        # Whatever a test has in its records, the Japanese report says it without a word of Chinese
+        title, lines = report(account.config, row, 'ja-JP', folder=account.folder, now=now)
+        assert not NO_JAPANESE.search('\n'.join([title, *lines])), lines
+        title, lines = report(account.config, row, lang, folder=account.folder, now=now)
         return title, '\n'.join(lines)
 
     def test_a_finished_day(self, account):

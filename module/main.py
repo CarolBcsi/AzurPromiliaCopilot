@@ -20,7 +20,7 @@ from module.base.private import privacy_mask
 from module.config._index.task_entry import TaskEntryGenerated
 from module.config.config_file import ConfigFile
 from module.config.portable import BUYING
-from module.config.texts import setting_name, task_name
+from module.config.texts import game_name, setting_name, task_name
 from module.error_zip import save_error_zip
 from module.exception import (
     BrowserInUseError, ChestKeptError, CloudChannelError, EmulatorNotRunningError, EmulatorStartError,
@@ -528,7 +528,7 @@ class Scheduler(TaskEntryGenerated):
         Returns:
             str: The line of a message that quotes the guide
         """
-        return notify.text(lang, f'引导写着：「{text}」', f'The guide says: "{text}"')
+        return notify.text(lang, f'引导写着：「{text}」', f'The guide says: "{text}"', f'案内の内容：「{text}」')
 
     def _rescue_game(self):
         """
@@ -589,8 +589,10 @@ class Scheduler(TaskEntryGenerated):
             if task != 'KiboBox':
                 self.config.task_call('KiboBox', force_call=False)
         lang = notify.notify_lang(self.config)
-        extra = (notify.text(lang, f'有一只{box.waiting}在等，腾出位置后 APC 会回去抓它',
-                             f'A special kibo waits ({box.waiting}), APC goes back for it once there is room'),
+        waits = notify.label_text(lang, box.waiting)
+        extra = (notify.text(lang, f'有一只{waits}在等，腾出位置后 APC 会回去抓它',
+                             f'A special kibo waits ({waits}), APC goes back for it once there is room',
+                             f'{waits}が待っています。枠が空くと APC が捕まえに戻ります'),
                  ) if box.full and box.waiting else ()
         # One more message on the day a special kibo begins to wait
         self.history.tell('kibo_box_full_waiting' if extra else 'kibo_box_full',
@@ -610,7 +612,7 @@ class Scheduler(TaskEntryGenerated):
                     self.history.tell(key, lambda key=key: self._send_explained('need_you', explain(key)))
             if task == 'Shop' and (goods := self._event_shop_plan()):
                 self.history.tell('event_shop_plan', lambda: self._send_explained(
-                    'need_you', explain('event_shop_plan'), extra=('、'.join(goods),)))
+                    'need_you', explain('event_shop_plan'), extra=(self._listed(goods),)))
             if task == 'Shop':
                 self._tell_event_shop_locked()
             self._tell_event_shop_closing()
@@ -618,7 +620,7 @@ class Scheduler(TaskEntryGenerated):
                 self._tell_event_waits()
             if task == 'Home' and (names := self._unstaffed()):
                 self.history.tell('mine_unstaffed', lambda: self._send_explained(
-                    'need_you', explain('mine_unstaffed'), extra=('、'.join(names),)))
+                    'need_you', explain('mine_unstaffed'), extra=(self._listed(names),)))
             if task == 'Home':
                 from tasks.home.stuck import tell_home_stuck
                 tell_home_stuck(self.config, self.history)
@@ -634,8 +636,18 @@ class Scheduler(TaskEntryGenerated):
         from tasks.shop.keywords import ShopGoods
         for record in event_records(self.config).values():
             if record.get('shop_seen') == server_day():
-                return [f'{ShopGoods.find(ident).cn} x{count}' for ident, count in record.get('shop_plan') or []]
+                lang = notify.notify_lang(self.config)
+                return [f'{ShopGoods.find(ident).text(lang)} x{count}'
+                        for ident, count in record.get('shop_plan') or []]
         return []
+
+    def _listed(self, names):
+        """
+        Returns:
+            str: Names of the game in one line of a message
+        """
+        lang = notify.notify_lang(self.config)
+        return notify.text(lang, '、', ', ', '、').join(game_name(name, lang) for name in names)
 
     def _tell_event_shop_locked(self):
         """
@@ -643,11 +655,12 @@ class Scheduler(TaskEntryGenerated):
         """
         from tasks.event.record import event_record_set, event_records
         from tasks.shop.keywords import ShopGoods
+        lang = notify.notify_lang(self.config)
         for event, record in event_records(self.config).items():
             told = record.get('shop_told') or []
             goods = [ShopGoods.find(ident) for ident in record.get('shop_locked') or [] if ident not in told]
             if goods and self._send_explained('need_you', explain('event_shop_locked'), extra=tuple(
-                    f'{g.cn}: {g.unlock_text}' for g in goods)):
+                    f'{g.text(lang)}: {g.unlock_text}' for g in goods)):
                 event_record_set(self.config, event, shop_told=[*told, *(g.id for g in goods)])
 
     def _tell_event_waits(self):
@@ -691,7 +704,7 @@ class Scheduler(TaskEntryGenerated):
             lang = notify.notify_lang(self.config)
             now = 'sent' if self._send_explained(
                 'need_you', reason, title=f'{event.text(lang)}: ',
-                extra=(notify.text(lang, '活动结束：', 'The event ends: ') + until,)) else 'logged'
+                extra=(notify.text(lang, '活动结束：', 'The event ends: ', 'イベント終了：') + until,)) else 'logged'
             if now != told:
                 event_record_set(self.config, event.id, shop_closing=now)
 
@@ -711,7 +724,7 @@ class Scheduler(TaskEntryGenerated):
             return
 
         def names(lang):
-            return notify.text(lang, '、', ', ').join(
+            return notify.text(lang, '、', ', ', '、').join(
                 task_name(task, lang) if group == 'Scheduler' else
                 f'{task_name(task, lang)} - {setting_name(group, arg, lang)}' for task, group, arg in off)
 
@@ -740,7 +753,7 @@ class Scheduler(TaskEntryGenerated):
             bool: If sent
         """
         lang = notify.notify_lang(self.config)
-        step = f'{notify.text(lang, "怎么办：", "What to do: ")}{reason.step(lang)}'
+        step = f'{notify.text(lang, "怎么办：", "What to do: ", "対処：")}{reason.step(lang)}'
         return notify.send(self.config, event, f'{title}{reason.title(lang)}', [reason.cause(lang), step, *extra])
 
     """
@@ -1106,16 +1119,18 @@ class Scheduler(TaskEntryGenerated):
         clock = entry.until.astimezone().strftime('%H:%M')
         if entry.reason == 'other_device' and entry.task in RESTART_TASKS:
             title = ''
-            later = notify.text(lang, f'{clock} 登录回来', f'Logs in again at {clock}')
+            later = notify.text(lang, f'{clock} 登录回来', f'Logs in again at {clock}', f'{clock} に再ログインします')
         elif entry.task in RESTART_TASKS:
-            title = notify.text(lang, '游戏进不去：', 'The game can not be entered: ')
+            title = notify.text(lang, '游戏进不去：', 'The game can not be entered: ', 'ゲームに入れません：')
             later = notify.text(lang, f'{clock} 再试，好了会告诉你',
-                                f'Tried again at {clock}, you are told when it is back')
+                                f'Tried again at {clock}, you are told when it is back',
+                                f'{clock} に再試行し、復旧したらお知らせします')
         else:
             name = task_name(entry.task, lang)
-            title = notify.text(lang, f'「{name}」暂停：', f'{name} paused: ')
+            title = notify.text(lang, f'「{name}」暂停：', f'{name} paused: ', f'「{name}」を一時停止：')
             later = notify.text(lang, f'其他任务照常运行，{clock} 再试这个任务',
-                                f'The other tasks go on, this one is tried again at {clock}')
+                                f'The other tasks go on, this one is tried again at {clock}',
+                                f'ほかのタスクは通常どおり続け、このタスクは {clock} に再試行します')
         extra = (self._guide_line(lang, entry.detail), later) if entry.reason == 'guide_waits' else (later,)
         self._send_explained('pause', reason, title=title, extra=extra)
 
@@ -1130,8 +1145,8 @@ class Scheduler(TaskEntryGenerated):
         if entry.task not in RESTART_TASKS:
             return
         lang = notify.notify_lang(self.config)
-        notify.send(self.config, 'pause', notify.text(lang, '游戏恢复了', 'The game is back'),
-                    [notify.text(lang, 'APC 已经继续运行', 'APC goes on')])
+        notify.send(self.config, 'pause', notify.text(lang, '游戏恢复了', 'The game is back', 'ゲームが復旧しました'),
+                    [notify.text(lang, 'APC 已经继续运行', 'APC goes on', 'APC は動作を再開しました')])
 
     def _save_error_log(self):
         if 'device' in self.__dict__:
@@ -1193,7 +1208,8 @@ class Scheduler(TaskEntryGenerated):
             lang = notify.notify_lang(self.config)
             where = task_name(task, lang) if task else ''
             self._send_explained(
-                'stop', reason, title=notify.text(lang, 'APC 停了：', 'APC stopped: '),
-                extra=(notify.text(lang, f'停在：{where}', f'Stopped at: {where}'),) if where else ())
+                'stop', reason, title=notify.text(lang, 'APC 停了：', 'APC stopped: ', 'APC が停止しました：'),
+                extra=(notify.text(lang, f'停在：{where}', f'Stopped at: {where}',
+                                   f'停止した場所：{where}'),) if where else ())
         except Exception as e:
             logger.exception(e)

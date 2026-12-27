@@ -176,8 +176,27 @@ def stuck_message(lang, name, save, give_up):
     Returns:
         tuple[str, list[str]]: Title and lines: what is stuck, why, and what helps
     """
-    en = lang == 'en-US'
     room, clock, missing = save.room + 1, save.clock, save.missing
+    if lang == 'ja-JP':
+        why = f'第{room}室で{save.lost}回連続で敗北しました'
+        if clock:
+            why += '。毎回時間切れです' if clock >= save.lost else f'。最近の{clock}回は時間切れです'
+        if missing > 0:
+            why += f'。前回は少なくともあと{missing}%のダメージが必要でした'
+        lines = [why, 'ゲームがこのステージの進行状況を保存しているため、残り時間でこの部屋に挑む'
+                      'ことしかできません。'
+                      '突破するか放棄するまで、天道の余塵のほかのステージには挑戦できません']
+        if give_up:
+            lines.append('「突破できない進行状況を自動で放棄」がオンです。'
+                         'APC が「挑戦放棄」を選び、第1室からやり直します')
+        else:
+            lines += [
+                '次のどれかで解決できます：',
+                '1. チームを強化する。レベルが上がるとすぐ再挑戦し、それまでは2日ごとに試します',
+                '2. ゲームで天道の余塵に入り、確認画面で「挑戦放棄」を選ぶ。第1室からやり直しになります',
+                '3. 天道の余塵の設定で「突破できない進行状況を自動で放棄」をオンにする']
+        return f'天道の余塵：{name}で止まっています', lines
+    en = lang == 'en-US'
     if en:
         why = f'Room {room} was lost {save.lost} times in a row'
         if clock:
@@ -230,6 +249,10 @@ def dropped_message(lang, name, save, days):
         return f'Gave up the progress of {name}', [
             f'Room {save.room + 1} was lost {save.lost} times in a row. 日渡尘影 goes on with the other stages',
             f'This one starts again at room 1 once the team grew, or in {days} days']
+    if lang == 'ja-JP':
+        return f'{name}の進行状況を放棄しました', [
+            f'第{save.room + 1}室で{save.lost}回連続で敗北しました。天道の余塵はほかのステージを続けます',
+            f'このステージは、チームのレベルが上がるか{days}日たつと、第1室からやり直します']
     return f'已放弃{name}的进度', [
         f'第 {save.room + 1} 间连续输了 {save.lost} 次。日渡尘影接着打其他关卡',
         f'这一关等队伍等级提升，或 {days} 天后从第 1 间重新打']
@@ -244,5 +267,9 @@ def not_dropped_message(lang, name):
         return f'{name}: please give it up by hand', [
             '放弃挑战 did not work, 日渡尘影 stops for today. Please enter 日渡尘影 in the game and choose 放弃挑战 '
             'in its question']
+    if lang == 'ja-JP':
+        return f'{name}：手動で「挑戦放棄」を選んでください', [
+            '「挑戦放棄」が自動ではうまくいかず、天道の余塵は今日はここまでにします。'
+            'ゲームで天道の余塵に入り、確認画面で「挑戦放棄」を選んでください']
     return f'{name}：请手动放弃挑战', [
         '自动点「放弃挑战」没有成功，日渡尘影今天先停下。请在游戏里进入日渡尘影，在弹窗里点「放弃挑战」']

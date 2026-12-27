@@ -34,9 +34,10 @@ class Notify:
         name = self.config.config_name
         sent = handle_notify(
             channel,
-            title=text(lang, 'APC 测试消息', 'APC test message'),
+            title=text(lang, 'APC 测试消息', 'APC test message', 'APC テスト通知'),
             content=text(lang, f'收到这条就说明推送设置好了。\n配置：{name}',
-                         f'The notifications work.\nConfig: {name}'))
+                         f'The notifications work.\nConfig: {name}',
+                         f'この通知が届けば、設定は完了です。\n設定：{name}'))
         if not sent:
             logger.error('测试消息发送失败，原因见上一行。检查密钥有没有多余的空格，以及网络能不能访问这个服务')
             return False

@@ -1447,9 +1447,12 @@ class KiboFarmMixin(WalkLimitMixin):
         record.save()
         plane_obj = MapPlane.find(plane) if plane else None
         actions = {
-            'seen': '星结中，只用星结卡收服，绝不攻击',
-            'caught': '已用星结卡收服',
-            'left': '头目需要削血才能收服，已零攻击离开，等你上线处理',
+            'seen': ('星结中，只用星结卡收服，绝不攻击', 'catching it with cards, never attacked',
+                     'ステラカードで捕獲中です。攻撃は一切しません'),
+            'caught': ('已用星结卡收服', 'caught with a star-link card', 'ステラカードで捕獲しました'),
+            'left': ('头目需要削血才能收服，已零攻击离开，等你上线处理',
+                     'this one can only be caught weakened: left without an attack, it waits for you',
+                     'HP を減らさないと捕獲できないため、攻撃せずに離れました。ご自身で対応してください'),
         }
         notify_shiny(
             self.config,
