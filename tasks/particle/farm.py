@@ -398,6 +398,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     _particle_cover_turns = 0
     # Every plate of the last look before the fight
     _particle_shown = ()
+    # The camp and those around it, whose kibo are attacked as well
+    _particle_camps = ()
     # The look after bursts of attacks that did not start a fight, written when the camp is over
     _particle_missed = None
     # When a look before the fight told last that nothing special is here, and if a special name was read since
@@ -685,9 +687,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return
         # Every other camp has kibo of another species within reach of a look (12-23, the spawns of all camps)
         bystanders = not unproven_strict(self.config)
-        species = set(camp.species)
-        if bystanders:
-            species.update(kibo for near in self.particle_camps_around(target) for kibo in near.species)
+        self._particle_camps = camp, *(self.particle_camps_around(target) if bystanders else ())
+        species = {kibo for near in self._particle_camps for kibo in near.species}
         gate = CampGate(species, label=f'ParticleCamp {camp.id} {camp.cn}')
         gate.bystanders = bystanders
         gate.corridor = lambda plate: in_corridor(self, target, target.position, plate)
@@ -1506,8 +1507,11 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if gate is not None:
             name, off = gate.nearest
             star = lock_star(self.device.image)
+            camps = dict.fromkeys(f'{camp.id} {camp.cn}' for camp in self._particle_camps
+                                  if gate.names.get(name) in camp.species)
             logger.attr('ParticleLock', f'{gate.label}, locked on: {star}, its plate or the nearest to the crosshair: '
-                                        f'{name or "no plate"}, {off:.0f} px, surely its own: {self._field_own}')
+                                        f'{name or "no plate"}, {off:.0f} px, surely of a camp here: {self._field_own}'
+                                        f'{" (" + " / ".join(camps) + ")" if self._field_own and camps else ""}')
             if self._particle_locked is None:
                 self._particle_locked = self.device.image.copy()
 

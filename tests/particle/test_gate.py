@@ -809,6 +809,19 @@ def test_the_kibo_of_a_camp_next_to_it(monkeypatch, unproven):
     assert bool(asked) == (unproven == 'usual')
 
 
+def test_the_log_names_the_camp_of_what_is_locked_on(monkeypatch):
+    """12-28 06:48: a 雷灵苞 of the camp 19 m away was "surely its own" at another one"""
+    near = RouteTarget(position=(20., 20.), kind='enemy_fixed', object_id=2, spawner=1, plane=100000, ref=5057,
+                       reborn='6|600')
+    monkeypatch.setattr(farm, 'select_targets', lambda plane, categories: [near])
+    other = farm.target_camp(near)
+    camp = _Camp(monkeypatch, {OVER: (other.species[0], other.cn, '')}, STAR)
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(2)
+        camp.ui.field_locked_look()
+    assert camp.lines['ParticleLock'].endswith(f'surely of a camp here: True (5057 {other.cn})')
+
+
 def _look_on(monkeypatch):
     ui, done = _ui(monkeypatch), []
     monkeypatch.setattr(farm, 'lock_star', lambda image: None)
