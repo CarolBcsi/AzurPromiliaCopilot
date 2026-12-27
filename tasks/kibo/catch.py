@@ -125,10 +125,11 @@ class OcrRate(Ocr):
                 of a special elite's marker (「24m」) stands left of the rate in the same crop (live 12-27 at 异色星鳐:
                 「24 0」 read as 24.0 %): the rate is the rightmost number
         """
-        res = re.findall(r'\d{1,3}(?:\.\d)?', result.replace(',', '.'))
-        if not res:
+        # Whole numbers first: a 「%」 read as one more digit, 「1008」, is still 100 and not 8
+        words = re.findall(r'\d+(?:\.\d+)?', result.replace(',', '.'))
+        if not words:
             return None
-        rate = float(res[-1])
+        rate = float(re.match(r'\d{1,3}(?:\.\d)?', words[-1]).group())
         return rate if rate <= 100 else None
 
 

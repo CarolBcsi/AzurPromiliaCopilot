@@ -68,7 +68,8 @@ class TestSign:
         assert main.aim_zero_rate and main.aim_zero_why == 'hp' and not main.aim_low_rate
 
     @pytest.mark.parametrize('words, rate', [
-        ('24 0', 0.0), ('24 91.7', 91.7), ('100%', 100.0), ('48.3%', 48.3), ('0%', 0.0), ('240%', None), ('', None)])
+        ('24 0', 0.0), ('24 91.7', 91.7), ('100%', 100.0), ('48.3%', 48.3), ('0%', 0.0), ('240%', None), ('', None),
+        ('1008', 100.0), ('24 1008', 100.0), ('48.38', 48.3), ('24m 48,3%', 48.3)])
     def test_the_rate_is_the_rightmost_number(self, words, rate):
         assert catch_mod.OCR_RATE.format_result(words) == rate
 
