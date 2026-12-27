@@ -60,12 +60,16 @@ def install():
 
     async def noted_set_lang(self, lang):
         await set_lang(self, lang)
-        # What the backend made of it, a page may name 'zh-Hans'
-        lang = (await self.nav_state).lang
-        before = getattr(self, 'apc_lang', '')
-        self.apc_lang = lang
-        if before and before != lang or not before and is_chosen(self.server.ws.cookies, lang):
-            note(lang)
+        # The page has its language by now, what fails here is no error of its call
+        try:
+            # What the backend made of it, a page may name 'zh-Hans'
+            lang = (await self.nav_state).lang
+            before = getattr(self, 'apc_lang', '')
+            self.apc_lang = lang
+            if before and before != lang or not before and is_chosen(self.server.ws.cookies, lang):
+                note(lang)
+        except Exception as e:
+            logger.warning(f'Language of the page not noted: {type(e).__name__}: {e}')
 
     noted_set_lang.apc_noted = True
     method.func = noted_set_lang

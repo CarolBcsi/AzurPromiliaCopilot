@@ -217,6 +217,10 @@ class TestLanguage:
                 trio.run(method.call_async, page, {'lang': lang})
             assert interface_lang() == noted
             assert [file.name for file in folder.iterdir()] == (['page_lang.json'] if noted else [])
+            # A page that is not as expected still gets its language
+            page = SimpleNamespace(nav_state=Source())
+            trio.run(method.call_async, page, {'lang': 'zh-TW'})
+            assert state.lang == 'zh-TW' and interface_lang() == noted
         finally:
             method.func = plain
 
