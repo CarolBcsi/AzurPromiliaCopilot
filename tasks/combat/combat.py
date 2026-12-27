@@ -237,6 +237,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                 logger.info('Combat started and already ended')
                 break
 
+            # It may show before the HUD does (入门训练, live 12-25)
+            if self.handle_fight_guide():
+                continue
             if self.handle_combat_popup():
                 continue
             # Setup page
