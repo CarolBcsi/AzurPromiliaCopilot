@@ -1168,11 +1168,15 @@ def test_a_kibo_that_is_not_sure_is_not_faced_before_the_lock_on(monkeypatch):
 
 def test_closer_after_attacks_that_started_nothing(monkeypatch):
     """12-24 08:58, 菇噜噜: three bursts at it and no fight"""
-    camp = _Camp(monkeypatch, {OVER: READ_OWN}, STAR)
-    with camp.ui.particle_gate(CAMP):
-        camp.looks(4)
-        assert camp.ui._particle_missed is not None
-    assert [step for step in camp.done if step != 'lock'] == ['attack', 'attack', 'walk 0.8', 'attack', 'walk 0.8']
+    # After the first one only if it is still far off
+    for size, first in ((1.5, []), (1., ['walk 0.8'])):
+        camp = _Camp(monkeypatch, {OVER: READ_OWN}, STAR)
+        monkeypatch.setattr(farm, 'plate_scale', lambda image, plate: size)
+        with camp.ui.particle_gate(CAMP):
+            camp.looks(4)
+            assert camp.ui._particle_missed is not None
+        assert [step for step in camp.done if step != 'lock'] == [
+            'attack', *first, 'attack', 'walk 0.8', 'attack', 'walk 0.8']
 
 
 @pytest.mark.parametrize('size, star, walks', [(.8, STAR, ['walk 1.4']), (2., STAR, ['walk 0.8']), (2.5, STAR, []),
@@ -1185,7 +1189,8 @@ def test_closer_once_before_the_first_attack(monkeypatch, size, star, walks):
         for _ in range(2):
             ui.field_attack()
     # Not one attack on the look she walked from
-    assert camp.done == [*walks, *['attack'] * (1 if walks else 2), *(['walk 0.8'] if star and not walks else [])]
+    closer = ['walk 0.8'] if star and (not walks or size < 1.35) else []
+    assert camp.done == [*walks, *['attack'] * (1 if walks else 2), *closer]
 
 
 def test_no_kibo_of_the_camp_is_here(monkeypatch):
@@ -1286,11 +1291,11 @@ def test_what_was_read_a_moment_ago_is_locked_on(monkeypatch):
     camp = _Camp(monkeypatch, seen, STAR, clear=True)
     with camp.ui.particle_gate(CAMP):
         camp.looks(2)
-        assert camp.done == ['attack']
+        assert camp.done == ['attack', 'walk 0.8']
         # Its plate is above the picture from close by
         camp.ui.raw = []
         camp.looks(1, locked=True)
-    assert camp.done[:2] == ['attack', 'attack'] and 'walk 1.4' not in camp.done
+    assert camp.done[:3] == ['attack', 'walk 0.8', 'attack'] and 'walk 1.4' not in camp.done
 
 
 def test_no_names_on_the_whole_screen_before_a_fight(monkeypatch):

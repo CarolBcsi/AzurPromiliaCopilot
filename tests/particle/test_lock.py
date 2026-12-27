@@ -77,6 +77,29 @@ class Camp:
             self.seen = dict(self.last)
         return False
 
+    def visit(self, *looks, target=CAMP):
+        """The same with field_look_on() between two looks, as field_fight() calls it"""
+        self.last = None
+        ui = self.ui
+        with ui.particle_gate(target) as self.gate:
+            ui._field_starting, locked, more = True, False, True
+            for look in looks:
+                self.seen = dict(look)
+                self.picture()
+                self.now += 1.
+                near = ui.field_kibo_plates()
+                if near:
+                    ui._field_kibo_at = self.now
+                if not ui._field_idle:
+                    locked = ui.field_start(near, locked)
+                if ui._field_idle and more:
+                    more = ui.field_look_on()
+                    locked = locked and ui._field_stays
+                    ui._field_idle = ui._field_stays = False
+                self.done.append('|')
+            self.kept = ui.is_particle_kept()
+        return [step for step in self.done if step != '|']
+
     def looks(self, *looks, target=CAMP, last=None):
         """
         Args:
@@ -209,3 +232,71 @@ def test_which_camps_begin_by_themselves():
     wary = {camp.cn for camp in ParticleCamp.instances.values() if camp.wary}
     assert {'嘻哈蝠', '黑白无安/小黑小白', '迅狼'} <= wary
     assert not wary & {'雾粘蛙', '小黑小白', '火花雀', '木兜兜'}
+
+
+BOTH, HALF = {OVER: OWN, BESIDE: OWN}, {OVER: OWN, BESIDE: UNREAD}
+
+
+def test_the_lock_stays_while_she_walks_up_to_its_own_kibo(monkeypatch):
+    """12-28: she let go of it, walked and locked on anew, up to four times in the 25 s of a visit"""
+    camp = Camp(monkeypatch, cameras=[90.] * 40)
+    # Read with the lock on, then neither of the two is, and none is in the picture
+    done = camp.visit(HALF, HALF, HALF, HALF, {OVER: UNREAD, BESIDE: UNREAD}, {}, {}, {})
+    assert done[:2] == ['lock', 'walk'] and done.count('lock') == 1 and 'let go' not in done and 'attack' not in done
+    # As soon as all of them are read long enough it is hit, without another lock-on
+    camp = Camp(monkeypatch, cameras=[90.] * 40)
+    monkeypatch.setattr(farm, 'KIBO_QUIET', 3)
+    monkeypatch.setattr(field, 'KIBO_QUIET', 3)
+    done = camp.visit(HALF, HALF, HALF, HALF, *[BOTH] * 6)
+    assert done[:3] == ['lock', 'walk', 'attack'] and done.count('lock') == 1 and 'let go' not in done
+
+
+def test_the_lock_is_let_go_after_three_walks_without_a_hit(monkeypatch):
+    camp = Camp(monkeypatch, cameras=[90.] * 60)
+    done = camp.visit(*[HALF] * 14)
+    assert done[:5] == ['lock', 'walk', 'walk', 'walk', 'let go'] and 'attack' not in done
+
+
+def test_the_lock_is_not_kept_longer_than_its_plate_counts(monkeypatch):
+    camp = Camp(monkeypatch, cameras=[90.] * 40)
+    camp.visit(HALF, HALF)
+    assert camp.kept
+    camp.now += farm.KEEP_SECONDS + .1
+    assert not camp.ui.is_particle_kept()
+
+
+@pytest.mark.parametrize('look', [
+    # What may be the word SPECIAL above any plate, a colour, and one of no camp here under the star
+    {OVER: WORD, BESIDE: UNREAD}, {OVER: OWN, BESIDE: WORD}, {OVER: OWN, BESIDE: COLOUR},
+    {OVER: OTHER, BESIDE: UNREAD}])
+def test_no_lock_stays_beside_what_may_be_special(monkeypatch, look):
+    camp = Camp(monkeypatch, cameras=[90.] * 40)
+    done = camp.visit(HALF, HALF, look, look, look, look)
+    assert done[:2] == ['lock', 'let go'] and 'attack' not in done and not camp.kept
+
+
+def test_a_special_name_ends_the_camp_with_the_lock_on(monkeypatch):
+    camp = Camp(monkeypatch, cameras=[90.] * 40)
+    with pytest.raises(ParticleSpecialStop):
+        camp.visit(HALF, HALF, {OVER: OWN, BESIDE: SPECIAL})
+    assert [step for step in camp.done if step != '|'] == ['lock']
+
+
+@pytest.mark.parametrize('star', [None, (640 + farm.OWN_STAR_PX + 10, 400)])
+def test_a_star_that_is_elsewhere_is_not_its_own(monkeypatch, star):
+    camp = Camp(monkeypatch, cameras=[90.] * 40)
+    with camp.ui.particle_gate(CAMP):
+        camp.on, camp.seen = True, {OVER: OWN}
+        for camp.star, camp.seen, kept in ((STAR, {OVER: OWN}, True), (STAR, {}, True), (star, {}, False),
+                                           (STAR, {}, False)):
+            camp.ui._field_starting = True
+            camp.picture()
+            camp.ui.field_kibo_plates()
+            assert camp.ui.is_particle_kept() is kept
+
+
+def test_where_its_kibo_begin_by_themselves_an_unread_plate_ends_the_lock(monkeypatch):
+    monkeypatch.setattr(ParticleCamp.instances[CAMP.ref], 'wary', True)
+    camp = Camp(monkeypatch, cameras=[90.] * 40)
+    done = camp.visit({OVER: OWN}, {OVER: OWN, BESIDE: UNREAD}, *[HALF] * 4)
+    assert done[:2] == ['lock', 'let go'] and 'attack' not in done
