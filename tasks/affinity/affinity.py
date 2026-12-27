@@ -633,6 +633,8 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
         logger.attr('GiftBudget', f'{budget} of {conf.WeeklySpend} this week, {balance} coins, keep {reserve}')
 
         def book(g, n):
+            # The run may go on past Monday 04:00
+            week.update()
             week.add(g.price * n)
             record.bought[g.id] = record.bought.get(g.id, 0) + n
             record.stock[g.item[1]] = record.stock.get(g.item[1], 0) + n * max(int(g.item[2] or 1), 1)

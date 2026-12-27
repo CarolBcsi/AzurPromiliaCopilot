@@ -494,6 +494,25 @@ class TestGuideRest:
         main.shiny_trade(self.CONF)
         assert main.balance >= 300000 + 2 * ticket.price
 
+    @pytest.mark.parametrize('before', [0, 3])
+    def test_monday_in_the_middle_of_the_run(self, main, before):
+        # The sum of last week is not carried into the new one, what is bought after 04:00 is of the new one
+        self.sell_out(main)
+        week, buy = main.config.ShopShinySpent, main.shop_buy
+        costs = []
+
+        def update():
+            if len(costs) == before + 1 and week.Value > 0 and not week.new:
+                week.Value, week.new = 0, True
+
+        def bought(grid, dialog, card, count, candidates, **kwargs):
+            costs.append(card.goods.price * count)
+            return buy(grid, dialog, card, count, candidates, **kwargs)
+
+        week.new, week.update, main.shop_buy = False, update, bought
+        main.shiny_trade(self.CONF)
+        assert len(costs) > before + 1 and week.Value == sum(costs[before:])
+
     def test_coin_reserve(self, main):
         self.sell_out(main)
         main.balance = 340000

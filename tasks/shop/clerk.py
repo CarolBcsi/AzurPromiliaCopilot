@@ -137,6 +137,9 @@ RETRY_MINUTES = 120
 RETRY_TRIES = 3
 # After a purchase: the limit on its card did not go down; nothing on the page tells if something was bought
 UNMOVED, UNTOLD = -1, -2
+# Seconds the page of the shop is only looked at after a purchase, not read: 获得 came 1.3 to 2.4 s after the tap where
+# nothing was read before it (61 purchases of 12-23 to 27, 56 of them seeds), and to read the page takes 3 s
+POPUP_WAIT = 3
 # What shows a page of a shop, none of it is seen through a dialog or a popup
 SHOP_PAGES = (RARE_SHOP_CHECK, SHOP_CHECK, CODEX_SHOP_CHECK, WORLD_SHOP_CHECK, EVENT_SHOP_CHECK)
 
@@ -408,6 +411,8 @@ class ShopClerk(ShopUI):
         What came of a purchase. The page alone proves nothing, it may be an old frame: the limit on the card has to go
         down, the card has to be gone after its last piece, or the game shows 获得. The popup may come late, over a page
         that was there already.
+        Two looks have to agree, one may be misread. One is enough if 获得 was shown and the limit on the card went down
+        by exactly what was bought: two signs of their own.
 
         Args:
             grid (ShopGrid):
@@ -431,6 +436,7 @@ class ShopClerk(ShopUI):
         last = result = None
         # The page is back: without 获得 yet, and with a card that says nothing new
         popup, unmoved = Timer(2), Timer(4, count=2)
+        late = Timer(POPUP_WAIT)
         for _ in self.loop(timeout=(timeout, 10), skip_first=False):
             if self.handle_reward():
                 shown = True
@@ -439,6 +445,18 @@ class ShopClerk(ShopUI):
             # The client of a phone says that the connection is gone, with the page behind it
             self._rescue_notice()
             open_ = dialog.close is not None and self.appear(dialog.check)
+            if page is not None and not open_ and self.appear(page) and not self.appear(GET_REWARD):
+                if not shown:
+                    if not late.started():
+                        late.start()
+                    if not late.reached():
+                        continue
+                elif not unmoved.started():
+                    # The page fades in again behind 获得, read it once it stands still
+                    self.shop_settle(grid)
+                    last = None
+                    unmoved.reset()
+                    continue
             if open_ or not self.shop_page_shown(grid, page, others):
                 unmoved.clear()
                 if not open_:
@@ -455,6 +473,10 @@ class ShopClerk(ShopUI):
                 unmoved.reset()
                 continue
             tells = self.shop_card_tells(grid, card, quantity, candidates)
+            if shown and tells == quantity < card.left:
+                # Read off the limit: some are left, so a card that is gone tells nothing
+                result = tells
+                break
             if tells is None and shown:
                 tells = quantity
             # Two frames, one may be misread
@@ -790,6 +812,8 @@ class ShopClerk(ShopUI):
         for goods, count in plan:
             target = cards[goods].view if goods in cards and cards[goods].view >= 0 else -1
             forward = target > cur_view if target >= 0 else False
+            if goods in cards:
+                self.shop_go(grid, cards[goods])
             card = self.shop_find(grid, goods, candidates, forward=forward)
             if card is None or card.locked or card.left == 0:
                 bought.append((goods, 0))

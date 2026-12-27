@@ -241,6 +241,8 @@ class ShinyShop(ShopClerk):
 
         def book(goods, count):
             if goods_class(goods) != GACHA:
+                # The run may go on past Monday 04:00: what was spent before is not of the new week
+                week.update()
                 week.add(goods.price * count)
 
         # the cards are told apart among every goods of the page, the guide only narrows what is bought
@@ -262,5 +264,6 @@ class ShinyShop(ShopClerk):
             memory.learn(self.shop_read, self.shop_unseen if self.shop_whole else [])
         if bought:
             after = self.shop_balance(lambda: SHINY_BALANCE.ocr_single_line(self.device.image))
-            logger.attr('Balance', f'{balance} -> {after}, spent {self.shop_spent}, {counted(bought)} of the week')
+            logger.attr('Balance', f'{balance} -> {after}, this run {self.shop_spent}, '
+                                   f'this week {week.Value} of {conf.WeeklySpend}')
         return bought
