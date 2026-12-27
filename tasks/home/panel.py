@@ -120,6 +120,24 @@ def parse_material(text, needs=()):
     return int(owned), int(result.group(3))
 
 
+def plain_counter(text, needs):
+    """
+    The loose read of a counter, for one that the tight read made letters of: "7ii/2" of 711/2 in all 12 reads, live
+    12-27. In the logs of December the two agreed 7038 times of 7043.
+
+    Args:
+        text (str): "711/2"
+        needs (Iterable[int] | None): The amounts the recipe may need of one material, None if unknown
+
+    Returns:
+        tuple[int, int] | None: (owned, needed of one product), None unless it is digits, a slash and one of `needs`
+    """
+    result = re.fullmatch(r'(\d+)/(\d+)', text.replace(',', '').replace(' ', ''))
+    if result is None or int(result.group(2)) not in (needs or ()):
+        return None
+    return int(result.group(1)), int(result.group(2))
+
+
 class PanelTabs(Switch):
     """
     The tabs of a panel, `count` of them (5 on the cooking pot, 4 on the 工作台), state = index. The selected tab is
@@ -805,7 +823,7 @@ class ProductionPanel(HomeUI):
                 x1, y1, x2, y2 = result.box
                 ocr = NeedCounter((x1, y1 - 1, x2, y2 + 1), needs=needs or (), name='OCR_PANEL_MATERIAL')
                 owned, _, need = ocr.ocr_single_line(self.device.image)
-                counter = (owned, need) if need else None
+                counter = (owned, need) if need else plain_counter(text, needs)
             if counter is not None:
                 out.append(counter)
         return out
