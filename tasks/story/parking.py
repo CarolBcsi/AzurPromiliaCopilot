@@ -35,6 +35,7 @@ REASONS = {
     'puzzle': ('解谜或小游戏，需要手动完成', 'a puzzle or mini-game, please do it by hand'),
     'choice': ('需要你自己选择', 'a choice that is yours to make'),
     'gated': ('前面的区域还没开放或走不过去，需要手动完成', 'the way there is still closed, please do it by hand'),
+    'way': ('走向目标的路被挡住，需要手动完成', 'the way to the target is blocked, please do it by hand'),
     'follow': ('跟随没有完成，需要手动完成', 'following the character failed, please do it by hand'),
     'outside': ('进不去目标所在的地方，需要手动完成', 'the place could not be entered, please do it by hand'),
     'scene': ('停在没见过的画面，需要手动完成', 'an unknown screen came up, please do it by hand'),

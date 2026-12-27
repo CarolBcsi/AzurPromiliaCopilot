@@ -11,6 +11,7 @@ A player walks towards it; StoryQuest does where the data has no world position 
 dungeon, a target placed by the server) and to follow an NPC that walks ahead.
 """
 import math
+import time
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -42,6 +43,11 @@ LEAVES_PLACES = 4
 # Theirs is 0.51 at least, half of the frames without a marker have no place above 0.45
 LEAVES_SIMILARITY = 0.45
 LEAVES_NEAR = 8
+# Metres a distance may be off the one before: this much, and this much more for each second between them, up to the
+# last. She runs that fast, a target may walk
+DISTANCE_SLACK = 2
+DISTANCE_SPEED = 7
+DISTANCE_REACH = 20
 # The distance under the star: white digits within this box from the star centre
 DISTANCE_BOX = (-42, 14, 46, 64)
 DISTANCE_WHITE = 215
@@ -72,6 +78,8 @@ class QuestMarker:
     # Metres to the target, 0 if unreadable
     distance: int
     similarity: float = 0.
+    # The search that found it, for the log: 'glow' or 'leaves'
+    found: str = 'glow'
 
     def _held(self):
         """
@@ -117,9 +125,48 @@ class QuestMarker:
 
     def __str__(self):
         side = f', {self.side}' if self.side else ''
-        return f'QuestMarker(({self.point[0]:.0f}, {self.point[1]:.0f}), {self.distance}m{side})'
+        found = ', by its leaves' if self.found == 'leaves' else ''
+        return f'QuestMarker(({self.point[0]:.0f}, {self.point[1]:.0f}), {self.distance}m{side}{found})'
 
     __repr__ = __str__
+
+
+class DistanceCheck:
+    """
+    The distances read under the marker one after the other. One is believed if it fits the last one believed, or if two
+    in a row agree: over the text of the tracker or a bright ground a digit is lost (JP live 12-27: 176 m read as 76, 17
+    and 7 m, and a walk ends at 1 m).
+    """
+
+    def __init__(self):
+        self.last = 0
+        self._last_at = 0.
+        self._new = 0
+        self._new_at = 0.
+
+    @staticmethod
+    def _reach(seconds):
+        return min(DISTANCE_SLACK + DISTANCE_SPEED * seconds, DISTANCE_REACH)
+
+    def believe(self, distance):
+        """
+        Args:
+            distance (int): As read, 0 if unreadable
+
+        Returns:
+            int: The distance if it is believed, else 0
+        """
+        if not distance:
+            return 0
+        now = time.perf_counter()
+        fits = self.last and abs(distance - self.last) <= self._reach(now - self._last_at)
+        # Of two new ones the second is not the larger one, she walks to it: 7 and 17 are both wrong for 176
+        agree = self._new and -DISTANCE_SLACK <= self._new - distance <= self._reach(now - self._new_at)
+        if not fits and not agree:
+            self._new, self._new_at = distance, now
+            return 0
+        self.last, self._last_at, self._new = distance, now, 0
+        return distance
 
 
 class MarkerIcon:
@@ -286,13 +333,13 @@ def quest_markers(image, quest_type=1):
     icon = MarkerIcon.of(quest_type)
     out = _markers_at(image, icon, MARKER_BLOBS.get(quest_type, gold_blobs)(image))
     if not out and quest_type in MARKER_LEAVES:
-        out = _markers_at(image, icon, leaf_places(image, icon))
+        out = _markers_at(image, icon, leaf_places(image, icon), found='leaves')
     for marker in out:
         marker.distance = marker_distance(image, marker.point)
     return out
 
 
-def _markers_at(image, icon, places):
+def _markers_at(image, icon, places, found='glow'):
     """
     Returns:
         list[QuestMarker]: The markers at these places, their distance not read yet
@@ -305,7 +352,7 @@ def _markers_at(image, icon, places):
         # one star may come out of two blobs of its glow
         if any(math.dist(point, m.point) < 20 for m in out):
             continue
-        out.append(QuestMarker(point=point, distance=0, similarity=similarity))
+        out.append(QuestMarker(point=point, distance=0, similarity=similarity, found=found))
     return out
 
 

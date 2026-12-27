@@ -47,6 +47,7 @@ class TestParkedStep:
         assert parked_reason('', 'talk') == 'no progress'
         assert parked_reason('', 'talk', dungeon=True) == 'dungeon'
         assert parked_reason('fight', 'dungeon') == 'fight'
+        assert parked_reason('way', 'minigame') == 'way', 'she did not get to it'
         assert parked_reason('not a reason', 'talk') == 'no progress'
         assert set(parking.REASONS_AT_ONCE) | set(parking.FORM_REASONS.values()) <= set(parking.REASONS)
 
