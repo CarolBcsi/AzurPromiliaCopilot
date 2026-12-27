@@ -300,3 +300,27 @@ def test_where_its_kibo_begin_by_themselves_an_unread_plate_ends_the_lock(monkey
     camp = Camp(monkeypatch, cameras=[90.] * 40)
     done = camp.visit({OVER: OWN}, {OVER: OWN, BESIDE: UNREAD}, *[HALF] * 4)
     assert done[:2] == ['lock', 'let go'] and 'attack' not in done
+    # Not on the look itself either, however field_fight() goes on from it
+    camp = Camp(monkeypatch, cameras=[90.] * 40)
+    with camp.ui.particle_gate(CAMP):
+        camp.on = camp.ui._field_starting = True
+        for camp.seen, kept in (({OVER: OWN}, True), (HALF, False), ({OVER: OWN}, True), ({OVER: UNREAD}, False)):
+            camp.picture()
+            camp.ui.field_kibo_plates()
+            assert camp.ui.is_particle_kept() is kept
+            camp.ui._particle_unsure = ()
+
+
+def test_what_was_read_before_the_walk_is_not_hit_after_it(monkeypatch):
+    camp = Camp(monkeypatch, cameras=[90.] * 40)
+    with camp.ui.particle_gate(CAMP):
+        camp.on = camp.ui._field_starting = True
+        for camp.seen, own in (({OVER: OWN}, True), ({}, True)):
+            camp.picture()
+            camp.ui.field_kibo_plates()
+            assert camp.ui._field_own is own
+        camp.ui._field_own = False
+        assert camp.ui.field_look_on() and camp.done == ['walk'] and camp.ui._field_stays
+        camp.picture()
+        camp.ui.field_kibo_plates()
+        assert not camp.ui._field_own and camp.ui.is_particle_kept()

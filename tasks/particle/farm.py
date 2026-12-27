@@ -1204,6 +1204,10 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             self._particle_kept_walks = 0
         if star is None or any(gate.reading(image, plate)[2] in SPECIAL_SIGNS for plate in seen):
             return
+        if not self._particle_lock_calm and (
+                self._particle_unsure or any(not gate.species(image, plate) for plate in seen)):
+            # Where a lock-on may start a fight none is kept beside a plate that is not read
+            return
         off, plate = min(((plate_over(image, plate, star), plate) for plate in seen), key=lambda row: row[0],
                          default=(math.inf, None))
         if off == math.inf:
@@ -1226,7 +1230,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         """
         _, star, x, size = self._particle_kept
         self._particle_kept_walks += 1
-        self._particle_target = None
+        # What was read before the walk is no reason to attack after it
+        self._particle_target = self._particle_own = None
         seconds = walk_seconds(size)
         logger.info(f'Camp: the lock on its own kibo stays, size {size:.1f}, {seconds}s up to it')
         self.particle_walk_ahead(x, math.degrees(math.atan((star[0] - SCREEN_CENTRE_X) / FOCAL_PX)), seconds)
