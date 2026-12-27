@@ -164,15 +164,21 @@ def test_t28_pl20398_a_cage_that_offers_nothing_is_fought_for_once_more(monkeypa
     # 12-27 07:52: 'win' after 30 s, she stood at the cage for 5 s without a row, rescued 0/1, and the visit was over
     spec = minigame_spec(11006)
     ui = _ui(spec)
-    row, looks = ui.interact_rows, []
-    fight = ui.field_fight
-    ui.field_fight = lambda **kw: looks.append(ui.FIELD_LOOK_ROUND) or fight(**kw)
+    row = ui.interact_rows
     ui.interact_rows = lambda keyword: row(keyword) if len(ui.fights) >= after else []
     monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))
     assert ui.solve_t28_chick_escort(spec) == FAILED
     assert len(ui.fights) == fights and ui.prompts == ['cage'] * clicks
-    # She looks behind her before the fight counts as over, there only
-    assert looks == [True] * fights and not ui.FIELD_LOOK_ROUND
+
+
+def test_t28_a_fight_that_was_left_is_not_begun_again(monkeypatch):
+    # An enemy that only a turn of the view showed is not hit, and another fight would forget that (audit 12-27)
+    ui = _ui(minigame_spec(11006))
+    fights = []
+    ui.field_fight = lambda **kw: fights.append(kw) or 'left'
+    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))
+    assert ui.solve_t28_chick_escort(minigame_spec(11006)) == FAILED
+    assert len(fights) == 1 and not ui.prompts
 
 
 def test_t28_only_open_cage_at_the_exit_with_two_identical_readings():

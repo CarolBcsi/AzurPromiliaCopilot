@@ -413,15 +413,6 @@ def _guard_signal(ui):
                 and enemy_bars(ui.device.image))
 
 
-def _fight_at_cage(ui, spec, cage, engaged, **kwargs):
-    """_cage_encounter(), where the fight is over only after a look behind her: the guards run up to 46 m around."""
-    ui.FIELD_LOOK_ROUND = True
-    try:
-        return _cage_encounter(ui, spec, cage, engaged, **kwargs)
-    finally:
-        del ui.FIELD_LOOK_ROUND
-
-
 def _guards_returned(ui, anchor):
     """Recheck a guard that went off screen while walking back to the cage or the delivery area."""
     from tasks.explore.minigames.camps import _close_plate
@@ -1000,7 +991,7 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if progress == (0, 0):
         # PL20398 has just one group but several Lv66 guards still fighting
         # after 80 s. Use a single bounded encounter with FieldCombat's guards.
-        result = _fight_at_cage(ui, spec, points['cage'], engaged)
+        result = _cage_encounter(ui, spec, points['cage'], engaged)
         if result:
             return result
         if not _reach_open_cage(ui, spec, points):
@@ -1013,7 +1004,7 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
                 return FAILED
             logger.info(f'T28 pl={spec.id}: cage still shut, fighting the remaining guards')
             # The same drift into a neighbouring nest can happen on the way back.
-            result = _fight_at_cage(ui, spec, points['cage'], engaged=False, returning=True)
+            result = _cage_encounter(ui, spec, points['cage'], engaged=False, returning=True)
             if result:
                 return result
             if not _reach_open_cage(ui, spec, points):
