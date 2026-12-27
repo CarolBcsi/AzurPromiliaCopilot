@@ -8,6 +8,7 @@ import pytest
 from assets.explore.mole.asset import MG_MOLE_MOUND, MG_MOLE_QUESTION
 from module.base.button import get_button
 from tasks.explore.minigames import mole_sight as sight
+from tasks.explore.minigames.data import minigame_spec
 
 # PL12055 05:16, standing at (-215.59, -573.70), the cone of the minimap at 1.3 deg and the view 3 deg to its left:
 # (metres, degrees right of the view) of the six holes
@@ -46,12 +47,16 @@ def _read(image, polar, floor=None, height=0.):
             sight.visible_moles(image, (0., 0.), 0., list(holes), floor)]
 
 
-def _mark(dist, angle, rise=0.):
-    return tuple(round(v) for v in sight.mark_at(dist, angle, rise)[:2])
+# The one of 12055 05:16, whose marks these tests put on the screen
+CLOSE = sight.CAMERAS[1]
+
+
+def _mark(dist, angle, rise=0., camera=CLOSE):
+    return tuple(round(v) for v in sight.mark_at(dist, angle, rise, camera)[:2])
 
 
 def test_measured_projection_of_the_recorded_marks():
-    # 05:16 frame 100, the marks of the left and the right near hole. The camera was fitted to 20267 alone
+    # 05:16 frame 100, the marks of the left and the right near hole
     assert _mark(4.86, -21.3) == pytest.approx((504, 332), abs=6)
     assert _mark(4.52, 18.7) == pytest.approx((796, 338), abs=6)
     # 20267 12-26 15:26:53 and 12-25 20:21:47, 20:22:25: 7.8, 4.9 and 9.1 m
@@ -63,6 +68,23 @@ def test_measured_projection_of_the_recorded_marks():
 @pytest.mark.parametrize('dist, angle', [(4.86, -24.3), (2., 30.), (9., 5.), (1.5, -20.), (3., 75.)])
 def test_screen_column_gives_back_the_angle(dist, angle):
     assert sight.screen_angle(sight.mark_at(dist, angle)[0], dist) == pytest.approx(angle, abs=.01)
+
+
+@pytest.mark.parametrize('pid, here, view, floor, marks', [
+    # The camera 3.5 m behind her. 12-27 14:05:21 to 14:05:29: the left one was on nine pictures and never struck at
+    (20267, (451.18, 1014.44), 59.9, 252.2, [((420, 430), .9, 452.87), ((790, 424), 1.25, 453.14),
+                                             ((859, 404), .8, 457.68)]),
+    (20267, (450.54, 1014.42), 59.8, 252.27, [((736, 429), 1.25, 453.14)]),
+    # Over her hat (12-19 20:16:52) and beside her shoulder (12-25 22:26:48)
+    (12056, (312.28, 245.59), 359.2, 211.89, [((648, 293), .65, 311.88)]),
+    (20267, (447.09, 1015.26), 90.1, 252.56, [((694, 352), .65, 453.14), ((990, 311), .65, 454.38)]),
+    # The camera 2.6 m behind her
+    (20267, (448.73, 1016.77), 90.3, 252.21, [((1248, 303), 1.1, 454.38)])])
+def test_the_marks_of_the_films_have_their_holes(pid, here, view, floor, marks):
+    spec = minigame_spec(pid)
+    holes = [tuple(spec.object_world_pos(o)) for o in spec.objects_by_spawner(6040770)]
+    for (x, y), size, hole in marks:
+        assert [round(h[0], 2) for _, h, _ in sight.holes_of([(x, y, size)], here, view, holes, floor)] == [hole]
 
 
 def test_question_over_the_left_near_hole():
@@ -102,19 +124,25 @@ def test_a_hole_above_the_floor_shows_higher():
     assert _read(_night((504, 332)), AFTER, floor=0., height=1.) == []
 
 
-def test_question_behind_the_character_or_off_its_hole_is_nobodys():
-    # This question would float over a hole straight ahead, on the character's head
+def test_question_on_the_character_needs_a_hole_right_there():
     assert sight.behind_player(660, 334)
-    assert _read(_night((660, 334)), [('X', 4.8, 1.), ('Y', 3.0, 2.)]) == []
+    # 20267 12-25 22:26:48 and 12056 12-19 20:16:52: a mark over her shoulder or her hat, for 5 s nobody struck
+    assert _read(_night((660, 334)), [('X', 4.8, 1.)]) == [('X', (660, 334))]
+    # Golden ink on her that is some way off the place of every hole
+    assert _read(_night((640, 368)), [('X', 4.8, 1.)]) == []
+    assert _read(_night((640, 368), scale=1.2), [('X', 4.8, 1.)]) == []
+
+
+def test_question_off_its_hole_is_nobodys():
     assert _read(_night((504, 270)), AFTER) == []
     assert _read(_night((504, 332)), [('E', 7.50, 4.7)]) == []
 
 
 def test_two_holes_explaining_one_question_equally_give_none():
     holes = [('A', 4.9, -24.), ('B', 4.9, -18.)]
-    # Halfway between the marks of the two
-    x = round((_mark(4.9, -24.)[0] + _mark(4.9, -18.)[0]) / 2)
-    y = _mark(4.9, -21.)[1]
+    # Halfway between the marks of the two, the left one by one camera and the right one by the other
+    left, right = _mark(4.9, -24., 0., sight.CAMERAS[0]), _mark(4.9, -18., 0., sight.CAMERAS[1])
+    x, y = round((left[0] + right[0]) / 2), round((left[1] + right[1]) / 2)
     assert _read(_night((x, y)), holes) == []
     assert _read(_night((x, y)), holes[:1]) == [('A', (x, y))]
 
