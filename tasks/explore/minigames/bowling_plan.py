@@ -17,6 +17,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_BOWLING_ROLL
+from module.base.frames import debug_frames, save_frame
 from module.device.control import TouchBuilder
 from tasks.explore.minigames.look_time import older_by
 from tasks.map.control.joystick import CONTACT_ACTION, JOYSTICK_CENTER, RADIUS_WALK, angle_to_point
@@ -46,6 +47,8 @@ GAUGE_EDGES = (
     (505, 1028, 1066), (525, 1028, 1064), (545, 1027, 1061), (565, 1025, 1056), (585, 1021, 1050),
     (605, 1016, 1042), (625, 1008, 1032), (645, 999, 1020), (665, 989, 1006), (685, 976, 989),
 )
+# Rows of these that have to be read
+GAUGE_ROWS = 8
 # Release the charge at this part of the gauge: it was released at .58 then in all rounds of 12-21..12-25, enough for
 # 40 to 60 m
 CHARGE = .45
@@ -91,35 +94,46 @@ def cone_target(lane):
 def gauge_fill(image):
     """
     Part of the charge gauge filled, None when the gauge is not shown.
-    The 20095 and 12036 holds (1.1-1.6 s) were caught at 0.26-0.48. The arc is fixed UI: every sampled row must
-    match its edges, wheat and pink flowers at the same place gave 0.5-1.0 without them.
+    The 20095 and 12036 holds (1.1-1.6 s) were caught at 0.26-0.48. The arc is fixed UI: a sampled row has to match its
+    edges, wheat and pink flowers at the same place gave 0.5-1.0 without them. Bright wheat right beside the arc hides
+    an edge, so GAUGE_ROWS of the rows are enough: all of them were asked for until 12-27, and at 20203, a field of
+    wheat, 37 of 40 holds showed no gauge and no roll was made.
     """
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return None
-    top = None
-    for y, left, right in GAUGE_EDGES:
-        row = image[y, left - 6:right + 7].astype(int)
-        r, b = row[:, 0], row[:, 2]
-        orange = (r > 200) & (r - b > 60)
-        xs = np.flatnonzero(orange)
-        if not len(xs) or abs(xs[0] - 6 - 0) > 3:
-            return None
-        gaps = np.flatnonzero(np.diff(xs) > 2)
-        end = xs[gaps[0]] if len(gaps) else xs[-1]
-        if abs(end - 6 - (right - left)) > 3:
-            return None
-        inner = row[8:right - left + 5]
-        blue = inner[:, 2].mean()
-        if 135 <= blue <= 170 and 175 <= inner[:, 1].mean() <= 205:
-            continue
-        if blue < 115 and inner[:, 0].mean() > 220:
-            if top is None:
-                top = y
-            continue
+    rows = [(row[0], _gauge_row(image, *row)) for row in GAUGE_EDGES]
+    known = [(y, filled) for y, filled in rows if filled is not None]
+    if len(known) < GAUGE_ROWS:
         return None
-    if top is None:
-        return 0.
-    return (GAUGE_BOTTOM - top) / (GAUGE_BOTTOM - GAUGE_TOP)
+    # Filled from the bottom: where the rows are told apart best
+    tops = [y for y, _ in known] + [GAUGE_BOTTOM + 1]
+    wrong = [sum(filled != (y >= top) for y, filled in known) for top in tops]
+    if min(wrong) > 1:
+        return None
+    top = tops[wrong.index(min(wrong))]
+    return 0. if top > GAUGE_BOTTOM else (GAUGE_BOTTOM - top) / (GAUGE_BOTTOM - GAUGE_TOP)
+
+
+def _gauge_row(image, y, left, right):
+    """
+    Returns:
+        bool | None: If the arc is filled at this row, None where it cannot be told
+    """
+    row = image[y, left - 6:right + 7].astype(int)
+    r, b = row[:, 0], row[:, 2]
+    orange = (r > 200) & (r - b > 60)
+    xs = np.flatnonzero(orange)
+    if not len(xs) or abs(xs[0] - 6) > 3:
+        return None
+    gaps = np.flatnonzero(np.diff(xs) > 2)
+    end = xs[gaps[0]] if len(gaps) else xs[-1]
+    if abs(end - 6 - (right - left)) > 3:
+        return None
+    inner = row[8:right - left + 5]
+    blue = inner[:, 2].mean()
+    if 135 <= blue <= 170 and 175 <= inner[:, 1].mean() <= 205:
+        return False
+    return True if blue < 115 and inner[:, 0].mean() > 220 else None
 
 
 # How the gauge fills near the release, parts per second: 0.37 -> 0.72 in 0.65 s and 0.16 -> 0.37 in 0.56 s
@@ -186,6 +200,9 @@ def charged_roll(ui, timeout=6., charge=None, fits=None):
                 without += 1
                 if not peak and now > NO_GAUGE and without > 2:
                     logger.warning('T19: no gauge while the button is held')
+                    if debug_frames() and getattr(ui.device.image, 'ndim', None) == 3:
+                        save_frame(ui.device.image, 'minigames', 'T19_no_gauge', keep=100,
+                                   playing=ui._mg_is_challenge_hud())
                     cancelled = True
                     break
                 continue

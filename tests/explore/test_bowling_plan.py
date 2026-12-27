@@ -32,6 +32,40 @@ def test_gauge_reads_the_filled_part_of_the_arc():
     assert plan.gauge_fill(_gauge(585, shift=12)) is None
 
 
+def _wheat(image, share, rng):
+    """Bright stalks beside the arc and all over the rest: that part of the rows has one at an edge"""
+    out = image.copy()
+    for y in range(plan.GAUGE_TOP, plan.GAUGE_BOTTOM + 1):
+        arc = np.flatnonzero((image[y] != 40).any(axis=1))
+        stalks = rng.random(1280) < .3
+        if len(arc):
+            stalks[arc[0] - 7:arc[-1] + 8] = False
+        out[y, stalks] = 225, 190, 110
+        if len(arc) and rng.random() < share:
+            side = slice(arc[0] - 6, arc[0]) if rng.random() < .5 else slice(arc[-1] + 1, arc[-1] + 7)
+            out[y, side] = 225, 190, 110
+    return out
+
+
+@pytest.mark.parametrize('fill_from', [None, 585, 505])
+def test_the_gauge_over_a_field_of_wheat(fill_from):
+    # 20203 12-27 11:52: 37 of 40 holds showed none, as one row of the 15 that could not be read was enough for that
+    rng = np.random.default_rng(3)
+    whole = plan.gauge_fill(_gauge(fill_from))
+    read = [plan.gauge_fill(_wheat(_gauge(fill_from), .25, rng)) for _ in range(60)]
+    assert sum(r is not None for r in read) >= 57
+    # A hidden row at the front makes it seem a row less, of 15
+    assert all(r <= whole for r in read if r is not None)
+    assert sum(r is not None and r > whole - .1 for r in read) >= 51
+
+
+def test_wheat_alone_is_no_gauge():
+    rng = np.random.default_rng(3)
+    empty = np.full((720, 1280, 3), 40, np.uint8)
+    assert not any(plan.gauge_fill(_wheat(empty, 0., rng)) is not None for _ in range(60))
+    assert plan.gauge_fill(np.full((720, 1280, 3), (225, 190, 110), np.uint8)) is None
+
+
 class Screen:
     image = None
 
