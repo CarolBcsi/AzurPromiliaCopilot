@@ -11,6 +11,9 @@ stop may serve several species. The next stop is the one with the most wanted sp
 - at a stop every kibo below its goal is caught, that is where the catches two to five come from without a detour;
 - a kibo whose lock panel shows the goal reached gets no card (KiboCatchUI.catch(goal=...)).
 
+Or the hardest to get first (`collect_hardest`): the way goes to the hardest HARDEST_AT_ONCE of those that still have a
+stop in this round. With fewer places in the house than such species, the easier ones get no card (collect_spared()).
+
     stops = collect_stops({500128, 500468}, locked=locked)
     collect_value(stops[0], first={500128}, more=set(), occupancy=0.3)
 """
@@ -25,7 +28,7 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_found
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
-from tasks.kibo.box_full import kibo_room_kept, kibo_room_special, last_room_text
+from tasks.kibo.box_full import kibo_room_first, kibo_room_kept, kibo_room_special, last_room_text
 from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
     FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
@@ -75,6 +78,8 @@ MISSED_RETRY = 300
 # Visits in a row without a catch of the kibo there: the second one waits as long as an empty stop, after the last one
 # the stop is left for the day. Each visit costs up to five cards, eight at a good rate
 MISSED_VISITS = 3
+# Species the way goes to at a time with the hardest to get first: for one alone she would go back and forth
+HARDEST_AT_ONCE = 4
 
 
 @dataclass
@@ -309,6 +314,11 @@ class KiboCollectMixin:
     collect_gains = None
     # New species a minute the last stop was good for, the way to it counted: the next one is about as good
     collect_pace = 0.
+    # (species, stops) -> list of them, the hardest to get first. None to go by what a stop brings a minute
+    collect_hardest = None
+    # The species never caught, and those of them that can still be reached in this round, the hardest first
+    collect_missing = frozenset()
+    collect_ranked = ()
 
     def kibo_collect_state(self):
         if getattr(self.config, 'is_template_config', False):
@@ -341,7 +351,7 @@ class KiboCollectMixin:
             tuple[set[int], set[int]]: Of kibo_collect_wanted() what may stand at the stop and no lock showed as done
         """
         first, more = self.kibo_collect_wanted(stop.wants, goal)
-        return first - self._farm_full, more - self._farm_full
+        return first - self._farm_full - self._farm_spared, more - self._farm_full
 
     def collect_species(self, stop, goal):
         """
@@ -377,6 +387,8 @@ class KiboCollectMixin:
         for _ in range(STOP_CATCHES * 2):
             before = time.time()
             self.knocked_out = 0
+            # A catch may have taken the last place but those of harder ones
+            self._farm_spared = self.collect_spared()
             stop.species = self.collect_species(stop, goal)
             result = self.farm_wild_spot(stop, card=card, reserve=reserve, max_throws=max_throws, goal=goal,
                                          pack=caught > 0)
@@ -420,19 +432,87 @@ class KiboCollectMixin:
         # Knocked out before a card flew: a kibo is there, MISSED_VISITS counts it
         return 'none' if result in ('none', 'full') and not self.knocked_out else 'missed'
 
+    def collect_open(self, stops, state, done=()):
+        """
+        Returns:
+            list[CollectStop]: Those that can be looked at now
+        """
+        now, unreachable = time.time(), state.unreachable
+        return [s for s in stops if state.ready.get(s.key, 0.) <= now
+                and s.key not in unreachable and s.key not in done
+                and state.missed.get(s.key, 0) < MISSED_VISITS
+                # A camp that came back shows its kibo only after a teleport
+                and not (self._farm_synced_at and state.resync.get(s.key)
+                         and state.ready.get(s.key, 0.) > self._farm_synced_at)]
+
+    def collect_rank(self, first, stops, state, done=(), extra=()):
+        """
+        Sets `collect_missing` and `collect_ranked`.
+
+        Args:
+            first (set[int]): Species never caught
+            extra (iterable[int]): Those of them that can be reached without a stop, from a world boss
+        """
+        reach = set(extra).union(*(
+            stop.wants for stop in self.collect_open(stops, state, done) if math.isfinite(stop.metres)))
+        self.collect_missing = frozenset(first)
+        self.collect_ranked = tuple(s for s in self.collect_hardest(first, stops) if s in reach)
+
+    def collect_spared(self):
+        """
+        Returns:
+            frozenset[int]: Species never caught that get no card now: the places that are left are for the harder ones
+                that can still be reached in this round. Empty with places for all of those, or if it is not known how
+                many are left
+        """
+        if self.collect_hardest is None:
+            return frozenset()
+        record = self.kibo_catch_record()
+        left = [s for s in self.collect_ranked if not record.count(s) and s not in self._farm_full]
+        room = kibo_room_first(self.config)
+        if not room or room >= len(left):
+            return frozenset()
+        return self.collect_missing - set(left[:room])
+
+    def collect_name_needed(self, stop):
+        """
+        Returns:
+            bool: If one that gets no card now lives at the stop too, and the plate can tell the two apart
+        """
+        wants = set(getattr(stop, 'wants', ()))
+        return bool(wants & self._farm_spared) and not (wants - self._farm_spared) & self.collect_missing \
+            & PLATELESS_SPECIES
+
+    def collect_next(self, stops, planes, state, first, more, plane, here, done=()):
+        """
+        Returns:
+            CollectStop | None: collect_pick(), with the hardest to get first among the stops of the hardest ones
+        """
+        if self.collect_hardest is None:
+            return self.collect_pick(stops, planes, state, first, more, plane, here, done)
+        without = set()
+        while True:
+            self.collect_rank(first - without, stops, state, done)
+            self.collect_missing = frozenset(first)
+            spared = self.collect_spared()
+            if spared and spared != self._farm_spared:
+                names = ' '.join(KiboSpecies.instances[s].cn for s in self.collect_ranked if s not in spared)
+                logger.info(f'[KiboCollect] 空位不多，先只抓 / few places left, only the hardest to get: {names}')
+            self._farm_spared = spared
+            group = {s for s in self.collect_ranked[:HARDEST_AT_ONCE] if s not in spared}
+            stop = self.collect_pick(stops, planes, state, group, set() if group else more, plane, here, done)
+            if stop is not None or not group:
+                return stop
+            # No way leads to any of them, the plan of it was just made
+            without |= group
+
     def collect_ready(self, stops, planes, state, first, more, done=()):
         """
         Returns:
             list[CollectStop]: Ready ones of the first map that has any, those with a species never caught if any does
         """
-        now, unreachable = time.time(), state.unreachable
         wanted = first | more
-        ready = [s for s in stops if wanted & set(s.wants) and state.ready.get(s.key, 0.) <= now
-                 and s.key not in unreachable and s.key not in done
-                 and state.missed.get(s.key, 0) < MISSED_VISITS
-                 # A camp that came back shows its kibo only after a teleport
-                 and not (self._farm_synced_at and state.resync.get(s.key)
-                          and state.ready.get(s.key, 0.) > self._farm_synced_at)]
+        ready = [s for s in self.collect_open(stops, state, done) if wanted & set(s.wants)]
         ready = [s for s in ready if not s.late] or ready
         ready = [s for s in ready if first & set(s.wants)] or ready
         plane = min((planes.index(s.plane) for s in ready), default=0)
@@ -602,6 +682,7 @@ class KiboCollectMixin:
         # The farm comes back to its camps all day, a look up at each empty one is not worth it there
         self.kibo_looks_up = True
         self._farm_card_min = {}
+        self._farm_spared = frozenset()
         state = self.kibo_collect_state()
         caught = 0
         # Stops left in a fight in this round, and those left out of it: high above the ground, no place shows them
@@ -610,9 +691,15 @@ class KiboCollectMixin:
         if first or more:
             for stop in stops:
                 self.collect_way(stop, state)
+            ahead = first
+            if self.collect_hardest is not None:
+                self.collect_rank(first, stops, state)
+                logger.info('[KiboCollect] 先抓最难抓的 / the hardest to get first: '
+                            + ' '.join(KiboSpecies.instances[s].cn for s in self.collect_ranked))
+                ahead = set(self.collect_ranked[:HARDEST_AT_ONCE]) - self.collect_spared() or first
             if fastest and len(planes) > 1:
-                planes = self.collect_fastest(stops, planes, state, first, more)
-            self.collect_plan(stops, planes, state, first, more)
+                planes = self.collect_fastest(stops, planes, state, ahead, more)
+            self.collect_plan(stops, planes, state, ahead, more)
         while first or more:
             if time_up(self.kibo_collect_deadline):
                 logger.info('Kibo collect: time is up')
@@ -624,7 +711,7 @@ class KiboCollectMixin:
             # Not for those a lock showed as done: their codex page is read after the run
             # Held in a fight every stop is a teleport away, the ones beside her too
             here = None if self.world_held else self.minimap.position
-            stop = self.collect_pick(stops, planes, state, first - self._farm_full, more - self._farm_full,
+            stop = self.collect_next(stops, planes, state, first - self._farm_full, more - self._farm_full,
                                      self.minimap.plane, here, unseen)
             if stop is None:
                 self.collect_closed = self.collect_all_closed(stops, state, (first | more) - self._farm_full, unseen)
@@ -703,6 +790,13 @@ class KiboCollectMixin:
             unnamed = result == 'caught' and self.caught_kibo is None and before & set(stop.wants)
             if before - first or unnamed:
                 turn_found(self.config, 1)
+            for s in before & set(stop.wants):
+                if s not in first:
+                    state.tried.pop(s, None)
+                elif not near_only and not unknown and s not in self._farm_spared:
+                    # Of those after which a world boss of its kind is worth its cards, see collect_bosses()
+                    state.tried[s] = state.tried.get(s, 0) + 1
+            state.save()
             for s in sorted(before - first):
                 logger.info(f'[KiboCollect] first catch of {KiboSpecies.instances[s].cn}, '
                             f'{len(species) - len(first)} / {len(species)}')
@@ -735,4 +829,6 @@ class KiboCollectMixin:
         kibo = KiboSpecies.find_ocr(name) if name else None
         if kibo is None:
             return 1
-        return 2 if kibo.id not in self._farm_full and (self.kibo_catch_record().count(kibo) or 0) < goal else 0
+        if kibo.id in self._farm_full | self._farm_spared:
+            return 0
+        return 2 if (self.kibo_catch_record().count(kibo) or 0) < goal else 0

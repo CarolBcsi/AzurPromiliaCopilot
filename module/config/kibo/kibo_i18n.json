@@ -1459,6 +1459,32 @@
         }
       }
     },
+    "SpeciesOrder": {
+      "zh-CN": {
+        "name": "先抓哪些奇波",
+        "help": "还没星结过的奇波里先抓哪些。最快 = 按路程和营地，每分钟能抓到更多新种类的先抓。最难的先抓 = 孵不出来、营地少、加探索度多的先抓，抓齐就能让地区到 100% 的更靠前。奇波小屋空位不够抓完时，这一轮里还有更难抓的没去看，就不给容易抓的扔卡",
+        "option_i18n": {
+          "fastest": "抓得最快的先抓",
+          "hardest": "最难抓的先抓"
+        }
+      },
+      "en-US": {
+        "name": "Species First",
+        "help": "Which of the kibo never star-linked come first. Fastest = those that bring the most new species a minute, by the way and the camps. Hardest = those no egg hatches, with few camps and many points of 探索度, and before them those that bring a region to 100%. With too few places in the kibo house for all, the easy ones get no card as long as a harder one is still to be looked for in the same run",
+        "option_i18n": {
+          "fastest": "Fastest first",
+          "hardest": "Hardest to get first"
+        }
+      },
+      "ja-JP": {
+        "name": "優先するキボ",
+        "help": "まだスターリンクしていないキボのうち、どれを先に捕まえるかです。「早く捕まえられるもの」は、移動距離と群れの場所から、1分あたりに多くの新しい種類を捕獲できるほうを先に回ります。「捕まえにくいもの」は、タマゴから孵化せず、群れが少なく、探索度が多く増えるキボを先に回り、そろえると地域が100%になるものをさらに優先します。キボ小屋の空きが足りないときは、同じ回でまだ探していない捕まえにくいキボがいる間、捕まえやすいキボにはカードを投げません。",
+        "option_i18n": {
+          "fastest": "早く捕まえられるものを優先",
+          "hardest": "捕まえにくいものを優先"
+        }
+      }
+    },
     "Card": {
       "zh-CN": {
         "name": "使用的星结卡",
@@ -1513,16 +1539,16 @@
     },
     "Bosses": {
       "zh-CN": {
-        "name": "抓只有野外头目才有的奇波",
-        "help": "环影猴、铁鬃霸主等奇波在野外只有头目或首领那一只。开启后，还没星结过时去把它打到能抓的血量再扔紫色或金色的星结卡，每种只抓一次，一天最多试两次，用当前编队。幻域兽和等级比队伍高太多的不去。遇到特殊奇波的处理和紫/金卡的保留数量按「星结奇波」任务的设置"
+        "name": "抓野外头目身上的新奇波",
+        "help": "环影猴、铁鬃霸主等奇波在野外只有头目或首领那一只；钻山蜥、炎晶甲等除了营地还有一只头目，营地去过三次都没抓到才去找它。开启后，还没星结过时去把它打到能抓的血量再扔星结卡，先用紫色，紫色到保留数量了才用金色。每种只抓一次，一天最多试两次，每次最多用掉 5 张，用当前编队。幻域兽和等级比队伍高太多的不去。遇到特殊奇波的处理和紫/金卡的保留数量按「星结奇波」任务的设置"
       },
       "en-US": {
-        "name": "Catch Kibo Only World Bosses Have",
-        "help": "Some kibo, 环影猴 and 铁鬃霸主 for example, exist in the wild only as a world elite or boss. With this on, one never star-linked is fought down to the HP it can be caught at, then purple or gold cards are thrown. Once per species, two tries a day at most, with the current squad. The 幻域兽 and those far above the level of the team are left out. What is done with a special one and how many purple and gold cards are kept follow the settings of Kibo Catching"
+        "name": "Catch New Kibo from World Bosses",
+        "help": "Some kibo, 环影猴 and 铁鬃霸主 for example, exist in the wild only as a world elite or boss. Others, 钻山蜥 and 炎晶甲 for example, have camps and an elite: it has its turn once three visits to the camps brought no catch. With this on, one never star-linked is fought down to the HP it can be caught at, then cards are thrown, purple ones first and gold ones once those are down to the reserve. Once per species, two tries a day at most, each uses up 5 cards at most, with the current squad. The 幻域兽 and those far above the level of the team are left out. What is done with a special one and how many purple and gold cards are kept follow the settings of Kibo Catching"
       },
       "ja-JP": {
-        "name": "フィールドボスだけのキボを捕獲",
-        "help": "グルマンクなど、フィールドではボスとしてしか現れないキボがいます。ON にすると、まだスターリンクしていないものを捕獲できるHPまで削り、紫か金のステラカードを投げます。1種につき1回だけ、1日に最大2回、現在の編成で挑戦します。幻域獣と、チームよりレベルが高すぎるものには挑みません。特殊なキボへの対応と、紫／金のカードを残す枚数は「キボ捕獲（スターリンク）」の設定に従います。"
+        "name": "フィールドボスの新しいキボを捕獲",
+        "help": "グルマンクなど、フィールドではボスとしてしか現れないキボがいます。群れのほかにボスとしても現れるキボは、群れを3回回っても捕まえられなかったときだけボスに挑みます。ON にすると、まだスターリンクしていないものを捕獲できるHPまで削ってステラカードを投げます。紫から使い、紫が保留枚数まで減ったら金を使います。1種につき1回だけ、1日に最大2回、1回で使い切るカードは最大5枚で、現在の編成で挑戦します。幻域獣と、チームよりレベルが高すぎるものには挑みません。特殊なキボへの対応と、紫／金のカードを残す枚数は「キボ捕獲（スターリンク）」の設定に従います。"
       }
     },
     "CardReserve": {

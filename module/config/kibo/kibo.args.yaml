@@ -72,13 +72,19 @@ KiboCollect:
     MapOrder:
       value: fastest
       option: [ fastest, lowest, valley, city ]
+    # Of the species never star-linked: those that come fastest, or those hardest to get (no egg, few camps, most points of
+    # 探索度) and the last places of the house for them
+    SpeciesOrder:
+      value: fastest
+      option: [ fastest, hardest ]
     Card:
       value: cheapest
       option: [ cheapest, white, green, blue, purple, gold ]
     # The wild nests of the chosen maps, close to a stop and in the time left after the last one, as long as their eggs
     # can hatch a species that was never star-linked
     WildEggs: true
-    # The species only a world boss gives (环影猴, 铁鬃霸主): weaken and star-link it, until each was linked once
+    # The species only a world boss gives (环影猴, 铁鬃霸主), and those whose camps gave nothing in some visits: weaken and
+    # star-link it, until each was linked once
     Bosses: false
     # Cards of a kind left for KiboCatch and the player, apart from the reserve of KiboCatch
     CardReserve:

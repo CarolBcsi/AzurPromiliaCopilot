@@ -144,7 +144,8 @@ class _Task(KiboCollect):
         self.config = SimpleNamespace(
             is_template_config=True, config_name='t',
             KiboCollect=SimpleNamespace(Scope='explore', Goal=5, MapOrder='lowest', Area='all', Card='cheapest',
-                                        CardReserve=20, TimeLimit=30, WildEggs=False, Bosses=False),
+                                        CardReserve=20, TimeLimit=30, WildEggs=False, Bosses=False,
+                                        SpeciesOrder='fastest'),
             task_delay=lambda **kw: self.delays.append(kw),
             task_call=lambda task, force_call=True: self.calls.append(task),
             cross_get=lambda *args, default=None: True,

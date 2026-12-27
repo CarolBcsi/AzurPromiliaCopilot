@@ -888,7 +888,8 @@ class BossCatchMixin:
                 for entry in self.throws_log:
                     res_tag = entry.get('result', 'unknown')
                     throw_results.append(res_tag)
-                    if res_tag in ('hit_failed', 'caught'):
+                    if res_tag != 'miss_refunded':
+                        # Also one nothing told the end of: `max_throws` is what a visit costs at the most
                         throws_spent += 1
 
                 if catch_res == 'caught':
