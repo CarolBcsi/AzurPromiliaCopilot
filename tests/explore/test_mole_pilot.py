@@ -4,9 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from tasks.explore.minigames import mole_pilot
-from tasks.explore.minigames.mole_pilot import REACHES, Heading, Pilot, Post, clear, plan_post
+from tasks.explore.minigames import mole, mole_pilot
+from tasks.explore.minigames.mole import wild_beside
+from tasks.explore.minigames.mole_pilot import REACHES, Heading, Pilot, Post, clear, holes_left, plan_post
 from tasks.explore.minigames.mole_sight import CAMERAS
+from tasks.explore.minigames.scarecrow import _wild_places
 from tasks.map.route.walk import load_walk
 from tests.explore import mole_sim
 
@@ -290,3 +292,38 @@ def test_rounds(plid, kwargs):
     # With rough ground, a view that sways and late pushes: two stars on average, near to one with slow pictures
     # The bar was the first star itself while a simulated round had 90 s, the game's have 70
     assert sum(scores) / len(scores) >= int(spec.parsed_params()['tier1' if kwargs else 'tier2']) - bool(kwargs), scores
+
+
+@pytest.mark.parametrize('wild, rung, struck', [
+    # Beyond the hole 5 m ahead of (0, 0): 7 and 5 m from it
+    ((0., 12.), 0, 1), ((0., 10.), 0, 0),
+    # Behind her: 6.9 m from where the shortest swing begins, 5.5 m from where the longest does
+    ((0., -3.), 0, 1), ((0., -3.), 4, 0)])
+def test_no_swing_near_the_place_of_a_wild_kibo(wild, rung, struck):
+    pilot, stick, look, _ = _pilot([(HOLES[0], 640)], (0., 2.5))
+    pilot.wild, pilot.left, pilot.rung = [wild], set(holes_left(pilot.holes, [wild])), rung
+    for _ in range(3):
+        look()
+        pilot.act()
+        stick.now += .35
+    assert min(pilot.strikes, 1) == struck
+
+
+@pytest.mark.parametrize('plid, left, count', [
+    (20268, 1, 5), (20016, 1, 6), (12055, 0, 6), (20015, 4, 5), (12056, 0, None), (20267, 0, None), (20505, 0, None)])
+def test_the_holes_beside_wild_kibo_by_the_game_data(monkeypatch, plid, left, count):
+    spec, holes, _ = mole_sim.course(plid)
+    assert len(holes_left(holes, _wild_places(spec, spec.pos))) == left and count in (None, len(holes))
+    assert wild_beside(plid) == (plid == 20015 or plid in mole.NOT_WATCHED)
+    monkeypatch.setattr(mole, 'NOT_WATCHED', ())
+    wild_beside.cache_clear()
+    assert wild_beside(plid) == (plid == 20015)
+    wild_beside.cache_clear()
+
+
+def test_a_round_with_a_hole_left_out():
+    # The panel counts from one star on, 6 at 20268. 30 rounds: 28 with one star, 18 with three
+    spec, holes, sign = mole_sim.course(20268)
+    post = plan_post(load_walk(spec.plane), sign, holes)
+    scores = [mole_sim.play(20268, post, seed).moles.score for seed in range(6)]
+    assert sum(score >= int(spec.parsed_params()['tier1']) for score in scores) >= 5, scores

@@ -8,7 +8,7 @@ from module.config.config_file import ConfigFile
 from tasks.explore import region_plan
 from tasks.explore.minigames import escort, mole, scarecrow
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
-from tasks.explore.minigames.mole import KIBO_BESIDE
+from tasks.explore.minigames.mole import wild_beside
 from tasks.explore.minigames.runner import MINIGAME_FIGHT_TYPES, WorldMinigames, minigame_has_fight
 from tasks.explore.minigames.stats import MinigameStats
 from tasks.map.route.record import RouteRecord
@@ -294,8 +294,8 @@ def test_a_scarecrow_never_won_is_left_out_for_that_reason_only(runner, monkeypa
     assert set(plans) == {3, 24} and not runner.rec.entries
 
 
-def test_moles_with_wild_kibo_beside_them_are_left_out(runner, monkeypatch):
-    monkeypatch.setattr(mole, 'KIBO_BESIDE', KIBO_BESIDE)
+def test_moles_with_wild_kibo_beside_the_holes_are_left_out(runner, monkeypatch):
+    monkeypatch.setattr(mole, 'wild_beside', wild_beside)
     plans = []
     monkeypatch.setattr(region_plan, 'build_region_plan',
                         lambda pid, targets, **kw: plans.extend(t.ref for t in targets) or [])
@@ -304,7 +304,7 @@ def test_moles_with_wild_kibo_beside_them_are_left_out(runner, monkeypatch):
     assert not runner.rec.entries
     # Nor by any other way to its solver
     ui = SimpleNamespace(_mg_dismount=lambda: pytest.fail('nothing is done there'))
-    assert mole.observe_mole(ui, minigame_spec(20016)) == SKIP
+    assert mole.observe_mole(ui, minigame_spec(20015)) == SKIP
 
 
 def test_a_pen_without_a_plan_is_left_out(runner, monkeypatch):

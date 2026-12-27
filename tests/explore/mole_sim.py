@@ -16,6 +16,7 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.mole import straight
 from tasks.explore.minigames.mole_pilot import Pilot, clear, plan_post
 from tasks.explore.minigames.mole_sight import CAMERAS, GLYPH_AT, holes_of, mark_at
+from tasks.explore.minigames.scarecrow import _wild_places
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.walk import load_walk
@@ -229,7 +230,7 @@ def play(plid, post, seed=0, **kwargs):
     seen = []
     pilot = Pilot(game, spec, holes, post, floor=floor, free=lambda a, b: straight(walk, a, b),
                   see=lambda image, here, view, all_, floor: holes_of(seen, here, view, all_, floor),
-                  clock=lambda: game.now)
+                  clock=lambda: game.now, wild=_wild_places(spec, spec.pos))
     due, score = 0., 0
     while game.now < game.seconds:
         if game.now < due:

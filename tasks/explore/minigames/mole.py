@@ -6,6 +6,7 @@ round in mole_pilot. A decoy sapling has no question mark and costs 2 points: it
 import math
 import re
 import time
+from functools import lru_cache
 
 import cv2
 import numpy as np
@@ -38,7 +39,9 @@ from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
 from tasks.kibo.plate import guard_levels, kibo_plates_fast
 from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
-from tasks.explore.minigames.mole_pilot import Pilot, Post, post_for
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.mole_pilot import Pilot, Post, holes_left, post_for
+from tasks.explore.minigames.scarecrow import _wild_places
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import bearing
@@ -110,10 +113,13 @@ def _clock_sample(image, limit):
 PLATE_BAND = (30, 60, 1250, 600)
 PLATE_EVERY = 2.
 PLATE_RECHECK = .6
-# Fields where wild kibo live beside a hole, metres by the game data. A swing reaches 2 to 4 m and they walk about, and
-# nothing may happen to a special one: not played until a live round on such a field was won without touching any kibo.
-# The others have 11, 30 and 32 m
-KIBO_BESIDE = {12055: 6.9, 20015: 2.6, 20016: 2.5, 20268: 3.7}
+# This share of the holes has to be far enough from the wild kibo (mole_pilot.WILD_OFF) for a round. 20268 and 20016
+# have one hole of 5 and 6 beside one, 20015 has four of 5
+HOLES_FREE = .6
+# Wild kibo live near these, 2.5 to 6.9 m from a hole, and they walk up to 20 m about: whatever holes are left out, only
+# the look for plates protects them. Not played before a watched visit showed if they go away for the round, as they do
+# for the scarecrow defence. At the others they live 11 m away and more
+NOT_WATCHED = (12055, 20016, 20268)
 # Seconds without a swing after a plate
 PLATE_QUIET = 2.5
 
@@ -443,7 +449,8 @@ def _rounds(ui, spec, holes, post, pace):
     walk, guard = ui.nav_walk(spec.plane), _Guard(ui)
     mesh = getattr(walk, 'mesh', None)
     pilot = Pilot(ui, spec, holes, post, floor=None if mesh is None else lambda here: _floor(mesh, here),
-                  free=None if walk is None else lambda here, hole: straight(walk, here, hole))
+                  free=None if walk is None else lambda here, hole: straight(walk, here, hole),
+                  wild=_wild_places(spec, spec.pos))
     previous = None
     # Since when a kibo plate, an enemy bar, a mount or a flight shows
     blocked = None
@@ -641,6 +648,19 @@ def _step_off_sign(ui, spec, sign, holes):
     return True
 
 
+@lru_cache(maxsize=None)
+def wild_beside(plid):
+    """
+    Returns:
+        bool: If a field is left out for the wild kibo beside its holes
+    """
+    if plid in NOT_WATCHED:
+        return True
+    spec = minigame_spec(plid)
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770)]
+    return len(holes_left(holes, _wild_places(spec, spec.pos))) > (1. - HOLES_FREE) * len(holes)
+
+
 def held_back_log(ids):
     logger.info(f'阻止捣乱的地息灵 {ids}：洞边几米内有野生奇波，怕误伤特殊奇波，先不打 / '
                 f'T24 {ids}: wild kibo live beside the holes, left out for now so that no special one is hit')
@@ -648,7 +668,7 @@ def held_back_log(ids):
 
 def observe_mole(ui, spec):
     """Only start on a known entry. A world-space yellow patch cannot identify a live target."""
-    if spec.id in KIBO_BESIDE:
+    if wild_beside(spec.id):
         held_back_log([spec.id])
         return SKIP
     ui._mole_sign_read = ui._mole_exit_sent = None
