@@ -7,7 +7,7 @@ Every entry carries:
 - 3D world anchor `[x, z, y]` (same convention as `explore_extra.json`: horizontal `(x, z)`, altitude `y`)
 - `scores`: parsed 3-star thresholds from `playable.playScore` (empty list for 1-shot challenges)
 - `rewards`: `statusReward` / `stepRewards` strings (non-empty for exploration-counting challenges)
-- `flags`: `[isForbidFly, isForbidMount, canRestart, range]`
+- `flags`: `[isForbidFly, isForbidMount, canRestart, range, aoiRange]`
 - `appear`: `worldmap.appearCond`
 - `objects`: merged relative sub-object list `[obj_idx, spawner_id, dx, dz, dy, expand_id, tag?]` from both
   `playable.objectAoiRanges` and `playable_object.json` (deduplicated by `(obj_idx, spawner_id)`), enabling
@@ -218,6 +218,7 @@ def extract(tables_dir: Path = DATA_ROOT, rich_data: dict | None = None, existin
                     int(pt.get('isForbidMount', 0) or 0),
                     int(pt.get('canRestart', 0) or 0),
                     round(float(pl.get('range', 0.0) or 0.0), 1),
+                    round(float(pl.get('aoiRange', 0.0) or 0.0), 1),
                 ],
                 'objects': _parse_objects(pl, po_by_pl.get(pid, [])),
             }
@@ -242,7 +243,7 @@ def extract(tables_dir: Path = DATA_ROOT, rich_data: dict | None = None, existin
 
     out = {
         'object_columns': ['idx', 'spawner', 'dx', 'dz', 'dy', 'expand_id', 'tag'],
-        'flag_columns': ['forbid_fly', 'forbid_mount', 'can_restart', 'range'],
+        'flag_columns': ['forbid_fly', 'forbid_mount', 'can_restart', 'range', 'aoi'],
         'type_summary': {k: type_counts[k] for k in sorted(type_counts, key=int)},
         'planes': planes,
     }

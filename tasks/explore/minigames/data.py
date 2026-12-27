@@ -56,6 +56,8 @@ class MinigameSpec:
     str_param: str = ''
     flt_param: str = ''
     int_param: str = ''
+    # How far from the sign the challenge is alive, metres; 0 where the game gives none
+    aoi: float = 0.
 
     @property
     def is_three_star(self) -> bool:
@@ -173,6 +175,7 @@ def _all_specs_index(path: Path = MINIGAMES_PATH) -> tuple[dict[int, list[Miniga
                 str_param=str(r.get('str_param', '') or ''),
                 flt_param=str(r.get('flt_param', '') or ''),
                 int_param=str(r.get('int_param', '') or ''),
+                aoi=float(flags[4]) if len(flags) > 4 else 0.0,
             )
             specs.append(spec)
             by_id[spec.id] = spec

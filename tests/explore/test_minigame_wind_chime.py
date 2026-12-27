@@ -1,4 +1,5 @@
 """T06 short flower segments, terrain breaks and evidence of the finish chest."""
+import math
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -291,19 +292,23 @@ def test_t06_the_tap_is_taken_when_the_row_goes_away(monkeypatch, clock, rows, e
     assert ui.device.click.call_count == taps
 
 
-@pytest.mark.parametrize('pl, direct', [
-    (10113, []), (10191, []),
+@pytest.mark.parametrize('pl, direct, walked', [
+    (10113, [], []),
+    # The board of 10191 ends .6 m past its farthest flower, that of 10108 .5 m and of 20215 1.6 m
+    (10191, [], list(range(2, 13))), (10108, [2], [6, 7]),
+    # The last flower is run at: nothing is left to be lost after it
+    (20013, [5, 6, 9], []), (20221, [], []),
     # 10114: 8-11 on the rock top without mesh, 9->12 through shallow water, 15 on the tree root.
     # 20219: the short wades to flowers 1 and 10.
-    (10114, [8, 9, 10, 11, 12, 15]), (20219, [1, 10]),
+    (10114, [8, 9, 10, 11, 12, 15], []), (20219, [1, 10], []),
 ])
-def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, pl, direct):
+def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, pl, direct, walked):
     ui = _ui()
     spec = minigame_spec(pl)
     path = wind.flowers(spec)
     ui.nav_walk.return_value = load_walk(spec.plane)
     ui.map_mount = True
-    visited, straight = [], []
+    visited, straight, slow = [], [], []
 
     def sprint(plane, batch, timeout):
         assert ui.map_mount is False and plane == spec.plane
@@ -315,15 +320,62 @@ def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, 
         straight.append(path.index(pos) + 1)
         return True
 
+    def move_to(plane, pos, **kwargs):
+        assert ui.map_mount is False and plane == spec.plane
+        assert kwargs['speed'] == 'walk' and not kwargs['allow_fly']
+        visited.append(pos)
+        slow.append(path.index(pos) + 1)
+        return True
+
     ui._mg_sprint_batch.side_effect = sprint
+    ui._mg_move_to.side_effect = move_to
+    ui.minimap.update.return_value = _fix(path[0][:2])
     monkeypatch.setattr(wind, '_direct', run_at)
     monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
     monkeypatch.setattr(wind, '_reward', lambda ui, spec: DONE)
     assert wind.run_trail(ui, spec, spec.object_world_pos(spec.objects_by_tag('qikbo')[0]), path) == DONE
     assert visited == path
     assert straight == direct
+    assert slow == walked
     assert ui.map_mount is True
-    ui._mg_move_to.assert_not_called()
+
+
+def test_t06_every_flower_stands_on_its_board():
+    for spec in minigame_specs(types=[6]):
+        assert all(math.dist(spec.pos[:2], p[:2]) <= spec.aoi + .1 for p in wind.flowers(spec)), spec.id
+    # Every kind has its own, only the flowers ever come near it
+    assert all(spec.aoi >= 0 for spec in minigame_specs())
+
+
+@pytest.mark.parametrize('fighting, expected', [(False, FAILED), (True, 'fight')])
+def test_t06_a_flower_not_reached_at_a_walk_ends_the_run(monkeypatch, fighting, expected):
+    ui = _ui()
+    spec = minigame_spec(10191)
+    path = wind.flowers(spec)
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    ui._mg_sprint_batch.return_value = True
+    ui._mg_move_to.return_value = False
+    ui.is_field_combat.return_value = fighting
+    ui.minimap.update.return_value = _fix((path[1][0] + 1.2, path[1][1]))
+    monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
+    reward = MagicMock(return_value=DONE)
+    monkeypatch.setattr(wind, '_reward', reward)
+    assert wind.run_trail(ui, spec, spec.pos, path) == expected
+    # 1.2 m from flower 2 counts as having passed it, the next one is out of reach
+    assert [c.args[1] for c in ui._mg_move_to.call_args_list] == path[1:2 if fighting else 3]
+    reward.assert_not_called()
+
+
+def test_t06_a_board_lost_by_the_old_solver_is_free_again():
+    from tasks.map.route.record import RouteRecord
+    target = minigame_spec(10191).to_route_target()
+    record = RouteRecord(SimpleNamespace(load=lambda: {}, save=lambda d: None))
+    for hour in range(3):
+        record.failed(target, now=1000. + hour * 7200, tried=True)
+    entry = record.entries[target.key]
+    assert record.waits_for_solver(target) and not record.available(target, now=1e9)
+    entry['solver'] = 1
+    assert not record.waits_for_solver(target) and record.available(target, now=1e9)
 
 
 def test_t06_a_held_up_last_flower_still_looks_for_the_chest(monkeypatch):
@@ -362,4 +414,6 @@ def test_t06_a_fight_during_the_run_is_handed_back_before_the_chest(monkeypatch)
     monkeypatch.setattr(wind, '_reward', reward)
     ui.is_field_combat.return_value = True
     assert wind.run_trail(ui, spec, spec.pos, wind.flowers(spec)) == 'fight'
+    # Handed back at the first flower walked to, not after the last one
+    assert ui._mg_move_to.call_count == 1
     reward.assert_not_called()
