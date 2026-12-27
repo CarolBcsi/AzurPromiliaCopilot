@@ -149,36 +149,44 @@ class TestLanguage:
 
     def test_the_interface(self, folder):
         assert interface_lang() == ''
-        (folder / 'deploy.yaml').write_text('Webapp:\n  Lang: system\n', encoding='utf-8')
-        assert interface_lang() == ''
-        (folder / 'deploy.yaml').write_text('Webapp:\n  Lang: zh-TW\n', encoding='utf-8')
-        assert interface_lang() == 'zh-CN'
-        # The page that was opened last goes first
         for lang, shown in (('ja-JP', 'ja-JP'), ('zh-TW', 'zh-CN'), ('es-ES', 'en-US')):
             (folder / 'page_lang.json').write_text(json.dumps({'lang': lang}), encoding='utf-8')
             assert interface_lang() == shown
-        for broken in ('', '[]', '{"lang": 3}'):
+        for broken in ('', '[]', '{"lang": ""}', '{}'):
             (folder / 'page_lang.json').write_text(broken, encoding='utf-8')
-            assert interface_lang() in LANGS
-        (folder / 'deploy.yaml').write_text('Webapp: 1', encoding='utf-8')
-        (folder / 'page_lang.json').unlink()
-        assert interface_lang() == ''
+            assert interface_lang() == ''
 
     def test_the_choice(self, folder, monkeypatch):
         config = Config('template', task='Notify')
         assert config.cross_get('Notify', 'Notify', 'Language') == 'auto'
         assert notify.notify_lang(config) == player_lang(config) == 'zh-CN'
+        # Nothing chosen: as it was before there was a choice, also when the app has a language and no page was opened
         monkeypatch.setattr(texts, 'game_lang', lambda: 'jp')
-        assert notify.notify_lang(config) == player_lang(config) == 'ja-JP'
+        (folder / 'deploy.yaml').write_text('Webapp:\n  Lang: en-US\n', encoding='utf-8')
+        assert notify.notify_lang(config) == 'zh-CN' and player_lang(config) == 'ja-JP'
         # A page in Chinese beside the JP client: many play there
         (folder / 'page_lang.json').write_text('{"lang": "zh-CN"}', encoding='utf-8')
-        assert notify.notify_lang(config) == 'zh-CN'
+        assert notify.notify_lang(config) == player_lang(config) == 'zh-CN'
+        (folder / 'page_lang.json').write_text('{"lang": "ja-JP"}', encoding='utf-8')
+        assert notify.notify_lang(config) == player_lang(config) == 'ja-JP'
         for lang in LANGS:
             config.cross_set('Notify', 'Notify', 'Language', lang)
             assert notify.notify_lang(config) == player_lang(config) == lang
         assert message_lang('of a newer version') == 'zh-CN'
 
-    def test_the_page_is_noted(self, folder):
+    @pytest.mark.parametrize('app, cookie, asked, noted', [
+        # The menu of the page was never used, or set to the system: the language of the browser, not a choice
+        ('system', None, ['en-US'], ''),
+        ('system', 'system', ['en-US', 'en-US'], ''),
+        ('system', 'ja-JP', ['ja-JP'], 'ja-JP'),
+        # The window of the app has no cookie, the app keeps the choice
+        ('ja-JP', None, ['ja-JP'], 'ja-JP'),
+        ('ja-JP', None, ['en-US'], ''),
+        # Chosen in the open page
+        ('system', None, ['en-US', 'ja-JP'], 'ja-JP'),
+        ('system', 'ja-JP', ['ja-JP', 'zh-Hans'], 'zh-CN'),
+    ])
+    def test_the_page_is_noted(self, folder, monkeypatch, app, cookie, asked, noted):
         from alasio.backend.topic.state import ConnState, NavState
 
         from module.gui import page_lang
@@ -197,14 +205,17 @@ class TestLanguage:
             async def mutate(self):
                 await trio.lowlevel.checkpoint()
 
-        page = SimpleNamespace(nav_state=Source())
+        deploy = SimpleNamespace(config=SimpleNamespace(data=SimpleNamespace(Webapp=SimpleNamespace(Lang=app))))
+        monkeypatch.setattr(page_lang, 'DeployConfig', lambda: deploy)
+        cookies = {'alasio_lang': cookie} if cookie else {}
+        page = SimpleNamespace(nav_state=Source(), server=SimpleNamespace(ws=SimpleNamespace(cookies=cookies)))
         try:
             page_lang.install()
             page_lang.install()
-            for asked, lang in (('en-US', 'en-US'), ('zh-Hans', 'zh-CN'), ('ja-JP', 'ja-JP')):
-                trio.run(method.call_async, page, {'lang': asked})
-                assert interface_lang() == lang and state.lang == lang
-            assert [file.name for file in folder.iterdir()] == ['page_lang.json']
+            for lang in asked:
+                trio.run(method.call_async, page, {'lang': lang})
+            assert interface_lang() == noted
+            assert [file.name for file in folder.iterdir()] == (['page_lang.json'] if noted else [])
         finally:
             method.func = plain
 

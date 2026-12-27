@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 
-import yaml
 from alasio.ext import env
 
 from module.base.lang import game_lang
@@ -58,43 +57,41 @@ def page_lang_file():
 def interface_lang():
     """
     Returns:
-        str: Language of the page that was opened last (module/gui/page_lang.py writes it down), else the one chosen in
-            the app; one of LANGS, '' if neither is known
+        str: The language the player chose in the page that was opened last (module/gui/page_lang.py writes it down),
+            one of LANGS. '' if none was chosen
     """
-    lang = ''
     try:
         lang = json.loads(Path(page_lang_file()).read_text(encoding='utf-8'))['lang']
     except (OSError, ValueError, KeyError, TypeError):
-        try:
-            text = Path(str(env.PROJECT_ROOT), 'config', 'deploy.yaml').read_text(encoding='utf-8')
-            lang = yaml.safe_load(text)['Webapp']['Lang']
-        except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
-            pass
-    if not lang or lang == 'system':
+        return ''
+    if not lang:
         return ''
     lang = NEAREST.get(lang, lang)
     return lang if lang in LANGS else 'en-US'
 
 
-def message_lang(choice):
+def message_lang(choice, default='zh-CN'):
     """
     Args:
         choice (str): Notify.Language, 'auto' for the language of the interface
+        default (str): If none was chosen there either
 
     Returns:
-        str: One of LANGS. With nothing known of the interface that of the game: 'ja-JP' or 'zh-CN'
+        str: One of LANGS
     """
     if choice in LANGS:
         return choice
-    return interface_lang() or ('ja-JP' if game_lang() == 'jp' else 'zh-CN')
+    return interface_lang() or default
 
 
 def player_lang(config):
     """
     Returns:
-        str: The language of a line that is for the player, the one of the messages (通知)
+        str: The language of a line that is for the player: the one of the messages (通知), of the game if none was
+            chosen
     """
-    return message_lang(config.cross_get('Notify', 'Notify', 'Language', default='auto'))
+    return message_lang(config.cross_get('Notify', 'Notify', 'Language', default='auto'),
+                        default='ja-JP' if game_lang() == 'jp' else 'zh-CN')
 
 
 @functools.lru_cache(maxsize=None)

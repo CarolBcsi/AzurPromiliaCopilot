@@ -525,7 +525,7 @@
     "Language": {
       "zh-CN": {
         "name": "消息语言",
-        "help": "推送消息和日报用的语言。「跟随界面」就是最近一次打开的 APC 页面用的语言",
+        "help": "推送消息和日报用的语言。「跟随界面」就是你在 APC 页面的语言菜单里选的语言，没选过就是简体中文",
         "option_i18n": {
           "auto": "跟随界面",
           "zh-CN": "简体中文",
@@ -535,7 +535,7 @@
       },
       "en-US": {
         "name": "Message Language",
-        "help": "Language of the messages and the daily report. Same as the Interface: that of the APC page opened last",
+        "help": "Language of the messages and the daily report. Same as the Interface: the one you chose in the language menu of the APC page, Simplified Chinese if you never chose one",
         "option_i18n": {
           "auto": "Same as the Interface",
           "zh-CN": "Simplified Chinese",
@@ -545,7 +545,7 @@
       },
       "ja-JP": {
         "name": "通知メッセージ言語",
-        "help": "プッシュ通知と日次レポートの言語を選択します。「画面の言語に合わせる」では、最後に開いた APC の画面と同じ言語になります。",
+        "help": "プッシュ通知と日次レポートの言語を選択します。「画面の言語に合わせる」では、APC の画面の言語メニューで選んだ言語になります。一度も選んでいない場合は簡体字中国語です。",
         "option_i18n": {
           "auto": "画面の言語に合わせる",
           "zh-CN": "簡体字中国語",
