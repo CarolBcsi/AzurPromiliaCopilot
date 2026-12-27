@@ -484,6 +484,19 @@ def boss_name_is_unclear(text, boss=None):
     return any(_letters_too_many(_cjk_only(text), boss)[:2])
 
 
+def is_boss_weakened(name, boss):
+    """
+    Args:
+        name (str): Read over the bar of a special boss
+        boss (WorldBoss | None): Expected boss
+
+    Returns:
+        bool: If 'catch' (ShinyBossAction) holds for it: it is `boss` and no other one, and a word says 异色 or 星彩
+    """
+    from tasks.kibo.special import OFF_COLOR, STAR_COLOR, special_kind
+    return boss is not None and special_kind(name) in (OFF_COLOR, STAR_COLOR) and bool(boss_name_fits(name, boss))
+
+
 def is_boss_catchable(boss):
     """
     Whether a `WorldBoss` can be caught with Star-link cards (`pet > 0` and `catch_hp > 0`).
@@ -629,6 +642,8 @@ class BossCatchOutcome:
     screenshot: str = ''
     caught_kibo: object = None
     throw_results: list = field(default_factory=list)
+    # If the special run had it: that told the player of it and counted it
+    told: bool = False
 
 
 class BossCatchMixin:
@@ -677,6 +692,35 @@ class BossCatchMixin:
             return False
         logger.info(f'Boss {boss.cn} died in star-link, its HP bar went out at {self._boss_last_hp:.1%}')
         return True
+
+    def boss_special(self, boss, name):
+        """
+        A special boss the player wants weakened and caught (ShinyBossAction 'catch'), seen by its name in the fight and
+        not hit so far. Same way as for one met on the road: out of the fight, cards from outside its alarm, and at 0 %
+        血量过高 measured strikes (EliteWeaken).
+
+        Args:
+            boss (WorldBoss): With one HP bar
+            name (str): Read over its bar
+
+        Returns:
+            BossCatchOutcome: 'caught', 'no_boss_cards', 'box_full', 'none' if it is gone, else 'shiny'
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        from tasks.kibo.special import SpecialSight
+        self.field_retreat()
+        sight = SpecialSight(marker=None, plane=self.minimap.plane, here=self.minimap.position,
+                             camera=self.map_camera, on_minimap=tuple(boss.position))
+        result = self._special_react(lambda catcher: catcher.special_boss(sight, name))
+        ended = self._special_ended
+        logger.attr('BossSpecial', f'{name}: {result}, {ended or "no card could fly"}')
+        status = {'caught': 'caught', 'gone': 'none'}.get(result) or \
+            {'no_card': 'no_boss_cards', 'box_full': 'box_full'}.get(ended, 'shiny')
+        return BossCatchOutcome(status=status, shiny_name=name, told=True,
+                                caught_kibo=boss.pet_keyword if status == 'caught' else None)
 
     def boss_lock_camera(self):
         """
@@ -778,6 +822,9 @@ class BossCatchMixin:
             logger.warning(f'No {card} Star-link cards left above reserve {reserve}, skip catching {boss.cn}')
             return BossCatchOutcome(status='no_boss_cards')
 
+        if shiny_action == 'catch' and len(boss.hp_bars) < 2:
+            # With several bars its mark is on the last one, the measured strikes know one bar only
+            shiny_action = 'special'
         target_hp = boss_catch_hp_ratio(boss)
         throws_spent = 0
         throw_results = []
@@ -851,6 +898,8 @@ class BossCatchMixin:
                             screenshot=shiny_info['screenshot'],
                             throw_results=throw_results,
                         )
+                    if fight_res == 'shiny_special':
+                        return self.boss_special(boss, self._field_boss_names[-1])
                     if fight_res == 'shiny_starlink':
                         shiny_starlink = True
                     elif fight_res == 'win':

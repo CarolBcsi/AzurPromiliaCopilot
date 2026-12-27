@@ -529,6 +529,43 @@ class TestFieldCatchHpAndShinyGuard:
         assert res == 'shiny'
         assert all(it[0] != 'attack' for it in main.inputs)
 
+    @pytest.mark.parametrize('name, action, result', [
+        ('异色森彩灵蝶', 'special', 'shiny_special'), ('星彩森彩灵蝶', 'special', 'shiny_special'),
+        # Another special kibo than the one the task went to, a kind that is left alone, the word misread
+        ('星彩蓝羽西格尼', 'special', 'shiny'), ('珍迹森彩灵蝶', 'special', 'shiny'),
+        ('是彩森彩灵蝶', 'special', 'shiny'),
+        ('星彩蓝羽西格尼', 'catch', 'shiny'), ('珍迹森彩灵蝶', 'catch', 'shiny')])
+    def test_only_the_boss_itself_is_caught_on_purpose(self, clock, tmp_path, monkeypatch, name, action, result):
+        from tasks.combat import boss_catch as bc
+        from tasks.combat import field as cf
+        monkeypatch.setattr(bc, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
+        monkeypatch.setattr(cf, 'boss_name_ocr', lambda im: name)
+        main, told = field(clock, frame('combat/field_elite')), []
+        res = main.field_fight(timeout=30, provoke=True, catch_hp=0.3, boss=WorldBoss.find('WorldBoss_1001004'),
+                               shiny_action=action, on_shiny=lambda *args: told.append(args))
+        assert res == result and all(it[0] != 'attack' for it in main.inputs)
+        # The special run tells the player itself
+        assert bool(told) == (result == 'shiny')
+        if result == 'shiny_special':
+            assert main._field_boss_names[-1] == name
+
+    def test_another_special_one_joins_the_fight(self, clock, tmp_path, monkeypatch):
+        from tasks.combat import boss_catch as bc
+        from tasks.combat.boss_name import BossNames
+        monkeypatch.setattr(bc, 'env', SimpleNamespace(PROJECT_ROOT=tmp_path))
+        main, looks = field(clock, frame('combat/field_elite')), []
+
+        def look(names, *args):
+            looks.append(len(main.inputs))
+            return '异色森彩灵蝶' if len(looks) < 30 else '星彩蓝羽西格尼'
+
+        monkeypatch.setattr(BossNames, 'look', look)
+        res = main.field_fight(timeout=60, provoke=True, catch_hp=0.15, boss=WorldBoss.find('WorldBoss_1001004'),
+                               shiny_action='catch')
+        assert res == 'shiny' and len(looks) == 30
+        assert any(it[0] == 'attack' for it in main.inputs)
+        assert all(it[0] != 'attack' for it in main.inputs[looks[-1]:])
+
 
 class StubBossCatch(BossCatchMixin):
     def __init__(self, tmp_path, fight_results, catch_runs):
@@ -861,6 +898,36 @@ class TestBossWeakenAndCatch:
         # Away from it before the message, that can take seconds
         assert gone == [1]
         assert len(told) == 1 and '血量过高' in ''.join(told[0]) and '没有扔卡' in ''.join(told[0])
+
+    @pytest.mark.parametrize('result, ended, status', [
+        ('caught', 'caught', 'caught'), ('gone', 'gone', 'none'), ('left', 'no_card', 'no_boss_cards'),
+        ('left', 'box_full', 'box_full'), ('left', 'hard', 'shiny'),
+        ('left', 'unsure', 'shiny'), ('left', '', 'shiny')])
+    def test_a_special_boss_goes_to_the_special_run(self, tmp_path, result, ended, status):
+        boss, runs = WorldBoss.find('蓝羽西格尼'), []
+        stub = StubBossCatch(tmp_path, ['shiny_special'], [])
+        stub.minimap, stub.map_camera = SimpleNamespace(plane=boss.plane_id, position=(1., 2.)), None
+        stub._field_boss_names = ['星彩蓝羽西格尼']
+
+        def react(run):
+            assert stub.retreated == 1
+            stub._special_ended = ended
+            return run(SimpleNamespace(special_boss=lambda sight, name: runs.append((sight.position, name)) or result))
+
+        stub._special_react = react
+        out = stub.boss_weaken_and_catch(boss, shiny_action='catch')
+        assert (out.status, out.told, out.shiny_name) == (status, True, '星彩蓝羽西格尼')
+        assert runs == [(tuple(boss.position), '星彩蓝羽西格尼')] and stub.shiny_actions == ['special']
+        assert not stub.catch_calls and stub.fight_calls == 1
+
+    @pytest.mark.parametrize('name, action, passed', [
+        ('蓝羽西格尼', 'abort', 'abort'), ('蓝羽西格尼', 'starlink_only', 'starlink_only'),
+        # The mark is on the last of its bars
+        ('怯影之翼', 'catch', 'catch')])
+    def test_other_choices_stay(self, tmp_path, name, action, passed):
+        stub = StubBossCatch(tmp_path, ['shiny'], [])
+        assert stub.boss_weaken_and_catch(WorldBoss.find(name), shiny_action=action).status == 'shiny'
+        assert stub.shiny_actions == [passed]
 
     def test_one_card_at_an_unread_rate(self, tmp_path, monkeypatch):
         from tasks.combat import boss_catch as bc

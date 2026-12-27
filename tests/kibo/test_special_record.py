@@ -532,7 +532,7 @@ class TestRun:
         row, = SpecialPlaces(file).places
         assert (row['y'], row['tries']) == (304.9, tries)
 
-    def elite(self, config, file, result='left', rated=False, way=True, tries=0, empty=0):
+    def elite(self, config, file, result='left', rated=False, way=True, tries=0, empty=0, why='', weakened='caught'):
         """A sighting of the 星彩 elite, `result` of its star-links, or no way up to it"""
         if tries or empty:
             places = SpecialPlaces(file)
@@ -546,12 +546,15 @@ class TestRun:
 
         def star_link(marker, kind):
             main.tried.append(result)
+            main._special_zero_why = why
             main._special_whole, main._special_at = rated, ELITE
+            main.special_elite_told()
             if result == 'error':
                 raise GameStuckError('Wait too long')
             return result
 
         main.special_catch = star_link
+        main.elite_weaken = lambda: (main.tried.append('hit'), weakened)[1]
         with pytest.raises(GameStuckError) if result == 'error' else nullcontext():
             main.special_run(SpecialSight(None, ELITE_PLANE, (0., 300.), None, on_minimap=ELITE))
         rows = SpecialPlaces(file).places
@@ -582,6 +585,64 @@ class TestRun:
         ('box_full', False, [(1, 1)]), ('box_full', True, [(1, 1)]), ('no_card', True, [])])
     def test_what_counts_at_an_elite(self, file, config, result, rated, rows):
         assert self.elite(config, file, result, rated, tries=1, empty=1) == ([result], rows)
+
+    @pytest.mark.parametrize('on, why, weakened, tried, rows', [
+        (False, 'hp', '', ['zero'], [(PLACE_TRIES, 0)]), (True, 'level', '', ['zero'], [(PLACE_TRIES, 0)]),
+        (True, 'hp', 'caught', ['zero', 'hit'], []),
+        # One more strike might kill it, today as well as in ten minutes
+        (True, 'hp', 'hard', ['zero', 'hit'], [(PLACE_TRIES, 0)]),
+        (True, 'hp', 'unsure', ['zero', 'hit'], [(1, 0)])])
+    def test_hit_first_by_the_setting_only(self, file, config, on, why, weakened, tried, rows):
+        config.cross_set('KiboCatch', 'KiboCatch', 'ShinyBossAction', 'catch' if on else 'starlink_only')
+        assert self.elite(config, file, 'zero', True, why=why, weakened=weakened) == (tried, rows)
+
+    @pytest.mark.parametrize('ordered, plate, tried', [
+        # The task that went to it has the option, what is set for those on the way does not matter
+        ('星彩蓝羽西格尼', '星彩蓝羽西格尼', ['zero', 'hit']), ('星彩蓝羽西格尼', '', ['zero', 'hit']),
+        ('', '星彩蓝羽西格尼', []),
+        # Another kibo stands there
+        ('星彩蓝羽西格尼', '异色椒鸡', [])])
+    def test_a_boss_of_a_task(self, file, config, ordered, plate, tried):
+        config.SpecialKibo.OffColor = config.SpecialKibo.Flash = config.SpecialKibo.StarColor = 'notify'
+        main = Catcher(config, name=plate)
+        main.minimap.plane, main.tried, way = ELITE_PLANE, [], main.special_approach
+        main.special_face = lambda: None
+
+        def approach(position=None, around=False):
+            main._special_at = ELITE
+            main.special_elite_told()
+            return way(position, around)
+
+        def star_link(marker, kind):
+            main.tried.append('zero')
+            main._special_zero_why = 'hp'
+            return 'zero'
+
+        main.special_approach, main.special_catch = approach, star_link
+        main.elite_weaken = lambda: main.tried.append('hit') or 'caught'
+        sight = SpecialSight(None, ELITE_PLANE, (0., 300.), None, on_minimap=ELITE)
+        main.special_boss(sight, ordered)
+        assert main.tried == tried and not main._elite_ordered
+
+    @pytest.mark.parametrize('result', ['caught', 'gone', 'limit', 'hard', 'unsure', 'no_card'])
+    def test_a_boss_of_a_task_is_tried_once(self, file, config, result):
+        """Its marker shows again when the task looks round after it: not as many cards once more"""
+        main = Catcher(config, name='星彩蓝羽西格尼')
+        main.minimap.plane, way = ELITE_PLANE, main.special_approach
+
+        def approach(position=None, around=False):
+            main._special_at = ELITE
+            main.special_elite_told()
+            return way(position, around)
+
+        def star_link(marker, kind):
+            main._special_zero_why = 'hp'
+            return 'zero' if result in ('hard', 'unsure') else result
+
+        main.special_approach, main.special_catch, main.elite_weaken = approach, star_link, lambda: result
+        ended = main.special_boss(SpecialSight(None, ELITE_PLANE, (0., 300.), None, on_minimap=ELITE), '星彩蓝羽西格尼')
+        assert ended == (result if result in ('caught', 'gone') else 'left')
+        assert special.is_special_left(ELITE_PLANE, ELITE) == (ended == 'left')
 
     def test_no_card_is_no_better_the_next_time(self, file, config):
         assert self.run(file, config, results=['no_card']).special_run() == 'left'

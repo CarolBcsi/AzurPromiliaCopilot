@@ -1316,7 +1316,7 @@
     "ShinyBossAction": {
       "zh-CN": {
         "name": "异色/特殊头目处理",
-        "help": "遇到异色、星彩、珍迹等特殊头目时的策略：默认「立即停手撤退」并留档截图，绝不攻击；也可不攻击只丢星结卡；或「打残再收服」——先打到可收服血量，再用星结卡收服。只对任务自己去打的头目有效，路上碰到的特殊奇波仍然只扔卡；打的过程中有可能把它打倒，那样就抓不到了",
+        "help": "遇到异色、星彩、珍迹等特殊头目时的策略：默认「立即停手撤退」并留档截图，绝不攻击；也可不攻击只丢星结卡；或「打残再收服」——先打到可收服血量，再用星结卡收服。选了「打残再收服」，任务自己去打的头目和任何任务在路上碰到的异色、星彩野外头目都一样：先扔卡，血量过高抓不了时，才用场上角色的普通攻击一下一下打，不放技能，也不放出战奇波；名字、血量或周围有一样看不清就不出手，再打一下可能打死就离开。只有几条血的首领例外，像普通首领那样打到最后一条血，会放技能。路上碰到的闪光奇波和不是头目的特殊奇波仍然只扔卡。不管哪种，都有可能把它打倒，那样就抓不到了",
         "option_i18n": {
           "abort": "立即停手撤退（零攻击保护并截图提醒）",
           "starlink_only": "不攻击，只丢星结卡",
@@ -1325,7 +1325,7 @@
       },
       "en-US": {
         "name": "Shiny / Special Boss Guard",
-        "help": "What to do when a boss spawns as shiny/special: default Abort Combat retreats with zero attacks and saves a masked screenshot; Star-link Only throws without attacking; Weaken and catch fights it down to its catch HP, then star-links it. Only for bosses the task itself goes to, a special kibo met on the way still gets cards only; the fight can defeat it, then it is lost",
+        "help": "What to do when a boss spawns as shiny/special: default Abort Combat retreats with zero attacks and saves a masked screenshot; Star-link Only throws without attacking; Weaken and catch brings it down to its catch HP, then star-links it. That is done the same way for a boss a task goes to and for an off-color or star-color field elite that any task meets on the way: cards first, and only if its HP is too high for them it is hit with normal attacks of the character on the field, one by one, without skills and with your own kibo away. No hit while its name, its HP or what stands around cannot be read, and it is left if one more hit might kill it. Only a boss with several HP bars is fought like an ordinary one down to its last bar, with skills. A flash kibo met on the way, and any special one that is no elite, still gets cards only. Either way the fight can defeat it, then it is lost",
         "option_i18n": {
           "abort": "Abort Combat (Zero-attack retreat + alert)",
           "starlink_only": "Never attack, only throw star-link cards",
@@ -1334,7 +1334,7 @@
       },
       "ja-JP": {
         "name": "異彩・特殊ボスに会ったときの動作",
-        "help": "異彩・星彩・珍種などの特殊なボスに会ったときの動作です。既定の「すぐに攻撃を止めて離れる」はスクリーンショットを残して離れます。攻撃せずステラカードだけを投げることも、「弱らせて捕獲」で捕獲可能な HP まで削ってからステラカードで捕まえることもできます。「弱らせて捕獲」はタスクが自分で向かうボスだけが対象で、道中で会った特殊なキボには今までどおりカードだけを投げます。戦闘中に倒してしまい、捕獲できなくなることもあります。",
+        "help": "異彩・星彩・珍種などの特殊なボスに会ったときの動作です。既定の「すぐに攻撃を止めて離れる」はスクリーンショットを残して離れます。攻撃せずステラカードだけを投げることも、「弱らせて捕獲」で捕獲可能な HP まで削ってからステラカードで捕まえることもできます。「弱らせて捕獲」では、タスクが自分で向かうボスも、どのタスクでも道中で会った異彩・星彩のフィールドの強敵も、同じ手順です。まずカードを投げ、HP が高すぎて捕獲できないときだけ、出場中のキャラの通常攻撃を一発ずつ当てます。スキルは使わず、同行キボも出しません。名前・HP・周囲のどれかが読み取れない間は攻撃せず、次の一発で倒してしまうおそれがあれば離れます。HP ゲージが複数あるボスだけは、通常のボスと同じようにスキルも使って最後のゲージまで削ります。道中で会った輝くキボと、強敵ではない特殊なキボには今までどおりカードだけを投げます。どの場合も、倒してしまい捕獲できなくなることがあります。",
         "option_i18n": {
           "abort": "すぐに攻撃を止めて離れる（攻撃せず、スクリーンショットを残して通知）",
           "starlink_only": "攻撃せず、ステラカードのみ投げる",
@@ -2073,15 +2073,15 @@
     "_info": {
       "zh-CN": {
         "name": "特殊奇波",
-        "help": "附近有异色 / 闪光 / 星彩奇波时，画面上会出现彩色奇波图标和距离。APC 做野外任务时看到它就停止攻击，再按这里的设置处理，然后继续原来的任务。这三种只用星结卡抓，绝不攻击。和头目战斗时游戏会藏起图标，打完才看得到"
+        "help": "附近有异色 / 闪光 / 星彩奇波时，画面上会出现彩色奇波图标和距离。APC 做野外任务时看到它就停止攻击，再按这里的设置处理，然后继续原来的任务。这三种只用星结卡抓，绝不攻击；唯一的例外要你自己打开：「异色/特殊头目处理」选了「打残再收服」。和头目战斗时游戏会藏起图标，打完才看得到"
       },
       "en-US": {
         "name": "Special Kibo",
-        "help": "When an off-color, flash or star-color kibo is near, the game shows a coloured kibo icon with its distance. In every open world task APC stops attacking as soon as it sees it, does what you choose here, then goes on with the task. These three are caught with star-link cards only and never attacked. During a boss fight the game hides the icon, it shows again afterwards"
+        "help": "When an off-color, flash or star-color kibo is near, the game shows a coloured kibo icon with its distance. In every open world task APC stops attacking as soon as it sees it, does what you choose here, then goes on with the task. These three are caught with star-link cards only and never attacked, unless you choose \"Weaken and catch\" for \"Shiny / Special Boss Guard\" yourself. During a boss fight the game hides the icon, it shows again afterwards"
       },
       "ja-JP": {
         "name": "特殊キボ",
-        "help": "近くに異彩（色違い）・輝くキボ・星彩がいると、画面に虹色のキボアイコンと距離が表示されます。APC はフィールドのタスク中にこれを見つけると攻撃を止め、ここの設定に従って行動してから元のタスクへ戻ります。この3種はステラカードだけで捕獲し、絶対に攻撃しません。ボスとの戦闘中はゲームがアイコンを隠すため、戦闘が終わるまで見つけられません。"
+        "help": "近くに異彩（色違い）・輝くキボ・星彩がいると、画面に虹色のキボアイコンと距離が表示されます。APC はフィールドのタスク中にこれを見つけると攻撃を止め、ここの設定に従って行動してから元のタスクへ戻ります。この3種はステラカードだけで捕獲し、絶対に攻撃しません（例外は「異彩・特殊ボスに会ったときの動作」で「弱らせて捕獲」を自分で選んだ場合だけです）。ボスとの戦闘中はゲームがアイコンを隠すため、戦闘が終わるまで見つけられません。"
       }
     },
     "OffColor": {

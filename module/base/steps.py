@@ -217,6 +217,7 @@ STEPS = {
     'Kibo catch': ('捕捉奇波', 'Catch kibo'),
     'Special kibo': ('附近有特殊奇波', 'Special kibo nearby'),
     'Special kibo, seen once': ('特殊奇波只闪了一眼，再看一次', 'Special kibo seen for a moment, looking again'),
+    'Special elite: down to {} of its HP': ('特殊精英：先打到 {} 血量再抓', 'Special elite: down to {} HP, then cards'),
     'Special kibo, back to it': ('回去找之前没抓到的特殊奇波', 'Back to the special kibo that was not caught'),
     '珍迹奇波': ('附近有珍迹奇波', 'Rare 珍迹 kibo nearby'),
     'Kibo spot {}': ('奇波点位：{}', 'Kibo spot: {}'),
