@@ -70,11 +70,15 @@ class Errors:
     # Things that are in no data: posts, and steps she can go down but only jump up
     posts: int = 3
     steps: int = 2
-    # A drag turns the camera by what was asked (CameraDrag), 3 of 39 much less, and takes this long to arrive
+    # A drag turns the camera by what was asked (CameraDrag), 3 of 39 much less. Seconds from its start until the view
+    # moves, and until it stands: the bearings of the Dulu after 182 turns of the rounds of 12-26 and 12-27, in the
+    # pictures .1, .2, .3 s after the order 0, .1 and .95 of a turn of up to 70 degrees are done, .9 of a longer one
+    # after .4 s; and 9 turns with the marker of a chest on the screen. It was 1.1 s here until then
     turn: float = 1.
     turn_spread: float = .055
     turn_weak: float = .08
-    turn_seconds: float = 1.1
+    turn_start: float = .15
+    turn_seconds: float = .2
     # Seconds the drag itself takes, nothing else is done meanwhile
     drag: float = .25
 
@@ -257,7 +261,7 @@ class Game:
     def camera_turn(self, degrees):
         e, rng = self.errors, self.rng
         ratio = rng.gauss(e.turn, e.turn_spread) * (.6 if rng.random() < e.turn_weak else 1.)
-        self.turning = self.view, degrees * ratio, self.now + .2
+        self.turning = self.view, degrees * ratio, self.now + self.errors.turn_start
         self.run(e.drag)
 
     # ---- eyes ----
