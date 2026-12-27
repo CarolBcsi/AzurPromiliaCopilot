@@ -39,7 +39,7 @@ from tasks.kibo.high import high_camps
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.keywords.pack import PACKS
-from tasks.kibo.mimic import MIMIC_SPECIES
+from tasks.kibo.mimic import MIMIC_SPECIES, is_day, is_hidden_left
 from tasks.kibo.progress import LIMIT
 from tasks.kibo.special import LEFT_SECONDS, RARE_SPECIES
 from tasks.kibo.stand import attackers_near
@@ -332,6 +332,9 @@ class KiboCollectMixin:
     # The species never caught, and those of them that can still be reached in this round, the hardest first
     collect_missing = frozenset()
     collect_ranked = ()
+    # Hour of the game clock at the last look in this round, None if not read; and if collect_hidden_over() looked
+    game_hour = None
+    _hidden_asked = False
     # KiboSpecies id never caught -> when cards in this round likely caught one, see collect_likely()
     _collect_likely = {}
 
@@ -396,7 +399,7 @@ class KiboCollectMixin:
         """
         caught = 0
         full = 0
-        sighted = False
+        sighted = self.kibo_hidden_locked = False
         # If the wanted one stood here, and the lock went to another kibo
         beside = False
         result = 'none'
@@ -476,14 +479,50 @@ class KiboCollectMixin:
             stop (CollectStop):
             lying (set[int]): KiboSpecies ids that may
         """
-        from tasks.story.game_time import GameTime
         names = ' '.join(KiboSpecies.instances[s].cn for s in sorted(lying))
-        # No menu opens in a fight, and she just walked over the place
-        free = not self.world_held and not self.is_field_combat()
-        hour = GameTime(self.config, device=self.device).game_time_look() if free else None
+        hour = self.collect_hour()
         shown = f'{int(hour)}:{int(hour % 1 * 60):02d}' if hour is not None else '?'
         logger.info(f'[KiboHidden] {stop.detail}: 没看到，但 {names} 会伪装成石头，不算空的，游戏时间 {shown} / '
                     f'not in sight, it may lie there in disguise: no empty camp. Game time {shown}')
+
+    def collect_hour(self):
+        """
+        Returns:
+            float | None: Of the game clock. No menu opens in a fight, None then
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        from tasks.story.game_time import GameTime
+        free = not self.world_held and not self.is_field_combat()
+        self.game_hour = GameTime(self.config, device=self.device).game_time_look() if free else None
+        return self.game_hour
+
+    def collect_hidden_over(self, stops, state, wanted):
+        """
+        The stops where nobody was seen often enough today, and only those are wanted that may lie there in disguise.
+        If it depends on day or night in the game, the clock is looked at once in a round.
+
+        Args:
+            wanted (set[int]): KiboSpecies ids
+
+        Returns:
+            tuple[set[str], set[str]]: Keys of those left out now, and of those left out for the rest of the day
+        """
+        proven = {is_day(hour) for hour in state.hidden_locks}
+        rows = {}
+        for stop in stops:
+            here = wanted & set(stop.wants)
+            if here and here <= MIMIC_SPECIES and (visits := state.hidden.get(stop.key)):
+                rows[stop.key] = visits, [is_hidden_left(visits, day, proven) for day in (True, False)]
+        if not self._hidden_asked and any(
+                left[0] != left[1] and state.ready.get(key, 0.) <= time.time() for key, (_, left) in rows.items()):
+            self._hidden_asked = True
+            self.collect_hour()
+        day = is_day(self.game_hour)
+        return ({key for key, (visits, _) in rows.items() if not is_hidden_left(visits, day, proven)},
+                {key for key, (_, left) in rows.items() if not any(left)})
 
     def collect_new_here(self, stop):
         """
@@ -794,6 +833,7 @@ class KiboCollectMixin:
         caught = 0
         # Stops left in a fight in this round, and those left out of it: high above the ground, no place shows them
         barred, unseen = set(), set()
+        self.game_hour, self._hidden_asked = None, False
         unreached = 0
         if first or more:
             for stop in stops:
@@ -817,10 +857,12 @@ class KiboCollectMixin:
             # Not for those a lock showed as done: their codex page is read after the run
             # Held in a fight every stop is a teleport away, the ones beside her too
             here = None if self.world_held else self.minimap.position
+            over, today = self.collect_hidden_over(stops, state, (first | more) - self._farm_full)
             stop = self.collect_next(stops, planes, state, first - self._farm_full, more - self._farm_full,
-                                     self.minimap.plane, here, unseen)
+                                     self.minimap.plane, here, unseen | over)
             if stop is None:
-                self.collect_closed = self.collect_all_closed(stops, state, (first | more) - self._farm_full, unseen)
+                self.collect_closed = self.collect_all_closed(
+                    stops, state, (first | more) - self._farm_full, unseen | today)
                 logger.info(f'Kibo collect: no stop ready{", none before tomorrow" if self.collect_closed else ""}')
                 break
             logger.hr(f'Kibo stop {stop.detail} {stop.position}', level=2)
@@ -856,6 +898,14 @@ class KiboCollectMixin:
             # Nothing is known of the kibo of the stop beside a special kibo, with a bar that may be an enemy's, where a
             # name was not read, where it may lie in disguise, and where a camp up high is not in sight
             unknown = result in ('special', 'bar', 'unnamed', 'hidden') or result == 'none' and self.kibo_unsure()
+            if result == 'hidden' and not near_only:
+                state.hidden.setdefault(stop.key, []).append(self.game_hour)
+            elif result == 'caught' and self.kibo_hidden_locked and self.caught_kibo is not None \
+                    and self.caught_kibo.id in MIMIC_SPECIES and (hour := self.collect_hour()) is not None:
+                # From here on the camps of these are worth every visit at such an hour. A lock alone may have been on
+                # anything whose plate or number was not read, and this lifts the limit of all of them for good
+                logger.info(f'[KiboHidden] star-link caught one in disguise at {hour:.1f} h')
+                state.hidden_locks.append(hour)
             if not near_only and not unknown:
                 state.learn(stop, result != 'none', refill=stop.reborn_seconds)
             missed = state.missed.get(stop.key, 0)

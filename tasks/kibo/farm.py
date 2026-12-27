@@ -104,6 +104,8 @@ PACK_SHORT = 2.
 NAME_LEAST = 3
 # Pictures kept of the camps whose kibo disguise themselves, log/hidden_camp
 HIDDEN_FRAMES_KEEP = 60
+# And of the hours star-link caught one of them at
+HIDDEN_LOCKS_KEEP = 20
 # Metres further out than the stand in which those that come at her are the ones of the camp
 STAND_ENGAGED = 6.
 # A boss with clears left that is not seen: seconds until the next look, longer from look to look. The look may have
@@ -843,6 +845,9 @@ class FarmState:
     cleared: spot key -> when the farm caught a kibo there last (a camp respawns `reborn_seconds` after it is empty)
     absent: boss spot key -> visits in a row that found no boss
     missed: spot key -> visits in a row that caught none of the kibo there (KiboCollect)
+    hidden: spot key -> game hours, None if not read, of the visits of today that saw nobody where one may lie in
+        disguise (KiboCollect, mimic.py)
+    hidden_locks: game hours at which star-link caught one in disguise, kept over the days
     tried: KiboSpecies id -> visits to its camps without a catch of it, kept over the days (KiboCollect)
     given_up: spot key -> walks given up to it today (WalkLimit), WALK_TRIES of them and it is left out until 04:00
     caught_today: kibo the farm mode caught today, for FarmCount
@@ -862,6 +867,8 @@ class FarmState:
         self.resync = {k: bool(v) for k, v in (data.get('resync') or {}).items()}
         self.absent = {k: int(v) for k, v in (data.get('absent') or {}).items()}
         self.missed = {k: int(v) for k, v in (data.get('missed') or {}).items()}
+        self.hidden = {k: list(v) for k, v in (data.get('hidden') or {}).items()}
+        self.hidden_locks = [float(v) for v in data.get('hidden_locks') or ()]
         self.given_up = {k: int(v) for k, v in (data.get('given_up') or {}).items()}
         self.caught_today = int(data.get('caught_today') or 0)
         self.tried = {int(k): int(v) for k, v in (data.get('tried') or {}).items()}
@@ -880,7 +887,7 @@ class FarmState:
             # The 04:00 reset respawns everything
             self.date = server_day(now)
             self.ready, self.cleared, self.resync, self.absent, self.missed = {}, {}, {}, {}, {}
-            self.given_up, self.ways = {}, {}
+            self.given_up, self.ways, self.hidden = {}, {}, {}
             self.caught_today = 0
 
     @property
@@ -1008,6 +1015,8 @@ class FarmState:
             'cleared': {k: round(v, 1) for k, v in self.cleared.items()},
             'absent': self.absent,
             'missed': self.missed,
+            'hidden': self.hidden,
+            'hidden_locks': self.hidden_locks[-HIDDEN_LOCKS_KEEP:],
             'given_up': self.given_up,
             'caught_today': self.caught_today,
             'tried': self.tried,
@@ -1045,6 +1054,8 @@ class KiboFarmMixin(WalkLimitMixin):
     _farm_spared = frozenset()
     # True if the last spot was left without a card because no name was read, see collect_name_needed()
     kibo_spot_unnamed = False
+    # If a card flew at one never caught that showed no plate, see farm_hidden()
+    kibo_hidden_locked = False
     # Keys of the stops where a card was used up without a word what it caught, in this round
     _farm_used = frozenset()
     # KiboSpecies ids of the camps around the stop she is at
@@ -1351,6 +1362,7 @@ class KiboFarmMixin(WalkLimitMixin):
                 self.kibo_sighted['up'] = round(stand.up)
             res = self.catch(card=card, reserve=reserve, throws=throws, sweep=mimic_sweep, **extra)
             locked = self.kibo_seen or bool(self.throws_log)
+            self.kibo_hidden_locked = any(row['panel'] is None for row in self.throws_log)
             self.kibo_sighted = None
             logger.info(f'[KiboHidden] star-link at the place from {stand.metres:.0f} m: {res}, '
                         f'{"locked" if locked else "no lock"}')

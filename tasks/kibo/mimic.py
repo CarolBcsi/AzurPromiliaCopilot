@@ -23,6 +23,12 @@ MIMIC_FAR = (7., 6., 8.)
 # Metres past the camp she walks to wake one, and how close to the middle she goes on the way
 MIMIC_PAST = 5.
 MIMIC_OVER = 1.5
+# Visits of a day that see nobody at a camp whose kibo may lie there in disguise, and how many of them at most by day,
+# or by night, of the game: the hours it lies there are not known yet
+HIDDEN_VISITS = 3
+HIDDEN_ALIKE = 2
+# Game hours from and to which it is day, by the sun: no table has them
+DAY_HOURS = (6, 18)
 
 
 @cache
@@ -84,6 +90,33 @@ def mimic_stand(walk, plane, camp, height=None, start=None):
             _, point, here = min(places, key=lambda row: row[0])
             return Stand((round(point[0], 1), round(point[1], 1)), tuple(camp), far, here, hidden=True)
     return None
+
+
+def is_day(hour):
+    """
+    Args:
+        hour (float | None): Of the game clock
+
+    Returns:
+        bool | None: None if it was not read
+    """
+    return None if hour is None else DAY_HOURS[0] <= hour < DAY_HOURS[1]
+
+
+def is_hidden_left(visits, day, proven=()):
+    """
+    Args:
+        visits (list[float | None]): Game hours of the visits today that saw nobody
+        day (bool | None): If it is day in the game, None if that is not known
+        proven (iterable[bool]): Whether star-link caught one in disguise by day, by night: no limit then
+
+    Returns:
+        bool: If one more visit is worth it now
+    """
+    if day is not None and day in proven:
+        return True
+    alike = day is not None and [is_day(hour) for hour in visits].count(day) >= HIDDEN_ALIKE
+    return len(visits) < HIDDEN_VISITS and not alike
 
 
 def past_camp(walk, plane, stand):

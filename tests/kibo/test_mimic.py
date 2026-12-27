@@ -1,17 +1,21 @@
 """Kibo that disguise themselves: a place beside the camp, star-link at the lump, and no empty camp"""
 import math
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+from module.config.config_file import ConfigFile
 from tasks.kibo.catch import AIM_DOWN_SECONDS, OTHER_ASIDE, aside_sweep, one_more
 from tasks.kibo.collect import EMPTY_RETRY, HIDDEN_SECONDS, LOOK_SECONDS, collect_stops, look_seconds
 from tasks.kibo.farm import FarmState, KiboFarmMixin
 from tasks.kibo.high import forget_high
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.pack import MIMICS, PACKS
-from tasks.kibo.mimic import MIMIC_FAR, MIMIC_SPECIES, mimic_camps, mimic_stand, mimic_sweep, mimics_at, past_camp
+from tasks.kibo.mimic import (
+    MIMIC_FAR, MIMIC_SPECIES, mimic_camps, is_hidden_left, mimic_stand, mimic_sweep, mimics_at,
+    past_camp)
 from tasks.kibo.plate_view import PLATE_SHOWN
 from tasks.kibo.stand import Stand, is_dry
 from tasks.map.route.walk import load_walk
@@ -104,7 +108,9 @@ class TestVisit:
     def test_the_lock(self, lying):
         lying.ends = ['caught']
         lying.caught_name = '炎晶甲'
+        lying.throws_log = [{'panel': None, 'rate': 42.9, 'result': 'caught'}]
         assert lying.farm_wild_spot(lying.spot, goal=1) == 'caught' and lying.log.count('look') == 1
+        assert lying.kibo_hidden_locked
 
     def test_it_woke(self, lying):
         lying.sees, lying.ends = [None, 40.], ['none', 'caught']
@@ -189,6 +195,73 @@ class TestRun:
         run._catch_record.caught(RED)
         run.kibo_collect({RED}, goal=2, planes=(FRIS,))
         assert run.state.learned[run.visited[0]] == [1, 0]
+
+
+class TestLimit:
+    NIGHT, NOON = 23.5, 12.
+
+    @pytest.mark.parametrize('visits, by_day, by_night, unknown', [
+        ([], True, True, True), ([23.5], True, True, True),
+        # The third one at the other time
+        ([23.5, 2.], True, False, True), ([12., 13.], False, True, True), ([12., 2.], True, True, True),
+        ([None, None], True, True, True), ([None, 2., 12.], False, False, False), ([None] * 3, False, False, False)])
+    def test_three_over_day_and_night(self, visits, by_day, by_night, unknown):
+        assert [is_hidden_left(visits, day) for day in (True, False, None)] == [by_day, by_night, unknown]
+        # A lock by night is proven
+        assert is_hidden_left(visits, False, {False}) and is_hidden_left(visits, True, {False}) == by_day
+
+    def rounds(self, run, monkeypatch, hours):
+        """The visits of one round for each game hour"""
+        out = []
+        for hour in hours:
+            monkeypatch.setattr('tasks.story.game_time.GameTime.game_time_look', lambda self, hour=hour: hour)
+            run.state.ready, run.visited = {}, []
+            run.kibo_collect({RED}, goal=1, planes=(FRIS,))
+            out.append(len(run.visited))
+        return out
+
+    def test_the_rounds_of_a_day(self, run, monkeypatch):
+        night, noon = self.NIGHT, self.NOON
+        assert self.rounds(run, monkeypatch, [night, night, night]) == [1, 1, 0] and not run.collect_closed
+        assert self.rounds(run, monkeypatch, [noon, noon, night]) == [1, 0, 0] and run.collect_closed
+
+    def test_no_clock(self, run, monkeypatch):
+        assert self.rounds(run, monkeypatch, [None] * 4) == [1, 1, 1, 0] and run.collect_closed
+
+    def test_no_limit_once_one_was_locked(self, run, monkeypatch):
+        night, noon = self.NIGHT, self.NOON
+        run.state.hidden_locks = [22.]
+        assert self.rounds(run, monkeypatch, [night] * 4 + [noon]) == [1, 1, 1, 1, 0] and not run.collect_closed
+
+    @pytest.mark.parametrize('ended, caught, locked, proven', [
+        ('caught', RED, True, True), ('caught', RED, False, False), ('missed', None, True, False),
+        ('caught', WHEAT[1], True, False), ('caught', None, True, False)])
+    def test_what_proves_it(self, run, ended, caught, locked, proven):
+        def visit(*args, **kwargs):
+            run.kibo_hidden_locked = locked
+            run.caught_kibo = KiboSpecies.instances.get(caught)
+            run._catch_record.caught(RED)
+            return ended
+        run.collect_visit = visit
+        run.kibo_collect({RED}, goal=1, planes=(FRIS,))
+        assert run.state.hidden_locks == [23.5] * proven and not run.state.hidden
+
+    def test_it_is_kept(self, run, tmp_path):
+        run.state.hidden_locks = [23.5]
+        # Over the day, the visits are not
+        file = ConfigFile('t', 'kibo_collect', folder=str(tmp_path))
+        run.state.file, run.state.hidden = file, {'near': [2., None]}
+        run.state.save()
+        assert FarmState(file).hidden == {'near': [2., None]}
+        later = FarmState(file, now=time.time() + 86400)
+        assert later.hidden_locks == [23.5] and not later.hidden
+
+    def test_not_where_another_one_is_wanted(self, run):
+        here = next(s for s in collect_stops({RED}, planes=(FRIS,)))
+        run.state.hidden[here.key] = [None] * 3
+        assert run.collect_hidden_over([here], run.state, {RED}) == ({here.key}, {here.key})
+        here.wants[WHEAT[0]] = 1.
+        assert run.collect_hidden_over([here], run.state, {RED, WHEAT[0]}) == (set(), set())
 
 
 def test_nothing_gets_a_card_there_any_more(run):
