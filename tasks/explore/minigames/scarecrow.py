@@ -26,7 +26,6 @@ import math
 import re
 import threading
 import time
-from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -135,7 +134,9 @@ VIEW_SAME = 4.
 # Degrees between two readings of one kibo that walks about
 PLATE_WALK = 20.
 # Seconds from the start of the round to see that every kibo that stood there before is gone
-LOOK_AGAIN = 8.
+LOOK_AGAIN = 10.
+# Seconds between two exact reads of a name that count together
+NAME_AGAIN = 5.
 # Px beside an unread plate that no strike goes to (a lunge and its area), and px per degree at the screen centre
 STRIKE_CONE = 220.
 PX_PER_DEGREE = 18.
@@ -328,6 +329,45 @@ def _plates(ui, spec):
     return plates
 
 
+class PlateAt:
+    """One wild plate in PlatesBefore: its direction, the view it was last read in, and what it said"""
+
+    def __init__(self, to, camera, kind):
+        self.to, self.camera, self.kind = to, camera, kind
+        # Not seen any more, before the start. It is looked for again after it
+        self.gone = False
+        # Looks at its place since the last one with a plate, and when the first was
+        self.looks, self.since = 0, 0.
+        # The last exact read of a species, its time
+        self.name, self.named = '', 0.
+
+    def read(self, kind, track, now, alone):
+        """
+        A species is known after two exact reads, by PlateReader in a row, here also with others between them: 20394
+        12-27 read 浮云 twice in 1.6 s with 云 and 得云 in between. Not with a word above the name, another name in
+        between or a second plate beside it.
+        """
+        from tasks.explore.minigames.plate_identity import ORDINARY, UNKNOWN, edits
+
+        before, self.kind = self.kind, kind
+        self.gone, self.looks = False, 0
+        if track is None or kind not in (ORDINARY, UNKNOWN):
+            self.name = ''
+            return
+        if track.word or not alone:
+            self.name = ''
+        elif track.kind == ORDINARY:
+            if track.text == self.name and (before == ORDINARY or now - self.named <= NAME_AGAIN):
+                self.kind = ORDINARY
+            self.name, self.named = track.text, now
+        elif track.text in self.name or edits(track.text, self.name) <= 1:
+            # Part of the name read before, or one glyph off it
+            if self.name:
+                self.kind = before
+        else:
+            self.name = ''
+
+
 class PlatesBefore:
     """
     Where wild plates were read before the start. The game takes the wild kibo away for the round: gone within a second
@@ -338,46 +378,73 @@ class PlatesBefore:
     def __init__(self):
         self.places = []
         self.image = self.camera = None
+        self.started = False
 
-    def look(self, kinds, camera, now, started=False):
+    def look(self, kinds, camera, now, started=False, tracks=()):
         """
         Args:
             kinds: list[tuple[KiboPlate, str]]: What PlateReader.look() read on this picture
             camera (float | None): Direction of the view cone on this picture
             now: Monotonic seconds
             started (bool): If the round runs: the plates of its birds are no places to look at
+            tracks: PlateReader.tracks, one for each of `kinds`
         """
-        from tasks.explore.minigames.plate_identity import ATTACKER
+        from tasks.explore.minigames.plate_identity import ATTACKER, UNKNOWN
 
         self.camera = camera
-        hit = []
-        for plate, kind in kinds:
-            if kind == ATTACKER:
-                continue
-            to = None if camera is None else camera + math.degrees(math.atan2(plate.body[0] - 640, CAMERA_FOCAL))
-            # One read without a direction is the next that has one
-            near = [p for p in self.places
-                    if p.to is None or to is None or abs(angle_diff(p.to, to)) <= PLATE_WALK]
-            if near:
-                place = min(near, key=lambda p: abs(angle_diff(p.to, to)) if None not in (p.to, to) else 0.)
+        if started and not self.started:
+            # What was seen empty before the start proves nothing for the round
+            self.started = True
+            for place in self.places:
+                place.looks = 0
+        tracks = tracks if len(tracks) == len(kinds) else [None] * len(kinds)
+        if camera is None:
+            # As many places without a direction as there are plates more than places. The next reads take them
+            wild = sum(kind != ATTACKER for _, kind in kinds)
+            for _ in range(0 if started else wild - sum(not p.gone for p in self.places)):
+                self.places.append(PlateAt(None, None, UNKNOWN))
+            for place in self.places:
+                place.looks = 0
+            return
+        plates = [(camera + math.degrees(math.atan2(plate.body[0] - 640, CAMERA_FOCAL)), kind, track)
+                  for (plate, kind), track in zip(kinds, tracks)]
+        wild = [plate for plate in plates if plate[1] != ATTACKER]
+        # The nearest pairs first, no place for two plates: an unread kibo beside an ordinary one stays unread
+        pairs = sorted((place.to is None, 0. if place.to is None else abs(angle_diff(place.to, plate[0])), i, k)
+                       for i, plate in enumerate(wild) for k, place in enumerate(self.places))
+        taken = {}
+        for _, off, i, k in pairs:
+            if off <= PLATE_WALK and i not in taken and k not in taken.values():
+                taken[i] = k
+        hit = [self.places[k] for k in taken.values()]
+        for i, (to, kind, track) in enumerate(wild):
+            alone = sum(abs(angle_diff(to, other[0])) <= PLATE_WALK for other in plates) == 1
+            if i in taken:
+                place = self.places[taken[i]]
             elif started:
                 continue
             else:
-                place = SimpleNamespace(to=None)
+                place = PlateAt(to, camera, kind)
                 self.places.append(place)
-            if to is not None:
-                place.to, place.camera = to, camera
-            place.kind, place.looks = kind, 0
-            hit.append(place)
+                hit.append(place)
+            place.to, place.camera = to, camera
+            place.read(kind, track, now, alone)
         for place in [p for p in self.places if p not in hit]:
-            if not self._in_view(place):
+            # With another plate near it may be this one: nobody saw the place empty
+            near = place.to is None or any(abs(angle_diff(place.to, to)) <= PLATE_WALK for to, _, _ in wild)
+            if near:
+                place.name = ''
+            if near or not self._in_view(place):
                 place.looks = 0
                 continue
             if not place.looks:
                 place.since = now
             place.looks += 1
             if place.looks >= PLATE_LOOKS and now - place.since >= PLATE_GONE:
-                self.places.remove(place)
+                if started:
+                    self.places.remove(place)
+                else:
+                    place.gone = True
 
     def _in_view(self, place):
         return None not in (place.to, self.camera) and (
@@ -387,17 +454,21 @@ class PlatesBefore:
     def unread(self):
         from tasks.explore.minigames.plate_identity import UNKNOWN
 
-        return any(p.kind == UNKNOWN for p in self.places)
+        return any(p.kind == UNKNOWN and not p.gone for p in self.places)
 
     def turn(self):
         """
         Returns:
-            float | None: Degrees to turn to the next place that is not in view, None if there is none
+            float | None: Degrees to turn to the next place that is not in view, before the start to an unread one.
+                None if there is none
         """
+        from tasks.explore.minigames.plate_identity import UNKNOWN
+
         if self.camera is None:
             return None
         return next((angle_diff(p.to, self.camera) for p in self.places
-                     if p.to is not None and not self._in_view(p)), None)
+                     if p.to is not None and not self._in_view(p)
+                     and (self.started or p.kind == UNKNOWN and not p.gone)), None)
 
 
 def _camera(ui):
@@ -417,7 +488,7 @@ def _read_plates(ui, spec, reader, before, started=False):
     kinds = reader.look(_plates(ui, spec), now)
     if (kinds or before.places) and ui.device.image is not before.image:
         before.image = ui.device.image
-        before.look(kinds, _camera(ui), now, started)
+        before.look(kinds, _camera(ui), now, started, reader.tracks)
     return kinds
 
 
@@ -433,7 +504,6 @@ def _plates_known(ui, spec, reader, before):
     from tasks.explore.minigames.plate_identity import SPECIAL, UNKNOWN
 
     start = time.monotonic()
-    unsure = None
     turns = [(3., 28.), (6., -56.)]
     kinds = []
     for _ in ui.loop(skip_first=False, timeout=Timer(PLATE_WAIT + 3., count=4)):
@@ -445,9 +515,7 @@ def _plates_known(ui, spec, reader, before):
         if any(kind == SPECIAL for _, kind in kinds):
             logger.warning(f'T23 pl={spec.id}: the plate of a special kibo at the post, leaving')
             return False
-        if any(kind == UNKNOWN for _, kind in kinds):
-            unsure = now
-        elif not before.unread() and (unsure is None or now - unsure >= PLATE_GONE):
+        if not before.unread():
             return True
         if now - start >= PLATE_WAIT:
             break
@@ -625,7 +693,7 @@ def _start(ui, spec, dummy, reader=None, look=True, before=None):
         before (PlatesBefore): Takes the places of the plates read here
         look (bool): If a chest on the HUD ends the search for the scarecrow
     """
-    from tasks.explore.minigames.plate_identity import SPECIAL, UNKNOWN, PlateReader, enemy_names
+    from tasks.explore.minigames.plate_identity import SPECIAL, PlateReader, enemy_names
     from tasks.explore.minigames.runner import find_safe_interact_row
 
     reader = reader or PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES))
@@ -666,7 +734,7 @@ def _start(ui, spec, dummy, reader=None, look=True, before=None):
         if ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image):
             return FAILED
         kinds = _read_plates(ui, spec, reader, before)
-        if before.unread() or any(kind in (SPECIAL, UNKNOWN) for _, kind in kinds):
+        if before.unread() or any(kind == SPECIAL for _, kind in kinds):
             if not _plates_known(ui, spec, reader, before):
                 return SKIP
             previous = None
@@ -730,7 +798,7 @@ def _start(ui, spec, dummy, reader=None, look=True, before=None):
 
     def guard():
         kinds = _read_plates(ui, spec, reader, before)
-        return (not before.unread() and not any(k in (SPECIAL, UNKNOWN) for _, k in kinds)
+        return (not before.unread() and not any(k == SPECIAL for _, k in kinds)
                 or _plates_known(ui, spec, reader, before))
 
     if open_prompt(ui, spec, dummy, actions, guard=guard):

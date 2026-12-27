@@ -979,14 +979,28 @@ def test_scarecrow_no_strike_if_the_place_of_a_wild_kibo_cannot_be_looked_at(mon
     assert not ui.struck and ui.joystick.camera_turn_rest.call_count > 3
 
 
-def test_a_place_counts_as_empty_after_enough_looks_from_the_middle_or_the_same_view():
+def _at(degrees, kind, text='', word=''):
+    """One plate so far off the centre of the view, and what its name read"""
+    from tasks.explore.minigames.plate_identity import _Track
     from tasks.kibo.plate import KiboPlate
 
+    plate = KiboPlate((round(640 + scarecrow.CAMERA_FOCAL * math.tan(math.radians(degrees))), 200), .8)
+    raw = 'ordinary' if text in ('浮云', '小岩蹄') else kind
+    return plate, kind, _Track(plate.icon, 0., text, raw, word=word)
+
+
+def _looks(before, pictures, camera=0., now=0., step=.4, started=False):
+    for plates in pictures:
+        before.look([p[:2] for p in plates], camera, now, started, [p[2] for p in plates])
+        now += step
+    return now
+
+
+def test_a_place_counts_as_empty_after_enough_looks_from_the_middle_or_the_same_view():
     def looks(camera, count, step=.5):
         before = scarecrow.PlatesBefore()
-        before.look([(KiboPlate((1100, 200), .8), 'ordinary')], 0., 0.)
-        for i in range(count):
-            before.look([], camera, 1. + i * step)
+        _looks(before, [[_at(36., 'ordinary')]])
+        _looks(before, [[]] * count, camera, 1., step, started=True)
         return not before.places
 
     # 36 degrees right of the view it was read in
@@ -994,3 +1008,80 @@ def test_a_place_counts_as_empty_after_enough_looks_from_the_middle_or_the_same_
     assert not looks(0., 3) and not looks(0., 4, step=.3) and looks(0., 7, step=.3)
     # At the edge of another view, out of view, view not known
     assert not looks(10., 9) and not looks(180., 9) and not looks(None, 9)
+
+
+@pytest.mark.parametrize('kind', ['ordinary', 'unknown'])
+def test_a_kibo_not_seen_any_more_before_the_start_is_still_looked_for_after_it(kind):
+    # The reader misses 6 of 18 plates that are there, so 4 looks without one may only end the reading
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., kind)]] + [[]] * 9)
+    assert not before.unread() and len(before.places) == 1
+    now = _looks(before, [[]] * 3, now=now, started=True)
+    assert before.places
+    _looks(before, [[]] * 2, now=now, started=True)
+    assert not before.places
+
+
+def test_an_unread_kibo_that_shows_again_is_unread_again():
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., 'unknown')]] + [[]] * 6)
+    assert not before.unread()
+    _looks(before, [[_at(8., 'unknown')]], now=now)
+    assert before.unread() and len(before.places) == 1
+
+
+@pytest.mark.parametrize('order', [1, -1])
+def test_an_unread_kibo_beside_an_ordinary_one_stays_unread(order):
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(0., 'ordinary', '小岩蹄'), _at(10., 'unknown', '云')][::order]])
+    assert before.unread() and len(before.places) == 2
+    # Nobody saw its place empty while the other one stands there
+    now = _looks(before, [[_at(0., 'ordinary', '小岩蹄')]] * 20, now=now)
+    assert before.unread() and len(before.places) == 2
+    _looks(before, [[]] * 5, now=now)
+    assert not before.unread()
+
+
+@pytest.mark.parametrize('reads, known', [
+    # 20394 12-27 21:09:15.9 to 17.5
+    ([('浮云', ''), ('云', ''), ('得云', ''), None, ('', ''), ('浮云', '')], True),
+    ([('浮云', ''), ('云', ''), ('得云', ''), ('浮云', ''), ('云', '')], True),
+    # Another name between, a word above one of the two or above one between
+    ([('浮云', ''), ('小吉', ''), ('浮云', '')], False),
+    ([('浮云', ''), ('小岩蹄', ''), ('浮云', '')], False),
+    ([('浮云', 'word'), ('云', ''), ('浮云', '')], False),
+    ([('浮云', ''), ('云', ''), ('浮云', 'word')], False),
+    ([('浮云', ''), ('云', 'word'), ('浮云', '')], False),
+    # More than 5 s apart, once only
+    ([('浮云', '')] + [('云', '')] * 13 + [('浮云', '')], False),
+    ([('浮云', ''), ('云', ''), ('云', '')], False)])
+def test_two_exact_reads_with_parts_of_the_name_between_tell_the_species(reads, known):
+    before = scarecrow.PlatesBefore()
+    _looks(before, [[] if read is None else [_at(5., 'unknown', *read)] for read in reads])
+    assert before.unread() is not known
+
+
+@pytest.mark.parametrize('beside', ['云', '柔风鹰'])
+def test_two_exact_reads_do_not_count_with_a_second_plate_beside_it(beside):
+    kind = 'attacker' if beside == '柔风鹰' else 'unknown'
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., 'unknown', '浮云')], [_at(5., 'unknown', '云'), _at(15., kind, beside)],
+                          [_at(5., 'unknown', '浮云')]])
+    assert before.unread()
+    if kind == 'attacker':
+        # Alone from here on: the last exact read counts
+        _looks(before, [[_at(5., 'unknown', '浮云')]], now=now)
+        assert not before.unread()
+
+
+def test_plates_on_a_picture_without_a_direction_are_kept():
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., 'unknown')]] * 3, camera=None)
+    assert before.unread() and len(before.places) == 1
+    now = _looks(before, [[]] * 9, now=now)
+    assert before.unread()
+    # The next read with a direction is that one
+    now = _looks(before, [[_at(5., 'unknown')]], now=now)
+    assert len(before.places) == 1
+    _looks(before, [[]] * 5, now=now)
+    assert not before.unread()

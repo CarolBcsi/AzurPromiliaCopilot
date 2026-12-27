@@ -119,6 +119,8 @@ class _Track:
     kind: str
     # When the name itself last said attacker
     attacker_at: float = -math.inf
+    # What is above the name, shiny.plate_word()
+    word: str = ''
 
 
 class PlateReader:
@@ -167,7 +169,7 @@ class PlateReader:
             old = min(before, key=lambda t: math.dist(t.icon, plate.icon), default=None)
             if old is not None and math.dist(old.icon, plate.icon) > SAME_PX:
                 old = None
-            track = _Track(plate.icon, now, _clean(text), kind, old.attacker_at if old else -math.inf)
+            track = _Track(plate.icon, now, _clean(text), kind, old.attacker_at if old else -math.inf, word)
             seen = kind
             if kind == ATTACKER:
                 track.attacker_at = now
