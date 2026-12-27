@@ -39,7 +39,7 @@ from module.ocr.ocr import Ocr
 from tasks.chest.indicator import chest_indicators
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import EnemyBar, enemy_bars
-from tasks.combat.field import FIELD_RETREAT_HP
+from tasks.combat.field import FIELD_RETREAT_HP, FIGHT_ATTACK
 from tasks.explore.minigames.camps import _position
 from tasks.explore.minigames.rewards import open_reward
 from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
@@ -455,7 +455,11 @@ def _face_post(ui, dummy, duration):
     ui._mg_settle(.5)
 
 
-def _start(ui, spec, dummy, reader=None):
+def _start(ui, spec, dummy, reader=None, look=True):
+    """
+    Args:
+        look (bool): If a chest on the HUD ends the search for the scarecrow
+    """
     from tasks.explore.minigames.plate_identity import SPECIAL, UNKNOWN, PlateReader, enemy_names
     from tasks.explore.minigames.runner import find_safe_interact_row
 
@@ -511,7 +515,7 @@ def _start(ui, spec, dummy, reader=None):
             ui.device.click(row[1])
             return 'triggered'
         empty = empty + 1 if not row else 0
-        if empty == 2 and _chest_shown(ui, spec):
+        if look and empty == 2 and _chest_shown(ui, spec):
             # 20355 12-27 14:00: the chest of a round booked as lost stood 6 m from the post, too far for its row
             logger.info(f'T23 pl={spec.id}: the defence chest stands there, no scarecrow to investigate')
             return 'chest'
@@ -686,6 +690,11 @@ def defend_scarecrow(ui, spec):
     reader = PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES))
     follower = ui.follower_state()
     state = _start(ui, spec, anchor, reader)
+    if state == 'chest':
+        if open_reward(ui, spec, 'chest'):
+            return DONE
+        # An ordinary chest of the field as far away as the one of the round
+        state = _start(ui, spec, anchor, reader, look=False)
     if state in (FAILED, SKIP):
         return state
     if state == 'chest':
@@ -854,11 +863,13 @@ def defend_scarecrow(ui, spec):
             # The ultimate and the kibo (a taunting kibo on the combat squad, runner.mg_team_combat) are kept for
             # two birds and more on screen: a trio arriving, not the last bird of one
             if unread:
-                # Neither a lock-on tap nor anything with an area, only single hits clear of the plate
-                ui._manual_locked = True
-            action = ui.control_step(bars, no_burst=len(bars) < BURST_BARS, throttle=unread)
+                # Nothing with an area, nobody else coming in, no new lock-on: only single hits clear of the plate
+                ui.control_release()
+                ui.control_tap(FIGHT_ATTACK)
+                continue
+            action = ui.control_step(bars, no_burst=len(bars) < BURST_BARS)
             if action in ('switch', 'ultimate', 'skill', 'kibo'):
-                logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars')
+                logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars, the last {now - last_bar:.1f}s ago')
         else:
             return FAILED
     finally:
