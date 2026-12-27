@@ -673,6 +673,9 @@ def kibo_read_inspector(
             # SSS has no template yet
             lines = _ocr_lines(area, f'KiboStat_{stat_key}')
             grade = kibo_parse_stat_grade(lines[0]) if lines else ''
+            if grade == 'S':
+                # The text loses an S of SS and SSS, and a kibo with one S may be released where one with SS never is
+                grade = ''
         if grade:
             stats[stat_key] = grade
     if len(stats) < len(OCR_KIBO_RADAR_AREAS):
