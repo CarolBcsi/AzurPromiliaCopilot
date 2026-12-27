@@ -40,6 +40,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.frames import save_frame, save_sheet
+from module.base.lang import game_lang
 from module.base.private import PrivateSheet
 from module.config.config_file import ConfigFile
 from module.turns import TurnLimit, turn_delay, turn_stopped
@@ -164,6 +165,13 @@ STAR_LOW = 330
 # times. The ride there would be the only proof. Until that was seen to hold live (12-25) the line ParticleUnread and
 # the picture <camp>_unread tell where it would have been done
 ATTACK_UNREAD = False
+# True: before a camp she gets off and on the mount, and what the game shows then tells if a special kibo is near
+# (special_clear_scan, about 8 s). The looks of the ride prove nothing since 12-25 (special.LOOK_CLIENTS). With the
+# proof 6 of 11 visits of that day were won, without it 4 of 20. Until visits with and without the scan were compared
+# live it is off
+SCAN_CAMPS = False
+# Clients whose marker was seen in recordings
+SCAN_CLIENTS = ('cn',)
 # What plate_reading() makes of the HP bar under the 「Lv.N」 of an enemy that fights, no name
 NO_NAME = frozenset('一二三十')
 # plate_reading() gives these up before it reads a name. A second reading tells if there is one: on 29 pictures around
@@ -914,12 +922,33 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             names (list[tuple[str, str]]): Name and reason of the plates of this look
 
         Returns:
-            float: Since when no special kibo can be here, by the looks of the way (special_seen_since) and by this
-                one. 0. if one can
+            float: Since when no special kibo can be here, by the looks of the way (special_seen_since) or the scan from
+                the mount (particle_scan), and by this one. 0. if one can
         """
         if not self._particle_gate.bystanders or any(why == 'special' for _, why in names):
             return 0.
-        return self.special_seen_since()
+        since = self.special_seen_since()
+        if SCAN_CAMPS and self.field_marker_clear():
+            since = max(since, self._special_clear[0])
+        return since
+
+    def particle_scan(self, target):
+        """
+        The scan from the mount beside a camp whose kibo are to be attacked, if the way here proved nothing. An elite
+        has its own (field_fight).
+
+        Raises:
+            ParticleSpecialStop: If it showed a sign of a special kibo
+        """
+        if (not SCAN_CAMPS or target is None or is_elite(target) or target_camp(target) is None
+                or unproven_strict(self.config) or game_lang() not in SCAN_CLIENTS or self.special_seen_since()):
+            return
+        start = time.time()
+        clear = self.special_clear_scan()
+        logger.attr('ParticleScan', f'nothing special near: {clear}, {time.time() - start:.1f}s')
+        if not clear and self.field_marker_sign(start):
+            x, z = self.minimap.position or target.position
+            raise ParticleSpecialStop(('marker', x, z, time.time()))
 
     def particle_same_look(self, seen, star):
         """
@@ -1470,6 +1499,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         # An elite of its own name: its bar is read, one that says 异色 / 星彩 is left
         boss = {'boss': elite_boss(target), 'shiny_action': 'abort'} if target is not None and is_elite(target) else {}
         try:
+            if provoke:
+                self.particle_scan(target)
             with self.particle_gate(target):
                 result = self.field_fight(provoke=provoke, **boss)
             if result == 'none' and self._field_elite_left:

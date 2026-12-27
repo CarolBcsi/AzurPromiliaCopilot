@@ -613,6 +613,66 @@ def test_every_plate_stops_a_fight_without_the_proof(monkeypatch, kw):
     assert results == [True, True] and ui._particle_pauses == 2 and not ui._particle_passed
 
 
+def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, **kw):
+    """
+    particle_camp_fight() with what the scan from the mount shows
+
+    Returns:
+        tuple[ParticleFarm, list]: What was done, a fight with what particle_clear_look() said in it
+    """
+    ui, log = _ui(monkeypatch, clear=ride, **kw), []
+    monkeypatch.setattr(farm, 'SCAN_CAMPS', on)
+    monkeypatch.setattr(farm, 'game_lang', lambda: lang)
+
+    def scan():
+        log.append('scan')
+        ui._special_sign_at = farm.time.time() if sign else 0.
+        ui._special_clear = (farm.time.time(), 100000, (10., 20.)) if clear else None
+        return clear
+
+    def fight(provoke):
+        log.append(bool(ui.particle_clear_look([])))
+        return 'win'
+
+    ui.special_clear_scan, ui.field_fight, ui.control_release = scan, fight, lambda: None
+    ui.device.screenshot_interval_set = lambda *args: None
+    ui.field_special_marker = lambda: False
+    ui.field_kibo_away = lambda: log.append('away')
+    return ui, log
+
+
+@pytest.mark.parametrize('kw, result, done', [
+    ({}, 'win', ['scan', True]),
+    # No mount here, or a fight: every plate has to be read, as without it
+    ({'clear': False}, 'win', ['scan', False]),
+    # A sign on one look is enough to press nothing
+    ({'clear': False, 'sign': True}, 'special', ['scan', 'away']),
+    # Not needed, or not to be believed
+    ({'ride': True}, 'win', [True]), ({'on': False}, 'win', [False]), ({'lang': 'jp'}, 'win', [False]),
+    ({'unproven': 'strict'}, 'win', [False])])
+def test_the_scan_before_a_camp(monkeypatch, kw, result, done):
+    ui, log = _scan(monkeypatch, **kw)
+    assert ui.particle_camp_fight(CAMP, provoke=True) == result and log == done
+
+
+def test_the_scan_is_no_proof_after_a_sign_or_too_long_ago(monkeypatch):
+    ui, log = _scan(monkeypatch)
+    ui.particle_camp_fight(CAMP, provoke=True)
+    at = ui._special_clear[0]
+    with ui.particle_gate(CAMP):
+        assert ui.particle_clear_look([]) == at
+        ui._special_sign_at = at + .1
+        assert not ui.particle_clear_look([])
+        ui._special_sign_at, ui._special_clear = 0., (at - 91., 100000, (10., 20.))
+        assert not ui.particle_clear_look([])
+
+
+def test_nothing_is_scanned_for_what_attacks_her_on_the_way(monkeypatch):
+    ui, log = _scan(monkeypatch)
+    ui.particle_camp_fight(CAMP, provoke=False)
+    assert log == [False]
+
+
 def test_a_special_name_ends_the_calm_of_a_fight(monkeypatch):
     _, results = _fight(monkeypatch, [(BAR, 1.), ((0, '', 'special'), 1.), (BAR, 1.), (BAR, 30.)])
     assert results == [False, True, True, True]
