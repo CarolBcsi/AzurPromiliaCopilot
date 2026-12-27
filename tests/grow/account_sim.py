@@ -109,8 +109,12 @@ class GrowSim(SimDevice):
         self.tabs_seen = 0
         # Refused taps and presses the account could not pay: must stay empty
         self.wrong = []
-        # What a real screen does at times: the slash of a count read as a 1, the ring of the roster not told
-        self.blur = self.no_ring = False
+        # What a real screen does at times: the slash of a count read as a 1 ('small': not in the larger look), too few
+        # of a material not seen red, the ring of the roster not told
+        self.blur = self.no_red = self.no_ring = False
+        # Seconds after a tap on the tab 装备 in which its slots open the 灵子, and if its pieces are in sight already
+        self.fade, self.fade_seen = 0., False
+        self.equip_at = 0.
         # Taps on items in one go, and which of them the game does not take: {3} is the third of every series
         self.lost = set()
         self.series, self.tapped_at = 0, 0.
@@ -288,7 +292,7 @@ class GrowSim(SimDevice):
                 self.tab_row, self.tab_at = self.open_row, self.clock.now + self.follow
                 self.row, self.texts_at = row, self.clock.now + TEXTS
         elif name in ('DETAIL_TAB', 'EQUIP_TAB', 'STAR_TAB') and page == 'character':
-            self.go('character', tab=name[:-4].lower())
+            self.go('character', tab=name[:-4].lower(), equip_at=self.clock.now + PAGE)
         elif page == 'character' and self.tab == 'detail' and name == 'CHARACTER_LEVEL_UP':
             self.go('level')
         elif page == 'character' and self.tab == 'detail' and name == 'KIBO_SPRITE':
@@ -296,7 +300,8 @@ class GrowSim(SimDevice):
         elif page == 'character' and self.tab == 'equip' and name == 'SOUL_SLOT':
             self.go('replace', slot=0)
         elif page == 'character' and self.tab == 'equip' and name.startswith('GEAR_SLOT_'):
-            self.go('replace', slot=GEAR_SLOT_IDS[int(name[-1]) - 1])
+            fading = self.clock.now < self.equip_at + self.fade
+            self.go('replace', slot=0 if fading else GEAR_SLOT_IDS[int(name[-1]) - 1])
         elif page == 'character' and self.tab == 'star' and name == 'STAR_ONE_KEY' and self.who.runes:
             self.go('star_confirm')
         elif page == 'star_confirm' and name == 'STAR_CONFIRM':
@@ -443,7 +448,7 @@ class GrowSim(SimDevice):
         uni = before if self.clock.now < at + self.enhance_delay + ENHANCE_PAID else self.account.uni
         return str(uni) if uni < 1_000_000 else f'{uni // 1_000_000}m'
 
-    def text(self, name, area):
+    def text(self, name, area, larger=False):
         """What an area says, as the game writes it"""
         self.settle()
         who, page = self.shown, self.page
@@ -486,7 +491,8 @@ class GrowSim(SimDevice):
                 index = GEAR_MATERIALS.index(tuple(area))
                 if index >= len(items):
                     return ''
-                return f'{self.account.bag.get(items[index][0], 0)}{"1" if self.blur else "/"}{items[index][1]}'
+                blur = self.blur is True or self.blur and not larger
+                return f'{self.account.bag.get(items[index][0], 0)}{"1" if blur else "/"}{items[index][1]}'
         if name in ('OCR_UNI', 'OCR_STAR_OWNED'):
             return self.uni_text()
         if page in ('level', 'soul', 'feed'):
@@ -520,7 +526,7 @@ def grow_on(clock, monkeypatch, account):
 
     def ocr_single_line(self, image, direct_ocr=False):
         sim.read_cost(1)
-        return self.format_result(self.after_process(sim.text(self.name, self.area)))
+        return self.format_result(self.after_process(sim.text(self.name, self.area, getattr(self, 'larger', False))))
 
     monkeypatch.setattr(Button, 'match', match)
     monkeypatch.setattr(Button, 'match_template', match)
@@ -532,14 +538,16 @@ def grow_on(clock, monkeypatch, account):
     monkeypatch.setattr(base_module, 'match_image', lambda a, b, similarity=0.85: (
         not sim.moving and np.array_equal(a, b)))
     monkeypatch.setattr(gear, 'gear_slots_unseen', lambda image: [
-        i for i, slot in enumerate(GEAR_SLOT_IDS) if slot not in sim.who.gear])
+        i for i, slot in enumerate(GEAR_SLOT_IDS) if slot not in sim.who.gear
+        or clock.now < sim.equip_at + sim.fade and not sim.fade_seen])
 
     def red_pixels(image, area):
         index = [x1 for x1, *_ in GEAR_MATERIALS].index(area[0])
-        items = sim.level_items()[0] if sim.visible('GEAR_ENHANCE_CONFIRM') else []
+        items = sim.level_items()[0] if sim.visible('GEAR_ENHANCE_CONFIRM') and not sim.no_red else []
         return 99 if index < len(items) and sim.account.bag.get(items[index][0], 0) < items[index][1] else 0
 
     monkeypatch.setattr(gear, 'red_pixels', red_pixels)
+    monkeypatch.setattr(gear, 'save_frame', lambda image, folder, name: f'{folder}/{name}.png')
     monkeypatch.setattr(gear, 'star_cost_uni', lambda image: sim.who.runes)
     monkeypatch.setattr(character, 'roster_selected', lambda image: None if sim.no_ring else sim.row, raising=False)
     monkeypatch.setattr(grow, 'content_level', lambda config, player_level: 0)

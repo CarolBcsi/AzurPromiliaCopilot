@@ -374,8 +374,9 @@ class TestGear:
         assert main.gear_enhance_affordable(uni_reserve=931200)[0] is False
 
     @image('grow/gear_enhance_short.webp')
-    def test_enhance_short(self, main: Grow):
+    def test_enhance_short(self, main: Grow, monkeypatch):
         from tasks.grow.gear import OCR_GEAR_LEVEL
+        monkeypatch.setattr(main.device, 'screenshot', lambda: None)
         # The second material is short (its count in red): no 强化 although the 尤尼 are there
         assert OCR_GEAR_LEVEL.ocr_single_line(main.device.image) == 2
         assert main.gear_enhance_affordable(uni_reserve=100000)[0] is False
@@ -649,6 +650,7 @@ class TestLivePopups:
         # 2. `gear_enhance_affordable` flags `owned < needed` from `counts` even when CloudWeb shows the red too thin.
         monkeypatch.setattr(main, 'appear', lambda btn, *a, **kw: btn is gear_mod.GEAR_ENHANCE_CONFIRM)
         monkeypatch.setattr(gear_mod, 'red_pixels', lambda _img, _area: 0)
+        monkeypatch.setattr(gear_mod, 'save_frame', lambda *args: '')
         monkeypatch.setattr(main.device, 'screenshot', lambda: None)
         monkeypatch.setattr(gear_mod.OCR_GEAR_COST, 'ocr_single_line', lambda _img: 500)
         monkeypatch.setattr(gear_mod.OCR_UNI, 'ocr_single_line', lambda _img: 1_000_000)
