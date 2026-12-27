@@ -292,6 +292,8 @@ class ChestOpen(WorldInteract, World):
     CHEST_TAPS = 3
     # An indicator this close without a row: the chest is right there but above or below, out of reach
     CHEST_NEAR = 6
+    # If the last look-around ended without a chest and without the side behind her
+    chest_side_unseen = False
 
     def goto_no_chest_detour(self, *waypoints, **kwargs):
         """
@@ -306,6 +308,27 @@ class ChestOpen(WorldInteract, World):
             return self.goto(*waypoints, **kwargs)
         finally:
             self.chest_detour = prev
+
+    def _chest_look_behind(self, radius):
+        """
+        The other side of the view. A turn that was not taken is asked for once more, a side that stays unseen is kept
+        in chest_side_unseen: no chest shown is no proof then
+
+        Returns:
+            list[ChestIndicator]: Within `radius` metres
+        """
+        left = 180
+        for _ in range(2):
+            turned = self.joystick.camera_turn_rest(left)
+            inds = [i for i in chest_indicators(self) if i.side != 'down' and 0 <= (i.distance or 0) <= radius]
+            self.chest_side_unseen = not inds and not turned.seen
+            left -= turned.degrees
+            # Not known if it turned: asking again may turn it back
+            if not self.chest_side_unseen or abs(left) < 90:
+                break
+        if self.chest_side_unseen:
+            logger.info('Chest look: the side behind was not seen')
+        return inds
 
     def harvest_nearby_chests(
         self,
@@ -325,6 +348,7 @@ class ChestOpen(WorldInteract, World):
         """
         prev = self.chest_detour
         self.chest_detour = True
+        self.chest_side_unseen = False
         opened = 0
         turned_180 = False
         try:
@@ -366,11 +390,7 @@ class ChestOpen(WorldInteract, World):
                 )
                 if not inds and opened == 0 and look_around and not turned_180 and can_turn:
                     turned_180 = True
-                    self.joystick.camera_turn_rest(180)
-                    inds = [
-                        i for i in chest_indicators(self)
-                        if i.side != 'down' and 0 <= (i.distance or 0) <= radius
-                    ]
+                    inds = self._chest_look_behind(radius)
                 if not inds:
                     break
 
@@ -449,7 +469,8 @@ class ChestOpen(WorldInteract, World):
         if self.interact_row(CHEST_INTERACTIONS) is not None:
             logger.warning(f'Chest at {stop}: the row stays')
             return FAILED
-        if stop.target is not None and stop.target.spawner == 50103:
+        boss_chest = stop.target is not None and stop.target.spawner == 50103
+        if boss_chest:
             if self.harvest_nearby_chests(anchor_pos=None, max_chests=2, radius=25.0, look_around=True) > 0:
                 logger.info(f'Boss first-kill chest opened near {stop}')
                 return DONE
@@ -483,6 +504,9 @@ class ChestOpen(WorldInteract, World):
                     self.chest_count += 1
                     return DONE
                 indicators = chest_indicators(self)
+            if not indicators and boss_chest and self.chest_side_unseen:
+                logger.warning(f'Chest at {stop}: none in sight and one side not seen, looked for again another time')
+                return FAILED
             if not indicators:
                 logger.info(f'Chest at {stop}: not there, opened before')
                 return DONE
