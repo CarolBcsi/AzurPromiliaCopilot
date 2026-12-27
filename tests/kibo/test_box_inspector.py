@@ -21,6 +21,7 @@ from tasks.kibo.box_inspector import (
     KIBO_RELEASE_BUTTON,
     KIBO_RELEASE_CONFIRM,
     RELEASE_PAGE_X,
+    RELEASE_REWARD_HINT,
     UNKNOWN_PILL,
     KiboBoxInspector,
     box_occupied_slots,
@@ -271,6 +272,8 @@ class BoxSim(SimDevice):
         self.gone_first, self.breaks = False, None
         # Seconds after 确认 with a screen nobody knows
         self.stuck = 0
+        # Seconds 获得 takes to open, a tap before that does nothing. None: its text never gets white
+        self.opening, self.opened, self.early = 0, 0, 0
         # Goes as well although it was not selected
         self.also = []
         # Taps that hit what lies at the same place on another state: 快速选择, 喂食
@@ -281,6 +284,8 @@ class BoxSim(SimDevice):
         # Names of the pictures of releases that were given up
         self.kept = []
         self._img = np.full((720, 1280, 3), 180, dtype=np.uint8)
+        self._open = self._img.copy()
+        self._open[580:584, 600:680] = 255
         super().__init__(clock)
         base = 'tasks.kibo.box_inspector.'
         monkeypatch.setattr(base + 'save_frame', lambda img, folder, name: self.kept.append(name) or name)
@@ -309,6 +314,7 @@ class BoxSim(SimDevice):
         for slot in [*self.picked, *self.also]:
             self.kibo.pop(slot)
         self.picked, self.release, self.dialog = [], False, 'reward'
+        self.opened = self.clock.now + (self.opening or 0)
 
     def after(self, **state):
         self.queue.append((self.clock.now + self.slow, state))
@@ -328,7 +334,8 @@ class BoxSim(SimDevice):
             self.wait -= 1
         else:
             self.shown = self.selected
-        return self._img
+        white = self.dialog == 'reward' and self.opening is not None and self.clock.now >= self.opened
+        return self._open if white else self._img
 
     def on_click(self, button):
         name = getattr(button, 'name', '')
@@ -364,6 +371,9 @@ class BoxSim(SimDevice):
                 self.dialog = 'stuck'
                 self.queue.append((self.clock.now + self.stuck, {'dialog': None}))
         elif name == 'RELEASE_REWARD_CLOSE':
+            if self.dialog == 'reward' and self.clock.now < self.opened:
+                self.early += 1
+                return
             if self.dialog != 'reward':
                 self.stray.append('late')
             self.after(dialog=None)
@@ -548,6 +558,19 @@ class TestRelease:
         main.releases = True
         assert self.release(main, [(0, 0), (0, 1)]) == 2
         assert list(main.device.kibo) == [(0, 2)] and not main.device.kept
+
+    @pytest.mark.parametrize('opening', [1.2, None])
+    def test_the_reward_page_is_closed_once_it_is_open(self, box, opening):
+        """A tap while it fades in did nothing, the next one came 15 s later (production 12-28)"""
+        took = []
+        for seconds in (0, opening):
+            main = box(self.ROW)
+            main.releases, main.device.opening = True, seconds
+            start = main.device.clock.now
+            assert self.release(main, [(0, 0), (0, 1)]) == 2 and main.release_state == 'released'
+            assert not main.device.early
+            took.append(main.device.clock.now - start)
+        assert took[1] - took[0] < 5
 
     @pytest.mark.parametrize('scores', [[], [1000], [1000, 1002], [1000, 1000, 1001]])
     def test_a_page_that_differs(self, box, scores, monkeypatch):
@@ -786,6 +809,7 @@ class TestReleasePage:
     @image('kibo/release_reward.webp')
     def test_what_came_back_is_closed(self, main: UI):
         assert main.appear(GET_REWARD) and not main.appear(RELEASE_PAGE_CHECK)
+        assert main.image_color_count(RELEASE_REWARD_HINT, color=(255, 255, 255), threshold=200, count=100)
         assert release_page_rewards(main.device.image) == 0
 
     def test_released_kibo_leave_their_slots_empty(self):
