@@ -1663,7 +1663,7 @@
     "ShinyBossAction": {
       "zh-CN": {
         "name": "异色/特殊头目处理",
-        "help": "发现异色、星彩、珍迹等特殊头目时的策略：默认「立即停手撤退」绝不攻击，也可仅在不攻击的前提下丢星结卡，或「打残再收服」——先打到可收服血量，再用星结卡收服。只对任务自己去打的头目有效，路上碰到的特殊奇波仍然只扔卡；打的过程中有可能把它打倒，那样就抓不到了",
+        "help": "发现异色、星彩、珍迹等特殊头目时的策略：默认「立即停手撤退」绝不攻击，也可仅在不攻击的前提下丢星结卡，或「打残再收服」——先打到可收服血量，再用星结卡收服。只对这个任务自己去打的头目有效，路上碰到的特殊奇波由「星结奇波」里的同名设置决定；打的过程中有可能把它打倒，那样就抓不到了",
         "option_i18n": {
           "abort": "立即停手撤退",
           "starlink_only": "不攻击，只丢星结卡",
@@ -1672,7 +1672,7 @@
       },
       "en-US": {
         "name": "Shiny / Special Boss Guard",
-        "help": "What to do when a shiny/special boss spawns: default Abort Combat releases all attacks and retreats safely; Star-link Only throws without attacking; Weaken and catch fights it down to its catch HP, then star-links it. Only for bosses the task itself goes to, a special kibo met on the way still gets cards only; the fight can defeat it, then it is lost",
+        "help": "What to do when a shiny/special boss spawns: default Abort Combat releases all attacks and retreats safely; Star-link Only throws without attacking; Weaken and catch fights it down to its catch HP, then star-links it. Only for the bosses this task itself goes to, for a special kibo met on the way the setting of the same name in Kibo Catching decides; the fight can defeat it, then it is lost",
         "option_i18n": {
           "abort": "Stop and retreat",
           "starlink_only": "Never attack, only throw star-link cards",
@@ -1681,7 +1681,7 @@
       },
       "ja-JP": {
         "name": "異彩・特殊ボスに会ったときの動作",
-        "help": "異彩・星彩・珍種などの特殊なボスを見つけたときの動作です。既定の「すぐに攻撃を止めて離れる」は攻撃せず離れます。攻撃せずステラカードだけを投げることも、「弱らせて捕獲」で捕獲可能な HP まで削ってからステラカードで捕まえることもできます。「弱らせて捕獲」はタスクが自分で向かうボスだけが対象で、道中で会った特殊なキボには今までどおりカードだけを投げます。戦闘中に倒してしまい、捕獲できなくなることもあります。",
+        "help": "異彩・星彩・珍種などの特殊なボスを見つけたときの動作です。既定の「すぐに攻撃を止めて離れる」は攻撃せず離れます。攻撃せずステラカードだけを投げることも、「弱らせて捕獲」で捕獲可能な HP まで削ってからステラカードで捕まえることもできます。「弱らせて捕獲」はこのタスクが自分で向かうボスだけが対象です。道中で会った特殊なキボには「キボ捕獲（スターリンク）」の同じ名前の設定が使われます。戦闘中に倒してしまい、捕獲できなくなることもあります。",
         "option_i18n": {
           "abort": "すぐに攻撃を止めて離れる",
           "starlink_only": "攻撃せず、ステラカードのみ投げる",

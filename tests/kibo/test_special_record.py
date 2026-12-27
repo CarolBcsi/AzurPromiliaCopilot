@@ -532,7 +532,7 @@ class TestRun:
         row, = SpecialPlaces(file).places
         assert (row['y'], row['tries']) == (304.9, tries)
 
-    def elite(self, config, file, result='left', rated=False, way=True, tries=0, empty=0):
+    def elite(self, config, file, result='left', rated=False, way=True, tries=0, empty=0, why='', weakened='caught'):
         """A sighting of the 星彩 elite, `result` of its star-links, or no way up to it"""
         if tries or empty:
             places = SpecialPlaces(file)
@@ -546,12 +546,15 @@ class TestRun:
 
         def star_link(marker, kind):
             main.tried.append(result)
+            main._special_zero_why = why
             main._special_whole, main._special_at = rated, ELITE
+            main.special_elite_told()
             if result == 'error':
                 raise GameStuckError('Wait too long')
             return result
 
         main.special_catch = star_link
+        main.elite_weaken = lambda: (main.tried.append('hit'), weakened)[1]
         with pytest.raises(GameStuckError) if result == 'error' else nullcontext():
             main.special_run(SpecialSight(None, ELITE_PLANE, (0., 300.), None, on_minimap=ELITE))
         rows = SpecialPlaces(file).places
@@ -582,6 +585,16 @@ class TestRun:
         ('box_full', False, [(1, 1)]), ('box_full', True, [(1, 1)]), ('no_card', True, [])])
     def test_what_counts_at_an_elite(self, file, config, result, rated, rows):
         assert self.elite(config, file, result, rated, tries=1, empty=1) == ([result], rows)
+
+    @pytest.mark.parametrize('on, why, weakened, tried, rows', [
+        (False, 'hp', '', ['zero'], [(PLACE_TRIES, 0)]), (True, 'level', '', ['zero'], [(PLACE_TRIES, 0)]),
+        (True, 'hp', 'caught', ['zero', 'hit'], []),
+        # One more strike might kill it, today as well as in ten minutes
+        (True, 'hp', 'hard', ['zero', 'hit'], [(PLACE_TRIES, 0)]),
+        (True, 'hp', 'unsure', ['zero', 'hit'], [(1, 0)])])
+    def test_hit_first_by_the_setting_only(self, file, config, on, why, weakened, tried, rows):
+        config.cross_set('KiboCatch', 'KiboCatch', 'ShinyBossAction', 'catch' if on else 'starlink_only')
+        assert self.elite(config, file, 'zero', True, why=why, weakened=weakened) == (tried, rows)
 
     def test_no_card_is_no_better_the_next_time(self, file, config):
         assert self.run(file, config, results=['no_card']).special_run() == 'left'

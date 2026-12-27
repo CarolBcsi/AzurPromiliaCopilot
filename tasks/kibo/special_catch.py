@@ -42,6 +42,7 @@ from tasks.explore.minigames.camp_labels import read_labels
 from tasks.kibo.box_full import kibo_box_free, kibo_box_is_full
 from tasks.kibo.catch import (
     AIM_GAIN, AIM_GAIN_Y, AIM_ON, CROSSHAIR, KNOCK_OUTS, REFUNDS_IN_ROW, VIEW_PITCH, AimStopped, wild_fly_sweep)
+from tasks.kibo.elite_weaken import EliteWeaken
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.lost_cards import LostCards
@@ -58,7 +59,6 @@ from tasks.kibo.special import (
 from tasks.kibo.special_plate import (
     WORD_REACH, read_special, special_fight_plates, special_plate_read, special_plates, track_special)
 from tasks.kibo.special_record import SpecialPlaces, elite_at, is_other, species_told
-from tasks.kibo.special_way import SpecialWay
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.state import is_riding
 from tasks.map.control.waypoint import Waypoint
@@ -500,7 +500,7 @@ class SpecialSeen(Exception):
     """Ends the walk of special_check(), with the SpecialSight"""
 
 
-class SpecialKiboCatch(SpecialWay):
+class SpecialKiboCatch(EliteWeaken):
     # No look for the marker on its own walks
     SPECIAL_WATCH = False
     # A lock after a hit is the same kibo again
@@ -3487,7 +3487,7 @@ class SpecialKiboCatch(SpecialWay):
         self._special_floats = False
         self._special_side = 0
         self._special_aside, self._special_off, self._special_elite = (0., 0.), False, None
-        self._special_zero_why = ''
+        self._special_zero_why, self._elite = '', None
         self._special_stood, self._special_looked = (), (None, 0)
         self._special_ways, self._special_read = 0, None
         marker = getattr(sight, 'marker', None)
@@ -3615,19 +3615,30 @@ class SpecialKiboCatch(SpecialWay):
                     'its kind could not be read, so only told you, not attacked',
                     '異彩・輝く・星彩のどれか判別できないため、お知らせだけです。攻撃していません'))
                 return 'left'
-            self.special_report('seen', kind, ('正在用星结卡抓，绝不攻击', 'catching it with cards, never attacked',
-                                               'ステラカードで捕獲中です。攻撃は一切しません')
-                                if self.special_name else (
+            # Whether it is an elite is told on the way to it
+            self.special_report('seen', kind, (
+                '正在用星结卡抓；它是野外头目而且血量过高时，按你的设置先打残再抓',
+                'catching it with cards; if it is a field elite with too much HP it is weakened first, as you chose',
+                'ステラカードで捕獲中です。フィールドの強敵で HP が高すぎる場合は、設定どおり先に弱らせます')
+                if self.is_elite_weaken_chosen(kind) else (
+                '正在用星结卡抓，绝不攻击', 'catching it with cards, never attacked',
+                'ステラカードで捕獲中です。攻撃は一切しません') if self.special_name else (
                 '名字看不清，按特殊奇波处理：正在用星结卡抓，绝不攻击',
                 'its name could not be read, taken as a special one: catching it with cards, never attacked',
                 '名前を読み取れないため、特殊なキボとして扱います。ステラカードで捕獲中で、攻撃は一切しません'))
             result = self.special_catch(marker, kind)
+            if result == 'zero' and self.is_elite_weakened(kind):
+                self.special_report('seen', kind, (
+                    '血量过高抓不了，按你的设置先打残再抓',
+                    'its HP is too high for a card, weakened first as you chose',
+                    'HP が高すぎて捕獲できないため、設定どおり弱らせてから捕獲します'))
+                result = self.elite_weaken()
             if result == 'caught' and self.caught_kibo is None:
                 self.special_caught_voted()
                 kind = special_kind(self.special_name) or kind
             # What the player set ended it, that is the same at the next try
             self._special_again = result not in ('limit', 'no_card', 'box_full')
-            self._special_no_more = result == 'zero'
+            self._special_no_more = result in ('zero', 'hard')
             self._special_no_room = result == 'box_full'
             self._special_whole = self._special_whole or result == 'far'
             return self.special_result(result, kind or special_kind(self.special_name))
@@ -3771,6 +3782,20 @@ class SpecialKiboCatch(SpecialWay):
             'far': ('从它的警戒范围外面，每个方向都锁不住它，没有扔卡，也没有攻击',
                     'no lock on it from any side outside the range it attacks at, no card thrown, not attacked',
                     '警戒範囲の外からはどの方向でもロックできず、カードを投げず、攻撃もしていません'),
+            'hard': ('再打一下可能把它打死，所以停手了，没有抓到，它的血会回满',
+                     'one more strike might have killed it, so it was left, not caught; it gets its HP back',
+                     '次の一撃で倒してしまうおそれがあるため、攻撃をやめて離れました。捕獲できていません。'
+                     'HP は元に戻ります'),
+            'unsure': ('打的时候名字、血量或周围有一样看不清，所以停手离开了，没有抓到，它可能还在原地',
+                       'its name, its HP or what stood around could not be read in the fight, so it was left, not '
+                       'caught, it may still be there',
+                       '戦闘中に名前・HP・周囲のどれかを読み取れなかったため、攻撃をやめて離れました。'
+                       '捕獲できていません。まだその場にいるかもしれません'),
+            'no_bar': ('打到一半它的血条不见了，没有抓到：可能被打死了，也可能脱离战斗回了原位',
+                       'its HP bar went away in the fight, not caught: it may have been killed, or it went back to '
+                       'its place',
+                       '戦闘中に HP ゲージが消え、捕獲できませんでした。倒してしまったか、'
+                       '戦闘を離れて元の場所に戻った可能性があります'),
             'follower': ('出战奇波收不回来，它会攻击特殊奇波，所以没有靠近，它可能还在原地',
                          'your own kibo could not be put away and would attack it, so not approached, it may still be '
                          'there',
@@ -3797,6 +3822,10 @@ class SpecialKiboCatch(SpecialWay):
             actions[result] = (f'血量过高，星结成功率是 0%，{zh}没有扔卡，也没有攻击',
                                f'its HP is too high, the catch rate is 0%{en}, no card thrown, not attacked',
                                f'HP が高すぎて捕獲率が 0% です。{ja}カードを投げず、攻撃もしていません')
+        if result == 'zero' and self._elite is not None:
+            actions[result] = ('打到能抓的血量了，星结成功率还是 0%，没有扔卡',
+                               'weakened to the HP it can be caught at, its catch rate is still 0%, no card thrown',
+                               '捕獲できる HP まで弱らせましたが、捕獲率は 0% のままで、カードを投げていません')
         if result == 'zero' and self._rare:
             # That one may have been hit before
             actions[result] = tuple(text.replace('，也没有攻击', '').replace(', not attacked', '')
