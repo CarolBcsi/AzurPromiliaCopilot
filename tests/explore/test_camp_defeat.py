@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import module.base.lang as lang_module
-from tasks.explore.minigames import camp_catch, camp_defeat, camp_roster, camps, challenge_plates
+from tasks.explore.minigames import camp_catch, camp_defeat, camp_labels, camp_roster, camps, challenge_plates
 from tasks.explore.minigames.camp_boundary import PursuitStopped
 from tasks.explore.minigames.camp_catch import ChestState
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, UNKNOWN, Reading
@@ -592,7 +592,8 @@ def test_what_a_wide_turn_shows_is_read_before_the_bout(monkeypatch, x, after, b
 def test_pl20286_the_guards_attack_first_and_are_proven_once_they_are_read(monkeypatch):
     # 12-27 05:57: attacked before a plate was read, the plate `Lv.63ELITE` in the middle of it. Nobody read a name, so
     # nothing is proven, she goes away from it ('none'). Then the guards are read, and that plate is one of theirs
-    guards = Reading(CONFIRMED, ((500180, 62, 310, 283, 25), (500181, 63, 732, 198, 35)))
+    guards = Reading(CONFIRMED, ((500180, 62, 310, 283, 25), (500181, 63, 732, 198, 35)),
+                     twice=((500180, 62), (500181, 63)))
     fights = Reading(camp_catch.COMBAT)
     camp = _camp(monkeypatch, pl=20286, readings=[fights, guards, fights], results=['none', 'win', 'win'],
                  chest=lambda bouts: OPEN if bouts >= 3 else SEALED)
@@ -606,3 +607,32 @@ def test_pl20286_the_guards_attack_first_and_are_proven_once_they_are_read(monke
     for text, here in (('Lv.65ELITE', guard[:2]), ('LV.oIELITE.', guard[:2]), ('Lv.63ELITE', None),
                        ('Lv.63ELITE', (guard[0] + 30, guard[1]))):
         assert not second['proven'].covers(text, here)
+
+
+@pytest.mark.parametrize('first, second, levels', [
+    # The guard of level 63 only on the last picture, another level read there, both on both of them
+    ((62,), (62, 63), (62,)), ((62, 68), (62, 63), (62,)), ((62, 63), (62, 63), (62, 63)),
+    # Nobody was read twice with the same level
+    ((68,), (63,), None)])
+def test_a_guard_read_on_one_picture_only_is_not_proven(monkeypatch, lang, first, second, levels):
+    names = {level: getattr(KiboSpecies.instances[species], lang) for level, species in ((62, 500180), (63, 500181))}
+    shown = {}
+
+    def screenshot(key, guards):
+        image = np.random.default_rng(key).integers(0, 255, (720, 1280, 3), dtype=np.uint8)
+        image[0, 0, 0] = key
+        shown[key] = [box for i, level in enumerate(guards) for box in (
+            (f'Lv.{level}', 600 + 200 * i, 198, 686 + 200 * i, 233),
+            (names.get(level, names[63]), 600 + 200 * i, 231, 740 + 200 * i, 268))]
+        return image
+
+    monkeypatch.setattr(camp_labels, '_boxes', lambda image, area=None: list(shown[image[0, 0, 0]]))
+    reader = camp_labels.CampLabels(camp_roster.camp_roster(minigame_spec(20286)))
+    reader.observe(screenshot(1, first))
+    reading = reader.observe(screenshot(2, second))
+    assert reading.status == CONFIRMED and tuple(guard[1] for guard in reading.guards) == second
+    camp = _camp(monkeypatch, pl=20286, readings=[reading], chest=lambda bouts: OPEN if bouts else SEALED)
+    assert _run(*camp) == DONE
+    proven, guard = camp[0].field_fight.call_args.kwargs['proven'], camp[-1]
+    assert (proven and proven.levels) == levels
+    assert bool(proven and proven.covers('Lv.63ELITE', guard[:2])) == (63 in (levels or ()))

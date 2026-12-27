@@ -87,6 +87,23 @@ def test_two_different_screenshots_of_only_roster_tags_are_confirmed(camp):
     assert second.status == CONFIRMED and len(second.guards) == 2
 
 
+def test_only_what_both_pictures_say_was_read_twice(camp):
+    reader, screenshot = camp
+    assert reader.observe(screenshot(EWE)).twice == ()
+    # The other one came into the picture with the last look
+    second = reader.observe(screenshot(RAM, EWE))
+    assert second.status == CONFIRMED and len(second.guards) == 2 and second.twice == ((500038, 22),)
+    # Another level of the same one: misread on one of them, or two of them
+    other = ('Lv.28', *RAM[0][1:]), RAM[1]
+    third = reader.observe(screenshot(other, EWE))
+    assert third.status == CONFIRMED and third.twice == ((500038, 22),)
+    # One look after a reading of a moment ago is the second one of its guards
+    reader.reset(second.guards)
+    assert reader.observe(screenshot(RAM, EWE)).twice == ((500038, 22), (500039, 23))
+    reader.reset(second.guards)
+    assert reader.observe(screenshot(other)).twice == ()
+
+
 def test_same_picture_saved_twice_is_no_second_sighting(camp):
     reader, screenshot = camp
     image = screenshot(RAM, EWE)

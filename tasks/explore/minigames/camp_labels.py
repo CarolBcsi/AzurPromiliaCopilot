@@ -92,6 +92,9 @@ class Reading:
     guards: tuple = ()
     # ((x, y, height), ...) of every level tag of this screenshot, the guards' and the unreadable ones
     tags: tuple = ()
+    # ((species id, level), ...) read on this screenshot and on the one before, only of CONFIRMED: `guards` may hold one
+    # that came into the picture with the last look, or a level misread there
+    twice: tuple = ()
 
 
 def plate_part(icon, scale):
@@ -272,7 +275,10 @@ class CampLabels:
             return Reading(UNKNOWN, tags=tags)
         guards = tuple(sorted(guards))
         previous, self.previous = self.previous, guards
-        return Reading(PENDING if previous is None else CONFIRMED, guards, tags)
+        if previous is None:
+            return Reading(PENDING, guards, tags)
+        twice = {guard[:2] for guard in previous} & {guard[:2] for guard in guards}
+        return Reading(CONFIRMED, guards, tags, tuple(sorted(twice)))
 
 
 def unlabelled_plates(plates, reading):

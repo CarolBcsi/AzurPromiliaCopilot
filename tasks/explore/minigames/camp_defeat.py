@@ -415,7 +415,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         turns = 0
         bouts += 1
         provoked += 1
-        seen.update(tag[:2] for tag in reading.guards)
+        seen.update(reading.twice)
         # The guards' plates are attackers from now on, any other kibo's keeps every check (challenge_plates.py)
         gate.confirmed = True
         reading = _close_in(ui, spec, reader, corridor, reading)
@@ -439,7 +439,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             continue
         logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, provoked bout {provoked}/{BOUTS}')
         fought = True
-        seen.update(tag[:2] for tag in reading.guards)
+        seen.update(reading.twice)
         outcome = _bout(ui, spec, bouts, provoke=True, deadline=deadline, proven=_proven(seen, guard))
         if outcome is not None:
             return outcome
