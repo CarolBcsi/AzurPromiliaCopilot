@@ -477,7 +477,7 @@ def test_frames_of_a_camp_star_link_whose_plate_left_the_view(monkeypatch):
         (folder, name.split('_')[1])) or name)
     monkeypatch.setattr('tasks.kibo.catch.logger.info', lines.append)
     shown = [[KiboPlate(icon=(653, 122), similarity=.9)], []]
-    monkeypatch.setattr('tasks.kibo.catch.guard_plates', lambda image: shown.pop(0))
+    monkeypatch.setattr('tasks.kibo.catch.guard_plates', lambda image, **kwargs: shown.pop(0))
 
     class Camp(_BossAim):
         def aim_screenshot(self):

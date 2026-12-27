@@ -196,7 +196,7 @@ class There(KiboCatch):
 def views(monkeypatch):
     main = []
 
-    def catch_plates(image):
+    def catch_plates(image, **kwargs):
         """In the picture from 60 px below its top to the skills"""
         y = 360 - 623.5 * math.tan(math.radians(main[0].kibo - main[0].pitch))
         return [KiboPlate(icon=(CROSSHAIR[0], round(y) - 60), similarity=.9)] if 90 < y < 640 else []
@@ -413,7 +413,7 @@ class TestAim:
     def plates(self, monkeypatch):
         self.ui = None
 
-        def guard_plates(image):
+        def guard_plates(image, **kwargs):
             ui = self.ui
             y = 360 + ui.off
             return [KiboPlate(icon=(640, round(y) - 80), similarity=.9)] if ui.plate and 100 < y < 640 else []
@@ -458,8 +458,8 @@ class TestAim:
         assert ui.starlink_aim() and ui.moves == [(0, 0)] and ui.aim_up == 0.
 
 
-@pytest.mark.parametrize('up, degrees', [(28, -33.5), (None, None)])
-def test_level_after_the_aim(monkeypatch, up, degrees):
+@pytest.mark.parametrize('up, aim_up, degrees', [(28, 33.5, -33.5), (None, 33.5, -33.5), (None, 6., None)])
+def test_level_after_the_aim(monkeypatch, up, aim_up, degrees):
     ui = KiboCatchUI.__new__(KiboCatchUI)
     sent = []
 
@@ -482,7 +482,7 @@ def test_level_after_the_aim(monkeypatch, up, degrees):
         up = send = commit
     monkeypatch.setattr(catch_module, 'TouchBuilder', Builder)
     ui.device = SimpleNamespace(image=None, touch=None)
-    ui.kibo_sighted, ui.aim_up = {'up': up}, 33.5
+    ui.kibo_sighted, ui.aim_up = {'up': up}, aim_up
     ui._level_camera_pitch()
     way = sent[-1][1] - sent[0][1]
     # 80 px for 27 degrees; the fixed way after a throw at a hovering one stays

@@ -541,7 +541,7 @@ def _kibo_names(lang):
     return names
 
 
-def catch_plates(image, area=PLATE_AREA):
+def catch_plates(image, area=PLATE_AREA, unread=None):
     """
     The plates a catch may go for: those with the icon, and those of a species that was never caught, which has none.
     An enemy has a 「Lv.」 too, so the latter only by their name.
@@ -549,12 +549,13 @@ def catch_plates(image, area=PLATE_AREA):
     Args:
         image: Screenshot, RGB
         area (tuple): (x1, y1, x2, y2) to look in
+        unread (list[KiboPlate]): Gets those without the icon whose name was not read
 
     Returns:
         list[KiboPlate]: `level` only for those without the icon, with their `name`
     """
     plates = [plate for plate in kibo_plates_fast(image, area=area) if has_label(image, plate)]
-    for plate in guard_levels(image, area=area, known=plates):
+    for plate in guard_levels(image, area=area, known=plates, fine=True):
         if plate_icon(image, plate):
             # In bad light, or larger than a far one
             plates.append(replace(plate, level=False))
@@ -564,6 +565,8 @@ def catch_plates(image, area=PLATE_AREA):
             plates.append(replace(plate, name=name))
         else:
             logger.info(f'No kibo by its name: {plate}')
+            if unread is not None:
+                unread.append(plate)
     return plates
 
 

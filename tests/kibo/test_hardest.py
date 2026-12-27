@@ -386,9 +386,9 @@ class TestAim:
     @pytest.mark.parametrize('name, spared, thrown', [
         ('粒粒蜥', {LIZARD}, False), ('粒扎德', {LIZARD}, True), ('', {LIZARD}, True), ('粒粒蜥', set(), True)])
     def test_the_plate_over_the_lock(self, monkeypatch, name, spared, thrown):
-        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image: [
+        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image, **kwargs: [
             KiboPlate((640, 200), .8, name=name), KiboPlate((900, 200), .8, name='粒粒蜥')])
-        ui = _Aim([(0, 640)])
+        ui = _Aim([(None, 640)])
         ui.device = SimpleNamespace(image=None, stuck_record_add=lambda button: None)
         ui.appear = lambda button: False
         assert ui.starlink_aim(goal=1, wanted=KiboSpecies.instances[ZAD], spared=spared) == thrown

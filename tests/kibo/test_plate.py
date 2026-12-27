@@ -145,7 +145,7 @@ class TestNeverCaught:
     def test_what_has_no_kibo_name(self, monkeypatch, name, plates):
         # An enemy, a word of the scene, an unreadable name: not walked to
         monkeypatch.setattr(shiny, 'kibo_plates_fast', lambda image, area: [])
-        monkeypatch.setattr(shiny, 'guard_levels', lambda image, area, known: [level(600, 300)])
+        monkeypatch.setattr(shiny, 'guard_levels', lambda image, area, known, fine: [level(600, 300)])
         monkeypatch.setattr(shiny, 'plate_icon', lambda image, plate: False)
         monkeypatch.setattr(shiny, '_name_line', lambda image, plate: 'icon')
         monkeypatch.setattr(shiny, 'plate_name', lambda image, plate: name)
@@ -154,7 +154,7 @@ class TestNeverCaught:
     def test_icon_the_template_missed(self, monkeypatch):
         # Dim or large: caught before, so not one of those without the icon
         monkeypatch.setattr(shiny, 'kibo_plates_fast', lambda image, area: [])
-        monkeypatch.setattr(shiny, 'guard_levels', lambda image, area, known: [level(600, 300)])
+        monkeypatch.setattr(shiny, 'guard_levels', lambda image, area, known, fine: [level(600, 300)])
         monkeypatch.setattr(shiny, 'plate_icon', lambda image, plate: True)
         assert [plate.level for plate in catch_plates(None)] == [False]
 
@@ -179,6 +179,15 @@ class TestNeverCaught:
         screen = load(file)
         assert kibo_level_plates(screen, (150, 60, 1100, 600))
         assert not [p for p in guard_plates(screen, (150, 60, 1100, 600)) if p.level]
+
+
+@pytest.mark.parametrize('file, x, y', [('special_name_calm', 671, 167), ('camp_plates', 629, 212)])
+def test_a_plate_between_two_sizes_of_the_first_look(file, x, y):
+    """Live 12-27 21:27: the sharp plate of a 炎晶甲 3 m away was not found, and the aim swept away from it"""
+    path = Path(__file__).parents[2] / 'collection' / 'kibo' / f'{file}.webp'
+    screen = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
+    assert not any(near(plate, x, y) for plate in guard_plates(screen))
+    assert any(near(plate, x, y) for plate in guard_plates(screen, fine=True))
 
 
 class TestBar:

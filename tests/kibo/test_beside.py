@@ -34,7 +34,7 @@ class TestPlateNamed:
     def test_by_its_name(self, monkeypatch, name, found):
         ui, plate = KiboCatchUI.__new__(KiboCatchUI), KiboPlate((640, 200), .8, name=name)
         ui.device = SimpleNamespace(image=None)
-        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image: [plate])
+        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image, **kwargs: [plate])
         assert ui.aim_plate_named(RAY) is (plate if found else None)
 
 
@@ -77,9 +77,9 @@ class _Aim(KiboCatchUI):
 class TestAim:
     @pytest.mark.parametrize('locks, turns, ended', [
         # Its own number: none yet
-        ([(0, 640)], 0, (True, False, False)),
+        ([(None, 640)], 0, (True, False, False)),
         # Another one with 3/5: over to its plate, and there it is
-        ([(3, 900), (0, 640)], 1, (True, False, False)),
+        ([(3, 900), (None, 640)], 1, (True, False, False)),
         # The other one stands in front of it
         ([(3, 900), (3, 800)], 1, (False, False, True)),
         # It is not in sight

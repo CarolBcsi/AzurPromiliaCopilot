@@ -12,6 +12,11 @@ Read by the colour of the banner and the length of the line: the same in every l
 import cv2
 import numpy as np
 
+from alasio.base.image.color import rgb2luma
+
+from assets.kibo.catch.asset import LOCK_BONUS
+from module.base.button import get_button
+
 # Star-link catches of a species that pay exp, and what they pay (pet.json iconographyreporttimes / ...reward)
 LIMIT = 5
 EXP = (100, 50, 50, 50, 50)
@@ -21,6 +26,9 @@ EXP = (100, 50, 50, 50, 50)
 STRIPS = ((746, 320, 756, 335), (740, 308, 750, 321))
 # Share of the strip in the colour of the banner: solid at full opacity, none while it fades
 STRIP_SHARE = 0.9
+# Where the first bonus row (LOCK_BONUS) is below a banner that has two rows under it. Without a banner it is 12 px
+# higher, and so it is below the banner that is higher itself
+ROW_BELOW = (740, 350, 885, 371)
 # Bottom line of the blue banner at the two places: (its row, a row of the banner above it, x where the line of no
 # catch would end), one catch is LINE_STEP longer. The banner is translucent, only the step in green against the row
 # above tells the line (live 12-21: over a pink sky the line reads (90, 176, 219), over the dark (47, 197, 237))
@@ -35,7 +43,8 @@ def lock_progress(image):
         image (np.ndarray): Screenshot of star-link mode
 
     Returns:
-        int | None: Star-link catches of the locked species so far, 0 to LIMIT; None if no banner shows or it fades
+        int | None: Star-link catches of the locked species so far, 0 to LIMIT; None if no banner shows or it fades. A 0
+            is a line not drawn yet or a blue scene, the game shows no number for a species never caught
     """
     for (x1, y1, x2, y2), (y, above, zero) in zip(STRIPS, LINES):
         hue, sat, val = cv2.split(cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV))
@@ -44,6 +53,22 @@ def lock_progress(image):
         if ((hue >= 94) & (hue <= 107) & (sat > 140) & (val > 150)).mean() >= STRIP_SHARE:
             return _line_count(image, y, above, zero)
     return None
+
+
+def is_numbered(image):
+    """
+    Args:
+        image (np.ndarray): Screenshot of star-link mode, a kibo locked
+
+    Returns:
+        bool: If the bonus rows stand where they are below a banner: this species was star-linked before, whether the
+            number can be read yet or not. The line under it grows for a moment (live 12-27: 1/5 read as none, and a
+            second one of a kind took one of the last places)
+    """
+    x1, y1, x2, y2 = ROW_BELOW
+    luma = rgb2luma(np.ascontiguousarray(image[y1:y2, x1:x2]))
+    return any(cv2.matchTemplate(luma, template.image_luma, cv2.TM_CCOEFF_NORMED).max() >= template.similarity
+               for template in get_button(LOCK_BONUS).templates)
 
 
 def _line_count(image, y, above, zero):

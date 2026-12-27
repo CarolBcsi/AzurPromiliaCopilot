@@ -142,7 +142,7 @@ class There(KiboCatch):
 def plates(monkeypatch):
     now = []
 
-    def catch_plates(image):
+    def catch_plates(image, **kwargs):
         return [KiboPlate(icon=(CROSSHAIR[0], 200), similarity=.9)] if now[0].view == 'kibo' else []
     monkeypatch.setattr(kibo_module, 'catch_plates', catch_plates)
     monkeypatch.setattr(kibo_module, 'plate_scale', lambda image, plate: .98)
@@ -166,7 +166,7 @@ class TestLook:
         # 5 m to the right of the middle of the camp, as the camera 5 m behind her has it: not the 13 degrees of the
         # picture, for her it is 17
         x = 640 + 623.5 * 5 / (16 + 5)
-        monkeypatch.setattr(kibo_module, 'catch_plates', lambda image: [
+        monkeypatch.setattr(kibo_module, 'catch_plates', lambda image, **kwargs: [
             KiboPlate(icon=(x - KiboPlate((0, 0), 1.).body[0], 200), similarity=.9)])
         main, bearing = self.look(plates, ['kibo'])
         assert bearing == pytest.approx(math.degrees(math.atan2(5, 16)), abs=1.)
@@ -228,7 +228,7 @@ class TestLook:
 
     def test_of_several_plates(self, monkeypatch):
         main = There()
-        monkeypatch.setattr(kibo_module, 'catch_plates', lambda image: ['?', '嘻哈蝠', '笑面蝠'])
+        monkeypatch.setattr(kibo_module, 'catch_plates', lambda image, **kwargs: ['?', '嘻哈蝠', '笑面蝠'])
         ranks = {'?': 1, '嘻哈蝠': 0, '笑面蝠': 2}
         assert main._kibo_plates_wanted(ranks.get) == ['笑面蝠']
         ranks['笑面蝠'] = 0
@@ -337,7 +337,7 @@ class TestWay:
         assert main.log == []
 
     def test_no_runs_from_there(self, main, monkeypatch):
-        monkeypatch.setattr(kibo_module, 'guard_plates', lambda image: [])
+        monkeypatch.setattr(kibo_module, 'guard_plates', lambda image, **kwargs: [])
         main.minimap.position, main.kibo_stand = STAND.position, STAND
         main.kibo_sighted = {'metres': None}
         caps = []
