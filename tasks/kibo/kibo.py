@@ -654,6 +654,10 @@ class KiboCatch(
         # Of this look, a stand whose view needs no lift knows nothing of it
         self.kibo_view_stuck = False
         stand = self.kibo_stand_here()
+        if stand is not None and stand.rise is None and stand is self.kibo_stand_next and not pack \
+                and self.kibo_stand_into(wanted):
+            # Where a plate came in sight, or None in the middle of the camp
+            stand = self.kibo_stand
         if stand is not None:
             bearing = self._kibo_look_stand(stand, wanted)
             if bearing is not None or pack or self.kibo_bar_bearing is not None:
@@ -706,7 +710,8 @@ class KiboCatch(
                 return bearing
         logger.info('No kibo in sight')
         self.kibo_sighted_plate = None
-        if self.kibo_stand is not None and not pack and self.kibo_bar_bearing is None and self.kibo_stand_into():
+        if self.kibo_stand is not None and not pack and self.kibo_bar_bearing is None \
+                and self.kibo_stand_into(wanted):
             # Stopped short of the place outside of their alarm, or gone from it
             return self.kibo_look(wanted)
         return None

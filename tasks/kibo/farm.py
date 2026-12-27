@@ -88,6 +88,8 @@ STAND_BACK_SECONDS = 8
 # there takes (live 12-27). Not on the way into a camp: short of it no plate shows, and it would count as empty
 STAND_BLOCKED = 25.
 STAND_INTO_SECONDS = 10
+# Between two looks for a plate on the way in. She runs 5 m a second, and the plates show from PLATE_SHOWN on
+STAND_AHEAD_SECONDS = .3
 # Metres further out than the stand from which she still goes into the camp: a walk that ends short of it, STOP_BLOCKED,
 # or steps back from a fight. Farther off she looks for something else
 STAND_GONE = 12.
@@ -1031,6 +1033,9 @@ class KiboFarmMixin(WalkLimitMixin):
     kibo_stand = None
     # On a short walk between the two
     _kibo_stand_walks = False
+    # On the way into the camp: (the wanted plates as of kibo_look(), Timer of the looks), and if one came in sight
+    _kibo_into = None
+    _kibo_ahead = False
     # If the camp of the last plan is high above the ground and no place nearby shows it: that is no empty one
     kibo_no_stand = False
     # time.time() of the last look at the big map for special kibo markers (shiny hunt)
@@ -1284,9 +1289,31 @@ class KiboFarmMixin(WalkLimitMixin):
             self._kibo_stand_goto(stand.position, threshold=2., timeout=STAND_BACK_SECONDS,
                                   blocked_threshold=STAND_BLOCKED)
 
-    def kibo_stand_into(self):
+    def nav_interrupts(self):
+        checks = super().nav_interrupts()
+        return checks if self._kibo_into is None else checks + [self.is_kibo_ahead]
+
+    def is_kibo_ahead(self):
         """
-        From the place outside of their alarm into the camp, where she looks round. Once for each way there.
+        Returns:
+            bool: If a wanted plate shows on the way into the camp
+        """
+        wanted, timer = self._kibo_into
+        if not timer.reached():
+            return False
+        timer.reset()
+        self._kibo_ahead = bool(self._kibo_plates_wanted(wanted))
+        return self._kibo_ahead
+
+    def kibo_stand_into(self, wanted=None):
+        """
+        From the place outside of their alarm into the camp, where she looks round. All 102 of these places are 16 m and
+        more off and the plates show from PLATE_SHOWN on, so nothing is looked for there. The way ends as soon as a
+        plate shows: that is a new `kibo_stand`, star-link reaches it from there and she has hardly been noticed. From
+        that one on she goes all the way.
+
+        Args:
+            wanted (callable): See kibo_look()
 
         Returns:
             bool: If she went
@@ -1299,8 +1326,19 @@ class KiboFarmMixin(WalkLimitMixin):
         if stand is None or here is None or math.dist(here, stand.camp) > stand.metres + STAND_GONE \
                 or self.is_special_here(census=False):
             return False
-        logger.info(f'No kibo in sight from {math.dist(here, stand.camp):.0f} m, into the camp')
-        self._kibo_stand_goto(stand.camp, threshold=self.STOP_THRESHOLD, timeout=STAND_INTO_SECONDS)
+        logger.info(f'Into the camp, {math.dist(here, stand.camp):.0f} m')
+        self._kibo_ahead = False
+        if stand is self.kibo_stand_next:
+            self._kibo_into = wanted, Timer(STAND_AHEAD_SECONDS).start()
+        try:
+            self._kibo_stand_goto(stand.camp, threshold=self.STOP_THRESHOLD, timeout=STAND_INTO_SECONDS)
+        finally:
+            self._kibo_into = None
+        here = self.minimap.position
+        if self._kibo_ahead and here is not None:
+            metres = math.dist(here, stand.camp)
+            logger.info(f'A kibo in sight {metres:.0f} m from the camp, no step nearer')
+            self.kibo_stand = stand._replace(position=tuple(here[:2]), metres=metres)
         return True
 
     def kibo_stand_here(self):
