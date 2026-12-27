@@ -129,7 +129,7 @@ class BossCards:
     @classmethod
     def for_config(cls, config):
         return cls(ConfigFile(config, 'kibo_boss_cards'), readonly=bool(getattr(config, 'is_template_config', False)),
-                   limit=config.KiboCollect.BossCards)
+                   limit=config.cross_get('KiboCollect', 'KiboCollect', 'BossCards', default=10))
 
     def _today(self):
         if self.day != server_day():

@@ -34,7 +34,7 @@ from tasks.kibo.special import LEFT_SECONDS, is_special_left
 from tasks.kibo.stand import SAME_CAMP, attackers_near, camp_stand
 from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, HIGH_LOOK, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights,
-    camp_reborn, figure_species, near_world_boss, only_found)
+    camp_reborn, figure_species, near_world_boss, only_found, species_around)
 from tasks.kibo.walk_limit import DETOUR, ON_FOOT, TELEPORT_SECONDS, WalkLimitMixin
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, MapRegion, Teleport
@@ -1643,10 +1643,12 @@ class KiboFarmMixin(WalkLimitMixin):
     def farm_neighbours(self, spot, species):
         """
         Returns:
-            set[int] | None: Star-link catches of the other species at the stop, None if one was never read
+            set[int] | None: Star-link catches of all other species around the stop, None if one was never read
         """
         record = self.kibo_catch_record()
-        numbers = {record.count(s) for s in getattr(spot, 'wants', ()) if s != species.id}
+        # `wants` has lost those that are too strong for the team
+        there = species_around(spot.target, trial=self.kibo_trial) | set(getattr(spot, 'members', ()))
+        numbers = {record.count(s) for s in there if s != species.id}
         return None if None in numbers else numbers
 
     def kibo_card_slipped(self, species, rate):

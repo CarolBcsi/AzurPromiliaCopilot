@@ -18,7 +18,7 @@ from tests.kibo.test_farm import StubFarmKibo, _FakeDev
 
 
 def camp(key='camp', position=(0., 0.)):
-    target = SimpleNamespace(key=key, item_id=1)
+    target = SimpleNamespace(key=key, item_id=1, plane=100000, position=position)
     return FarmSpot(key, 'fight', KiboSpecies.find('普隆'), 100000, position, target=target)
 
 

@@ -192,8 +192,12 @@ AIM_SAME = 120
 # The plate of the locked kibo stands over the crosshair, within so many px across once the aim is on its body
 # (AIM_ON and the widest of AIM_PATTERN); on five frames of a lock 5 to 18
 AIM_OVER = 40
-# Seconds after a star-link in which a card missing from the column without a throw is one that flew at its end
-CARD_SLIP_SECONDS = 600
+# px of a lock on the way to a plate: the aim assist reaches about 127. Farther off it is another kibo she turns past
+AIM_WAY = 150
+# Seconds after the finger went up in which a card missing from the column without a throw is one that flew right then.
+# Before that it may be in the air: thrown at nothing it is back after 4 to 5 s (12-25 to 12-27: 11 of 20 reads right
+# after a step up had one less, at least 5 of them had it back at the next catch)
+CARD_SLIP_SECONDS = 10, 600
 # Where the throws at one kibo go, screen px from the body point under its plate: a miss costs nothing (the card
 # comes back) and the kibo stays, so each throw tries the next point: lower first (the plate floats above the
 # body, a throw at the plate passes over it), then left / right, then wider
@@ -605,9 +609,9 @@ class KiboCatchUI(UI):
     knocked_out = 0
     # If the last aim ended on the red X: the view is turned far up and round after it
     aim_cancelled_x = False
-    # The card in hand when the finger last went up without a throw, at the end of a catch() or for a stronger card:
-    # (card id, count, time, rate of the last lock, KiboSpecies or None, if at a boss that counts them)
-    _card_left = None
+    # Cards that were in hand when the finger last went up without a throw, at the end of a catch() or for a stronger
+    # card: card id -> (count, time, rate of the last lock, KiboSpecies or None, if at a boss that counts them)
+    _cards_left = None
     # Finger offset of the last throw released by starlink_aim()
     aim_offset = (0, 0)
     # Degrees the aims of this catch() turned the view up so far. It stays there: after them the world HUD looks up too
@@ -1687,7 +1691,8 @@ class KiboCatchUI(UI):
             body = plate.body
             ex, ey = body[0] + offset[0] - CROSSHAIR[0], body[1] + offset[1] - CROSSHAIR[1]
             looks.append(((ex, ey), hold.offset))
-            if not leave and self.is_target_aimed() and (offset == (0, 0) or max(abs(ex), abs(ey)) <= AIM_OVER):
+            if not leave and self.is_target_aimed() and (
+                    max(abs(ex), abs(ey)) <= (AIM_WAY if offset == (0, 0) else AIM_OVER)):
                 logger.info(f'Star-link lock on the way to {plate}, {ex:+d},{ey:+d} px off')
                 self.aim_last = (plate.icon, offset)
                 return True
@@ -2207,28 +2212,52 @@ class KiboCatchUI(UI):
             row['result'] = 'caught' if caught else 'hit_failed'
         logger.info(f'Star-link hit at {row["rate"]}%, {row["panel"]}/{LIMIT} before: {row["result"]}')
 
-    def card_slip_check(self):
+    def card_left(self, card, count, species, boss=False):
         """
-        After the cards were read: one less of the kind that was in hand when the finger last went up, and no throw in
-        between, flew right then (one for sure on 12-27, by the numbers up to 10 of 280 star-links from 12-25 on). What
-        came of it is not known here: the place in the house counts as taken, and kibo_card_slipped() is told.
+        The finger went up without a throw, for card_slip_check().
+
+        Args:
+            card (int | None): Card id, None if not known
+            count (int | None): Before that
+            species (KiboSpecies | None):
+            boss (bool): If at a boss that BossCards counts
         """
-        left, self._card_left = self._card_left, None
-        if left is None or time.time() - left[2] > CARD_SLIP_SECONDS:
+        if card is None or count is None:
             return
-        card, count, _, rate, species, boss = left
+        self._cards_left = self._cards_left or {}
+        if card in self._cards_left:
+            # Not judged yet, and no throw with it since: the count of now may lack one that is in the air
+            count = max(count, self._cards_left[card][0])
+        self._cards_left[card] = count, time.time(), self.aim_rate, species, boss
+
+    def card_slip_check(self, read):
+        """
+        After the cards were read: one less of a kind that was in hand when the finger went up, and no throw in
+        between, flew right then (12-25 to 12-27: two of 215 star-links, one of them for sure). What came of it is not
+        known here: the place in the house counts as taken, and kibo_card_slipped() is told.
+
+        Args:
+            read (float): When the reading of the cards began
+        """
+        soon, late = CARD_SLIP_SECONDS
         ids = self._last_slot_cards or {}
-        now = next((slot.count for slot in self._card_slots or () if ids.get(slot.index) == card), None)
-        # Any other difference is a number misread, cards made or used elsewhere
-        if now != count - 1:
-            return
-        logger.warning(f'上次取消瞄准时飞出去了一张星结卡，剩 {now} 张，可能抓到了 / a card flew when the last aim '
-                       f'was cancelled, it may have caught {species.cn if species is not None else "a kibo"}')
-        self.kibo_box_full_record().came_in()
-        if boss:
-            # None after the run it belonged to
-            (self.boss_cards or BossCards.for_config(self.config)).slipped()
-        self.kibo_card_slipped(species, rate)
+        counts = {ids.get(slot.index): slot.count for slot in self._card_slots or ()}
+        for card, (count, at, rate, species, boss) in list((self._cards_left or {}).items()):
+            if read - at < soon or card not in counts and read - at <= late:
+                continue
+            del self._cards_left[card]
+            now = counts.get(card)
+            # Any other difference is a number misread, cards made or used elsewhere
+            if read - at > late or now != count - 1:
+                continue
+            logger.warning(f'上次取消瞄准时飞出去了一张星结卡，{count} 张剩 {now} 张，可能抓到了 / a card flew when an '
+                           f'aim was cancelled {read - at:.0f} s ago, {count} before and {now} now, it may have caught '
+                           f'{species.cn if species is not None else "a kibo"}')
+            self.kibo_box_full_record().came_in()
+            if boss:
+                # None after the run it belonged to
+                (self.boss_cards or BossCards.for_config(self.config)).slipped()
+            self.kibo_card_slipped(species, rate)
 
     def kibo_card_slipped(self, species, rate):
         """
@@ -2589,8 +2618,10 @@ class KiboCatchUI(UI):
                     continue
                 if result is not None:
                     sky_timer.start()
-                    if high_pitch and not pitch_leveled and (up is None or sky_timer.reached()):
-                        # Bright blue sky after a high-elevation throw can mask top-left MAIN_GOTO_MENU
+                    waits = up is not None or self.aim_cancelled_x
+                    if (high_pitch or self.aim_cancelled_x) and not pitch_leveled and (
+                            not waits or sky_timer.reached()):
+                        # Bright blue sky after a high-elevation throw or the red X can mask top-left MAIN_GOTO_MENU
                         self._level_camera_pitch()
                         pitch_leveled = True
                         continue
@@ -2711,6 +2742,7 @@ class KiboCatchUI(UI):
                     logger.info(f'Star-link obstructed ({sidesteps}/2), sidestepping {turn:+d} deg inside Star-link')
                     self.joystick.hold(bearing, 0.7, run=False)
             if not card_checked:
+                selected = time.time()
                 try:
                     start = {}
                     if card_min_index > 0:
@@ -2742,7 +2774,7 @@ class KiboCatchUI(UI):
                     card_can_upgrade = False
                 thrown_card = (self._last_slot_cards or {}).get(slot.index)
                 card_checked = True
-                self.card_slip_check()
+                self.card_slip_check(selected)
             aim_use_plates = (not boss) if use_plates is None else bool(use_plates)
             pattern = AIM_PATTERN if (aim_use_plates or boss) else AIM_PATTERN_FLY
             offset = pattern[thrown % len(pattern)]
@@ -2793,9 +2825,8 @@ class KiboCatchUI(UI):
                     self.aim_zero_rate and not self.aim_zero_why and stronger)
                 if better and card_upgrades < MAX_WILD_CARD_UPGRADES:
                     # On from a 0 % it climbs as usual: the next card may have next to nothing too
-                    if thrown_card is not None and (stock_synced or not thrown):
-                        self._card_left = (
-                            thrown_card, card_count, time.time(), self.aim_rate, wanted, boss_cards is not None)
+                    if stock_synced or not thrown:
+                        self.card_left(thrown_card, card_count, wanted, boss=boss_cards is not None)
                     card_can_upgrade = True
                     card_upgrades += 1
                     card_min_index = card_slot_index + 1
@@ -2817,6 +2848,8 @@ class KiboCatchUI(UI):
             thrown += 1
             unread_left -= not self.aim_rate
             self.kibo_seen = True
+            # From here on one less is this throw
+            (self._cards_left or {}).pop(thrown_card, None)
             throw_timer.reset()
             settle_timer.reset()
             release_timer.reset()
@@ -2867,10 +2900,8 @@ class KiboCatchUI(UI):
         lost.add(self.throws_log, special=not keep_room)
         if boss_cards is not None:
             boss_cards.add(self.throws_log)
-        if thrown_card is not None and card_count is not None and (
-                stock_synced or not self.throws_log
-                or self.throws_log[-1]['result'] in ('miss_refunded', 'hit_failed')):
-            self._card_left = thrown_card, card_count, time.time(), self.aim_rate, wanted, boss_cards is not None
+        if stock_synced or not self.throws_log or self.throws_log[-1]['result'] in ('miss_refunded', 'hit_failed'):
+            self.card_left(thrown_card, card_count, wanted, boss=boss_cards is not None)
         self.aim_frames_save(result, boss=bool(boss))
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')

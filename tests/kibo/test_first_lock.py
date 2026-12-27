@@ -11,10 +11,12 @@ import pytest
 
 from tasks.kibo import catch
 from tasks.kibo.catch import CROSSHAIR, KiboCatchUI
+from tasks.kibo.collect import collect_stops
 from tasks.kibo.farm import KiboFarmMixin
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.lost_cards import BossCards
 from tasks.kibo.plate import KiboPlate
+from tasks.kibo.target import species_around
 from tests.kibo.test_aim_closed import frame, player
 from tests.kibo.test_catch import _StubCatchUI, _StubTimer
 from tests.kibo.test_farm_special import camp, main as main  # noqa: F401 (the fixture)
@@ -174,11 +176,10 @@ class TestFingerUp:
 class TestOnTheWay:
     @pytest.fixture
     def ui(self, monkeypatch):
-        # The body 200 px right of the crosshair
-        plate = KiboPlate((CROSSHAIR[0] + 200, 200), .9)
-        monkeypatch.setattr(catch, 'guard_plates', lambda image: [plate])
         ui = _Hold([True])
         ui.locked = True
+        self.right = 100
+        monkeypatch.setattr(catch, 'guard_plates', lambda image: [KiboPlate((CROSSHAIR[0] + self.right, 200), .9)])
         return ui
 
     def turns(self, ui, **kwargs):
@@ -188,6 +189,11 @@ class TestOnTheWay:
     def test_stops_at_a_lock(self, ui):
         assert self.turns(ui) == (True, False)
 
+    def test_goes_on_past_one_far_from_the_plate(self, ui):
+        # Whoever stands there, it is not the one with the plate, and nobody read its name
+        self.right = 200
+        assert self.turns(ui) == (False, True)
+
     def test_leaves_another_ones_lock(self, ui):
         assert self.turns(ui, leave=True) == (False, True)
 
@@ -196,68 +202,112 @@ class TestOnTheWay:
 
 
 class _Slip(_StubCatchUI):
-    def __init__(self, left, count=25):
+    def __init__(self, count=25, card=1000083, **left):
         super().__init__(card_counts=(count, count))
-        self._card_left = left
+        self._last_slot_cards = {2: card}
         self._card_slots = [SimpleNamespace(index=2, count=count)]
-        self.box = SimpleNamespace(came_in=Mock(), full=False)
+        self._cards_left = {card: entry(count) for card, count in left.pop('left', {}).items()}
+        self.box = SimpleNamespace(came_in=Mock(), room=Mock(), full=False)
         self.kibo_box_full_record = lambda: self.box
         self.told = []
         self.kibo_card_slipped = lambda species, rate: self.told.append((species, rate))
 
+    def look(self, count, after, card=1000083):
+        """The column read so many seconds after the finger went up at 0"""
+        self._last_slot_cards, self._card_slots = {2: card}, [SimpleNamespace(index=2, count=count)]
+        self.card_slip_check(after)
+        return len(self.told)
 
-def left(count, ago=5., card=1000083, boss=False):
-    return card, count, time.time() - ago, 100., RAY, boss
+
+def entry(count, boss=False):
+    return count, 0., 100., RAY, boss
+
+
+BLUE, GREEN = 1000083, 1000082
 
 
 class TestSlip:
-    @pytest.mark.parametrize('before, told', [
-        (left(26), True),
-        # Came back, was read wrong, is another card, too long ago, nothing before
-        (left(25), False), (left(28), False), (left(24), False), (left(26, card=1000082), False),
-        (left(26, ago=700), False), (None, False),
+    @pytest.mark.parametrize('looks, told', [
+        # In the air: it comes back after 4 to 5 s
+        ([(47, 2), (48, 12)], 0), ([(48, 2), (48, 12)], 0),
+        # Gone, told once
+        ([(47, 12), (47, 20)], 1), ([(47, 2), (47, 12), (47, 20)], 1),
+        # Read wrong, made or used elsewhere, too long ago
+        ([(50, 12)], 0), ([(46, 12)], 0), ([(47, 700)], 0),
     ])
-    def test_one_card_less(self, before, told):
-        ui = _Slip(before)
-        ui.card_slip_check()
-        assert ui.told == [(RAY, 100.)] * told and ui.box.came_in.called == told
-        assert ui._card_left is None
-        # Told once
-        ui.card_slip_check()
-        assert len(ui.told) == told
+    def test_one_card_less(self, looks, told):
+        ui = _Slip(left={BLUE: 48})
+        for count, after in looks:
+            ui.look(count, after)
+        assert ui.told == [(RAY, 100.)] * told and ui.box.came_in.call_count == told
+
+    def test_two_kinds(self):
+        # Green let go for blue: each has its own number, and what is not in the column stays open
+        ui = _Slip(left={GREEN: 48, BLUE: 20})
+        assert ui.look(20, 12) == 0 and set(ui._cards_left) == {GREEN}
+        assert ui.look(47, 30, card=GREEN) == 1 and not ui._cards_left
+
+    def test_let_go_again_while_one_is_in_the_air(self, monkeypatch):
+        ui = _Slip()
+        ui.aim_rate = 100.
+        now = [0.]
+        monkeypatch.setattr(catch, 'time', SimpleNamespace(time=lambda: now[0]))
+        ui.card_left(BLUE, 48, RAY)
+        now[0] = 3.
+        ui.card_left(BLUE, 47, RAY)
+        # From the last time the finger went up, by the number before all of it
+        assert ui._cards_left[BLUE][:2] == (48, 3.)
+        assert ui.look(47, 12.) == 0 and ui.look(48, 14.) == 0 and not ui._cards_left
+        ui.card_left(None, 47, RAY)
+        ui.card_left(BLUE, None, RAY)
+        assert not ui._cards_left
+
+    def test_a_throw_uses_a_card(self, monkeypatch):
+        monkeypatch.setattr(catch, 'Timer', _StubTimer)
+        ui = _Slip(count=48, left={BLUE: 48})
+        ui.card_counts = [48, 47]
+        ui._cards_left[BLUE] = 48, time.time(), 100., RAY, False
+        assert ui.catch(card='blue', reserve=5, throws=1) == 'caught'
+        assert ui._cards_left[BLUE][0] == 47 and not ui.told
 
     def test_at_a_boss(self, monkeypatch):
         saved = []
-        file = SimpleNamespace(exists=lambda: False, save=saved.append)
-        cards = BossCards(file, limit=10)
+        cards = BossCards(SimpleNamespace(exists=lambda: False, save=saved.append), limit=10)
         cards.begin()
         cards.add([{'result': 'hit_failed'}])
-        ui = _Slip(left(26, boss=True))
-        ui.boss_cards = cards
-        ui.card_slip_check()
+        ui = _Slip()
+        ui._cards_left, ui.boss_cards = {BLUE: entry(26, boss=True)}, cards
+        assert ui.look(25, 12) == 1
         assert cards.cards == 2 and cards.left() == 8 and saved[-1]['cards'] == 2
         cards.begin()
         cards.add([{'result': 'unknown'}])
         assert cards.cards == 3
         # After the run it belonged to
-        ui._card_left, ui.boss_cards = left(26, boss=True), None
+        ui._cards_left, ui.boss_cards = {BLUE: entry(26, boss=True)}, None
         monkeypatch.setattr(BossCards, 'for_config', classmethod(lambda cls, config: cards))
-        ui.card_slip_check()
-        assert cards.cards == 4
+        assert ui.look(25, 12) == 2 and cards.cards == 4
 
     def test_from_one_catch_to_the_next(self, monkeypatch):
         monkeypatch.setattr(catch, 'Timer', _StubTimer)
-        ui = _Slip(None, count=26)
+        ui = _Slip(count=26)
         ui.starlink_aim = lambda **kwargs: False
-        assert ui.catch(card='blue', reserve=5, goal=1, wanted=RAY) == 'none' and not ui.told
-        ui.card_counts, ui._last_slot_cards, ui.in_starlink = [25], {2: 1000083}, True
 
-        def cards(**kwargs):
-            ui._card_slots = [SimpleNamespace(index=2, count=25)]
-            return _StubCatchUI.starlink_card_set(ui)
-        ui.starlink_card_set = cards
-        assert ui.catch(card='blue', reserve=5, goal=1, wanted=RAY) == 'none'
-        assert [species for species, _ in ui.told] == [RAY]
+        def visit(count):
+            ui.card_counts, ui.in_starlink = [count], True
+            ui._last_slot_cards = {2: BLUE}
+
+            def cards(**kwargs):
+                ui._card_slots = [SimpleNamespace(index=2, count=count)]
+                return _StubCatchUI.starlink_card_set(ui)
+            ui.starlink_card_set = cards
+            assert ui.catch(card='blue', reserve=5, goal=1, wanted=RAY) == 'none'
+            return [species for species, _ in ui.told]
+        # Right after it the card may be in the air
+        assert visit(26) == [] and visit(25) == []
+        count, at, *rest = ui._cards_left[BLUE]
+        assert count == 26
+        ui._cards_left[BLUE] = count, at - 12, *rest
+        assert visit(25) == [RAY]
 
 
 class TestWhoseLock:
@@ -270,9 +320,17 @@ class TestWhoseLock:
 
     @pytest.mark.parametrize('counts, numbers', [
         ({RAY.id: 0, BEAST.id: 3}, {3}), ({RAY.id: 0, BEAST.id: None}, None)])
-    def test_the_neighbours(self, counts, numbers):
-        ui = SimpleNamespace(kibo_catch_record=lambda: SimpleNamespace(count=lambda s: counts[getattr(s, 'id', s)]))
-        assert KiboFarmMixin.farm_neighbours(ui, SimpleNamespace(wants=list(counts)), RAY) == numbers
+    @pytest.mark.parametrize('around', [True, False])
+    def test_the_neighbours(self, monkeypatch, around, counts, numbers):
+        # `wants` has lost the one that is too strong for the team
+        monkeypatch.setattr('tasks.kibo.farm.species_around', lambda spot, trial=None: set(counts) if around else set())
+        ui = SimpleNamespace(kibo_trial=None, kibo_catch_record=lambda: SimpleNamespace(count=counts.get))
+        spot = SimpleNamespace(target=None, wants={RAY.id: 1.}, members={} if around else counts)
+        assert KiboFarmMixin.farm_neighbours(ui, spot, RAY) == numbers
+
+    def test_all_that_live_around_a_stop(self):
+        stop = next(s for s in collect_stops({RAY.id}) if len(s.members) > 1)
+        assert set(stop.members) <= species_around(stop.target)
 
     @pytest.mark.parametrize('species, rate, full, beside', [
         (RAY, 100., {RAY.id}, set()), (RAY, 70., set(), {RAY.id}), (RAY, 0., set(), {RAY.id}),
@@ -319,3 +377,34 @@ def test_the_first_card_by_the_level_of_the_tables(main, monkeypatch, plate):  #
     monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '')
     main.farm_wild_spot(camp(), card='cheapest', goal=1)
     assert main.catch.call_args.kwargs['level'] == 48
+
+
+@pytest.mark.parametrize('cancelled_x, pitched', [(True, 1), (False, 0)])
+def test_a_sky_after_the_red_x_hides_the_hud(monkeypatch, cancelled_x, pitched):
+    """Looking up about 80 degrees, nothing told the world HUD: no level view, and the next task had no page"""
+    monkeypatch.setattr(catch, 'Timer', _StubTimer)
+    ui = _StubCatchUI()
+    looks, ui.sky = [], False
+
+    def aim(**kwargs):
+        ui.aim_cancelled_x, ui.aim_up = cancelled_x, 80.
+        return False
+
+    def leave():
+        ui.in_starlink, ui.sky = False, True
+        return True
+
+    def level():
+        looks.append(ui.waited)
+        ui.sky, ui.aim_up = False, 0.
+
+    def additional():
+        ui.waited += 1
+        return False
+    ui.waited = 0
+    ui.starlink_aim, ui.handle_starlink_exit, ui._level_camera_pitch = aim, leave, level
+    ui.ui_additional = additional
+    ui.is_in_main = lambda: not ui.in_starlink and not ui.sky
+    assert ui.catch(card='blue', reserve=5) == 'none' and len(looks) == pitched
+    # Not at once: star-link mode closes first, a drag then is lost
+    assert not looks or looks[0] >= 2

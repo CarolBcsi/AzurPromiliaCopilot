@@ -283,6 +283,20 @@ def near_camps(spot, metres=NEAR_CAMPS, trial=None):
     return [camp for d, camp in rows if d <= SPOT_LINK] or [camp for d, camp in rows if d <= metres]
 
 
+def species_around(spot, metres=NEAR_CAMPS, trial=None):
+    """
+    Args:
+        spot (RouteTarget):
+        metres (float):
+        trial (bool | None): See camp_fights()
+
+    Returns:
+        set[int]: KiboSpecies ids with a camp there, wanted or not, also those too strong for the team
+    """
+    return {s for camp in _camps(spot.plane, trial) if math.dist(camp.target.position, spot.position) <= metres
+            for s in camp.species}
+
+
 def group_spots(placements, link=SPOT_LINK):
     """
     Group placements into spots that star-link reaches from their middle: the placement with the most others
