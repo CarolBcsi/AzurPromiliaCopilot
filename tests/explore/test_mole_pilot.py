@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tasks.explore.minigames import mole_pilot
+from tasks.explore.minigames import mole, mole_pilot
 from tasks.explore.minigames.mole import wild_beside
 from tasks.explore.minigames.mole_pilot import REACHES, Heading, Pilot, Post, clear, holes_left, plan_post
 from tasks.explore.minigames.mole_sight import CAMERAS
@@ -311,10 +311,14 @@ def test_no_swing_near_the_place_of_a_wild_kibo(wild, rung, struck):
 
 @pytest.mark.parametrize('plid, left, count', [
     (20268, 1, 5), (20016, 1, 6), (12055, 0, 6), (20015, 4, 5), (12056, 0, None), (20267, 0, None), (20505, 0, None)])
-def test_the_holes_beside_wild_kibo_by_the_game_data(plid, left, count):
+def test_the_holes_beside_wild_kibo_by_the_game_data(monkeypatch, plid, left, count):
     spec, holes, _ = mole_sim.course(plid)
     assert len(holes_left(holes, _wild_places(spec, spec.pos))) == left and count in (None, len(holes))
+    assert wild_beside(plid) == (plid == 20015 or plid in mole.NOT_WATCHED)
+    monkeypatch.setattr(mole, 'NOT_WATCHED', ())
+    wild_beside.cache_clear()
     assert wild_beside(plid) == (plid == 20015)
+    wild_beside.cache_clear()
 
 
 def test_a_round_with_a_hole_left_out():

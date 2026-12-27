@@ -3134,7 +3134,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def _mg_playable(self, targets) -> list:
         """
         The targets without the scarecrow, as long as its defence has not been won once (scarecrow.PLAYED), and without
-        the pens of 嘟噜回巢 there is no plan for, and the moles with wild kibo beside most holes. Nothing is recorded.
+        the pens of 嘟噜回巢 there is no plan for, and the moles with wild kibo beside the holes. Nothing is recorded.
         """
         from tasks.explore.minigames import dulu_plan, escort, mole, scarecrow
 

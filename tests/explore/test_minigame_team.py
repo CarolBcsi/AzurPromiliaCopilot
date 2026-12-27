@@ -294,13 +294,13 @@ def test_a_scarecrow_never_won_is_left_out_for_that_reason_only(runner, monkeypa
     assert set(plans) == {3, 24} and not runner.rec.entries
 
 
-def test_moles_with_wild_kibo_beside_most_holes_are_left_out(runner, monkeypatch):
+def test_moles_with_wild_kibo_beside_the_holes_are_left_out(runner, monkeypatch):
     monkeypatch.setattr(mole, 'wild_beside', wild_beside)
     plans = []
     monkeypatch.setattr(region_plan, 'build_region_plan',
                         lambda pid, targets, **kw: plans.extend(t.ref for t in targets) or [])
     runner.sweep_minigame_types([24], record=runner.rec)
-    assert {20267, 12056, 20505, 12055, 20016, 20268} <= set(plans) and 20015 not in plans
+    assert {20267, 12056, 20505} <= set(plans) and not set(plans) & {12055, 20015, 20016, 20268}
     assert not runner.rec.entries
     # Nor by any other way to its solver
     ui = SimpleNamespace(_mg_dismount=lambda: pytest.fail('nothing is done there'))

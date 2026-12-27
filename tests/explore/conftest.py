@@ -24,7 +24,7 @@ def measured_herd(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def moles_everywhere(monkeypatch):
-    """The recorded rounds are from 20015 too, that is not played for now"""
+    """The recorded rounds are from the fields with wild kibo beside a hole too, that are not played for now"""
     from tasks.explore.minigames import mole
 
     monkeypatch.setattr(mole, 'wild_beside', lambda plid: False)

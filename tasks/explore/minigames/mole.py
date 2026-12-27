@@ -116,6 +116,10 @@ PLATE_RECHECK = .6
 # This share of the holes has to be far enough from the wild kibo (mole_pilot.WILD_OFF) for a round. 20268 and 20016
 # have one hole of 5 and 6 beside one, 20015 has four of 5
 HOLES_FREE = .6
+# Wild kibo live near these, 2.5 to 6.9 m from a hole, and they walk up to 20 m about: whatever holes are left out, only
+# the look for plates protects them. Not played before a watched visit showed if they go away for the round, as they do
+# for the scarecrow defence. At the others they live 11 m away and more
+NOT_WATCHED = (12055, 20016, 20268)
 # Seconds without a swing after a plate
 PLATE_QUIET = 2.5
 
@@ -648,16 +652,18 @@ def _step_off_sign(ui, spec, sign, holes):
 def wild_beside(plid):
     """
     Returns:
-        bool: If wild kibo live beside too many holes of a field to play it
+        bool: If a field is left out for the wild kibo beside its holes
     """
+    if plid in NOT_WATCHED:
+        return True
     spec = minigame_spec(plid)
     holes = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770)]
     return len(holes_left(holes, _wild_places(spec, spec.pos))) > (1. - HOLES_FREE) * len(holes)
 
 
 def held_back_log(ids):
-    logger.info(f'阻止捣乱的地息灵 {ids}：大多数洞边几米内有野生奇波，怕误伤特殊奇波，先不打 / '
-                f'T24 {ids}: wild kibo live beside most of the holes, left out for now so that no special one is hit')
+    logger.info(f'阻止捣乱的地息灵 {ids}：洞边几米内有野生奇波，怕误伤特殊奇波，先不打 / '
+                f'T24 {ids}: wild kibo live beside the holes, left out for now so that no special one is hit')
 
 
 def observe_mole(ui, spec):
