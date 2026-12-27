@@ -72,7 +72,7 @@ def mark_chests_checked(ui, spec):
 
 def three_stars(ui, spec):
     """If all rewards of the challenge are won, by the record or by the tick of its tent. None: not readable"""
-    from tasks.explore.minigames.marker import log_marker_tick
+    from tasks.explore.minigames.marker import TentObservation, log_marker_tick
 
     record, entry = _entry(ui, spec)
     best = _stack_file(record).load().get('best', {}).get(str(spec.id), 0) if record is not None else 0
@@ -81,6 +81,11 @@ def three_stars(ui, spec):
         return True
     if ui._mg_ticked is not None:
         return ui._mg_ticked
+    # 12-25 and 12-27: six of eleven looks from beside the tower gave nothing, and it stayed for another day
+    way = getattr(ui, '_minimap_target_obs', None)
+    if isinstance(way, TentObservation) and way.target_key == spec.to_route_target().key and way.open:
+        logger.info(f'T16 pl={spec.id}: open, the tent had no tick on {way.unticked} pictures on the way here')
+        return False
     return log_marker_tick(ui, spec, 'with a tower', back=True)
 
 
