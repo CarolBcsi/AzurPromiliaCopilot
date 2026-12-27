@@ -1094,8 +1094,25 @@ def test_an_unread_plate_on_a_picture_without_a_direction_is_not_hidden_by_a_kno
     # The known one out of view, the cone not read, an unread one there
     now = _looks(before, [[_at(5., 'unknown', '云')]], camera=None, now=now)
     assert before.unread()
+    # Missed on a second picture without a direction, then on some with one
+    now = _looks(before, [[]], camera=None, now=now)
+    assert before.unread()
+    now = _looks(before, [[]] * (scarecrow.PLATE_LOOKS - 1), camera=250., now=now)
+    assert before.unread()
     _looks(before, [[]], camera=250., now=now)
     assert not before.unread()
+
+
+@pytest.mark.parametrize('degrees, name, found', [(0., '小岩蹄', False), (-60., '浮云', True)])
+def test_only_a_plate_that_can_be_the_unread_one_ends_the_wait_for_it(degrees, name, found):
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(0., 'ordinary', '小岩蹄')]], camera=100.)
+    now = _looks(before, [[_at(5., 'unknown', '云')]], camera=None, now=now)
+    # The known one at its place is another kibo
+    now = _looks(before, [[_at(0., 'ordinary', '小岩蹄')]], camera=100., now=now)
+    assert before.unread()
+    _looks(before, [[_at(degrees, 'ordinary', name)]], camera=100., now=now)
+    assert before.unread() is not found
 
 
 @pytest.mark.parametrize('empty, seconds, known', [(0, 4., True), (0, 6., False), (5, 1.2, False)])
