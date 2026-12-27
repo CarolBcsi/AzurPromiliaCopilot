@@ -835,11 +835,11 @@ def test_scarecrow_the_nearest_wild_kibo_of_the_posts():
 
 
 def test_scarecrow_strikes_nothing_near_the_place_of_a_wild_kibo(monkeypatch):
-    # 20355: 13 m out towards the wild kibo 27.6 m away she is 14.6 m from it, within the 14 m she may fight in
-    ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 7 + ['end'] * 3, 20355)
+    # 20394: 11 m out towards the wild kibo 22.8 m away she is 11.8 m from it, within the 12 m she may fight in
+    ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 7 + ['end'] * 3, 20394)
     wild = min(WILD_PLACES(spec, anchor), key=lambda w: math.dist(w, anchor[:2]))
     monkeypatch.setattr(scarecrow, '_wild_places', WILD_PLACES)
-    out = 13. / math.dist(wild, anchor[:2])
+    out = 11. / math.dist(wild, anchor[:2])
     near = tuple(a + (w - a) * out for a, w in zip(anchor[:2], wild))
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=near if 6 <= ui.now <= 7 else anchor[:2], similarity=.95, inlier=.8, camera=0., local=True,
@@ -868,3 +868,240 @@ def test_scarecrow_stays_at_the_post_if_a_lane_ends_beside_a_wild_kibo(monkeypat
     ui._mg_move_to = Mock(return_value=True)
     assert ui.solve_t23_defense_wave(spec) == DONE
     assert all(math.dist(c.args[1][:2], anchor[:2]) < 3. for c in ui._mg_move_to.call_args_list)
+
+
+def test_scarecrow_begins_no_strike_further_out_than_one_may_carry_her(monkeypatch):
+    # 20394 12-27 21:09:45: a skill begun 13.7 m from the post took her to 18.8 m
+    ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 8 + ['end'] * 3)
+    out = {5: 12.5, 6: 12.5, 8: 8., 9: None, 10: 6.9}
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(anchor[0] + out.get(int(ui.now), 0.), anchor[1]) if out.get(int(ui.now), 0.) is not None else None,
+        similarity=.95, inlier=.8, camera=0., local=True, plane=spec.plane)
+    struck = []
+    ui.control_step = lambda bars, **kw: struck.append(int(ui.now)) or 'attack'
+    monkeypatch.setattr(scarecrow, '_return_step', lambda *a: None)
+    ui.solve_t23_defense_wave(spec)
+    # 9: her place is not told, and from 8 m one strike more could end beyond 12 m
+    assert struck == [4, 7, 8, 10]
+
+
+@pytest.mark.parametrize('camera, kept', [(162., 163.), (None, None)])
+def test_scarecrow_walks_back_from_the_view_of_this_picture(monkeypatch, camera, kept):
+    # 20394 12-27 21:09:47: the walk began with 327 degrees from before the fight, the view was at 162
+    ui, spec, anchor = _defence(monkeypatch, [])
+    ui.map_camera = 327.
+    ui._mg_move_to = Mock(side_effect=lambda *a, **k: ui.map_camera)
+    assert scarecrow._walk(ui, spec, anchor, camera, 2., 8.) == (
+        None if kept is None else pytest.approx(162. + scarecrow.GotoController.CONE_OFFSET))
+
+
+def test_scarecrow_every_walk_of_the_round_tells_the_view(monkeypatch):
+    ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 5)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(anchor[0] + (20. if ui.now == 5 else 0.), anchor[1]), similarity=.95, inlier=.8, camera=162.,
+        local=True, plane=spec.plane)
+    ui.map_camera, seen = 327., []
+    ui._mg_move_to = lambda *a, **k: seen.append(ui.map_camera) or True
+    ui.solve_t23_defense_wave(spec)
+    # The approach has its own
+    assert seen == [327., (162. + scarecrow.GotoController.CONE_OFFSET) % 360]
+
+
+def _around(monkeypatch, kibo, view=lambda now: 0.):
+    """A round with 60 looks, .4 s apart. `kibo(now)`: direction and kind of the wild kibo there, or None"""
+    from tasks.explore.minigames.plate_identity import PlateReader
+    from tasks.kibo.plate import KiboPlate
+
+    ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 60)
+    ui.turned = 0.
+
+    def camera():
+        return (view(ui.now) + ui.turned) % 360
+
+    def look(self, plates, now):
+        at = kibo(ui.now)
+        off = scarecrow.angle_diff(at[0], camera()) if at else 90.
+        x = 640 + scarecrow.CAMERA_FOCAL * math.tan(math.radians(off)) if abs(off) < 44 else None
+        return [] if x is None else [(KiboPlate((round(x), 200), .8), at[1])]
+
+    def turn(degrees):
+        ui.turned += degrees
+
+    monkeypatch.setattr(PlateReader, 'look', look)
+    ui.joystick.camera_turn_rest = Mock(side_effect=turn)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=anchor[:2], similarity=.95, inlier=.8, camera=camera(), local=True, plane=spec.plane)
+    ui.struck = []
+    ui.control_step = lambda bars, **kw: ui.struck.append(ui.now) or 'attack'
+    ui.control_tap = lambda button: ui.struck.append(ui.now)
+    monkeypatch.setattr(scarecrow, '_wave_bars', lambda image: [SimpleNamespace(center=(640, 200), w=60)])
+    loop = ui.loop
+
+    def quick(**kw):
+        for frame in loop(**kw):
+            ui.now -= .6 if ui.now > 5 else 0.
+            # Another object each time, as each picture is
+            ui.device.image = frame[:1] + frame[1:]
+            yield frame
+
+    ui.loop = quick
+    return ui, spec
+
+
+def test_scarecrow_a_wild_kibo_gone_since_the_start_is_looked_for_before_the_first_strike(monkeypatch):
+    # 20394 12-27: a 浮云 beside the post, gone .2 s after 调查 in the same view
+    ui, spec = _around(monkeypatch, lambda now: (5., 'ordinary') if now <= 2 else None)
+    ui.solve_t23_defense_wave(spec)
+    assert ui.struck and ui.struck[0] >= 4. + scarecrow.PLATE_GONE
+    ui.joystick.camera_turn_rest.assert_not_called()
+
+
+def test_scarecrow_the_view_goes_back_to_where_the_wild_kibo_stood(monkeypatch):
+    ui, spec = _around(monkeypatch, lambda now: (5., 'ordinary') if now <= 2 else None,
+                       view=lambda now: 0. if now <= 2 else 80.)
+    ui.solve_t23_defense_wave(spec)
+    (turn,), _ = ui.joystick.camera_turn_rest.call_args
+    assert turn == pytest.approx(-75., abs=2.) and ui.struck
+
+
+@pytest.mark.parametrize('kind', ['ordinary', 'unknown', 'special'])
+def test_scarecrow_a_wild_kibo_that_stays_for_the_round_ends_it_without_a_strike(monkeypatch, kind):
+    ui, spec = _around(monkeypatch, lambda now: (5., 'ordinary') if now <= 2 else (12., kind))
+    assert ui.solve_t23_defense_wave(spec) == SKIP
+    assert not ui.struck
+
+
+def test_scarecrow_no_strike_if_the_place_of_a_wild_kibo_cannot_be_looked_at(monkeypatch):
+    ui, spec = _around(monkeypatch, lambda now: (5., 'ordinary') if now <= 2 else None,
+                       view=lambda now: 0. if now <= 2 else 80.)
+    ui.joystick.camera_turn_rest = Mock()
+    assert ui.solve_t23_defense_wave(spec) == SKIP
+    assert not ui.struck and ui.joystick.camera_turn_rest.call_count > 3
+
+
+def _at(degrees, kind, text='', word=''):
+    """One plate so far off the centre of the view, and what its name read"""
+    from tasks.explore.minigames.plate_identity import _Track
+    from tasks.kibo.plate import KiboPlate
+
+    plate = KiboPlate((round(640 + scarecrow.CAMERA_FOCAL * math.tan(math.radians(degrees))), 200), .8)
+    raw = 'ordinary' if text in ('浮云', '小岩蹄') else kind
+    return plate, kind, _Track(plate.icon, 0., text, raw, word=word)
+
+
+def _looks(before, pictures, camera=0., now=0., step=.4, started=False):
+    for plates in pictures:
+        before.look([p[:2] for p in plates], camera, now, started, [p[2] for p in plates])
+        now += step
+    return now
+
+
+def test_a_place_counts_as_empty_after_enough_looks_from_the_middle_or_the_same_view():
+    def looks(camera, count, step=.5):
+        before = scarecrow.PlatesBefore()
+        _looks(before, [[_at(36., 'ordinary')]])
+        _looks(before, [[]] * count, camera, 1., step, started=True)
+        return not before.places
+
+    # 36 degrees right of the view it was read in
+    assert looks(0., 4) and looks(36., 4) and looks(18., 4)
+    assert not looks(0., 3) and not looks(0., 4, step=.3) and looks(0., 7, step=.3)
+    # At the edge of another view, out of view, view not known
+    assert not looks(10., 9) and not looks(180., 9) and not looks(None, 9)
+
+
+@pytest.mark.parametrize('kind', ['ordinary', 'unknown'])
+def test_a_kibo_not_seen_any_more_before_the_start_is_still_looked_for_after_it(kind):
+    # The reader misses 6 of 18 plates that are there, so 4 looks without one may only end the reading
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., kind)]] + [[]] * 9)
+    assert not before.unread() and len(before.places) == 1
+    now = _looks(before, [[]] * 3, now=now, started=True)
+    assert before.places
+    _looks(before, [[]] * 2, now=now, started=True)
+    assert not before.places
+
+
+def test_an_unread_kibo_that_shows_again_is_unread_again():
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., 'unknown')]] + [[]] * 6)
+    assert not before.unread()
+    _looks(before, [[_at(8., 'unknown')]], now=now)
+    assert before.unread() and len(before.places) == 1
+
+
+@pytest.mark.parametrize('order', [1, -1])
+def test_an_unread_kibo_beside_an_ordinary_one_stays_unread(order):
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(0., 'ordinary', '小岩蹄'), _at(10., 'unknown', '云')][::order]])
+    assert before.unread() and len(before.places) == 2
+    # Nobody saw its place empty while the other one stands there
+    now = _looks(before, [[_at(0., 'ordinary', '小岩蹄')]] * 20, now=now)
+    assert before.unread() and len(before.places) == 2
+    _looks(before, [[]] * 5, now=now)
+    assert not before.unread()
+
+
+@pytest.mark.parametrize('reads, known', [
+    # 20394 12-27 21:09:15.9 to 17.5
+    ([('浮云', ''), ('云', ''), ('得云', ''), None, ('', ''), ('浮云', '')], True),
+    ([('浮云', ''), ('云', ''), ('得云', ''), ('浮云', ''), ('云', '')], True),
+    # Another name between, a word above one of the two or above one between
+    ([('浮云', ''), ('小吉', ''), ('浮云', '')], False),
+    ([('浮云', ''), ('小岩蹄', ''), ('浮云', '')], False),
+    ([('浮云', 'word'), ('云', ''), ('浮云', '')], False),
+    ([('浮云', ''), ('云', ''), ('浮云', 'word')], False),
+    ([('浮云', ''), ('云', 'word'), ('浮云', '')], False),
+    # More than 5 s apart, once only
+    ([('浮云', '')] + [('云', '')] * 13 + [('浮云', '')], False),
+    ([('浮云', ''), ('云', ''), ('云', '')], False)])
+def test_two_exact_reads_with_parts_of_the_name_between_tell_the_species(reads, known):
+    before = scarecrow.PlatesBefore()
+    _looks(before, [[] if read is None else [_at(5., 'unknown', *read)] for read in reads])
+    assert before.unread() is not known
+
+
+@pytest.mark.parametrize('beside', ['云', '柔风鹰'])
+def test_two_exact_reads_do_not_count_with_a_second_plate_beside_it(beside):
+    kind = 'attacker' if beside == '柔风鹰' else 'unknown'
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., 'unknown', '浮云')], [_at(5., 'unknown', '云'), _at(15., kind, beside)],
+                          [_at(5., 'unknown', '浮云')]])
+    assert before.unread()
+    if kind == 'attacker':
+        # Alone from here on: the last exact read counts
+        _looks(before, [[_at(5., 'unknown', '浮云')]], now=now)
+        assert not before.unread()
+
+
+def test_plates_on_a_picture_without_a_direction_are_kept():
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., 'unknown')]] * 3, camera=None)
+    assert before.unread() and len(before.places) == 1
+    now = _looks(before, [[]] * 9, now=now)
+    assert before.unread()
+    # The next read with a direction is that one
+    now = _looks(before, [[_at(5., 'unknown')]], now=now)
+    assert len(before.places) == 1
+    _looks(before, [[]] * 5, now=now)
+    assert not before.unread()
+
+
+def test_an_unread_plate_on_a_picture_without_a_direction_is_not_hidden_by_a_known_place():
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(0., 'ordinary', '小岩蹄')]], camera=100.)
+    assert not before.unread()
+    # The known one out of view, the cone not read, an unread one there
+    now = _looks(before, [[_at(5., 'unknown', '云')]], camera=None, now=now)
+    assert before.unread()
+    _looks(before, [[]], camera=250., now=now)
+    assert not before.unread()
+
+
+@pytest.mark.parametrize('empty, seconds, known', [(0, 4., True), (0, 6., False), (5, 1.2, False)])
+def test_a_part_of_the_name_keeps_a_kibo_known_for_5_seconds_and_not_after_its_place_was_empty(empty, seconds, known):
+    before = scarecrow.PlatesBefore()
+    now = _looks(before, [[_at(5., 'unknown', '浮云')]] * 2 + [[]] * empty)
+    assert not before.unread()
+    _looks(before, [[_at(5., 'unknown')]] * round(seconds / .4), now=now)
+    assert before.unread() is not known
