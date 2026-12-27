@@ -73,6 +73,14 @@ class Stand(NamedTuple):
         return math.degrees(math.atan2(self.rise or 0., self.metres + CAMERA_BOOM))
 
     @property
+    def away(self):
+        """
+        Returns:
+            float: Metres to the camp, side and height together
+        """
+        return math.hypot(self.metres, self.rise or 0.)
+
+    @property
     def is_over(self):
         """
         Returns:

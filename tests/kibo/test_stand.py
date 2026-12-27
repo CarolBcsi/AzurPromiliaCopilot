@@ -1,6 +1,7 @@
 """Standing outside of the alarm of kibo that attack by themselves"""
 import math
 from dataclasses import replace
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,7 +10,7 @@ import pytest
 from tasks.combat.field import SHUT_STEP_TURNS, FieldCombat
 from tasks.kibo import kibo as kibo_module
 from tasks.kibo import stand as stand_module
-from tasks.kibo.farm import FarmSpot
+from tasks.kibo.farm import STAND_BLOCKED, FarmSpot, KiboFarmMixin
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import CROSSHAIR, KiboCatch
 from tasks.kibo.plate import KiboPlate
@@ -100,6 +101,8 @@ class There(KiboCatch):
         self.kibo_stand = STAND
         self.log = []
         self.hit = False
+        # Places on the way into the camp
+        self.way = []
 
     def shot(self):
         self.view = self.views.pop(0) if self.views else ''
@@ -124,6 +127,13 @@ class There(KiboCatch):
             # As a walk does: is what hits her left to the catch?
             self.log.append('fight' if self.handle_walk_combat() else 'left')
             return ['combat']
+        while self.way and self._kibo_into is not None:
+            # One step and one frame at a time
+            self.minimap.position = self.way.pop(0)
+            self.shot()
+            self._kibo_into[1].limit = 0
+            if self.nav_interrupted():
+                return ['is_kibo_ahead']
         self.minimap.position = waypoints[0].position
         return ['arrive']
 
@@ -189,6 +199,19 @@ class TestLook:
         plates[:] = [main]
         assert main.kibo_look() is None and (0., 0.) not in main.log
 
+    def test_only_the_way_back_ends_at_the_first_thing(self):
+        # Short of the camp no plate shows: ended there, the camp would count as empty
+        walks = []
+        main = SimpleNamespace(goto=walks.append, minimap=SimpleNamespace(position=(0., -8.)), kibo_stand=None,
+                               kibo_stand_next=None, is_special_here=lambda census=True: False, STOP_THRESHOLD=5.)
+        main._kibo_stand_goto = partial(KiboFarmMixin._kibo_stand_goto, main)
+        stand = Stand((0., -16.), (0., 0.), 16.)
+        KiboFarmMixin.kibo_stand_at(main, stand)
+        assert KiboFarmMixin.kibo_stand_into(main)
+        back, into = walks
+        assert back.position == stand.position and back.blocked_threshold == STAND_BLOCKED
+        assert into.position == stand.camp and into.blocked_threshold < STAND_BLOCKED
+
     def test_a_special_kibo_near(self, plates):
         main = There()
         plates[:] = [main]
@@ -210,6 +233,53 @@ class TestLook:
         assert main._kibo_plates_wanted(ranks.get) == ['笑面蝠']
         ranks['笑面蝠'] = 0
         assert main._kibo_plates_wanted(ranks.get) == ['?']
+
+
+class TestInto:
+    """From the planned place, where no plate can show"""
+
+    def look(self, plates, views, **kwargs):
+        main = There(views)
+        plates[:] = [main]
+        main.kibo_stand_next = STAND
+        main.way = [(0., -13.), (0., -10.), (0., -7.)]
+        return main, main.kibo_look(**kwargs)
+
+    def test_a_plate_on_the_way(self, plates):
+        # The second step has it: no look before, no step further, and the throw comes from there
+        main, bearing = self.look(plates, ['', 'kibo', 'kibo'])
+        assert bearing is not None and main.log == [(0., 0.), 'to 0']
+        assert main.minimap.position == (0., -10.) and main.kibo_stand_here().metres == 10. and main._kibo_into is None
+        # The next try there begins with a look, and then she does go all the way
+        main.views, main.log = ['kibo'], []
+        assert main.kibo_look() is not None and main.log == ['to 0']
+        main.log = []
+        assert main.kibo_look() is None and main.log[:2] == ['to 0', (0., 0.)] and 'turn' in main.log
+        assert main.minimap.position == (0., 0.) and main.kibo_stand is None and main.log.count((0., 0.)) == 1
+
+    def test_seen_once_and_gone(self, plates):
+        main, bearing = self.look(plates, ['', 'kibo'])
+        assert bearing is None and main.log[:3] == [(0., 0.), 'to 0', (0., 0.)] and main.kibo_stand is None
+
+    def test_nobody_on_the_way(self, plates):
+        main, bearing = self.look(plates, [])
+        assert bearing is None and main.log[0] == (0., 0.) and set(main.log[1:]) == {'turn'}
+        assert main.minimap.position == (0., 0.) and main.kibo_stand is None
+
+    def test_one_that_is_not_wanted(self, plates):
+        main, bearing = self.look(plates, ['kibo'] * 3, wanted=lambda plate: 0)
+        assert bearing is None and main.minimap.position == (0., 0.)
+
+    def test_a_special_kibo_near(self, plates):
+        main = There()
+        plates[:] = [main]
+        main.kibo_stand_next = STAND
+        main.is_special_here = lambda census=True: True
+        assert main.kibo_look() is None and (0., 0.) not in main.log
+
+    def test_after_a_catch(self, plates):
+        main, bearing = self.look(plates, [], pack=True)
+        assert bearing is None and main.log == ['to 0'] and main.kibo_stand is STAND
 
 
 class TestWay:

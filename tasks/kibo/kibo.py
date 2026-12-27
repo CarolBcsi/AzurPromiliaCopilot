@@ -43,12 +43,12 @@ from tasks.kibo.collect import KiboCollectMixin
 from tasks.kibo.farm import (
     KiboFarmMixin, farm_nowhere, farm_rotation, is_farmable, load_planner_catch_queue, planner_queue_caught,
     species_family)
-from tasks.kibo.high import HIGH_LIFT, sight_of
+from tasks.kibo.high import HIGH_LIFT, HIGH_LIFTS, is_flying_near, sight_of
 from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, kibo_plates_fast, plate_level, plate_scale
-from tasks.kibo.plate_view import PLATE_NEAR, plate_metres
+from tasks.kibo.plate_view import PLATE_FAR_METRES, PLATE_NEAR, is_view_same, plate_metres
 from tasks.kibo.shiny import catch_plates, is_rare_name, is_shiny_name, plate_name
 from tasks.kibo.shut import FIGHT
 from tasks.kibo.special import RARE_SPECIES
@@ -97,6 +97,15 @@ KIBO_APPROACH_SECONDS = 0.6
 KIBO_FACE_SECONDS = 0.15
 # At a Stand: frames looked at, and seconds for the walk into the camp when nothing is seen from there
 STAND_LOOKS = 3
+# A lifted view: seconds she looks for a plate in each of them, birds circle; and the drags at most until the view is
+# seen to turn. All of an empty look takes 13 s
+LIFT_LOOK_SECONDS = 2.5
+LIFT_DRAGS = 2
+# Seconds until the camera has come to rest after a landing, before the first drag
+VIEW_REST_SECONDS = 2.5
+# Turns of the lifted view to the side at a camp of kibo that fly, and seconds in each
+FLYING_TURNS = 4
+FLYING_LOOK_SECONDS = .8
 # A plate whose icon is above this screen y belongs to a kibo still >~9 m away; approach closer before star-link.
 # Note: floating plates of ~1.3-1.8 m tall wild kibos (`猪古力`, `红宝虫`, `迅狼`, `霜刃狼`) project at y=250..310
 # even at 5-8 m (ideal Star-link throw range); setting this to 320 caused 4 blind runs (~13.5 m) past every kibo.
@@ -183,6 +192,10 @@ class KiboCatch(
     kibo_trial = None
     # World bearing of the HP bar that ended a look after a catch, None if none
     kibo_bar_bearing = None
+    # If a lifted look came to nothing because the view did not turn up
+    kibo_view_stuck = False
+    # If an empty camp of kibo that fly gets a look up as well
+    kibo_looks_up = False
     # The plate kibo_look() turned to, None if none
     kibo_sighted_plate = None
     # If the look round at the last spot of the farm or the collection found one
@@ -638,13 +651,19 @@ class KiboCatch(
         """
         self.kibo_lock_off()
         self.kibo_bar_bearing = None
+        # Of this look, a stand whose view needs no lift knows nothing of it
+        self.kibo_view_stuck = False
         stand = self.kibo_stand_here()
+        if stand is not None and stand.rise is None and stand is self.kibo_stand_next and not pack \
+                and self.kibo_stand_into(wanted):
+            # Where a plate came in sight, or None in the middle of the camp
+            stand = self.kibo_stand
         if stand is not None:
             bearing = self._kibo_look_stand(stand, wanted)
             if bearing is not None or pack or self.kibo_bar_bearing is not None:
                 return bearing
             if stand.rise is not None:
-                logger.info('No kibo in sight up there' + ('' if stand.free else ', but something may be in between'))
+                logger.info('No kibo in sight up there' + ('' if not self.kibo_unsure() else ', that tells nothing'))
                 return None
             # Behind something, or nobody there: only from the middle an empty camp is one. With a special kibo here she
             # stays and looks round for it
@@ -684,9 +703,15 @@ class KiboCatch(
                     break
                 continue
             return self._kibo_sight_set(camera, plates)
+        if self.kibo_looks_up and not pack and self.kibo_bar_bearing is None \
+                and is_flying_near(self.minimap.plane, self.minimap.position):
+            bearing = self._kibo_look_up(wanted)
+            if bearing is not None:
+                return bearing
         logger.info('No kibo in sight')
         self.kibo_sighted_plate = None
-        if self.kibo_stand is not None and not pack and self.kibo_bar_bearing is None and self.kibo_stand_into():
+        if self.kibo_stand is not None and not pack and self.kibo_bar_bearing is None \
+                and self.kibo_stand_into(wanted):
             # Stopped short of the place outside of their alarm, or gone from it
             return self.kibo_look(wanted)
         return None
@@ -724,7 +749,8 @@ class KiboCatch(
             if metres is None and stand is not None:
                 bearing = (camera + view_angle(plate.body[0], stand.metres)) % 360
         else:
-            aside, up = sight_of(plate.body, pitch, math.hypot(stand.metres, stand.rise))
+            away = stand.away if stand is not None else PLATE_FAR_METRES - CAMERA_BOOM
+            aside, up = sight_of(plate.body, pitch, away)
             bearing, metres = (camera + aside) % 360, None
         logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}'
                     + (f', {up:.0f} degrees up' if up is not None else '')
@@ -755,35 +781,121 @@ class KiboCatch(
         here = self.minimap.position
         bearing = math.degrees(math.atan2(stand.camp[0] - here[0], stand.camp[1] - here[1])) % 360
         self.camera_set(bearing, threshold=10)
-        pitch = None
-        if stand.is_over:
-            pitch = VIEW_PITCH + HIGH_LIFT
-            self._kibo_view_turn(HIGH_LIFT)
-        self.kibo_sighted_plate = found = None
-        # A plate is missed on a frame now and then
-        for _ in range(STAND_LOOKS):
+        self.kibo_sighted_plate = None
+        if not stand.is_over:
+            # A plate is missed on a frame now and then
+            return self._kibo_look_frames(wanted, stand, frames=STAND_LOOKS)
+        return self._kibo_look_lifted(wanted, stand)
+
+    def _kibo_look_frames(self, wanted=None, stand=None, pitch=None, frames=None, seconds=0.):
+        """
+        Look without a turn.
+
+        Args:
+            wanted (callable): See kibo_look()
+            stand (Stand): Where she looks from
+            pitch (float): Degrees the view looks up if it was lifted, None for the level view
+            frames (int): Screenshots at most, None for as many as fit in `seconds`
+            seconds (float):
+
+        Returns:
+            float | None: See kibo_look()
+        """
+        timer, count = Timer(seconds).start(), 0
+        while count < frames if frames is not None else not (count and timer.reached()):
+            count += 1
             camera = self.minimap.update(self.device.screenshot()).camera
             if camera is None:
                 continue
             if plates := self._kibo_plates_wanted(wanted):
-                found = self._kibo_sight_set(camera, plates, stand, pitch=pitch)
-                break
+                return self._kibo_sight_set(camera, plates, stand, pitch=pitch)
             if self.kibo_bar_bearing is None and (bars := self._kibo_spot_bars()):
                 self.kibo_bar_bearing = self._kibo_bearing(camera, bars[0].x + bars[0].w / 2)
                 logger.info(f'HP bar at bearing {self.kibo_bar_bearing:.0f}: {bars}')
-        if pitch is not None:
-            image = self.device.image
-            self._kibo_view_turn(-HIGH_LIFT)
-            self.device.image = image
+        return None
+
+    def _kibo_look_lifted(self, wanted=None, stand=None, turns=1):
+        """
+        Lift the view, look, lift it once more, look, and level it again. The screenshot stays the one of the look.
+
+        Args:
+            wanted (callable): See kibo_look()
+            stand (Stand): Where she looks from. Without one right below, all of it lifted twice
+            turns (int): Views to the side in the last lift
+
+        Returns:
+            float | None: See kibo_look()
+        """
+        found, lifts = None, 0
+        self._kibo_view_rest()
+        level = self.device.image
+        for lift in range(1, HIGH_LIFTS + 1):
+            if not self._kibo_view_turn(HIGH_LIFT):
+                self.kibo_view_stuck = True
+                break
+            lifts = lift
+            if stand is None and lift < HIGH_LIFTS:
+                continue
+            for k in range(turns if lift == HIGH_LIFTS else 1):
+                if k:
+                    self.joystick.camera_turn(360 / turns)
+                    self.joystick.camera_rest()
+                found = self._kibo_look_frames(
+                    wanted, stand, pitch=VIEW_PITCH + HIGH_LIFT * lift,
+                    seconds=LIFT_LOOK_SECONDS if turns == 1 else FLYING_LOOK_SECONDS)
+                if found is not None:
+                    break
+            if found is not None:
+                break
+        image = self.device.image
+        for _ in range(lifts):
+            if not self._kibo_view_turn(-HIGH_LIFT):
+                logger.warning('The view stays lifted')
+                break
+        if lifts and turns == 1 and not is_view_same(level, self.device.image):
+            # Her head may have come into the picture, or a big kibo. The aim levels what it lifted itself
+            logger.info('The view after the look is not the one from before it')
+        self.device.image = image
         return found
+
+    def _kibo_look_up(self, wanted=None):
+        """
+        At a camp of kibo that fly, after nobody was in the level view: what flies above her.
+
+        Returns:
+            float | None: See kibo_look()
+        """
+        logger.info('No kibo in the level view, they fly here: a look up')
+        return self._kibo_look_lifted(wanted, turns=FLYING_TURNS)
+
+    def _kibo_view_rest(self):
+        """
+        Wait until the view stands: for a second after a landing the game moves the camera by itself, and a drag in
+        that time was lost (live 12-27).
+        """
+        last = self.device.screenshot()
+        for _ in self.loop(timeout=VIEW_REST_SECONDS):
+            if is_view_same(last, self.device.image):
+                break
+            last = self.device.image
 
     def _kibo_view_turn(self, degrees):
         """
-        Turn the view up, or down with negative degrees, and wait until it stands.
+        Turn the view up, or down with negative degrees, and wait until it stands. A drag that was lost is seen by the
+        picture and made once more: the view would be left looking at the ground after the way back.
+
+        Returns:
+            bool: If the view turned
         """
-        self.camera_pitch(degrees)
-        for _ in self.loop(timeout=TURN_SECONDS):
-            pass
+        for _ in range(LIFT_DRAGS):
+            before = self.device.screenshot()
+            self.camera_pitch(degrees)
+            for _ in self.loop(timeout=TURN_SECONDS):
+                pass
+            if not is_view_same(before, self.device.image):
+                return True
+            logger.info(f'The view did not turn by {degrees:.0f} degrees')
+        return False
 
     @staticmethod
     def _kibo_bearing(camera, x):

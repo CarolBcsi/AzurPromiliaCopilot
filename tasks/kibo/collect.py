@@ -599,6 +599,8 @@ class KiboCollectMixin:
         self.kibo_no_card = self.kibo_card_unreadable = self.kibo_box_full = self.collect_closed = False
         # On the way too, only what is proven ordinary is fought
         self.farm_cards_only = True
+        # The farm comes back to its camps all day, a look up at each empty one is not worth it there
+        self.kibo_looks_up = True
         self._farm_card_min = {}
         state = self.kibo_collect_state()
         caught = 0

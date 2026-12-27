@@ -28,12 +28,13 @@ from tasks.kibo.catch_record import first_catches
 from tasks.kibo.high import forget_high, high_camp_at, high_stand
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.plate_view import PLATE_SHOWN
 from tasks.kibo.shut import RIDING, UNSEEN
 from tasks.kibo.special import LEFT_SECONDS, is_special_left
 from tasks.kibo.stand import SAME_CAMP, attackers_near, camp_stand
 from tasks.kibo.target import (
-    FIGHT_REBORN_SECONDS, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights, camp_reborn,
-    figure_species, near_world_boss, only_found)
+    FIGHT_REBORN_SECONDS, HIGH_LOOK, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights,
+    camp_reborn, figure_species, near_world_boss, only_found)
 from tasks.kibo.walk_limit import DETOUR, ON_FOOT, TELEPORT_SECONDS, WalkLimitMixin
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, MapRegion, Teleport
@@ -83,7 +84,12 @@ AT_WILD_SPOT_METRES = 6.0
 STAND_FROM_HERE = 150.
 STAND_SLACK = 3.
 STAND_BACK_SECONDS = 8
+# And the first thing in the way ends it. The ways around it and a flight over it took 40 s for 6 m, twice what the look
+# there takes (live 12-27). Not on the way into a camp: short of it no plate shows, and it would count as empty
+STAND_BLOCKED = 25.
 STAND_INTO_SECONDS = 10
+# Between two looks for a plate on the way in. She runs 5 m a second, and the plates show from PLATE_SHOWN on
+STAND_AHEAD_SECONDS = .3
 # Metres further out than the stand from which she still goes into the camp: a walk that ends short of it, STOP_BLOCKED,
 # or steps back from a fight. Farther off she looks for something else
 STAND_GONE = 12.
@@ -850,7 +856,7 @@ class FarmState:
         self.learned = {k: [int(v[0]), int(v[1])] for k, v in (data.get('learned') or {}).items()}
         if data.get('look', 1) != LOOK:
             self.learned = {k: only_found(*v) for k, v in self.learned.items() if v[1]}
-        if not data.get('high'):
+        if data.get('high') != HIGH_LOOK:
             forget_high(self.learned)
         self.ways = {k: float(v) for k, v in (data.get('ways') or {}).items()}
         # spot key -> time.time() of the last visit that counted, for the refill of the camps
@@ -982,7 +988,7 @@ class FarmState:
         self.file.save({
             'look': LOOK,
             # The visits below camps high above the ground are forgotten, see forget_high()
-            'high': True,
+            'high': HIGH_LOOK,
             'date': self.date,
             'ready': {k: round(v, 1) for k, v in self.ready.items()},
             'resync': self.resync,
@@ -1027,6 +1033,9 @@ class KiboFarmMixin(WalkLimitMixin):
     kibo_stand = None
     # On a short walk between the two
     _kibo_stand_walks = False
+    # On the way into the camp: (the wanted plates as of kibo_look(), Timer of the looks), and if one came in sight
+    _kibo_into = None
+    _kibo_ahead = False
     # If the camp of the last plan is high above the ground and no place nearby shows it: that is no empty one
     kibo_no_stand = False
     # time.time() of the last look at the big map for special kibo markers (shiny hunt)
@@ -1248,11 +1257,14 @@ class KiboFarmMixin(WalkLimitMixin):
         """
         Returns:
             bool: If nobody in sight tells nothing of the camp she came for: it is high above the ground, and she does
-                not stand where it shows
+                not stand where it shows, or further away than the plates show, or the view did not turn up
         """
         stand = self.kibo_stand
-        return self.kibo_no_stand or stand is not None and stand.rise is not None and (
-            not stand.free or self.kibo_stand_here() is None)
+        if self.kibo_no_stand or stand is None or stand.rise is None:
+            return self.kibo_no_stand
+        here = self.kibo_stand_here()
+        return here is None or not stand.free or self.kibo_view_stuck or \
+            math.hypot(math.dist(self.minimap.position, stand.camp), stand.rise) > PLATE_SHOWN + STAND_SLACK
 
     def _kibo_stand_goto(self, position, **kwargs):
         """
@@ -1267,17 +1279,41 @@ class KiboFarmMixin(WalkLimitMixin):
 
     def kibo_stand_at(self, stand):
         """
-        Arrived. A flight may land some metres past the place: back to it before they grow alert.
+        Arrived. A flight may land some metres past the place: back to it before they grow alert. Not beside a camp high
+        above her, there the plates show from nearer as well.
         """
         self.kibo_stand = stand
         here = self.minimap.position
-        if here is not None and math.dist(here, stand.camp) < stand.metres - STAND_SLACK:
+        if here is not None and stand.rise is None and math.dist(here, stand.camp) < stand.metres - STAND_SLACK:
             logger.info(f'{math.dist(here, stand.camp):.0f} m from the camp, back to {stand.position}')
-            self._kibo_stand_goto(stand.position, threshold=2., timeout=STAND_BACK_SECONDS)
+            self._kibo_stand_goto(stand.position, threshold=2., timeout=STAND_BACK_SECONDS,
+                                  blocked_threshold=STAND_BLOCKED)
 
-    def kibo_stand_into(self):
+    def nav_interrupts(self):
+        checks = super().nav_interrupts()
+        return checks if self._kibo_into is None else checks + [self.is_kibo_ahead]
+
+    def is_kibo_ahead(self):
         """
-        From the place outside of their alarm into the camp, where she looks round. Once for each way there.
+        Returns:
+            bool: If a wanted plate shows on the way into the camp
+        """
+        wanted, timer = self._kibo_into
+        if not timer.reached():
+            return False
+        timer.reset()
+        self._kibo_ahead = bool(self._kibo_plates_wanted(wanted))
+        return self._kibo_ahead
+
+    def kibo_stand_into(self, wanted=None):
+        """
+        From the place outside of their alarm into the camp, where she looks round. All 102 of these places are 16 m and
+        more off and the plates show from PLATE_SHOWN on, so nothing is looked for there. The way ends as soon as a
+        plate shows: that is a new `kibo_stand`, star-link reaches it from there and she has hardly been noticed. From
+        that one on she goes all the way.
+
+        Args:
+            wanted (callable): See kibo_look()
 
         Returns:
             bool: If she went
@@ -1290,8 +1326,19 @@ class KiboFarmMixin(WalkLimitMixin):
         if stand is None or here is None or math.dist(here, stand.camp) > stand.metres + STAND_GONE \
                 or self.is_special_here(census=False):
             return False
-        logger.info(f'No kibo in sight from {math.dist(here, stand.camp):.0f} m, into the camp')
-        self._kibo_stand_goto(stand.camp, threshold=self.STOP_THRESHOLD, timeout=STAND_INTO_SECONDS)
+        logger.info(f'Into the camp, {math.dist(here, stand.camp):.0f} m')
+        self._kibo_ahead = False
+        if stand is self.kibo_stand_next:
+            self._kibo_into = wanted, Timer(STAND_AHEAD_SECONDS).start()
+        try:
+            self._kibo_stand_goto(stand.camp, threshold=self.STOP_THRESHOLD, timeout=STAND_INTO_SECONDS)
+        finally:
+            self._kibo_into = None
+        here = self.minimap.position
+        if self._kibo_ahead and here is not None:
+            metres = math.dist(here, stand.camp)
+            logger.info(f'A kibo in sight {metres:.0f} m from the camp, no step nearer')
+            self.kibo_stand = stand._replace(position=tuple(here[:2]), metres=metres)
         return True
 
     def kibo_stand_here(self):

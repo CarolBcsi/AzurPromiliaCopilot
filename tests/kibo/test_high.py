@@ -2,6 +2,7 @@
 import math
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 
@@ -11,12 +12,16 @@ from tasks.kibo import kibo as kibo_module
 from tasks.kibo.catch import AIM_UP, VIEW_PITCH, KiboCatchUI
 from tasks.kibo.collect import collect_stops
 from tasks.kibo.farm import FarmSpot, FarmState
-from tasks.kibo.high import HIGH_FAR, HIGH_LIFT, HIGH_UP, high_camp_at, high_camps, high_stand, sight_of
+from tasks.kibo.high import (
+    HIGH_FAR, HIGH_LIFT, HIGH_LIFTS, HIGH_UP, flying_camps, high_camp_at, high_camps, high_stand, is_flying_near,
+    sight_of)
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import CROSSHAIR, KiboCatch
 from tasks.kibo.plate import KiboPlate
+from tasks.kibo.plate_view import PLATE_SHOWN, is_view_same
 from tasks.kibo.stand import Stand, attackers_near, ground_heights, is_dry
 from tasks.kibo.target import KiboSpotLog
+from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.target import RouteTarget
 from tasks.map.route.walk import load_walk
@@ -48,16 +53,27 @@ class TestPlace:
         assert math.dist(stand.position, camp) == pytest.approx(stand.metres, abs=.1)
         assert is_dry(walk, stand.position)
         assert stand.height == pytest.approx(ground_heights(walk, stand.position)[0], abs=.1)
-        # Above the level view, and in the one lifted once
+        # Above the level view, in a lifted one, and near enough for the plates
         assert stand.rise == pytest.approx(height - stand.height) and stand.is_over and stand.up <= HIGH_UP
+        assert stand.away == pytest.approx(math.hypot(stand.metres, stand.rise)) and stand.away <= PLATE_SHOWN
         for other in attackers_near(plane, camp, metres=40.):
-            assert math.dist(stand.position, other[:2]) >= other.outside - .2
+            # The bats themselves notice her at 16 m, where nobody sees their plates
+            assert math.dist(stand.position, other[:2]) >= other.outside - .2 or other[:2] == camp == BATS
 
     def test_nowhere(self):
         # 33 m above the valley, no ground of its own height that a way leads to
         walk, height = load_walk(CITY), high_camps(CITY)[FAR_UP]
         assert high_stand(walk, CITY, FAR_UP, height, start=(-137.6, 86.2)) is None
         assert high_stand(None, CITY, FAR_UP, height) is None
+
+    def test_near_enough_for_the_plates(self):
+        # And that costs none of the places: two camps have none, as with twice the distance
+        none = []
+        for plane in (LAND, CITY):
+            landings = [t.landing[:2] for t in Teleport.instances.values() if t.landing and t.arrival_plane_id == plane]
+            none += [camp for camp, height in high_camps(plane).items()
+                     if high_stand(load_walk(plane), plane, camp, height, landings=landings) is None]
+        assert len(none) == 2 and FAR_UP in none
 
     def test_behind_something(self, monkeypatch):
         monkeypatch.setattr('tasks.kibo.high.is_sight_free', lambda *args: False)
@@ -70,6 +86,11 @@ class TestPlace:
         assert not stand._replace(rise=1.).is_over and not stand._replace(rise=-4.).is_over
         # The attackers of stand.py stay as they were
         assert not stand._replace(rise=None).is_over
+
+    def test_camps_of_those_that_fly(self):
+        # 火烈鹰 over a rock 14 m below: 9 m above the ground beside it, and one flew over her head on the top (12-27)
+        assert is_flying_near(LAND, (387.4, -127.7)) and not is_flying_near(LAND, GROUND)
+        assert not is_flying_near(LAND, None) and WEST in flying_camps(LAND)
 
     def test_a_stop_of_its_own(self):
         # 猪古力 on the ground, 18 m from the perch of 焰火雀
@@ -94,11 +115,13 @@ def test_sight(pitch, point):
 
 
 class TestMemory:
-    def test_visits_from_below_are_forgotten(self, tmp_path):
+    @pytest.mark.parametrize('high', [None, True])
+    def test_visits_that_showed_nothing_are_forgotten(self, tmp_path, high):
         file = ConfigFile('t', 'kibo_collect', folder=str(tmp_path))
         old = {'fight:100000:372,-130': [3, 0], 'fight:500157:100000:461,-87': [4, 1], 'fight:100000:432,-154': [2, 0],
                'boss:1001001': [5, 0], 'a': [3, 0]}
-        file.save({'look': 2, 'learned': old})
+        # From below, and from too far beside it
+        file.save({'look': 2, 'high': high, 'learned': old})
         state = FarmState(file)
         assert state.learned == {'fight:500157:100000:461,-87': [1, 1], 'fight:100000:432,-154': [2, 0],
                                  'boss:1001001': [5, 0], 'a': [3, 0]}
@@ -118,19 +141,21 @@ class TestMemory:
         assert KiboSpotLog(file).spots['100000:1']['visits'] == 2
 
 
-# 12 m south of a camp 8.5 m above her
-STAND = Stand((0., -12.), (0., 0.), 12., 100., rise=8.5)
+# 6 m south of a camp 8.5 m above her
+STAND = Stand((0., -6.), (0., 0.), 6., 100., rise=8.5)
 
 
 class There(KiboCatch):
     """At STAND, `kibo` degrees up. The view is where the drags left it"""
     walk_given_up = ''
 
-    def __init__(self, kibo=26., at=STAND.position, stand=STAND):
+    def __init__(self, kibo=40., at=STAND.position, stand=STAND, lost=()):
         self.minimap = SimpleNamespace(plane=LAND, position=at, update=lambda image: SimpleNamespace(camera=0.))
         self.device = SimpleNamespace(image=None, screenshot=self.shot)
         self.joystick = SimpleNamespace(camera_rest=lambda: None, camera_turn=lambda turn: self.log.append('turn'))
         self.kibo, self.pitch = kibo, VIEW_PITCH
+        # Drags that are lost, the first one is 0
+        self.lost, self.drags = lost, 0
         self.kibo_stand = stand
         self.log = []
 
@@ -139,7 +164,9 @@ class There(KiboCatch):
         return self.device.image
 
     def camera_pitch(self, degrees):
-        self.pitch += degrees
+        if self.drags not in self.lost:
+            self.pitch += degrees
+        self.drags += 1
 
     def kibo_lock_off(self):
         pass
@@ -172,7 +199,10 @@ def views(monkeypatch):
         return [KiboPlate(icon=(CROSSHAIR[0], round(y) - 60), similarity=.9)] if 90 < y < 640 else []
     monkeypatch.setattr(kibo_module, 'catch_plates', catch_plates)
     monkeypatch.setattr(kibo_module, 'plate_scale', lambda image, plate: .98)
+    monkeypatch.setattr(kibo_module, 'is_view_same', lambda a, b: a[0, 0, 0] == b[0, 0, 0])
     monkeypatch.setattr(kibo_module, 'TURN_SECONDS', .01)
+    monkeypatch.setattr(kibo_module, 'LIFT_LOOK_SECONDS', .01)
+    monkeypatch.setattr(kibo_module, 'FLYING_LOOK_SECONDS', .01)
     monkeypatch.setattr(KiboCatch, 'kibo_plates_new', lambda self, plates: plates)
     return main
 
@@ -183,11 +213,40 @@ class TestLook:
         views[:] = [main]
         bearing = main.kibo_look()
         assert min(bearing, 360 - bearing) < 3 and main.log == ['to 0'] and main.pitch == VIEW_PITCH
-        assert main.kibo_sighted['up'] == pytest.approx(main.kibo, abs=6) and main.kibo_sighted['metres'] is None
+        # From her it is steeper than from the camera, that hangs back and low: 10 degrees at 10 m
+        assert 0 < main.kibo_sighted['up'] - main.kibo < 13 and main.kibo_sighted['metres'] is None
         # The names and the level are read on the picture that has the plate, not on the level one after it
         assert main.device.image[0, 0, 0] == round(VIEW_PITCH + HIGH_LIFT) + 100
         # Once more after a try: the same view, not a lift on top of the last one
         assert main.kibo_look(pack=True) is not None and main.pitch == VIEW_PITCH
+
+    def test_right_above(self, views):
+        # Not in the view lifted once, that ends some 45 degrees up
+        main = There(kibo=65.)
+        views[:] = [main]
+        assert main.kibo_look() is not None and main.pitch == VIEW_PITCH and main.drags == 2 * HIGH_LIFTS
+        assert 0 < main.kibo_sighted['up'] - main.kibo < 13
+
+    @pytest.mark.parametrize('lost', [(0,), (1,), (2,), (3,), (0, 2, 4)])
+    def test_a_lost_drag_is_made_again(self, views, lost):
+        # Live 12-27: the lift was lost after a landing and the way down was not, she looked at the ground
+        main = There(kibo=65., lost=lost)
+        views[:] = [main]
+        assert main.kibo_look() is not None and main.pitch == VIEW_PITCH and not main.kibo_view_stuck
+
+    def test_the_view_does_not_turn_up(self, views):
+        main = There(kibo=65., lost=range(9))
+        views[:] = [main]
+        assert main.kibo_look() is None and main.pitch == VIEW_PITCH and main.kibo_unsure()
+        # The next one is seen again
+        main.lost = ()
+        assert main.kibo_look() is not None and not main.kibo_view_stuck
+        # One looked at level knows nothing of the lift that failed before
+        main.lost = range(99)
+        main.kibo = -40.
+        assert main.kibo_look() is None and main.kibo_unsure()
+        main.kibo_stand = STAND._replace(rise=0.)
+        assert main.kibo_look() is None and not main.kibo_unsure()
 
     def test_not_a_step_under_it(self, views):
         # From below there is nobody to see: no look round, no walk into the camp, and this place does show the camp
@@ -205,6 +264,10 @@ class TestLook:
         main = There(kibo=-40., at=(0., -30.))
         views[:] = [main]
         assert main.kibo_look() is None and main.kibo_unsure() and (0., 0.) not in main.log
+        # Further away than plates show: birds in the picture, none with a plate (12-27)
+        main = There(kibo=-40., at=(0., -12.), stand=STAND._replace(position=(0., -12.), metres=12.))
+        views[:] = [main]
+        assert main.kibo_look() is None and main.kibo_unsure()
         # Any other camp
         main.kibo_stand = STAND._replace(rise=None)
         assert not main.kibo_unsure()
@@ -216,6 +279,39 @@ class TestLook:
         main = There(kibo=0., stand=STAND._replace(rise=1.))
         views[:] = [main]
         assert main.kibo_look() is not None and 'up' not in main.kibo_sighted and main.pitch == VIEW_PITCH
+
+
+    def test_a_flying_one_over_a_camp_on_the_ground(self, views, monkeypatch):
+        monkeypatch.setattr(kibo_module, 'is_flying_near', lambda plane, position: True)
+        main = There(kibo=60., at=(0., 0.), stand=None)
+        main.joystick.camera_turn = lambda turn: main.log.append(turn)
+        views[:] = [main]
+        # Nothing for the farm, it comes back all day
+        assert main.kibo_look() is None and main.drags == 0
+        main.kibo_looks_up = True
+        assert main.kibo_look() is not None and main.drags == 4 and main.pitch == VIEW_PITCH
+        # After a catch the look is a short one
+        assert main.kibo_look(pack=True) is None and main.drags == 4
+        main.kibo, main.log = -80., []
+        assert main.kibo_look() is None and main.log[-3:] == [90.] * 3 and main.pitch == VIEW_PITCH
+
+
+class TestSameView:
+    @pytest.mark.parametrize('scene', ['plate_world_day', 'plate_world_night', 'plate_world_pink'])
+    def test_scenes(self, scene):
+        image = cv2.cvtColor(cv2.imread(f'collection/kibo/{scene}.webp'), cv2.COLOR_BGR2RGB)
+        noise = np.random.default_rng(1).integers(-6, 7, image.shape)
+        assert is_view_same(image, np.clip(image + noise, 0, 255).astype(np.uint8))
+        # A few pixels of a camera that still moves, and a view turned up
+        assert is_view_same(image, np.roll(image, 8, axis=0))
+        for px in (120, 300):
+            assert not is_view_same(image, np.roll(image, px, axis=0))
+
+    def test_a_sky_without_clouds(self):
+        # It looks alike after every drag: one that was made must not be made again
+        sky = np.linspace(0, 90, 720)[:, None, None] + np.linspace(0, 40, 1280)[None, :, None] + (60, 90, 120)
+        noise = np.random.default_rng(1).integers(-3, 4, (720, 1280, 3))
+        assert not is_view_same(sky.astype(np.uint8), np.clip(sky + noise, 0, 255).astype(np.uint8))
 
 
 class TestWay:
@@ -230,7 +326,7 @@ class TestWay:
         assert not main.farm_goto_spot(self.spot(WEST)) and not main.kibo_no_stand
         # Not reached, and the way to the camp itself is not tried
         (position, height), = main.log
-        assert 10 <= math.dist(position, WEST) <= 18 and height < high_camps(LAND)[WEST] - 3
+        assert 4 <= math.dist(position, WEST) <= 10 and height < high_camps(LAND)[WEST] - 3
 
     def test_no_place(self, monkeypatch):
         monkeypatch.setattr('tasks.kibo.farm.high_stand', lambda *args, **kwargs: None)
