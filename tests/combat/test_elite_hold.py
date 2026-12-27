@@ -183,6 +183,26 @@ def test_a_known_one_that_follows(world):
     assert main.field_fight(timeout=40) == 'unproven' and main.outs[0][0] is ELITE and not hits(main)
 
 
+@pytest.mark.parametrize('found', [True, False])
+def test_her_place_is_found_on_the_look_that_sends_her_out(found):
+    # Then it is known whose battle field that was, and that one is asked for its name when it comes after her
+    place = []
+
+    def near(boss):
+        if found and place != [None]:
+            place.append(ELITE.position)
+        return ELITE
+
+    task = SimpleNamespace(field_marker_clear=lambda: True, field_elite_near=near,
+                           field_here=lambda: place[-1] if place else None)
+    names = SimpleNamespace(strict=True, confirmed=False, first=None, is_plate=False, plates=[])
+    hold = elite_hold.EliteHold(task, names)
+    place.append(None)
+    assert hold.look(100., 1.) == 'wait'
+    place.append(None)
+    assert hold.look(100. + BAR_SECONDS, 1.) == 'out' and hold.known is (ELITE if found else None)
+
+
 def test_a_camp_in_a_battle_field(world):
     # Its enemies stand still, the first strike would be hers
     main = world(frame('combat/field_after'))
