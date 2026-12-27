@@ -385,6 +385,9 @@ class DragList:
         reach = min(int(length * self.far_vector[1]), length - 2 * VIEW_SHIFT_OVERLAP)
         target = max(self.offset + distance, 0)
         while self.offset is not None and abs(target - self.offset) >= max(near, MOVE_MIN):
+            if self.offset < 0:
+                # Before the start is no place: rows that look alike were measured a row too far, nothing to go back for
+                break
             step = int(np.clip(target - self.offset, -reach, reach))
             # The finger goes the other way than the view
             finger = -step if self.direction in ('down', 'right') else step
