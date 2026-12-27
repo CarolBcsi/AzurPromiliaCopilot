@@ -143,6 +143,11 @@ def fetch(ui, spec):
     if opened:
         # So it was won
         record.entries[target.key]['chests'].pop('before', None)
+    if left == 0 and opened >= 3 and record.entries[target.key].get('stars', 0) < 3:
+        # One chest for every star, and none was missing: a round that was taken for lost, or one played by hand
+        logger.info(f'小游戏 {spec.id}：三个宝箱都领到了，记为三星 / '
+                    f'T{spec.type:02d} pl={spec.id}: all three chests were there, so it was won with three stars')
+        record.done(target, stars=3)
     if left != 0:
         # Still there, or she did not get near enough to tell
         record.chests_missed(target)

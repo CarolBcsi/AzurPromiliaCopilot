@@ -226,6 +226,22 @@ def test_a_tier_whose_chests_are_far_from_the_end_of_the_round(tmp_path):
     assert not rec.chests_due(target) and rec.entries[target.key]['stars'] == 2
 
 
+@pytest.mark.parametrize('closed, stars', [((0, 1, 2), 3), ((0, 1), None)])
+def test_all_three_chests_of_a_round_booked_as_lost_are_three_stars(tmp_path, closed, stars):
+    # A challenge that only the panel counts: the look finds its chests, and it had no star in the record
+    spec = minigame_spec(11027)
+    target, rec = spec.to_route_target(), record(tmp_path)
+    rec.failed(target)
+    rec.entries[target.key].update(panel=True, tries=1)
+    assert rec.look_at_chests([target]) == [target] and rec.chests_due(target)
+    ui = World(spec, rec, [f'chest_{n}' for n in closed])
+    assert visit(ui, target) == SKIP and len(ui.gone) == len(closed) and not ui.rounds
+    rec.skipped(target)
+    entry = rec.entries[target.key]
+    assert entry.get('stars') == stars and entry['chests'] == {'open': 0}
+    assert (entry['status'] == 'done') is (stars == 3) is not rec.panel_only(target)
+
+
 def test_a_win_that_was_none_is_played_again(tmp_path, hud):
     # Nothing stands there and the tent has no tick: like the 8 of 10 barrels of 20202
     spec = minigame_spec(11027)
