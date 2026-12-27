@@ -455,6 +455,33 @@ class TestRows:
         rows.left(10, 0, [], now=2000)
         assert rows.others(19, now=2000) == [] and rows.others(10, now=1000 + 48 * 3600) == []
 
+    def test_bought_eggs_until_they_are_hatched(self, tmp_path):
+        """tasks/shop/missing_eggs.py buys no second one before"""
+        file, day = ConfigFile('apc', 'hatch_rows', folder=str(tmp_path)), 86400
+        noon = 1798344000
+        assert not HatchRows(file).waiting([1, 2], now=noon)
+        HatchRows(file).bought(1, now=noon)
+        assert HatchRows(file).waiting([1, 2], now=noon + day) and not HatchRows(file).waiting([2], now=noon + day)
+        # Another egg starts, then this one: 14 hours in the last row
+        rows = HatchRows(file)
+        rows.start([2], now=noon + day)
+        assert rows.shop[0]['started'] == 0
+        rows.start([1, 5], now=noon + day)
+        assert HatchRows(file).waiting([1], now=noon + 2 * day - 60)
+        assert not HatchRows(file).waiting([1], now=noon + 2 * day)
+        # The player took it out of the bag: seen by the hatchery, or by the time
+        for seen in (True, False):
+            rows = HatchRows(file)
+            rows.bought(1, now=noon + 3 * day)
+            assert rows.waiting([1], now=noon + 9 * day)
+            if seen:
+                rows.bag_empty()
+            assert not HatchRows(file).waiting([1], now=noon + (4 if seen else 10) * day)
+        # An egg of the player in a row, but not a label that may be another one
+        rows = HatchRows(file)
+        rows.left(10, 0, [[8, 9]], now=noon + 11 * day)
+        assert rows.waiting([8, 9], now=noon + 11 * day) and not rows.waiting([8], now=noon + 11 * day)
+
     def test_the_template_keeps_none(self):
         assert HatchRows.for_config(Config('template')).file is None
 

@@ -24,6 +24,7 @@ class ShopCrisis(a.GroupBase):
         'gacha', 'training', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
     )
     KeepNext: bool = True
+    MissingEggs: bool = False
 
 
 class ShopDusk(a.GroupBase):

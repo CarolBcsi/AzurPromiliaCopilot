@@ -67,6 +67,13 @@
         "arg": "KeepNext",
         "dt": "checkbox",
         "value": true
+      },
+      "MissingEggs": {
+        "task": "Shop",
+        "group": "ShopCrisis",
+        "arg": "MissingEggs",
+        "dt": "checkbox",
+        "value": false
       }
     }
   },

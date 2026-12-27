@@ -673,7 +673,9 @@ class ShopClerk(ShopUI):
         if buyable is None:
             buyable = candidates
         needs, enough = plan_kwargs.get('needs', ()), plan_kwargs.get('enough')
-        wanted = filter_wanted(buyable, filter_text, kibo_wants=plan_kwargs.get('kibo_wants'), needs=needs)
+        missing_eggs = plan_kwargs.get('missing_eggs', ())
+        wanted = filter_wanted(buyable, filter_text, kibo_wants=plan_kwargs.get('kibo_wants'), needs=needs,
+                               missing_eggs=missing_eggs)
         wanted = [g for g in wanted if g not in sold]
         reserve = plan_kwargs.get('reserve', 0)
         budget = plan_kwargs.get('budget', None)
@@ -688,6 +690,9 @@ class ShopClerk(ShopUI):
             g for g in wanted
             if g.price <= spendable - kept(g) and (budget is None or goods_class(g) == GACHA or g.price <= budget)
         ]
+        if affordable:
+            # The others wait for the price of the egg, so it has to be seen
+            affordable += [g for g in wanted if g in missing_eggs and g not in affordable]
         # A purchase nobody has read yet is looked up before anything is bought, also when nothing can be bought
         receipt = ShopReceipt(self.config, counter or f'shop_{candidates[0].shop}')
         notes = receipt.pending()
