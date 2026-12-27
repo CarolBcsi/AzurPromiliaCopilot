@@ -12,7 +12,9 @@ from tasks.kibo.plate_view import PLATE_METRES
 from tasks.map.resource.const import CAMERA_BACK
 from tasks.map.resource.resource import view_shown
 
-RUN, WALK = 5., 1.7
+RUN, WALK = 4.25, 1.3
+# Metres she goes on after the finger is lifted
+COAST = {RUN: 1.5, WALK: .45}
 
 
 class Field:
@@ -25,7 +27,7 @@ class Field:
         """
         Args:
             kibo (tuple): x, z of each and its steps in x and z, metres a second
-            picture (float): Seconds between two pictures
+            picture (float): Seconds a picture takes until it is judged, everybody walks on meanwhile
         """
         self.clock = clock
         self.kibo = [[x, z, dx, dz] for x, z, dx, dz in kibo]
@@ -35,6 +37,7 @@ class Field:
         self.step = 0.
         self.push = None
         self.runs = 0
+        self.up = 200
         self.asked = 0
         # Pictures without any plate: a tree in between
         self.hidden = ()
@@ -57,7 +60,7 @@ class Field:
     def loop(self, skip_first=True, timeout=None):
         timeout.start()
         while not timeout.reached():
-            self._pass(self.picture)
+            self._pass(.1)
             self.asked += 1
             yield self.asked
 
@@ -71,6 +74,12 @@ class Field:
         self.push = self.view + bearing - self.camera
         self.step = RUN if run else WALK
         self.runs += run
+
+    def release(self, after=0.):
+        self._pass(after)
+        self.push, self.step = self.push, COAST[self.step] / .3
+        self._pass(.3)
+        self.push = None
 
     def camera_turn(self, degree):
         self.view += degree
@@ -95,10 +104,11 @@ class Field:
         shown = view_shown(spot)
         if shown is None or not 150 < shown[0] < 1100:
             return None
-        return KiboPlate((int(shown[0]), 200), .8, scale=PLATE_METRES / math.hypot(spot[0], spot[1] + CAMERA_BACK))
+        return KiboPlate((int(shown[0]), self.up), .8, scale=PLATE_METRES / math.hypot(spot[0], spot[1] + CAMERA_BACK))
 
     def field_plates_shown(self):
         plates = [self.shown(k) for k in range(len(self.kibo))] if self.asked not in self.hidden else []
+        self._pass(self.picture)
         return [plate for plate in plates if plate is not None]
 
     def tag(self, index=0):
@@ -126,51 +136,75 @@ SPEC = minigame_spec(10307)
 
 @pytest.mark.parametrize('kibo', [
     # Right ahead, aside, walking across, away from her, and towards her
-    (0., 9., 0., 0.), (4., 7., 0., 0.), (-3., 8., 1., 0.), (0., 6., 0., 1.), (1., 11., 0., -1.5)])
-@pytest.mark.parametrize('picture', [.2, .5, .8])
+    (0., 9., 0., 0.), (4., 7., 0., 0.), (-3., 8., .9, 0.), (0., 6., 0., .9), (1., 11., 0., -1.)])
+@pytest.mark.parametrize('picture', [.1, .4, 1.1, 2.])
 def test_she_reaches_him_wherever_he_walks(field, kibo, picture):
     ui = field(kibo, picture=picture)
-    assert camp_defeat._follow(ui, SPEC, ui.tag())
-    # The lock-on takes him there, and she did not run past him
-    assert ui.off() < 2.5 and ui.push is None
-    # Pictures that far apart are walked by
-    assert ui.runs == 0 or picture < camp_defeat.RUN_PICTURE
+    assert camp_defeat._follow(ui, SPEC, ui.tag()) == (True, True)
+    # The lock-on takes him there. He walked on while the last picture was judged
+    assert ui.off() < 2.5 + math.hypot(*kibo[2:]) * picture and ui.push is None
+
+
+@pytest.mark.parametrize('picture', [.1, .4, 1.1, 2.])
+def test_no_push_is_longer_than_the_way_to_him(field, picture):
+    # JP 12-27 11:24:55 PL10307: 7.3 m off, a picture took 1.1 s, and she stood 5 m behind him
+    ui = field((-1.5, 7.1, 0., 0.), picture=picture)
+    assert camp_defeat._follow(ui, SPEC, ui.tag())[0] and ui.at[1] < 7.1
+    # He comes to meet her: no further past him than he went while a picture was judged
+    ui = field((0., 8., 0., -1.), picture=picture)
+    camp_defeat._follow(ui, SPEC, ui.tag())
+    assert ui.at[1] - ui.kibo[0][1] < picture + .5
+
+
+def test_his_plate_is_higher_than_due_on_a_slope(field):
+    # 11:26:35: 79 degrees to the side, up the slope: the plate was 115 to 160 px higher than on level ground
+    ui = field((5., 3.5, 0., .5), picture=.5)
+    tag = ui.tag()
+    ui.up = 60
+    assert camp_defeat._follow(ui, SPEC, tag) == (True, True)
 
 
 def test_one_at_the_edge_is_turned_to_first(field):
     # PL10307 JP 12-26 18:25: at the edge of the picture, beside her
     ui = field((5., 3.5, 0., .5))
-    assert camp_defeat._follow(ui, SPEC, ui.tag()) and 40. < ui.view < 70. and ui.off() < 2.5
+    assert camp_defeat._follow(ui, SPEC, ui.tag())[0] and 40. < ui.view < 70. and ui.off() < 2.5
 
 
 def test_a_picture_without_his_plate_is_passed_by_one_second_is_not(field):
     ui = field((0., 9., 0., 0.))
     ui.hidden = 2, 3
-    assert camp_defeat._follow(ui, SPEC, ui.tag())
+    assert camp_defeat._follow(ui, SPEC, ui.tag())[0]
     ui = field((0., 9., 0., 0.))
-    ui.hidden = range(3, 40)
-    assert not camp_defeat._follow(ui, SPEC, ui.tag())
+    ui.hidden = range(2, 40)
+    assert not camp_defeat._follow(ui, SPEC, ui.tag())[0]
     assert ui.push is None and ui.asked < 9
     # Not there from the start
     ui = field((0., 9., 0., 0.))
     ui.hidden = range(40)
-    assert not camp_defeat._follow(ui, SPEC, ui.tag()) and ui.at == [0., 0.]
+    assert not camp_defeat._follow(ui, SPEC, ui.tag())[0] and ui.at == [0., 0.]
 
 
 def test_the_plate_of_another_one_is_not_followed(field):
     ui = field((0., 9., 0., 0.), (6., 9., 0., 0.))
-    assert camp_defeat._follow(ui, SPEC, ui.tag()) and ui.off(0) < 2.5
+    assert camp_defeat._follow(ui, SPEC, ui.tag())[0] and ui.off(0) < 2.5
     # His plate goes and the other one stands far from where it was
     ui = field((0., 9., 0., 0.), (8., 9., 0., 0.))
     tag = ui.tag()
     ui.kibo[0][:2] = 0., -30.
-    assert not camp_defeat._follow(ui, SPEC, tag)
+    assert not camp_defeat._follow(ui, SPEC, tag)[0] and ui.at == [0., 0.]
+    # Out of view for two pictures, whoever is there then may be another one
+    ui = field((0., 9., 0., 0.))
+    ui.hidden = 4, 5
+    assert camp_defeat._follow(ui, SPEC, ui.tag()) == (True, False)
+    # Beside him, where he could have walked to: the reading there knows nobody
+    ui = field((0., 9., 0., 0.), (1., 9., 0., 0.))
+    assert camp_defeat._follow(ui, SPEC, ui.tag()) == (True, False)
 
 
 def test_a_fight_on_the_way_stops_her(field):
     ui = field((0., 14., 0., 0.))
-    ui.busy_after = 2
-    assert not camp_defeat._follow(ui, SPEC, ui.tag()) and ui.push is None and ui.asked == 3
+    ui.busy_after = 1
+    assert not camp_defeat._follow(ui, SPEC, ui.tag())[0] and ui.push is None and ui.asked == 2
 
 
 def _readings(monkeypatch, *readings):
@@ -197,7 +231,7 @@ def test_close_in_confirms_with_one_look_after_he_was_in_view_all_the_way(field,
 
 def test_close_in_reads_everything_again_where_he_was_lost(field, monkeypatch):
     ui = field((0., 9., 0., 0.))
-    ui.hidden = range(3, 7)
+    ui.hidden = range(2, 8)
     far = Reading(CONFIRMED, ((500084, 48, *ui.tag()),))
     near = Reading(CONFIRMED, ((500084, 48, 600, 300, 25),))
     known = _readings(monkeypatch, far, near)
