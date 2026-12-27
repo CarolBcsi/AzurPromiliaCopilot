@@ -31,13 +31,16 @@ QUESTION_MIN = .8
 # 19:15 matched the shape at .8 for 30 s in a row, their strokes were (54, 75, 41).
 GOLDEN = dict(red=120, red_blue=50)
 GLYPH_SCALES = (.65, .8, .9, 1., 1.1, 1.25, 1.45, 1.7)
-# The camera: metres behind her and over her feet, degrees it looks down. And where the mark floats from the middle of
-# its hole: metres over it and to its right on the screen. By the 13 marks of two rounds of 20267 (12-16, 12-26) on
-# pictures she stood still on, 4 to 9 m away, with the view 3 degrees left of the cone of the minimap (CONE_OFFSET of
-# GotoController) and the focal length of the world: 12 of them within 5 px in the column and 13 in the row, and so are
-# the two of 12055 05:16
-BEHIND, HIGH, DOWN = 2.6, 1.8, 8.
-MARK_UP, MARK_RIGHT = 1.13, .24
+# The camera: metres behind her and over her feet, degrees it looks down, and how far to its right on the screen a mark
+# floats from the middle of its hole. There are two of them, and nothing tells which one a round has. With the view 3
+# degrees left of the cone of the minimap (CONE_OFFSET of GotoController) and the focal length of the world 118 marks of
+# four films (12056 and 20267, 12-19 to 12-27) lie within 5 px in the column and 4 in the row of the first one, half of
+# them, and nine of ten within 12 and 14; the films of 12055 12-16 and 20267 12-25 fit the second. Until 12-27 only the
+# second was known: 70 px off at a hole 41 degrees to a side, whose mole nobody saw (20267 14:05:21, 14:05:27)
+CAMERAS = (3.5, 2.45, 11., .32), (2.6, 1.8, 8., .24)
+BEHIND = CAMERAS[0][0]
+# Metres a mark floats over its hole
+MARK_UP = 1.13
 # How far a mark may be from there: degrees the view is off, metres her place and the ground under it and the hole are.
 # On the films of 20267 marks far away were up to 40 px to a side and 17 rows off, those beside her 60 px and 45 rows.
 # With .35 m of ground all marks of a simulated round were off when she stood .4 m lower than the map has it
@@ -50,6 +53,9 @@ VIEW_X = (30, 1250)
 # The character stands here on the screen: a question mark behind it cannot be seen, golden ink on it is hers.
 # 05:16 frames 119-128: a mole half hidden by her hair still showed its whole question mark above it.
 PLAYER_BOX = (585, 290, 700, 570)
+# A mark there has to be this near to the place of a hole, where 1 is the most: the 23 of a hole on eight films were
+# within .33, the two others .8 and more
+BESIDE_HER = .5
 # The size of the glyph by the metres from the plane of the camera: 6.3 to 8.8 / them, more for one that just came up
 GLYPH_AT = 7.6
 # Sizes tried around that: the 129 readings matched at .74-1.5 times it (12056 07:02 1.70 at 2.7 m, 20505 07:24
@@ -57,7 +63,7 @@ GLYPH_AT = 7.6
 SIZE_RANGE = (.7, 1.6)
 
 
-def mark_at(dist, angle, rise=0.):
+def mark_at(dist, angle, rise=0., camera=CAMERAS[0]):
     """
     Where the question mark over a hole is on the screen. Until 12-26 row and size went by the metres from her, not from
     the camera behind her: of the marks to a side of her many fitted no hole or a wrong one (20267 15:26:58, that strike
@@ -67,20 +73,22 @@ def mark_at(dist, angle, rise=0.):
         dist: Metres from her to the hole
         angle: Degrees it is to the right of the view
         rise: Metres the hole lies over her feet
+        camera: One of CAMERAS
 
     Returns:
         tuple: Column, row, and metres before the plane of the camera: nothing is on the screen under 1
     """
-    turn, down = math.radians(angle), math.radians(DOWN)
-    ahead, below = dist * math.cos(turn) + BEHIND, HIGH - rise - MARK_UP
+    behind, high, down, right = camera
+    turn, down = math.radians(angle), math.radians(down)
+    ahead, below = dist * math.cos(turn) + behind, high - rise - MARK_UP
     depth = max(ahead * math.cos(down) + below * math.sin(down), .1)
-    return (640 + CAMERA_FOCAL * (dist * math.sin(turn) + MARK_RIGHT) / depth,
+    return (640 + CAMERA_FOCAL * (dist * math.sin(turn) + right) / depth,
             360 + CAMERA_FOCAL * (below * math.cos(down) - ahead * math.sin(down)) / depth, depth)
 
 
-def on_screen(dist, angle):
+def on_screen(dist, angle, camera=CAMERAS[0]):
     """If the mark of a hole stands before the camera and between the sides of the screen"""
-    x, _, depth = mark_at(dist, angle)
+    x, _, depth = mark_at(dist, angle, camera=camera)
     return depth > 1. and VIEW_X[0] <= x <= VIEW_X[1]
 
 
@@ -175,14 +183,18 @@ def visible_moles(image, here, camera, holes, floor=None):
     places = [p for p in (_Place.of(here, camera, hole, floor) for hole in holes) if p is not None]
     out = []
     for place in places:
-        if not (VIEW_METRES[0] <= place.dist <= VIEW_METRES[1] and VIEW_X[0] <= place.x <= VIEW_X[1]):
+        if not VIEW_METRES[0] <= place.dist <= VIEW_METRES[1]:
             continue
-        question = _question_near(image, place.x, place.y, place.wide, place.high, place.size)
-        if question is None or question[0] < QUESTION_MIN or not question[4]:
-            continue
-        _, x, y, scale, _ = question
-        if _whose(places, x, y, scale) is place:
-            out.append((place.dist, place.hole, (x, y)))
+        for spot in place.spots:
+            if not VIEW_X[0] <= spot.x <= VIEW_X[1]:
+                continue
+            question = _question_near(image, spot.x, spot.y, spot.wide, spot.high, spot.size)
+            if question is None or question[0] < QUESTION_MIN or not question[4]:
+                continue
+            _, x, y, scale, _ = question
+            if _whose(places, x, y, scale) is place:
+                out.append((place.dist, place.hole, (x, y)))
+                break
     return sorted(out)
 
 
@@ -193,10 +205,9 @@ def _whose(places, x, y, scale):
     Returns:
         _Place | None:
     """
-    if behind_player(x, y):
-        return None
     far = sorted(((place.far(x, y, scale), n) for n, place in enumerate(places)))
-    if not far or far[0][0] > 1. or len(far) > 1 and far[1][0] < far[0][0] * 2.:
+    most = BESIDE_HER if behind_player(x, y) else 1.
+    if not far or far[0][0] > most or len(far) > 1 and far[1][0] < far[0][0] * 2.:
         return None
     return places[far[0][1]]
 
@@ -210,23 +221,11 @@ def holes_of(marks, here, camera, holes, floor=None):
 
 
 @dataclass(frozen=True)
-class _Place:
-    """Where the question mark over a hole would be on the screen, and how big"""
-    hole: tuple
-    dist: float
+class _Spot:
+    """Where a question mark would be on the screen, and how big, with one of CAMERAS"""
     x: float
     y: float
     size: float
-
-    @classmethod
-    def of(cls, here, camera, hole, floor):
-        """
-        Returns:
-            _Place | None: None behind the camera
-        """
-        dist, angle = math.dist(here, hole[:2]), angle_diff(bearing(here, hole), camera)
-        x, y, depth = mark_at(dist, angle, 0. if floor is None else hole[2] - floor)
-        return None if depth < 1. else cls(hole, dist, x, y, GLYPH_AT / depth)
 
     @property
     def wide(self):
@@ -238,10 +237,32 @@ class _Place:
         return 8. + CAMERA_FOCAL * GROUND_OFF * self.size / GLYPH_AT
 
     def far(self, x, y, scale):
-        """How far a question mark is from where one of this hole would be: 1 is the most, inf one of another size"""
         if not SIZE_RANGE[0] * .95 <= scale / self.size <= SIZE_RANGE[1] * 1.05:
             return math.inf
         return ((x - self.x) / self.wide) ** 2 + ((y - self.y) / self.high) ** 2
+
+
+@dataclass(frozen=True)
+class _Place:
+    """A hole, and where the question mark over it would be with each of CAMERAS"""
+    hole: tuple
+    dist: float
+    spots: tuple
+
+    @classmethod
+    def of(cls, here, camera, hole, floor):
+        """
+        Returns:
+            _Place | None: None behind the camera
+        """
+        dist, angle = math.dist(here, hole[:2]), angle_diff(bearing(here, hole), camera)
+        marks = [mark_at(dist, angle, 0. if floor is None else hole[2] - floor, c) for c in CAMERAS]
+        spots = tuple(_Spot(x, y, GLYPH_AT / depth) for x, y, depth in marks if depth >= 1.)
+        return cls(hole, dist, spots) if spots else None
+
+    def far(self, x, y, scale):
+        """How far a question mark is from where one of this hole would be: 1 is the most, inf one of another size"""
+        return min(spot.far(x, y, scale) for spot in self.spots)
 
 
 def screen_angle(x, dist):
@@ -249,8 +270,9 @@ def screen_angle(x, dist):
     Degrees right of the view of a hole `dist` metres away with its question mark at column `x`, the inverse of
     mark_at(): it tells the view better than the cone of the minimap, that is 0 to 12 degrees off.
     """
-    down = math.radians(DOWN)
+    behind, high, down, right = CAMERAS[0]
+    down = math.radians(down)
     k = (x - 640.) / CAMERA_FOCAL
-    # d sin a + right = k ((d cos a + BEHIND) cos down + below sin down)
-    aside, off = k * math.cos(down), k * (BEHIND * math.cos(down) + (HIGH - MARK_UP) * math.sin(down)) - MARK_RIGHT
+    # d sin a + right = k ((d cos a + behind) cos down + below sin down)
+    aside, off = k * math.cos(down), k * (behind * math.cos(down) + (high - MARK_UP) * math.sin(down)) - right
     return math.degrees(math.asin(max(-1., min(1., off / (dist * math.hypot(1., aside))))) + math.atan(aside))
