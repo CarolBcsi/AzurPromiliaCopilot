@@ -1332,7 +1332,8 @@ class TestBossGapClose:
 
     @pytest.mark.parametrize('bar', [BossBar(0.6, shield=True), None])
     def test_shielded_boss_does_not_trigger_blind_sprint(self, fight, bar):
-        fight.bar = lambda: bar
+        # Without its bar for a while. One that never showed has no name, and is not fought (test_elite_hold.py)
+        fight.bar = lambda: bar if fight.seconds() > 2 else BossBar(0.6, shield=True)
         fight.run()
         assert fight.steps and not fight.sprints
 
