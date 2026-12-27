@@ -1,5 +1,7 @@
 import math
 
+import pytest
+
 from module.config.config import Config
 from tasks.story.game_time import GameTime
 from tests.sim import SimDevice
@@ -69,6 +71,19 @@ class TestGameTimeSet:
         assert not main.game_time_set(10)
         assert main.closed == 'TIME_CANCEL'
         assert not device.drags
+
+    @pytest.mark.parametrize('opens', [True, False])
+    def test_a_look_moves_nothing(self, clock, monkeypatch, opens):
+        # An account without 时间调整: the menu stays, and so does the round
+        device, main = sim(clock, now=23.5)
+        opened, home = [], []
+        main.device.click = opened.append
+        main.appear = lambda button, **kwargs: opens and bool(opened)
+        main.ui_page_appear = lambda page, interval=0: not opened
+        main.ui_goto_main = lambda: home.append(1)
+        assert main.game_time_look() == (23.5 if opens else None)
+        assert not device.drags and len(opened) == 1 and home == [1]
+        assert main.closed == ('TIME_CANCEL' if opens else None)
 
     def test_unreachable(self, clock):
         # A drag that moves nothing: given up after TIME_DRAGS, cancelled

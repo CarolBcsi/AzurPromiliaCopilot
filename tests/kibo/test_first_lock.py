@@ -352,9 +352,13 @@ class TestWhoseLock:
     def test_the_neighbours(self, monkeypatch, around, counts, numbers):
         # `wants` has lost the one that is too strong for the team
         monkeypatch.setattr('tasks.kibo.farm.species_around', lambda spot, trial=None: set(counts) if around else set())
-        ui = SimpleNamespace(kibo_trial=None, kibo_catch_record=lambda: SimpleNamespace(count=counts.get))
-        spot = SimpleNamespace(target=None, wants={RAY.id: 1.}, members={} if around else counts)
+        ui = SimpleNamespace(kibo_trial=None, kibo_catch_record=lambda: SimpleNamespace(count=counts.get),
+                             _farm_used=frozenset())
+        spot = SimpleNamespace(target=None, wants={RAY.id: 1.}, members={} if around else counts, key='here')
         assert KiboFarmMixin.farm_neighbours(ui, spot, RAY) == numbers
+        # After a card that was used up here, one of them may have one more
+        ui._farm_used = frozenset({'here'})
+        assert KiboFarmMixin.farm_neighbours(ui, spot, RAY) == (numbers and {3, 4})
 
     def test_all_that_live_around_a_stop(self):
         stop = next(s for s in collect_stops({RAY.id}) if len(s.members) > 1)

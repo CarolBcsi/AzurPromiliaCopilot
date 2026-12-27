@@ -201,6 +201,9 @@ class KiboCatch(
     kibo_view_stuck = False
     # Plates of the last screenshot looked at whose name was not read
     _kibo_unread = ()
+    # And those `wanted` refused; of a whole look round: (name, world bearing, metres or None if far) of each
+    _kibo_refused = ()
+    kibo_passed = ()
     # The plate kibo_look() turned to, None if none
     kibo_sighted_plate = None
     # If the look round at the last spot of the farm or the collection found one
@@ -661,12 +664,12 @@ class KiboCatch(
         """
         self.kibo_lock_off()
         self.kibo_bar_bearing = None
-        self.kibo_look_views = []
+        self.kibo_look_views, self.kibo_passed = [], []
         # Of this look, a stand whose view needs no lift knows nothing of it
         self.kibo_view_stuck = False
         stand = self.kibo_stand_here()
-        if stand is not None and stand.rise is None and stand is self.kibo_stand_next and not pack \
-                and self.kibo_stand_into(wanted):
+        if stand is not None and stand.rise is None and not stand.hidden and not pack \
+                and stand is self.kibo_stand_next and self.kibo_stand_into(wanted):
             # Where a plate came in sight, or None in the middle of the camp
             stand = self.kibo_stand
         if stand is not None:
@@ -675,6 +678,10 @@ class KiboCatch(
                 return bearing
             if stand.rise is not None:
                 logger.info('No kibo in sight up there' + ('' if not self.kibo_unsure() else ', that tells nothing'))
+                return None
+            if stand.hidden:
+                # See farm_hidden()
+                logger.info('No plate at a camp whose kibo disguise themselves')
                 return None
             # Behind something, or nobody there: only from the middle an empty camp is one. With a special kibo here she
             # stays and looks round for it
@@ -709,6 +716,7 @@ class KiboCatch(
             self.kibo_look_views.append((camera, copy(self.device.image)))
             if camera is not None:
                 unread += [self._kibo_bearing(camera, plate.body[0]) for plate in self._kibo_unread]
+                self.kibo_passed += [(plate.name, *self.kibo_place(camera, plate)) for plate in self._kibo_refused]
             if not plates and camera is not None and self.kibo_bar_bearing is None and (bars := self._kibo_spot_bars()):
                 bar = bars[0]
                 self.kibo_bar_bearing = self._kibo_bearing(camera, bar.x + bar.w / 2)
@@ -747,11 +755,12 @@ class KiboCatch(
         Returns:
             list[KiboPlate]: On this screenshot
         """
-        self._kibo_unread = []
+        self._kibo_unread, self._kibo_refused = [], []
         plates = catch_plates(self.device.image, unread=self._kibo_unread)
         if wanted is None:
             return plates
         ranks = [int(wanted(plate)) for plate in plates]
+        self._kibo_refused = [plate for plate, rank in zip(plates, ranks) if not rank]
         return [plate for plate, rank in zip(plates, ranks) if rank and rank == max(ranks)]
 
     def _kibo_sight_set(self, camera, plates, stand=None, pitch=None):

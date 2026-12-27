@@ -12,6 +12,7 @@ from functools import cache
 
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.keywords.pack import FLYING
+from tasks.kibo.mimic import mimics_at
 from tasks.kibo.plate_view import PLATE_SHOWN
 from tasks.kibo.stand import (
     OTHER_CAMPS, SAME_CAMP, STAND_HEIGHT, STAND_TURN, Stand, attackers_near, ground_heights, is_dry, is_sight_free)
@@ -43,17 +44,29 @@ HIGH_LANDINGS = 6
 SPOT_KEY = re.compile(r'fight:(?:\d+:)?(\d+):(-?\d+),(-?\d+)$')
 
 
-def forget_high(learned):
+def is_overlooked(plane, position, since=None):
     """
-    Drop the empty visits of camps high above the ground and of those of kibo that fly from before HIGH_LOOK
-    (target.py): she could not see anybody.
+    Args:
+        since (int | None): HIGH_LOOK (target.py) of the visits
+
+    Returns:
+        bool: If an empty visit of that time to the camp there tells nothing: nobody looked up yet, or its kibo
+            disguise themselves and were taken for stones
+    """
+    return since != 3 and is_above(plane, position) or bool(mimics_at(plane, position))
+
+
+def forget_high(learned, since=None):
+    """
+    Drop the empty visits from before HIGH_LOOK, see is_overlooked()
 
     Args:
         learned (dict[str, list[int]]): Spot key -> [visits, visits that found a kibo], changed in place
+        since (int | None): HIGH_LOOK of the visits
     """
     for key in list(learned):
         spot = SPOT_KEY.match(key)
-        if spot is None or not is_above(int(spot[1]), (int(spot[2]), int(spot[3]))):
+        if spot is None or not is_overlooked(int(spot[1]), (int(spot[2]), int(spot[3])), since):
             continue
         found = learned[key][1]
         if found:

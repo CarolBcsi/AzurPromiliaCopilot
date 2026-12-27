@@ -109,6 +109,9 @@ AIM_FRAMES = {'open': 1, 'plate': 5, 'lock': 2, 'lost': 2, 'unsure': 4, 'end': 1
 AIM_FRAMES_FOLDER = {True: 'boss_starlink', False: 'camp_starlink'}
 # Where the frames of a card that came back go
 BACK_FRAMES_FOLDER = 'card_back'
+# And of a card that was used up at one never caught with others beside it, and nothing told what it caught: twice at
+# 羊面悍狼 a 咩呜狼 had one more afterwards (live 12-27, 12-28)
+USED_FRAMES_FOLDER = 'card_used'
 AIM_FRAMES_KEEP = 100
 
 
@@ -192,6 +195,10 @@ AIM_REACH = 72
 # Steps of a sweep between two looks for a plate, 0.09 s each, and how many plates one sweep goes for
 SWEEP_LOOK = 5
 SWEEP_PLATES = 3
+# Locks on another kibo that is done one aim goes past, see starlink_aim(others=..), and finger px to the side of such a
+# lock from which on the aim assist lets go of it: it reaches about 127 px of the screen
+OTHER_LOCKS = 2
+OTHER_ASIDE = 48
 # Seconds for a number of catches that shows and cannot be read yet: live 12-27 1/5 was drawn 0.77 s after the lock
 NUMBER_SECONDS = 1.2
 # Finger offsets tried for a release that throws at nothing, and the red X that shows while the button is held
@@ -463,6 +470,36 @@ def wild_fly_sweep(left=192, right=192, step=24):
     for dx in range(-left + step, 0, step):
         yield dx, 0
     yield 0, 0
+
+
+def aside_sweep(at, side=192, step=24):
+    """
+    To both sides of a kibo that is not the one, OTHER_ASIDE away from it, on the level and at the ground.
+
+    Args:
+        at (tuple[int, int]): Finger offset of its lock
+
+    Yields:
+        tuple[int, int]: (dx, dy) finger px from throw button origin
+    """
+    for sign in (1, -1) if at[0] <= 0 else (-1, 1):
+        row = [at[0] + sign * dx for dx in range(OTHER_ASIDE, 2 * side + 1, step) if abs(at[0] + sign * dx) <= side]
+        for dx in row:
+            yield dx, at[1]
+        for dx in reversed(row):
+            yield dx, at[1] + 22
+
+
+def one_more(numbers):
+    """
+    Args:
+        numbers (iterable[int]): Star-link catches of several species
+
+    Returns:
+        set[int]: What they may be after a card that was used up and told nothing: one of them may have one more. Live
+            12-28: a 3/5 was taken for 羊面悍狼, because 咩呜狼 beside it stood at 2 in the record
+    """
+    return {n + more for n in numbers for more in (0, 1)}
 
 
 @dataclass
@@ -1894,6 +1931,7 @@ class KiboCatchUI(UI):
         wanted=None,
         theirs=None,
         spared=(),
+        others=False,
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
@@ -1930,6 +1968,9 @@ class KiboCatchUI(UI):
                 lock with another number is on that one, whether its plate is in sight or not. None if not all are known
             spared (iterable[int]): KiboSpecies ids that get no card now: where the plate over the crosshair names one,
                 it ends with `self.aim_spared = True`
+            others (bool): If one never caught lives here too, beside those that have `goal`. Without `wanted` a lock
+                with that many is on one of those then: the aim goes on to both sides of it, OTHER_LOCKS times, and
+                ends with `self.aim_beside = True` instead of `aim_full`
 
         Returns:
             bool: If thrown at a kibo
@@ -1949,6 +1990,7 @@ class KiboCatchUI(UI):
         self.aim_progress = None
         self.aim_full = self.aim_beside = self.aim_spared = False
         self.aim_offset = (0, 0)
+        others_left = OTHER_LOCKS if others else 0
         if go_on:
             # Gone through once, over all locks of this aim
             sweep = iter(aim_sweep() if sweep is None else sweep)
@@ -2024,12 +2066,13 @@ class KiboCatchUI(UI):
                         if its_own:
                             # Live 12-27: caught by a card nobody noted, and its 1/5 was taken for another one's, twice
                             logger.info(f'No other kibo here has {self.aim_progress}/{LIMIT}, it is {one.cn}')
-                        if one is None or its_own or (
+                        if one is None and not others or its_own or (
                                 plate is not None and abs(plate.body[0] - CROSSHAIR[0]) <= AIM_OVER):
                             self.aim_full, self.aim_beside = True, False
                             break
                         # Live 12-26 02:37: a card at 星鳐, the next lock on another kibo with 3/5
-                        logger.info(f'The lock is on another kibo, {one.cn}: {plate or "not in sight"}')
+                        name = one.cn if one is not None else 'one never caught'
+                        logger.info(f'The lock is on another kibo, {name}: {plate or "not in sight"}')
                         if plate is not None and not self.aim_beside:
                             self.aim_beside = True
                             if self.aim_plate(hold, start=plate.body, offset=offset, leave=True) \
@@ -2038,6 +2081,11 @@ class KiboCatchUI(UI):
                                 continue
                         self.aim_beside = True
                         self.aim_how = ''
+                        if others_left:
+                            others_left -= 1
+                            if self.aim_find(hold, aside_sweep(hold.offset), use_plates=use_plates, wanted=wanted):
+                                self.aim_how = 'sweep'
+                                continue
                     elif spared and (kibo := self.aim_species()) is not None and kibo.id in spared:
                         logger.info(f'The lock is on {kibo.cn}, card kept for one that is harder to get')
                         self.aim_spared = True
@@ -2486,6 +2534,7 @@ class KiboCatchUI(UI):
         wanted=None,
         theirs=None,
         spared=(),
+        others=False,
     ):
         """
         Catch the kibo in front of the player.
@@ -2518,6 +2567,7 @@ class KiboCatchUI(UI):
                 as None
             theirs (iterable[int] | None): See starlink_aim()
             spared (iterable[int]): KiboSpecies ids that get no card now, see starlink_aim(): 'missed' or 'none' too
+            others (bool): See starlink_aim(): 'missed' or 'none' instead of 'full'
 
         Returns:
             str: 'caught', also if a throw after it was not: `caught_times` tells how many;
@@ -2904,9 +2954,13 @@ class KiboCatchUI(UI):
             if wanted is not None:
                 aim_kwargs['wanted'] = wanted
                 if theirs is not None:
-                    aim_kwargs['theirs'] = theirs
+                    aim_kwargs['theirs'] = one_more(theirs) if open_hit is not None or self._throws_with(
+                        'likely') else theirs
             if spared:
                 aim_kwargs['spared'] = spared
+            if others:
+                aim_kwargs['others'] = True
+            used_frames = self.aim_frames if open_hit is not None and open_hit['panel'] is None and theirs else None
             if self.aim_frames is not None and thrown:
                 # Those of the throw before are written or not needed
                 self.aim_frames = []
@@ -2917,8 +2971,12 @@ class KiboCatchUI(UI):
                     aimed or self.aim_full or self.aim_beside or self.aim_low_rate or self.aim_zero_rate):
                 self._hit_close(open_hit, self.is_hit_caught(
                     open_hit, progress, self.aim_rate, same_card=card_slot_index == hit_slot))
+                if used_frames and open_hit['result'] == 'likely':
+                    count = self._aim_frames_write(used_frames, USED_FRAMES_FOLDER)
+                    logger.info(f'{count} frames of that throw in log/{USED_FRAMES_FOLDER}')
                 open_hit = None
             if not aimed:
+                self.kibo_seen |= self.aim_beside
                 if self.aim_full:
                     self.kibo_seen = True
                     result = 'full'
