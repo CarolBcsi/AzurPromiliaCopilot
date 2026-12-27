@@ -334,6 +334,26 @@ def test_where_the_view_is_during_a_turn_comes_from_the_cone(monkeypatch, driver
     assert abs(game.round.pace - seconds) < .25
 
 
+@pytest.mark.parametrize('share', [0., .4])
+def test_a_turn_that_ends_short_of_what_was_asked(monkeypatch, driver, share):
+    # The phone on 12-27, the stick held: -45 degrees did not turn the view at all, 90 turned it by 39 % and no further
+    errors = Errors(turn_weak=.5, turn_short=share, turn_spread=0., flip=0., cone=0., raster=.01, place=0.)
+    game = Game(minigame_spec(12040), 2, monkeypatch, driver=again(driver), errors=errors)
+    late, look = [], HerdRound.look
+
+    def watched(self):
+        begun = self.turned
+        known = look(self)
+        # Later than it takes to see that the view stands: what she steers by is where it is
+        if known and begun and 1.3 < self.now - begun[2] < 3.:
+            late.append(abs(angle_diff(self.camera(), game.picture.view)))
+        return known
+
+    monkeypatch.setattr(HerdRound, 'look', watched)
+    game.play()
+    assert len(late) >= 5 and sorted(late)[int(.9 * len(late))] < 12.
+
+
 def test_the_order_goes_out_before_the_counter_is_read(monkeypatch, driver):
     # 12-25: counter and clock took .16 s of every third look before the order, and what was seen counted as newer
     game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver), errors=Errors(posts=0, steps=0, slow=0.))

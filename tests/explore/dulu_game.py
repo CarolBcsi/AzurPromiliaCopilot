@@ -70,12 +70,13 @@ class Errors:
     # Things that are in no data: posts, and steps she can go down but only jump up
     posts: int = 3
     steps: int = 2
-    # A drag turns the camera by what was asked (CameraDrag), 3 of 39 much less. Seconds from its start until the view
-    # moves, and from then until it stands: 39 turns on the film of 20111 (12-24 15:36), the stick held. While she
-    # stands it takes longer
+    # A drag turns the camera by what was asked (CameraDrag), 3 of 39 much less: this share. Seconds from its start
+    # until the view moves, and from then until it stands: 39 turns on the film of 20111 (12-24 15:36), the stick held.
+    # While she stands it takes longer
     turn: float = 1.
     turn_spread: float = .055
     turn_weak: float = .08
+    turn_short: float = .6
     turn_start: float = .2
     turn_seconds: float = .45
     # Seconds the drag itself takes, nothing else is done meanwhile
@@ -259,7 +260,7 @@ class Game:
 
     def camera_turn(self, degrees):
         e, rng = self.errors, self.rng
-        ratio = rng.gauss(e.turn, e.turn_spread) * (.6 if rng.random() < e.turn_weak else 1.)
+        ratio = rng.gauss(e.turn, e.turn_spread) * (e.turn_short if rng.random() < e.turn_weak else 1.)
         self.turning = self.view, degrees * ratio, self.now + self.errors.turn_start
         self.run(e.drag)
 

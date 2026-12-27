@@ -72,6 +72,9 @@ DRAG_START, DRAG_SECONDS = .2, .4
 # told. The turn goes on while the cone is short of TURN_DONE of it, up to so many seconds after its start. The cone may
 # be TURN_BESIDE of the turn before its start or past its end
 TURN_DONE, TURN_LONGEST, TURN_BESIDE, TURN_KEPT = .85, 2., .15, 5
+# Some drags do not turn the view, or by a part of it: 2 of 8 with the stick held on the phone of 12-27. When its time
+# is over and the cone stays within so many degrees for so many seconds, the turn has ended there
+STANDS, STANDS_SECONDS = 5., .3
 # Degrees beside the middle of the view up to which a Dulu is on the screen
 VIEW = 31.
 # What a marker says about the direction counts this much against where its Dulu should be, up to so many degrees
@@ -439,6 +442,8 @@ class HerdRound:
         self.sent = []
         # (camera before, degrees, start) of the last turn, and (time, share of it that is done) by the last cone
         self.turned = self.part = None
+        # (time, bearing) from when on the cone shows the same while the view should turn
+        self.still = None
         # Seconds the last turns took, by the cone, and if this one has told
         self.paces, self.paced = [DRAG_SECONDS], False
         self.sweeps = 0
@@ -508,7 +513,7 @@ class HerdRound:
         for d in self.herd:
             if d.spawn and math.dist(here, d.spawn) < FLEE + 2.:
                 d.spawn = None
-        if self.turning():
+        if self.turning() and not self.ended_short(fix.camera):
             # What is on the screen moves, the camera is where the drag takes it
             camera = self.camera()
             if fix.camera is not None:
@@ -646,6 +651,26 @@ class HerdRound:
         return since < DRAG_START + self.pace or (
             since < TURN_LONGEST and self.part is not None and self.part[1] < TURN_DONE)
 
+    def ended_short(self, cone):
+        """
+        If the turn ended short of what was asked. Without this the way she runs goes by the clock, which says that it
+        is done, and that for up to two seconds.
+        """
+        start, degrees, since = self.turned
+        if cone is None:
+            return False
+        if not -TURN_BESIDE <= angle_diff(cone, start) / degrees < TURN_DONE:
+            self.still = None
+            return False
+        if self.still is None or abs(angle_diff(cone, self.still[1])) > STANDS:
+            self.still = self.now, cone
+        if self.now - since < DRAG_START + self.pace or self.now - self.still[0] < STANDS_SECONDS:
+            return False
+        logger.info(f'T26 pl={self.spec.id}: the turn by {degrees:.0f}° ended after {angle_diff(cone, start):.0f}°')
+        self.turned = self.part = self.still = None
+        self.track.turned(cone % 360)
+        return True
+
     @property
     def pace(self):
         """
@@ -674,8 +699,13 @@ class HerdRound:
             return self.track.read()
         start, degrees, since = self.turned
         done = (self.now + ahead - since - DRAG_START) / self.pace
-        if self.part is not None and self.part[1] > 0.:
-            done = self.part[1] + (self.now + ahead - self.part[0]) / self.pace
+        if self.part is not None:
+            at, part = self.part
+            if part > 0.:
+                done = part + (self.now + ahead - at) / self.pace
+            elif at - since > DRAG_START + self.pace / 2:
+                # Half its time was over and the view had not moved
+                done = 0.
         return start + degrees * min(1., max(0., done))
 
     def turn(self, off, heading=None):
@@ -687,7 +717,7 @@ class HerdRound:
         """
         camera = self.track.read()
         off = max(-TURN_MOST, min(TURN_MOST, off))
-        self.turned, self.part = (camera, off, time.monotonic()), None
+        self.turned, self.part, self.still = (camera, off, time.monotonic()), None, None
         self.paced = False
         if heading is not None:
             self.steer(heading)
