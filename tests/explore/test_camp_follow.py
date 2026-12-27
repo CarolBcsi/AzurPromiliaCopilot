@@ -39,6 +39,7 @@ class Field:
         # Pictures without any plate: a tree in between
         self.hidden = ()
         self.busy_after = None
+        self.minimap = SimpleNamespace(position=(0., 0.), update=lambda *a, **k: SimpleNamespace(position=(0., 0.)))
         self.device = SimpleNamespace(image=None)
         self.joystick = self
         self.camera = 200.

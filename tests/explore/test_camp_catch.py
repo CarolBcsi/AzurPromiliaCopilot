@@ -380,6 +380,31 @@ def test_the_second_look_reads_only_the_plates(field):
     assert camp_catch.read_guards(field, reader, known=RAMS.guards) == RAMS and reader.reads == [[]]
 
 
+@pytest.mark.parametrize('tags', [
+    # The part beside the guard gave nothing, or a level without a name
+    ((869, 165, 21),), ((869, 165, 21), (260, 495, 17))])
+def test_a_plate_that_names_nobody_beside_the_guard_is_read_with_the_whole_field(field, tags):
+    """
+    audit 12-27: with a guard read, the other plate was left out by the gate of a running challenge, and the one look at
+    the parts confirmed. It may be a special kibo that crosses his way
+    """
+    field.plates = [KiboPlate((930, 176), .8, scale=1.4), KiboPlate((310, 505), .8, scale=1.)]
+    # What the gate leaves of them
+    field.field_kibo_plates = lambda: field.plates[:1]
+    one = Reading(CONFIRMED, RAMS.guards[:1], tags)
+    reader = _Reader(one, Reading(PENDING, one.guards), Reading(EMPTY), Reading(EMPTY))
+    assert camp_catch.read_guards(field, reader, known=RAMS.guards).status == EMPTY
+    assert len(reader.reads[0]) == 2 and reader.reads[1:] == [[]] * 3
+    # Read on the whole field twice it passes as before: a glow taken for a plate blocks nobody
+    reader = _Reader(one, Reading(PENDING, one.guards), one)
+    assert camp_catch.read_guards(field, reader, known=RAMS.guards) == one
+    assert len(reader.reads[0]) == 2 and reader.reads[1:] == [[], []]
+    # As the second look of a reading that began with the whole field
+    reader = _Reader(Reading(PENDING, one.guards), one, Reading(PENDING, one.guards), one)
+    assert camp_catch.read_guards(field, reader) == one
+    assert [len(read) for read in reader.reads] == [0, 2, 0, 0]
+
+
 def test_a_guard_seen_once_is_somebody(field):
     field._mg_nobody = None
     assert camp_catch.read_guards(field, _Reader(PENDING_RAMS, Reading(EMPTY), Reading(EMPTY))).status == EMPTY

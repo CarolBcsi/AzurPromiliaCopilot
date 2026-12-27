@@ -606,6 +606,8 @@ class RouteRecord:
             out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level', 'finish', 'chests',
                                               'nobody') if k in entry})
             out['until'] = max(until, self._nobody_until(target, now))
+            if len(out.get('nobody', ())) >= NOBODY_DAYS:
+                out.update(self._solver_tries(target, entry, False))
         if entry.get('days'):
             out['days'] = list(entry['days'])
         if entry.get('taken'):
@@ -636,9 +638,9 @@ class RouteRecord:
                 return True
             if target.kind == 'minigame' and entry.get('solver') != solver_version(target.spawner):
                 return True
-        if (entry.get('status') == 'failed' and len(entry.get('nobody', ())) >= NOBODY_DAYS
+        if (entry.get('status') in ('failed', 'skipped') and len(entry.get('nobody', ())) >= NOBODY_DAYS
                 and entry.get('solver') != solver_version(target.spawner)):
-            # failed() writes the version that was there
+            # failed() and skipped() write the version that was there
             return True
         until = entry.get('until')
         if target.kind == 'kibo_egg' and target.reborn == WILD_EGG_CYCLE and entry.get('status') in ('done', 'skipped'):

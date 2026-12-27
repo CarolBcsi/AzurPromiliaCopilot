@@ -408,6 +408,12 @@ def test_nobody_there_and_skipped_rests_too(record, monkeypatch):
         record.nobody(target, now=NOON + day * DAY)
         record.skipped(target, now=NOON + day * DAY)
     assert not record.available(target, now=NOON + 2 * DAY + NOBODY_SECONDS - 1)
+    # A new solver looks once here too
+    newer(monkeypatch, target)
+    assert record.available(target, now=NOON + 3 * DAY)
+    record.nobody(target, now=NOON + 3 * DAY)
+    record.skipped(target, now=NOON + 3 * DAY)
+    assert not record.available(target, now=NOON + 3 * DAY + NOBODY_SECONDS - 1)
 
 
 @pytest.mark.parametrize('seen', [False, None])

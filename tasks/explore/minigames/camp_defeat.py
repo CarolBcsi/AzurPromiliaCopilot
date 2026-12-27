@@ -453,6 +453,15 @@ def _face(ui, tag):
 
 
 def _follow(ui, spec, tag):
+    """_walk_to_plate() with the places it began and ended at: it has no map under it, 8 s of running go 40 m"""
+    begin = ui.minimap.position
+    there = _walk_to_plate(ui, spec, tag)
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    logger.info(f'T12 pl={spec.id}: walked from {begin} to {fix.position}')
+    return there
+
+
+def _walk_to_plate(ui, spec, tag):
     """
     Walk to a guard with the eye on his plate, wherever he walks meanwhile. Nothing is read on the way, a picture takes
     .1 to .2 s instead of the .3 to 3 of the tags. JP 12-27 08:27 PL10307: after each second of a run the tags were read

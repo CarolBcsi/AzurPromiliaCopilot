@@ -181,7 +181,7 @@ def _unread_turn(image, reading, plates):
 def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None, known=()):
     """
     The first look reads the whole field, 1.5 to 3 s on a busy host. The one after it only reads where a plate is, .3 s
-    each: every plate on it has to name a guard too.
+    each: every plate on it has to name a guard too, or the whole field is read as often as without it.
 
     Args:
         known (tuple): Guards of a CONFIRMED reading that have been in view since: one more look confirms them
@@ -193,6 +193,7 @@ def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None, known=()):
     """
     reader.reset(known)
     empty = turns = 0
+    whole = False
     last = Reading(UNKNOWN)
     limit = Timer(timeout, count=3)
     for _ in ui.loop(skip_first=False, timeout=limit):
@@ -201,14 +202,20 @@ def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None, known=()):
             fighting = ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
             return Reading(COMBAT if fighting else UNKNOWN)
         image = ui.device.image
-        parts = [plate_part(plate.icon, plate_scale(image, plate))
-                 for plate in ui.field_plates_shown()] if reader.previous else ()
-        reading = reader.observe(image, parts)
+        shown = ui.field_plates_shown() if reader.previous and not whole else []
+        reading = reader.observe(image, [plate_part(plate.icon, plate_scale(image, plate)) for plate in shown])
         if reading.status == DUPLICATE:
             continue
         if reading.guards:
             # Seen once is enough to say that somebody is here, whatever the last look of this reading is
             ui._mg_nobody = False
+        if reading.status == CONFIRMED and unlabelled_plates(shown, Reading(CONFIRMED, reading.guards)):
+            # A plate not read this time (3 of 26 pictures), or a level without a name: field_kibo_plates() leaves it
+            # out in a running challenge, and it may be a special kibo that crosses the guard. A false one, a glow or
+            # the edge of a button, costs the time of the whole field and blocks nothing
+            whole = True
+            reader.reset()
+            reading = Reading(UNKNOWN)
         plates = ui.field_kibo_plates() if reading.status in (PENDING, CONFIRMED) else []
         stray = unlabelled_plates(plates, reading)
         named = [plate for plate in plates if plate not in stray]
