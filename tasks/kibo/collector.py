@@ -41,6 +41,7 @@ from tasks.kibo.collect import SPECIAL_ROOM_TEXT, UNCOUNTED_WORTH, collect_block
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.kibo import KiboCatch
+from tasks.kibo.lost_cards import BossCards
 from tasks.kibo.stock import CardStockRecord
 from tasks.map.keywords import MapPlane, MapRegion
 from tasks.map.route.extra import (
@@ -332,9 +333,9 @@ def collect_planes(order, counts, area='all'):
 
 class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
     # Those that say what there is to collect
-    SETTINGS = ('Scope', 'Goal', 'Area', 'WildEggs', 'Bosses', 'SpeciesOrder')
+    SETTINGS = ('Scope', 'Goal', 'Area', 'WildEggs', 'Bosses', 'BossCards', 'SpeciesOrder')
     # What one was in the file of a release before the setting, if not off
-    SETTINGS_BEFORE = {'SpeciesOrder': 'fastest'}
+    SETTINGS_BEFORE = {'BossCards': 10, 'SpeciesOrder': 'fastest'}
     # Eggs taken out of nests in this run
     nest_eggs = 0
     # RouteTarget.key of the nests no walk from a stop got to in this run
@@ -520,8 +521,10 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
     def collect_boss_open(self, boss):
         """
         Returns:
-            bool: If there is a try left today
+            bool: If there is a try left today, and a card of those for all bosses together
         """
+        if BossCards.for_config(self.config).left() == 0:
+            return False
         return self.kibo_collect_state().missed.get(f'boss:{boss.id}', 0) < BOSS_TRIES
 
     def collect_boss_spared(self, boss, bosses, species):
@@ -590,13 +593,14 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             self.farm_cards_only = True
             self.kibo_farm_deadline = self.kibo_collect_deadline.part(BOSS_SECONDS)
             self._farm_stats = None
+            self.boss_cards = BossCards.for_config(self.config)
             caught = self.kibo_farm(
                 boss.pet, count=1, method='boss_only', family=False, boss_id=boss.id,
                 # One visit: not again after a minute if it died, or if it stands there no more
                 max_wait=0,
                 boss_reserve=self.config.cross_get('KiboCatch', 'KiboCatch', 'BossCardReserve', default=5),
                 shiny_action=self.config.cross_get('KiboCatch', 'KiboCatch', 'ShinyBossAction', default='abort'))
-            self.kibo_farm_deadline = None
+            self.kibo_farm_deadline = self.boss_cards = None
             self.ui_goto_main()
             stats = self._farm_stats
             if stats is None or not stats.shiny_seen:
@@ -776,6 +780,9 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         catchable = (first | more) - set(blocked)
         nests = self.nest_planes(first)
         bosses = self.collect_bosses(first, blocked)
+        if bosses and BossCards.for_config(self.config).left() == 0:
+            logger.info('[KiboCollect] 今天给头目的星结卡用完了，04:00 之后再去 / '
+                        'the cards of today for world bosses are used up, on again after 04:00')
         if not catchable and not any(map(self.collect_boss_open, bosses)) and not self.nests_open(nests):
             logger.info('Kibo collect: nothing left that can be caught now')
             if goal < config.Goal:

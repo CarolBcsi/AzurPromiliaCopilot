@@ -1551,6 +1551,20 @@
         "help": "グルマンクなど、フィールドではボスとしてしか現れないキボがいます。群れのほかにボスとしても現れるキボは、群れを3回回っても捕まえられなかったときだけボスに挑みます。ON にすると、まだスターリンクしていないものを捕獲できるHPまで削ってステラカードを投げます。紫から使い、紫が保留枚数まで減ったら金を使います。1種につき1回だけ、1日に最大2回、1回で使い切るカードは最大5枚で、現在の編成で挑戦します。幻域獣と、チームよりレベルが高すぎるものには挑みません。特殊なキボへの対応と、紫／金のカードを残す枚数は「キボ捕獲（スターリンク）」の設定に従います。"
       }
     },
+    "BossCards": {
+      "zh-CN": {
+        "name": "每天最多给头目用几张卡",
+        "help": "「抓野外头目身上的新奇波」每天最多用掉的星结卡，所有头目加在一起算，04:00 重新算。没看清结果的卡也算用掉，没碰到奇波、飞回来的不算。用完后当天不再去打头目，营地照常抓。只管这个任务，遇到特殊奇波用的卡不算在内。填 0 不设总数，只按每种一天两次、每次最多 5 张来"
+      },
+      "en-US": {
+        "name": "Cards a Day for World Bosses",
+        "help": "Star-link cards \"Catch New Kibo from World Bosses\" may use up a day, all bosses together, counted anew at 04:00. A card whose result was not read counts, one that comes back without touching the kibo does not. Once they are used up no more bosses are visited that day, the camps go on as usual. For this task only, and cards thrown at a special kibo do not count. 0 sets no total: two tries a day per species with 5 cards each at most is the only limit then"
+      },
+      "ja-JP": {
+        "name": "ボスに使うカードの1日の上限",
+        "help": "「フィールドボスの新しいキボを捕獲」で1日に使うステラカードの上限です。すべてのボスの合計で、05:00 に数え直します。結果を確認できなかったカードも使ったものとして数え、キボに当たらず戻ってきたカードは数えません。上限に達すると、その日はボスに挑まず、群れの捕獲は続けます。このタスクだけの設定で、特殊キボに使ったカードは含みません。0 にすると合計の上限はなくなり、1種につき1日2回、1回最大5枚という制限だけになります。"
+      }
+    },
     "CardReserve": {
       "zh-CN": {
         "name": "星结卡保留数量",

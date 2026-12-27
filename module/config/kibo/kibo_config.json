@@ -356,6 +356,15 @@
         "dt": "checkbox",
         "value": false
       },
+      "BossCards": {
+        "task": "KiboCollect",
+        "group": "KiboCollect",
+        "arg": "BossCards",
+        "dt": "input-int",
+        "value": 10,
+        "ge": 0,
+        "le": 100
+      },
       "CardReserve": {
         "task": "KiboCollect",
         "group": "KiboCollect",
