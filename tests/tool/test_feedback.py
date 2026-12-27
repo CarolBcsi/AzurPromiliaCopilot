@@ -81,6 +81,15 @@ def test_nothing_private(pack):
     assert not any('evil' in n or 'release_open' in n for n in names) and 'release_open' not in content
 
 
+def test_a_lost_round_that_cannot_be_read_does_not_cost_the_pack(pack, tmp_path):
+    tool, before, _ = pack
+    newest = [n for n in before if n.startswith('minigames/')][-1]
+    file = tmp_path / 'log' / newest
+    file.unlink()
+    file.mkdir()
+    assert tool.write(io.BytesIO(), tmp_path) == [n for n in before if n != newest]
+
+
 def test_issue_form(pack):
     tool, _, _ = pack
     query = parse_qs(urlparse(tool.issue_url('zh-CN')).query)
