@@ -59,10 +59,14 @@ DOUBT, DOUBT_SHOWN, AGREE = 3.5, 9., 7.
 READ, READ_STILL, STROLLS = .6, .2, 1.5
 # Metres from what was read to a place on the side of the fence it was on up to which it is taken to be there still
 SAME_SIDE = 1.2
-# Degrees of one turn of the view, a single drag, and when it turns: from .2 s after its start, for 1.1 s (39 drags of
-# 12-22). How far a drag turns is measured by the walks (CameraDrag): here the stick is held, nothing is measured
+# Degrees of one turn of the view, a single drag, and when it turns: from .15 s after its start, for .2 s (182 turns of
+# the rounds of 12-26 and 12-27; 1.1 s until then, and for a second after a turn the Dulu were taken to be up to 57
+# degrees beside where they were). How far a drag turns is measured by the walks (CameraDrag): here the stick is held
 TURN_MOST = 126.
-DRAG_START, DRAG_SECONDS = .2, 1.1
+DRAG_START, DRAG_SECONDS = .15, .2
+# A device that is slower shows it by the cone: the turn goes on while that is short of this share of it, up to so many
+# seconds after its start. The cone may be so much of the turn before its start or past its end
+TURN_DONE, TURN_LONGEST, TURN_BESIDE = .85, 1.3, .15
 # Degrees beside the middle of the view up to which a Dulu is on the screen
 VIEW = 31.
 # What a marker says about the direction counts this much against where its Dulu should be, up to so many degrees
@@ -428,8 +432,8 @@ class HerdRound:
         self.run = None
         # (time, bearing seen from the camera or None to stand) of the last orders
         self.sent = []
-        # (camera before, degrees, start) of the last turn
-        self.turned = None
+        # (camera before, degrees, start) of the last turn, and (time, share of it that is done) by the last cone
+        self.turned = self.part = None
         self.sweeps = 0
         # Since when the score panel is not there
         self.gone = None
@@ -500,8 +504,14 @@ class HerdRound:
         if self.turning():
             # What is on the screen moves, the camera is where the drag takes it
             camera = self.camera()
-            if fix.camera is not None and abs(angle_diff(fix.camera, camera)) <= ASIDE_MOST:
-                camera = fix.camera
+            if fix.camera is not None:
+                start, degrees, _ = self.turned
+                part = angle_diff(fix.camera, start) / degrees
+                if -TURN_BESIDE <= part <= 1. + TURN_BESIDE:
+                    # On its way from one end to the other: that is where it is, however fast this device turns
+                    self.part, camera = (self.now, min(1., max(0., part))), fix.camera
+                elif abs(angle_diff(fix.camera, camera)) <= ASIDE_MOST:
+                    camera = fix.camera
             self.assign(markers, here, camera, self.now - before, turning=True)
             return True
         self.track.cone(fix.camera, self.now)
@@ -618,14 +628,21 @@ class HerdRound:
         self.sent = [*self.sent[-9:], (time.monotonic(), stick)]
 
     def turning(self):
-        return self.turned is not None and self.now - self.turned[2] < DRAG_START + DRAG_SECONDS
+        if self.turned is None:
+            return False
+        since = self.now - self.turned[2]
+        return since < DRAG_START + DRAG_SECONDS or (
+            since < TURN_LONGEST and self.part is not None and self.part[1] < TURN_DONE)
 
     def camera(self, ahead=0.):
         """Where the camera points, some seconds ahead while it turns."""
         if not self.turning():
             return self.track.read()
         start, degrees, since = self.turned
-        return start + degrees * min(1., max(0., (self.now + ahead - since - DRAG_START) / DRAG_SECONDS))
+        done = (self.now + ahead - since - DRAG_START) / DRAG_SECONDS
+        if self.part is not None and self.part[1] > 0.:
+            done = self.part[1] + (self.now + ahead - self.part[0]) / DRAG_SECONDS
+        return start + degrees * min(1., max(0., done))
 
     def turn(self, off, heading=None):
         """
@@ -636,7 +653,7 @@ class HerdRound:
         """
         camera = self.track.read()
         off = max(-TURN_MOST, min(TURN_MOST, off))
-        self.turned = camera, off, time.monotonic()
+        self.turned, self.part = (camera, off, time.monotonic()), None
         if heading is not None:
             self.steer(heading)
         logger.info(f'T26 pl={self.spec.id}: turn the view by {off:.0f}°')
