@@ -638,6 +638,8 @@ class BossCatchMixin:
     # From the end of a fight with a boss on: fill of its bar when it was read last. Off once the team is beaten
     _boss_watched = False
     _boss_last_hp = None
+    # See KiboCatchUI
+    boss_cards = None
 
     def boss_watch(self):
         """
@@ -801,6 +803,12 @@ class BossCatchMixin:
         self._boss_watched, self._boss_last_hp = False, None
         try:
             while throws_spent < max_throws:
+                left = None if self.boss_cards is None or shiny_starlink else self.boss_cards.left()
+                if left == 0:
+                    logger.info(f'{boss.cn} 不再扔卡，今天给头目的星结卡用完了'
+                                f'（设置：奇波收集 → 每天最多给头目用几张卡） / '
+                                f'no more cards for {boss.cn}, those of today for world bosses are used up')
+                    break
                 attempts += 1
                 if attempts > max_throws + MAX_BOSS_REALIGNS + 2:
                     # Star-link opened and left again without a throw that counts (JP live 12-20: ナイトフォール at
@@ -875,6 +883,8 @@ class BossCatchMixin:
                 if not throws_spent:
                     first_card_hp = boss_hp_ratio(self.device.image)
                 remaining = max(1, max_throws - throws_spent)
+                if left is not None and not shiny_starlink:
+                    remaining = min(remaining, left)
                 catch_res = self.catch(
                     card=card,
                     reserve=reserve,

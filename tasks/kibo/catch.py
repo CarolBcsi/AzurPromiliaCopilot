@@ -600,6 +600,8 @@ class KiboCatchUI(UI):
     # The throws of the last catch(): dict(how, plate, offset, rate, panel: catches of the species before it, result
     # 'caught' / 'likely': used its card up and nothing told more / 'hit_failed' / 'miss_refunded' / 'unknown')
     throws_log = []
+    # BossCards while KiboCollect is at a world boss: its cards are counted, and end with those of the day
+    boss_cards = None
     # What the screen showed when star-link mode did not open the last time, None if it always did; frames kept of it
     starlink_shut: 'StarlinkShut | None' = None
     _shut_frames = 0
@@ -2292,6 +2294,9 @@ class KiboCatchUI(UI):
             logger.warning('奇波小屋满了，不星结 / The kibo house is full, no star-link')
             return 'box_full'
         lost = LostCards.for_config(self.config)
+        boss_cards = self.boss_cards if boss and keep_room else None
+        if boss_cards is not None:
+            boss_cards.begin()
         if keep_room and not boss and is_catch_over(self.config):
             # A boss and a special kibo take several catch(), there it is asked before the first card: see
             # boss_weaken_and_catch(), special_run()
@@ -2679,6 +2684,8 @@ class KiboCatchUI(UI):
                                     'count': card_count, 'panel': progress, 'result': 'unknown'})
             # At once: a run that ends with an error has lost its cards too
             lost.add(self.throws_log, special=not keep_room)
+            if boss_cards is not None:
+                boss_cards.add(self.throws_log)
             logger.info(f'Star-link throw {thrown}: plate {plate}, offset {offset if plate else "-"}')
 
         self.knocked_out = self.knocked_out + 1 if knocked and result != 'caught' else 0
@@ -2714,6 +2721,8 @@ class KiboCatchUI(UI):
         if result == 'caught' and self.caught_kibo is not None:
             self._catch_record_add()
         lost.add(self.throws_log, special=not keep_room)
+        if boss_cards is not None:
+            boss_cards.add(self.throws_log)
         self.aim_frames_save(result, boss=bool(boss))
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')

@@ -6,22 +6,25 @@ import pytest
 
 from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.explore.panel import RegionExploreStats
-from tasks.kibo import box_full, collect, collector
+from tasks.kibo import box_full, collect, collector, lost_cards
 from tasks.kibo.box_full import kibo_room_first, kibo_room_special
 from tasks.kibo.collect import MISSED_VISITS, collect_stops
 from tasks.kibo.collector import BOSS_AFTER, CITY, VALLEY, finished_species, hardest_first
 from tasks.kibo.farm import FarmState
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.lost_cards import BossCards
 from tasks.kibo.plate import KiboPlate
 from tasks.map.route.extra import regional_explore_kibos
 from tasks.world.keywords import WorldBoss
 from tests.combat.test_boss_catch import StubBossCatch
 from tests.conftest import MemoryFile
 from tests.kibo.test_beside import _Aim
+from tests.kibo.test_catch import _StubTimer
 from tests.kibo.test_collect import FRIS, _Run, stop
 from tests.kibo.test_collector import TestBosses as _Bosses
 from tests.kibo.test_farm import StubFarmKibo
 from tests.kibo.test_farm_special import camp, main as main  # noqa: F401 (the fixture)
+from tests.kibo.test_zero_rate import _Cards, throws
 
 
 def ids(names):
@@ -272,6 +275,111 @@ class TestCards:
         main.field_retreat = lambda: main.now.__setitem__(0, main.now[0] + 30)
         main.kibo_farm('森彩灵蝶', count=1, method='boss_only', max_wait=0, now_fn=lambda: main.now[0])
         assert len(main.boss_calls) == 1
+
+
+class TestCardsOfTheDay:
+    """KiboCollect.BossCards: all bosses together"""
+
+    @pytest.fixture
+    def file(self):
+        return MemoryFile()
+
+    def test_kept_until_the_next_day(self, file, monkeypatch):
+        cards = BossCards(file, limit=10)
+        assert cards.left() == 10
+        # Told again after each card: in the air, then known. Only one that came back is none
+        for results in (['unknown'], ['miss_refunded', 'unknown'],
+                        ['miss_refunded', 'hit_failed', 'unknown', 'likely']):
+            cards.add(throws(*results))
+        assert cards.left() == BossCards(file, limit=10).left() == 7
+        cards.begin()
+        cards.add(throws('hit_failed', 'caught'))
+        # The player may set less than were used up, or no limit
+        assert [BossCards(file, limit=limit).left() for limit in (10, 3, 0)] == [5, 0, None]
+        monkeypatch.setattr(lost_cards, 'server_day', lambda: 'tomorrow')
+        assert cards.left() == BossCards(file, limit=10).left() == 10
+        cards.begin()
+        cards.add(throws('hit_failed'))
+        assert BossCards(file, limit=10).left() == 9
+
+    def test_counted_with_the_throw(self, file, monkeypatch):
+        monkeypatch.setattr('tasks.kibo.catch.Timer', _StubTimer)
+
+        def ui(*results):
+            ui = _Cards([70.] * 9, results=list(results))
+            ui.boss_cards = BossCards(file, limit=10)
+            return ui
+        ui('used', 'back', 'used').catch(card='blue', boss=True, throws=3)
+        used = 10 - BossCards(file, limit=10).left()
+        assert used >= 2
+        # The run ended with an error, the card is gone
+        broken = ui('used')
+        broken.starlink_card_count = lambda: 1 / 0
+        with pytest.raises(ZeroDivisionError):
+            broken.catch(card='blue', boss=True, throws=3)
+        assert 10 - BossCards(file, limit=10).left() == used + 1
+        # A special kibo has a limit of its own, an ordinary one on the way is no boss
+        ui('used').catch(card='blue', boss=True, throws=1, keep_room=False)
+        ui('used').catch(card='cheapest', throws=1)
+        assert 10 - BossCards(file, limit=10).left() == used + 1
+
+    @staticmethod
+    def boss(tmp_path, monkeypatch, cards, runs):
+        monkeypatch.setattr('tasks.combat.boss_catch.boss_name_ocr', lambda image: '森彩灵蝶')
+        monkeypatch.setattr('tasks.combat.boss_catch.HP_BAR_WAIT', 0)
+        stub = StubBossCatch(tmp_path, ['catch_ready'] * 9, runs)
+        stub.boss_cards, stub.asked, catch = cards, [], stub.catch
+
+        def counted(**kwargs):
+            stub.asked.append(kwargs['throws'])
+            result = catch(**kwargs)
+            if cards is not None and kwargs['keep_room']:
+                cards.begin()
+                cards.add(stub.throws_log)
+            return result
+        stub.catch = counted
+        return stub
+
+    @pytest.mark.parametrize('limit, asked, spent', [(3, [3, 1], 3), (10, [5, 3, 1], 5), (0, [5, 3, 1], 5)])
+    def test_the_fight_ends_with_them(self, tmp_path, monkeypatch, file, limit, asked, spent):
+        rows = throws('unknown', 'hit_failed')
+        stub = self.boss(tmp_path, monkeypatch, BossCards(file, limit=limit),
+                         [('escaped', rows, None, None)] * 2 + [('escaped', rows[:1], None, None)] * 9)
+        if limit == 3:
+            stub.catch_runs[1] = 'escaped', rows[:1], None, None
+        out = stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶'))
+        assert stub.asked == asked and out.cards_spent == spent and out.status == 'escaped'
+
+    def test_another_task(self, tmp_path, monkeypatch):
+        stub = self.boss(tmp_path, monkeypatch, None, [('escaped', throws(*['hit_failed'] * 5), None, None)])
+        assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).cards_spent == 5
+
+    MONKEY = _Bosses.MONKEY
+    task = _Bosses.task
+
+    @pytest.mark.parametrize('limit, tries', [(10, 2), (5, 1), (0, 2)])
+    def test_no_way_to_a_boss_without_them(self, task, monkeypatch, file, limit, tries):
+        monkeypatch.setattr(BossCards, 'for_config', classmethod(lambda cls, config: cls(file, limit=limit)))
+        farm = task.kibo_farm
+
+        def five(species, **kwargs):
+            task.boss_cards.begin()
+            task.boss_cards.add(throws(*['unknown'] * 5))
+            return farm(species, **kwargs)
+        task.kibo_farm, task.results = five, ['missed'] * 9
+        for _ in range(3):
+            task.run()
+            assert task.boss_cards is None
+        # The camps go on as before
+        assert [run[0] for run in task.runs].count('boss') == tries
+        assert [run[0] for run in task.runs].count('camps') == 3
+        # The next day
+        monkeypatch.setattr(lost_cards, 'server_day', lambda: 'tomorrow')
+        task.state.missed.clear()
+        task.run()
+        assert [run[0] for run in task.runs][-2:] == ['boss', 'camps']
+
+
 
 
 class TestAim:

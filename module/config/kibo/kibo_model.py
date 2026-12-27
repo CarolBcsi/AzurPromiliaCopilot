@@ -121,6 +121,7 @@ class KiboCollect(a.GroupBase):
     Card: LITERAL_KiboCatch_Card = 'cheapest'
     WildEggs: bool = True
     Bosses: bool = False
+    BossCards: e.Annotated[int, m.Meta(ge=0, le=100)] = 10
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 20
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 30
 

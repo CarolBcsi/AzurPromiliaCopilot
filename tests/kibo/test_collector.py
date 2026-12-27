@@ -145,7 +145,7 @@ class _Task(KiboCollect):
             is_template_config=True, config_name='t',
             KiboCollect=SimpleNamespace(Scope='explore', Goal=5, MapOrder='lowest', Area='all', Card='cheapest',
                                         CardReserve=20, TimeLimit=30, WildEggs=False, Bosses=False,
-                                        SpeciesOrder='fastest'),
+                                        BossCards=10, SpeciesOrder='fastest'),
             task_delay=lambda **kw: self.delays.append(kw),
             task_call=lambda task, force_call=True: self.calls.append(task),
             cross_get=lambda *args, default=None: True,
@@ -689,7 +689,7 @@ class TestSchedule:
 def test_changed_settings_make_it_due(tmp_path, monkeypatch):
     """Nothing left on the chosen map: the task rests until Monday, not after the player chose another one"""
     settings = {'Scope': 'all', 'Goal': 5, 'Area': 'city', 'Enable': True, 'TimeLimit': 30, 'WildEggs': False,
-                'Bosses': False, 'SpeciesOrder': 'fastest'}
+                'Bosses': False, 'BossCards': 10, 'SpeciesOrder': 'fastest'}
     monkeypatch.setattr(collector, 'ConfigFile', lambda config, name: ConfigFile('t', name, folder=str(tmp_path)))
     config = SimpleNamespace(cross_get=lambda task, group, arg, default=None: settings[arg])
     assert collector.collect_settings_changed(config) is False
@@ -702,7 +702,7 @@ def test_changed_settings_make_it_due(tmp_path, monkeypatch):
     assert [collector.collect_settings_changed(config) for _ in range(3)] == [True, False, False]
     # The file of a release that had no such setting yet
     file = ConfigFile('t', 'kibo_collect_settings', folder=str(tmp_path))
-    old = {key: value for key, value in file.load().items() if key not in ('Bosses', 'SpeciesOrder')}
+    old = {key: value for key, value in file.load().items() if key not in ('Bosses', 'BossCards', 'SpeciesOrder')}
     file.save(old)
     assert collector.collect_settings_changed(config) is False
     # Switched on before the first run with this release

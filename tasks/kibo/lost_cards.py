@@ -2,7 +2,7 @@
 Why no star-link card flies: a catch rate of 0 %, and LostCards, the cards used up in a row without a catch over all
 tasks of a game day. That is a wall against bugs and no limit of the player's: what one kibo may cost is up to
 CardReserve, the throws of a catch and CatchCards of a special one. The longest such row in 335 throws of 12-20 to
-12-26 was 8.
+12-26 was 8. And BossCards, the cards of a day for the world bosses KiboCollect goes to.
 """
 from alasio.logger import logger
 
@@ -106,3 +106,59 @@ class LostCards:
         self.rows[name] = cards, chance
         if not self.readonly:
             self.file.save({'day': server_day(), **self.rows})
+
+
+class BossCards:
+    """
+    config/<config>.kibo_boss_cards.json: {'day', 'cards'}, the cards used up at world bosses for KiboCollect on a game
+    day, all bosses together. Cards at a special kibo are none of them: CatchCards is their limit.
+    """
+    def __init__(self, file, readonly=False, limit=0):
+        """
+        Args:
+            limit (int): KiboCollect.BossCards, 0 for none
+        """
+        self.file = file
+        self.readonly = readonly
+        self.limit = limit
+        data = file.load() if not readonly and file.exists() else {}
+        self.day = data.get('day')
+        self.cards = self._before = int(data.get('cards') or 0)
+        self._today()
+
+    @classmethod
+    def for_config(cls, config):
+        return cls(ConfigFile(config, 'kibo_boss_cards'), readonly=bool(getattr(config, 'is_template_config', False)),
+                   limit=config.KiboCollect.BossCards)
+
+    def _today(self):
+        if self.day != server_day():
+            self.day, self.cards = server_day(), 0
+
+    def left(self):
+        """
+        Returns:
+            int | None: Cards that may still be used up today, None without a limit
+        """
+        self._today()
+        return max(self.limit - self.cards, 0) if self.limit else None
+
+    def begin(self):
+        """
+        A new KiboCatchUI.throws_log begins
+        """
+        self._today()
+        self._before = self.cards
+
+    def add(self, throws):
+        """
+        Args:
+            throws (list[dict]): As for LostCards.add(). Whatever is not known to have come back is used up, also a card
+                nothing told the end of
+        """
+        cards = self._before + sum(throw['result'] != 'miss_refunded' for throw in throws)
+        if cards == self.cards:
+            return
+        self.cards = cards
+        if not self.readonly:
+            self.file.save({'day': self.day, 'cards': cards})

@@ -86,6 +86,10 @@ KiboCollect:
     # The species only a world boss gives (环影猴, 铁鬃霸主), and those whose camps gave nothing in some visits: weaken and
     # star-link it, until each was linked once
     Bosses: false
+    # Cards a game day for all of them together, one whose end was not read counts. 0: only the tries of each boss end it
+    BossCards:
+      value: 10
+      range: 0~100
     # Cards of a kind left for KiboCatch and the player, apart from the reserve of KiboCatch
     CardReserve:
       value: 20
