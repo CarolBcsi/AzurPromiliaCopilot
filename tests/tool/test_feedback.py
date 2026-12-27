@@ -8,7 +8,7 @@ import pytest
 from module.config.config import Config
 from module.exception import GameStuckError
 from module.history import DayHistory
-from tasks.tool.feedback import ERROR_ZIPS, FeedbackPack
+from tasks.tool.feedback import ERROR_ZIPS, LOST_ROUNDS, FeedbackPack
 
 NUMBER = '1' + '0' * 10
 PUSH_KEY = 'player-push-key'
@@ -42,6 +42,11 @@ def pack(tmp_path, monkeypatch):
         error.writestr('log.txt', 'of another config')
     (tmp_path / 'log/2026-12-22_template.txt').write_text(f'today UID:{NUMBER} {PUSH_KEY}\n', encoding='utf-8')
 
+    (tmp_path / 'log/minigames').mkdir()
+    for hour in range(LOST_ROUNDS + 1):
+        (tmp_path / f'log/minigames/20261222_0{hour}0000_T26_pl20002_lost.csv').write_text('seconds,x,z\n1.0,2.0,3.0\n')
+    (tmp_path / 'log/minigames/20261222_090000_T26_pl20002_lost_01.webp').write_bytes(b'image')
+
     # What opens 自动放生 for one config stays with it
     (tmp_path / 'config').mkdir()
     (tmp_path / 'config/template.release_open.json').write_text('{"config": "template"}', encoding='utf-8')
@@ -58,6 +63,9 @@ def test_content(pack):
     _, names, content = pack
     assert names[0] == 'info.txt'
     assert '2026-12-22_template.txt' in names
+    # The newest lost rounds, without their pictures
+    assert [n for n in names if n.startswith('minigames/')] == [
+        f'minigames/20261222_0{hour}0000_T26_pl20002_lost.csv' for hour in range(1, LOST_ROUNDS + 1)]
     errors = {n.split('/')[1] for n in names if n.startswith('error/')}
     # The newest ones of this config
     assert len(errors) == ERROR_ZIPS and not any('_00-' in n or 'other' in n for n in errors)

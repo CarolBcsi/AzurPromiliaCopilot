@@ -22,6 +22,7 @@ from tasks.explore.minigames.camera_track import CameraTrack
 from tasks.explore.minigames.dulu_field import HALF, LAYER, Ground
 from tasks.explore.minigames.dulu_pens import PENS
 from tasks.explore.minigames.dulu_plan import FLEE, RUN_SPEED, Drive, Driver, key, load
+from tasks.explore.minigames.dulu_record import HerdRecord
 from tasks.explore.minigames.look_time import picture_age
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -454,6 +455,7 @@ class HerdRound:
         # PITCH as the first Dulu show it
         self.pitches = []
         self.feet = Feet(ui, driver.block)
+        self.record = HerdRecord(spec)
 
     def lag(self):
         """
@@ -529,6 +531,7 @@ class HerdRound:
             logger.info(f'T26 pl={self.spec.id}: {self.now - self.turned[2]:.2f}s after the order to turn from '
                         f'{self.turned[0] % 360:.0f}° by {self.turned[1]:.0f}° the cone says {cone}, '
                         f'taken as {camera % 360:.0f}°')
+            self.record.note(fix.camera, camera, True, markers)
             self.assign(markers, here, camera, self.now - before, turning=True)
             return True
         self.track.cone(fix.camera, self.now)
@@ -543,6 +546,7 @@ class HerdRound:
         camera = self.camera()
         if camera is None:
             return False
+        self.record.note(fix.camera, camera, False, markers)
         self.measure_pitch(markers, here, camera)
         self.assign(markers, here, camera, self.now - before)
         return True
@@ -871,6 +875,7 @@ class HerdRound:
                 if self.look():
                     if self.herd:
                         self.step()
+                    self.record.look(self)
                     # Only now: with counter and clock read before it the order was .16 s later on every third look
                     self.read_count()
                 elif self.gone is not None or time.monotonic() - self.seen > 1.2:
@@ -897,6 +902,8 @@ class HerdRound:
             logger.info(f'T26 pl={self.spec.id}: {len(times)} looks, {apart[0]:.2f}s apart, one in ten '
                         f'{apart[1]:.2f}s, pictures {np.median(ages):.2f}s old, a turn of the view takes '
                         f'{self.pace:.2f}s by {len(self.paces) - 1} readings')
+        if not won:
+            self.record.lost()
         return won
 
     def _close(self, metres=FLEE):
