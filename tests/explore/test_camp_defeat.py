@@ -563,3 +563,22 @@ def test_a_small_tag_lost_twice_starts_no_bout(monkeypatch):
     ui, spec, roster, reward, guard = camp
     assert camp_defeat._close_in(ui, spec, None, None, small).status == EMPTY
     ui.field_fight.assert_not_called()
+
+
+def test_pl20286_the_guards_attack_first_and_are_proven_once_they_are_read(monkeypatch):
+    # 12-27 05:57: attacked before a plate was read, the plate `Lv.63ELITE` in the middle of it. Nobody read a name, so
+    # nothing is proven, she goes away from it ('none'). Then the guards are read, and that plate is one of theirs
+    guards = Reading(CONFIRMED, ((500180, 62, 310, 283, 25), (500181, 63, 732, 198, 35)))
+    fights = Reading(camp_catch.COMBAT)
+    camp = _camp(monkeypatch, pl=20286, readings=[fights, guards, fights], results=['none', 'win', 'win'],
+                 chest=lambda bouts: OPEN if bouts >= 3 else SEALED)
+    ui, spec, _, _, guard = camp
+    assert _run(*camp) == DONE
+    first, second, third = (call.kwargs for call in ui.field_fight.call_args_list)
+    assert not first['provoke'] and first['proven'] is None
+    assert second['provoke'] and not third['provoke'] and third['proven'] == second['proven']
+    assert second['proven'].levels == (62, 63)
+    assert second['proven'].covers('Lv.63ELITE', guard[:2])
+    for text, here in (('Lv.65ELITE', guard[:2]), ('LV.oIELITE.', guard[:2]), ('Lv.63ELITE', None),
+                       ('Lv.63ELITE', (guard[0] + 30, guard[1]))):
+        assert not second['proven'].covers(text, here)

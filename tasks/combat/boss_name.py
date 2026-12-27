@@ -130,6 +130,8 @@ class BossNames:
         self.is_plate = False
         self.plate = False
         self.plate_at = 0.
+        # What the last plate of an elite in this fight said, `Lv.63ELITE`
+        self.elite = ''
 
     def look(self, image, shown, now, ends=None):
         """
@@ -226,7 +228,9 @@ class BossNames:
         if now - self.plate_at >= self.confirm:
             self.plate_at = now
             text = self.read(image)
-            self.plate = is_plate_text(text) if ends else not is_boss_name(text) or is_plate_text(text, stray=True)
+            elite = is_plate_text(text, stray=not ends)
+            self.plate = elite or not ends and not is_boss_name(text)
+            self.elite = text if elite else self.elite
         return self.plate
 
     def _shown(self, image, now):
