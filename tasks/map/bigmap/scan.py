@@ -34,6 +34,11 @@ SETTLE_SECONDS = 1.5
 # A search for certain markers waits this long and reads once: the last ones were drawn within 4 s of the map opening
 # (live 12-22), the zoom and the first drag of the scan take 5 s and more after it
 SETTLE_SECONDS_WANTED = 3
+# A look that nothing comes after (bigmap_markers_all) ends this long after the map opened at the earliest, when nothing
+# new was drawn for STILL_SECONDS. Not seen if that takes longer than ALL_SECONDS
+ALL_SECONDS_LEAST = 6
+STILL_SECONDS = 2
+ALL_SECONDS = 15
 
 
 def scan_points(plane, step):
@@ -152,6 +157,38 @@ class BigmapScan(BigMap):
             if timer.reached():
                 break
         return found
+
+    def bigmap_markers_all(self, finder):
+        """
+        Every marker around the player right after the map opened, for a decision that rests on this one look: one
+        picture after the other is read until the map draws no more. Call it as soon as the map is open.
+
+        Args:
+            finder (MarkerFinder): With `wanted`, .4 s a picture on a busy host instead of 7 to 10 (JP 12-27)
+
+        Returns:
+            list[Marker] | None: Those of all pictures, self.view is that of the last one. None if the view was not
+                located at the end or the map was still drawing: not seen
+
+        Pages:
+            in: page_bigmap
+        """
+        found = []
+        drawn = -1
+        least = Timer(ALL_SECONDS_LEAST, count=3).start()
+        still = Timer(STILL_SECONDS, count=2).start()
+        for _ in self.loop(timeout=ALL_SECONDS):
+            view = self.bigmap_locate(labels=False)
+            if view is None:
+                continue
+            found += finder.find(self.device.image, view, panel=self.appear(BIGMAP_DETAIL_CHECK))
+            if finder.overlays > drawn:
+                drawn = finder.overlays
+                still.reset()
+            elif least.reached() and still.reached():
+                return merge_markers(found)
+        logger.warning(f'Big map still drawing or not located after {ALL_SECONDS} s, {drawn} markers so far')
+        return None
 
     # (x1, z1, x2, z2) of the views the last bigmap_scan() read, and of what it did not get to see: a map that did not
     # open, a view that could not be brought on screen or located, the rest after a stop

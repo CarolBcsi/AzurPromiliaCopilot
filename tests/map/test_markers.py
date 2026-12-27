@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from alasio.testing.screenshot import image
 
@@ -123,6 +124,74 @@ class TestWanted:
         assert any(x1 < 980 and x2 > 1036 and y1 < 473 and y2 > 523 for _, (x1, y1, x2, y2) in overlays(shot, view))
         icons = self.KIBO if wanted is None else [kind for kind, _ in FINDER.icons]
         assert not [m for m in MarkerFinder(icons, wanted=wanted).find(shot, view) if m.kind in self.KIBO]
+
+
+class OpeningMap(SimDevice):
+    """
+    A map that opens at 0 s and draws one marker after the other. The picture only tells how many there are
+
+    Attributes:
+        drawn (list[float]): Seconds after the opening
+        lost (tuple[float, float]): Seconds in which the picture shows no map
+    """
+    screenshot_cost = .6
+    drawn = ()
+    lost = (99, 99)
+
+    def render(self):
+        now = self.clock.now - 1000
+        shown = 255 if self.lost[0] <= now < self.lost[1] else sum(now >= seconds for seconds in self.drawn)
+        return np.full((720, 1280, 3), shown, np.uint8)
+
+
+class OpeningFinder:
+    overlays = None
+
+    def find(self, shot, view, panel=False):
+        self.overlays = 10 + int(shot[0, 0, 0])
+        return [Marker(kind=TestWanted.KIBO[0], point=(k, 0), position=(100. * k, 0.), similarity=.9)
+                for k in range(self.overlays - 10)]
+
+
+class TestAll:
+    """bigmap_markers_all(): an attack follows on what it does not find"""
+
+    def look(self, clock, **states):
+        clock.now = 1000.
+        device = OpeningMap(clock)
+        for name, value in states.items():
+            setattr(device, name, value)
+        scan = BigmapScan(Config('template'), device=device)
+        scan.appear = lambda button: False
+
+        def locate(labels):
+            view = None if scan.device.image[0, 0, 0] == 255 else SimpleNamespace(at=clock.now)
+            scan.view = view or scan.view
+            return view
+
+        scan.bigmap_locate = locate
+        scan.device.screenshot()
+        found = scan.bigmap_markers_all(OpeningFinder())
+        if found is not None:
+            # The view is that of the last picture
+            assert scan.view.at == clock.now
+        return found if found is None else len(found), clock.now - 1000
+
+    @pytest.mark.parametrize('drawn, least, most', [
+        # Nothing at all takes the 6 s, one that comes after 5 s two more from there. Each is found once
+        ((), 6, 9), ((0, 0, 1), 6, 9), ((0, 5), 7, 10), ((0, 3, 5, 6.5), 8.5, 11.5)])
+    def test_drawn_late(self, clock, drawn, least, most):
+        found, seconds = self.look(clock, drawn=drawn)
+        assert found == len(drawn) and least <= seconds < most
+
+    def test_still_drawing(self, clock):
+        found, seconds = self.look(clock, drawn=[k * 1.5 for k in range(20)])
+        assert found is None and 15 <= seconds < 20
+
+    def test_not_located(self, clock):
+        assert self.look(clock, drawn=(0,), lost=(3, 99))[0] is None
+        # Only while it opened
+        assert self.look(clock, drawn=(0,), lost=(0, 3))[0] == 1
 
 
 class TestScan:
