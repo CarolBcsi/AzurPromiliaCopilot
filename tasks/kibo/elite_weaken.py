@@ -251,9 +251,13 @@ class EliteWeaken(SpecialWay):
         """
         self._elite_ordered = name
         try:
-            return self.special_run(sight)
+            result = self.special_run(sight)
         finally:
             self._elite_ordered = ''
+        if result not in ('caught', 'gone'):
+            # Its marker shows again after this: that is no second try, the player's limits are for one
+            self.special_leave(sight)
+        return result
 
     def is_elite_ordered(self, kind):
         """

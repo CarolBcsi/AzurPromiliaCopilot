@@ -624,6 +624,26 @@ class TestRun:
         main.special_boss(sight, ordered)
         assert main.tried == tried and not main._elite_ordered
 
+    @pytest.mark.parametrize('result', ['caught', 'gone', 'limit', 'hard', 'unsure', 'no_card'])
+    def test_a_boss_of_a_task_is_tried_once(self, file, config, result):
+        """Its marker shows again when the task looks round after it: not as many cards once more"""
+        main = Catcher(config, name='星彩蓝羽西格尼')
+        main.minimap.plane, way = ELITE_PLANE, main.special_approach
+
+        def approach(position=None, around=False):
+            main._special_at = ELITE
+            main.special_elite_told()
+            return way(position, around)
+
+        def star_link(marker, kind):
+            main._special_zero_why = 'hp'
+            return 'zero' if result in ('hard', 'unsure') else result
+
+        main.special_approach, main.special_catch, main.elite_weaken = approach, star_link, lambda: result
+        ended = main.special_boss(SpecialSight(None, ELITE_PLANE, (0., 300.), None, on_minimap=ELITE), '星彩蓝羽西格尼')
+        assert ended == (result if result in ('caught', 'gone') else 'left')
+        assert special.is_special_left(ELITE_PLANE, ELITE) == (ended == 'left')
+
     def test_no_card_is_no_better_the_next_time(self, file, config):
         assert self.run(file, config, results=['no_card']).special_run() == 'left'
         assert SpecialPlaces(file).places == []
