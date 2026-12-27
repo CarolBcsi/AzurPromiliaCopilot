@@ -23,7 +23,7 @@ that can win a spot it lost before; shared code (approach, start row, squad) rai
 # 12-26: no standing still beside an enemy whose HP bar was not seen as one (the types with a fight)
 # 12-26: guards that attack by themselves are fought to the end (12)
 SOLVER_VERSION = {
-    2: 5, 3: 2, 5: 2, 7: 2, 12: 3, 13: 2, 14: 3, 16: 4, 19: 3, 23: 3, 24: 3, 26: 4, 28: 2, 29: 2, 35: 2,
+    2: 5, 3: 2, 5: 2, 7: 2, 12: 3, 13: 2, 14: 3, 16: 4, 19: 3, 23: 3, 24: 3, 26: 5, 28: 2, 29: 2, 35: 2,
 }
 # Types with a fight: a higher 星识等级 is worth another try
 FIGHT_TYPES = (3, 12, 13, 23, 28, 29)

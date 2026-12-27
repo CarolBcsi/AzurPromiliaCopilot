@@ -60,9 +60,10 @@ READ, READ_STILL, STROLLS = .6, .2, 1.5
 # Metres from what was read to a place on the side of the fence it was on up to which it is taken to be there still
 SAME_SIDE = 1.2
 # Degrees of one turn of the view, a single drag, and when it turns: from .2 s after its start, for .4 s. On the film of
-# 20111 (12-24 15:36, the stick held) 67 % of a turn were still to go .3 s after the order, 23 % after .5 s and nothing
-# after .65 s, in 39 turns of 31 to 126 degrees. It was 1.1 s here until then, and for a second after a turn the Dulu
-# were taken to be up to 57 degrees beside where they were. How far a drag turns is measured by the walks (CameraDrag)
+# 20111 (12-24 15:36, the stick held) 67 % of a turn were still to go on pictures that came .3 s after the order, 23 %
+# after .5 s and nothing after .65 s, in 39 turns of 31 to 126 degrees; by the picture's own time in the cloud it is
+# .35 s (182 turns of 12-26 and 12-27). It was 1.1 s here until then, and for a second after a turn the Dulu were taken
+# to be up to 57 degrees beside where they were. How far a drag turns is measured by the walks (CameraDrag)
 TURN_MOST = 126.
 DRAG_START, DRAG_SECONDS = .2, .4
 # A device that is slower shows it by the cone: how long a turn takes is the middle of the last TURN_KEPT that the cone
