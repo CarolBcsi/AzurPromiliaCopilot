@@ -115,6 +115,12 @@ def without_resting(targets, stats, record, now):
     return [t for t in targets if not stats.resting(t.spawner, now) or is_due(record, minigame_spec(t.ref))]
 
 
+def no_round(record, target, now):
+    """If a visit is only for something of an earlier round: its chests, a claim, or a look at the tent"""
+    return (is_due(record, minigame_spec(target.ref)) or record.to_claim(target) or record.look_due(target, now)
+            or record.finish_look_due(target, now))
+
+
 def fetch(ui, spec):
     """
     A visit without a new round
