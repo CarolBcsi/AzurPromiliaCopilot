@@ -198,10 +198,12 @@ KIBO_GRADES = {
 }
 
 _GRADE_RE = re.compile(r'^(SSS|SS|S|A|B|C|D|E|F)\b|^(SSS|SS|S|A|B|C|D|E|F)(?=\d)', re.IGNORECASE)
-_LEVEL_RE = re.compile(r'(\d+)\s*/\s*(\d+)')
+# The limit is one of the game, so 7/990 is none: 79/90 with the slash one figure too early
+_LEVEL_RE = re.compile(r'(?<!\d)(\d{1,2})\s*/\s*([1-9]0)(?!\d)')
 _RELEASE_COUNT_RE = re.compile(r'(?:已选|選択済み)\s*[:：]?\s*(\d+)')
 _SCORE_RE = re.compile(r'(\d[\d,.]*)\s*$')
-_FIGURES_RE = re.compile(r'\d+\s*/?$')
+# 790, 90/, 44/0: what is read of a level and its limit at the end of a line
+_FIGURES_RE = re.compile(r'\d+(\s*/\s*\d*)?$')
 
 
 def kibo_slot_center(row: int, col: int) -> tuple[int, int]:
@@ -538,15 +540,19 @@ def kibo_parse_name_level(texts: list[str]) -> tuple[str, int]:
     Parse (species_name, level) from OCR lines in `OCR_KIBO_NAME_LVL` (e.g. ['菜鸡', '50/60']). The level is 0 if its
     limit does not stand clearly beside it, see kibo_level_again().
     """
+    lines = [str(raw or '').strip() for raw in texts]
+    # Figures behind the name belong to the level, but not those of a name the player gave: ['迅狼2', '7/90']
+    apart = any(re.fullmatch(r'\d[\d\s/]*', line) for line in lines)
     name = ''
     level = 0
-    for raw in texts:
-        s = str(raw or '').strip()
-        m = _LEVEL_RE.search(s)
+    for line in lines:
+        m = _LEVEL_RE.search(line)
         if m:
             level = int(m.group(1)) if 0 < int(m.group(1)) <= int(m.group(2)) else 0
-            s = s[:m.start()].strip()
-        name = name or _FIGURES_RE.sub('', s).strip()
+            line = line[:m.start()].strip()
+        elif not apart or not re.search(r'\D', line.replace('/', '')):
+            line = _FIGURES_RE.sub('', line).strip()
+        name = name or line
     return name, level
 
 
@@ -559,13 +565,28 @@ def kibo_level_again(image: np.ndarray, texts: list[str]) -> int:
         texts: The lines of OCR_KIBO_NAME_LVL
 
     Returns:
-        int: 0 if the level alone reads as something these lines do not begin with
+        int: 0 if the level alone is not what the figures at the end of a line say
     """
     again = Ocr(OCR_KIBO_LEVEL, name='KiboLevel').ocr_single_line(image)
-    if re.fullmatch(r'[1-9]\d?', again):
-        if any(re.sub(r'\D', '', str(text or '')).startswith(again) for text in texts):
-            return int(again)
+    if re.fullmatch(r'[1-9]\d?', again) and any(kibo_level_fits(str(text or '').strip(), again) for text in texts):
+        return int(again)
     return 0
+
+
+def kibo_level_fits(line: str, level: str) -> bool:
+    """
+    If the figures at the end of a line are `level` and its limit. 7990 is 79/90 and not a 7: what is left behind the
+    level has to be a limit. Before a slash stands the level alone, and no more than a limit behind it: 7/990 is 79/90.
+    """
+    m = _FIGURES_RE.search(line)
+    if not m:
+        return False
+    before, slash, behind = m.group().replace(' ', '').partition('/')
+    if slash:
+        return before == level and len(behind) <= 2
+    limit = before[len(level):]
+    return before.startswith(level) and (
+        not limit or re.fullmatch(r'[1-9]0', limit) is not None and int(level) <= int(limit))
 
 
 def kibo_species_named(name: str) -> KiboSpecies | None:
