@@ -21,6 +21,7 @@ from tasks.kibo.collector import (
     CITY, KiboCollect, VALLEY, area_species, collect_planes, collect_species, hatch_text, panel_differences,
     species_gains)
 from tasks.kibo.farm import FarmState, FarmStats
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.map.route.extra import nest_hatch_chances, reborn_egg_targets, regional_explore_kibos
 from tasks.map.route.record import RouteRecord
@@ -517,6 +518,11 @@ class TestBosses:
         assert task.collect_bosses(every, blocked) == []
         task.config.KiboCollect.Area = 'city'
         assert len(task.collect_bosses(every, blocked)) == 2
+        # The camps of 火岩卫 wait for the main story, its elite does not
+        task.config.KiboCollect.Area = 'all'
+        guard = KiboSpecies.find('火岩卫').id
+        assert [b.pet for b in task.collect_bosses({guard}, {guard: 'story'})] == [guard]
+        task.config.KiboCollect.Area = 'city'
         # One that also stands in a camp is caught there
         assert task.collect_bosses(every, {}) == []
         task.config.KiboCollect.Bosses = False

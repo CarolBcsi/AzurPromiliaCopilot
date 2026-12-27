@@ -1496,6 +1496,8 @@ class KiboCatch(
             self.config.task_delay(server_update=True)
         elif self.kibo_no_card:
             self.config.task_delay(minute=FARM_NO_CARD_MINUTES)
+        elif self.kibo_farm_closed:
+            self.config.task_delay(server_update=True)
         elif self.kibo_farm_next is not None and not (
                 FARM_RUN_GAP * 60 <= self.kibo_farm_next - time.time() < FARM_LONG_WAIT * 60):
             self.config.task_delay(target=datetime.fromtimestamp(max(self.kibo_farm_next, time.time() + 30)))
