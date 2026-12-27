@@ -382,6 +382,21 @@ class TestPlate:
         assert fight.names.is_plate and not fight.names.first and not fight.names.is_shown(fight.now)
         assert fight.number <= 60 / fight.names.confirm + 1
 
+    @pytest.mark.parametrize('text', ('3FL', 'EL', '33', '假Lv.63ELLTE中', '1Lv.63ELLT大', '7Lv.63ELITE美'))
+    def test_an_icon_over_the_plate(self, text):
+        # Read below the icons at the top right, which make it one without ends
+        fight = Fight(strict=True)
+        assert fight.looks(self.PLATE, text, 60, shown=False, ends=0) == ('', 0) and fight.names.is_plate
+        # Without them that says nothing: it is read again
+        fight = Fight(strict=True)
+        assert fight.looks(self.PLATE, text, LOOK, ends=2) == ('', LOOK) and not fight.names.is_plate
+
+    @pytest.mark.parametrize('text', ('星彩西格', '烈豹', 'Lv.63异色菜鸡', '彩'))
+    def test_letters_of_a_name_are_no_icon(self, text):
+        fight = Fight(strict=True)
+        fight.looks(ONE, text, LOOK, shown=False, ends=0)
+        assert not fight.names.is_plate and fight.names.first
+
     @pytest.mark.parametrize('ends', (0, 1))
     def test_a_name_makes_it_a_bar(self, ends):
         # An effect over the ends of a real one

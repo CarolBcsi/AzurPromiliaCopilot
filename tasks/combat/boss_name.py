@@ -216,7 +216,7 @@ class BossNames:
         """
         Only a part of the outline of a bar shows: the plate over the head of an elite that stands close, `Lv.63 ELITE`,
         or a boss bar with an effect over its ends. The text tells. With one end of a bar there, nothing read is no
-        proof of a plate.
+        proof of a plate. With none, see boss_bar_ends(), only a name makes it a bar.
 
         Returns:
             bool: If it is such a plate
@@ -226,7 +226,7 @@ class BossNames:
         if now - self.plate_at >= self.confirm:
             self.plate_at = now
             text = self.read(image)
-            self.plate = is_plate_text(text) if ends else not is_boss_name(text)
+            self.plate = is_plate_text(text) if ends else not is_boss_name(text) or is_plate_text(text, stray=True)
         return self.plate
 
     def _shown(self, image, now):
