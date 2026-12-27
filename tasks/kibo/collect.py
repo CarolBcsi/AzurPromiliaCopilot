@@ -39,6 +39,7 @@ from tasks.kibo.high import high_camps
 from tasks.kibo.hunt import HUNT_PLANES, LANDINGS_PER_SPOT, fogged_regions, route_metres, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.keywords.pack import PACKS
+from tasks.kibo.mimic import MIMIC_SPECIES
 from tasks.kibo.progress import LIMIT
 from tasks.kibo.special import LEFT_SECONDS, RARE_SPECIES
 from tasks.kibo.stand import attackers_near
@@ -61,6 +62,8 @@ KIBO_SECONDS = 50.
 CAUGHT_SHARE = 0.4
 # Seconds of the sweep for a kibo without a plate (PLATELESS_SPECIES), an empty stop takes them too
 SWEEP_SECONDS = 45.
+# Of the star-link at a lump and the way over it and past, see farm_hidden() (not measured yet)
+HIDDEN_SECONDS = 25.
 # A catch two to five of a species against its first one, when no first one is left to go for
 MORE_WORTH = 0.2
 # First catch of a species no region counts, against the average one of 探索度 (species_gains() in collector.py)
@@ -234,7 +237,10 @@ def look_seconds(stop, wanted):
     Returns:
         float: Of an empty stop with these species wanted
     """
-    return LOOK_SECONDS + (SWEEP_SECONDS if wanted & PLATELESS_SPECIES & set(stop.wants) else 0.)
+    seen = wanted & set(stop.wants)
+    if seen & PLATELESS_SPECIES:
+        return LOOK_SECONDS + SWEEP_SECONDS
+    return LOOK_SECONDS + (HIDDEN_SECONDS if seen & MIMIC_SPECIES else 0.)
 
 
 def collect_value(stop, first, more, occupancy, travel=0., gains=None):
@@ -380,7 +386,8 @@ class KiboCollectMixin:
         Returns:
             str: 'caught' | 'none' (no wanted kibo in sight) | 'missed' | 'strong' (too strong for the team by its
                 plate) | 'special' (a special kibo was left here) | 'bar' (something with an HP bar fights her and
-                star-link did not select it) | 'unnamed' (no name was read where one lives that gets no card now) |
+                star-link did not select it) | 'hidden' (nobody in sight where one never caught may lie in disguise) |
+                'unnamed' (no name was read where one lives that gets no card now) |
                 one of KIBO_OVER, or a result that ends the run: 'no_card' | 'card_unreadable' | 'box_full'
 
         Pages:
@@ -393,16 +400,22 @@ class KiboCollectMixin:
         # If the wanted one stood here, and the lock went to another kibo
         beside = False
         result = 'none'
-        for _ in range(STOP_CATCHES * 2):
+        for look in range(STOP_CATCHES * 2):
             before = time.time()
             self.knocked_out = 0
             # A catch may have taken the last place but those of harder ones
             self._farm_spared = self.collect_spared()
+            if look and self.throws_log and not any(self.collect_left(stop, goal)):
+                # That card may have taken the place of the one here: live 12-28 10 s of looks, and nothing got a card
+                break
             stop.species = self.collect_species(stop, goal)
-            self.throws_log = []
+            # Of catch(), a look that finds nobody never calls it
+            self.throws_log, self.aim_beside = [], False
             result = self.farm_wild_spot(stop, card=card, reserve=reserve, max_throws=max_throws, goal=goal,
                                          pack=caught > 0)
             self.collect_likely(stop, result)
+            if self._throws_with('likely'):
+                self._farm_used |= {stop.key}
             logger.info(f'[KiboCollect] {stop.detail}: {result} {self.caught_kibo if result == "caught" else ""} '
                         f'{time.time() - before:.0f}s')
             if result == 'caught':
@@ -424,7 +437,7 @@ class KiboCollectMixin:
                 break
             beside |= self.aim_beside
             missed = result == 'none' or result == 'missed' and self.aim_beside
-            if missed and self.kibo_spot_sighted and not sighted and not self.knocked_out:
+            if missed and (self.kibo_spot_sighted or self.aim_beside) and not sighted and not self.knocked_out:
                 # A plate, and nothing or only the kibo beside it came under the crosshair: it is here. A second aim is
                 # 40 s, the next stop minutes
                 logger.info('[KiboCollect] in sight and not selected, once more')
@@ -446,11 +459,31 @@ class KiboCollectMixin:
         if result == 'none' and self.kibo_spot_unnamed:
             # Left on purpose: no miss, and no empty camp
             return 'unnamed'
-        if result == 'none' and (sighted or self.kibo_spot_sighted) or result == 'full' and beside:
+        if result == 'none' and (sighted or self.kibo_spot_sighted) or result in ('none', 'full') and beside:
             # Not an empty camp (live 12-25: 蓝角刺, 25 s of aiming, and it was booked as empty)
             return 'missed'
+        if result == 'none' and not self.knocked_out and (lying := self.farm_hidden_here(stop)):
+            self.collect_hidden(stop, lying)
+            return 'hidden'
         # Knocked out before a card flew: a kibo is there, MISSED_VISITS counts it
         return 'none' if result in ('none', 'full') and not self.knocked_out else 'missed'
+
+    def collect_hidden(self, stop, lying):
+        """
+        What tells later if those that disguise themselves lie there by night only: the hour of the game.
+
+        Args:
+            stop (CollectStop):
+            lying (set[int]): KiboSpecies ids that may
+        """
+        from tasks.story.game_time import GameTime
+        names = ' '.join(KiboSpecies.instances[s].cn for s in sorted(lying))
+        # No menu opens in a fight, and she just walked over the place
+        free = not self.world_held and not self.is_field_combat()
+        hour = GameTime(self.config, device=self.device).game_time_look() if free else None
+        shown = f'{int(hour)}:{int(hour % 1 * 60):02d}' if hour is not None else '?'
+        logger.info(f'[KiboHidden] {stop.detail}: 没看到，但 {names} 会伪装成石头，不算空的，游戏时间 {shown} / '
+                    f'not in sight, it may lie there in disguise: no empty camp. Game time {shown}')
 
     def collect_new_here(self, stop):
         """
@@ -756,6 +789,7 @@ class KiboCollectMixin:
         self._farm_card_min = {}
         self._farm_spared = frozenset()
         self._collect_likely = {}
+        self._farm_used = frozenset()
         state = self.kibo_collect_state()
         caught = 0
         # Stops left in a fight in this round, and those left out of it: high above the ground, no place shows them
@@ -818,10 +852,10 @@ class KiboCollectMixin:
                 # No card catches anything: that tells nothing of the stop, it stays ready
                 self.kibo_box_full = True
                 break
-            near_only = self.farm_near_only and result == 'none'
+            near_only = self.farm_near_only and result in ('none', 'hidden')
             # Nothing is known of the kibo of the stop beside a special kibo, with a bar that may be an enemy's, where a
-            # name was not read, and where a camp up high is not in sight
-            unknown = result in ('special', 'bar', 'unnamed') or result == 'none' and self.kibo_unsure()
+            # name was not read, where it may lie in disguise, and where a camp up high is not in sight
+            unknown = result in ('special', 'bar', 'unnamed', 'hidden') or result == 'none' and self.kibo_unsure()
             if not near_only and not unknown:
                 state.learn(stop, result != 'none', refill=stop.reborn_seconds)
             missed = state.missed.get(stop.key, 0)
@@ -901,7 +935,7 @@ class KiboCollectMixin:
         name = plate.name or plate_name(self.device.image, plate)
         if is_shiny_name(name) or is_rare_name(name):
             return 3
-        kibo = KiboSpecies.find_ocr(name) if name else None
+        kibo = self.farm_name_read(name)
         if kibo is None:
             return 1
         if kibo.id in self._farm_full | self._farm_spared:

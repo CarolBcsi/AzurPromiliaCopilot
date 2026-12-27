@@ -61,8 +61,9 @@ REBORN_DAILY = '5|1|4'
 LOOK = 2
 # How a camp high above the ground (high.py) is looked at and one of kibo that fly, the empty visits of before are
 # forgotten when that changes: True from the ground below (until 0.4.61), and also from 12 m beside it, too far for the
-# plates (0.4.62 to 0.4.64). 2: only KiboCollect looked up at kibo that fly
-HIGH_LOOK = 3
+# plates (0.4.62 to 0.4.64). 2: only KiboCollect looked up at kibo that fly. 3: and those of kibo that disguise
+# themselves (mimic.py), until 0.4.66 a lump was no kibo
+HIGH_LOOK = 4
 # Chance of a kibo at a camp never visited (production 12-02..24, with the look of version 1: one in sight on 72 of 188
 # visits within 15 m of a camp), and at a spot with a catch or only a lock in the old log that has no visits written
 SPOT_PRIOR = 0.38
@@ -474,9 +475,10 @@ class KiboSpotLog:
             for entry in self.spots.values():
                 entry.update(zip(('visits', 'sighted'), only_found(entry.get('visits', 0), entry.get('sighted', 0))))
         if self.spots and data.get('high') != HIGH_LOOK:
-            from tasks.kibo.high import is_above
+            from tasks.kibo.high import is_overlooked
             for key, entry in self.spots.items():
-                if entry.get('visits') and is_above(int(key.split(':')[0]), entry['position']):
+                if entry.get('visits') and is_overlooked(
+                        int(key.split(':')[0]), entry['position'], data.get('high')):
                     entry['visits'] = entry.get('sighted', 0)
 
     @classmethod

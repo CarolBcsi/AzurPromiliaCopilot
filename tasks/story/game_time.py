@@ -20,7 +20,7 @@ from alasio.logger import logger
 
 from assets.story.time.asset import TIME_CANCEL, TIME_CHECK, TIME_CONFIRM
 from module.ocr.ocr import Ocr
-from tasks.base.page import page_menu, page_time
+from tasks.base.page import MENU_GOTO_TIME, page_menu, page_time
 from tasks.base.ui import UI
 
 # 当前6:28
@@ -143,6 +143,34 @@ class GameTime(UI):
                 logger.attr('GameTime', f'now {now:.2f}, chosen {chosen[0]:.2f} at x {chosen[1]:.0f}')
                 return read
             last = read
+
+    def game_time_look(self):
+        """
+        The clock, and nothing is moved. An account that has no 时间调整 yet stays on the menu: ui_ensure() would wait.
+
+        Returns:
+            float | None: Hours
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        self.ui_ensure(page_menu)
+        now = None
+        timeout = Timer(5, count=10).start()
+        for _ in self.loop():
+            if timeout.reached():
+                break
+            if self.appear(TIME_CHECK):
+                read = self.game_time_read()
+                now = read[0] if read is not None else None
+                self.game_time_close(TIME_CANCEL)
+                break
+            if self.ui_page_appear(page_menu, interval=2):
+                self.device.click(MENU_GOTO_TIME)
+                continue
+        self.ui_goto_main()
+        return now
 
     def game_time_set(self, hour):
         """

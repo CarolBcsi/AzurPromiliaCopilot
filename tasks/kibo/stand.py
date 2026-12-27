@@ -55,6 +55,8 @@ class Stand(NamedTuple):
     rise: float = None
     # And if nothing solid is known to stand between
     free: bool = True
+    # If one never caught may lie there in disguise (mimic.py): no plate says that it is there
+    hidden: bool = False
 
     @property
     def bearing(self):

@@ -15,6 +15,7 @@ import time
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
+from module.base.frames import save_frame
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_stopped
@@ -24,18 +25,19 @@ from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
 from tasks.combat.boss_count import BOSS_DAILY_LIMIT, BOSS_LOOK_SECONDS, BossUsedUp
 from tasks.kibo.box_full import kibo_room_kept, kibo_room_special
 from tasks.kibo.camp_story import CampStory
-from tasks.kibo.catch import KIBO_OVER, KNOCK_OUTS
+from tasks.kibo.catch import KIBO_OVER, KNOCK_OUTS, one_more
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.high import forget_high, high_camp_at, high_stand
 from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, usable_landings
 from tasks.kibo.keywords import KiboSource, KiboSpecies
+from tasks.kibo.mimic import MIMIC_OVER, mimic_stand, mimic_sweep, mimics_at, past_camp
 from tasks.kibo.plate_view import PLATE_SHOWN
 from tasks.kibo.shut import RIDING, UNSEEN
 from tasks.kibo.special import LEFT_SECONDS, is_special_left
-from tasks.kibo.stand import SAME_CAMP, attackers_near, camp_stand
+from tasks.kibo.stand import SAME_CAMP, attackers_near, camp_stand, is_dry
 from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, HIGH_LOOK, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights,
-    camp_reborn, figure_species, near_world_boss, only_found, species_around)
+    camp_reborn, figure_species, near_camps, near_world_boss, only_found, species_around)
 from tasks.kibo.walk_limit import DETOUR, ON_FOOT, TELEPORT_SECONDS, WalkLimitMixin
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, MapRegion, Teleport
@@ -94,6 +96,14 @@ STAND_AHEAD_SECONDS = .3
 # Metres further out than the stand from which she still goes into the camp: a walk that ends short of it, STOP_BLOCKED,
 # or steps back from a fight. Farther off she looks for something else
 STAND_GONE = 12.
+# Metres she goes towards one of the pack of a wanted kibo if its plate does not tell how far it is. The last
+# PACK_SHORT are left, the look round is from beside it
+PACK_METRES = 9.
+PACK_SHORT = 2.
+# Glyphs of a name on a plate at least, for one of them to be misread, see farm_name_read()
+NAME_LEAST = 3
+# Pictures kept of the camps whose kibo disguise themselves, log/hidden_camp
+HIDDEN_FRAMES_KEEP = 60
 # Metres further out than the stand in which those that come at her are the ones of the camp
 STAND_ENGAGED = 6.
 # A boss with clears left that is not seen: seconds until the next look, longer from look to look. The look may have
@@ -860,7 +870,7 @@ class FarmState:
         if data.get('look', 1) != LOOK:
             self.learned = {k: only_found(*v) for k, v in self.learned.items() if v[1]}
         if data.get('high') != HIGH_LOOK:
-            forget_high(self.learned)
+            forget_high(self.learned, since=data.get('high'))
         self.ways = {k: float(v) for k, v in (data.get('ways') or {}).items()}
         # spot key -> time.time() of the last visit that counted, for the refill of the camps
         self.looked = {k: float(v) for k, v in (data.get('looked') or {}).items() if float(v) > now - 86400}
@@ -1035,6 +1045,10 @@ class KiboFarmMixin(WalkLimitMixin):
     _farm_spared = frozenset()
     # True if the last spot was left without a card because no name was read, see collect_name_needed()
     kibo_spot_unnamed = False
+    # Keys of the stops where a card was used up without a word what it caught, in this round
+    _farm_used = frozenset()
+    # KiboSpecies ids of the camps around the stop she is at
+    _farm_around = frozenset()
     # time.time() of the last teleport, which makes the client show every respawn around the landing
     _farm_synced_at = 0.
     # The Stand outside of the alarm of the camp she goes to, None for any other camp; and the one of the camp she is
@@ -1263,6 +1277,167 @@ class KiboFarmMixin(WalkLimitMixin):
         self.kibo_stand_next = stand
         return stand
 
+    def farm_new_here(self, spot):
+        """
+        Returns:
+            set[int]: KiboSpecies ids never caught that the collection wants at the stop and gives a card now
+        """
+        wants = set(getattr(spot, 'wants', ())) - self._farm_spared - self._farm_full
+        record = self.kibo_catch_record() if wants else None
+        return {s for s in wants if not record.count(s)}
+
+    def farm_hidden_here(self, spot):
+        """
+        Returns:
+            frozenset[int]: KiboSpecies ids never caught that may lie at the spot in disguise, see mimic.py. For the
+                collection only, a farm goes for kibo it knows the look of
+        """
+        new = self.farm_new_here(spot)
+        return mimics_at(spot.plane, spot.position) & new if new else frozenset()
+
+    def _kibo_stand_hidden(self, spot, stand):
+        """
+        Args:
+            spot (FarmSpot):
+            stand (Stand | None): Of kibo_stand_plan(). Beside a camp up high she looks up at it from there; where some
+                attack by themselves she stays outside of their alarm, and goes in as ever
+
+        Returns:
+            Stand | None: Where she stands for a camp whose kibo disguise themselves
+        """
+        if stand is not None:
+            if stand.rise is not None:
+                self.kibo_stand_next = stand = stand._replace(hidden=True)
+            return stand
+        here = self.minimap.position if self.minimap.plane == spot.plane and not self.world_held else None
+        stand = mimic_stand(self.nav_walk(spot.plane), spot.plane, tuple(spot.position),
+                            height=(getattr(spot.target, 'height', None) or None), start=here)
+        if stand is not None:
+            logger.info(f'这里的奇波会伪装 / The kibo at {spot.position} disguise themselves: from {stand.position}, '
+                        f'{stand.metres:.0f} m off')
+        self.kibo_stand_next = stand
+        return stand
+
+    def farm_hidden(self, spot, stand, card, reserve, throws, extra, look):
+        """
+        No plate at a camp whose kibo disguise themselves. Star-link is aimed at the lump, low over the ground ahead. If
+        nothing is selected she walks over the place and past it, which may wake one, and looks round. She strikes none.
+        Pictures of before and after are in log/hidden_camp.
+
+        Args:
+            spot (FarmSpot):
+            stand (Stand): Where she is
+            card (str), reserve (int), throws (int), extra (dict): For catch()
+            look (dict): For kibo_look()
+
+        Returns:
+            tuple[str | None, float | None]: The result of catch() if something was selected, else None; and the world
+                bearing of a kibo that shows its plate now, else None
+
+        Pages:
+            in: page_main, at the stand
+            out: page_main
+        """
+        self.farm_hidden_frame(spot, 'before')
+        if self.is_special_here(census=False):
+            # The sweep takes what is under the crosshair. A look all round finds its plate
+            self.kibo_stand = None
+            return None, self.kibo_look(**look)
+        if self.collect_name_needed(spot):
+            logger.info('[KiboHidden] nothing names a lump, and one that gets no card now lives here too: no star-link')
+        else:
+            self.kibo_sighted = {'hidden': True, 'bearing': stand.bearing, 'plate_y': 0}
+            if stand.rise is not None:
+                self.kibo_sighted['up'] = round(stand.up)
+            res = self.catch(card=card, reserve=reserve, throws=throws, sweep=mimic_sweep, **extra)
+            locked = self.kibo_seen or bool(self.throws_log)
+            self.kibo_sighted = None
+            logger.info(f'[KiboHidden] star-link at the place from {stand.metres:.0f} m: {res}, '
+                        f'{"locked" if locked else "no lock"}')
+            if res != 'none' or locked:
+                return res, None
+        if stand.rise is not None or not self._kibo_hidden_past(stand, look):
+            return None, None
+        bearing = self.kibo_look(**look)
+        self.farm_hidden_frame(spot, 'after')
+        logger.info(f'[KiboHidden] walked over it and past: {"a plate" if bearing is not None else "no plate"}')
+        return None, bearing
+
+    def _kibo_hidden_past(self, stand, look):
+        """
+        Over the camp and past it, until a wanted plate shows.
+
+        Returns:
+            bool: If she went
+        """
+        self.kibo_stand = None
+        if self.minimap.position is None:
+            return False
+        self._kibo_ahead = False
+        self._kibo_into = look.get('wanted'), Timer(STAND_AHEAD_SECONDS).start()
+        try:
+            plane = self.minimap.plane
+            for point in past_camp(self.nav_walk(plane), plane, stand):
+                self._kibo_stand_goto(point, threshold=MIMIC_OVER, timeout=STAND_INTO_SECONDS,
+                                      blocked_threshold=STAND_BLOCKED)
+                if self._kibo_ahead:
+                    break
+        finally:
+            self._kibo_into = None
+        return True
+
+    def farm_hidden_frame(self, spot, when):
+        if self.device.image is not None:
+            save_frame(self.device.image, 'hidden_camp',
+                       '_'.join(map(str, (spot.plane, *map(round, spot.position), when))),
+                       keep=HIDDEN_FRAMES_KEEP, quick=True)
+
+    def farm_pack_follow(self, spot):
+        """
+        A look round that passed over one of the pack of a kibo never caught: the pack walked off, and the plates show
+        from 10 m on only. Up to that one, for one more look. Live 12-28 two 粒扎德 stood at the edge of the wheat, the
+        粒粒大王 of their pack not in sight, and the camp was booked as empty.
+
+        Returns:
+            bool: If she went
+        """
+        here = self.minimap.position
+        missing = self.farm_new_here(spot)
+        if here is None or not missing or attackers_near(spot.plane, here):
+            return False
+        mates = {s for camp in near_camps(spot.target, trial=self.kibo_trial) if missing & set(camp.species)
+                 for s in camp.species} - missing
+        rows = [(metres or PACK_METRES, bearing, kibo) for name, bearing, metres in self.kibo_passed
+                if (kibo := KiboSpecies.find_ocr(name or '')) is not None and kibo.id in mates]
+        if not rows:
+            return False
+        metres, bearing, kibo = min(rows, key=lambda row: row[0])
+        far = max(metres - PACK_SHORT, 0.)
+        point = (here[0] + far * math.sin(math.radians(bearing)), here[1] + far * math.cos(math.radians(bearing)))
+        walk = self.nav_walk(spot.plane)
+        if far < PACK_SHORT or walk is not None and not is_dry(walk, point):
+            return False
+        logger.info(f'[KiboPack] {kibo.cn} of its pack at {bearing:.0f}, up to it for one more look')
+        self._kibo_stand_goto(point, threshold=PACK_SHORT, timeout=STAND_INTO_SECONDS, blocked_threshold=STAND_BLOCKED)
+        return True
+
+    def farm_name_read(self, name):
+        """
+        Args:
+            name (str): As read off a plate
+
+        Returns:
+            KiboSpecies | None: Also with one glyph misread, if only one of those around has the others (萨角刺, live
+                12-28: the wanted 蓝宝刺 lives beside 蓝角刺)
+        """
+        kibo = KiboSpecies.find_ocr(name) if name else None
+        if kibo is not None or not name:
+            return kibo
+        near = [k for k in (KiboSpecies.instances[s] for s in self._farm_around) if any(
+            len(text) == len(name) >= NAME_LEAST and sum(a != b for a, b in zip(text, name)) == 1
+            for text in (k.cn, k.jp) if text)]
+        return near[0] if len(near) == 1 else None
+
     def kibo_unsure(self):
         """
         Returns:
@@ -1396,6 +1571,8 @@ class KiboFarmMixin(WalkLimitMixin):
         stand = self.kibo_stand_plan(spot.plane, spot.position, spot.target) if spot.kind != 'boss' else None
         if self.kibo_no_stand:
             return False
+        if self.farm_hidden_here(spot):
+            stand = self._kibo_stand_hidden(spot, stand)
         if spot.kind == 'boss' and self.is_in_main():
             # Out on the walk up to it, the own kibo attacks before she has read what stands there
             self.kibo_follower_away()
@@ -1531,14 +1708,29 @@ class KiboFarmMixin(WalkLimitMixin):
             extra['throws_more'] = COLLECT_THROWS_MORE
             if self._farm_spared:
                 extra['spared'] = self._farm_spared
+            self._farm_around = species_around(spot.target, trial=self.kibo_trial) | set(getattr(spot, 'members', ()))
             look['wanted'] = lambda p: self.collect_plate_wanted(p, goal)
         if pack:
             look['pack'] = True
+        self.kibo_spot_unnamed = self.kibo_spot_sighted = self.kibo_spot_bar = False
         bearing = self.kibo_look(**look)
-        self.kibo_spot_unnamed = False
+        tried = None
+        if goal is not None and bearing is None and not pack and self.kibo_bar_bearing is None:
+            stand = self.kibo_stand_here()
+            if stand is not None and stand.hidden:
+                if self.kibo_team and not self.kibo_beatable(spot.target):
+                    return 'strong'
+                if self.kibo_team and card == 'cheapest' and not card_min:
+                    extra['level'] = self.kibo_level
+                tried, bearing = self.farm_hidden(
+                    spot, stand, card, reserve, throws, {**extra, 'others': True}, look)
+                extra.pop('level', None)
+            elif self.farm_pack_follow(spot):
+                bearing = self.kibo_look(**look)
         self.kibo_spot_sighted = bearing is not None
-        self.kibo_spot_bar = False
-        if bearing is not None:
+        if tried is not None:
+            res = tried
+        elif bearing is not None:
             plate = self.kibo_sighted_plate
             name = plate_name(self.device.image, plate) if plate is not None else ''
             if name:
@@ -1548,7 +1740,7 @@ class KiboFarmMixin(WalkLimitMixin):
             if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target, plate):
                 return 'strong'
             plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
-            seen = KiboSpecies.find_ocr(name) if name and goal is not None else None
+            seen = self.farm_name_read(name) if goal is not None else None
             if seen is not None:
                 extra['wanted'] = seen
                 extra['theirs'] = self.farm_neighbours(spot, seen)
@@ -1556,6 +1748,8 @@ class KiboFarmMixin(WalkLimitMixin):
                 logger.info('[KiboCollect] its name was not read, and one that gets no card now lives here too')
                 self.kibo_spot_unnamed = True
                 return 'none'
+            if goal is not None and self.farm_others(spot):
+                extra['others'] = True
             species = seen or spot.species
             flying = species is not None and species.id in FLYING_SPECIES
             if flying:
@@ -1599,7 +1793,7 @@ class KiboFarmMixin(WalkLimitMixin):
             if res == 'full' and seen is not None:
                 # The next look passes it over. Its number was not read as its own, so it is not written down
                 self._farm_full |= {seen.id}
-            elif self.aim_beside and res != 'caught':
+            elif self.aim_beside and res != 'caught' and seen is not None:
                 self._farm_beside |= {seen.id}
         elif pack and self.kibo_bar_bearing is not None:
             # A bar has no name: a special kibo is up to its own settings
@@ -1632,6 +1826,8 @@ class KiboFarmMixin(WalkLimitMixin):
                 # By the tables: 钻山蜥 of level 48 had 0.7 % with a green card on three visits, twice it was gone
                 # before the blue one was in hand
                 extra['level'] = self.kibo_level
+            if goal is not None and self.farm_others(spot):
+                extra['others'] = True
             if self._kibo_spot_has_aggro_bar():
                 self.field_tap(FIGHT_LOCKON)
             res = self.catch(card=card, reserve=reserve, throws=throws, sweep=wild_fly_sweep, use_plates=False,
@@ -1647,16 +1843,27 @@ class KiboFarmMixin(WalkLimitMixin):
                 self.farm_shiny_found('caught', name)
         return res
 
+    def farm_others(self, spot):
+        """
+        Returns:
+            bool: If one never caught that gets a card lives at the stop, beside another one that has its catches: a
+                lock on that one tells nothing of the first
+        """
+        return bool(self.farm_new_here(spot)) and any(map(self.kibo_catch_record().count, self._farm_around))
+
     def farm_neighbours(self, spot, species):
         """
         Returns:
-            set[int] | None: Star-link catches of all other species around the stop, None if one was never read
+            set[int] | None: Star-link catches of all other species around the stop, None if one was never read. With a
+                card used up here before that nothing was told of, each may have one more
         """
         record = self.kibo_catch_record()
         # `wants` has lost those that are too strong for the team
         there = species_around(spot.target, trial=self.kibo_trial) | set(getattr(spot, 'members', ()))
         numbers = {record.count(s) for s in there if s != species.id}
-        return None if None in numbers else numbers
+        if None in numbers:
+            return None
+        return one_more(numbers) if getattr(spot, 'key', None) in self._farm_used else numbers
 
     def kibo_card_slipped(self, species, rate):
         # Its own number is read from its codex page after the run. At 100 % it was caught, nobody goes there before
