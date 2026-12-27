@@ -844,17 +844,30 @@ class MonumentSquare:
         side_light = check_light and _side_light(self.ui.device.image) is True
         pressed_image = (self.ui.device.image.copy()
                          if self.spec.id == 20388 and not before and game_lang() == 'cn' else None)
-        if not self._row(PRESS, click=True):
-            return False
-        self.ui._mg_settle(1.0)
-        for turn in ((False, True) if stance else (False,)):
-            if turn and self.ui.minimap.position is not None:
-                # PL20388 11:59:34: the camera looked north, away from the pillar, and the raised orange top came
-                # up below the view. 07:49:48: turning at once lost a raise that was plainly at the character's
-                # feet. Read first; turn to the pillar only when no change was seen.
-                self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
-            if self._read_switch(point, before, side_light, check_light):
-                return True
+        # The colour alone tells what a press did, except where only the ring or a check of its own can (see above)
+        plain = not check_light and self.spec.id != 20388
+        for again in ((True, False) if plain else (False,)):
+            if not self._row(PRESS, click=True):
+                return False
+            self.ui._mg_settle(1.0)
+            for turn in ((False, True) if stance or plain else (False,)):
+                if turn and self.ui.minimap.position is not None:
+                    # PL20388 11:59:34: the camera looked north, away from the pillar, and the raised orange top came
+                    # up below the view. 07:49:48: turning at once lost a raise that was plainly at the character's
+                    # feet. Read first; turn to the pillar only when no change was seen.
+                    # 12-27 10:05:07 PL10215: the same for a pillar pressed down, 76 degrees to the left of the view.
+                    self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
+                if self._read_switch(point, before, side_light, check_light):
+                    return True
+            if not again or not self.ui.is_in_main() or not self._active():
+                break
+            state = self._pillar_state(point)
+            logger.info(f'T13 pl={self.spec.id}: the pillar at {point[:2]} was {"up" if before else "down"} and reads '
+                        f'{ {True: "up", False: "down"}.get(state, "unknown")} after the press, from '
+                        f'{self.ui.minimap.position}')
+            if state is not before:
+                break
+            # The game did not take it: a press that was taken shows
         if self.spec.id == 20388 and not before and game_lang() == 'cn':
             from tasks.explore.minigames.monument_fork import verify_west_lift
 

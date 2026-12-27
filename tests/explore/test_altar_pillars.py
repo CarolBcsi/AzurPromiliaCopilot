@@ -166,6 +166,32 @@ def test_10218_takes_the_twelve_presses_of_the_data(clock, monkeypatch):
     assert clock.now - 1000. < 240.
 
 
+def test_10218_the_rings_that_leave_a_second_after_the_last_press_are_no_open_pillar(clock, monkeypatch):
+    # 12-27 10:08:59: a reading of 1.2 s ended 1.4 s after the seventh press, on a picture .2 s old, and the solved
+    # pillar was called open; the rings of the first one had left 1 s after its last press
+    game = Altar(clock, monkeypatch)
+    pressed, last = [-9.], [[]]
+    click, rows = game.click, game.rows
+
+    def press(word):
+        if word in altar.RINGS:
+            pressed.append(clock.now)
+        click(word)
+
+    def read(_image):
+        now = rows()
+        if clock.now - pressed[-1] < 1.:
+            now = last[0]
+        last[0] = now
+        clock.tick(1.2)
+        return now
+
+    game.ui.device.click = press
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', read)
+    assert altar.altar(game.ui, game.spec) == DONE
+    assert game.repaired and game.ring_presses == 12
+
+
 def test_a_press_that_was_not_taken_is_made_up_by_the_other_combinations(clock, monkeypatch):
     game = Altar(clock, monkeypatch, deaf=(3,))
     assert altar.altar(game.ui, game.spec) == DONE

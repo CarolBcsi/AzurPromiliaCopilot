@@ -922,9 +922,13 @@ def _rotary(ui, spec, pos, path, known=0):
         # Either the controls leave and come back, or (PL10210 10:47 wave 7b) they stay while the layer
         # turns: its glyph changed between frames 5849097238 and 5849098167 with the rows in place.
         absent, gone = 0, Timer(2.5, count=2)
-        turned = Timer(1.2).start()
+        # 12-27 10:08:59 PL10218: the rings leave about a second after the press that solves them. The picture that
+        # still had them was .2 s old when its reading ended, 1.4 s after the press: the pillar was solved, 'still
+        # open' was taken from it and the visit was given up. The age of the picture counts, not that of its reading.
+        turned = Timer(3.5 if count == known else 1.2).start()
         # 12:43 (wave 9) PL10203: give the turn and its reads eight seconds.
         for _ in ui.loop(skip_first=False, timeout=Timer(8.)):
+            settled = turned.reached()
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not _active(ui):
                 return ENDED if _ended(ui) else FAILED
             rings = _ring_words(OCR_MG_INTERACT.detect_and_ocr(ui.device.image))
@@ -933,7 +937,7 @@ def _rotary(ui, spec, pos, path, known=0):
                 if gone.start().reached() and count == known and absent >= 3:
                     logger.info(f'T14 pl={spec.id}: rotary pillar at {pos[:2]} solved with its {known} presses')
                     return 'locked'
-            elif rings == set(RINGS) and turned.reached():
+            elif rings == set(RINGS) and settled:
                 break
             else:
                 absent = 0
