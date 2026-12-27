@@ -1,3 +1,5 @@
+import pytest
+
 from tasks.home.keywords import HomeBuilding, HomeProduct
 from tasks.home.produce import (
     HomeProduce, item_recipe, material_keys, production_buildings, production_needs, recipe_buildings,
@@ -222,6 +224,25 @@ class TestPanel:
         assert main.panel_selected('利牙虎鞍具')
         # the red 0/2 comes back as 0i2 when it is read on its own
         assert main.panel_materials([2, 5]) == [(2344, 5), (0, 2)]
+
+    @pytest.mark.parametrize('loose, tight, needs, counter', [
+        # live 12-27: 暖洋洋炖菜, the ones came as letters in every tight read
+        ('711/2', '7ii/2', [2, 2, 2, 4], [(711, 2)]),
+        # a good tight read counts: the loose one may take the slash for a digit
+        ('6771', '67/1', [1], [(67, 1)]), ('711/2', '71/2', [2], [(71, 2)]),
+        # both bad, a need the recipe does not have, needs not known
+        ('7ii/2', '7ii/2', [2], []), ('711/12', '7ii/i2', [2], []), ('711/2', '7ii/2', None, [])])
+    def test_loose_read(self, monkeypatch, loose, tight, needs, counter):
+        from types import SimpleNamespace
+
+        from tasks.home import panel
+        main = Home.__new__(Home)
+        main.device = SimpleNamespace(image=None)
+        monkeypatch.setattr(panel.OCR_PANEL_MATERIALS, 'detect_and_ocr', lambda image: [
+            SimpleNamespace(ocr_text=loose, box=(900, 440, 940, 456))])
+        monkeypatch.setattr(panel.OCR_PANEL_MATERIAL_FOURTH, 'detect_and_ocr', lambda image: [])
+        monkeypatch.setattr(panel.NeedCounter, 'ocr_single_line', lambda self, image: self.format_result(tight))
+        assert main.panel_materials(needs) == counter
 
 
 class TestMaterialKeys:
