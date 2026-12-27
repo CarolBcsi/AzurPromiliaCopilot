@@ -899,3 +899,36 @@ def test_full_altar_repairs_survive_a_failed_walk_back_from_the_final_pillar(tmp
     assert rec.entries[spec.to_route_target().key]['status'] == 'failed'
     assert not has_pending_gold(ui, minigame_spec(10199))
     assert ui.chest_count == 0
+
+
+def test_no_walk_to_a_kind_that_rests(tmp_path):
+    ui = _regional_runner(False)
+    ui.nav_fly_has_stamina = True
+    rec = record(tmp_path)
+    planned = []
+    ui._mg_playable = lambda targets: planned.extend(targets) or []
+    ui.nav_mount_profile_load = lambda: None
+    ui.sweep_minigame_types([12, 17], planes=[100000], record=rec, region_mode='auto')
+    assert {t.spawner for t in planned} == {12, 17}
+    seal = next(t for t in planned if t.spawner == 17)
+    stop = SimpleNamespace(kind='minigame', target=seal)
+    assert not ui.route_leaves_out(stop)
+    # Its sixth failure of the day, maybe on this very route
+    for _ in range(6):
+        ui.mg_stats().record(17, False, time.time())
+    assert ui.route_leaves_out(stop) and not ui.route_leaves_out(SimpleNamespace(kind='chest', target=None))
+    planned.clear()
+    ui.sweep_minigame_types([12, 17], planes=[100000], record=rec, region_mode='auto')
+    assert {t.spawner for t in planned} == {12} and not rec.entries
+
+
+def test_chests_of_a_resting_kind_are_fetched(tmp_path):
+    from tasks.explore.minigames.chests_left import places, without_resting
+
+    rec, stats = record(tmp_path), MinigameStats()
+    won, other = [s.to_route_target() for s in minigame_specs(100000) if s.type == 5 and places(s)][:2]
+    for _ in range(6):
+        stats.record(5, False, time.time())
+    rec.done(won)
+    rec.chests_left(won, 1)
+    assert without_resting([won, other], stats, rec, time.time()) == [won]

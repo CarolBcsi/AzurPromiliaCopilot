@@ -2104,16 +2104,20 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 and pid in (100000, 101000)):
             self.chest_plane_guarded(plane, record, limit, region_mode=eff_mode, regions=eff_regions)
 
-    def _guarded_chest_candidates(self, plane, region_mode='auto', regions=None):
+    def _guarded_chest_candidates(self, plane, record, region_mode='auto', regions=None):
         pid = MapPlane.find(plane).id
         if pid not in (100000, 101000):
             return []
+        from tasks.explore.minigames.chests_left import without_resting
         from tasks.explore.minigames.data import minigame_targets
+        from tasks.explore.minigames.stats import MinigameStats
         from tasks.explore.region_plan import filter_targets_by_regions
 
         raw = minigame_targets(pid, types=GUARDED_CHEST_CHALLENGE_TYPES)
         if regions is not None or region_mode is not None:
             raw = filter_targets_by_regions(pid, raw, region_mode=region_mode or 'auto', configured_regions=regions)
+        # Nobody has to come back today for a kind that rests until the reset
+        raw = without_resting(raw, MinigameStats.for_config(self.config.config_name), record, time.time())
         gates = self.nav_gates_closed(pid)
         return [t for t in raw if not any(g.covers(*t.position) for g in gates)]
 
@@ -2151,7 +2155,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 return True
             if plane in (100000, 101000):
                 guarded = record.filter(
-                    self._guarded_chest_candidates(plane, region_mode=region_mode, regions=regions)
+                    self._guarded_chest_candidates(plane, record, region_mode=region_mode, regions=regions)
                 )
                 if guarded:
                     return True
@@ -2186,7 +2190,8 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                     raw = filter_targets_by_regions(
                         plane, raw, region_mode=region_mode or 'auto', configured_regions=regions
                     )
-                pool = list(raw) + self._guarded_chest_candidates(plane, region_mode=region_mode, regions=regions)
+                pool = list(raw) + self._guarded_chest_candidates(
+                    plane, record, region_mode=region_mode, regions=regions)
             for t in pool:
                 ent = record.entries.get(t.key)
                 if not isinstance(ent, dict) or ent.get('status') not in ('failed', 'skipped'):
