@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 import pytest
+from alasio.testing.screenshot import image
 
 from module.base.lang import set_game_lang
 from module.config.config import Config
@@ -109,10 +110,17 @@ class Editor(TeamSet):
         super().__init__(Config('template'), device=device)
         self.cards, self.chosen = cards, dict(chosen)
         self.slot, self.taps = 0, []
-        monkeypatch.setattr(team, 'OCR_TEAM_CELLS', [
-            [SimpleNamespace(ocr_single_line=lambda image, c=c: self.read(c)) for c in range(team.CARD_COLS)]
-            for _ in range(team.CARD_ROWS)])
+        # Column -> the name in a narrower box, else it reads the same there
+        self.narrow = {}
+        monkeypatch.setattr(team, 'OCR_TEAM_CELLS', self.cells(self.read))
+        monkeypatch.setattr(team, 'OCR_TEAM_CELLS_NARROW', [
+            self.cells(lambda col: self.narrow.get(col, self.read(col)))])
         monkeypatch.setattr(team, 'learn_name', lambda name: None)
+
+    @staticmethod
+    def cells(read):
+        return [[SimpleNamespace(ocr_single_line=lambda image, c=c: read(c)) for c in range(team.CARD_COLS)]
+                for _ in range(team.CARD_ROWS)]
 
     def read(self, col):
         return self.cards[col][col in self.chosen.values()]
@@ -159,6 +167,19 @@ class TestFill:
         main = Editor(monkeypatch, self.cards(lily=('UU', 'リリィ')), {1: 0, 2: 1})
         assert main.team_fill(self.WANT) and main.chosen[3] == 2 and main.taps == [4, 2]
 
+    def test_short_name_lost_in_the_wide_box(self, jp, monkeypatch):
+        # リリィ read as D7 and was the protagonist (JP live 12-27)
+        main = Editor(monkeypatch, self.cards(lily=('D7',) * 2), {1: 0, 2: 1})
+        main.narrow = {4: 'リリィ'}
+        assert main.team_fill(self.WANT) and main.chosen[3] == 2 and main.taps == [2]
+
+    @pytest.mark.parametrize('narrow', ['そら', 'ノノ', 'あおいそ'])
+    def test_middle_of_the_nickname(self, jp, monkeypatch, narrow):
+        # Shorter than the name in the wide box, or nobody's
+        main = Editor(monkeypatch, self.cards(), {1: 0, 2: 1})
+        main.narrow = {2: narrow}
+        assert main.team_fill(self.WANT) and main.chosen[3] == 2 and main.taps == [2]
+
     @pytest.mark.parametrize('dark', ['', 'ノ'])
     def test_name_that_is_not_read_once_chosen(self, jp, monkeypatch, dark):
         # The number on the card tells that it is in the slot: no second tap, it would take the character out
@@ -189,3 +210,14 @@ class TestFill:
         main.team_cards_read()
         main.cards = main.cards[::-1]
         assert [card.name for card in main.team_cards_read()] == ['诺诺', '莉莉', '枫糖', '星临者', '米砂', '涂山小玉']
+
+
+@image('team/jp_quick_names.webp')
+def test_cards_jp(main: TeamSet, jp, monkeypatch):
+    # The nickname on the third card is cut away, so nobody is the protagonist: 莉莉 was, for reading as D7
+    monkeypatch.setattr(team, 'learn_name', lambda name: None)
+    names = [card.name for card in main.team_cards_read()]
+    assert names[:2] == ['涂山小玉', '米砂'] and AVATAR not in names
+    assert {'枫糖', '莉莉', '佩佩', '忒拉拉', '诺诺'} <= set(names)
+    # A card of no name is left out, all others are there
+    assert len(names) == len(set(names)) == 15
