@@ -884,6 +884,28 @@ def _ended(ui):
     return False
 
 
+def _rings_gone(ui, pos):
+    """
+    Returns:
+        bool: If three pictures beside the pillar, with the goals of the challenge up, show none of its rings
+    """
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    absent = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=4)):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not _active(ui):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if fix.position is None or math.dist(fix.position, pos[:2]) > 2.8:
+            return False
+        if _ring_words(OCR_MG_INTERACT.detect_and_ocr(ui.device.image)):
+            return False
+        absent += 1
+        if absent >= 3:
+            return True
+    return False
+
+
 def _rotary(ui, spec, pos, path, known=0):
     """
     Turn the rings of one pillar. The goal does not move with it: once both pillars stand right the sign of the child
@@ -918,13 +940,21 @@ def _rotary(ui, spec, pos, path, known=0):
             return 'unopened'
     for count, layer in enumerate(path, 1):
         if not _press(ui, pos, RINGS, layer=layer):
+            if count > 1 and _rings_gone(ui, pos):
+                # The press before was the last one, its rings left after the look at them
+                logger.info(f'T14 pl={spec.id}: rotary pillar at {pos[:2]} solved with {count - 1} presses')
+                return 'locked'
             return ENDED if _ended(ui) else FAILED
         # Either the controls leave and come back, or (PL10210 10:47 wave 7b) they stay while the layer
         # turns: its glyph changed between frames 5849097238 and 5849098167 with the rows in place.
         absent, gone = 0, Timer(2.5, count=2)
-        turned = Timer(1.2).start()
+        # 12-27 10:08:59 PL10218: the rings leave about a second after the press that solves them. The picture that
+        # still had them was .2 s old when its reading ended, 1.4 s after the press: the pillar was solved, 'still
+        # open' was taken from it and the visit was given up. The age of the picture counts, not that of its reading.
+        turned = Timer(3.5 if count == known else 1.2).start()
         # 12:43 (wave 9) PL10203: give the turn and its reads eight seconds.
         for _ in ui.loop(skip_first=False, timeout=Timer(8.)):
+            settled = turned.reached()
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not _active(ui):
                 return ENDED if _ended(ui) else FAILED
             rings = _ring_words(OCR_MG_INTERACT.detect_and_ocr(ui.device.image))
@@ -933,7 +963,7 @@ def _rotary(ui, spec, pos, path, known=0):
                 if gone.start().reached() and count == known and absent >= 3:
                     logger.info(f'T14 pl={spec.id}: rotary pillar at {pos[:2]} solved with its {known} presses')
                     return 'locked'
-            elif rings == set(RINGS) and turned.reached():
+            elif rings == set(RINGS) and settled:
                 break
             else:
                 absent = 0
@@ -1296,11 +1326,12 @@ def _chests_gone(ui, spec):
         return False
     centre = tuple(sum(c[i] for c in chests) / 3 for i in range(3))
     ui._mg_move_to(spec.plane, centre, threshold=1.0, allow_fly=False, speed='walk', timeout=10.)
-    taps = 0
+    taps = steps = 0
+    look = Timer(8., count=6)
     # The rows come up a moment after the character stands
     empty = Timer(1., count=1)
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(8., count=6)):
+    for _ in ui.loop(skip_first=False, timeout=look):
         if not ui.is_in_main() or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
             return False
         # Only a read from the cluster centre can say "none left" (a far read sees no row either).
@@ -1309,6 +1340,13 @@ def _chests_gone(ui, spec):
                 or math.dist(fix.position, centre[:2]) > 1.5):
             empty.clear()
             previous = None
+            if (steps < 2 and fix.position is not None and fix.similarity >= .68 and fix.inlier >= .42):
+                # 12-27 10:00:45 PL10145: the walk ended with a jump that carried her on, 8 s from where nothing is read
+                steps += 1
+                logger.info(f'T14 pl={spec.id}: {math.dist(fix.position, centre[:2]):.1f}m from the middle of the '
+                            f'chests, back to it')
+                ui._mg_move_to(spec.plane, centre, threshold=1.0, allow_fly=False, speed='walk', timeout=6.)
+                look.reset()
             continue
         chests = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if '宝箱' in (r.ocr_text or '')]
         if not chests:

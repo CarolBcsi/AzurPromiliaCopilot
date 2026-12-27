@@ -4,6 +4,7 @@ import math
 from dataclasses import replace
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from tasks.explore.minigames import monument, runner
@@ -79,7 +80,9 @@ class Board:
 
     def loop(self, *, skip_first, timeout):
         assert not skip_first
-        return range(4)
+        for look in range(4):
+            self.device.image = np.full(4, look)
+            yield look
 
     def is_in_main(self):
         return True
@@ -138,7 +141,7 @@ def test_monument_without_a_destination_does_not_start(monkeypatch):
 
 
 @pytest.mark.parametrize('failure, clicks', [
-    ('unknown', 0), ('stuck', 0), ('inactive', 2), ('ignored_press', 2), ('ignored', 3),
+    ('unknown', 0), ('stuck', 0), ('inactive', 2), ('ignored_press', 3), ('ignored', 3),
     ('sideways', 3), ('counter_still_zero', 5), ('missing_chest', 5),
 ])
 def test_monument_aborts_on_unconfirmed_step(monkeypatch, failure, clicks):
@@ -161,6 +164,61 @@ def test_monument_pillar_keeps_same_action_but_changes_colour(monkeypatch):
     monkeypatch.setattr(monument, 'pillar_up', lambda _: None)
     assert not board._toggle(ui.pillar)
     assert ui.clicks == ['按压', '按压']
+
+
+@pytest.mark.parametrize('taken, clicks', [(1, 1), (2, 2), (3, 2)])
+def test_a_press_that_left_the_pillar_up_is_made_once_more(monkeypatch, taken, clicks):
+    # 12-27 10:05:07 (10215): 按压 tapped once, the pillar read as before for 4 s, the altar was given up
+    ui = Board(monkeypatch)
+    ui.active = True
+    board = monument.MonumentSquare(ui, ui.spec)
+    press = ui.click
+    ui.device.click = lambda word: (press(word), setattr(ui, 'up', len(ui.clicks) < taken))
+    assert board._toggle(ui.pillar) is (taken <= 2)
+    assert ui.clicks == ['按压'] * clicks
+    assert (ui.pillar in board.raised) is (taken > 2)
+
+
+@pytest.mark.parametrize('looks, clicks', [
+    # What the pictures after the press show, the last one goes on
+    ([False, True], 1), ([None], 1), ([None, True], 2), ([True], 2)])
+def test_a_second_press_needs_two_pictures_of_the_old_state_and_none_of_the_new(monkeypatch, looks, clicks):
+    # audit 12-27: a look at the new colour and then the old one is an effect or a neighbour in view
+    ui = Board(monkeypatch)
+    ui.active = True
+    board = monument.MonumentSquare(ui, ui.spec)
+    seen = {}
+
+    def up(_image):
+        if not ui.clicks:
+            return True
+        n = seen[len(ui.clicks)] = seen.get(len(ui.clicks), -1) + 1
+        return looks[min(n, len(looks) - 1)]
+
+    monkeypatch.setattr(monument, 'pillar_up', up)
+    assert not board._toggle(ui.pillar)
+    assert ui.clicks == ['按压'] * clicks
+
+
+def test_one_picture_that_stands_still_is_no_second_look(monkeypatch):
+    ui = Board(monkeypatch, 'ignored_press')
+    ui.active = True
+    ui.loop = lambda **kw: range(4)
+    board = monument.MonumentSquare(ui, ui.spec)
+    assert not board._toggle(ui.pillar) and ui.clicks == ['按压']
+
+
+def test_a_pressed_pillar_beside_the_view_is_looked_at_before_the_next_press(monkeypatch):
+    ui = Board(monkeypatch)
+    ui.active = True
+    board = monument.MonumentSquare(ui, ui.spec)
+    # Up it is seen, down only by a view that was turned to it
+    turned = []
+    turn = ui.camera_set
+    ui.camera_set = lambda angle, threshold: turned.append(angle) or turn(angle, threshold)
+    monkeypatch.setattr(monument, 'pillar_up', lambda _: True if ui.up else False if turned else None)
+    assert board._toggle(ui.pillar)
+    assert ui.clicks == ['按压'] and len(turned) == 1
 
 
 def test_monument_pillar_ignores_background_and_distinguishes_raised_from_lowered():
