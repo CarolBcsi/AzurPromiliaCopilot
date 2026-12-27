@@ -8,8 +8,10 @@ from alasio.logger import logger
 
 from tasks.codex.plan import egg_gains
 from tasks.home.hatch_rows import HatchRows
+from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collector import EGG_CHANCE, open_gains
 from tasks.kibo.keywords import KiboSpecies
+from tasks.map.route.extra import regional_explore_kibos
 
 # With more species missing the wild and the eggs of the bag bring them for nothing
 MISSING_MOST = 5
@@ -31,11 +33,15 @@ class MissingEggShop:
                         'HomeHatch starts no eggs, none is bought for a missing species')
             return []
         missing = sorted(open_gains(self.config))
-        names = '、'.join(KiboSpecies.instances[s].cn for s in missing[:MISSING_MOST])
-        if not missing or len(missing) > MISSING_MOST:
-            logger.info(f'还有 {len(missing)} 种奇波没星结过，{MISSING_MOST} 种以内才为它们买蛋 / '
-                        f'{len(missing)} species were never star-linked, eggs are bought for the last {MISSING_MOST}')
+        # A species whose number was never read may be missing too
+        record = KiboCatchRecord.for_config(self.config)
+        unread = sum(record.count(s) is None for s in regional_explore_kibos() if s not in missing)
+        if not missing or len(missing) + unread > MISSING_MOST:
+            logger.info(f'{len(missing)} 种奇波没星结过，{unread} 种没读过次数，加起来 {MISSING_MOST} 种以内才买蛋 / '
+                        f'{len(missing)} species never star-linked, {unread} with a number never read: eggs are bought '
+                        f'for {MISSING_MOST} or fewer')
             return []
+        names = '、'.join(KiboSpecies.instances[s].cn for s in missing)
         chances = {egg: chance for egg, chance in egg_gains(dict.fromkeys(missing, 1.)).items() if chance >= EGG_CHANCE}
         eggs = [g for g in goods if g.item[0] == 'pet_egg' and g.item[1] in chances]
         if not eggs:

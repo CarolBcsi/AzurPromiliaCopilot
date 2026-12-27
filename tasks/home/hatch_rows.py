@@ -11,6 +11,8 @@ It also knows the eggs the shop bought, until they are hatched: no second one fo
 """
 import time
 
+from alasio.logger import logger
+
 from module.base.server_day import server_date
 from module.config.config_file import ConfigFile
 
@@ -93,12 +95,17 @@ class HatchRows:
             row['started'] = int(time.time() if now is None else now)
             self.save()
 
-    def bag_empty(self):
+    def bag_empty(self, now=None):
         """
-        No egg the hatchery would start is left in the bag: the bought ones are not there any more either.
+        No egg the hatchery would start is left in the bag: the bought ones are not there any more either, but for the
+        one of today, it may be one the hatchery does not recognise.
         """
-        if any(not row['started'] for row in self.shop):
-            self.shop = [row for row in self.shop if row['started']]
+        today = server_date(now)
+        gone = [row for row in self.shop if not row['started'] and server_date(row['time']) != today]
+        if gone:
+            logger.warning(f'商店买的蛋不在背包里了，也没见它开始孵化 / '
+                           f'Eggs of the shop left the bag and were not seen to start: {[row["egg"] for row in gone]}')
+            self.shop = [row for row in self.shop if row not in gone]
             self.save()
 
     def waiting(self, eggs, now=None):

@@ -474,8 +474,10 @@ class TestRows:
             rows = HatchRows(file)
             rows.bought(1, now=noon + 3 * day)
             assert rows.waiting([1], now=noon + 9 * day)
+            rows.bag_empty(now=noon + 3 * day)
+            assert rows.waiting([1], now=noon + 3 * day)
             if seen:
-                rows.bag_empty()
+                rows.bag_empty(now=noon + 4 * day)
             assert not HatchRows(file).waiting([1], now=noon + (4 if seen else 10) * day)
         # An egg of the player in a row, but not a label that may be another one
         rows = HatchRows(file)

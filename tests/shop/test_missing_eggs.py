@@ -1,9 +1,12 @@
+from types import SimpleNamespace
+
 import pytest
 
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.home.hatch_rows import HatchRows
 from tasks.kibo.keywords import KiboSpecies
+from tasks.map.route.extra import regional_explore_kibos
 from tasks.shop import missing_eggs
 from tasks.shop.keywords import Shop_502, ShopGoods
 from tasks.shop.mall import MallShop
@@ -58,6 +61,9 @@ class TestMissing:
         main.names = ['蓝宝刺']
         monkeypatch.setattr(missing_eggs, 'open_gains',
                             lambda config: {KiboSpecies.find(name).id: 1. for name in main.names})
+        main.unread = set()
+        monkeypatch.setattr(missing_eggs.KiboCatchRecord, 'for_config', classmethod(
+            lambda cls, config: SimpleNamespace(count=lambda s: None if s in main.unread else 5)))
         file = ConfigFile('apc', 'hatch_rows', folder=str(tmp_path))
         monkeypatch.setattr(HatchRows, 'for_config', classmethod(lambda cls, config: cls(file)))
         return main
@@ -77,6 +83,13 @@ class TestMissing:
         shop.names = [*few, '灼加野猪']
         assert shop.missing_eggs(Shop_502.goods) == []
 
+    def test_numbers_never_read_count_as_missing(self, shop):
+        others = [s for s in regional_explore_kibos() if s != KiboSpecies.find('蓝宝刺').id]
+        shop.unread = set(others[:4])
+        assert shop.missing_eggs(Shop_502.goods) == [SNOW]
+        shop.unread = set(others[:5])
+        assert shop.missing_eggs(Shop_502.goods) == []
+
     def test_needs_the_hatchery(self, shop):
         shop.incubate = False
         assert shop.missing_eggs(Shop_502.goods) == []
@@ -90,18 +103,24 @@ class TestMissing:
         shop.missing_egg_bought(SNOW)
         assert shop.missing_eggs(Shop_502.goods) == []
 
-    @pytest.mark.parametrize('on', [True, False])
-    def test_trade(self, shop, monkeypatch, on):
+    @pytest.mark.parametrize('on, cut_off', [(True, False), (False, False), (True, True)])
+    def test_trade(self, shop, monkeypatch, on, cut_off):
         cards = {g: ShopCard(g, None, 0 if g.id in SUPPLIES else g.limit, g.price) for g in Shop_502.goods}
         balance = iter([211, 100, 211, 211])
         patches = dict(
             mall_goto=lambda shop: None, shop_balance=lambda read: next(balance), shop_page=lambda: None,
+            shop_page_shown=lambda *args, **kwargs: True,
             shop_scan=lambda *args, **kwargs: cards, growth_needs=lambda goods: None,
             shop_buy=lambda grid, dialog, card, count, candidates, receipt: count,
             shop_find=lambda grid, goods, *args, **kwargs: cards[goods],
             _kibo_planner_shop_hints=lambda: (None, None))
         for name, value in patches.items():
             monkeypatch.setattr(shop, name, value)
+        # An egg of an earlier run that was cut off is told now: no second one next to it
+        notes = [{'id': SNOW.id, 'count': 1, 'time': 0}] if cut_off else []
+        monkeypatch.setattr('tasks.shop.clerk.ShopReceipt', lambda *args: SimpleNamespace(
+            pending=lambda: list(notes), result=lambda goods, count: notes.clear()))
+        monkeypatch.setattr(shop, 'shop_settle_receipt', lambda *args, **kwargs: (1, False, True))
         shop.config.override(ShopCrisis_MissingEggs=on, ShopCrisis_Filter=CRISIS_FILTER_DEFAULT)
-        bought = [dict(shop.mall_trade(Shop_502, shop.config.ShopCrisis)) for _ in range(2)]
-        assert [plan.get(SNOW, 0) for plan in bought] == [int(on), 0]
+        bought = [shop.mall_trade(Shop_502, shop.config.ShopCrisis) for _ in range(2)]
+        assert [sum(n for g, n in plan if g == SNOW) for plan in bought] == [int(on), 0]

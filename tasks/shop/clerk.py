@@ -775,6 +775,9 @@ class ShopClerk(ShopUI):
             if count <= 0:
                 continue
             settled.append((goods, count))
+            if goods_class(goods) == 'eggs':
+                # That was the one of the day
+                plan_kwargs.pop('missing_eggs', None)
             if guess:
                 assumed.append((goods, count))
             if budget is not None and goods_class(goods) != GACHA:
