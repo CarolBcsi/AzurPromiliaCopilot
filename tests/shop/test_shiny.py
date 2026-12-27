@@ -11,6 +11,7 @@ from alasio.testing.screenshot import image
 
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from assets.home.scene.asset import RARE_BUY
+from module.base.button import ClickButton
 from module.config.config import Config
 from module.exception import GameNotRunningError
 from module.ocr.models import OCR_MODEL
@@ -19,7 +20,7 @@ from tasks.shop.clerk import UNTOLD, ShopReceipt
 from tasks.shop.keywords import Shop_401, Shop_502, ShopGoods
 from tasks.shop.mall import MALL_GRID
 from tasks.shop.shiny import SHINY_BALANCE, SHINY_DIALOG, SHINY_GRID, SHINY_SHOPS, ShinyShop, guide_shiny_goods
-from tasks.shop.ui import PriceBarOcr, ShopCard, match_card, match_goods, views_overlap
+from tasks.shop.ui import PriceBarOcr, ShopCard, match_card, match_goods, same_goods, views_overlap
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -439,6 +440,89 @@ class TestGuide:
         assert len(dialogs) == 5
         # Counted purchase by purchase: a run that is cut off keeps what it spent
         assert sorted(added) == sorted([2 * 300, 21 * 100, 40 * 1000, 4 * 6000, 10 * 10000])
+
+
+class TallList(SimDevice):
+    """A list of goods in rows, moved by the way of the finger"""
+    ROW = 190
+    GOODS = [g for i, g in enumerate(CANDIDATES) if not any(same_goods(g, o) for o in CANDIDATES[:i])][:30]
+
+    def __init__(self, clock):
+        self.y = 0
+        self.goods = list(self.GOODS)
+        super().__init__(clock)
+
+    def render(self):
+        x1, y1, x2, y2 = SHINY_GRID.area
+        rows = [np.random.default_rng(g.id).integers(0, 255, (self.ROW, (x2 - x1) // 8 + 1, 3), dtype=np.uint8)
+                for g in self.goods]
+        view = np.concatenate(rows)[self.y:self.y + y2 - y1]
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        frame[y1:y2, x1:x2] = np.repeat(view, 8, axis=1)[:, :x2 - x1]
+        return frame
+
+    def on_drag(self, p1, p2):
+        end = len(self.goods) * self.ROW - (SHINY_GRID.area[3] - SHINY_GRID.area[1])
+        self.y = min(max(self.y + p1[1] - p2[1], 0), end)
+
+
+class TestWay:
+    """Live 12-27: 82 s to find 12 goods again in the list that was read just before"""
+
+    @pytest.fixture
+    def main(self, clock, monkeypatch):
+        device = TallList(clock)
+        main = ShinyShop(Config('template'), device=device)
+        main.reads = 0
+
+        def read(grid, candidates, **kwargs):
+            main.reads += 1
+            found = []
+            for i, g in enumerate(device.goods):
+                y = grid.area[1] + i * device.ROW - device.y
+                button = ClickButton((400, y, 552, y + 180), name='CARD')
+                if grid.inside(button.area):
+                    found.append(ShopCard(goods=g, button=button, left=g.limit, price=g.price))
+            return found, [card.goods for card in found]
+
+        monkeypatch.setattr(main, '_read_cards', read)
+        monkeypatch.setattr(main, 'appear', lambda *args, **kwargs: False)
+        monkeypatch.setattr(main, 'handle_reward', lambda *args, **kwargs: False)
+        main.seen = main.shop_scan(SHINY_GRID, CANDIDATES)
+        assert list(main.seen) == device.goods
+        yield main
+        SHINY_GRID.drag.offset = None
+
+    def find(self, main, index):
+        goods = TallList.GOODS[index]
+        main.reads = 0
+        main.shop_go(SHINY_GRID, main.seen[goods])
+        card = main.shop_find(SHINY_GRID, goods, CANDIDATES)
+        assert card.goods == goods
+        return main.reads
+
+    def test_one_read_each(self, main):
+        assert [self.find(main, i) for i in (29, 28, 20, 8, 7, 0, 15, 29)] == [1] * 8
+
+    def test_no_drag_for_a_card_in_view(self, main):
+        main.device.drags.clear()
+        assert self.find(main, 28) == 1 and not main.device.drags
+
+    def test_goods_left_the_list(self, main):
+        # What is sold out goes, all behind it moves up
+        for goods in TallList.GOODS[3:6]:
+            main.device.goods.remove(goods)
+        main.device.on_drag((0, 0), (0, 0))
+        assert self.find(main, 12) <= 12
+
+    @pytest.mark.parametrize('error', [-900, 900])
+    def test_place_measured_wrong(self, main, error):
+        SHINY_GRID.drag.offset += error
+        assert self.find(main, 14) > 1
+
+    def test_place_not_known(self, main):
+        SHINY_GRID.drag.offset = None
+        assert self.find(main, 14) > 1
 
 
 class TestSoldNamesake:

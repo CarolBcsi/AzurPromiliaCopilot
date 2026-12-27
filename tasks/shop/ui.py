@@ -41,6 +41,8 @@ SOLD_TEXT = '售罄'
 LOCK_SIMILAR = 0.7
 # Views of a grid read at most: 闪亮奇珍 is the longest, 111 goods in 20 rows and 5 sections, about 17 views
 SCAN_VIEWS = 24
+# px the way of a drag may be measured wrong, shop_go() ends with a card this far inside of the view
+PLACE_ERROR = 20
 # What two views of a grid share is this long at least, a whole row of cards, and this alike. 闪亮奇珍 recorded live
 # (2026-12-23): 0.954 and more after a drag, which leaves 256 px; the rows of 星结卡, one like the other, 0.888, and
 # 0.925 over half a row
@@ -243,6 +245,8 @@ class ShopCard:
     held: bool = False
     # Scan view index where the card was seen, -1 if unknown
     view: int = -1
+    # Its middle in px from the start of the list, along the way the list moves, None if unknown
+    place: int = None
     # Goods of the same name a sold out card may be as well: it shows no price to tell them apart
     others: tuple = ()
     # 已售罄 was read on it, not only a limit of 0
@@ -456,10 +460,28 @@ def views_overlap(before, after, vertical=True):
     return False
 
 
+def shop_place(grid, card):
+    """
+    Args:
+        grid (ShopGrid):
+        card (ShopCard): Whole in view
+
+    Returns:
+        int | None: ShopCard.place, None if nobody knows where the view is
+    """
+    if grid.drag.offset is None or card.button is None:
+        return None
+    axis = 1 if grid.drag.vertical else 0
+    area = card.button.area
+    return grid.drag.offset + (area[axis] + area[axis + 2]) // 2 - grid.area[axis]
+
+
 class ShopUI(UI):
     # Of the last shop_scan(): the goods in each view, and how many views may not go on where the one before ended
     _shop_scan_views = ()
     _shop_scan_gaps = 0
+    # DragList.offset where it ended, the furthest the grid is known to go. None if not known
+    _shop_scan_reach = None
 
     def ui_additional(self):
         if super().ui_additional():
@@ -657,6 +679,8 @@ class ShopUI(UI):
         # 危机讨伐 saw only its last goods and the plan spent everything on them)
         self.shop_settle(grid)
         self.shop_drag_to_start(grid)
+        grid.drag.offset = 0
+        self._shop_scan_reach = None
         seen = {}
         view_idx = 0
         self._shop_scan_views = views = []
@@ -668,6 +692,7 @@ class ShopUI(UI):
             cards, matched_keywords = self._read_cards(
                 grid, candidates, wanted_names=wanted_names, skip_goods=seen, read_unique_price=False)
             for card in cards:
+                card.place = shop_place(grid, card)
                 if card.others:
                     # sold out, it is one of these: the ones not seen on sale
                     for goods in (card.goods, *card.others):
@@ -695,6 +720,7 @@ class ShopUI(UI):
             if until is not None and until(seen):
                 logger.info('The goods the plan buys and saves for are seen, stop scan')
                 self._shop_scan_view = view_idx
+                self._shop_scan_reach = grid.drag.offset
                 return seen
             if past_wanted:
                 logger.info('Reached section past wanted goods, stop scan')
@@ -703,10 +729,47 @@ class ShopUI(UI):
                 break
             view_idx += 1
         self._shop_scan_view = view_idx
+        self._shop_scan_reach = grid.drag.offset
         missing = [g for g in wanted if g not in seen]
         if missing:
             logger.info(f'Not on the page: {", ".join(f"{g.cn}({g.id})" for g in missing)}')
         return seen
+
+    def shop_go(self, grid, card):
+        """
+        Move the grid to where the scan saw a card. Nothing is read on the way, that takes 3 s a view: shop_find()
+        reads where this ends, and looks view by view if the card is not there.
+
+        Args:
+            grid (ShopGrid):
+            card (ShopCard): Of shop_scan()
+
+        Pages:
+            in: the page of the grid
+            out: the page of the grid
+        """
+        reach = self._shop_scan_reach
+        if card.place is None or reach is None or grid.drag.offset is None:
+            return
+        drag = grid.drag
+        axis = 1 if drag.vertical else 0
+        length = grid.area[axis + 2] - grid.area[axis]
+        # The middle of the card may be this far from the middle of the view with the card whole in it
+        room = (length - (card.button.area[axis + 2] - card.button.area[axis])) // 2
+        middle = card.place - length // 2
+        if abs(middle - drag.offset) <= room:
+            return
+        self.shop_late_reward()
+        # The grid ends before a card of its first or last row is in the middle, a drag on from there is one in vain
+        target = min(max(middle, 0), reach)
+        logger.info(f'Go to {card.goods.cn}({card.goods.id}), from {drag.offset} to {target}')
+        drag.move(self, target - drag.offset, near=room - PLACE_ERROR - abs(middle - target))
+
+    def shop_late_reward(self):
+        """The 获得 of the purchase before, come late"""
+        for _ in self.loop(timeout=5):
+            if not self.handle_reward() and not self.appear(GET_REWARD):
+                break
 
     def shop_find(self, grid, goods, candidates, forward=False):
         """
@@ -731,10 +794,7 @@ class ShopUI(UI):
                     return card
             return None
 
-        for _ in self.loop(timeout=5):
-            # the 获得 of the purchase before, come late
-            if not self.handle_reward() and not self.appear(GET_REWARD):
-                break
+        self.shop_late_reward()
         card = find()
         if card is None:
             card = self.shop_insight(grid, find, forward=forward)

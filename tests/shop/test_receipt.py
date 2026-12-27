@@ -260,10 +260,10 @@ class Page:
         clerk.config = SimpleNamespace(config_name='template')
         clerk.device = SimpleNamespace(screenshot=self.screenshot)
         self.clock = clock
-        self.closed = 0
+        self.closed = self.reads = 0
         for name, value in (
                 ('handle_reward', self.reward), ('appear', self.appear), ('shop_settle', lambda grid: None),
-                ('shop_names', lambda grid: {'other'}), ('_rescue_notice', lambda: None),
+                ('shop_names', self.names), ('_rescue_notice', lambda: None),
                 ('ui_additional', lambda: False), ('shop_cards', self.cards),
                 ('click_interval', lambda *args, **kwargs: True)):
             monkeypatch.setattr(clerk, name, value)
@@ -283,6 +283,11 @@ class Page:
             self.closed += 1
             return True
         return False
+
+    def names(self, grid):
+        # The whole page is read, 3 s in the game
+        self.reads += 1
+        return {'other'}
 
     def appear(self, button):
         if button == 'dialog':
@@ -336,6 +341,35 @@ class Page:
 ])
 def test_what_tells_a_purchase(monkeypatch, clock, looks, left, quantity, result):
     assert Page(monkeypatch, clock, looks).bought(left, quantity) == result
+    # Also if it is seen after the wait for the popup, once the page is read
+    wait = [left] * 3
+    late = wait + looks if looks[0] != 'popup' else ['popup'] + wait[:1] + looks[1:]
+    assert Page(monkeypatch, clock, late).bought(left, quantity) == result
+
+
+@pytest.mark.parametrize('looks, left, quantity, result, reads', [
+    # 获得 and the limit went down by what was bought: one read, and none before the popup came
+    ([5, 5, 'popup', 3], 5, 2, 2, 1),
+    # The limit does not say it: gone, sold out, no limit, another number
+    ([2, 2, 'popup', None], 2, 2, 2, 2),
+    ([2, 2, 'popup', 0], 2, 2, 2, 2),
+    ([-1, 'popup', -1], -1, 2, 2, 2),
+    ([5, 'popup', 4], 5, 2, 1, 2),
+    # The limit follows a moment after the popup
+    ([5, 'popup', 5, 3], 5, 2, 2, 1),
+    # No popup: two reads at least
+    ([5, 3], 5, 2, 2, None),
+    ([3], 5, 2, 2, None),
+])
+def test_reads_after_a_purchase(monkeypatch, clock, looks, left, quantity, result, reads):
+    page = Page(monkeypatch, clock, looks)
+    assert page.bought(left, quantity) == result
+    assert page.reads == reads if reads else page.reads >= 2
+
+
+def test_one_misread_without_the_popup(monkeypatch, clock):
+    # 3 of 5 left was read once, the limit never went down
+    assert Page(monkeypatch, clock, [5] * 5 + [3, 5]).bought(5, 2) == UNMOVED
 
 
 def test_the_last_goods_of_a_small_shop(monkeypatch, clock):
