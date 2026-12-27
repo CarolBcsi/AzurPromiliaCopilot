@@ -11,7 +11,6 @@ camera stays where the barrels are.
 """
 import math
 
-import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -95,9 +94,9 @@ def gauge_fill(image):
     """
     Part of the charge gauge filled, None when the gauge is not shown.
     The 20095 and 12036 holds (1.1-1.6 s) were caught at 0.26-0.48. The arc is fixed UI: a sampled row has to match its
-    edges, wheat and pink flowers at the same place gave 0.5-1.0 without them. Bright wheat right beside the arc hides
-    an edge, so GAUGE_ROWS of the rows are enough: all of them were asked for until 12-27, and at 20203, a field of
-    wheat, 37 of 40 holds showed no gauge and no roll was made.
+    edges, wheat and pink flowers at the same place gave 0.5-1.0 without them. GAUGE_ROWS of the rows are enough, the
+    one where the fill ends is neither. Until 12-27 all were asked for, and none could have wheat beside it: at 20203,
+    a field of wheat, 37 of 40 holds showed no gauge and no roll was made.
     """
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return None
@@ -116,20 +115,18 @@ def gauge_fill(image):
 
 def _gauge_row(image, y, left, right):
     """
+    The gauge covers what is behind it: orange from edge to edge between two near-white lines, by day and by night. What
+    is beside it says nothing, sunlit wheat is as orange as the gauge.
+
     Returns:
         bool | None: If the arc is filled at this row, None where it cannot be told
     """
-    row = image[y, left - 6:right + 7].astype(int)
-    r, b = row[:, 0], row[:, 2]
-    orange = (r > 200) & (r - b > 60)
-    xs = np.flatnonzero(orange)
-    if not len(xs) or abs(xs[0] - 6) > 3:
+    row = image[y, left - 7:right + 8].astype(int)
+    if row[:8].min(axis=1).max() < 200 or row[-8:].min(axis=1).max() < 200:
         return None
-    gaps = np.flatnonzero(np.diff(xs) > 2)
-    end = xs[gaps[0]] if len(gaps) else xs[-1]
-    if abs(end - 6 - (right - left)) > 3:
+    inner = row[10:-9]
+    if not ((inner[:, 0] > 200) & (inner[:, 0] - inner[:, 2] > 60)).all():
         return None
-    inner = row[8:right - left + 5]
     blue = inner[:, 2].mean()
     if 135 <= blue <= 170 and 175 <= inner[:, 1].mean() <= 205:
         return False
