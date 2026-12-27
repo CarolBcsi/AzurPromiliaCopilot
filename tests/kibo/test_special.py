@@ -1223,56 +1223,6 @@ class TestReaction:
         assert main.special_run(sight) == 'left'
         assert (len(told) == count) is (end == 'zero')
 
-    def test_an_elite_with_catch_fights_and_catches(self, config, monkeypatch):
-        from tasks.combat.boss_catch import BossCatchOutcome
-        monkeypatch.setattr(config, 'cross_get', lambda task, group, arg, default=None: (
-            'catch' if (task, group, arg) == ('KiboCatch', 'KiboCatch', 'ShinyBossAction') else
-            5 if (task, group, arg) == ('KiboCatch', 'KiboCatch', 'BossCardReserve') else default), raising=False)
-        main = Catcher(config, '异色星鳐', ['zero_rate'] * 9)
-        elite, throw, calls, told = WorldBoss.find('星鳐'), main.special_throw, [], []
-        main.__dict__['minimap'] = tracker(elite.position)
-        main.minimap.plane = elite.plane_id
-        main.why = 'hp'
-
-        def outside(**kwargs):
-            main._special_elite, main._special_at = elite, elite.position
-            main._special_side = len(special_catch.AROUND_TURNS)
-            return throw(**kwargs)
-
-        def fight(boss, **kwargs):
-            calls.append((boss, kwargs))
-            main.caught_kibo = elite.pet_keyword
-            return BossCatchOutcome(status='caught')
-
-        main.special_throw, main.boss_weaken_and_catch = outside, fight
-        tmp_places(monkeypatch)
-        main.special_report = lambda status, kind, action, **kwargs: told.append((status, kind, action))
-        assert main.special_run(None) == 'caught'
-        assert calls and calls[0][0] is elite
-        assert calls[0][1] == {'card': 'boss', 'reserve': 5, 'max_throws': 5, 'shiny_action': 'catch'}
-        assert not any(entry.startswith('hit') for entry in main.log)
-        assert any('野外头目' in action[0] for _, _, action in told)
-
-    def test_an_elite_with_catch_is_not_fought_when_the_level_is_too_high(self, config, monkeypatch):
-        monkeypatch.setattr(config, 'cross_get', lambda task, group, arg, default=None: (
-            'catch' if (task, group, arg) == ('KiboCatch', 'KiboCatch', 'ShinyBossAction') else default),
-            raising=False)
-        main = Catcher(config, '异色星鳐', ['zero_rate'] * 9)
-        elite, throw = WorldBoss.find('星鳐'), main.special_throw
-        main.__dict__['minimap'] = tracker(elite.position)
-        main.minimap.plane = elite.plane_id
-        main.why = 'level'
-        main.boss_weaken_and_catch = lambda *args, **kwargs: pytest.fail('hit')
-        tmp_places(monkeypatch)
-
-        def outside(**kwargs):
-            main._special_elite, main._special_at = elite, elite.position
-            main._special_side = len(special_catch.AROUND_TURNS)
-            return throw(**kwargs)
-
-        main.special_throw = outside
-        assert main.special_run(None) == 'left' and main._special_end == 'zero'
-
     def test_which_bar_the_catch_hp_is_of(self, config):
         # 18 % of the whole HP, the last of its bars holds seven tenths
         main, told = Catcher(config, '星彩阿玛尔蒂亚'), []

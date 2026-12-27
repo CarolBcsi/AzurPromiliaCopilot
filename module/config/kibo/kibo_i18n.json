@@ -1316,7 +1316,7 @@
     "ShinyBossAction": {
       "zh-CN": {
         "name": "异色/特殊头目处理",
-        "help": "遇到异色、星彩、珍迹等特殊头目时的策略：默认「立即停手撤退」并留档截图，绝不攻击；也可不攻击只丢星结卡；或「打残再收服」——先打到可收服血量，再用星结卡收服",
+        "help": "遇到异色、星彩、珍迹等特殊头目时的策略：默认「立即停手撤退」并留档截图，绝不攻击；也可不攻击只丢星结卡；或「打残再收服」——先打到可收服血量，再用星结卡收服。只对任务自己去打的头目有效，路上碰到的特殊奇波仍然只扔卡；打的过程中有可能把它打倒，那样就抓不到了",
         "option_i18n": {
           "abort": "立即停手撤退（零攻击保护并截图提醒）",
           "starlink_only": "不攻击，只丢星结卡",
@@ -1325,7 +1325,7 @@
       },
       "en-US": {
         "name": "Shiny / Special Boss Guard",
-        "help": "What to do when a boss spawns as shiny/special: default Abort Combat retreats with zero attacks and saves a masked screenshot; Star-link Only throws without attacking; Weaken and catch fights it down to its catch HP, then star-links it",
+        "help": "What to do when a boss spawns as shiny/special: default Abort Combat retreats with zero attacks and saves a masked screenshot; Star-link Only throws without attacking; Weaken and catch fights it down to its catch HP, then star-links it. Only for bosses the task itself goes to, a special kibo met on the way still gets cards only; the fight can defeat it, then it is lost",
         "option_i18n": {
           "abort": "Abort Combat (Zero-attack retreat + alert)",
           "starlink_only": "Never attack, only throw star-link cards",
@@ -1334,7 +1334,7 @@
       },
       "ja-JP": {
         "name": "異彩・特殊ボスに会ったときの動作",
-        "help": "異彩・星彩・珍種などの特殊なボスに会ったときの動作です。既定の「すぐに攻撃を止めて離れる」はスクリーンショットを残して離れます。攻撃せずステラカードだけを投げることも、「弱らせて捕獲」で捕獲可能な HP まで削ってからステラカードで捕まえることもできます。",
+        "help": "異彩・星彩・珍種などの特殊なボスに会ったときの動作です。既定の「すぐに攻撃を止めて離れる」はスクリーンショットを残して離れます。攻撃せずステラカードだけを投げることも、「弱らせて捕獲」で捕獲可能な HP まで削ってからステラカードで捕まえることもできます。「弱らせて捕獲」はタスクが自分で向かうボスだけが対象で、道中で会った特殊なキボには今までどおりカードだけを投げます。戦闘中に倒してしまい、捕獲できなくなることもあります。",
         "option_i18n": {
           "abort": "すぐに攻撃を止めて離れる（攻撃せず、スクリーンショットを残して通知）",
           "starlink_only": "攻撃せず、ステラカードのみ投げる",
