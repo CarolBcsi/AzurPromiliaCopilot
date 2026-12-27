@@ -2757,7 +2757,6 @@ class SpecialKiboCatch(SpecialWay):
             str: As special_catch(): 'caught', 'box_full', 'no_card', 'died', 'gone' or 'left'
         """
         elite = self._special_elite
-        logger.hr('Special elite catch', level=2)
         logger.warning(f'Special kibo: {self.special_name or elite.cn} is an elite, weaken and catch')
         here = self.minimap.position
         if here is None or distance(here, elite.position) > 6:
