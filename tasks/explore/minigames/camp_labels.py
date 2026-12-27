@@ -251,7 +251,7 @@ class CampLabels:
             read_labels(image)
         if not labels:
             self.previous = None
-            # A plate is there, its text was not read (3 of 26 pictures of JP 12-27 08:27): the next look takes the field
+            # A plate is there, its text was not read (3 of 26 pictures, JP 12-27 08:27). The next look is at the field
             return Reading(UNKNOWN if parts else EMPTY)
         # A prefix, a suffix, a misread character, a name of another species, a level alone: not known.
         tags = tuple((label.x, label.y, label.h) for label in labels)
