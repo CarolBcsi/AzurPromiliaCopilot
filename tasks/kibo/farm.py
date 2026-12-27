@@ -129,10 +129,16 @@ RELOAD_SECONDS = 40.
 PLAN_LINES = 5
 # A walk given up this close to a camp ends there: a plate shows from farther, the look round costs less than the way
 NEAR_METRES = 20.
+# Metres from the place of a boss that count as arrived. Blocked further off she goes round or over what is in the way:
+# 12-28 01:48, 炎晶甲, blocked 11.2 m off counted as arrived, and the boss as not there
+BOSS_METRES = 10.
 # Walks given up to a spot until it is left out for the day, and seconds until the second one: in the same run, after
 # a few other spots
 WALK_TRIES = 2
 WALK_RETRY = 300
+# The same for a boss, there are few and each is worth more: again after 5, 20 and 80 minutes
+BOSS_WAYS = 4
+BOSS_WAY_LONGER = 4
 # Seconds a respawned spot may wait for others coming due, so that one teleport shows them all
 RELOAD_PATIENCE = 90
 # Shiny hunt: seconds of basic attacks at a plain kibo before it is left to star-link, and between two attacks
@@ -792,10 +798,13 @@ class FarmStats:
     wait_s: float = 0.
     shiny_seen: int = 0
     shiny_caught: int = 0
+    # Of the visits, those that did not come near enough to say anything about the spot
+    unreached: int = 0
     _logged: int = 0
 
     def visit(self, spot, result):
         self.visits += 1
+        self.unreached += int(result == 'unreachable')
         if result in ('none', 'unreachable'):
             self.empty += 1
         elif result in ('missed', 'escaped', 'died'):
@@ -849,7 +858,8 @@ class FarmState:
         disguise (KiboCollect, mimic.py)
     hidden_locks: game hours at which star-link caught one in disguise, kept over the days
     tried: KiboSpecies id -> visits to its camps without a catch of it, kept over the days (KiboCollect)
-    given_up: spot key -> walks given up to it today (WalkLimit), WALK_TRIES of them and it is left out until 04:00
+    given_up: spot key -> walks given up to it today (WalkLimit; to a boss each one that did not reach it), WALK_TRIES
+        (BOSS_WAYS) of them and it is left out until 04:00
     caught_today: kibo the farm mode caught today, for FarmCount
     learned: spot key -> [visits, visits that found a kibo], kept over the days, for the order of the spots
     ways: CollectStop.way_key -> metres of the route from its landing, -1 if there is none, for a day: a new version
@@ -896,18 +906,19 @@ class FarmState:
         Returns:
             set[str]: Keys of the spots left out until 04:00
         """
-        return {k for k, n in self.given_up.items() if n >= WALK_TRIES}
+        return {k for k, n in self.given_up.items() if n >= (BOSS_WAYS if k.startswith('boss:') else WALK_TRIES)}
 
     def walk_given_up(self, spot, now=None):
         """
         One walk that got nowhere may be a slow host or something in the way, the second one is a bad way.
         """
         now = time.time() if now is None else now
-        self.given_up[spot.key] = self.given_up.get(spot.key, 0) + 1
-        self.ready[spot.key] = now + WALK_RETRY
+        ways = self.given_up[spot.key] = self.given_up.get(spot.key, 0) + 1
+        retry = WALK_RETRY * BOSS_WAY_LONGER ** (ways - 1) if spot.kind == 'boss' else WALK_RETRY
+        self.ready[spot.key] = now + retry
         self.resync[spot.key] = False
         logger.info(f'{spot.detail}: walk given up, ' + (
-            'left out until 04:00' if spot.key in self.unreachable else f'again in {WALK_RETRY // 60} min'))
+            'left out until 04:00' if spot.key in self.unreachable else f'again in {retry // 60} min'))
 
     def learn(self, spot, found, refill=0., now=None):
         """
@@ -1033,8 +1044,11 @@ class KiboFarmMixin(WalkLimitMixin):
     BOSS_FAILURES_IN_ROW = 4
     _farm_target_spot = None
     _farm_boss_engaged = False
-    # The last walk was given up near its spot: nothing found there says little about the spot
+    # The last walk was given up near its spot: nothing found there says little about the spot. Of a boss: she came no
+    # nearer than STOP_BLOCKED
     farm_near_only = False
+    # Key of the boss the last way did not reach: AT_SPOT_METRES from it is not at it then, she tries again
+    _farm_boss_short = None
     _boss_daily = None
     # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time
     _farm_card_min = None
@@ -1575,7 +1589,7 @@ class KiboFarmMixin(WalkLimitMixin):
                 `kibo_no_stand`
         """
         self.farm_near_only = self.kibo_no_stand = False
-        if not self.world_held and self.farm_is_at_spot(spot):
+        if not self.world_held and spot.key != self._farm_boss_short and self.farm_is_at_spot(spot):
             if self.kibo_stand is not None and math.dist(self.kibo_stand.camp, spot.position) > SAME_CAMP:
                 # Of the camp before, a look here must not lead into that one
                 self.kibo_stand = None
@@ -1588,7 +1602,7 @@ class KiboFarmMixin(WalkLimitMixin):
         if spot.kind == 'boss' and self.is_in_main():
             # Out on the walk up to it, the own kibo attacks before she has read what stands there
             self.kibo_follower_away()
-        threshold = 10.0 if spot.kind == 'boss' else self.STOP_THRESHOLD
+        threshold = BOSS_METRES if spot.kind == 'boss' else self.STOP_THRESHOLD
         height = (
             (getattr(spot.boss, 'height', None) or None)
             if spot.boss is not None
@@ -1618,10 +1632,38 @@ class KiboFarmMixin(WalkLimitMixin):
                 logger.info(f'Near enough to look for {spot.detail}')
                 self.farm_near_only = True
                 return True
-            return arrived or self._farm_boss_engaged
+            arrived = arrived or self._farm_boss_engaged
+            if spot.kind == 'boss':
+                self._farm_boss_short = None if arrived else spot.key
+                if not arrived and self.farm_boss_near(spot):
+                    self.farm_near_only = arrived = True
+            return arrived
         finally:
             self._farm_target_spot = None
             self._farm_boss_engaged = False
+
+    def farm_boss_near(self, spot):
+        """
+        No way led to the boss, the ways round and over included. It may still come from where she stands: 12-07
+        03:41 the lock-on brought 炎晶甲 from 11.2 m.
+
+        Returns:
+            bool: If it is worth the look
+        """
+        here = self.minimap.position
+        if spot.kind != 'boss' or self.world_held or self.minimap.plane != spot.plane or here is None:
+            return False
+        metres = math.dist(here, spot.position)
+        if metres > self.STOP_BLOCKED or self.special_elite_at(spot.plane, spot.position):
+            return False
+        logger.info(f'No way nearer to {spot.detail} than {metres:.1f} m, a look from here')
+        return True
+
+    def route_blocked(self, stop, blocked):
+        spot = self._farm_target_spot
+        if getattr(spot, 'kind', '') == 'boss' and tuple(stop.position) == tuple(spot.position):
+            return min(blocked, BOSS_METRES)
+        return super().route_blocked(stop, blocked)
 
     def farm_shiny_found(self, status, name, screenshot='', fighting=False):
         """
@@ -2394,7 +2436,7 @@ class KiboFarmMixin(WalkLimitMixin):
                 continue
             if not arrived:
                 state.ready[spot.key] = now_fn() + 300.0
-                if self.walk_given_up:
+                if self.walk_given_up or spot.kind == 'boss':
                     state.walk_given_up(spot, now_fn())
                     blocked |= state.unreachable
                     state.save()
@@ -2426,9 +2468,13 @@ class KiboFarmMixin(WalkLimitMixin):
                 # The fight hid the marker of a special kibo near
                 safe = self.farm_marker(self.special_after_fight())
                 status = outcome.status
+                if status == 'none' and self.farm_near_only:
+                    status = 'unreachable'
                 stats.visit(spot, status)
                 if status in BOSS_SEEN:
                     state.absent.pop(spot.key, None)
+                if status != 'unreachable':
+                    state.given_up.pop(spot.key, None)
                 if status in ('caught', 'died'):
                     boss_failures = 0
                     state.boss_cleared(spot, now_ts)
@@ -2475,6 +2521,13 @@ class KiboFarmMixin(WalkLimitMixin):
                     cleared = boss_daily.count(spot.boss.id, now=now_ts) if spot.boss is not None else 0
                     logger.info(f'{spot.detail} not seen, {cleared} of {BOSS_DAILY_LIMIT} clears today, the next look '
                                 f'in {retry // 60} min')
+                elif status == 'unreachable':
+                    logger.info(f'{spot.detail} not reached, whether it is there is not known')
+                    state.walk_given_up(spot, now_fn())
+                    blocked |= state.unreachable
+                    boss_failures += 1
+                    if boss_failures >= self.BOSS_FAILURES_IN_ROW:
+                        block_bosses('Boss not reached several times in a row')
                 else:
                     # Escaped, missed, refused, timeout: the boss may still be up and aggroed
                     if hasattr(self, 'field_retreat'):

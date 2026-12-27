@@ -20,7 +20,7 @@ from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collector import (
     CITY, KiboCollect, VALLEY, area_species, collect_planes, collect_species, hatch_text, panel_differences,
     species_gains)
-from tasks.kibo.farm import FarmState, FarmStats
+from tasks.kibo.farm import BOSS_WAYS, FarmState, FarmStats
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.hunt import HUNT_PLANES
 from tasks.map.route.extra import nest_hatch_chances, reborn_egg_targets, regional_explore_kibos
@@ -478,6 +478,9 @@ class TestBosses:
             def kibo_collect_state(self):
                 return self.state
 
+            def kibo_farm_state(self):
+                return self.farm_state
+
             def kibo_farm(self, species, **kwargs):
                 self.runs.append(('boss', species, kwargs))
                 assert self.farm_cards_only and self.kibo_farm_deadline.limit == collector.BOSS_SECONDS
@@ -489,7 +492,11 @@ class TestBosses:
                 if result == 'no landing':
                     return 0
                 self._farm_stats = FarmStats(
-                    start=0, visits=int(result != 'no card'), shiny_seen=int(result == 'shiny'))
+                    start=0, visits=int(result != 'no card'), shiny_seen=int(result == 'shiny'),
+                    unreached=int(result == 'not reached'))
+                if result == 'not reached':
+                    self.farm_state.walk_given_up(SimpleNamespace(
+                        key=f'boss:{kwargs["boss_id"]}', kind='boss', detail=''))
                 self.kibo_boss_no_card = result == 'no card'
                 if result == 'caught':
                     self.wanted[0].discard(species)
@@ -501,7 +508,7 @@ class TestBosses:
         monkeypatch.setattr(collector, 'team_level', lambda config: 80)
         monkeypatch.setattr(collector, 'kibo_box_room', lambda ui, **kwargs: True)
         task = Task(blocked={self.MONKEY: 'boss'}, wanted=({self.MONKEY, 3}, set()))
-        task.state, task.levels_read = FarmState(), 0
+        task.state, task.farm_state, task.levels_read = FarmState(), FarmState(), 0
         task.config.KiboCollect.Bosses = True
         task.config.cross_get = lambda *args, default=None: default
         task.config.turn = Turn('KiboCollect')
@@ -572,6 +579,14 @@ class TestBosses:
         assert task.state.missed == {'boss:1011012': tries}
         # Purple and gold cards are made at home
         assert ('HomeProduce' in task.calls) is (result == 'no card')
+
+    def test_a_way_that_did_not_reach_it(self, task):
+        """Live 12-28 01:48: blocked 11.2 m off, that is no try. But not each round of the day the same way"""
+        task.results = ['not reached'] * 9
+        for _ in range(BOSS_WAYS + 2):
+            task.run()
+        assert [run[0] for run in task.runs].count('boss') == BOSS_WAYS > collector.BOSS_TRIES
+        assert task.state.missed == {'boss:1011012': 0}
 
     @pytest.mark.parametrize('team, map_level, reads, fights', [
         # Lv.54 / 64 / 74 on the map levels 1 to 3, 100 on the highest: what a level not read counts as

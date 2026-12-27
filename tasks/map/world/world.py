@@ -887,7 +887,8 @@ class World(SpecialWatch, MapControl, BigmapScan):
             # Blocked just past the threshold counts too: a node's base 3.1 m from a stop of 3 m (Explore at 护林员之家,
             # 12-04 08:31: stuck there four times)
             waypoints.append(Waypoint(tuple(stop.position), threshold=threshold,
-                                      blocked_threshold=max(self.STOP_BLOCKED, threshold + 1.),
+                                      blocked_threshold=self.route_blocked(
+                                          stop, max(self.STOP_BLOCKED, threshold + 1.)),
                                       expected_end=checks, height=height))
         if stop_kind == 'minigame':
             for waypoint in waypoints:
