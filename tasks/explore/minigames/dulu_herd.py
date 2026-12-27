@@ -435,8 +435,8 @@ class HerdRound:
         self.sent = []
         # (camera before, degrees, start) of the last turn, and (time, share of it that is done) by the last cone
         self.turned = self.part = None
-        # Seconds the last turns took, by the cone
-        self.paces = [DRAG_SECONDS]
+        # Seconds the last turns took, by the cone, and if this one has told
+        self.paces, self.paced = [DRAG_SECONDS], False
         self.sweeps = 0
         # Since when the score panel is not there
         self.gone = None
@@ -647,16 +647,17 @@ class HerdRound:
         return sorted(self.paces)[len(self.paces) // 2]
 
     def measure_turn(self):
-        """How long this turn takes, by the part of it the cone shows"""
+        """
+        How long this turn takes, by the first part of it the cone shows. Later ones say the same or less: a drag that
+        turned the view by half stays there. One at the very start is no more than a cone read before it.
+        """
         at, part = self.part
         seconds = at - self.turned[2] - DRAG_START
-        if seconds <= 0.:
+        if self.paced or part <= .1 or seconds <= 0.:
             return
-        if part > .9:
-            # Over by now at the latest
-            took = min(self.pace, seconds)
-        else:
-            took = seconds / max(part, .1)
+        self.paced = True
+        # Past .9 it was over by then at the latest
+        took = min(self.pace, seconds) if part > .9 else seconds / part
         self.paces = [*self.paces, max(.1, min(TURN_LONGEST - DRAG_START, took))][-TURN_KEPT:]
 
     def camera(self, ahead=0.):
@@ -679,6 +680,7 @@ class HerdRound:
         camera = self.track.read()
         off = max(-TURN_MOST, min(TURN_MOST, off))
         self.turned, self.part = (camera, off, time.monotonic()), None
+        self.paced = False
         if heading is not None:
             self.steer(heading)
         logger.info(f'T26 pl={self.spec.id}: turn the view by {off:.0f}°')
