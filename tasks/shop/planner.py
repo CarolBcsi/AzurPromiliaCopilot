@@ -15,6 +15,8 @@ What to buy in the shops that sell for a soft currency, using ALAS-style filter 
    the order of the plan and no more than is short; what is left of these goods waits for the turn of its class.
    特殊兑换 has it in front of its filter (SpecialExchange.PlanFirst). The 回响 it sells keep their place only for a
    kibo that is raised and up to what it lacks (`enough`), the others are bought last, with what is left then.
+6. One egg for a species never star-linked (`missing_eggs`, tasks/shop/missing_eggs.py): after the tickets, 潜能训练补给
+   and what KeepNext keeps for their next stock, before 灵粹. The fillers wait until its price is there.
 Never: a price in 秘虹晶, stamina (原初水滴) outside 闪亮奇珍's free home-coin offer, goods without a limit (currency
 waits for the next limited goods), vehicles, 幻彩的星结卡 (APC never throws it), quest items (家园扩建许可: HomeBuild).
 Not in the default filter: kibo evolution items, affection gifts, home buildings, lore books, 尤尼, and 潜能训练补给
@@ -326,11 +328,11 @@ def _want_weight(goods, kibo_wants):
     return max(0, int(kibo_wants.get(goods.item[1], 0)))
 
 
-def filter_wanted(candidates, filter_text=FILTER_DEFAULT, kibo_wants=None, needs=()):
+def filter_wanted(candidates, filter_text=FILTER_DEFAULT, kibo_wants=None, needs=(), missing_eggs=()):
     """
     Goods of a shop that the purchase plan may buy (always includes limited gacha tickets, excludes 'never' and
     unlimited goods). When `kibo_wants` (`{item_id: weight}`) is given, needed non-banned items are also included, and
-    so is what the growth plan is short of (`needs` of plan_purchase()).
+    so is what the growth plan is short of (`needs` of plan_purchase()) and its `missing_eggs`.
     """
     sf = ShopFilter(filter_text)
     growth = {item for item, _ in needs} if sf.growth is not None else ()
@@ -340,7 +342,7 @@ def filter_wanted(candidates, filter_text=FILTER_DEFAULT, kibo_wants=None, needs
         if goods.limit < 0 or cls == 'never':
             continue
         if (cls == GACHA or sf.matches(goods, cls) or _want_weight(goods, kibo_wants) > 0
-                or tuple(goods.item[:2]) in growth):
+                or tuple(goods.item[:2]) in growth or goods in missing_eggs):
             out.append(goods)
     return out
 
@@ -467,6 +469,24 @@ class NextStock:
         return self.cost if self.first is not None and (rank is None or rank >= self.first) else 0
 
 
+def missing_egg_slot(shop_filter):
+    """
+    Args:
+        shop_filter (ShopFilter):
+
+    Returns:
+        float: The place of `missing_eggs` of plan_purchase(): right before the first filler and after 潜能训练补给,
+            or before the class of the eggs where the player has that earlier
+    """
+    def places(classes):
+        return [i for i, (kind, cls, _) in enumerate(shop_filter.rules)
+                if kind in ('class', 'class_period') and cls in classes]
+    fillers = places(FILLER_CLASSES)
+    slot = fillers[0] if fillers else len(shop_filter.rules)
+    slot = max([slot, *(i + 1 for i in places(('training',)))])
+    return min([slot, *places(('eggs',))]) - 0.5
+
+
 @dataclass
 class Offer:
     """A good on screen and what is left to buy of it this period"""
@@ -476,7 +496,7 @@ class Offer:
 
 def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, level=999, reserve=0, budget=None,
                   expensive=False, record=None, labour=LABOUR_PRIORITY, kibo_wants=None, egg_priority=None,
-                  caps=None, worth=None, save=False, keep=None, needs=(), enough=None, stop=None):
+                  caps=None, worth=None, save=False, keep=None, needs=(), enough=None, stop=None, missing_eggs=()):
     """
     Args:
         offers (list[Offer]): Goods in the shop and the purchases left
@@ -506,6 +526,8 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         enough (dict[tuple, int] | None): (table, id) of an item -> how many of it have the place of their class, more
             of them come after everything else, unless the filter names them in front
         stop (list[ShopGoods] | None): Gets the goods it saves for, they are not logged then
+        missing_eggs (list[ShopGoods]): Eggs that can hatch a species never star-linked, the best first. One of the
+            first that is on sale is bought before the fillers, whatever the filter; without the money for it they wait
 
     Returns:
         list[tuple[ShopGoods, int]]: (goods, how many) in the order to buy
@@ -531,11 +553,18 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
                 and (slot is None or slot >= sf.front) and (expensive or not is_expensive(goods, cheapest)))
 
     shares = {} if sf.growth is None else growth_shares([o for o in offers if for_growth(o.goods)], needs)
+    stock = NextStock(keep, filter_text, expensive, still_short(offers, enough))
+    on_sale = [o.goods for o in offers if o.left > 0 and o.goods.player_level <= level]
+    missing_egg = next((goods for goods in missing_eggs if goods in on_sale), None)
     # (sort key, goods, purchases at most)
     candidates = []
+    if missing_egg is not None:
+        candidates.append(((1, missing_egg_slot(sf)), missing_egg, 1))
     for offer in offers:
         goods = offer.goods
         cls = goods_class(goods)
+        if goods == missing_egg:
+            offer = Offer(goods=goods, left=offer.left - 1)
         if shares and goods in shares:
             candidates += [((1, sf.growth, index, goods.price / max(goods.item[2], 1), goods.id), goods, count)
                            for index, count in shares[goods]]
@@ -597,7 +626,6 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
             candidates.append(((2,) + key[1:] + tail, goods, offer.left - here))
     candidates.sort(key=lambda c: c[0])
     money = balance - reserve
-    stock = NextStock(keep, filter_text, expensive, still_short(offers, enough))
     spend = budget
     wants = dict(caps) if caps else {}
     worth = worth or {}
@@ -605,7 +633,8 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
     for key, goods, cap in candidates:
         price = goods.price
         gacha = key[0] == 0
-        purse = max(money - stock.kept(key[:2]), 0)
+        egg = goods == missing_egg and len(key) == 2
+        purse = max(money - (stock.cost if egg else stock.kept(key[:2])), 0)
         afford = purse // price if price > 0 else cap
         if not gacha and spend is not None:
             afford = min(afford, spend // price if price > 0 else cap)
@@ -624,6 +653,10 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
             else:
                 stop.append(goods)
             break
+        if egg and count <= 0:
+            # What comes later leaves its price in the purse
+            logger.info(f'Save for {goods.cn}({goods.id}), {price}')
+            money -= price
         if count <= 0:
             continue
         counts[goods] = counts.get(goods, 0) + count

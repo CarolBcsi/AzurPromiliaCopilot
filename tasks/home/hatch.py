@@ -981,15 +981,18 @@ class HomeHatch(HomeBuildingList):
                 logger.info('奇波小屋空位不多了，只孵可能孵出没星结过的种类的蛋，其他蛋先留着 / Few places are left in '
                             'the kibo house, only eggs that can hatch a first star-link are started')
                 self.hatch_eggs_unwanted = True
+                self.hatch_rows_record().bag_empty()
                 break
             if option is None:
                 logger.info('No egg left to start')
                 self.hatch_eggs_out = True
+                self.hatch_rows_record().bag_empty()
                 break
             if not self.hatch_start():
                 break
             started += 1
             self.hatch_started.append([egg.id for egg in option[2]])
+            self.hatch_rows_record().start(self.hatch_started[-1])
             place, used = nest_place(option[1].nest), HATCH_ROWS - idle
             busy = {place_after_start(egg, place, used) for egg in busy}
             titles = {place_after_start(egg, place, used): eggs for egg, eggs in titles.items() if egg != place}

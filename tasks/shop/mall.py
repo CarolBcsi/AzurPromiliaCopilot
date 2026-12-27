@@ -22,6 +22,7 @@ from tasks.base.page import page_shop
 from tasks.shop.clerk import ShopClerk, ShopDialog
 from tasks.shop.growth import GrowthShop
 from tasks.shop.keywords import Shop_401, Shop_402, Shop_502, Shop_504
+from tasks.shop.missing_eggs import MissingEggShop
 from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr
 
 
@@ -159,7 +160,7 @@ MALL_BALANCE = {
 }
 
 
-class MallShop(GrowthShop, ShopClerk):
+class MallShop(GrowthShop, MissingEggShop, ShopClerk):
     def mall_goto(self, shop):
         """
         Args:
@@ -188,7 +189,7 @@ class MallShop(GrowthShop, ShopClerk):
 
         Args:
             shop (Shop):
-            conf: The config group of the shop, Filter and KeepNext
+            conf: The config group of the shop, Filter and KeepNext, MissingEggs where it sells such eggs
             **plan_kwargs: plan_purchase(), instead of what the group says
 
         Returns:
@@ -206,7 +207,13 @@ class MallShop(GrowthShop, ShopClerk):
             return []
         plan_kwargs = {'filter_text': conf.Filter, 'keep': shop.goods if conf.KeepNext else None, **plan_kwargs}
         needs = self.growth_needs(shop.goods)
-        book = (lambda goods, count: self.growth_fed([(goods, count)], needs)) if needs else None
+        if getattr(conf, 'MissingEggs', False):
+            plan_kwargs['missing_eggs'] = self.missing_eggs(shop.goods)
+
+        def book(goods, count):
+            if needs:
+                self.growth_fed([(goods, count)], needs)
+            self.missing_egg_bought(goods)
         bought = self.shop_trade(MALL_GRID, MALL_DIALOG, shop.goods, balance, book=book,
                                  record=self.shop_codex, labour=self.shop_labour, **plan_kwargs)
         if bought:

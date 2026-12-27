@@ -147,6 +147,20 @@
         "name": "次回の入荷分を残す",
         "help": "霊精・経験値・ステラカード・ユニなどの普通の商品（とその後に並ぶカテゴリ）を買う前に、次の更新で、先に並ぶ購入上限付きの商品を買うのに必要な晶鍵石の欠片を残しておきます。既定の順番では、来週の潜在能力訓練の補給の分の92個です。OFF にするとすべて使い切ります。"
       }
+    },
+    "MissingEggs": {
+      "zh-CN": {
+        "name": "为没星结过的奇波买蛋",
+        "help": "从没星结过的奇波（探索度统计的）只剩 5 种以内时，每天买 1 个最可能孵出它们的蛋（80 到 100 钥晶片，孵出的机会最高三成左右）。已经买的，或者孵化桩里能孵出它们的蛋没孵完之前不再买。排在抽卡券和潜能训练补给后面、灵粹前面；钥晶片不够时灵粹等普通商品先不买，攒着换蛋。需要打开「孵化桩」任务和「孵化新蛋」"
+      },
+      "en-US": {
+        "name": "Eggs for species never star-linked",
+        "help": "Once at most 5 species the exploration panel counts were never star-linked, buy one egg a day that is most likely to hatch one of them (80 to 100 钥晶片, a chance of up to about a third). No other one is bought while such an egg waits in the bag or in a hatchery. It comes after gacha tickets and 潜能训练补给 and before 灵粹: without enough 钥晶片, 灵粹 and other common goods wait until the egg is paid for. Needs the Hatchery task with Start new eggs on"
+      },
+      "ja-JP": {
+        "name": "未スターリンクのキボのタマゴを買う",
+        "help": "探索度の対象で、まだ一度もスターリンクしていないキボが残り5種以内になると、そのキボが生まれる可能性が最も高いタマゴを1日1個買います（晶鍵石の欠片80～100個、確率は最高で3割ほど）。買ったタマゴや孵化ポストにある同じ種類向けのタマゴが孵化し終わるまでは、次を買いません。ガチャ券と潜在能力訓練の補給の後、霊精より前に買います。欠片が足りないときは、霊精などの普通の商品を買わずにタマゴの分をためます。「孵化ポスト」タスクと「新しいタマゴをセット」をONにしておく必要があります。"
+      }
     }
   },
   "ShopDusk": {

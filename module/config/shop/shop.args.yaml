@@ -22,6 +22,8 @@ ShopCrisis:
       value: gacha
       option: [ gacha ]
     KeepNext: true
+    # An egg a day for one of the last species never star-linked (tasks/shop/missing_eggs.py)
+    MissingEggs: false
 
 ShopDusk:
   args:
