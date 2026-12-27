@@ -46,6 +46,10 @@ AT_POST = .8
 # What a swing may meet beside the mole: metres more than it is known to reach, and degrees to a side. A sapling there
 # costs 2 points, and nothing tells that one stands in a hole
 WIDE, SIDE = .6, 60.
+# Metres from the place of a wild kibo: no swing begins nor aims nearer. The longest reaches 4.1 m, and nothing may
+# happen to a special one, that has the name of any other. How far they walk about is not known, the look for plates
+# right before each swing stays
+WILD_OFF = 6.
 # Degrees the view may be off the one of the post
 TURNED = 20.
 # Pixels of a push: over 70 she runs, at 85 she goes on by herself after it
@@ -246,6 +250,15 @@ def _open(walk, mesh, here, floor, view, sign, holes):
         for h in holes)
 
 
+def near_wild(point, wild):
+    return any(math.dist(point[:2], w[:2]) < WILD_OFF for w in wild)
+
+
+def holes_left(holes, wild):
+    """The holes no swing goes to, a wild kibo lives beside them"""
+    return [hole for hole in holes if near_wild(hole, wild)]
+
+
 class Pilot:
     """
     Args:
@@ -254,11 +267,16 @@ class Pilot:
         floor: ((x, z)) -> height of the ground or None
         free: ((x, z), (x, z)) -> if she can run straight from one to the other
         see: visible_moles, or what stands for it
+        wild: (x, z) of the places of wild kibo around: no swing within WILD_OFF of one, begun or aimed there
     """
 
-    def __init__(self, ui, spec, holes, post, floor=None, free=None, see=visible_moles, clock=time.time):
+    def __init__(self, ui, spec, holes, post, floor=None, free=None, see=visible_moles, clock=time.time, wild=()):
         self.ui, self.spec, self.holes, self.post = ui, spec, [tuple(h) for h in holes], post
         self.floor, self.free, self.see, self.clock = floor, free, see, clock
+        self.wild = wild
+        self.left = set(holes_left(self.holes, wild))
+        if self.left:
+            logger.info(f'T24 pl={spec.id}: {len(self.left)} of {len(self.holes)} holes left out, wild kibo live there')
         self.motion = Motion()
         self.heading, self.turns = Heading(), 0
         # Hole: Mole, and when the hole was last seen without one, times of pictures
@@ -384,6 +402,8 @@ class Pilot:
         here = self.motion.at(when)
         best = None
         for hole, mole in self.moles.items():
+            if hole in self.left:
+                continue
             dist, around = math.dist(here, hole[:2]), self._around(here, hole)
             if around:
                 # The plan checked the ways from the post
@@ -393,6 +413,8 @@ class Pilot:
                     mole.beside = True
                     logger.info(f'T24 pl={self.spec.id}: a swing at {hole[:2]} from {here[0]:.1f}, {here[1]:.1f} would '
                                 f'meet another hole, left for now')
+                continue
+            if not around and near_wild(self._swing_from(here, hole, dist), self.wild):
                 continue
             run = max(0., dist - REACHES[self.rung]) / RUN
             worth = mole.there(when + run + HIT - .15) / (run + SWING + HIT)
@@ -451,11 +473,15 @@ class Pilot:
 
     def _alone(self, here, hole, dist):
         """If a swing at a hole, begun as far from it as she does now, meets no other hole"""
-        gap = min(dist, REACHES[self.rung])
-        at = tuple(h + (p - h) * gap / max(dist, .01) for h, p in zip(hole, here))
+        gap, at = min(dist, REACHES[self.rung]), self._swing_from(here, hole, dist)
         facing = bearing(at, hole) if gap > .1 else bearing(here, hole)
         return not any(math.dist(at, other[:2]) < gap + WIDE and abs(angle_diff(bearing(at, other), facing)) < SIDE
                        for other in self.holes if other != hole)
+
+    def _swing_from(self, here, hole, dist):
+        """Where the swing at a hole begins when she runs to it from here"""
+        gap = min(dist, REACHES[self.rung])
+        return tuple(h + (p - h) * gap / max(dist, .01) for h, p in zip(hole, here))
 
     def _around(self, here, hole):
         """If she has to go to a hole by the post. Seen there she has been to it, wherever she runs on to until now"""
