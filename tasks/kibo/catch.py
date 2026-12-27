@@ -49,7 +49,7 @@ from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
 from tasks.kibo.lost_cards import ZERO_TEXT, BossCards, LostCards, is_catch_over
 from tasks.kibo.name_votes import read_name
 from tasks.kibo.plate import guard_plates
-from tasks.kibo.progress import LIMIT, lock_progress
+from tasks.kibo.progress import LIMIT, is_numbered, lock_progress
 from tasks.kibo.shut import KEEP_FRAMES, RIDING, StarlinkShut
 from tasks.map.control.joystick import camera_drag_start
 from tasks.map.control.state import is_riding
@@ -182,6 +182,8 @@ AIM_ADSORB_STEPS = 60
 # Finger px between two probes of the selection, and how far from where it was found its edge is looked for
 AIM_STEP = 6
 AIM_REACH = 72
+# Frames more for a number of catches that shows and cannot be read yet
+NUMBER_LOOKS = 4
 # Finger offsets tried for a release that throws at nothing, and the red X that shows while the button is held
 AIM_CANCEL = ((0, 0), (-110, 0), (110, 0), (0, -110))
 AIM_CANCEL_X = (151, 274)
@@ -744,9 +746,27 @@ class KiboCatchUI(UI):
     def starlink_progress(self):
         """
         Returns:
-            int | None: Star-link catches of the locked species so far, None if the panel does not show it
+            int | None: Star-link catches of the locked species so far, None if the panel does not show it: never
+                caught. 0 if there is a number that can not be read, at least one then
         """
-        return lock_progress(self.device.image)
+        return lock_progress(self.device.image) or (0 if is_numbered(self.device.image) else None)
+
+    def aim_progress_read(self):
+        """
+        Returns:
+            int | None: starlink_progress(), a number that is still being drawn looked at again
+
+        Pages:
+            in: star-link mode, the throw button held
+        """
+        progress = self.starlink_progress()
+        for _ in range(NUMBER_LOOKS):
+            if progress != 0:
+                break
+            self.aim_screenshot()
+            # The lock may be gone by then, a number was there all the same
+            progress = self.starlink_progress() or 0
+        return progress
 
     def starlink_shut_signs(self):
         """
@@ -1679,7 +1699,7 @@ class KiboCatchUI(UI):
             self.aim_screenshot()
             self.aim_frame('plate')
             # With the icon or, of a species never caught, without. No enemy with an HP bar
-            plates = guard_plates(self.device.image)
+            plates = guard_plates(self.device.image, fine=True)
             if not plates:
                 logger.info(f'No kibo plate, looks before: {looks}, finger {hold.offset}')
                 return False
@@ -1920,11 +1940,14 @@ class KiboCatchUI(UI):
                 has_bonus = bool(hasattr(self, 'device') and self.appear(LOCK_BONUS))
                 # Reject bright-sky / glare false positives where neither OCR rate nor LOCK_BONUS confirms a target
                 if rate is not None or has_bonus:
-                    self.aim_progress = self.starlink_progress()
-                    if goal is not None and self.aim_progress is not None and self.aim_progress >= goal:
-                        logger.info(f'Star-link catches {self.aim_progress}/{LIMIT}, goal {goal} reached, card kept')
+                    self.aim_progress = self.aim_progress_read()
+                    # A number that was not read is one catch at least
+                    if goal is not None and self.aim_progress is not None and max(self.aim_progress, 1) >= goal:
+                        logger.info(f'Star-link catches {self.aim_progress or "?"}/{LIMIT}, goal {goal} reached, '
+                                    f'card kept')
                         plate = self.aim_plate_named(wanted) if wanted is not None else None
-                        its_own = wanted is not None and theirs is not None and self.aim_progress not in theirs
+                        its_own = bool(wanted is not None and theirs is not None and self.aim_progress
+                                       and self.aim_progress not in theirs)
                         if its_own:
                             # Live 12-27: caught by a card nobody noted, and its 1/5 was taken for another one's, twice
                             logger.info(f'No other kibo here has {self.aim_progress}/{LIMIT}, it is {wanted.cn}')
@@ -2048,7 +2071,7 @@ class KiboCatchUI(UI):
         """
         if not hasattr(self, 'device') or not hasattr(self.device, 'touch'):
             return
-        if self.aim_cancelled_x or (self.kibo_sighted or {}).get('up') is not None:
+        if self.aim_up > AIM_UP_LEAST or self.aim_cancelled_x or (self.kibo_sighted or {}).get('up') is not None:
             logger.info(f'View down again by {self.aim_up:.0f} degrees after the aim')
             self.camera_pitch(-self.aim_up)
             self.aim_up = 0.
@@ -2187,6 +2210,9 @@ class KiboCatchUI(UI):
             bool | None: None if this lock does not tell: another species, or a rate too low to go by
         """
         before = row['panel']
+        if 0 in (before, panel):
+            # A number that was not read
+            return None
         if (before is None) != (panel is None):
             # Another species
             return None
@@ -2253,7 +2279,7 @@ class KiboCatchUI(UI):
             logger.warning(f'上次取消瞄准时飞出去了一张星结卡，{count} 张剩 {now} 张，可能抓到了 / a card flew when an '
                            f'aim was cancelled {read - at:.0f} s ago, {count} before and {now} now, it may have caught '
                            f'{species.cn if species is not None else "a kibo"}')
-            self.kibo_box_full_record().came_in()
+            self.kibo_box_full_record().came_in(likely=True)
             if boss:
                 # None after the run it belonged to
                 (self.boss_cards or BossCards.for_config(self.config)).slipped()
@@ -2290,7 +2316,7 @@ class KiboCatchUI(UI):
             bool: If the numbers of all cards that hit fit one species: each shown, and the same as before or one more
         """
         panels = [row['panel'] for row in self.throws_log if row['result'] != 'miss_refunded']
-        return None not in panels and all(b - a in (0, 1) for a, b in zip(panels, panels[1:]))
+        return all(panels) and all(b - a in (0, 1) for a, b in zip(panels, panels[1:]))
 
     def _catch_record_add(self, panel=True):
         """
@@ -2873,7 +2899,9 @@ class KiboCatchUI(UI):
             self.device.click_record_remove(STARLINK_EXIT)
         self.last_card_min_index = card_min_index
         if (high_pitch and not pitch_leveled
-                or (up is not None or self.aim_cancelled_x) and self.aim_up > AIM_UP_LEAST) and self.is_in_main():
+                or self.aim_up > AIM_UP_LEAST) and self.is_in_main():
+            # Up there also after an aim that let go of the button above a kibo (live 12-27: the next visit aimed into
+            # the sky)
             self._level_camera_pitch()
         if self._throws_with('caught'):
             result = 'caught'
@@ -2884,7 +2912,7 @@ class KiboCatchUI(UI):
         elif result == 'full' and goal is None:
             result = 'box_full'
         if came := max(len(self._throws_with('caught', 'likely')), int(result == 'caught')):
-            box.came_in(came)
+            box.came_in(came, likely=bool(self._throws_with('likely')))
         if result == 'caught' and self.throws_log:
             if self.throws_log[-1]['result'] == 'unknown' and not knocked:
                 # Star-link mode closed by itself

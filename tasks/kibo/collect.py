@@ -28,7 +28,8 @@ from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_found
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
-from tasks.kibo.box_full import kibo_room_first, kibo_room_kept, kibo_room_special, last_room_text
+from tasks.kibo.box_full import (
+    kibo_box_room, kibo_room_doubt, kibo_room_first, kibo_room_kept, kibo_room_special, last_room_text)
 from tasks.kibo.camp_story import CampStory, condition_at
 from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
@@ -644,6 +645,27 @@ class KiboCollectMixin:
             self.minimap.plane, self.minimap.position, self.kibo_pace(), unit='catches')
         state.save()
 
+    def collect_room_over(self):
+        """
+        Returns:
+            bool: If only the places are left that are kept for special kibo
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        if not kibo_room_special(self.config):
+            return False
+        if kibo_room_doubt(self.config):
+            logger.info('[KiboCollect] 不确定刚才那只抓到没有，数一下奇波小屋 / '
+                        'the last one may have got away, the houses are counted')
+            if not kibo_box_room(self, kept=True):
+                return True
+            if not kibo_room_special(self.config):
+                return False
+        logger.info(SPECIAL_ROOM_TEXT + last_room_text(self.config))
+        return True
+
     def collect_stop_left(self, stop):
         """
         A stop is looked at and she still stands there: what else is close by. Nothing here.
@@ -709,8 +731,7 @@ class KiboCollectMixin:
             if time_up(self.kibo_collect_deadline):
                 logger.info('Kibo collect: time is up')
                 break
-            if kibo_room_special(self.config):
-                logger.info(SPECIAL_ROOM_TEXT + last_room_text(self.config))
+            if self.collect_room_over():
                 self.kibo_box_full = True
                 break
             # Not for those a lock showed as done: their codex page is read after the run

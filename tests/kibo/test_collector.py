@@ -15,7 +15,7 @@ from module.exception import GameStuckError
 from module.main import Scheduler
 from module.turns import Turn
 from tasks.explore.panel import RegionExploreStats
-from tasks.kibo import collector
+from tasks.kibo import collect, collector
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collector import (
     CITY, KiboCollect, VALLEY, area_species, collect_planes, collect_species, hatch_text, panel_differences,
@@ -607,7 +607,8 @@ class TestBosses:
 
     def test_a_boss_took_the_third_last_place(self, task, monkeypatch):
         """The last two are for special kibo: none for the second boss"""
-        monkeypatch.setattr(collector, 'kibo_room_special', lambda config: bool(task.runs))
+        for module in (collect, collector):
+            monkeypatch.setattr(module, 'kibo_room_special', lambda config: bool(task.runs))
         self.two_bosses(task)
         task.run()
         assert [run[0] for run in task.runs] == ['boss']

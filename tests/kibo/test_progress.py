@@ -1,10 +1,13 @@
+from types import SimpleNamespace
+
 import pytest
 from alasio.testing.screenshot import image
 
 from module.config.config_file import ConfigFile
-from tasks.kibo.catch import KiboCatchUI
+from module.base.lang import set_game_lang
+from tasks.kibo.catch import NUMBER_LOOKS, KiboCatchUI
 from tasks.kibo.catch_record import KiboCatchRecord
-from tasks.kibo.progress import lock_progress
+from tasks.kibo.progress import LINES, lock_progress
 
 
 class TestLockProgress:
@@ -40,6 +43,48 @@ class TestLockProgress:
     def test_no_banner(self, main: KiboCatchUI):
         # locked, a client without the banner: blue sky right of the crosshair is no banner
         assert lock_progress(main.device.image) is None
+
+
+class TestNumber:
+    @image('kibo/lock_1of5.webp')
+    def test_a_line_not_drawn_yet(self, main: KiboCatchUI):
+        # Live 12-27 19:28: 1/5 read as none
+        assert main.starlink_progress() == 1
+        for y, above, _ in LINES:
+            main.device.image[y - 1:y + 2] = main.device.image[above]
+        assert lock_progress(main.device.image) == 0 and main.starlink_progress() == 0
+
+    @image('kibo/lock_1of5.webp')
+    def test_a_banner_not_drawn_yet(self, main: KiboCatchUI):
+        # The rows below it stand where they stand
+        main.device.image[300:345, 730:900] = 90
+        assert lock_progress(main.device.image) is None and main.starlink_progress() == 0
+
+    @image('kibo/jp_lock_plate.webp')
+    def test_in_japanese(self, main: KiboCatchUI):
+        main.device.image[300:345, 730:900] = 90
+        set_game_lang('jp')
+        try:
+            assert main.starlink_progress() == 0
+        finally:
+            set_game_lang('cn')
+
+    @image('kibo/starlink_locked_held.webp')
+    def test_never_caught(self, main: KiboCatchUI):
+        assert main.is_target_aimed() and main.starlink_progress() is None
+
+    @image('kibo/starlink_never_caught.webp')
+    def test_never_caught_after_a_try(self, main: KiboCatchUI):
+        assert main.is_target_aimed() and main.starlink_progress() is None
+
+    @pytest.mark.parametrize('seen, read, frames', [
+        ([None], None, 0), ([3], 3, 0), ([0, 0, 1], 1, 2), ([0, None, 2], 2, 2), ([0] * 9, 0, NUMBER_LOOKS),
+        # The lock went away, a number was there
+        ([0] + [None] * 9, 0, NUMBER_LOOKS)])
+    def test_looked_at_again(self, seen, read, frames):
+        looks = []
+        ui = SimpleNamespace(starlink_progress=iter(seen).__next__, aim_screenshot=lambda: looks.append(1))
+        assert KiboCatchUI.aim_progress_read(ui) == read and len(looks) == frames
 
 
 class TestCatchRecord:

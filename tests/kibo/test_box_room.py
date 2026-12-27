@@ -18,7 +18,7 @@ from tasks.kibo import box_full, catch, collect, collector, farm, kibo
 from tasks.kibo.box import KiboBox
 from tasks.kibo.box_full import (
     BOX_FULL_DELAY, EXACT_DAYS, FILL_HOURS, NUMBER_ROOM, KiboBoxFull, kibo_box_free, kibo_box_is_full,
-    kibo_box_room, kibo_room_kept, kibo_room_special, kibo_room_unknown, last_room_text)
+    kibo_box_room, kibo_room_doubt, kibo_room_kept, kibo_room_special, kibo_room_unknown, last_room_text)
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.farm import species_family
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
@@ -75,6 +75,33 @@ class TestCount:
         assert kibo_box_free(config, now=time.time() + 2) == 20
         KiboBoxFull(kibo_box_file).came_in(40)
         assert kibo_box_free(config, now=time.time() + 2) == 20
+
+    def test_one_that_is_only_likely(self, left, kibo_box_file, config):
+        # Live 12-27 21:32: a card at 51 %, it broke free and the round ended one place too early
+        left(3)
+        KiboBoxFull(kibo_box_file).came_in()
+        assert not kibo_room_doubt(config)
+        KiboBoxFull(kibo_box_file).came_in(likely=True)
+        assert kibo_room_doubt(config) and kibo_room_special(config)
+
+    def test_the_houses_are_counted_then(self, monkeypatch, left, kibo_box_file, config):
+        left(2)
+        KiboBoxFull(kibo_box_file).came_in(likely=True)
+        ui = SimpleNamespace(config=config)
+        counted = []
+
+        def room(ui, kept):
+            counted.append(kept)
+            record = KiboBoxFull(kibo_box_file)
+            record.looked = int(time.time()) + 1
+            record.came = []
+            record.save()
+            return True
+        monkeypatch.setattr(collect, 'kibo_box_room', room)
+        assert not collect.KiboCollectMixin.collect_room_over(ui) and counted == [True]
+        # Sure of it, that is the end without another count
+        KiboBoxFull(kibo_box_file).came_in()
+        assert collect.KiboCollectMixin.collect_room_over(ui) and counted == [True]
 
     def test_a_full_house(self, houses, kibo_box_file, config):
         """The toast knows better than the count"""

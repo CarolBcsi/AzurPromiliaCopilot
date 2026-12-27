@@ -20,6 +20,8 @@ class Look(Walker):
     kibo_is_new = kibo.KiboCatch.kibo_is_new
     _kibo_bearing = staticmethod(kibo.KiboCatch._kibo_bearing)
     kibo_place = kibo.KiboCatch.kibo_place
+    _kibo_look_unread = kibo.KiboCatch._kibo_look_unread
+    _kibo_look_frames = kibo.KiboCatch._kibo_look_frames
     _kibo_plates_wanted = kibo.KiboCatch._kibo_plates_wanted
     _kibo_sight_set = kibo.KiboCatch._kibo_sight_set
     bars = {}
@@ -93,6 +95,45 @@ def test_no_gap(look):
     for at in range(0, 360, 5):
         found, _, _ = look(at, seed=at)
         assert found is not None and abs(angle_diff(found, at)) < 6, at
+
+
+class TestUnread:
+    """Live 12-27 21:31: the only plate at the camp of a 蓝晶刺 was read as 'DaS', and she turned on and left"""
+
+    @pytest.mark.parametrize('named', [True, False])
+    def test_once_more(self, monkeypatch, named):
+        view = View(monkeypatch, bearing=30., noise=1.)
+        view.joystick.camera_drag = known()
+        view.shots, turns = [], []
+        ui = Look(view)
+        plate = KiboPlate(icon=(640, 300), similarity=.76, level=True)
+
+        def screenshot():
+            view.image, view.frame = view.cone(), view.view()
+            return view.image
+
+        def plates(image, unread=None):
+            view.shots.append(view.frame)
+            view.now += .55
+            if turns and named:
+                return [plate]
+            if turns or abs(angle_diff(200., view.frame)) < 45:
+                unread.append(plate)
+            return []
+        monkeypatch.setattr(kibo, 'catch_plates', plates)
+        view.screenshot = screenshot
+        ui.camera_set = lambda bearing, threshold: turns.append(bearing)
+        found = ui.kibo_look()
+        assert all(abs(angle_diff(bearing, 200)) < 55 for bearing in turns)
+        if named:
+            assert found is not None and len(turns) == 1 and ui.kibo_sighted_plate is plate
+        else:
+            assert found is None and 1 <= len(turns) <= kibo.UNREAD_LOOKS
+
+    def test_not_after_a_catch(self, look):
+        # Nor without such a plate
+        found, _, _ = look(None, pack=True)
+        assert found is None
 
 
 def test_factor_of_the_drag_wrong(look):
@@ -193,7 +234,7 @@ def test_no_runs_past_one_that_is_near(monkeypatch):
             # Above her, seen on a lifted view
             (None, [0], [11.], 60)):
         shown = iter(plates)
-        monkeypatch.setattr(kibo, 'guard_plates', lambda image, shown=shown: next(shown, 0))
+        monkeypatch.setattr(kibo, 'guard_plates', lambda image, shown=shown, **kwargs: next(shown, 0))
         ui = Near(kibo_sighted={'plate_y': 133, 'metres': metres, 'screen': 89} | ({'up': up} if up else {}))
         ui._kibo_spot_has_aggro_bar.return_value = False
         ui._kibo_in_view = partial(kibo.KiboCatch._kibo_in_view, ui)
@@ -228,11 +269,11 @@ def test_missing_species_first(monkeypatch):
     for plates, first in (([middle, new], new), ([middle, known_one], middle), ([known_one, new], new),
                           ([middle, new, special], special), ([middle, new, rare], rare), ([middle], middle)):
         read.clear()
-        monkeypatch.setattr(kibo, 'catch_plates', lambda image, plates=plates: plates)
+        monkeypatch.setattr(kibo, 'catch_plates', lambda image, plates=plates, **kwargs: plates)
         assert ui.kibo_look() is not None and ui.kibo_sighted_plate is first
         # Not for a choice between one
         assert len(read) == (len(plates) if len(plates) > 1 else 0)
-    monkeypatch.setattr(kibo, 'catch_plates', lambda image: [known_one, new])
+    monkeypatch.setattr(kibo, 'catch_plates', lambda image, **kwargs: [known_one, new])
     ui.kibo_look(wanted=lambda plate: plate is not new)
     assert ui.kibo_sighted_plate is known_one
 

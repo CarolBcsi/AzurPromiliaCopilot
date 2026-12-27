@@ -42,7 +42,7 @@ STARTED = time.time()
 class KiboBoxFull:
     """
     config/<config>.kibo_box_full.json: {'full', 'told', 'signs', 'waiting', 'called', 'came', 'kept',
-    'looked', 'least'}
+    'looked', 'least', 'likely'}
 
     full: If it is full, as far as is known
     told: Unix time of the last sign
@@ -54,6 +54,7 @@ class KiboBoxFull:
     looked: Unix time the houses were last counted for that, see kibo_box_room(), also of a count that failed
     least: {'time', 'free'} of a count that ended once enough places were seen: at least so many were free. {} once
         the houses are counted again
+    likely: Unix time of the last one in `came` that is only likely, a card used up and nothing told what it did
     """
 
     def __init__(self, file, readonly=False):
@@ -69,6 +70,7 @@ class KiboBoxFull:
         self.kept = bool(data.get('kept'))
         self.looked = int(data.get('looked') or 0)
         self.least = dict(data.get('least') or {})
+        self.likely = int(data.get('likely') or 0)
 
     @classmethod
     def for_config(cls, config):
@@ -102,13 +104,16 @@ class KiboBoxFull:
             self.signs = 0
         self.save()
 
-    def came_in(self, count=1, now=None):
+    def came_in(self, count=1, now=None, likely=False):
         """
         Args:
             count (int): Kibo that were caught or hatched just now
+            likely (bool): If that is not sure of all of them
         """
         now = int(time.time() if now is None else now)
         self.came = [at for at in self.came if now - at < FILL_HOURS * 3600] + [now] * count
+        if likely:
+            self.likely = now
         self.save()
 
     def wait(self, label):
@@ -123,7 +128,7 @@ class KiboBoxFull:
     def save(self):
         if not self.readonly:
             self.file.save({name: getattr(self, name) for name in (
-                'full', 'told', 'signs', 'waiting', 'called', 'came', 'kept', 'looked', 'least')})
+                'full', 'told', 'signs', 'waiting', 'called', 'came', 'kept', 'looked', 'least', 'likely')})
 
 
 def kibo_box_is_full(config, old=False, ordinary=False) -> bool:
@@ -235,6 +240,16 @@ def kibo_room_special(config) -> bool:
     return free <= SPECIAL_ROOM or free <= min(SPECIAL_ROOM + RARE_ROOM, keep) and bool(rare_open(config))
 
 
+def kibo_room_doubt(config) -> bool:
+    """
+    Returns:
+        bool: If one that came in since the last count is only likely: the last places may not be the last yet. Live
+            12-27 21:32 a 羊面悍狼 broke free of a card at 51 %, was taken for a catch, and the round ended
+    """
+    record = KiboBoxFull.for_config(config)
+    return record.likely >= max(kibo_box_fill(config).get('time', 0), record.looked, 1)
+
+
 def kibo_room_first(config):
     """
     Returns:
@@ -302,7 +317,7 @@ def kibo_box_room(ui, kept=False, least=0) -> bool:
     exact = kibo_box_fill(ui.config).get('time', 0) if kept else 0
     if not record.full:
         # What came in used up the places of a count that ended early: how many are left has to be known at once
-        used_up = kept and kibo_box_seen_part(ui.config)
+        used_up = kept and (kibo_box_seen_part(ui.config) or kibo_room_doubt(ui.config))
         if not kept or not used_up and time.time() - max(exact, record.looked) < BOX_FULL_DELAY * 60:
             return True
     from tasks.base.page import page_kibo

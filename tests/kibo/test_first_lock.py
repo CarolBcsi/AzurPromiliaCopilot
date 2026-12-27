@@ -179,7 +179,8 @@ class TestOnTheWay:
         ui = _Hold([True])
         ui.locked = True
         self.right = 100
-        monkeypatch.setattr(catch, 'guard_plates', lambda image: [KiboPlate((CROSSHAIR[0] + self.right, 200), .9)])
+        monkeypatch.setattr(catch, 'guard_plates', lambda image, **kwargs: [
+            KiboPlate((CROSSHAIR[0] + self.right, 200), .9)])
         return ui
 
     def turns(self, ui, **kwargs):
@@ -317,6 +318,14 @@ class TestWhoseLock:
         ui.starlink_progress, ui.aim_plate_named = lambda: 2, lambda species: None
         assert not ui.starlink_aim(adsorb=True, goal=1, wanted=RAY, theirs=theirs)
         assert (ui.aim_full, ui.aim_beside) == (full, not full)
+
+    @pytest.mark.parametrize('goal, thrown', [(1, False), (5, True)])
+    def test_a_number_that_stays_unread(self, goal, thrown):
+        # Caught before, and by whom is not told: no second one of a kind in one of the last places
+        ui = _Hold([True])
+        ui.starlink_progress, ui.aim_plate_named = lambda: 0, lambda species: None
+        assert ui.starlink_aim(adsorb=True, goal=goal, wanted=RAY, theirs={5}) == thrown
+        assert (ui.aim_full, ui.aim_beside) == (False, not thrown)
 
     @pytest.mark.parametrize('counts, numbers', [
         ({RAY.id: 0, BEAST.id: 3}, {3}), ({RAY.id: 0, BEAST.id: None}, None)])

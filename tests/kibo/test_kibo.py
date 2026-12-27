@@ -397,7 +397,7 @@ class TestKiboCodexOrder:
         orig_plates = kibo_mod.guard_plates
         try:
             # Plate shifted left (`x=452 < 640`, `icon_y=360 >= KIBO_FAR_Y=320` so loop exits after 1 run)
-            kibo_mod.guard_plates = lambda img: [
+            kibo_mod.guard_plates = lambda img, **kwargs: [
                 SimpleNamespace(body=(452, 398), icon=(465, 360), level=True, scale=1.)]
             steps = app.kibo_approach(303.0, far=True)
         finally:
@@ -562,7 +562,7 @@ class TestKiboLevels:
         monkeypatch.setattr(kibo_module, 'plate_level', lambda image, p: seen.append(p) or read.pop(0))
         # Another kibo 25 degrees to the right of it
         around = [95, 70]
-        monkeypatch.setattr(kibo_module, 'guard_plates', lambda image: [
+        monkeypatch.setattr(kibo_module, 'guard_plates', lambda image, **kwargs: [
             plate_at(640 + int(kibo_module.FOCAL_PX * math.tan(math.radians(b - view[0]))), 310) for b in around])
         main.kibo_map_levels, main.kibo_team = {100000: 1}, camp.level(1)
         high = 99

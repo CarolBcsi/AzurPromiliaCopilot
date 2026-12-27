@@ -832,8 +832,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
                 logger.info(f'[KiboCollect] 空位留给更难抓的，先不打 {boss.cn} / few places left, not {boss.cn} now')
                 continue
             self.collect_boss(boss)
-            if not self.kibo_box_full and kibo_room_special(self.config):
-                logger.info(SPECIAL_ROOM_TEXT + last_room_text(self.config))
+            if not self.kibo_box_full and self.collect_room_over():
                 self.kibo_box_full = True
         if not self.kibo_box_full:
             self.kibo_collect(

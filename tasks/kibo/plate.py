@@ -202,11 +202,12 @@ FILL_SHARE = .75
 OWN_BAR = (501, 650, 778, 658)
 
 
-def kibo_level_plates(image, area=PLATE_AREA, similarity=None):
+def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False):
     """
     The plates of every wild kibo, also of a species that was never caught: by the 「Lv.」 at any size. A small picture
-    first, on every second size, then the places that look like it at LEVEL_SEARCH: 90 ms against 430 for every size at
-    once, the same 35 plates of 35 on old frames.
+    first, on every second size, then the places that look like it at LEVEL_SEARCH: 90 ms, against 430 for every size
+    at once. A plate between two of the sizes may be missed: 9 of 66 on 100 frames of 12-27, one with `fine`. Live
+    12-27 21:27 the sharp plate of a 炎晶甲 3 m away was one of them, and the aim swept away from it.
 
     An enemy with an HP bar has a 「Lv.」 too, see has_bar(), and a word of the scene may look like one: read the name
     before a kibo is walked to.
@@ -215,6 +216,7 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None):
         image: Screenshot, RGB
         area (tuple): (x1, y1, x2, y2) to look in
         similarity (float): None for the similarity of KIBO_PLATE_LEVEL
+        fine (bool): Every size in the first look too, 140 ms: where she stands to look or to aim
 
     Returns:
         list[KiboPlate]: Best first
@@ -228,7 +230,7 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None):
     x1, y1, x2, y2 = area
     luma = rgb2luma(np.ascontiguousarray(image[y1:y2, x1:x2]))
     found = []
-    for scale in LEVEL_SCALES[::2]:
+    for scale in LEVEL_SCALES[::1 if fine else 2]:
         zoom = LEVEL_COARSE / scale
         scene = _zoomed(luma, zoom)
         if scene.shape[0] < th or scene.shape[1] < tw:
@@ -471,32 +473,34 @@ def _line_share(image, columns, y, scale):
                default=0.)
 
 
-def guard_plates(image, area=PLATE_AREA):
+def guard_plates(image, area=PLATE_AREA, fine=False):
     """
     For everything that must not hit a kibo: the plates with the icon, and those that only have their 「Lv.」.
 
     Args:
         image: Screenshot, RGB
         area (tuple): (x1, y1, x2, y2) to look in
+        fine (bool): See kibo_level_plates()
 
     Returns:
         list[KiboPlate]:
     """
     plates = kibo_plates_fast(image, area=area)
-    return plates + guard_levels(image, area=area, known=plates)
+    return plates + guard_levels(image, area=area, known=plates, fine=fine)
 
 
-def guard_levels(image, area=PLATE_AREA, known=()):
+def guard_levels(image, area=PLATE_AREA, known=(), fine=False):
     """
     Args:
         image: Screenshot, RGB
         area (tuple): (x1, y1, x2, y2) to look in
         known (list[KiboPlate]): Plates found already, left out
+        fine (bool): See kibo_level_plates()
 
     Returns:
         list[KiboPlate]: By their 「Lv.」, without those of enemies with an HP bar
     """
-    levels = [level for level in kibo_level_plates(image, area=area)
+    levels = [level for level in kibo_level_plates(image, area=area, fine=fine)
               if not any(_same_plate(level, p) for p in known)]
     bars = enemy_bars(image) if levels else []
     return [level for level in levels if not has_bar(image, level, bars)]

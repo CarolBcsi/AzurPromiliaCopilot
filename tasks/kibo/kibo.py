@@ -99,6 +99,8 @@ KIBO_APPROACH_SECONDS = 0.6
 KIBO_FACE_SECONDS = 0.15
 # At a Stand: frames looked at, and seconds for the walk into the camp when nothing is seen from there
 STAND_LOOKS = 3
+# Plates without a name looked at again after an empty look round, about 2 s each
+UNREAD_LOOKS = 2
 # A lifted view: seconds she looks for a plate in each of them, birds circle; and the drags at most until the view is
 # seen to turn. All of an empty look takes 13 s
 LIFT_LOOK_SECONDS = 2.5
@@ -196,6 +198,8 @@ class KiboCatch(
     kibo_bar_bearing = None
     # If a lifted look came to nothing because the view did not turn up
     kibo_view_stuck = False
+    # Plates of the last screenshot looked at whose name was not read
+    _kibo_unread = ()
     # The plate kibo_look() turned to, None if none
     kibo_sighted_plate = None
     # If the look round at the last spot of the farm or the collection found one
@@ -671,6 +675,7 @@ class KiboCatch(
             # Behind something, or nobody there: only from the middle an empty camp is one. With a special kibo here she
             # stays and looks round for it
             self.kibo_stand_into()
+        unread, self._kibo_unread = [], []
         # The first step is not measured yet, a bit less
         turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
         bearing_timer = Timer(KIBO_BEARING_SECONDS).start()
@@ -694,6 +699,8 @@ class KiboCatch(
                 self.joystick.camera_turn(PACK_TURNS[k] if pack else ask)
             # Without the 「Lv.N」 box a match is a leaf edge or a glow (live 12-20: 0.74 on a dark leaf at a camp)
             plates = self._kibo_plates_wanted(wanted)
+            if camera is not None:
+                unread += [self._kibo_bearing(camera, plate.body[0]) for plate in self._kibo_unread]
             if not plates and camera is not None and self.kibo_bar_bearing is None and (bars := self._kibo_spot_bars()):
                 bar = bars[0]
                 self.kibo_bar_bearing = self._kibo_bearing(camera, bar.x + bar.w / 2)
@@ -706,6 +713,10 @@ class KiboCatch(
                     break
                 continue
             return self._kibo_sight_set(camera, plates)
+        if unread and not pack and self.kibo_bar_bearing is None:
+            bearing = self._kibo_look_unread(unread, wanted)
+            if bearing is not None:
+                return bearing
         if above and not pack and self.kibo_bar_bearing is None \
                 and is_flying_near(self.minimap.plane, self.minimap.position):
             bearing = self._kibo_look_up(wanted)
@@ -728,7 +739,8 @@ class KiboCatch(
         Returns:
             list[KiboPlate]: On this screenshot
         """
-        plates = catch_plates(self.device.image)
+        self._kibo_unread = []
+        plates = catch_plates(self.device.image, unread=self._kibo_unread)
         if wanted is None:
             return plates
         ranks = [int(wanted(plate)) for plate in plates]
@@ -860,6 +872,32 @@ class KiboCatch(
             logger.info('The view after the look is not the one from before it')
         self.device.image = image
         return found
+
+    def _kibo_look_unread(self, bearings, wanted=None):
+        """
+        After a look round that found nobody: once more at the plates whose name was not read, half covered by grass or
+        by her, or caught while the view turned. 12 empty looks of 12-25 to 12-27 had one.
+
+        Args:
+            bearings (list[float]): Where they were
+            wanted (callable): See kibo_look()
+
+        Returns:
+            float | None: See kibo_look()
+        """
+        looked = []
+        for bearing in bearings:
+            if len(looked) >= UNREAD_LOOKS:
+                break
+            if any(abs(angle_diff(bearing, other)) < KIBO_VIEW / 2 for other in looked):
+                continue
+            looked.append(bearing)
+            logger.info(f'A plate at bearing {bearing:.0f} without a name, once more')
+            self.camera_set(bearing, threshold=10)
+            found = self._kibo_look_frames(wanted, frames=STAND_LOOKS)
+            if found is not None:
+                return found
+        return None
 
     def _kibo_look_up(self, wanted=None):
         """

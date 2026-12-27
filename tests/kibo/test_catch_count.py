@@ -235,6 +235,11 @@ def test_the_card_of_a_late_notice_is_taken_off_once():
     assert ui._stock.counts[1000083] == ui.count == 24
 
 
+@pytest.mark.parametrize('before, panel', [(0, 1), (0, 0), (1, 0), (0, None)])
+def test_a_number_that_was_not_read_tells_nothing(before, panel):
+    assert KiboCatchUI.is_hit_caught({'panel': before, 'rate': 50.}, panel, 60., same_card=True) is None
+
+
 def test_a_throw_that_came_back_is_no_hit():
     ui = PackStub([(3, 61.5), (4, 61.5)], refunded=(0,))
     assert ui.run() == ('caught', 1, ['miss_refunded', 'caught'])
