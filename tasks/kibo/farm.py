@@ -1434,7 +1434,7 @@ class KiboFarmMixin(WalkLimitMixin):
             self._farm_target_spot = None
             self._farm_boss_engaged = False
 
-    def farm_shiny_found(self, status, name, screenshot=''):
+    def farm_shiny_found(self, status, name, screenshot='', fighting=False):
         """
         A special kibo met by the farm: recorded (config/<config>.kibo_shiny.json), counted in the run and on the
         dashboard, sent by OnePush when it is set up.
@@ -1443,6 +1443,7 @@ class KiboFarmMixin(WalkLimitMixin):
             status (str): 'seen' (on its plate or boss bar), 'caught', 'left' (a boss the farm does not attack)
             name (str): Its name as read
             screenshot (str): A UID-masked capture
+            fighting (bool): True when it is a boss weakened and caught on purpose (ShinyBossAction 'catch')
         """
         from module.notify import notify_shiny
         from tasks.combat.boss_catch import mask_and_save_boss_screenshot
@@ -1466,6 +1467,9 @@ class KiboFarmMixin(WalkLimitMixin):
                      'this one can only be caught weakened: left without an attack, it waits for you',
                      'HP を減らさないと捕獲できないため、攻撃せずに離れました。ご自身で対応してください'),
         }
+        if fighting:
+            actions['seen'] = ('正在打残并用星结卡收服', 'weakening it to catch with star-link cards',
+                               'HP を削ってステラカードで捕まえます')
         notify_shiny(
             self.config,
             label=name,
@@ -1907,8 +1911,8 @@ class KiboFarmMixin(WalkLimitMixin):
             BossCatchOutcome:
         """
         def on_shiny(name, screenshot=''):
-            status = 'seen' if shiny_action == 'starlink_only' else 'left'
-            self.farm_shiny_found(status, name, screenshot=screenshot)
+            status = 'seen' if shiny_action in ('starlink_only', 'catch') else 'left'
+            self.farm_shiny_found(status, name, screenshot=screenshot, fighting=shiny_action == 'catch')
 
         outcome = self.boss_weaken_and_catch(
             spot.boss, card=boss_card, reserve=boss_reserve, max_throws=max_throws, shiny_action=shiny_action,

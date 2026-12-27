@@ -749,7 +749,8 @@ class BossCatchMixin:
             card (str): 'boss' | 'purple' | 'gold' | 'cheapest'
             reserve (int): Minimum cards of each kind to keep
             max_throws (int): Max card-consuming throws before giving up
-            shiny_action (str): 'abort' (retreat safely without attacking) | 'starlink_only'
+            shiny_action (str): 'abort' (retreat safely without attacking) | 'starlink_only' | 'catch' (weaken it to
+                its catch HP, then star-link it like an ordinary boss)
             on_shiny (callable | None): Optional callback `(name: str, screenshot: str) -> None`
 
         Returns:
@@ -790,10 +791,12 @@ class BossCatchMixin:
         shiny_info = {'name': '', 'screenshot': ''}
 
         def _on_shiny(name, screenshot=''):
+            first = not shiny_info['name']
             shiny_info['name'] = name
-            shiny_info['screenshot'] = screenshot
-            if on_shiny is not None:
-                on_shiny(name, screenshot)
+            if screenshot:
+                shiny_info['screenshot'] = screenshot
+            if on_shiny is not None and first:
+                on_shiny(name, shiny_info['screenshot'])
 
         self.combat_enemies = getattr(boss, 'element', ()) or ()
         if hasattr(self, 'kibo_follower_away'):
@@ -1051,22 +1054,30 @@ class BossCatchMixin:
                 name = boss_name_ocr(self.device.image)
                 if boss_name_is_special(name, boss=boss):
                     self.control_release()
-                    logger.warning(f'发现异色/特殊头目 {name}')
-                    path = mask_and_save_boss_screenshot(self.device.image)
-                    self._notify_shiny_boss(name, shot=path, shiny_action=shiny_action)
-                    _on_shiny(name, path)
-                    if shiny_action != 'starlink_only':
-                        self.field_retreat()
-                        return BossCatchOutcome(
-                            status='shiny',
-                            throws=len(throw_results),
-                            cards_spent=throws_spent,
-                            shiny_name=name,
-                            screenshot=path,
-                            throw_results=throw_results,
-                        )
-                    shiny_starlink = True
-                    continue
+                    if shiny_action == 'catch':
+                        # Weakened and caught on purpose: field_fight already noted it; go on like a plain boss
+                        if not shiny_info['name']:
+                            logger.warning(f'发现异色/特殊头目 {name}')
+                            path = mask_and_save_boss_screenshot(self.device.image)
+                            self._notify_shiny_boss(name, shot=path, shiny_action=shiny_action)
+                            _on_shiny(name, path)
+                    else:
+                        logger.warning(f'发现异色/特殊头目 {name}')
+                        path = mask_and_save_boss_screenshot(self.device.image)
+                        self._notify_shiny_boss(name, shot=path, shiny_action=shiny_action)
+                        _on_shiny(name, path)
+                        if shiny_action != 'starlink_only':
+                            self.field_retreat()
+                            return BossCatchOutcome(
+                                status='shiny',
+                                throws=len(throw_results),
+                                cards_spent=throws_spent,
+                                shiny_name=name,
+                                screenshot=path,
+                                throw_results=throw_results,
+                            )
+                        shiny_starlink = True
+                        continue
                 if hp is None:
                     # It is there, how much is left cannot be told: cards, no more hits
                     logger.info(f'Boss {boss.cn} escaped, its HP is not readable')

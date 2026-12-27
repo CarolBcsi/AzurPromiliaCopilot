@@ -49,9 +49,11 @@ KiboCatch:
     BossCardReserve:
       value: 5
       range: 0~999
+    # What to do when a boss/elite spawns as 异色 / 星彩 / 珍迹: abort, throw cards without attacking, or weaken it to its
+    # catch HP and then star-link it like an ordinary boss
     ShinyBossAction:
       value: abort
-      option: [ abort, starlink_only ]
+      option: [ abort, starlink_only, catch ]
 
 # The star-link collection, a job with an end: every species once, then up to Goal times
 KiboCollect:

@@ -831,7 +831,7 @@
         "arg": "ShinyBossAction",
         "dt": "select",
         "value": "abort",
-        "option": ["abort", "starlink_only"]
+        "option": ["abort", "starlink_only", "catch"]
       }
     },
     "Scheduler": {

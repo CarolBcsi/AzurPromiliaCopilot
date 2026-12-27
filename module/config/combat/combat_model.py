@@ -189,7 +189,7 @@ class AbyssLossesToday(a.DashboardAmount):
 
 LITERAL_WorldFight_Map = t.Literal['auto', '100000_first', '101000_first']
 LITERAL_WorldFight_CatchCard = t.Literal['boss', 'purple', 'gold', 'cheapest']
-LITERAL_WorldFight_ShinyBossAction = t.Literal['abort', 'starlink_only']
+LITERAL_WorldFight_ShinyBossAction = t.Literal['abort', 'starlink_only', 'catch']
 
 
 class WorldFight(a.GroupBase):

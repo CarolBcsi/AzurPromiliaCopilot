@@ -276,20 +276,23 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         mm = getattr(self, 'minimap', None)
         plane_id = getattr(mm, 'plane', 0) if mm is not None else 0
         plane_obj = MapPlane.find(plane_id) if plane_id else None
+        if doubt:
+            action = ('名字看不清，没有攻击，已经离开', 'its name was not clear, not attacked, left alone',
+                      '名前を読み取れないため、攻撃せずに離れました')
+        elif shiny_action == 'starlink_only':
+            action = ('已零攻击切入星结模式', 'star-link mode without an attack', '攻撃せずにスターリンクを始めました')
+        elif shiny_action == 'catch':
+            action = ('已确认异色/特殊头目，开始打残并用星结卡收服', 'weakening it to catch with star-link cards',
+                      '特殊なボスを確認しました。HP を削ってステラカードで捕まえます')
+        else:
+            action = ('已零攻击立刻撤退保护，等待你上线收服', 'left at once without an attack, it waits for you',
+                      '攻撃せずにすぐ離れました。ご自身で捕まえてください')
         return notify_shiny(
             getattr(self, 'config', None),
             label=f'{"可能是" if doubt else ""}异色/特殊头目 {boss_name}',
             plane=plane_obj.cn if plane_obj is not None else '',
             position=getattr(mm, 'position', None) if mm is not None else None,
-            action=(
-                ('名字看不清，没有攻击，已经离开', 'its name was not clear, not attacked, left alone',
-                 '名前を読み取れないため、攻撃せずに離れました')
-                if doubt
-                else ('已零攻击切入星结模式', 'star-link mode without an attack', '攻撃せずにスターリンクを始めました')
-                if shiny_action == 'starlink_only'
-                else ('已零攻击立刻撤退保护，等待你上线收服', 'left at once without an attack, it waits for you',
-                      '攻撃せずにすぐ離れました。ご自身で捕まえてください')
-            ),
+            action=action,
             screenshot=shot,
         )
 
@@ -969,7 +972,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             catch_hp (float): >0 to stop combat once top boss HP <= `catch_hp` (and throttle attacks inside
                 `(catch_hp, catch_hp + STAGE2_MARGIN]`). Returns `'catch_ready'` instead of killing the boss.
             boss (WorldBoss | None): Expected boss/elite for the shiny/special name guard
-            shiny_action (str | None): `'abort'` (retreat immediately without attacking) or `'starlink_only'`
+            shiny_action (str | None): `'abort'` (retreat immediately without attacking), `'starlink_only'`, or
+                `'catch'` (weaken it to `catch_hp`, then star-link it; only with `catch_hp > 0`, else it is aborted)
             on_shiny (callable | None): Optional `(name, screenshot_path)` callback when a special boss spawns
             groups (tuple[int, ...]): world_enemy_group ids of the enemies if the caller knows them, `boss` has its own
             proven (ProvenEnemy | None): Enemies whose plain names the caller read on their own plates, for the plate of
@@ -1048,6 +1052,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         lowest_boss_hp = 1.0
         # A boss to catch whose HP is not readable is not hit
         boss_was_read = False
+        # A special boss that is fought on purpose (shiny_action 'catch'): confirmed, its name no longer blocks
+        special_on = False
         boss_unread = Timer(BOSS_UNREAD_SECONDS, count=5)
         catch_shown = Timer(FIELD_CONFIRM, count=1)
         retreat_hp = 0.08 if boss is not None else FIELD_RETREAT_HP
@@ -1126,7 +1132,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 self._field_boss_shown = self._field_boss_shown or boss_active
                 # Nothing since then says that it is a plain one: left alone, and no card for it either
                 doubt = '' if boss_special else whose.unsure(now)
-                if boss_special or doubt:
+                if special_on:
+                    # Already accepted this special boss for the catch flow: keep fighting it
+                    boss_special = doubt = ''
+                elif boss_special or doubt:
                     boss_special = boss_special or doubt
                     self.control_release()
                     logger.warning(f'头目名字 {boss_special} 看不清，可能是异色/特殊，不打' if doubt
@@ -1135,13 +1144,20 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self._notify_shiny_boss(boss_special, shot=shot, shiny_action=shiny_action, doubt=bool(doubt))
                     if on_shiny is not None:
                         on_shiny(boss_special, shot)
-                    if shiny_action == 'starlink_only' and not doubt:
+                    if shiny_action == 'catch' and not doubt and catch_hp > 0:
+                        # The player chose to weaken and catch it (ShinyBossAction catch): the catch HP stops the fight
+                        special_on = True
+                        self._field_boss_names.append(boss_special)
+                        whose.allow(self.device.image)
+                        doubt = ''
+                    elif shiny_action == 'starlink_only' and not doubt:
                         result = 'shiny_starlink'
                         break
-                    self.field_retreat()
-                    result = 'shiny'
-                    break
-                if whose.is_given_up(now):
+                    else:
+                        self.field_retreat()
+                        result = 'shiny'
+                        break
+                if not special_on and whose.is_given_up(now):
                     self.control_release()
                     logger.warning(f'{boss.cn if boss is not None else "头目/精英"}：血条上的名字读不出来，'
                                    f'可能是异色/特殊奇波，不打，离开 / The name on its bar cannot be read '
@@ -1150,7 +1166,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self.field_retreat()
                     result = 'unproven'
                     break
-                if whose.wait(now):
+                if not special_on and whose.wait(now):
                     # Not a hit before its name, also while its bar is hidden for a look: that of a special one ends the
                     # fight above
                     pauses.why = 'boss name'

@@ -84,7 +84,7 @@ LITERAL_KiboCatch_FarmSpecies = t.Literal[
 ]
 LITERAL_KiboCatch_FarmAction = t.Literal['catch', 'hunt']
 LITERAL_KiboCatch_FarmMethod = t.Literal['auto', 'boss_only', 'wild_only']
-LITERAL_KiboCatch_ShinyBossAction = t.Literal['abort', 'starlink_only']
+LITERAL_KiboCatch_ShinyBossAction = t.Literal['abort', 'starlink_only', 'catch']
 
 
 class KiboCatch(a.GroupBase):

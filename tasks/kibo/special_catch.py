@@ -2728,6 +2728,60 @@ class SpecialKiboCatch(SpecialWay):
         finally:
             self._special_only = False
 
+    def kibo_catch_arg(self, arg, default=None):
+        """
+        Returns:
+            The KiboCatch setting, also from a task of its own (ParticleFarm, Stroll, Chest)
+        """
+        return self.config.cross_get('KiboCatch', 'KiboCatch', arg, default=default)
+
+    def special_elite_wanted(self):
+        """
+        Returns:
+            bool: If the game says the special target's HP is too high for star-link, it is an open-world elite/boss,
+                and the player chose to weaken and catch shiny bosses (`KiboCatch.ShinyBossAction` is `catch`)
+        """
+        if self._rare or self._special_zero_why != 'hp' or not self.is_special_elite():
+            return False
+        from tasks.combat.boss_catch import is_boss_catchable
+        if not is_boss_catchable(self._special_elite):
+            return False
+        return self.kibo_catch_arg('ShinyBossAction', 'abort') == 'catch'
+
+    def special_elite_catch(self, kind):
+        """
+        A special kibo that is an open-world elite/boss with too much HP for star-link. ShinyBossAction 'catch': fight
+        it down to its catch HP, then star-link it like an ordinary boss.
+
+        Returns:
+            str: As special_catch(): 'caught', 'box_full', 'no_card', 'died', 'gone' or 'left'
+        """
+        elite = self._special_elite
+        logger.hr('Special elite catch', level=2)
+        logger.warning(f'Special kibo: {self.special_name or elite.cn} is an elite, weaken and catch')
+        here = self.minimap.position
+        if here is None or distance(here, elite.position) > 6:
+            # The special approach stops STAND_METRES off; the weaken-and-catch fight starts at the elite's spot
+            self.goto(Waypoint(tuple(elite.position), threshold=3., blocked_threshold=6., timeout=30))
+            self.ensure_on_foot()
+        reserve = self.kibo_catch_arg('BossCardReserve', 5)
+        outcome = self.boss_weaken_and_catch(
+            elite, card='boss', reserve=int(reserve or 0), max_throws=5, shiny_action='catch')
+        logger.attr('SpecialEliteCatch', outcome.status)
+        self.special_shot = outcome.screenshot or self.special_shot
+        status = outcome.status
+        if status == 'caught':
+            return 'caught'
+        if status == 'box_full':
+            return 'box_full'
+        if status in ('no_boss_cards', 'no_card'):
+            return 'no_card'
+        if status == 'died':
+            return 'died'
+        if status in ('gone', 'none'):
+            return 'gone'
+        return 'left'
+
     def special_unlimited_end(self, idle):
         """
         What ends a try without a time limit (CatchMinutes 0). With one only that is asked.
@@ -2844,6 +2898,8 @@ class SpecialKiboCatch(SpecialWay):
                     # Only a plain 珍迹 is hit
                     self.rare_weaken()
                 elif result == 'zero_rate':
+                    if self.special_elite_wanted():
+                        return 'boss'
                     zero += 1
                     if zero >= ZERO_LOOKS:
                         return 'zero'
@@ -3615,13 +3671,21 @@ class SpecialKiboCatch(SpecialWay):
                     'its kind could not be read, so only told you, not attacked',
                     '異彩・輝く・星彩のどれか判別できないため、お知らせだけです。攻撃していません'))
                 return 'left'
-            self.special_report('seen', kind, ('正在用星结卡抓，绝不攻击', 'catching it with cards, never attacked',
-                                               'ステラカードで捕獲中です。攻撃は一切しません')
+            boss_catch = self.kibo_catch_arg('ShinyBossAction', 'abort') == 'catch'
+            self.special_report('seen', kind, (
+                '正在处理特殊奇波：普通奇波用星结卡抓，野外头目会先打残再收服',
+                'handling a special kibo: cards for wild ones, an open-world elite is weakened first and then caught',
+                '特殊なキボに対応中です。通常はステラカードで捕まえ、フィールドボスは先に弱らせてから捕まえます')
+                                if boss_catch else (
+                '正在用星结卡抓，绝不攻击', 'catching it with cards, never attacked',
+                'ステラカードで捕獲中です。攻撃は一切しません')
                                 if self.special_name else (
                 '名字看不清，按特殊奇波处理：正在用星结卡抓，绝不攻击',
                 'its name could not be read, taken as a special one: catching it with cards, never attacked',
                 '名前を読み取れないため、特殊なキボとして扱います。ステラカードで捕獲中で、攻撃は一切しません'))
             result = self.special_catch(marker, kind)
+            if result == 'boss':
+                result = self.special_elite_catch(kind)
             if result == 'caught' and self.caught_kibo is None:
                 self.special_caught_voted()
                 kind = special_kind(self.special_name) or kind
@@ -3758,6 +3822,9 @@ class SpecialKiboCatch(SpecialWay):
             'zero': ('它的星结成功率是 0%，没有扔卡，也没有攻击',
                      'its catch rate is 0%, no card thrown, not attacked',
                      '捕獲率が 0% のため、カードを投げず、攻撃もしていません'),
+            'died': ('打过头了，它被打倒了，没有抓到',
+                     'it was defeated instead of caught',
+                     '倒してしまい、捕獲できませんでした'),
             'refunded': (f'连续 {REFUNDS_IN_ROW} 张卡都没碰到它，飞回来了，没有抓到，它可能还在原地',
                          f'{REFUNDS_IN_ROW} cards in a row came back without touching it, not caught, it may still be '
                          f'there',
@@ -3830,7 +3897,7 @@ class SpecialKiboCatch(SpecialWay):
             self.kibo_box_full_record().wait(f'{KIND_CN[kind]}奇波 {self.special_name}'.strip())
         self.special_report('caught' if result == 'caught' else 'left', kind, actions[result],
                             end=result in ('zero', 'refunded', 'lost'))
-        self._special_over = result in ('caught', 'gone')
+        self._special_over = result in ('caught', 'gone', 'died')
         return result if result in ('caught', 'gone') else 'left'
 
     def special_end(self):
