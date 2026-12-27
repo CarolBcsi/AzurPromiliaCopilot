@@ -11,7 +11,7 @@ from tasks.explore.minigames.data import exploration_challenge_targets, minigame
 from tasks.explore.minigames.drawer import LEFT, ROW, stars_before
 from tasks.explore.minigames.runner import WorldMinigames
 from tasks.explore.panel import RegionExploreStats, reconcile_route_record
-from tasks.map.route.record import LOOKS_A_DAY, LOOKS_UNREAD, SOLVER_TRIES, RouteRecord
+from tasks.map.route.record import LOOKS_A_DAY, LOOKS_UNREAD, NOBODY_SECONDS, SOLVER_TRIES, RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 DAY = 86400
@@ -169,7 +169,8 @@ def runner(monkeypatch, record, target, result, *, now=None, before=0, ticked=No
     ui.mg_rest_enabled = False
     ui.chest_count = 0
     ui.device = SimpleNamespace(image=None)
-    ui.minimap = SimpleNamespace(position=None)
+    ui.minimap = SimpleNamespace(position=None, plane=target.plane)
+    ui.field_must_leave = lambda *a, **k: False
     ui.is_in_main = lambda: True
     ui._mg_diag = ui._mg_stats_record = lambda *a: None
     ui._mg_hud_left = lambda: False
@@ -288,3 +289,124 @@ def test_a_look_plays_only_what_has_no_tick(record, monkeypatch, ticked, played,
     (record.failed if played else record.skipped)(target)
     assert record.entries[target.key]['status'] == status and not record.look_due(target)
     assert bool(record.entries[target.key].get('counted')) == bool(ticked)
+
+
+def on_the_way(ui, stop, readings):
+    """The way to a stop: what the minimap shows of its tent on one picture after the other"""
+    seen = ui.route_stop_observation(stop, target_key=stop.target.key, kind='minigame', plane=stop.target.plane,
+                                     target_pos=stop.target.position)
+    values = iter(readings)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr('tasks.explore.minigames.marker.completed_marker', lambda *a, **k: next(values))
+        for _ in readings:
+            seen.observe(object(), None)
+    ui._minimap_target_obs = seen
+
+
+@pytest.mark.parametrize('scored', [False, True])
+@pytest.mark.parametrize('readings, finished', [
+    ((None, True, None, True), True), ((True,), False), ((None, None), False), ((True, True, False), False)])
+def test_a_challenge_finished_by_hand_is_known_on_the_way_in(record, monkeypatch, scored, readings, finished):
+    target = targets(scored)[0]
+    record.failed(target, now=NOON - DAY, reached=True, tried=True)
+    ui, stop, played = runner(monkeypatch, record, target, FAILED)
+    on_the_way(ui, stop, readings)
+    assert ui.collect_minigame(stop) == (DONE if finished else FAILED)
+    assert played == ([] if finished else [target.ref])
+    if finished:
+        record.done(target)
+        ui.on_route_stop_done(stop, record=record)
+        # The tick means all three stars, and there is no more tent to look at
+        assert record.entries[target.key].get('stars') == (3 if scored else None)
+        assert not record.unconfirmed(target) and not record.available(target, now=NOON + 60 * DAY)
+
+
+def test_the_tick_of_one_challenge_tells_nothing_about_the_next(record, monkeypatch):
+    first, second = targets(False)[:2]
+    ui, stop, played = runner(monkeypatch, record, second, FAILED)
+    on_the_way(ui, SimpleNamespace(target=first), (True, True))
+    assert ui.collect_minigame(stop) == FAILED and played == [second.ref]
+    # Neither does the same picture, seen twice
+    ui, stop, played = runner(monkeypatch, record, second, FAILED)
+    seen = ui.route_stop_observation(stop, target_key=second.key, kind='minigame', plane=second.plane,
+                                     target_pos=second.position)
+    monkeypatch.setattr('tasks.explore.minigames.marker.completed_marker', lambda *a, **k: True)
+    picture = object()
+    seen.observe(picture, None), seen.observe(picture, None)
+    assert seen.ticked == 1 and not seen.finished
+
+
+def test_a_look_at_a_tent_ends_on_the_way_in(record, monkeypatch):
+    target = targets(False)[0]
+    record.done(target)
+    record.look_at([target])
+    ui, stop, played = runner(monkeypatch, record, target, FAILED)
+    on_the_way(ui, stop, (True, True))
+    monkeypatch.setattr('tasks.explore.minigames.marker.log_marker_tick', lambda *a, **k: pytest.fail('walked out'))
+    assert ui.collect_minigame(stop) == SKIP and not played and not record.unconfirmed(target)
+
+
+@pytest.mark.parametrize('what', ['gold', 'chests'])
+def test_what_is_still_to_be_fetched_is_fetched_whatever_the_tent_says(record, monkeypatch, what):
+    target = targets(True)[0]
+    record.done(target, stars=3)
+    if what == 'gold':
+        record.entries[target.key]['rewards'] = {'gold': True}
+    else:
+        record.chests_left(target, 1)
+    ui, stop, _ = runner(monkeypatch, record, target, FAILED)
+    on_the_way(ui, stop, (True, True))
+    assert not ui._mg_finished_before(stop, minigame_spec(target.ref))
+
+
+def camp():
+    return next(t for t in exploration_challenge_targets(100000) if t.ref == 10309)
+
+
+def visit(ui, stop, record, now, nobody):
+    """A failed visit, `nobody` as the solver of the camps sets it"""
+    def solve(spec):
+        ui._mg_nobody = nobody
+        return FAILED
+
+    ui.solver_for_type = lambda _: solve
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr('tasks.map.route.record.time.time', lambda: now)
+    try:
+        assert ui.collect_minigame(stop) == FAILED
+        record.failed(stop.target, now=now, reached=True, tried=ui.route_stop_tried(stop))
+    finally:
+        monkey.undo()
+
+
+def test_a_camp_with_nobody_and_no_chest_rests(record, monkeypatch):
+    target = camp()
+    ui, stop, _ = runner(monkeypatch, record, target, FAILED)
+    visit(ui, stop, record, NOON, True)
+    # Not a second time on the same day
+    assert not record.available(target, now=NOON + 3 * 3600) and record.available(target, now=NOON + DAY)
+    visit(ui, stop, record, NOON + DAY, True)
+    assert record.available(target, now=NOON + 2 * DAY)
+    visit(ui, stop, record, NOON + 2 * DAY, True)
+    # A new solver and a higher level bring nobody back. It is not done, and it was not lost: a week later it is visited
+    newer(monkeypatch, target)
+    record.player_level = 80
+    last = NOON + 2 * DAY + NOBODY_SECONDS
+    assert not record.available(target, now=last - 1) and record.available(target, now=last)
+    assert not record.counted(target) and not record.waits_for_solver(target)
+    visit(ui, stop, record, last, True)
+    assert not record.available(target, now=last + NOBODY_SECONDS - 1)
+
+
+@pytest.mark.parametrize('seen', [False, None])
+def test_only_days_without_anybody_count(record, monkeypatch, seen):
+    """A guard or the chest seen ends the count, a visit that ended early neither counts nor ends it"""
+    target = camp()
+    ui, stop, _ = runner(monkeypatch, record, target, FAILED)
+    for day, nobody in enumerate((True, True, seen)):
+        visit(ui, stop, record, NOON + day * DAY, nobody)
+    assert len(record.entries[target.key].get('nobody', ())) == (0 if seen is False else 2)
+    assert record.available(target, now=NOON + 4 * DAY)
+    record.skipped(target, now=NOON + 4 * DAY)
+    visit(ui, stop, record, NOON + 5 * DAY, True)
+    assert record.available(target, now=NOON + 7 * DAY) == (seen is False)

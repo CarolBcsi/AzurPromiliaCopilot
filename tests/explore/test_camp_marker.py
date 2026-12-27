@@ -215,6 +215,7 @@ def test_collect_10195_does_not_leave_the_lookout_or_interact(monkeypatch, state
         target = replace(target, position=(-284., -637.))
     stop = RouteStop(original.position if bad == 'mismatch' else target.position, 'minigame', target=target)
     ui.is_stop_blocked_by_energy_door.return_value = ui.mg_rest_enabled = False
+    ui._mg_finished_before.return_value = False
     ui._last_mg_scan_sig = target.plane, target.region
     ui._mg_changed_planes = set()
     solver = ui.solver_for_type.return_value

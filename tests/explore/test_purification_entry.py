@@ -37,6 +37,7 @@ def _session(monkeypatch, pid=10042):
     ui.field_kibo_plates.return_value = []
     ui.field_fight.return_value = 'none'
     ui.is_stop_blocked_by_energy_door.return_value = ui.mg_rest_enabled = False
+    ui._mg_finished_before.return_value = False
     ui._last_mg_scan_sig = spec.plane, spec.region
     ui._mg_changed_planes = set()
     ui.solver_for_type.return_value.return_value = FAILED
