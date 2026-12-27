@@ -196,6 +196,12 @@ IDLE_QUIET_SECONDS = 25
 # visits without a fight took 40 s each. After an attack it goes on for so many seconds more
 ALL_SECONDS = 25
 ALL_LOOKS = 8
+# Not after ALL_SECONDS but after so many, if one of its kibo was read within OWN_RECENT: she is on her way to it. On
+# 12-28 the 25 s ended 11 of 17 visits like that. In the visits of 12-24 and 12-25, which had no such limit, 15 of 52
+# that had read one began their fight between 26 and 50 s, 66 s of looking for each; without one 8 of 61, 121 s each. A
+# new camp costs more, about 250 s for a fight won
+OWN_RECENT = 10
+REACH_SECONDS = 55
 MOST_SECONDS = 75
 HIT_SECONDS = 15
 # Bursts of attacks after which she steps up to what is locked on: they did not start a fight from there
@@ -1031,7 +1037,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return True
         if now - self._particle_hit_at < HIT_SECONDS:
             return False
-        if seconds >= ALL_SECONDS and looks >= ALL_LOOKS:
+        reached = self._particle_own_read[1] and now - self._particle_own_read[0] <= OWN_RECENT
+        if seconds >= (REACH_SECONDS if reached else ALL_SECONDS) and looks >= ALL_LOOKS:
             return True
         since, step = self._particle_step
         return (now - since >= (IDLE_SECONDS if self._particle_clear else IDLE_QUIET_SECONDS)

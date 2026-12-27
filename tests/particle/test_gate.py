@@ -1089,6 +1089,18 @@ def test_the_seconds_and_looks_of_a_camp_without_a_fight(monkeypatch, clear, sec
     assert ui.particle_time_over() is over and ui.field_look_on() is not over
 
 
+@pytest.mark.parametrize('seconds, read, looks, over', [
+    # On 12-28 she was on her way to one of its kibo at 25 s in 11 of 17 visits without a fight
+    (26, 10, 20, False), (26, 11, 20, True), (54, 1, 20, False), (55, 1, 20, True), (55, 1, 7, False), (75, 1, 7, True),
+    # None was read
+    (24, None, 20, False), (25, None, 20, True)])
+def test_a_camp_goes_on_while_its_kibo_is_read(monkeypatch, seconds, read, looks, over):
+    ui, _ = _look_on(monkeypatch)
+    ui._particle_since, ui._particle_looks, ui._particle_step = 100. - seconds, looks, (100. - (read or 1), looks - 1)
+    ui._particle_own_read = (0., 0) if read is None else (100. - read, looks - 1)
+    assert ui.particle_time_over() is over
+
+
 @pytest.mark.parametrize('seconds, hit, over', [(40, 14, False), (40, 15, True), (74, 1, False), (75, 1, True)])
 def test_a_camp_goes_on_for_a_while_after_an_attack(monkeypatch, seconds, hit, over):
     ui, _ = _look_on(monkeypatch)
