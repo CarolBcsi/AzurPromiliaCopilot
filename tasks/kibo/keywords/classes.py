@@ -138,7 +138,8 @@ class KiboSource(Keyword):
     Where a codex species can be obtained (kibo_sources of the projection), named after the species; the id is the
     KiboSpecies id. Positions are world (x, z) metres. In the open world that is a fight or a world boss, nothing else:
     the kibo figures of a scene (category 'kibo' of objects.json) have no enemy group, they wait for a quest or live in
-    a town (docs/DATA.md). The one condition of the tables is that of the camps with changing kibo, random_fights.
+    a town (docs/DATA.md). Those with changing kibo have a condition, random_fights; which camps wait for the main
+    story is in RouteTarget.appear, see tasks/kibo/camp_story.py.
     """
 
     # Codex number and suffix (NO.12A)

@@ -288,7 +288,6 @@ class TestLook:
         monkeypatch.setattr(kibo_module, 'is_flying_near', lambda plane, position: True)
         main = There(kibo=-40., at=(0., 0.), stand=None)
         views[:] = [main]
-        main.kibo_looks_up = True
         assert main.kibo_look() is None and not main.kibo_unsure()
         main.joystick.camera_turn_rest = lambda turn: Turned(0., False)
         assert main.kibo_look() is None and main.kibo_unsure()
@@ -298,9 +297,8 @@ class TestLook:
         main = There(kibo=60., at=(0., 0.), stand=None)
         main.joystick.camera_turn_rest = lambda turn: main.log.append(turn) or Turned(turn, True)
         views[:] = [main]
-        # Nothing for the farm, it comes back all day
-        assert main.kibo_look() is None and main.drags == 0
-        main.kibo_looks_up = True
+        # Nothing for a fight
+        assert main.kibo_look(above=False) is None and main.drags == 0
         assert main.kibo_look() is not None and main.drags == 4 and main.pitch == VIEW_PITCH
         # After a catch the look is a short one
         assert main.kibo_look(pack=True) is None and main.drags == 4

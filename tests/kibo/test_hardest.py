@@ -247,7 +247,7 @@ class TestElites:
         """环影猴 is easier to get than the one of the camps"""
         monkeypatch.setattr(collect, 'kibo_room_first', lambda config: room)
         monkeypatch.setattr(collector, 'collect_stops', lambda *args, **kwargs: [
-            SimpleNamespace(key='near', wants={3: 1.}, metres=60.)])
+            SimpleNamespace(key='near', kind='fight', plane=100000, position=(0., 0.), wants={3: 1.}, metres=60.)])
         monkeypatch.setattr(collector, 'hardest_first', lambda species, *args: sorted(species))
         monkeypatch.setattr(collector, 'stops_for_team', lambda stops, *args: stops)
         task.collect_locked = set

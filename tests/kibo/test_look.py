@@ -26,8 +26,6 @@ class Look(Walker):
     # In the middle of the camp, see test_stand.py
     kibo_stand = None
     kibo_stand_here = staticmethod(lambda: None)
-    # What flies above her, see test_high.py
-    kibo_looks_up = False
     # Frames of the minimap without a bearing
     blind = 0
 
@@ -190,10 +188,13 @@ def test_no_runs_past_one_that_is_near(monkeypatch):
     monkeypatch.setattr(kibo, 'Timer', lambda seconds, count: MagicMock(
         **{'start.return_value.reached.side_effect': [False] * count + [True]}))
     # Plates on the first picture after the turn, then on the next ones
-    for metres, plates, turns in ((None, [0], [11.]), (2.4, [1], [11.]), (2.4, [0, 1], [11.]), (2.4, [0], [11., 89])):
+    for metres, plates, turns, up in (
+            (None, [0], [11.], None), (2.4, [1], [11.], None), (2.4, [0, 1], [11.], None), (2.4, [0], [11., 89], None),
+            # Above her, seen on a lifted view
+            (None, [0], [11.], 60)):
         shown = iter(plates)
         monkeypatch.setattr(kibo, 'guard_plates', lambda image, shown=shown: next(shown, 0))
-        ui = Near(kibo_sighted={'plate_y': 133, 'metres': metres, 'screen': 89})
+        ui = Near(kibo_sighted={'plate_y': 133, 'metres': metres, 'screen': 89} | ({'up': up} if up else {}))
         ui._kibo_spot_has_aggro_bar.return_value = False
         ui._kibo_in_view = partial(kibo.KiboCatch._kibo_in_view, ui)
         kibo.KiboCatch.kibo_approach(ui, 11., far=True, plate_y=133)

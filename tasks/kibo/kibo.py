@@ -37,6 +37,7 @@ from tasks.daily.keywords import ActivityQuest_6, ActivityQuest_7, ActivityQuest
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.box_full import (
     BOX_FULL_DELAY, NUMBER_ROOM, kibo_box_room, kibo_room_kept, kibo_room_special, last_room_text)
+from tasks.kibo.camp_story import CampStory
 from tasks.kibo.catch_record import first_catches
 from tasks.kibo.catch import CROSSHAIR, KIBO_OVER, KNOCK_OUTS, VIEW_PITCH, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.collect import KiboCollectMixin
@@ -195,8 +196,6 @@ class KiboCatch(
     kibo_bar_bearing = None
     # If a lifted look came to nothing because the view did not turn up
     kibo_view_stuck = False
-    # If an empty camp of kibo that fly gets a look up as well
-    kibo_looks_up = False
     # The plate kibo_look() turned to, None if none
     kibo_sighted_plate = None
     # If the look round at the last spot of the farm or the collection found one
@@ -348,14 +347,15 @@ class KiboCatch(
     def kibo_plan_spots(self, plane, species=None, map_level=0, missing=()):
         """
         Returns:
-            list[RouteTarget]: Spots of a map for the team, out of the fog, see kibo_spots()
+            list[RouteTarget]: Spots of a map for the team, out of the fog and open by the story, see kibo_spots()
         """
         locked = self.collect_locked()
         teleports = [t for t in self.world_teleports(plane) if t.id not in locked]
-        return kibo_spots(plane, teleports, species=species, radius=FAR_RADIUS if species else self.kibo_radius,
-                          far=FAR_RADIUS, log=self.kibo_log, missing=missing, team=self.kibo_team,
-                          map_level=map_level, fog=fogged_regions(Teleport.instances.values(), locked),
-                          trial=self.kibo_trial)
+        spots = kibo_spots(plane, teleports, species=species, radius=FAR_RADIUS if species else self.kibo_radius,
+                           far=FAR_RADIUS, log=self.kibo_log, missing=missing, team=self.kibo_team,
+                           map_level=map_level, fog=fogged_regions(Teleport.instances.values(), locked),
+                           trial=self.kibo_trial)
+        return CampStory.for_config(self.config).open(spots)
 
     def kibo_plans(self, record, need):
         """
@@ -632,7 +632,7 @@ class KiboCatch(
         return bool(plate.name) and any(
             plate.name == getattr(KiboSpecies.instances[k], game_lang()) for k in self.kibo_codex_missing())
 
-    def kibo_look(self, wanted=None, pack=False):
+    def kibo_look(self, wanted=None, pack=False, above=True):
         """
         Turn the camera round in steps until the name plate of a kibo shows on the world HUD.
 
@@ -643,6 +643,8 @@ class KiboCatch(
                 bar instead of the plate: the look ends at the first bar, `kibo_bar_bearing`. In 6 of 6 looks round
                 after a catch (12-25) nothing had a plate, 13 to 15 s each, and a kibo with a bar hit her in 5.
                 Without it a plate in a later view comes first, `kibo_bar_bearing` is the first bar if there is none
+            above (bool): If an empty camp of kibo that fly gets a look up as well, about 15 s. The camps of the
+                butterflies were never empty in 28 visits of the farm, so it costs hardly anything there
 
         Returns:
             float | None: World bearing of the kibo nearest to the middle of the screen, None if none in sight
@@ -704,7 +706,7 @@ class KiboCatch(
                     break
                 continue
             return self._kibo_sight_set(camera, plates)
-        if self.kibo_looks_up and not pack and self.kibo_bar_bearing is None \
+        if above and not pack and self.kibo_bar_bearing is None \
                 and is_flying_near(self.minimap.plane, self.minimap.position):
             bearing = self._kibo_look_up(wanted)
             if bearing is not None:
@@ -714,7 +716,7 @@ class KiboCatch(
         if self.kibo_stand is not None and not pack and self.kibo_bar_bearing is None \
                 and self.kibo_stand_into(wanted):
             # Stopped short of the place outside of their alarm, or gone from it
-            return self.kibo_look(wanted)
+            return self.kibo_look(wanted, above=above)
         return None
 
     def _kibo_plates_wanted(self, wanted=None):
@@ -970,7 +972,8 @@ class KiboCatch(
         steps = 0
         sighted = self.kibo_sighted or {}
         near = sighted.get('metres') is not None
-        far = far and not near
+        # One above her was seen from right below, on a lifted view: the height of its plate there tells no distance
+        far = far and not near and sighted.get('up') is None
         # From outside of their alarm it is thrown from where she stands
         max_steps = self._kibo_approach_cap(plate_y) if far and self.kibo_stand_here() is None else 0
         last_y = plate_y

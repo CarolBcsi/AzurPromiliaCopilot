@@ -29,6 +29,7 @@ from module.turns import time_up, turn_found
 from tasks.combat.boss_catch import is_boss_catchable
 from tasks.combat.squad_record import team_level
 from tasks.kibo.box_full import kibo_room_first, kibo_room_kept, kibo_room_special, last_room_text
+from tasks.kibo.camp_story import CampStory, condition_at
 from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
     FarmSpot, FarmState, _camp_height, _camp_heights, _region_id, log_plan, select_next_farm_spot)
@@ -678,14 +679,13 @@ class KiboCollectMixin:
         self.kibo_team = team_level(self.config)
         self.kibo_map_levels = {plane: self.kibo_map_level(plane) for plane in sorted({s.plane for s in stops})}
         stops = stops_for_team(stops, self.kibo_team, self.kibo_map_levels, trial=self.kibo_trial)
+        stops = CampStory.for_config(self.config).open(stops)
         start = len(first)
         logger.hr(f'Kibo collect: {len(species) - start} / {len(species)} caught once, {len(more)} below {goal}, '
                   f'{len(stops)} stops', level=2)
         self.kibo_no_card = self.kibo_card_unreadable = self.kibo_box_full = self.collect_closed = False
         # On the way too, only what is proven ordinary is fought
         self.farm_cards_only = True
-        # The farm comes back to its camps all day, a look up at each empty one is not worth it there
-        self.kibo_looks_up = True
         self._farm_card_min = {}
         self._farm_spared = frozenset()
         state = self.kibo_collect_state()
@@ -785,6 +785,9 @@ class KiboCollectMixin:
             elif missed >= MISSED_VISITS:
                 logger.info(f'[KiboCollect] {missed} visits without a catch, no more today')
             state.save()
+            if result == 'none' and condition_at(stop.plane, stop.position):
+                # The others of the same quest may be empty as well
+                stops = CampStory.for_config(self.config).open(stops)
             before = first
             if goal > 1 and kibo_room_kept(self.config):
                 logger.info('[KiboCollect] 奇波小屋剩下的空位留给特殊奇波，接下来只抓没星结过的种类 / '
