@@ -7,6 +7,7 @@ import pytest
 
 from module.config.config import Config
 from module.config.config_file import ConfigFile
+from module.exception import EmulatorNotRunningError, GameNotRunningError, OtherDeviceError, TaskStop
 from module.main import Scheduler
 from tasks.codex.keywords import EggHatch
 from tasks.combat.boss_catch import BossCatchOutcome
@@ -357,6 +358,46 @@ class TestCountedAnew:
         with pytest.raises(RuntimeError):
             kibo_box_room(look, kept=True)
         assert kibo_box_room(look, kept=True)
+
+    @pytest.mark.parametrize('error', [GameNotRunningError, OtherDeviceError, EmulatorNotRunningError, TaskStop])
+    @pytest.mark.parametrize('step', ['way', 'count'])
+    def test_from_idle(self, look, houses, kibo_box_file, config, monkeypatch, error, step):
+        """12-28 00:40, cloud: the game was closed, the round after the restart took the houses for counted"""
+        self.filled(houses, hours=3, free=0)
+        assert kibo_room_kept(config)
+
+        def gone(*args):
+            raise error('Game is not running')
+
+        with monkeypatch.context() as patch:
+            if step == 'way':
+                patch.setattr(look, 'ui_ensure', gone)
+            else:
+                patch.setattr(KiboBox, 'box_free_least', gone)
+            with pytest.raises(error):
+                kibo_box_room(look, kept=True)
+        assert not KiboBoxFull(kibo_box_file).looked
+        assert kibo_box_room(look, kept=True) and look.pages == ['main']
+        assert KiboBoxFull(kibo_box_file).looked and kibo_box_free(config) == 20 and not kibo_room_kept(config)
+
+    def test_the_game_goes_after_places_were_used_up(self, look, houses, kibo_box_file, config, monkeypatch):
+        """Still to be counted at once"""
+        self.filled(houses, hours=FILL_HOURS + 1, free=140)
+        look.free = 60
+        kibo_box_room(look, kept=True)
+        KiboBoxFull(kibo_box_file).came_in(50)
+        least = KiboBoxFull(kibo_box_file).least
+
+        def gone(page):
+            raise GameNotRunningError('Game died')
+
+        with monkeypatch.context() as patch:
+            patch.setattr(look, 'ui_ensure', gone)
+            with pytest.raises(GameNotRunningError):
+                kibo_box_room(look, kept=True)
+        assert KiboBoxFull(kibo_box_file).least == least
+        look.free = 90
+        assert kibo_box_room(look, kept=True) and len(look.pages) == 2
 
     def test_a_fresh_count(self, look, houses, config):
         self.filled(houses, hours=1, free=4)

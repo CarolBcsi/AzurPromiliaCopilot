@@ -7,6 +7,7 @@ import time
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
+from module.exception import EmulatorNotRunningError, GameNotRunningError, TaskStop
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.rare_record import rare_open
@@ -51,7 +52,8 @@ class KiboBoxFull:
     called: If 奇波盘点 had its call for it, see Scheduler._kibo_box_full()
     came: Unix times of the kibo that came in, caught or hatched, for as long as a count of the houses is used
     kept: If the player was told that the last places are kept, see kibo_room_kept()
-    looked: Unix time the houses were last counted for that, see kibo_box_room(), also of a count that failed
+    looked: Unix time the houses were last counted for that, see kibo_box_room(), also of a count that failed, not of
+        one that ended with the game
     least: {'time', 'free'} of a count that ended once enough places were seen: at least so many were free. {} once
         the houses are counted again
     likely: Unix time of the last one in `came` that is only likely, a card used up and nothing told what it did
@@ -102,6 +104,15 @@ class KiboBoxFull:
         self.full, self.waiting, self.called = False, '', False
         if caught:
             self.signs = 0
+        self.save()
+
+    def counted(self, start, least=None):
+        """
+        Args:
+            start (int): Unix time a look at all houses began, however it went
+            least (dict): `least` if it ended early
+        """
+        self.looked, self.least = start, least or {}
         self.save()
 
     def came_in(self, count=1, now=None, likely=False):
@@ -336,19 +347,27 @@ def kibo_box_room(ui, kept=False, least=0) -> bool:
     from tasks.kibo.box_inspector import PET_BOX_LIMIT
     box = KiboBox(ui.config, device=ui.device)
     start = int(time.time())
-    if kept:
-        # Before the way: a page that does not open is not tried again by the next run either, no catch needs it
-        record.looked, record.least = start, {}
-        record.save()
-    ui.ui_ensure(page_kibo)
     free = None
-    if kept and 0 <= start - exact < EXACT_DAYS * 86400:
-        free = box.box_free_least(kibo_room_wanted(ui.config) + PET_BOX_LIMIT)
-        if free is not None:
-            record.least = {'time': start, 'free': free}
-            record.save()
-    if free is None:
-        free = box.box_count() if kept else box.box_free_look()
+    least = {}
+    try:
+        ui.ui_ensure(page_kibo)
+        if kept and 0 <= start - exact < EXACT_DAYS * 86400:
+            free = box.box_free_least(kibo_room_wanted(ui.config) + PET_BOX_LIMIT)
+            if free is not None:
+                least = {'time': start, 'free': free}
+        if free is None:
+            free = box.box_count() if kept else box.box_free_look()
+    except (EmulatorNotRunningError, GameNotRunningError, TaskStop):
+        # Nobody looked. A cloud game is closed while nothing runs, so the first step of a round ends like this, and
+        # the round after the restart has to count (12-28 00:41: it took the houses for counted and ended at once)
+        raise
+    except Exception:
+        # A page that does not open is not tried again by the next run either, no catch needs it
+        if kept:
+            record.counted(start)
+        raise
+    if kept:
+        record.counted(start, least)
     ui.ui_goto_main()
     if free is None:
         logger.warning('KiboBox: the houses could not be looked through, the next throw tells if there is room')
