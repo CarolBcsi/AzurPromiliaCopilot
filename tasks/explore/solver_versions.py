@@ -25,8 +25,9 @@ that can win a spot it lost before; shared code (approach, start row, squad) rai
 # 12-27: a rotary pillar solved by its last press is seen as solved, a pillar press is looked at and made again (14, 13)
 # 12-27: a cage that offers nothing after the fight is fought for once more (28)
 # 12-27: the marks of moles far to a side and right before her are read, by both cameras a round can have (24)
+# 12-27: the view is where the cone shows it during a turn, not on its way for a second (26)
 SOLVER_VERSION = {
-    2: 5, 3: 2, 5: 2, 7: 2, 12: 3, 13: 3, 14: 4, 16: 4, 19: 3, 23: 4, 24: 4, 26: 4, 28: 3, 29: 2, 35: 2,
+    2: 5, 3: 2, 5: 2, 7: 2, 12: 3, 13: 3, 14: 4, 16: 4, 19: 3, 23: 4, 24: 4, 26: 5, 28: 3, 29: 2, 35: 2,
 }
 # Types with a fight: a higher 星识等级 is worth another try
 FIGHT_TYPES = (3, 12, 13, 23, 28, 29)
