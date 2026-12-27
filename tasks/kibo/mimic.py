@@ -108,7 +108,7 @@ def is_hidden_left(visits, day, proven=()):
     Args:
         visits (list[float | None]): Game hours of the visits today that saw nobody
         day (bool | None): If it is day in the game, None if that is not known
-        proven (iterable[bool]): Whether star-link locked one in disguise by day, by night: no limit then
+        proven (iterable[bool]): Whether star-link caught one in disguise by day, by night: no limit then
 
     Returns:
         bool: If one more visit is worth it now

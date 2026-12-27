@@ -900,9 +900,11 @@ class KiboCollectMixin:
             unknown = result in ('special', 'bar', 'unnamed', 'hidden') or result == 'none' and self.kibo_unsure()
             if result == 'hidden' and not near_only:
                 state.hidden.setdefault(stop.key, []).append(self.game_hour)
-            elif self.kibo_hidden_locked and (hour := self.collect_hour()) is not None:
-                # From here on the camps of these are worth every visit at such an hour
-                logger.info(f'[KiboHidden] star-link locked one in disguise at {hour:.1f} h')
+            elif result == 'caught' and self.kibo_hidden_locked and self.caught_kibo is not None \
+                    and self.caught_kibo.id in MIMIC_SPECIES and (hour := self.collect_hour()) is not None:
+                # From here on the camps of these are worth every visit at such an hour. A lock alone may have been on
+                # anything whose plate or number was not read, and this lifts the limit of all of them for good
+                logger.info(f'[KiboHidden] star-link caught one in disguise at {hour:.1f} h')
                 state.hidden_locks.append(hour)
             if not near_only and not unknown:
                 state.learn(stop, result != 'none', refill=stop.reborn_seconds)

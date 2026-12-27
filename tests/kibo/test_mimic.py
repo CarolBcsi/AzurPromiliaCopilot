@@ -233,15 +233,21 @@ class TestLimit:
         run.state.hidden_locks = [22.]
         assert self.rounds(run, monkeypatch, [night] * 4 + [noon]) == [1, 1, 1, 1, 0] and not run.collect_closed
 
-    def test_a_lock_is_kept(self, run, tmp_path):
-        spot = run.farm_wild_spot
-
-        def locked(*args, **kwargs):
-            run.kibo_hidden_locked = True
-            return spot(*args, **kwargs) and 'missed'
-        run.farm_wild_spot = locked
+    @pytest.mark.parametrize('ended, caught, locked, proven', [
+        ('caught', RED, True, True), ('caught', RED, False, False), ('missed', None, True, False),
+        ('caught', WHEAT[1], True, False), ('caught', None, True, False)])
+    def test_what_proves_it(self, run, ended, caught, locked, proven):
+        def visit(*args, **kwargs):
+            run.kibo_hidden_locked = locked
+            run.caught_kibo = KiboSpecies.instances.get(caught)
+            run._catch_record.caught(RED)
+            return ended
+        run.collect_visit = visit
         run.kibo_collect({RED}, goal=1, planes=(FRIS,))
-        assert run.state.hidden_locks == [23.5] and not run.state.hidden
+        assert run.state.hidden_locks == [23.5] * proven and not run.state.hidden
+
+    def test_it_is_kept(self, run, tmp_path):
+        run.state.hidden_locks = [23.5]
         # Over the day, the visits are not
         file = ConfigFile('t', 'kibo_collect', folder=str(tmp_path))
         run.state.file, run.state.hidden = file, {'near': [2., None]}

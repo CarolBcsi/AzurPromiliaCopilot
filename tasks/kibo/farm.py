@@ -104,7 +104,7 @@ PACK_SHORT = 2.
 NAME_LEAST = 3
 # Pictures kept of the camps whose kibo disguise themselves, log/hidden_camp
 HIDDEN_FRAMES_KEEP = 60
-# And of the hours star-link locked one of them at
+# And of the hours star-link caught one of them at
 HIDDEN_LOCKS_KEEP = 20
 # Metres further out than the stand in which those that come at her are the ones of the camp
 STAND_ENGAGED = 6.
@@ -847,7 +847,7 @@ class FarmState:
     missed: spot key -> visits in a row that caught none of the kibo there (KiboCollect)
     hidden: spot key -> game hours, None if not read, of the visits of today that saw nobody where one may lie in
         disguise (KiboCollect, mimic.py)
-    hidden_locks: game hours at which star-link locked one in disguise, kept over the days
+    hidden_locks: game hours at which star-link caught one in disguise, kept over the days
     tried: KiboSpecies id -> visits to its camps without a catch of it, kept over the days (KiboCollect)
     given_up: spot key -> walks given up to it today (WalkLimit), WALK_TRIES of them and it is left out until 04:00
     caught_today: kibo the farm mode caught today, for FarmCount
