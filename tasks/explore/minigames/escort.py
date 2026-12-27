@@ -539,6 +539,19 @@ def _open_cage(ui: WorldMinigames, points) -> bool:
     return False
 
 
+def _reach_open_cage(ui, spec, points):
+    """
+    Returns:
+        bool: If the cage was opened, or the chick is out already
+    """
+    if not _approach_cage(ui, spec, points):
+        return False
+    if _escort_progress(ui) != (0, 0):
+        # Read again by the caller
+        return True
+    return _open_cage(ui, points) or (_close_cage_gap(ui, spec, points) and _open_cage(ui, points))
+
+
 def _late_cage_row(ui, spec, points, here):
     """PL20401: the last stride finished after the walk timeout. Keep the 2 m interaction limit."""
     from tasks.explore.minigames.camps import _close_plate
@@ -981,10 +994,11 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         result = _cage_encounter(ui, spec, points['cage'], engaged)
         if result:
             return result
-        if not _approach_cage(ui, spec, points):
+        if not _reach_open_cage(ui, spec, points):
             # The cage opens only after every guard fell. 10:14:29 (20398): back at the cage a Lv66 guard
             # at ~5% HP still hit the character; its bar was too short for enemy_bars. With the rescue
-            # still 0/1 the guards are up: fight again, locking on to them.
+            # still 0/1 the guards are up: fight again, locking on to them. 12-27 07:52 (20398): the fight was
+            # over after 30 s with nobody in view, and the cage right before her offered nothing.
             if (_escort_progress(ui) != (0, 0) or not ui.is_in_main() or ui.is_flying()
                     or ui.appear(POPUP_CONFIRM)):
                 return FAILED
@@ -993,13 +1007,9 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
             result = _cage_encounter(ui, spec, points['cage'], engaged=False, returning=True)
             if result:
                 return result
-            if not _approach_cage(ui, spec, points):
+            if not _reach_open_cage(ui, spec, points):
                 return FAILED
-        progress = _escort_progress(ui)
-        if progress == (0, 0):
-            if not _open_cage(ui, points) and not (_close_cage_gap(ui, spec, points) and _open_cage(ui, points)):
-                return FAILED
-            progress = _escort_progress(ui, wait_s=8.0, wait_rescue=True)
+        progress = _escort_progress(ui, wait_s=8.0, wait_rescue=True)
         if not progress or not progress[0]:
             logger.warning(f'T28 pl={spec.id}: rescue unconfirmed after the cage encounter')
             return FAILED
