@@ -617,6 +617,17 @@ class GrowWear(PlannerScan):
         return {item: max(amount - (spent.get(item, 0) if item[0] == 'common_item' else 0), 0)
                 for item, amount in self.star_stock(plan).items()}
 
+    def gear_bag_count(self, item):
+        """
+        Args:
+            item (tuple): (table, id)
+
+        Returns:
+            int | None: Owned by gear_stock(), None if not known: no look into the bag in the last days, or it was in no
+                bill of the Planner then
+        """
+        return self.gear_stock().get(item) if self.gear_stock_known else None
+
     @cached_property
     def gear_stock_known(self):
         """

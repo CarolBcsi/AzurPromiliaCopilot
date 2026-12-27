@@ -9,10 +9,11 @@ from assets.grow.soul.asset import SOUL_REPLACE_BACK
 from module.config.config import Config
 from module.base.lang import set_game_lang
 from module.ocr.ocr import Ocr
-from tasks.grow.gear import GEAR_MATERIALS, GEAR_SLOT_IDS, GEAR_SLOTS, gear_slots_unseen
+from tasks.grow.gear import (
+    GEAR_MATERIALS, GEAR_SLOT_IDS, GEAR_SLOTS, gear_slots_unseen, material_readings, material_settle)
 from tasks.grow.grow import Grow
 from tasks.grow.keywords import Gear
-from tasks.planner.model import GearState
+from tasks.planner.model import GearState, Plan
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -167,7 +168,9 @@ class TestGearOrder:
         assert main.grow_gear_plan([0, 3], 55) == [(3, ring, 12)]
 
     @image('grow/gear_enhance_short.webp')
-    def test_cells_are_the_items(self, main: Grow):
+    def test_cells_are_the_items(self, main: Grow, monkeypatch):
+        monkeypatch.setattr(main.device, 'screenshot', lambda: None)
+        monkeypatch.setattr('tasks.grow.gear.save_frame', lambda *args: '')
         # The cells on 装备强化 are the items of the level in their order: the second one is short, 15/16
         main.gear_enhance_affordable(uni_reserve=100000)
         assert main.gear_cells_short == [1]
@@ -182,39 +185,123 @@ class TestGearOrder:
 class TestMaterialCount:
     """Owned / needed on 装备强化: white numbers, red ones, and the gold line of the quality above them"""
 
+    @pytest.fixture(autouse=True)
+    def kept(self, monkeypatch):
+        """Pictures kept of a count that was not clear"""
+        frames = []
+        monkeypatch.setattr('tasks.grow.gear.save_frame', lambda image, *args: frames.append(args) or 'kept.png')
+        return frames
+
     @staticmethod
     def read(main, needed):
+        # The second look is at the same picture
+        main.device.screenshot = lambda: None
         return [main.gear_material_read(area, n) for area, n in zip(GEAR_MATERIALS, needed)]
 
+    @staticmethod
+    def one(main, monkeypatch, texts, needed, red=False, bag=None, **kwargs):
+        """The first cell, `texts` what its two looks give"""
+        texts = iter(texts)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: None)
+        monkeypatch.setattr(Ocr, 'ocr_single_line', lambda self, image: next(texts))
+        monkeypatch.setattr('tasks.grow.gear.red_pixels', lambda image, area: 99 if red else 0)
+        monkeypatch.setattr(main, 'gear_bag_count', lambda item: bag)
+        return main.gear_material_read(GEAR_MATERIALS[0], needed, **kwargs)
+
     @image('planner/jp_gear_quick_on.webp')
-    def test_gold_line(self, main: Grow):
+    def test_gold_line(self, main: Grow, kept):
         # 28/7 of 幻彩的灵粹 was short by the gold line over its cell, like 23/1 of the 霜雪万年 that stayed at +12
         assert self.read(main, (14, 144, 5200, 7)) == [
-            ('102/14', 102, True), ('6011/144', 6011, True), ('5391/5200', 5391, True), ('28/7', 28, True)]
+            ('102/14', 102, True, True), ('6011/144', 6011, True, True), ('5391/5200', 5391, True, True),
+            ('28/7', 28, True, True)]
+        assert kept == []
 
     @image('grow/gear_enhance_short.webp')
-    def test_red(self, main: Grow):
-        # 15/16 is red. 76/8 reads as '7618', its slash is a 1
-        assert self.read(main, (8, 16, 100)) == [('7618', 76, True), ('15/16', 15, False), ('1281/100', 1281, True)]
+    def test_red(self, main: Grow, kept):
+        # 15/16 is red. 76/8 reads as '7618', its slash is a 1, and right in the larger look
+        assert self.read(main, (8, 16, 100)) == [
+            ('76/8', 76, True, True), ('15/16', 15, False, True), ('1281/100', 1281, True, True)]
+        # The same where the piece is not known, and the fourth cell has no material
+        assert self.read(main, (0, 0, 0, 0)) == [
+            ('76/8', 76, True, True), ('15/16', 15, False, True), ('1281/100', 1281, True, True),
+            ('', None, True, True)]
+        assert kept == []
 
     @image('grow/gear_enhance.webp')
     def test_white(self, main: Grow):
-        assert self.read(main, (2, 8, 100)) == [('82/2', 82, True), ('35/8', 35, True), ('1481/100', 1481, True)]
+        assert self.read(main, (2, 8, 100)) == [
+            ('82/2', 82, True, True), ('35/8', 35, True, True), ('1481/100', 1481, True, True)]
 
     @image('grow/gear_enhance_short.webp')
-    def test_unread_red(self, main: Grow, monkeypatch):
-        # The numbers cannot be read: the red says it is too few
+    def test_unread(self, main: Grow, monkeypatch):
+        # No numbers: never enough, whatever the colour is
         monkeypatch.setattr(Ocr, 'ocr_single_line', lambda self, image: '')
-        monkeypatch.setattr(main.device, 'screenshot', lambda: None)
-        assert self.read(main, (8, 16, 100)) == [('', None, True), ('', None, False), ('', None, True)]
+        assert self.read(main, (8, 16, 100)) == [('', None, False, False)] * 3
 
     @image('grow/gear_enhance.webp')
-    def test_read_again(self, main: Grow, monkeypatch):
+    def test_read_again(self, main: Grow, monkeypatch, kept):
         # A digit lost in a frame of the stream, 82/2 as 1/2: white numbers are enough, read again
-        texts = iter(['1/2', '82/2'])
-        monkeypatch.setattr(main.device, 'screenshot', lambda: None)
-        monkeypatch.setattr(Ocr, 'ocr_single_line', lambda self, image: next(texts))
-        assert main.gear_material_read(GEAR_MATERIALS[0], 2) == ('82/2', 82, True)
+        assert self.one(main, monkeypatch, ['1/2', '82/2'], 2) == ('82/2', 82, True, True)
+        assert kept == []
+
+    @pytest.mark.parametrize('texts, needed, red, expected', [
+        # 12-28 04:25, its red not seen: the larger look has the slash
+        (['718', '7/8'], 8, False, ('7/8', 7, False, False)),
+        (['718', '7/8'], 8, True, ('7/8', 7, False, True)),
+        # Not seen red on 12-25 and 12-27: the numbers decide
+        (['4/8', '4/8'], 8, False, ('4/8', 4, False, False)),
+        # The clean one counts, whichever look it was
+        (['4/8', '418'], 8, False, ('4/8', 4, False, False)),
+        # Neither look clean, nothing in the bag known: short, also the white ones that were enough before
+        (['718', '718'], 8, False, ('718', None, False, False)),
+        (['7618', '7618'], 8, False, ('7618', None, False, False)),
+        (['718', '718'], 8, True, ('718', None, False, False)),
+        (['718', '718'], 0, False, ('718', None, False, False)),
+        # Another amount than the level needs
+        (['82/7', '82/7'], 2, False, ('82/7', None, False, False)),
+    ])
+    @image('grow/gear_enhance.webp')
+    def test_slash(self, main: Grow, monkeypatch, kept, texts, needed, red, expected):
+        assert self.one(main, monkeypatch, texts, needed, red) == expected
+        assert kept == ([] if expected[3] else [('bug', 'gear_count')])
+
+    @pytest.mark.parametrize('texts, bag, red, owned', [
+        ('718', 7, False, 7), ('718', 71, False, 71), ('718', 30, False, None), ('718', None, False, None),
+        ('7618', 76, False, 76), ('7618', 70, False, 70), ('7618', 2, False, None),
+        # Red is red, whatever the bag had
+        ('718', 71, True, None),
+    ])
+    @image('grow/gear_enhance.webp')
+    def test_bag(self, main: Grow, monkeypatch, texts, bag, red, owned):
+        item = 'common_item', 1600034
+        enough = owned is not None and owned >= 8
+        assert self.one(main, monkeypatch, [texts] * 2, 8, red, bag, item=item) == (texts, owned, enough, False)
+        # What the levels of this piece left is newer than the bag
+        assert self.one(main, monkeypatch, [texts] * 2, 8, red, 71, item=item, stock={item: bag or 0})[1] == owned
+
+    @image('grow/gear_enhance.webp')
+    def test_one_picture_a_run(self, main: Grow, monkeypatch, kept):
+        for _ in range(3):
+            self.one(main, monkeypatch, ['718', '718'], 8)
+        assert len(kept) == 1
+
+    def test_readings(self):
+        assert material_readings('718', 8) == [7, 71]
+        assert material_readings('1605124', 24) == [1605, 16051]
+        assert material_readings('16051200', 200) == [1605, 16051]
+        assert material_readings('82/7', 2) == [82]
+        assert material_readings('', 8) == material_readings('S', 8) == material_readings('8', 8) == []
+        assert material_readings('18', 8) == [1]
+        assert material_settle('', 8, 99) is None
+
+    @pytest.mark.parametrize('plan, expected', [
+        (None, None), (Plan(time=0, stock={('common_item', 1600034): 7}), None),
+        (Plan(time=1e12, stock={('common_item', 1600034): 7}), 7), (Plan(time=1e12, stock={}), None)])
+    @image('grow/gear_enhance.webp')
+    def test_bag_of_the_planner(self, main: Grow, monkeypatch, plan, expected):
+        monkeypatch.setattr('tasks.grow.wear.plan_load', lambda config: plan)
+        monkeypatch.setattr('tasks.grow.star.particle_amounts', lambda config: None)
+        assert main.gear_bag_count(('common_item', 1600034)) == expected
 
 
 class TestPieceShown:

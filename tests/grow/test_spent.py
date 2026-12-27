@@ -15,7 +15,7 @@ import pytest
 from tasks.grow.gear import GEAR_SLOT_IDS
 from tasks.grow.grow import Seen
 from tasks.grow.keywords import ExpItem, Gear
-from tasks.planner.model import EXP, FRUIT, Plan, item_amount, item_key
+from tasks.planner.model import EXP, FRUIT, GearState, Plan, item_amount, item_key
 from tests.grow.account_sim import grow_on, grow_run, morning, random_account
 
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spent.json')
@@ -67,8 +67,10 @@ SOME = ['morning', *(f'random {seed}' for seed in range(0, SEEDS, 5))]
 
 @pytest.mark.parametrize('name', SOME)
 @pytest.mark.parametrize('screen', [
-    # '231' for 2/31: the counts of the materials say nothing, the red ones do
-    {'blur': True},
+    # '231' for 2/31, the larger look has the slash
+    {'blur': 'small'},
+    # Too few of a material and not seen red
+    {'no_red': True},
     # No ring found on the roster: every character is selected and read
     {'no_ring': True},
     # A tap in the middle of ten is not taken: the rest one by one
@@ -76,7 +78,10 @@ SOME = ['morning', *(f'random {seed}' for seed in range(0, SEEDS, 5))]
     # The tab shows the pieces of the member before for a while after the ring moved (review of 12-23: 1.6 s was enough
     # to raise the piece of another one)
     {'follow': 1.3}, {'follow': 1.6}, {'follow': 2.0},
-], ids=['blur', 'no ring', 'lost tap', 'tab 1.3 s late', 'tab 1.6 s late', 'tab 2 s late'])
+    # The slots of the tab 装备 open the 灵子 while it fades in, whether its pieces are in sight or not
+    {'fade': 1.0}, {'fade': 1.0, 'fade_seen': True},
+], ids=['blur', 'no red', 'no ring', 'lost tap', 'tab 1.3 s late', 'tab 1.6 s late', 'tab 2 s late', 'fading',
+        'fading seen'])
 def test_same_on_a_bad_screen(clock, monkeypatch, expected, name, screen):
     result, _ = spent_of(clock, monkeypatch, accounts()[name](), **screen)
     for key, value in expected[name].items():
@@ -231,3 +236,77 @@ class TestGearTaps:
     def test_taps_that_do_nothing_end(self, clock, monkeypatch):
         gained, sim = self.enhance(clock, monkeypatch, 900_000, 9, lost={2, 3})
         assert (gained, sim.enhance_taps) == (1, 3)
+
+
+class TestUnclearCount:
+    """
+    12-28 04:25: 暗华缭乱 +11 of the damage dealer needs 8 萦光的灵粹, 7 are there. Read as '718' and not seen red,
+    强化 was tapped twice for nothing, then 未尽的荒路 +9 of another member took 6 of the 7
+    """
+    WEAPON, PANTS, SHARD = 1468011, 1371811, ('common_item', 1600034)
+
+    def run(self, clock, monkeypatch, shards, bag, **screen):
+        """
+        Args:
+            shards (int): 萦光的灵粹 owned
+            bag (int | None): As the Planner read them, None for no look into the bag
+        """
+        account = morning()
+        # 灵子 and 等级 are not what this is about
+        account.settings = {'TeamGear': True}
+        account.bag = {(table, item): 99999 for ident in (self.WEAPON, self.PANTS)
+                       for step in Gear.find(ident).levels for table, item, _ in step}
+        account.bag[self.SHARD] = shards
+        dealer, _, other = account.who[:3]
+        dealer.gear = {1: [self.WEAPON, 11, 5]}
+        account.who[1].gear = {}
+        other.gear = {3: [self.PANTS, 9, 4]}
+        main, sim = grow_on(clock, monkeypatch, account)
+        for key, value in screen.items():
+            setattr(sim, key, value)
+        monkeypatch.setattr(main, 'gear_bag_count', lambda item: bag if item == self.SHARD or bag is None else 99999)
+        main.grow_team_gear(55)
+        return dealer.gear[1][1], other.gear[3][1], sim
+
+    @pytest.mark.parametrize('screen', [
+        {}, {'blur': 'small'}, {'blur': 'small', 'no_red': True}, {'blur': True}, {'blur': True, 'no_red': True}])
+    @pytest.mark.parametrize('bag', [7, None, 3, 30])
+    def test_short(self, clock, monkeypatch, screen, bag):
+        # The bag says the same, nothing, or something else: neither piece is raised, and 强化 never tapped
+        weapon, pants, sim = self.run(clock, monkeypatch, 7, bag, **screen)
+        assert (weapon, pants, sim.enhance_taps, sim.wrong) == (11, 9, 0, [])
+
+    @pytest.mark.parametrize('blur, bag, expected', [
+        # The levels behind +12 need another item
+        (False, None, 15), ('small', None, 15), (True, 9, 15), (True, 40, 15),
+        # The two do not settle it
+        (True, None, 11), (True, 5, 11)])
+    def test_enough(self, clock, monkeypatch, blur, bag, expected):
+        weapon, pants, sim = self.run(clock, monkeypatch, 9, bag, blur=blur)
+        assert (weapon, sim.wrong) == (expected, [])
+        # The one left keeps the item for the weapon in either case
+        assert pants == 9
+
+    def test_vain_taps(self, clock, monkeypatch):
+        # '718' and 71 in the bag of the plan: believed, and wrong. The pieces behind still leave them alone
+        weapon, pants, sim = self.run(clock, monkeypatch, 7, 71, blur=True, no_red=True)
+        assert (weapon, pants, sim.enhance_taps) == (11, 9, 2)
+
+
+@pytest.mark.parametrize('seen, tabs', [(False, 0), (True, 1)])
+@pytest.mark.parametrize('level', [3, 4])
+def test_slot_of_a_tab_fading_in(clock, monkeypatch, seen, tabs, level):
+    # 12-28 04:46: the tap on the slot opened the 灵子. Pieces not in sight yet are waited for; where they are, the tab
+    # of the slot is opened on 装备替换 itself, without the way back
+    account = morning()
+    ident = account.who[0].gear[1][0]
+    account.who[0].gear[1][1] = level
+    account.bag = {(table, item): 9999 for step in Gear.find(ident).levels for table, item, _ in step}
+    main, sim = grow_on(clock, monkeypatch, account)
+    sim.page, sim.fade, sim.fade_seen = 'character', 1.0, seen
+    main.gear_worn[0] = tuple(GearState(slot, piece[0], piece[1]) for slot, piece in account.who[0].gear.items())
+    assert main.gear_enhance(0, 2, 0, goal=5, gear=Gear.find(ident), level=level) == 5 - level
+    clicks = [str(click) for click in sim.clicks]
+    assert sum(click.startswith('GEAR_SLOT_') for click in clicks) == 1
+    assert sum(click.startswith('REPLACE_TAB_') for click in clicks) == tabs
+    assert sim.wrong == []

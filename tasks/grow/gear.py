@@ -1,5 +1,6 @@
 import re
 
+import cv2
 import numpy as np
 from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
@@ -84,6 +85,9 @@ GEAR_MATERIALS = tuple((x1 + 4, 557, x2 - 4, 579) for x1, x2 in ((860, 947), (95
 # red text (12-23: 23/1 was short, 霜雪万年 stayed at +12). Red pixels of a count: 18 to 54, none in a white one
 GEAR_LINE = 3
 GEAR_RED = 8
+# The slash of a small count is read as a 1 in 3 of 100 cells ('7618' for 76/8), always the same on the next frame: the
+# second look is at the cell so many times larger, '76/8' there
+GEAR_LARGER = 3
 OCR_GEAR_COST = Digit((895, 610, 975, 636), name='OCR_GEAR_COST')
 # The confirm of 一键赐予: the cost bar (element particles of one or more elements, then 尤尼; its items move with
 # their number, green, 尤尼 the last one), the 尤尼 owned (top right, further right than on the other pages)
@@ -111,6 +115,60 @@ def red_pixels(image, area):
     pixels = image[y1:y2, x1:x2].reshape(-1, 3).astype(np.int16)
     r, g, b = pixels[:, 0], pixels[:, 1], pixels[:, 2]
     return int(((r > 170) & (r - g > 60) & (r - b > 60)).sum())
+
+
+class OcrGearMaterial(Ocr):
+    """Owned / needed in a cell of GEAR_MATERIALS"""
+
+    def __init__(self, area, larger=False):
+        super().__init__(area, name='OCR_GEAR_MATERIAL')
+        self.larger = larger
+
+    def pre_process(self, image):
+        image = super().pre_process(image)
+        if self.larger:
+            image = cv2.resize(image, None, fx=GEAR_LARGER, fy=GEAR_LARGER, interpolation=cv2.INTER_CUBIC)
+        return image
+
+
+def material_readings(text, needed):
+    """
+    What a count of 装备强化 without a clean slash may stand for, its slash read as a 1 or not at all: '718' is 7/8 or
+    71/8.
+
+    Args:
+        text (str): As read, not '<owned>/<needed>'
+        needed (int): Amount the level needs
+
+    Returns:
+        list[int]: Amounts owned, the smallest first, [] if it stands for none
+    """
+    owned = {match.group(1) for match in (re.match(rf'^(\d+)1{needed}$', text), re.match(rf'^(\d+){needed}$', text),
+                                          re.match(r'^(\d+)/\d*$', text)) if match}
+    return sorted(int(number) for number in owned)
+
+
+def material_settle(text, needed, bag):
+    """
+    A count without a clean slash is only believed where the bag says the same.
+
+    Args:
+        text (str): As read
+        needed (int): Amount the level needs
+        bag (int | None): Amount owned by the last look into the bag, None if not known
+
+    Returns:
+        int | None: Amount owned, None if the two do not settle it
+    """
+    readings = material_readings(text, needed)
+    if bag is None or not readings:
+        return None
+    if bag in readings:
+        return bag
+    # Drops since the look into the bag: whichever it is, there is enough
+    if min(readings[0], bag) >= needed:
+        return min(readings[0], bag)
+    return None
 
 
 def gear_slots_unseen(image):
@@ -147,6 +205,8 @@ def star_cost_uni(image):
 
 
 class GrowGear(GrowSoul):
+    # If a picture of a count that was not clear is kept in this run already
+    gear_count_kept = False
     # What a confirm of the tab 星赐 showed on the frame before, pressed once two frames agree
     star_confirm_read = None
     # The runes on the confirm of 一键赐予 that was pressed last
@@ -176,6 +236,22 @@ class GrowGear(GrowSoul):
         # The pieces fade in with the tab
         if not fast:
             self.wait_until_stable(GEAR_ONE_KEY)
+
+    def gear_slots_wait(self, row):
+        """
+        Wait until the tab 装备 shows every piece the character is known to wear: it fades in one by one, and a tap
+        before that may miss its slot.
+
+        Args:
+            row (int): Roster row of the character
+
+        Pages:
+            in: page_character, tab 装备
+        """
+        worn = {GEAR_SLOT_IDS.index(piece.slot) for piece in self.gear_worn.get(row, ()) if piece.gear}
+        for _ in self.loop(timeout=3):
+            if not worn.intersection(gear_slots_unseen(self.device.image)):
+                break
 
     def gear_slot_is_empty(self, slot):
         """
@@ -368,13 +444,20 @@ class GrowGear(GrowSoul):
             out: 装备强化 of the piece, 装备替换 of another one
         """
         self.gear_tab_enter(row, fast=fast)
+        if fast:
+            self.gear_slots_wait(row)
         button = GEAR_SLOTS[slot]
-        compared = gear is None
+        opened, compared = False, gear is None
         self.interval_clear(button, interval=REPLACE_OPEN)
         for _ in self.loop(timeout=REPLACE_LIMIT):
             if self.appear(GEAR_ENHANCE_CHECK):
                 break
             if self.appear(SOUL_REPLACE_CHECK):
+                if not opened:
+                    # A tap on a tab still fading in opened the 灵子 of the character instead (12-27, 12-28)
+                    if not self.replace_tab_open(GEAR_SLOT_IDS[slot]):
+                        return False
+                    opened = True
                 if not compared:
                     if not self.gear_piece_shown(gear, level):
                         return False
@@ -410,6 +493,7 @@ class GrowGear(GrowSoul):
         """
         image = self.device.image
         self.gear_cells_short = []
+        stock = {} if stock is None else stock
         if not self.appear(GEAR_ENHANCE_CONFIRM):
             # At the highest level there is no 强化
             return False, 0, OCR_UNI.ocr_single_line(image)
@@ -418,53 +502,78 @@ class GrowGear(GrowSoul):
         cells = GEAR_MATERIALS[:len(items)] if items else GEAR_MATERIALS
         counts = []
         for i, area in enumerate(cells):
-            needed = items[i][1] if items else 0
-            text, owned, enough = self.gear_material_read(area, needed)
+            item, needed = items[i] if items else (None, 0)
+            text, owned, enough, sure = self.gear_material_read(area, needed, item=item, stock=stock)
             counts.append(text)
             if not enough:
                 self.gear_cells_short.append(i)
-            if stock is not None and items and owned is not None:
-                stock[items[i][0]] = owned
+            if item is not None and not sure:
+                self.gear_items_unsure.add(item)
+            if item is not None and owned is not None:
+                stock[item] = owned
         logger.attr('GearLevelCost', f'{[c for c in counts if c]} + {cost} 尤尼')
         return self.gear_level_paid(self.gear_cells_short, cost, uni, uni_reserve), cost, uni
 
-    def gear_material_read(self, area, needed=0):
+    def gear_material_read(self, area, needed=0, item=None, stock=None):
         """
-        Owned / needed of a material. The numbers decide; the game writes the owned one red where it is too few, which
-        tells where the numbers cannot be read. Where the two do not agree the cell is read a second time.
+        Owned / needed of a material. The numbers decide where their slash is read; the game writes the owned one red
+        where it is too few, but the red of a single digit is not always seen (4/8 on 12-25, 0/4 on 12-27). Where the
+        two do not agree, or the slash is not clean, the cell is read a second time, larger.
+        A count without a clean slash is never enough by itself: 7/8 was read as '718' and not seen red (12-28), 强化
+        was tapped for nothing and the pieces behind took the 灵粹. It is compared with the bag, and is short where the
+        two do not settle it.
 
         Args:
             area (tuple[int, int, int, int]): Of GEAR_MATERIALS
             needed (int): Amount the level needs, 0 if not known. A read with another one is a misread
+            item (tuple): (table, id) of the material, None if not known
+            stock (dict[tuple, int]): Owned of the items of this piece, newer than the bag
 
         Returns:
-            tuple[str, int | None, bool]: (text read, amount owned or None if not read, if it is enough)
+            tuple[str, int | None, bool, bool]: (text read, amount owned or None if not known, if it is enough,
+                if the number is clean and agrees with its colour)
 
         Pages:
             in: 装备强化
         """
+        clean = None
         for attempt in range(2):
             if attempt:
                 self.device.screenshot()
             image = self.device.image
-            text = Ocr(area, name='OCR_GEAR_MATERIAL').ocr_single_line(image).strip()
+            text = OcrGearMaterial(area, larger=attempt > 0).ocr_single_line(image).strip()
             red = red_pixels(image, (area[0], area[1] + GEAR_LINE, area[2], area[3])) > GEAR_RED
-            match = re.match(r'^(\d+)/(\d+)$', text)
-            if not match and not needed:
+            if not needed and not re.search(r'\d', text):
                 # The piece is not known: a cell without a material, or only the colour tells
-                return text, None, not red
-            # '7618' is 76/8, its slash read as a 1: only believed where the colour says the same
-            slash = re.match(rf'^(\d+)1{needed}$', text)
-            if not match and slash and (int(slash.group(1)) >= needed) != red:
-                return text, int(slash.group(1)), not red
-            if not match or needed and int(match.group(2)) != needed:
-                owned, enough = None, not red
-                continue
-            owned = int(match.group(1))
-            enough = owned >= int(match.group(2))
-            if enough != red:
-                break
-        return text, owned, enough
+                return text, None, not red, True
+            match = re.match(r'^(\d+)/(\d+)$', text)
+            if match and int(match.group(2)) == (needed or int(match.group(2))):
+                owned = int(match.group(1))
+                enough = owned >= int(match.group(2))
+                clean = text, owned, enough
+                if enough != red:
+                    return *clean, True
+        self.gear_count_keep(text)
+        if clean is not None:
+            return *clean, False
+        known = None
+        if item is not None:
+            known = stock[item] if stock and item in stock else self.gear_bag_count(item)
+        owned = material_settle(text, needed, known) if needed and not red else None
+        enough = owned is not None and owned >= needed
+        logger.warning(f"Count '{text}' of {item_text(item) if item is not None else 'a material'} not clear, "
+                       f"{needed or '?'} needed, {'not known' if known is None else known} in the bag: "
+                       f"{'enough' if enough else 'counts as short'}")
+        return text, owned, enough, False
+
+    def gear_count_keep(self, text):
+        """
+        Keep a picture of the first count of a run that is not clear: its slash, or its red not seen (GEAR_RED).
+        """
+        if self.gear_count_kept:
+            return
+        self.gear_count_kept = True
+        logger.info(f"Count '{text}' and its colour: {save_frame(self.device.image, 'bug', 'gear_count')}")
 
     def gear_level_paid(self, short, cost, uni, uni_reserve):
         """
@@ -486,6 +595,14 @@ class GrowGear(GrowSoul):
         """
         Returns:
             set[tuple]: Items (table, id) the pieces raised this run were short of, see gear_enhance()
+        """
+        return set()
+
+    @cached_property
+    def gear_items_unsure(self):
+        """
+        Returns:
+            set[tuple]: Items (table, id) of the piece on 装备强化 whose count was not clean, see gear_material_read()
         """
         return set()
 
@@ -535,6 +652,7 @@ class GrowGear(GrowSoul):
         self.device.screenshot()
         start = level = OCR_GEAR_LEVEL.ocr_single_line(self.device.image)
         spent, used = 0, []
+        self.gear_items_unsure.clear()
         # Owned of the items of this piece, as read and less what its levels took
         stock = {}
         uni = 0
@@ -564,6 +682,11 @@ class GrowGear(GrowSoul):
             highest = level + 1 >= gear.max_level if gear is not None else None
             if not self.gear_level_buy(level, uni, cost, highest):
                 logger.warning(f'+{level + 1} not bought, stop')
+                unsure = self.gear_items_unsure.intersection(items)
+                if unsure:
+                    # Too few of one of them, most likely: the pieces behind this one leave them alone
+                    logger.info(f'Kept for this piece: {[item_text(item) for item in unsure]}')
+                    self.gear_items_short.update(unsure)
                 break
             level += 1
             spent += cost
