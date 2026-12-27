@@ -161,7 +161,7 @@ OCR_POPUP_TEXT = Ocr((300, 316, 1000, 404), name='OCR_POPUP_TEXT')
 # Dialogs of a quest that are confirmed: the game's own free teleport near the target (words notice_task_goto),
 # 是否传送至目标附近？, and 当前并未身处「弗利斯领主家」，是否传送至附近? of the quest panel's 前往 away from
 # the target's map (live 12-04)
-QUEST_DIALOGS = ('是否传送至目标附近？', '是否传送至附近')
+QUEST_DIALOGS = ('是否传送至目标附近？', '当前并未身处「{0}」，是否传送至附近？')
 # The question of the door of a dungeon, the only one confirmed on the way out
 LEAVE_DIALOGS = ('确定退出副本？',)
 # A screen with one of these as a button, or that names one of these goods, is a decision of the player: no blind tap
@@ -176,7 +176,7 @@ COUNT = re.compile(r'(\d+)\s*/\s*(\d+)')
 OCR_STORY_LINE = Ocr((240, 566, 1040, 602), name='OCR_STORY_LINE')
 # What the companion says at an area the story has not opened yet: 露米 at 迹影崖谷 (air wall and poison until
 # 歧路分途 / 圣树的职责), story_convenient 111001 呜哇…那边看起来很不妙，我们还是…不要过去吧… and 111002
-# 不去那边，不去那边，我不想去嘛！星临者…！
+# 不去那边，不去那边，我不想去嘛！星临者…！ JP has two rows of each in words_jp.json, one of them is in the box
 GATE_WARNINGS = ('看起来很不妙', '不去那边')
 # Seconds between two reads of that line during a walk
 GATE_INTERVAL = 2
@@ -354,13 +354,15 @@ def is_dialog(text, dialogs):
     """
     Args:
         text (str): OCR of a dialog's message
-        dialogs (tuple[str]): Messages as the CN client shows them
+        dialogs (tuple[str]): Messages as the CN client shows them, {0} for a name in them
 
     Returns:
         bool: If the message is one of them, in the language of either client
     """
     text = normalize(text)
-    return any(normalize(word) in text for dialog in dialogs for word in variants(dialog))
+    # Of one with a name the part behind it, that asks (JP live 12-27: 現在「都市国家フリス」にはいません。近くに...)
+    asks = [normalize(word.split('{0}')[-1]) for dialog in dialogs for word in variants(dialog)]
+    return any(ask and ask in text for ask in asks)
 
 
 def target_buttons(target):
@@ -521,7 +523,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             return False
         self._gate_timer.reset()
         text = OCR_STORY_LINE.ocr_single_line(self.device.image)
-        return any(warning in text for warning in GATE_WARNINGS)
+        return has_any_word(text, *GATE_WARNINGS)
 
     def handle_story_gated(self):
         raise StoryGated('is_story_gated')
