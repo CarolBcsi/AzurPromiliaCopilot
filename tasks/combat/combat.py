@@ -378,6 +378,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                     continue
                 continue
             self.combat_progress_update(hud=False)
+            if self.handle_fight_guide():
+                continue
             # The boss entrance cutscene, skipped like the story (SKIP next to AUTO)
             if self.is_combat_cutscene():
                 if stuck_timer.reached() and not fight_timeout.reached():

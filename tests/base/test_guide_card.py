@@ -25,6 +25,13 @@ class TestGuideCard:
         assert main.ui_additional()
         assert clicks(main) == ['GUIDE_CARD_CLOSE']
 
+    @image('base/guide_card_last.webp')
+    def test_nothing_while_it_fades(self, main: UI):
+        # Its arrow was tapped 0.1 s after 关闭, on what comes up under it (live 12-28, in a fight)
+        assert main.handle_guide_card()
+        assert not main.handle_guide_card()
+        assert clicks(main) == ['GUIDE_CARD_CLOSE']
+
     @image('home/scene_farm_guide.webp')
     def test_farm_guide(self, main: UI):
         # The guide of 耕作模式 has the same card: closed

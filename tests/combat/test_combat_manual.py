@@ -314,6 +314,40 @@ class TestExecute:
         assert main.combat_result == 'won'
         assert 'ITEM_DETAIL_CLOSE' in [str(b) for b in main.device.clicks]
 
+    @pytest.mark.parametrize('lang, first, last', [
+        ('cn', 'base/guide_card_first', 'base/guide_card_last'), ('cn', None, 'base/guide_card_last'),
+        ('jp', None, 'kiboduel/jp_guide_card_last')])
+    @pytest.mark.parametrize('manual', [True, False])
+    def test_the_card_of_a_boss_in_the_middle_of_it(self, monkeypatch, lang, first, last, manual):
+        """
+        Crisis, 12-28 04:51: 「灾陨者」 explained its rocks in a fight by hand. The loop waited for its HUD under it
+        until GameStuckError
+        """
+        from module.base import lang as game
+        monkeypatch.setattr(game, 'game_lang', game.game_lang)
+        before = game.game_lang()
+        fight, chest = frame('combat/manual_wave'), frame('combat/chest')
+        main = fighter(*[fight] * 4, frame(first or last))
+        main.combat_auto_exists, lifted = not manual, []
+        main.combat_manual_step = lambda: setattr(main, '_control_held', True)
+        main.control_release = lambda: (lifted.append(main._control_held), setattr(main, '_control_held', False))
+        real = main.device.click
+
+        def click(button):
+            real(button)
+            assert not main._control_held, 'the attack is held under the card'
+            main.device.frames = [frame(last)] if str(button) == 'GUIDE_CARD_NEXT' else [chest]
+
+        monkeypatch.setattr(main.device, 'click', click)
+        game.set_game_lang(lang)
+        try:
+            assert main.combat_execute() is True
+        finally:
+            game.set_game_lang(before)
+        taps = [str(button) for button in main.device.clicks if str(button).startswith('GUIDE')]
+        assert taps == ['GUIDE_CARD_NEXT'] * bool(first) + ['GUIDE_CARD_CLOSE']
+        assert (True in lifted) == manual
+
     def test_no_stall_at_the_goal(self, monkeypatch):
         main = fighter(*[frame('combat/manual_cleared')] * 8, frame('combat/chest'))
         real = main.combat_chest_step

@@ -429,7 +429,10 @@ class PopupHandler(ModuleBase):
         """
         if not self.appear(GUIDE_CARD_CHECK):
             return False
-        if self.appear_then_click(GUIDE_CARD_CLOSE, interval=interval):
+        if self.appear(GUIDE_CARD_CLOSE):
+            if not self.appear_then_click(GUIDE_CARD_CLOSE, interval=interval):
+                # It fades: no tap on the arrow, that would land on what is under it
+                return False
             logger.info('Guide card: close')
             # Its last page is reached, the next card starts over
             self.device.click_record_remove(GUIDE_CARD_NEXT)

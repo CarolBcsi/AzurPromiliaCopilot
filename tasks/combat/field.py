@@ -1088,6 +1088,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self.ui_goto_main()
                     result = 'retreat'
                     break
+                if self.handle_fight_guide():
+                    # Nothing that counts the seconds without an enemy goes on under it
+                    pauses.why = 'guide card'
+                    idle.clear()
+                    engage.reset()
+                    boss_no_hit.clear()
+                    continue
 
                 asked = time.time()
                 special = self.field_special_kibo()
