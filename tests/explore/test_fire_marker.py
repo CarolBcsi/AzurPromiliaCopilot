@@ -143,6 +143,7 @@ def test_dual_marker_only_at_original_fire(pl, states, bad, want):
     target = marker.fire_marker_target(spec.to_route_target())
     stop = RouteStop(target.position, 'minigame', target=target)
     ui.is_stop_blocked_by_energy_door.return_value = ui.mg_rest_enabled = False
+    ui._mg_finished_before.return_value = False
     ui.chest_count = 0
     ui._last_mg_scan_sig = target.plane, target.region
     ui._mg_changed_planes = set()

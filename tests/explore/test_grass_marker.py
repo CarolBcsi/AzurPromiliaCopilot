@@ -25,6 +25,7 @@ def _session(monkeypatch, states=(True, True), bad=None, prompts=((), ())):
     ui = Mock()
     ui.chest_count = 0
     ui.mg_rest_enabled = ui.is_stop_blocked_by_energy_door.return_value = False
+    ui._mg_finished_before.return_value = False
     ui._last_mg_scan_sig = spec.plane, spec.region
     ui._mg_changed_planes = set()
     ui.solver_for_type.return_value = lambda spec: runner.WorldMinigames.solve_t11_pointing_grass(ui, spec)

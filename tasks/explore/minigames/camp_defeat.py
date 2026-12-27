@@ -221,8 +221,12 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     reader = CampLabels(roster)
     if not reader.names:
         return FAILED
-    logger.info(f'T12 pl={spec.id}: {roster.members} wild kibo guard the chest, defeating them; '
-                f'chest {chest_state(ui)}')
+    chest = chest_state(ui)
+    logger.info(f'T12 pl={spec.id}: {roster.members} wild kibo guard the chest, defeating them; chest {chest}')
+    # If this visit cannot say any more that nobody is here
+    met = bool(chest.rows) or chest.near is not None
+    if met:
+        ui._mg_nobody = False
     bouts = provoked = turns = closer = returns = searched = unknowns = 0
     # PL20307 12-15 13:57: the deer were seen, then lost during the 35 s big-map look that followed. The scan comes
     # first now and covers SCAN_FRESH seconds of bouts; a stale one is renewed before the next provoke
@@ -285,6 +289,9 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         elif math.dist(here, guard[:2]) > 1.:
             ui.camera_set(bearing(here, guard), threshold=20, trials=2)
         reading = read_guards(ui, reader, corridor=corridor)
+        met = met or reading.status != EMPTY
+        if reading.guards or reading.status == COMBAT:
+            ui._mg_nobody = False
         if reading.status == COMBAT:
             # PL20288 10:20:31 / 10:20:57: after bout 1 the Lv.68 蓝羽西格尼 ELITE kept attacking (HP 4887 -> 3736),
             # the reading came back unknown, a walk to the spawn ran through the fight and the visit was left.
@@ -322,6 +329,9 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
                     ui._mg_move_to(spec.plane, point, threshold=1.5, speed='walk', allow_fly=False, timeout=12.)
                     turns = 0
                     continue
+                if not met:
+                    # All round from the chest and from every point of the patrol
+                    ui._mg_nobody = True
                 break
             turns += 1
             logger.info(f'T12 pl={spec.id}: no guard tag in view, looking around ({turns}/{LOOK_STEPS})')

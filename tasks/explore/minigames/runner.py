@@ -2644,6 +2644,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     _mg_stars_before = None
     # The tick on the tent, None if it was not read
     _mg_ticked = None
+    # True if a visit looked all round and saw neither the guards nor the chest, False if it saw one of them, None if it
+    # ended before
+    _mg_nobody = None
     # If the game showed that the round was won: the page of its result, or its counter with all there is. A solver that
     # only takes it for won, as the HUD went at the right moment, leaves it False
     _mg_proven = False
@@ -2728,6 +2731,45 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return DONE
         return res
 
+    def route_stop_observation(self, stop, **where):
+        spec = minigame_spec(stop.target.ref) if where['kind'] == 'minigame' and stop.target is not None else None
+        if spec is None:
+            return super().route_stop_observation(stop, **where)
+        from tasks.explore.minigames.marker import TentObservation
+
+        return TentObservation(**where, spec=spec)
+
+    def _mg_ticked_on_way(self, stop, spec):
+        """
+        Returns:
+            bool: If the minimap showed the tick on the tent on the way here
+        """
+        seen = getattr(self, '_minimap_target_obs', None)
+        if seen is None or seen.target_key != stop.target.key or not getattr(seen, 'finished', False):
+            return False
+        logger.info(f'小游戏 {spec.id}：来的路上小地图里的帐篷带着完成标记（{seen.ticked} 张画面），早就完成了 / '
+                    f'Minigame T{spec.type:02d} pl={spec.id}: finished before, tick read on the minimap while flying '
+                    f'in ({seen.ticked} pictures)')
+        return True
+
+    def _mg_finished_before(self, stop, spec):
+        """
+        A challenge the record calls open that was finished by hand or in a visit that did not see its end. Not where
+        something of a round is still to be fetched, those visits know their own end.
+
+        Returns:
+            bool: If it goes to the record as done, without a visit
+        """
+        record = getattr(self, '_active_route_record', None)
+        if record is not None and (record.look_due(stop.target) or record.chests_due(stop.target)
+                                   or record.finish_look_due(stop.target) or record.to_claim(stop.target)):
+            return False
+        if not self._mg_ticked_on_way(stop, spec):
+            return False
+        self._mg_ticked = True
+        self._mg_stars = 3 if spec.is_three_star else None
+        return True
+
     def _mg_look(self, stop, spec):
         """
         The panel misses a challenge that the record calls done, and this is one it can be (RouteRecord.look_at)
@@ -2740,7 +2782,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return True
         from tasks.explore.minigames.marker import log_marker_tick
 
-        ticked = log_marker_tick(self, spec, 'look', back=True)
+        ticked = self._mg_ticked_on_way(stop, spec) or log_marker_tick(self, spec, 'look', back=True)
         record.confirm(stop.target, ticked)
         return ticked is False
 
@@ -2845,6 +2887,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             logger.info(f'WorldMinigames: type T{spec.type:02d} (pl={spec.id}) solver not yet registered, SKIP')
             return SKIP
         logger.hr(f'Minigame T{spec.type:02d} pl={spec.id} (3★={spec.target_3star_score})', level=2)
+        if self._mg_finished_before(stop, spec):
+            return DONE
         if not self._mg_look(stop, spec):
             return SKIP
         before_chests = self.chest_count
@@ -2857,7 +2901,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_wumi_found = False
         res = FAILED
         # A solver that knows the stars of a round sets them
-        self._mg_stars = self._mg_stars_before = self._mg_ticked = None
+        self._mg_stars = self._mg_stars_before = self._mg_ticked = self._mg_nobody = None
         self._mg_proven = False
         # Reward chests seen closed at the end of the visit
         self._mg_chests = None
@@ -3009,6 +3053,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             changed.add(spec.plane)
         if spec.type == 29 and res != DONE:
             self._mg_unfinished_stronghold = spec
+        record = getattr(self, '_active_route_record', None)
+        if res != DONE and self._mg_nobody:
+            # Not played and lost, there was nobody to play
+            logger.info(f'小游戏 {spec.id}：转了一整圈，守卫和宝箱都不在 / '
+                        f'Minigame T{spec.type:02d} pl={spec.id}: looked all round, no guard and no chest')
+            if record is not None:
+                record.nobody(stop.target)
+            return res
+        if record is not None and self._mg_nobody is False:
+            record.somebody(stop.target)
         self._mg_tried = stop.target.key
         return res
 

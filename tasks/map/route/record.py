@@ -66,6 +66,10 @@ RACE_FINISHES = ('gold', 'close', 'cleared')
 KEPT = 'stars', 'counted', 'finish', 'chests'
 # Visits only for the chests of a won challenge before nobody comes for them any more
 CHEST_VISITS = 6
+# A challenge with neither its enemies nor its chest there on this many server days rests for NOBODY_SECONDS, whatever
+# else changes: 10309 had been finished by hand
+NOBODY_DAYS = 3
+NOBODY_SECONDS = 7 * 86400
 # Failed on this many server days without being taken in between: unreachable for UNREACHABLE_SECONDS
 UNREACHABLE_DAYS = 2
 UNREACHABLE_SECONDS = 14 * 86400
@@ -151,6 +155,7 @@ class RouteRecord:
         # 'data': objects.json data version an unreachable one was marked with,
         # 'empty': server days a node had nothing there since it was last taken,
         # 'seen': days a daily chest spot was looked at, 1 filled or 0 empty,
+        # 'nobody': server days a challenge had nobody and no chest there since anything of it was last seen,
         # 'chests': of a challenge with stars, see chests_left() and look_at_chests(),
         # 'tries', 'solver', 'level': tries of a challenge its solver lost, with which version and 星识等级}
         self.entries = file.load().get('targets', {})
@@ -424,6 +429,33 @@ class RouteRecord:
                                f'found no tick, it is open again')
                 del self.entries[target.key]
 
+    def nobody(self, target, now=None):
+        """
+        A visit to a challenge looked all round and saw neither its enemies nor its chest: not lost, and not done
+        either, as nothing tells that it is. Call it before failed(). After NOBODY_DAYS such days it rests
+        """
+        entry = self.entries.setdefault(target.key, {'status': 'failed', 'time': 0, 'fails': 0, 'until': 0})
+        today = server_day(time.time() if now is None else now)
+        entry['nobody'] = sorted({*entry.get('nobody', []), today})[-NOBODY_DAYS:]
+
+    def somebody(self, target):
+        """An enemy or the chest of a challenge was seen: the days without any count no more"""
+        self.entries.get(target.key, {}).pop('nobody', None)
+
+    def _nobody_until(self, target, now):
+        """
+        Returns:
+            int: When to go to a challenge again that had nobody there today, 0 if that is not so
+        """
+        days = self.entries.get(target.key, {}).get('nobody', [])
+        if server_day(now) not in days:
+            return 0
+        if len(days) < NOBODY_DAYS:
+            return int(next_daily_reset(now))
+        logger.info(f'Route target {target.key}: nobody and no chest there on {len(days)} days, next visit in '
+                    f'{NOBODY_SECONDS // 86400} days')
+        return int(now + NOBODY_SECONDS)
+
     def failed(self, target, now=None, reached=False, tried=False):
         """
         The target could not be reached, or was not there or could not be used on arrival (reached=True)
@@ -456,7 +488,7 @@ class RouteRecord:
         days = sorted(days)
         out = {'status': 'failed', 'time': int(now), 'fails': fails}
         if target.kind == 'minigame':
-            out.update({k: entry[k] for k in ('rewards', 'stars', 'finish', 'chests') if k in entry})
+            out.update({k: entry[k] for k in ('rewards', 'stars', 'finish', 'chests', 'nobody') if k in entry})
             out.update(self._solver_tries(target, entry, tried))
         if days:
             out['days'] = days
@@ -473,6 +505,8 @@ class RouteRecord:
         else:
             # 30 min, then an hour: a stop that keeps failing costs minutes of every pass
             out['until'] = int(now + FAILED_RETRY * 2 ** (fails - 1))
+        if target.kind == 'minigame' and out['status'] != 'unreachable':
+            out['until'] = max(out['until'], self._nobody_until(target, now))
         out.update(self._spot_days(target))
         if daily_chest and out['status'] != 'unreachable':
             out['until'] = min(out['until'], int(next_daily_reset(now)))
@@ -569,8 +603,8 @@ class RouteRecord:
         entry = self.entries.get(target.key, {})
         out = {'status': 'skipped', 'time': int(now), 'until': until}
         if getattr(target, 'kind', '') == 'minigame':
-            out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level', 'finish', 'chests')
-                        if k in entry})
+            out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level', 'finish', 'chests',
+                                              'nobody') if k in entry})
         if entry.get('days'):
             out['days'] = list(entry['days'])
         if entry.get('taken'):
