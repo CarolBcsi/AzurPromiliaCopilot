@@ -1023,6 +1023,8 @@ class KiboFarmMixin(WalkLimitMixin):
     kibo_farm_deadline = None
     # time.time() when the next spot of the last run is ready, None if the run did not end for a respawn
     kibo_farm_next = None
+    # If all camps of the last run wait for the main story
+    kibo_farm_closed = False
     # The run in progress, and the special kibo name of the target being caught ('' for a plain one)
     _farm_stats = None
     # KiboSpecies ids whose plate stood over a lock that showed all catches done, passed over for this run
@@ -1973,6 +1975,7 @@ class KiboFarmMixin(WalkLimitMixin):
         logger.hr(f'Kibo farm: {species_spec} ({method}, family={family}, target={count})', level=2)
         self.kibo_card_unreadable = False
         self.kibo_farm_next = None
+        self.kibo_farm_closed = False
         if sleep_fn is None:
             def _wait_screenshots(seconds: float):
                 from alasio.base.timer import Timer
@@ -2001,6 +2004,7 @@ class KiboFarmMixin(WalkLimitMixin):
             return 0
         spots_list = CampStory.for_config(self.config).open(spots_list)
         if not spots_list:
+            self.kibo_farm_closed = True
             return 0
         logger.info(f'Farm spots ({len(spots_list)}): {[s.detail for s in spots_list[:8]]}')
 

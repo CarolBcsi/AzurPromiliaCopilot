@@ -1,5 +1,5 @@
 """
-Kibo camps that stand only from a step of the main story on: appearCond of the scene (RouteTarget.appear), 91 camps of
+Kibo camps that stand only from a step of the main story on: appearCond of the scene (RouteTarget.appear), 102 camps of
 新芽山谷 from 约定的夙愿之星 and 10 of 弗利斯城邦 from 风暴阴霾之下. 磐甲兽 and eight others live at such camps only.
 
 How far the story is may not be known, or was read long ago. So a camp is closed only while nothing ever showed at a
@@ -16,16 +16,17 @@ from functools import lru_cache
 
 from alasio.logger import logger
 
+from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.high import SPOT_KEY
-from tasks.kibo.target import KIBO_PLANES, NEAR_CAMPS, SPOT_LINK, _camps
+from tasks.kibo.target import KIBO_PLANES, NEAR_CAMPS, SPOT_LINK, KiboSpotLog, _camps
 from tasks.story.keywords import Quest
 from tasks.story.progress import STORY_FILE, story_condition
 from tasks.world.keywords import WorldBoss
 
-# Empty places of a condition within DAY that close all others of it: where the story does not tell, and where it said
-# no longer than DAY ago. The player may have gone on by hand since
+# Empty places of a condition since 04:00 that close all others of it until the next: where the story does not tell, and
+# where it said no longer than DAY ago. The player may have gone on by hand since
 UNKNOWN_VISITS = 2
 OLD_VISITS = 1
 DAY = 86400
@@ -102,12 +103,12 @@ class CampStory:
                       if any((counts or {}).get(s) for s in species)}
         # Condition -> places that were empty today
         self.empty = {}
-        now = time.time() if now is None else now
+        today = server_day(time.time() if now is None else now)
         for plane, position, found, last in visits:
             if found:
                 # A plate shows from the next camp too
                 self.shown.add(condition_at(plane, position, NEAR_CAMPS))
-            elif 0 <= now - last < DAY and (condition := condition_at(plane, position)):
+            elif server_day(last) == today and (condition := condition_at(plane, position)):
                 self.empty[condition] = self.empty.get(condition, 0) + 1
 
     @classmethod
@@ -118,7 +119,7 @@ class CampStory:
         file = ConfigFile(config, STORY_FILE)
         fresh = file.exists() and now - os.path.getmtime(file.file) < DAY
         counts = KiboCatchRecord.for_config(config).counts
-        return cls(story_condition(config), visits=list(_visits(config)), counts=counts, fresh=fresh, now=now)
+        return cls(story_condition(config), visits=list(_visits(config, now)), counts=counts, fresh=fresh, now=now)
 
     def is_closed(self, condition):
         """
@@ -163,17 +164,19 @@ class CampStory:
         return out
 
 
-def _visits(config):
+def _visits(config, now):
     """
     Yields:
-        tuple: See CampStory, of KiboCollect, the farm and KiboCatch
+        tuple: See CampStory, of KiboCollect, the farm and KiboCatch, without the empty visits these forget
+            (forget_high())
     """
+    from tasks.kibo.farm import FarmState
     for name in ('kibo_collect', 'kibo_farm'):
-        data = ConfigFile(config, name).load()
-        looked = data.get('looked') or {}
-        for key, (_, found) in (data.get('learned') or {}).items():
+        state = FarmState(ConfigFile(config, name), now=now)
+        for key, (_, found) in state.learned.items():
             if spot := SPOT_KEY.match(key):
-                yield int(spot[1]), (int(spot[2]), int(spot[3])), bool(found), float(looked.get(key, 0))
-    for key, entry in (ConfigFile(config, 'kibo').load().get('spots') or {}).items():
+                yield int(spot[1]), (int(spot[2]), int(spot[3])), bool(found), state.looked.get(key, 0.)
+    for key, entry in KiboSpotLog.for_config(config).spots.items():
         found = entry.get('sighted') or entry.get('seen') or entry.get('caught')
-        yield int(key.split(':')[0]), tuple(entry['position']), bool(found), float(entry.get('visit_time', 0))
+        last = entry.get('visit_time', 0) if entry.get('visits') else 0
+        yield int(key.split(':')[0]), tuple(entry['position']), bool(found), float(last)

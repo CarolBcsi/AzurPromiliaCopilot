@@ -3,8 +3,12 @@ import os
 import time
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
+from alasio.testing.screenshot_device import ScreenshotDevice
+
+from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.kibo.camp_story import (
     CampStory, camp_conditions, condition_at, condition_species, conditions_at, quest_name)
@@ -12,6 +16,7 @@ from tasks.kibo.collect import collect_stops
 from tasks.kibo.farm import FarmState
 from tasks.kibo.high import forget_high
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.target import HIGH_LOOK, LOOK, KiboSpotLog
 
 VALLEY, LATE = '12045#106022#11', '12045#102035#21'
@@ -73,6 +78,10 @@ class TestClosed:
 
     def test_empty_places_of_yesterday(self):
         assert not CampStory(says(None), [visit(LIZARD, ago=90000), visit(NEST, ago=90000)], now=NOW).is_closed(VALLEY)
+        # NOW is 12:26: the day begins at 04:00, a task that comes at 04:00 looks again
+        four = 8 * 3600 + 26 * 60 + 40
+        for ago, closed in ((four - 60, True), (four + 60, False)):
+            assert CampStory(says(False), [visit(LIZARD, ago=ago)], fresh=False, now=NOW).is_closed(VALLEY) == closed
         # Nor empty ones without the condition
         assert not CampStory(says(None), [visit(FREE), visit(FREE)], now=NOW).is_closed(VALLEY)
 
@@ -101,16 +110,40 @@ class TestConfig:
 
     def test_from_the_files(self, config, monkeypatch):
         monkeypatch.setattr('tasks.kibo.camp_story.story_condition', lambda config: says(None))
-        now = time.time()
-        assert not CampStory.for_config(config).is_closed(VALLEY)
+        now = NOW
+
+        def is_closed():
+            return CampStory.for_config(config, now=now).is_closed(VALLEY)
+
+        assert not is_closed()
         ConfigFile(config, 'kibo_collect').save({
-            'learned': {'fight:100000:94,597': [3, 0], 'boss:12': [1, 0]}, 'looked': {'fight:100000:94,597': now - 60}})
-        assert not CampStory.for_config(config).is_closed(VALLEY)
-        ConfigFile(config, 'kibo').save({'spots': {
-            '100000:6101364': {'caught': 0, 'seen': 0, 'position': list(NEST), 'visits': 1, 'visit_time': now - 60}}})
-        assert CampStory.for_config(config).is_closed(VALLEY)
-        ConfigFile(config, 'kibo_farm').save({'learned': {'fight:500053:100000:94,597': [4, 1]}})
-        assert not CampStory.for_config(config).is_closed(VALLEY)
+            'look': LOOK, 'high': HIGH_LOOK, 'learned': {'fight:100000:94,597': [3, 0], 'boss:12': [1, 0]},
+            'looked': {'fight:100000:94,597': now - 60}})
+        assert not is_closed()
+        # 火烈鹰, nobody looked up there in 0.4.65
+        for high, closed in ((2, False), (HIGH_LOOK, True)):
+            ConfigFile(config, 'kibo').save({'look': LOOK, 'high': high, 'spots': {
+                '100000:6101364': {'caught': 0, 'seen': 0, 'position': list(NEST), 'visits': 1,
+                                   'visit_time': now - 60}}})
+            assert is_closed() == closed
+        ConfigFile(config, 'kibo_farm').save({
+            'look': LOOK, 'high': HIGH_LOOK, 'learned': {'fight:500053:100000:94,597': [4, 1]}})
+        assert not is_closed()
+
+    @pytest.mark.parametrize('answer', [False, None])
+    def test_the_farm_waits_for_the_next_day(self, config, monkeypatch, answer):
+        task = KiboCatch(config=Config('template', task='KiboCatch'),
+                         device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        delays = []
+        monkeypatch.setattr(task.config, 'task_delay', lambda **kwargs: delays.append(kwargs))
+        monkeypatch.setattr(task, 'ui_goto_main', lambda: None)
+        monkeypatch.setattr(task.config.KiboCatch, 'FarmSpecies', KiboSpecies.find('风灵苞').name)
+        monkeypatch.setattr(task.config.KiboCatch, 'FarmRotation', False)
+        state = CampStory(says(answer), [visit(LIZARD), visit(NEST)], now=NOW)
+        monkeypatch.setattr(CampStory, 'for_config', lambda config: state)
+        monkeypatch.setattr(FarmState, 'save', lambda self: None)
+        task.kibo_farm_run()
+        assert delays == [{'server_update': True}]
 
     @pytest.mark.parametrize('ago, closed', [(60, True), (90000, False)])
     def test_how_old_the_story_is(self, config, monkeypatch, ago, closed):

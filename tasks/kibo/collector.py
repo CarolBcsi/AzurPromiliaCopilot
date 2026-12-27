@@ -513,12 +513,13 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
 
         Returns:
             list[WorldBoss]: Those of the chosen maps that are the only one of such a species in the wild, or of one
-                whose camps gave nothing in BOSS_AFTER visits. Not the 幻域兽, they are the hardest fights there are
+                whose camps wait for the main story or gave nothing in BOSS_AFTER visits. Not the 幻域兽, they
+                are the hardest fights there are
         """
         if not self.config.KiboCollect.Bosses:
             return []
         tried = self.kibo_collect_state().tried
-        wanted = {s for s in first if blocked.get(s) == 'boss' or tried.get(s, 0) >= BOSS_AFTER}
+        wanted = {s for s in first if blocked.get(s) in ('boss', 'story') or tried.get(s, 0) >= BOSS_AFTER}
         planes = AREAS[self.config.KiboCollect.Area]
         return [boss for boss in WorldBoss.all() if boss.pet in wanted and boss.plane_id in planes
                 and boss.kind != 'phantom' and is_boss_catchable(boss)]
