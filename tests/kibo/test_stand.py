@@ -1,6 +1,7 @@
 """Standing outside of the alarm of kibo that attack by themselves"""
 import math
 from dataclasses import replace
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,7 +10,7 @@ import pytest
 from tasks.combat.field import SHUT_STEP_TURNS, FieldCombat
 from tasks.kibo import kibo as kibo_module
 from tasks.kibo import stand as stand_module
-from tasks.kibo.farm import FarmSpot
+from tasks.kibo.farm import STAND_BLOCKED, FarmSpot, KiboFarmMixin
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import CROSSHAIR, KiboCatch
 from tasks.kibo.plate import KiboPlate
@@ -188,6 +189,19 @@ class TestLook:
         main = There(at=(0., -60.))
         plates[:] = [main]
         assert main.kibo_look() is None and (0., 0.) not in main.log
+
+    def test_only_the_way_back_ends_at_the_first_thing(self):
+        # Short of the camp no plate shows: ended there, the camp would count as empty
+        walks = []
+        main = SimpleNamespace(goto=walks.append, minimap=SimpleNamespace(position=(0., -8.)), kibo_stand=None,
+                               is_special_here=lambda census=True: False, STOP_THRESHOLD=5.)
+        main._kibo_stand_goto = partial(KiboFarmMixin._kibo_stand_goto, main)
+        stand = Stand((0., -16.), (0., 0.), 16.)
+        KiboFarmMixin.kibo_stand_at(main, stand)
+        assert KiboFarmMixin.kibo_stand_into(main)
+        back, into = walks
+        assert back.position == stand.position and back.blocked_threshold == STAND_BLOCKED
+        assert into.position == stand.camp and into.blocked_threshold < STAND_BLOCKED
 
     def test_a_special_kibo_near(self, plates):
         main = There()

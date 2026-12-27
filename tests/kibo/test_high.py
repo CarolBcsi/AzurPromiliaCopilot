@@ -241,6 +241,12 @@ class TestLook:
         # The next one is seen again
         main.lost = ()
         assert main.kibo_look() is not None and not main.kibo_view_stuck
+        # One looked at level knows nothing of the lift that failed before
+        main.lost = range(99)
+        main.kibo = -40.
+        assert main.kibo_look() is None and main.kibo_unsure()
+        main.kibo_stand = STAND._replace(rise=0.)
+        assert main.kibo_look() is None and not main.kibo_unsure()
 
     def test_not_a_step_under_it(self, views):
         # From below there is nobody to see: no look round, no walk into the camp, and this place does show the camp
@@ -300,6 +306,12 @@ class TestSameView:
         assert is_view_same(image, np.roll(image, 8, axis=0))
         for px in (120, 300):
             assert not is_view_same(image, np.roll(image, px, axis=0))
+
+    def test_a_sky_without_clouds(self):
+        # It looks alike after every drag: one that was made must not be made again
+        sky = np.linspace(0, 90, 720)[:, None, None] + np.linspace(0, 40, 1280)[None, :, None] + (60, 90, 120)
+        noise = np.random.default_rng(1).integers(-3, 4, (720, 1280, 3))
+        assert not is_view_same(sky.astype(np.uint8), np.clip(sky + noise, 0, 255).astype(np.uint8))
 
 
 class TestWay:

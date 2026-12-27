@@ -84,8 +84,8 @@ AT_WILD_SPOT_METRES = 6.0
 STAND_FROM_HERE = 150.
 STAND_SLACK = 3.
 STAND_BACK_SECONDS = 8
-# On these few metres the first thing in the way ends the walk. The ways around it and a flight over it took 40 s for
-# 6 m, twice what the look there takes (live 12-27)
+# And the first thing in the way ends it. The ways around it and a flight over it took 40 s for 6 m, twice what the look
+# there takes (live 12-27). Not on the way into a camp: short of it no plate shows, and it would count as empty
 STAND_BLOCKED = 25.
 STAND_INTO_SECONDS = 10
 # Metres further out than the stand from which she still goes into the camp: a walk that ends short of it, STOP_BLOCKED,
@@ -1268,7 +1268,7 @@ class KiboFarmMixin(WalkLimitMixin):
         """
         self._kibo_stand_walks = True
         try:
-            self.goto(Waypoint(position, blocked_threshold=STAND_BLOCKED, **kwargs))
+            self.goto(Waypoint(position, **kwargs))
         finally:
             self._kibo_stand_walks = False
 
@@ -1281,7 +1281,8 @@ class KiboFarmMixin(WalkLimitMixin):
         here = self.minimap.position
         if here is not None and stand.rise is None and math.dist(here, stand.camp) < stand.metres - STAND_SLACK:
             logger.info(f'{math.dist(here, stand.camp):.0f} m from the camp, back to {stand.position}')
-            self._kibo_stand_goto(stand.position, threshold=2., timeout=STAND_BACK_SECONDS)
+            self._kibo_stand_goto(stand.position, threshold=2., timeout=STAND_BACK_SECONDS,
+                                  blocked_threshold=STAND_BLOCKED)
 
     def kibo_stand_into(self):
         """

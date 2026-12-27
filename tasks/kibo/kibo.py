@@ -651,6 +651,8 @@ class KiboCatch(
         """
         self.kibo_lock_off()
         self.kibo_bar_bearing = None
+        # Of this look, a stand whose view needs no lift knows nothing of it
+        self.kibo_view_stuck = False
         stand = self.kibo_stand_here()
         if stand is not None:
             bearing = self._kibo_look_stand(stand, wanted)
@@ -819,7 +821,7 @@ class KiboCatch(
         Returns:
             float | None: See kibo_look()
         """
-        found, lifts, self.kibo_view_stuck = None, 0, False
+        found, lifts = None, 0
         self._kibo_view_rest()
         level = self.device.image
         for lift in range(1, HIGH_LIFTS + 1):
