@@ -476,20 +476,21 @@ class TestKiboFight:
 
     @pytest.mark.parametrize('names, seconds', [(['Lv.35ELITE'], .2), (['Lv.35ELITE'], 1.5), ([''], .2)])
     def test_the_plate_of_an_elite_is_no_bar(self, clock, tmp_path, monkeypatch, names, seconds):
-        # Live 12-24 20:22, a camp: read as `Lv.63ELITE` for a name. It is fought like every enemy
+        # Live 12-24 20:22, a camp: read as `Lv.63ELITE` for a name. It has none, and nobody proved it an ordinary one:
+        # not a hit (test_elite_hold.py has those that may be hit)
         main, reads = self.elites(clock, monkeypatch, tmp_path, names, seconds=seconds)
         main.device.frame = main.device.image = self.plate()
         main.is_combo = lambda: True
         # The game's own auto battle is on in this picture, and would fight it without an input
         main.is_auto_fighting = lambda: False
         assert main.field_fight(timeout=8) == 'timeout'
-        assert any(kind == 'attack' for kind, *_ in main.inputs)
+        assert not any(kind == 'attack' for kind, *_ in main.inputs)
         assert reads and not main._field_boss_shown
 
-    @pytest.mark.parametrize('icons, result', [(True, 'timeout'), (False, 'unproven')])
-    def test_the_plate_below_the_icons(self, clock, tmp_path, monkeypatch, icons, result):
+    @pytest.mark.parametrize('icons', [True, False])
+    def test_the_plate_below_the_icons(self, clock, tmp_path, monkeypatch, icons):
         # A camp: with the icons at the top right over it, the plate looked like a bar with both ends, and `ELITE` was
-        # not read. With a real bar the game takes them away
+        # not read. With a real bar the game takes them away. A plate or a bar, not read it is not hit
         main, reads = self.elites(clock, monkeypatch, tmp_path, ['3FL'])
         plate = np.roll(frame('combat/enemy_golem'), (5, -130), (0, 1))
         plate[36:64, 780:850] = frame('combat/field_elite')[36:64, 780:850]
@@ -498,8 +499,9 @@ class TestKiboFight:
         main.device.frame = main.device.image = plate
         main.is_combo = lambda: True
         main.is_auto_fighting = lambda: False
-        assert main.field_fight(timeout=30) == result and reads
-        assert any(kind == 'attack' for kind, *_ in main.inputs) == icons
+        assert main.field_fight(timeout=30) == 'unproven' and reads
+        assert not any(kind == 'attack' for kind, *_ in main.inputs)
+        assert main._field_boss_shown == (not icons)
 
     def test_only_the_level_on_a_real_bar(self, clock, tmp_path, monkeypatch):
         # Whatever that is, it may be a special one: no strike
