@@ -3,6 +3,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
+import cv2
 import numpy as np
 import pytest
 
@@ -29,6 +30,12 @@ def _scene(monkeypatch, spec, frames):
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
         position=spec.pos[:2], similarity=.95, inlier=.8, camera=0., local=True, plane=spec.plane))
     ui.joystick = MagicMock()
+    ui.follower_state = lambda: ui.follower
+    ui.follower = 'away'
+    ui.follower_set = Mock(side_effect=lambda out: setattr(ui, 'follower', 'out' if out else 'away'))
+    ui.follower_later = Mock()
+    monkeypatch.setattr(scarecrow, 'chest_indicators', lambda ui: [])
+    monkeypatch.setattr(scarecrow, '_round_won', lambda ui: ui.device.image == 'banner')
     ui.handle_guide_card = lambda **kw: False
     ui._mg_try_start_intro_drawer = Mock()
     monkeypatch.setattr('tasks.explore.minigames.prompt.open_prompt', lambda *a, **kw: False)
@@ -46,8 +53,7 @@ def _scene(monkeypatch, spec, frames):
     monkeypatch.setattr(runner, 'find_safe_interact_row',
                         lambda img, **kw: ('修复稻草人', 'repair') if img == 'prompt' else None)
 
-    def combat(bars, no_burst=False):
-        # Every live frame of the defence is handed to the fight controller, with or without a bar
+    def combat(bars, no_burst=False, throttle=False):
         assert bars == (['enemy'] if ui.device.image == 'wave' else [])
         ui.actions.append(ui.device.image)
         return 'attack'
@@ -284,14 +290,58 @@ def _defence(monkeypatch, frames, pid=20396):
 
 
 @pytest.mark.parametrize('pid', [spec.id for spec in minigame_specs(types=[23])])
-def test_scarecrow_fights_every_live_frame_without_waiting_for_a_bar(monkeypatch, pid):
-    # 00:56:51-00:57:22 on PL20356: 9 inputs in 27.5s while two-frame bar checks failed over the wheat.
+def test_scarecrow_strikes_with_a_bar_now_or_a_second_ago(monkeypatch, pid):
+    # 20355 12-27 13:57:36: a skill with no bird in view, while wild kibo live around the post
     ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 3 + ['wave'] + ['quiet'] * 8 + ['end'] * 3, pid)
     assert ui.solve_t23_defense_wave(spec) == DONE
-    # Two ticking reads start the defence, then every frame is an input
-    assert ui.actions == ['repair'] + ['quiet', 'quiet', 'wave'] + ['quiet'] * 8 + ['chest']
+    assert ui.actions == ['repair', 'wave', 'quiet', 'chest']
     ui.control_reset.assert_called_once_with(keep_team=True, record_ocr=False)
     ui.control_end.assert_called_once_with()
+
+
+@pytest.mark.parametrize('after', ['banner', 'chest', 'nothing'])
+def test_scarecrow_an_early_end_is_won_with_the_banner_or_the_chest(monkeypatch, after):
+    end = {'banner': ['failed', 'banner'], 'chest': ['failed'] * 3 + ['chest'], 'nothing': ['failed'] * 9}[after]
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 4 + end)
+    ui.follower = 'out'
+    monkeypatch.setattr(scarecrow, 'chest_indicators',
+                        lambda ui: [SimpleNamespace(distance=1)] if ui.device.image == 'chest' else [])
+    ends = []
+    ui.follower_set.side_effect = lambda out: ends.append((ui.device.image, out))
+    assert ui.solve_t23_defense_wave(spec) == (FAILED if after == 'nothing' else DONE)
+    assert ui.actions == ['repair'] + ['wave'] * 3 + ['chest'] * (after != 'nothing')
+    # The own kibo is away before anything else
+    assert ends == [('banner' if after == 'banner' else 'failed', False)]
+    ui.follower_later.assert_called_once_with()
+
+
+@pytest.mark.parametrize('before, after, sets, later', [
+    ('away', 'away', 0, 0), ('out', 'out', 1, 1), ('out', '', 1, 1), ('', '', 1, 0), ('away', '', 1, 0)])
+def test_the_own_kibo_is_put_away_and_comes_back_only_if_it_was_out(before, after, sets, later):
+    ui = SimpleNamespace(is_in_main=lambda: True, follower_state=lambda: after, follower_set=Mock(),
+                         follower_later=Mock())
+    scarecrow._kibo_away(ui, before)
+    assert ui.follower_set.call_args_list == [((False,),)] * sets and ui.follower_later.call_count == later
+
+
+def test_scarecrow_the_own_kibo_is_away_when_a_special_one_shows(monkeypatch):
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 6)
+    ui.follower = 'out'
+    ui.field_special_kibo = lambda: 'rare' if ui.now >= 6 else None
+    assert ui.solve_t23_defense_wave(spec) == SKIP
+    assert ui.follower == 'away'
+
+
+@pytest.mark.parametrize('distance, there', [(5, True), (0, True), (19, False)])
+def test_scarecrow_sees_the_chest_of_an_earlier_round_from_the_post(monkeypatch, distance, there):
+    # 20355 12-27 14:00: 94 s at the post with the chest 6 m away on the HUD, its row shows from about 4 m
+    spec = minigame_spec(20355)
+    ui = _scene(monkeypatch, spec, ['empty'] * 12)
+    monkeypatch.setattr(scarecrow, 'chest_indicators', lambda ui: [SimpleNamespace(distance=distance)])
+    ui._mg_face_nearby = Mock()
+    monkeypatch.setattr(scarecrow, '_face_post', lambda *a: None)
+    assert ui.solve_t23_defense_wave(spec) == (DONE if there else FAILED)
+    assert ui.actions == ['chest'] * there
 
 
 def test_scarecrow_reads_the_clock_every_few_seconds_once_running(monkeypatch):
@@ -302,7 +352,7 @@ def test_scarecrow_reads_the_clock_every_few_seconds_once_running(monkeypatch):
 
 
 def test_scarecrow_lost_before_the_end_never_goes_to_the_chest(monkeypatch):
-    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 4 + ['failed'] * 3)
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 4 + ['failed'] * 3)
     assert ui.solve_t23_defense_wave(spec) == FAILED
     assert 'chest' not in ui.actions
     ui.control_end.assert_called_once_with()
@@ -310,11 +360,11 @@ def test_scarecrow_lost_before_the_end_never_goes_to_the_chest(monkeypatch):
 
 @pytest.mark.parametrize('when', ['before', 'during'])
 def test_scarecrow_special_kibo_always_leaves(monkeypatch, when):
-    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 6)
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 6)
     start = 3 if when == 'before' else 6
     ui.field_special_kibo = lambda: 'rare' if ui.now >= start else None
     assert ui.solve_t23_defense_wave(spec) == SKIP
-    assert ui.actions == ['repair'] + ['quiet'] * (0 if when == 'before' else 2)
+    assert ui.actions == ['repair'] + ['wave'] * (0 if when == 'before' else 2)
 
 
 @pytest.mark.parametrize('level, real', [(0, False), (5, False), (9, True)])
@@ -326,7 +376,7 @@ def test_scarecrow_plate_needs_its_level_text(level, real):
 
 
 def test_scarecrow_returns_only_from_a_steady_reading(monkeypatch):
-    ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 8)
+    ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 8)
     away = (anchor[0] + 16., anchor[1])
     path = {5: (anchor[0] + 16.9, anchor[1]), 6: away, 7: away}
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
@@ -337,7 +387,7 @@ def test_scarecrow_returns_only_from_a_steady_reading(monkeypatch):
     assert ui.solve_t23_defense_wave(spec) == FAILED
     # 5: still moving after a skill, 6: moved 0.9 m since, 7: steady, one pulse back
     assert steps == [7.]
-    assert ui.actions == ['repair', 'quiet'] + ['quiet'] * 3
+    assert ui.actions == ['repair', 'wave'] + ['wave'] * 3
 
 
 def test_scarecrow_walks_back_from_far(monkeypatch):
@@ -361,11 +411,32 @@ def test_scarecrow_quiet_view_turns_to_the_current_lane(monkeypatch):
     view = scarecrow._lane_view(anchor, spawns, 0., 10)
     turns = [c.args[0] for c in ui.joystick.camera_turn.call_args_list]
     expected = scarecrow._view_turn(0., view)
-    assert turns and all(t == expected for t in turns) if expected is not None else not turns
+    assert turns[0] == expected and len(turns) == 3
+
+
+def test_scarecrow_quiet_view_looks_for_the_birds_at_the_post_when_the_lane_is_empty():
+    plan = scarecrow.GuardPlan(1, 'hold', (0., 0., 0.), [(0., 18., 0.)] * 4, 10)
+    at = SimpleNamespace(position=(0., 11.), camera=0.)
+    assert scarecrow._quiet_view(plan, at, 5.) in (100., -100.)
+    assert scarecrow._quiet_view(plan, replace_at(at, camera=180.), 5.) in (100., -100.)
+    assert scarecrow._quiet_view(plan, replace_at(at, position=(0., 2.)), 5.) is None
+
+
+def replace_at(at, **changes):
+    return SimpleNamespace(**{**vars(at), **changes})
+
+
+@pytest.mark.parametrize('name, won', [('won_day', True), ('won_night', True), ('lost', False)])
+def test_scarecrow_the_banner_tells_a_won_round(name, won):
+    # 20355 12-27 with 47.83 s left, 20352 12-21 with 45.70 s, and 20394 12-14: lost, two birds still there
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    ui.device = SimpleNamespace(stuck_record_add=Mock(), image=cv2.cvtColor(
+        cv2.imread(f'collection/explore/scarecrow/{name}.webp'), cv2.COLOR_BGR2RGB))
+    assert bool(scarecrow._round_won(ui)) is won
 
 
 def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_keeps_lock_on(monkeypatch):
-    ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 6)
+    ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 6)
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=(anchor[0] + 19., anchor[1]) if ui.now == 5 else anchor[:2], similarity=.95, inlier=.8, camera=0.,
         local=True, plane=spec.plane)
@@ -374,7 +445,7 @@ def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_keeps_lock_on(monke
     locks = []
     step = ui.control_step
 
-    def control_step(bars, no_burst=False):
+    def control_step(bars, no_burst=False, throttle=False):
         locks.append(ui._manual_locked)
         return step(bars)
 
@@ -435,7 +506,7 @@ def test_scarecrow_taps_lock_on_again_every_cycle_while_birds_are_in_view(monkey
     ui._manual_locked = False
     taps = []
 
-    def control_step(bars, no_burst=False):
+    def control_step(bars, no_burst=False, throttle=False):
         if bars and not ui._manual_locked:
             ui._manual_locked = True
             taps.append(ui.now)
@@ -514,9 +585,9 @@ def test_scarecrow_keeps_the_ultimate_and_the_kibo_for_two_birds(monkeypatch):
     live = ('quiet', 'wave', 'pair')
     ui.appear = lambda a, **kw: a == scarecrow.MG_SUBMAP_CHALLENGE_CHECK and ui.device.image in live
     seen = []
-    ui.control_step = lambda bars, no_burst=False: seen.append((len(bars), no_burst)) or 'attack'
+    ui.control_step = lambda bars, no_burst=False, throttle=False: seen.append((len(bars), no_burst)) or 'attack'
     ui.solve_t23_defense_wave(spec)
-    assert (0, True) in seen and (1, True) in seen and (2, False) in seen
+    assert (1, True) in seen and (2, False) in seen
 
 
 def test_scarecrow_steps_off_a_flat_post_it_stands_on(monkeypatch):
@@ -535,17 +606,33 @@ def test_scarecrow_steps_off_a_flat_post_it_stands_on(monkeypatch):
 
 @pytest.mark.parametrize('kind, held', [('attacker', False), ('ordinary', False), ('unknown', True)])
 def test_scarecrow_only_an_unread_plate_holds_the_strike(monkeypatch, kind, held):
-    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 7 + ['end'] * 3)
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 7 + ['end'] * 3)
     _name_plates(monkeypatch, lambda: kind if 6 <= ui.now <= 7 else None)
+    bar = SimpleNamespace(center=(640, 200), w=60)
+    monkeypatch.setattr(scarecrow, '_wave_bars', lambda image: [bar] if image == 'wave' else [])
+    ui.control_step = lambda bars, **kw: ui.actions.append(ui.device.image) or 'attack'
     assert ui.solve_t23_defense_wave(spec) == DONE
-    assert ui.actions == ['repair'] + ['quiet'] * (4 if held else 6) + ['chest']
+    assert ui.actions == ['repair'] + ['wave'] * (4 if held else 6) + ['chest']
+
+
+def test_scarecrow_beside_an_unread_plate_only_single_hits(monkeypatch):
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 7 + ['end'] * 3)
+    _name_plates(monkeypatch, lambda: 'unknown' if 6 <= ui.now <= 7 else None)
+    bar = SimpleNamespace(center=(1000, 200), w=60)
+    monkeypatch.setattr(scarecrow, '_wave_bars', lambda image: [bar] if image == 'wave' else [])
+    seen = {}
+    ui.control_step = lambda bars, no_burst, throttle: seen.update({ui.now: (throttle, ui._manual_locked)}) or 'attack'
+    ui._manual_locked = False
+    assert ui.solve_t23_defense_wave(spec) == DONE
+    # No lock-on tap either, it could take the kibo of the plate
+    assert seen[5.] == (False, False) and seen[6.] == seen[7.] == (True, True) and not seen[9.][0]
 
 
 def test_scarecrow_a_special_kibo_read_in_the_round_ends_it(monkeypatch):
-    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 7 + ['end'] * 3)
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 7 + ['end'] * 3)
     _name_plates(monkeypatch, lambda: 'special' if ui.now >= 6 else None)
     assert ui.solve_t23_defense_wave(spec) == SKIP
-    assert ui.actions == ['repair'] + ['quiet'] * 2
+    assert ui.actions == ['repair'] + ['wave'] * 2
     assert ui.control_end.called
 
 

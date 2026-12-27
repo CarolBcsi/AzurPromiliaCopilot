@@ -9,8 +9,9 @@ bevtree_puzzle_time_limit_guard_monster and ast_behavior_enemy_02):
 - TimeLimitGuardMainNode wins at GuardTime, or at once when every attacker is dead (autoSuccessAfterKillAllEnemy);
   it fails when the guarded unit's HP ratio reaches FailHpRatio 0.
 - The guarded unit is the ally group 23108 (enemy 311000) at the post: Lv.40 at world difficulty 2 (the lowest of
-  map 101), HP template 0.5x, about 1.6k HP. A 柔风鹰 (Lv.51, ATK about 544) ends it in a few hits. Killing all
-  twelve birds (about 150k HP) is out of reach, surviving the 90 s is the way.
+  map 101), HP template 0.5x, about 1.6k HP. A 柔风鹰 (Lv.51, ATK about 544) ends it in a few hits.
+- Three rounds were won early, all birds dead with 35 to 48 s left (20352 and 20396 12-21, 20355 12-27), and booked as
+  lost: the end shows the banner CHALLENGE COMPLETE!! and 3 s later the chest. A lost one shows neither (20394 12-14).
 - A spawned bird walks toward the guard at its world run speed (2 m/s) and enters battle. Its battle target comes
   from EnemyTargetSelector (CD 5 s, onDamagedByNotCurTarget): a bird picks its target again when anything other
   than its target damages it. 12 lost defences at the post (12-13..12-16) show exactly that: the elite the
@@ -31,10 +32,11 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from assets.explore.asset import MG_CHALLENGE_COMPLETE, MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
 from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
+from tasks.chest.indicator import chest_indicators
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP
@@ -52,7 +54,7 @@ ATTACKER_ENEMIES = (310031, 310032)
 FAR_RETURN = 19.
 # Seconds between clock reads once the defence runs
 CLOCK_INTERVAL = 2.
-# Seconds without a bar or a combo before the view turns to the lane of the current wave
+# Seconds between two turns of the view while no bird is in view
 QUIET_TURN = 2.5
 
 # How each field is defended, flipped per challenge by the coordinator for live comparison:
@@ -60,10 +62,17 @@ QUIET_TURN = 2.5
 # - 'hold': stay within HOLD_RADIUS of the post. Five strategies of that kind lost at the same rate (12-13..12-16):
 #   the birds nobody hit never left the post.
 GUARD_MODE = {}
-# Not started for a player since 12-22: no round was ever won, the best one lasted 52 of its 87 s (20396, 12-21), and a
-# lost one gives nothing. A wave script sets it to try a new defence; True for everyone after the first live win.
+# Not started for a player since 12-22. Three rounds won until 12-27 were taken for lost, see above, so nobody knows how
+# often this defence wins. A wave script sets it to try; True for everyone when it is shown to win.
 # Whether what stands there may be struck at all is another question, asked with minigame_attacks().
 PLAYED = False
+# A strike needs a bar of the round on this look or this many seconds ago. 20355 12-27 13:57:36: a skill with no bird,
+# no combo and no lock in view, and wild kibo live around the posts
+BAR_FRESH = 1.
+# Seconds for the chest of a won round to show: 3 s after the clock stopped at 20355 12-27
+CHEST_SHOWS = 5.
+# Metres the HUD may tell more or less than the map to the chest, the ground is uneven
+CHEST_OFF = 3.
 # 20396 18:56 (frames 01:17:27-01:15:64): standing at the post the character was idle for 3 s, COMBO frozen at 22,
 # while the Lv.53 elite and a 柔风鹰 hovered 8-10 m away and the post kept losing HP. The fliers hit the post from
 # range: the character must go to them. Fight anywhere within 14 m with lock-on, return only past 18 m.
@@ -235,6 +244,22 @@ def _view_turn(camera, view):
     return max(-100., min(100., delta * .87))
 
 
+def _quiet_view(plan, fix, elapsed):
+    """
+    No bird in view: to the spawn of the latest trio, and when she looks there already, to the post they go for
+
+    Returns:
+        float | None: Degrees to turn the view, None to leave it
+    """
+    lane = plan.lane(elapsed)
+    to = plan.spawns[lane] if lane is not None else None
+    view = bearing(plan.anchor, to) if to else _lane_view(plan.anchor, plan.spawns, elapsed, plan.interval)
+    turn = _view_turn(fix.camera, view)
+    if turn is None and math.dist(fix.position, plan.anchor[:2]) > POST_RADIUS:
+        turn = _view_turn(fix.camera, bearing(fix.position, plan.anchor))
+    return turn
+
+
 def _plate_level(image, plate):
     """
     A kibo plate has a white Lv.NN left of its card icon. 20355 07:12: a 0.71 icon match on a far hillside
@@ -370,6 +395,53 @@ def _active(ui):
     return ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.68) and _remaining(ui) is not None
 
 
+def _round_won(ui):
+    """The banner CHALLENGE COMPLETE!!, at rest for some .7 s of the 1.4 s it shows"""
+    return getattr(ui.device.image, 'shape', None) == (720, 1280, 3) and ui.appear(MG_CHALLENGE_COMPLETE)
+
+
+def _chest_shown(ui, spec, off=CHEST_OFF):
+    """
+    Returns:
+        bool: If the HUD shows a closed chest about as far away as the one of this round stands
+    """
+    pos, here = spec.object_world_pos(spec.objects_by_tag('chest')[0]), _position(ui)
+    if here is None:
+        return False
+    gap = math.dist(here, pos[:2])
+    return any(not i.distance or abs(i.distance - gap) <= off for i in chest_indicators(ui))
+
+
+def _chest_comes(ui, spec):
+    """
+    Returns:
+        bool: If the chest of a won round shows. The buttons of the fight cover digits, 11 m read 1: any distance will
+            do, the walk goes to the place of this one
+    """
+    for _ in ui.loop(skip_first=False, timeout=Timer(CHEST_SHOWS, count=4)):
+        if ui.is_in_main() and _chest_shown(ui, spec, off=math.inf):
+            return True
+    return False
+
+
+def _kibo_away(ui, before):
+    """
+    The own kibo goes on fighting what is near. 20355 12-27: 4 s after the round, without any input, it began a fight
+    of its own, 12 hits, while wild kibo stood 18 m off on its side. It comes back after the next teleport.
+
+    Args:
+        before (str): follower_state() before the round
+    """
+    if not ui.is_in_main():
+        return
+    state = ui.follower_state()
+    if state == 'away':
+        return
+    ui.follower_set(False)
+    if 'out' in (state, before):
+        ui.follower_later()
+
+
 def _face_post(ui, dummy, duration):
     """A short step toward the post, whatever the arrow reading says about the facing."""
     from tasks.map.control.joystick import walk_pulse
@@ -439,6 +511,10 @@ def _start(ui, spec, dummy, reader=None):
             ui.device.click(row[1])
             return 'triggered'
         empty = empty + 1 if not row else 0
+        if empty == 2 and _chest_shown(ui, spec):
+            # 20355 12-27 14:00: the chest of a round booked as lost stood 6 m from the post, too far for its row
+            logger.info(f'T23 pl={spec.id}: the defence chest stands there, no scarecrow to investigate')
+            return 'chest'
         if empty == 2 and not faced:
             if spec.id == 20396 and game_lang() == 'cn':
                 from tasks.explore.minigames.scarecrow_entry import face_and_verify
@@ -575,8 +651,8 @@ class GuardPlan:
 
 
 def unplayed_log():
-    logger.warning('守护稻草人：目前的打法还没有赢过一次，先不打 / '
-                   'Scarecrow defence: never won with the current way to play it, left out for now')
+    logger.warning('守护稻草人：打法还在改进，先不打 / '
+                   'Scarecrow defence: the way to play it is still being worked on, left out for now')
 
 
 def defend_scarecrow(ui, spec):
@@ -608,6 +684,7 @@ def defend_scarecrow(ui, spec):
             or math.dist(spec.object_world_pos(friendly[0])[:2], anchor[:2]) > 1):
         return SKIP
     reader = PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES))
+    follower = ui.follower_state()
     state = _start(ui, spec, anchor, reader)
     if state in (FAILED, SKIP):
         return state
@@ -623,8 +700,9 @@ def defend_scarecrow(ui, spec):
     missing = 0
     hp = None
     next_clock = next_turn = start
-    last_hit = last_lock = start
-    holding = False
+    last_lock = start
+    last_bar = -math.inf
+    won = holding = False
     seen = 0
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
@@ -647,14 +725,11 @@ def defend_scarecrow(ui, spec):
                 if manual:
                     ui.control_release()
                 if deadline is not None:
+                    won = _round_won(ui)
                     if not missing:
                         lost_at = now
                     missing += 1
-                    if missing >= 3 and now - lost_at >= 1.5:
-                        if lost_at < deadline - 2.:
-                            logger.warning(f'T23 pl={spec.id}: guard lost with {deadline - lost_at:.1f}s left, '
-                                           f'scarecrow last at {hp}%, {plan.summary()}')
-                            return FAILED
+                    if won or missing >= 3 and now - lost_at >= 1.5:
                         break
                 continue
             missing = 0
@@ -754,8 +829,19 @@ def defend_scarecrow(ui, spec):
                     previous = None
                 continue
             holding = False
-            if bars or ui.is_combo():
-                last_hit = now
+            if bars:
+                last_bar = now
+            if now - last_bar > BAR_FRESH:
+                if manual:
+                    ui.control_release()
+                if located and now >= next_turn:
+                    view = _quiet_view(plan, fix, guard - (deadline - now))
+                    if view is not None:
+                        logger.info(f'T23 pl={spec.id}: no bird in view, {fix.camera:.0f}° turn {view:+.0f}°')
+                        ui.joystick.camera_turn(view)
+                        previous = None
+                    next_turn = now + QUIET_TURN
+                continue
             if not manual:
                 manual = True
                 ui.control_reset(keep_team=True, record_ocr=False)
@@ -767,27 +853,26 @@ def defend_scarecrow(ui, spec):
                 last_lock = now
             # The ultimate and the kibo (a taunting kibo on the combat squad, runner.mg_team_combat) are kept for
             # two birds and more on screen: a trio arriving, not the last bird of one
-            action = ui.control_step(bars, no_burst=len(bars) < BURST_BARS)
+            if unread:
+                # Neither a lock-on tap nor anything with an area, only single hits clear of the plate
+                ui._manual_locked = True
+            action = ui.control_step(bars, no_burst=len(bars) < BURST_BARS, throttle=unread)
             if action in ('switch', 'ultimate', 'skill', 'kibo'):
                 logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars')
-            if located and now - last_hit >= QUIET_TURN and now >= next_turn:
-                lane = plan.lane(guard - (deadline - now))
-                view = (bearing(anchor, spawns[lane]) if lane is not None
-                        else _lane_view(anchor, spawns, guard - (deadline - now), interval))
-                turn = _view_turn(fix.camera, view)
-                if turn is not None:
-                    logger.info(f'T23 pl={spec.id}: quiet, view {fix.camera:.0f}° turn {turn:+.0f}° to the lane')
-                    ui.control_release()
-                    ui.joystick.camera_turn(turn)
-                    previous = None
-                next_turn = now + QUIET_TURN
         else:
             return FAILED
     finally:
         if manual:
             ui.control_end()
             ui.device.screenshot_interval_set()
+        _kibo_away(ui, follower)
 
+    if won:
+        logger.info(f'T23 pl={spec.id}: won, CHALLENGE COMPLETE')
+    elif lost_at < deadline - 2. and not _chest_comes(ui, spec):
+        logger.warning(f'T23 pl={spec.id}: guard lost with {deadline - lost_at:.1f}s left, scarecrow last at {hp}%, '
+                       f'{plan.summary()}')
+        return FAILED
     logger.info(f'T23 pl={spec.id}: defence over, {plan.summary()}')
     here = _position(ui)
     if here is None or math.dist(here, anchor[:2]) > spec.range:

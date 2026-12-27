@@ -99,6 +99,19 @@ MG_CHALLENGE_CHECK = Asset(
         ),
     )
 )
+# The banner CHALLENGE COMPLETE!! of a won challenge, its first letters where they come to rest
+MG_CHALLENGE_COMPLETE = Asset(
+    path=_path_, name='MG_CHALLENGE_COMPLETE',
+    search=(286, 176, 612, 261),
+    match=Template.match_template_luma,
+    similarity=0.75,
+    template=lambda: (
+        Template(
+            area=(306, 196, 592, 241), color=(221, 189, 140)
+            # source='~challenge_complete_masked.webp'
+        ),
+    )
+)
 # PL20406 score star on the sunlit bank
 MG_CLOUD_BANK_STAR = Asset(
     path=_path_, name='MG_CLOUD_BANK_STAR',
