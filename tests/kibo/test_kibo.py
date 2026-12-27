@@ -346,8 +346,7 @@ class TestKiboCodexOrder:
         turns = []
         catch_calls = []
         main.kibo_look = lambda **kwargs: (look_calls.append(1) or None)
-        main.joystick = SimpleNamespace(camera=0, camera_turn=lambda deg: turns.append(deg),
-                                        camera_rest=lambda: None)
+        main.joystick = SimpleNamespace(camera=0, camera_turn_rest=lambda deg: turns.append(deg) or deg)
         catch_results = ['none', 'caught']
 
         def _fake_catch(**kw):

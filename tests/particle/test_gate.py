@@ -11,6 +11,7 @@ from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.explore.minigames import challenge_plates
 from tasks.explore.minigames.camp_labels import Label
 from tasks.kibo.plate import KiboPlate
+from tasks.map.control.joystick import Turned
 from tasks.map.route.target import RouteTarget
 from tasks.map.world.world import SKIP
 from tasks.particle import farm
@@ -466,7 +467,7 @@ def test_where_a_plate_that_was_not_read_is_after_a_turn_or_a_walk(monkeypatch):
     assert after(700, 1.)[0] == [(None, None)] * 2
     ui, _ = _look_on(monkeypatch)
     ui._particle_unsure = farm.UnsurePlate(640, 300, 1, 100., reads=1),
-    monkeypatch.setattr(ParticleFarm, 'joystick', SimpleNamespace(camera_turn=lambda degree: None))
+    monkeypatch.setattr(ParticleFarm, 'joystick', SimpleNamespace(camera_turn_rest=lambda degree: Turned(degree, True)))
     ParticleFarm.particle_turn(ui, farm.TURN_AROUND)
     assert _unsure(ui) == [(None, None)] and not ui._particle_unsure[0].reads and not ui.is_particle_stay()
 

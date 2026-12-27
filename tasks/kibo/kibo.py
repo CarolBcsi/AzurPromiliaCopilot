@@ -48,7 +48,7 @@ from tasks.kibo.hunt import fogged_regions, missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, kibo_plates_fast, plate_level, plate_scale
-from tasks.kibo.plate_view import PLATE_FAR_METRES, PLATE_NEAR, is_view_same, plate_metres
+from tasks.kibo.plate_view import PLATE_FAR_METRES, PLATE_NEAR, plate_metres
 from tasks.kibo.shiny import catch_plates, is_rare_name, is_shiny_name, plate_name
 from tasks.kibo.shut import FIGHT
 from tasks.kibo.special import RARE_SPECIES
@@ -58,6 +58,7 @@ from tasks.kibo.target import (
     KIBO_PLANES, LEVEL_MARGIN, LEVEL_UNSURE, PLATELESS_SPECIES, SPOT_SECONDS, KiboSpotLog, camp_species, has_camp,
     kibo_camps, kibo_spots, near_camps, spot_prior, spot_seconds, target_species)
 from tasks.map.control.camera_drag import TURN_SECONDS
+from tasks.map.control.view_same import is_view_same
 from tasks.map.keywords import Teleport
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff, view_angle, view_spot
@@ -837,9 +838,9 @@ class KiboCatch(
             if stand is None and lift < HIGH_LIFTS:
                 continue
             for k in range(turns if lift == HIGH_LIFTS else 1):
-                if k:
-                    self.joystick.camera_turn(360 / turns)
-                    self.joystick.camera_rest()
+                if k and not self.joystick.camera_turn_rest(360 / turns).seen:
+                    # That side was not looked at
+                    self.kibo_view_stuck = True
                 found = self._kibo_look_frames(
                     wanted, stand, pitch=VIEW_PITCH + HIGH_LIFT * lift,
                     seconds=LIFT_LOOK_SECONDS if turns == 1 else FLYING_LOOK_SECONDS)
@@ -1066,8 +1067,7 @@ class KiboCatch(
         if card == 'cheapest':
             min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
         if res == 'none' and hasattr(self, 'joystick'):
-            self.joystick.camera_turn(180)
-            self.joystick.camera_rest()
+            self.joystick.camera_turn_rest(180)
             if min_idx > 0:
                 extra['card_min_index'] = min_idx
             res = self.catch(card=card, reserve=reserve, sweep=wild_fly_sweep, use_plates=False, **extra)

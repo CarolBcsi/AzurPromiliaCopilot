@@ -18,6 +18,7 @@ from tasks.kibo.special_catch import (
     CATCH_METRES, LIFT_DEGREES, LOST_LOOKS, VIEW_FOCAL, VIEW_PITCH, SpecialKiboCatch, kibo_layer, place_by_distances,
     way_left)
 from tasks.map.control.control import MapControl
+from tasks.map.control.joystick import Turned
 from tasks.map.resource.resource import angle_diff, bearing, distance
 
 
@@ -46,7 +47,7 @@ class Place(SpecialKiboCatch):
                                                    update_rotation=lambda image: self.heading)
         if hidden:
             self.minimap.position = None
-        self.__dict__['joystick'] = SimpleNamespace(camera_turn=self.turn, camera_rest=lambda: None)
+        self.__dict__['joystick'] = SimpleNamespace(camera_turn_rest=lambda d: self.turn(d) or Turned(d, True))
         self.walks, self.reports, self.turns, self.sunk, self.lifts = [], [], [], [], []
         self.heading, self.rides = camera if heading is None else heading, 0
         # Metres the marker shows on foot and on the mount, and if she is in the air
@@ -703,7 +704,7 @@ def test_far_off(on_the_minimap, degrees, icon, height):
 def test_the_view_does_not_turn(on_the_minimap, icon):
     """No round ends where it began: its figure on the minimap tells the way, without it she does not go anywhere"""
     main = on_the_minimap.place = Place(around(275, 74), camera=208., icon=icon)
-    main.joystick.camera_turn = main.turns.append
+    main.joystick.camera_turn_rest = lambda d: main.turns.append(d) or Turned(d, True)
     main.camera_set = lambda *args, **kwargs: False
     main.special_approach()
     if icon:
@@ -714,7 +715,7 @@ def test_the_view_does_not_turn(on_the_minimap, icon):
 
 def test_her_place_is_not_known_and_the_view_does_not_turn(on_the_minimap):
     main = on_the_minimap.place = Place(around(275, 74), camera=208., hidden=1000)
-    main.joystick.camera_turn = main.turns.append
+    main.joystick.camera_turn_rest = lambda d: main.turns.append(d) or Turned(d, True)
     main.special_approach()
     assert not main.walks and main.rides <= special_catch.SAME_LOOKS
 
@@ -869,6 +870,20 @@ def test_not_gone_while_its_plate_is_behind_her():
     assert not main.special_gone()
     main.there, main.special_quiet = False, lambda seconds: True
     assert main.special_gone()
+
+
+@pytest.mark.parametrize('missed', [(0, 1, 2), (1,)])
+def test_not_told_gone_after_turns_that_were_not_taken(missed):
+    # Nothing shows on what she sees, and a side is left that she did not see
+    main = Place(around(180, 4), camera=0.)
+    main.special_quiet = lambda seconds: True
+
+    def turn(degree):
+        seen = len(main.turns) not in missed
+        main.turns.append(degree)
+        return Turned(degree if seen else 0., seen)
+    main.joystick.camera_turn_rest = turn
+    assert main.special_gone() is None and len(main.turns) == 3
 
 
 def test_withdraw_until_calm():

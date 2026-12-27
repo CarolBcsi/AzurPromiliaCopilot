@@ -1246,13 +1246,16 @@ class SpecialKiboCatch(SpecialWay):
     def special_look_aside(self, turn):
         """
         Turn the camera, and remember where it looks now.
+
+        Returns:
+            bool: If it is known to look there. A side that was only ordered was not looked at
         """
         known = self.special_view()
+        turn, seen = self.joystick.camera_turn_rest(turn)
         self._special_aside = self._special_aside[0] - turn, self._special_aside[1]
-        self.joystick.camera_turn(turn)
-        self.joystick.camera_rest()
         if known is not None:
             self.map_camera = (known + turn) % 360
+        return seen
 
     def special_lift_view(self, lifts=1.):
         """
@@ -2525,11 +2528,14 @@ class SpecialKiboCatch(SpecialWay):
             return self.special_quiet(GONE_SECONDS) and self.special_gone_from_off()
         if not self.special_quiet(FIGHT_HIDES + GONE_SECONDS):
             return False
+        around = True
         for _ in range(3):
-            self.special_look_aside(90)
+            around &= self.special_look_aside(90)
             if not self.special_quiet(GONE_SECONDS):
                 return False
-        return True
+        if not around:
+            logger.info('Special kibo: not every side was looked at, that it is gone is not proven')
+        return around or None
 
     def special_gone_from_off(self):
         """

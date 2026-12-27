@@ -23,6 +23,7 @@ from tasks.kibo.special_catch import AIM_ABOVE, AIM_ABOVES, AIM_ASIDE, AIM_LOOK,
 from tasks.kibo.special_plate import (
     STAR_AREA, SpecialPlate, glow_candidates, is_special_word, name_row, read_special,
     special_fight_plates, special_plate_read, special_plates, track_special)
+from tasks.map.control.joystick import Turned
 
 
 def load(name):
@@ -373,7 +374,7 @@ class Walker(SpecialKiboCatch):
         minimap = SimpleNamespace(plane=100000, position=position)
         minimap.update = lambda image: SimpleNamespace(position=minimap.position, camera=camera)
         self.__dict__['minimap'] = minimap
-        self.__dict__['joystick'] = SimpleNamespace(camera_turn=self.turns.append, camera_rest=lambda: None)
+        self.__dict__['joystick'] = SimpleNamespace(camera_turn_rest=lambda d: self.turns.append(d) or Turned(d, True))
 
     def is_in_main(self):
         return True

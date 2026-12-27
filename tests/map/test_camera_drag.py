@@ -7,6 +7,7 @@ import random
 import statistics
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 
@@ -473,3 +474,89 @@ def test_one_picture_read_twice(monkeypatch):
     view.image = np.zeros(1)
     walker._camera_seen(45., view.now, (0., 0.))
     assert drag.drag is None and len(drag.turns) == len(learnt) + 1
+
+
+class Turning:
+    """A View whose pictures show it: the drags of `dead` are not taken, the first one is `late` seconds late"""
+
+    def __init__(self, monkeypatch, dead=(), late=0., cone=True, plain=False, seed=1):
+        self.view = view = View(monkeypatch, look=.12, noise=0., lag=(late, late + .01), takes=.1)
+        self.walker, self.cone, self.plain = Walker(view), cone, plain
+        rng = np.random.default_rng(seed)
+        self.world = cv2.resize(rng.integers(0, 255, (24, 120), np.uint8), (3600, 720), interpolation=cv2.INTER_CUBIC)
+        view.joystick.camera_drag = known()
+        send, shoot = view.maatouch_send, view.screenshot
+
+        def maatouch_send(builder):
+            view.held = len(view.drags) in dead
+            send(builder)
+            view.lag = 0., .01
+
+        def screenshot():
+            shoot()
+            view.image = self.picture()
+        view.maatouch_send, view.screenshot = maatouch_send, screenshot
+        view.joystick.look = self.look
+        screenshot()
+        self.look()
+
+    def picture(self):
+        if self.plain:
+            return np.full((720, 1280, 3), 120, np.uint8)
+        at = int(self.view.view() * 10)
+        return np.repeat(np.roll(self.world, -at, axis=1)[:, :1280, None], 3, axis=2)
+
+    def look(self):
+        if self.cone:
+            self.walker.camera = self.view.view() if self.cone is True else self.cone(self.view)
+            self.walker.update(None)
+
+    def turn(self, degree):
+        return self.view.joystick.camera_turn_rest(degree)
+
+
+@pytest.mark.parametrize('cone', [True, False])
+class TestTurnTaken:
+    """The view cone tells it, or the scene where there is none"""
+
+    def test_taken(self, monkeypatch, cone):
+        turning = Turning(monkeypatch, cone=cone)
+        degrees, seen = turning.turn(90)
+        assert seen and degrees == pytest.approx(90, abs=15) and len(turning.view.drags) == 1
+
+    def test_not_taken_once(self, monkeypatch, cone):
+        turning = Turning(monkeypatch, dead=(0,), cone=cone)
+        degrees, seen = turning.turn(90)
+        assert seen and degrees == pytest.approx(90, abs=15) and len(turning.view.drags) == 2
+        assert turning.view.view() == pytest.approx(90, abs=15)
+
+    def test_not_taken_twice(self, monkeypatch, cone):
+        turning = Turning(monkeypatch, dead=(0, 1), cone=cone)
+        degrees, seen = turning.turn(90)
+        assert not seen and degrees == pytest.approx(0, abs=1) and len(turning.view.drags) == 2
+
+    def test_taken_late(self, monkeypatch, cone):
+        # On its way on the picture after the wait: not a second turn on top
+        turning = Turning(monkeypatch, late=TURN_SECONDS + .1, cone=cone)
+        degrees, seen = turning.turn(90)
+        assert seen and degrees == pytest.approx(90, abs=15) and len(turning.view.drags) == 1
+        assert turning.view.view() == pytest.approx(degrees, abs=15)
+
+
+def test_nothing_tells_of_the_turn(monkeypatch):
+    # No cone and a sky without clouds: as asked, and not seen
+    turning = Turning(monkeypatch, cone=False, plain=True)
+    assert turning.turn(90) == (90, False) and len(turning.view.drags) == 1
+
+
+def test_a_cone_read_the_wrong_way_round(monkeypatch):
+    # 180 off after the turn: the scene did turn, and that a cone may be right after all is not ruled out
+    turning = Turning(monkeypatch, cone=lambda view: (view.view() + 180 * bool(view.drags)) % 360)
+    assert turning.turn(90) == (90, False) and len(turning.view.drags) == 1
+
+
+def test_a_few_degrees_the_wrong_way(monkeypatch):
+    # A phone on 12-27: 5 degrees to the other side is a turn that was not taken
+    turning = Turning(monkeypatch, dead=(0,), cone=lambda view: (view.view() - 5 * (len(view.drags) == 1)) % 360)
+    degrees, seen = turning.turn(90)
+    assert seen and len(turning.view.drags) == 2 and turning.view.view() == pytest.approx(95, abs=15)
