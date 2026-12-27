@@ -88,6 +88,14 @@ class TestJournal:
         assert not main.appear(QUEST_GOTO_TARGET)
         assert main.journal_main_read() is None, 'no main quest on this tab'
 
+    @image('story/journal_main.webp')
+    def test_goto_target_in_every_language(self, main: QuestJournal):
+        # The JP story is at its end, nobody has a picture of its button: the label goes, the arrow stays
+        image = main.device.image.copy()
+        image[494:530, 930:1100] = image[512, 920]
+        main.device.set_image(image)
+        assert main.appear(QUEST_GOTO_TARGET)
+
     @image('base/world_day.webp')
     def test_not_journal(self, main: QuestJournal):
         assert not main.appear(QUEST_CHECK)

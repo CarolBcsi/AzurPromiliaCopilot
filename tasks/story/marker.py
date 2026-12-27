@@ -35,6 +35,13 @@ GOLD_SIZE = 90
 # gold things of the scene below 0.6)
 MARKER_SCALES = (0.5, 0.6, 0.7)
 MARKER_SIMILARITY = 0.62
+# The blue marker is searched by its white leaves where its glow is no blob of its own: over the blue wings of a kibo,
+# before the sky and the hills of the night (JP live 12-27, while following). So many places are tried, at half size
+LEAVES_VIEW = (82, 90, 1100, 650)
+LEAVES_PLACES = 4
+# Theirs is 0.51 at least, half of the frames without a marker have no place above 0.45
+LEAVES_SIMILARITY = 0.45
+LEAVES_NEAR = 8
 # The distance under the star: white digits within this box from the star centre
 DISTANCE_BOX = (-42, 14, 46, 64)
 DISTANCE_WHITE = 215
@@ -133,6 +140,13 @@ class MarkerIcon:
             x1, y1, x2, y2 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
             offset = size[0] / 2 - (x1 + x2) / 2, size[1] / 2 - (y1 + y2) / 2
             self.templates.append((rgb[y1:y2, x1:x2], cv2.merge([mask[y1:y2, x1:x2]] * 3), offset))
+        # Red alone, half of the middle scale: white leaves, everything blue in and around them dark
+        size = round(data.shape[1] * MARKER_SCALES[1] / 2), round(data.shape[0] * MARKER_SCALES[1] / 2)
+        alpha = data[:, :, 3] / 255
+        red = cv2.resize((data[:, :, 2] * alpha + 90 * (1 - alpha)).astype(np.float32), size,
+                         interpolation=cv2.INTER_AREA)
+        edge = round(size[0] * 0.2)
+        self.leaves = red[edge:size[1] - edge, edge:size[0] - edge]
 
     @classmethod
     def of(cls, quest_type=1):
@@ -162,6 +176,35 @@ class MarkerIcon:
         return best
 
 
+def leaf_places(image, icon):
+    """
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        icon (MarkerIcon):
+
+    Returns:
+        list[tuple[float, float]]: The places of the view most like the white leaves of the icon, the best first. Not
+            all are markers, the match of the whole icon tells
+    """
+    x1, y1, x2, y2 = LEAVES_VIEW
+    red = cv2.resize(image[y1:y2, x1:x2, 0], None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA).astype(np.float32)
+    h, w = icon.leaves.shape
+    result = cv2.matchTemplate(red, icon.leaves, cv2.TM_CCOEFF_NORMED)
+    result[~np.isfinite(result)] = -1
+    for ex1, ey1, ex2, ey2 in MARKER_EXCLUDE:
+        left, right = (round((x - x1 - w) / 2) for x in (ex1, ex2))
+        top, bottom = (round((y - y1 - h) / 2) for y in (ey1, ey2))
+        result[max(top, 0):max(bottom, 0), max(left, 0):max(right, 0)] = -1
+    out = []
+    for _ in range(LEAVES_PLACES):
+        _, similarity, _, (x, y) = cv2.minMaxLoc(result)
+        if similarity < LEAVES_SIMILARITY:
+            break
+        out.append((x1 + 2 * x + w, y1 + 2 * y + h))
+        result[max(y - LEAVES_NEAR, 0):y + LEAVES_NEAR + 1, max(x - LEAVES_NEAR, 0):x + LEAVES_NEAR + 1] = -1
+    return out
+
+
 def gold_blobs(image):
     """
     Returns:
@@ -189,6 +232,8 @@ def teal_blobs(image):
 
 # QuestType -> the glow of its marker, gold for the others
 MARKER_BLOBS = {2: blue_blobs, 4: teal_blobs}
+# Those searched by the white leaves as well if their glow shows no marker
+MARKER_LEAVES = (2,)
 
 
 def _glow_centres(mask):
@@ -239,9 +284,21 @@ def quest_markers(image, quest_type=1):
         list[QuestMarker]: The markers on this frame, one per target of the step (在客厅中四处走走 0/4 shows four)
     """
     icon = MarkerIcon.of(quest_type)
+    out = _markers_at(image, icon, MARKER_BLOBS.get(quest_type, gold_blobs)(image))
+    if not out and quest_type in MARKER_LEAVES:
+        out = _markers_at(image, icon, leaf_places(image, icon))
+    for marker in out:
+        marker.distance = marker_distance(image, marker.point)
+    return out
+
+
+def _markers_at(image, icon, places):
+    """
+    Returns:
+        list[QuestMarker]: The markers at these places, their distance not read yet
+    """
     out = []
-    blobs = MARKER_BLOBS.get(quest_type, gold_blobs)(image)
-    for blob in blobs:
+    for blob in places:
         similarity, point = icon.match(image, blob)
         if similarity < MARKER_SIMILARITY:
             continue
@@ -249,8 +306,6 @@ def quest_markers(image, quest_type=1):
         if any(math.dist(point, m.point) < 20 for m in out):
             continue
         out.append(QuestMarker(point=point, distance=0, similarity=similarity))
-    for marker in out:
-        marker.distance = marker_distance(image, marker.point)
     return out
 
 

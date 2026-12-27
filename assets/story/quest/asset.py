@@ -44,14 +44,15 @@ QUEST_CHECK = Asset(
         ),
     )
 )
-# 查看目标 of the main quest on tab 星之旅谣
+# 查看目标 of the main quest on tab 星之旅谣, by the arrow at its left, the same in every language
 QUEST_GOTO_TARGET = Asset(
     path=_path_, name='QUEST_GOTO_TARGET',
     button=(832, 492, 1184, 530),
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
-            area=(970, 499, 1056, 523), color=(184, 185, 183)
-            # source='~menu_quest_log.webp'
+            area=(836, 494, 896, 530), color=(218, 218, 213)
+            # source='~journal_main.webp'
         ),
     )
 )
