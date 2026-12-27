@@ -596,6 +596,34 @@ class TestRun:
         config.cross_set('KiboCatch', 'KiboCatch', 'ShinyBossAction', 'catch' if on else 'starlink_only')
         assert self.elite(config, file, 'zero', True, why=why, weakened=weakened) == (tried, rows)
 
+    @pytest.mark.parametrize('ordered, plate, tried', [
+        # The task that went to it has the option, what is set for those on the way does not matter
+        ('星彩蓝羽西格尼', '星彩蓝羽西格尼', ['zero', 'hit']), ('星彩蓝羽西格尼', '', ['zero', 'hit']),
+        ('', '星彩蓝羽西格尼', []),
+        # Another kibo stands there
+        ('星彩蓝羽西格尼', '异色椒鸡', [])])
+    def test_a_boss_of_a_task(self, file, config, ordered, plate, tried):
+        config.SpecialKibo.OffColor = config.SpecialKibo.Flash = config.SpecialKibo.StarColor = 'notify'
+        main = Catcher(config, name=plate)
+        main.minimap.plane, main.tried, way = ELITE_PLANE, [], main.special_approach
+        main.special_face = lambda: None
+
+        def approach(position=None, around=False):
+            main._special_at = ELITE
+            main.special_elite_told()
+            return way(position, around)
+
+        def star_link(marker, kind):
+            main.tried.append('zero')
+            main._special_zero_why = 'hp'
+            return 'zero'
+
+        main.special_approach, main.special_catch = approach, star_link
+        main.elite_weaken = lambda: main.tried.append('hit') or 'caught'
+        sight = SpecialSight(None, ELITE_PLANE, (0., 300.), None, on_minimap=ELITE)
+        main.special_boss(sight, ordered)
+        assert main.tried == tried and not main._elite_ordered
+
     def test_no_card_is_no_better_the_next_time(self, file, config):
         assert self.run(file, config, results=['no_card']).special_run() == 'left'
         assert SpecialPlaces(file).places == []

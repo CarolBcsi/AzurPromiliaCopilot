@@ -1918,7 +1918,9 @@ class KiboFarmMixin(WalkLimitMixin):
             spot.boss, card=boss_card, reserve=boss_reserve, max_throws=max_throws, shiny_action=shiny_action,
             on_shiny=on_shiny,
         )
-        if outcome.status == 'caught' and outcome.shiny_name:
+        if outcome.told and self._farm_stats is not None:
+            self._farm_stats.shiny('caught' if outcome.status == 'caught' else 'seen', outcome.shiny_name)
+        elif outcome.status == 'caught' and outcome.shiny_name:
             self.farm_shiny_found('caught', outcome.shiny_name, screenshot=outcome.screenshot)
         return outcome
 

@@ -3500,7 +3500,7 @@ class SpecialKiboCatch(EliteWeaken):
         self.special_votes = NameVotes(game_lang())
         self.special_place = None
         self.special_shot = self.special_frame('marker')
-        every = self.special_reactions()
+        every = {'catch'} if self._elite_ordered else self.special_reactions()
         if every == {'notify'}:
             self.special_face()
             zh, en, ja = self.special_place or ('', '', '')
@@ -3593,6 +3593,9 @@ class SpecialKiboCatch(EliteWeaken):
                 again = self.special_approach(around=True)
                 marker = again or marker
                 self.special_name = self.special_name_here(again)
+            if not special_kind(self.special_name) and self._elite_ordered:
+                # Its plate was not read, its name over the bar was
+                self.special_name = self._elite_ordered
             kind = special_kind(self.special_name)
             self.special_shot = self.special_frame(kind.lower() or 'unread') or self.special_shot
             logger.attr('SpecialKibo', f'{kind or "?"} {self.special_name!r}')
@@ -3600,7 +3603,7 @@ class SpecialKiboCatch(EliteWeaken):
             if self.is_special_walked():
                 return 'left'
             self.special_place_named()
-            reaction = special_reaction(self.config, kind)
+            reaction = 'catch' if self.is_elite_ordered(kind) else special_reaction(self.config, kind)
             if reaction == 'wait':
                 # The player takes over from here
                 self._special_again = False

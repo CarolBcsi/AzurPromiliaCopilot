@@ -43,7 +43,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON, SPECIAL_KIBO_AGE, SPECIAL_KIBO_METRES
 from tasks.combat.fury import is_fury
 from tasks.kibo.shiny import plate_name
-from tasks.kibo.special import OFF_COLOR, STAR_COLOR
+from tasks.kibo.special import OFF_COLOR, STAR_COLOR, special_kind
 from tasks.kibo.special_record import ELITE_NEAR, SpecialPlaces, is_other
 from tasks.kibo.special_way import SpecialWay
 from tasks.map.control.waypoint import Waypoint
@@ -231,6 +231,39 @@ class EliteFight:
 class EliteWeaken(SpecialWay):
     # EliteFight of this try
     _elite = None
+    # Name of the boss a task went to and wants weakened, whatever is set for those met on the way
+    _elite_ordered = ''
+
+    def special_boss(self, sight, name):
+        """
+        A boss a task goes to is a special one, and the task has ShinyBossAction 'catch'.
+
+        Args:
+            sight (SpecialSight): Its place
+            name (str): Read over its HP bar
+
+        Returns:
+            str: As special_run()
+
+        Pages:
+            in: page_main
+            out: page_main, on foot
+        """
+        self._elite_ordered = name
+        try:
+            return self.special_run(sight)
+        finally:
+            self._elite_ordered = ''
+
+    def is_elite_ordered(self, kind):
+        """
+        Args:
+            kind (str): Kind of the special kibo she stands before
+
+        Returns:
+            bool: If it is the boss of the task
+        """
+        return bool(kind) and kind == special_kind(self._elite_ordered) and self.is_special_elite()
 
     def is_elite_weaken_chosen(self, kind):
         """
@@ -243,7 +276,7 @@ class EliteWeaken(SpecialWay):
                 task meets it
         """
         action = self.config.cross_get('KiboCatch', 'KiboCatch', 'ShinyBossAction', default='abort')
-        return action == 'catch' and kind in (OFF_COLOR, STAR_COLOR)
+        return (action == 'catch' or self.is_elite_ordered(kind)) and kind in (OFF_COLOR, STAR_COLOR)
 
     def is_elite_weakened(self, kind):
         """

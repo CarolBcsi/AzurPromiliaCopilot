@@ -13,6 +13,7 @@ from tasks.combat.boss_catch import (
     boss_bar_ends,
     boss_name_fits,
     boss_name_ocr,
+    is_boss_weakened,
     mask_and_save_boss_screenshot,
 )
 from tasks.combat.boss_name import BossNames
@@ -973,7 +974,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 `(catch_hp, catch_hp + STAGE2_MARGIN]`). Returns `'catch_ready'` instead of killing the boss.
             boss (WorldBoss | None): Expected boss/elite for the shiny/special name guard
             shiny_action (str | None): `'abort'` (retreat immediately without attacking), `'starlink_only'`, or
-                `'catch'` (weaken it to `catch_hp`, then star-link it; only with `catch_hp > 0`, else it is aborted)
+                `'catch'` (weaken it to `catch_hp`, then star-link it; only with `catch_hp > 0`, else it is aborted),
+                `'special'` (not hit here, the caller goes on). The last two for `boss` only, any other special one
+                is aborted
             on_shiny (callable | None): Optional `(name, screenshot_path)` callback when a special boss spawns
             groups (tuple[int, ...]): world_enemy_group ids of the enemies if the caller knows them, `boss` has its own
             proven (ProvenEnemy | None): Enemies whose plain names the caller read on their own plates, for the plate of
@@ -985,6 +988,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 'retreat' HP of the member on the field went low, 'avoid' a kibo stayed next to the fight,
                 'shiny' special/shiny boss encountered and aborted safely,
                 'shiny_starlink' special/shiny boss encountered with `shiny_action == 'starlink_only'`,
+                'shiny_special' `boss` is a special one and `shiny_action == 'special'`: its name is the last one of
+                    _field_boss_names, nobody was told yet,
                 'catch_ready' boss HP reached `<= catch_hp`, 'timeout',
                 'unproven' left without a hit, the enemies may be special kibo (field_must_leave), or the name of an
                 elite or a boss could not be read (field_name_needed), or her HP went low before it was,
@@ -1132,12 +1137,21 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 self._field_boss_shown = self._field_boss_shown or boss_active
                 # Nothing since then says that it is a plain one: left alone, and no card for it either
                 doubt = '' if boss_special else whose.unsure(now)
-                if special_on:
+                if special_on and (not boss_special or is_boss_weakened(boss_special, boss)):
                     # Already accepted this special boss for the catch flow: keep fighting it
                     boss_special = doubt = ''
                 elif boss_special or doubt:
                     boss_special = boss_special or doubt
                     self.control_release()
+                    if shiny_action in ('catch', 'special') and (
+                            doubt or special_on or catch_hp <= 0 or not is_boss_weakened(boss_special, boss)):
+                        # Not the one that is to be caught, or not surely
+                        shiny_action, special_on = 'abort', False
+                    if shiny_action == 'special':
+                        logger.warning(f'发现异色/特殊头目 {boss_special}，按特殊奇波的流程打残再收服')
+                        self._field_boss_names.append(boss_special)
+                        result = 'shiny_special'
+                        break
                     logger.warning(f'头目名字 {boss_special} 看不清，可能是异色/特殊，不打' if doubt
                                    else f'发现异色/特殊头目 {boss_special}')
                     shot = mask_and_save_boss_screenshot(self.device.image, prefix='shiny_boss')
