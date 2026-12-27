@@ -221,9 +221,13 @@ def replaces(job):
             run.look()
             run.since = run.part_at = trio.current_time() - START_WAIT - 1
             assert run.limit < trio.current_time() and not run.give_up()
+            # Nor may it jump while the end of the thread is on its way here, a busy machine let REST_WAIT pass then
+            clock = trio.lowlevel.current_clock()
+            clock.autojump_threshold = float('inf')
             done.set()
         # Not in the moment after it either
         assert run.written and not run.given_up and (run.part == 'rest' or not run.give_up())
+        clock.autojump_threshold = 0
         manager.mod.set_state('uptodate' if job.complete else 'updating')
         await trio.sleep(5000)
     return update
