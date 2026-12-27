@@ -754,6 +754,20 @@ def test_no_more_turns_where_nothing_is(monkeypatch):
     assert not ui._field_stays and ui.field_look_on() and len(done) == 2 and ui._field_stays
 
 
+def test_turns_nobody_saw_end_too(monkeypatch):
+    """12-27: each look set their number back, and she turned at an empty camp until its time was over"""
+    ui, done = _look_on(monkeypatch)
+    ui.particle_turn = lambda degree: done.append(round(degree)) or False
+    ui._particle_gate, turned = SimpleNamespace(own=False, sure=False, locked=0), []
+    for _ in range(8):
+        # A turn that is not known to be taken is no attack at what was not read
+        assert not ui.particle_own_look([], None) and not ui._particle_blind
+        turned.append(ui.field_look_on())
+        assert ui._particle_blind is False
+    # Two that do not count, and the two each camp has
+    assert turned == [True] * 4 + [False] * 4 and done == [120] * 4
+
+
 @pytest.mark.parametrize('seen, star, x', [
     # Its own, then one that is not read, then what is locked on; not a kibo of another species
     ({BESIDE: OWN_ID, OVER: 0}, STAR, BESIDE[0]), ({BESIDE: 0, OVER: OTHER_ID}, STAR, BESIDE[0]),

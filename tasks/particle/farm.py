@@ -345,8 +345,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     # The star of lock-on on the look that saw what to walk to
     _particle_target_star = None
     _particle_turns = 0
-    # Turns of the view of which it is not known that they were taken
-    _particle_blind = 0
+    # Turns of the view of which it is not known that they were taken, over the whole visit
+    _particle_turns_blind = 0
     # field_look_on(): the seconds of the visit are the limit
     FIELD_LOOKS = 1000
     # A camp stands around her, and the squad goes back right after the last one
@@ -658,7 +658,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_pauses = self._particle_passed = self._particle_second = 0
         self._particle_calm = False
         self._particle_shot_at, self._particle_shots = 0., []
-        self._particle_turns = self._particle_blind = self._particle_attacks = 0
+        self._particle_turns = self._particle_turns_blind = self._particle_attacks = 0
         self._particle_hit_at = 0.
         self._particle_carried = 0
         self._particle_why = Counter()
@@ -1341,9 +1341,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return False
         logger.info('Camp: nothing seen here, turn')
         self._field_turned, self._particle_side = True, False
-        if self.particle_turn(TURN_AROUND) is False and self._particle_blind < TURNS_AROUND:
+        if self.particle_turn(TURN_AROUND) is False and self._particle_turns_blind < TURNS_AROUND:
             # That side was not looked at
-            self._particle_blind += 1
+            self._particle_turns_blind += 1
         else:
             self._particle_turns += 1
         return True
