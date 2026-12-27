@@ -1432,7 +1432,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         # Where it points is read anew by the walk
         self.map_camera = None
         for _ in self.loop(timeout=Timer(TURN_SECONDS)):
-            pass
+            if self.camera_stands():
+                break
 
     def field_locked_look(self):
         gate = self._particle_gate

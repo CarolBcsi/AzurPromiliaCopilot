@@ -361,3 +361,94 @@ def test_special_kibo_is_faced_without_swinging(monkeypatch):
         assert face.special_place is not None
         # Always on towards it
         assert all(px * target > 0 for px in view.drags), (target, view.drags)
+
+
+def test_the_cone_says_when_the_view_stands():
+    drag = known()
+    drag.cone(100., 1000.)
+    drag.dragged(200, 1000.5)
+    # A cloud stream shows the view from before the drag for a while: two alike, and not turned
+    for now, camera in ((1000.6, 100.), (1000.8, 100.5), (1001., 100.)):
+        drag.cone(camera, now)
+        assert not drag.rest(now)
+    # On the way, then one read at the end, then two
+    drag.cone(140., 1001.1)
+    drag.cone(169., 1001.2)
+    drag.cone(170., 1001.3)
+    assert not drag.rest(1001.3)
+    assert drag.cone(170., 1001.45) == 70
+    assert drag.rest(1001.45) and drag.turns[-1] == (200, 70.)
+    # The next drag starts from there, and is waited for anew
+    drag.dragged(-200, 1001.5)
+    assert not drag.rest(1001.6) and drag.rest(1002.8)
+
+
+@pytest.mark.parametrize('cones', [
+    # Stopped half way: a stream that stands still, or another speed than the learnt one
+    ((135., .3), (135., .5), (135., .8)),
+    # One frame looked at twice
+    ((170., .5), (170., .55)),
+    # The other way round
+    ((30., .3), (30., .6)),
+    # Hardly read at all
+    ((170., .6),),
+])
+def test_without_a_clear_cone_the_old_wait_stays(cones):
+    drag = known()
+    drag.cone(100., 1000.)
+    drag.dragged(200, 1000.5)
+    for camera, after in cones:
+        drag.cone(camera, 1000.5 + after)
+        assert not drag.rest(1000.5 + after)
+    assert drag.rest(1000.5 + camera_drag.TURN_SECONDS)
+
+
+def test_a_drag_from_an_unknown_view_or_on_the_walk_is_waited_for():
+    drag = known()
+    drag.dragged(200, 1000.)
+    for after in (.4, .6, .8):
+        drag.cone(170., 1000. + after)
+    assert not drag.rest(1000.9) and drag.rest(1001.2)
+    drag.cone(170., 1002., (0., 0.))
+    drag.dragged(200, 1002.5)
+    for after in (.4, .6, .8):
+        drag.cone(240., 1002.5 + after, (after, 0.))
+    assert not drag.rest(1003.4)
+
+
+@pytest.mark.parametrize('lag,takes,most', [((0., .05), .05, .75), ((.2, .5), .3, 1.1)])
+def test_camera_set_is_over_when_the_view_stands(monkeypatch, lag, takes, most):
+    # A phone turns with the finger, a cloud stream shows the turn .5 to .8 s after the drag
+    done = runs(monkeypatch, 15, look=.12, noise=.5, lag=lag, takes=takes)
+    assert all(there and off <= 15 for there, _, _, off in done)
+    assert statistics.mean(more for _, more, _, _ in done) < .1
+    slow = runs(monkeypatch, 15, look=.12, noise=.5, lag=(.5, .6), takes=.6)
+    assert all(there and off <= 15 for there, _, _, off in slow)
+    drags = .55
+    assert statistics.mean(seconds for _, _, seconds, _ in done) < most + drags
+    assert statistics.mean(seconds for _, _, seconds, _ in done) < statistics.mean(s for _, _, s, _ in slow) - .3
+
+
+def test_camera_rest_looks_at_the_cone(monkeypatch):
+    for lag, least, most in (((0., .01), .1, .5), ((.4, .41), .5, 1.)):
+        view = View(monkeypatch, look=.12, noise=0., lag=lag, takes=.1)
+        walker = Walker(view)
+        view.joystick.camera_drag = known()
+        walker.map_screenshot()
+        walker.update(None)
+        view.joystick.camera_turn(60)
+        end = view.now
+
+        def look(walker=walker, view=view):
+            walker.camera = view.view()
+            walker.update(None)
+
+        view.joystick.look = look
+        view.joystick.camera_rest()
+        assert least <= view.now - end <= most and view.view() == pytest.approx(60, abs=12)
+    # Nobody reads the cone: the whole wait
+    view.joystick.look = None
+    view.joystick.camera_turn(60)
+    end = view.now
+    view.joystick.camera_rest()
+    assert view.now - end >= camera_drag.TURN_SECONDS

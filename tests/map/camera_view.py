@@ -12,9 +12,12 @@ from tasks.map.control.joystick import CONTACT_CAMERA, Joystick
 class View:
     """The clock, the device and the cone in one: a frame takes `look` seconds, commands take their waits"""
 
-    def __init__(self, monkeypatch, bearing=0., per_px=.35, seed=0, look=.3, noise=2., config=None, held=False):
+    def __init__(self, monkeypatch, bearing=0., per_px=.35, seed=0, look=.3, noise=2., config=None, held=False,
+                 lag=(-.1, .3), takes=.9):
         self.now, self.bearing, self.per_px, self.held = 1000., bearing, per_px, held
         self.look, self.noise, self.random = look, noise, random.Random(seed)
+        # Seconds from the end of a drag until the picture turns, and how long it does
+        self.lag, self.takes = lag, takes
         self.turns, self.drags, self.looks = [], [], 0
         self.config, self.image = config, None
         clock = SimpleNamespace(time=lambda: self.now)
@@ -42,9 +45,10 @@ class View:
                 last = int(part[2])
             elif part[0] == 'u' and last != down:
                 self.drags.append(last - down)
-                start = self.now + self.random.uniform(-.1, .3)
+                start = self.now + self.random.uniform(*self.lag)
                 if not self.held:
-                    self.turns.append((start, start + .9, (last - down) * self.per_px * self.random.gauss(1., .05)))
+                    turned = (last - down) * self.per_px * self.random.gauss(1., .05)
+                    self.turns.append((start, start + self.takes, turned))
                 down = last = 0
         builder.clear()
 

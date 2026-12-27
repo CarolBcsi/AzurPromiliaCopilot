@@ -279,7 +279,7 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
 
     @cached_property
     def joystick(self) -> Joystick:
-        return Joystick(self.device, mounted=lambda: self.nav_flying or self.nav_riding)
+        return Joystick(self.device, mounted=lambda: self.nav_flying or self.nav_riding, look=self._camera_look)
 
     def _camera_seen(self, camera, now, position=None):
         """
@@ -289,6 +289,22 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
             self.joystick.camera_drag.moved()
         else:
             self.joystick.camera_drag.cone(camera, now, position)
+
+    def _camera_look(self):
+        """
+        Read the view cone on the frame at hand, it tells when the view stands after a drag. Not where the last frame
+        had no place: the search of a whole map takes longer than the turn
+        """
+        if self.minimap.result.position is not None:
+            self.minimap.update(self.device.image, now=self.device.frame_time, rotation=False)
+
+    def camera_stands(self):
+        """
+        Returns:
+            bool: If the view stands on the frame at hand after a drag, for loops that wait for it
+        """
+        self._camera_look()
+        return not self.joystick.turning
 
     # Camera bearing learnt by the last walk, None if unknown
     map_camera = None
@@ -4571,14 +4587,15 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
         Returns:
             tuple[float, bool]: Bearing of the view, None if the cone is not readable, and if it stands
         """
-        ended, last = self.joystick.camera_drag.ended + TURN_SECONDS, None
+        last = None
         timeout = Timer(TURN_SECONDS + 2.).start()
         while not timeout.reached():
             now = self.map_screenshot()
             camera = self.minimap.update(self.device.image, now=now).camera
             if camera is None:
                 continue
-            if now >= ended and last is not None and abs(angle_diff(camera, last)) <= CameraDrag.ALIKE:
+            alike = last is not None and abs(angle_diff(camera, last)) <= CameraDrag.ALIKE
+            if alike and self.joystick.camera_drag.rest(now):
                 return camera, True
             last = camera
         return last, False
