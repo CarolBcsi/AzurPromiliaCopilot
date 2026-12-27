@@ -10,6 +10,7 @@ from tasks.combat import field
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.explore.minigames import challenge_plates
 from tasks.explore.minigames.camp_labels import Label
+from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.plate import KiboPlate
 from tasks.map.control.joystick import Turned
 from tasks.map.route.target import RouteTarget
@@ -625,6 +626,8 @@ def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, *
     monkeypatch.setattr(farm, 'game_lang', lambda: lang)
 
     def scan():
+        if ui._special_clear is not None:
+            return True
         log.append('scan')
         ui._special_sign_at = farm.time.time() if sign else 0.
         ui._special_clear = (farm.time.time(), 100000, (10., 20.)) if clear else None
@@ -665,6 +668,40 @@ def test_the_scan_is_no_proof_after_a_sign_or_too_long_ago(monkeypatch):
         assert not ui.particle_clear_look([])
         ui._special_sign_at, ui._special_clear = 0., (at - 91., 100000, (10., 20.))
         assert not ui.particle_clear_look([])
+
+
+@pytest.mark.parametrize('metres, done', [(49., [False]), (51., ['scan', True])])
+def test_no_scan_proves_that_no_rare_kibo_is_near(monkeypatch, metres, done):
+    ui, log = _scan(monkeypatch)
+    x, _, z = min(RARE_SPOTS[100000][3])
+    # West of the westernmost of its places, the others are farther
+    ui.minimap.position = x - metres, z
+    ui.special_clear_scan = lambda scan=ui.special_clear_scan: (
+        scan(), setattr(ui, '_special_clear', (farm.time.time(), 100000, ui.minimap.position)))[0]
+    ui.particle_camp_fight(CAMP, provoke=True)
+    assert log == done
+    # One made farther off is none here either
+    ui._special_clear = farm.time.time(), 100000, ui.minimap.position
+    with ui.particle_gate(CAMP):
+        assert bool(ui.particle_clear_look([])) == done[-1]
+
+
+def test_a_fight_ends_what_the_scan_proved(monkeypatch):
+    ui, log = _scan(monkeypatch)
+    ui.particle_camp_fight(CAMP, provoke=True)
+    at = ui._special_clear[0]
+    with ui.particle_gate(CAMP):
+        # The marker was hidden on a look from the mount
+        ui._special_hidden_at = farm.time.time() - 5.
+        assert not ui.particle_clear_look([]) and ui._particle_why['a fight after the scan'] == 1
+        ui._special_hidden_at -= 2.
+        assert ui.particle_clear_look([]) == at
+        # Fought since, however long ago
+        ui._special_clear, ui._special_fight_at = (at - 40., 100000, (10., 20.)), at - 20.
+        assert not ui.particle_clear_look([])
+    # The next camp is scanned anew
+    ui.particle_camp_fight(CAMP, provoke=True)
+    assert log == ['scan', True, 'scan', True]
 
 
 def test_nothing_is_scanned_for_what_attacks_her_on_the_way(monkeypatch):

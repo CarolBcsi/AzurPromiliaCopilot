@@ -60,7 +60,7 @@ from tasks.kibo.kibo import FOCAL_PX
 from tasks.kibo.plate import plate_scale
 from tasks.kibo.plate_view import OPEN_X, is_plate_covered, plate_after, plate_turn
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
-from tasks.kibo.special import CLEAR_SECONDS
+from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES
 from tasks.map.bigmap.scan import areas_meet
 from tasks.map.control.lockon import FIGHT_LOCKON, lock_star
 from tasks.map.keywords import MapMarkerType, MapPlane
@@ -927,10 +927,26 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         """
         if not self._particle_gate.bystanders or any(why == 'special' for _, why in names):
             return 0.
-        since = self.special_seen_since()
-        if SCAN_CAMPS and self.field_marker_clear():
-            since = max(since, self._special_clear[0])
-        return since
+        return max(self.special_seen_since(), self.particle_scan_since())
+
+    def particle_scan_since(self):
+        """
+        What the scan from the mount proves, by the rules of the looks of the ride (special_seen_since): nothing near a
+        place of a 珍迹 kibo, nothing until FIGHT_HIDES after a fight that hides the marker. And nothing at all once she
+        fought since: what came near meanwhile was hidden, and on foot the game does not search as far as at the scan.
+        A bar on this look is the fight that begins now, the scan before it is what lets that go on without pauses.
+
+        Returns:
+            float: When it was, time.time(). 0. if it proves nothing here and now
+        """
+        if not SCAN_CAMPS or not self.field_marker_clear() or self.is_rare_place():
+            return 0.
+        at = self._special_clear[0]
+        if (self._special_fight_at >= at
+                or time.time() - max(self._special_hidden_at, self._special_fight_at) < FIGHT_HIDES):
+            self._particle_why['a fight after the scan'] += 1
+            return 0.
+        return at
 
     def particle_scan(self, target):
         """
@@ -943,6 +959,12 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if (not SCAN_CAMPS or target is None or is_elite(target) or target_camp(target) is None
                 or unproven_strict(self.config) or game_lang() not in SCAN_CLIENTS or self.special_seen_since()):
             return
+        if self.is_rare_place():
+            logger.attr('ParticleScan', 'a place of a 珍迹 kibo, its absence cannot be proven')
+            return
+        if self._special_clear is not None and self._special_fight_at >= self._special_clear[0]:
+            # The one before the last fight is not enough
+            self._special_clear = None
         start = time.time()
         clear = self.special_clear_scan()
         logger.attr('ParticleScan', f'nothing special near: {clear}, {time.time() - start:.1f}s')

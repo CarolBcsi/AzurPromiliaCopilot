@@ -899,6 +899,15 @@ class SpecialWatch(SpecialRideLog):
         """
         return bool(self.special_seen_since())
 
+    def is_rare_place(self):
+        """
+        Returns:
+            bool: If a 珍迹 kibo may stand near, no look for the marker proves that none does
+        """
+        here = self.minimap.position
+        points = RARE_SPOTS[self.minimap.plane][3] if self.minimap.plane in RARE_SPOTS else ()
+        return here is not None and any(math.dist((x, z), here) <= RARE_AROUND for x, _, z in points)
+
     def special_seen_since(self):
         """
         If the looks of the way here prove that no 异色 / 闪光 / 星彩 kibo is within COVER_METRES: none of them saw a
@@ -917,8 +926,7 @@ class SpecialWatch(SpecialRideLog):
         looks = [look for look in self._special_looks if look[1] == plane and now - look[0] <= CLEAR_SECONDS]
         if len(looks) < COVER_LOOKS:
             return 0.
-        rare = RARE_SPOTS.get(plane)
-        if rare is not None and any(math.dist((x, z), here) <= RARE_AROUND for x, _, z in rare[3]):
+        if self.is_rare_place():
             return 0.
         since = now
         for spot in circle_places(here, COVER_METRES):
