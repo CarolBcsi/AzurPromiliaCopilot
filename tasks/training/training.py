@@ -210,12 +210,15 @@ class TrainingFight(ObjectiveFight, Combat):
     def handle_combat_ready(self, interval=5):
         return self.appear_then_click(TRAINING_START, interval=interval)
 
-    def handle_combat_popup(self):
+    def handle_fight_guide(self):
         # The guide cards of the lesson's moves (角色训练·源千代·其二), paged to 关闭
-        if self.handle_guide_card():
+        if super().handle_fight_guide():
             # It explains the next step
             self._objective_read_at = 0.
             return True
+        return False
+
+    def handle_combat_popup(self):
         # 结束教程 at the end asks 确定退出副本? (live 12-17), the lesson is finished by then
         if self.objective is not None and '完成教程' in self.objective.words and self.handle_popup_confirm():
             logger.info('Lesson finished, leave it')

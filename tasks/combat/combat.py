@@ -237,6 +237,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                 logger.info('Combat started and already ended')
                 break
 
+            # It may show before the HUD does (入门训练, live 12-25)
+            if self.handle_fight_guide():
+                continue
             if self.handle_combat_popup():
                 continue
             # Setup page
@@ -378,6 +381,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                     continue
                 continue
             self.combat_progress_update(hud=False)
+            if self.handle_fight_guide():
+                continue
             # The boss entrance cutscene, skipped like the story (SKIP next to AUTO)
             if self.is_combat_cutscene():
                 if stuck_timer.reached() and not fight_timeout.reached():

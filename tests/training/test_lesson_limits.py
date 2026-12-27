@@ -204,4 +204,5 @@ def test_a_guide_card_starts_the_next_step(monkeypatch):
     fight._objective_read_at = fight._tech_ring_at = 999.
     assert not fight._objective_read_due(now[0])
     monkeypatch.setattr(fight, 'handle_guide_card', lambda: True, raising=False)
-    assert fight.handle_combat_popup() and fight._objective_read_due(now[0])
+    monkeypatch.setattr(fight, 'appear', lambda button: button.name == 'GUIDE_CARD_CHECK', raising=False)
+    assert fight.handle_fight_guide() and fight._objective_read_due(now[0])

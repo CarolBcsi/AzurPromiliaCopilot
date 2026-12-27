@@ -7,6 +7,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from assets.base.popup.asset import GUIDE_CARD_CHECK
 from assets.combat.state.asset import (
     AUTO_COLLECT_CHECK,
     AUTO_COLLECT_CLOSE,
@@ -264,6 +265,22 @@ class CombatState(UI):
         The gear left of the toggle only shows while native auto battle is on
         """
         return self.appear(COMBAT_AUTO_ON)
+
+    def handle_fight_guide(self):
+        """
+        The card that explains a boss the first time it shows its move, in the middle of the fight and without its HUD:
+        「灾陨者」 in a crisis (live 12-28, the fight by hand waited for the HUD until GameStuckError). The fight stands
+        still under it.
+
+        Returns:
+            bool: If it shows. Nothing else is pressed then
+        """
+        if not self.appear(GUIDE_CARD_CHECK):
+            return False
+        # A held attack is lifted, else the tap on the card is its second finger
+        self.control_release()
+        self.handle_guide_card()
+        return True
 
     def handle_combat_auto(self, interval=3):
         """

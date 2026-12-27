@@ -13,6 +13,7 @@ from module.ocr.ocr import BoxedResult
 from tasks.chest.indicator import ChestIndicator
 from tasks.combat import chest_goal, combat
 from tasks.combat.combat import Combat
+from tasks.training.training import TrainingFight
 
 # The page of the stage, back after a fight
 END = np.zeros((720, 1280, 3), dtype=np.uint8)
@@ -57,6 +58,9 @@ class Film(ScreenshotDevice):
         return self.image
 
     def stuck_record_clear(self):
+        pass
+
+    def click_record_clear(self):
         pass
 
     def screenshot_interval_set(self, interval=None):
@@ -313,6 +317,54 @@ class TestExecute:
         assert main.combat_execute() is True
         assert main.combat_result == 'won'
         assert 'ITEM_DETAIL_CLOSE' in [str(b) for b in main.device.clicks]
+
+    @pytest.mark.parametrize('lang, first, last', [
+        ('cn', 'base/guide_card_first', 'base/guide_card_last'), ('cn', None, 'base/guide_card_last'),
+        ('jp', None, 'kiboduel/jp_guide_card_last')])
+    @pytest.mark.parametrize('manual', [True, False])
+    def test_the_card_of_a_boss_in_the_middle_of_it(self, monkeypatch, lang, first, last, manual):
+        """
+        Crisis, 12-28 04:51: 「灾陨者」 explained its rocks in a fight by hand. The loop waited for its HUD under it
+        until GameStuckError
+        """
+        from module.base import lang as game
+        before = game.game_lang()
+        fight, chest = frame('combat/manual_wave'), frame('combat/chest')
+        main = fighter(*[fight] * 4, frame(first or last))
+        main.combat_auto_exists, lifted = not manual, []
+        main.combat_manual_step = lambda: setattr(main, '_control_held', True)
+        main.control_release = lambda: (lifted.append(main._control_held), setattr(main, '_control_held', False))
+        real = main.device.click
+
+        def click(button):
+            real(button)
+            assert not main._control_held, 'the attack is held under the card'
+            main.device.frames = [frame(last)] if str(button) == 'GUIDE_CARD_NEXT' else [chest]
+
+        monkeypatch.setattr(main.device, 'click', click)
+        game.set_game_lang(lang)
+        try:
+            assert main.combat_execute() is True
+        finally:
+            game.set_game_lang(before)
+        taps = [str(button) for button in main.device.clicks if str(button).startswith('GUIDE')]
+        assert taps == ['GUIDE_CARD_NEXT'] * bool(first) + ['GUIDE_CARD_CLOSE']
+        assert (True in lifted) == manual
+
+    @pytest.mark.parametrize('task', [Combat, TrainingFight])
+    def test_a_card_before_the_hud(self, monkeypatch, task):
+        """入门训练 闪避反制 showed its card before the HUD was up (live 12-25)"""
+        main = task(config=Config('template'), device=Film([frame('base/guide_card_last')]))
+        main.objective, main._objective_read_at = None, 1.
+        real = main.device.click
+
+        def click(button):
+            real(button)
+            main.device.frames = [frame('combat/manual_wave')]
+
+        monkeypatch.setattr(main.device, 'click', click)
+        assert main.combat_prepare()
+        assert [str(button) for button in main.device.clicks] == ['GUIDE_CARD_CLOSE']
 
     def test_no_stall_at_the_goal(self, monkeypatch):
         main = fighter(*[frame('combat/manual_cleared')] * 8, frame('combat/chest'))

@@ -17,7 +17,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GUIDE_CARD_CHECK, POPUP_CONFIRM
 from assets.explore.asset import (
     MG_CHALLENGE_CHECK,
     MG_DRAWER_GOLD,
@@ -725,6 +725,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self._mg_settle(1.0)
                     continue
                 if hasattr(self, 'handle_guide_card') and self.handle_guide_card(interval=0.8):
+                    self._mg_settle(0.7)
+                    continue
+                if self.appear(GUIDE_CARD_CHECK):
+                    # Tapped a moment ago, it still fades or the tap was lost
                     self._mg_settle(0.7)
                     continue
                 if start_drawer and self._mg_try_start_intro_drawer():

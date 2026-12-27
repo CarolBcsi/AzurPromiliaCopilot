@@ -273,6 +273,27 @@ class TestKiboFight:
         # Away from a plate left of the middle: to the right and back
         assert all(dx > 0 and dy > 0 for _, dx, dy in main.inputs)
 
+    @pytest.mark.parametrize('first', [True, False])
+    def test_the_card_of_a_boss(self, clock, first):
+        # Before the first look at it and in the middle: closed, the attack lifted, nothing else pressed under it, then
+        # the fight goes on
+        card, elite, looks = frame('base/guide_card_last'), frame('combat/field_elite'), []
+        main = field(clock, None)
+
+        def screen():
+            looks.append(len(main.inputs))
+            closed = any(str(button) == 'GUIDE_CARD_CLOSE' for button in main.device.clicks)
+            return card if not closed and len(looks) > (0 if first else 12) else elite
+
+        main.device.frame = screen
+        shown = []
+        guide = main.handle_fight_guide
+        main.handle_fight_guide = lambda: guide() and (shown.append((len(main.inputs), main._control_held)) or True)
+        assert main.field_fight(timeout=8) == 'timeout'
+        assert [str(button) for button in main.device.clicks] == ['GUIDE_CARD_CLOSE']
+        assert shown and not any(held for _, held in shown)
+        assert any(kind in ('attack', 'hold-attack') for kind, *_ in main.inputs[shown[-1][0]:])
+
     def test_special_kibo(self, clock):
         # A special kibo known near: no input of the fight at all, straight back, then left
         main = field(clock, frame('combat/field_elite'), special=(310., -140.))

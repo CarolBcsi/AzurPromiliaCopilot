@@ -219,6 +219,8 @@ class WorldTrial(TrialFight, SideJournal, World, MapLevel, WorldInteract, GrowCh
                     logger.warning('No row 进入试炼 here')
                     return False
                 continue
+            if self.handle_fight_guide():
+                continue
             if self.handle_combat_popup():
                 continue
         return False

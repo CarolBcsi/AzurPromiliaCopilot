@@ -1094,6 +1094,8 @@ class AbyssUI(Combat):
         for _ in self.loop(timeout=90):
             if self.is_combat_executing() or self.appear(ABYSS_BUFF_CLOSE) or self.appear(ABYSS_ROOM_CLEAR):
                 break
+            if self.handle_fight_guide():
+                continue
             if self.handle_combat_popup():
                 continue
         return self.combat_leftover(skip_first_screenshot=True)
