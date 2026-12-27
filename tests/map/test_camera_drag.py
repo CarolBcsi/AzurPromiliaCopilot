@@ -479,7 +479,9 @@ def test_one_picture_read_twice(monkeypatch):
 class Turning:
     """A View whose pictures show it: the drags of `dead` are not taken, the first one is `late` seconds late"""
 
-    def __init__(self, monkeypatch, dead=(), late=0., cone=True, plain=False, seed=1):
+    def __init__(self, monkeypatch, dead=(), late=0., cone=True, plain=False, seed=1, behind=0.):
+        # Seconds the pictures are older than the clock
+        self.behind = behind
         self.view = view = View(monkeypatch, look=.12, noise=0., lag=(late, late + .01), takes=.1)
         self.walker, self.cone, self.plain = Walker(view), cone, plain
         rng = np.random.default_rng(seed)
@@ -508,8 +510,8 @@ class Turning:
 
     def look(self):
         if self.cone:
-            self.walker.camera = self.view.view() if self.cone is True else self.cone(self.view)
-            self.walker.update(None)
+            camera = self.view.view() if self.cone is True else self.cone(self.view)
+            self.walker._camera_seen(camera, self.view.now - self.behind, self.walker.place)
 
     def turn(self, degree):
         return self.view.joystick.camera_turn_rest(degree)
@@ -560,3 +562,28 @@ def test_a_few_degrees_the_wrong_way(monkeypatch):
     turning = Turning(monkeypatch, dead=(0,), cone=lambda view: (view.view() - 5 * (len(view.drags) == 1)) % 360)
     degrees, seen = turning.turn(90)
     assert seen and len(turning.view.drags) == 2 and turning.view.view() == pytest.approx(95, abs=15)
+
+
+@pytest.mark.parametrize('behind', [.05, .15, .3])
+class TestPicturesOlderThanTheClock:
+    """The last picture of the wait came from the game before the limit: the cone on it does not count yet"""
+
+    def test_not_taken_and_the_scene_changed(self, monkeypatch, behind):
+        # Something big went through the picture: the cone says that the view did not turn
+        turning = Turning(monkeypatch, dead=(0,), behind=behind)
+        picture, rng = turning.picture, np.random.default_rng(2)
+        other = cv2.resize(rng.integers(0, 255, (24, 43, 3), np.uint8), (1280, 720), interpolation=cv2.INTER_CUBIC)
+        turning.picture = lambda: other.copy() if len(turning.view.drags) == 1 else picture()
+        degrees, seen = turning.turn(90)
+        assert seen and degrees == pytest.approx(90, abs=15) and len(turning.view.drags) == 2
+        assert turning.view.view() == pytest.approx(90, abs=15)
+
+    def test_taken_under_a_plain_sky(self, monkeypatch, behind):
+        turning = Turning(monkeypatch, plain=True, behind=behind)
+        degrees, seen = turning.turn(90)
+        assert seen and degrees == pytest.approx(90, abs=15) and len(turning.view.drags) == 1
+
+    def test_taken_late(self, monkeypatch, behind):
+        turning = Turning(monkeypatch, late=TURN_SECONDS + .1, plain=True, behind=behind)
+        degrees, seen = turning.turn(90)
+        assert seen and degrees == pytest.approx(90, abs=15) and len(turning.view.drags) == 1
