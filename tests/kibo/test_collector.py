@@ -689,7 +689,7 @@ class TestSchedule:
 def test_changed_settings_make_it_due(tmp_path, monkeypatch):
     """Nothing left on the chosen map: the task rests until Monday, not after the player chose another one"""
     settings = {'Scope': 'all', 'Goal': 5, 'Area': 'city', 'Enable': True, 'TimeLimit': 30, 'WildEggs': False,
-                'Bosses': False}
+                'Bosses': False, 'SpeciesOrder': 'fastest'}
     monkeypatch.setattr(collector, 'ConfigFile', lambda config, name: ConfigFile('t', name, folder=str(tmp_path)))
     config = SimpleNamespace(cross_get=lambda task, group, arg, default=None: settings[arg])
     assert collector.collect_settings_changed(config) is False
@@ -702,11 +702,13 @@ def test_changed_settings_make_it_due(tmp_path, monkeypatch):
     assert [collector.collect_settings_changed(config) for _ in range(3)] == [True, False, False]
     # The file of a release that had no such setting yet
     file = ConfigFile('t', 'kibo_collect_settings', folder=str(tmp_path))
-    old = {key: value for key, value in file.load().items() if key != 'Bosses'}
+    old = {key: value for key, value in file.load().items() if key not in ('Bosses', 'SpeciesOrder')}
     file.save(old)
     assert collector.collect_settings_changed(config) is False
     # Switched on before the first run with this release
     settings['Bosses'] = True
+    assert [collector.collect_settings_changed(config) for _ in range(2)] == [True, False]
+    settings['SpeciesOrder'] = 'hardest'
     assert [collector.collect_settings_changed(config) for _ in range(2)] == [True, False]
     settings.update(Area='valley', Enable=False)
     assert collector.collect_settings_changed(config) is False
