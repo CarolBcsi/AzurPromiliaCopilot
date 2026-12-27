@@ -518,6 +518,10 @@ class HerdRound:
                     self.measure_turn()
                 elif abs(angle_diff(fix.camera, camera)) <= ASIDE_MOST:
                     camera = fix.camera
+            cone = 'nothing' if fix.camera is None else f'{fix.camera:.0f}°'
+            logger.info(f'T26 pl={self.spec.id}: {self.now - self.turned[2]:.2f}s after the order to turn from '
+                        f'{self.turned[0] % 360:.0f}° by {self.turned[1]:.0f}° the cone says {cone}, '
+                        f'taken as {camera % 360:.0f}°')
             self.assign(markers, here, camera, self.now - before, turning=True)
             return True
         self.track.cone(fix.camera, self.now)
