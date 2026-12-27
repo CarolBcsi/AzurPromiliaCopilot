@@ -93,6 +93,19 @@ def test_a_tower_stays(site, monkeypatch, case):
     assert not clear(ui, spec) and ui.tower
 
 
+@pytest.mark.parametrize('pictures, goes', [((0, 2), True), ((0, 1), False), ((1, 5), False), ((3, 0), False)])
+def test_the_tent_seen_on_the_way_here_is_enough(site, pictures, goes):
+    # 10223 12-27 14:30:09: the look from beside the tower gave nothing, so it stayed. 6 s later the tent read open
+    ui, spec = site
+    ui.tick = None
+    ui._minimap_target_obs = way = marker.TentObservation(target_key=spec.to_route_target().key, spec=spec)
+    way.ticked, way.unticked = pictures
+    assert clear(ui, spec) is goes and ui.tower is not goes
+    # Not the tent of the stop before
+    ui.tower, way.target_key = True, 'minigame:1'
+    assert not clear(ui, spec)
+
+
 def test_a_new_round_has_new_chests(tmp_path):
     ui = SimpleNamespace(_active_route_record=_record(tmp_path, 10224))
     spec = minigame_spec(10224)
