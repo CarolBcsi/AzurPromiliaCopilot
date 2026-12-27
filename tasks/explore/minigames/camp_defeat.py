@@ -38,7 +38,7 @@ from tasks.combat.field import FIELD_REFUSED
 from tasks.combat.state import JOYSTICK_RADIUS
 from tasks.explore.minigames.camp_catch import (
     CATCH_FROM, CLOSE_ENOUGH, CLOSER, COMBAT, _busy, chest_state, read_guards, special_near)
-from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, CampLabels
+from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, TAG_PX, CampLabels
 from tasks.explore.minigames.camp_roster import camp_roster
 from tasks.explore.minigames.data import minigame_spec
 from tasks.kibo.plate_view import plate_metres
@@ -59,8 +59,6 @@ LOOK_STEPS = 6
 BESIDE = 1.5
 # Degrees of a turn to a guard after which the tags are read once more before the bout: half the screen is 46
 WIDE_TURN = 45.
-# Height of the level tag of a plate of normal size, px: 17 to 35 px on plates of 1.12 to 2.45 (10307, 10311, 20288)
-TAG_PX = 15.5
 # Before a provoke the nearest guard's tag must be this tall, px, reached by up to CLOSE_STEPS runs of CLOSE_PULSE s,
 # each followed by a reading of up to CLOSE_READ s. PL20288: 14-20 px out of reach, 30-35 px beside the character
 PROVOKE_TAG = 24
