@@ -179,6 +179,18 @@ class TestPlace:
         assert main.device.drags and all(p1[1] > p2[1] for p1, p2 in main.device.drags)
         assert TWINS[0] in [g for g, area in main.device.cards() if SPECIAL_GRID.inside(area)]
 
+    def test_start_measured_too_far_on(self, main):
+        """Live 12-28, 闪亮奇珍: from 212 to 0 for four goods in a row, the list was at its start each time"""
+        main.device.y = 0
+        main.device.screenshot()
+        SPECIAL_GRID.drag.offset = 212
+        main.shop_go(SPECIAL_GRID, main.seen[GOODS[0]])
+        assert SPECIAL_GRID.drag.offset == 0
+        main.device.drags.clear()
+        for goods in GOODS[1:4]:
+            main.shop_go(SPECIAL_GRID, main.seen[goods])
+        assert not main.device.drags
+
 
 class TestPurchase:
     def test_back_at_the_start(self, main):
@@ -215,6 +227,13 @@ class TestPurchase:
         # Not bought as far as its limit tells: the next run looks it up first
         assert bool(ShopReceipt(main.config, f'shop_{goods.shop}').pending()) == (not takes)
 
+    def test_after_another_look_the_others_are_found(self, main):
+        """That look ends at the goods it was for and knows only the names up to there"""
+        main.shop_scan(SPECIAL_GRID, GOODS, wanted=[GOODS[6]])
+        for goods in (GOODS[30], GOODS[12]):
+            forward = main.shop_go(SPECIAL_GRID, main.seen[goods])
+            assert main.shop_find(SPECIAL_GRID, goods, GOODS, forward=bool(forward)).goods == goods
+
     def test_a_list_that_stays(self, main):
         main.device.jumps = False
         y = main.device.y
@@ -229,6 +248,25 @@ class TestPurchase:
     def test_another_shop_is_not_its_page(self, main, monkeypatch):
         monkeypatch.setattr(main, 'shop_names', lambda grid: {'other', GOODS[0].cn})
         assert not main.shop_page_elsewhere(SPECIAL_GRID, SHOP_CHECK, {'gone'}, GOODS)
+
+
+class TestScanOfSections:
+    @pytest.mark.parametrize('shift, corrected', [(-196, True), (-588, False)])
+    def test_only_a_row_is_corrected(self, clock, monkeypatch, shift, corrected):
+        """The same names come again in the next section"""
+        main = Exchange(clock)
+        monkeypatch.setattr('tasks.shop.ui.grid_offset', lambda view, known, offset: offset + shift if known else None)
+        drag, moved = SPECIAL_GRID.drag, iter([True, False])
+        monkeypatch.setattr(main, 'shop_drag_to_start', lambda grid: None)
+
+        def once(main, forward=True):
+            drag.offset += 700
+            return next(moved)
+        monkeypatch.setattr(drag, 'drag', once)
+        main.shop_scan(SPECIAL_GRID, GOODS)
+        # The second drag finds the end, nothing is read after it
+        assert drag.offset == 1400 + shift * corrected
+        drag.offset = None
 
 
 class TestOffset:

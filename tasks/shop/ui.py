@@ -791,7 +791,10 @@ class ShopUI(UI):
                 grid, candidates, wanted_names=wanted_names, skip_goods=seen, read_unique_price=False)
             in_view = self.shop_view()
             offset = grid_offset(in_view, last_places, grid.drag.offset)
-            if offset is not None and offset != grid.drag.offset:
+            # A drag is measured one row wrong at most. Further off are the same names in the next section (星结卡)
+            half = (grid.area[3] - grid.area[1] if grid.drag.vertical else grid.area[2] - grid.area[0]) // 2
+            if (offset is not None and offset != grid.drag.offset
+                    and (grid.drag.offset is None or abs(offset - grid.drag.offset) <= half)):
                 logger.info(f'{grid.name} is at {offset} by its goods, not {grid.drag.offset}')
                 grid.drag.offset = offset
             last_places = [] if grid.drag.offset is None else [
