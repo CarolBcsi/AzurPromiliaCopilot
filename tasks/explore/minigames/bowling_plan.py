@@ -186,7 +186,7 @@ def charged_roll(ui, timeout=6., charge=None, fits=None):
     clock = Timer(timeout).start()
     last = None
     look = 0.
-    cancelled = False
+    cancelled = unseen = False
     try:
         for _ in ui.loop(skip_first=False, timeout=timeout):
             now = clock.current_time()
@@ -197,10 +197,7 @@ def charged_roll(ui, timeout=6., charge=None, fits=None):
                 without += 1
                 if not peak and now > NO_GAUGE and without > 2:
                     logger.warning('T19: no gauge while the button is held')
-                    if debug_frames() and getattr(ui.device.image, 'ndim', None) == 3:
-                        save_frame(ui.device.image, 'minigames', 'T19_no_gauge', keep=100,
-                                   playing=ui._mg_is_challenge_hud())
-                    cancelled = True
+                    unseen = cancelled = True
                     break
                 continue
             if peak >= target - .1 and fill < peak - .1:
@@ -232,6 +229,9 @@ def charged_roll(ui, timeout=6., charge=None, fits=None):
             builder.send()
         ui.device.stuck_record_clear()
     if cancelled:
+        # Not while the finger holds the button, a slow disk would hold it too
+        if unseen and debug_frames() and getattr(ui.device.image, 'ndim', None) == 3:
+            save_frame(ui.device.image, 'minigames', 'T19_no_gauge', keep=100, playing=ui._mg_is_challenge_hud())
         logger.info('T19: the roll is cancelled')
         return False
     logger.info(f'T19: released the roll {wait:.2f}s after gauge {fill if fill is None else round(fill, 2)}, '
