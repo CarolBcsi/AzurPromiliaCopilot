@@ -91,6 +91,8 @@ SEARCH_FIX_SECONDS = 5.
 ELITE_OUT_RUN = 2.
 ELITE_OUT_RUNS = 5
 ELITE_OUT_TURNS = (0, 35, -35, 70, -70)
+# Seconds between two searches for her place on the whole map in a fight
+ELITE_SEARCH_SECONDS = 2.
 # A run away from a kibo, seconds; after this many runs the fight is left to it ('avoid')
 KIBO_AWAY_RUN = 2.5
 # The same for star-link mode that does not open: out of the reach of what hits her, not out of sight of the kibo
@@ -1574,6 +1576,7 @@ class FieldWorldGuard:
     the census of the big map saw near the minimap position counts as near, nothing is pressed there.
     """
     FIELD_CAN_LEAVE = True
+    _elite_searched = 0.
 
     def field_place_known(self):
         """
@@ -1612,7 +1615,10 @@ class FieldWorldGuard:
         return self.minimap.position
 
     def field_elite_near(self, boss=None):
-        if self.minimap.plane and self.minimap.position is None and hasattr(self.minimap, 'update'):
+        if (self.minimap.plane and self.minimap.position is None and hasattr(self.minimap, 'update')
+                and time.time() - self._elite_searched >= ELITE_SEARCH_SECONDS):
+            # Half a second for the whole map
+            self._elite_searched = time.time()
             self.minimap.update(self.device.image, rotation=False)
         plane, here = self.minimap.plane, self.minimap.position
         if plane and here is not None:

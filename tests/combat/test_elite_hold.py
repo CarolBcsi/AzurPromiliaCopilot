@@ -223,8 +223,11 @@ def test_a_place_that_is_not_known(world):
     assert main.field_elite_near() is not None and main.field_elite_near(ELITE) is ELITE
     # Looked for at once
     found = []
-    main.minimap.update = lambda image, rotation: found.append(1) or setattr(main.minimap, 'position', (0., 9999.))
-    assert main.field_elite_near() is None and found
+    main.minimap.update = lambda image, rotation: found.append(1)
+    assert main.field_elite_near() is not None and main.field_elite_near() is not None and len(found) == 1
+    main._elite_searched = 0.
+    main.minimap.update = lambda image, rotation: setattr(main.minimap, 'position', (0., 9999.))
+    assert main.field_elite_near() is None
     main.minimap.position = None
     main.minimap.plane = 0
     assert main.field_elite_near() is None

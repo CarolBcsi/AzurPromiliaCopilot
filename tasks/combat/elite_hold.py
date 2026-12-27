@@ -11,7 +11,8 @@ name says nothing about it.
 
 Away from all of these places only the plate over a head tells of an elite, `Lv.63ELITE`, and only at the top middle of
 the picture, where the name of a boss is read: 3 of 472 fights, each at an ordinary camp and in the middle of the fight.
-One elsewhere in the picture is not noticed.
+One elsewhere in the picture is not noticed. Nor is the plate of a second one in a fight where a name was read already:
+that one is only told by its own bar, or by its place.
 
 She does not stand there and take it: when she is hit, or no bar comes, she goes out of the battle field. What comes
 after her is fought there, but not one with the plate of an elite. Nobody knows whose that is, and a hit on a special
