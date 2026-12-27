@@ -119,7 +119,8 @@ class KiboRecord:
     is_working: bool = False
     stats: Dict[str, str] = field(default_factory=dict)
     genes: List[str] = field(default_factory=list)
-    level: int = 1
+    # 0 if it was not read
+    level: int = 0
     slot_index: int = 0
     # Factor chips in gold, known by their colour even when a name was not read
     has_gold_factor: int = 0

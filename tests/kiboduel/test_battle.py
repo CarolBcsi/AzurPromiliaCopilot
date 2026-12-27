@@ -214,6 +214,9 @@ class TestLargeCard:
         assert self.look(monkeypatch, ['Lv 80', 'LvBZ'], {32, 52}, levels=[52, 1]) == 52
         assert self.look(monkeypatch, ['Lv 80', 'LvBZ'], set(), levels=[52]) == 52
         assert self.look(monkeypatch, ['Lv 80', 'LvBZ'], set(), levels=[52, 1]) is None
+        # One whose level was not read
+        assert self.look(monkeypatch, ['Lv 80', 'LvBZ'], set(), levels=[0]) is None
+        assert self.look(monkeypatch, ['Lv 80', 'LvBZ'], set(), levels=[52, 0]) is None
         assert self.look(monkeypatch, ['Lv 80', 'Lv 62'], {32, 52}) is None
 
 

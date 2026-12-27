@@ -40,6 +40,7 @@ class BoxKibo:
     score: int = 0
     species_id: int = 0
     name: str = ''
+    # 0 if it was not read, 'level' is in `unread` then
     level: int = 0
     stats: Dict[str, str] = field(default_factory=dict)
     genes: List[str] = field(default_factory=list)
@@ -106,13 +107,13 @@ class BoxKibo:
             'any_crown', 'gold', 'unread'))
 
     def text(self) -> str:
-        return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level}: '
+        return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level or "?"}: '
                 f'{"，".join(self.reasons)}')
 
     def full_text(self) -> str:
         """With all grades and factors, what the log of a release needs"""
         stats = ' '.join(f'{ATTR_NAME[attr]}{self.stats.get(key, "?")}' for key, attr in STAT_ATTR.items())
-        return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level} '
+        return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level or "?"} '
                 f'评分{self.score} {stats} 因子 {"、".join(self.genes) or "无"}')
 
 
@@ -149,6 +150,8 @@ class BoxRecord:
             self.times[int(house)] = int(row.get('time', 0))
             self.houses[int(house)] = [BoxKibo(**{k: v for k, v in kibo.items() if k in names})
                                        for kibo in row.get('kibo') or []]
+        if not data.get('levels'):
+            self._levels_unsure()
         # What 自动放生 let go: {'time', 'species_id', 'text'}, newest last
         self.gone: List[dict] = list(data.get('released') or [])
         # The game day on which 放生确认 gave less than one reward a kibo
@@ -163,8 +166,20 @@ class BoxRecord:
     def for_config(cls, config) -> 'BoxRecord':
         return cls(ConfigFile(config, 'kibo_box'))
 
+    def _levels_unsure(self):
+        """
+        Until 12-27 a level that was not read was written down as 1, on the JP client a 57 of 57/80 as well. A kibo is
+        known by its score, so it would never be read again. All of level 1 are, at the next look at their houses.
+        """
+        for house, kibo in self.houses.items():
+            for k in kibo:
+                if k.level <= 1 and 'level' not in k.unread:
+                    k.level = 0
+                    k.unread.append('level')
+                    self.times[house] = 0
+
     def save(self):
-        self.file.save({'houses': {
+        self.file.save({'levels': True, 'houses': {
             str(house): {'time': self.times.get(house, 0), 'kibo': [asdict(k) for k in kibo]}
             for house, kibo in sorted(self.houses.items())}, 'released': self.gone[-RELEASED_LIMIT:],
             'reward_day': self.reward_day, 'differs': self.differs, 'fill': self.fill})

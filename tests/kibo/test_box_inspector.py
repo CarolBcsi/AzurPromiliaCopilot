@@ -1,4 +1,5 @@
 from dataclasses import replace
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -81,6 +82,18 @@ def test_parse_stat_grade_and_name_level():
     assert kibo_parse_stat_grade('1234') == ''
     assert kibo_parse_name_level(['菜鸡', '50/60']) == ('菜鸡', 50)
     assert kibo_parse_name_level(['异色幻蝶 40/60']) == ('异色幻蝶', 40)
+    # Without a clear limit beside it nobody knows what the figures are, it was level 1 until 12-27
+    assert kibo_parse_name_level(['迅狼', '790']) == ('迅狼', 0)
+    assert kibo_parse_name_level(['星彩小黑小白90/']) == ('星彩小黑小白', 0)
+    assert kibo_parse_name_level(['星彩のメルッポ 44/0']) == ('星彩のメルッポ', 0)
+    assert kibo_parse_name_level(['菜鸡']) == ('菜鸡', 0) and kibo_parse_name_level([]) == ('', 0)
+    # 79/90 and 11/90 with the slash one figure too early, and a level above its limit
+    for line in ('7/990', '1/190', '66/50', '0/90', '790/90'):
+        assert kibo_parse_name_level(['菜鸡', line]) == ('菜鸡', 0), line
+    # The figure of a name the player gave stays: it is no species
+    for line, level in (('7/90', 7), ('790', 0), ('90/', 0)):
+        assert kibo_parse_name_level(['迅狼2', line]) == kibo_parse_name_level([line, '迅狼2']) == ('迅狼2', level)
+    assert kibo_parse_name_level(['迅狼2 7/90']) == ('迅狼2', 7)
 
 
 def test_lock_pixel_detectors():
@@ -167,6 +180,48 @@ def test_occupied_release_count_and_status_pills():
     assert pill('展示中') == UNKNOWN_PILL
     img[cy + 45:cy + 63, cx - 40:cx + 40] = (190, 205, 220)
     assert kibo_slot_release_status(img, 1, 2, ocr_fn=lambda a, n: []) == UNKNOWN_PILL
+
+
+def panel_level(bar, seen):
+    """A panel with name bar `bar` of panel_levels.webp: what a read of it gives, and what a read of the line alone"""
+    img = np.full((720, 1280, 3), 175, dtype=np.uint8)
+    y, x = bar // 2 * 42, bar % 2 * 214
+    img[96:138, 826:1040] = seen[y:y + 42, x:x + 214]
+    return kibo_read_inspector(img)
+
+
+def test_the_level_of_a_panel():
+    """
+    Name bars of the live clients, CN and from the seventh on JP. Lines were read as 790, フログーレ4780 or 44/0, and
+    all of those were level 1
+    """
+    seen = image_load(collection('kibo/panel_levels.webp'))
+    levels = [7, 7, 1, 12, 14, 5, 1, 57, 47, 44, 66, 66, 80, 43]
+    try:
+        for bar, level in enumerate(levels):
+            set_game_lang('cn' if bar < 6 else 'jp')
+            record = panel_level(bar, seen)
+            assert (record.level, 'level' in record.unread, 'name' in record.unread) == (level, False, False), bar
+    finally:
+        set_game_lang('cn')
+
+
+@pytest.mark.parametrize('line, alone, level', [
+    ('790', '7', 7), ('790', '1', 0), ('790', '', 0), ('790', '90', 0), ('790', '790', 0), ('790', '0', 0),
+    # The dangerous way: one figure of a raised one is lost
+    ('7990', '7', 0), ('7990', '79', 79), ('790', '79', 0), ('70', '7', 0), ('70', '70', 70), ('7/990', '7', 0),
+    ('4780', '47', 47), ('4780', '4', 0), ('90', '9', 0), ('9080', '90', 0),
+    # Before a slash stands the level alone
+    ('44/0', '44', 44), ('44/0', '4', 0), ('90/', '90', 90), ('90/', '9', 0), ('79/0', '7', 0), ('66/50', '66', 66),
+    ('', '7', 0), ('2 of 7 x', '7', 0)])
+def test_a_level_read_twice(monkeypatch, line, alone, level):
+    """The level alone counts only where the line says the same, else it stays unread and the kibo is never released"""
+    monkeypatch.setattr('tasks.kibo.box_inspector.Ocr.detect_and_ocr', lambda ocr, image: [
+        SimpleNamespace(ocr_text=text) for text in (['迅狼', line] if ocr.name == 'KiboNameLvl' else [])])
+    monkeypatch.setattr('tasks.kibo.box_inspector.Ocr.ocr_single_line', lambda ocr, image: alone)
+    record = kibo_read_inspector(np.full((720, 1280, 3), 175, dtype=np.uint8))
+    assert (record.species_name, record.level, 'level' in record.unread) == ('迅狼', level, not level)
+    assert evaluate_kibo(replace(record, unread=('level',))).never_release
 
 
 def test_a_player_name_is_no_species():

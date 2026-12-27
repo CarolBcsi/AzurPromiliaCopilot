@@ -41,6 +41,34 @@ class TestBoxRecord:
         again.house_set(2, [kibo(house=2, reads=1, score=9)], now=300)
         assert again.kibo[0].reads == 1
 
+    def test_a_level_nobody_read(self, tmp_path):
+        """It was written down as 1 until 12-27: those are read again once, a level 1 read since then counts"""
+        record = judged(tmp_path, [kibo(0), kibo(1, level=12)])
+        record.house_set(1, record.kibo, now=100)
+        record.house_set(2, [kibo(0, house=2, level=30)], now=100)
+        record.save()
+        assert [k.level for k in BoxRecord(record.file).kibo] == [1, 12, 30]
+        data = record.file.load()
+        del data['levels']
+        record.file.save(data)
+        old = BoxRecord(record.file)
+        assert [(k.level, k.unread) for k in old.kibo] == [(0, ['level']), (12, []), (30, [])]
+        # Its house is due, the other one is not
+        assert old.due([1, 2], days=7, now=86400 * 7) == [1] and old.times == {1: 0, 2: 100}
+        assert 'Lv.? ' in old.kibo[0].full_text()
+        old.save()
+        again = BoxRecord(record.file)
+        again.house_set(1, [kibo(0), kibo(1, level=12)], now=300)
+        again.save()
+        assert BoxRecord(record.file).kibo[0].level == 1 and BoxRecord(record.file).times == {1: 300, 2: 100}
+
+    def test_an_unread_level_never_goes(self, tmp_path):
+        rows = [kibo(i) for i in range(6)]
+        rows[0].level, rows[0].unread = 0, ['level']
+        record = judged(tmp_path, rows)
+        plan = release_plan(record.kibo, ReleasePolicy(mode='always', grade_ceiling='A', keep_count=3), ())
+        assert [k.col for k in plan.go] == [1, 2] and '面板未读全' in plan.stay[rows[0].slot]
+
     def test_due(self, tmp_path):
         record = judged(tmp_path, [])
         record.times = {1: 86400 * 9, 2: 86400}
