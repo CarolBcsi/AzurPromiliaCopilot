@@ -179,6 +179,14 @@ class TentObservation(MinimapTargetObservation):
         """
         return self.ticked >= TICKS_ON_WAY and not self.unticked
 
+    @property
+    def open(self):
+        """
+        Returns:
+            bool: The tent stands there without a tick
+        """
+        return self.unticked >= TICKS_ON_WAY and not self.ticked
+
 
 def _step_out(ui, spec, here, preferred):
     """

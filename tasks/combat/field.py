@@ -1697,7 +1697,8 @@ class FieldWorldGuard:
         self.map_camera = None
         # A slow stream may still show the view before the turn on the first frame
         for _ in self.loop(timeout=Timer(TURN_SECONDS, count=2)):
-            pass
+            if self.camera_stands():
+                break
 
     def field_go_away(self, toward=None, camp=None):
         """

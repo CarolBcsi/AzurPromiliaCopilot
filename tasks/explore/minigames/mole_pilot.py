@@ -20,7 +20,7 @@ from tasks.combat.field import FIGHT_ATTACK
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.chick_pilot import Motion
 from tasks.explore.minigames.mole_sight import (
-    BEHIND, PLAYER_BOX, VIEW_METRES, mark_at, on_screen, screen_angle, visible_moles)
+    BEHIND, CAMERAS, PLAYER_BOX, VIEW_METRES, mark_at, on_screen, screen_angle, visible_moles)
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
@@ -146,7 +146,7 @@ class Heading:
         return view is not None and len(self._near(view, self.walks)) > 1
 
 
-def clear(here, view, hole, rise=0.):
+def clear(here, view, hole, rise=0., camera=CAMERAS[0]):
     """
     How well the question mark over a hole can be read from a place, 0 to 1.
 
@@ -155,11 +155,12 @@ def clear(here, view, hole, rise=0.):
         view: Bearing of the camera
         hole: (x, z)
         rise: Metres the hole lies over her feet
+        camera: One of CAMERAS
     """
     dist, angle = math.dist(here, hole[:2]), angle_diff(bearing(here, hole), view)
-    if not VIEW_METRES[0] <= dist <= VIEW_METRES[1] or not on_screen(dist, angle):
+    if not VIEW_METRES[0] <= dist <= VIEW_METRES[1] or not on_screen(dist, angle, camera):
         return 0.
-    x, y, _ = mark_at(dist, angle, rise)
+    x, y, _ = mark_at(dist, angle, rise, camera)
     left, top, right, bottom = PLAYER_BOX
     if not 40 < x < 1240 or not 130 < y < 640 or left - 10 <= x <= right + 10 and top - 15 <= y <= bottom:
         return 0.
@@ -178,6 +179,10 @@ def plan_post(walk, sign, holes, reach=7., step=.5):
     """
     The post and the view from which most holes are seen, near to them: a metre more on the average costs as much as
     one hole less in view (weighed by simulated rounds).
+
+    By the nearer camera of the two, whichever a round has. In simulated rounds (seven fields, four kinds of delays, 60
+    each, 12-27) the posts by the farther one did a little better at 12056 and 20015, but worse at 20016 (a star in 28
+    of 60 rounds, not in 55), 20267 and 20268.
 
     Args:
         walk: WalkGrid of the plane with its navmesh
@@ -200,8 +205,8 @@ def plan_post(walk, sign, holes, reach=7., step=.5):
                 far = [math.dist(here, h[:2]) for h in holes]
                 if min(far) < .8:
                     continue
-                worth = sum(clear(here, view, h, h[2] - sum(level) / len(level)) * min(1., 1.3 - d / 14.)
-                            for h, d in zip(holes, far))
+                worth = sum(clear(here, view, h, h[2] - sum(level) / len(level), CAMERAS[1])
+                            * min(1., 1.3 - d / 14.) for h, d in zip(holes, far))
                 options.append((worth - sum(far) / len(far) - .03 * math.dist(here, sign[:2]), here, view))
     options.sort(reverse=True)
     good = {}

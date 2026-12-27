@@ -15,13 +15,16 @@ from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.mole import straight
 from tasks.explore.minigames.mole_pilot import Pilot, clear, plan_post
-from tasks.explore.minigames.mole_sight import GLYPH_AT, holes_of, mark_at
+from tasks.explore.minigames.mole_sight import CAMERAS, GLYPH_AT, holes_of, mark_at
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.walk import load_walk
 
 TICK = .02
 HOLE, SIGN = 6040770, 6040761
+# Every round begins with 70 s on the clock: 21 recorded ones on 7 boards, 12-15 to 12-27, showed 1:00 to 1:05 some 5 s
+# after their start. challengeTime of the table says 90 at 12056 and 20016, 80 at 12055
+SECONDS = 70.
 
 
 class Moles:
@@ -89,6 +92,8 @@ class Round:
         self.moles = Moles(holes, seconds, self.random, up=up)
         self.shows, self.floor, self.rough, self.sway = shows, floor, rough, sway
         self.heights = {}
+        # The game has one of the two, nothing tells which
+        self.camera = CAMERAS[seed % len(CAMERAS)]
         self.holes, self.seconds, self.now = holes, seconds, 0.
         self.x, self.z = sign[:2]
         # (until when, degrees the cone is read off, None for not at all)
@@ -105,7 +110,7 @@ class Round:
         self.reach, self.wide, self.root, self.run, self.cone, self.check = reach, wide, root, run, cone, check
         self.stick, self.facing, self.held, self.orders, self.swings = None, 0., 0., [], []
         self.pictures = [(0., (self.x, self.z), {})]
-        self.scores, self.strikes = [], 0
+        self.scores, self.strikes, self.struck = [], 0, []
         self.joystick = SimpleNamespace(camera=0., steer=self.steer, tap=self.tap, release=self.release,
                                         camera_turn=self.camera_turn, is_down=False)
 
@@ -124,6 +129,7 @@ class Round:
                     self.held = self.now + self.root
                     self.swings.append(self.now + .2)
                     self.strikes += 1
+                    self.struck.append(self.now)
             if self.stick is not None:
                 self.facing = self.stick
                 if self.now >= self.held:
@@ -183,8 +189,9 @@ class Round:
                 continue
             floor = self.floor(place) if self.floor is not None else None
             rise = 0. if floor is None else at[2] - floor + self.off(at) - self.off((place[0] // 2, place[1] // 2))
-            if self.random.random() < self.read * clear(behind, view, at, rise):
-                x, y, depth = mark_at(math.dist(behind, at[:2]), angle_diff(bearing(behind, at), view), rise)
+            if self.random.random() < self.read * clear(behind, view, at, rise, self.camera):
+                x, y, depth = mark_at(math.dist(behind, at[:2]), angle_diff(bearing(behind, at), view), rise,
+                                      self.camera)
                 # As on the films: 5 px, 8 px, and one that just came up is bigger
                 size = GLYPH_AT / depth * self.random.uniform(.85, 1.15) * (1.35 if when - since < .8 else 1.)
                 found.append((x + self.random.gauss(0, 5), y + self.random.gauss(0, 8), size))
@@ -218,7 +225,7 @@ def play(plid, post, seed=0, **kwargs):
         # The holes are 1 m apart in height at 20267
         return ground(round(here[0], 1), round(here[1], 1))
 
-    game = Round(holes, sign, post, float(spec.parsed_params()['challengeTime']), seed=seed, floor=floor, **kwargs)
+    game = Round(holes, sign, post, kwargs.pop('seconds', SECONDS), seed=seed, floor=floor, **kwargs)
     seen = []
     pilot = Pilot(game, spec, holes, post, floor=floor, free=lambda a, b: straight(walk, a, b),
                   see=lambda image, here, view, all_, floor: holes_of(seen, here, view, all_, floor),

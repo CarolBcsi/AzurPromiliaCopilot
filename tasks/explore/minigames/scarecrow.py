@@ -472,8 +472,11 @@ def _kibo_away(ui):
                 break
     if state == 'away':
         return True
-    away = ui.follower_set(False)
     if state == 'out':
+        ui._t23_kibo_out = True
+    away = ui.follower_set(False)
+    if ui._t23_kibo_out:
+        # Again each time, what is due goes with follower_set()
         ui.follower_later()
     return away
 
@@ -754,6 +757,8 @@ def defend_scarecrow(ui, spec):
                        f'post, left out so that none of them is hit')
         return SKIP
     reader = PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES))
+    # If the own kibo was seen out in this visit
+    ui._t23_kibo_out = False
     if not _kibo_away(ui):
         logger.warning(f'T23 pl={spec.id}: the own kibo could not be put away, no round')
         return SKIP
