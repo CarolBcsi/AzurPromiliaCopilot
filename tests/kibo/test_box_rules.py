@@ -45,6 +45,7 @@ def _hostile_policy() -> BoxReleasePolicy:
         min_sss_count=99,
         cull_negative_traits=True,
         min_purple_genes=99,
+        grade_ceiling='S',
         min_ss_plus_count=99,
         min_level_keep=0,
         keep_work_traits=False,
@@ -300,6 +301,21 @@ class TestNegativeCullingAndSoftRules:
         dec = evaluate_kibo(_ordinary(genes=['鲁莽'], stats={'atk': grade}), policy, species_counts={500001: 5})
         assert dec.keep and dec.never_release and not dec.lock
         assert not evaluate_kibo(_ordinary(genes=['鲁莽'], stats={'atk': 'A'}), policy, {500001: 5}).keep
+
+    @pytest.mark.parametrize('ceiling, best, keep', [
+        ('S', 'S', False), ('S', 'SS', True), ('S', 'SSS', True), ('A', 'S', True), ('B', 'S', True),
+        # No setting offers these, they open nothing
+        ('SS', 'SS', True), ('SSS', 'SS', True), ('', 'S', True), ('S', 'A', False)])
+    def test_s_goes_only_where_the_player_chose_it(self, ceiling, best, keep):
+        policy = BoxReleasePolicy(grade_ceiling=ceiling)
+        dec = evaluate_kibo(_ordinary(stats={'atk': best, 'hp': 'B'}), policy, species_counts={500001: 5})
+        assert dec.keep == dec.never_release == keep and not dec.lock
+
+    def test_the_limit_s_opens_nothing_else(self):
+        policy = BoxReleasePolicy(grade_ceiling='S', min_purple_genes=1)
+        for changes in ({'genes': ['勇敢·优良']}, {'has_crown': True}, {'is_locked': True}, {'is_working': True},
+                        {'unread': ('grades',)}, {'has_gold_factor': True}, {'is_shiny': True}):
+            assert evaluate_kibo(_ordinary(**{'stats': {'atk': 'S'}, **changes}), policy, {500001: 5}).keep, changes
 
     def test_an_unread_kibo_is_never_released(self):
         empty = _ordinary(stats={}, genes=[], unread=('grades', 'factors'))

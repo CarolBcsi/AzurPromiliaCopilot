@@ -541,7 +541,8 @@ class KiboBox(KiboBoxInspector):
         """
         total = 0
         respect = self.config.KiboBox.ReleaseRewardLimit
-        rules = BoxReleasePolicy(min_purple_genes=1 if self.config.KiboBox.KeepPurpleGenes else 0)
+        rules = BoxReleasePolicy(min_purple_genes=1 if self.config.KiboBox.KeepPurpleGenes else 0,
+                                 grade_ceiling=self.config.KiboBox.ReleaseGrade)
         kibo = list(kibo)
         while kibo:
             page = release_page(kibo, most=record.rewards_left() if respect else PAGE_MOST)

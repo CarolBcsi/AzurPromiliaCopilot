@@ -263,6 +263,18 @@ class TestStrategy:
         assert count(main) == 1, 'one of the species stays'
         assert len(BoxRecord.for_config(main.config).gone) == 4
 
+    @pytest.mark.parametrize('grade, best, left', [
+        ('S', 'S', 1), ('S', 'SS', 5), ('A', 'S', 5), ('B', 'S', 5), ('A', 'A', 1)])
+    def test_the_limit_of_the_player_holds_on_the_page_too(self, make, grade, best, left):
+        """evaluate_kibo() kept every S whatever the limit said: the page showed one less than the list, 'differs'"""
+        stats = {'hp': 'B', 'atk': 'B', 'def': best, 'mdef': 'C', 'crit': 'C', 'spd': 'B'}
+        main = make({1: row(5, stats=stats)}, ReleaseMode='always', ReleaseGrade=grade)
+        main.releases = True
+        for _ in range(2):
+            main.run()
+        assert count(main) == left and main.release_state == ('released' if left == 1 else '')
+        assert main.device.ok_taps == (left == 1) and not BoxRecord.for_config(main.config).differs
+
     def test_nothing_goes_until_it_is_proven(self, make):
         main = make({1: row(5), 2: row(5)}, ReleaseMode='always')
         for _ in range(3):

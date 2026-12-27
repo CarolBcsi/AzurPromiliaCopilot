@@ -135,7 +135,7 @@ class KiboRare(a.GroupBase):
 
 
 LITERAL_KiboBox_ReleaseMode = t.Literal['off', 'preview', 'nearly_full', 'always']
-LITERAL_KiboBox_ReleaseGrade = t.Literal['D', 'C', 'B', 'A']
+LITERAL_KiboBox_ReleaseGrade = t.Literal['D', 'C', 'B', 'A', 'S']
 LITERAL_KiboBox_ReleaseKeepPartners = t.Literal['all', 'planned']
 
 
