@@ -1018,4 +1018,5 @@ def test_the_way_that_ended_nowhere_costs_its_time(tmp_path):
         ui._mg_visit_begun = time.time() - 100
         ui.on_route_stop_walk_failed(stop, 'stuck', record=rec, plane=100000)
         assert (5 in ui._mg_stats.types) is not due
-    assert ui.on_route_stop_begin(SimpleNamespace(kind='chest', target=None)) is None and ui._mg_visit_begun is None
+    # What the class above says of the stop is passed on, False leaves it out
+    assert ui.on_route_stop_begin(SimpleNamespace(kind='chest', target=None)) is True and ui._mg_visit_begun is None
