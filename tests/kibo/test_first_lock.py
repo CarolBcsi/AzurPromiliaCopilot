@@ -479,6 +479,43 @@ class TestSweepPlate:
     def test_none_in_the_picture(self, monkeypatch):
         assert self.run(monkeypatch, [], shown=()) == (False, len(list(catch.aim_sweep())))
 
+    @pytest.mark.parametrize('names, aimed', [
+        # An ordinary kibo beside the guards of a camp, alone and nearer than one of them; a special one; nothing read
+        (('呼姆猴',), None), (('呼姆猴', '磐甲兽'), 1), (('异色星鳐', '呼姆猴'), None), (('',), None),
+        (('', '星鳐'), 1)])
+    def test_only_the_guards_of_a_camp(self, monkeypatch, names, aimed):
+        plates = [SimpleNamespace(name=name, body=(400 + k, 160), distance=lambda point, k=k: k)
+                  for k, name in enumerate(names)]
+        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image: plates)
+        monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: plate.name)
+        monkeypatch.setattr(catch, 'guard_plates', lambda image, fine=False: plates)
+        ui, looks, starts = _Hold([False]), [], []
+        ui.hold.move = lambda offset, wait=0: setattr(ui.hold, 'offset', offset)
+        ui.aim_screenshot = lambda: looks.append(1)
+        ui.locked = False
+        ui.aim_plate = lambda hold, start=None, **kwargs: starts.append(start) or True
+        ui.aim_lock_still = lambda hold: True
+        assert KiboCatchUI.aim_find(ui, ui.hold, use_plates=True, wanted=(RAY, BEAST)) is (aimed is not None)
+        assert starts == ([] if aimed is None else [plates[aimed].body])
+        # Without a guard's name the whole sweep is gone through, as without plates
+        assert aimed is not None or len(looks) == len(list(catch.aim_sweep())) + catch.SWEEP_PLATES
+
+    def test_a_guard_without_a_name_is_still_found_by_the_sweep(self, monkeypatch):
+        monkeypatch.setattr('tasks.kibo.shiny.catch_plates', lambda image: [SimpleNamespace(body=(1, 1))])
+        monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '')
+        monkeypatch.setattr(catch, 'guard_plates', lambda image, fine=False: [1])
+        ui = _Hold([False] * 20 + [True])
+        ui.aim_probe = lambda hold, offset, settle=0: True
+        assert KiboCatchUI.aim_find(ui, ui.hold, use_plates=True, wanted=(RAY, BEAST))
+
+    def test_several_through_the_whole_catch(self, monkeypatch):
+        monkeypatch.setattr(catch, 'Timer', _StubTimer)
+        ui, aims, left = _StubCatchUI(), [], []
+        ui.starlink_aim = lambda **kwargs: aims.append(kwargs['wanted']) or False
+        ui.card_left = lambda card, count, species, boss=False: left.append(species)
+        assert ui.catch(card='blue', reserve=5, wanted=(RAY, BEAST)) == 'none'
+        assert set(aims) == {(RAY, BEAST)} and set(left) == {None}
+
     @pytest.mark.parametrize('names, found', [
         (('环尾猴',), 0), (('异色环尾猴', '呼姆猴'), 1), (('异色环尾猴',), None), (('',), None), (('星云伊欧',), None)])
     def test_any_ordinary_one(self, monkeypatch, names, found):

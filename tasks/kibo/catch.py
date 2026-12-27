@@ -1691,8 +1691,8 @@ class KiboCatchUI(UI):
         A plate came into the picture during a sweep: onto its kibo.
 
         Args:
-            wanted (KiboSpecies): The one she came for, others are passed over. None for any whose name was read. Never
-                a special one, its cards are up to its own settings
+            wanted (KiboSpecies | tuple[KiboSpecies]): The one or those she came for, others are passed over. None for
+                any whose name was read. Never a special one, its cards are up to its own settings
 
         Returns:
             bool | None: If a kibo is selected, else the sweep goes on. None if the crosshair was on its body and the
@@ -1785,7 +1785,7 @@ class KiboCatchUI(UI):
     def aim_plate_named(self, species):
         """
         Args:
-            species (KiboSpecies): None for any
+            species (KiboSpecies | tuple[KiboSpecies]): None for any
 
         Returns:
             KiboPlate | None: On this frame, the one nearest to the crosshair of those that name the species. Not a
@@ -1793,12 +1793,13 @@ class KiboCatchUI(UI):
         """
         from tasks.kibo.shiny import catch_plates, is_rare_name, is_shiny_name, plate_name
         named = []
+        several = species if isinstance(species, tuple) else (species,)
         for plate in catch_plates(self.device.image):
             name = plate_name(self.device.image, plate)
             if not name or is_shiny_name(name):
                 continue
             kibo = KiboSpecies.find_ocr(name)
-            if kibo is species if species is not None else kibo is not None and not is_rare_name(name):
+            if kibo is not None and (kibo in several if species is not None else not is_rare_name(name)):
                 named.append(plate)
         return min(named, key=lambda p: p.distance(CROSSHAIR), default=None)
 
@@ -1912,7 +1913,8 @@ class KiboCatchUI(UI):
             up (float): Degrees from the level up to a kibo above the picture, the aim begins there; None if it is ahead
             wanted (KiboSpecies): The one she came for, by its plate. A lock that shows `goal` catches is that of
                 another kibo then, unless the plate over the crosshair names this one: the aim goes on to its plate,
-                without one in sight it ends with `self.aim_beside = True`. None if no name was read
+                without one in sight it ends with `self.aim_beside = True`. None if no name was read. Several of them
+                (tuple) only without `goal`: the sweep goes for the plates of these then, and for no other
             theirs (iterable[int] | None): Star-link catches of the others that live here, all of them. With `wanted`: a
                 lock with another number is on that one, whether its plate is in sight or not. None if not all are known
             spared (iterable[int]): KiboSpecies ids that get no card now: where the plate over the crosshair names one,
@@ -2497,8 +2499,9 @@ class KiboCatchUI(UI):
                 place is left. False for a special kibo
             unread (int): Cards at most that fly at a rate that could not be read, none at a special kibo. Of three
                 such throws two lost their card and none was a catch (12-20 to 12-26)
-            wanted (KiboSpecies): With `goal`, see starlink_aim(): a lock on another kibo that is done is no 'full'. It
-                ends with 'missed' or 'none', and `aim_beside`
+            wanted (KiboSpecies | tuple[KiboSpecies]): With `goal`, see starlink_aim(): a lock on another kibo that is
+                done is no 'full'. It ends with 'missed' or 'none', and `aim_beside`. Without one, the only plates a
+                sweep goes for, several are possible
             theirs (iterable[int] | None): See starlink_aim()
             spared (iterable[int]): KiboSpecies ids that get no card now, see starlink_aim(): 'missed' or 'none' too
 
@@ -2911,7 +2914,8 @@ class KiboCatchUI(UI):
                 if better and card_upgrades < MAX_WILD_CARD_UPGRADES:
                     # On from a 0 % it climbs as usual: the next card may have next to nothing too
                     if stock_synced or not thrown:
-                        self.card_left(thrown_card, card_count, wanted, boss=boss_cards is not None)
+                        self.card_left(thrown_card, card_count, None if isinstance(wanted, tuple) else wanted,
+                                       boss=boss_cards is not None)
                     card_can_upgrade = True
                     card_upgrades += 1
                     card_min_index = card_slot_index + 1
@@ -2988,7 +2992,8 @@ class KiboCatchUI(UI):
         if boss_cards is not None:
             boss_cards.add(self.throws_log)
         if stock_synced or not self.throws_log or self.throws_log[-1]['result'] in ('miss_refunded', 'hit_failed'):
-            self.card_left(thrown_card, card_count, wanted, boss=boss_cards is not None)
+            self.card_left(thrown_card, card_count, None if isinstance(wanted, tuple) else wanted,
+                           boss=boss_cards is not None)
         self.aim_frames_save(result, boss=bool(boss))
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
