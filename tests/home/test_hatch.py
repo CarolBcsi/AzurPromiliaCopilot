@@ -15,8 +15,8 @@ from module.config.config_file import ConfigFile
 from tasks.base.page import page_home_building, page_home_cook, page_home_hatch
 from tasks.home.building import BUILDING_LIST_DRAG, LIST_LABEL
 from tasks.home.hatch import (
-    BADGE_COLORS, HATCHERY, NEST_COLUMNS, NEST_ORIGIN, NEST_PITCH, OCR_EGG_TITLE, OCR_HATCH_NAME, UNKNOWN_EGG,
-    egg_candidates, nest_place)
+    BADGE_COLORS, HATCHERY, NEST_COLUMNS, NEST_ORIGIN, NEST_PITCH, OCR_EGG_TITLE, OCR_HATCH_NAME, TITLE_TAPS,
+    UNKNOWN_EGG, egg_candidates, nest_place)
 from tasks.home.hatch_rows import HatchRows
 from tasks.home.home import HomeHatchTask
 from tasks.kibo.keywords import KiboEgg
@@ -358,8 +358,9 @@ class TestIncubate:
         monkeypatch.setattr('tasks.home.hatch.TITLE_TAPS', 3)
         eggs = [('dark', 'free', f'{name}水') for name in 'abcdefghij']
         started, device = self.cut_labels(clock, monkeypatch, eggs, self.gains(冰=.5))
-        # The fourth one is started whatever it is
-        assert started == 4 and device.taps[:4] == ['a水', 'b水', 'c水', 'd水'] and len(device.taps) <= 8
+        # The three that were read go first, the fourth one is started whatever it is
+        assert started == 4 and device.started == ['a水', 'b水', 'c水', 'd水']
+        assert device.taps == ['a水', 'b水', 'c水'] + device.started
 
     def test_next_label_not_read(self, clock, monkeypatch):
         """Any egg that was read is better than one that was not: no tap on that one"""
@@ -375,6 +376,45 @@ class TestIncubate:
         label = egg_candidates('普通奇波蛋...')
         options = [(main.hatch_rank(label), first, label), (main.hatch_rank([]), second, [])]
         assert main.hatch_pick(options, set(), {}) == options[0] and tapped == options[:1]
+
+    @pytest.mark.parametrize('title, started', [('冰', 'label'), ('水', 'named')])
+    def test_a_named_egg_waits_for_one_that_can_hatch_a_new_species(self, clock, monkeypatch, title, started):
+        """With room for any egg too. The card tells if the cut label is one, else the named egg has its turn"""
+        main = HomeHatchTask.__new__(HomeHatchTask)
+        main.config, main.interval_timer, main.device = Config('template', task='HomeHatch'), {}, SimDevice(clock)
+        monkeypatch.setattr(HomeHatchTask, '_hatch_egg_gains', self.gains(冰=.5))
+        tapped, eggs = [], KiboEgg.find_all(f'普通奇波蛋·{title}')
+        main.hatch_select = lambda option: tapped.append(option) or True
+        main.hatch_selected = lambda: (main.hatch_rank(eggs), eggs)
+        first, second = (SimpleNamespace(nest=(round(NEST_ORIGIN[0] + NEST_PITCH[0] * place), NEST_ORIGIN[1]))
+                         for place in range(2))
+        options = {'label': egg_candidates('普通奇波蛋...'), 'named': egg_candidates('柔风鹰蛋')}
+        options = {name: (main.hatch_rank(rows), nest, rows)
+                   for (name, rows), nest in zip(options.items(), (first, second))}
+        order = sorted(options.values(), key=lambda option: option[0])
+        assert order[0] is options['label']
+        assert main.hatch_pick(order, set(), {}) == options[started] and tapped[0] == options['label']
+
+    @pytest.mark.parametrize('taps, started', [(0, 'label'), (TITLE_TAPS, 'named')])
+    def test_no_tap_left_to_read_a_label(self, clock, monkeypatch, taps, started):
+        """The taps count for the whole run, the titles for one hatchery: the next one starts no unread egg first"""
+        monkeypatch.setattr(HomeHatchTask, '_hatch_egg_gains', self.gains(冰=.5))
+        rows = {'label': egg_candidates('普通奇波蛋...'), 'other': egg_candidates('普通奇波蛋...'),
+                'named': egg_candidates('柔风鹰蛋')}
+        for _ in range(2):
+            main = HomeHatchTask.__new__(HomeHatchTask)
+            main.config, main.interval_timer, main.device = Config('template', task='HomeHatch'), {}, SimDevice(clock)
+            main.hatch_title_taps, tapped, ice = taps, [], KiboEgg.find_all('普通奇波蛋·冰')
+            main.hatch_select = lambda option: tapped.append(option) or True
+            main.hatch_selected = lambda: (main.hatch_rank(ice), ice)
+            options = {name: (main.hatch_rank(eggs), SimpleNamespace(
+                nest=(round(NEST_ORIGIN[0] + NEST_PITCH[0] * place), NEST_ORIGIN[1])), eggs)
+                for place, (name, eggs) in enumerate(rows.items())}
+            order = sorted(options.values(), key=lambda option: option[0])
+            assert main.hatch_pick(order, set(), {})[1] is options[started][1] and len(tapped) == 1
+        # With nothing but labels one of them is started all the same
+        labels = [options['label'], options['other']]
+        assert main.hatch_pick(labels, set(), {})[1] is options['label'][1]
 
     def test_started_egg_without_its_pill(self, clock, monkeypatch):
         # production 12-25 08:46: the hatching egg looked free, it was tapped after the first start and again after the
