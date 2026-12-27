@@ -382,8 +382,9 @@ class PlatesBefore:
         self.places = []
         self.image = self.camera = None
         self.started = False
-        # An unread plate on a picture that did not tell the direction of the view, until the next one that does
-        self.blind = False
+        # An unread plate was on a picture that did not tell the direction of the view: so many pictures that do, and
+        # have no plate that can be it, until it counts as gone
+        self.blind = 0
 
     def look(self, kinds, camera, now, started=False, tracks=()):
         """
@@ -394,7 +395,7 @@ class PlatesBefore:
             started (bool): If the round runs: the plates of its birds are no places to look at
             tracks: PlateReader.tracks, one for each of `kinds`
         """
-        from tasks.explore.minigames.plate_identity import ATTACKER, UNKNOWN
+        from tasks.explore.minigames.plate_identity import ATTACKER, ORDINARY, UNKNOWN
 
         self.camera = camera
         if started and not self.started:
@@ -410,9 +411,10 @@ class PlatesBefore:
                 self.places.append(PlateAt(None, None, UNKNOWN))
             for place in self.places:
                 place.looks = 0
-            self.blind = any(kind == UNKNOWN for _, kind in kinds)
+            if any(kind == UNKNOWN for _, kind in kinds):
+                self.blind = PLATE_LOOKS
             return
-        self.blind = False
+        self.blind = max(self.blind - 1, 0)
         plates = [(camera + math.degrees(math.atan2(plate.body[0] - 640, CAMERA_FOCAL)), kind, track)
                   for (plate, kind), track in zip(kinds, tracks)]
         wild = [plate for plate in plates if plate[1] != ATTACKER]
@@ -428,12 +430,15 @@ class PlatesBefore:
             alone = sum(abs(angle_diff(to, other[0])) <= PLATE_WALK for other in plates) == 1
             if i in taken:
                 place = self.places[taken[i]]
+                if place.gone or place.kind != ORDINARY:
+                    self.blind = 0
             elif started:
                 continue
             else:
                 place = PlateAt(to, camera, kind)
                 self.places.append(place)
                 hit.append(place)
+                self.blind = 0
             place.to, place.camera = to, camera
             place.read(kind, track, now, alone)
         for place in [p for p in self.places if p not in hit]:
@@ -461,7 +466,7 @@ class PlatesBefore:
     def unread(self):
         from tasks.explore.minigames.plate_identity import UNKNOWN
 
-        return self.blind or any(p.kind == UNKNOWN and not p.gone for p in self.places)
+        return self.blind > 0 or any(p.kind == UNKNOWN and not p.gone for p in self.places)
 
     def turn(self):
         """
@@ -493,7 +498,7 @@ def _read_plates(ui, spec, reader, before, started=False):
     """The plates in view, and their places for PlatesBefore: each picture once"""
     now = time.monotonic()
     kinds = reader.look(_plates(ui, spec), now)
-    if (kinds or before.places) and ui.device.image is not before.image:
+    if (kinds or before.places or before.blind) and ui.device.image is not before.image:
         before.image = ui.device.image
         before.look(kinds, _camera(ui), now, started, reader.tracks)
     return kinds
