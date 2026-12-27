@@ -157,6 +157,8 @@ def _post(monkeypatch, plates, frames=60, step=.3):
     monkeypatch.setattr(scarecrow, 'time', SimpleNamespace(monotonic=lambda: ui.t))
     monkeypatch.setattr(scarecrow, '_position', lambda _: ui.minimap.position)
     monkeypatch.setattr(scarecrow, '_active', lambda _: False)
+    ui.camera = 0.
+    monkeypatch.setattr(scarecrow, '_camera', lambda _: ui.camera)
     monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(scarecrow, '_plates', lambda ui, spec: [KiboPlate(icon, .8) for icon, _ in plates(ui.t)])
     monkeypatch.setattr(identity, 'game_lang', lambda: 'cn')
@@ -203,6 +205,34 @@ def test_the_round_starts_once_the_unreadable_kibo_is_gone(monkeypatch):
     monkeypatch.setattr(ui.device, 'click', Mock(side_effect=lambda b: setattr(ui, 'clicked', ui.t)))
     assert scarecrow._start(ui, spec, dummy) == 'triggered'
     assert ui.clicked >= 3. + scarecrow.PLATE_GONE - .3
+
+
+def test_an_unread_kibo_out_of_view_is_not_gone(monkeypatch):
+    # 20394 12-27 21:09:20: 浮云 read once, the view turned away from it, and 1.5 s later the round was started
+    ui, spec, dummy = _post(monkeypatch, lambda t: [((640, 319), '云')] if abs(ui.camera) < 25. else [])
+
+    def turn(degrees):
+        ui.camera += degrees
+
+    ui.joystick.camera_turn.side_effect = ui.joystick.camera_turn_rest.side_effect = turn
+    assert scarecrow._start(ui, spec, dummy) == SKIP
+    ui.device.click.assert_not_called()
+    # Back to it after the two turns, for one more look
+    (back,), _ = ui.joystick.camera_turn_rest.call_args
+    assert back == pytest.approx(28., abs=4.)
+
+
+def test_the_plate_of_the_scarecrow_is_no_kibo(monkeypatch):
+    ui, spec, _ = _post(monkeypatch, lambda t: [])
+    ui.device.image = object()
+    reader = identity.PlateReader(ui, spec, BIRDS['cn'], friends=['守护稻草人'])
+    monkeypatch.setattr(identity.PlateReader, '_read', lambda self, image, plate: _said('守护稻草人'))
+    monkeypatch.setattr(identity, 'plate_word', lambda image, plate: word)
+    # 20394 12-27 21:09:26: something above the name was read, its Lv.40
+    word = 'word'
+    assert reader.look([KiboPlate((751, 207), .98)], 0.) == []
+    word, ui.device.image = 'special', object()
+    assert [k for _, k in reader.look([KiboPlate((751, 207), .98)], 1.)] == ['special']
 
 
 def test_an_enemy_still_blocks_the_start(monkeypatch):

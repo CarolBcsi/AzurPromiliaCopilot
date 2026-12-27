@@ -124,10 +124,16 @@ class _Track:
 class PlateReader:
     """The plates of one visit, frame after frame."""
 
-    def __init__(self, ui, spec, attackers):
+    def __init__(self, ui, spec, attackers, friends=()):
+        """
+        Args:
+            attackers: Names of the challenge's own enemies
+            friends: Names on plates of its objects, such a plate is no kibo and left out
+        """
         self.ui = ui
         self.spec = spec
         self.attackers = attackers
+        self.friends = {_clean(n) for n in friends}
         self.tracks = []
         self.image = None
         self.result = []
@@ -154,6 +160,8 @@ class PlateReader:
         for plate in plates:
             text, kind = self._read(image, plate)
             word = plate_word(image, plate) if kind != SPECIAL else ''
+            if _clean(text) in self.friends and word != 'special':
+                continue
             if word:
                 kind = SPECIAL if word == 'special' else UNKNOWN
             old = min(before, key=lambda t: math.dist(t.icon, plate.icon), default=None)

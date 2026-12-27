@@ -26,6 +26,7 @@ import math
 import re
 import threading
 import time
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -35,6 +36,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_CHALLENGE_COMPLETE, MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
 from module.base.lang import game_lang
+from module.base.words import variants
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
 from tasks.chest.indicator import chest_indicators
@@ -47,6 +49,7 @@ from tasks.explore.minigames.camps import _position
 from tasks.explore.minigames.rewards import open_reward
 from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
 from tasks.map.control.waypoint import GotoController, MotionModel
+from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
@@ -54,6 +57,8 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 # world_enemy_group 23110, the hostile trio of every wave: enemyList 310032|310031|310031 (CN tables)
 ATTACKER_GROUP = 23110
 ATTACKER_ENEMIES = (310031, 310032)
+# Name on the plate of the scarecrow itself, it shows from the start of the round on
+FRIEND = '守护稻草人'
 # Beyond this the character is walked back by the navigator instead of a joystick pulse
 FAR_RETURN = 19.
 # Seconds between clock reads once the defence runs
@@ -79,9 +84,12 @@ CHEST_SHOWS = 5.
 CHEST_OFF = 3.
 # 20396 18:56 (frames 01:17:27-01:15:64): standing at the post the character was idle for 3 s, COMBO frozen at 22,
 # while the Lv.53 elite and a 柔风鹰 hovered 8-10 m away and the post kept losing HP. The fliers hit the post from
-# range: the character must go to them. Fight anywhere within 14 m with lock-on, return only past 18 m.
-HOLD_RADIUS = 14.
+# range: the character must go to them. Fight anywhere within 12 m with lock-on, past 18 m return without a second look.
+# 20394 12-27 21:09:45: a skill begun 13.7 m out carried her to 18.8 m, so none begins beyond 12.
+HOLD_RADIUS = 12.
 HOLD_LIMIT = 18.
+# Metres one strike carries her. While the map does not tell her place, a second one could begin where the first ended
+CARRY = 5.
 # Birds walk 2 m/s (world_obj_property 2020 runSpeed) from 17-19 m: about 4 s after their spawn they pass 9 m out.
 # The first loss of every recorded defence came 8-13 s after the timer started, as a trio spawned at 0 s would.
 # The first trio is met TAG_DISTANCE out on its way in; the later ones OUT_DISTANCE out, at their spawn.
@@ -116,8 +124,18 @@ LAST_TAP = 1.
 # Seconds without a look for plates after one that found none: it takes a third of the whole look
 PLATE_EVERY = .5
 # Seconds a plate at the post is read before it is left, and seconds without it that count as gone
-PLATE_WAIT = 9.
+PLATE_WAIT = 12.
 PLATE_GONE = 1.5
+# A plate is gone when its place was looked at PLATE_GONE s long and this often without one: 20394 12-27, the reader
+# missed the plate of a 浮云 13 m away on 6 of 18 pictures, and on 8 of 9 with it 37 degrees off the centre
+PLATE_LOOKS = 4
+# Degrees off the centre a place counts as looked at, or the view it was read in, give or take VIEW_SAME
+VIEW_CENTRE = 20.
+VIEW_SAME = 4.
+# Degrees between two readings of one kibo that walks about
+PLATE_WALK = 20.
+# Seconds from the start of the round to see that every kibo that stood there before is gone
+LOOK_AGAIN = 8.
 # Px beside an unread plate that no strike goes to (a lunge and its area), and px per degree at the screen centre
 STRIKE_CONE = 220.
 PX_PER_DEGREE = 18.
@@ -310,10 +328,104 @@ def _plates(ui, spec):
     return plates
 
 
-def _plates_known(ui, spec, reader):
+class PlatesBefore:
+    """
+    Where wild plates were read before the start. The game takes the wild kibo away for the round: gone within a second
+    of 调查 at 20393 12-14, 20395 12-19 and 20394 12-27, before the timer showed. Nothing tells that it always does, so
+    each place is looked at again before the first strike.
+    """
+
+    def __init__(self):
+        self.places = []
+        self.image = self.camera = None
+
+    def look(self, kinds, camera, now, started=False):
+        """
+        Args:
+            kinds: list[tuple[KiboPlate, str]]: What PlateReader.look() read on this picture
+            camera (float | None): Direction of the view cone on this picture
+            now: Monotonic seconds
+            started (bool): If the round runs: the plates of its birds are no places to look at
+        """
+        from tasks.explore.minigames.plate_identity import ATTACKER
+
+        self.camera = camera
+        hit = []
+        for plate, kind in kinds:
+            if kind == ATTACKER:
+                continue
+            to = None if camera is None else camera + math.degrees(math.atan2(plate.body[0] - 640, CAMERA_FOCAL))
+            # One read without a direction is the next that has one
+            near = [p for p in self.places
+                    if p.to is None or to is None or abs(angle_diff(p.to, to)) <= PLATE_WALK]
+            if near:
+                place = min(near, key=lambda p: abs(angle_diff(p.to, to)) if None not in (p.to, to) else 0.)
+            elif started:
+                continue
+            else:
+                place = SimpleNamespace(to=None)
+                self.places.append(place)
+            if to is not None:
+                place.to, place.camera = to, camera
+            place.kind, place.looks = kind, 0
+            hit.append(place)
+        for place in [p for p in self.places if p not in hit]:
+            if not self._in_view(place):
+                place.looks = 0
+                continue
+            if not place.looks:
+                place.since = now
+            place.looks += 1
+            if place.looks >= PLATE_LOOKS and now - place.since >= PLATE_GONE:
+                self.places.remove(place)
+
+    def _in_view(self, place):
+        return None not in (place.to, self.camera) and (
+            abs(angle_diff(place.camera, self.camera)) <= VIEW_SAME
+            or abs(angle_diff(place.to, self.camera)) <= VIEW_CENTRE)
+
+    def unread(self):
+        from tasks.explore.minigames.plate_identity import UNKNOWN
+
+        return any(p.kind == UNKNOWN for p in self.places)
+
+    def turn(self):
+        """
+        Returns:
+            float | None: Degrees to turn to the next place that is not in view, None if there is none
+        """
+        if self.camera is None:
+            return None
+        return next((angle_diff(p.to, self.camera) for p in self.places
+                     if p.to is not None and not self._in_view(p)), None)
+
+
+def _camera(ui):
+    """
+    Returns:
+        float | None: Direction of the view cone on this picture
+    """
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if fix.position is None or fix.similarity < .68 or fix.inlier < .42:
+        return None
+    return fix.camera
+
+
+def _read_plates(ui, spec, reader, before, started=False):
+    """The plates in view, and their places for PlatesBefore: each picture once"""
+    now = time.monotonic()
+    kinds = reader.look(_plates(ui, spec), now)
+    if (kinds or before.places) and ui.device.image is not before.image:
+        before.image = ui.device.image
+        before.look(kinds, _camera(ui), now, started)
+    return kinds
+
+
+def _plates_known(ui, spec, reader, before):
     """
     Before the start every plate has to be read as an ordinary kibo (coordinator, 12-22). One that is not yet: look
-    on for PLATE_WAIT s, from two more camera angles, while it wanders on or its name comes clear of the wheat.
+    on for PLATE_WAIT s, from two more camera angles, while it wanders on or its name comes clear of the wheat. One out
+    of view is not gone: 20394 12-27 21:09:20 started after a turn away from an unread one.
 
     Returns:
         bool: False to leave the post, the reason is logged
@@ -329,18 +441,22 @@ def _plates_known(ui, spec, reader):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
             logger.warning(f'T23 pl={spec.id}: a special kibo or a dialog while reading the plates, leaving')
             return False
-        kinds = reader.look(_plates(ui, spec), now)
+        kinds = _read_plates(ui, spec, reader, before)
         if any(kind == SPECIAL for _, kind in kinds):
             logger.warning(f'T23 pl={spec.id}: the plate of a special kibo at the post, leaving')
             return False
         if any(kind == UNKNOWN for _, kind in kinds):
             unsure = now
-        elif unsure is None or now - unsure >= PLATE_GONE:
+        elif not before.unread() and (unsure is None or now - unsure >= PLATE_GONE):
             return True
         if now - start >= PLATE_WAIT:
             break
         if turns and now - start >= turns[0][0]:
             ui.joystick.camera_turn(turns.pop(0)[1])
+        elif not turns and before.unread() and not any(kind == UNKNOWN for _, kind in kinds):
+            turn = before.turn()
+            if turn is not None:
+                ui.joystick.camera_turn_rest(turn)
     logger.warning(f'T23 pl={spec.id}: a plate at the post could not be identified in {PLATE_WAIT:.0f}s '
                    f'{[p for p, kind in kinds if kind == UNKNOWN]}, leaving it for the next visit')
     return False
@@ -395,6 +511,15 @@ def _return_step(ui, fix, anchor, distance):
     touch.wait(duration).up().commit().send()
     ui.device.stuck_record_clear()
     logger.info(f'T23: back to guard from {distance:.1f}m, {duration}ms at {heading % 360:.0f}°')
+
+
+def _walk(ui, spec, point, camera, threshold, timeout):
+    """
+    Walk in the round, from the view on this picture: the walk before the fight left another one. 20394 12-27 21:09:47,
+    327 kept and 162 there: she ran the wrong way for a second, to 24.3 m from the post.
+    """
+    ui.map_camera = None if camera is None else (camera + GotoController.CONE_OFFSET) % 360
+    return ui._mg_move_to(spec.plane, point, threshold=threshold, allow_fly=False, speed='run', timeout=timeout)
 
 
 def _reading(ui):
@@ -494,15 +619,17 @@ def _face_post(ui, dummy, duration):
     ui._mg_settle(.5)
 
 
-def _start(ui, spec, dummy, reader=None, look=True):
+def _start(ui, spec, dummy, reader=None, look=True, before=None):
     """
     Args:
+        before (PlatesBefore): Takes the places of the plates read here
         look (bool): If a chest on the HUD ends the search for the scarecrow
     """
     from tasks.explore.minigames.plate_identity import SPECIAL, UNKNOWN, PlateReader, enemy_names
     from tasks.explore.minigames.runner import find_safe_interact_row
 
     reader = reader or PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES))
+    before = before or PlatesBefore()
     ui._mg_dismount()
     # PL20396: running to the solid centre from 2.02m left the
     # character on the far side facing 124° instead of 60°. A readable
@@ -538,9 +665,9 @@ def _start(ui, spec, dummy, reader=None, look=True):
             return 'active'
         if ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image):
             return FAILED
-        kinds = reader.look(_plates(ui, spec), time.monotonic())
-        if any(kind in (SPECIAL, UNKNOWN) for _, kind in kinds):
-            if not _plates_known(ui, spec, reader):
+        kinds = _read_plates(ui, spec, reader, before)
+        if before.unread() or any(kind in (SPECIAL, UNKNOWN) for _, kind in kinds):
+            if not _plates_known(ui, spec, reader, before):
                 return SKIP
             previous = None
             continue
@@ -602,8 +729,9 @@ def _start(ui, spec, dummy, reader=None, look=True):
     from tasks.explore.minigames.prompt import open_prompt
 
     def guard():
-        kinds = reader.look(_plates(ui, spec), time.monotonic())
-        return not any(k in (SPECIAL, UNKNOWN) for _, k in kinds) or _plates_known(ui, spec, reader)
+        kinds = _read_plates(ui, spec, reader, before)
+        return (not before.unread() and not any(k in (SPECIAL, UNKNOWN) for _, k in kinds)
+                or _plates_known(ui, spec, reader, before))
 
     if open_prompt(ui, spec, dummy, actions, guard=guard):
         return 'triggered'
@@ -721,7 +849,7 @@ def unplayed_log():
 
 
 def defend_scarecrow(ui, spec):
-    from tasks.explore.minigames.plate_identity import ATTACKER, SPECIAL, PlateReader, enemy_names
+    from tasks.explore.minigames.plate_identity import ATTACKER, ORDINARY, SPECIAL, PlateReader, enemy_names
 
     if not PLAYED:
         unplayed_log()
@@ -756,18 +884,19 @@ def defend_scarecrow(ui, spec):
         logger.warning(f'T23 pl={spec.id}: wild kibo live {min(math.dist(w, anchor[:2]) for w in wild):.0f} m from the '
                        f'post, left out so that none of them is hit')
         return SKIP
-    reader = PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES))
+    reader = PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES), friends=variants(FRIEND))
+    before = PlatesBefore()
     # If the own kibo was seen out in this visit
     ui._t23_kibo_out = False
     if not _kibo_away(ui):
         logger.warning(f'T23 pl={spec.id}: the own kibo could not be put away, no round')
         return SKIP
-    state = _start(ui, spec, anchor, reader)
+    state = _start(ui, spec, anchor, reader, before=before)
     if state == 'chest':
         if open_reward(ui, spec, 'chest'):
             return DONE
         # An ordinary chest of the field as far away as the one of the round
-        state = _start(ui, spec, anchor, reader, look=False)
+        state = _start(ui, spec, anchor, reader, look=False, before=before)
     if state in (FAILED, SKIP):
         return state
     if state == 'chest':
@@ -793,6 +922,7 @@ def defend_scarecrow(ui, spec):
     # Her last place and when it was read, and if nothing is struck because of it
     place, placed, off = None, -math.inf, False
     taps = AttackTaps(ui)
+    again = None
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
             now = time.monotonic()
@@ -858,6 +988,21 @@ def defend_scarecrow(ui, spec):
                 if manual:
                     ui.control_release()
                 continue
+            if before.places:
+                # No strike and no step before every place where a wild kibo stood was seen without one
+                again = again or now
+                kinds = _read_plates(ui, spec, reader, before, started=True)
+                if any(kind in (SPECIAL, ORDINARY) for _, kind in kinds) or before.places and now - again > LOOK_AGAIN:
+                    logger.warning(f'T23 pl={spec.id}: a wild kibo that stood here before the start is still there or '
+                                   f'was not looked for, leaving without a strike')
+                    return SKIP
+                if before.places:
+                    turn = before.turn()
+                    if turn is not None:
+                        ui.joystick.camera_turn_rest(turn)
+                    continue
+                logger.info(f'T23 pl={spec.id}: the wild kibo at the post are gone since the start, '
+                            f'seen in {now - again:.1f}s')
             elapsed = guard - (deadline - now)
             point, leash = plan.target(elapsed)
             if point is not target:
@@ -868,8 +1013,7 @@ def defend_scarecrow(ui, spec):
                 if manual:
                     ui.control_release()
                 # Back to the post: stop 3 m short of the solid centre
-                ui._mg_move_to(spec.plane, point, threshold=3. if point is anchor else 2., allow_fly=False,
-                               speed='run', timeout=4.)
+                _walk(ui, spec, point, _camera(ui), 3. if point is anchor else 2., 4.)
                 previous = None
                 continue
             fix = ui.minimap.update(frame, rotation=False)
@@ -892,15 +1036,16 @@ def defend_scarecrow(ui, spec):
                         logger.info(f'T23 pl={spec.id}: {distance:.1f}m from the fight point, walking back')
                         # 20356 12-19 06:03: the walk to a 15 m lane point gave up at 19.9 m and ended a running
                         # defence. Only leaving the challenge range ends it; the joystick pulses go on next look.
-                        if not ui._mg_move_to(spec.plane, target, threshold=2., allow_fly=False, speed='run',
-                                              timeout=8.):
+                        if not _walk(ui, spec, target, fix.camera, 2., 8.):
                             logger.warning(f'T23 pl={spec.id}: walk back to the fight point gave up')
                     else:
                         _return_step(ui, fix, target, distance)
                     continue
                 previous = now, fix.position, fix.camera
                 place, placed = fix.position, now
-            lost = now - placed > PLACE_FRESH
+            # A place from the last second counts only where one strike more stays within HOLD_RADIUS
+            lost = not located and (now - placed > PLACE_FRESH
+                                    or math.dist(place, target[:2]) > max(leash - CARRY, 0.))
             if lost or _wild_near(wild, place):
                 if manual:
                     ui.control_release()
