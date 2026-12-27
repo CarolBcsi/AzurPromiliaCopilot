@@ -1260,10 +1260,12 @@ class KiboFarmMixin(WalkLimitMixin):
                 not stand where it shows, or further away than the plates show, or the view did not turn up
         """
         stand = self.kibo_stand
-        if self.kibo_no_stand or stand is None or stand.rise is None:
-            return self.kibo_no_stand
+        if self.kibo_no_stand or self.kibo_view_stuck:
+            return True
+        if stand is None or stand.rise is None:
+            return False
         here = self.kibo_stand_here()
-        return here is None or not stand.free or self.kibo_view_stuck or \
+        return here is None or not stand.free or \
             math.hypot(math.dist(self.minimap.position, stand.camp), stand.rise) > PLATE_SHOWN + STAND_SLACK
 
     def _kibo_stand_goto(self, position, **kwargs):

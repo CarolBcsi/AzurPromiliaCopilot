@@ -25,6 +25,7 @@ from tasks.kibo.special import (
     species_cut)
 from tasks.kibo.special_catch import IDLE_ROUNDS, SpecialKiboCatch
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate
+from tasks.map.control.joystick import Turned
 from tasks.map.keywords import Teleport
 from tasks.map.resource.resource import MapImage
 from tasks.map.world.world import World
@@ -873,7 +874,7 @@ class Catcher(SpecialKiboCatch):
     def __init__(self, config, name='', results=(), marker=MARKER):
         super().__init__(config, device=Device())
         self.__dict__['minimap'] = tracker()
-        self.__dict__['joystick'] = SimpleNamespace(camera_turn=lambda d: None, camera_rest=lambda: None)
+        self.__dict__['joystick'] = SimpleNamespace(camera_turn_rest=lambda d: Turned(d, True))
         self.log, self.reports = [], []
         self.name, self.results, self.marker = name, list(results), marker
         self.bars, self.around = [100], []

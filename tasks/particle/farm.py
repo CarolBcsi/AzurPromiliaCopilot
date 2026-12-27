@@ -61,7 +61,6 @@ from tasks.kibo.plate_view import OPEN_X, is_plate_covered, plate_after, plate_t
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
 from tasks.kibo.special import CLEAR_SECONDS
 from tasks.map.bigmap.scan import areas_meet
-from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.lockon import FIGHT_LOCKON, lock_star
 from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
@@ -346,6 +345,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     # The star of lock-on on the look that saw what to walk to
     _particle_target_star = None
     _particle_turns = 0
+    # Turns of the view of which it is not known that they were taken
+    _particle_blind = 0
     # field_look_on(): the seconds of the visit are the limit
     FIELD_LOOKS = 1000
     # A camp stands around her, and the squad goes back right after the last one
@@ -655,7 +656,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_pauses = self._particle_passed = self._particle_second = 0
         self._particle_calm = False
         self._particle_shot_at, self._particle_shots = 0., []
-        self._particle_turns = self._particle_attacks = 0
+        self._particle_turns = self._particle_blind = self._particle_attacks = 0
         self._particle_hit_at = 0.
         self._particle_carried = 0
         self._particle_why = Counter()
@@ -1336,10 +1337,13 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return True
         if self._particle_turns >= TURNS_AROUND:
             return False
-        self._particle_turns += 1
         logger.info('Camp: nothing seen here, turn')
         self._field_turned, self._particle_side = True, False
-        self.particle_turn(TURN_AROUND)
+        if self.particle_turn(TURN_AROUND) is False and self._particle_blind < TURNS_AROUND:
+            # That side was not looked at
+            self._particle_blind += 1
+        else:
+            self._particle_turns += 1
         return True
 
     def particle_let_go(self):
@@ -1414,8 +1418,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         every plate there is read.
         """
         places = self.particle_places(degree)
-        self.particle_turn(degree)
-        self.particle_places_set(places)
+        if self.particle_turn(degree) is not False:
+            self.particle_places_set(places)
         if abs(degree) > SIDE_DEGREES and not self._field_turned:
             self._field_turned = self._particle_side = True
 
@@ -1427,13 +1431,15 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             self.particle_moved()
 
     def particle_turn(self, degree):
-        self.joystick.camera_turn(degree)
+        """
+        Returns:
+            bool: If the view is known to have turned
+        """
+        seen = self.joystick.camera_turn_rest(degree).seen
         self.particle_moved()
         # Where it points is read anew by the walk
         self.map_camera = None
-        for _ in self.loop(timeout=Timer(TURN_SECONDS)):
-            if self.camera_stands():
-                break
+        return seen
 
     def field_locked_look(self):
         gate = self._particle_gate

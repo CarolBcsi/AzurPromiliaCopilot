@@ -609,6 +609,13 @@ class TestKiboFight:
         # Nothing is pressed from the first turn on
         assert turns[0] == len(main.inputs) and not main._control_held
 
+    @pytest.mark.parametrize('taken, looks', [([False, True, True], 3), ([False] * 9, 4)])
+    def test_a_turn_that_was_not_taken_is_no_look(self, clock, taken, looks):
+        main, turns = self.round_look(clock, None)
+        turn, taken = main.field_look_behind, iter(taken)
+        main.field_look_behind = lambda: (turn(), next(taken))[1]
+        assert main.field_fight(timeout=120) == 'win' and len(turns) == looks
+
     def test_auto_battle_is_taken_over(self, clock):
         # Native auto battle would go on hitting it: a short push of the joystick and nothing else
         main, turns = self.round_look(clock, 1)

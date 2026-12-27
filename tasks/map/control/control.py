@@ -305,14 +305,6 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
         if self.minimap.result.position is not None:
             self.minimap.update(self.device.image, now=self.device.frame_time, rotation=False)
 
-    def camera_stands(self):
-        """
-        Returns:
-            bool: If the view stands on the frame at hand after a drag, for loops that wait for it
-        """
-        self._camera_look()
-        return not self.joystick.turning
-
     # Camera bearing learnt by the last walk, None if unknown
     map_camera = None
     # Riding is allowed: off for indoor features or when the caller wants to stay on foot

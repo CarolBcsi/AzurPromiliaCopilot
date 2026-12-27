@@ -24,7 +24,6 @@ from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
 from tasks.kibo.plate import guard_levels, guard_plates
 from tasks.kibo.shiny import PROOF_ORDINARY, WORD_SECONDS, enemy_proof, plate_word, unproven_strict
-from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
 from tasks.map.resource.resource import bearing
 from tasks.map.route.ground import floor_ahead
@@ -1023,7 +1022,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         hold = EliteHold(self, whose, boss=boss, proven=proven)
         self._field_elite_left = False
         # Turns of the view after the last sign of the fight
-        turns = 0
+        turns = blind = 0
         self._field_turned = False
         self._field_calm_at = 0.
         # Bars and plates of the last frame: one alone counts from its second frame, a red effect may look like a
@@ -1479,9 +1478,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             continue
                         if turns < FIELD_LOOK_TURNS:
                             # What fights may be out of the picture. What comes back by itself did so by now
-                            turns += 1
                             self._field_turned = True
-                            self.field_look_behind()
+                            if self.field_look_behind() is False and blind < FIELD_LOOK_TURNS:
+                                # That side was not looked at
+                                blind += 1
+                            else:
+                                turns += 1
                             idle = Timer(FIELD_LOOK_SECONDS, count=2).start()
                             continue
                     if idle.reached():
@@ -1686,14 +1688,14 @@ class FieldWorldGuard:
     def field_look_behind(self):
         """
         Turn the view by FIELD_LOOK_DEGREES and wait until it stands
+
+        Returns:
+            bool: If it is known to have turned
         """
-        self.joystick.camera_turn(FIELD_LOOK_DEGREES)
+        seen = self.joystick.camera_turn_rest(FIELD_LOOK_DEGREES).seen
         # Where it points is read anew by the walk
         self.map_camera = None
-        # A slow stream may still show the view before the turn on the first frame
-        for _ in self.loop(timeout=Timer(TURN_SECONDS, count=2)):
-            if self.camera_stands():
-                break
+        return seen
 
     def field_go_away(self, toward=None, camp=None):
         """

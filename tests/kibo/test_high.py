@@ -18,9 +18,11 @@ from tasks.kibo.high import (
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import CROSSHAIR, KiboCatch
 from tasks.kibo.plate import KiboPlate
-from tasks.kibo.plate_view import PLATE_SHOWN, is_view_same
+from tasks.kibo.plate_view import PLATE_SHOWN
 from tasks.kibo.stand import Stand, attackers_near, ground_heights, is_dry
 from tasks.kibo.target import KiboSpotLog
+from tasks.map.control.joystick import Turned
+from tasks.map.control.view_same import is_view_same
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.target import RouteTarget
@@ -152,7 +154,8 @@ class There(KiboCatch):
     def __init__(self, kibo=40., at=STAND.position, stand=STAND, lost=()):
         self.minimap = SimpleNamespace(plane=LAND, position=at, update=lambda image: SimpleNamespace(camera=0.))
         self.device = SimpleNamespace(image=None, screenshot=self.shot)
-        self.joystick = SimpleNamespace(camera_rest=lambda: None, camera_turn=lambda turn: self.log.append('turn'))
+        self.joystick = SimpleNamespace(camera_rest=lambda: None, camera_turn=lambda turn: self.log.append('turn'),
+                                        camera_turn_rest=lambda turn: self.log.append('turn') or Turned(turn, True))
         self.kibo, self.pitch = kibo, VIEW_PITCH
         # Drags that are lost, the first one is 0
         self.lost, self.drags = lost, 0
@@ -281,10 +284,19 @@ class TestLook:
         assert main.kibo_look() is not None and 'up' not in main.kibo_sighted and main.pitch == VIEW_PITCH
 
 
+    def test_a_side_that_was_not_looked_at(self, views, monkeypatch):
+        monkeypatch.setattr(kibo_module, 'is_flying_near', lambda plane, position: True)
+        main = There(kibo=-40., at=(0., 0.), stand=None)
+        views[:] = [main]
+        main.kibo_looks_up = True
+        assert main.kibo_look() is None and not main.kibo_unsure()
+        main.joystick.camera_turn_rest = lambda turn: Turned(0., False)
+        assert main.kibo_look() is None and main.kibo_unsure()
+
     def test_a_flying_one_over_a_camp_on_the_ground(self, views, monkeypatch):
         monkeypatch.setattr(kibo_module, 'is_flying_near', lambda plane, position: True)
         main = There(kibo=60., at=(0., 0.), stand=None)
-        main.joystick.camera_turn = lambda turn: main.log.append(turn)
+        main.joystick.camera_turn_rest = lambda turn: main.log.append(turn) or Turned(turn, True)
         views[:] = [main]
         # Nothing for the farm, it comes back all day
         assert main.kibo_look() is None and main.drags == 0
@@ -311,7 +323,7 @@ class TestSameView:
         # It looks alike after every drag: one that was made must not be made again
         sky = np.linspace(0, 90, 720)[:, None, None] + np.linspace(0, 40, 1280)[None, :, None] + (60, 90, 120)
         noise = np.random.default_rng(1).integers(-3, 4, (720, 1280, 3))
-        assert not is_view_same(sky.astype(np.uint8), np.clip(sky + noise, 0, 255).astype(np.uint8))
+        assert is_view_same(sky.astype(np.uint8), np.clip(sky + noise, 0, 255).astype(np.uint8)) is None
 
 
 class TestWay:

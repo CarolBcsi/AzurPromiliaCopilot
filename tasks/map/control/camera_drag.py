@@ -84,6 +84,8 @@ class CameraDrag:
         # When the last drag ended, and if the cone has shown since that the view stands
         self.ended = 0.
         self.stands = False
+        # The bearing before the last drag and its pixels once the cone has told what it turned
+        self.told_of = None
 
     # The CameraDrag of a config and way: every Joystick of the process measures into the same one
     _shared = {}
@@ -134,7 +136,7 @@ class CameraDrag:
 
     def moved(self):
         """Something else than a drag moves the view: she walks, flies, has just landed"""
-        self.seen = self.drag = self.last = None
+        self.seen = self.drag = self.last = self.first = self.told_of = None
 
     def dragged(self, px, now=None):
         """
@@ -150,7 +152,7 @@ class CameraDrag:
             self.drag = self.seen[0], px, now, self.seen[2]
         else:
             self.drag = None
-        self.seen = self.last = self.first = None
+        self.seen = self.last = self.first = self.told_of = None
         self.stands = False
 
     def rest(self, now=None):
@@ -163,12 +165,22 @@ class CameraDrag:
         """
         return self.stands or (time.time() if now is None else now) - self.ended >= TURN_SECONDS
 
-    def _turned(self, camera):
+    @property
+    def turned(self):
+        """
+        Returns:
+            float | None: Degrees from the view before the last drag to the last read of one that stands, None as long
+                as the cone does not tell it
+        """
+        if self.told_of is None or self.seen is None:
+            return None
+        return self._turned(self.seen[0], *self.told_of)
+
+    def _turned(self, camera, before, px):
         """
         Returns:
             float: Degrees from the view before the drag to this bearing, to the side the drag turns it
         """
-        before, px, *_ = self.drag
         turned = angle_diff(camera, before)
         if px * turned < 0 and abs(px * self.per_px) > 90:
             # Past the half circle
@@ -184,7 +196,7 @@ class CameraDrag:
             self.first = camera, now
         if now - self.first[1] < self.ALIKE_SECONDS:
             return False
-        told, turned = self.drag[1] * self.per_px, self._turned(camera)
+        told, turned = self.drag[1] * self.per_px, self._turned(camera, *self.drag[:2])
         degrees, share = self.NEAR
         return abs(turned - told) <= max(degrees, share * abs(told)) and abs(turned) >= abs(told) / 2
 
@@ -212,8 +224,8 @@ class CameraDrag:
         # This read is of a view that stands, the one before it says that it is no misread
         if self.drag is None or not rest or last is None or abs(angle_diff(camera, last[0])) > self.ALIKE:
             return None
-        turned = self._turned(camera)
-        self.drag = None
+        turned = self._turned(camera, *self.drag[:2])
+        self.told_of, self.drag = self.drag[:2], None
         logger.info(f'Camera turned {turned:.0f} of {px * self.per_px:.0f}')
         self.learn(px, turned)
         return turned

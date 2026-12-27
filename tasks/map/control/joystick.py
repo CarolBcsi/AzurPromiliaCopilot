@@ -14,6 +14,7 @@ north, clockwise. The joystick pushes relative to the camera: screen angle = bea
 """
 import math
 import time
+from typing import NamedTuple
 
 import numpy as np
 
@@ -24,6 +25,8 @@ from assets.map.control.asset import STICK_IDLE
 from module.base.button import get_button
 from module.device.control import CONTACT_JOYSTICK, TOUCH_LIFT_REST, TouchBuilder, is_touch_down
 from tasks.map.control.camera_drag import CameraDrag
+from tasks.map.control.view_same import is_view_same
+from tasks.map.resource.resource import angle_diff
 
 # Idle knob of the joystick, bottom left of the world HUD
 JOYSTICK_CENTER = (200, 533)
@@ -113,6 +116,14 @@ def walk_pulse(device, heading, duration_ms, *, hop=False):
         touch.move(*angle_to_point(heading, scale * RADIUS_WALK)).commit().wait(15)
     touch.wait(duration_ms).up().commit().send()
     device.stuck_record_clear()
+
+
+class Turned(NamedTuple):
+    """A turn of the view that was waited for"""
+    # As measured by the cone, else as asked
+    degrees: float
+    # If the view is known to look somewhere else now. Without it that side was not looked at
+    seen: bool
 
 
 class Joystick:
@@ -493,6 +504,74 @@ class Joystick:
         self.device.stuck_record_clear()
         return True
 
+    # Share of a turn from which on it was taken
+    TURN_TAKEN = .5
+    # Degrees by which a cone has to be nearer to the view before the turn than to the one read the wrong way round
+    TURN_CLEAR = 10.
+
+    def camera_turn_rest(self, degree):
+        """
+        Turn the view, wait until it stands and see if it turned. One that did not is made once more: 5 of 321 over 60
+        degrees on a cloud stream (12-26, 12-27), 3 of 24 on a phone. For looks that say nobody is there.
+
+        Args:
+            degree (float): Positive is clockwise (to the right)
+
+        Returns:
+            Turned:
+        """
+        done = 0.
+        for _ in range(2):
+            ask, before = degree - done, getattr(self.device, 'image', None)
+            if not self.camera_turn(ask):
+                break
+            self.camera_rest()
+            turned = self._camera_turned(ask, before)
+            if turned is not None and turned / ask < self.TURN_TAKEN:
+                # Or it is only late: that takes a second picture
+                first = turned
+                self._camera_frame()
+                turned = self._camera_turned(ask, before)
+                if turned is not None and abs(turned - first) > CameraDrag.ALIKE:
+                    self.camera_drag.ended = time.time()
+                    self.camera_rest()
+                    turned = self._camera_turned(ask, before)
+            if turned is None:
+                return Turned(degree, False)
+            done += turned
+            if turned / ask >= self.TURN_TAKEN:
+                return Turned(done, True)
+            logger.info(f'Camera turn {ask:.0f} was not taken')
+        return Turned(done, False)
+
+    def _camera_turned(self, ask, before):
+        """
+        Args:
+            ask (float): Degrees of the last turn
+            before (np.ndarray | None): Picture from before it
+
+        Returns:
+            float | None: Degrees the view turned by the cone. Without one, or read the wrong way round (180 off), by
+                the scene: as asked, or 0. None if nothing tells it
+        """
+        turned, after = self.camera_drag.turned, getattr(self.device, 'image', None)
+        if turned is not None:
+            wrong_way = abs(angle_diff(turned, ask - 180))
+            if wrong_way > min(abs(angle_diff(turned, 0)) + self.TURN_CLEAR, abs(angle_diff(turned, ask))):
+                return turned
+        if before is None or after is None or before is after:
+            return None
+        same = is_view_same(before, after)
+        if same:
+            return 0.
+        # A scene that changed is no proof against a cone that may be right
+        return ask if same is not None and turned is None else None
+
+    def _camera_frame(self):
+        self.device.screenshot()
+        if self.look is not None:
+            self.look()
+
     @property
     def turning(self):
         """
@@ -507,6 +586,4 @@ class Joystick:
         Frames until the view stands after a camera turn
         """
         while self.turning:
-            self.device.screenshot()
-            if self.look is not None:
-                self.look()
+            self._camera_frame()
