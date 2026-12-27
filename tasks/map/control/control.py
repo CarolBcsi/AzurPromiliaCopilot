@@ -281,10 +281,17 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
     def joystick(self) -> Joystick:
         return Joystick(self.device, mounted=lambda: self.nav_flying or self.nav_riding, look=self._camera_look)
 
+    # The picture of the last read of the cone
+    _camera_picture = None
+
     def _camera_seen(self, camera, now, position=None):
         """
-        Every read of the view cone, for the measurement of the camera drags (CameraDrag)
+        Every read of the view cone, for the measurement of the camera drags (CameraDrag). A second read of the same
+        picture says nothing new: a cone that was misread would confirm itself.
         """
+        picture, self._camera_picture = self._camera_picture, self.device.image
+        if picture is not None and picture is self.device.image:
+            return
         if now - self.nav_fly_land_time < self.CAMERA_LAND_TIME:
             self.joystick.camera_drag.moved()
         else:

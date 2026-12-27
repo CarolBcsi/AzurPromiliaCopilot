@@ -7,6 +7,7 @@ import random
 import statistics
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from module.config import config_file
@@ -14,7 +15,7 @@ from module.main import Scheduler
 from tasks.kibo import special_catch
 from tasks.kibo.marker import SpecialMarker
 from tasks.map.control import camera_drag
-from tasks.map.control.camera_drag import TURN_PER_PX, CameraDrag
+from tasks.map.control.camera_drag import TURN_PER_PX, TURN_SECONDS, CameraDrag
 from tasks.map.control.joystick import CAMERA_DRAG_MAX, Joystick
 from tasks.map.resource.resource import angle_diff
 from tests.map.camera_view import View, Walker, known
@@ -452,3 +453,23 @@ def test_camera_rest_looks_at_the_cone(monkeypatch):
     end = view.now
     view.joystick.camera_rest()
     assert view.now - end >= camera_drag.TURN_SECONDS
+
+
+def test_one_picture_read_twice(monkeypatch):
+    # The look in camera_rest() and then the one of the caller: a misread is no proof of itself
+    view = View(monkeypatch, noise=0.)
+    walker, drag = Walker(view), view.joystick.camera_drag
+    drag.cone(10., view.now, (0., 0.))
+    drag.dragged(100, view.now)
+    learnt = list(drag.turns)
+    for image, camera in ((np.zeros(1), 80.), (np.zeros(1), 45.)):
+        view.now += TURN_SECONDS + .1
+        view.image = image
+        for _ in range(3):
+            walker._camera_seen(camera, view.now, (0., 0.))
+            view.now += .05
+        assert drag.turns == learnt and drag.drag is not None
+    view.now += .3
+    view.image = np.zeros(1)
+    walker._camera_seen(45., view.now, (0., 0.))
+    assert drag.drag is None and len(drag.turns) == len(learnt) + 1

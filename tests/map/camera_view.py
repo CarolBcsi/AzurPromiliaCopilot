@@ -75,6 +75,7 @@ class Walker:
     camera_set = control.MapControl.camera_set
     _camera_settle = control.MapControl._camera_settle
     _camera_seen = control.MapControl._camera_seen
+    _camera_picture = None
     CAMERA_LAND_TIME = control.MapControl.CAMERA_LAND_TIME
     nav_fly_land_time = 0.
     map_camera = None
