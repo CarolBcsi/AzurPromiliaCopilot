@@ -1300,11 +1300,12 @@ def _chests_gone(ui, spec):
         return False
     centre = tuple(sum(c[i] for c in chests) / 3 for i in range(3))
     ui._mg_move_to(spec.plane, centre, threshold=1.0, allow_fly=False, speed='walk', timeout=10.)
-    taps = 0
+    taps = steps = 0
+    look = Timer(8., count=6)
     # The rows come up a moment after the character stands
     empty = Timer(1., count=1)
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(8., count=6)):
+    for _ in ui.loop(skip_first=False, timeout=look):
         if not ui.is_in_main() or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
             return False
         # Only a read from the cluster centre can say "none left" (a far read sees no row either).
@@ -1313,6 +1314,13 @@ def _chests_gone(ui, spec):
                 or math.dist(fix.position, centre[:2]) > 1.5):
             empty.clear()
             previous = None
+            if (steps < 2 and fix.position is not None and fix.similarity >= .68 and fix.inlier >= .42):
+                # 12-27 10:00:45 PL10145: the walk ended with a jump that carried her on, 8 s from where nothing is read
+                steps += 1
+                logger.info(f'T14 pl={spec.id}: {math.dist(fix.position, centre[:2]):.1f}m from the middle of the '
+                            f'chests, back to it')
+                ui._mg_move_to(spec.plane, centre, threshold=1.0, allow_fly=False, speed='walk', timeout=6.)
+                look.reset()
             continue
         chests = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if '宝箱' in (r.ocr_text or '')]
         if not chests:

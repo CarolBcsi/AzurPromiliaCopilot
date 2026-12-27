@@ -396,6 +396,29 @@ def test_t14_rotary_pillars_take_their_own_presses_first_then_every_combination(
 
 
 @pytest.mark.usefixtures('slow_looks')
+def test_t14_carried_past_the_chests_she_walks_back_before_the_look(monkeypatch):
+    """12-27 10:00:45 PL10145: the walk ended with a jump, 2 m from the middle no picture was read for 8 s."""
+    from types import SimpleNamespace
+
+    spec = minigame_spec(10145)
+    ui = _ui(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui._active_route_record = SimpleNamespace(
+        entries={spec.to_route_target().key: {'rewards': {'gold': True, 'finished': True}}})
+    walks = []
+
+    def walk(_plane, pos, **_kw):
+        walks.append(pos)
+        ui.minimap.position = (pos[0] + (2. if len(walks) == 1 else .3), pos[1])
+        return True
+
+    ui._mg_move_to = walk
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [])
+    assert altar._chests_gone(ui, spec) is True
+    assert len(walks) == 2
+
+
+@pytest.mark.usefixtures('slow_looks')
 def test_t14_a_sole_chest_row_left_at_the_cluster_is_opened(monkeypatch):
     """21:32:14 (mg-altar8) PL12062: the gold chest still offered its row at the centre after the tier claim."""
     from types import SimpleNamespace
