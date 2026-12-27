@@ -41,7 +41,8 @@ from tasks.explore.minigames.camp_catch import (
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, TAG_PX, CampLabels
 from tasks.explore.minigames.camp_roster import camp_roster
 from tasks.explore.minigames.data import minigame_spec
-from tasks.kibo.plate_view import plate_metres
+from tasks.kibo.plate import plate_scale
+from tasks.kibo.plate_view import plate_after, plate_metres
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import angle_diff, bearing, view_spot, view_turn
@@ -59,18 +60,24 @@ LOOK_STEPS = 6
 BESIDE = 1.5
 # Degrees of a turn to a guard after which the tags are read once more before the bout: half the screen is 46
 WIDE_TURN = 45.
-# Before a provoke the nearest guard's tag must be this tall, px, reached by up to CLOSE_STEPS runs of CLOSE_PULSE s,
-# each followed by a reading of up to CLOSE_READ s. PL20288: 14-20 px out of reach, 30-35 px beside the character
-PROVOKE_TAG = 24
-CLOSE_STEPS = 4
-CLOSE_PULSE = .8
+# A provoke needs a guard in reach: his plate is this big, 1.9 m from her (PL20288: 14 to 20 px tags out of reach, 30 to
+# 35 px beside her). Up to CLOSE_TRIES walks to one, each followed by a reading of up to CLOSE_READ s
+PLATE_REACH = 1.5
+CLOSE_TRIES = 3
 CLOSE_READ = 5.
-# PL20297 12-16 18:24: the small 啵啵丁's tag stayed 14-16 px a few metres off and each run went past it and lost it.
-# Under SMALL_TAG px it is closed in on at walking pace in SMALL_PULSE s steps, up to SMALL_STEPS, and a lost tag is
-# looked for once more facing where it was. The bout still starts only on a confirmed tag
-SMALL_TAG = 18
-SMALL_PULSE = .5
-SMALL_STEPS = 8
+# Seconds of one walk, 16 m of running
+FOLLOW_SECONDS = 4.
+# Size of his plate up to which she runs, 3 m from her, and seconds between two pictures up to which she does: a run is
+# 5 m a second, and past him (PL20297 12-16 18:24, the small 啵啵丁)
+RUN_PLATE = 1.25
+RUN_PICTURE = .6
+# Seconds without his plate after which the walk ends, and how far it may be from where it was, px and px per second: he
+# walks 1.5 m in one, half of that is his and half is hers
+LOST_SECONDS = 1.
+PLATE_MOVES = 80, 200
+# Degrees to a guard from which the view is turned to him before the walk: at 30 his plate is at the edge of what is not
+# covered by buttons
+FACE_FIRST = 20.
 # Looks from another angle at a view whose tags were not read, before it ends the visit
 UNKNOWN_LOOKS = 2
 # Points around the guard spawn walked to when a full look finds no guard: the passive members patrol 6 m around it
@@ -423,39 +430,76 @@ def _face(ui, tag):
     return abs(turn)
 
 
+def _follow(ui, spec, tag):
+    """
+    Walk to a guard with the eye on his plate, wherever he walks meanwhile. Nothing is read on the way, a picture takes
+    .1 to .2 s instead of the .3 to 3 of the tags. JP 12-27 08:27 PL10307: after each second of a run the tags were read
+    for 5 to 36 s, and he was gone.
+
+    Args:
+        tag (tuple): His level tag, x, y, height
+
+    Returns:
+        bool: If he is in reach and his plate was in view all the way
+    """
+    x, y, h = tag
+    size = h / TAG_PX
+    # The icon is right of the tag (camp_labels.PLATE_DX)
+    icon = x + 3 * h, y + h // 2
+    turn = view_turn(x + 1.5 * h, plate_metres(size))
+    logger.info(f'T12 pl={spec.id}: going to the guard under {tag}, {plate_metres(size):.1f} m by its tag, {turn:.0f}°')
+    if abs(turn) > FACE_FIRST and ui.joystick.camera_turn(turn):
+        ui._mg_settle(TURN_SECONDS)
+        icon = plate_after(*icon, size, turn) or (640, icon[1])
+    last = time.monotonic()
+    # The tag was read on an older picture than the first one here
+    seen = last - LOST_SECONDS
+    started = False
+    with ui.joystick:
+        for _ in ui.loop(skip_first=False, timeout=Timer(FOLLOW_SECONDS, count=4)):
+            now = time.monotonic()
+            if _busy(ui):
+                return False
+            image = ui.device.image
+            reach = PLATE_MOVES[0] + PLATE_MOVES[1] * (now - seen)
+            plate = min(ui.field_plates_shown(), key=lambda plate: math.dist(plate.icon, icon), default=None)
+            slow, last = now - last > RUN_PICTURE, now
+            if plate is None or math.dist(plate.icon, icon) > reach:
+                if now - seen > (LOST_SECONDS if started else 2 * LOST_SECONDS):
+                    logger.info(f'T12 pl={spec.id}: his plate is not in view any more, last at {icon}')
+                    return False
+                if started:
+                    ui.joystick.steer(ui.joystick.camera + turn)
+                continue
+            icon, seen = plate.icon, now
+            size = plate_scale(image, plate) or size
+            if size >= PLATE_REACH:
+                logger.info(f'T12 pl={spec.id}: in reach of the guard at {icon}, plate {size:.2f}')
+                return True
+            turn = view_turn(plate.body[0], plate_metres(size))
+            ui.joystick.steer(ui.joystick.camera + turn, run=size < RUN_PLATE and not slow)
+            started = True
+    return False
+
+
 def _close_in(ui, spec, reader, corridor, reading):
     """
     PL20288 12-15 13:54-13:55: two provoked bouts at a 布鲁达 and the 蓝羽西格尼 under 14-20 px tags, out of reach:
     the lock-on and attacks hit nothing, FieldCombat's two search walks found nothing ('none') and carried the
-    character 15 m off. Run at the nearest guard in short pulses until its tag is PROVOKE_TAG px or more (a tag grows
-    only close by: 30-35 px within a few metres), reading the tags again after each pulse.
+    character 15 m off. Walk up to the nearest guard first, and read once more there who stands around.
 
     Returns:
         Reading: The last reading, CONFIRMED to provoke, COMBAT if the guards fight
     """
-    step = 0
-    while step < (SMALL_STEPS if max(tag[4] for tag in reading.guards) < SMALL_TAG else CLOSE_STEPS):
-        step += 1
+    for _ in range(CLOSE_TRIES):
         target = max(reading.guards, key=lambda tag: tag[4])
-        if target[4] >= PROVOKE_TAG:
+        if target[4] / TAG_PX >= PLATE_REACH:
             break
-        fix = ui.minimap.update(ui.device.image, rotation=False)
-        # Where the map lost her, the direction is taken from the picture alone (_face)
-        camera = ui.joystick.camera if fix.camera is None else fix.camera
-        heading = tag_bearing(camera, target[2:])
-        small = target[4] < SMALL_TAG
-        logger.info(f'T12 pl={spec.id}: closing in on {target[:2]} at {heading:.0f}°, tag {target[4]} px '
-                    f'({step}{", walking" if small else ""})')
-        ui.joystick.camera = camera
-        with ui.joystick:
-            ui.joystick.hold(heading, SMALL_PULSE if small else CLOSE_PULSE, run=not small)
-        reading = read_guards(ui, reader, timeout=CLOSE_READ, corridor=corridor)
-        if reading.status != CONFIRMED and reading.status != COMBAT and small:
-            # Lost beside the character: face where it was and read again
-            logger.info(f'T12 pl={spec.id}: small tag lost, looking at {heading:.0f}° again')
-            ui.camera_set(heading, threshold=15, trials=2)
-            reading = read_guards(ui, reader, timeout=CLOSE_READ, corridor=corridor)
-        if reading.status != CONFIRMED:
+        reached = _follow(ui, spec, target[2:])
+        # He was in view all the way: one look more at every plate there confirms it
+        known = reading.guards if reached else ()
+        reading = read_guards(ui, reader, timeout=CLOSE_READ, corridor=corridor, known=known)
+        if reached or reading.status != CONFIRMED:
             break
     return reading
 

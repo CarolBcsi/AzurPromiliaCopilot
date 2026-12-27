@@ -8,9 +8,10 @@ import pytest
 
 from tasks.explore.minigames import camp_catch, camp_roster, camps
 from tasks.explore.minigames.camp_catch import ChestState, catch_camp_guards
-from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, PENDING, UNKNOWN, Reading
+from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, PENDING, UNKNOWN, Reading, plate_part
 from tasks.explore.minigames.data import minigame_spec
 from tasks.kibo.catch import KIBO_OVER, wild_fly_sweep
+from tasks.kibo.plate import KiboPlate
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 RAMS = Reading(CONFIRMED, ((500038, 22, 869, 165, 21), (500039, 23, 520, 177, 14)))
@@ -246,10 +247,10 @@ class _Census:
         _Census.rows.append('saved')
 
 
-def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True):
+def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True, located=True):
     """
     Args:
-        markers: None if the map was not seen to its end
+        located (bool): If the map was seen to its end
     """
     from tasks.stroll import census as module
 
@@ -260,7 +261,7 @@ def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True):
     ui.bigmap_plane_set = Mock(return_value=opens)
     # That of an earlier visit of the map is still there if this one was not located
     ui.view = SimpleNamespace(contains=lambda x, z, area: covered)
-    ui.bigmap_markers_all = Mock(return_value=None if markers is None else list(markers))
+    ui.bigmap_markers_all = Mock(return_value=(list(markers), located))
     return ui
 
 
@@ -303,46 +304,93 @@ def test_the_look_for_a_special_kibo_compares_only_what_may_be_one_with_every_ic
 def test_a_census_row_or_a_big_map_that_does_not_show_the_camp_ends_the_visit(monkeypatch, case):
     spec = minigame_spec(20288)
     guard = spec.object_world_pos(spec.objects_by_spawner(99010)[0])
-    ui = _bigmap(monkeypatch, None if case == 'unlocated' else (), opens=case != 'closed',
-                 census=('special_kibo', 1., 2., 0) if case == 'census' else None, covered=case != 'uncovered')
+    ui = _bigmap(monkeypatch, [_marker(92, (guard[0] + 60., guard[1]))], opens=case != 'closed',
+                 census=('special_kibo', 1., 2., 0) if case == 'census' else None, covered=case != 'uncovered',
+                 located=case != 'unlocated')
     assert camp_catch.special_near(ui, spec, guard)
+    # One that was seen is recorded, also by a look that was not finished
+    assert len(_Census.rows) == (2 if case in ('uncovered', 'unlocated') else 0)
     if case == 'census':
         ui.bigmap_plane_set.assert_not_called()
 
 
-def test_read_guards_needs_a_tag_for_every_plate_and_two_empty_views(monkeypatch):
-    from tasks.kibo.plate import KiboPlate
+class _Reader:
+    """Gives the readings one after the other, `reads` is where it looked"""
 
+    def __init__(self, *readings):
+        self.readings = list(readings)
+        self.reads = []
+        self.previous = None
+
+    def reset(self, guards=()):
+        self.previous = guards or None
+
+    def observe(self, image, parts=()):
+        reading = self.readings.pop(0)
+        self.reads.append(list(parts))
+        self.previous = reading.guards or None
+        return reading
+
+
+@pytest.fixture
+def field(monkeypatch):
+    """A ui on the main page, with .plates in view and .word above them"""
     ui = SimpleNamespace(device=SimpleNamespace(image=None), is_in_main=lambda: True, appear=lambda *a, **k: False,
                          is_field_combat=lambda: False, is_combo=lambda: False, is_auto_fighting=lambda: False,
-                         loop=lambda **kw: range(6))
+                         loop=lambda **kw: range(6), plates=[], word='', _mg_settle=Mock())
+    ui.joystick = SimpleNamespace(camera_turn=Mock(return_value=True))
+    ui.field_kibo_plates = ui.field_plates_shown = lambda: ui.plates
     monkeypatch.setattr(camp_catch, 'enemy_bars', lambda image: [])
-    plates, word = [], ['']
-    ui.field_kibo_plates = lambda: plates
-    monkeypatch.setattr(camp_catch, 'plate_word', lambda image, plate: word[0])
+    monkeypatch.setattr(camp_catch, 'plate_word', lambda image, plate: ui.word)
+    monkeypatch.setattr(camp_catch, 'plate_scale', lambda image, plate: plate.scale)
+    return ui
 
-    class Reader:
-        def __init__(self, *readings):
-            self.readings = list(readings)
 
-        def reset(self):
-            pass
+PENDING_RAMS = Reading(PENDING, RAMS.guards)
 
-        def observe(self, image):
-            return self.readings.pop(0)
 
-    pending = Reading(PENDING, RAMS.guards)
-    assert camp_catch.read_guards(ui, Reader(pending, RAMS)) == RAMS
-    assert camp_catch.read_guards(ui, Reader(Reading(EMPTY), Reading(EMPTY))).status == EMPTY
+def test_read_guards_needs_a_tag_for_every_plate_and_two_empty_views(field):
+    ui = field
+    assert camp_catch.read_guards(ui, _Reader(PENDING_RAMS, RAMS)) == RAMS
+    assert camp_catch.read_guards(ui, _Reader(Reading(EMPTY), Reading(EMPTY))).status == EMPTY
     # PL10311: the icon of the Lv.22 plate right of its tag. A plate elsewhere has no tag: not a known guard.
-    plates[:] = [KiboPlate((930, 176), .8)]
-    assert camp_catch.read_guards(ui, Reader(pending, RAMS)) == RAMS
+    ui.plates = [KiboPlate((930, 176), .8)]
+    assert camp_catch.read_guards(ui, _Reader(PENDING_RAMS, RAMS)) == RAMS
     # The name of a guard, and SPECIAL above it or something that may be it: a 闪光 one has the plain name
-    for word[0] in ('special', 'word'):
-        assert camp_catch.read_guards(ui, Reader(*[RAMS] * 6)).status == UNKNOWN
-    word[0] = ''
-    plates.append(KiboPlate((300, 500), .8))
-    assert camp_catch.read_guards(ui, Reader(*[RAMS] * 6)).status == UNKNOWN
+    for ui.word in ('special', 'word'):
+        assert camp_catch.read_guards(ui, _Reader(*[RAMS] * 6)).status == UNKNOWN
+    ui.word = ''
+    ui.plates.append(KiboPlate((300, 500), .8))
+    assert camp_catch.read_guards(ui, _Reader(*[RAMS] * 6)).status == UNKNOWN
+
+
+def test_the_second_look_reads_only_the_plates(field):
+    field.plates = [KiboPlate((930, 176), .8, scale=1.4), KiboPlate((560, 185), .8, scale=1.)]
+    reader = _Reader(PENDING_RAMS, RAMS)
+    assert camp_catch.read_guards(field, reader) == RAMS
+    # First the whole field, then around each plate, also the one that is no guard's
+    assert reader.reads == [[], [plate_part((930, 176), 1.4), plate_part((560, 185), 1.)]]
+    # Of guards that were in view since they were confirmed one more look is the second one
+    reader = _Reader(RAMS)
+    assert camp_catch.read_guards(field, reader, known=RAMS.guards) == RAMS
+    assert len(reader.reads) == 1 and len(reader.reads[0]) == 2
+    # No plate is found, the whole field is read
+    field.plates = []
+    reader = _Reader(RAMS)
+    assert camp_catch.read_guards(field, reader, known=RAMS.guards) == RAMS and reader.reads == [[]]
+
+
+def test_a_plate_behind_the_buttons_is_turned_to(field):
+    # JP 12-27 08:27:46 PL10307: the guard's plate at x 1090, behind the buttons, was read again for 14 s
+    hidden = Reading(UNKNOWN, tags=((1040, 100, 19),))
+    reader = _Reader(hidden, PENDING_RAMS, RAMS)
+    assert camp_catch.read_guards(field, reader) == RAMS
+    field.joystick.camera_turn.assert_called_once()
+    assert field.joystick.camera_turn.call_args.args[0] > 30.
+    # One that no view shows ends the reading
+    field.joystick.camera_turn.reset_mock()
+    assert camp_catch.read_guards(field, _Reader(*[hidden] * 6)).status == UNKNOWN
+    assert field.joystick.camera_turn.call_count == camp_catch.UNREAD_TURNS
 
 
 @pytest.mark.parametrize('special', [False, True])

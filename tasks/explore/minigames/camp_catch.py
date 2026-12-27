@@ -122,16 +122,17 @@ def special_near(ui, spec, guard):
     # looks like one of the kibo icons is compared with all of them: JP 12-27 08:26 PL10307 the look took 37 s, 7 to
     # 10 s a picture instead of .4, and the guards had walked off.
     kinds = [kind for kind in MapMarkerType.instances.values() if kind.icon_files]
-    markers = ui.bigmap_markers_all(MarkerFinder(kinds, wanted=[kind for kind in kinds if kind.id in KIBO_KINDS]))
+    markers, complete = ui.bigmap_markers_all(
+        MarkerFinder(kinds, wanted=[kind for kind in kinds if kind.id in KIBO_KINDS]))
     # The view is the one that was localised now, never one left from an earlier visit of the map
-    view = ui.view if markers is not None else None
+    view = ui.view if complete else None
     covered = view is not None and all(
         view.contains(guard[0] + dx, guard[1] + dz, MAP_CLEAR)
         for dx, dz in ((-PROTECTED_M, 0.), (PROTECTED_M, 0.), (0., -PROTECTED_M), (0., PROTECTED_M)))
     ui.ui_goto_main()
     census = Census(ConfigFile(ui.config, 'census'))
     found = None
-    for marker in markers or ():
+    for marker in markers:
         kind = KIBO_KINDS.get(marker.kind.id) if marker.kind is not None else None
         if kind is None or marker.position is None:
             continue

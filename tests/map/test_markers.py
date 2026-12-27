@@ -171,27 +171,28 @@ class TestAll:
 
         scan.bigmap_locate = locate
         scan.device.screenshot()
-        found = scan.bigmap_markers_all(OpeningFinder())
-        if found is not None:
+        found, complete = scan.bigmap_markers_all(OpeningFinder())
+        if complete:
             # The view is that of the last picture
             assert scan.view.at == clock.now
-        return found if found is None else len(found), clock.now - 1000
+        return len(found), complete, clock.now - 1000
 
     @pytest.mark.parametrize('drawn, least, most', [
         # Nothing at all takes the 6 s, one that comes after 5 s two more from there. Each is found once
         ((), 6, 9), ((0, 0, 1), 6, 9), ((0, 5), 7, 10), ((0, 3, 5, 6.5), 8.5, 11.5)])
     def test_drawn_late(self, clock, drawn, least, most):
-        found, seconds = self.look(clock, drawn=drawn)
-        assert found == len(drawn) and least <= seconds < most
+        found, complete, seconds = self.look(clock, drawn=drawn)
+        assert complete and found == len(drawn) and least <= seconds < most
 
     def test_still_drawing(self, clock):
-        found, seconds = self.look(clock, drawn=[k * 1.5 for k in range(20)])
-        assert found is None and 15 <= seconds < 20
+        found, complete, seconds = self.look(clock, drawn=[k * 1.5 for k in range(20)])
+        # What was seen is told, the census wants every special kibo
+        assert not complete and found >= 9 and 15 <= seconds < 20
 
     def test_not_located(self, clock):
-        assert self.look(clock, drawn=(0,), lost=(3, 99))[0] is None
+        assert self.look(clock, drawn=(0,), lost=(3, 99))[:2] == (1, False)
         # Only while it opened
-        assert self.look(clock, drawn=(0,), lost=(0, 3))[0] == 1
+        assert self.look(clock, drawn=(0,), lost=(0, 3))[:2] == (1, True)
 
 
 class TestScan:
