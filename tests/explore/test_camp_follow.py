@@ -192,6 +192,10 @@ def test_the_plate_of_another_one_is_not_followed(field):
     tag = ui.tag()
     ui.kibo[0][:2] = 0., -30.
     assert not camp_defeat._follow(ui, SPEC, tag)[0] and ui.at == [0., 0.]
+    # Out of view for two pictures, whoever is there then may be another one
+    ui = field((0., 9., 0., 0.))
+    ui.hidden = 4, 5
+    assert camp_defeat._follow(ui, SPEC, ui.tag()) == (True, False)
     # Beside him, where he could have walked to: the reading there knows nobody
     ui = field((0., 9., 0., 0.), (1., 9., 0., 0.))
     assert camp_defeat._follow(ui, SPEC, ui.tag()) == (True, False)
@@ -227,7 +231,7 @@ def test_close_in_confirms_with_one_look_after_he_was_in_view_all_the_way(field,
 
 def test_close_in_reads_everything_again_where_he_was_lost(field, monkeypatch):
     ui = field((0., 9., 0., 0.))
-    ui.hidden = range(2, 5)
+    ui.hidden = range(2, 8)
     far = Reading(CONFIRMED, ((500084, 48, *ui.tag()),))
     near = Reading(CONFIRMED, ((500084, 48, 600, 300, 25),))
     known = _readings(monkeypatch, far, near)

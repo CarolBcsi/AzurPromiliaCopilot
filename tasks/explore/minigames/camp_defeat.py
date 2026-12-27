@@ -67,7 +67,7 @@ REACH_M = 2.2
 CLOSE_TRIES = 3
 CLOSE_READ = 5.
 # Seconds of one walk
-FOLLOW_SECONDS = 10.
+FOLLOW_SECONDS = 15.
 # Metres from him where a push of the walk ends, up to which it is a run, and the longest one, seconds
 BESIDE_M = 1.5
 RUN_M = 3.7
@@ -89,7 +89,7 @@ FACE_FIRST = 20.
 UNKNOWN_LOOKS = 2
 # Metres from the chest beyond which she goes back to it before she looks around: the guards stay around it
 LOOK_FROM = 2.5
-# Seconds without a guard in view, once a bout was begun, after which the visit ends
+# Seconds without a guard in view, once a bout was fought, after which the visit ends with the circle she looks around
 LOOK_SECONDS = 60.
 # Points around the guard spawn walked to when a full look finds no guard: the passive members patrol 6 m around it
 SEARCH = ((6., 0.), (0., 6.), (-6., 0.), (0., -6.))
@@ -264,7 +264,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
         return SKIP
     scanned = time.monotonic()
-    back, empty = False, None
+    back, empty, fought = False, None, False
     if roster.fights:
         # From here on an attack is the guards'
         gate.confirmed = True
@@ -334,6 +334,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
                 logger.info(f'T12 pl={spec.id}: fighting {math.dist(here, reward[:2]):.0f} m off, back to the chest')
                 ui._mg_move_to(spec.plane, reward, threshold=3., speed='run', allow_fly=False, timeout=12.)
             bouts += 1
+            fought = True
             outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
             if outcome is not None:
                 return outcome
@@ -341,7 +342,8 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             # and the old limit of four bouts ended the visit at a sealed chest. Answering bouts last while the
             # guards attack and time remains
             continue
-        if reading.status == EMPTY and bouts and time.monotonic() - empty > LOOK_SECONDS:
+        if (reading.status == EMPTY and fought and turns >= LOOK_STEPS
+                and time.monotonic() - empty > LOOK_SECONDS):
             logger.warning(f'T12 pl={spec.id}: the guards were here, no plate of them in view for '
                            f'{time.monotonic() - empty:.0f} s, no more looks')
             break
@@ -423,6 +425,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
                 reading = again
         if reading.status == COMBAT:
             # The approach woke the guards: answer them
+            fought = True
             outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
             if outcome is not None:
                 return outcome
@@ -430,6 +433,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         if reading.status != CONFIRMED:
             continue
         logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, provoked bout {provoked}/{BOUTS}')
+        fought = True
         outcome = _bout(ui, spec, bouts, provoke=True, deadline=deadline)
         if outcome is not None:
             return outcome
@@ -516,24 +520,29 @@ def _walk_to_plate(ui, spec, tag):
         spot = 0., math.hypot(*spot)
     # The tag was read on an older picture than the first one here
     seen = time.monotonic() - LOST_SECONDS
-    alone, lost, pushes, pace = True, 0, 0, (0., 0.)
+    alone, lost, pushes, pace, stand = True, 0, 0, (0., 0.), 0.
     with ui.joystick:
         for _ in ui.loop(skip_first=False, timeout=Timer(FOLLOW_SECONDS, count=6)):
             now = time.monotonic()
             if _busy(ui):
                 return False, False
+            if now < stand:
+                continue
             # Aside only: on a slope the plate is up to 150 px higher or lower than on level ground (11:26:35)
             due = view_shown(spot)
             due = 640. if due is None else due[0]
             aside = PLATE_MOVES[0] + PLATE_MOVES[1] * min(now - seen, PLATE_SECONDS)
-            plates = [plate for plate in ui.field_plates_shown() if abs(plate.body[0] - due) <= aside]
+            shown = ui.field_plates_shown()
+            plates = [plate for plate in shown if abs(plate.body[0] - due) <= aside]
             if not plates:
                 lost += 1
                 if lost >= LOST_PICTURES and now - seen > LOST_SECONDS:
                     logger.info(f'T12 pl={spec.id}: his plate is not in view any more, due at {due:.0f}')
                     return False, False
                 continue
-            alone = alone and len(plates) == 1
+            # Another one near enough to be taken for him, or one that came while he was hidden
+            widest = PLATE_MOVES[0] + PLATE_MOVES[1] * PLATE_SECONDS
+            alone = alone and not lost and sum(abs(plate.body[0] - due) <= widest for plate in shown) == 1
             plate = min(plates, key=lambda plate: abs(plate.body[0] - due))
             size = plate_scale(ui.device.image, plate) or size
             place = view_spot(plate.body[0], plate_metres(size))
@@ -548,21 +557,25 @@ def _walk_to_plate(ui, spec, tag):
                 pace = [(new - old) / max(now - seen, .1) for new, old in zip(place, spot)]
                 pace = [value * min(1., KIBO_SPEED / max(math.hypot(*pace), .01)) for value in pace]
             seen, lost, pushes = now, 0, pushes + 1
-            seconds = 0.
+            seconds, run = 0., False
             for _ in range(3):
                 # Where he is when the push ends
                 ahead = time.monotonic() - now + seconds
                 aim = [value + step * ahead for value, step in zip(place, pace)]
                 way = max(math.hypot(*aim) - BESIDE_M - spare, .1)
-                run = way > RUN_M - BESIDE_M
+                # Once a walk would not catch up with him it stays a run, however short
+                run = run or way > RUN_M - BESIDE_M
                 speed, coast = ((MotionModel.RUN_SPEED, MotionModel.COAST_RUN) if run
                                 else (MotionModel.WALK_SPEED, MotionModel.COAST_WALK))
                 seconds = min(max((way - coast) / speed, 0.) + MotionModel.INPUT_LAG, PUSH_SECONDS)
             toward = math.degrees(math.atan2(*aim))
+            logger.info(f'T12 pl={spec.id}: {metres:.1f} m off, {"run" if run else "walk"} {seconds:.1f} s at '
+                        f'{toward:.0f}°, he walks {math.hypot(*pace):.1f} m/s, picture read in '
+                        f'{time.monotonic() - now:.1f} s')
             ui.joystick.steer(ui.joystick.camera + toward, run=run)
             ui.joystick.release(after=seconds)
-            ui._mg_settle(STAND_SECONDS)
-            gone = ((seconds - MotionModel.INPUT_LAG) * speed + coast) / math.hypot(*aim)
+            stand = time.monotonic() + STAND_SECONDS
+            gone = min(((seconds - MotionModel.INPUT_LAG) * speed + coast) / max(math.hypot(*aim), .1), 1.)
             spot = place[0] - aim[0] * gone, place[1] - aim[1] * gone
     return False, False
 

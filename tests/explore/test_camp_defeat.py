@@ -169,8 +169,16 @@ def test_the_look_for_guards_that_were_met_has_a_limit(monkeypatch):
     camp = _camp(monkeypatch, readings=[GUARDS], results=['win'])
     monkeypatch.setattr(camp_defeat, '_close_in', lambda ui, spec, reader, corridor, reading: reading)
     monkeypatch.setattr(camp_defeat, 'LOOK_SECONDS', 0.)
+    search = Mock(return_value=None)
+    monkeypatch.setattr(camp_defeat, '_search_point', search)
     assert _run(*camp) == FAILED
-    assert camp[0].joystick.camera_turn.call_count <= 1
+    # The circle is finished, the patrol is not walked
+    assert camp[0].joystick.camera_turn.call_count == camp_defeat.LOOK_STEPS and not search.called
+    # JP 12-27 11:24 PL10307: he was lost on the walk, no bout was fought
+    camp = _camp(monkeypatch, readings=[GUARDS])
+    monkeypatch.setattr(camp_defeat, '_close_in', lambda *args: Reading(EMPTY))
+    _run(*camp)
+    assert search.called and not camp[0].field_fight.called
     # Nobody seen yet: the whole camp is looked through
     camp = _camp(monkeypatch)
     _run(*camp)
