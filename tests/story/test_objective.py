@@ -1,6 +1,14 @@
 from dataclasses import dataclass
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
+import pytest
+
+from module.config.config import Config
+from tasks.story import story
+from tasks.story.keywords import QuestTarget
 from tasks.story.objective import APPROACH_RANGE, FIGHT_RADIUS, TALK_RADIUS, form_name, objective_goal
+from tasks.story.tracker import QuestState
 
 
 @dataclass(frozen=True)
@@ -178,30 +186,86 @@ def test_story_dungeon_entrance():
     assert step_door(talk) is None
 
 
-def test_follow_npc_that_waits(monkeypatch):
-    # It walks on once she is within its few metres. A few metres behind it she stood 5 m off for two minutes (JP live
-    # 12-26): seen at the same place again, the walk goes to it
-    from types import SimpleNamespace
+class TestFollowNpc:
+    """跟随小玉前行 (JP live 12-26, 12-27) on a path of 40 m, she at its beginning. A look at the HUD takes a second"""
 
-    from module.config.config import Config
-    from tasks.story import story
-    from tasks.story.keywords import QuestTarget
-    from tasks.story.tracker import QuestState
-    target = QuestTarget.find(32200802)
-    state = QuestState(quest=target.quest_keyword, target=target, text=target.cn)
-    main = story.StoryQuest(Config('template'), device=SimpleNamespace(screenshot=lambda: None, image=None))
-    walked, looks = [], [15, 15, 18]
-    main.story_tracker = lambda: state if looks else None
-    main.is_in_main = lambda: True
-    main.story_minimap_target = lambda plane, marker: None
-    main.world_locate = lambda timeout=None: (SimpleNamespace(id=100000), (0., 0.))
-    main.world_goto = lambda plane, position, threshold: walked.append(position[0])
-    monkeypatch.setattr(story, 'load_walk', lambda plane: plane)
-    monkeypatch.setattr(story, 'quest_marker',
-                        lambda image, kind: SimpleNamespace(distance=looks.pop(0), held=False, bearing=0.))
-    # A second for each look
-    now = iter(range(1000, 2000))
-    monkeypatch.setattr(story.time, 'time', lambda: next(now))
-    main.story_follow(state, SimpleNamespace(path_points=[(0., 0., 0.), (40., 0., 0.)], plane=100000))
-    along = 15 - int(story.FOLLOW_SLACK)
-    assert walked == [along - story.FOLLOW_BEHIND, along, along + 3 - story.FOLLOW_BEHIND]
+    @pytest.fixture
+    def main(self, clock, monkeypatch):
+        main = story.StoryQuest(Config('template'), device=SimpleNamespace(image=None))
+        main.device.screenshot = lambda: clock.sleep(1)
+        # What is done, in order, and what the looks find: metres to the marker, None for no marker
+        main.done, main.looks, main.path_walks = [], [], ['arrive']
+        main.story_tracker = lambda: self.state if main.looks else None
+        main.is_in_main = lambda: True
+        main.story_minimap_target = lambda plane, marker: None
+        main.world_locate = main.world_position = lambda timeout=None: (SimpleNamespace(id=100000), (0., 0.))
+        main.world_goto = lambda plane, position, threshold: main.done.append(round(position[0]))
+        main.joystick = MagicMock()
+        main.joystick.__enter__.return_value.camera_turn = lambda degree: main.done.append('turn')
+
+        def walk(*waypoints):
+            clock.sleep(story.FOLLOW_WAIT + 7)
+            main.done.append('path')
+            return [main.path_walks.pop(0)]
+
+        def look(image, kind):
+            distance = main.looks.pop(0) if main.looks else None
+            return None if distance is None else SimpleNamespace(distance=distance, held=False, bearing=0.)
+
+        main.goto = walk
+        monkeypatch.setattr(story, 'load_walk', lambda plane: plane)
+        monkeypatch.setattr(story, 'quest_marker', look)
+        monkeypatch.setattr(story.time, 'time', lambda: 1000 + clock.now)
+        return main
+
+    @property
+    def state(self):
+        target = QuestTarget.find(32200802)
+        return QuestState(quest=target.quest_keyword, target=target, text=target.cn)
+
+    def follow(self, main, looks):
+        main.looks[:] = looks
+        main.story_follow(self.state, SimpleNamespace(path_points=[(0., 0., 0.), (40., 0., 0.)], plane=100000))
+        return main.done
+
+    # Where on its path the NPC is that the marker shows 15 m off
+    ALONG = 15 - int(story.FOLLOW_SLACK)
+
+    def test_npc_that_waits(self, main):
+        # It walks on once she is within its few metres. A few metres behind it she stood 5 m off for two minutes: seen
+        # at the same place again, the walk goes to it
+        behind = self.ALONG - story.FOLLOW_BEHIND
+        assert self.follow(main, [15, 15, 18]) == [behind, self.ALONG, behind + 3]
+
+    def test_marker_behind_a_button(self, main):
+        # Not drawn for a look or two (story/jp_marker_buttons.webp is .7 s later): she ran 188 m ahead of the NPC
+        assert self.follow(main, [15, None, None, 15]) == [self.ALONG - story.FOLLOW_BEHIND, self.ALONG]
+
+    def test_marker_that_is_gone(self, main):
+        # The view, its last place, then its path. That took longer than the wait, and the follow gave up at its end
+        gone = [None] * (story.FOLLOW_LOOK + 1)
+        done = self.follow(main, [15] + gone * 3 + [15])
+        assert done == [self.ALONG - story.FOLLOW_BEHIND, 'turn', self.ALONG, 'path', self.ALONG]
+
+    def test_marker_never_seen(self, main):
+        main.story_wait_step = lambda state, timeout: False
+        assert self.follow(main, [None] * 50) == ['turn', 'path'] and main.story_blocker == 'follow'
+
+    def test_path_walk_that_is_stopped(self, main):
+        # By a scene on the way: the path is walked on, some times only
+        main.story_wait_step = lambda state, timeout: False
+        main.path_walks = ['is_scene_passed'] * 9
+        assert self.follow(main, [None] * 50) == ['turn'] + ['path'] * story.FOLLOW_PATHS
+
+    def test_scene_begins(self, main):
+        # No HUD is no marker lost: the tracker's look plays the scene
+        hud, read = [True, False, False], main.story_tracker
+
+        def tracker():
+            shown = hud.pop(0) if hud else True
+            main.is_in_main = lambda: shown
+            return read()
+
+        main.story_tracker, main.is_story_dungeon = tracker, lambda: False
+        behind = self.ALONG - story.FOLLOW_BEHIND
+        assert self.follow(main, [15, 15]) == [behind, self.ALONG]

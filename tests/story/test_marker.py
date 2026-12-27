@@ -36,6 +36,12 @@ class TestMarker:
         assert marker.side == 'right'
         assert 105 < marker.bearing < 130
 
+    @image('story/jp_marker_buttons.webp')
+    def test_held_between_the_skill_buttons(self, main: StoryQuest):
+        # Following an NPC (JP live 12-27), .7 s after a look that had no marker, behind a button then
+        marker = quest_marker(main.device.image, 2)
+        assert (marker.distance, marker.side) == (8, 'right')
+
     @image('story/marker_four.webp')
     def test_four_targets(self, main: StoryQuest):
         # 在客厅中四处走走 0/4 inside 弗利斯领主家 (live 12-04): a star per target, the nearest is walked to first

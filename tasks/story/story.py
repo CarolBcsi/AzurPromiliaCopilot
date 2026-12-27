@@ -122,6 +122,10 @@ FOLLOW_TIMEOUT = 480
 # to it stops at (within its MoveStart#4 for sure)
 FOLLOW_MOVED = 2.
 FOLLOW_CLOSE = 2.5
+# Seconds to look for its marker, drawn under the skill buttons while it passes behind them (JP live 12-27: gone for one
+# look, back .7 s later), and walks of its path in the data at most
+FOLLOW_LOOK = 3
+FOLLOW_PATHS = 3
 # Walking to the HUD marker: metres to it that count as there (the step's row ends the walk before: 进入庄园 showed
 # at 2 m, live 12-04), seconds at most, seconds without the distance falling that count as a stall, stalls before
 # giving up
@@ -1684,6 +1688,13 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if marker is not None or timer.reached():
                 return marker
 
+    def is_quest_marker(self):
+        """
+        Returns:
+            bool: If the quest's marker is on this frame
+        """
+        return self.is_in_main() and quest_marker(self.device.image, self.quest_type) is not None
+
     def story_target_goto(self, state):
         """
         Go where the big map shows the target (查看目标), for a step the data has no place for.
@@ -1699,7 +1710,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         world_path_node) only while the player keeps up with it (live 12-04: walked ahead to the path's end alone,
         驮驮龙 stayed 40 m behind and the step did not move; the same at 前往领主宅邸). Keep near it as a player does:
         run to its marker on the HUD whenever it gets farther than FOLLOW_NEAR, stand by it while it walks on, until
-        the step moves on. Only without a marker, walk the path in the data once, or to where it ends.
+        the step moves on. Without a marker for some looks turn the view a little, then go to where it was seen last,
+        only then along the path in the data until the marker is back, or to where the path ends.
 
         Args:
             state (QuestState):
@@ -1717,7 +1729,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         # the whole follow, the waits reset by progress included
         limit = Timer(FOLLOW_TIMEOUT)
         played = self.scenes_played
-        pathed = False
+        # Looks in a row without the marker, walks along the path
+        lost, paths = 0, 0
         # The NPC's path in the data, a point a metre, how far along it the NPC was seen last and when
         path = path_densify([xz(p) for p in objective.path_points]) \
             if objective.path_points and objective.plane and load_walk(objective.plane) is not None else []
@@ -1733,8 +1746,11 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 # A scene on the way that was played, nothing walked meanwhile
                 played = self.scenes_played
                 timer.reset()
-            self.device.screenshot()
-            marker = quest_marker(self.device.image, self.quest_type) if self.is_in_main() else None
+            marker = self.story_marker(timeout=FOLLOW_LOOK)
+            if marker is None and not self.is_story_hud():
+                # A scene that began meanwhile, the tracker's look plays it
+                continue
+            lost = 0 if marker is not None else lost + 1
             if marker is not None and marker.distance and (closest is None or marker.distance < closest - FOLLOW_MOVED):
                 # Closer to it is progress too: a long walk to it outlasts the wait (live 12-04: 97 s across
                 # 弗利斯城 to 小麦穗, 11 m from her when the wait ran out)
@@ -1786,13 +1802,29 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                         return
                     continue
             if marker is None:
-                if pathed:
+                if lost == 1:
+                    logger.info('Story follow: no marker, turn the view')
+                    with self.joystick as joystick:
+                        joystick.camera_turn(MARKER_TURN_SMALL)
+                        joystick.camera_rest()
+                    continue
+                if lost == 2 and seen:
+                    logger.info(f'Story follow: no marker, to where the NPC was, {along} m of its path')
+                    self.world_goto(objective.plane, path[along], threshold=FOLLOW_ARRIVE)
+                    if self.story_blocker:
+                        return
+                    continue
+                if paths >= FOLLOW_PATHS:
                     break
-                # No marker: the path in the data, or where it ends
-                pathed = True
+                # The path in the data, or where it ends
+                paths += 1
                 if objective.path_points and objective.plane:
-                    self.story_follow_path(objective)
+                    if self.story_follow_path(objective):
+                        paths = FOLLOW_PATHS
+                    # A long path outlasts the wait (JP live 12-27: 97 s, the follow gave up at its end)
+                    timer.reset()
                 else:
+                    paths = FOLLOW_PATHS
                     goal = next_goal(state.quest, state.step)
                     if goal is None:
                         break
@@ -1839,7 +1871,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
     def story_follow_path(self, objective):
         """
         Walk the NPC's path from the point nearest to the character, at a walk: the NPC starts when the player
-        comes near (its tree: MoveStart#4) and walks ahead.
+        comes near (its tree: MoveStart#4) and walks ahead. Its marker on the HUD ends the walk.
 
         Returns:
             bool: If the walk got to the end
@@ -1850,7 +1882,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             return False
         points = [xz(p) for p in objective.path_points]
         start = min(range(len(points)), key=lambda i: math.dist(points[i], here[1]))
-        checks = [check for check, _ in self.world_interrupts()]
+        checks = [check for check, _ in self.world_interrupts()] + [self.is_quest_marker]
         waypoints = [Waypoint(p, speed='walk', expected_end=checks) for p in points[start:]]
         results = self.goto(*waypoints)
         return bool(results) and results[-1] == 'arrive'
