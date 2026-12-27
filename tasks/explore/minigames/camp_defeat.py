@@ -34,6 +34,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.frames import save_frame
 from tasks.chest.chest import CHEST_INTERACTIONS
+from tasks.combat.elite_hold import ProvenEnemy
 from tasks.combat.field import FIELD_REFUSED
 from tasks.combat.state import JOYSTICK_RADIUS
 from tasks.explore.minigames.camp_catch import (
@@ -41,6 +42,7 @@ from tasks.explore.minigames.camp_catch import (
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, TAG_PX, CampLabels
 from tasks.explore.minigames.camp_roster import camp_roster
 from tasks.explore.minigames.data import minigame_spec
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import plate_scale
 from tasks.kibo.plate_view import plate_metres
 from tasks.map.control.camera_drag import TURN_SECONDS
@@ -251,6 +253,8 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     if met:
         ui._mg_nobody = False
     bouts = provoked = turns = closer = returns = searched = unknowns = 0
+    # (species id, level) of the guards whose names were read twice on their own plates in this visit
+    seen = set()
     # PL20307 12-15 13:57: the deer were seen, then lost during the 35 s big-map look that followed. The scan comes
     # first now and covers SCAN_FRESH seconds of bouts; a stale one is renewed before the next provoke
     if roster.fights and _busy(ui):
@@ -335,7 +339,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
                 ui._mg_move_to(spec.plane, reward, threshold=3., speed='run', allow_fly=False, timeout=12.)
             bouts += 1
             fought = True
-            outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
+            outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline, proven=_proven(seen, guard))
             if outcome is not None:
                 return outcome
             # PL20288 11:46-11:47: three answering bouts came back 'win' with the Lv.68 ELITE still fighting at 75 %,
@@ -411,6 +415,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         turns = 0
         bouts += 1
         provoked += 1
+        seen.update(tag[:2] for tag in reading.guards)
         # The guards' plates are attackers from now on, any other kibo's keeps every check (challenge_plates.py)
         gate.confirmed = True
         reading = _close_in(ui, spec, reader, corridor, reading)
@@ -426,7 +431,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         if reading.status == COMBAT:
             # The approach woke the guards: answer them
             fought = True
-            outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
+            outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline, proven=_proven(seen, guard))
             if outcome is not None:
                 return outcome
             continue
@@ -434,7 +439,8 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             continue
         logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, provoked bout {provoked}/{BOUTS}')
         fought = True
-        outcome = _bout(ui, spec, bouts, provoke=True, deadline=deadline)
+        seen.update(tag[:2] for tag in reading.guards)
+        outcome = _bout(ui, spec, bouts, provoke=True, deadline=deadline, proven=_proven(seen, guard))
         if outcome is not None:
             return outcome
     if not bouts:
@@ -649,9 +655,28 @@ def _guards_alone(ui):
         ui._mg_stranger = None
 
 
-def _bout(ui, spec, bouts, provoke, deadline):
+def _proven(seen, guard):
+    """
+    Args:
+        seen (set[tuple[int, int]]): (species id, level) of guards read twice
+        guard (tuple): The guard object, world (x, z, y)
+
+    Returns:
+        ProvenEnemy | None: For the plate `Lv.63ELITE` over a guard, that has no name. A guard never read is not proven:
+            the camp may hold a special one
+    """
+    if not seen:
+        return None
+    return ProvenEnemy(names=tuple(sorted({KiboSpecies.instances[kibo].cn for kibo, _ in seen})),
+                       levels=tuple(sorted({level for _, level in seen})), place=tuple(guard[:2]), metres=CATCH_FROM)
+
+
+def _bout(ui, spec, bouts, provoke, deadline, proven=None):
     """
     One FieldCombat bout, provoked at a verified guard or answering the guards' attack.
+
+    Args:
+        proven (ProvenEnemy | None): Guards whose names were read
 
     Returns:
         str | None: DONE, SKIP or FAILED to end the visit, None to look again
@@ -664,7 +689,7 @@ def _bout(ui, spec, bouts, provoke, deadline):
     try:
         with _guards_alone(ui) if camp_roster(spec).fights else nullcontext():
             result = ui.field_fight(provoke=provoke, timeout=min(BOUT_SECONDS, deadline - time.monotonic()),
-                                    shiny_action='abort')
+                                    shiny_action='abort', proven=proven)
     except PursuitStopped as exc:
         ui.device.screenshot_interval_set()
         logger.warning(f'T12 pl={spec.id}: bout stopped, {exc}')

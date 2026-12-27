@@ -17,6 +17,7 @@ from tasks.combat.boss_catch import (
 )
 from tasks.combat.boss_name import BossNames
 from tasks.combat.controller import CombatController
+from tasks.combat.elite_hold import OUT_SPARE, EliteHold, elite_field
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.pauses import FightPauses
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
@@ -25,9 +26,11 @@ from tasks.kibo.plate import guard_levels, guard_plates
 from tasks.kibo.shiny import PROOF_ORDINARY, WORD_SECONDS, enemy_proof, plate_word, unproven_strict
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
+from tasks.map.resource.resource import bearing
 from tasks.map.route.ground import floor_ahead
 from tasks.map.route.navmesh import load_navmesh
 from tasks.stroll.census import special_kibo_near
+from tasks.world.keywords import WorldBoss
 
 # The skill cluster, the same on the world HUD and the dungeon HUD
 FIGHT_ATTACK = (1023, 530)
@@ -83,6 +86,13 @@ SEARCH_RUN = 6.
 SEARCH_STOP = 1.5
 SEARCH_SHORTEST = .5
 SEARCH_FIX_SECONDS = 5.
+# Out of the battle field of an elite: runs of so many seconds, how many, and the turns to the side, degrees, where the
+# straight way has no floor
+ELITE_OUT_RUN = 2.
+ELITE_OUT_RUNS = 5
+ELITE_OUT_TURNS = (0, 35, -35, 70, -70)
+# Seconds between two searches for her place on the whole map in a fight
+ELITE_SEARCH_SECONDS = 2.
 # A run away from a kibo, seconds; after this many runs the fight is left to it ('avoid')
 KIBO_AWAY_RUN = 2.5
 # The same for star-link mode that does not open: out of the reach of what hits her, not out of sight of the kibo
@@ -217,6 +227,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     # The HP bar of a boss in the last field_fight(): if it was shown, and the names read off it
     _field_boss_shown = False
     _field_boss_names = ()
+    # If the last field_fight() went away from an elite without a name, and nothing was hit since
+    _field_elite_left = False
+    # If this is the battle field of an elite she did not come for: nothing starts a fight there but lock-on
+    _field_elite_place = False
 
     def field_timers_reset(self):
         """
@@ -344,7 +358,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if not locked:
             self.field_lock_on()
             return True
-        if self._field_own and not self.field_start_held():
+        if self._field_own and not self._field_elite_place and not self.field_start_held():
             self._field_turned = False
             self.field_attack()
         return True
@@ -538,10 +552,59 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         return True
 
+    def field_here(self):
+        """
+        Returns:
+            tuple[float, float] | None: World (x, z) where she stands, None if the task does not know
+        """
+        return None
+
+    def field_elite_near(self, boss=None):
+        """
+        Args:
+            boss (WorldBoss | None): The one she came for
+
+        Returns:
+            WorldBoss | None: The elite or boss in whose battle field she may be, by its own place
+        """
+        return boss if isinstance(boss, WorldBoss) else None
+
+    def field_elite_out(self, boss):
+        """
+        Out of the battle field of an elite whose name is not known.
+
+        Args:
+            boss (WorldBoss | None): Of field_elite_near(), None for one that only its plate told of
+
+        Returns:
+            bool: If she is out of it
+        """
+        self.field_retreat()
+        return True
+
     def field_clear(self):
         """
         Returns:
             bool: If it is proven that no special kibo stands here (FieldWorldGuard)
+        """
+        return False
+
+    def field_marker_clear(self):
+        """
+        Asked when a fight begins, which hides the marker.
+
+        Returns:
+            bool: If a complete look for a special kibo close by, shortly before, showed none (FieldWorldGuard)
+        """
+        return False
+
+    def field_marker_sign(self, since):
+        """
+        Args:
+            since (float): time.time()
+
+        Returns:
+            bool: If there was any sign of a special kibo since then, on one look only too
         """
         return False
 
@@ -891,6 +954,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         shiny_action=None,
         on_shiny=None,
         groups=(),
+        proven=None,
     ):
         """
         Fight what is around until nothing is left on screen. Nothing is attacked that does not fight, and no input
@@ -907,9 +971,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             shiny_action (str | None): `'abort'` (retreat immediately without attacking) or `'starlink_only'`
             on_shiny (callable | None): Optional `(name, screenshot_path)` callback when a special boss spawns
             groups (tuple[int, ...]): world_enemy_group ids of the enemies if the caller knows them, `boss` has its own
+            proven (ProvenEnemy | None): Enemies whose plain names the caller read on their own plates, for the plate of
+                an elite, `Lv.63ELITE`, that has none
 
         Returns:
-            str: 'win' fought and nothing left, 'none' nothing to fight here,
+            str: 'win' fought and nothing left, 'none' nothing to fight here, or nothing came after her when she went
+                    away from an elite whose bar did not show (_field_elite_left, EliteHold),
                 'retreat' HP of the member on the field went low, 'avoid' a kibo stayed next to the fight,
                 'shiny' special/shiny boss encountered and aborted safely,
                 'shiny_starlink' special/shiny boss encountered with `shiny_action == 'starlink_only'`,
@@ -953,6 +1020,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         whose = BossNames(lambda image: boss_name_ocr(image), boss=boss, confirm=FIELD_CONFIRM,
                           strict=self.field_name_needed())
         self._field_boss_names = whose.names
+        hold = EliteHold(self, whose, boss=boss, proven=proven)
+        self._field_elite_left = False
         # Turns of the view after the last sign of the fight
         turns = 0
         self._field_turned = False
@@ -1204,6 +1273,34 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     fought = True
                     self._field_turned = False
                     idle.clear()
+                    hp = self.hp_ratio() if self.is_hp_bar() else None
+                    order = hold.look(now, hp)
+                    if order:
+                        # An elite is near whose name is not known: not a hit, by hand or by native auto battle
+                        pauses.why = 'elite name'
+                        self.control_release()
+                        # That is no boss out of reach
+                        boss_no_hit.clear()
+                        gap_lock_at = 0.
+                        if auto or order != 'wait':
+                            # A push of the stick takes over from native auto battle for about 30 s, also while she
+                            # looks for the way and opens the map
+                            self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
+                        if order == 'wait':
+                            continue
+                        if order == 'leave' or not self.field_elite_out(self.field_elite_near(boss)):
+                            if not (self.FIELD_CAN_LEAVE and self.field_go_away()):
+                                self.field_retreat()
+                            result = 'unproven'
+                            break
+                        hold.went()
+                        self._field_elite_left = True
+                        locked = False
+                        self._manual_locked = False
+                        bars_shown.clear()
+                        last_plates = []
+                        low_hp_streak = 0
+                        continue
                     if plates and not kibo:
                         # A plate on this frame only: nothing pressed until the next frame tells
                         pauses.why = 'plate'
@@ -1225,7 +1322,6 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         bars_shown.clear()
                         last_plates = []
                         continue
-                    hp = self.hp_ratio() if self.is_hp_bar() else None
                     now_hp = time.time()
                     critical = hp is not None and hp < retreat_hp
                     if critical:
@@ -1315,6 +1411,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     # Weakening a boss to catch it: no ultimates and kibo skills at all, a multi-bar boss reads 100 %
                     # on its upper bars and one ultimate took 森彩灵蝶 from 71 % to 18 % (live 12-20/21)
                     hold_burst = bool(catch_hp > 0)
+                    self._field_elite_left = False
                     if hold_burst:
                         act = self.control_step(bars, throttle=throttle, no_burst=True)
                     else:
@@ -1389,7 +1486,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             continue
                     if idle.reached():
                         logger.info('Nothing left on screen, the fight is over')
-                        result = 'win'
+                        result = 'none' if self._field_elite_left else 'win'
                         break
                     continue
                 # Nothing fights yet: wait a moment, then look around, an outward spiral like the commission walk. A
@@ -1398,6 +1495,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 look_on = provoke and self.FIELD_LOOKS
                 if not engage.reached() and not (look_on and self._field_idle):
                     if provoke and not boss_unknown:
+                        self._field_elite_place = self.field_elite_near(boss) not in (None, boss)
                         locked = self.field_start(near, locked)
                     continue
                 if look_on and bars:
@@ -1478,6 +1576,7 @@ class FieldWorldGuard:
     the census of the big map saw near the minimap position counts as near, nothing is pressed there.
     """
     FIELD_CAN_LEAVE = True
+    _elite_searched = 0.
 
     def field_place_known(self):
         """
@@ -1512,12 +1611,73 @@ class FieldWorldGuard:
         self.joystick.camera = fix.camera
         super().field_search_walk(dx, dy, min(duration, seconds))
 
-    def field_search_fix(self):
+    def field_here(self):
+        return self.minimap.position
+
+    def field_elite_near(self, boss=None):
+        if (self.minimap.plane and self.minimap.position is None and hasattr(self.minimap, 'update')
+                and time.time() - self._elite_searched >= ELITE_SEARCH_SECONDS):
+            # Half a second for the whole map
+            self._elite_searched = time.time()
+            self.minimap.update(self.device.image, rotation=False)
+        plane, here = self.minimap.plane, self.minimap.position
+        if plane and here is not None:
+            near = elite_field(plane, here)
+        else:
+            # Not known where she is: beside any of them for all she knows
+            near = super().field_elite_near(boss) or next(
+                (elite for elite in WorldBoss.instances.values() if elite.plane_id == plane), None)
+        # In a story dungeon, that has a door instead of the menu, `plane` is still that of the world outside
+        if near is not None and self.appear(COMBAT_EXIT) and not self.is_in_main():
+            return None
+        return near
+
+    def field_elite_out(self, boss):
         """
+        Straight away from its place, where the map shows floor. From one that only its plate told of, whose place
+        nobody knows: back. Around 猎燃狂鲨 and 蓝晶刺 is no floor out of it, she leaves by a teleport there.
+        """
+        mesh = load_navmesh(self.minimap.plane) if boss is not None and self.minimap.plane else None
+        if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+            return super().field_elite_out(boss)
+        edge = boss.battle_radius + OUT_SPARE
+        for _ in range(ELITE_OUT_RUNS):
+            fix = self.field_search_fix(seconds=ELITE_OUT_RUN, hands=True)
+            if fix is None:
+                logger.info('Her place on the map is not known, no way out of the battle field')
+                return False
+            metres = math.dist(fix.position, boss.position)
+            if metres >= edge:
+                logger.info(f'Out of the battle field of {boss.cn}, {metres:.0f} m from its place')
+                return True
+            away = bearing(boss.position, fix.position) if metres > 1. else (fix.camera + 180) % 360
+            height = self.nav_height_here(fix.position)
+            ways = []
+            for turn in ELITE_OUT_TURNS:
+                free = floor_ahead(mesh, fix.position, away + turn, SEARCH_RUN * ELITE_OUT_RUN + SEARCH_STOP,
+                                   height=height) - SEARCH_STOP
+                ways.append((free * math.cos(math.radians(turn)), away + turn, free / SEARCH_RUN))
+            _, heading, seconds = max(ways, key=lambda way: way[0])
+            if seconds < SEARCH_SHORTEST:
+                logger.info(f'No floor further away from {boss.cn}, {metres:.0f} m from its place')
+                return metres > boss.battle_radius
+            self.joystick.camera = fix.camera
+            self.joystick.hold(heading % 360, seconds, run=True)
+        return False
+
+    def field_search_fix(self, seconds=SEARCH_FIX_SECONDS, hands=False):
+        """
+        Args:
+            seconds (float): For the map to find her
+            hands (bool): If native auto battle is kept off meanwhile
+
         Returns:
             Fix | None: Her place and view read now, None if the map does not find her
         """
-        for _ in self.loop(skip_first=False, timeout=Timer(SEARCH_FIX_SECONDS, count=5)):
+        for _ in self.loop(skip_first=False, timeout=Timer(seconds, count=5)):
+            if hands and self.is_auto_fighting():
+                self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
+                continue
             fix = self.minimap.update(self.device.image, rotation=False)
             if fix.local and fix.position is not None and fix.camera is not None:
                 return fix
@@ -1611,6 +1771,13 @@ class FieldWorldGuard:
             return False
         logger.warning('A special kibo is near, no fight is started')
         return True
+
+    def field_marker_clear(self):
+        # The scan from the mount, and no sign since then
+        return self.is_special_clear() and not self.field_marker_sign(self._special_clear[0])
+
+    def field_marker_sign(self, since):
+        return bool(self._special_hits) or self._special_sign_at > since or self.is_special_once()
 
     def field_clear(self):
         return self.special_clear_scan()

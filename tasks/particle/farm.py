@@ -1463,6 +1463,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         try:
             with self.particle_gate(target):
                 result = self.field_fight(provoke=provoke, **boss)
+            if result == 'none' and self._field_elite_left:
+                # Not empty, she went away from it
+                result = 'left'
             if result == 'left':
                 self.particle_go_away(target)
             return result
