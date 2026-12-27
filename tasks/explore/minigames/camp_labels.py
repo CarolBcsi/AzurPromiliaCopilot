@@ -41,6 +41,8 @@ NEAR_TAG = 17
 # (869, 165), 21 px high, its icon at (930, 176); PL20288: Lv.68 at (732, 198), 35 px high, its icon at (845, 215).
 PLATE_DX = (1.5, 4.5)
 PLATE_DY = (-.5, 1.5)
+# Height of the level tag of a plate of normal size, px: 17 to 35 px on plates of 1.12 to 2.45 (10307, 10311, 20288)
+TAG_PX = 15.5
 # Left of, above, right of and under the icon of a plate, px at scale 1: where its level and its name are. 7 to 4
 # heights of a far level tag (17 px), its icon may be on either side of it
 PLATE_PART = (120, 40, 120, 70)
@@ -105,6 +107,26 @@ def plate_part(icon, scale):
     left, up, right, down = (int(round(side * scale)) for side in PLATE_PART)
     x, y = int(icon[0]), int(icon[1])
     return max(0, x - left), max(0, y - up), min(1280, x + right), min(720, y + down)
+
+
+def join_parts(parts):
+    """
+    Args:
+        parts (iterable[tuple[int, int, int, int]]): Areas of the screen
+
+    Returns:
+        list[tuple[int, int, int, int]]: Those that overlap as one, a name on the seam is read whole
+    """
+    joined = []
+    for part in parts:
+        apart = []
+        for other in joined:
+            if part[0] < other[2] and other[0] < part[2] and part[1] < other[3] and other[1] < part[3]:
+                part = (*map(min, part[:2], other[:2]), *map(max, part[2:], other[2:]))
+            else:
+                apart.append(other)
+        joined = [*apart, part]
+    return joined
 
 
 def _boxes(image, area=None):
@@ -199,12 +221,20 @@ class CampLabels:
         self.previous = None
         self.view = None
 
-    def reset(self):
-        self.previous = None
+    def reset(self, guards=()):
+        """
+        Args:
+            guards (tuple): Those of a Reading of a moment ago, the next look that names guards only is the second then
+        """
+        self.previous = guards or None
         self.view = None
 
-    def observe(self, image):
+    def observe(self, image, parts=()):
         """
+        Args:
+            parts (list[tuple[int, int, int, int]]): plate_part() of every plate on it: only they are read, .3 s each
+                instead of 1.5 to 3 s for the whole field on a busy host. Without any the field is
+
         Returns:
             Reading: CONFIRMED when this and the previous different screenshot both show only roster species,
                 each by its whole name with a level. The guards wander (PL10168: three sightings 2 s apart, never
@@ -217,10 +247,12 @@ class CampLabels:
         if self.view is not None and np.count_nonzero(np.abs(view - self.view).max(axis=2) > 12) < 8:
             return Reading(DUPLICATE)
         self.view = view
-        labels = read_labels(image)
+        labels = [label for part in join_parts(parts) for label in read_labels(image, part)] if parts else \
+            read_labels(image)
         if not labels:
             self.previous = None
-            return Reading(EMPTY)
+            # A plate is there, its text was not read (3 of 26 pictures, JP 12-27 08:27). The next look is at the field
+            return Reading(UNKNOWN if parts else EMPTY)
         # A prefix, a suffix, a misread character, a name of another species, a level alone: not known.
         tags = tuple((label.x, label.y, label.h) for label in labels)
         guards = []

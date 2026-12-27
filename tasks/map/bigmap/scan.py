@@ -167,8 +167,9 @@ class BigmapScan(BigMap):
             finder (MarkerFinder): With `wanted`, .4 s a picture on a busy host instead of 7 to 10 (JP 12-27)
 
         Returns:
-            list[Marker] | None: Those of all pictures, self.view is that of the last one. None if the view was not
-                located at the end or the map was still drawing: not seen
+            tuple[list[Marker], bool]: Those of all pictures, self.view is that of the last one, and if the look is
+                complete. It is not if the view was not located at the end or the map was still drawing: what is not
+                among them may be there
 
         Pages:
             in: page_bigmap
@@ -186,9 +187,9 @@ class BigmapScan(BigMap):
                 drawn = finder.overlays
                 still.reset()
             elif least.reached() and still.reached():
-                return merge_markers(found)
+                return merge_markers(found), True
         logger.warning(f'Big map still drawing or not located after {ALL_SECONDS} s, {drawn} markers so far')
-        return None
+        return merge_markers(found), False
 
     # (x1, z1, x2, z2) of the views the last bigmap_scan() read, and of what it did not get to see: a map that did not
     # open, a view that could not be brought on screen or located, the rest after a stop

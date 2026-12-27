@@ -632,21 +632,30 @@ def test_pl10257_visits_offset_marker_and_watches_both_directions(monkeypatch):
 @pytest.mark.parametrize('case, nobody', [
     ('empty', True), ('chest', False), ('fight', False),
     # Kibo do not come by themselves: the look all round counts, that found a guard or did not end
-    ('guard', False), ('cut short', None), ('kibo gone', True)])
+    ('guard', False), ('cut short', None), ('kibo gone', True),
+    # After the look round a plate stood there, and she did not get to where the guards spawn
+    ('plate', None), ('stuck', None)])
 def test_a_quiet_camp_without_its_chest_has_nobody(monkeypatch, case, nobody):
     from tasks.explore.minigames import camp_defeat
 
-    kibo = case in ('guard', 'cut short', 'kibo gone')
+    kibo = case in ('guard', 'cut short', 'kibo gone', 'plate')
     ui, spec = _camp(20288 if kibo else 20284, monkeypatch)
     ui.minimap.position = spec.object_world_pos(spec.objects_by_spawner(50030)[0])[:2]
     ui.interact_until_gone.return_value = False
     ui._has_nav_context = lambda: False
-    seen = {'guard': False, 'kibo gone': True}.get(case)
+    seen = {'guard': False, 'kibo gone': True, 'plate': True}.get(case)
     monkeypatch.setattr(camp_defeat, 'defeat_camp_guards', lambda ui, *a: setattr(ui, '_mg_nobody', seen))
     if case == 'chest':
         monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda ui: [SimpleNamespace(distance=1)])
     if case == 'fight':
         ui.is_auto_fighting = lambda: not ui.field_fight.called
+    if case == 'plate':
+        monkeypatch.setattr(camps, '_observe', lambda *a: (SKIP, None))
+    if case == 'stuck':
+        # The guards spawn 6 m from the chest, all walks end where they began
+        (x, z), y = ui.minimap.position, camps._guards(spec)[0][2]
+        monkeypatch.setattr(camps, '_guards', lambda spec: [(x + 6., z, y)])
+        ui._mg_move_to = Mock()
     assert camps.clear_camp(ui, spec) != DONE and ui._mg_nobody is nobody
 
 

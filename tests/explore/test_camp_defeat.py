@@ -31,9 +31,8 @@ def lang(monkeypatch, request):
 
 class _Joystick:
     def __init__(self):
-        self.camera = None
+        self.camera = 0.
         self.camera_turn = Mock()
-        self.hold = Mock()
 
     def __enter__(self):
         return self
@@ -47,7 +46,7 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
     roster = camp_roster.camp_roster(spec)
     reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
     guard = spec.object_world_pos(spec.objects_by_spawner(99010, 99016)[0])
-    ui = SimpleNamespace(bouts=0, chest_count=0)
+    ui = SimpleNamespace(bouts=0, chest_count=0, _mg_nobody=None)
     ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), screenshot_interval_set=Mock(),
                                 screenshot=Mock())
     ui.is_in_main = lambda: True
@@ -77,8 +76,7 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
     ui.interact_rows = lambda keyword: [object()] * state(ui.bouts).rows
     ui.interact_until_gone = Mock(return_value=True)
     seen = list(readings)
-    monkeypatch.setattr(camp_defeat, 'read_guards', lambda ui, reader, corridor=None, timeout=None: seen.pop(0) if seen
-                        else Reading(EMPTY))
+    monkeypatch.setattr(camp_defeat, 'read_guards', lambda *args, **kwargs: seen.pop(0) if seen else Reading(EMPTY))
     specials = list(special) if special else []
     monkeypatch.setattr(camp_defeat, 'special_near', Mock(side_effect=lambda *a: specials.pop(0) if specials
                                                           else None))
@@ -382,22 +380,20 @@ def test_pl20307_a_bout_that_carried_the_character_off_walks_back_to_the_camp(mo
 def test_pl20288_far_guards_are_closed_in_on_before_the_provoke(monkeypatch):
     # 13:54-13:55: two provokes at 14-20 px tags hit nothing ('none') and the search walks carried her 15 m off.
     far = Reading(CONFIRMED, ((500186, 66, 640, 300, 14),))
-    nearer = Reading(CONFIRMED, ((500186, 66, 640, 300, 19),))
     close = Reading(CONFIRMED, ((500186, 66, 600, 300, 30),))
-    camp = _camp(monkeypatch, readings=[far, nearer, close], chest=lambda bouts: OPEN if bouts else SEALED)
-    ui = camp[0]
-    assert _run(*camp) == DONE
-    assert ui.joystick.hold.call_count == 2
-    heading, seconds = ui.joystick.hold.call_args.args
-    assert seconds == camp_defeat.CLOSE_PULSE and ui.joystick.hold.call_args.kwargs == {'run': True}
-    ui.field_fight.assert_called_once()
-    assert ui.field_fight.call_args.kwargs['provoke'] is True
+    camp = _camp(monkeypatch, readings=[far, close], chest=lambda bouts: OPEN if bouts else SEALED)
+    walks = []
+    monkeypatch.setattr(camp_defeat, '_follow', lambda ui, spec, tag: walks.append(tag) or True)
+    assert _run(*camp) == DONE and walks == [(640, 300, 14)]
+    camp[0].field_fight.assert_called_once()
+    assert camp[0].field_fight.call_args.kwargs['provoke'] is True
 
 
 def test_guards_waking_during_the_approach_are_answered(monkeypatch):
     far = Reading(CONFIRMED, ((500186, 66, 640, 300, 14),))
     camp = _camp(monkeypatch, readings=[far, Reading(camp_catch.COMBAT)],
                  chest=lambda bouts: OPEN if bouts else SEALED)
+    monkeypatch.setattr(camp_defeat, '_follow', lambda *args: False)
     ui = camp[0]
     assert _run(*camp) == DONE
     assert ui.field_fight.call_args.kwargs['provoke'] is False
@@ -500,8 +496,8 @@ def test_pl20316_a_chest_row_at_this_chest_opens_it_whatever_the_fix_says(monkey
 
 def test_pl10307_she_turns_to_the_guard_also_when_the_map_lost_her(monkeypatch):
     # JP 12-26 18:25: 13 s of reading, no fix on the picture after it, no turn, the lock-on took nothing, the guard at
-    # the left edge
-    guard = Reading(CONFIRMED, ((500084, 48, 137, 383, 24),))
+    # the left edge. One 4 m off is walked to first (test_camp_follow.py), this one is beside her
+    guard = Reading(CONFIRMED, ((500084, 48, 301, 383, 33),))
     camp = _camp(monkeypatch, pl=10307, readings=[guard], chest=lambda bouts: OPEN if bouts else SEALED)
     ui = camp[0]
     fix, looks = ui.minimap.update(), []
@@ -515,8 +511,8 @@ def test_pl10307_she_turns_to_the_guard_also_when_the_map_lost_her(monkeypatch):
     assert _run(*camp) == DONE and looks
     ui.camera_set.assert_not_called()
     turn = ui.joystick.camera_turn.call_args.args[0]
-    # Beside her: 37 degrees off on the screen, from the camera behind her
-    assert -90. < turn < -80.
+    # 25 degrees off on the screen, from the camera behind her
+    assert -110. < turn < -100.
     assert ui._mg_settle.call_args_list[-2].args == (camp_defeat.TURN_SECONDS,)
     ui.field_fight.assert_called_once()
 
@@ -529,49 +525,16 @@ def test_the_turn_to_a_guard(tag, turn):
 
 
 @pytest.mark.parametrize('after, bouts', [(UNKNOWN, 0), (EMPTY, 1), (CONFIRMED, 1)])
-@pytest.mark.parametrize('x', [137, 600])
+@pytest.mark.parametrize('x', [301, 600])
 def test_what_a_wide_turn_shows_is_read_before_the_bout(monkeypatch, x, after, bouts):
-    # Turned by 85 degrees she looks at a side no reading has seen: another kibo may stand there
-    guard = Reading(CONFIRMED, ((500084, 48, x, 383, 24),))
+    # Turned by 105 degrees she looks at a side no reading has seen: another kibo may stand there
+    guard = Reading(CONFIRMED, ((500084, 48, x, 383, 33),))
     looks = [guard, Reading(after, guard.guards if after == CONFIRMED else ())]
     camp = _camp(monkeypatch, pl=10307, readings=looks, chest=lambda bouts: OPEN if bouts else SEALED)
     pictures = []
     monkeypatch.setattr(camp_defeat, 'save_frame', lambda image, folder, name, **kw: pictures.append(name) or name)
     _run(*camp)
     # Right before her there is nothing new to read
-    assert camp[0].field_fight.call_count == (bouts if x == 137 else 1)
+    assert camp[0].field_fight.call_count == (bouts if x == 301 else 1)
     # A bout with no guard in view leaves its picture
-    assert pictures == (['T12_pl10307_turned'] if x == 137 and after == EMPTY else [])
-
-
-def test_far_guards_are_closed_in_on_also_when_the_map_lost_her(monkeypatch):
-    far = Reading(CONFIRMED, ((500186, 66, 900, 300, 19),))
-    close = Reading(CONFIRMED, ((500186, 66, 600, 300, 30),))
-    ui, spec, roster, reward, guard = _camp(monkeypatch, readings=[close])
-    ui.minimap.update = lambda *args, **kwargs: SimpleNamespace(camera=None)
-    ui.joystick.camera = 350.
-    assert camp_defeat._close_in(ui, spec, None, None, far) is close
-    assert ui.joystick.camera == 350.
-    assert ui.joystick.hold.call_args.args[0] == pytest.approx(camp_defeat.tag_bearing(350., (900, 300, 19)))
-
-
-def test_pl20297_a_small_tag_is_walked_to_and_reacquired_when_lost(monkeypatch):
-    # 12-16 18:24: the 啵啵丁's 14-16 px tag was lost after each run past it, no bout started.
-    small = Reading(CONFIRMED, ((500358, 48, 870, 265, 15),))
-    near = Reading(CONFIRMED, ((500358, 48, 650, 330, 26),))
-    camp = _camp(monkeypatch, pl=20297, readings=[small, Reading(EMPTY), small, near])
-    ui, spec, roster, reward, guard = camp
-    reading = camp_defeat._close_in(ui, spec, None, None, small)
-    assert reading is near
-    holds = ui.joystick.hold.call_args_list
-    assert [c.args[1] for c in holds] == [camp_defeat.SMALL_PULSE] * 3
-    assert all(c.kwargs['run'] is False for c in holds)
-    ui.camera_set.assert_called_once()
-
-
-def test_a_small_tag_lost_twice_starts_no_bout(monkeypatch):
-    small = Reading(CONFIRMED, ((500358, 48, 870, 265, 15),))
-    camp = _camp(monkeypatch, pl=20297, readings=[Reading(EMPTY), Reading(EMPTY)])
-    ui, spec, roster, reward, guard = camp
-    assert camp_defeat._close_in(ui, spec, None, None, small).status == EMPTY
-    ui.field_fight.assert_not_called()
+    assert pictures == (['T12_pl10307_turned'] if x == 301 and after == EMPTY else [])

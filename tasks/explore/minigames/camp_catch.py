@@ -22,15 +22,20 @@ and the JP ones too:
 import math
 import time
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
-from tasks.explore.minigames.camp_labels import CONFIRMED, DUPLICATE, EMPTY, PENDING, CampLabels, unlabelled_plates
+from tasks.explore.minigames.camp_labels import (
+    CONFIRMED, DUPLICATE, EMPTY, PENDING, TAG_PX, UNKNOWN, CampLabels, Reading, plate_part, unlabelled_plates)
 from tasks.explore.minigames.camp_roster import KIBO_CHASER
 from tasks.kibo.catch import KIBO_OVER
+from tasks.kibo.plate import plate_scale
+from tasks.kibo.plate_view import OPEN_X, is_plate_covered, plate_turn
 from tasks.kibo.shiny import plate_word
+from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -50,6 +55,8 @@ CLOSE_ENOUGH = 3.
 READ_SECONDS = 9.
 LOOK_TURNS = 2
 LOOK_TURN = 126.
+# Turns of the view in one reading to a plate that cannot be read where it is
+UNREAD_TURNS = 2
 # Where the big map is not covered by its own buttons and panels. It opens at 50 %, centred on the character, where
 # PROTECTED_M is 84 px on 新芽山谷 and on 弗利斯城邦
 MAP_CLEAR = (200, 120, 1080, 600)
@@ -115,16 +122,17 @@ def special_near(ui, spec, guard):
     # looks like one of the kibo icons is compared with all of them: JP 12-27 08:26 PL10307 the look took 37 s, 7 to
     # 10 s a picture instead of .4, and the guards had walked off.
     kinds = [kind for kind in MapMarkerType.instances.values() if kind.icon_files]
-    markers = ui.bigmap_markers_all(MarkerFinder(kinds, wanted=[kind for kind in kinds if kind.id in KIBO_KINDS]))
+    markers, complete = ui.bigmap_markers_all(
+        MarkerFinder(kinds, wanted=[kind for kind in kinds if kind.id in KIBO_KINDS]))
     # The view is the one that was localised now, never one left from an earlier visit of the map
-    view = ui.view if markers is not None else None
+    view = ui.view if complete else None
     covered = view is not None and all(
         view.contains(guard[0] + dx, guard[1] + dz, MAP_CLEAR)
         for dx, dz in ((-PROTECTED_M, 0.), (PROTECTED_M, 0.), (0., -PROTECTED_M), (0., PROTECTED_M)))
     ui.ui_goto_main()
     census = Census(ConfigFile(ui.config, 'census'))
     found = None
-    for marker in markers or ():
+    for marker in markers:
         kind = KIBO_KINDS.get(marker.kind.id) if marker.kind is not None else None
         if kind is None or marker.position is None:
             continue
@@ -146,38 +154,90 @@ def _busy(ui):
             or ui.is_auto_fighting() or bool(enemy_bars(image)))
 
 
-def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None):
+def _unread_turn(image, reading, plates):
     """
+    The turn of the view to a plate that no look from here reads: behind a button or cut off by the edge. JP 12-27
+    08:27:42 PL10307: a guard stood at x 1050 to 1110, half behind the buttons, and all that was done for half a minute
+    was to read him once more.
+
+    Args:
+        reading (Reading): Of the image
+        plates (list[KiboPlate]): On the image, those that kept it from being a guard's
+
+    Returns:
+        float: Degrees, 0 if nothing is hidden
+    """
+    places = [(plate.icon, plate_scale(image, plate)) for plate in plates]
+    if not places and reading.status == UNKNOWN:
+        # The icon is right of the tag, that may be hidden too
+        places = [((x + 3 * h, y + h // 2), h / TAG_PX) for x, y, h in reading.tags]
+    hidden = [(size, icon[0]) for icon, size in places if is_plate_covered(icon, size)]
+    if not hidden:
+        return 0.
+    size, x = max(hidden)
+    return plate_turn(x, size, OPEN_X)
+
+
+def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None, known=()):
+    """
+    The first look reads the whole field, 1.5 to 3 s on a busy host. The one after it only reads where a plate is, .3 s
+    each: every plate on it has to name a guard too, or the whole field is read as often as without it.
+
+    Args:
+        known (tuple): Guards of a CONFIRMED reading that have been in view since: one more look confirms them
+
     Returns:
         Reading: CONFIRMED (only roster tags, on two different screenshots), EMPTY on two in a row, or the last
             other reading when the time is up. Plates without a tag of their own make a reading unknown, and so does
             one with the word SPECIAL above its name, or with something there that may be it
     """
-    from tasks.explore.minigames.camp_labels import UNKNOWN, Reading
-
-    reader.reset()
-    empty = 0
+    reader.reset(known)
+    empty = turns = 0
+    whole = False
     last = Reading(UNKNOWN)
-    for _ in ui.loop(skip_first=False, timeout=timeout):
+    limit = Timer(timeout, count=3)
+    for _ in ui.loop(skip_first=False, timeout=limit):
         if _busy(ui):
             # A fight on screen is no tag reading (PL20288 10:20:31: the remaining ELITE attacking)
             fighting = ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
             return Reading(COMBAT if fighting else UNKNOWN)
-        reading = reader.observe(ui.device.image)
+        image = ui.device.image
+        shown = ui.field_plates_shown() if reader.previous and not whole else []
+        reading = reader.observe(image, [plate_part(plate.icon, plate_scale(image, plate)) for plate in shown])
         if reading.status == DUPLICATE:
             continue
+        if reading.guards:
+            # Seen once is enough to say that somebody is here, whatever the last look of this reading is
+            ui._mg_nobody = False
+        if reading.status == CONFIRMED and unlabelled_plates(shown, Reading(CONFIRMED, reading.guards)):
+            # A plate not read this time (3 of 26 pictures), or a level without a name: field_kibo_plates() leaves it
+            # out in a running challenge, and it may be a special kibo that crosses the guard. A false one, a glow or
+            # the edge of a button, costs the time of the whole field and blocks nothing
+            whole = True
+            reader.reset()
+            reading = Reading(UNKNOWN)
         plates = ui.field_kibo_plates() if reading.status in (PENDING, CONFIRMED) else []
         stray = unlabelled_plates(plates, reading)
         named = [plate for plate in plates if plate not in stray]
         if corridor is not None:
             # Plates whose tag was not read, standing where the camp's guards patrol (camp_defeat.in_corridor)
             stray = [plate for plate in stray if not corridor(plate)]
-        if stray or any(plate_word(ui.device.image, plate) for plate in named):
+        doubt = stray + [plate for plate in named if plate_word(image, plate)]
+        if doubt:
             reader.reset()
             reading = Reading(UNKNOWN)
         last = reading
         if reading.status == CONFIRMED:
             return reading
+        turn = _unread_turn(image, reading, doubt) if turns < UNREAD_TURNS else 0.
+        if turn and ui.joystick.camera_turn(turn):
+            turns += 1
+            ui._mg_settle(TURN_SECONDS)
+            # What is on that side was on no picture yet
+            reader.reset()
+            empty = 0
+            limit.reset()
+            continue
         empty = empty + 1 if reading.status == EMPTY else 0
         if empty >= 2:
             return reading
