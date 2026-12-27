@@ -455,22 +455,27 @@ def _chest_comes(ui, spec):
     return False
 
 
-def _kibo_away(ui, before):
+def _kibo_away(ui):
     """
-    The own kibo goes on fighting what is near. 20355 12-27: 4 s after the round, without any input, it began a fight
-    of its own, 12 hits, while wild kibo stood 18 m off on its side. It comes back after the next teleport.
+    The own kibo picks its enemies itself, and no rule here holds for it. 20355 12-27: it was out for the whole round,
+    and 4 s after it, without any input, came 12 hits, while wild kibo stood 18 m off. So it is away before the first
+    strike and until the visit is over. It comes back after the next teleport.
 
-    Args:
-        before (str): follower_state() before the round
+    Returns:
+        bool: If the HUD shows that it is away
     """
-    if not ui.is_in_main():
-        return
     state = ui.follower_state()
+    if not state:
+        for _ in ui.loop(timeout=Timer(2., count=4)):
+            state = ui.follower_state()
+            if state:
+                break
     if state == 'away':
-        return
-    ui.follower_set(False)
-    if 'out' in (state, before):
+        return True
+    away = ui.follower_set(False)
+    if state == 'out':
         ui.follower_later()
+    return away
 
 
 def _face_post(ui, dummy, duration):
@@ -742,11 +747,16 @@ def defend_scarecrow(ui, spec):
         return SKIP
     wild = _wild_places(spec, anchor)
     if _wild_near(wild, anchor, WILD_CLEAR + WILD_ROOM):
+        if _chest_shown(ui, spec) and open_reward(ui, spec, 'chest'):
+            # Of a round won before: that strikes nothing
+            return DONE
         logger.warning(f'T23 pl={spec.id}: wild kibo live {min(math.dist(w, anchor[:2]) for w in wild):.0f} m from the '
                        f'post, left out so that none of them is hit')
         return SKIP
     reader = PlateReader(ui, spec, enemy_names(ATTACKER_ENEMIES))
-    follower = ui.follower_state()
+    if not _kibo_away(ui):
+        logger.warning(f'T23 pl={spec.id}: the own kibo could not be put away, no round')
+        return SKIP
     state = _start(ui, spec, anchor, reader)
     if state == 'chest':
         if open_reward(ui, spec, 'chest'):
@@ -898,8 +908,16 @@ def defend_scarecrow(ui, spec):
                     previous = None
                 continue
             off = False
+            if ui.follower_state() == 'out':
+                logger.warning(f'T23 pl={spec.id}: the own kibo is out, nothing is struck until it is away')
+                if manual:
+                    ui.control_release()
+                _kibo_away(ui)
+                previous = None
+                continue
             bars = _wave_bars(frame)
-            if kinds or now >= next_plates:
+            read = bool(kinds) or now >= next_plates
+            if read:
                 kinds = reader.look(_plates(ui, spec), now)
                 next_plates = now + PLATE_EVERY
             if any(kind == SPECIAL for _, kind in kinds):
@@ -941,21 +959,21 @@ def defend_scarecrow(ui, spec):
                 # The next look taps lock-on again: the hits move to another bird of the trio
                 ui._manual_locked = False
                 last_lock = now
-            # The ultimate and the kibo (a taunting kibo on the combat squad, runner.mg_team_combat) are kept for
-            # two birds and more on screen: a trio arriving, not the last bird of one
             if unread:
                 # Nothing with an area, nobody else coming in, no new lock-on: only single hits clear of the plate
                 ui.control_release()
                 ui.control_tap(FIGHT_ATTACK)
                 continue
-            action = ui.control_step(bars, no_burst=len(bars) < BURST_BARS)
+            # The ultimate is kept for two birds and more on screen: a trio arriving, not the last bird of one. What
+            # has an area waits for a look that read the plates, the next one is at most PLATE_EVERY away
+            action = ui.control_step(bars, no_burst=len(bars) < BURST_BARS, no_kibo=True, basic=not read)
             # The taps ahead keep the rules of the strike they follow: a bar at most BAR_FRESH ago, no plate of another
             # kibo in view (such a look ended above), and none after the end of the round
             sent = time.monotonic()
             if (action == 'attack' and sent + (CHAIN_TAPS - 1) * CHAIN_GAP_MS / 1000. - last_bar <= BAR_FRESH
                     and deadline - sent > LAST_TAP):
                 taps.follow()
-            if action in ('switch', 'ultimate', 'skill', 'kibo'):
+            if action in ('switch', 'ultimate', 'skill'):
                 logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars, the last {now - last_bar:.1f}s ago')
         else:
             return FAILED
@@ -964,7 +982,8 @@ def defend_scarecrow(ui, spec):
         if manual:
             ui.control_end()
             ui.device.screenshot_interval_set()
-        _kibo_away(ui, follower)
+        if ui.is_in_main() and ui.follower_state() != 'away':
+            _kibo_away(ui)
 
     if won:
         logger.info(f'T23 pl={spec.id}: won, CHALLENGE COMPLETE')
