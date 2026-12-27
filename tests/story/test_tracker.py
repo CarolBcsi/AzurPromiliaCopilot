@@ -1,11 +1,14 @@
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
 from assets.story.quest.asset import HANDIN_SUBMIT, QUEST_CHECK, QUEST_GOTO_TARGET, QUEST_TAB_MAIN, QUEST_TAB_SIDE, \
     QUEST_TRACK_TARGET
 from assets.story.time.asset import TIME_CANCEL, TIME_CHECK, TIME_CONFIRM
 from module.base.lang import set_game_lang
+from module.config.config import Config
 from module.ocr.ocr import BoxedResult
 from tasks.base.page import page_main, page_quest, page_time
 from tasks.map.keywords import MapPlane
@@ -15,6 +18,8 @@ from tasks.story.keywords import Quest, QuestTarget
 from tasks.story.story import StoryQuest, row_matches
 from tasks.story.tracker import (
     GOTO_MAP, OCR_TRACKER, TimeWindow, line_kind, match_quest, match_target, parse_window, quest_state, tracker_entries)
+
+from tests.sim import SimDevice
 
 
 def main_entry(main):
@@ -87,6 +92,30 @@ class TestJournal:
         assert main.appear(QUEST_TRACK_TARGET)
         assert not main.appear(QUEST_GOTO_TARGET)
         assert main.journal_main_read() is None, 'no main quest on this tab'
+
+    @image('story/journal_main.webp')
+    def test_goto_target_in_every_language(self, main: QuestJournal):
+        # The JP story is at its end, nobody has a picture of its button: the label goes, the arrow stays
+        image = main.device.image.copy()
+        image[494:530, 930:1100] = image[512, 920]
+        main.device.set_image(image)
+        assert main.appear(QUEST_GOTO_TARGET)
+
+    @pytest.mark.parametrize('frame, clicks', [('journal_main', ['QUEST_GOTO_TARGET']), ('journal_side', [])])
+    def test_goto_target_on_its_tab_only(self, clock, monkeypatch, frame, clicks):
+        # The arrow has no words, the same button on another tab stays alone
+        def load(name):
+            return image_load(f'{env.PROJECT_ROOT}/collection/story/{name}.webp')
+
+        main = StoryQuest(Config('template'), device=SimDevice(clock))
+        picture = load(frame)
+        picture[490:540, 826:1192] = load('journal_main')[490:540, 826:1192]
+        main.device.set_image(picture)
+        assert main.appear(QUEST_GOTO_TARGET)
+        for name in ('journal_main', 'ui_goto_main'):
+            monkeypatch.setattr(main, name, lambda: None)
+        main.story_target(None)
+        assert [str(c) for c in main.device.clicks][:1] == clicks
 
     @image('base/world_day.webp')
     def test_not_journal(self, main: QuestJournal):

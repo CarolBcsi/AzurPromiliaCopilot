@@ -3,7 +3,7 @@ import math
 import pytest
 from alasio.testing.screenshot import image
 
-from tasks.story.marker import QuestMarker, quest_marker, quest_markers
+from tasks.story.marker import MarkerIcon, QuestMarker, _markers_at, blue_blobs, quest_marker, quest_markers
 from tasks.story.story import StoryQuest
 
 
@@ -41,6 +41,22 @@ class TestMarker:
         # Following an NPC (JP live 12-27), .7 s after a look that found no marker
         marker = quest_marker(main.device.image, 2)
         assert (marker.distance, marker.side) == (8, 'right')
+
+    @image('combat/hud_auto_off.webp')
+    def test_blue_without_glow(self, main: StoryQuest):
+        # Before the blue of a far hill its glow is no blob of its own, the white leaves are found
+        assert not _markers_at(main.device.image, MarkerIcon.of(2), blue_blobs(main.device.image))
+        marker = quest_marker(main.device.image, 2)
+        assert (marker.distance, marker.side) == (15, '')
+        assert marker.point == pytest.approx((657, 220), abs=3)
+
+    @image('kibo_skill/stage_kibo_ready.webp')
+    def test_blue_between_clouds(self, main: StoryQuest):
+        assert quest_marker(main.device.image, 2).distance == 13
+
+    @image('story/marker_ahead.webp')
+    def test_no_blue_marker(self, main: StoryQuest):
+        assert quest_marker(main.device.image, 2) is None
 
     @image('story/marker_four.webp')
     def test_four_targets(self, main: StoryQuest):
