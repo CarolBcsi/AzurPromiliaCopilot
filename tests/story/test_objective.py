@@ -236,8 +236,8 @@ class TestFollowNpc:
         # off for two minutes
         assert self.follow(main, [15, 15, 18]) == [self.ALONG, self.ALONG, self.ALONG + 3]
 
-    def test_marker_behind_a_button(self, main):
-        # Not drawn for a look or two (story/jp_marker_buttons.webp is .7 s later): she ran 188 m ahead of the NPC
+    def test_marker_not_found_for_a_look(self, main):
+        # Over blue wings or at night (story/jp_marker_buttons.webp is .7 s later): she ran 188 m ahead of the NPC
         assert self.follow(main, [15, None, None, 15]) == [self.ALONG, self.ALONG]
 
     def test_marker_that_is_gone(self, main):

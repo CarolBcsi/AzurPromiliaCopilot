@@ -38,7 +38,7 @@ class TestMarker:
 
     @image('story/jp_marker_buttons.webp')
     def test_held_between_the_skill_buttons(self, main: StoryQuest):
-        # Following an NPC (JP live 12-27), .7 s after a look that had no marker, behind a button then
+        # Following an NPC (JP live 12-27), .7 s after a look that found no marker
         marker = quest_marker(main.device.image, 2)
         assert (marker.distance, marker.side) == (8, 'right')
 
