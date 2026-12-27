@@ -1581,6 +1581,8 @@ class FieldWorldGuard:
     """
     FIELD_CAN_LEAVE = True
     _elite_searched = 0.
+    # The picture of that search: a place read twice on one picture would confirm itself
+    _elite_picture = None
 
     def field_place_known(self):
         """
@@ -1620,10 +1622,12 @@ class FieldWorldGuard:
 
     def field_elite_near(self, boss=None):
         if (self.minimap.plane and self.minimap.position is None and hasattr(self.minimap, 'update')
+                and self.device.image is not self._elite_picture
                 and (getattr(self.minimap, 'pending', None) is not None
                      or time.time() - self._elite_searched >= ELITE_SEARCH_SECONDS)):
             # Half a second for the whole map. What it found counts once the next picture confirms it, that is quick
             self._elite_searched = time.time()
+            self._elite_picture = self.device.image
             self.minimap.update(self.device.image, rotation=False)
         plane, here = self.minimap.plane, self.minimap.position
         if plane and here is not None:

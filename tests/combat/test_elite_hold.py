@@ -271,6 +271,8 @@ def test_a_place_that_is_not_known(world):
     # What it found is confirmed on the next picture, not 2 s later
     main.minimap.pending = 0., 9999.
     main.minimap.update = lambda image, rotation: setattr(main.minimap, 'position', (0., 9999.))
+    assert main.field_elite_near() is not None, 'the same picture confirmed itself'
+    main.device.image = main.device.image.copy()
     assert main.field_elite_near() is None
     main.minimap.position = None
     main.minimap.plane = 0
