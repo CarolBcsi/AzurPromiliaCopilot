@@ -213,6 +213,26 @@ def test_without_a_gauge_the_finger_goes_to_the_cross(clock, monkeypatch):
     assert gauge.at == plan.CANCEL and gauge.up - gauge.down < 2.5
 
 
+def test_the_picture_without_a_gauge_is_saved_after_the_finger_is_lifted(clock, monkeypatch):
+    gauge = Gauge(clock, monkeypatch, .3, dark=99)
+    saved = []
+    gauge.ui._mg_is_challenge_hud = lambda: True
+    monkeypatch.setattr(plan, 'debug_frames', lambda: True)
+    monkeypatch.setattr(plan, 'gauge_fill', lambda image: None)
+    monkeypatch.setattr(plan, 'save_frame', lambda image, *a, **kw: saved.append((image, gauge.at, gauge.up)))
+    fill = gauge.loop
+
+    def loop(**kw):
+        for _ in fill(**kw):
+            gauge.ui.device.image = np.zeros((2, 2, 3), np.uint8)
+            yield
+
+    gauge.ui.loop = loop
+    assert plan.charged_roll(gauge.ui) is False
+    (image, at, up), = saved
+    assert image.shape == (2, 2, 3) and at == plan.CANCEL and up > gauge.down
+
+
 @pytest.mark.parametrize('knocked, gold', [(2, False), (5, False), (6, True)])
 def test_a_lower_tier_opens_its_chests_without_claiming_gold(monkeypatch, knocked, gold):
     from tasks.explore.minigames import rewards
