@@ -1,4 +1,6 @@
+import os
 import time
+from itertools import count
 from types import SimpleNamespace
 
 import pytest
@@ -68,6 +70,33 @@ class EveryFile:
 def missing_files_told(monkeypatch):
     """A line of a missing file comes once per process: which test gets it would depend on their order"""
     monkeypatch.setattr('module.config.config_file.MISSING_TOLD', EveryFile())
+
+
+@pytest.fixture(scope='session')
+def config_folders(tmp_path_factory):
+    """A new path at each next(), made when something is written there"""
+    base = tmp_path_factory.mktemp('config')
+    return (str(base / str(i)) for i in count())
+
+
+@pytest.fixture(autouse=True)
+def own_config_folder(monkeypatch, config_folders):
+    """
+    The side files of a config (ConfigFile) that a test does not name a folder for are its own. In the config folder of
+    the checkout they were read by the next test, and a live run took one for a file of the player (12-27).
+    """
+    from alasio.ext import env
+
+    from module.config.config_file import ConfigFile
+    checkout, own, init = os.path.join(str(env.PROJECT_ROOT), 'config'), next(config_folders), ConfigFile.__init__
+
+    def moved(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        folder, file = os.path.split(self.file)
+        if folder == checkout:
+            self.file = os.path.join(own, file)
+
+    monkeypatch.setattr(ConfigFile, '__init__', moved)
 
 
 class MemoryFile:
