@@ -26,7 +26,7 @@ from tasks.shop.keywords import ShopGoods
 from tasks.shop.memory import is_refreshed
 from tasks.shop.planner import (
     FILTER_DEFAULT, GACHA, NextStock, Offer, filter_wanted, goods_class, plan_purchase, plan_reasons, still_short)
-from tasks.shop.ui import PriceOcr, ShopCard, ShopUI, parse_price, same_goods, shop_offers
+from tasks.shop.ui import PLACE_ERROR, PriceOcr, ShopCard, ShopUI, parse_price, same_goods, shop_offers
 
 
 @dataclass
@@ -332,8 +332,10 @@ class ShopClerk(ShopUI):
         goods = card.goods
         logger.hr(f'Buy {goods.cn}({goods.id}) x{count}', level=3)
         page = self.shop_page()
-        # The grid does not scroll by a purchase, only the card of goods sold out goes elsewhere
+        # Most grids do not scroll by a purchase, only the card of goods sold out goes elsewhere. 特殊兑换 and the shops
+        # of the open world go back to their start
         others = self.shop_names(grid) - {goods.cn}
+        before = self.shop_view()
         if not self.shop_dialog_open(dialog, card, candidates):
             return 0
         quantity = self.shop_dialog_quantity(dialog, goods, count)
@@ -344,7 +346,8 @@ class ShopClerk(ShopUI):
         if receipt is not None:
             receipt.open(card, quantity)
         self.device.click(dialog.confirm)
-        return self.shop_bought(grid, dialog, card, quantity, candidates, page=page, others=others)
+        return self.shop_bought(grid, dialog, card, quantity, candidates, page=page, others=others,
+                                before=before)
 
     def shop_page(self):
         """
@@ -352,14 +355,6 @@ class ShopClerk(ShopUI):
             Asset | None: What shows the page of the shop on the screen, None if it is none known
         """
         return next((button for button in SHOP_PAGES if self.appear(button)), None)
-
-    def shop_names(self, grid):
-        """
-        Returns:
-            set[str]: Names of all goods whose cards are whole in view, of whatever section
-        """
-        everything = list(ShopGoods.instances.values())
-        return {goods.cn for goods in self._read_cards(grid, everything, wanted_names=set())[1]}
 
     def shop_page_shown(self, grid, page=None, others=()):
         """
@@ -381,13 +376,34 @@ class ShopClerk(ShopUI):
         # The last goods of a small shop: once sold out there may be no card at all
         return page is not None or bool(self.shop_names(grid))
 
-    def shop_card_tells(self, grid, card, quantity, candidates):
+    def shop_page_elsewhere(self, grid, page, others, candidates):
+        """
+        特殊兑换 comes back from a purchase at its start (live 2026-12-07 to 28, each time), the goods that were in view
+        may be far down.
+
+        Args:
+            grid (ShopGrid):
+            page (Asset | None): shop_page() before the purchase
+            others (set[str]): Names of the goods in view that were not bought
+            candidates (list[ShopGoods]): Goods of the shop
+
+        Returns:
+            bool: If the page of the shop is on the screen with nothing over it, and other goods of the shop in view
+        """
+        if not others or page is None or not self.appear(page) or self.appear(GET_REWARD):
+            return False
+        shops = {goods.shop for goods in candidates}
+        known = {goods.cn for goods in ShopGoods.instances.values() if goods.shop in shops}
+        return len(self.shop_names(grid) & known) >= 2
+
+    def shop_card_tells(self, grid, card, quantity, candidates, moved=False):
         """
         Args:
             grid (ShopGrid):
             card (ShopCard): Before the purchase
             quantity (int):
             candidates (list[ShopGoods]): Goods of the shop
+            moved (bool): The grid is not where it was: a card that is gone is only out of view
 
         Returns:
             int | None: What was bought as this view of the page says, 0 if the limit did not go down, None if it does
@@ -401,12 +417,13 @@ class ShopClerk(ShopUI):
                       if c.goods == goods and not c.others), None)
         if after is None:
             # All there was: the card leaves its place
-            return quantity if card.left <= quantity else None
+            return quantity if card.left <= quantity and not moved else None
         if after.left < 0 or card.left - after.left > quantity:
             return None
         return max(card.left - after.left, 0)
 
-    def shop_bought(self, grid, dialog, card, quantity, candidates, page=None, others=(), timeout=30):
+    def shop_bought(self, grid, dialog, card, quantity, candidates, page=None, others=(), before=(),
+                    timeout=30):
         """
         What came of a purchase. The page alone proves nothing, it may be an old frame: the limit on the card has to go
         down, the card has to be gone after its last piece, or the game shows 获得. The popup may come late, over a page
@@ -422,6 +439,7 @@ class ShopClerk(ShopUI):
             candidates (list[ShopGoods]): Goods of the shop
             page (Asset | None): shop_page() before the purchase
             others (set[str]): Names of the other goods in view before it
+            before (list[tuple[str, int, int]]): shop_view() before it
             timeout (int): Seconds
 
         Returns:
@@ -432,7 +450,7 @@ class ShopClerk(ShopUI):
             out: the page of the grid
         """
         goods = card.goods
-        shown = False
+        shown = moved = elsewhere = False
         last = result = None
         # The page is back: without 获得 yet, and with a card that says nothing new
         popup, unmoved = Timer(2), Timer(4, count=2)
@@ -457,7 +475,11 @@ class ShopClerk(ShopUI):
                     last = None
                     unmoved.reset()
                     continue
-            if open_ or not self.shop_page_shown(grid, page, others):
+            elsewhere = False
+            back = not open_ and self.shop_page_shown(grid, page, others)
+            if not open_ and not back:
+                back = elsewhere = self.shop_page_elsewhere(grid, page, others, candidates)
+            if not back:
                 unmoved.clear()
                 if not open_:
                     # the showcase of a 灵子 (live: 耕种之时, no 获得 popup)
@@ -472,7 +494,12 @@ class ShopClerk(ShopUI):
                 popup.reset()
                 unmoved.reset()
                 continue
-            tells = self.shop_card_tells(grid, card, quantity, candidates)
+            moved = elsewhere or bool(before) and grid_moved(before, self.shop_view(), goods.cn)
+            tells = self.shop_card_tells(grid, card, quantity, candidates, moved=moved)
+            if moved and shown and tells is None:
+                # 获得 is all there is to tell, a second look at other goods adds nothing
+                result = quantity
+                break
             if shown and tells == quantity < card.left:
                 # Read off the limit: some are left, so a card that is gone tells nothing
                 result = tells
@@ -491,6 +518,10 @@ class ShopClerk(ShopUI):
             logger.warning(f'{goods.cn}: the page of the shop did not come back after the purchase')
             self.shop_dialog_close(dialog)
             result = quantity if shown else UNTOLD
+        if moved:
+            if elsewhere:
+                grid.drag.offset = None
+            self.shop_locate(grid)
         if result == UNMOVED:
             logger.warning(f'{goods.cn}: x{quantity} not bought by its card, left {card.left}')
         elif result == UNTOLD:
@@ -813,7 +844,9 @@ class ShopClerk(ShopUI):
             target = cards[goods].view if goods in cards and cards[goods].view >= 0 else -1
             forward = target > cur_view if target >= 0 else False
             if goods in cards:
-                self.shop_go(grid, cards[goods])
+                further = self.shop_go(grid, cards[goods])
+                if further is not None:
+                    forward = further
             card = self.shop_find(grid, goods, candidates, forward=forward)
             if card is None or card.locked or card.left == 0:
                 bought.append((goods, 0))
@@ -858,6 +891,22 @@ class ShopClerk(ShopUI):
         self.shop_untold = tuple(untold)
         self.shop_assumed = (*self.shop_assumed, *assumed)
         return settled + [(g, n) for g, n in bought if n > 0]
+
+
+def grid_moved(before, after, bought=''):
+    """
+    Args:
+        before (list[tuple[str, int, int]]): ShopUI.shop_view() before a purchase
+        after (list[tuple[str, int, int]]): After it
+        bought (str): Name of the goods bought, its card may leave
+
+    Returns:
+        bool: If no other goods are where they were. That may also be the cards after the first of the view, which move
+            up as it is sold out
+    """
+    return bool(after) and not any(
+        name == name_ != bought and abs(across - across_) <= PLACE_ERROR and abs(along - along_) <= PLACE_ERROR
+        for name, across, along in before for name_, across_, along_ in after)
 
 
 def remembered(cards, sold):

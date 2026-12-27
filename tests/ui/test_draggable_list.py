@@ -752,6 +752,36 @@ class TestMove:
         # What was measured is where the list is
         assert rows.offset == device.offset
 
+    @pytest.mark.parametrize('offset', [-3, -12, -29])
+    def test_from_before_the_start(self, clock, offset):
+        # 建筑管理 and the panels at their start are measured -1 to -29
+        device = SimList(clock, view=VIEW, slop=0)
+        main = module(device)
+        main.device.screenshot()
+        rows = DragList('LIST', area=VIEW)
+        rows.offset = offset
+        assert rows.move(main, 400)
+        assert abs(device.offset - 400) <= 40 and rows.offset == device.offset + offset
+
+    def test_measured_past_the_start(self, clock):
+        # A row too many on the way back: no drag away from the start for it
+        device = SimList(clock, view=VIEW, slop=0)
+        device.offset = 200
+        main = module(device)
+        main.device.screenshot()
+        rows = DragList('LIST', area=VIEW)
+        rows.offset = 200
+        drag = rows._drag
+
+        def too_far(*args, **kwargs):
+            moved = drag(*args, **kwargs)
+            rows.offset -= 229
+            return moved
+
+        rows._drag = too_far
+        assert rows.move(main, -200)
+        assert device.offset == 0 and rows.offset == -229 and len(device.drags) == 1
+
     def test_up(self, clock):
         # On is up: the start of the list is its bottom
         device = SimList(clock, view=VIEW, slop=0)

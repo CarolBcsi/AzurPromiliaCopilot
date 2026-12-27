@@ -43,6 +43,10 @@ LOCK_SIMILAR = 0.7
 SCAN_VIEWS = 24
 # px the way of a drag may be measured wrong, shop_go() ends with a card this far inside of the view
 PLACE_ERROR = 20
+# Goods seen where the scan saw them, that many tell where the grid is
+PLACE_VOTES = 2
+# Moves of shop_go(). 特殊兑换 follows the finger only half of its way and its rows look alike, so a move ends short
+GO_TRIES = 4
 # What two views of a grid share is this long at least, a whole row of cards, and this alike. 闪亮奇珍 recorded live
 # (2026-12-23): 0.954 and more after a drag, which leaves 256 px; the rows of 星结卡, one like the other, 0.888, and
 # 0.925 over half a row
@@ -476,7 +480,47 @@ def shop_place(grid, card):
     return grid.drag.offset + (area[axis] + area[axis + 2]) // 2 - grid.area[axis]
 
 
+def grid_offset(view, known, offset=None):
+    """
+    Where a grid is, by the names of the goods in view: rows of one height look alike, their goods do not.
+
+    Args:
+        view (list[tuple[str, int, int]]): ShopUI._shop_view, the names in view and the middles of their cards in the
+            grid, across the way it moves and along it
+        known (list[tuple[str, int, int]]): The same of goods seen before, along the way from the start of the grid
+        offset (int | None): Where it is by the way of the finger. It stands if two names agree, and tells one place
+            from another that as many names tell
+
+    Returns:
+        int | None: DragList.offset, None if the names do not tell
+    """
+    # The same name may be there twice (涌动的灵粹 for two currencies), so one name is not enough
+    pairs = [(place - along, index) for index, (name, across, along) in enumerate(view)
+             for name_, across_, place in known if name == name_ and abs(across - across_) <= PLACE_ERROR]
+
+    def voters(at):
+        return len({index for shift, index in pairs if abs(shift - at) <= PLACE_ERROR})
+
+    if offset is not None and voters(offset) >= PLACE_VOTES:
+        return offset
+    votes = {shift: voters(shift) for shift, _ in pairs}
+    best = max(votes.values(), default=0)
+    if best < PLACE_VOTES:
+        return None
+    places = [shift for shift, count in votes.items() if count == best]
+    if offset is not None:
+        return max(min(places, key=lambda shift: abs(shift - offset)), 0)
+    if max(places) - min(places) > 2 * PLACE_ERROR:
+        return None
+    return max(sorted(places)[len(places) // 2], 0)
+
+
 class ShopUI(UI):
+    # The last view that was read: its screenshot, the grid, and the names in it with their cards. Cut cards count as
+    # well: a view of 特殊兑换 is two rows high, after a drag it often shares no whole one with the view before
+    _shop_view = (None, None, ())
+    # The goods of the last shop_scan() and where they are, `known` of grid_offset()
+    _shop_map = ()
     # Of the last shop_scan(): the goods in each view, and how many views may not go on where the one before ended
     _shop_scan_views = ()
     _shop_scan_gaps = 0
@@ -530,6 +574,7 @@ class ShopUI(UI):
 
         inside = [result for result in reading_order(names) if grid.inside(grid.card(result.box))]
         matched_keywords = [result.matched_keyword for result in inside]
+        self._shop_view = (image, grid, [(result.matched_keyword.cn, grid.card(result.box)) for result in names])
         wanted = [result for result in inside if wanted_names is None or result.matched_keyword.cn in wanted_names]
         if lines is not None:
             # The limit and the state of the cards that matter
@@ -642,6 +687,57 @@ class ShopUI(UI):
                 return card
         return None
 
+    def shop_view(self):
+        """
+        Returns:
+            list[tuple[str, int, int]]: The names in view as grid_offset() takes them, empty if the screenshot was not
+                read
+        """
+        image, grid, cards = self._shop_view
+        if not cards or image is not self.device.image:
+            return []
+        view = []
+        for name, area in cards:
+            x, y = ((area[axis] + area[axis + 2]) // 2 - grid.area[axis] for axis in (0, 1))
+            view.append((name, x, y) if grid.drag.vertical else (name, y, x))
+        return view
+
+    def shop_locate(self, grid):
+        """
+        Take the place of the grid from the goods in view, if the scan saw them.
+
+        Args:
+            grid (ShopGrid): DragList.offset of it is set, and stays if the goods do not tell
+
+        Returns:
+            bool: If they tell
+
+        Pages:
+            in: the page of the grid, standing still
+        """
+        if not self._shop_map:
+            return False
+        view = self.shop_view()
+        if not view:
+            self.shop_names(grid)
+            view = self.shop_view()
+        drag = grid.drag
+        offset = grid_offset(view, self._shop_map, drag.offset)
+        if offset is None:
+            return False
+        if offset != drag.offset:
+            logger.info(f'{grid.name} is at {offset} by its goods, not {drag.offset}')
+            drag.offset = offset
+        return True
+
+    def shop_names(self, grid):
+        """
+        Returns:
+            set[str]: Names of all goods whose cards are whole in view, of whatever section
+        """
+        everything = list(ShopGoods.instances.values())
+        return {goods.cn for goods in self._read_cards(grid, everything, wanted_names=set())[1]}
+
     def shop_scan_start(self, grid):
         """
         Hook of shop_scan() at the start of the grid, before the first view is read
@@ -686,11 +782,24 @@ class ShopUI(UI):
         self._shop_scan_views = views = []
         self._shop_scan_gaps = 0
         last_view = None
+        self._shop_map = places = []
+        last_places = []
         self.shop_scan_start(grid)
         for _ in range(SCAN_VIEWS):
             past_wanted = False
             cards, matched_keywords = self._read_cards(
                 grid, candidates, wanted_names=wanted_names, skip_goods=seen, read_unique_price=False)
+            in_view = self.shop_view()
+            offset = grid_offset(in_view, last_places, grid.drag.offset)
+            # A drag is measured one row wrong at most. Further off are the same names in the next section (星结卡)
+            half = (grid.area[3] - grid.area[1] if grid.drag.vertical else grid.area[2] - grid.area[0]) // 2
+            if (offset is not None and offset != grid.drag.offset
+                    and (grid.drag.offset is None or abs(offset - grid.drag.offset) <= half)):
+                logger.info(f'{grid.name} is at {offset} by its goods, not {grid.drag.offset}')
+                grid.drag.offset = offset
+            last_places = [] if grid.drag.offset is None else [
+                (name, across, grid.drag.offset + along) for name, across, along in in_view]
+            places += last_places
             for card in cards:
                 card.place = shop_place(grid, card)
                 if card.others:
@@ -737,33 +846,46 @@ class ShopUI(UI):
 
     def shop_go(self, grid, card):
         """
-        Move the grid to where the scan saw a card. Nothing is read on the way, that takes 3 s a view: shop_find()
-        reads where this ends, and looks view by view if the card is not there.
+        Move the grid to where the scan saw a card. Only where a move ends is read, not the way there, that takes 3 s a
+        view: shop_find() looks view by view if the card is not there.
 
         Args:
             grid (ShopGrid):
             card (ShopCard): Of shop_scan()
+
+        Returns:
+            bool | None: If the card is further on than the middle of the view, None if it is not known
 
         Pages:
             in: the page of the grid
             out: the page of the grid
         """
         reach = self._shop_scan_reach
-        if card.place is None or reach is None or grid.drag.offset is None:
-            return
+        if card.place is None or reach is None:
+            return None
         drag = grid.drag
+        if drag.offset is None:
+            # Lost by a drag, or the page came back elsewhere after a purchase
+            self.shop_late_reward()
+            if not self.shop_locate(grid):
+                return None
         axis = 1 if drag.vertical else 0
         length = grid.area[axis + 2] - grid.area[axis]
         # The middle of the card may be this far from the middle of the view with the card whole in it
         room = (length - (card.button.area[axis + 2] - card.button.area[axis])) // 2
         middle = card.place - length // 2
-        if abs(middle - drag.offset) <= room:
-            return
-        self.shop_late_reward()
-        # The grid ends before a card of its first or last row is in the middle, a drag on from there is one in vain
-        target = min(max(middle, 0), reach)
-        logger.info(f'Go to {card.goods.cn}({card.goods.id}), from {drag.offset} to {target}')
-        drag.move(self, target - drag.offset, near=room - PLACE_ERROR - abs(middle - target))
+        for _ in range(GO_TRIES):
+            if abs(middle - drag.offset) <= room:
+                break
+            self.shop_late_reward()
+            # The grid ends before a card of its first or last row is in the middle, a drag on from there is one in vain
+            target = min(max(middle, 0), reach)
+            start = drag.offset
+            logger.info(f'Go to {card.goods.cn}({card.goods.id}), from {start} to {target}')
+            drag.move(self, target - start, near=room - PLACE_ERROR - abs(middle - target))
+            if not self.shop_locate(grid) or drag.offset == start:
+                break
+        return None if drag.offset is None else middle > drag.offset
 
     def shop_late_reward(self):
         """The 获得 of the purchase before, come late"""

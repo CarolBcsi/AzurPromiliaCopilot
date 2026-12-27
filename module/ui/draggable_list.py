@@ -384,8 +384,13 @@ class DragList:
         # Enough of the view stays in view to measure by
         reach = min(int(length * self.far_vector[1]), length - 2 * VIEW_SHIFT_OVERLAP)
         target = max(self.offset + distance, 0)
-        while self.offset is not None and abs(target - self.offset) >= max(near, MOVE_MIN):
-            step = int(np.clip(target - self.offset, -reach, reach))
+        while self.offset is not None:
+            # Before the start is no place: a list at its start is measured some px before it, or a whole row if its
+            # rows look alike, and there is nothing to go on for then
+            at = max(self.offset, 0)
+            if abs(target - at) < max(near, MOVE_MIN):
+                break
+            step = int(np.clip(target - at, -reach, reach))
             # The finger goes the other way than the view
             finger = -step if self.direction in ('down', 'right') else step
             vector = (0, finger) if self.vertical else (finger, 0)
