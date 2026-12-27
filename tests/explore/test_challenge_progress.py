@@ -259,7 +259,10 @@ def test_post_sweep_panel_only_reconciles_real_challenge_rows_without_granting_s
     expected = {s.to_route_target().key for s in minigame_specs(100000)
                 if s.region == 100001 and s.counts_for_exploration and not s.is_three_star}
     assert expected
-    assert set(persisted.entries) == (expected if blocked is None else set())
+    done = {k for k, e in persisted.entries.items() if e['status'] == 'done'}
+    assert done == (expected if blocked is None else set())
+    # Those with stars only carry the mark of the panel
+    assert all('panel' in e and 'stars' not in e for k, e in persisted.entries.items() if k not in done)
 
 
 @pytest.mark.parametrize('received, expected', [
@@ -1049,3 +1052,98 @@ def test_the_way_that_ended_nowhere_costs_its_time(tmp_path):
         assert (5 in ui._mg_stats.types) is not due
     # What the class above says of the stop is passed on, False leaves it out
     assert ui.on_route_stop_begin(SimpleNamespace(kind='chest', target=None)) is True and ui._mg_visit_begun is None
+
+
+REGION = 100000, 100001, '倚风林地'
+
+
+def _region_targets():
+    return [t for t in exploration_challenge_targets(100000) if t.region == 100001]
+
+
+def test_a_full_region_tells_of_a_challenge_whose_won_round_was_taken_for_lost(tmp_path):
+    rec, now = record(tmp_path), time.time()
+    scored = [t for t in _region_targets() if minigame_spec(t.ref).is_three_star]
+    lost, starred, unknown = scored[:3]
+    rec.failed(lost, reached=True, tried=True)
+    rec.won(starred, 1)
+    status = {k: v for k, v in rec.entries[lost.key].items() if k != 'panel'}
+    assert not rec.counted(lost)
+    reconcile_route_record(rec, [RegionExploreStats(*REGION, challenge=(22, 22))])
+    # Counted, and nothing else changes: nobody saw its stars
+    assert rec.counted(lost) and rec.panel_only(lost) and rec.panel_only(unknown) and not rec.panel_only(starred)
+    assert {k: v for k, v in rec.entries[lost.key].items() if k != 'panel'} == status
+    assert not rec.available(lost, now) and rec.available(lost, now + 86400) and rec.available(unknown)
+    # It stays over the next lost round, and one that did not get there
+    rec.failed(lost, reached=True, tried=True)
+    rec.skipped(lost)
+    assert rec.panel_only(lost)
+    # A round won after that brings its stars
+    rec.won(lost, 2)
+    assert rec.counted(lost) and not rec.panel_only(lost)
+
+
+def test_a_region_that_misses_one_tells_of_none(tmp_path):
+    rec = record(tmp_path)
+    targets = _region_targets()
+    reconcile_route_record(rec, [RegionExploreStats(*REGION, challenge=(22, 22))])
+    assert any(rec.panel_only(t) for t in targets)
+    # An unreadable or odd count changes nothing, a lower one takes it back
+    for pair in (None, (0, 0), (21, 21), (23, 22)):
+        reconcile_route_record(rec, [RegionExploreStats(*REGION, challenge=pair)])
+    assert any(rec.panel_only(t) for t in targets)
+    reconcile_route_record(rec, [RegionExploreStats(*REGION, challenge=(21, 22))])
+    assert not any('panel' in e for e in rec.entries.values())
+
+
+def test_the_chests_of_a_round_taken_for_lost_get_a_look(tmp_path):
+    rec = record(tmp_path)
+    played, unknown = [t for t in _region_targets() if minigame_spec(t.ref).is_three_star][:2]
+    rec.failed(played, reached=True, tried=True)
+    assert rec.look_at_chests([played, unknown]) == []
+    rec.panel_counts([played, unknown], True)
+    # The other one was never played here: its round is still to come and brings its own
+    assert rec.look_at_chests([played, unknown]) == [played]
+    assert rec.chests_due(played) and rec.available(played)
+
+
+def test_what_only_the_panel_counts_comes_after_everything_it_misses(tmp_path):
+    ui = _regional_runner(False)
+    ui.nav_fly_has_stamina = True
+    ui.nav_mount_profile_load = lambda: None
+    ui._mg_playable = lambda targets: targets
+    ui.bigmap_plane_set = lambda _: False
+    ui._refresh_challenge_panels = lambda *a: None
+    planned = []
+    ui.mg_team_combat = lambda targets: planned.append({t.key for t in targets})
+    rec = record(tmp_path)
+    ui.sweep_easy_to_hard(planes=[100000], record=rec)
+    before = [set(keys) for keys in planned]
+    planned.clear()
+    told = {t.key for t in rec.panel_counts(_region_targets(), True)}
+    assert told
+    ui.sweep_easy_to_hard(planes=[100000], record=rec)
+    turn = next(i for i, keys in enumerate(planned) if keys & told)
+    # Nothing is lost, and nothing the panel misses comes after
+    assert set().union(*planned) == set().union(*before) and all(keys <= told for keys in planned[turn:])
+    assert set().union(*planned[turn:]) == told & set().union(*before)
+
+
+def test_the_one_try_of_a_losing_kind_goes_to_what_the_panel_misses(tmp_path):
+    ui = _regional_runner(False)
+    ui.nav_fly_has_stamina = True
+    ui.nav_mount_profile_load = lambda: None
+    ui._mg_playable = lambda targets: targets
+    ui.bigmap_plane_set = lambda _: False
+    planned = []
+    ui.mg_team_combat = lambda targets: planned.extend(targets)
+    for _ in range(6):
+        ui.mg_stats().record(26, False, time.time() - 86400)
+    rec = record(tmp_path)
+    herds = [s.to_route_target() for s in minigame_specs(100000) if s.type == 26]
+    rec.panel_counts(herds[:-1], True)
+    ui.sweep_minigame_types([26], planes=[100000], record=rec, region_mode='auto', counted=True)
+    assert len(planned) == 1 and rec.panel_only(planned[0])
+    planned.clear()
+    ui.sweep_minigame_types([26], planes=[100000], record=rec, region_mode='auto', counted=False)
+    assert [t.key for t in planned] == [herds[-1].key]

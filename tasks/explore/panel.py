@@ -425,6 +425,8 @@ def reconcile_route_record(
             if cat == 'minigame' and (len(targets) != official_total or not 0 <= official_done <= official_total):
                 # A partial list or an OCR error must not mass-complete a different-sized catalogue.
                 continue
+            if cat == 'minigame' and official_done < official_total:
+                record.panel_counts(targets, False)
             if official_done >= official_total:
                 synced = 0
                 for t in targets:
@@ -439,6 +441,10 @@ def reconcile_route_record(
                         f'ExplorePanel sync-done: {st.region_cn} {cat} official={official_done}/{official_total} '
                         f'-> marked {synced} targets done'
                     )
+                told = record.panel_counts(targets, True) if cat == 'minigame' else []
+                if told:
+                    logger.info(f'ExplorePanel: {st.region_cn} counts all {official_total} challenges, also '
+                                f'{[t.ref for t in told]} without a star here: these come last now')
                 continue
             if sync_done_only:
                 continue

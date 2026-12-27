@@ -3343,11 +3343,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         scored_only: bool = False,
         region_mode: Optional[str] = None,
         regions: Optional[Iterable] = None,
+        counted: Optional[bool] = None,
     ):
         """
         Run a smart sub-region-ordered 3D aerial route sweeping uncompleted challenges of `types`
         across `planes`, updating the Overview Dashboard (`ExploreChallenge` & `ExploreOverall`) live.
+
+        Args:
+            counted: True for rounds only at challenges that the panel counts without a star in the record
+                (RouteRecord.panel_only), False for all the others and what needs no round, None for both
         """
+        from tasks.explore.minigames.chests_left import choose_looks, no_round, without_resting
         from tasks.explore.region_plan import (
             ExplorePanelStore,
             active_focus_text,
@@ -3384,8 +3390,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 found = filter_targets_by_regions(pid, found, region_mode=eff_mode, configured_regions=eff_regions)
             return found
 
+        def in_turn(found):
+            if counted is None:
+                return found
+            return [t for t in found if counted == (rec.panel_only(t) and not no_round(rec, t, time.time()))]
+
         planes = list(planes)
-        one_try = self._mg_one_try(t_list, planes, rec, scope)
+        one_try = self._mg_one_try(t_list, planes, rec, lambda pid, kinds: in_turn(scope(pid, kinds)))
         for plane in planes:
             pid = MapPlane.find(plane).id
             if pid not in (100000, 101000):
@@ -3397,10 +3408,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 from tasks.explore.minigames.race_finish import choose_finish_look
 
                 choose_finish_look(rec, raw)
-            from tasks.explore.minigames.chests_left import choose_looks, no_round, without_resting
-
             choose_looks(rec, raw)
-            targets = rec.filter(raw)
+            targets = in_turn(rec.filter(raw))
             if getattr(self, 'mg_rest_enabled', True):
                 targets = without_resting(targets, self.mg_stats(), rec, time.time())
             targets = [t for t in targets if one_try.get(t.spawner, t.key) == t.key or no_round(rec, t, time.time())]
@@ -3617,10 +3626,18 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         else:
             order.sort(key=lambda ptype: ptype not in candidates)
         logger.info(f'Explore Challenges order: {order}')
-        for ptype in order:
+        # What only the panel counts comes after everything it still misses
+        last_ones = {t.spawner for pid in (MapPlane.find(plane).id for plane in planes) if pid in (100000, 101000)
+                     for t in minigame_targets(pid) if rec.panel_only(t)}
+        turns = [(ptype, False if last_ones else None) for ptype in order]
+        turns += [(ptype, True) for ptype in order if ptype in last_ones]
+        for ptype, counted in turns:
             if limit is not None and limit.reached():
                 break
-            logger.hr(f'Explore Challenges T{ptype:02d} (score {self.mg_stats().score(ptype):.2f})', level=1)
+            if counted and self.mg_stats().resting(ptype, time.time()):
+                continue
+            logger.hr(f'Explore Challenges T{ptype:02d} (score {self.mg_stats().score(ptype):.2f})'
+                      + (', the panel counts these' if counted else ''), level=1)
             self.sweep_minigame_types(
                 [ptype],
                 planes=planes,
@@ -3628,6 +3645,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 limit=limit,
                 region_mode=region_mode,
                 regions=regions,
+                counted=counted,
             )
             if self._mg_exit_unresolved:
                 break
