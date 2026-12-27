@@ -64,9 +64,10 @@ SAME_SIDE = 1.2
 # degrees beside where they were). How far a drag turns is measured by the walks (CameraDrag): here the stick is held
 TURN_MOST = 126.
 DRAG_START, DRAG_SECONDS = .15, .2
-# A device that is slower shows it by the cone: the turn goes on while that is short of this share of it, up to so many
-# seconds after its start. The cone may be so much of the turn before its start or past its end
-TURN_DONE, TURN_LONGEST, TURN_BESIDE = .85, 1.3, .15
+# A device that is slower shows it by the cone: how long a turn takes is the middle of the last TURN_KEPT that the cone
+# told. The turn goes on while the cone is short of TURN_DONE of it, up to so many seconds after its start. The cone may
+# be TURN_BESIDE of the turn before its start or past its end
+TURN_DONE, TURN_LONGEST, TURN_BESIDE, TURN_KEPT = .85, 1.3, .15, 5
 # Degrees beside the middle of the view up to which a Dulu is on the screen
 VIEW = 31.
 # What a marker says about the direction counts this much against where its Dulu should be, up to so many degrees
@@ -434,6 +435,8 @@ class HerdRound:
         self.sent = []
         # (camera before, degrees, start) of the last turn, and (time, share of it that is done) by the last cone
         self.turned = self.part = None
+        # Seconds the last turns took, by the cone
+        self.paces = [DRAG_SECONDS]
         self.sweeps = 0
         # Since when the score panel is not there
         self.gone = None
@@ -510,6 +513,7 @@ class HerdRound:
                 if -TURN_BESIDE <= part <= 1. + TURN_BESIDE:
                     # On its way from one end to the other: that is where it is, however fast this device turns
                     self.part, camera = (self.now, min(1., max(0., part))), fix.camera
+                    self.measure_turn()
                 elif abs(angle_diff(fix.camera, camera)) <= ASIDE_MOST:
                     camera = fix.camera
             self.assign(markers, here, camera, self.now - before, turning=True)
@@ -631,17 +635,38 @@ class HerdRound:
         if self.turned is None:
             return False
         since = self.now - self.turned[2]
-        return since < DRAG_START + DRAG_SECONDS or (
+        return since < DRAG_START + self.pace or (
             since < TURN_LONGEST and self.part is not None and self.part[1] < TURN_DONE)
+
+    @property
+    def pace(self):
+        """
+        Returns:
+            float: Seconds a turn of the view takes on this device
+        """
+        return sorted(self.paces)[len(self.paces) // 2]
+
+    def measure_turn(self):
+        """How long this turn takes, by the part of it the cone shows"""
+        at, part = self.part
+        seconds = at - self.turned[2] - DRAG_START
+        if seconds <= 0.:
+            return
+        if part > .9:
+            # Over by now at the latest
+            took = min(self.pace, seconds)
+        else:
+            took = seconds / max(part, .1)
+        self.paces = [*self.paces, max(.1, min(TURN_LONGEST - DRAG_START, took))][-TURN_KEPT:]
 
     def camera(self, ahead=0.):
         """Where the camera points, some seconds ahead while it turns."""
         if not self.turning():
             return self.track.read()
         start, degrees, since = self.turned
-        done = (self.now + ahead - since - DRAG_START) / DRAG_SECONDS
+        done = (self.now + ahead - since - DRAG_START) / self.pace
         if self.part is not None and self.part[1] > 0.:
-            done = self.part[1] + (self.now + ahead - self.part[0]) / DRAG_SECONDS
+            done = self.part[1] + (self.now + ahead - self.part[0]) / self.pace
         return start + degrees * min(1., max(0., done))
 
     def turn(self, off, heading=None):
@@ -660,7 +685,7 @@ class HerdRound:
         self.ui.joystick.camera_turn(off)
         self.track.turned((camera + off) % 360)
         if self.run:
-            self.run = self.run[0], self.turned[2] + DRAG_START + DRAG_SECONDS
+            self.run = self.run[0], self.turned[2] + DRAG_START + self.pace
 
     def steer(self, heading):
         """
@@ -830,7 +855,8 @@ class HerdRound:
             times, ages = np.array(self.looks).T
             apart = np.percentile(np.diff(times), (50, 90))
             logger.info(f'T26 pl={self.spec.id}: {len(times)} looks, {apart[0]:.2f}s apart, one in ten '
-                        f'{apart[1]:.2f}s, pictures {np.median(ages):.2f}s old')
+                        f'{apart[1]:.2f}s, pictures {np.median(ages):.2f}s old, a turn of the view takes '
+                        f'{self.pace:.2f}s by {len(self.paces) - 1} readings')
         return won
 
     def _close(self, metres=FLEE):

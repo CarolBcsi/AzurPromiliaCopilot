@@ -28,7 +28,7 @@ from tasks.explore.minigames.dulu_herd import (
 )
 from tasks.explore.minigames.dulu_pens import PENS
 from tasks.explore.minigames.dulu_plan import Drive, Driver
-from tasks.map.resource.resource import bearing
+from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.walk import load_walk
 from tasks.map.world.world import FAILED
 from tests.explore.dulu_game import Errors, Game, parts
@@ -310,6 +310,28 @@ def test_a_round_with_a_camera_speed_not_learnt_yet(monkeypatch, driver, turn):
     # Nothing is measured while she runs, the view is read after every turn
     game, won = played(monkeypatch, driver, 1, errors=Errors(turn=turn, turn_weak=0.))
     assert won
+
+
+@pytest.mark.parametrize('seconds', [.2, 1.1])
+def test_where_the_view_is_during_a_turn_comes_from_the_cone(monkeypatch, driver, seconds):
+    # 12-26 and 12-27: the view stood .35 s after the order and was taken to be on its way for 1.3 s, the Dulu up to 57
+    # degrees beside their place. A slower device tells it by its cone
+    errors = Errors(turn_seconds=seconds, turn_weak=0., turn_spread=0., flip=0., cone=0., raster=.01, place=0.)
+    game = Game(minigame_spec(12040), 2, monkeypatch, driver=again(driver), errors=errors)
+    off, look = [], HerdRound.look
+
+    def watched(self):
+        known = look(self)
+        # In the picture, and from the second turn on: the first one shows how fast this device is
+        if known and self.turning() and len(self.paces) > 3:
+            off.append(abs(angle_diff(self.camera(), game.picture.view)))
+        return known
+
+    monkeypatch.setattr(HerdRound, 'look', watched)
+    game.play()
+    assert len(off) >= 5
+    assert sorted(off)[int(.9 * len(off))] < 12.
+    assert abs(game.round.pace - seconds) < .25
 
 
 def test_the_order_goes_out_before_the_counter_is_read(monkeypatch, driver):
