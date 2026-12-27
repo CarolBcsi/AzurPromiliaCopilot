@@ -2846,6 +2846,18 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def field_must_leave(self, groups=(), boss=None):
         return super().field_must_leave(groups or (() if boss is not None else self._mg_groups), boss)
 
+    def route_leaves_out(self, stop):
+        """A kind that began to rest on this route, after its last failure"""
+        from tasks.explore.minigames import chests_left
+
+        if stop.kind != 'minigame' or not getattr(self, 'mg_rest_enabled', True):
+            return False
+        spec = minigame_spec(stop.target.ref)
+        if spec is None or not self.mg_stats().resting(spec.type, time.time()) or chests_left.due(self, spec):
+            return False
+        logger.info(f'Stop {stop}: type T{spec.type:02d} rests until the next server day, left out')
+        return True
+
     def collect_minigame(self, stop) -> str:
         """Dispatch a `RouteStop(kind='minigame')` to its type-specific solver."""
         wind_review = vars(self).pop('_wind_node_review', None)
@@ -3283,10 +3295,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 from tasks.explore.minigames.race_finish import choose_finish_look
 
                 choose_finish_look(rec, raw)
-            from tasks.explore.minigames.chests_left import choose_looks
+            from tasks.explore.minigames.chests_left import choose_looks, without_resting
 
             choose_looks(rec, raw)
             targets = rec.filter(raw)
+            if getattr(self, 'mg_rest_enabled', True):
+                targets = without_resting(targets, self.mg_stats(), rec, time.time())
             if 8 in t_list:
                 from tasks.explore.minigames.tiles import tile_route_target
 

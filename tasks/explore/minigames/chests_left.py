@@ -89,12 +89,30 @@ def remember_left(ui, spec, count, stars=None):
 
 def due(ui, spec):
     """If this visit is only for the chests of an earlier round"""
-    from tasks.explore.minigames.rewards import has_pending_gold
+    return is_due(getattr(ui, '_active_route_record', None), spec)
 
-    record = getattr(ui, '_active_route_record', None)
+
+def is_due(record, spec):
+    """due() from the record alone, where no route runs"""
+    from tasks.explore.minigames.rewards import is_gold_pending
+
     # Three stars that are not in the record as done yet have their own visit, which ends with that
     return (isinstance(record, RouteRecord) and record.chests_due(spec.to_route_target()) and bool(places(spec))
-            and not has_pending_gold(ui, spec))
+            and not is_gold_pending(record, spec))
+
+
+def without_resting(targets, stats, record, now):
+    """
+    The challenges worth the way: not those of a kind that rests until the next server day (stats.py), or the walk ends
+    at a sign where nothing is done (12-25 to 12-27: 32 walks of Chest). Chests that were won before are still fetched.
+
+    Args:
+        targets (list[RouteTarget]): minigame_targets()
+        stats (MinigameStats):
+        record (RouteRecord):
+        now (float): time.time()
+    """
+    return [t for t in targets if not stats.resting(t.spawner, now) or is_due(record, minigame_spec(t.ref))]
 
 
 def fetch(ui, spec):

@@ -1097,6 +1097,15 @@ class World(SpecialWatch, MapControl, BigmapScan):
         except Exception as e:
             logger.debug(f'on_route_stop_begin telemetry skipped: {e}')
 
+    def route_leaves_out(self, stop):
+        """
+        Asked before the walk to a stop.
+
+        Returns:
+            bool: If nothing would be done there any more. The record stays as it is
+        """
+        return False
+
     def route_stop_observation(self, stop, **where):
         """
         Args:
@@ -1220,6 +1229,10 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     via = []
                     run.skipped += 1
                     logger.info(f'Stop {stop}: a special kibo stands there, left out')
+                    continue
+                if stop.target is not None and self.route_leaves_out(stop):
+                    via = []
+                    run.skipped += 1
                     continue
                 if self.on_route_stop_begin(stop, record=record, plane=teleport.arrival_plane) is False:
                     via, trapped = [], False

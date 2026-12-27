@@ -145,6 +145,7 @@ LITERAL_Gather_Targets = t.Literal[
 ]
 LITERAL_Gather_Order = t.Literal['efficient', 'listed']
 LITERAL_Gather_Planes = t.Literal['MapPlane_100000', 'MapPlane_101000']
+LITERAL_Gather_HomeNeeds = t.Literal['off', 'chosen', 'all']
 
 
 class Gather(a.GroupBase):
@@ -153,6 +154,7 @@ class Gather(a.GroupBase):
     Planes: t.Tuple[LITERAL_Gather_Planes, ...] = ('MapPlane_100000', 'MapPlane_101000')
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
     EggTimeLimit: e.Annotated[int, m.Meta(ge=1, le=60)] = 10
+    HomeNeeds: LITERAL_Gather_HomeNeeds = 'chosen'
 
 
 class Explore(a.GroupBase):

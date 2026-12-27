@@ -11,16 +11,20 @@ Two more kinds of targets:
   (bigmap_egg_markers()), first and within their own time limit; the nests are filled anew every three days.
 - 订单所需 (OPTION_NEEDS): what the orders of the home board are short of (tasks/gather/needs.py, written by the
   production planner), item by item until the toasts add up to the amount.
+
+Whatever is chosen, a homestead that is short of something gets a short trip for just that (home_trip.py).
 """
 import itertools
 import math
+import time
 from dataclasses import dataclass, field, replace
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from module.turns import TurnLimit, time_up
+from module.turns import TurnLimit, time_up, turn_delay, turn_stopped
+from tasks.gather.home_trip import GATHER_PLANES, TRIP_SECONDS, HomeTrips
 from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount, toast_name
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
@@ -33,8 +37,6 @@ from tasks.map.route.record import WILD_EGG_CYCLE, RouteRecord
 from tasks.map.route.target import RouteTarget, select_targets
 from tasks.map.world.world import World
 
-# Maps with nodes, minimap images and walk grids
-GATHER_PLANES = (100000, 101000)
 GUIDE_PAI_PAI = 4011  # GatherItem for 普通派派
 FRIS_PLANE = 101000
 # English names of the 采集物 tabs, the client has no English texts
@@ -378,12 +380,81 @@ class Gather(World, GatherInteract):
                 self.gather_targets(plane, select_targets(plane, items=[item]), record, deadline, enough=enough,
                                     label=item.cn)
 
+    def gather_home(self, trips, needs, record, deadline):
+        """
+        What the homestead is short of, on the maps Gather.HomeNeeds allows: without it a production or a building
+        waits.
+
+        Args:
+            trips (HomeTrips):
+            needs (dict[GatherItem, int]):
+            record (RouteRecord):
+            deadline (TurnLimit):
+        """
+        for item, amount in needs.items():
+            if time_up(deadline):
+                # The items after this one keep their trip
+                break
+            start, before = time.time(), self.gather_amounts.get(item, 0)
+
+            def got(item=item, before=before):
+                return self.gather_amounts.get(item, 0) - before
+
+            taken, left, places = 0, 0, []
+            for plane in trips.planes(item):
+                targets = select_targets(plane, items=[item])
+                run = self.gather_targets(plane, targets, record, deadline, enough=lambda: got() >= amount,
+                                          label=item.cn)
+                places.append(MapPlane.find(plane).cn)
+                taken += run.done if run is not None else 0
+                left += len(record.filter(targets))
+                if got() >= amount or time_up(deadline):
+                    break
+            if turn_stopped(self.config):
+                # Not counted, it goes on in the next turn
+                break
+            trips.made(item, amount, got(), taken, left)
+            where, minutes = '、'.join(places), (time.time() - start) / 60
+            logger.info(f'家园缺{item.cn}：在{where}采到 {got()}/{amount}，用了 {minutes:.1f} 分钟，还剩 {left} 个点 / '
+                        f'For the homestead: {got()} of {amount} {item.cn} on {where} in {minutes:.1f} min, '
+                        f'{taken} nodes taken, {left} left')
+
     @alasio_task('Gather')
     def run(self):
+        trips = HomeTrips(self.config)
+        if trips.is_asked and trips.is_general_done:
+            self.run_home_trip(trips)
+        else:
+            self.run_general(trips)
+
+    def run_home_trip(self, trips):
+        """
+        Called by the homestead after the general trip of the day
+        """
+        needs = trips.due()
+        logger.attr('GatherHome', {item.cn: amount for item, amount in needs.items()})
+        if needs:
+            self.gather_amounts = {}
+            self.gather_unreachable = set()
+            record = RouteRecord.for_config(self.config.config_name)
+            teleports = self.world_teleports_load()
+            self.gather_home(trips, needs, record, TurnLimit(self.config, TRIP_SECONDS).start())
+            self.world_teleports_save(teleports)
+            self.ui_goto_main()
+        if not turn_stopped(self.config):
+            trips.answered()
+        # Over the reset: the general trip of the new day is due
+        turn_delay(self.config, more=not trips.is_general_done)
+
+    def run_general(self, trips):
+        """
+        What the player chose, once a day. The homestead first, if it is short of something.
+        """
         names = list(self.config.Gather.Targets)
         chosen = gather_selection(names)
+        home = {} if chosen.needs else trips.due()
         needs = load_needs(self.config.config_name) if chosen.needs else {}
-        if not chosen:
+        if not chosen and not home:
             logger.warning('Gather: nothing chosen')
             self.config.task_delay(server_update=True)
             return
@@ -392,6 +463,8 @@ class Gather(World, GatherInteract):
         record = RouteRecord.for_config(self.config.config_name)
         teleports = self.world_teleports_load()
         deadline = TurnLimit(self.config, self.config.Gather.TimeLimit * 60).start()
+        if home:
+            self.gather_home(trips, home, record, deadline.part(TRIP_SECONDS))
         planes = [MapPlane.find(name).id for name in self.config.Gather.Planes]
         planes = [plane for plane in planes if plane in GATHER_PLANES]
         guide = home_coin_guide(self.config)
@@ -423,4 +496,7 @@ class Gather(World, GatherInteract):
             # New eggs for the hatchery (HomeHatch)
             logger.attr('GatherEggs', eggs)
             self.config.task_call('Home', force_call=False)
+        if not turn_stopped(self.config):
+            trips.general_done()
+            trips.answered()
         self.config.task_delay(server_update=True)

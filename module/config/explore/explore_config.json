@@ -912,6 +912,14 @@
         "value": 10,
         "ge": 1,
         "le": 60
+      },
+      "HomeNeeds": {
+        "task": "Gather",
+        "group": "Gather",
+        "arg": "HomeNeeds",
+        "dt": "select",
+        "value": "chosen",
+        "option": ["off", "chosen", "all"]
       }
     },
     "Scheduler": {

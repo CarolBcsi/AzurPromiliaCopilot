@@ -441,12 +441,28 @@ class TestWorldChest:
         # 4. Guarded field chests (T01/T03/T12/T17/T29 = 102 total, 88 outside closed gates) keep sweep alive
         from tasks.chest.chest import GUARDED_CHEST_CHALLENGE_TYPES
         from tasks.explore.minigames.data import minigame_targets
+        from tasks.explore.minigames.stats import MinigameStats
+        from tasks.map.route.record import next_daily_reset, server_day
 
         total_guarded = len(minigame_targets(100000, types=GUARDED_CHEST_CHALLENGE_TYPES)) + len(
             minigame_targets(101000, types=GUARDED_CHEST_CHALLENGE_TYPES)
         )
-        open_guarded = len(main._guarded_chest_candidates(100000)) + len(main._guarded_chest_candidates(101000))
+        open_guarded = sum(len(main._guarded_chest_candidates(plane, record)) for plane in (100000, 101000))
         assert total_guarded == 102 and 85 <= open_guarded <= 102
+        # A kind that rests until the reset brings nobody back, 12-25 to 12-27 it did every half hour
+        stats = MinigameStats()
+        for _ in range(6):
+            stats.record(17, False, time.time())
+        with monkeypatch.context() as patch:
+            patch.setattr(MinigameStats, 'for_config', lambda name: stats)
+            left = [t for plane in (100000, 101000) for t in main._guarded_chest_candidates(plane, record)]
+            assert left and len(left) < open_guarded and all(t.spawner != 17 for t in left)
+            seven = next(t for t in minigame_targets(100000, types=[17]))
+            now = next_daily_reset(time.time()) - 12 * 3600
+            stats.types[17]['day'] = str(server_day(now))
+            record.entries[seven.key] = {'status': 'failed', 'time': int(now), 'until': int(now + 900)}
+            assert main.next_cooldown_chest_minutes(record, now=now) == 0
+            record.entries.pop(seven.key)
 
         # 5. Even when limit.reached() is False, opening >=1 chest with chests left schedules 1-min resume (NOT 04:00!)
         main.world_teleports_load = lambda: {}
@@ -471,8 +487,6 @@ class TestWorldChest:
         # 6. When only cooling-down FAILED_RETRY chests remain, retries in <=30 min instead of sleeping to 04:00
         # Use a deterministic mid-day timestamp (12h before 04:00 reset) so running CI at 03:45-03:59 UTC+8 never
         # crosses `next_daily_reset`, and also verify the pre-reset (<15m before 04:00) `0` fallback explicitly.
-        from tasks.map.route.record import next_daily_reset
-
         reset_ts = next_daily_reset(time.time())
         now_ts = float(reset_ts - 12 * 3600)
         sample_chest = v_full[0]

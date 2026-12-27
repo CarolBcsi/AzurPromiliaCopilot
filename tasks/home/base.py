@@ -13,6 +13,7 @@ from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.account import player_level_load
 from tasks.base.ui import UI
 from tasks.home.keywords import HomeLevel
+from tasks.gather.home_trip import HomeTrips
 from tasks.home.needs import needs_save
 
 # A balance below this part of the last one is a misread, see coin_plausible(). From a small balance, below this many
@@ -340,7 +341,7 @@ class HomeUI(UI):
     def home_needs_save(self, source, make=None, reserve=None):
         """
         Write what the chores of this task are short of into the needs file (tasks/home/needs.py), Gather brings
-        the raw materials of it; call Gather if anything is.
+        the raw materials of it; call Gather if a trip can fetch any of them today.
 
         Args:
             source (str): 'home' or 'orders'
@@ -352,7 +353,7 @@ class HomeUI(UI):
         short = {key: amount for key, amount in self.home_needs.items() if amount > 0}
         needs_save(self.config, source, short, make=make, reserve=reserve)
         logger.attr('HomeNeeds', {f'{t}:{i}': n for (t, i), n in sorted(short.items())})
-        if short:
+        if short and HomeTrips(self.config).ask():
             self.config.task_call('Gather', force_call=False)
 
     def bug_capture(self, name, image=None):
