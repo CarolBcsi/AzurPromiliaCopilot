@@ -784,7 +784,7 @@ class SideQuest(SideJournal, StoryQuest):
                 return 'skipped'
             key = (state.target.id, text_count(state.text))
             if tries.get(key, 0) >= STEP_TRIES or self.story_blocker:
-                reason = self.story_blocker or 'no_progress'
+                reason = self.story_blocker or ('way' if self.story_way_blocked else 'no_progress')
                 self.story_capture(f'side_blocked_{state.target.name}')
                 skip_store.mark_skipped(quest, state.target.id, reason)
                 run.skipped[quest.cn] = f'{state.target.cn}:{reason}'

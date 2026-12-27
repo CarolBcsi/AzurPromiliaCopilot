@@ -505,6 +505,10 @@ class TestQuest:
         main, store, outcome, _ = self.quest(monkeypatch, tries.append)
         assert outcome == 'skipped' and len(tries) == STEP_TRIES
 
+    def test_way_blocked(self, monkeypatch):
+        *_, outcome, run = self.quest(monkeypatch, lambda main: setattr(main, 'story_way_blocked', True))
+        assert outcome == 'skipped' and [reason.split(':')[1] for reason in run.skipped.values()] == ['way']
+
     def test_stuck_on_the_way_back(self, monkeypatch):
         # An error of the way back to the world was swallowed and the next tap went to an unknown page
         from module.exception import GameTooManyClickError

@@ -71,7 +71,7 @@ from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
-from tasks.story.marker import TRACKER_AREA, minimap_stars, quest_marker, star_world, tracker_image
+from tasks.story.marker import TRACKER_AREA, DistanceCheck, minimap_stars, quest_marker, star_world, tracker_image
 from tasks.story.objective import form_name, next_goal, objective_goal, step_door, step_objectives, xz
 from tasks.story.parking import (DUNGEON_TRIES, REASONS_AT_ONCE, STEP_REVISION, STEP_TRIES, ParkedStep, parked_reason,
                                  parked_text, place_text, step_key)
@@ -139,6 +139,8 @@ MARKER_ARRIVE = 1
 # A marker farther than this after the walk to the data's point: the target is on there
 MARKER_FAR = 10
 MARKER_TIMEOUT = 150
+# Looks at most for two distances that agree, before a decision is made by one
+MARKER_LOOKS = 4
 # Seconds to look for the marker after a walk that did not arrive: she may still be landing (live 12-23 at 打听两人行踪,
 # the flight timed out 20 m from an NPC, no marker on the next picture, two 5 s later)
 MARKER_LANDING = 6
@@ -438,6 +440,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
     story_indoors = None
     # The step at hand is tried again: its walks start from a landing
     story_retry = False
+    # A straight walk to the marker of this step got no closer and nothing else got her there: the reason of a step
+    # without progress
+    story_way_blocked = False
     # The task whose setting Scenes holds here, see story_scenes
     story_scenes_task = 'StoryQuest'
     # Scenes played so far (Scenes: auto) and their seconds: none of a walk that stalls or a slice that got nowhere
@@ -1565,6 +1570,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         self._scenes_before = self.scenes_played
         self._scene_passed, self._in_step = False, True
         self._scene_stops = self._walk_scenes = 0
+        self.story_way_blocked = False
         try:
             self.story_step_do(state)
         except StoryMoved as e:
@@ -1661,7 +1667,11 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             return
         # The game's marker has the last word: the data's point of a go-to may be where the way starts (live 12-04:
         # 前往庄园 at (157.8, 1093.9), the marker 42 m on, at the manor)
-        marker = self.story_marker(timeout=0 if arrived else MARKER_LANDING)
+        marker = self.story_marker(timeout=0 if arrived else MARKER_LANDING, sure=True)
+        plane = goal.plane if goal is not None and load_walk(goal.plane) is not None else None
+        if marker is not None and marker.distance <= MARKER_FAR:
+            # Another way got her there after a straight walk that did not
+            self.story_way_blocked = False
         if marker is not None and marker.distance > MARKER_FAR and form != 'fight':
             # The step may be done on approach and the next one shows the same line (寻找莉莉 x3): read again, the
             # marker's distance picks the step, whose place the walk then plans to (a marker walk has no way
@@ -1671,24 +1681,49 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                 logger.info(f'Story step moved on to {new}')
                 return
             logger.info(f'Story step: the marker is {marker.distance} m on, walk to it')
-            self.story_walk_marker(state)
+            self.story_marker_goto(state, plane, marker)
+            if self.story_blocker:
+                return
         elif marker is not None and marker.distance > STORY_NUDGE_RANGE and form != 'fight':
             # A few metres on: the NPC stands near its place in the data, not on it (live 12-04: 小麦穗 7 m on at
             # 游览中央广场, her row out of reach, the step ran its tries). Its star on the minimap places it, the walk
             # grid's way gets there (a straight walk stalled at a railing, the NPC on the terrace below)
             logger.info(f'Story step: the marker is {marker.distance} m on, walk to it')
-            target = self.story_minimap_target(goal.plane, marker) \
-                if goal is not None and load_walk(goal.plane) is not None else None
-            if target is not None:
-                self.world_goto(goal.plane, target, threshold=STORY_ARRIVE)
-            else:
-                self.story_walk_marker(state, arrive=STORY_ARRIVE)
+            self.story_marker_goto(state, plane, marker, arrive=STORY_ARRIVE)
+            if self.story_blocker:
+                return
         self.story_act(state, fight=form == 'fight')
 
-    def story_marker(self, timeout=0.):
+    def story_marker_goto(self, state, plane, marker, arrive=MARKER_ARRIVE):
+        """
+        To a target that stands farther on than its place in the data. The walk grid knows the way round walls, a walk
+        straight at the marker ends in a corner (JP live 12-27 in 都市国家フリス, 171 m from the target): by its star
+        on the minimap, else straight, and if that gets no closer by its place on the big map.
+
+        Args:
+            state (QuestState):
+            plane (int | None): The target's map, None for a place without a walk grid
+            marker (QuestMarker): As it shows now
+            arrive (float): Metres to the marker that count as there, for the straight walk
+        """
+        target = self.story_minimap_target(plane, marker) if plane is not None else None
+        if target is not None and self.world_goto(plane, target, threshold=STORY_ARRIVE):
+            return
+        if self.story_walk_marker(state, arrive=arrive) or not self.story_way_blocked \
+                or plane is None or self.story_blocker:
+            return
+        logger.info('Story step: the straight way is blocked, go where the big map shows the target')
+        self.story_target_goto(state)
+        if self.story_blocker:
+            return
+        marker = self.story_marker(timeout=MARKER_LANDING, sure=True)
+        self.story_way_blocked = marker is not None and marker.distance > MARKER_FAR
+
+    def story_marker(self, timeout=0., sure=False):
         """
         Args:
             timeout (float): Seconds to go on looking for it
+            sure (bool): Look again until two distances in a row agree, some looks at most
 
         Returns:
             QuestMarker | None: The nearest marker of the quest on a new picture, None if there is none
@@ -1697,10 +1732,15 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             in: page_main
         """
         timer = Timer(timeout).start()
+        check, seen, looks = DistanceCheck(), None, 0
         for _ in self.loop(skip_first=False):
             marker = quest_marker(self.device.image, self.quest_type) if self.is_in_main() else None
-            if marker is not None or timer.reached():
-                return marker
+            if marker is not None:
+                seen, looks = marker, looks + 1
+                if not sure or check.believe(marker.distance) or looks >= MARKER_LOOKS:
+                    return marker
+            elif timer.reached():
+                return seen
 
     def is_quest_marker(self):
         """
@@ -1748,7 +1788,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             if objective.path_points and objective.plane and load_walk(objective.plane) is not None else []
         along, seen = 0, 0.
         # Where it was seen last, by its path or the minimap
-        last_npc, closest = None, None
+        last_npc, closest, check = None, None, DistanceCheck()
         # the whole follow, the waits reset by progress included
         limit = Timer(max(FOLLOW_TIMEOUT, FOLLOW_METRE * len(path)))
         # A scene sets the limit back, this one counts the scenes as well
@@ -1777,10 +1817,11 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             lost = 0 if marker is not None else lost + 1
             if lost:
                 tracked.clear()
-            if marker is not None and marker.distance and (closest is None or marker.distance < closest - FOLLOW_MOVED):
+            distance = check.believe(marker.distance) if marker is not None else 0
+            if distance and (closest is None or distance < closest - FOLLOW_MOVED):
                 # Closer to it is progress too: a long walk to it outlasts the wait (live 12-04: 97 s across
                 # 弗利斯城 to 小麦穗, 11 m from her when the wait ran out)
-                closest = marker.distance
+                closest = distance
                 timer.reset()
             if marker is not None and marker.distance > FOLLOW_NEAR and objective.plane \
                     and load_walk(objective.plane) is not None:
@@ -1935,7 +1976,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
 
         Returns:
             bool: If the marker came within `arrive` or the step's row showed; False if no marker is drawn, the walk
-                stalled or ran out of time
+                stalled (story_way_blocked) or ran out of time
 
         Pages:
             in: page_main
@@ -1948,6 +1989,9 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         best = None
         last = None
         stall = Timer(MARKER_STALL)
+        self.story_way_blocked = False
+        # The distances to believe, and whether she stood still for a second look at one
+        check, waited = DistanceCheck(), False
         played = self.scenes_played
         with joystick:
             for _ in self.loop(timeout=timeout):
@@ -1986,10 +2030,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     joystick.hold(last.bearing if last is not None else 0., MARKER_LOST_STEP)
                     continue
                 lost = 0
-                last = marker
+                last = replace(marker, distance=0)
                 logger.attr('StoryMarker', marker)
-                if marker.distance and marker.distance <= arrive:
-                    return True
                 if marker.held and marker_over_tracker(marker):
                     # Held over the quest tracker: its distance is read into the tracker's text and back (0 m, 88 m,
                     # live 12-04 following 小麦穗 into a corner). A small turn brings it into the view; a turn at its
@@ -1998,11 +2040,20 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     joystick.camera_turn(-MARKER_TURN_SMALL if marker.side == 'left' else MARKER_TURN_SMALL)
                     joystick.camera_rest()
                     continue
+                distance = last.distance = check.believe(marker.distance)
+                if distance and distance <= arrive:
+                    return True
+                if 0 < marker.distance <= arrive and not waited:
+                    # There, or a digit was lost: the next look tells
+                    joystick.release()
+                    waited = True
+                    continue
+                waited = False
                 # Screen angles: the joystick pushes relative to the view, at a held star too, to its side or back
                 joystick.camera = 0.
-                joystick.steer(marker.bearing, run=run or marker.distance > 15)
-                if marker.distance and (best is None or marker.distance < best - 1):
-                    best = marker.distance
+                joystick.steer(marker.bearing, run=run or (distance or check.last) > 15)
+                if distance and (best is None or distance < best - 1):
+                    best = distance
                     stall.reset()
                     continue
                 if not stall.started():
@@ -2018,6 +2069,7 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
                     stalls += 1
                     if stalls > MARKER_STALLS:
                         logger.warning(f'Story marker walk stalled at {marker}')
+                        self.story_way_blocked = True
                         return False
                     logger.info('Story marker walk: no closer, jump and go round')
                     joystick.jump()
@@ -2198,7 +2250,8 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             parked (ParkedStep): The record of the step
             run (StoryRun):
         """
-        parked.reason = parked_reason(self.story_blocker, self.story_form(state), dungeon=bool(state.quest.parent))
+        blocker = self.story_blocker or ('way' if self.story_way_blocked else '')
+        parked.reason = parked_reason(blocker, self.story_form(state), dungeon=bool(state.quest.parent))
         parked_save(self.config, parked)
         run.blocked[state.target.cn if state.target is not None else state.text] = parked.reason
         self.story_capture(f'parked_{state.target.name if state.target is not None else "unread"}')
