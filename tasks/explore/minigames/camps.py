@@ -1185,6 +1185,7 @@ def _camp_fight(ui, spec, timeout):
 
 
 def clear_camp(ui, spec):
+    ui._mg_nobody = None
     if spec.type == 3 and game_lang() == 'cn':
         from tasks.explore.minigames.challenge_plates import challenge_gate
 
@@ -1314,6 +1315,7 @@ def _clear_camp(ui, spec):
                     return FAILED
                 highest_wave = cleared
         if state == 'combat':
+            ui._mg_nobody = False
             # PL20122 took two distinct encounters at 0/3 alone. Do not spend
             # later waves' retries on an early wave, or re-enter on stale evidence.
             if waves:
@@ -1490,9 +1492,16 @@ def _clear_camp(ui, spec):
                 and deadline - time.monotonic() > 35.):
             return _quiet_reentry(ui, spec, here, reward, at_guard=True)
         if returned:
+            from tasks.chest.indicator import chest_indicators
+
+            if not waves and not fights and ui._mg_nobody is not False:
+                # She stood where the guards spawn and now where the chest is. Kibo do not come by themselves, for those
+                # the whole look round counts (camp_defeat.py)
+                looked = ui._mg_nobody or not (roster and roster.catchable) and 0 in checked
+                ui._mg_nobody = False if chest_indicators(ui) else \
+                    looked and math.dist(here, reward[:2]) <= 1.8 or None
             if (spec.id == 20316 and spec.type == 12 and game_lang() == 'cn'
                     and not fights and 0 in checked and not stepped_away):
-                from tasks.chest.indicator import chest_indicators
                 from tasks.explore.minigames.camp_perch import ORIGIN, claim_perch
 
                 if math.dist(here, ORIGIN) <= .35 and chest_indicators(ui):

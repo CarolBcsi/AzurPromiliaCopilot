@@ -36,6 +36,7 @@ def _session(monkeypatch, pid):
     ui.minimap.position = Teleport.find(1000002).landing if pid == 10113 else (-92.41, 588.78)
     ui.chest_count = 0
     ui.mg_rest_enabled = ui.is_stop_blocked_by_energy_door.return_value = False
+    ui._mg_finished_before.return_value = False
     ui._last_mg_scan_sig = spec.plane, spec.region
     ui._mg_changed_planes = set()
     ui.device.image = np.full((720, 1280, 3), 91, np.uint8)

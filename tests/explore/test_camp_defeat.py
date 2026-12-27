@@ -299,6 +299,18 @@ def test_no_guard_in_view_leaves_the_ordinary_approach(monkeypatch):
     assert walks == [(guard[0] + dx, guard[1] + dz) for dx, dz in camp_defeat.SEARCH]
 
 
+@pytest.mark.parametrize('reading, chest, nobody', [
+    (None, None, True),
+    # The chest stands there, a guard was named, something was not read: that visit does not say nobody is here
+    (None, SEALED, False), (GUARDS, None, False), (Reading(UNKNOWN), None, None)])
+def test_pl10309_only_a_look_all_round_says_that_nobody_is_there(monkeypatch, reading, chest, nobody):
+    camp = _camp(monkeypatch, pl=10309, readings=[reading] if reading else (),
+                 chest=lambda bouts: chest or ChestState(0, None, False))
+    ui, *_ = camp
+    ui._mg_nobody = None
+    assert _run(*camp) != DONE and ui._mg_nobody is nobody
+
+
 def test_patrol_points_off_the_camp_floor_are_not_searched(monkeypatch):
     # PL10311: 6 m east of the spawn the only floor is 146.3 m, 41 m above the 105.2 m camp.
     from tasks.map.route.walk import load_walk

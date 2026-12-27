@@ -1,12 +1,13 @@
 """Verify the completion tick on a specific, unscored exploration tent."""
 import math
+from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
 
 from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
 from module.base.button import get_button
-from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX, RADAR_SPECS
+from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX, RADAR_SPECS, MinimapTargetObservation
 from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
 from tasks.map.resource.resource import load_map
 from tasks.map.route.objects import load_objects
@@ -17,6 +18,8 @@ from tasks.map.route.objects import load_objects
 STROKE = [16, 17, 17, 18, 18], [15, 12, 14, 13, 14]
 DISC = [14, 14, 15, 15, 15, 16, 19, 19], [12, 13, 12, 13, 14, 13, 14, 15]
 LEG = [14, 14, 14, 14, 15, 15, 15, 16, 16, 16], [10, 11, 12, 13, 11, 12, 13, 11, 12, 13]
+# Pictures of the way to a challenge with the tick on its tent that make it a finished one
+TICKS_ON_WAY = 2
 # How much brighter the tent is than the ground in its gaps: 27 at least in 99 % of 1393 looks on every kind of ground
 CLEAR = 25.
 
@@ -141,6 +144,40 @@ class MarkerConfirmation:
         if previous and value is previous[0] and math.dist(previous[1], fix.position) <= .45:
             return value
         return None
+
+
+@dataclass(eq=False)
+class TentObservation(MinimapTargetObservation):
+    """
+    The tent of a challenge on the way to it. She passes the ring where the minimap shows it (11 to 41 m) on every way
+    in, also where nothing around the challenge is walkable: PL10309, finished long ago, was visited nine times from
+    12-22 to 12-26, 54 minutes, for want of a place to look from.
+
+    On 80 films (12-19 to 12-27, both servers) 1300 readings said finished and 2000 open, in the air as on foot, and
+    none was wrong.
+    """
+    spec: object = None
+    ticked: int = 0
+    unticked: int = 0
+    # Last picture read: the same one twice is one reading
+    image: object = None
+
+    def observe(self, image, minimap_result):
+        verdict = super().observe(image, minimap_result)
+        if image is not self.image:
+            self.image = image
+            value = completed_marker(image, minimap_result, self.spec, scored=True)
+            self.ticked += value is True
+            self.unticked += value is False
+        return verdict
+
+    @property
+    def finished(self):
+        """
+        Returns:
+            bool: The challenge is done, one with stars has all three and its chests are taken
+        """
+        return self.ticked >= TICKS_ON_WAY and not self.unticked
 
 
 def _step_out(ui, spec, here, preferred):

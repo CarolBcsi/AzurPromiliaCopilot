@@ -820,7 +820,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
         ) or getattr(getattr(self, 'minimap', None), 'plane', None)
         if height is not None and plane_here:
             height = self.world_walk_floor_height(plane_here, stop.position, height)
-        from tasks.map.minimap.radar import RADAR_SPECS, MinimapTargetObservation
+        from tasks.map.minimap.radar import RADAR_SPECS
         stop_kind = getattr(stop, 'kind', '') or (getattr(stop.target, 'kind', '') if stop.target is not None else '')
         stop_key = getattr(stop.target, 'key', '') if stop.target is not None else ''
         if stop_kind in RADAR_SPECS and hasattr(self, 'minimap'):
@@ -830,7 +830,8 @@ class World(SpecialWatch, MapControl, BigmapScan):
                 or (stop_key and prev_obs.target_key != stop_key)
                 or math.dist(prev_obs.target_pos, stop.position) > 1.0
             ):
-                self._minimap_target_obs = MinimapTargetObservation(
+                self._minimap_target_obs = self.route_stop_observation(
+                    stop,
                     target_key=stop_key,
                     kind=stop_kind,
                     plane=int(plane_here or 0),
@@ -1095,6 +1096,18 @@ class World(SpecialWatch, MapControl, BigmapScan):
             )
         except Exception as e:
             logger.debug(f'on_route_stop_begin telemetry skipped: {e}')
+
+    def route_stop_observation(self, stop, **where):
+        """
+        Args:
+            where: Fields of a MinimapTargetObservation
+
+        Returns:
+            MinimapTargetObservation: Looks at the minimap of every picture on the way to a stop
+        """
+        from tasks.map.minimap.radar import MinimapTargetObservation
+
+        return MinimapTargetObservation(**where)
 
     def route_stop_tried(self, stop):
         """
