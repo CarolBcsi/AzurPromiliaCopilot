@@ -130,6 +130,10 @@ class OcrRate(Ocr):
         if not words:
             return None
         rate = float(re.match(r'\d{1,3}(?:\.\d)?', words[-1]).group())
+        if '.' not in words[-1] and rate not in (0, 100):
+            # Every rate shows a decimal, 「47.0」 too, but 0 and 100: this is the distance alone at a fading rate, or
+            # 「0%」 read as 「08」. Looked at again, no card at a special kibo
+            return None
         return rate if rate <= 100 else None
 
 
