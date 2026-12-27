@@ -246,7 +246,11 @@ class _Census:
         _Census.rows.append('saved')
 
 
-def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True):
+def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True, late=()):
+    """
+    Args:
+        late: Markers that are drawn after the first picture was read
+    """
     from tasks.stroll import census as module
 
     _Census.rows = []
@@ -256,9 +260,9 @@ def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True):
     ui.bigmap_plane_set = Mock(return_value=opens)
     view = SimpleNamespace(contains=lambda x, z, area: covered)
 
-    def located():
+    def located(finder, settle=True):
         ui.view = view
-        return list(markers)
+        return list(markers) + ([] if settle else list(late))
 
     ui.bigmap_markers = Mock(side_effect=located)
     ui.view = view
@@ -275,11 +279,34 @@ def test_special_marker_on_the_big_map_near_the_guards_is_recorded_and_ends_the_
     near, far = (guard[0] + 25., guard[1]), (guard[0] + 60., guard[1])
     ui = _bigmap(monkeypatch, [_marker(92, near), _marker(97, far), _marker(1, guard[:2])])
     assert camp_catch.special_near(ui, spec, guard) == 'special_kibo marker within 40 m'
-    assert _Census.rows == [(101000, 'special_kibo', near), (101000, 'rare_kibo', far), 'saved']
+    # Read on two pictures
+    assert _Census.rows == [(101000, 'special_kibo', near), (101000, 'rare_kibo', far)] * 2 + ['saved']
     ui.ui_goto_main.assert_called()
     # A rare kibo 60 m away is recorded, the camp is still free.
     ui = _bigmap(monkeypatch, [_marker(97, far)])
     assert camp_catch.special_near(ui, spec, guard) is None
+
+
+def test_the_look_for_a_special_kibo_compares_only_what_may_be_one_with_every_icon(monkeypatch):
+    """
+    JP 12-27 08:25:55 PL10307: 37 s on the big map, 7 to 10 s for each picture with every marker compared. A search for
+    the kibo markers finds the same ones (tests/map/test_markers.py), .4 s a picture
+    """
+    from tasks.map.keywords import MapMarkerType
+    from tasks.stroll.census import KIBO_KINDS
+
+    spec = minigame_spec(20288)
+    guard = spec.object_world_pos(spec.objects_by_spawner(99010)[0])
+    # Drawn when the first picture was read already: 15 markers at 08:28:23, 20 at 08:28:29
+    ui = _bigmap(monkeypatch, late=[_marker(99, guard[:2])])
+    assert camp_catch.special_near(ui, spec, guard) == 'special_kibo marker within 40 m'
+    finder = ui.bigmap_markers.call_args.kwargs['finder']
+    kinds = [MapMarkerType.find(kind) for kind in KIBO_KINDS]
+    assert {icon.file for icon in finder.wanted} == {file for kind in kinds for file in kind.icon_files if file}
+    # Named by the best of all types
+    assert len(finder.icons) > 20 * len(finder.wanted)
+    # The first waits for the markers, the second does not
+    assert [call.kwargs.get('settle', True) for call in ui.bigmap_markers.call_args_list] == [True, False]
 
 
 @pytest.mark.parametrize('case', ['census', 'closed', 'uncovered', 'unlocated'])

@@ -101,7 +101,8 @@ def special_near(ui, spec, guard):
         out: page_main
     """
     from module.config.config_file import ConfigFile
-    from tasks.map.keywords import MapPlane
+    from tasks.map.bigmap.markers import MarkerFinder
+    from tasks.map.keywords import MapMarkerType, MapPlane
     from tasks.stroll.census import KIBO_KINDS, PROTECTED_M, Census
 
     if ui.field_special_kibo() is not None:
@@ -110,11 +111,17 @@ def special_near(ui, spec, guard):
     if not ui.bigmap_plane_set(plane):
         ui.ui_goto_main()
         return 'big map did not open on the camp plane'
-    # All marker types: a marker is named by the icon it matches best, a kibo icon alone names other markers too.
+    # A marker is named by the icon it matches best of all types, a kibo icon alone names other markers too. Only what
+    # looks like one of the kibo icons is compared with all of them: JP 12-27 08:26 PL10307 the look took 37 s, 7 to
+    # 10 s a picture instead of .4, and the guards had walked off.
+    # Read on two pictures: the last markers are drawn seconds after the map opened, and nothing looks here again.
     # The view is the one bigmap_markers() localised now, never one left from an earlier visit of the map.
+    kinds = [kind for kind in MapMarkerType.instances.values() if kind.icon_files]
+    finder = MarkerFinder(kinds, wanted=[kind for kind in kinds if kind.id in KIBO_KINDS])
     ui.view = None
-    markers = ui.bigmap_markers()
+    markers = ui.bigmap_markers(finder=finder)
     view = getattr(ui, 'view', None)
+    markers = markers + ui.bigmap_markers(finder=finder, settle=False)
     covered = view is not None and all(
         view.contains(guard[0] + dx, guard[1] + dz, MAP_CLEAR)
         for dx, dz in ((-PROTECTED_M, 0.), (PROTECTED_M, 0.), (0., -PROTECTED_M), (0., PROTECTED_M)))
