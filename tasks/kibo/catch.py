@@ -1584,8 +1584,12 @@ class KiboCatchUI(UI):
             if not self.is_target_locked():
                 if plates and len(trail) % SWEEP_LOOK == 0 and guard_plates(self.device.image):
                     plates -= 1
-                    if self.aim_sweep_plate(hold, wanted):
+                    aimed = self.aim_sweep_plate(hold, wanted)
+                    if aimed:
                         return True
+                    if aimed is None:
+                        # The same one again on each look, 3 s and more each time
+                        plates = 0
                 continue
             for back in [trail[-1]] + trail[-2:-4:-1]:
                 if self.aim_probe(hold, back, settle=settle):
@@ -1691,7 +1695,8 @@ class KiboCatchUI(UI):
                 a special one, its cards are up to its own settings
 
         Returns:
-            bool: If a kibo is selected, else the sweep goes on
+            bool | None: If a kibo is selected, else the sweep goes on. None if the crosshair was on its body and the
+                game did not select it, too far off
 
         Pages:
             in: star-link mode, the throw button held
@@ -1704,7 +1709,9 @@ class KiboCatchUI(UI):
         if plate is None:
             return False
         logger.info(f'A plate on the way of the sweep: {plate}')
-        return self.aim_plate(hold, start=plate.body) and self.aim_lock_still(hold)
+        if not self.aim_plate(hold, start=plate.body):
+            return False
+        return self.aim_lock_still(hold) or None
 
     def aim_plate(self, hold, steps=8, start=None, offset=(0, 0), leave=False):
         """
@@ -1715,7 +1722,8 @@ class KiboCatchUI(UI):
         Args:
             hold (AimHold):
             steps (int): Looks at most
-            start (tuple): Screen point to take the nearest plate to, the crosshair if None
+            start (tuple): Screen point where its plate was just read, on a still camera: one farther than AIM_SAME from
+                it is another kibo, maybe a special one. None for the plate nearest to the crosshair
             offset (tuple): Screen px from the body point to aim at, see AIM_PATTERN
             leave (bool): If the lock is on another kibo, and the way leads off it
 
@@ -1730,7 +1738,7 @@ class KiboCatchUI(UI):
         # Where the plate of the kibo is expected on the next look: after a turn of the camera the scene moves by
         # the turn, so the same kibo is looked for where it was minus that shift, not where it was
         expect = start if start is not None else CROSSHAIR
-        tracking = False
+        tracking = start is not None
         on = 0
         # How far off the crosshair each look had it, and the finger
         looks = []

@@ -133,6 +133,8 @@ class TestCount:
         ui.caught_kibo, ui.caught_count = boar, noted
         visit('caught', ('caught', None))
         assert kibo_box_free(config) == 5 + places
+        # The last places are counted all the same
+        assert kibo_room_doubt(config)
         # Told once
         visit('caught', ('caught', 1))
         assert kibo_box_free(config) == 4 + places

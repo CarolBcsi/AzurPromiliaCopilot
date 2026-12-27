@@ -119,13 +119,12 @@ class KiboBoxFull:
     def came_not(self, times):
         """
         Args:
-            times (list[int]): Of `came`, of those that were only likely: none of them came in
+            times (list[int]): Of `came`, of those that were only likely: none of them came in. `likely` stays: a lock
+                whose number did not show looks like one never caught, and the last places are counted once more
         """
         for at in times:
             if at in self.came:
                 self.came.remove(at)
-        if self.likely in times:
-            self.likely = 0
         self.save()
 
     def wait(self, label):

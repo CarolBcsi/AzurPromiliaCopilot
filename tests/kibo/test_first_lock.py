@@ -433,7 +433,7 @@ class TestSweepPlate:
     """Live 12-27 22:36: 25 s of sweeps with the plate of a 环尾猴 in the picture, twice"""
 
     @staticmethod
-    def run(monkeypatch, plates, wanted=RAY, locks_at=None, shown=range(8, 99)):
+    def run(monkeypatch, plates, wanted=RAY, locks_at=None, shown=range(8, 99), still=True):
         # `shown`: steps of the sweep with a plate in the picture
         ui, steps = _Hold([False]), []
         ui.hold.move = lambda offset, wait=0: setattr(ui.hold, 'offset', offset)
@@ -444,7 +444,7 @@ class TestSweepPlate:
         ui.aim_screenshot = look
         ui.aim_plate_named = lambda species: plates.pop(0) if plates else None
         ui.aim_plate = lambda hold, start=None, **kwargs: start == locks_at
-        ui.aim_lock_still = lambda hold: True
+        ui.aim_lock_still = lambda hold: still
         monkeypatch.setattr(catch, 'guard_plates', lambda image, fine=False: [1] if len(steps) in shown else [])
         found = KiboCatchUI.aim_find(ui, ui.hold, use_plates=True, wanted=wanted)
         return found, len(steps)
@@ -459,6 +459,22 @@ class TestSweepPlate:
         plates = [None, SimpleNamespace(body=(1, 1))]
         found, looks = self.run(monkeypatch, plates, locks_at=(2, 2))
         assert not found and looks == len(list(catch.aim_sweep())) + catch.SWEEP_PLATES
+
+    def test_out_of_reach(self, monkeypatch):
+        # On its body and not selected: the rest of the sweep is not for that one
+        plates = [SimpleNamespace(body=(456, 160))] * 3
+        found, looks = self.run(monkeypatch, plates, locks_at=(456, 160), still=False)
+        assert not found and len(plates) == 2 and looks == len(list(catch.aim_sweep())) + 1
+
+    @pytest.mark.parametrize('metres, near', [(300, False), (10, True)])
+    def test_not_onto_another_one(self, monkeypatch, metres, near):
+        # The plate that was read is missed on one frame, and another one is in the picture, maybe a special one
+        plate = KiboPlate(icon=(456 + metres, 160), similarity=.9)
+        monkeypatch.setattr(catch, 'guard_plates', lambda image, fine=False: [plate])
+        ui, moves = _Hold([False]), []
+        ui.hold.move = lambda offset, wait=0: moves.append(offset)
+        body = KiboPlate(icon=(456, 160), similarity=.9).body
+        assert not KiboCatchUI.aim_plate(ui, ui.hold, start=body, steps=1) and bool(moves) == near
 
     def test_none_in_the_picture(self, monkeypatch):
         assert self.run(monkeypatch, [], shown=()) == (False, len(list(catch.aim_sweep())))

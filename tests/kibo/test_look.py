@@ -145,6 +145,14 @@ def test_no_gap_after_a_turn_that_was_lost(look):
         assert abs(angle_diff(shots[-1], shots[0])) <= kibo.KIBO_VIEW
 
 
+def test_the_views_are_those_of_this_look(monkeypatch):
+    # A look from a stand that ends before the look round: nothing of the camp before
+    stand = SimpleNamespace(rise=5, camp=(0., 0.))
+    ui = SimpleNamespace(kibo_look_views=[1], kibo_lock_off=lambda: None, kibo_stand_here=lambda: stand,
+                         _kibo_look_stand=lambda stand, wanted: None, kibo_bar_bearing=None, kibo_unsure=lambda: False)
+    assert kibo.KiboCatch.kibo_look(ui) is None and ui.kibo_look_views == []
+
+
 def test_factor_of_the_drag_wrong(look):
     """A view that turns 10 % further than known, before that is learnt: the next step makes up for it"""
     for per_px in (.3, .385):

@@ -661,6 +661,7 @@ class KiboCatch(
         """
         self.kibo_lock_off()
         self.kibo_bar_bearing = None
+        self.kibo_look_views = []
         # Of this look, a stand whose view needs no lift knows nothing of it
         self.kibo_view_stuck = False
         stand = self.kibo_stand_here()
@@ -678,7 +679,7 @@ class KiboCatch(
             # Behind something, or nobody there: only from the middle an empty camp is one. With a special kibo here she
             # stays and looks round for it
             self.kibo_stand_into()
-        unread, self._kibo_unread, self.kibo_look_views = [], [], []
+        unread, self._kibo_unread = [], []
         # The first step is not measured yet, a bit less
         turned, last, ask = 0, None, KIBO_LOOK_STEP - 4
         bearing_timer = Timer(KIBO_BEARING_SECONDS).start()
@@ -694,9 +695,9 @@ class KiboCatch(
                 step = max(angle_diff(camera, last), 0) if None not in (camera, last) else KIBO_LOOK_STEP
                 turned += step
                 if step >= ask / 2:
-                    ask = min(max(ask * KIBO_LOOK_STEP / step, 55), 90)
+                    ask = min(max(ask * KIBO_LOOK_STEP / step, 55), KIBO_VIEW)
                 # Else the drag was lost, right after a landing mostly (12-26, 12-27: 37 of 156 looks), and the next one
-                # turns as far as any: 90 degrees left a gap beside the first view
+                # turns as far as any: 90 degrees left a gap beside the first view, which has KIBO_VIEW
             last = camera
             more = k < len(PACK_TURNS) if pack else turned < 360 - KIBO_VIEW and k < KIBO_LOOKS - 1
             if more:
