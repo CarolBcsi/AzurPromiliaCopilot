@@ -409,7 +409,8 @@ class KiboCollectMixin:
                 # That card may have taken the place of the one here: live 12-28 10 s of looks, and nothing got a card
                 break
             stop.species = self.collect_species(stop, goal)
-            self.throws_log = []
+            # Of catch(), a look that finds nobody never calls it
+            self.throws_log, self.aim_beside = [], False
             result = self.farm_wild_spot(stop, card=card, reserve=reserve, max_throws=max_throws, goal=goal,
                                          pack=caught > 0)
             self.collect_likely(stop, result)
@@ -477,7 +478,9 @@ class KiboCollectMixin:
         """
         from tasks.story.game_time import GameTime
         names = ' '.join(KiboSpecies.instances[s].cn for s in sorted(lying))
-        hour = GameTime(self.config, device=self.device).game_time_look()
+        # No menu opens in a fight, and she just walked over the place
+        free = not self.world_held and not self.is_field_combat()
+        hour = GameTime(self.config, device=self.device).game_time_look() if free else None
         shown = f'{int(hour)}:{int(hour % 1 * 60):02d}' if hour is not None else '?'
         logger.info(f'[KiboHidden] {stop.detail}: 没看到，但 {names} 会伪装成石头，不算空的，游戏时间 {shown} / '
                     f'not in sight, it may lie there in disguise: no empty camp. Game time {shown}')

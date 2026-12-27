@@ -86,19 +86,22 @@ def mimic_stand(walk, plane, camp, height=None, start=None):
     return None
 
 
-def past_camp(walk, stand):
+def past_camp(walk, plane, stand):
     """
     Args:
         walk (WalkGrid | None): Of the plane
+        plane (int):
         stand (Stand):
 
     Returns:
         list[tuple[float, float]]: Places to walk over from there to wake one: the middle of the camp and MIMIC_PAST
-            behind it, those that are ground to stand on
+            behind it, those that are ground to stand on and outside of the alarm of all others
     """
     bearing = math.radians(stand.bearing)
     beyond = (stand.camp[0] + MIMIC_PAST * math.sin(bearing), stand.camp[1] + MIMIC_PAST * math.cos(bearing))
-    return [point for point in (stand.camp, beyond) if walk is None or is_dry(walk, point)]
+    others = attackers_near(plane, stand.camp, metres=OTHER_CAMPS)
+    return [point for point in (stand.camp, beyond) if (walk is None or is_dry(walk, point))
+            and all(math.dist(point, row[:2]) >= row.outside for row in others)]
 
 
 def mimic_sweep(side=192, step=24):

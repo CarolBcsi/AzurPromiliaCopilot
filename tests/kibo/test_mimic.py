@@ -49,7 +49,7 @@ class TestData:
         south, north = (mimic_stand(walk, FRIS, LUMP, start=(LUMP[0], LUMP[1] + dz)) for dz in (-100, 100))
         assert south.position[1] < LUMP[1] < north.position[1]
         # Over the middle and out on the other side
-        assert past_camp(None, south) == [LUMP, pytest.approx((LUMP[0], LUMP[1] + 5.), abs=1.5)]
+        assert past_camp(None, FRIS, south) == [LUMP, pytest.approx((LUMP[0], LUMP[1] + 5.), abs=1.5)]
         assert mimic_stand(None, FRIS, LUMP) is None
 
     def test_the_sweep(self):
@@ -119,6 +119,12 @@ class TestVisit:
         assert lying.farm_wild_spot(lying.spot, goal=1) == 'none' and lying.log.count('look') == 2
         assert not any(row[0] == 'catch' for row in lying.log)
 
+    def test_no_card_for_one_without_a_name(self, lying):
+        # Few places left, and one that gets no card now lives here too
+        lying.collect_name_needed = lambda spot: True
+        assert lying.farm_wild_spot(lying.spot, goal=1) == 'none'
+        assert lying.log[2:5] == [(783, 104), (783, 100), 'look']
+
     def test_up_high_she_stays_beside_it(self, lying):
         lying.kibo_stand = STAND._replace(rise=6.)
         assert lying.farm_wild_spot(lying.spot, goal=1) == 'none'
@@ -152,7 +158,7 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr('tasks.story.game_time.GameTime.__init__', lambda self, config, device=None: None)
     monkeypatch.setattr('tasks.story.game_time.GameTime.game_time_look', lambda self: 23.5)
     run, state = _Run(tmp_path, {}), FarmState()
-    run.device = SimpleNamespace(image=None)
+    run.device, run.is_field_combat = SimpleNamespace(image=None), lambda: False
     run.state, run.kibo_collect_state = state, lambda: state
     return run
 
@@ -163,6 +169,21 @@ class TestRun:
         key, = run.visited
         assert not run.state.learned.get(key) and not run.state.missed.get(key) and not run.state.tried
         assert run.state.ready[key] > EMPTY_RETRY
+
+    @pytest.mark.parametrize('held, fight', [('fight', False), ('', True)])
+    def test_no_menu_in_a_fight(self, run, monkeypatch, held, fight):
+        look = Mock()
+        monkeypatch.setattr('tasks.story.game_time.GameTime.game_time_look', look)
+        run.world_held, run.is_field_combat = held, lambda: fight
+        here = next(s for s in collect_stops({RED}, planes=(FRIS,)))
+        assert run.collect_visit(here, card='cheapest', reserve=0, goal=1) == 'hidden' and not look.called
+
+    def test_the_lock_of_the_stop_before(self, run):
+        # Nobody in sight calls no catch(): what the last one left is not of this camp
+        for ident, ended in ((WHEAT[0], 'none'), (RED, 'hidden')):
+            here = next(s for s in collect_stops({ident}, planes=(FRIS,)))
+            run.aim_beside, run.looks = True, []
+            assert run.collect_visit(here, card='cheapest', reserve=0, goal=1) == ended and len(run.looks) == 1
 
     def test_one_that_was_caught_is(self, run):
         run._catch_record.caught(RED)

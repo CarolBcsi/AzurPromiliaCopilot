@@ -1343,16 +1343,19 @@ class KiboFarmMixin(WalkLimitMixin):
             # The sweep takes what is under the crosshair. A look all round finds its plate
             self.kibo_stand = None
             return None, self.kibo_look(**look)
-        self.kibo_sighted = {'hidden': True, 'bearing': stand.bearing, 'plate_y': 0}
-        if stand.rise is not None:
-            self.kibo_sighted['up'] = round(stand.up)
-        res = self.catch(card=card, reserve=reserve, throws=throws, sweep=mimic_sweep, **extra)
-        locked = self.kibo_seen or bool(self.throws_log)
-        self.kibo_sighted = None
-        logger.info(f'[KiboHidden] star-link at the place from {stand.metres:.0f} m: {res}, '
-                    f'{"locked" if locked else "no lock"}')
-        if res != 'none' or locked:
-            return res, None
+        if self.collect_name_needed(spot):
+            logger.info('[KiboHidden] nothing names a lump, and one that gets no card now lives here too: no star-link')
+        else:
+            self.kibo_sighted = {'hidden': True, 'bearing': stand.bearing, 'plate_y': 0}
+            if stand.rise is not None:
+                self.kibo_sighted['up'] = round(stand.up)
+            res = self.catch(card=card, reserve=reserve, throws=throws, sweep=mimic_sweep, **extra)
+            locked = self.kibo_seen or bool(self.throws_log)
+            self.kibo_sighted = None
+            logger.info(f'[KiboHidden] star-link at the place from {stand.metres:.0f} m: {res}, '
+                        f'{"locked" if locked else "no lock"}')
+            if res != 'none' or locked:
+                return res, None
         if stand.rise is not None or not self._kibo_hidden_past(stand, look):
             return None, None
         bearing = self.kibo_look(**look)
@@ -1373,7 +1376,8 @@ class KiboFarmMixin(WalkLimitMixin):
         self._kibo_ahead = False
         self._kibo_into = look.get('wanted'), Timer(STAND_AHEAD_SECONDS).start()
         try:
-            for point in past_camp(self.nav_walk(self.minimap.plane), stand):
+            plane = self.minimap.plane
+            for point in past_camp(self.nav_walk(plane), plane, stand):
                 self._kibo_stand_goto(point, threshold=MIMIC_OVER, timeout=STAND_INTO_SECONDS,
                                       blocked_threshold=STAND_BLOCKED)
                 if self._kibo_ahead:
