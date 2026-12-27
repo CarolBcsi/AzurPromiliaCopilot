@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 
 from alasio.base.image.imfile import image_load
+from assets.base.page.asset import MAIN_GOTO_ACTIVITY
+from module.base.button import get_button
 from tasks.combat.boss_catch import (
     BOSS_HP_BAR,
     BOSS_HP_WIDTH,
@@ -107,6 +109,41 @@ def test_the_plate_of_an_elite_is_no_bar(down, right):
         # Over one end of the place of the bar: no HP, and the name tells, see BossNames
         assert ends == 1 and bar.ratio is None
     assert boss_bar_ends(image_load(ELITE)) == 2
+
+
+GIFT = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'base', 'page', 'MAIN_GOTO_ACTIVITY.webp')
+
+
+def gift(image):
+    """The icons of the open world are there"""
+    image = image.copy()
+    image[37:69, 1013:1044] = image_load(GIFT)
+    return image
+
+
+def both_ends():
+    """The plate of an elite over the left end of the place of the bar, and what looks like its right end beside it"""
+    image = np.roll(image_load(os.path.join(os.path.dirname(SHEET), 'enemy_golem.webp')), (5, -130), (0, 1))
+    image[36:64, 780:850] = image_load(ELITE)[36:64, 780:850]
+    return image
+
+
+def test_the_icons_of_the_open_world_are_no_end():
+    # A camp: the plate below the icons, 27 of 119 looks like a bar were not taken for a plate (12-27)
+    image = both_ends()
+    assert boss_bar_ends(image) == 2 and boss_bar(image) is not None
+    image = gift(image)
+    assert boss_bar_ends(image) == 0 and boss_bar(image) is None
+    # Half of the icon is no proof
+    image[37:69, 1028:1044] = 230
+    assert boss_bar_ends(image) == 2
+
+
+@pytest.mark.parametrize('name', ('field_elite', 'hp_blue'))
+def test_no_icons_with_a_bar(name):
+    # The game takes them away before the bar of a boss is there
+    image = image_load(os.path.join(os.path.dirname(SHEET), f'{name}.webp'))
+    assert not get_button(MAIN_GOTO_ACTIVITY).match(image) and boss_bar_ends(image) == 2
 
 
 @pytest.mark.parametrize('covered, ends', (((440, 540), 1), ((740, 840), 1), ((520, 760), 2)))

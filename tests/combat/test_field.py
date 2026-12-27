@@ -486,6 +486,21 @@ class TestKiboFight:
         assert any(kind == 'attack' for kind, *_ in main.inputs)
         assert reads and not main._field_boss_shown
 
+    @pytest.mark.parametrize('icons, result', [(True, 'timeout'), (False, 'unproven')])
+    def test_the_plate_below_the_icons(self, clock, tmp_path, monkeypatch, icons, result):
+        # A camp: with the icons at the top right over it, the plate looked like a bar with both ends, and `ELITE` was
+        # not read. With a real bar the game takes them away
+        main, reads = self.elites(clock, monkeypatch, tmp_path, ['3FL'])
+        plate = np.roll(frame('combat/enemy_golem'), (5, -130), (0, 1))
+        plate[36:64, 780:850] = frame('combat/field_elite')[36:64, 780:850]
+        if icons:
+            plate[37:69, 1013:1044] = frame('../assets/base/page/MAIN_GOTO_ACTIVITY')
+        main.device.frame = main.device.image = plate
+        main.is_combo = lambda: True
+        main.is_auto_fighting = lambda: False
+        assert main.field_fight(timeout=30) == result and reads
+        assert any(kind == 'attack' for kind, *_ in main.inputs) == icons
+
     def test_only_the_level_on_a_real_bar(self, clock, tmp_path, monkeypatch):
         # Whatever that is, it may be a special one: no strike
         main, reads = self.elites(clock, monkeypatch, tmp_path, ['Lv.63ELITE'])

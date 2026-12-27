@@ -23,8 +23,10 @@ from alasio.base.timer import Timer
 from alasio.ext import env
 from alasio.logger import logger
 
+from assets.base.page.asset import MAIN_GOTO_ACTIVITY
 from assets.kibo.catch.asset import STARLINK_SUCCESS
 from module import notify
+from module.base.button import get_button
 from module.base.private import privacy_mask
 from module.base.words import has_any_word
 from module.ocr.ocr import Ocr
@@ -87,8 +89,9 @@ BOSS_CARDS = tuple(
 )
 # Letters of a name: kanji / hanzi and kana (without the middle dot), 々 and the long vowel mark
 _CJK_RE = re.compile(r'[^\u4e00-\u9fff\u3041-\u3096\u30a1-\u30fa\u30fc\u3005]')
-
-_PLATE_RE = re.compile(r'\bL[VY]\W*[0-9OIL]|E[LI1]\W?[LI1]TE', re.IGNORECASE)
+# Two of them in a row, no name is shorter
+_NAME_RE = re.compile(r'[\u4e00-\u9fff\u3041-\u3096\u30a1-\u30fa\u30fc\u3005]{2}')
+_PLATE_RE = re.compile(r'(?<![A-Z])L[VY]\W*[0-9OIL]|E[LI1]\W?[LI1]TE', re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -150,12 +153,18 @@ def boss_bar_ends(image):
     Returns:
         int | None: Ends of the boss bar that show, 0 to 2. Without both of them it may be the plate over the head of an
             elite, see BossNames. None if there is nothing like a bar
+
+    The icons at the top right reach into the place of the bar, with the scene behind them they look like its right end.
+    The game takes them away before it shows a boss bar, 0.6 s and more (films of 12-26), and only the last two stay:
+    with the gift there nothing is an end of one. Half covered by an effect it tells nothing.
     """
     if not _is_boss_screen(image):
         return None
     dy = _boss_bar_offset(image)
     if dy is None:
         return None
+    if image.shape[:2] == (720, 1280) and get_button(MAIN_GOTO_ACTIVITY).match(image):
+        return 0
     lines = _boss_bar_outline(image, dy)
     return sum(bool(max(line[x1:x2].mean() for line in lines) >= BOSS_END_SHARE) for x1, x2 in BOSS_ENDS)
 
@@ -282,13 +291,19 @@ def is_boss_name(text):
     return bool(_cjk_only(text))
 
 
-def is_plate_text(text):
+def is_plate_text(text, stray=False):
     """
+    Args:
+        text (str): Read where the name of a boss stands
+        stray (bool): If there may be single letters around it, an icon or the scene behind the plate: `假Lv.63ELLTE中`
+
     Returns:
         bool: If it is what stands on the plate over the head of an elite, `Lv.63 ELITE`, also misread as `LV.63EI.ITE`
             (live 12-24). A boss bar has its level left of it and the name here
     """
-    return not is_boss_name(text) and bool(_PLATE_RE.search(text or ''))
+    if _NAME_RE.search(text or '') if stray else is_boss_name(text):
+        return False
+    return bool(_PLATE_RE.search(text or ''))
 
 
 def boss_name_says_special(text):
