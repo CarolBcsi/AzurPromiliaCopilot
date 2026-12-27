@@ -1,15 +1,18 @@
 """The herder of 嘟噜回巢: the ground round a pen, which marker is which Dulu, and rounds played to their end in a
 model of the game (dulu_game)."""
 import copy
+import csv
 import math
 import random
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 
 from dev_tools import dulu_values
-from tasks.explore.minigames import dulu, dulu_herd, dulu_plan, escort
+from module.base import frames
+from tasks.explore.minigames import dulu, dulu_herd, dulu_plan, dulu_record, escort
 from tasks.explore.minigames.camera_track import CameraTrack
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.dulu_field import Ground
@@ -451,6 +454,32 @@ def test_a_round_whose_hud_left_is_won_only_with_time_and_the_last_dulu_at_the_p
     played_round.herd = [Dulu((pen[0] + metres, pen[1]))]
     assert played_round.result('hud') is won
     assert not played_round.result('clock') and played_round.result('won')
+
+
+@pytest.mark.parametrize('pictures', [False, True])
+def test_a_lost_round_leaves_every_look_and_a_won_one_nothing(monkeypatch, driver, tmp_path, pictures):
+    for module in (dulu_record, frames):
+        monkeypatch.setattr(module, 'log_folder', lambda name: tmp_path / name)
+    monkeypatch.setattr(dulu_record, 'debug_frames', lambda: pictures)
+    game = Game(minigame_spec(12040), 0, monkeypatch, driver=again(driver))
+    game.device.image = np.full((720, 1280, 3), 200, np.uint8)
+    monkeypatch.setattr(game, 'appear', lambda button, **kwargs: game.now > 20.)
+    assert not game.play()
+    path, = tmp_path.glob('minigames/*_T26_pl12040_lost.csv')
+    rows = list(csv.DictReader(path.open()))
+    assert len(rows) > 20 and 15. < float(rows[-1]['seconds']) < 20.
+    assert len(rows[0]['herd'].split()) == game.round.total and any(row['markers'] for row in rows)
+    if pictures:
+        game.round.record.writer.join()
+    sheets = sorted(tmp_path.glob('minigames/*.webp'))
+    assert bool(sheets) is pictures
+    if sheets:
+        sheet = image_load(str(sheets[0]))
+        assert sheet.shape == (1440, 2560, 3)
+        # The UID strip of every picture is black
+        assert sheet[348:358, 54:118].max() < 40 and sheet[100, 300].min() > 180
+    before = set(tmp_path.glob('minigames/*'))
+    assert game.round.result('won') and set(tmp_path.glob('minigames/*')) == before
 
 
 # ---- what is in her way ----
