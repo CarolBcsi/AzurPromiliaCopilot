@@ -46,7 +46,7 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
     roster = camp_roster.camp_roster(spec)
     reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
     guard = spec.object_world_pos(spec.objects_by_spawner(99010, 99016)[0])
-    ui = SimpleNamespace(bouts=0, chest_count=0)
+    ui = SimpleNamespace(bouts=0, chest_count=0, _mg_nobody=None)
     ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), screenshot_interval_set=Mock(),
                                 screenshot=Mock())
     ui.is_in_main = lambda: True

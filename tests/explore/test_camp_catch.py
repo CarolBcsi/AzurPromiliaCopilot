@@ -380,6 +380,15 @@ def test_the_second_look_reads_only_the_plates(field):
     assert camp_catch.read_guards(field, reader, known=RAMS.guards) == RAMS and reader.reads == [[]]
 
 
+def test_a_guard_seen_once_is_somebody(field):
+    field._mg_nobody = None
+    assert camp_catch.read_guards(field, _Reader(PENDING_RAMS, Reading(EMPTY), Reading(EMPTY))).status == EMPTY
+    assert field._mg_nobody is False
+    field._mg_nobody = None
+    camp_catch.read_guards(field, _Reader(Reading(EMPTY), Reading(EMPTY)))
+    assert field._mg_nobody is None
+
+
 def test_a_plate_behind_the_buttons_is_turned_to(field):
     # JP 12-27 08:27:46 PL10307: the guard's plate at x 1090, behind the buttons, was read again for 14 s
     hidden = Reading(UNKNOWN, tags=((1040, 100, 19),))

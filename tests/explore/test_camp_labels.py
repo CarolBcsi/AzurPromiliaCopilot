@@ -208,3 +208,14 @@ def test_field_text_never_reaches_the_log_and_nothing_can_act(monkeypatch):
     source_text = [line for line in open(labels.__file__, encoding='utf-8') if not line.lstrip().startswith(('#', '"'))]
     assert not any(word in line for line in source_text
                    for word in ('device', 'click', 'interact', 'field_fight', 'catch(', 'joystick', 'imwrite'))
+
+
+def test_a_plate_whose_text_is_not_read_is_no_empty_field(camp):
+    # JP 12-27 08:27:42 PL10307: the tag was read in the whole field and not in the part around its plate
+    reader, screenshot = camp
+    assert reader.observe(screenshot(RAM)).status == PENDING
+    assert reader.observe(screenshot(TRACKER), [(900, 100, 1200, 250)]).status == UNKNOWN
+    # That was no second look
+    assert reader.observe(screenshot(RAM)).status == PENDING
+    assert reader.observe(screenshot(RAM, EWE), [(900, 100, 1200, 250)]).status == CONFIRMED
+    assert reader.observe(screenshot(TRACKER)).status == EMPTY

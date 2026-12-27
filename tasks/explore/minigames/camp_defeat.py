@@ -301,7 +301,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         elif math.dist(here, guard[:2]) > 1.:
             ui.camera_set(bearing(here, guard), threshold=20, trials=2)
         reading = read_guards(ui, reader, corridor=corridor)
-        met = met or reading.status != EMPTY
+        met = met or reading.status != EMPTY or ui._mg_nobody is False
         if reading.guards or reading.status == COMBAT:
             ui._mg_nobody = False
         if reading.status == COMBAT:

@@ -206,6 +206,9 @@ def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None, known=()):
         reading = reader.observe(image, parts)
         if reading.status == DUPLICATE:
             continue
+        if reading.guards:
+            # Seen once is enough to say that somebody is here, whatever the last look of this reading is
+            ui._mg_nobody = False
         plates = ui.field_kibo_plates() if reading.status in (PENDING, CONFIRMED) else []
         stray = unlabelled_plates(plates, reading)
         named = [plate for plate in plates if plate not in stray]
