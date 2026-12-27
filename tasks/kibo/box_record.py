@@ -13,6 +13,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field, fields, replace
 from typing import Dict, Iterable, List, Sequence, Tuple
 
+from alasio.logger import logger
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from tasks.kibo.box_rules import KiboRecord, parse_kibo_genes
@@ -42,6 +43,8 @@ class BoxKibo:
     name: str = ''
     # 0 if it was not read, 'level' is in `unread` then
     level: int = 0
+    # The highest level it was ever read with if that is one of a raised kibo, else 0, see BoxRecord.raised
+    top: int = 0
     stats: Dict[str, str] = field(default_factory=dict)
     genes: List[str] = field(default_factory=list)
     shiny: bool = False
@@ -161,6 +164,11 @@ class BoxRecord:
         # The last count of every house: {'time', 'occupied', 'capacity'}, {} if there is none. 'time' is from before
         # the first house, so whatever came in later, caught or hatched or given, is not in it
         self.fill: Dict[str, int] = dict(data.get('fill') or {})
+        # Species and score of every kibo that was ever read as a raised one -> the highest level. A level does not
+        # go down: one that reads lower later was misread, once or twice or at another place
+        self.raised: Dict[str, int] = {key: int(level) for key, level in (data.get('raised') or {}).items()}
+        for kibo in self.kibo:
+            self._raised_seen(kibo)
 
     @classmethod
     def for_config(cls, config) -> 'BoxRecord':
@@ -182,7 +190,27 @@ class BoxRecord:
         self.file.save({'levels': True, 'houses': {
             str(house): {'time': self.times.get(house, 0), 'kibo': [asdict(k) for k in kibo]}
             for house, kibo in sorted(self.houses.items())}, 'released': self.gone[-RELEASED_LIMIT:],
-            'reward_day': self.reward_day, 'differs': self.differs, 'fill': self.fill})
+            'reward_day': self.reward_day, 'differs': self.differs, 'fill': self.fill, 'raised': self.raised})
+
+    def _raised_seen(self, kibo: BoxKibo, read=False):
+        """
+        Remember a raised kibo, and know it again. Neither grades nor factors are compared, nor the place: of two with
+        the same score both count as raised.
+
+        Args:
+            kibo:
+            read (bool): If it was looked at just now, a level that is too low is logged
+        """
+        if not kibo.species_id or not kibo.score:
+            return
+        key = f'{kibo.species_id}/{kibo.score}'
+        top = max(kibo.level, kibo.top, self.raised.get(key, 0))
+        if top < RAISED_LEVEL:
+            return
+        self.raised[key] = kibo.top = top
+        if read and 0 < kibo.level < RAISED_LEVEL:
+            logger.warning(f'奇波盘点：{kibo.house:02d}号小屋 {kibo.row + 1}排{kibo.col + 1}列 {kibo.name} '
+                           f'评分{kibo.score} 这次读成 Lv.{kibo.level}，以前读到过 Lv.{top}，按已培养的处理')
 
     @property
     def kibo(self) -> List[BoxKibo]:
@@ -198,6 +226,7 @@ class BoxRecord:
             old = self.at(house, new.row, new.col)
             if old is not None and old is not new and old.same_read(new):
                 new.reads = old.reads + 1
+            self._raised_seen(new, read=True)
             out.append(new)
         self.houses[house] = out
         self.times[house] = int(time.time() if now is None else now)
@@ -210,6 +239,7 @@ class BoxRecord:
 
     def replace(self, new: BoxKibo):
         """The kibo of a slot read again"""
+        self._raised_seen(new, read=True)
         self.houses[new.house] = [new if k.slot == new.slot else k for k in self.houses[new.house]]
 
     def released(self, house: int, kibo: Iterable[BoxKibo], now=None):

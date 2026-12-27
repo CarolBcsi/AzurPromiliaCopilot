@@ -314,9 +314,11 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
         return '形态不同'
     # What makes it a partner is no reason to keep it here, everything else that makes it more than ordinary is
     value = judge(kibo.kibo_record())
-    level = 1 if rules.caught and as_caught(kibo) and kibo_mark(kibo) not in rules.raised else kibo.level
+    # One that was read with a higher level than now is not as it was caught
+    caught = rules.caught and as_caught(kibo) and kibo.top <= kibo.level and kibo_mark(kibo) not in rules.raised
+    level, top = (1, 0) if caught else (kibo.level, kibo.top)
     reason = protected(
-        replace(kibo, verdict=value.verdict, reasons=list(value.reasons), level=level), reads=rules.reads)
+        replace(kibo, verdict=value.verdict, reasons=list(value.reasons), level=level, top=top), reads=rules.reads)
     if reason:
         return reason
     if max((grade_rank(kibo.stats.get(stat, '')) for stat in STAT_ATTR), default=0) > grade_rank(rules.grade_ceiling):

@@ -178,6 +178,10 @@ class TestCaught:
         for level in (20, 22, 24, 80):
             assert partner_stays(replace(partner, level=level), trained, self.ON)
         assert partner_stays(partner, trained, replace(self.ON, raised=frozenset({kibo_mark(partner)})))
+        # The record knows it from this level alone, or from a higher one: then this one was misread, or that one
+        assert partner_stays(replace(partner, top=23), trained, self.ON) == ''
+        assert partner_stays(replace(partner, level=23, top=57), trained, self.ON) == '已培养 Lv.23'
+        assert partner_stays(replace(partner, level=1, top=57), trained, self.ON) == '以前读到过 Lv.57'
         for change in (dict(locked=True), dict(working=True), dict(any_crown=True), dict(marked=0), dict(gold=1)):
             assert partner_stays(replace(partner, **change), trained, self.ON)
 
