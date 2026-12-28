@@ -30,7 +30,17 @@ QUESTION_MIN = .8
 # Its strokes are golden: (164-219, 141-169, 69-100) at night, at dusk and in daylight. Dark leaves at PL12056
 # 19:15 matched the shape at .8 for 30 s in a row, their strokes were (54, 75, 41).
 GOLDEN = dict(red=120, red_blue=50)
-GLYPH_SCALES = (.65, .8, .9, 1., 1.1, 1.25, 1.45, 1.7)
+# The rim of an empty hole near her has the shape at .76-.79 for minutes, its strokes are (113-141, 113-127, 66-76). The
+# large marks of twelve films are 171 and more in red, also those half under a button
+GOLDEN_NEAR = 160
+# The large ones are of holes beside her or between her and the camera, 2 m away: at 20268 12-28 moles came up seven
+# times in one of them within 36 s. Their marks matched at .83-.91 with 2 to 2.35, under .8 with 1.7: nobody saw them
+GLYPH_SCALES = (.65, .8, .9, 1., 1.1, 1.25, 1.45, 1.7, 2., 2.35, 2.75, 3.2, 3.75, 4.4)
+# From this size on they are matched on a picture of half the size: a frame took 200 ms with them on the whole one,
+# 134 ms before there were any
+HALVED = 2.
+# How far the size of a mark may be from one of them and still match
+SIZE_STEP = 1.17
 # The camera: metres behind her and over her feet, degrees it looks down, and how far to its right on the screen a mark
 # floats from the middle of its hole. There are two of them, and nothing tells which one a round has. With the view 3
 # degrees left of the cone of the minimap (CONE_OFFSET of GotoController) and the focal length of the world 118 marks of
@@ -127,6 +137,15 @@ def _sizes(size):
     return tuple(g for g in glyphs if g[0] == nearest)
 
 
+def _half(channel):
+    return cv2.resize(channel, (channel.shape[1] // 2, channel.shape[0] // 2), interpolation=cv2.INTER_AREA)
+
+
+def readable(size):
+    """If one of GLYPH_SCALES matches a mark of a size"""
+    return any(1. / SIZE_STEP < scale / size < SIZE_STEP for scale in GLYPH_SCALES)
+
+
 def _question_near(image, x0, y0, wide, high, size=None):
     """
     The question mark nearest in shape within `wide` px of a column and `high` of a row.
@@ -145,22 +164,33 @@ def _question_near(image, x0, y0, wide, high, size=None):
     if x2 - x1 < 2 * pad or y2 - y1 < 2 * pad:
         return None
     channel = ink(image[y1:y2, x1:x2])
+    halved = None
     best = None
     for scale, glyph, strokes in sizes:
         h, w = glyph.shape
         if channel.shape[0] < h or channel.shape[1] < w:
             continue
-        scores = cv2.matchTemplate(channel, glyph, cv2.TM_CCOEFF_NORMED)
         # Only centres inside the window around this hole
         u1, v1 = max(0, int(left) - x1 - w // 2), max(0, int(top) - y1 - h // 2)
-        scores = scores[v1:int(bottom) - y1 - h // 2 + 1, u1:int(right) - x1 - w // 2 + 1]
+        u2, v2 = int(right) - x1 - w // 2 + 1, int(bottom) - y1 - h // 2 + 1
+        by = 1
+        if scale >= HALVED:
+            by = 2
+            if halved is None:
+                halved = _half(channel)
+            scores = cv2.matchTemplate(halved, _half(glyph), cv2.TM_CCOEFF_NORMED)
+        else:
+            scores = cv2.matchTemplate(channel, glyph, cv2.TM_CCOEFF_NORMED)
+        u1, v1 = -(-u1 // by), -(-v1 // by)
+        scores = scores[v1:-(-v2 // by), u1:-(-u2 // by)]
         if scores.size == 0:
             continue
         _, score, _, (u, v) = cv2.minMaxLoc(scores)
         if best is None or score > best[0]:
-            left_, top_ = x1 + u1 + u, y1 + v1 + v
+            # An odd size may lie a pixel over the edge
+            left_, top_ = min(x1 + (u1 + u) * by, 1280 - w), min(y1 + (v1 + v) * by, 720 - h)
             r, g, b = image[top_:top_ + h, left_:left_ + w][strokes].mean(axis=0)
-            golden = r >= GOLDEN['red'] and r - b >= GOLDEN['red_blue'] and r >= g
+            golden = r >= (GOLDEN['red'] if by == 1 else GOLDEN_NEAR) and r - b >= GOLDEN['red_blue'] and r >= g
             best = (float(score), left_ + w / 2., top_ + h / 2., scale, golden)
     return best
 

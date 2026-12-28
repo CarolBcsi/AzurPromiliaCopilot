@@ -322,7 +322,7 @@ def test_the_holes_beside_wild_kibo_by_the_game_data(monkeypatch, plid, left, co
 
 
 def test_a_round_with_a_hole_left_out():
-    # The panel counts from one star on, 6 at 20268. 30 rounds: 28 with one star, 18 with three
+    # The panel counts from one star on, 6 at 20268. 40 rounds: 37 with one star, 22 with three
     spec, holes, sign = mole_sim.course(20268)
     post = plan_post(load_walk(spec.plane), sign, holes)
     scores = [mole_sim.play(20268, post, seed).moles.score for seed in range(6)]
