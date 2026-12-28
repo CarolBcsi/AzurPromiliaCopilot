@@ -57,6 +57,7 @@ from tasks.kibo.box_inspector import (
     release_page_scores,
 )
 from tasks.kibo.box_rules import SIGN_OUTFIT, SIGN_UNKNOWN, BoxReleasePolicy, KiboRecord, evaluate_kibo
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.shiny import is_shiny_name
 from tests.home.test_sale import collection
 from tests.sim import SimDevice
@@ -220,6 +221,36 @@ def test_the_level_of_a_panel():
             assert (record.level, 'level' in record.unread, 'name' in record.unread) == (level, False, False), bar
     finally:
         set_game_lang('cn')
+
+
+def test_the_name_of_a_special_one_with_a_misread_character():
+    """星彩咩呜狼 is read as 星彩咩鸣狼, the only name with 呜 (12-29). It counted as a kibo nobody could read"""
+    img = np.full((720, 1280, 3), 175, dtype=np.uint8)
+    img[96:138, 826:1040] = image_load(collection('kibo/panel_special_name.webp'))
+    record = kibo_read_inspector(img)
+    wolf = KiboSpecies.find('咩呜狼')
+    assert (record.species_id, record.level, record.is_starlight) == (wolf.id, 52, True) and 'name' not in record.unread
+    assert [s.id for s in KiboSpecies.instances.values() if set('呜鸣') & set(s.cn)] == [wolf.id]
+    for name in ('咩鸣狼', '星彩咩鸣狼', '异色咩鸣狼'):
+        assert kibo_species_named(name) is wolf, name
+    # Two characters are too many, and a name the player gave is none
+    assert kibo_species_named('星彩羊鸣狼') is None and kibo_species_named('星彩') is None
+
+
+def test_a_kibo_is_selected_near_the_middle_of_its_slot(box):
+    """One tap is all it gets, and the one 29 px beside the middle was lost (12-29)"""
+    main = box({(0, 0): [plain()], (2, 0): [plain()]})
+    assert main.box_release_open()
+    main.device.screenshot()
+    clicks, click = [], main.device.click
+    main.device.click = lambda button, **kw: clicks.append(button) or click(button, **kw)
+    assert main.box_release_select(2, 0, 0)
+    (x, y), area = kibo_slot_center(2, 0), clicks[0].area
+    assert len(clicks) == 1 and max(abs(area[0] - x), abs(area[1] - y), abs(area[2] - x), abs(area[3] - y)) <= 16
+    # A lost one is not tapped again: what was on the screen is kept
+    main.device.click = lambda button, **kw: clicks.append(button)
+    assert not main.box_release_select(0, 0, 1)
+    assert len(clicks) == 2 and main.device.kept == ['release_not_selected']
 
 
 @pytest.mark.parametrize('line, alone, level', [

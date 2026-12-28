@@ -318,7 +318,8 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
     caught = rules.caught and as_caught(kibo) and kibo.top <= kibo.level and kibo_mark(kibo) not in rules.raised
     level, top = (1, 0) if caught else (kibo.level, kibo.top)
     reason = protected(
-        replace(kibo, verdict=value.verdict, reasons=list(value.reasons), level=level, top=top), reads=rules.reads)
+        replace(kibo, verdict=value.verdict, reasons=list(value.reasons), level=level, top=top), reads=rules.reads,
+        marked=False)
     if reason:
         return reason
     if max((grade_rank(kibo.stats.get(stat, '')) for stat in STAT_ATTR), default=0) > grade_rank(rules.grade_ceiling):
