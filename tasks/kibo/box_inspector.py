@@ -66,6 +66,9 @@ KIBO_GRID_ROWS = 5
 KIBO_GRID_ORIGIN = (125, 115)
 KIBO_GRID_STRIDE = (104, 110)
 KIBO_GRID_HALF = 32
+# The same for the one tap that selects a kibo in the 放生 mode. Of 89 of them one was lost, the farthest from the
+# middle, 29 px (12-29)
+KIBO_SELECT_HALF = 16
 # The corners of a slot, where the client puts its signs beside crown and pill (petConst.TagPosEnum): upper right the
 # red "!", NEW and who carries it, lower right the padlock, lower left an outfit, upper left the minus of a selected
 # one. They are looked for in a strip beyond the platform, against the free gap between two slots: side, first and last
@@ -217,11 +220,11 @@ def kibo_slot_center(row: int, col: int) -> tuple[int, int]:
     )
 
 
-def kibo_slot_button(row: int, col: int) -> ClickButton:
-    """Clickable button area for grid cell (row, col)."""
+def kibo_slot_button(row: int, col: int, half: int = KIBO_GRID_HALF) -> ClickButton:
+    """Clickable button area for grid cell (row, col), so far around its middle."""
     cx, cy = kibo_slot_center(row, col)
     return ClickButton(
-        (cx - KIBO_GRID_HALF, cy - KIBO_GRID_HALF, cx + KIBO_GRID_HALF, cy + KIBO_GRID_HALF),
+        (cx - half, cy - half, cx + half, cy + half),
         name=f'KIBO_SLOT_R{row}C{col}',
     )
 
@@ -595,13 +598,16 @@ def kibo_level_fits(line: str, level: str) -> bool:
 def kibo_species_named(name: str) -> KiboSpecies | None:
     """
     The species of a kibo name: the name itself, a special one that holds it (异色幻蝶), or a name of three characters
-    and more with one of them misread (莲尾狐 for 蓬尾狐). Names given by the player are none.
+    and more with one of them misread (莲尾狐 for 蓬尾狐, 星彩咩鸣狼 for 星彩咩呜狼). Names given by the player are
+    none.
     """
     if not name:
         return None
     if is_shiny_name(name):
         # Two species have the name 苗鸡, and two 菜鸡: found without the word before it, as for a plain one
-        return KiboSpecies.find_ocr(name) or KiboSpecies.find_ocr(split_tag(name)[1])
+        plain = split_tag(name)[1]
+        return KiboSpecies.find_ocr(name) or KiboSpecies.find_ocr(plain) or (
+            kibo_species_named(plain) if plain != name else None)
     species = KiboSpecies.find_or_none(name)
     if species is not None or len(name) < 3:
         return species
@@ -1015,7 +1021,7 @@ class KiboBoxInspector(UI):
         Returns:
             bool: If the counter went up by one. The game asks about a special, starlight or locked kibo: cancelled
         """
-        button = kibo_slot_button(row, col)
+        button = kibo_slot_button(row, col, KIBO_SELECT_HALF)
         self.release_question = ''
         asked = tapped = False
         for _ in self.loop(timeout=(RELEASE_WAIT, 10)):
@@ -1038,7 +1044,8 @@ class KiboBoxInspector(UI):
             if not tapped and now == count:
                 self.device.click(button)
                 tapped = True
-        logger.warning(f'KiboBox: slot ({row},{col}) was not selected')
+        logger.warning(f'KiboBox: slot ({row},{col}) was not selected, tapped: {tapped}, selected before: {count}')
+        self._box_release_keep('not_selected')
         return False
 
     def box_release_shows(self, row: int, col: int, record: KiboRecord, score: int) -> bool:

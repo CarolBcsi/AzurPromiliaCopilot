@@ -8,7 +8,7 @@ from tasks.kibo import box_record
 from tasks.kibo.box_record import RAISED_LEVEL, RELEASE_REWARDS, BoxKibo, BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
-    PAGE_MOST, ReleasePolicy, partners_compared, protected, release_due, release_page, release_plan)
+    MARKS_UNKNOWN, PAGE_MOST, ReleasePolicy, partners_compared, protected, release_due, release_page, release_plan)
 
 GRADES = ('hp', 'atk', 'def', 'mdef', 'crit', 'spd')
 BIRD = KiboSpecies.find('火花雀').id
@@ -18,7 +18,7 @@ IO = KiboSpecies.find('黄羽阿尔比').id
 
 def kibo(col=0, row=0, house=1, species=BIRD, grade='D', genes=('胆识·普通',), **kwargs):
     stats = {**{key: grade for key in GRADES}, **kwargs.pop('stats', {})}
-    data = dict(score=4000 + col, level=1, reads=2, name=KiboSpecies.instances[species].cn, genes=list(genes))
+    data = dict(score=4000 + col, level=1, reads=2, marked=1, name=KiboSpecies.instances[species].cn, genes=list(genes))
     data.update(kwargs)
     return BoxKibo(house=house, row=row, col=col, species_id=species, stats=stats, **data)
 
@@ -167,6 +167,55 @@ class TestBoxRecord:
         page = release_page(rows, most=30)
         assert len(page) == PAGE_MOST and [k.house for k in page] == [1] * 6 + [2] * 4
         assert len(release_page(rows, most=4)) == 4 and release_page(rows, most=0) == [] == release_page([])
+
+
+CHICK, HEN, FOX = (KiboSpecies.find(name).id for name in ('菜鸡', '椒鸡', '蓬尾狐'))
+
+
+class TestMarks:
+    """特殊, who carries it and who works is seen in the 放生 mode only. 12-29: a 菜鸡 of the story, read again after a
+    level, was an ordinary kibo"""
+    SEEN = dict(species=CHICK, rare=True, working=True, sign='标记', marked=700)
+
+    @staticmethod
+    def read(**change):
+        return kibo(species=CHICK, **{'reads': 1, 'marked': 0, 'verdict': 'ordinary', **change})
+
+    def test_kept_when_it_is_read_again(self):
+        old = kibo(**self.SEEN)
+        # Something of its panel had not been read: the same kibo, the look counts
+        same = self.read(score=old.score).marks_of(old)
+        assert (same.rare, same.used, same.working, same.sign, same.marked) == (True, False, True, '标记', 700)
+        assert same.same_read(old)
+        # It was raised: they stay, and nobody knows whether they still hold
+        for change in (dict(score=9000, level=62), dict(score=0)):
+            new = self.read(**change).marks_of(old)
+            assert (new.rare, new.working, new.sign, new.marked) == (True, True, '标记', 0)
+            assert protected(new, reads=1) == '特殊奇波'
+        # Its species was not read
+        assert replace(self.read(score=9000), species_id=0, name='').marks_of(old).rare
+
+    def test_an_evolved_one_has_them(self):
+        young = KiboSpecies.instances[BIRD]
+        old = replace(self.read(rare=True, marked=700), species_id=young.id)
+        assert replace(self.read(score=9000), species_id=young.evo_next).marks_of(old).rare
+
+    def test_another_kibo_in_the_slot_has_none(self):
+        new = replace(self.read(score=9000), species_id=FOX).marks_of(kibo(**self.SEEN))
+        assert (new.rare, new.working, new.sign, new.marked) == (False, False, '', 0)
+        assert self.read().marks_of(None).marked == 0
+
+    def test_not_looked_at_never_goes(self, tmp_path):
+        rows = judged(tmp_path, [kibo(0, grade='F', marked=0), kibo(1, grade='E'), kibo(2, grade='D')]).kibo
+        policy = ReleasePolicy(mode='always', keep_count=1)
+        assert protected(rows[0]) == MARKS_UNKNOWN and not protected(rows[0], marked=False)
+        plan = release_plan(rows, policy)
+        assert [k.col for k in plan.go] == [1] and plan.stay[rows[0].slot] == MARKS_UNKNOWN
+        # The list of those to look at has it, one that is known to be special never
+        assert [k.col for k in release_plan(rows, policy, marked=False).go] == [0, 1]
+        rows[0].rare = True
+        assert [k.col for k in release_plan(rows, policy, marked=False).go] == [1]
+        assert partners_compared(rows, policy)['all'] == 1
 
 
 class TestRelease:
