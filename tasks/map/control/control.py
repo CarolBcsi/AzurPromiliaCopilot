@@ -33,6 +33,7 @@ from tasks.map.control.waypoint import (
 from tasks.map.keywords import MapRegion, WorldGate, closed_gates
 from tasks.map.minimap.minimap import MinimapTracker, annulus_corr
 from tasks.map.resource.resource import angle_diff, bearing, distance, plane_id
+from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import (
     BLOCKED,
@@ -161,6 +162,19 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
     # than one cell of the grid (4 m)
     OBSTACLE_AHEAD = (2., 4.5)
     OBSTACLE_SIDE = (-4., 0., 4.)
+    # nav_way_from_under(): metres round her where the ground below a floor is looked for, how far below it lies at
+    # least and at most (she may stand on top all the same and walks over the edge then), how far up or down the way
+    # out may lead, how far it ends from the edge of the floor above, how long it may be, how near the
+    # goal has to be for her to be taken to stand on top with it, and where the open is looked for
+    UNDER_ROOF_NEAR = 3.
+    UNDER_ROOF_LOW = 3.5
+    UNDER_ROOF_DEEP = 8.5
+    UNDER_ROOF_SLOPE = 5.
+    UNDER_ROOF_CLEAR = 1.5
+    UNDER_ROOF_WALK = 30.
+    UNDER_ROOF_GOAL = 10.
+    UNDER_ROOF_OUT = tuple((round(d * math.sin(math.radians(a)), 2), round(d * math.cos(math.radians(a)), 2))
+                           for d in (6., 10., 14., 18.) for a in range(0, 360, 30))
     # An obstacle of an earlier run is only trusted when walks got stuck on it this many times
     OBSTACLE_PERSIST = 2
     ROAD_OBSTACLE_PERSIST = ROAD_OBSTACLE_PERSIST
@@ -1173,6 +1187,77 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                 if any(abs(y - h) <= 2.5 for y in outer_ys):
                     return True
         return False
+
+    def nav_way_from_under(self, position, goal, goal_height=None):
+        """
+        The way out from under a roof she may stand under. A plan without her height starts on top where a floor lies
+        over another, and leads into the wall below it. 12-28 19:10, plane 101000: 4.5 minutes and three targets at
+        (868, 1100), under the floor at y 202, planned from there each time; the ground she stood on is at y 195.
+
+        She may as well stand on top, stopped by something on a bridge, and would walk over its edge. Where her height
+        is known it says which. Else she is taken to be on top with the goal of the walk near, the thing in the way is
+        most likely the goal, or with the goal known to lie on the floor above. What is left: stuck on top with a goal
+        farther off she walks down over the edge. A known height may be wrong too, a via point can carry the one of
+        the wrong floor. So the floor below never lies more than UNDER_ROOF_DEEP metres down.
+
+        Args:
+            position: Where she got stuck
+            goal: (x, z) where the walk ends in the end, not a via point
+            goal_height: Its y where known
+
+        Returns:
+            list[tuple]: Points to walk on the ground below, the last one in the open; [] if she is not taken to stand
+                under a floor or no way out is found
+        """
+        plane = self.minimap.plane
+        walk = self.nav_walk() if position is not None and plane else None
+        mesh = walk.mesh if walk is not None else None
+        if mesh is None or mesh.vertex_y is None:
+            return []
+        on_top = [float(mesh.height(tri, position)) for tri in mesh.candidates(position)]
+        if not on_top:
+            return []
+        top = max(on_top)
+        hers = self.nav_height_here(position)
+        away = distance(position, goal)
+        if hers is None and (away <= self.UNDER_ROOF_GOAL or (
+                goal_height is not None and away <= self.UNDER_ROOF_WALK
+                and abs(goal_height - top) <= self.UNDER_ROOF_LOW)):
+            return []
+        # Under it, not beside it: the ground next to the edge of a ledge is no floor below her
+        below = []
+        for tri in mesh.candidates(position, radius=self.UNDER_ROOF_NEAR):
+            point = position if mesh.contains(tri, position) else mesh._nearest_point(tri, position)
+            height = float(mesh.height(tri, point))
+            if height < top - self.UNDER_ROOF_LOW and self.nav_has_roof_above(plane, point, height) \
+                    and (hers is None or abs(height - hers) <= self.UNDER_ROOF_LOW):
+                below.append((distance(position, point), height))
+        if not below:
+            return []
+        floor = min(below)[1]
+        if top - floor > self.UNDER_ROOF_DEEP:
+            return []
+        best = []
+        for x, z in self.UNDER_ROOF_OUT:
+            # Nearest first: what lies farther out than the way found is no shorter one
+            if best and math.hypot(x, z) >= best[0]:
+                break
+            target = position[0] + x, position[1] + z
+            # Clear of the edge of the floor above, else the next plan starts on top again
+            around = [float(mesh.height(tri, mesh._nearest_point(tri, target)))
+                      for tri in mesh.candidates(target, radius=self.UNDER_ROOF_CLEAR)]
+            for tri in mesh.candidates(target):
+                height = float(mesh.height(tri, target))
+                if mesh.tags[tri] == WATER_TAG or abs(height - floor) > self.UNDER_ROOF_SLOPE \
+                        or max(around, default=height) > height + self.UNDER_ROOF_LOW:
+                    continue
+                found = mesh.route(position, target, frozenset(walk._closed), heights=(floor, height))
+                if found.status != 'mesh' or any(getattr(p, 'kind', None) is not None for p in found.points):
+                    continue
+                length = WalkGrid.length(position, found.points)
+                if length <= self.UNDER_ROOF_WALK and (not best or length < best[0]):
+                    best = [length, found.points]
+        return [tuple(p) for p in best[1]] if best else []
 
     def nav_flight_profile(self, plane, start, target, target_y=None):
         """
@@ -2314,7 +2399,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                         f'{hover_ins} hovering tries, look {controller.interval:.2f}s')
 
         last_target_bearing = None
-        last_stall_pos = None
+        # Where it stalled, all of them: the banks swing her off to the other end of the pocket and back
+        stalls = []
         last_stall_remain = None
         prev_fly_remain = None
         fly_pos_hist = []
@@ -2970,7 +3056,7 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                         and remain_now >= last_stall_remain - 4.0
                     )
                     if climbs >= 2 and position is not None and (
-                        (last_stall_pos is not None and distance(last_stall_pos, position) < 3.0)
+                        any(distance(stall, position) < 3.0 for stall in stalls)
                         or no_forward_gain
                     ):
                         logger.info(f'GotoFly {fly_wp}: pinned under overhang/cliff after {climbs} climbs '
@@ -2999,7 +3085,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                         return ['stuck']
                     if climbs < max_climbs and ceiling_m - _risen() >= self.FLY_OVER_LEAST:
                         climbs += 1
-                        last_stall_pos = position
+                        if position is not None:
+                            stalls.append(position)
                         last_stall_remain = remain_now
                         if position is not None:
                             target_b = bearing(position, fly_wp.position)
@@ -3614,7 +3701,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
         """The way on the ground from position through the remaining waypoints."""
         pass
 
-    def _goto_around(self, waypoint, end, land=False, mount=False, remaining_positions=()):
+    def _goto_around(self, waypoint, end, land=False, mount=False, remaining_positions=(), on_the_way=False,
+                     end_height=None):
         """
         Walk to a waypoint through the via points of the walk grid, go around what a stuck walk ran into.
         A stuck ride gets off and goes on foot first; a stuck walk steps back, marks the ground ahead (more of it
@@ -3626,13 +3714,18 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
             land (bool): If a flight ends there although the walk goes on, see goto()
             mount (bool): To mount for the way there, once it is sure that she does not fly
             remaining_positions: Positions after this waypoint in goto()
+            on_the_way (bool): If it is only a point of the way to the last one of them
+
+            end_height (float): y of the last one of them where known
 
         Returns:
-            list[str]: The result of the waypoint, see _goto()
+            list[str]: The result of the waypoint, see _goto(). ['from_under'] for a via point she walked out from under
+                a floor on the way to: the way it belongs to started on top
         """
         replans = 0
         last_stuck = None
         road_tried = False
+        from_under = False
         fly_tried_at = None
         fly_attempts = 0
         around_deadline = time.time() + max(waypoint.timeout or 150., 150.)
@@ -3844,6 +3937,27 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                 # The trigger itself may be solid. Leave the character there for the solver's prompt check.
                 # A back-off here would lose the prompt and record the puzzle as a permanent obstacle.
                 return result
+            if not from_under and not waypoint.precise:
+                goal = remaining_positions[-1] if on_the_way and remaining_positions else waypoint.position
+                out = self.nav_way_from_under(position, goal, goal_height=end_height if on_the_way else waypoint.height)
+                if out:
+                    from_under = True
+                    points = [(round(p[0], 1), round(p[1], 1)) for p in out]
+                    logger.info(f'Goto {waypoint}: stuck where a floor lies over another, walk out below: {points}')
+                    self._nav_count('from_under')
+                    for point in out:
+                        result = self._goto(Waypoint(point, expected_end=waypoint.expected_end), end=False)
+                        if result != ['arrive']:
+                            break
+                    if result not in (['arrive'], ['stuck']):
+                        return result
+                    if result == ['arrive'] and on_the_way:
+                        return ['from_under']
+                    if result == ['arrive']:
+                        # In the open: a flight tried down there says nothing about one from here
+                        fly_tried_at = None
+                        continue
+                    position = self.minimap.position or position
             if _can_try_fly(position) and replans >= 1 and self.nav_fly_allowed() \
                     and distance(position, waypoint.position) <= self._fly_max_dist() \
                     and (not self.minimap.plane or (
@@ -4425,7 +4539,13 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                         and self._path_length(waypoints) >= self._nav_mount_distance() and self.nav_mount_allowed():
                     self.mount_set(True)
                 crossed_landing = None
+                last = self._whole_route_tail(waypoints)
+                vias = len(waypoints) - len(last) if last is not None else 0
+                void = False
                 for index, waypoint in enumerate(waypoints):
+                    if void and index < vias:
+                        results.append('arrive')
+                        continue
                     # The open-air lip is a landing, followed by a walk under the roof. Passing end=False
                     # would keep the mount airborne over the next ground waypoints (T17, 300.2, 797.4), and she got
                     # off in passing, 4.8 m behind the lip of a chest (12-24 11:35 and 11:36)
@@ -4470,7 +4590,13 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                     remaining_positions = [wp.position for wp in waypoints[index + 1:]]
                     land = not end and all(p == waypoint.position for p in remaining_positions)
                     result = self._goto_around(waypoint, end=end or link, land=land, mount=land and mount_later,
-                                               remaining_positions=remaining_positions)
+                                               remaining_positions=remaining_positions, on_the_way=index < vias,
+                                               end_height=waypoints[-1].height)
+                    if result == ['from_under']:
+                        # From the open straight to the end, with a plan or a flight of its own
+                        void = True
+                        results.append('arrive')
+                        continue
                     if result == ['arrive'] and waypoint.height is not None:
                         # She stands at the height of where she arrived
                         self.nav_height_set(waypoint.height, self.minimap.position or waypoint.position)
