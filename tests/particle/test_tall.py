@@ -198,7 +198,8 @@ def test_a_plate_over_the_top_is_turned_to_where_that_shows_it(camp, place, size
     ((1248, 15), 3.22, True, False),
     # The word above it is in the picture
     ((640, 60), 2.8, False, False), ((640, 20), 1., False, False), ((640, 18), 1., True, True),
-    ((640, 18), 0, True, True)])
+    # Of unknown size it may be as large as one beside her, and a turn may help
+    ((640, 18), 0, True, False), ((640, 60), 0, True, False), ((640, 70), 0, False, False)])
 def test_which_plates_are_over_the_top(icon, size, topped, kept):
     assert plate_view.is_plate_topped(icon, size) is topped
     assert plate_view.is_plate_kept_up(icon, size, plate_view.OPEN_X) is kept
