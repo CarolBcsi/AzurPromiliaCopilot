@@ -119,8 +119,11 @@ class TestFrames:
     def test_feed(self, main: KiboGrow):
         assert main.stats_parse() == PANEL
 
-    @image('kibo_grow/potential_top.webp')
-    def test_top(self, main: KiboGrow):
+    def test_top(self, clock):
+        # potential_cards() looks twice, a test of @image has one screenshot
+        page = image_load(str(ROOT / 'collection/kibo_grow/potential_top.webp')).copy()
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        main.device.render = lambda: page
         cards = main.potential_cards()
         # 刺球果 is below the picture
         assert {item: card.text for item, card in cards.items()} == {ATK: 1, HP: 2, DEF: 2, BREAK: 2}
