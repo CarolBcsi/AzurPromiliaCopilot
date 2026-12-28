@@ -1,4 +1,5 @@
 import time
+from difflib import SequenceMatcher
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -25,7 +26,7 @@ from assets.combat.state.asset import (
     COMBAT_APPROACH, COMBAT_AUTO_OFF, COMBAT_AUTO_ON, COMBAT_EXIT)
 from module.base.button import ClickButton
 from module.base.frames import save_frame
-from module.base.words import variants
+from module.base.words import new_kanji, variants
 from module.exception import ChestKeptError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -49,6 +50,12 @@ READY_WAIT = 6
 RETURN_LOADING = 180
 RETURN_FRAME = 15
 RETURN_RESCUE = 35
+# The dialog at the door is its question when this much of the text is the same: 确定退出副本 with one wrong letter is
+# 0.83. Seconds of another one before it is cancelled, and how many are: one that reads differently each time is the
+# question too
+EXIT_SIMILAR = 0.8
+EXIT_UNREAD = 5
+EXIT_CANCELS = 2
 # Blank area at the bottom of the crisis MVP and score pages, a tap goes to the next page
 CRISIS_RESULT_NEXT = ClickButton((560, 640, 720, 690), name='CRISIS_RESULT_NEXT')
 # 危机讨伐 asks this after 不领取结算 (first seen 12-25), a chest for stamina or for nothing is left without a question
@@ -809,22 +816,62 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         return False
 
-    # A lesson can show its exit question again during the transition after combat_leave().
+    # The question of the door, for fights where it can come again after combat_leave(): in the loading after a lesson
+    # (12-28). None confirms any dialog
     combat_exit_question = None
+    # Since when a dialog is on that does not read as the question, and what those said that were cancelled
+    _exit_unread = None
+    _exit_cancelled = ()
 
-    def _confirm_combat_exit(self):
+    def is_exit_question(self):
+        """
+        Returns:
+            bool: If the dialog asks combat_exit_question, a letter may be misread
+        """
+        return self._is_one_of(self.dialog_text(), variants(self.combat_exit_question))
+
+    @staticmethod
+    def _is_one_of(text, words):
+        text = normalize(new_kanji(text))
+        return any(SequenceMatcher(None, text, normalize(new_kanji(word))).ratio() >= EXIT_SIMILAR for word in words)
+
+    def handle_combat_exit(self):
+        """
+        Returns:
+            bool: If the question of the door was confirmed
+        """
         if not self.combat_exit_question:
             return self.handle_popup_confirm()
-        if not self.appear(POPUP_CONFIRM) or not self.interval_is_reached(POPUP_CONFIRM, interval=2):
+        if not self.appear(POPUP_CONFIRM):
+            self._exit_unread = None
             return False
-        questions = {text.rstrip('?？') for text in variants(self.combat_exit_question)}
-        if self.dialog_text().rstrip('?？') not in questions:
+        if not self.interval_is_reached(POPUP_CONFIRM, interval=2):
             return False
-        # OCR can outlast the dialog. Verify the text again on a fresh screenshot before touching it.
-        self.device.screenshot()
-        if self.appear(POPUP_CONFIRM) and self.dialog_text().rstrip('?？') in questions:
-            return self.handle_popup_confirm()
-        return False
+        if self.is_exit_question():
+            # OCR can outlast the dialog. Verify the text again on a fresh screenshot before touching it.
+            self.device.screenshot()
+            if self.appear(POPUP_CONFIRM) and self.is_exit_question():
+                self._exit_unread, self._exit_cancelled = None, ()
+                return self.handle_popup_confirm()
+            return False
+        if self._exit_unread is None:
+            self._exit_unread = Timer(EXIT_UNREAD).start()
+        if not self._exit_unread.reached():
+            return False
+        # Waiting on would end in a restart, and the same again in the next lesson
+        self._exit_unread = None
+        self._rescue_notice()
+        path = save_frame(self.device.image, 'combat', 'exit_unread', keep=20)
+        text = self.dialog_text()
+        if len(self._exit_cancelled) < EXIT_CANCELS and not self._is_one_of(text, self._exit_cancelled):
+            self._exit_cancelled += (text,)
+            logger.warning(f'Not the question of the door, cancel it: {path}')
+            if self.appear_then_click(POPUP_CANCEL, interval=2):
+                return False
+        # The door brings it again: it is its question, whatever is read
+        logger.warning(f'The dialog at the door comes again, confirm it: {path}')
+        self._exit_cancelled = ()
+        return self.handle_popup_confirm()
 
     def combat_leave(self, skip_first_screenshot=True):
         """
@@ -838,12 +885,13 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         # A walk may end here: its finger was down for 4.5 min on all that came after it (live 12-26)
         self.joystick.release()
         confirmed = False
+        self._exit_unread, self._exit_cancelled = None, ()
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
             if confirmed and not self.is_combat_executing() and not self.appear(POPUP_CONFIRM):
                 break
 
-            if self._confirm_combat_exit():
+            if self.handle_combat_exit():
                 confirmed = True
                 continue
             if self.combat_exit_question and self.appear(POPUP_CONFIRM):
@@ -860,7 +908,11 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         logger.hr('Combat defeat exit', level=2)
         for _ in self.loop(skip_first=skip_first_screenshot):
             if self.combat_result == 'stalled' and self.combat_exit_question and self.appear(POPUP_CONFIRM):
-                self._confirm_combat_exit()
+                self.handle_combat_exit()
+                continue
+            # Back in the lesson after a dialog that was cancelled
+            if self._exit_cancelled and self.is_combat_executing():
+                self.appear_then_click(self.combat_exit_button(), interval=3)
                 continue
             # End
             if not self.appear(DEFEAT_CHECK):
