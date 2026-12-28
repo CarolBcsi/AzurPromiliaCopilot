@@ -37,6 +37,7 @@ from assets.kibo.catch.asset import (
     STARLINK_SUCCESS)
 from module.base.button import ClickButton, get_button
 from module.base.frames import save_frame
+from module.base.lang import game_lang
 from module.base.words import has_any_word
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, DigitCounter, Ocr
@@ -155,6 +156,10 @@ OCR_GET_PET_NAME = Ocr((125, 64, 480, 98), name='OCR_GET_PET_NAME')
 OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
 # Star-link catches of that species, on the line 奇波星结进度 4/5 under it. The line is there for the catches that pay
 CATCH_NOTICE_COUNT = (140, 440, 205, 464)
+# キボのスターリンク進捗 2/5, the longer line ends at 160 (live 12-28)
+CATCH_NOTICE_COUNT_JP = (168, 440, 210, 464)
+# Where CATCH_NOTICE stands once the notice has slid in, both boxes are for that
+CATCH_NOTICE_AT = {'cn': (55, 444), 'jp': (53, 441)}
 # The white bar the name stands on, above and below it, and how bright both are at least (live 12-25: 205 and more with
 # a name to read, 184 while it slides in)
 NOTICE_BAR = ((120, 375, 320, 381), (120, 410, 320, 416))
@@ -2408,7 +2413,9 @@ class KiboCatchUI(UI):
             from module.base.base import get_button
             btn = get_button(CATCH_NOTICE)
             bx1, by1, _, _ = btn.button
-            dx, dy = bx1 - 55, by1 - 444
+            jp = game_lang() == 'jp'
+            x, y = CATCH_NOTICE_AT['jp' if jp else 'cn']
+            dx, dy = bx1 - x, by1 - y
 
             def moved(x1, y1, x2, y2):
                 return max(0, x1 + dx), max(0, y1 + dy), min(1280, x2 + dx), min(720, y2 + dy)
@@ -2420,7 +2427,7 @@ class KiboCatchUI(UI):
                     logger.info(f'Not the name of a kibo: {name!r}')
                 return True
             self.caught_name, self.caught_notice, self.caught_kibo = name, True, kibo
-            count, _, total = DigitCounter(moved(*CATCH_NOTICE_COUNT),
+            count, _, total = DigitCounter(moved(*(CATCH_NOTICE_COUNT_JP if jp else CATCH_NOTICE_COUNT)),
                                            name='OCR_CATCH_NOTICE_COUNT').ocr_single_line(self.device.image)
             self.caught_count = count if total == LIMIT and 0 < count <= LIMIT else None
             logger.attr('KiboCaught', kibo)

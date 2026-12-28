@@ -16,6 +16,10 @@ CATCH_NOTICE = Asset(
             area=(55, 444, 141, 460), color=(113, 116, 110)
             # source='~world_catch_notice.webp'
         ),
+        Template(
+            lang='jp', area=(53, 441, 160, 457), color=(64, 82, 89)
+            # source='~jp_catch_notice.webp'
+        ),
     )
 )
 # The showcase of a kibo just caught, the button 选择小屋 of the bottom row (一键放生 is left of it, never click there)
