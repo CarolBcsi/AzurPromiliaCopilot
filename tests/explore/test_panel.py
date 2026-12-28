@@ -1,12 +1,17 @@
 from unittest.mock import Mock
 
+import cv2
 import numpy as np
 import pytest
 
+from module.config.config import Config
 from module.config.config_file import ConfigFile
 from module.exception import GameNotRunningError, GameStuckError
 from tasks.explore.panel import (
+    EXPLORE_REWARD_LIST,
+    EXPLORE_REWARD_MARK,
     RegionExploreStats,
+    explore_secret_open,
     find_claimable_explore_reward_card,
     match_region_by_name,
     parse_accordion_rows,
@@ -14,9 +19,15 @@ from tasks.explore.panel import (
     parse_percent,
     parse_ratio,
     reconcile_route_record,
+    red_mark,
 )
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import select_targets
+from tests.sim import SimList
+
+
+def _frame(name):
+    return cv2.cvtColor(cv2.imread(f'collection/explore/{name}.webp'), cv2.COLOR_BGR2RGB)
 
 
 class TestExplorePanelParsers:
@@ -110,30 +121,35 @@ class TestExplorePanelParsers:
         assert not any(rec.available(t) for t in wolf_astr)
 
     def test_find_claimable_explore_reward_card(self):
-        blank = np.zeros((720, 1280, 3), dtype=np.uint8)
-        assert find_claimable_explore_reward_card(blank) is None
-        with_dot = blank.copy()
-        with_dot[305:320, 1220:1235] = (230, 40, 40)
-        card = find_claimable_explore_reward_card(with_dot)
-        assert card is not None and card.name == 'EXPLORE_REWARD_CARD_1'
+        """12-28, 弗利斯城邦 of level 10: 8 and 9 are taken, 10 waits, and level 5 under the list was taken long ago"""
+        image = _frame('explore_reward_open')
+        x1, y1, x2, y2 = find_claimable_explore_reward_card(image).area
+        # Between the level and its items
+        assert 900 < x1 < x2 < 970 and 470 < y1 < y2 < 520
+        assert explore_secret_open(image) and not explore_secret_open(_frame('explore_panel_reward'))
+        grey = image.copy()
+        grey[440:556] = grey[325:441]
+        assert find_claimable_explore_reward_card(grey) is None
+        # Only its border is in view yet, the list goes on
+        low = np.zeros_like(image)
+        low[520:636] = image[440:556]
+        assert find_claimable_explore_reward_card(low) is None
 
-    def test_audit_and_claim_use_screenshot_loop_without_sleep(self, monkeypatch):
+    def test_red_mark_of_the_gift(self):
+        assert red_mark(_frame('explore_panel_reward'), EXPLORE_REWARD_MARK)
+        assert not red_mark(_frame('explore_reward_open'), EXPLORE_REWARD_MARK)
+
+    def test_audit_uses_screenshot_loop_without_sleep(self, monkeypatch):
         from tasks.explore import panel as panel_mod
 
         assert not hasattr(panel_mod, 'time'), 'panel.py must not import time / call time.sleep'
 
         regions = ['丰饶谷地', '融冬湖', '迷迹森林', '终战之痕']
-        state = {'opened': False, 'idx': 0, 'in_modal': False, 'cards': 2, 'popup': False}
+        state = {'opened': False, 'idx': 0}
         blank = np.zeros((720, 1280, 3), dtype=np.uint8)
-        card_img = blank.copy()
-        card_img[305:320, 1220:1235] = (230, 40, 40)
 
         class _FakeDev:
-            @property
-            def image(self):
-                if state['in_modal'] and not state['popup'] and state['cards'] > 0:
-                    return card_img
-                return blank
+            image = blank
 
             def click(self, btn):
                 name = getattr(btn, 'name', '')
@@ -141,20 +157,12 @@ class TestExplorePanelParsers:
                     state['opened'] = True
                 elif name == panel_mod.EXPLORE_REGION_NEXT.name:
                     state['idx'] = (state['idx'] + 1) % len(regions)
-                elif name == panel_mod.EXPLORE_REWARD_GIFT.name:
-                    state['in_modal'] = True
-                elif name.startswith('EXPLORE_REWARD_CARD_'):
-                    state['cards'] = max(0, state['cards'] - 1)
-                    state['popup'] = True
-                elif name == panel_mod.EXPLORE_REWARD_BLANK_TAP.name:
-                    state['popup'] = False
 
         class _FakeWC:
             device = _FakeDev()
 
             def bigmap_plane_set(self, plane):
                 state['opened'] = False
-                state['in_modal'] = False
                 state['idx'] = 0
                 return True
 
@@ -170,17 +178,15 @@ class TestExplorePanelParsers:
 
             def close_overlay_to_main(self, **kw):
                 state['opened'] = False
-                state['in_modal'] = False
                 return True
 
             def ui_goto_main(self):
                 state['opened'] = False
-                state['in_modal'] = False
 
         monkeypatch.setattr(
             panel_mod.OCR_EXPLORE_REGION_TITLE,
             'ocr_single_line',
-            lambda img: regions[state['idx']] if (state['opened'] and not state['in_modal']) else '',
+            lambda img: regions[state['idx']] if state['opened'] else '',
         )
         monkeypatch.setattr(panel_mod.OCR_EXPLORE_PERCENT, 'ocr_single_line', lambda img: '100%')
         monkeypatch.setattr(panel_mod.OCR_EXPLORE_PUZZLE, 'ocr_single_line', lambda img: '10/10')
@@ -188,18 +194,83 @@ class TestExplorePanelParsers:
         monkeypatch.setattr(panel_mod.OCR_EXPLORE_WUMI, 'ocr_single_line', lambda img: '6/6')
         monkeypatch.setattr(panel_mod.OCR_EXPLORE_ASTRAXIOM, 'ocr_single_line', lambda img: '9/9')
         monkeypatch.setattr(panel_mod.OCR_EXPLORE_ACCORDION, 'detect_and_ocr', lambda img: [])
-        monkeypatch.setattr(
-            panel_mod.OCR_CLICK_BLANK,
-            'ocr_single_line',
-            lambda img: '点击空白处继续' if state['popup'] else '',
-        )
         monkeypatch.setattr(panel_mod.Timer, 'reached', lambda self: True)
 
         wc = _FakeWC()
         stats = panel_mod.audit_plane_explore_panel(wc, 101000)
         assert [s.region_cn for s in stats] == regions
-        claimed = panel_mod.claim_explore_rewards(wc, 101000)
-        assert claimed == 2
+
+
+class Rewards(SimList):
+    """The panel, 城邦秘藏 with ten levels, and what a claim shows"""
+    PITCH = 145
+
+    def __init__(self, clock, waits):
+        self.waits, self.page, self.missed = set(waits), 'panel', 0
+        super().__init__(clock, view=EXPLORE_REWARD_LIST.area, rows=10, pitch=self.PITCH)
+
+    def render(self):
+        if self.page == 'panel':
+            image = np.zeros((720, 1280, 3), dtype=np.uint8)
+            if self.waits:
+                image[440:460, 696:716] = (230, 90, 90)
+            return image
+        if self.page == 'popup':
+            return np.zeros((720, 1280, 3), dtype=np.uint8)
+        image = super().render()
+        _, top, _, bottom = self.view
+        for level in self.waits:
+            y = top + (level - 1) * self.PITCH + 10 - self.offset
+            if top <= y < bottom - 3:
+                image[y:y + 3, 800:1230] = (255, 199, 75)
+                image[y - 8:y + 8, 1220:1236] = (230, 90, 90)
+        return image
+
+    def on_click(self, button):
+        if button.name == 'EXPLORE_REWARD_GIFT':
+            self.page, self.offset = 'list', 0
+        elif button.name == 'EXPLORE_REWARD_CARD' and self.page == 'list':
+            if self.missed:
+                self.missed -= 1
+                return
+            y = button.area[1] - self.view[1] + self.offset
+            self.waits.discard(y // self.PITCH + 1)
+            self.page = 'popup'
+        elif button.name == 'EXPLORE_REWARD_BLANK_TAP':
+            # The game may show the list from its start again
+            self.page, self.offset = 'list', 0
+
+
+class TestLevelRewards:
+    def claim(self, clock, monkeypatch, waits, missed=0, **kwargs):
+        from tasks.base.ui import UI
+        from tasks.explore import panel
+        device = Rewards(clock, waits)
+        device.missed = missed
+        main = UI(Config('template', task='Explore'), device=device)
+        monkeypatch.setattr(panel, '_open_explore_panel_from_bigmap', lambda wc, pid: True)
+        monkeypatch.setattr(panel.OCR_EXPLORE_REGION_TITLE, 'ocr_single_line',
+                            lambda image: '丰饶谷地' if device.page == 'panel' else '')
+        monkeypatch.setattr(panel, 'explore_secret_open', lambda image: device.page == 'list')
+        monkeypatch.setattr(panel.OCR_CLICK_BLANK, 'ocr_single_line',
+                            lambda image: '点击空白处关闭' if device.page == 'popup' else '')
+        monkeypatch.setattr(main, 'handle_reward', lambda: False)
+        monkeypatch.setattr(main, 'ui_goto_main', lambda: None)
+        return panel.claim_explore_rewards(main, 101000, **kwargs), device
+
+    @pytest.mark.parametrize('waits', [(10,), (1,), (2, 3, 7), tuple(range(1, 11))])
+    def test_all_that_wait(self, clock, monkeypatch, waits):
+        claimed, device = self.claim(clock, monkeypatch, waits, max_claims=12)
+        assert claimed == len(waits) and not device.waits
+
+    def test_a_tap_that_got_lost(self, clock, monkeypatch):
+        claimed, device = self.claim(clock, monkeypatch, (9,), missed=1)
+        assert claimed == 1 and not device.waits
+
+    def test_nothing_waits(self, clock, monkeypatch):
+        """The page is not opened for that, the list would be dragged to its end for nothing"""
+        claimed, device = self.claim(clock, monkeypatch, ())
+        assert claimed == 0 and device.page == 'panel' and not device.drags and not device.clicks
 
 
 class TestWorldFacilities:

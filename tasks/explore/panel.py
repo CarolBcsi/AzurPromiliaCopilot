@@ -23,9 +23,10 @@ from alasio.logger import logger
 from assets.explore.asset import EXPLORE_PANEL_CHECK
 from assets.map.bigmap.asset import BIGMAP_EXPLORE
 from module.base.button import ClickButton
-from module.base.words import has_any_word
+from module.base.words import has_any_word, new_kanji
 from module.ocr.ocr import Ocr
-from tasks.base.popup import EXPLORE_SECRET_CLOSE, OCR_CLICK_BLANK
+from module.ui.draggable_list import DragList
+from tasks.base.popup import EXPLORE_SECRET_CLOSE, OCR_CLICK_BLANK, OCR_EXPLORE_SECRET
 from tasks.explore.collectibles import (
     BIGMAP_EXPLORE_BUTTON,
     PUZZLE_OBJECT_KINDS,
@@ -51,14 +52,19 @@ OCR_EXPLORE_WUMI = Ocr((1022, 234, 1122, 268), name='OCR_EXPLORE_WUMI')
 OCR_EXPLORE_ASTRAXIOM = Ocr((1140, 234, 1244, 268), name='OCR_EXPLORE_ASTRAXIOM')
 OCR_EXPLORE_ACCORDION = Ocr((770, 270, 1255, 715), name='OCR_EXPLORE_ACCORDION')
 OCR_EXPLORE_PLANE_LV = Ocr((545, 615, 705, 695), name='OCR_EXPLORE_PLANE_LV')
-# Regional exploration reward dialog (`城邦秘藏` / `山谷秘藏`, live-calibrated 2026-12-06):
-# Gold-bordered claimable reward cards sit in the right column (x=795..1235, y=300..590) with a red
-# notification dot near x=1224..1238 along each claimable card's upper-right edge.
-EXPLORE_REWARD_CARD_ROWS = (
-    ClickButton((860, 355, 1120, 420), name='EXPLORE_REWARD_CARD_1'),
-    ClickButton((860, 490, 1120, 555), name='EXPLORE_REWARD_CARD_2'),
-    ClickButton((860, 210, 1120, 275), name='EXPLORE_REWARD_CARD_0'),
-)
+# The red mark on the gift of the panel while a level reward waits
+EXPLORE_REWARD_MARK = (690, 434, 726, 470)
+# 城邦秘藏 / 山谷秘藏: a card a level, from level 1 on, three in view. Those taken are grey, one that waits has a golden
+# border and a red mark at its upper right corner. The card under the list stands still, no drag that starts on it moves
+# the list (12-28): it is the 星临弦响 of the map, the finger stays on the numbers of the levels above it
+EXPLORE_REWARD_LIST = DragList('EXPLORE_REWARD_LIST', area=(800, 186, 1210, 550), drag_vector=(0.7, 0.8),
+                               drag_area=(806, 200, 960, 540))
+# Left and right end of the border that is looked at, and of the mark
+EXPLORE_REWARD_BORDER, EXPLORE_REWARD_CARD_MARK = (860, 1170), (1212, 1244)
+# From the border of a card to where it is tapped, between its level and its items
+EXPLORE_REWARD_TAP = (925, 30, 960, 60)
+# Where the border may be: in the list, whole enough to be tapped, and the card under it
+EXPLORE_REWARD_ROWS = ((184, 490), (570, 600))
 EXPLORE_REWARD_BLANK_TAP = ClickButton((560, 620, 680, 665), name='EXPLORE_REWARD_BLANK_TAP')
 
 _RATIO_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
@@ -671,27 +677,39 @@ def read_explore_region_panel(image, plane: int, *, title: Optional[str] = None)
     )
 
 
+def red_mark(image, area) -> bool:
+    """
+    Returns:
+        bool: If the red mark of the game for something to claim is in an area
+    """
+    x1, y1, x2, y2 = area
+    crop = image[max(y1, 0):y2, x1:x2].astype(int)
+    red, green, blue = crop[..., 0], crop[..., 1], crop[..., 2]
+    # 80 px on a card, 108 on the gift, 0 on the pages without (12-28)
+    return int(((red > 190) & (red - green > 90) & (red - blue > 90) & (abs(green - blue) < 40)).sum()) >= 30
+
+
 def find_claimable_explore_reward_card(image) -> Optional[ClickButton]:
     """
-    Detect a claimable regional exploration level card in `城邦秘藏` / `山谷秘藏` by checking for
-    the bright golden card border (R >= 220, G >= 165, B <= 90) & red notification dot along the
-    right column `(x=790..1240, y=180..620)`. Returns the card ClickButton, or None if none claimable.
+    A level reward of 城邦秘藏 / 山谷秘藏 that waits: the golden line on top of its card with the red mark at its end.
+
+    Args:
+        image (np.ndarray): RGB, 1280x720
+
+    Returns:
+        ClickButton | None: Where to tap it, the uppermost in view
     """
-    if image is None or getattr(image, 'ndim', 0) < 3:
+    if image is None or getattr(image, 'ndim', 0) < 3 or image.shape[0] < 720 or image.shape[1] < 1280:
         return None
-    if image.shape[0] < 620 or image.shape[1] < 1245:
-        return None
-    for card in EXPLORE_REWARD_CARD_ROWS:
-        y1 = max(0, card.area[1] - 58)
-        y2 = min(image.shape[0], card.area[1] - 18)
-        # Red exclamation dot sits at top-right corner of each claimable card (x=1215..1240)
-        dot = image[y1:y2, 1212:1242]
-        red_px = int(((dot[:, :, 0] > 195) & (dot[:, :, 1] < 95) & (dot[:, :, 2] < 95)).sum())
-        # Bright golden horizontal top border across x=820..1180
-        border = image[y1 + 8:y2 + 8, 820:1180]
-        gold_px = int(((border[:, :, 0] > 220) & (border[:, :, 1] > 165) & (border[:, :, 2] < 95)).sum())
-        if red_px >= 12 or gold_px >= 180:
-            return card
+    x1, x2 = EXPLORE_REWARD_BORDER
+    m1, m2 = EXPLORE_REWARD_CARD_MARK
+    strip = image[:, x1:x2].astype(int)
+    gold = ((strip[..., 0] > 220) & (strip[..., 1] > 150) & (strip[..., 2] < 110)).mean(axis=1)
+    for top, bottom in EXPLORE_REWARD_ROWS:
+        for y in range(top, bottom):
+            if gold[y] > 0.8 and red_mark(image, (m1, y - 16, m2, y + 16)):
+                left, up, right, down = EXPLORE_REWARD_TAP
+                return ClickButton((left, y + up, right, y + down), name='EXPLORE_REWARD_CARD')
     return None
 
 
@@ -721,16 +739,98 @@ def _open_explore_panel_from_bigmap(wc, plane: int) -> bool:
     return False
 
 
+def _explore_panel_leave(wc):
+    if hasattr(wc, 'close_overlay_to_main'):
+        wc.close_overlay_to_main(timeout=12.0, settle=0.8)
+    wc.ui_goto_main()
+
+
+def explore_reward_waits(wc) -> bool:
+    """
+    Pages:
+        in: 探索度 panel
+    """
+    # The panel may still be opening
+    return any(red_mark(wc.device.image, EXPLORE_REWARD_MARK) for _ in wc.loop(timeout=Timer(1.5, count=3)))
+
+
+def explore_reward_take(wc, card) -> bool:
+    """
+    Tap a card and close what it shows: 获得, 点击空白, or the page of a new 外观, which is left with 返回 (level 10 of
+    弗利斯城邦 has a mount skin, 12-28).
+
+    Args:
+        wc (WorldCollectibles):
+        card (ClickButton): Of find_claimable_explore_reward_card()
+
+    Returns:
+        bool: If it was claimed, and the list is on the screen again
+
+    Pages:
+        in: 城邦秘藏 / 山谷秘藏
+        out: 城邦秘藏 / 山谷秘藏
+    """
+    # What a card gave comes up to a second after its border is gone
+    settle = Timer(1.5, count=3).start()
+    # From then on a card at this place is the next one
+    given = False
+    for _ in wc.loop(timeout=30):
+        image = wc.device.image
+        # JP 任意の場所をタップして閉じる
+        blank = OCR_CLICK_BLANK.ocr_single_line(image).replace(' ', '')
+        if has_any_word(blank, '空白', '继续', '关闭', '解锁', 'タップ'):
+            wc.click_interval(EXPLORE_REWARD_BLANK_TAP, interval=1.0)
+            given = True
+            settle.reset()
+            continue
+        if wc.handle_reward():
+            given = True
+            settle.reset()
+            continue
+        found = None if given else find_claimable_explore_reward_card(image)
+        if found is not None and abs(found.area[1] - card.area[1]) < 10:
+            wc.click_interval(card, interval=3)
+            settle.reset()
+            continue
+        if not explore_secret_open(image):
+            settle.reset()
+            continue
+        if settle.reached():
+            # A level each: no click on a stuck screen
+            wc.device.click_record_remove(card)
+            wc.device.click_record_remove(EXPLORE_REWARD_BLANK_TAP)
+            return True
+    logger.warning('ExploreReward: the list did not come back after a claim')
+    return False
+
+
+def explore_secret_open(image) -> bool:
+    """
+    Returns:
+        bool: If 山谷秘藏 / 城邦秘藏 is on the screen, JP 谷の秘宝 / 都市の秘蔵品
+    """
+    secret = new_kanji(OCR_EXPLORE_SECRET.ocr_single_line(image).replace(' ', ''))
+    return any(word in secret for word in ('秘蔵', 'の秘宝'))
+
+
 def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
     """
     Claim all ready regional exploration level rewards (`城邦秘藏` / `山谷秘藏`, explore_map_reward.json)
     on `plane` (100% safe gold, EXP books, Star-Link cards, and regional flight/exploration unlocks;
     zero selector boxes). Uses screenshot-driven state checks with zero fixed sleeps.
+
+    Until 0.4.67 only the levels in view were looked at, 1 to 3: whoever had taken those got no other (owner 12-28,
+    level 10 waited since 12-24 at least).
     """
     plane_obj = MapPlane.find(plane)
     pid = plane_obj.id
     if not _open_explore_panel_from_bigmap(wc, pid):
         wc.ui_goto_main()
+        return 0
+
+    if not explore_reward_waits(wc):
+        logger.info(f'ExploreReward: nothing waits on {plane_obj.cn}')
+        _explore_panel_leave(wc)
         return 0
 
     # Open the reward modal (`城邦秘藏` / `山谷秘藏`) and wait until region header leaves screen
@@ -745,33 +845,15 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
 
     claimed = 0
     if modal_open:
-        if hasattr(wc.device, 'stuck_record_clear'):
-            wc.device.stuck_record_clear()
-        settle_timer = Timer(1.8, count=3).start()
-        for _ in wc.loop(timeout=35):
-            # Dismiss reward-obtained / milestone-unlock celebration cards (e.g. 弗利斯飞行解锁)
-            blank_txt = OCR_CLICK_BLANK.ocr_single_line(wc.device.image).replace(' ', '')
-            # JP 任意の場所をタップして閉じる
-            if has_any_word(blank_txt, '空白', '继续', '关闭', '解锁', 'タップ'):
-                if wc.click_interval(EXPLORE_REWARD_BLANK_TAP, interval=1.0):
-                    settle_timer.reset()
-                continue
-            card = find_claimable_explore_reward_card(wc.device.image)
-            if card is not None and claimed < max_claims:
-                if wc.click_interval(card, interval=1.8):
-                    logger.info(f'ExploreReward: claiming {plane_obj.cn} tier via {card.name}')
-                    claimed += 1
-                    # `max_claims` bounds them: the next tier moves to the same card, with one tap to close between
-                    if hasattr(wc.device, 'click_record_remove'):
-                        wc.device.click_record_remove(card)
-                        wc.device.click_record_remove(EXPLORE_REWARD_BLANK_TAP)
-                    settle_timer.reset()
-                continue
-            if claimed and wc.click_interval(EXPLORE_REWARD_BLANK_TAP, interval=1.5):
-                # Absorb milestone cards without bottom '点击空白' text once before settling
-                continue
-            if settle_timer.reached():
+        while claimed < max_claims:
+            # The page opens at level 1 whatever waits, and after a claim the list may stand somewhere else
+            card = EXPLORE_REWARD_LIST.insight(wc, lambda: find_claimable_explore_reward_card(wc.device.image))
+            if card is None or not explore_reward_take(wc, card):
                 break
+            claimed += 1
+            logger.info(f'ExploreReward: claimed {claimed} on {plane_obj.cn}')
+        if not claimed:
+            logger.warning(f'ExploreReward: a reward waits on {plane_obj.cn}, no card of it was found')
 
         # Explicitly close the 山谷秘藏 / 城邦秘藏 modal X before returning to page_main
         for _ in wc.loop(timeout=4):
@@ -782,11 +864,7 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
                 break
             wc.click_interval(EXPLORE_SECRET_CLOSE, interval=1.2)
 
-    if claimed:
-        logger.info(f'ExploreReward: claimed {claimed} tier(s) on {plane_obj.cn}')
-    if hasattr(wc, 'close_overlay_to_main'):
-        wc.close_overlay_to_main(timeout=12.0, settle=0.8)
-    wc.ui_goto_main()
+    _explore_panel_leave(wc)
     return claimed
 
 

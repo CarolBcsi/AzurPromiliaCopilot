@@ -670,6 +670,8 @@ class TestExplore:
         from tasks.explore import panel as module
         main = make(UI, clock, 'Explore')
         state = {'left': 8, 'popup': False}
+        monkeypatch.setattr(module, 'explore_reward_waits', lambda wc: True)
+        monkeypatch.setattr(module, 'explore_secret_open', lambda image: not state['popup'])
 
         def click(button):
             if button.name == 'EXPLORE_CARD':
