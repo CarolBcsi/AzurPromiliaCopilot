@@ -1264,10 +1264,11 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'is_picture_late', late)
         monkeypatch.setattr(kibo, 'field_attack', lambda taps=3: attacks.append(len(looks)))
         monkeypatch.setattr(kibo, 'field_tap', lambda button: None)
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: ['p'])
+        plain = KiboPlate(icon=(620, 290), similarity=.8, level=True)
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: [plain])
         # The first attack ends it
         monkeypatch.setattr(kibo, 'farm_special_near', lambda: bool(attacks))
-        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [EnemyBar(600, 300, 60, 6)])
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near: [EnemyBar(600, 300, 60, 6)])
         monkeypatch.setattr(kibo, 'farm_kill_plates', lambda: [])
         monkeypatch.setattr(kibo, 'special_clear_scan', lambda: True)
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
@@ -1315,6 +1316,7 @@ class Hunt:
     """A plain 小浮蝶 before her, a second between two looks. `looks`: (plates, bars) of each in turn, the last stays"""
     PLATE = KiboPlate(icon=(640, 300), similarity=.8, level=True)
     # Its icon 11 px below the edge, a 小黑小白 beside her (live 12-28 19:17:15)
+    BESIDE = KiboPlate(icon=(760, 300), similarity=.8, level=True)
     TOP = KiboPlate(icon=(479, 11), similarity=.8, scale=2.8, level=True)
     BAR = EnemyBar(600, 280, 60, 6)
     SPOT = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000, position=(0., 0.),
@@ -1331,9 +1333,9 @@ class Hunt:
         monkeypatch.setattr(farm_module, 'KILL_ATTACK_INTERVAL', 0.)
         monkeypatch.setattr('tasks.kibo.plate.guard_plates', lambda image: [])
         monkeypatch.setattr('tasks.kibo.plate.guard_levels', self.levels)
-        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: self.bars)
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near: self.bars)
         # The one at the top is read as nothing, its name is cut off
-        monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '小浮蝶' if plate is self.PLATE else '')
+        monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '' if plate is self.TOP else '小浮蝶')
         monkeypatch.setattr('tasks.kibo.shiny.plate_name_width', lambda image, plate: 36)
         monkeypatch.setattr('tasks.kibo.shiny.name_is_plain', lambda name, width, names: name == '小浮蝶')
         monkeypatch.setattr('tasks.kibo.shiny.plate_word', lambda image, plate: '')
@@ -1398,6 +1400,13 @@ def test_no_strike_without_a_scan_that_saw_nothing(monkeypatch, scan, lang, done
     assert hunt.kill() == 'unsure' and hunt.done == done
 
 
+def test_one_of_two_plain_ones_is_struck_beside_the_other(monkeypatch):
+    two, one = ([Hunt.PLATE, Hunt.BESIDE], []), ([Hunt.BESIDE], [Hunt.BAR])
+    # Its bar came where its plate went. Once it is gone the other one is as good
+    hunt = Hunt(monkeypatch, [two] * 4 + [one] * 3 + [([], [])] * 6)
+    assert hunt.kill() == 'killed' and hunt.done.count('strike') == 5
+
+
 @pytest.mark.parametrize('looks, strikes', [
     # A bar elsewhere, one that comes back after two looks without any, and one that was not there with its plate
     ([PLAIN, BARE, ([], [EnemyBar(200, 280, 60, 6)])], 3),
@@ -1406,6 +1415,11 @@ def test_no_strike_without_a_scan_that_saw_nothing(monkeypatch, scan, lang, done
     # One that comes after another one was seen near the top, and a second bar
     ([PLAIN, BARE, ([Hunt.TOP], [Hunt.BAR])], 3),
     ([PLAIN, BARE, ([], [Hunt.BAR, EnemyBar(700, 280, 60, 6)])], 3),
+    # The one that was read still has its plate: the blow hit one beside it that no look showed
+    ([PLAIN, ([Hunt.PLATE], [Hunt.BAR])], 2),
+    ([PLAIN, ([Hunt.PLATE], [EnemyBar(200, 280, 60, 6)])], 2),
+    # The first bar is not where its plate was
+    ([PLAIN, ([], [EnemyBar(200, 280, 60, 6)])], 2),
 ])
 def test_only_the_bar_of_the_one_that_was_read(monkeypatch, looks, strikes):
     # Three looks before the lock-on, the last of them is the first of the bout

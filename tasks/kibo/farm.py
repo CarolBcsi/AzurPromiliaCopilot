@@ -146,8 +146,9 @@ RELOAD_PATIENCE = 90
 # Shiny hunt: seconds of basic attacks at a plain kibo before it is left to star-link, and between two attacks
 KILL_SECONDS = 15
 KILL_ATTACK_INTERVAL = 0.35
-# In the bout a kibo has a bar without a name. It is the one that was read as long as it stands within so many px of the
-# last look, and was away for so many seconds at most
+# In the bout a kibo has a bar without a name instead of its plate. It is the one that was read if that came where a
+# plate went, and as long as it stands within so many px of the last look and was away for so many seconds at most. Not
+# measured yet, the log tells both
 KILL_BAR_PX = 160
 KILL_BAR_SECONDS = 1.5
 # Seconds before the next run when a run found its spots empty in a row
@@ -2117,8 +2118,8 @@ class KiboFarmMixin(WalkLimitMixin):
         limit = Timer(KILL_SECONDS).start()
         quiet = Timer(2, count=4)
         attack = Timer(KILL_ATTACK_INTERVAL)
-        # When its plate was read last, and (x, y, when) of its bar
-        read, known = time.time(), None
+        # Where the plates were on the last look without a bar, when that was, and (x, y, when) of its bar
+        shown, read, known = [plate.icon for plate in second], time.time(), None
         try:
             for _ in self.loop():
                 if limit.reached():
@@ -2131,18 +2132,26 @@ class KiboFarmMixin(WalkLimitMixin):
                 if plates and self.farm_plates_plain(names) is None:
                     logger.warning('A plate not surely plain in the fight, attacks stop')
                     return 'unsure'
-                bars = enemy_bars(image)
+                # Those beside her too, half under the minimap
+                bars = enemy_bars(image, near=True)
                 if len(bars) > 1:
                     logger.warning('A second kibo joined the fight, attacks stop')
                     return 'unsure'
-                read = now if plates else read
                 if bars:
                     x, y = bars[0].x, bars[0].y
-                    if not plates and (now - (known[2] if known else read) > KILL_BAR_SECONDS
-                                       or known and math.dist(known[:2], (x, y)) > KILL_BAR_PX):
+                    before, at = ([known[:2]], known[2]) if known else (shown, read)
+                    off = min((math.dist(place, (x, y)) for place in before), default=math.inf)
+                    logger.info(f'Bar at {x}, {y}, {off:.0f} px from {"itself" if known else "a plate"} '
+                                f'{now - at:.1f}s ago, {len(plates)} of {len(shown)} plates')
+                    # With every plate still up it is the bar of one beside it that no look showed
+                    if (off > KILL_BAR_PX or now - at > KILL_BAR_SECONDS
+                            or not known and len(plates) >= len(shown)):
                         logger.warning('Not surely the bar of the kibo that was read, attacks stop')
                         return 'unsure'
                     known = x, y, now
+                elif plates:
+                    # Calm again, or not hit yet
+                    shown, read, known = [plate.icon for plate in plates], now, None
                 if not plates and not bars:
                     quiet.start()
                     if quiet.reached():
