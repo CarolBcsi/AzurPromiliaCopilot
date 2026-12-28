@@ -10,9 +10,10 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.grow.kibo.asset import FEED_CHECK
+from assets.grow.kibo.asset import FEED_CHECK, TEAM_CHECK
 from assets.kibo.box.asset import RELEASE_PAGE_CHECK
 from assets.kibo_grow.asset import ITEM_TIP, PARTNER_CHECK, TRAIN_HELP
+from module.base.button import get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from module.config.config_file import ConfigFile
@@ -88,6 +89,46 @@ class TestPages:
         assert main.train_marked() and main.appear(FEED_CHECK) and not main.appear(TRAIN_HELP)
         species, _, score = main.feed_kibo_parse()
         assert (species, score) == (BUG, 6012)
+
+    @image('kibo_grow/jp_feed_bright.webp')
+    def test_feed_bright(self, main: KiboGrow):
+        """A bright kibo behind the title, JP 12-28: the page was not known, and each loop on it waited to its end"""
+        assert main.appear(FEED_CHECK) and main.fruits_gone() and not main.fruits_shown()
+        species, level, score = main.feed_kibo_parse()
+        assert (species.cn, level, score) == ('森彩灵蝶', 65, 9427)
+        # Over grounds between that one and the dark one of test_feed()
+        bright, dark = frame('jp_feed_bright'), frame('jp_train_feed')
+        for share in (0.25, 0.5, 0.75):
+            main.device.set_image((bright * share + dark * (1 - share)).astype('uint8'))
+            assert main.appear(FEED_CHECK), share
+
+    @image('team/jp_squad_page.webp')
+    def test_squad_title(self, main: KiboGrow):
+        """编队 with a tree behind the title: 0.84 of the one template, cut wide with a kibo and the sky in it"""
+        assert main.appear(TEAM_CHECK) and not main.appear(FEED_CHECK)
+        # The list of the squads over it is another page
+        main.device.set_image(image_load(str(ROOT / 'collection/kibo_skill/jp_squad_list_bottom.webp')))
+        assert not main.appear(TEAM_CHECK)
+
+    def test_feed_others(self):
+        """No other JP page comes near the title: a feeding spends"""
+        templates = get_button(FEED_CHECK).templates
+        feeding = ('jp_train_feed', 'jp_feed_bright')
+        files = [file for name in ('kibo_grow', 'kibo', 'kibo_skill', 'team') for file in
+                 sorted((ROOT / 'collection' / name).glob('jp_*.webp')) if file.stem not in feeding]
+        assert len(files) > 30
+        for file in files:
+            picture = image_load(str(file))
+            for template in templates:
+                assert template.match(picture, similarity=0).similarity < 0.65, file.stem
+
+    def test_feed_cn(self):
+        """The CN title keeps its two templates and the common limit"""
+        set_game_lang('cn')
+        templates = get_button(FEED_CHECK).templates
+        assert [template.similarity for template in templates] == [0.85, 0.85]
+        for name in ('feed_bat', 'potential_feed'):
+            assert any(template.match(frame(name)) for template in templates), name
 
     @image('kibo_grow/feed_bat.webp')
     def test_no_mark(self, main: KiboGrow):

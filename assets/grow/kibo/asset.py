@@ -21,7 +21,8 @@ FEED_BUTTON = Asset(
         ),
     )
 )
-# 奇波喂食: the title
+# 奇波喂食: the title, the scene and the kibo shine through behind it. JP: over a bright one the template of a dark one
+# makes 0.81 (12-28), so there is one of each
 FEED_CHECK = Asset(
     path=_path_, name='FEED_CHECK',
     match=Template.match_template_luma,
@@ -37,6 +38,10 @@ FEED_CHECK = Asset(
         Template(
             lang='jp', area=(76, 26, 186, 52), color=(145, 152, 136)
             # source='~jp_feed.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(76, 26, 186, 52), color=(161, 182, 179)
+            # source='~jp_feed_bright.webp'
         ),
     )
 )
@@ -152,7 +157,7 @@ MENU_GOTO_KIBO = Asset(
         ),
     )
 )
-# 编队, here the kibo of a team member: the title
+# 编队, here the kibo of a team member: the title. JP: cut close, the scene behind it and the kibo in front of that move
 TEAM_CHECK = Asset(
     path=_path_, name='TEAM_CHECK',
     match=Template.match_template_luma,
@@ -162,8 +167,12 @@ TEAM_CHECK = Asset(
             # source='~s26_kibo_from_char.webp'
         ),
         Template(
-            lang='jp', area=(29, 16, 129, 61), color=(156, 173, 175)
+            lang='jp', area=(36, 22, 124, 54), color=(163, 179, 183)
             # source='~page_team.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(36, 22, 124, 54), color=(122, 134, 128)
+            # source='~jp_team_tree.webp'
         ),
     )
 )
