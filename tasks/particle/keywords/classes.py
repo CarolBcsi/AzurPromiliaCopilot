@@ -27,6 +27,8 @@ class ParticleCamp(Keyword):
     # If a kibo of it may begin a fight before it is hit, by its behaviour in the game: it runs after her, is frightened
     # by her or attacks. One that only walks away from her ('escape' in world_ai, 175 places) does not count
     wary: bool
+    # Item ids of the kibo products its kibo drop, besides the particles. Each gives one for sure when it is defeated
+    products: Tuple[int, ...] = ()
 
     def yield_of(self, step=0):
         """

@@ -68,6 +68,7 @@ from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord, respawn_time
 from tasks.map.route.target import select_targets
 from tasks.map.world.world import DONE, FAILED, SKIP, World
+from tasks.particle.drop import drop_products
 from tasks.particle.gate import CampGate
 from tasks.particle.lock import SPECIAL_SIGNS, ParticleLock
 from tasks.particle.plan import (
@@ -215,6 +216,8 @@ HIT_SECONDS = 15
 MISSED_BURSTS = 2
 STEP_SIZE = 1.35
 STEP_SECONDS = .8
+# Between two looks at the lines that say what was got (drop.py), one stays for about 3 s
+DROP_SECONDS = 1.
 # A short push towards a kibo of the camp that is not locked on, before it is attacked: she looks there then
 AIM_SECONDS = .3
 # Seconds until the star is gone after a lock-on is let go
@@ -437,6 +440,13 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     # What the last looks before a hit said (field_start_held), and how long they took
     _particle_held = None
     _particle_held_seconds = 0.
+    # Species of the kibo of the camps on the last look that read one, those of them she struck at, the products named
+    # on the last look at the lines and when it was, and the camps around of which one fell to her (particle_fell_look)
+    _particle_own_species = frozenset()
+    _particle_struck = frozenset()
+    _particle_drops = frozenset()
+    _particle_drops_at = 0.
+    _particle_fell = ()
 
     """
     Settings
@@ -693,6 +703,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_why = Counter()
         self._particle_held, self._particle_held_seconds = Counter(), 0.
         self._particle_shown = ()
+        self._particle_own_species = self._particle_struck = self._particle_drops = frozenset()
+        self._particle_drops_at, self._particle_fell = 0., ()
         self.particle_lock_reset(target)
         camp = target_camp(target) if target is not None else None
         if camp is None:
@@ -777,7 +789,11 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if gate is None:
             return seen
         if not self._field_starting:
-            return self.particle_fight_plates(seen)
+            unsure = self.particle_fight_plates(seen)
+            if not enemy_bars(self.device.image):
+                # Reading takes up to 0.6 s: not while one fights her
+                self.particle_fell_look(self.device.image)
+            return unsure
         star = lock_star(self.device.image)
         self.particle_lock_look(star)
         gate.look(self.device.image, self.particle_shown_at(), seen)
@@ -801,7 +817,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             # A plate that is not read keeps nothing back then
             unsure, self._particle_unsure = [], ()
             self._field_kibo_at = self._field_special_at
-        if any(gate.is_own(self.device.image, plate) for plate in seen):
+        own = {gate.species(self.device.image, plate) for plate in seen if gate.is_own(self.device.image, plate)}
+        if own:
+            self._particle_own_species = frozenset({gate.locked} if gate.locked in own else own)
             self._particle_own_read = self._particle_step = now, self._particle_looks
             self._particle_star_walks = 0
         elif seen and gate.sure and (not self._particle_others
@@ -822,7 +840,38 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if gate.locked and not self._field_own and gate.locked not in gate.names.values():
             # A kibo of no camp is locked on, nothing comes of waiting beside it
             self._field_idle = True
+        if not self._field_own:
+            # Else she strikes now, that look is read after it
+            self.particle_fell_look(self.device.image)
+        if self.is_particle_camp_fallen(self._particle_camps[0]):
+            # Nobody is left to strike
+            self._field_own, self._field_idle = False, True
         return unsure
+
+    def particle_fell_look(self, image):
+        """
+        Read if a kibo of a camp fell: a line with a product of the kibo she struck at, that was not there on the look
+        before. On 12-28 the first strike beat the only kibo of a camp, no fight was ever seen and the visit was
+        counted as empty. It tells what to count, never what to strike.
+        """
+        now = time.time()
+        if not self._particle_struck or self._particle_fell or now - self._particle_drops_at < DROP_SECONDS:
+            return
+        self._particle_drops_at = now
+        before, self._particle_drops = self._particle_drops, drop_products(image)
+        new = self._particle_drops - before
+        self._particle_fell = tuple(camp for camp in self._particle_camps
+                                    if new & set(camp.products) and self._particle_struck & set(camp.species))
+        if self._particle_fell:
+            logger.attr('ParticleFell', f'{" / ".join(f"{camp.id} {camp.cn}" for camp in self._particle_fell)}, '
+                                        f'got {sorted(new)}')
+
+    def is_particle_camp_fallen(self, camp):
+        """
+        Returns:
+            bool: If the kibo that fell was the only one of the camp
+        """
+        return self._particle_fell == (camp,) and camp.kind == 'enemy_fixed' and camp.members == 1
 
     def particle_fight_plates(self, seen):
         """
@@ -1149,7 +1198,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         star, target = lock_star(self.device.image), self._particle_target
         if self._particle_attacks == MISSED_BURSTS:
             self._particle_missed = self.device.image.copy()
+        before = self.device.image.copy()
         super().field_attack(taps)
+        self.particle_strike(before)
         degree = 0. if star is None else math.degrees(math.atan((star[0] - SCREEN_CENTRE_X) / FOCAL_PX))
         if self._particle_blind:
             # How far it is off is not known
@@ -1159,6 +1210,21 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
               or star is not None and target is not None and 0. < target[2] <= STEP_SIZE):
             # The burst before did not start a fight either, or it is still far off: closer for the next one
             self.particle_walk(degree, STEP_SECONDS)
+
+    def particle_strike(self, before):
+        """
+        Remember what she struck at, and the lines that were there before
+
+        Args:
+            before (np.ndarray): The look before the strike. Read after it, a strike waits for nothing
+        """
+        if self._particle_blind or not self._particle_camps or self._particle_camps[0].kind == 'boss':
+            return
+        if self._particle_struck:
+            self.particle_fell_look(before)
+        else:
+            self._particle_drops = drop_products(before)
+        self._particle_struck |= self._particle_own_species
 
     def particle_own_look(self, seen, star):
         """
@@ -1440,6 +1506,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         """
         if self.particle_time_over():
             logger.info(f'Camp: {time.time() - self._particle_since:.0f} s without a fight')
+            return False
+        if self._particle_camps and self.is_particle_camp_fallen(self._particle_camps[0]):
+            logger.info('Camp: its only kibo fell')
             return False
         self._particle_same = 0
         if self._field_own:
@@ -1891,6 +1960,17 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             logger.info('Nothing here, the fight on the way was the camp')
             result = 'win'
         self.particle_beaten_on_way = None
+        fell = self._particle_fell if result in ('none', 'left') and not is_elite(target) else ()
+        away = result == 'left'
+        if fell and self.is_particle_camp_fallen(camp):
+            logger.attr('ParticleCamp', f'{result}, its only kibo fell')
+            result = 'win'
+        elif fell:
+            # Not the camp: the others of it may stand there, or it was one of the camp beside it
+            self.particle_gain.add_kibo(fell[0])
+            logger.attr('ParticleCamp', f'{result}, one fallen')
+            self.particle_empty = ()
+            return SKIP
         logger.attr('ParticleCamp', result)
         self.particle_empty = (*self.particle_empty, target) if result == 'none' else ()
         if result == 'none' and self.is_particle_elsewhere():
@@ -1910,9 +1990,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 logger.attr('EliteToday', f'{boss.cn} {record.add(boss.id)}/{BOSS_DAILY_LIMIT}')
                 record.save()
                 self.particle_elite_look()
-            logger.attr('ParticleFarmCleared', f'{self.particle_gain.cleared}, about {self.particle_gain.total} '
-                                               f'particles')
-            if camp is not None:
+            logger.attr('ParticleFarmCleared', f'{self.particle_gain.cleared} and {self.particle_gain.kibo} single '
+                                               f'kibo, about {self.particle_gain.total} particles')
+            if camp is not None and not away:
                 self.particle_neighbours(target)
             return DONE
         if result == 'retreat':
