@@ -207,6 +207,45 @@ class TestBlind:
         assert task.rare_visit(CITY, limit()) is False
         assert task.rare_record.row(CITY)['state'] == 'done' and not task.went
 
+    def test_a_late_notice(self):
+        """After every place was looked at in vain: one message, and all of them again as with any notice"""
+        task = self.task()
+        task.rare_visit(CITY, limit())
+        task.went.clear()
+        task.card = True
+        assert task.rare_visit(CITY, limit()) is False
+        assert task.reports == ['seen', 'left'] and task.threshold == rare.LOOK_METRES
+        assert sorted(task.went) == list(range(7)) and task.rare_record.row(CITY)['state'] == 'none'
+        # That one is the end
+        task.went.clear()
+        assert task.rare_visit(CITY, limit()) is False
+        assert not task.went and task.reports == ['seen', 'left']
+
+    def test_a_late_notice_half_way(self):
+        task = self.task()
+        task.rare_visit(CITY, limit(0))
+        row = task.rare_record.row(CITY)
+        row['visited'] += [0, 1, 2]
+        row['failed'] += [3]
+        task.card = True
+        task.rare_visit(CITY, limit())
+        assert sorted(task.went) == list(range(7)) and task.reports == ['seen', 'left']
+
+    def test_a_late_notice_of_a_found_one(self):
+        """Its place stays, and the end of the notice is its end from then on, also if the search is off meanwhile"""
+        x, _, z = RARE_SPOTS[CITY][3][1]
+        task = self.task(kibo=(x, z))
+        task.result = 'left'
+        task.rare_visit(CITY, limit())
+        task.card = True
+        task.config.override(KiboRare_Search='notify')
+        task.rare_visit(CITY, limit())
+        row = task.rare_record.row(CITY)
+        assert row['state'] == 'found' and row['notice'] and tuple(row['position']) == (x, z)
+        task.card = False
+        task.rare_visit(CITY, limit())
+        assert row['state'] == 'done'
+
     def test_not_looked_at(self):
         """A place whose big map did not open is looked at again"""
         task = self.task()

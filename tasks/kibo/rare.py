@@ -306,13 +306,21 @@ class KiboRare(SpecialKiboCatch):
         """
         record = self.rare_record
         row = record.row(plane)
-        if row['state'] == 'none' or record.is_over(plane):
+        blind_none = row['state'] == 'none' and not row.get('notice', True)
+        if row['state'] == 'none' and not blind_none or record.is_over(plane):
             return False
         cn, jp = MapPlane.find(plane).cn, MapPlane.find(plane).text('jp')
         self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn
         card = self.rare_card(plane)
         logger.attr('KiboRare', f'{cn}: {"unknown" if card is None else "here" if card else "none"}')
         if card is None:
+            return False
+        if card and not row.get('notice', True):
+            # A notice after a search without one: every place once more, from where the big map marks it
+            row.update(notice=True, visited=[], failed=[], state='' if blind_none else row['state'])
+            record.save()
+        elif blind_none:
+            logger.info(f'[KiboRare] {cn}: every place was looked at since the refresh')
             return False
         # Rows of 0.4.67 and before have a state only with a notice
         noticed = card or row.get('notice', bool(row['state']))
