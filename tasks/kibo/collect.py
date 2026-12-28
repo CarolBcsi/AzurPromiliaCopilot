@@ -86,6 +86,11 @@ MISSED_RETRY = 300
 # Visits in a row without a catch of the kibo there: the second one waits as long as an empty stop, after the last one
 # the stop is left for the day. Each visit costs up to five cards, eight at a good rate
 MISSED_VISITS = 3
+# Visits of a day that count as none of those: at a camp whose kibo disguise themselves the cards all came back or the
+# view stayed up, the kibo is still there; and at an elite never caught that was seen by its name. About one card of a
+# visit hits that one, at 51 % (羊面悍狼, live 12-28)
+UNCOUNTED_HIDDEN = 2
+UNCOUNTED_ELITE = 3
 # Results of a visit no card could fly at: they tell nothing of how hard the kibo is to get
 NOT_TRIED = ('no_card', 'card_unreadable', 'strong')
 # Species the way goes to at a time with the hardest to get first: for one alone she would go back and forth
@@ -335,6 +340,10 @@ class KiboCollectMixin:
     # Hour of the game clock at the last look in this round, None if not read; and if collect_hidden_over() looked
     game_hour = None
     _hidden_asked = False
+    # Stop key -> time.time() when it is worth its next visit, of those whose last one in this round did not count
+    collect_again = {}
+    # What the cards of this visit came to, KiboThrows results
+    _collect_thrown = ()
     # KiboSpecies id never caught -> when cards in this round likely caught one, see collect_likely()
     _collect_likely = {}
 
@@ -399,7 +408,8 @@ class KiboCollectMixin:
         """
         caught = 0
         full = 0
-        sighted = self.kibo_hidden_locked = False
+        sighted = self.kibo_hidden_locked = self.kibo_elite_seen = self.kibo_view_lost = False
+        self._collect_thrown = []
         # If the wanted one stood here, and the lock went to another kibo
         beside = False
         result = 'none'
@@ -417,6 +427,7 @@ class KiboCollectMixin:
             result = self.farm_wild_spot(stop, card=card, reserve=reserve, max_throws=max_throws, goal=goal,
                                          pack=caught > 0)
             self.collect_likely(stop, result)
+            self._collect_thrown += [row['result'] for row in self.throws_log]
             if self._throws_with('likely'):
                 self._farm_used |= {stop.key}
             logger.info(f'[KiboCollect] {stop.detail}: {result} {self.caught_kibo if result == "caught" else ""} '
@@ -523,6 +534,35 @@ class KiboCollectMixin:
         day = is_day(self.game_hour)
         return ({key for key, (visits, _) in rows.items() if not is_hidden_left(visits, day, proven)},
                 {key for key, (_, left) in rows.items() if not any(left)})
+
+    def collect_uncounted(self, stop, state, result):
+        """
+        A visit without a catch that says the kibo is there, or nothing at all, does not bring the stop nearer to
+        MISSED_VISITS: UNCOUNTED_ELITE and UNCOUNTED_HIDDEN times a day.
+
+        Args:
+            result (str): Of collect_visit()
+
+        Returns:
+            int: Seconds until its next visit, 0 if this one counts
+        """
+        if result not in ('missed', 'refunded', 'hidden'):
+            return 0
+        if self.kibo_elite_seen:
+            # It is there, or back by then
+            most, wait = UNCOUNTED_ELITE, min(stop.reborn_seconds or MISSED_RETRY, EMPTY_RETRY)
+        elif self.farm_hidden_here(stop) and (
+                self.kibo_view_lost or self._collect_thrown and set(self._collect_thrown) == {'miss_refunded'}):
+            most, wait = UNCOUNTED_HIDDEN, MISSED_RETRY
+        else:
+            return 0
+        times = state.uncounted.get(stop.key, 0)
+        if times >= most:
+            return 0
+        state.uncounted[stop.key] = times + 1
+        logger.info(f'[KiboCollect] 这次不算，{wait // 60} 分钟后再来 / this visit does not count '
+                    f'({times + 1}/{most} today), again in {wait // 60} min')
+        return wait
 
     def collect_new_here(self, stop):
         """
@@ -833,7 +873,7 @@ class KiboCollectMixin:
         caught = 0
         # Stops left in a fight in this round, and those left out of it: high above the ground, no place shows them
         barred, unseen = set(), set()
-        self.game_hour, self._hidden_asked = None, False
+        self.game_hour, self._hidden_asked, self.collect_again = None, False, {}
         unreached = 0
         if first or more:
             for stop in stops:
@@ -898,7 +938,11 @@ class KiboCollectMixin:
             # Nothing is known of the kibo of the stop beside a special kibo, with a bar that may be an enemy's, where a
             # name was not read, where it may lie in disguise, and where a camp up high is not in sight
             unknown = result in ('special', 'bar', 'unnamed', 'hidden') or result == 'none' and self.kibo_unsure()
-            if result == 'hidden' and not near_only:
+            self.collect_again.pop(stop.key, None)
+            again = 0 if near_only else self.collect_uncounted(stop, state, result)
+            if again:
+                pass
+            elif result == 'hidden' and not near_only:
                 state.hidden.setdefault(stop.key, []).append(self.game_hour)
             elif result == 'caught' and self.kibo_hidden_locked and self.caught_kibo is not None \
                     and self.caught_kibo.id in MIMIC_SPECIES and (hour := self.collect_hour()) is not None:
@@ -909,15 +953,19 @@ class KiboCollectMixin:
             if not near_only and not unknown:
                 state.learn(stop, result != 'none', refill=stop.reborn_seconds)
             missed = state.missed.get(stop.key, 0)
-            if not unknown:
+            if not unknown and not again:
                 missed = missed + 1 if result == 'missed' else 0
-            if result == 'strong' or result in KIBO_OVER:
+            if result == 'strong' or result in KIBO_OVER and not again:
                 # The team may have grown by tomorrow, or another one stands there
                 missed = MISSED_VISITS
             state.missed[stop.key] = missed
             now = time.time()
             if result == 'caught':
                 state.wait_respawn(stop, stop.back(now))
+            elif again:
+                # After a teleport, if she beat it or it went away
+                state.wait_respawn(stop, now + again)
+                self.collect_again[stop.key] = now + again
             elif result == 'special':
                 # Nothing is thrown beside it for so long
                 state.wait_kibo(stop, now + LEFT_SECONDS)
@@ -933,7 +981,7 @@ class KiboCollectMixin:
                 state.walk_given_up(stop)
             if result == 'strong':
                 logger.info('[KiboCollect] too strong for the team, no more today')
-            elif missed >= MISSED_VISITS:
+            elif missed >= MISSED_VISITS and not again:
                 logger.info(f'[KiboCollect] {missed} visits without a catch, no more today')
             state.save()
             if result == 'none' and condition_at(stop.plane, stop.position):

@@ -41,18 +41,22 @@ from module.base.words import has_any_word
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
-from tasks.combat.enemy import enemy_bars
+from tasks.combat.enemy import elite_bars, enemy_bars
 from tasks.kibo.box_full import KiboBoxFull, kibo_room_kept, kibo_room_special, last_room_text
 from tasks.kibo.card import CARDS, FAMILIES, family_cards
 from tasks.kibo.card_picture import card_kind, card_similarities, is_card_above, is_ordinary_card
 from tasks.kibo.keywords import KiboSpecies, StarlinkCardKind
 from tasks.kibo.lost_cards import ZERO_TEXT, BossCards, LostCards, is_catch_over
+from tasks.kibo.marker import special_markers
 from tasks.kibo.name_votes import read_name
 from tasks.kibo.plate import guard_plates
 from tasks.kibo.progress import LIMIT, is_numbered, lock_progress
 from tasks.kibo.shut import KEEP_FRAMES, RIDING, StarlinkShut
+from tasks.kibo.special_plate import special_fight_plates
+from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.joystick import camera_drag_start
 from tasks.map.control.state import is_riding
+from tasks.map.control.view_same import is_view_same
 from tasks.map.resource.const import CAMERA_FOCAL
 
 # Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526). The attack button of the
@@ -199,6 +203,13 @@ SWEEP_PLATES = 3
 # lock from which on the aim assist lets go of it: it reaches about 127 px of the screen
 OTHER_LOCKS = 2
 OTHER_ASIDE = 48
+# The same for one that is the elite of its camp, see starlink_aim(elite=..): its bar tells where it is. The body is
+# below the bar by this share of the width of the bar, and so many px off the crosshair the lock may be on it. Finger px
+# the view is turned by to find it, the finger has more room to the left
+ELITE_LOCKS = 5
+ELITE_BODY = .9
+ELITE_ON = 60
+ELITE_TURNS = (-120, -240, -350, 100, 210)
 # Seconds for a number of catches that shows and cannot be read yet: live 12-27 1/5 was drawn 0.77 s after the lock
 NUMBER_SECONDS = 1.2
 # Finger offsets tried for a release that throws at nothing, and the red X that shows while the button is held
@@ -648,6 +659,8 @@ class KiboCatchUI(UI):
     # Since when the finger is down without a change of the rate, and if the rate showed
     _aim_down_timer = None
     _aim_locked = False
+    # If the view did not come down after a catch(): what is looked for next is not in it. Reset by who asks
+    kibo_view_lost = False
     # If this aim throws at the first lock it sees, see starlink_aim()
     _aim_quick = False
     # How often the rate of a kibo came up in this aim
@@ -1830,6 +1843,74 @@ class KiboCatchUI(UI):
         logger.info(f'Crosshair not on the kibo within the looks: {looks}')
         return False
 
+    def aim_elite(self, hold, steps=8):
+        """
+        Put the crosshair on the elite of a camp that fights her. Live 12-28 07:57: 羊面悍狼 got three cards, then the
+        sweeps found the 咩呜狼 around it six times, with the bar of the elite in the picture.
+
+        Args:
+            hold (AimHold):
+            steps (int): Looks at most
+
+        Returns:
+            bool: If a kibo is locked with the crosshair on the elite. Another one may stand before it, the number of
+                its catches tells
+
+        Raises:
+            AimStopped: If a special kibo shows, its cards are up to its own settings
+
+        Pages:
+            in: star-link mode, the throw button held
+        """
+        on = 0
+        for step in range(steps):
+            if step:
+                self.aim_screenshot()
+            bars = elite_bars(self.device.image)
+            if not bars:
+                return False
+            if special_fight_plates(self.device.image, bars):
+                raise AimStopped('a special kibo in the fight', hud='starlink')
+            bar = bars[0]
+            ex = bar.x + bar.w / 2 - CROSSHAIR[0]
+            ey = bar.y + ELITE_BODY * bar.w - CROSSHAIR[1]
+            if max(abs(ex), abs(ey)) <= ELITE_ON:
+                if self.is_target_locked():
+                    if special_markers(self.device.image):
+                        raise AimStopped('a special kibo in sight', hud='starlink')
+                    logger.info(f'Star-link lock on the elite under {bar}, {ex:+.0f},{ey:+.0f} px off')
+                    return True
+                on += 1
+                if on >= 3:
+                    logger.info(f'Crosshair on the elite under {bar}, no lock')
+                    return False
+            x, y = hold.offset
+            # It walks: no wait for the view to stand, the next look aims anew
+            hold.move((x + round(ex / AIM_GAIN * .9), y + round(ey / AIM_GAIN_Y * .9)), wait=150)
+        logger.info('Crosshair not on the elite within the looks')
+        return False
+
+    def aim_elite_find(self, hold):
+        """
+        aim_elite(), the view turned to both sides if its bar is not in the picture.
+
+        Returns:
+            bool: See aim_elite()
+
+        Pages:
+            in: star-link mode, the throw button held
+        """
+        if self.aim_elite(hold):
+            return True
+        y = hold.offset[1]
+        for x in ELITE_TURNS:
+            hold.move((x, y), wait=150)
+            self.aim_screenshot()
+            if elite_bars(self.device.image):
+                return self.aim_elite(hold)
+        logger.info('No elite in sight')
+        return False
+
     def aim_plate_named(self, species):
         """
         Args:
@@ -1932,6 +2013,7 @@ class KiboCatchUI(UI):
         theirs=None,
         spared=(),
         others=False,
+        elite=False,
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
@@ -1971,6 +2053,8 @@ class KiboCatchUI(UI):
             others (bool): If one never caught lives here too, beside those that have `goal`. Without `wanted` a lock
                 with that many is on one of those then: the aim goes on to both sides of it, OTHER_LOCKS times, and
                 ends with `self.aim_beside = True` instead of `aim_full`
+            elite (bool): If each elite here is one never caught: in a fight, where no plate shows, the aim goes for
+                its bar first, and again after a lock on another kibo, ELITE_LOCKS times
 
         Returns:
             bool: If thrown at a kibo
@@ -1990,7 +2074,7 @@ class KiboCatchUI(UI):
         self.aim_progress = None
         self.aim_full = self.aim_beside = self.aim_spared = False
         self.aim_offset = (0, 0)
-        others_left = OTHER_LOCKS if others else 0
+        others_left = 0 if not others else ELITE_LOCKS if elite else OTHER_LOCKS
         if go_on:
             # Gone through once, over all locks of this aim
             sweep = iter(aim_sweep() if sweep is None else sweep)
@@ -2011,10 +2095,14 @@ class KiboCatchUI(UI):
                 logger.info(f'Star-link aim up to {up:.0f} degrees, {rise:+d} px')
                 hold.move((0, rise), wait=300)
             retry_offset = (offset[0] // 2, offset[1] // 2 + rise) if offset != (0, 0) else None
-            if retry_offset and self.aim_probe(hold, retry_offset):
+            if elite and self.aim_elite(hold):
+                self.aim_how = 'elite'
+            elif retry_offset and self.aim_probe(hold, retry_offset):
                 self.aim_how = 'ahead+offset'
             elif self.aim_lock_held(hold):
                 self.aim_how = 'ahead'
+                if centre and self.aim_centre(hold):
+                    self.aim_how = 'ahead+centre'
             elif rise and use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_held(hold):
                 # Where it was seen, a few degrees off
                 self.aim_how = 'plate'
@@ -2083,6 +2171,9 @@ class KiboCatchUI(UI):
                         self.aim_how = ''
                         if others_left:
                             others_left -= 1
+                            if elite and self.aim_elite_find(hold):
+                                self.aim_how = 'elite'
+                                continue
                             if self.aim_find(hold, aside_sweep(hold.offset), use_plates=use_plates, wanted=wanted):
                                 self.aim_how = 'sweep'
                                 continue
@@ -2092,7 +2183,7 @@ class KiboCatchUI(UI):
                     elif rate == 0:
                         logger.info('Star-link rate 0%, card kept')
                         self.aim_zero_rate = True
-                    elif rate is None and not unread:
+                    elif rate is None and (not unread or self.aim_how == 'elite'):
                         logger.info('No card at a rate that could not be read')
                     elif rate is not None and rate < min_rate:
                         logger.info(
@@ -2109,6 +2200,9 @@ class KiboCatchUI(UI):
                     f'Star-link lock gone or without a rate and its bonus rows ({self.aim_how}) '
                     f'at {hold.offset[0]:+d},{hold.offset[1]:+d}, no throw'
                 )
+                if elite and not go_on_timer.reached() and self.aim_elite_find(hold):
+                    self.aim_how = 'elite'
+                    continue
                 go_on = go_on and not go_on_timer.reached()
                 if again and use_plates and self.aim_plate(hold) and self.aim_lock_held(hold):
                     self.aim_how = 'plate'
@@ -2204,6 +2298,21 @@ class KiboCatchUI(UI):
             builder.move(640, y).commit().wait(20)
         builder.wait(60).up().commit()
         builder.send()
+
+    def is_drag_lost(self, before):
+        """
+        Args:
+            before (np.ndarray): Screenshot from before the drag
+
+        Returns:
+            bool: If the view is still the same when it had the time to turn
+
+        Pages:
+            in: page_main
+        """
+        for _ in self.loop(timeout=TURN_SECONDS):
+            pass
+        return bool(is_view_same(before, self.device.image))
 
     def camera_pitch(self, degrees):
         """
@@ -2535,6 +2644,8 @@ class KiboCatchUI(UI):
         theirs=None,
         spared=(),
         others=False,
+        elite=False,
+        still=False,
     ):
         """
         Catch the kibo in front of the player.
@@ -2568,6 +2679,9 @@ class KiboCatchUI(UI):
             theirs (iterable[int] | None): See starlink_aim()
             spared (iterable[int]): KiboSpecies ids that get no card now, see starlink_aim(): 'missed' or 'none' too
             others (bool): See starlink_aim(): 'missed' or 'none' instead of 'full'
+            elite (bool): See starlink_aim()
+            still (bool): If what is aimed at does not move, a kibo in disguise: after a card that came back the next
+                one flies at the middle of the lock
 
         Returns:
             str: 'caught', also if a throw after it was not: `caught_times` tells how many;
@@ -2960,6 +3074,12 @@ class KiboCatchUI(UI):
                 aim_kwargs['spared'] = spared
             if others:
                 aim_kwargs['others'] = True
+            if elite:
+                aim_kwargs['elite'] = True
+            if still and refunds:
+                # The lock reaches further than the kibo, the card flies at the crosshair. Of one that lies still the
+                # middle of the lock is where it is
+                aim_kwargs.update(centre=True, offset=(0, 0))
             used_frames = self.aim_frames if open_hit is not None and open_hit['panel'] is None and theirs else None
             if self.aim_frames is not None and thrown:
                 # Those of the throw before are written or not needed
@@ -3037,7 +3157,16 @@ class KiboCatchUI(UI):
                 or self.aim_up > AIM_UP_LEAST) and self.is_in_main():
             # Up there also after an aim that let go of the button above a kibo (live 12-27: the next visit aimed into
             # the sky)
+            up, before = self.aim_up, self.device.image
             self._level_camera_pitch()
+            if self.aim_cancelled_x and self.is_drag_lost(before):
+                # Live 12-28 07:46: the next star-link and a look round saw nothing but stars
+                logger.info('The view did not come down, once more')
+                self.aim_up, before = up, self.device.image
+                self._level_camera_pitch()
+                if self.is_drag_lost(before):
+                    logger.warning('The view stays up')
+                    self.kibo_view_lost = True
         if self._throws_with('caught'):
             result = 'caught'
         if result == 'box_full':

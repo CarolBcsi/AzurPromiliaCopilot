@@ -15,6 +15,16 @@ ENEMY_BAR_MASKS = [
 ]
 # A bar reaching out from under the first of them: the HUD over it breaks its red for so many pixels at most
 ENEMY_BAR_GAP = 14
+# The white line under the bar of an elite, a few px below it and as wide: rows under the bar it is looked for in, the
+# share of such a row that is white, and at most of each row between the two. On 14 pictures of 羊面悍狼 the line had .7
+# to 1.0 and the rows between none, under the bars of the 咩呜狼 beside it no row had more than .1 (live 12-28)
+ELITE_LINE_ROWS = 14
+ELITE_LINE_SHARE = .65
+ELITE_LINE_BETWEEN = .3
+# The least channel of its white, the px its marks break it, and the px it is long at most, else the scene goes on in it
+ELITE_WHITE = 170
+ELITE_LINE_GAP = 14
+ELITE_LINE_MOST = 320
 
 
 class EnemyBar(NamedTuple):
@@ -84,3 +94,32 @@ def enemy_bars(image, near=False):
         bars.append(EnemyBar(x, y, w, h))
     bars.sort(key=lambda bar: -bar.w)
     return bars
+
+
+def elite_bars(image):
+    """
+    Args:
+        image (np.ndarray): Screenshot in RGB
+
+    Returns:
+        list[EnemyBar]: Of enemy_bars(), near ones too, those over an elite, as wide as the line under them: the red
+            gets shorter with its HP. Widest first, that is the nearest
+    """
+    bars = {_elite_bar(image, bar) for bar in enemy_bars(image, near=True)} - {None}
+    return sorted(bars, key=lambda bar: -bar.w)
+
+
+def _elite_bar(image, bar):
+    y = bar.y + bar.h + 1
+    white = image[y:y + ELITE_LINE_ROWS].min(axis=2) > ELITE_WHITE
+    share = white[:, bar.x:bar.x + bar.w].mean(axis=1)
+    line = np.flatnonzero(share >= ELITE_LINE_SHARE)
+    # Bright scene right under the bar is no line
+    if not len(line) or line[0] < 3 or share[:line[0] - 1].max() > ELITE_LINE_BETWEEN:
+        return None
+    columns = np.flatnonzero(white[line[0]])
+    parts = np.split(columns, np.flatnonzero(np.diff(columns) > ELITE_LINE_GAP) + 1)
+    part = max(parts, key=lambda part: np.count_nonzero((part >= bar.x) & (part < bar.x + bar.w)))
+    if len(part) > ELITE_LINE_MOST:
+        return bar
+    return EnemyBar(int(part[0]), bar.y, int(part[-1] - part[0]) + 1, bar.h)

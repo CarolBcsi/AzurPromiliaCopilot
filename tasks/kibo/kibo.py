@@ -672,6 +672,11 @@ class KiboCatch(
                 and stand is self.kibo_stand_next and self.kibo_stand_into(wanted):
             # Where a plate came in sight, or None in the middle of the camp
             stand = self.kibo_stand
+            if self._kibo_ahead and self._kibo_ahead_seen[0] is not None and not self.is_special_here(census=False):
+                # Straight at it. Live 12-28 07:56: 羊面悍狼 by its name 11 m from the camp, 2 s later one more look had
+                # nobody, and she walked on into the pack
+                camera, plates, self.device.image = self._kibo_ahead_seen
+                return self._kibo_sight_set(camera, plates, stand)
         if stand is not None:
             bearing = self._kibo_look_stand(stand, wanted)
             if bearing is not None or pack or self.kibo_bar_bearing is not None:

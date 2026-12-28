@@ -16,6 +16,7 @@ the rest.
 """
 import math
 import os
+import time
 from dataclasses import dataclass
 
 from alasio.base.scheduler.task_entry import alasio_task
@@ -893,4 +894,8 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             # Stops are left: the next slice in its turn
             turn_delay(self.config, more=True)
         else:
-            self.config.task_delay(minute=NEXT_RUN, server_update=True)
+            minutes = NEXT_RUN
+            if self.collect_again:
+                # One that was there gets its next cards as soon as its camp is worth it
+                minutes = min(max(math.ceil((min(self.collect_again.values()) - time.time()) / 60), 1), NEXT_RUN)
+            self.config.task_delay(minute=minutes, server_update=True)

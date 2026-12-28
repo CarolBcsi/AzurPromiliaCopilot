@@ -94,7 +94,8 @@ class There(KiboCatch):
     """At STAND. `views`: what each look has, 'kibo', 'bar' or ''"""
 
     def __init__(self, views=(), at=(0., -16.)):
-        self.minimap = SimpleNamespace(plane=CITY, position=at, update=lambda image: SimpleNamespace(camera=0.))
+        self.minimap = SimpleNamespace(plane=CITY, position=at, camera=0.,
+                                       update=lambda image: SimpleNamespace(camera=0.))
         self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), screenshot=self.shot)
         self.joystick = SimpleNamespace(camera_rest=lambda: None, camera_turn=lambda turn: self.log.append('turn'))
         self.views, self.view = list(views), ''
@@ -246,9 +247,10 @@ class TestInto:
         return main, main.kibo_look(**kwargs)
 
     def test_a_plate_on_the_way(self, plates):
-        # The second step has it: no look before, no step further, and the throw comes from there
-        main, bearing = self.look(plates, ['', 'kibo', 'kibo'])
-        assert bearing is not None and main.log == [(0., 0.), 'to 0']
+        # The second step has it: no look before, no step further, no look again, and the throw comes from there. Live
+        # 12-28 the next look had nobody, and she walked on into the pack
+        main, bearing = self.look(plates, ['', 'kibo'])
+        assert bearing is not None and main.log == [(0., 0.)]
         assert main.minimap.position == (0., -10.) and main.kibo_stand_here().metres == 10. and main._kibo_into is None
         # The next try there begins with a look, and then she does go all the way
         main.views, main.log = ['kibo'], []
@@ -257,9 +259,20 @@ class TestInto:
         assert main.kibo_look() is None and main.log[:2] == ['to 0', (0., 0.)] and 'turn' in main.log
         assert main.minimap.position == (0., 0.) and main.kibo_stand is None and main.log.count((0., 0.)) == 1
 
-    def test_seen_once_and_gone(self, plates):
-        main, bearing = self.look(plates, ['', 'kibo'])
-        assert bearing is None and main.log[:3] == [(0., 0.), 'to 0', (0., 0.)] and main.kibo_stand is None
+    def test_a_special_kibo_on_the_way(self, plates):
+        # With one beside it the sight is not used: a look, and the way to the camp ends
+        main = There(['', 'kibo'])
+        plates[:] = [main]
+        main.kibo_stand_next, main.way = STAND, [(0., -13.), (0., -10.), (0., -7.)]
+        main.is_special_here = lambda census=True: main.view == 'kibo'
+        assert main.kibo_look() is None and main.log[:2] == [(0., 0.), 'to 0']
+
+    def test_no_view_cone_on_the_way(self, plates):
+        main = There(['', 'kibo', 'kibo'])
+        plates[:] = [main]
+        main.kibo_stand_next, main.way = STAND, [(0., -13.), (0., -10.), (0., -7.)]
+        main.minimap.camera = None
+        assert main.kibo_look() is not None and main.log == [(0., 0.), 'to 0']
 
     def test_nobody_on_the_way(self, plates):
         main, bearing = self.look(plates, [])

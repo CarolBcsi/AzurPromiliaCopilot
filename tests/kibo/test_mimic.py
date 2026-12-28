@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from module.config.config_file import ConfigFile
-from tasks.kibo.catch import AIM_DOWN_SECONDS, OTHER_ASIDE, aside_sweep, one_more
+from tasks.kibo.catch import AIM_DOWN_SECONDS, ELITE_LOCKS, OTHER_ASIDE, aside_sweep, one_more
 from tasks.kibo.collect import EMPTY_RETRY, HIDDEN_SECONDS, LOOK_SECONDS, collect_stops, look_seconds
 from tasks.kibo.farm import FarmState, KiboFarmMixin
 from tasks.kibo.high import forget_high
@@ -24,6 +24,7 @@ from tests.kibo.test_collect import _Run, stop
 from tests.kibo.test_farm_special import main as main  # noqa: F401 (the fixture)
 
 FRIS = 101000
+WOLF, SHEEP = (KiboSpecies.find(name).id for name in ('咩呜狼', '羊面悍狼'))
 RED, ICE, GEM, HORN = (KiboSpecies.find(name).id for name in ('炎晶甲', '蓝晶刺', '蓝宝刺', '蓝角刺'))
 LUMP = (782.6, 104.5)
 WHEAT = KiboSpecies.find('粒粒大王').id, KiboSpecies.find('粒扎德').id
@@ -339,6 +340,41 @@ class TestNeighbour:
     def test_not_for_ever(self, locks, finds):
         ui = self.aim(locks, finds)
         assert not ui.thrown and ui.aim_beside and not ui.aim_full and not ui.locks and not finds
+
+    def fight(self, locks, finds, **kwargs):
+        ui = _Aim(locks)
+        ui.aim_elite, ui.aim_elite_find = Mock(return_value=False), Mock(side_effect=finds)
+        ui.aim_find = Mock(return_value=False)
+        ui.thrown = ui.starlink_aim(goal=1, others=True, **kwargs)
+        return ui
+
+    def test_the_elite_in_a_fight(self):
+        # Live 12-28 07:58: 羊面悍狼 with its bar in the picture, and three locks on the 咩呜狼 around it
+        ui = self.fight([(3, None)] * 3 + [(None, None)], [True] * 3, elite=True)
+        assert ui.thrown and ui.aim_how == 'elite' and not ui.aim_beside
+        # Without one the aim goes by its sweep, as ever
+        ui = self.fight([(3, None)], [], elite=False)
+        assert not ui.thrown and ui.aim_beside and not ui.aim_elite.called and ui.aim_find.call_count == 1
+
+    def test_the_elite_not_for_ever(self):
+        ui = self.fight([(3, None)] * (ELITE_LOCKS + 1), [True] * ELITE_LOCKS, elite=True)
+        assert not ui.thrown and ui.aim_beside and not ui.locks
+
+    def test_no_card_at_the_elite_without_a_rate(self):
+        ui = _Aim([])
+        ui.aim_elite, ui.aim_elite_find = Mock(return_value=True), Mock(return_value=False)
+        ui.device = SimpleNamespace(image=None)
+        ui.aim_rate_read, ui.appear = lambda: None, lambda button: True
+        ui.starlink_progress = lambda: None
+        assert not ui.starlink_aim(goal=1, others=True, elite=True) and not ui.hold.release.called
+
+    def test_who_the_elite_is(self):
+        spot = next(s for s in collect_stops({SHEEP}, planes=(FRIS,)))
+        ui = SimpleNamespace(_farm_around={SHEEP, WOLF}, kibo_trial=None, farm_new_here=lambda spot: {SHEEP})
+        ui.farm_elites = lambda spot: KiboFarmMixin.farm_elites(ui, spot)
+        assert ui.farm_elites(spot) == {SHEEP} and KiboFarmMixin.farm_elite_new(ui, spot)
+        ui.farm_new_here = lambda spot: {WOLF}
+        assert not KiboFarmMixin.farm_elite_new(ui, spot)
 
     def test_both_sides(self):
         offsets = list(aside_sweep((150, 0)))

@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from alasio.testing.screenshot import image
 
-from tasks.combat.enemy import enemy_bars
+from tasks.combat.enemy import elite_bars, enemy_bars
 from tasks.combat.state import CombatState
 
 
@@ -64,6 +64,35 @@ class TestEnemyBars:
         img = img.copy()
         img[:, 340:] = 40
         assert x >= 330 or enemy_bars(img, near=True) == []
+
+    @staticmethod
+    def drawn(x, line=230, red=230, between=40):
+        img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+        cv2.putText(img, 'Lv.53', (x + 5, 190), cv2.FONT_HERSHEY_SIMPLEX, .6, (255, 255, 255), 2)
+        img[200:205, x:x + red] = (225, 90, 90)
+        img[205:209, x:x + line] = between
+        img[209:211, x:x + line] = 230
+        return img
+
+    def test_the_line_of_an_elite(self):
+        # As wide as the line, whatever HP is left, and with a mark in the line
+        img = self.drawn(500, red=120)
+        img[209:211, 560:568] = 40
+        assert elite_bars(img) == [(500, 200, 230, 5)] and enemy_bars(img)[0].w == 120
+        # The nearest of two, a plain one beside them
+        img = img.copy()
+        img[:, 800:] = self.drawn(850, line=100, red=100)[:, 800:]
+        img[350:450] = self.drawn(500, line=0)[150:250]
+        assert len(enemy_bars(img)) == 3 and [bar.x for bar in elite_bars(img)] == [500, 850]
+
+    @pytest.mark.parametrize('kwargs', [{'line': 0}, {'between': 230}, {'line': 120}])
+    def test_no_line(self, kwargs):
+        # A plain one, a white scene right under the bar, and something short below it
+        assert enemy_bars(self.drawn(500, **kwargs)) and not elite_bars(self.drawn(500, **kwargs))
+
+    @image('combat/enemy_mobs.webp')
+    def test_mobs_are_no_elites(self, main: CombatState):
+        assert elite_bars(main.device.image) == []
 
     @image('combat/field_aura.webp')
     def test_field_aura(self, main: CombatState):
