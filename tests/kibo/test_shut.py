@@ -257,13 +257,15 @@ def test_the_step_on_the_real_ground(main, monkeypatch):
 
 
 def test_no_step_at_a_boss_without_the_view(main, monkeypatch):
-    # The place is read and the view is not: back may be anywhere
-    holds = []
+    # The place is read and the view is not: back may be anywhere. The log tells it from ground that is not free
+    holds, lines = [], []
+    monkeypatch.setattr('tasks.combat.field.logger.info', lines.append)
     main.joystick_hold = lambda dx, dy, duration: holds.append(duration)
     main.minimap.set_plane(101000)
     main.minimap.position, main.joystick.camera = (656.1, 871.8), 173.
     monkeypatch.setattr(main.minimap, 'update', lambda image, rotation=True: MinimapResult(position=(656.1, 871.8)))
     assert not main.starlink_shut_step(sure=True) and not holds
+    assert lines[-1:] == ['No step back, the place or the view is not read']
     # The same place with its view
     monkeypatch.setattr(main.minimap, 'update',
                         lambda image, rotation=True: MinimapResult(position=(656.1, 871.8), camera=173.))
