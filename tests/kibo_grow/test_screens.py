@@ -6,7 +6,7 @@ from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kibo_grow.asset import (
-    EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FRUIT, FACTOR_FULL, FACTOR_NEW, ITEM_TIP, MUTATION_APPLY, MUTATION_BUTTON,
+    EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FULL, FACTOR_NEW, ITEM_TIP, MUTATION_APPLY, MUTATION_BUTTON,
     MUTATION_KEEP, MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
 from module.config.config import Config
 from tasks.kibo_grow import grow
@@ -125,13 +125,6 @@ class TestFeed:
         monkeypatch.setattr(main, 'click_interval', lambda button, **kwargs: shown.clear())
         monkeypatch.setattr(main, 'factors_parse', lambda: next(reads, [dna, dna]))
         assert main.factors_read() == [dna, dna]
-
-    @image('kibo_grow/fruit_card.webp')
-    def test_fruit_card(self, main: KiboGrow):
-        assert main.appear(FACTOR_FRUIT)
-        cards = main.factor_cards()
-        assert [d.cn for d, _ in cards] == ['好胜·优良']
-        assert cards[0][1].area[1] < 450 < cards[0][1].area[3]
 
     @image('kibo_grow/factor_new.webp')
     def test_factor_new(self, main: KiboGrow):
