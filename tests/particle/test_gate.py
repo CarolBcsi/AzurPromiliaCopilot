@@ -50,6 +50,8 @@ def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=
     ui.clear, ui.ago = clear, 0.
     # Lock-on waits for every plate here, tests/particle/test_lock.py is about the camps where it does not
     ui._particle_lock_fights = [[]] * LOCK_FIGHTS
+    # The scan before a camp shows nothing, see _scan()
+    ui.special_clear_scan = lambda: True
     # The view stands still at a lock-on
     ui.__dict__['minimap'] = SimpleNamespace(plane=100000, position=(10., 20.),
                                              update=lambda image, rotation: SimpleNamespace(camera=90.))
@@ -613,7 +615,7 @@ def test_every_plate_stops_a_fight_without_the_proof(monkeypatch, kw):
     assert results == [True, True] and ui._particle_pauses == 2 and not ui._particle_passed
 
 
-def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, **kw):
+def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, proof=True, **kw):
     """
     particle_camp_fight() with what the scan from the mount shows
 
@@ -622,6 +624,7 @@ def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, *
     """
     ui, log = _ui(monkeypatch, clear=ride, **kw), []
     monkeypatch.setattr(farm, 'SCAN_CAMPS', on)
+    monkeypatch.setattr(farm, 'SCAN_PROOF', proof)
     monkeypatch.setattr(farm, 'game_lang', lambda: lang)
 
     def scan():
@@ -651,7 +654,10 @@ def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, *
     ({'clear': False, 'sign': True}, 'special', ['scan', 'away']),
     # Not needed, or not to be believed
     ({'ride': True}, 'win', [True]), ({'on': False}, 'win', [False]), ({'lang': 'jp'}, 'win', [False]),
-    ({'unproven': 'strict'}, 'win', [False])])
+    ({'unproven': 'strict'}, 'win', [False]),
+    # As it ships: a sign ends the visit, none proves nothing
+    ({'proof': False}, 'win', ['scan', False]),
+    ({'proof': False, 'clear': False, 'sign': True}, 'special', ['scan', 'away'])])
 def test_the_scan_before_a_camp(monkeypatch, kw, result, done):
     ui, log = _scan(monkeypatch, **kw)
     assert ui.particle_camp_fight(CAMP, provoke=True) == result and log == done
@@ -683,6 +689,17 @@ def test_no_scan_proves_that_no_rare_kibo_is_near(monkeypatch, metres, done):
     ui._special_clear = farm.time.time(), 100000, ui.minimap.position
     with ui.particle_gate(CAMP):
         assert bool(ui.particle_clear_look([])) == done[-1]
+
+
+def test_the_scan_ships_as_a_stop_only():
+    assert farm.SCAN_CAMPS and not farm.SCAN_PROOF
+
+
+def test_a_scan_that_only_stops_is_made_near_a_rare_place_too(monkeypatch):
+    ui, log = _scan(monkeypatch, proof=False)
+    monkeypatch.setattr(ui, 'is_rare_place', lambda: True)
+    ui.particle_camp_fight(CAMP, provoke=True)
+    assert log == ['scan', False]
 
 
 def test_a_fight_ends_what_the_scan_proved(monkeypatch):

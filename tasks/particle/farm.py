@@ -172,10 +172,12 @@ STAR_LOW = 330
 # the picture <camp>_unread tell where it would have been done
 ATTACK_UNREAD = False
 # True: before a camp she gets off and on the mount, and what the game shows then tells if a special kibo is near
-# (special_clear_scan, about 8 s). The looks of the ride prove nothing since 12-25 (special.LOOK_CLIENTS). With the
-# proof 6 of 11 visits of that day were won, without it 4 of 20. Until visits with and without the scan were compared
-# live it is off
-SCAN_CAMPS = False
+# (special_clear_scan, 9 to 13 s). On foot nothing shows a special kibo right next to her whose plate is above the
+# picture. A sign ends the visit, no sign changes nothing
+SCAN_CAMPS = True
+# True: such a scan is a proof too, a plate that is not read holds nothing back after it. On 12-28 06:29 as many visits
+# were won with it as without
+SCAN_PROOF = False
 # Clients whose marker was seen in recordings
 SCAN_CLIENTS = ('cn',)
 # What plate_reading() makes of the HP bar under the 「Lv.N」 of an enemy that fights, no name
@@ -1052,7 +1054,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         Returns:
             float: When it was, time.time(). 0. if it proves nothing here and now
         """
-        if not SCAN_CAMPS or not self.field_marker_clear() or self.is_rare_place():
+        if not SCAN_CAMPS or not SCAN_PROOF or not self.field_marker_clear() or self.is_rare_place():
             return 0.
         at = self._special_clear[0]
         if (self._special_fight_at >= at
@@ -1064,7 +1066,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     def particle_scan(self, target):
         """
         The scan from the mount beside a camp whose kibo are to be attacked, if the way here proved nothing. An elite
-        has its own (field_fight).
+        has its own (field_fight). It is there to stop her; only with SCAN_PROOF it lets her do more than without it.
 
         Raises:
             ParticleSpecialStop: If it showed a sign of a special kibo
@@ -1072,7 +1074,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if (not SCAN_CAMPS or target is None or is_elite(target) or target_camp(target) is None
                 or unproven_strict(self.config) or game_lang() not in SCAN_CLIENTS or self.special_seen_since()):
             return
-        if self.is_rare_place():
+        if SCAN_PROOF and self.is_rare_place():
             logger.attr('ParticleScan', 'a place of a 珍迹 kibo, its absence cannot be proven')
             return
         if self._special_clear is not None and self._special_fight_at >= self._special_clear[0]:

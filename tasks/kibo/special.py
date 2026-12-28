@@ -1316,8 +1316,10 @@ class SpecialWatch(SpecialRideLog):
                 if self.is_special_hidden():
                     break
                 frames += 1
-                seen = (seen or self.special_look(interval=0., fight=True) or self.is_special_once()
-                        or minimap_special(self.device.image, near=True))
+                seen = seen or self.special_look(interval=0., fight=True) or self.is_special_once()
+                if not seen and minimap_special(self.device.image, near=True):
+                    # Right next to her, where no marker shows: a sign for who asks after the scan too
+                    seen, self._special_sign_at = True, time.time()
             if seen or quiet.reached() and frames >= CLEAR_FRAMES and not self._special_hits:
                 break
         self.ensure_on_foot()

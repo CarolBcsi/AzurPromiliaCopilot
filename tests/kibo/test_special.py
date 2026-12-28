@@ -739,7 +739,10 @@ class TestScan:
     def test_a_doubtful_figure_is_not_clear(self, main, monkeypatch):
         monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: MinimapSpecial(
             (139.5, 109.5), .65) if near else None)
+        since = time.time()
         assert not main.special_clear_scan() and main.special_look() is None
+        # A sign for who asks after the scan (ParticleFarm.particle_scan)
+        assert main._special_sign_at >= since
 
     def test_clear(self, main):
         assert main.special_clear_scan() and main.special_clear_scan()
