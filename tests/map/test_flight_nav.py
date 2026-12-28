@@ -1494,7 +1494,7 @@ def test_the_way_out_from_under_a_floor(position):
 
     nav = _DummyNav()
     nav.minimap.plane = 101000
-    way = nav.nav_way_from_under(position)
+    way = nav.nav_way_from_under(position, (852.8, 1085.6))
     assert way and WalkGrid.length(position, way) <= 12.
     # To the north, where it is open, and the ground there is the lower one
     assert way[-1][1] > 1103.
@@ -1507,60 +1507,102 @@ def test_the_way_out_from_under_a_floor(position):
     assert plan.ok and not any(math.dist(p, (868.5, 1095.3)) < 5. for p in plan.points)
 
 
-def test_no_way_out_where_no_floor_lies_above_or_her_height_is_known():
+def test_no_way_out_where_she_is_not_taken_to_stand_under_a_floor():
+    pocket, goal = (868.35, 1100.6), (760.2, 905.3)
     nav = _DummyNav()
     nav.minimap.plane = 101000
+    assert nav.nav_way_from_under(pocket, goal)
     # Where she came from
-    assert nav.nav_way_from_under((862.6, 1110.7)) == []
-    assert nav.nav_way_from_under(None) == []
-    nav.nav_height_set(202.3, (868.35, 1100.6))
-    assert nav.nav_way_from_under((868.35, 1100.6)) == []
-    nav.nav_height_set(None, None)
+    assert nav.nav_way_from_under((862.6, 1110.7), goal) == []
+    assert nav.nav_way_from_under(None, goal) == []
+    # 3 m to a chest on a bridge: the chest is in the way, and over the edge it would be 7 m down
+    assert nav.nav_way_from_under(pocket, (868.5, 1097.6)) == []
+    # Farther off, but known to lie on the floor above
+    assert nav.nav_way_from_under(pocket, (852.8, 1085.6), goal_height=202.) == []
+    assert nav.nav_way_from_under(pocket, (852.8, 1085.6), goal_height=193.)
+    # A fall
     nav.UNDER_ROOF_DEEP = 6.
-    assert nav.nav_way_from_under((868.35, 1100.6)) == []
+    assert nav.nav_way_from_under(pocket, goal) == []
 
 
-@pytest.mark.parametrize('out', [['arrive'], ['stuck'], ['combat']])
-def test_a_walk_stuck_under_a_floor_walks_out_and_plans_again(out):
+def test_her_height_says_whether_she_stands_under_the_floor():
+    pocket, near = (868.35, 1100.6), (868.5, 1097.6)
+    nav = _DummyNav()
+    nav.minimap.plane = 101000
+    nav.nav_height_set(202.3, pocket)
+    assert nav.nav_way_from_under(pocket, (760.2, 905.3)) == []
+    # Set by a pinned flight that did not get clear: below for sure, whatever the goal and however deep
+    nav.nav_height_set(195.1, pocket)
+    nav.UNDER_ROOF_DEEP = 6.
+    assert nav.nav_heights(pocket, Waypoint((760.2, 905.3))) is None
+    assert nav.nav_way_from_under(pocket, (760.2, 905.3))
+    assert nav.nav_way_from_under(pocket, near)
+
+
+def _stuck_in_the_pocket(out=('arrive',)):
+    """A walker that gets stuck at (868.5, 1095.3) on the upper floor, `out` is what a walk to the open ends with"""
     from tasks.map.route.walk import WalkPath
 
     nav = _DummyNav()
     nav.minimap.plane, nav.minimap.position = 101000, (868.35, 1100.6)
     nav.map_mount = False
-    nav.nav_fly_allowed = lambda: False
-    nav._flies_whatever_the_way = lambda *_a, **_kw: False
-    nav._should_fly_shortcut = lambda *_a, **_kw: False
+    nav.NAV_FLY = False
     nav.is_locked_on = lambda _image: False
     nav.nav_road_path = lambda *_a, **_kw: None
     nav.follower_state = lambda: None
     nav.nav_back_off = lambda heading: 1.
-    blocked = []
-    nav.nav_block = lambda position, heading, wide=False: blocked.append(position)
-    goal = (852.8, 1085.6)
+    nav.walked, nav.blocked = [], []
+    nav.nav_block = lambda position, heading, wide=False: nav.blocked.append(position)
     nav.nav_plan = lambda here, end, **_kw: WalkPath(
         [(868.5, 1095.3), end] if here[1] < 1103. else [end], 'mesh')
-    walked = []
 
     def _goto(stop, end=True, motion=None):
-        walked.append(tuple(stop.position))
-        if stop.position == (868.5, 1095.3):
+        nav.walked.append(tuple(stop.position))
+        if stop.position[1] < 1100. and nav.minimap.position[1] < 1103.:
             return ['stuck']
-        if stop.position != goal and out != ['arrive']:
-            return out
+        if nav.minimap.position[1] < 1103. and tuple(out) != ('arrive',):
+            return list(out)
         nav.minimap.position = tuple(stop.position)
         return ['arrive']
 
     nav._goto = _goto
+    return nav
+
+
+@pytest.mark.parametrize('out', ['arrive', 'stuck', 'combat'])
+def test_a_walk_stuck_under_a_floor_walks_out_and_plans_again(out):
+    nav, goal = _stuck_in_the_pocket((out,)), (852.8, 1085.6)
     result = nav._goto_around(Waypoint(goal), end=False)
-    assert walked[0] == (868.5, 1095.3) and walked[1][1] > 1101.
-    if out == ['arrive']:
-        assert result == ['arrive'] and walked[-1] == goal and walked.count((868.5, 1095.3)) == 1
-        assert blocked == []
-    elif out == ['stuck']:
+    assert nav.walked[0] == (868.5, 1095.3) and nav.walked[1][1] > 1101.
+    if out == 'arrive':
+        assert result == ['arrive'] and nav.walked[-1] == goal and nav.walked.count((868.5, 1095.3)) == 1
+        assert nav.blocked == []
+    elif out == 'stuck':
         # Once, then as before: marked and round it
-        assert result == ['stuck'] and len(blocked) == nav.REPLAN_MAX and len(walked) == 2 + nav.REPLAN_MAX
+        assert result == ['stuck'] and len(nav.blocked) == nav.REPLAN_MAX
+        assert len(nav.walked) == 2 + nav.REPLAN_MAX
     else:
-        assert result == ['combat'] and len(walked) == 2
+        assert result == ['combat'] and len(nav.walked) == 2
+
+
+def test_nothing_walks_over_the_edge_of_a_bridge_to_a_target_in_reach():
+    nav = _stuck_in_the_pocket()
+    assert nav._goto_around(Waypoint((868.5, 1097.6)), end=True) == ['stuck']
+    assert nav.minimap.position == (868.35, 1100.6) and all(p[1] < 1100. for p in nav.walked)
+    assert nav.nav_stats.get('from_under', 0) == 0
+
+
+def test_the_way_that_started_on_the_upper_floor_is_given_up_with_its_via_points():
+    # The first target of 12-28 19:10:40: two via points on top, the second one 5 m off when she got stuck
+    nav, goal = _stuck_in_the_pocket(), (852.8, 1085.6)
+    way = (869.3, 1096.7), (868.5, 1095.3), goal
+    nav.follower_set = lambda out: True
+    joystick = type('J', (), {'__enter__': lambda self: self, '__exit__': lambda self, *_a: None})()
+    nav.joystick = joystick
+    nav.nav_learn = lambda: None
+    assert nav.goto(*way) == ['arrive'] * 3
+    assert nav.walked[0] == (868.5, 1095.3) and nav.walked[-1] == goal
+    assert not any(p in way[:2] for p in nav.walked[1:])
 
 
 def test_goto_fly_breaks_a_wide_orbit_around_a_flat_target(monkeypatch):
