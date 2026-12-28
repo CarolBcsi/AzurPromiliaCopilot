@@ -34,6 +34,18 @@ def frame(name):
     return image_load(str(ROOT / f'collection/kibo_grow/{name}.webp')).copy()
 
 
+@pytest.fixture
+def still(clock):
+    """KiboGrow on a page that stays as it is. factor_cards() looks twice, a test of @image has one screenshot"""
+    def make(name):
+        page = frame(name)
+        device = SimDevice(clock)
+        device.render = lambda: page
+        device.screenshot()
+        return KiboGrow(Config('template'), device=device)
+    return make
+
+
 class TestNames:
     @pytest.mark.parametrize('lang, text', [
         ('cn', '使奇波获得因子「好胜·优良」。'), ('cn', '使奇波获得因子「好胜优良」。'),
@@ -81,22 +93,22 @@ class TestPick:
 
 
 class TestFrames:
-    @image('kibo_grow/potential_end.webp')
-    def test_below_potential(self, main: KiboGrow):
+    def test_below_potential(self, still):
         """Five 潜能果实 above them, the start of the list is out of sight"""
+        main = still('potential_end')
         assert main.fruits_shown() and not main.fruits_gone() and not main.fruits_chosen()
         cards, start = main.factor_cards()
         assert [(card.x, card.text) for card in cards] == [(40, STEADY), (314, PLAIN)] and start
         assert all(abs(card.y - 518) <= 2 for card in cards)
 
-    @image('kibo_grow/potential_top.webp')
-    def test_top(self, main: KiboGrow):
+    def test_top(self, still):
         """What KiboGrow saw until now: none"""
+        main = still('potential_top')
         assert main.factor_cards() == ([], True)
 
-    @image('kibo_grow/fruit_card.webp')
-    def test_no_potential(self, main: KiboGrow):
+    def test_no_potential(self, still):
         """The bag has none of those: all of the list is in view"""
+        main = still('fruit_card')
         (card,), start = main.factor_cards()
         assert card.text == WIN and card.x == 40 and abs(card.y - 398) <= 2 and start
 
@@ -108,8 +120,8 @@ class TestFrames:
         for other in ((40, y), (x, 240)):
             assert not main.fruit_is_chosen(FruitCard('', *other, ''))
 
-    @image('kibo_grow/factor_chosen.webp')
-    def test_factor_chosen(self, main: KiboGrow):
+    def test_factor_chosen(self, still):
+        main = still('factor_chosen')
         (card,), _ = main.factor_cards()
         assert card.text == WIN and main.fruit_is_chosen(card)
 
