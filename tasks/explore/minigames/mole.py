@@ -703,7 +703,12 @@ def observe_mole(ui, spec):
 
 
 def _follower_back(ui, spec):
-    """Bring the follower back in the world; a round still on leaves it to the wait after it."""
+    """Bring the follower back in the world; a round still on leaves it to the wait after it, an attack to leave()"""
+    from tasks.explore.minigames import attacked
+
+    if attacked.noticed(ui):
+        ui._mg_follower_waits = True
+        return
     if ui.is_in_main() and not _round_hud(ui, spec):
         ui.follower_set(True)
         ui._mole_follower = False
@@ -712,6 +717,7 @@ def _follower_back(ui, spec):
 
 
 def _read_and_play(ui, spec, sign, holes):
+    from tasks.explore.minigames import attacked
     from tasks.explore.minigames.runner import find_safe_interact_row
 
     positions = [spec.object_world_pos(o) for o in holes]
@@ -725,10 +731,14 @@ def _read_and_play(ui, spec, sign, holes):
     stepped = False
     plate = None
     for _ in ui.loop(skip_first=False, timeout=9.):
-        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
+        attacked.watch(ui, spec)
         if ui.field_special_kibo() is not None or _close_plate(ui.device.image):
             return SKIP
+        if ui.is_field_combat():
+            previous = False
+            continue
         # 12-16 11:38 and 11:40: at 20505 and 12056 sparkles by blue crystals and the 阅读 row matched the plate
         # icon at .71 on one frame each and the round was given up. Read nothing while a plate shows, give up on
         # one that stays 2 s.
@@ -768,11 +778,12 @@ def _read_and_play(ui, spec, sign, holes):
     frames = 0
     blocked = False
     for _ in ui.loop(skip_first=False, timeout=17.):
-        if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
+        if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD):
             return FAILED
+        attacked.watch(ui, spec)
         if ui.field_special_kibo() is not None:
             return SKIP
-        if ui.field_kibo_plates() or _close_plate(ui.device.image):
+        if ui.is_field_combat() or ui.field_kibo_plates() or _close_plate(ui.device.image):
             # Do not move or strike on a plate, even a single frame. A transient
             # plate during the countdown must not hand the game to overlay recovery.
             if not blocked:

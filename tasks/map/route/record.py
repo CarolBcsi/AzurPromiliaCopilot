@@ -70,6 +70,8 @@ CHEST_VISITS = 6
 # higher level: 10309 had been finished by hand. A new version of its solver looks once more
 NOBODY_DAYS = 3
 NOBODY_SECONDS = 7 * 86400
+# Visits to a challenge that wild kibo ended before its round, on one server day: what lives there is met again
+ATTACKED_VISITS = 2
 # Failed on this many server days without being taken in between: unreachable for UNREACHABLE_SECONDS
 UNREACHABLE_DAYS = 2
 UNREACHABLE_SECONDS = 14 * 86400
@@ -156,6 +158,7 @@ class RouteRecord:
         # 'empty': server days a node had nothing there since it was last taken,
         # 'seen': days a daily chest spot was looked at, 1 filled or 0 empty,
         # 'nobody': server days a challenge had nobody and no chest there since anything of it was last seen,
+        # 'attacked': [server day, visits] on which wild kibo attacked before the round of a challenge,
         # 'chests': of a challenge with stars, see chests_left() and look_at_chests(),
         # 'panel': day the 探索度 panel counted every challenge of its region, see panel_counts(),
         # 'tries', 'solver', 'level': tries of a challenge its solver lost, with which version and 星识等级}
@@ -472,6 +475,35 @@ class RouteRecord:
         today = server_day(time.time() if now is None else now)
         entry['nobody'] = sorted({*entry.get('nobody', []), today})[-NOBODY_DAYS:]
 
+    def attacked(self, target, now=None, last=False):
+        """
+        Wild kibo attacked before the round of a challenge began: not lost. Call it before skipped(). She comes back
+        after the pause of a skipped one, and after ATTACKED_VISITS such visits the next day
+
+        Args:
+            last (bool): No other visit today, whatever was tried
+        """
+        entry = self.entries.setdefault(target.key, {'status': 'skipped', 'time': 0, 'until': 0})
+        now = time.time() if now is None else now
+        today = server_day(now)
+        day, visits = entry.get('attacked', (today, 0))
+        entry['attacked'] = [today, ATTACKED_VISITS if last else visits + 1 if day == today else 1]
+        if self.below_three_stars(target):
+            # skipped() leaves a won one as it is
+            entry['until'] = max(int(now + SKIPPED_RETRY), self._attacked_until(target, now))
+
+    def _attacked_until(self, target, now):
+        """
+        Returns:
+            int: When to go to a challenge again that was attacked today as often as is tried, 0 if that is not so
+        """
+        day, visits = self.entries.get(target.key, {}).get('attacked', ('', 0))
+        if day != server_day(now) or visits < ATTACKED_VISITS:
+            return 0
+        logger.info(f'Route target {target.key}: attacked by wild kibo before the round on {visits} visits today, '
+                    f'next visit tomorrow')
+        return int(next_daily_reset(now))
+
     def somebody(self, target):
         """An enemy or the chest of a challenge was seen: the days without any count no more"""
         self.entries.get(target.key, {}).pop('nobody', None)
@@ -523,7 +555,7 @@ class RouteRecord:
         out = {'status': 'failed', 'time': int(now), 'fails': fails}
         if target.kind == 'minigame':
             out.update({k: entry[k] for k in ('rewards', 'stars', 'finish', 'chests', 'panel',
-                                              'nobody') if k in entry})
+                                              'nobody', 'attacked') if k in entry})
             out.update(self._solver_tries(target, entry, tried))
         if days:
             out['days'] = days
@@ -541,7 +573,7 @@ class RouteRecord:
             # 30 min, then an hour: a stop that keeps failing costs minutes of every pass
             out['until'] = int(now + FAILED_RETRY * 2 ** (fails - 1))
         if target.kind == 'minigame' and out['status'] != 'unreachable':
-            out['until'] = max(out['until'], self._nobody_until(target, now))
+            out['until'] = max(out['until'], self._nobody_until(target, now), self._attacked_until(target, now))
         out.update(self._spot_days(target))
         if daily_chest and out['status'] != 'unreachable':
             out['until'] = min(out['until'], int(next_daily_reset(now)))
@@ -639,8 +671,8 @@ class RouteRecord:
         out = {'status': 'skipped', 'time': int(now), 'until': until}
         if getattr(target, 'kind', '') == 'minigame':
             out.update({k: entry[k] for k in ('rewards', 'stars', 'tries', 'solver', 'level', 'finish', 'chests',
-                                              'panel', 'nobody') if k in entry})
-            out['until'] = max(until, self._nobody_until(target, now))
+                                              'panel', 'nobody', 'attacked') if k in entry})
+            out['until'] = max(until, self._nobody_until(target, now), self._attacked_until(target, now))
             if len(out.get('nobody', ())) >= NOBODY_DAYS:
                 out.update(self._solver_tries(target, entry, False))
         if entry.get('days'):
