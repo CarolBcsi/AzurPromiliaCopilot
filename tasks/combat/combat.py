@@ -809,6 +809,23 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         return False
 
+    # A lesson can show its exit question again during the transition after combat_leave().
+    combat_exit_question = None
+
+    def _confirm_combat_exit(self):
+        if not self.combat_exit_question:
+            return self.handle_popup_confirm()
+        if not self.appear(POPUP_CONFIRM) or not self.interval_is_reached(POPUP_CONFIRM, interval=2):
+            return False
+        questions = {text.rstrip('?？') for text in variants(self.combat_exit_question)}
+        if self.dialog_text().rstrip('?？') not in questions:
+            return False
+        # OCR can outlast the dialog. Verify the text again on a fresh screenshot before touching it.
+        self.device.screenshot()
+        if self.appear(POPUP_CONFIRM) and self.dialog_text().rstrip('?？') in questions:
+            return self.handle_popup_confirm()
+        return False
+
     def combat_leave(self, skip_first_screenshot=True):
         """
         Leave the fight: the door at the top left, then 确认 on 确定退出副本?
@@ -826,8 +843,10 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             if confirmed and not self.is_combat_executing() and not self.appear(POPUP_CONFIRM):
                 break
 
-            if self.handle_popup_confirm():
+            if self._confirm_combat_exit():
                 confirmed = True
+                continue
+            if self.combat_exit_question and self.appear(POPUP_CONFIRM):
                 continue
             if not confirmed and self.appear_then_click(self.combat_exit_button(), interval=3):
                 continue
@@ -840,6 +859,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         logger.hr('Combat defeat exit', level=2)
         for _ in self.loop(skip_first=skip_first_screenshot):
+            if self.combat_result == 'stalled' and self.combat_exit_question and self.appear(POPUP_CONFIRM):
+                self._confirm_combat_exit()
+                continue
             # End
             if not self.appear(DEFEAT_CHECK):
                 if self.is_combat_ready() or any(self.ui_page_appear(page) for page in Page.iter_pages()):
