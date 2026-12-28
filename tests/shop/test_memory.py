@@ -68,7 +68,7 @@ class PagedShop(Shop):
         self.reads = 0
         self.index = 0
         self.bought = {}
-        monkeypatch.setattr(type(grid.drag), 'drag', lambda drag, main, forward=True: main.move(forward))
+        monkeypatch.setattr(type(grid.drag), 'drag', lambda drag, main, forward=True, far=False: main.move(forward))
 
     def move(self, forward):
         index = min(max(self.index + (1 if forward else -1), 0), self.view_of(len(self.page()) - 1))

@@ -219,7 +219,7 @@ class PlannerStock(UI):
                 counts[item] = max(counts.get(item, 0), n)
             if all(counts.get(item) for item in targets):
                 break
-            if not BAG_LIST.drag(self):
+            if not BAG_LIST.next_view(self):
                 break
         else:
             logger.warning(f'The bag did not end within {BAG_VIEWS} views, items may be missing')

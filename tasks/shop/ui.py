@@ -676,10 +676,10 @@ class ShopUI(UI):
                 break
 
     def shop_insight(self, grid, find, forward=True):
-        """Drag in `forward` direction and check `find()` only when the grid moved; stop at its end."""
+        """Drag in `forward` direction and check `find()` after each view of the grid; stop at its end."""
         logger.info(f'Insight {grid.drag}, forward={forward}')
         for _ in range(SCAN_VIEWS):
-            if not grid.drag.drag(self, forward=forward):
+            if not grid.drag.next_view(self, forward=forward):
                 logger.info(f'{grid.drag} ended without a find')
                 return None
             card = find()
@@ -834,7 +834,7 @@ class ShopUI(UI):
             if past_wanted:
                 logger.info('Reached section past wanted goods, stop scan')
                 break
-            if not grid.drag.drag(self):
+            if not grid.drag.next_view(self):
                 break
             view_idx += 1
         self._shop_scan_view = view_idx
