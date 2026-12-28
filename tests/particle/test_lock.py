@@ -340,7 +340,7 @@ def test_what_was_read_before_the_walk_is_not_hit_after_it(monkeypatch):
     camp = Camp(monkeypatch, cameras=[90.] * 40)
     with camp.ui.particle_gate(CAMP):
         camp.on = camp.ui._field_starting = True
-        for camp.seen, own in (({OVER: OWN}, True), ({}, True)):
+        for camp.seen, own in (({OVER: OWN}, True), ({}, False)):
             camp.picture()
             camp.ui.field_kibo_plates()
             assert camp.ui._field_own is own

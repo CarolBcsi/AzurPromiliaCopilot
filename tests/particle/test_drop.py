@@ -69,7 +69,7 @@ class TestFell:
 
     def test_a_line_from_before_misread_on_one_look_is_none(self, camp):
         camp.lines_shown = [frozenset({PRODUCT}), frozenset(), frozenset({PRODUCT})]
-        assert 'attack' in camp.visit({OVER: OWN}, {OVER: OWN}, {}, {}, {}, {})
+        assert 'attack' in camp.visit(*[{OVER: OWN}] * 6)
         assert len(camp.reads) > 2 and not camp.ui._particle_fell
 
     def test_a_product_of_another_kibo_is_none(self, camp):
@@ -94,7 +94,7 @@ class TestFell:
     def test_the_only_kibo_of_the_camp_ends_the_looks(self, camp, monkeypatch):
         monkeypatch.setattr(ParticleFarm, 'is_particle_camp_fallen', lambda ui, camp: bool(ui._particle_fell))
         camp.lines_shown = [frozenset(), frozenset({PRODUCT})]
-        done = camp.visit({OVER: OWN}, {OVER: OWN}, *[{}] * 5)
+        done = camp.visit(*[{OVER: OWN}] * 7)
         # What a second strike hides is read after it, there is no third
         assert done.count('attack') == 2 and 'turn' not in done
 
