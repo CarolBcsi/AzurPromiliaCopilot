@@ -1257,7 +1257,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         keywords: Iterable[str] = SAFE_TRIGGER_WORDS,
         wait_s: float = 2.5,
     ) -> Optional[str]:
-        """Wait for a safe interact row at the minigame anchor and click it once."""
+        """
+        Wait for a safe interact row at the minigame anchor and click it once.
+
+        Raises:
+            Attacked: If wild kibo attack her instead, collect_minigame() takes it
+        """
+        from tasks.explore.minigames import attacked
+
         wait = Timer(wait_s, count=4).start()
         for _ in self.loop(timeout=wait_s + 4.0):
             if not self.is_in_main():
@@ -1268,6 +1275,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 logger.info(f'Minigame T{spec.type:02d} pl={spec.id}: clicking trigger {txt!r}')
                 self.device.click(btn)
                 return txt
+            attacked.watch(self, spec)
             if wait.reached():
                 break
         return None
@@ -2693,6 +2701,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     # True if a visit looked all round and saw neither the guards nor the chest, False if it saw one of them, None if it
     # ended before
     _mg_nobody = None
+    # Wild kibo attacked her before the round
+    _mg_attacked = False
     # If the game showed that the round was won: the page of its result, or its counter with all there is. A solver that
     # only takes it for won, as the HUD went at the right moment, leaves it False
     _mg_proven = False
@@ -2872,7 +2882,23 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def _mg_play(self, spec, solver) -> str:
         """
-        Run the solver. Before a challenge that strikes: the marker of a special kibo near is reacted to as the player
+        Run the solver, and leave what attacks her before the round has begun (attacked.py)
+        """
+        from tasks.explore.minigames import attacked
+
+        self._mg_attack_signs = []
+        try:
+            return self._mg_run_solver(spec, solver)
+        except attacked.Attacked:
+            attacked.leave(self, spec)
+            self._mg_attacked = True
+            return SKIP
+        finally:
+            self._mg_attack_signs = None
+
+    def _mg_run_solver(self, spec, solver) -> str:
+        """
+        Before a challenge that strikes: the marker of a special kibo near is reacted to as the player
         set it, and under strict field_must_leave() looks for one from the mount. That look counts for the wild kibo
         beside the challenge; its own enemies go by their group from then on, as no mount comes out during a round.
         """
@@ -2964,7 +2990,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         res = FAILED
         # A solver that knows the stars of a round sets them
         self._mg_stars = self._mg_stars_before = self._mg_ticked = self._mg_nobody = None
-        self._mg_proven = False
+        self._mg_proven = self._mg_attacked = False
         # Reward chests seen closed at the end of the visit
         self._mg_chests = None
         try:
@@ -3123,6 +3149,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if spec.type == 29 and res != DONE:
             self._mg_unfinished_stronghold = spec
         record = getattr(self, '_active_route_record', None)
+        if self._mg_attacked:
+            if record is not None:
+                record.attacked(stop.target)
+            return res
         if res != DONE and self._mg_nobody:
             # Not played and lost, there was nobody to play
             logger.info(f'小游戏 {spec.id}：转了一整圈，守卫和宝箱都不在 / '

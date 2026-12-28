@@ -810,6 +810,7 @@ def _board_retry(ui, spec, pos):
 
 
 def _trigger(ui, spec):
+    from tasks.explore.minigames import attacked
     from tasks.explore.minigames.runner import find_safe_interact_row
 
     start = spec.objects_by_tag('npc') or spec.objects_by_tag('board')
@@ -832,6 +833,8 @@ def _trigger(ui, spec):
                 ui.device.click(row[1])
                 return True
             previous = valid
+            if not row:
+                attacked.watch(ui, spec)
     return False
 
 
