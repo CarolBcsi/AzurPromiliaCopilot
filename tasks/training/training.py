@@ -221,7 +221,7 @@ class TrainingFight(ObjectiveFight, Combat):
 
     def handle_combat_popup(self):
         # 结束教程 at the end asks 确定退出副本? (live 12-17), the lesson is finished by then
-        if self.objective is not None and '完成教程' in self.objective.words and self.handle_popup_confirm():
+        if self.objective is not None and '完成教程' in self.objective.words and self._confirm_combat_exit():
             logger.info('Lesson finished, leave it')
             return True
         return False

@@ -1075,10 +1075,9 @@ class KiboCatchUI(UI):
         else:
             count = (x1 - 4, y2 + 3, x2 + 6, y2 + 19)
         number = Digit(count, name=f'OCR_CARD_{index}').ocr_single_line(image)
-        if (number <= 0 and not selected) or (selected and number in (0, 1)):
-            up_num = KiboCatchUI._card_number_up(image, index, area, selected)
-            if number <= 0 or up_num >= 10:
-                number = up_num
+        # For a selected card starlink_cards compares the original reading with the enlarged one.
+        if not selected and number <= 0:
+            return KiboCatchUI._card_number_up(image, index, area, selected)
         return number
 
     @staticmethod

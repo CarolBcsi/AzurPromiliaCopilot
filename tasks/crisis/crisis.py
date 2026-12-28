@@ -1,10 +1,14 @@
+import os
 import re
 import unicodedata
+from datetime import date
+from sqlite3 import Error as SQLiteError
 
 import numpy as np
 from alasio.base.image.imfile import crop
 from alasio.base.scheduler.task_entry import alasio_task
-from alasio.base.timer import Timer
+from alasio.base.timer import Timer, getnow
+from alasio.ext.file.filelock import FilelockTimeout, SQLiteFileLock
 from alasio.logger import logger
 
 from assets.combat.finish.asset import CHEST_CHECK, CRISIS_RESULT_BACK, RESULT_AGAIN, RESULT_BACK
@@ -13,7 +17,7 @@ from module.base.button import ClickButton, get_button
 from module.base.server_day import server_date, server_day
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import BoxedResult, Digit, Ocr, TotalCounter
-from module.turns import turn_stopped
+from module.turns import SHORT_SLICE_DELAY, turn_stopped
 from tasks.base.page import page_crisis
 from tasks.combat.combat import Combat
 from tasks.combat.stamina import CHEST_MULTI_MAX
@@ -79,6 +83,7 @@ class Crisis(Combat):
     crisis_places: dict[CrisisStage, BoxedResult] = {}
     crisis_rows_still = False
     _settlement_day = None
+    _settlement_unknown = False
 
     @property
     def combat_dungeon(self):
@@ -314,6 +319,10 @@ class Crisis(Combat):
             if price != self.combat_cost:
                 logger.warning(f'Crisis stage costs {price}, expected {self.combat_cost}, not entering')
                 return None
+        if self._settlement_day and self._settlement_day != server_day():
+            logger.warning('Crisis: game day changed while reading the stage, not entering')
+            self._settlement_day = None
+            return None
         return keys
 
     def combat_resource_get_chest(self):
@@ -331,9 +340,21 @@ class Crisis(Combat):
         if not record.exists():
             return False
         data = record.load()
-        day, expected = data.get('day'), data.get('expected')
-        if isinstance(day, str) and re.fullmatch(r'\d{4}-\d\d-\d\d', day):
-            if day < server_day() or (type(expected) is int and 0 <= expected <= self.config.CrisisRunsToday.Value):
+        today = server_date()
+        try:
+            day = date.fromisoformat(data.get('day', ''))
+        except (TypeError, ValueError):
+            day = None
+        if day is None or day > today:
+            # A damaged record may still be today's reservation. Its write time limits the pause to one game day.
+            try:
+                if server_date(os.path.getmtime(record.file)) < today:
+                    return False
+            except OSError as error:
+                logger.warning(f'Cannot date the pending Crisis settlement: {error}')
+        else:
+            expected = data.get('expected')
+            if day < today or (type(expected) is int and 0 <= expected <= self.config.CrisisRunsToday.Value):
                 return False
         logger.warning('Crisis: previous key spend not confirmed, no more regular fights today')
         return True
@@ -347,7 +368,12 @@ class Crisis(Combat):
                 # A worker may stop before even seeing the MVP page. Protect the limit before entering the stage.
                 self._settlement_day = server_day()
                 ConfigFile(self.config, 'crisis_settlement').save({'day': self._settlement_day})
-        return super().combat_prepare(skip_first_screenshot=skip_first_screenshot)
+        return super().combat_prepare(skip_first_screenshot=skip_first_screenshot, check_result=True)
+
+    def _combat_can_again(self):
+        if self._settlement_day and self._settlement_day != server_day():
+            return False
+        return super()._combat_can_again()
 
     def _direct_result(self):
         return (self.is_crisis_result() or self.appear(CRISIS_RESULT_BACK)
@@ -367,11 +393,18 @@ class Crisis(Combat):
         self.combat_resource = None
         if not self.ui_page_appear(page_crisis) and self.is_in_main():
             self.ui_ensure(page_crisis)
-        previous = None
+        previous = previous_frame = None
         for _ in range(4):
             self.device.screenshot()
+            frame = getattr(self.device, 'frame_time', None)
+            if previous_frame is not None and (frame is None or frame <= previous_frame):
+                continue
+            previous_frame = frame
             after = self.ticket_read(411) if self.ui_page_appear(page_crisis) else None
-            if after is None or after != previous:
+            if after is None:
+                previous = None
+                continue
+            if after != previous:
                 previous = after
                 continue
             if before is not None and 0 <= after < before <= TICKET_TOTAL[411] and self._settlement_day == server_day():
@@ -385,7 +418,7 @@ class Crisis(Combat):
                     return True
             break
         logger.warning(f'Crisis direct result: cannot verify key change from {before}, stop here')
-        self._settlement_day = None
+        self._settlement_unknown = True
         return True
 
     def crisis_rows_read(self):
@@ -542,13 +575,18 @@ class Crisis(Combat):
 
     def _crisis_combat(self, limit):
         self._settlement_day = None
+        self._settlement_unknown = False
         try:
             done = self.combat(cost=self.crisis_stage.cost[0][2], limit=limit)
         finally:
+            # A fight across 04:00 may have spent the new day's keys. Its balance includes the daily refill.
+            if self._settlement_day and self._settlement_day != (today := server_day()):
+                self._settlement_unknown = True
+                ConfigFile(self.config, 'crisis_settlement').save({'day': today})
             # A key is spent, whatever happens on the way back to the page (12-24, stuck there after the claim)
             if self.combat_claimed and (self.crisis_stage.kind == 'regular' or self.config.Crisis.Stage != 'auto'):
                 self.config.CrisisRunsToday.add(self.combat_claimed)
-        if self._settlement_day:
+        if self._settlement_day and not self._settlement_unknown:
             ConfigFile(self.config, 'crisis_settlement').save(
                 {'day': self._settlement_day, 'expected': self.config.CrisisRunsToday.Value})
         return done
@@ -769,6 +807,28 @@ class Crisis(Combat):
 
     @alasio_task('Crisis')
     def run(self):
+        # Hold the same lock from the first leftover check through the last key and daily counter update.
+        lock = SQLiteFileLock(ConfigFile(self.config, 'crisis_settlement').file + '.lock', timeout=0)
+        try:
+            acquired = not lock.is_locked and lock.acquire()
+        except FilelockTimeout:
+            acquired = False
+        except (OSError, SQLiteError) as error:
+            logger.error(f'Cannot lock Crisis settlement: {error}')
+            self.config.task_delay(minute=60, server_update=True)
+            return
+        if not acquired:
+            logger.info('Crisis is already running for this config')
+            due = self.config.cross_get('Crisis', 'Scheduler', 'NextRun')
+            if due is None or due <= getnow():
+                self.config.task_delay(minute=SHORT_SLICE_DELAY, server_update=True)
+            return
+        try:
+            self._run_crisis()
+        finally:
+            lock.release()
+
+    def _run_crisis(self):
         auto = self.config.Crisis.Stage == 'auto'
         self.config.CrisisRunsToday.update()
         if auto:

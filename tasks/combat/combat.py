@@ -26,7 +26,7 @@ from assets.combat.state.asset import (
 from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.base.words import variants
-from module.exception import ChestKeptError
+from module.exception import ChestKeptError, GameStuckError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.turns import turn_stopped
@@ -216,8 +216,11 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
     Prepare
     """
 
-    def combat_prepare(self, skip_first_screenshot=True):
+    def combat_prepare(self, skip_first_screenshot=True, *, check_result=False):
         """
+        Args:
+            check_result (bool): The next result can arrive before the combat HUD is seen.
+
         Pages:
             in: ready page, setup page, or loading into the dungeon after 再次挑战
             out: dungeon HUD (or anything after it: cutscene, chest popup)
@@ -227,12 +230,16 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         logger.hr('Combat prepare', level=2)
         checked = False
+        replaying = check_result and self.combat_done > 0
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
             if self.is_combat_executing() or self.is_combat_cutscene():
                 logger.info('Combat started')
                 break
-            if self.appear(CHEST_CHECK):
+            # Only retry 再次挑战 while the previous result is still on screen. After loading it is a new result.
+            if replaying and not self.appear(RESULT_AGAIN):
+                replaying = False
+            if self.appear(CHEST_CHECK) or (check_result and not replaying and self.combat_execute_end() is not None):
                 # Auto battle persists between fights, a fight may end before we see it
                 logger.info('Combat started and already ended')
                 break
@@ -258,6 +265,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                 if self.handle_combat_ready():
                     continue
             # Still on the result page after 再次挑战, same interval as combat_finish()
+            if check_result and not replaying:
+                # A partial result may show 再次挑战 before 返回. Wait for it to be recognizable.
+                continue
             if self.appear_then_click(RESULT_AGAIN, interval=3):
                 continue
             if self.appear_then_click(MAIN_RESULT_AGAIN, interval=3):
@@ -815,16 +825,26 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
     def _confirm_combat_exit(self):
         if not self.combat_exit_question:
             return self.handle_popup_confirm()
-        if not self.appear(POPUP_CONFIRM) or not self.interval_is_reached(POPUP_CONFIRM, interval=2):
+        if not self.appear(POPUP_CONFIRM):
             return False
         questions = {text.rstrip('?？') for text in variants(self.combat_exit_question)}
-        if self.dialog_text().rstrip('?？') not in questions:
-            return False
-        # OCR can outlast the dialog. Verify the text again on a fresh screenshot before touching it.
-        self.device.screenshot()
-        if self.appear(POPUP_CONFIRM) and self.dialog_text().rstrip('?？') in questions:
-            return self.handle_popup_confirm()
-        return False
+        # Allow a few looks for OCR and the interval after the last tap. Never accept a different question.
+        seen = False
+        previous_frame = None
+        for _ in self.loop(timeout=(8, 3)):
+            if not self.appear(POPUP_CONFIRM):
+                return False
+            if not self.interval_is_reached(POPUP_CONFIRM, interval=2):
+                continue
+            frame = getattr(self.device, 'frame_time', None)
+            if previous_frame is not None and (frame is None or frame <= previous_frame):
+                continue
+            previous_frame = frame
+            matches = self.dialog_text().rstrip('?？') in questions
+            if seen and matches:
+                return self.handle_popup_confirm()
+            seen = matches
+        raise GameStuckError('Cannot verify the training exit question, leaving the dialog untouched')
 
     def combat_leave(self, skip_first_screenshot=True):
         """
