@@ -237,6 +237,7 @@ def test_which_camps_begin_by_themselves():
 BOTH, HALF = {OVER: OWN, BESIDE: OWN}, {OVER: OWN, BESIDE: UNREAD}
 
 
+@pytest.mark.usefixtures('tried')
 def test_the_lock_stays_while_she_walks_up_to_its_own_kibo(monkeypatch):
     """12-28: she let go of it, walked and locked on anew, up to four times in the 25 s of a visit"""
     camp = Camp(monkeypatch, cameras=[90.] * 40)
@@ -251,12 +252,14 @@ def test_the_lock_stays_while_she_walks_up_to_its_own_kibo(monkeypatch):
     assert done[:3] == ['lock', 'walk', 'attack'] and done.count('lock') == 1 and 'let go' not in done
 
 
+@pytest.mark.usefixtures('tried')
 def test_the_lock_is_let_go_after_three_walks_without_a_hit(monkeypatch):
     camp = Camp(monkeypatch, cameras=[90.] * 60)
     done = camp.visit(*[HALF] * 14)
     assert done[:5] == ['lock', 'walk', 'walk', 'walk', 'let go'] and 'attack' not in done
 
 
+@pytest.mark.usefixtures('tried')
 def test_the_lock_is_not_kept_longer_than_its_plate_counts(monkeypatch):
     camp = Camp(monkeypatch, cameras=[90.] * 40)
     camp.visit(HALF, HALF)
@@ -265,10 +268,11 @@ def test_the_lock_is_not_kept_longer_than_its_plate_counts(monkeypatch):
     assert not camp.ui.is_particle_kept()
 
 
+@pytest.mark.usefixtures('tried')
 @pytest.mark.parametrize('walks, since, over', [
     # Live 12-28 09:10: read 14 s ago, the lock still on it, one walk made
     (1, 14., False),
-    (farm.KEEP_WALKS, 14., True), (1, farm.KEEP_SECONDS + 1., True), (None, 14., True)])
+    (3, 14., True), (1, farm.KEEP_SECONDS + 1., True), (None, 14., True)])
 def test_no_visit_ends_on_the_way_to_what_is_locked(monkeypatch, walks, since, over):
     camp = Camp(monkeypatch)
     ui = camp.ui
@@ -300,6 +304,7 @@ def test_a_special_name_ends_the_camp_with_the_lock_on(monkeypatch):
     assert [step for step in camp.done if step != '|'] == ['lock']
 
 
+@pytest.mark.usefixtures('tried')
 @pytest.mark.parametrize('star', [None, (640 + farm.OWN_STAR_PX + 10, 400)])
 def test_a_star_that_is_elsewhere_is_not_its_own(monkeypatch, star):
     camp = Camp(monkeypatch, cameras=[90.] * 40)
@@ -313,6 +318,7 @@ def test_a_star_that_is_elsewhere_is_not_its_own(monkeypatch, star):
             assert camp.ui.is_particle_kept() is kept
 
 
+@pytest.mark.usefixtures('tried')
 def test_where_its_kibo_begin_by_themselves_an_unread_plate_ends_the_lock(monkeypatch):
     monkeypatch.setattr(ParticleCamp.instances[CAMP.ref], 'wary', True)
     camp = Camp(monkeypatch, cameras=[90.] * 40)
@@ -329,6 +335,7 @@ def test_where_its_kibo_begin_by_themselves_an_unread_plate_ends_the_lock(monkey
             camp.ui._particle_unsure = ()
 
 
+@pytest.mark.usefixtures('tried')
 def test_what_was_read_before_the_walk_is_not_hit_after_it(monkeypatch):
     camp = Camp(monkeypatch, cameras=[90.] * 40)
     with camp.ui.particle_gate(CAMP):

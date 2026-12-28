@@ -188,8 +188,13 @@ FIGHT_APART = 10.
 # walks up to it or waits for another look, without one that may attack. On 12-28 she let it go before nearly every walk
 # and locked on anew after it: 136 s in the 17 visits without a win, for 151 s of walks. At 10 s a slow computer had
 # two walks in it: on 12-28 09:10 a visit ended after the second, on the way to the kibo with the lock on it
+#
+# KEEP_WALKS, REACH_SECONDS and STEP_SIZE are off, they showed no gain. Two slots of 12-28 went to 12 camps with 3
+# walks, 55 s and 1.35 and to the same 12 without, in turn. 08:56 to 09:34: 4 camps won with them, 278 s for each, and
+# 2 without, 474 s (load 16). 10:40 to 11:06: 1 with, 790 s, and 5 without, 148 s (load 9). In all 5 of 24 visits,
+# 380 s, and 7 of 24, 241 s; 8 of 24 came to an attack both ways. What holds her up are the plates that are not read
 KEEP_SECONDS = 20
-KEEP_WALKS = 3
+KEEP_WALKS = 0
 # Turns to a kibo of the camp before the lock-on, a visit
 LOCK_FACES = 2
 # A camp without a fight is left so many seconds and looks after the last thing that brought one nearer: one of its kibo
@@ -206,16 +211,16 @@ ALL_LOOKS = 8
 # Not after ALL_SECONDS but after so many, if one of its kibo was read within OWN_RECENT, or the lock on it is kept
 # (KEEP_SECONDS): she is on her way to it. On 12-28 the 25 s ended 11 of 17 visits like that. In the visits of 12-24 and
 # 12-25, which had no such limit, 15 of 52 that had read one began their fight between 26 and 50 s, 66 s of looking for
-# each; without one 8 of 61, 121 s each. A new camp costs more, about 250 s for a fight won
+# each; without one 8 of 61, 121 s each. A new camp costs more, about 250 s for a fight won. Off, see KEEP_WALKS
 OWN_RECENT = 10
-REACH_SECONDS = 55
+REACH_SECONDS = ALL_SECONDS
 MOST_SECONDS = 75
 HIT_SECONDS = 15
 # Bursts of attacks after which she steps up to what is locked on: they did not start a fight from there. To one whose
 # plate is still small after the first: of 67 visits with attacks (12-24 to 12-28) that one started a fight in 17, the
-# second in 18 of 41
+# second in 18 of 41. Off with a size of 0, see KEEP_WALKS
 MISSED_BURSTS = 2
-STEP_SIZE = 1.35
+STEP_SIZE = 0.
 STEP_SECONDS = .8
 # Between two looks at the lines that say what was got (drop.py), one stays for about 3 s
 DROP_SECONDS = 1.
@@ -442,7 +447,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     _particle_held = None
     _particle_held_seconds = 0.
     # Species of the kibo of the camps on the last look that read one, those of them she struck at, the products named
-    # on the last look at the lines and when it was, and the camps around of which one fell to her (particle_fell_look)
+    # by the lines so far and when they were looked at, and the camps around of which one fell to her
+    # (particle_fell_look)
     _particle_own_species = frozenset()
     _particle_struck = frozenset()
     _particle_drops = frozenset()
@@ -730,11 +736,11 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     def particle_camps_around(target):
         """
         Returns:
-            list[ParticleCamp]: The camps within CAMPS_AROUND metres, elites are none. A random one stands there every
-                day too, with one of its kibo
+            list[ParticleCamp]: The other camps within CAMPS_AROUND metres, elites are none. A random one stands there
+                every day too, with one of its kibo. The same camp once more if it has another place there
         """
         near = (other for other in select_targets(target.plane, categories=('enemy_fixed', 'enemy_random'))
-                if math.dist(other.position, target.position) <= CAMPS_AROUND)
+                if 0. < math.dist(other.position, target.position) <= CAMPS_AROUND)
         return [camp for other in near if not is_elite(other) and (camp := target_camp(other)) is not None]
 
     def particle_sheet_add(self, plates):
@@ -851,16 +857,17 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
 
     def particle_fell_look(self, image):
         """
-        Read if a kibo of a camp fell: a line with a product of the kibo she struck at, that was not there on the look
-        before. On 12-28 the first strike beat the only kibo of a camp, no fight was ever seen and the visit was
-        counted as empty. It tells what to count, never what to strike.
+        Read if a kibo of a camp fell: a line with a product of the kibo she struck at, that was on no look of the
+        visit before. On 12-28 the first strike beat the only kibo of a camp, no fight was ever seen and the visit
+        was counted as empty. It tells what to count, never what to strike.
         """
         now = time.time()
         if not self._particle_struck or self._particle_fell or now - self._particle_drops_at < DROP_SECONDS:
             return
         self._particle_drops_at = now
-        before, self._particle_drops = self._particle_drops, drop_products(image)
-        new = self._particle_drops - before
+        new = drop_products(image) - self._particle_drops
+        # All of the visit: a line misread on one look is no new one on the next
+        self._particle_drops |= new
         self._particle_fell = tuple(camp for camp in self._particle_camps
                                     if new & set(camp.products) and self._particle_struck & set(camp.species))
         if self._particle_fell:
