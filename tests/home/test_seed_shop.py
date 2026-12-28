@@ -410,6 +410,7 @@ class TestSeedTrip:
         purchases = [(goods, goods.limit) for goods in reversed(list(seed_packs().values()))]
         spent, complete = shop.seed_shop_locked_trip(purchases, 0, 10000, None)
         device.record = record
+        device.shop = shop
         return device, spent, complete
 
     def expected(self, *without):
@@ -472,6 +473,19 @@ class TestSeedTrip:
             shop.seed_single, shop.seed_others = single, False
             assert shop.seed_shop_cost_known(wheat, 5, [3, 6, 5, 0]) is known
             assert shop.seed_others is not known
+
+    def test_what_may_stay_selected(self, clock, monkeypatch):
+        # a pack bought to its limit leaves the selection, one with some left may not
+        first = next(g for g in reversed(list(seed_packs().values())) if (g.cn, g.limit) in self.expected())
+        for coins, stays in ((first.cost[2] * first.limit, False), (first.cost[2], True)):
+            device, _, _ = self.trip(clock, monkeypatch, coins=coins, bought={
+                g.id: 0 for g in seed_packs().values() if g is not first})
+            assert device.purchases == [(first.cn, coins // first.cost[2])]
+            assert (first.id in device.shop.seed_tapped) is stays
+        # opened again with 批量购买 still on: not known to be empty
+        for batch, tapped in ((False, set()), (True, {None})):
+            device.batch = batch
+            assert device.shop.seed_shop_reopen() and device.shop.seed_tapped == tapped
 
     def test_reopened_twice_at_most(self, clock, monkeypatch):
         # every pack costs more than it should: no endless walks

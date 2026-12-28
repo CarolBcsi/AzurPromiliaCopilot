@@ -616,7 +616,8 @@ class HomeSeedShop(HomeScene):
 
     def seed_shop_reopen(self):
         """
-        Leave the shop and open it again, then no pack is selected.
+        Leave the shop and open it again, then no pack should be selected. Nobody has seen that yet: with 批量购买 still
+        on an unreadable cost stays no proof, see seed_shop_cost_known().
 
         Returns:
             bool: If the shop is open
@@ -629,7 +630,11 @@ class HomeSeedShop(HomeScene):
         logger.info(f'Open the seed shop again, packs of before are selected ({self.seed_reopens}/{SHOP_REOPENS})')
         self.seed_shop_close()
         self.seed_grid_moved = True
-        return self.seed_shop_open()
+        if not self.seed_shop_open():
+            return False
+        if not self.seed_single:
+            self.seed_tapped |= {None}
+        return True
 
     def seed_shop_balance(self, timeout=2):
         """
@@ -1111,7 +1116,8 @@ class HomeSeedShop(HomeScene):
                             record, spent=record.spent + cost, pending=None, exhausted=exhausted):
                         return None
                     logger.info(f'Seed purchase confirmed: {packs} x {goods.cn}, spent {cost} coins')
-                    self.seed_tapped = frozenset()
+                    # a pack bought to its limit leaves the selection, one with some left may stay in it
+                    self.seed_tapped = frozenset() if left == packs else frozenset({goods.id})
                     # the popup may still come
                     for _ in self.loop(skip_first=False, timeout=3):
                         if rewarded or self.handle_reward():
