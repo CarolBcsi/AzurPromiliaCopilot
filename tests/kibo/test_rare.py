@@ -81,6 +81,8 @@ class Search(KiboRare):
         self.here = None
         # Seen on the HUD, a neighbour's icon covers it on the map
         self.on_hud, self.result, self.error = False, 'caught', None
+        # The big map says nothing, kibo or not
+        self.never_told = False
         self.__dict__['minimap'] = SimpleNamespace(plane=VALLEY, position=None)
 
     def rare_card(self, plane):
@@ -96,10 +98,12 @@ class Search(KiboRare):
         points = [(x, z) for x, _, z in RARE_SPOTS[plane][3]]
         index = min(range(len(points)), key=lambda i: math.dist(points[i], position))
         self.went.append(index)
-        self.here = position
+        self.here, self.threshold = position, threshold
         self.minimap.position = (position[0] + (150. if index in self.unreached else 11.), position[1])
         return index not in (*self.unreached, *self.gave_up)
 
+    # The big map does not open, and the name of what was caught last
+    map_shut, caught_kibo = False, None
     # Points at which the walk gives up close by
     gave_up = ()
 
@@ -107,7 +111,9 @@ class Search(KiboRare):
         return self.look(plane) if self.on_hud else None
 
     def rare_mark(self, plane, position):
-        return None if self.on_hud else self.look(plane)
+        if self.map_shut:
+            return None
+        return False if self.on_hud else self.look(plane) or False
 
     def look(self, plane):
         if self.kibo is not None and math.dist(self.kibo, self.here) <= RARE_SPOTS[plane][2]:
@@ -119,7 +125,8 @@ class Search(KiboRare):
         self.ran.append(position)
         if self.error is not None:
             raise self.error
-        self.card = self.result != 'caught'
+        if not self.never_told:
+            self.card = self.result != 'caught'
         return self.result
 
     def special_report(self, status, kind, action, plane=None, end=False):
@@ -129,6 +136,97 @@ class Search(KiboRare):
 
 def limit(seconds=1000):
     return Timer(seconds).start()
+
+
+class TestBlind:
+    """12-24 to 12-27: four times no notice on 弗利斯城邦, and 绒心布里尼 stood on point 2"""
+
+    @pytest.fixture(autouse=True)
+    def codex(self, monkeypatch):
+        self.missing = {RARE_SPOTS[CITY][0]}
+        monkeypatch.setattr(rare, 'first_catches', lambda config, species: self.missing & set(species))
+
+    def task(self, kibo=None, **kwargs):
+        task = Search(card=False, kibo=kibo, **kwargs)
+        task.never_told, task.minimap.plane = True, CITY
+        task.config.override(SpecialKibo_Rare='weaken')
+        return task
+
+    def test_found(self):
+        x, _, z = RARE_SPOTS[CITY][3][1]
+        task = self.task(kibo=(x, z))
+        assert task.rare_visit(CITY, limit()) is False
+        row = task.rare_record.row(CITY)
+        assert task.ran == [(x, z)] and row['state'] == 'done' and not row['empty']
+
+    def test_none(self):
+        """Every place once, from near by, until the next refresh. Nobody is told of a kibo that nobody saw"""
+        task = self.task()
+        for _ in range(2):
+            assert task.rare_visit(CITY, limit()) is False
+        assert sorted(task.went) == list(range(7)) and task.threshold == rare.BLIND_METRES and not task.reports
+        assert task.rare_record.row(CITY)['state'] == 'none'
+
+    def test_time_up(self):
+        task = self.task()
+        assert task.rare_visit(CITY, limit(0)) is True
+        task.rare_record.row(CITY)['visited'] += [0, 1, 2]
+        task.rare_visit(CITY, limit())
+        assert sorted(task.went) == [3, 4, 5, 6]
+
+    @pytest.mark.parametrize('search, missing', [('search', False), ('notify', True)])
+    def test_taken_as_none(self, search, missing):
+        """Who has it, or does not search, loses no time"""
+        if not missing:
+            self.missing.clear()
+        task = self.task(search=search)
+        assert task.rare_visit(CITY, limit()) is False
+        row = task.rare_record.row(CITY)
+        assert not task.went and not task.reports and row['empty'] and row['state'] == ''
+
+    def test_not_caught(self):
+        """No notice after the try is no proof that it is gone. The next runs go straight to it"""
+        x, _, z = RARE_SPOTS[CITY][3][1]
+        task = self.task(kibo=(x, z))
+        task.result = 'left'
+        task.rare_visit(CITY, limit())
+        row = task.rare_record.row(CITY)
+        assert row['state'] == 'found'
+        task.went.clear()
+        # Something beside it was caught
+        task.result, task.caught_kibo = 'caught', KiboSpecies.instances[RARE_SPOTS[VALLEY][0]]
+        task.rare_visit(CITY, limit())
+        assert task.went == [1] and row['state'] == 'found' and len(task.ran) == 2
+
+    def test_a_notice_that_goes(self):
+        """There was one since the refresh: then its end is the end of the kibo, also on this map"""
+        task = self.task()
+        task.card = True
+        task.rare_visit(CITY, limit(0))
+        task.card = False
+        assert task.rare_visit(CITY, limit()) is False
+        assert task.rare_record.row(CITY)['state'] == 'done' and not task.went
+
+    def test_not_looked_at(self):
+        """A place whose big map did not open is looked at again"""
+        task = self.task()
+        task.map_shut = True
+        assert task.rare_visit(CITY, limit()) is True
+        row = task.rare_record.row(CITY)
+        assert not row['visited'] and sorted(row['failed']) == list(range(7)) and row['state'] == ''
+
+    @pytest.mark.parametrize('metres, looked', [(35., True), (60., False)])
+    def test_near_enough(self, metres, looked):
+        task = self.task()
+
+        def world_goto(plane, position, **kwargs):
+            task.here = position
+            task.minimap.position = (position[0] + metres, position[1])
+            return False
+
+        task.world_goto = world_goto
+        task.rare_visit(CITY, limit())
+        assert bool(task.rare_record.row(CITY)['visited']) is looked
 
 
 class TestSearch:

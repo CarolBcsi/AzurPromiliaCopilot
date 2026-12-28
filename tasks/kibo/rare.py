@@ -9,6 +9,11 @@ other, those next to a teleport first. From each the HUD is looked at, where a k
 always when she stands next to it (12-22), so a part of it is enough. The notice is gone once the kibo is caught. What
 is done with a kibo that is found is the player's setting SpecialKibo.Rare (tasks/kibo/special_catch.py rare_run).
 
+No notice is no proof that there is none: 12-24 to 12-27 four looks at the map of 弗利斯城邦 without one, and
+绒心布里尼 met on point 2 by chance on 12-27, in the same refresh. Why is not known, it is not the reward to claim on
+that map: that one was taken on 12-28 and no notice came. So the places are visited without a notice too if the player
+never caught the species, once until the next refresh, and closer: nobody knows if the big map would mark that kibo.
+
 A point that was looked at stays empty until the next refresh, the search goes on where the last run ended.
 """
 import math
@@ -27,6 +32,7 @@ from assets.map.bigmap.asset import BIGMAP_RARE_CARD
 from module.base.imread import imread
 from module.turns import TurnLimit, time_up, turn_delay
 from tasks.kibo.box_full import BOX_FULL_DELAY, kibo_box_is_full, kibo_box_room
+from tasks.kibo.catch_record import first_catches
 from tasks.kibo.farm import WALK_TRIES
 from tasks.kibo.hunt import usable_landings
 from tasks.kibo.keywords import KiboSpecies
@@ -40,6 +46,8 @@ from tasks.map.keywords import MapPlane, Teleport
 
 # Metres to a point from where its kibo is surely in the client's range: it roams a little around the point
 LOOK_METRES = 90.
+# The same without a notice, and up to where the HUD shows its marker
+BLIND_METRES, HUD_METRES = 30., 40.
 # The mark on the big map: its icon, its size there as a share of the texture, and the share of it without the tip.
 # Halves of it are compared: 0.89 at least for the best one with it, twice half covered, 0.64 at most on 30 views
 # without
@@ -152,7 +160,8 @@ class KiboRare(SpecialKiboCatch):
             position (tuple[float, float]): World (x, z)
 
         Returns:
-            tuple[float, float] | None: Where it stands
+            tuple[float, float] | bool | None: Where it stands, False if the map does not mark it there, None if the map
+                was not looked at
 
         Pages:
             in: Any
@@ -172,7 +181,7 @@ class KiboRare(SpecialKiboCatch):
             if score >= MARK_SIMILARITY:
                 logger.info(f'[KiboRare] mark on the big map at ({point[0]:.0f}, {point[1]:.0f}), {score:.2f}')
                 return self.view.world(*point)
-        return None
+        return False
 
     def rare_hud(self, plane, position):
         """
@@ -236,6 +245,7 @@ class KiboRare(SpecialKiboCatch):
         points = RARE_SPOTS[plane][3]
         order = rare_order(points, self.rare_landings(plane))
         given_up = record.given_up(plane)
+        near = LOOK_METRES if row.get('notice', True) else BLIND_METRES
         # A walk given up once has its second one after the other points
         again = (point for point in order if given_up.count(point[0]) == 1)
         for index, metres in chain(order, again):
@@ -250,10 +260,10 @@ class KiboRare(SpecialKiboCatch):
             # Taken back below: a walk that ends in an error counts as one that failed
             row['failed'].append(index)
             record.save()
-            reached = self.kibo_goto(plane, (x, z), threshold=LOOK_METRES, height=height)
+            reached = self.kibo_goto(plane, (x, z), threshold=near, height=height)
             here = self.minimap.position
             # A walk that gives up close by is near enough to look (12-22: twice, once 11 m from the kibo)
-            if not reached and (here is None or math.dist(here, (x, z)) > LOOK_METRES):
+            if not reached and (here is None or math.dist(here, (x, z)) > max(near, HUD_METRES)):
                 logger.warning(f'[KiboRare] point {index + 1} not reached')
                 if self.walk_given_up:
                     given_up.append(index)
@@ -262,10 +272,13 @@ class KiboRare(SpecialKiboCatch):
                         row['failed'].remove(index)
                     record.save()
                 continue
-            row['failed'].remove(index)
             at = self.rare_hud(plane, (x, z)) or self.rare_mark(plane, (x, z))
+            if at is None:
+                logger.warning(f'[KiboRare] point {index + 1} not looked at, the big map does not open')
+                continue
+            row['failed'].remove(index)
             row['visited'].append(index)
-            if at is not None:
+            if at:
                 logger.warning(f'[KiboRare] found at ({at[0]:.0f}, {at[1]:.0f})')
                 row.update(state='found', position=[round(v, 1) for v in at])
                 record.save()
@@ -299,15 +312,25 @@ class KiboRare(SpecialKiboCatch):
         self.special_name = KiboSpecies.instances[RARE_SPOTS[plane][0]].cn
         card = self.rare_card(plane)
         logger.attr('KiboRare', f'{cn}: {"unknown" if card is None else "here" if card else "none"}')
+        if card is None:
+            return False
+        # Rows of 0.4.67 and before have a state only with a notice
+        noticed = card or row.get('notice', bool(row['state']))
+        if not card and noticed:
+            # It was here: caught by the player, or defeated. The next one comes with the refresh
+            self.rare_done(row)
+            return False
         if not card:
-            if card is False and row['state']:
-                # It was here: caught by the player, or defeated. The next one comes with the refresh
-                self.rare_done(row)
-            elif card is False:
+            species = RARE_SPOTS[plane][0]
+            if self.config.KiboRare.Search != 'search' or not first_catches(self.config, (species,)):
+                logger.info(f'[KiboRare] 大地图没有提示，{self.special_name}不缺或没开寻找，当作没有 / '
+                            'No notice, and it is caught already or not to be searched for: taken as none')
                 row['empty'] = True
                 record.save()
-            return False
-        row['empty'] = False
+                return False
+            logger.info(f'[KiboRare] 大地图没有提示，但{self.special_name}还没抓到过，照样去各个出没点看一遍 / '
+                        'No notice, that is no proof, and it was never caught: the places are looked at')
+        row['empty'], row['notice'] = False, noticed
         search = self.config.KiboRare.Search == 'search' and self._rare_room
         if search and self.rare_week_done(plane):
             search = False
@@ -318,7 +341,7 @@ class KiboRare(SpecialKiboCatch):
             search = False
         # Nothing of the kibo of the map before; one of an earlier run is counted already (KiboShinySeen)
         self.special_shot, self._special_seen_saved = '', bool(row['state'])
-        if not row['state']:
+        if card and not row['state']:
             row['state'] = 'seen'
             record.save()
             self.special_report('seen', RARE, (
@@ -329,6 +352,10 @@ class KiboRare(SpecialKiboCatch):
             return False
         at = row['position'] if row['state'] == 'found' else self.rare_search(plane, limit)
         if at is None:
+            if row['state'] == 'none' and not noticed:
+                logger.info(f'[KiboRare] {len(row["visited"])} of the {len(RARE_SPOTS[plane][3])} places of {cn} '
+                            'looked at without a notice, not found')
+                return False
             if row['state'] == 'none':
                 seen, points = len(row['visited']), len(RARE_SPOTS[plane][3])
                 self.special_report('left', RARE, (
@@ -353,8 +380,10 @@ class KiboRare(SpecialKiboCatch):
             # Nothing is done with it: another time, when there is room
             self._rare_room = False
             return True
-        # Without the notice it is caught or defeated. With it the kibo is still there, whatever the throws said
-        if self.rare_card(plane) is False or special_reaction(self.config, RARE) != 'weaken':
+        # Without the notice it is caught or defeated. With it the kibo is still there, whatever the throws said. One
+        # that had none is over with the catch: rare_run() writes that down, but for a catch whose name was not read
+        if special_reaction(self.config, RARE) != 'weaken' or (
+                self.rare_card(plane) is False if noticed else result == 'caught' and self.caught_kibo is None):
             self.rare_done(row)
         return False
 

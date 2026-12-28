@@ -316,7 +316,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Rare Kibo (珍迹)**
 - Looks every day whether the big map tells of a 珍迹 kibo (星云伊欧 in 新芽山谷, 绒心布里尼 in 弗利斯城邦, new on Mondays and Thursdays) and sends you one message when there is one.
-- With "When One Appears" set to "Look for it" it goes from place to place, the ones near a teleport first. What it does with a kibo it finds is set in [Special Kibo](#special-kibo). It stops looking once the two of the week are caught.
+- With "When One Appears" set to "Look for it" it goes from place to place, the ones near a teleport first. What it does with a kibo it finds is set in [Special Kibo](#special-kibo). It stops looking once the two of the week are caught. The map does not always tell: for a species you never star-linked it visits the places once per refresh even without a notice.
 
 **Kibo Duel**
 - Challenges duelists you have not beaten, claims region level rewards and does the daily and weekly duels.

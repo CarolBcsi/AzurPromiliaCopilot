@@ -1615,7 +1615,7 @@
     "Search": {
       "zh-CN": {
         "name": "出现时",
-        "help": "只提醒 = 发一条消息，你自己去找；去找它 = 按出没地点逐个找，离传送点近的先去，一次没找完下次接着找，本周两只抓满就不找了",
+        "help": "只提醒 = 发一条消息，你自己去找；去找它 = 按出没地点逐个找，离传送点近的先去，一次没找完下次接着找，本周两只抓满就不找了。这种奇波你还没星结过时，大地图没有提示也会去各个地点看一遍，每次刷新只看一遍",
         "option_i18n": {
           "notify": "只提醒",
           "search": "去找它"
@@ -1623,7 +1623,7 @@
       },
       "en-US": {
         "name": "When One Appears",
-        "help": "Tell me = one message, you look for it yourself; Look for it = goes from place to place, the ones near a teleport first, and goes on next time with those that are left. Not once the two of the week are caught",
+        "help": "Tell me = one message, you look for it yourself; Look for it = goes from place to place, the ones near a teleport first, and goes on next time with those that are left. Not once the two of the week are caught. For a species you never star-linked it visits the places even if the big map shows no notice, once per refresh",
         "option_i18n": {
           "notify": "Tell me",
           "search": "Look for it"
@@ -1631,7 +1631,7 @@
       },
       "ja-JP": {
         "name": "出現時の動作",
-        "help": "通知のみ＝通知を送るだけで、ご自身で探します。探しに行く＝出現候補の地点をワープポイントに近い順に1か所ずつ探します。1回で終わらなければ次回続きから探し、今週の2体を捕獲し終えたら探しません。",
+        "help": "通知のみ＝通知を送るだけで、ご自身で探します。探しに行く＝出現候補の地点をワープポイントに近い順に1か所ずつ探します。1回で終わらなければ次回続きから探し、今週の2体を捕獲し終えたら探しません。まだ一度もスターリンクしていない種類は、マップに表示がなくても、更新ごとに1回だけ各地点を確認します。",
         "option_i18n": {
           "notify": "通知のみ",
           "search": "候補地点を探しに行く"
