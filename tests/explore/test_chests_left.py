@@ -1,5 +1,6 @@
 """The chests of a won challenge that stayed closed (12-26: 10105, 11027 and 10106)."""
 import math
+import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -313,7 +314,8 @@ def test_old_records_get_one_look_each(tmp_path):
     # No way to the third today: another day, after those nobody went to yet
     rec.failed(chosen[2])
     assert not rec.available(chosen[2])
-    later = rec.look_at_chests(targets, now=NOW + 3 * DAY)
+    # choose_looks() went by the clock: three days after NOW were the same day on 12-29
+    later = rec.look_at_chests(targets, now=time.time() + 3 * DAY)
     assert len(later) == 3 and later[-1] == chosen[2]
 
 
