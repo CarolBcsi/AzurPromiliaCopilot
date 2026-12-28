@@ -524,7 +524,7 @@ class FruitShop(HomeSeedShop):
                 out[fruit.goods.id] = read
                 if stop is not None and fruit == stop:
                     return out
-            if not SHOP_LIST.drag(self):
+            if not SHOP_LIST.next_view(self):
                 break
         return out
 

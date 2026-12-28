@@ -111,6 +111,9 @@ def _clock_sample(image, limit):
 
 # Plates are searched wherever the mark of a mole is read (mole_sight.VIEW_X)
 PLATE_BAND = (30, 60, 1250, 600)
+# The text of a plate stands left of its icon, the band cuts it at the left edge: nothing told on three looks in a row
+# (20268 12-28). A look of its own, as a border of the band moved by a few px tells some other plates no more
+PLATE_EDGE = (0, 60, 120, 600)
 PLATE_EVERY = 2.
 PLATE_RECHECK = .6
 # This share of the holes has to be far enough from the wild kibo (mole_pilot.WILD_OFF) for a round. 20268 and 20016
@@ -134,7 +137,10 @@ def _plates_near(image):
 
     plates = [plate for plate in kibo_plates_fast(image, area=PLATE_BAND)
               if not on(KIBO_GUARD_HUD, plate) and not on(KIBO_GUARD_MINIMAP, plate)]
-    return plates + guard_levels(image, area=PLATE_BAND, known=plates)
+    # In a round the clock of the challenge stands where the quests have their tracker
+    for area in (PLATE_BAND, PLATE_EDGE):
+        plates += guard_levels(image, area=area, known=plates, tracker=False)
+    return plates
 
 
 class _Guard:

@@ -1,4 +1,5 @@
 import time
+from difflib import SequenceMatcher
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -25,7 +26,7 @@ from assets.combat.state.asset import (
     COMBAT_APPROACH, COMBAT_AUTO_OFF, COMBAT_AUTO_ON, COMBAT_EXIT)
 from module.base.button import ClickButton
 from module.base.frames import save_frame
-from module.base.words import variants
+from module.base.words import new_kanji, variants
 from module.exception import ChestKeptError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -49,6 +50,12 @@ READY_WAIT = 6
 RETURN_LOADING = 180
 RETURN_FRAME = 15
 RETURN_RESCUE = 35
+# The dialog at the door is its question when this much of the text is the same: 确定退出副本 with one wrong letter is
+# 0.83. Seconds of another one before it is cancelled, and how many are: one that reads differently each time is the
+# question too
+EXIT_SIMILAR = 0.8
+EXIT_UNREAD = 5
+EXIT_CANCELS = 2
 # Blank area at the bottom of the crisis MVP and score pages, a tap goes to the next page
 CRISIS_RESULT_NEXT = ClickButton((560, 640, 720, 690), name='CRISIS_RESULT_NEXT')
 # 危机讨伐 asks this after 不领取结算 (first seen 12-25), a chest for stamina or for nothing is left without a question
@@ -216,6 +223,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
     Prepare
     """
 
+    # The stage may go to its result pages before its HUD or its chest was seen
+    combat_direct_result = False
+
     def combat_prepare(self, skip_first_screenshot=True):
         """
         Pages:
@@ -227,12 +237,24 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         logger.hr('Combat prepare', level=2)
         checked = False
+        # The result page is the one of the run before until it was gone, 再次挑战 is tapped on that one only
+        old_result = self.combat_done > 0
+        gone = Timer(1, count=3)
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
             if self.is_combat_executing() or self.is_combat_cutscene():
                 logger.info('Combat started')
                 break
-            if self.appear(CHEST_CHECK):
+            new_result = False
+            if self.combat_direct_result:
+                result = self.appear(RESULT_AGAIN) or self.combat_execute_end() is not None
+                if result:
+                    # One picture without it was no other page
+                    gone.clear()
+                elif old_result and (self.is_loading() or self.is_combat_ready() or gone.start().reached()):
+                    old_result = False
+                new_result = result and not old_result
+            if self.appear(CHEST_CHECK) or new_result and self.combat_execute_end() is not None:
                 # Auto battle persists between fights, a fight may end before we see it
                 logger.info('Combat started and already ended')
                 break
@@ -257,6 +279,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                         return False
                 if self.handle_combat_ready():
                     continue
+            if new_result:
+                # 再次挑战 shows before 返回: the page is not all there yet
+                continue
             # Still on the result page after 再次挑战, same interval as combat_finish()
             if self.appear_then_click(RESULT_AGAIN, interval=3):
                 continue
@@ -809,6 +834,67 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         return False
 
+    # The question of the door, for fights where it can come again after combat_leave(): in the loading after a lesson
+    # (12-28). None confirms any dialog
+    combat_exit_question = None
+    # Since when a dialog is on that does not read as the question, and what those said that were cancelled
+    _exit_unread = None
+    _exit_cancelled = ()
+
+    def is_exit_question(self):
+        """
+        Returns:
+            bool: If the dialog asks combat_exit_question, a letter may be misread
+        """
+        return self._is_one_of(self.dialog_text(), variants(self.combat_exit_question))
+
+    @staticmethod
+    def _is_one_of(text, words):
+        text = normalize(new_kanji(text))
+        return any(SequenceMatcher(None, text, normalize(new_kanji(word))).ratio() >= EXIT_SIMILAR for word in words)
+
+    def handle_combat_exit(self):
+        """
+        Returns:
+            bool: If the question of the door was confirmed
+        """
+        if not self.combat_exit_question:
+            return self.handle_popup_confirm()
+        if not self.appear(POPUP_CONFIRM):
+            self._exit_unread = None
+            return False
+        if not self.interval_is_reached(POPUP_CONFIRM, interval=2):
+            return False
+        if self.is_exit_question():
+            # OCR can outlast the dialog. Verify the text again on a fresh screenshot before touching it.
+            before = getattr(self.device, 'frame_time', None)
+            self.device.screenshot()
+            if before is not None and self.device.frame_time <= before:
+                # The same picture of the cloud game again
+                return False
+            if self.appear(POPUP_CONFIRM) and self.is_exit_question():
+                self._exit_unread, self._exit_cancelled = None, ()
+                return self.handle_popup_confirm()
+            return False
+        if self._exit_unread is None:
+            self._exit_unread = Timer(EXIT_UNREAD).start()
+        if not self._exit_unread.reached():
+            return False
+        # Waiting on would end in a restart, and the same again in the next lesson
+        self._exit_unread = None
+        self._rescue_notice()
+        path = save_frame(self.device.image, 'combat', 'exit_unread', keep=20)
+        text = self.dialog_text()
+        if len(self._exit_cancelled) < EXIT_CANCELS and not self._is_one_of(text, self._exit_cancelled):
+            self._exit_cancelled += (text,)
+            logger.warning(f'Not the question of the door, cancel it: {path}')
+            if self.appear_then_click(POPUP_CANCEL, interval=2):
+                return False
+        # The door brings it again: it is its question, whatever is read
+        logger.warning(f'The dialog at the door comes again, confirm it: {path}')
+        self._exit_cancelled = ()
+        return self.handle_popup_confirm()
+
     def combat_leave(self, skip_first_screenshot=True):
         """
         Leave the fight: the door at the top left, then 确认 on 确定退出副本?
@@ -821,13 +907,16 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         # A walk may end here: its finger was down for 4.5 min on all that came after it (live 12-26)
         self.joystick.release()
         confirmed = False
+        self._exit_unread, self._exit_cancelled = None, ()
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
             if confirmed and not self.is_combat_executing() and not self.appear(POPUP_CONFIRM):
                 break
 
-            if self.handle_popup_confirm():
+            if self.handle_combat_exit():
                 confirmed = True
+                continue
+            if self.combat_exit_question and self.appear(POPUP_CONFIRM):
                 continue
             if not confirmed and self.appear_then_click(self.combat_exit_button(), interval=3):
                 continue
@@ -840,6 +929,13 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         logger.hr('Combat defeat exit', level=2)
         for _ in self.loop(skip_first=skip_first_screenshot):
+            if self.combat_result == 'stalled' and self.combat_exit_question and self.appear(POPUP_CONFIRM):
+                self.handle_combat_exit()
+                continue
+            # Back in the lesson after a dialog that was cancelled
+            if self._exit_cancelled and self.is_combat_executing():
+                self.appear_then_click(self.combat_exit_button(), interval=3)
+                continue
             # End
             if not self.appear(DEFEAT_CHECK):
                 if self.is_combat_ready() or any(self.ui_page_appear(page) for page in Page.iter_pages()):

@@ -26,7 +26,8 @@ from tasks.kibo.marker import RARE_ICON, marker_over_crosshair, rare_markers, sp
 from tasks.kibo.rare import MARK_SIMILARITY, KiboRare, map_mark, rare_order
 from tasks.kibo.rare_record import CATCH_TRIES, RareRecord, rare_open, rare_refresh
 from tasks.kibo.special import RARE_SPECIES
-from tasks.kibo.special_catch import RareSign, SpecialKiboCatch, bar_share, rare_height, rare_plates
+from tasks.kibo.plate import KiboPlate
+from tasks.kibo.special_catch import RareSign, SpecialKiboCatch, bar_share, rare_body, rare_height, rare_plates
 from tasks.map.bigmap.bigmap import MAP_TAP_AREA
 from tasks.map.keywords import MapMarkerType, Teleport
 from tasks.map.world.world import World
@@ -81,6 +82,8 @@ class Search(KiboRare):
         self.here = None
         # Seen on the HUD, a neighbour's icon covers it on the map
         self.on_hud, self.result, self.error = False, 'caught', None
+        # The big map says nothing, kibo or not
+        self.never_told = False
         self.__dict__['minimap'] = SimpleNamespace(plane=VALLEY, position=None)
 
     def rare_card(self, plane):
@@ -96,10 +99,12 @@ class Search(KiboRare):
         points = [(x, z) for x, _, z in RARE_SPOTS[plane][3]]
         index = min(range(len(points)), key=lambda i: math.dist(points[i], position))
         self.went.append(index)
-        self.here = position
+        self.here, self.threshold = position, threshold
         self.minimap.position = (position[0] + (150. if index in self.unreached else 11.), position[1])
         return index not in (*self.unreached, *self.gave_up)
 
+    # The big map does not open, and the name of what was caught last
+    map_shut, caught_kibo = False, None
     # Points at which the walk gives up close by
     gave_up = ()
 
@@ -107,7 +112,9 @@ class Search(KiboRare):
         return self.look(plane) if self.on_hud else None
 
     def rare_mark(self, plane, position):
-        return None if self.on_hud else self.look(plane)
+        if self.map_shut:
+            return None
+        return False if self.on_hud else self.look(plane) or False
 
     def look(self, plane):
         if self.kibo is not None and math.dist(self.kibo, self.here) <= RARE_SPOTS[plane][2]:
@@ -119,7 +126,8 @@ class Search(KiboRare):
         self.ran.append(position)
         if self.error is not None:
             raise self.error
-        self.card = self.result != 'caught'
+        if not self.never_told:
+            self.card = self.result != 'caught'
         return self.result
 
     def special_report(self, status, kind, action, plane=None, end=False):
@@ -129,6 +137,136 @@ class Search(KiboRare):
 
 def limit(seconds=1000):
     return Timer(seconds).start()
+
+
+class TestBlind:
+    """12-24 to 12-27: four times no notice on 弗利斯城邦, and 绒心布里尼 stood on point 2"""
+
+    @pytest.fixture(autouse=True)
+    def codex(self, monkeypatch):
+        self.missing = {RARE_SPOTS[CITY][0]}
+        monkeypatch.setattr(rare, 'first_catches', lambda config, species: self.missing & set(species))
+
+    def task(self, kibo=None, **kwargs):
+        task = Search(card=False, kibo=kibo, **kwargs)
+        task.never_told, task.minimap.plane = True, CITY
+        task.config.override(SpecialKibo_Rare='weaken')
+        return task
+
+    def test_found(self):
+        x, _, z = RARE_SPOTS[CITY][3][1]
+        task = self.task(kibo=(x, z))
+        assert task.rare_visit(CITY, limit()) is False
+        row = task.rare_record.row(CITY)
+        assert task.ran == [(x, z)] and row['state'] == 'done' and not row['empty']
+
+    def test_none(self):
+        """Every place once, from near by, until the next refresh. Nobody is told of a kibo that nobody saw"""
+        task = self.task()
+        for _ in range(2):
+            assert task.rare_visit(CITY, limit()) is False
+        assert sorted(task.went) == list(range(7)) and task.threshold == rare.BLIND_METRES and not task.reports
+        assert task.rare_record.row(CITY)['state'] == 'none'
+
+    def test_time_up(self):
+        task = self.task()
+        assert task.rare_visit(CITY, limit(0)) is True
+        task.rare_record.row(CITY)['visited'] += [0, 1, 2]
+        task.rare_visit(CITY, limit())
+        assert sorted(task.went) == [3, 4, 5, 6]
+
+    @pytest.mark.parametrize('search, missing', [('search', False), ('notify', True)])
+    def test_taken_as_none(self, search, missing):
+        """Who has it, or does not search, loses no time"""
+        if not missing:
+            self.missing.clear()
+        task = self.task(search=search)
+        assert task.rare_visit(CITY, limit()) is False
+        row = task.rare_record.row(CITY)
+        assert not task.went and not task.reports and row['empty'] and row['state'] == ''
+
+    def test_not_caught(self):
+        """No notice after the try is no proof that it is gone. The next runs go straight to it"""
+        x, _, z = RARE_SPOTS[CITY][3][1]
+        task = self.task(kibo=(x, z))
+        task.result = 'left'
+        task.rare_visit(CITY, limit())
+        row = task.rare_record.row(CITY)
+        assert row['state'] == 'found'
+        task.went.clear()
+        # Something beside it was caught
+        task.result, task.caught_kibo = 'caught', KiboSpecies.instances[RARE_SPOTS[VALLEY][0]]
+        task.rare_visit(CITY, limit())
+        assert task.went == [1] and row['state'] == 'found' and len(task.ran) == 2
+
+    def test_a_notice_that_goes(self):
+        """There was one since the refresh: then its end is the end of the kibo, also on this map"""
+        task = self.task()
+        task.card = True
+        task.rare_visit(CITY, limit(0))
+        task.card = False
+        assert task.rare_visit(CITY, limit()) is False
+        assert task.rare_record.row(CITY)['state'] == 'done' and not task.went
+
+    def test_a_late_notice(self):
+        """After every place was looked at in vain: one message, and all of them again as with any notice"""
+        task = self.task()
+        task.rare_visit(CITY, limit())
+        task.went.clear()
+        task.card = True
+        assert task.rare_visit(CITY, limit()) is False
+        assert task.reports == ['seen', 'left'] and task.threshold == rare.LOOK_METRES
+        assert sorted(task.went) == list(range(7)) and task.rare_record.row(CITY)['state'] == 'none'
+        # That one is the end
+        task.went.clear()
+        assert task.rare_visit(CITY, limit()) is False
+        assert not task.went and task.reports == ['seen', 'left']
+
+    def test_a_late_notice_half_way(self):
+        task = self.task()
+        task.rare_visit(CITY, limit(0))
+        row = task.rare_record.row(CITY)
+        row['visited'] += [0, 1, 2]
+        row['failed'] += [3]
+        task.card = True
+        task.rare_visit(CITY, limit())
+        assert sorted(task.went) == list(range(7)) and task.reports == ['seen', 'left']
+
+    def test_a_late_notice_of_a_found_one(self):
+        """Its place stays, and the end of the notice is its end from then on, also if the search is off meanwhile"""
+        x, _, z = RARE_SPOTS[CITY][3][1]
+        task = self.task(kibo=(x, z))
+        task.result = 'left'
+        task.rare_visit(CITY, limit())
+        task.card = True
+        task.config.override(KiboRare_Search='notify')
+        task.rare_visit(CITY, limit())
+        row = task.rare_record.row(CITY)
+        assert row['state'] == 'found' and row['notice'] and tuple(row['position']) == (x, z)
+        task.card = False
+        task.rare_visit(CITY, limit())
+        assert row['state'] == 'done'
+
+    def test_not_looked_at(self):
+        """A place whose big map did not open is looked at again"""
+        task = self.task()
+        task.map_shut = True
+        assert task.rare_visit(CITY, limit()) is True
+        row = task.rare_record.row(CITY)
+        assert not row['visited'] and sorted(row['failed']) == list(range(7)) and row['state'] == ''
+
+    @pytest.mark.parametrize('metres, looked', [(35., True), (60., False)])
+    def test_near_enough(self, metres, looked):
+        task = self.task()
+
+        def world_goto(plane, position, **kwargs):
+            task.here = position
+            task.minimap.position = (position[0] + metres, position[1])
+            return False
+
+        task.world_goto = world_goto
+        task.rare_visit(CITY, limit())
+        assert bool(task.rare_record.row(CITY)['visited']) is looked
 
 
 class TestSearch:
@@ -451,6 +589,15 @@ class TestFrames:
         assert marker_over_crosshair(image) is None
         assert marker_over_crosshair(load('special_lock_marker'), rare=True) is None
 
+    @pytest.mark.parametrize('icon, scale, body', [
+        # 星云伊欧 on 12-15, 绒心布里尼 on 12-27: the middle of the body as it is on the pictures
+        ((329, 265), 1., (314, 326)), ((660, 292), 1., (629, 360)), ((670, 269), .98, (633, 353)),
+        ((540, 188), .98, (534, 260)), ((665, 214), .98, (632, 296)), ((486, 217), 1.12, (474, 326)),
+        ((692, 247), 1.29, (660, 360)), ((917, 357), 1.48, (890, 520))])
+    def test_body(self, icon, scale, body):
+        x, y = rare_body(KiboPlate(icon, .9, scale=scale))
+        assert abs(x - body[0]) <= 20 and abs(y - body[1]) <= 21
+
     def test_level(self, main):
         main.device.image = load('rare_plate')
         assert main.rare_level() == 45
@@ -538,7 +685,7 @@ class TestGuard:
         seen.plates = [('火岩灵', (640, 300)), ('', (600, 300))]
         assert main.special_target() is None and not main.signs()
         seen.plates.append(('星云伊欧', (900, 300)))
-        assert main.special_target() == ((900, 360), 'plate')
+        assert main.special_target() == ((878, 380), 'plate')
 
     def test_bar(self, main, seen):
         main._rare_level = 45
@@ -715,3 +862,26 @@ class TestWeaken:
             if not main._rare_hits_over:
                 main.rare_weaken()
         assert main.taps == 1 and main.hp == pytest.approx(.76)
+
+    def test_no_hit_by_a_late_picture(self, clock, monkeypatch):
+        monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
+        main = Hitter(Config('template'), (.06, .06, .06))
+        main.tick = lambda: clock.tick(.1)
+        main.is_picture_late = lambda: True
+        main.rare_weaken()
+        # Nor is it over, the next look may be in time
+        assert not main.taps and not main._rare_hits_over
+        main.is_picture_late = lambda: False
+        main.rare_weaken()
+        assert main.taps
+
+    def test_late_after_a_hit(self, clock, monkeypatch):
+        """The bar of before the hit is not its measure: no second hit goes by it"""
+        monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
+        main = Hitter(Config('template'), (.2, .2))
+        main.tick = lambda: clock.tick(.1)
+        main.is_picture_late = lambda: main.taps == 1
+        main.rare_bar = lambda: 1. if main.is_picture_late() else main.hp
+        main.goto = lambda *args: None
+        main.rare_weaken()
+        assert main.taps == 1

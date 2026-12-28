@@ -102,6 +102,11 @@ PLAN_DAYS = 3
 # The text of a 提示 dialog, read only once the dialog is there, to confirm only the dialog expected
 OCR_POPUP_TEXT = Ocr((300, 338, 980, 374), name='OCR_POPUP_TEXT')
 
+# Game languages 源脉, 因子突变, 进化 and 因子果实 are worked on in. Not JP: nobody has seen 源脉蜕变, a 因子突变, the
+# question of 进化 and what comes after a 因子果实 there, and the CN templates are tried on JP too. With the first
+# picture comes the language. 因子详情 and the tab of 源脉 were seen (12-28), their templates open nothing by themselves
+VEIN_LANGS, MUTATION_LANGS, EVOLVE_LANGS, FACTOR_LANGS = ('cn',), ('cn',), ('cn',), ('cn',)
+
 
 def panel_changed(before, after, pixels=100):
     """
@@ -1011,15 +1016,19 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             logger.info(f'{owner} has {species.cn if species else "?"} with it, the plan is for '
                         f'{" / ".join(t.name for t in targets)}: not grown')
             return None
-        log = GrowLog(kibo=f'{target.goal.owner}:{species.cn}')
-        logger.hr(f'{target.goal.owner}: {species.cn} Lv{level} -> {target.final.cn}', level=2)
-        factors = self.factors_read()
-        if factors is None and (self.config.KiboGrow.FactorFruit or self.config.KiboGrow.Mutation):
+        # A special one is grown like any other of its species, the lines about it name it as the page does
+        name = f'{self.feed_look}{species.cn}'
+        log = GrowLog(kibo=f'{target.goal.owner}:{name}')
+        logger.hr(f'{target.goal.owner}: {name} Lv{level} -> {target.final.cn}', level=2)
+        # Nothing else asks for them
+        wanted = self.factor_on or self.mutation_on
+        factors = self.factors_read() if wanted else None
+        if factors is None and wanted:
             logger.warning('The factors of the kibo were not read, no 因子果实 is fed and no 因子突变 is rolled')
             log.add('因子没读到，本次不喂因子果实、不做因子突变')
-        if self.config.KiboGrow.FactorFruit and factors is not None:
+        if self.factor_on and factors is not None:
             factors = self.factor_fruit_feed(target, factors, log)
-        if self.config.KiboGrow.Vein:
+        if self.vein_on:
             self.vein_grow(target, species, log)
             if target.goal.owner == self.vein_first:
                 self.vein_first_needs = self.vein_needs(target, species)
@@ -1030,16 +1039,18 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
         # its first form for good. 源脉 and factors are the same before and after
         if self.train_later:
             log.add(f'潜能训练{"、潜能果实" if self.feeding else ""}和进化：等今天的奇波小屋整理跑完再做')
-        elif self.config.KiboGrow.Evolve:
+        elif self.evolve_on:
             species = self.evolve(target, species, level, score, log)
         else:
             nxt = evolve_next(species, target, level)
             if nxt is not None:
-                log.add(f'可进化 {species.cn} -> {nxt.cn}，未开启进化（先练完潜能再进化）')
+                open_here = game_lang() in EVOLVE_LANGS
+                why = '未开启进化（先练完潜能再进化）' if open_here else '日服还没有开放进化，请在游戏里手动进化'
+                log.add(f'可进化 {species.cn} -> {nxt.cn}，{why}')
         # After 潜能训练, which goes by the score it read, and which takes a grade from a partner first
         if self.feeding and not self.train_later:
             self.potential_fruit(target, species, log)
-        if self.config.KiboGrow.Mutation and box and factors is not None:
+        if self.mutation_on and box and factors is not None:
             _, _, score = self.feed_kibo_read()
             self.ui_ensure(page_kibo)
             if not self.kibo_house_goto(box):
@@ -1049,6 +1060,42 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
         for line in log.actions:
             logger.info(f'[{log.kibo}] {line}')
         return log
+
+    @cached_property
+    def vein_on(self) -> bool:
+        if not self.config.KiboGrow.Vein:
+            return False
+        if game_lang() in VEIN_LANGS:
+            return True
+        logger.warning('源脉在日服还没有开放：设置已经打开，但这个版本在日服不会点源脉')
+        return False
+
+    @cached_property
+    def mutation_on(self) -> bool:
+        if not self.config.KiboGrow.Mutation:
+            return False
+        if game_lang() in MUTATION_LANGS:
+            return True
+        logger.warning('因子突变在日服还没有开放：设置已经打开，但这个版本在日服不会突变')
+        return False
+
+    @cached_property
+    def factor_on(self) -> bool:
+        if not self.config.KiboGrow.FactorFruit:
+            return False
+        if game_lang() in FACTOR_LANGS:
+            return True
+        logger.warning('因子果实在日服还没有开放：设置已经打开，但这个版本在日服不会喂')
+        return False
+
+    @cached_property
+    def evolve_on(self) -> bool:
+        if not self.config.KiboGrow.Evolve:
+            return False
+        if game_lang() in EVOLVE_LANGS:
+            return True
+        logger.warning('进化在日服还没有开放：设置已经打开，但这个版本在日服不会进化奇波')
+        return False
 
     def training_on(self) -> bool:
         if not self.config.KiboGrow.Training:
@@ -1099,8 +1146,9 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
                 continue
             _, level, score = self.feed_kibo_read()
             member = row.get('member', '')
-            log = GrowLog(kibo=f'{member}:{species.cn}')
-            logger.hr(f'编队队列 {member}: {species.cn} Lv{level}', level=2)
+            name = f'{self.feed_look}{species.cn}'
+            log = GrowLog(kibo=f'{member}:{name}')
+            logger.hr(f'编队队列 {member}: {name} Lv{level}', level=2)
             self.train_kibo(species, score, int(row['house']), log)
             for line in log.actions:
                 logger.info(f'[{log.kibo}] {line}')

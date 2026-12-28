@@ -158,6 +158,31 @@ class TestInsight:
         assert len(device.records_removed) == moving
         assert calls == moving + 1
 
+    @pytest.mark.parametrize('px, views', [(0, 1), (1, 2), (6, 2)])
+    @pytest.mark.parametrize('forward', [True, False])
+    def test_the_last_px(self, clock, px, views, forward):
+        # They are no move, but a row that was cut may be whole after them: read once more
+        device = SimList(clock, view=VIEW)
+        main = module(device)
+        device.offset = device.max_offset - px if forward else px
+        device.screenshot()
+        rows = DragList('LIST', area=VIEW)
+        rows.offset, read = device.offset, []
+        assert rows.insight(main, find=lambda: read.append(device.offset), forward=forward) is None
+        assert len(read) == views and rows.offset == device.offset == (device.max_offset if forward else 0)
+
+    def test_a_list_that_stirs(self, clock, monkeypatch):
+        # Its end is an end all the same
+        main = module(SimList(clock, view=VIEW))
+        rows = DragList('LIST', area=VIEW)
+
+        def drag(*args, **kwargs):
+            rows.crept = 1
+            return False
+
+        monkeypatch.setattr(rows, 'drag', drag)
+        assert [rows.next_view(main) for _ in range(4)] == [True, False, True, False]
+
     def test_back_and_start(self, clock):
         device = SimList(clock, view=VIEW, marker=1)
         main = module(device)

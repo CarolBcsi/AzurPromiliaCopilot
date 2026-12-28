@@ -80,6 +80,17 @@ CLICK_LATE = 2.0
 PICTURE_LATE = (1.5, 0.7)
 # Seconds between two lines with the number while nothing happens
 PICTURE_LATE_LOG = 600.
+# Seconds behind, for how long, and minimum time between automatic reconnects. Loading spikes pass on their own.
+LAG_RECOVERY = 5., 1., 90.
+# Seconds a new connection has to bring a picture in time, after RECOVER_WAIT has brought its first one
+LAG_FRESH_WAIT = 10.
+# Seconds the picture may stay that late while no reconnect is possible (a finger is down, or one was just made), then
+# the game is started again. The number is derived, not measured: another reconnect is allowed after 90 s and has
+# LAG_FRESH_WAIT. No log tells how long 5 s behind last: those of 12-25 to 28 have three times over 1.5 s, at most 2.8 s
+# and for 25 s, a player told of 9.9 s (PR 95). A restart costs minutes and the task
+LAG_GIVE_UP = 120.
+# The page graph and the late popup handler can both tap the same X.
+STARLINK_EXIT_INTERVAL = 3.
 # The X and the return arrow of the pages lie over the icon 角色 of the world HUD, a late tap on one that is gone opens
 # that page (live 12-24, a walk stood under it for a minute)
 CLOSE_OVER_HUD = ('MENU_CLOSE', 'MENU_BACK')
@@ -185,6 +196,14 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
     _late_since = 0.
     _late_most = 0.
     _late_told = 0.
+    _frame_delay = None
+    # time.monotonic() since when it is LAG_RECOVERY behind, and when the next reconnect is allowed
+    _lag_since = None
+    _lag_retry_at = 0.
+    _lag_told = False
+    # Seconds `image` was behind the game, 0 if the browser did not tell
+    image_late = 0.
+    _starlink_exit_at = -STARLINK_EXIT_INTERVAL
 
     def __init__(self, config):
         super().__init__(config)
@@ -217,7 +236,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         self._raw_over = False
         # time.time() when the page got the frame of the last capture, or when it was asked for its PNG
         self._frame_time = 0.
-        # (image, time) of the last captures: a fight by hand captures in a thread, which is ahead of the screenshot
+        # (image, time, delay) of the last captures: a fight by hand captures in a thread ahead of the screenshot
         self._frame_times = collections.deque(maxlen=4)
         self._image_time = 0.
         self._screenshot_mime = 'image/png'
@@ -871,6 +890,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         age = meta['age'] / 1000
         self._frame_time = limit_in(meta['at'] / 1000, before - age, after - age)
         self._late_note(meta.get('late'))
+        if meta.get('late') is not None:
+            self._frame_delay = self.picture_late
         self._frame_note(
             f'CloudWeb frames from the decoder: {meta["format"]} {meta["w"]}x{meta["h"]} {meta["matrix"]} '
             f'{"full" if meta["full"] else "limited"}'
@@ -878,8 +899,9 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         return image
 
     def screenshot_method(self) -> np.ndarray:
+        self._frame_delay = None
         image = self._capture()
-        self._frame_times.append((image, self._frame_time))
+        self._frame_times.append((image, self._frame_time, self._frame_delay))
         return image
 
     def _capture(self) -> np.ndarray:
@@ -947,7 +969,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
 
         raise GameNotRunningError('CloudWeb video stream did not recover')
 
-    def screenshot(self) -> np.ndarray:
+    def _next_picture(self):
         self.stuck_record_check()
         self._screenshot_interval.wait()
         self._screenshot_interval.reset()
@@ -957,12 +979,87 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             if self.check_screen_size(image) and self.check_screen_black(image):
                 break
 
-        self.image = image
-        self._image_time = next((t for frame, t in list(self._frame_times) if frame is image), self._frame_time)
+        for frame, at, delay in reversed(tuple(self._frame_times)):
+            if frame is image:
+                return image, at, delay
+        return image, self._frame_time, None
+
+    def screenshot(self) -> np.ndarray:
+        image, at, delay = self._lag_check(*self._next_picture())
+        self.image, self._image_time, self.image_late = image, at, delay or 0.
         self._on_new_screenshot()
         self.screenshot_deque_append(image)
         self.backend_send_preview()
         return self.image
+
+    def _lag_check(self, image, at, delay):
+        """
+        Reconnect a picture that stays far behind the game. Only the task thread may do so, and never while a finger is
+        down: a held gesture belongs to the task. Where it cannot, the late picture is used as any other.
+
+        Args:
+            image (np.ndarray):
+            at (float): time.time() of the picture
+            delay (float | None): Seconds behind the game, None if the browser does not tell
+
+        Returns:
+            tuple[np.ndarray, float, float | None]: The same of the picture to use
+
+        Raises:
+            GameNotRunningError: If a reconnect does not help, or none was possible for LAG_GIVE_UP
+        """
+        behind, sustained, cooldown = LAG_RECOVERY
+        now = time.monotonic()
+        if delay is None or delay < behind:
+            self._lag_since = None
+            return image, at, delay
+        if self._lag_since is None:
+            self._lag_since, self._lag_told = now, False
+        lasted = now - self._lag_since
+        if lasted < sustained:
+            return image, at, delay
+
+        result = 'cooldown' if now < self._lag_retry_at else self.recover_input_stream(only_idle=True)
+        if result in ('busy', 'cooldown'):
+            if lasted >= LAG_GIVE_UP:
+                raise GameNotRunningError(
+                    f'CloudWeb picture {delay:.1f}s late for {lasted:.0f}s, no reconnect: {result}')
+            if not self._lag_told:
+                self._lag_told = True
+                logger.warning(f'CloudWeb picture {delay:.1f}s late, no reconnect now: {result}')
+            return image, at, delay
+        if result != 'reconnected':
+            raise GameNotRunningError(f'CloudWeb lag recovery failed: {result}')
+        self._lag_retry_at = time.monotonic() + cooldown
+        self._lag_since = None
+        return self._lag_fresh()
+
+    def _lag_fresh(self):
+        """
+        Wait for a picture in time after a reconnect.
+
+        Returns:
+            tuple[np.ndarray, float, float | None]: As _lag_check()
+
+        Raises:
+            GameNotRunningError: If it is as late as before after LAG_FRESH_WAIT
+        """
+        # A queued frame can belong to the old track
+        ready, start = time.time(), time.monotonic()
+        while True:
+            image, at, delay = self._next_picture()
+            waited = time.monotonic() - start
+            if at > ready and delay is not None and delay < PICTURE_LATE[0]:
+                logger.info(f'CloudWeb fresh picture {waited:.1f}s after the reconnect, {delay:.2f}s behind')
+                return image, at, delay
+            if waited >= LAG_FRESH_WAIT:
+                break
+        late = 'of the old connection' if at <= ready else 'not told' if delay is None else f'{delay:.1f}s'
+        if at <= ready or delay is not None and delay >= LAG_RECOVERY[0]:
+            raise GameNotRunningError(f'CloudWeb no fresh picture {waited:.0f}s after the reconnect, late: {late}')
+        # Slow, but no worse than what is no reason for a reconnect
+        logger.warning(f'CloudWeb picture {waited:.0f}s after the reconnect, late: {late}, go on')
+        return image, at, delay
 
     def screenshot_interval_set(self, interval=None):
         if interval is None:
@@ -1083,20 +1180,26 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             except Exception:
                 pass
 
-    def recover_input_stream(self) -> str:
+    def recover_input_stream(self, *, only_idle=False) -> str:
         """
         Attempt in-place Welink DataChannel/WebRTC reconnect when game stream stops responding to touch. Comes back
         with the first picture of the new connection, or after RECOVER_WAIT seconds without one.
         """
         if self._cdp is None or not self._cdp.is_connected:
             return 'disconnected'
-        logger.attr('PictureLate', f'{self.picture_late:.1f}s')
         try:
-            self._eval('window.__apcBridge && window.__apcBridge.releaseAll()', timeout=3.0)
-            res = self._eval('window.__apcBridge ? window.__apcBridge.recoverStream() : "no_bridge"', timeout=5.0)
+            if only_idle:
+                res = self._eval('window.__apcBridge ? window.__apcBridge.recoverStream(true) : "no_bridge"',
+                                 timeout=5.)
+                if res == 'busy':
+                    return res
+            else:
+                self._eval('window.__apcBridge && window.__apcBridge.releaseAll()', timeout=3.0)
+                res = self._eval('window.__apcBridge ? window.__apcBridge.recoverStream() : "no_bridge"', timeout=5.)
+            logger.attr('PictureLate', f'{self.picture_late:.1f}s')
             logger.info(f'CloudWeb recover_input_stream: {res}')
-            if res == 'reconnected':
-                self._recover_wait()
+            if res == 'reconnected' and not self._recover_wait() and only_idle:
+                return 'no video'
             return str(res)
         except Exception as e:
             logger.warning(f'CloudWeb recover_input_stream failed: {e}')
@@ -1111,17 +1214,23 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         start = time.monotonic()
         while (waited := time.monotonic() - start) < RECOVER_WAIT:
             st = self._eval('window.__apcBridge.status()', timeout=5.0) or {}
+            if st.get('sessionTerminated') or st.get('fatalError'):
+                break
             if st.get('hasVideo') and st.get('trackLive') and (st.get('trackNew') or waited >= RECOVER_KEPT):
                 logger.info(f'CloudWeb picture is back after {waited:.1f}s')
                 return True
-            if st.get('sessionTerminated') or st.get('fatalError'):
-                break
             time.sleep(0.2)
         logger.warning(f'CloudWeb no picture {waited:.0f}s after the new connection')
         return False
 
     def click(self, button, control_check=True) -> None:
         button = get_button(button)
+        if control_check and str(button) == 'STARLINK_EXIT':
+            now = time.monotonic()
+            if (self.click_record and self.click_record[-1] == 'STARLINK_EXIT'
+                    and now - self._starlink_exit_at < STARLINK_EXIT_INTERVAL):
+                return
+            self._starlink_exit_at = now
         # The taps of multi_click() are not judged by the picture before them
         late = time.time() - self.frame_time if control_check and self.frame_time else 0.
         if late > CLICK_LATE and str(button) in CLOSE_OVER_HUD and self._close_gone(button):

@@ -514,8 +514,9 @@ class TestRun:
         """69 camps have one within 30 m, with kibo of another species"""
         target = min(select_targets(101000, categories=('enemy_random',)),
                      key=lambda t: math.dist(t.position, (661.7, 720.1)))
-        around = {camp.cn for camp in farm.ParticleFarm.particle_camps_around(target)}
-        assert around == {'秋日守望者/暗夜守望者', '跳跳稻草人/幽幽稻草人'}
+        around = [camp.cn for camp in farm.ParticleFarm.particle_camps_around(target)]
+        assert {target_camp(target).cn, *around} == {'秋日守望者/暗夜守望者', '跳跳稻草人/幽幽稻草人'}
+        assert target_camp(target).cn not in around
 
     @pytest.mark.parametrize('ends', [False, True])
     def test_the_rest_after_the_route(self, stub, tmp_path, monkeypatch, ends):

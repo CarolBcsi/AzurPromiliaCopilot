@@ -952,7 +952,11 @@ class ChromiumProcess:
 
     def start(self, timeout: float = 20.0) -> str:
         """
-        Launch Chromium and return the page target WebSocket debugger URL.
+        Launch Chromium and return the page target WebSocket debugger URL, a second time if it hangs or the profile is
+        locked.
+
+        Args:
+            timeout (float): Seconds for one launch
         """
         if self.is_alive():
             return self.wait_page_ws_url(timeout=5.0)
@@ -961,13 +965,17 @@ class ChromiumProcess:
         cleanup_profile_processes(self.profile_dir)
         try:
             return self._launch(timeout)
+        except TimeoutError:
+            # It runs but hangs, before or after it opens its port: 2 of 91 first starts of Chrome on a Windows machine
+            # (CI, 12-27 and 28), the others took 12 s at most
+            logger.warning(f'The browser does not answer within {timeout:.0f} s, close it and launch it again')
         except RuntimeError as e:
             if not self._is_profile_lock_error(e):
                 raise
             # Another browser got hold of the profile since the cleanup, or was still about to end
             logger.warning('The browser profile is locked, clean up and launch again')
-            cleanup_profile_processes(self.profile_dir)
-            return self._launch(timeout)
+        cleanup_profile_processes(self.profile_dir)
+        return self._launch(timeout)
 
     @staticmethod
     def _is_profile_lock_error(error: Exception) -> bool:

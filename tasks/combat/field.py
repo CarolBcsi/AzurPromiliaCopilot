@@ -667,7 +667,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Straight back, else the way next to it that has no water, cliff or rock.
 
         Args:
-            sure (bool): False to step back as well where the ground is not known
+            sure (bool): Only where the place, the view and the ground are read. False to step back anyway
 
         Returns:
             bool: If she moved, False if there is no such way
@@ -675,6 +675,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         from tasks.kibo.stand import is_step_free
         minimap = getattr(self, 'minimap', None)
         here = minimap.position if minimap is not None else None
+        if sure and here is not None:
+            # The lock-on turned the view since the walk there, and back is back from the view
+            fix = minimap.update(self.device.image, rotation=False)
+            here = fix.position if fix.camera is not None else None
+            if here is not None:
+                self.joystick.camera = fix.camera
+        if sure and here is None:
+            logger.info('No step back, the place or the view is not read')
+            return False
         walk = self.nav_walk() if here is not None and hasattr(self, 'nav_walk') else None
         for turn in SHUT_STEP_TURNS if walk is not None or not sure else ():
             if walk is None or is_step_free(walk, here, (self.joystick.camera + turn) % 360):
@@ -1269,7 +1278,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         next_gap_at = 0.
                         gap_lock_at = 0.
                 eff_final_hp = boss_hp
-                boss_unknown = catch_hp > 0 and boss_hp is None and (bar is not None or boss_was_read)
+                # So late it is the HP of seconds ago, the hits since may have taken it past its mark
+                boss_unknown = catch_hp > 0 and (
+                    self.is_picture_late() or boss_hp is None and (bar is not None or boss_was_read))
                 if catch_hp > 0 and eff_final_hp:
                     # The HP of a boss only goes down: a frame read as an upper bar (1.0) after its last bar showed
                     # 15 % let ultimates go and killed it (live 12-21, twice)

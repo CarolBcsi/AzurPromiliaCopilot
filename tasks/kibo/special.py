@@ -1316,8 +1316,14 @@ class SpecialWatch(SpecialRideLog):
                 if self.is_special_hidden():
                     break
                 frames += 1
-                seen = (seen or self.special_look(interval=0., fight=True) or self.is_special_once()
-                        or minimap_special(self.device.image, near=True))
+                seen = seen or self.special_look(interval=0., fight=True) or self.is_special_once()
+                figure = None if seen else minimap_special(self.device.image, near=True)
+                if figure is not None:
+                    # Right next to her, where no marker shows. A doubtful one on one picture: a sign for who asks after
+                    # the scan too, and like every one seen once it is looked at again before it counts as a kibo
+                    seen, self._special_sign_at, self._special_clear = True, time.time(), None
+                    self.special_once, self.special_sight = self.special_sight_of(figure, on_minimap=True), None
+                    self._special_once_at = time.time()
             if seen or quiet.reached() and frames >= CLEAR_FRAMES and not self._special_hits:
                 break
         self.ensure_on_foot()

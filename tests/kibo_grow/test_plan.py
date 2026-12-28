@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
@@ -183,6 +185,45 @@ def test_panel_changed():
     # vein_infuse is stage I before a 注能, vein_break the same kibo after it
     assert panel_changed(crop('vein_infuse'), crop('vein_break'))
     assert not panel_changed(crop('vein_break'), crop('vein_break'))
+
+
+def test_factor_names_as_read():
+    """What the reader gives for the kanji of the JP names (12-28, all of them drawn and read, 銳敏 on the screen)"""
+    from module.base.lang import set_game_lang
+    from tasks.kibo.keywords import KiboDna
+    from tasks.kibo_grow.feed import cjk
+    from tasks.kibo_grow.plan import dna_by_name, dna_key, fruit_dna
+    set_game_lang('jp')
+    try:
+        for read, name in (('銳敏·優良', '鋭敏・優良'), ('真挚・卓越', '真摯・卓越'), ('百戦鍊磨', '百戦錬磨'),
+                           ('星灯りの引カ', '星灯りの引力'), ('虎視眈々', '虎視眈々')):
+            assert dna_by_name(cjk(read)).jp == name
+        assert fruit_dna('キボが因子【銳敏·優良】を獲得する。').cn == '敏锐·优良'
+        # And no two of them are one now
+        names = {dna.jp for dna in KiboDna.instances.values()}
+        assert len({dna_key(name) for name in names}) == len(names)
+        for dna in KiboDna.instances.values():
+            assert dna_by_name(cjk(dna.jp)).jp == dna.jp
+    finally:
+        set_game_lang('cn')
+    names = {dna.cn for dna in KiboDna.instances.values()}
+    assert len({dna_key(name) for name in names}) == len(names)
+
+
+@pytest.mark.parametrize('lang, words', [('cn', ('异色', '星彩')), ('jp', ('異彩の', '星彩の'))])
+def test_special_names(lang, words):
+    """Each kibo is known with and without the word the game writes before the name of a special one"""
+    from module.base.lang import set_game_lang
+    from tasks.kibo_grow.plan import species_by_label, species_by_name
+    set_game_lang(lang)
+    try:
+        for name in {s.text(lang) for s in KiboSpecies.instances.values()}:
+            species = species_by_name(name)
+            assert species_by_label(name) == (species, '')
+            assert [species_by_label(word + name) for word in words] == [(species, '异色'), (species, '星彩')]
+        assert species_by_label('') == (None, '') and species_by_label('星彩') == (None, '星彩')
+    finally:
+        set_game_lang('cn')
 
 
 def test_names_in_the_game_language():

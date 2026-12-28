@@ -1001,3 +1001,55 @@ def test_consecutive_cross_plane_bigmap_plane_set_do_not_trip_click_guard(monkey
     for _ in range(8):
         assert ui.bigmap_plane_set(FRIS) is True
     assert list(guard.click_record) == []
+
+
+def test_items_that_come_up_over_the_world_map_are_closed(monkeypatch):
+    # 12-28 11:52: 获得 of a chest opened just before came over the world map, the tap on the area closed nothing and
+    # the loop waited a minute for a map
+    from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD, WORLDMAP_CHECK
+
+    ui = BigMap.__new__(BigMap)
+    ui.view, ui.plane, ui._bigmap_unavail_streak = None, None, 0
+    shown = {'page': 'bigmap', 'popup': False}
+    done = []
+
+    def goto(page):
+        shown.update(page='world', popup=True)
+
+    def click(button, control_check=True):
+        done.append(str(button))
+        # Under the items nothing takes a tap
+        if not shown['popup']:
+            shown['page'] = 'bigmap'
+
+    def additional():
+        if shown['popup']:
+            done.append('close')
+            shown['popup'] = False
+            return True
+        return False
+
+    def appear(asset, interval=0):
+        return not shown['popup'] and shown['page'] == {WORLDMAP_CHECK: 'world', BIGMAP_GOTO_WORLD: 'bigmap'}.get(asset)
+
+    from types import SimpleNamespace
+    ui.device = SimpleNamespace(click=click)
+    reads = iter([MapPlane.find(100000)])
+    monkeypatch.setattr(ui, 'bigmap_open', lambda: None)
+    monkeypatch.setattr(ui, 'bigmap_plane_read', lambda: next(reads))
+    monkeypatch.setattr(ui, 'bigmap_plane', lambda: FRIS)
+    monkeypatch.setattr(ui, 'ui_goto', goto)
+    monkeypatch.setattr(ui, 'ui_additional', additional)
+    monkeypatch.setattr(ui, 'appear', appear)
+    monkeypatch.setattr(ui, '_map_clicks_forget', lambda *args: None)
+    monkeypatch.setattr(ui, 'loop', lambda *a, **kw: iter(range(10)))
+
+    entry = SimpleNamespace(name='entry')
+
+    def world(plane):
+        # Comes up a moment after the names were read, too
+        shown['popup'] = done.count('close') < 2
+        return entry
+    monkeypatch.setattr(ui, '_worldmap_entry', world)
+    assert ui.bigmap_plane_set(FRIS) is True
+    assert shown == {'page': 'bigmap', 'popup': False} and done.count('close') == 2

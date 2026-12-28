@@ -21,7 +21,8 @@ FEED_BUTTON = Asset(
         ),
     )
 )
-# 奇波喂食: the title
+# 奇波喂食: the title, the scene and the kibo shine through behind it. JP: over a bright one the template of a dark one
+# makes 0.81 (12-28), so there is one of each
 FEED_CHECK = Asset(
     path=_path_, name='FEED_CHECK',
     match=Template.match_template_luma,
@@ -37,6 +38,10 @@ FEED_CHECK = Asset(
         Template(
             lang='jp', area=(76, 26, 186, 52), color=(145, 152, 136)
             # source='~jp_feed.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(76, 26, 186, 52), color=(161, 182, 179)
+            # source='~jp_feed_bright.webp'
         ),
     )
 )
@@ -66,6 +71,18 @@ FEED_REFUND = Asset(
         ),
     )
 )
+# 奇波喂食: the pencil behind the name of the kibo, wherever the name ends
+FEED_RENAME = Asset(
+    path=_path_, name='FEED_RENAME',
+    search=(900, 106, 1148, 140),
+    similarity=0.75,
+    template=lambda: (
+        Template(
+            area=(998, 112, 1014, 134), color=(216, 217, 225)
+            # source='~01_feed.webp'
+        ),
+    )
+)
 # 奇波喂食, the fruits: the label 经验果实
 FRUIT_CHECK = Asset(
     path=_path_, name='FRUIT_CHECK',
@@ -80,7 +97,8 @@ FRUIT_CHECK = Asset(
         ),
     )
 )
-# 奇波喂食, the fruits: the - of a card with fruits given, the cream badge with its bar only (its place on the card varies)
+# 奇波喂食, the fruits: the - of a card with fruits given, the cream badge with its bar only (its place varies).
+# Only to be searched on the list: the ー of a JP kibo name is one too (モルフォーレ 0.86)
 FRUIT_MINUS = Asset(
     path=_path_, name='FRUIT_MINUS',
     search=(15, 95, 580, 360),
@@ -152,7 +170,8 @@ MENU_GOTO_KIBO = Asset(
         ),
     )
 )
-# 编队, here the kibo of a team member: the title
+# 编队, here the kibo of a team member: the title. JP: cut close, what is behind it and the kibo in front move.
+# The third has a wing behind it, the first two came to 0.85 there (12-28)
 TEAM_CHECK = Asset(
     path=_path_, name='TEAM_CHECK',
     match=Template.match_template_luma,
@@ -162,8 +181,16 @@ TEAM_CHECK = Asset(
             # source='~s26_kibo_from_char.webp'
         ),
         Template(
-            lang='jp', area=(29, 16, 129, 61), color=(156, 173, 175)
+            lang='jp', area=(36, 22, 124, 54), color=(163, 179, 183)
             # source='~page_team.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(36, 22, 124, 54), color=(122, 134, 128)
+            # source='~jp_team_tree.webp'
+        ),
+        Template(
+            lang='jp', frame=3, area=(36, 22, 124, 54), color=(148, 175, 188)
+            # source='~jp_team_wing.webp'
         ),
     )
 )

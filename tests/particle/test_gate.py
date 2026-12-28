@@ -50,6 +50,8 @@ def _ui(monkeypatch, labels=(), plates=(), special=None, corridor=True, species=
     ui.clear, ui.ago = clear, 0.
     # Lock-on waits for every plate here, tests/particle/test_lock.py is about the camps where it does not
     ui._particle_lock_fights = [[]] * LOCK_FIGHTS
+    # The scan before a camp shows nothing, see _scan()
+    ui.special_clear_scan = lambda: True
     # The view stands still at a lock-on
     ui.__dict__['minimap'] = SimpleNamespace(plane=100000, position=(10., 20.),
                                              update=lambda image, rotation: SimpleNamespace(camera=90.))
@@ -310,19 +312,18 @@ def test_the_star_tells_what_an_attack_hits(monkeypatch, seen, star, own):
 
 
 @pytest.mark.parametrize('look, own', [
-    # Its plate is above the picture, or flickers
-    (({}, STAR, 1.), True),
-    (({BESIDE: OTHER_ID}, STAR, 1.), True),
-    (({}, (660, 420), 1.), True),
-    # Another place, a while later, the lock is gone, or a plate is not read
+    (({OVER: OWN_ID}, STAR, 1.), True),
+    # Its plate is above the picture, or flickers: it may as well be another one that is locked on now
+    (({}, STAR, 1.), False),
+    (({BESIDE: OTHER_ID}, STAR, 1.), False),
+    (({}, (660, 420), 1.), False),
+    # Another place, the lock is gone, or a plate is not read
     (({}, (980, 420), 1.), False),
-    (({}, STAR, farm.OWN_SECONDS + 1), False),
     (({}, None, 1.), False),
     (({BESIDE: 0}, STAR, 1.), False),
-    # Another one is locked on now
     (({OVER: OTHER_ID}, STAR, 1.), False),
 ])
-def test_what_was_read_on_the_locked_kibo_counts_a_while(monkeypatch, look, own):
+def test_what_was_read_on_the_look_before_does_not_count(monkeypatch, look, own):
     _, results = _start(monkeypatch, [({OVER: OWN_ID}, STAR, 1.), look])
     assert [result for _, result in results] == [True, own]
 
@@ -614,7 +615,7 @@ def test_every_plate_stops_a_fight_without_the_proof(monkeypatch, kw):
     assert results == [True, True] and ui._particle_pauses == 2 and not ui._particle_passed
 
 
-def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, **kw):
+def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, proof=True, **kw):
     """
     particle_camp_fight() with what the scan from the mount shows
 
@@ -623,6 +624,7 @@ def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, *
     """
     ui, log = _ui(monkeypatch, clear=ride, **kw), []
     monkeypatch.setattr(farm, 'SCAN_CAMPS', on)
+    monkeypatch.setattr(farm, 'SCAN_PROOF', proof)
     monkeypatch.setattr(farm, 'game_lang', lambda: lang)
 
     def scan():
@@ -652,7 +654,10 @@ def _scan(monkeypatch, clear=True, sign=False, on=True, lang='cn', ride=False, *
     ({'clear': False, 'sign': True}, 'special', ['scan', 'away']),
     # Not needed, or not to be believed
     ({'ride': True}, 'win', [True]), ({'on': False}, 'win', [False]), ({'lang': 'jp'}, 'win', [False]),
-    ({'unproven': 'strict'}, 'win', [False])])
+    ({'unproven': 'strict'}, 'win', [False]),
+    # As it ships: a sign ends the visit, none proves nothing
+    ({'proof': False}, 'win', ['scan', False]),
+    ({'proof': False, 'clear': False, 'sign': True}, 'special', ['scan', 'away'])])
 def test_the_scan_before_a_camp(monkeypatch, kw, result, done):
     ui, log = _scan(monkeypatch, **kw)
     assert ui.particle_camp_fight(CAMP, provoke=True) == result and log == done
@@ -684,6 +689,31 @@ def test_no_scan_proves_that_no_rare_kibo_is_near(monkeypatch, metres, done):
     ui._special_clear = farm.time.time(), 100000, ui.minimap.position
     with ui.particle_gate(CAMP):
         assert bool(ui.particle_clear_look([])) == done[-1]
+
+
+def test_the_scan_ships_as_a_stop_only():
+    assert farm.SCAN_CAMPS and not farm.SCAN_PROOF
+
+
+@pytest.mark.parametrize('clear', [True, False])
+@pytest.mark.parametrize('earlier', [None, 50.])
+def test_a_scan_without_a_sign_leaves_nothing_behind(monkeypatch, clear, earlier):
+    """An elite in the fight may be hit back after a clear scan (EliteHold), not after this one"""
+    ui, log = _scan(monkeypatch, proof=False, clear=clear)
+    ui._special_clear = before = earlier and (farm.time.time() - earlier, 100000, (10., 20.))
+    told = ui.field_marker_clear()
+    assert told == bool(earlier)
+    ui.field_fight = lambda provoke: log.append(ui.field_marker_clear()) or 'win'
+    ui.particle_camp_fight(CAMP, provoke=True)
+    # The earlier one does not take the place of this scan either
+    assert log == ['scan', told] and ui._special_clear == before
+
+
+def test_a_scan_that_only_stops_is_made_near_a_rare_place_too(monkeypatch):
+    ui, log = _scan(monkeypatch, proof=False)
+    monkeypatch.setattr(ui, 'is_rare_place', lambda: True)
+    ui.particle_camp_fight(CAMP, provoke=True)
+    assert log == ['scan', False]
 
 
 def test_a_fight_ends_what_the_scan_proved(monkeypatch):
@@ -1102,6 +1132,7 @@ def test_the_seconds_and_looks_of_a_camp_without_a_fight(monkeypatch, clear, sec
     assert ui.particle_time_over() is over and ui.field_look_on() is not over
 
 
+@pytest.mark.usefixtures('tried')
 @pytest.mark.parametrize('seconds, read, looks, over', [
     # On 12-28 she was on her way to one of its kibo at 25 s in 11 of 17 visits without a fight
     (26, 10, 20, False), (26, 11, 20, True), (54, 1, 20, False), (55, 1, 20, True), (55, 1, 7, False), (75, 1, 7, True),
@@ -1166,6 +1197,7 @@ def test_a_kibo_that_is_not_sure_is_not_faced_before_the_lock_on(monkeypatch):
     assert not any(step.startswith(('turn', 'attack')) for step in camp.done)
 
 
+@pytest.mark.usefixtures('tried')
 def test_closer_after_attacks_that_started_nothing(monkeypatch):
     """12-24 08:58, 菇噜噜: three bursts at it and no fight"""
     # After the first one only if it is still far off
@@ -1179,6 +1211,7 @@ def test_closer_after_attacks_that_started_nothing(monkeypatch):
             'attack', *first, 'attack', 'walk 0.8', 'attack', 'walk 0.8']
 
 
+@pytest.mark.usefixtures('tried')
 @pytest.mark.parametrize('size, star, walks', [(.8, STAR, ['walk 1.4']), (2., STAR, ['walk 0.8']), (2.5, STAR, []),
                                                (.8, None, [])])
 def test_closer_once_before_the_first_attack(monkeypatch, size, star, walks):
@@ -1191,6 +1224,25 @@ def test_closer_once_before_the_first_attack(monkeypatch, size, star, walks):
     # Not one attack on the look she walked from
     closer = ['walk 0.8'] if star and (not walks or size < 1.35) else []
     assert camp.done == [*walks, *['attack'] * (1 if walks else 2), *closer]
+
+
+def test_the_longer_way_to_its_own_kibo_is_off(monkeypatch):
+    """Two slots of 12-28 showed no gain (farm.KEEP_WALKS): the 25 s hold on the way as well, and no lock is kept"""
+    ui, _ = _look_on(monkeypatch)
+    ui._particle_looks, ui._particle_step, ui._particle_own_read = 20, (99., 19), (99., 19)
+    ui._particle_kept = 99., STAR, OVER[0], 1.
+    for seconds, over in ((24, False), (25, True)):
+        ui._particle_since = 100. - seconds
+        assert ui.particle_time_over() is over and not ui.is_particle_kept()
+
+
+@pytest.mark.parametrize('size', [.8, 1.5])
+def test_closer_after_the_second_burst_however_far(monkeypatch, size):
+    camp = _Camp(monkeypatch, {OVER: READ_OWN}, STAR)
+    monkeypatch.setattr(farm, 'plate_scale', lambda image, plate: size)
+    with camp.ui.particle_gate(CAMP):
+        camp.looks(4)
+    assert [step for step in camp.done if step != 'lock'] == ['attack', 'attack', 'walk 0.8', 'attack', 'walk 0.8']
 
 
 def test_no_kibo_of_the_camp_is_here(monkeypatch):
@@ -1286,6 +1338,7 @@ def test_what_is_locked_on_without_a_plate(monkeypatch):
     assert len(camp.done) == 4
 
 
+@pytest.mark.usefixtures('tried')
 def test_what_was_read_a_moment_ago_is_locked_on(monkeypatch):
     seen = {OVER: READ_OWN}
     camp = _Camp(monkeypatch, seen, STAR, clear=True)

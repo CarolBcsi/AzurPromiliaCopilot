@@ -37,8 +37,10 @@ from assets.kibo.catch.asset import (
     STARLINK_SUCCESS)
 from module.base.button import ClickButton, get_button
 from module.base.frames import save_frame
+from module.base.lang import game_lang
 from module.base.words import has_any_word
 from module.device.control import TouchBuilder
+from module.exception import GameNotRunningError
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.combat.enemy import elite_bars, enemy_bars
@@ -68,6 +70,8 @@ THROW_POINT = (1057, 527)
 # so this only ends a sweep that finds nothing: of 192 throws in the logs up to 12-23, 46 came later than 8 s after the
 # press (nearly all by the sweep), 19 later than 25 s
 AIM_DOWN_SECONDS = 25
+# Seconds a press waits for a picture in time, no finger is down and the connection can be made anew meanwhile
+AIM_LATE_WAIT = 2.
 # Knocked out of star-link mode this many times in a row by one kibo: it is left alone, the next try ends the same way
 KNOCK_OUTS = 3
 # Screenshots a press is tried from while the page of the browser client does not see the throw button in the video, or
@@ -155,6 +159,10 @@ OCR_GET_PET_NAME = Ocr((125, 64, 480, 98), name='OCR_GET_PET_NAME')
 OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
 # Star-link catches of that species, on the line 奇波星结进度 4/5 under it. The line is there for the catches that pay
 CATCH_NOTICE_COUNT = (140, 440, 205, 464)
+# キボのスターリンク進捗 2/5, the longer line ends at 160 (live 12-28)
+CATCH_NOTICE_COUNT_JP = (168, 440, 210, 464)
+# Where CATCH_NOTICE stands once the notice has slid in, both boxes are for that
+CATCH_NOTICE_AT = {'cn': (55, 444), 'jp': (53, 441)}
 # The white bar the name stands on, above and below it, and how bright both are at least (live 12-25: 205 and more with
 # a name to read, 184 while it slides in)
 NOTICE_BAR = ((120, 375, 320, 381), (120, 410, 320, 416))
@@ -669,6 +677,9 @@ class KiboCatchUI(UI):
     # whoever goes to another kibo
     aim_knocked = False
     knocked_out = 0
+    # If an aim ended because the picture was seconds late: no throw says nothing about the kibo then. Whoever goes to
+    # another kibo sets it to False, not catch(): a visit may take several
+    aim_late = False
     # If the last aim ended on the red X: the view is turned far up and round after it
     aim_cancelled_x = False
     # Cards that were in hand when the finger last went up without a throw, at the end of a catch() or for a stronger
@@ -1016,6 +1027,19 @@ class KiboCatchUI(UI):
                 number = known[index][1]
             else:
                 number = self._starlink_card_number(image, index, button.area, selected)
+                if selected and fam in FAMILIES:
+                    prior = known[index][1] if known else None
+                    # The border of an expanded blue card made 37 read as 837, or the tens digit vanished.
+                    # Check a possible extra digit even on the first look, before there is a stock reading.
+                    if prior is None or number not in (prior, prior - 1):
+                        checked = self._card_number_up(image, index, button.area, selected)
+                        if prior is None:
+                            # A clipped leading digit must not turn into a cached shortage on the first look.
+                            number = checked if 0 < checked <= number else 0
+                        elif checked in (prior, prior - 1):
+                            number = checked
+                        elif checked != number:
+                            number = 0
             slots.append(CardSlot(index=index, family=fam, count=number, selected=selected,
                                   button=ClickButton(card, name=f'CARD_SLOT_{index}'), kind=kind))
         logger.attr('StarlinkCards', slots)
@@ -1062,20 +1086,22 @@ class KiboCatchUI(UI):
             count = (x1 - 4, y2 + 3, x2 + 6, y2 + 19)
         number = Digit(count, name=f'OCR_CARD_{index}').ocr_single_line(image)
         if (number <= 0 and not selected) or (selected and number in (0, 1)):
-            # Single digits (e.g. '2' on slot 4) can touch the bright card border at y2+3 and read as '二',
-            # and '11' on a selected card can clip one '1' inside `x1+1..x2-1`; retry with 3x white-text isolation.
-            x1c, y1c = max(x1 - (3 if selected else 4), 0), max(y2 + 5, 0)
-            x2c, y2c = min(x2 + (4 if selected else 6), image.shape[1]), min(y2 + 21, image.shape[0])
-            crop = image[y1c:y2c, x1c:x2c]
-            if crop.size:
-                up = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
-                _, mask = cv2.threshold(up.min(axis=2), 185, 255, cv2.THRESH_BINARY_INV)
-                up_num = Digit((0, 0, up.shape[1], up.shape[0]), name=f'OCR_CARD_{index}_UP').ocr_single_line(
-                    cv2.cvtColor(mask, cv2.COLOR_GRAY2RGB)
-                )
-                if number <= 0 or up_num >= 10:
-                    number = up_num
+            up_num = KiboCatchUI._card_number_up(image, index, area, selected)
+            if number <= 0 or up_num >= 10:
+                number = up_num
         return number
+
+    @staticmethod
+    def _card_number_up(image, index, area, selected):
+        # A digit can touch the bright card border or be clipped. Widen the crop and isolate white text at 3x.
+        x1, _, x2, y2 = area
+        crop = image[max(y2 + 5, 0):y2 + 21, max(x1 - (3 if selected else 4), 0):x2 + (4 if selected else 6)]
+        if not crop.size:
+            return 0
+        up = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        _, mask = cv2.threshold(up.min(axis=2), 185, 255, cv2.THRESH_BINARY_INV)
+        return Digit((0, 0, up.shape[1], up.shape[0]), name=f'OCR_CARD_{index}_UP').ocr_single_line(
+            cv2.cvtColor(mask, cv2.COLOR_GRAY2RGB))
 
     @staticmethod
     def card_choose(slots, card='cheapest', reserve=0, min_index=0, level=0):
@@ -1414,6 +1440,8 @@ class KiboCatchUI(UI):
                     # The last card was used up, it is 幻彩的星结卡 now
                     return None
                 continue
+            if selected[0].count <= 0:
+                continue
             if all(slot.count > 0 for slot in slots):
                 self._card_counts_keep(slots)
             return selected[0].count
@@ -1466,9 +1494,11 @@ class KiboCatchUI(UI):
         self._aim_down_timer = None
         self.aim_knocked = False
         for _ in range(AIM_PRESSES):
-            # Before the screenshot: without a time of its own the picture is at most this old
-            shot = time.time()
-            self.device.screenshot()
+            shot = self._aim_look()
+            if shot is None:
+                self.aim_late = True
+                logger.warning(f'The picture is {self.device.image_late:.1f} s late, no press')
+                return None
             if not self.is_starlink_open():
                 shot = time.time()
                 hud = self.aim_hud()
@@ -1502,6 +1532,23 @@ class KiboCatchUI(UI):
         if not self._aim_quick or not self.is_target_locked():
             hold.settle()
         return hold
+
+    def _aim_look(self):
+        """
+        A picture to press by. A late one may show star-link mode when it is closed already, the press attacks then.
+
+        Returns:
+            float | None: time.time() before it was taken, None if it stays late
+        """
+        limit = Timer(AIM_LATE_WAIT).start()
+        while True:
+            # Before the screenshot: without a time of its own the picture is at most this old
+            shot = time.time()
+            self.device.screenshot()
+            if not self.is_picture_late():
+                return shot
+            if limit.reached():
+                return None
 
     def aim_frame(self, what):
         """
@@ -1584,11 +1631,20 @@ class KiboCatchUI(UI):
     def aim_screenshot(self):
         """
         Raises:
-            AimStopped: See aim_check()
+            AimStopped: See aim_check(). A lost picture also goes through aim_stop before the game restarts, and one
+                that shows where the kibo was seconds ago throws nothing
         """
-        self.device.screenshot()
-        self.starlink_look()
-        self.aim_check()
+        try:
+            self.device.screenshot()
+            if self.is_picture_late():
+                # It shows where the kibo was. The cloud game does not reconnect while the finger is down
+                self.aim_late = True
+                raise AimStopped(f'the picture is {self.device.image_late:.1f} s late', hud='')
+            self.starlink_look()
+            self.aim_check()
+        except GameNotRunningError as error:
+            # The first look after pressing is still inside aim_hold, before its caller owns the finger.
+            raise AimStopped('video unavailable while aiming', hud='') from error
 
     def aim_stop(self, hold, stopped):
         """
@@ -1607,6 +1663,8 @@ class KiboCatchUI(UI):
         else:
             # It may still be open with a kibo locked: up on the red X throws nothing
             hold.cancel_x()
+            if isinstance(stopped.__cause__, GameNotRunningError):
+                raise stopped.__cause__ from None
 
     def aim_probe(self, hold, offset, settle=AIM_SETTLE):
         """
@@ -2408,7 +2466,9 @@ class KiboCatchUI(UI):
             from module.base.base import get_button
             btn = get_button(CATCH_NOTICE)
             bx1, by1, _, _ = btn.button
-            dx, dy = bx1 - 55, by1 - 444
+            jp = game_lang() == 'jp'
+            x, y = CATCH_NOTICE_AT['jp' if jp else 'cn']
+            dx, dy = bx1 - x, by1 - y
 
             def moved(x1, y1, x2, y2):
                 return max(0, x1 + dx), max(0, y1 + dy), min(1280, x2 + dx), min(720, y2 + dy)
@@ -2420,7 +2480,7 @@ class KiboCatchUI(UI):
                     logger.info(f'Not the name of a kibo: {name!r}')
                 return True
             self.caught_name, self.caught_notice, self.caught_kibo = name, True, kibo
-            count, _, total = DigitCounter(moved(*CATCH_NOTICE_COUNT),
+            count, _, total = DigitCounter(moved(*(CATCH_NOTICE_COUNT_JP if jp else CATCH_NOTICE_COUNT)),
                                            name='OCR_CATCH_NOTICE_COUNT').ocr_single_line(self.device.image)
             self.caught_count = count if total == LIMIT and 0 < count <= LIMIT else None
             logger.attr('KiboCaught', kibo)

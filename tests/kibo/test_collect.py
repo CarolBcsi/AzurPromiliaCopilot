@@ -491,6 +491,19 @@ class TestRun:
         # Nobody there, or she is down: one look
         assert visit(('none', False, 0)) == 'none' and visit(('none', True, 1)) == 'missed'
 
+    @pytest.mark.parametrize('late', [True, False])
+    def test_a_late_picture_tells_nothing_of_the_stop(self, tmp_path, stops, late):
+        run, state = _Run(tmp_path, {}), FarmState()
+        run.kibo_collect_state = lambda: state
+        run.kibo_unsure = lambda: False
+
+        def spot(*args, **kwargs):
+            run.aim_late = late
+            return 'none'
+        run.farm_wild_spot = spot
+        run.kibo_collect({SMALL, HEAVY})
+        assert bool(state.learned) == (not late)
+
     def test_full_boxes_tell_nothing_of_the_stop(self, tmp_path, stops):
         run, state = _Run(tmp_path, {}), FarmState()
         run.kibo_collect_state = lambda: state

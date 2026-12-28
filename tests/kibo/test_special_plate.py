@@ -202,6 +202,25 @@ class TestAim:
         assert main.hold.log[-1] == 'throw' and main.hold.log[0][0] > 0
         assert main.aim_how == 'special marker' and main.aim_rate == 100.
 
+    @pytest.mark.parametrize('rare', [False, True])
+    def test_no_card_at_the_plate_of_a_rare_one(self, rare):
+        """12-27 22:57: locked with the crosshair on its name, 80 px above its body, and the card came back"""
+        plate, body = (623, 440), (640, 380)
+        main = Aimer([(plate, True), (plate, True), (body, True)])
+        main._rare = rare
+        main.special_target = lambda near=None: (main.looks[0][0], 'plate')
+        assert main.special_aim() and main.hold.log[-1] == 'throw'
+        assert len(main.looks) == (1 if rare else 3)
+
+    def test_a_rare_one_that_went_elsewhere(self):
+        """Two thirds of the circle are looked at, not 15 degrees to each side, and the last look is kept"""
+        main = Aimer([(None, False)])
+        main._rare, kept = True, []
+        main.special_frame = lambda what, image=None: kept.append(what)
+        assert not main.special_aim() and kept == ['lost']
+        across = [move[0] for move in main.hold.log if move != 'cancel']
+        assert min(across) <= -190 and max(across) >= 190
+
     @pytest.mark.parametrize('looks', [
         # A lock at 100 % and no sign: any kibo
         [(None, True)],

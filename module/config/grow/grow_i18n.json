@@ -1548,15 +1548,15 @@
     "Evolve": {
       "zh-CN": {
         "name": "进化",
-        "help": "进化到方案里的最终形态，等级够了才进化，排在因子果和源脉之后。进化不可逆，潜能训练又要同形态的陪练奇波，建议先练完潜能再开；和潜能训练一起打开时，每个形态都等能用的陪练用完再进化，等什么写在日志里。关闭时只在日志里提示可进化"
+        "help": "进化到方案里的最终形态，等级够了才进化，排在因子果和源脉之后。进化不可逆，潜能训练又要同形态的陪练奇波，建议先练完潜能再开；和潜能训练一起打开时，每个形态都等能用的陪练用完再进化，等什么写在日志里。关闭时只在日志里提示可进化。日服还没有开放：打开后只在日志里提醒。"
       },
       "en-US": {
         "name": "Evolve",
-        "help": "Evolve towards the final form in the plan once the level allows, after factor fruits and 源脉. It cannot be undone and potential training needs partners of the same form: best turned on once the potential is trained. With Potential training on as well, each form evolves only once no partner can raise it any more, and the log says what it waits for. Off: the log only says who could evolve"
+        "help": "Evolve towards the final form in the plan once the level allows, after factor fruits and 源脉. It cannot be undone and potential training needs partners of the same form: best turned on once the potential is trained. With Potential training on as well, each form evolves only once no partner can raise it any more, and the log says what it waits for. Off: the log only says who could evolve. Not open on JP yet: there it only says so in the log."
       },
       "ja-JP": {
         "name": "進化",
-        "help": "計画にある最終形態まで進化させます。レベルが足りたときだけ、因子の実と源脈の後に行います。進化は元に戻せず、潜在能力訓練には同じ形態のお手伝いキボが必要なため、潜在能力を先に訓練し終えてから ON にすることをおすすめします。潜在能力訓練も ON のときは、形態ごとに、使えるお手伝いキボがいなくなってから進化させ、何を待っているかをログに書きます。OFF のときは、進化できることをログに書くだけです。"
+        "help": "計画にある最終形態まで進化させます。レベルが足りたときだけ、因子の実と源脈の後に行います。進化は元に戻せず、潜在能力訓練には同じ形態のお手伝いキボが必要なため、潜在能力を先に訓練し終えてから ON にすることをおすすめします。潜在能力訓練も ON のときは、形態ごとに、使えるお手伝いキボがいなくなってから進化させ、何を待っているかをログに書きます。OFF のときは、進化できることをログに書くだけです。日本版ではまだ開放していません。ON にしてもログに書くだけです。"
       }
     },
     "Training": {
@@ -1672,15 +1672,15 @@
     "Vein": {
       "zh-CN": {
         "name": "源脉",
-        "help": "给源脉注能、源脉蜕变，直到方案的阶段；尤尼不够保留量就停。回响或源脉果不够时不点，日志和日报写还缺几个。"
+        "help": "给源脉注能、源脉蜕变，直到方案的阶段；尤尼不够保留量就停。回响或源脉果不够时不点，日志和日报写还缺几个。日服还没有开放：打开后只在日志里提醒。"
       },
       "en-US": {
         "name": "源脉 (star soul)",
-        "help": "Infuse 源脉 nodes up to the plan, stopping before 尤尼 would fall below the reserve. When 回响 or 源脉果 are short it does not press, the log and the daily report say how many are missing."
+        "help": "Infuse 源脉 nodes up to the plan, stopping before 尤尼 would fall below the reserve. When 回响 or 源脉果 are short it does not press, the log and the daily report say how many are missing. Not open on JP yet: there it only says so in the log."
       },
       "ja-JP": {
         "name": "源脈",
-        "help": "計画の段階まで、源脈へのエネルギー注入と源脈変異を行います。ユニが保留数に足りなくなると止まります。共鳴や源脈の果実が足りないときは押さず、あと何個必要かをログと日報に書きます。"
+        "help": "計画の段階まで、源脈へのエネルギー注入と源脈変異を行います。ユニが保留数に足りなくなると止まります。共鳴や源脈の果実が足りないときは押さず、あと何個必要かをログと日報に書きます。日本版ではまだ開放していません。ON にしてもログに書くだけです。"
       }
     },
     "VeinStage": {
@@ -1700,15 +1700,15 @@
     "FactorFruit": {
       "zh-CN": {
         "name": "因子果实",
-        "help": "只喂方案点名的或游戏推荐的因子，方案点名的先喂。奇波还有空位、没有同类同级或更好的因子时才喂。喂下的因子会占掉 8 个位置中的 1 个，APC 不会撤掉或替换它。"
+        "help": "只喂方案点名的或游戏推荐的因子，方案点名的先喂。奇波还有空位、没有同类同级或更好的因子时才喂。喂下的因子会占掉 8 个位置中的 1 个，APC 不会撤掉或替换它。日服还没有开放：打开后只在日志里提醒。"
       },
       "en-US": {
         "name": "Factor fruits",
-        "help": "Feeds only factors the plan names or the game recommends, those of the plan first, into a free slot, when the kibo has no equal or better factor of that kind. A factor that was fed takes one of the eight slots; APC cannot take it back and never replaces one."
+        "help": "Feeds only factors the plan names or the game recommends, those of the plan first, into a free slot, when the kibo has no equal or better factor of that kind. A factor that was fed takes one of the eight slots; APC cannot take it back and never replaces one. Not open on JP yet: there it only says so in the log."
       },
       "ja-JP": {
         "name": "因子の実",
-        "help": "計画が指定した因子、またはゲームが推奨する因子だけを与え、計画の因子を優先します。空き枠があり、同じ種類で同じかより良い因子がないときだけ与えます。与えた因子は8枠のうち1枠を使い、APCが取り消したり入れ替えたりすることはありません。"
+        "help": "計画が指定した因子、またはゲームが推奨する因子だけを与え、計画の因子を優先します。空き枠があり、同じ種類で同じかより良い因子がないときだけ与えます。与えた因子は8枠のうち1枠を使い、APCが取り消したり入れ替えたりすることはありません。日本版ではまだ開放していません。ON にしてもログに書くだけです。"
       }
     },
     "FactorFruitGrade": {
@@ -1769,15 +1769,15 @@
     "Mutation": {
       "zh-CN": {
         "name": "因子突变",
-        "help": "用掉奇波的突变次数，拿到目标因子或用完当天上限就停。"
+        "help": "用掉奇波的突变次数，拿到目标因子或用完当天上限就停。日服还没有开放：打开后只在日志里提醒。"
       },
       "en-US": {
         "name": "Factor mutation",
-        "help": "Use the kibo's mutation charges; stops once the target factor is there or the day's limit is used."
+        "help": "Use the kibo's mutation charges; stops once the target factor is there or the day's limit is used. Not open on JP yet: there it only says so in the log."
       },
       "ja-JP": {
         "name": "因子変異",
-        "help": "キボの変異回数を使い、目標の因子が出るか、1日の上限を使い切ると止まります。"
+        "help": "キボの変異回数を使い、目標の因子が出るか、1日の上限を使い切ると止まります。日本版ではまだ開放していません。ON にしてもログに書くだけです。"
       }
     },
     "PlanFirst": {

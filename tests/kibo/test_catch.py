@@ -1592,6 +1592,20 @@ class TestCatchJP:
             set_game_lang('cn')
 
 
+    @image('kibo/jp_catch_notice.webp')
+    def test_catch_notice(self, main: KiboCatchUI):
+        # The line under the name is longer there, its number stands further right (live 12-28)
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            assert main.is_in_main()
+            assert main.handle_catch_notice()
+            assert main.caught_kibo == KiboSpecies.find('库库尔')
+            assert main.caught_notice and main.caught_count == 2
+        finally:
+            set_game_lang('cn')
+
+
 class TestShowcaseJP:
     @image('kibo/jp_showcase.webp')
     def test_showcase_of_a_new_kibo(self, main: KiboCatchUI):

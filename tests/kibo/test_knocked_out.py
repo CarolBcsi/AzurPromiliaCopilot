@@ -19,6 +19,7 @@ class Screen:
     """Star-link mode shows for so many screenshots after it opened, then she is hit"""
     frame_time = None
     image = None
+    image_late = 0.
 
     def __init__(self, looks):
         self.looks = looks
@@ -100,6 +101,13 @@ def test_catch_counts_them(looks, touches):
         assert main.catch(card='blue') == 'none'
         assert main.knocked_out == count
     assert main.device.log == touches * 3 and main.opened == 3
+
+
+def test_a_late_look_stays_known():
+    # A visit catches twice at some spots, the second one in time says nothing about the first
+    main = Player(3)
+    main.aim_late = True
+    assert main.catch(card='blue') == 'none' and main.aim_late
 
 
 def test_knocked_out_while_the_cards_are_read():

@@ -10,19 +10,22 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.grow.kibo.asset import FEED_CHECK
+from assets.grow.kibo.asset import FEED_CHECK, TEAM_CHECK
 from assets.kibo.box.asset import RELEASE_PAGE_CHECK
-from assets.kibo_grow.asset import ITEM_TIP, PARTNER_CHECK, TRAIN_HELP
+from assets.kibo_grow.asset import FACTOR_DETAIL, ITEM_TIP, PARTNER_CHECK, TRAIN_HELP, VEIN_STAGE, VEIN_TAB_ON
+from module.base.button import get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from module.config.config_file import ConfigFile
+from tasks.item.keywords import Item
 from tasks.kibo import box_full, box_record
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo_grow import grow, train, train_page
+from tasks.kibo_grow.feed import FruitCard, names_of
 from tasks.kibo_grow.grow import KiboGrow
-from tasks.kibo_grow.plan import GrowLog
+from tasks.kibo_grow.plan import GrowLog, fruit_dna
 from tasks.kibo_grow.train import TRAIN_LANGS, training_open
 from tasks.kibo_grow.train_page import SUPPLY_NAME
 from tasks.kibo_planner import model
@@ -88,6 +91,84 @@ class TestPages:
         assert main.train_marked() and main.appear(FEED_CHECK) and not main.appear(TRAIN_HELP)
         species, _, score = main.feed_kibo_parse()
         assert (species, score) == (BUG, 6012)
+
+    @image('kibo_grow/jp_feed_bright.webp')
+    def test_feed_bright(self, main: KiboGrow):
+        """A bright kibo behind the title, JP 12-28: the page was not known, and each loop on it waited to its end"""
+        assert main.appear(FEED_CHECK) and main.fruits_gone() and not main.fruits_shown()
+        species, level, score = main.feed_kibo_parse()
+        assert (species.cn, level, score) == ('森彩灵蝶', 65, 9427)
+        # Over grounds between that one and the dark one of test_feed()
+        bright, dark = frame('jp_feed_bright'), frame('jp_train_feed')
+        for share in (0.25, 0.5, 0.75):
+            main.device.set_image((bright * share + dark * (1 - share)).astype('uint8'))
+            assert main.appear(FEED_CHECK), share
+
+    @image('kibo_grow/jp_feed_special.webp')
+    def test_feed_special(self, main: KiboGrow):
+        """異彩のモルフォーレ: the end of the name was cut off, and the word before it was not known"""
+        assert main.feed_kibo_parse()[0].cn == '森彩灵蝶' and main.feed_look == '异色'
+
+    @image('kibo_grow/jp_feed_long.webp')
+    def test_feed_long(self, main: KiboGrow):
+        """ギガンシャウラ, seven letters are more than the field had, and the pencil behind it reads as ー"""
+        assert main.feed_kibo_parse()[0].jp == 'ギガンシャウラ' and main.feed_look == ''
+
+    @image('team/jp_squad_page.webp')
+    def test_squad_title(self, main: KiboGrow):
+        """编队 with a tree behind the title: 0.84 of the one template, cut wide with a kibo and the sky in it"""
+        assert main.appear(TEAM_CHECK) and not main.appear(FEED_CHECK)
+        # The list of the squads over it is another page
+        main.device.set_image(image_load(str(ROOT / 'collection/kibo_skill/jp_squad_list_bottom.webp')))
+        assert not main.appear(TEAM_CHECK)
+
+    @image('kibo_grow/jp_factors_2.webp')
+    def test_factors(self, main: KiboGrow):
+        assert main.appear(FACTOR_DETAIL)
+        assert [dna.cn for dna in main.factors_parse()] == ['锐不可当', '悠闲·普通']
+
+    @image('kibo_grow/jp_fruits_factor.webp')
+    def test_fruits(self, main: KiboGrow):
+        """The 因子果实 of the JP list. The ー of the kibo is no minus of a fruit"""
+        assert main.fruits_shown() and not main.fruits_chosen() and not main.appear(FACTOR_DETAIL)
+        names = names_of(item for item in Item.instances.values() if item.type == grow.FACTOR_FRUIT_TYPE)
+        cards = main.fruits_parse(names)
+        assert [(fruit_dna(card.text).cn, card.x) for card in cards] == [('朴实·卓越', 40), ('敏锐·优良', 314)]
+
+    @image('kibo_grow/jp_factor_chosen.webp')
+    def test_factor_chosen(self, main: KiboGrow):
+        """敦厚·优良 chosen, JP 12-28: it was given back"""
+        assert main.fruits_shown() and main.fruits_chosen() == [(40, 160)]
+        assert [main.fruit_is_chosen(FruitCard('', x, 159, '')) for x in (40, 314)] == [True, False]
+
+    @image('kibo_grow/jp_vein_infuse.webp')
+    def test_vein(self, main: KiboGrow):
+        assert main.appear(VEIN_TAB_ON) and main.appear(VEIN_STAGE) and main.appear(FEED_CHECK)
+        assert main.vein_state() == (1, 'infuse', 818)
+        for name in ('jp_train_feed', 'jp_feed_bright', 'jp_factors_2'):
+            main.device.set_image(frame(name))
+            assert not main.appear(VEIN_TAB_ON) and not main.appear(VEIN_STAGE), name
+
+    def test_feed_others(self):
+        """No other JP page comes near the title: a feeding spends"""
+        templates = get_button(FEED_CHECK).templates
+        feeding = ('jp_train_feed', 'jp_feed_bright', 'jp_feed_special', 'jp_feed_long', 'jp_factors_2',
+                   'jp_fruits_factor', 'jp_vein_infuse', 'jp_factor_chosen')
+        files = [file for name in ('kibo_grow', 'kibo', 'kibo_skill', 'team') for file in
+                 sorted((ROOT / 'collection' / name).glob('jp_*.webp')) if file.stem not in feeding]
+        assert len(files) > 30
+        for file in files:
+            picture = image_load(str(file))
+            for template in templates:
+                assert template.match(picture, similarity=0).similarity < 0.65, file.stem
+
+    def test_feed_cn(self):
+        """The CN title keeps its two templates and the common limit"""
+        set_game_lang('cn')
+        templates = get_button(FEED_CHECK).templates
+        assert [template.similarity for template in templates] == [0.85, 0.85]
+        for name in ('feed_bat', 'potential_feed'):
+            assert any(template.match(frame(name)) for template in templates), name
 
     @image('kibo_grow/feed_bat.webp')
     def test_no_mark(self, main: KiboGrow):
@@ -505,6 +586,24 @@ class TestTraining:
         data = main.record.load()
         assert data['raised'] == kept and data['trained'] == []
         assert main.train_rules().raised == set(kept)
+
+    @pytest.mark.parametrize('exp', [0, 40])
+    @pytest.mark.parametrize('look, species', [('', BUG), ('异色', BUG), ('星彩', BUG), ('', None), ('星彩', None)])
+    def test_untouched_special(self, main, monkeypatch, look, species, exp):
+        """Right in all but its name: a word before it that the record does not know, or it is not read"""
+        def parse():
+            main.feed_look = look
+            return species, 21, 6012
+
+        for name, value in (('kibo_house_goto', True), ('box_select', True), ('kibo_feed_open', None)):
+            monkeypatch.setattr(main, name, lambda *args, value=value: value)
+        monkeypatch.setattr(main, 'feed_kibo_parse', parse)
+        monkeypatch.setattr(main, 'kibo_read', lambda: (SimpleNamespace(level=21, exp=exp, total=300), 80))
+        partner = bug(score=6012, level=21)
+        self.box(main, partner)
+        plain = species is BUG and not look
+        assert main.train_untouched(partner, BoxRecord.for_config(main.config)) == (plain and not exp)
+        assert bool(main.record.load().get('raised')) == (plain and bool(exp))
 
     @pytest.mark.parametrize('change', [
         dict(stats={**GRADES, 'hp': 'C'}), dict(genes=GENES[:3]), dict(genes=[*GENES[:3], '坚毅·普通']),

@@ -530,6 +530,9 @@ class EliteWeaken(SpecialWay):
             return 'her HP is low'
         if is_fury(image):
             return RAGE
+        if self.is_picture_late():
+            # Its HP is that of seconds ago, and so is who stands beside it
+            return 'the picture is late'
         bar = boss_bar(image)
         if bar is None:
             return 'no HP bar'
@@ -757,7 +760,8 @@ class EliteWeaken(SpecialWay):
                 self.elite_look_long(due=True)
         for _ in self.loop(timeout=SETTLE_LIMIT):
             bar = boss_bar(self.device.image)
-            hp = None if bar is None else bar.last
+            # Late pictures agree on the HP from before the strike
+            hp = None if bar is None or self.is_picture_late() else bar.last
             if strikes and is_fury(self.device.image):
                 # Not a moment longer where it is aimed at. Its HP is read again after it
                 return hp
