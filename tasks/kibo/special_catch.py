@@ -1804,7 +1804,8 @@ class SpecialKiboCatch(EliteWeaken):
         """
         A rock or a bush is between: the kibo is locked from another side of it. The sides are gone through over the
         whole catch, the next one with each call. A 珍迹 one goes elsewhere once a card has reached it, and close by it
-        has no marker: a look all round before each way (12-27: five ways round the place it had left, 3.5 minutes).
+        has no marker: a look all round before each way if no sign of it is in view (12-27: five ways round the place it
+        had left, 3.5 minutes).
 
         Returns:
             SpecialMarker | SpecialPlate | None: Its sign from there
@@ -1814,7 +1815,8 @@ class SpecialKiboCatch(EliteWeaken):
             out: page_main, on foot
         """
         while self._special_at is not None and self._special_side < len(AROUND_TURNS):
-            sign = self.rare_look_round() if self._rare else None
+            # With a sign in view something is between: that is no reason to look elsewhere
+            sign = self.rare_look_round() if self._rare and self.special_sign() is None else None
             if sign is not None:
                 return sign
             here = self.minimap.position

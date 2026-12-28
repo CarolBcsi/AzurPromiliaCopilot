@@ -1415,3 +1415,14 @@ def test_a_rare_one_that_is_nowhere():
     main = Fled(around(180, 22))
     main.there, main._special_at = False, (100., 106.)
     assert main.special_around() is None and len(main.walks) == len(special_catch.AROUND_TURNS)
+
+
+def test_a_rare_one_behind_something():
+    """Its marker shows and nothing is locked: to the next side each time, not back to the same place after a turn"""
+    main = Fled(around(0, 14))
+    main.reach, main.special_sign = 35, main.special_marker
+    main._special_at = main.kibo[:2]
+    for side in (1, 2):
+        assert main.special_approach(around=True) is not None
+        assert main._special_side == side == len(main.walks)
+    assert distance(*main.walks) > special_catch.AROUND_METRES
