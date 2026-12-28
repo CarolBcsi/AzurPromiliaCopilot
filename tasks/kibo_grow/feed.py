@@ -55,7 +55,7 @@ def cjk(text):
     for dot in '.・-—一':
         if dot != '一':
             text = (text or '').replace(dot, '·')
-    return ''.join(c for c in (text or '') if '一' <= c <= '鿿' or '぀' <= c <= 'ヿ' or c == '·')
+    return ''.join(c for c in (text or '') if '一' <= c <= '鿿' or '぀' <= c <= 'ヿ' or c in '·々')
 
 
 def name_key(text):

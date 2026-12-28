@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from module.base.lang import game_lang
+from module.base.words import new_kanji
 from tasks.item.keywords import Item
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
 from tasks.kibo_planner import catalog
@@ -311,6 +312,11 @@ def dna_text(dna, lang):
     return dna.text(lang).replace('・', '·')
 
 
+def dna_key(text: str) -> str:
+    """The name of a factor, as the game has it or as it is read, to compare the two: 銳敏 is 鋭敏, 引カ is 引力"""
+    return new_kanji(text).replace('力', 'カ')
+
+
 def dna_by_name(text: str) -> Optional[KiboDna]:
     """A factor as the game writes it (好胜·优良, 伺机而动), OCR dots normalised."""
     text = (text or '').strip().replace(' ', '')
@@ -318,13 +324,13 @@ def dna_by_name(text: str) -> Optional[KiboDna]:
         text = text.replace(dot, '·')
     if not text:
         return None
-    lang = game_lang()
+    lang, text = game_lang(), dna_key(text)
     for dna in KiboDna.instances.values():
-        if dna_text(dna, lang) == text:
+        if dna_key(dna_text(dna, lang)) == text:
             return dna
     # The dot of 机敏·普通 read as nothing
     for dna in KiboDna.instances.values():
-        name = dna_text(dna, lang)
+        name = dna_key(dna_text(dna, lang))
         if '·' in name and name.replace('·', '') == text:
             return dna
     return None

@@ -23,12 +23,13 @@ class _Words:
 
 _WORDS = _Words()
 
-# Old forms the OCR model gives for the kanji of the JP screens (農園內 for 農園内, 出擊中 for 出撃中), and the new ones
+# Old forms the OCR model gives for the kanji of the JP screens (農園內 for 農園内, 出擊中 for 出撃中), and the new
+# ones. 銳鍊殼挚 are what it gave for all names of factors, fruits and kibo of the JP client, 銳 on the screen too
 _OLD_KANJI = str.maketrans(
     '內擊戰歸黃藏變對發當點團圖學實寫寶專從應戲擇擧收數會樂樓檢權殘氣淨滿澤燒營獨獸畫盡禮稱穩經綠總繪繼續聲臺與舊藥處號裝覺覽'
-    '觀觸讀讓豐賣踐輕轉遞遲邊釋鐵關雜靈顏顯驅驗騷鬪鹽齡龍',
+    '觀觸讀讓豐賣踐輕轉遞遲邊釋鐵關雜靈顏顯驅驗騷鬪鹽齡龍銳鍊殼挚',
     '内撃戦帰黄蔵変対発当点団図学実写宝専従応戯択挙収数会楽楼検権残気浄満沢焼営独獣画尽礼称穏経緑総絵継続声台与旧薬処号装覚覧'
-    '観触読譲豊売践軽転逓遅辺釈鉄関雑霊顔顕駆験騒闘塩齢竜',
+    '観触読譲豊売践軽転逓遅辺釈鉄関雑霊顔顕駆験騒闘塩齢竜鋭錬殻摯',
 )
 
 

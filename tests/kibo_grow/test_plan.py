@@ -185,6 +185,29 @@ def test_panel_changed():
     assert not panel_changed(crop('vein_break'), crop('vein_break'))
 
 
+def test_factor_names_as_read():
+    """What the reader gives for the kanji of the JP names (12-28, all of them drawn and read, 銳敏 on the screen)"""
+    from module.base.lang import set_game_lang
+    from tasks.kibo.keywords import KiboDna
+    from tasks.kibo_grow.feed import cjk
+    from tasks.kibo_grow.plan import dna_by_name, dna_key, fruit_dna
+    set_game_lang('jp')
+    try:
+        for read, name in (('銳敏·優良', '鋭敏・優良'), ('真挚・卓越', '真摯・卓越'), ('百戦鍊磨', '百戦錬磨'),
+                           ('星灯りの引カ', '星灯りの引力'), ('虎視眈々', '虎視眈々')):
+            assert dna_by_name(cjk(read)).jp == name
+        assert fruit_dna('キボが因子【銳敏·優良】を獲得する。').cn == '敏锐·优良'
+        # And no two of them are one now
+        names = {dna.jp for dna in KiboDna.instances.values()}
+        assert len({dna_key(name) for name in names}) == len(names)
+        for dna in KiboDna.instances.values():
+            assert dna_by_name(cjk(dna.jp)).jp == dna.jp
+    finally:
+        set_game_lang('cn')
+    names = {dna.cn for dna in KiboDna.instances.values()}
+    assert len({dna_key(name) for name in names}) == len(names)
+
+
 def test_names_in_the_game_language():
     # The JP client writes the kibo and factor names in JP (勇敢・普通), a label keeps its kana
     from module.base.lang import set_game_lang

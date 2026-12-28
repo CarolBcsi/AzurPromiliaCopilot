@@ -102,9 +102,10 @@ PLAN_DAYS = 3
 # The text of a 提示 dialog, read only once the dialog is there, to confirm only the dialog expected
 OCR_POPUP_TEXT = Ocr((300, 338, 980, 374), name='OCR_POPUP_TEXT')
 
-# Game languages 源脉, 因子突变 and 进化 are worked on in. Not JP: nobody has seen these pages and the question of 进化
-# there, and the CN templates are tried on JP too. With the first picture of a page comes its language
-VEIN_LANGS, MUTATION_LANGS, EVOLVE_LANGS = ('cn',), ('cn',), ('cn',)
+# Game languages 源脉, 因子突变, 进化 and 因子果实 are worked on in. Not JP: nobody has seen 源脉蜕变, a 因子突变, the
+# question of 进化 and what comes after a 因子果实 there, and the CN templates are tried on JP too. With the first
+# picture comes the language. 因子详情 and the tab of 源脉 were seen (12-28), their templates open nothing by themselves
+VEIN_LANGS, MUTATION_LANGS, EVOLVE_LANGS, FACTOR_LANGS = ('cn',), ('cn',), ('cn',), ('cn',)
 
 
 def panel_changed(before, after, pixels=100):
@@ -1017,11 +1018,13 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             return None
         log = GrowLog(kibo=f'{target.goal.owner}:{species.cn}')
         logger.hr(f'{target.goal.owner}: {species.cn} Lv{level} -> {target.final.cn}', level=2)
-        factors = self.factors_read()
-        if factors is None and (self.config.KiboGrow.FactorFruit or self.mutation_on):
+        # Nothing else asks for them
+        wanted = self.factor_on or self.mutation_on
+        factors = self.factors_read() if wanted else None
+        if factors is None and wanted:
             logger.warning('The factors of the kibo were not read, no 因子果实 is fed and no 因子突变 is rolled')
             log.add('因子没读到，本次不喂因子果实、不做因子突变')
-        if self.config.KiboGrow.FactorFruit and factors is not None:
+        if self.factor_on and factors is not None:
             factors = self.factor_fruit_feed(target, factors, log)
         if self.vein_on:
             self.vein_grow(target, species, log)
@@ -1072,6 +1075,15 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
         if game_lang() in MUTATION_LANGS:
             return True
         logger.warning('因子突变在日服还没有开放：设置已经打开，但这个版本在日服不会突变')
+        return False
+
+    @cached_property
+    def factor_on(self) -> bool:
+        if not self.config.KiboGrow.FactorFruit:
+            return False
+        if game_lang() in FACTOR_LANGS:
+            return True
+        logger.warning('因子果实在日服还没有开放：设置已经打开，但这个版本在日服不会喂')
         return False
 
     @cached_property

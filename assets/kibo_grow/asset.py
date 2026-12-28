@@ -25,6 +25,10 @@ FACTOR_DETAIL = Asset(
             area=(403, 341, 462, 360), color=(133, 134, 134)
             # source='~155144_h03_fox_factors.webp'
         ),
+        Template(
+            lang='jp', area=(402, 477, 462, 495), color=(145, 145, 145)
+            # source='~jp_factors_2.webp'
+        ),
     )
 )
 # 奇波喂食, 因子数量已满，喂食可替换现有因子 (8 factors)
@@ -159,6 +163,10 @@ VEIN_INFUSE = Asset(
             area=(989, 618, 1033, 641), color=(118, 120, 122)
             # source='~151834_g34_bat_ym.webp'
         ),
+        Template(
+            lang='jp', area=(936, 618, 1085, 641), color=(97, 98, 100)
+            # source='~jp_vein_infuse.webp'
+        ),
     )
 )
 # 源脉, 前往升级 (the kibo level is below the next stage)
@@ -180,6 +188,10 @@ VEIN_STAGE = Asset(
             area=(975, 80, 1023, 95), color=(163, 172, 198)
             # source='~151834_g34_bat_ym.webp'
         ),
+        Template(
+            lang='jp', area=(974, 80, 1027, 95), color=(175, 202, 201)
+            # source='~jp_vein_infuse.webp'
+        ),
     )
 )
 # 奇波喂食, the tab 源脉 selected
@@ -190,6 +202,10 @@ VEIN_TAB_ON = Asset(
         Template(
             area=(716, 24, 751, 43), color=(179, 185, 187)
             # source='~151834_g34_bat_ym.webp'
+        ),
+        Template(
+            lang='jp', area=(715, 24, 750, 43), color=(169, 175, 175)
+            # source='~jp_vein_infuse.webp'
         ),
     )
 )
