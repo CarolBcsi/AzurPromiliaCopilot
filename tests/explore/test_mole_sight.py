@@ -87,6 +87,25 @@ def test_the_marks_of_the_films_have_their_holes(pid, here, view, floor, marks):
         assert [round(h[0], 2) for _, h, _ in sight.holes_of([(x, y, size)], here, view, holes, floor)] == [hole]
 
 
+@pytest.mark.parametrize('x, y, size', [(311, 527, 2.), (350, 554, 2.35), (393, 543, 2.)])
+def test_the_hole_beside_her_has_a_large_mark(x, y, size):
+    """20268 12-28 08:41:22 to 08:42:00: seven moles in the hole 1.9 m from her post, seen on no picture"""
+    spec = minigame_spec(20268)
+    holes = [tuple(spec.object_world_pos(o)) for o in spec.objects_by_spawner(6040770)]
+    image = _night((x, y), scale=size)
+    seen = sight.visible_moles(image, (335.9, 318.2), 253.6, holes)
+    assert [(hole[:2], at) for _, hole, at in seen] == [((336.94, 316.65), pytest.approx((x, y), abs=4.))]
+    # The rim of an empty hole has the shape at .79, not the colour
+    dull = (image.astype(np.float32) * (.58, .6, .8)).astype(np.uint8)
+    assert sight.visible_moles(dull, (335.9, 318.2), 253.6, holes) == []
+
+
+def test_the_simulator_reads_no_mark_without_a_glyph_of_its_size(monkeypatch):
+    assert sight.readable(.6) and sight.readable(2.5) and sight.readable(4.9) and not sight.readable(5.5)
+    monkeypatch.setattr(sight, 'GLYPH_SCALES', sight.GLYPH_SCALES[:8])
+    assert sight.readable(1.9) and not sight.readable(2.1)
+
+
 def test_question_over_the_left_near_hole():
     assert _read(_night((504, 332)), AFTER) == [('H', (504, 332))]
     assert _read(_night((796, 338)), AFTER) == [('G', (796, 338))]
@@ -114,7 +133,7 @@ def test_far_hole_on_the_same_bearing_is_told_apart_by_its_row():
     at = _mark(9.6, -9.)
     assert _read(_night(at, scale=.65), holes) == [('D', at)]
     # A full-size glyph there is too large for a hole that far: not tried
-    assert sight._sizes(.6)[-1][0] < 1. and sight._sizes(1.4)[-1][0] == 1.7
+    assert sight._sizes(.6)[-1][0] < 1. and sight._sizes(1.4)[-1][0] == 2.
 
 
 def test_a_hole_above_the_floor_shows_higher():

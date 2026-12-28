@@ -15,7 +15,7 @@ from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.mole import straight
 from tasks.explore.minigames.mole_pilot import Pilot, clear, plan_post
-from tasks.explore.minigames.mole_sight import CAMERAS, GLYPH_AT, holes_of, mark_at
+from tasks.explore.minigames.mole_sight import CAMERAS, GLYPH_AT, holes_of, mark_at, readable
 from tasks.explore.minigames.scarecrow import _wild_places
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -195,6 +195,9 @@ class Round:
                                       self.camera)
                 # As on the films: 5 px, 8 px, and one that just came up is bigger
                 size = GLYPH_AT / depth * self.random.uniform(.85, 1.15) * (1.35 if when - since < .8 else 1.)
+                if not readable(size):
+                    # 20268 12-28 was lost 3 of 10 to this, with every simulated round at 9 and 10
+                    continue
                 found.append((x + self.random.gauss(0, 5), y + self.random.gauss(0, 8), size))
         off = self.random.uniform(-18, 18) if self.random.random() < .2 else self.random.gauss(0, self.cone)
         lie = next(c[1] for c in self.cones if c[0] > when)
