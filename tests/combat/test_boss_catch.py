@@ -611,7 +611,8 @@ class StubBossCatch(BossCatchMixin):
         self.shiny_actions.append(kwargs.get('shiny_action'))
         return self.fight_results.pop(0)
 
-    def catch(self, card='boss', reserve=5, throws=5, boss=True, stop_on_escape=True, keep_room=True, unread=1):
+    def catch(self, card='boss', reserve=5, throws=5, boss=True, stop_on_escape=True, keep_room=True, unread=1,
+              shut_step=True):
         self.catch_calls += 1
         self.keep_room = keep_room
         self.unread.append(unread)
@@ -792,6 +793,49 @@ class TestBossWeakenAndCatch:
         stub = StubBossCatch(tmp_path, ['catch_ready'], [
             ('missed', [{'result': 'unknown'}], None, [make_boss_hp_frame(ratio), np.zeros((720, 1280, 3), np.uint8)])])
         assert stub.boss_weaken_and_catch(WorldBoss.find('森彩灵蝶')).status == status
+
+    def shut(self, tmp_path, monkeypatch, runs, hp=.9, met=True, seconds=20, **kwargs):
+        """A boss at 27 % where star-link mode does not open, each try takes `seconds`"""
+        now = [1000.]
+        monkeypatch.setattr('time.perf_counter', lambda: now[0])
+        stub = StubBossCatch(tmp_path, ['catch_ready'] * 9, runs)
+        stub.steps, catch, stub.met = [], stub.catch, [met] * 9
+
+        def tried(shut_step=True, **kw):
+            stub.steps.append(shut_step)
+            now[0] += seconds
+            return catch(**kw)
+        stub.catch, stub.is_hp_bar, stub.hp_ratio = tried, lambda: hp is not None, lambda: hp
+        return stub, stub.boss_weaken_and_catch(WorldBoss.find('羊面悍狼'), **kwargs)
+
+    REFUSED = ('refused', [], None, None)
+
+    def test_star_link_shut_is_no_end(self, tmp_path, monkeypatch):
+        # Live 12-28 09:53: refused once at 27 %, and the boss was left with 153 cards in hand
+        caught = ('caught', [{'result': 'caught'}], KiboSpecies.find('羊面悍狼'), None)
+        stub, out = self.shut(tmp_path, monkeypatch, [self.REFUSED] * 3 + [caught])
+        assert out.status == 'caught' and stub.fight_calls == 4 and stub.steps == [True] * 4
+        # The same mark each time: the fight ends at once while its HP is below, and hits again if it healed
+        assert len(set(stub.fight_hps)) == 1
+
+    @pytest.mark.parametrize('hp, met, tries', [(.9, True, 4), (None, True, 4), (.25, True, 1), (.9, False, 1)])
+    def test_not_for_ever(self, tmp_path, monkeypatch, hp, met, tries):
+        # 60 s from the first refusal, not with low HP, and only at a boss that was there
+        stub, out = self.shut(tmp_path, monkeypatch, [self.REFUSED] * 9, hp=hp, met=met, seconds=20.1)
+        assert out.status == 'refused' and stub.catch_calls == tries and out.cards_spent == 0
+
+    def test_a_special_one_keeps_its_rules(self, tmp_path, monkeypatch):
+        def special(stub):
+            fight = stub.field_fight
+
+            def field_fight(**kwargs):
+                kwargs['on_shiny']('异色羊面悍狼', 'shot')
+                return fight(**kwargs) and 'shiny_starlink'
+            stub.field_fight = field_fight
+        init = StubBossCatch.__init__
+        monkeypatch.setattr(StubBossCatch, '__init__', lambda stub, *args: init(stub, *args) or special(stub))
+        stub, out = self.shut(tmp_path, monkeypatch, [self.REFUSED] * 9, shiny_action='starlink_only')
+        assert out.status == 'refused' and stub.catch_calls == 1 and stub.steps == [False]
 
     def test_a_beaten_team_is_no_win(self, tmp_path):
         # Live 12-12 13:51: the team fell in star-link, she stood up elsewhere and saw nothing to fight, the boss lived

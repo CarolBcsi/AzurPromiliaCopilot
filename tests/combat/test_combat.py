@@ -402,6 +402,21 @@ class TestHudState:
         assert main.is_hp_bar()
         assert main.hp_ratio() == 1.
 
+    @image('combat/abyss_hud_icon.webp')
+    def test_the_badge_of_slot_3(self, main: CombatState):
+        # 2072/3426. Its bright ring was taken for the end of the fill: read full (live 12-28, 79 %)
+        image = main.device.image
+        assert abs(hp_bar_ratio(image) - 2072 / 3426) < 0.01
+        # Every HP with this badge: the fill cut off, the empty bar goes on from its right end
+        for hp in (0.1, 0.2, 0.3, 0.5, 0.6):
+            frame, x = image.copy(), 501 + round(hp * 278)
+            frame[648:661, x:752] = image[648:661, 740:741]
+            assert abs(hp_bar_ratio(frame) - hp) < 0.015, hp
+        for hp in (0.75, 0.85):
+            frame, x = image.copy(), 501 + round(hp * 278)
+            frame[648:661, 677:x] = image[648:661, 530:531]
+            assert abs(hp_bar_ratio(frame) - hp) < 0.015, hp
+
     @image('combat/abyss_v_wave2.webp')
     def test_hp_ratio_reads_through_wide_centered_hp_digits_and_low_hp(self, main: CombatState):
         # 2525/4835 = 52.2%: wide digits ("4835") sit over cols 110..170 and must not freeze hp_ratio at 0.59!

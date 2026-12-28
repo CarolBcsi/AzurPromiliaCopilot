@@ -265,6 +265,24 @@ def test_the_lock_is_not_kept_longer_than_its_plate_counts(monkeypatch):
     assert not camp.ui.is_particle_kept()
 
 
+@pytest.mark.parametrize('walks, since, over', [
+    # Live 12-28 09:10: read 14 s ago, the lock still on it, one walk made
+    (1, 14., False),
+    (farm.KEEP_WALKS, 14., True), (1, farm.KEEP_SECONDS + 1., True), (None, 14., True)])
+def test_no_visit_ends_on_the_way_to_what_is_locked(monkeypatch, walks, since, over):
+    camp = Camp(monkeypatch)
+    ui = camp.ui
+    with ui.particle_gate(CAMP):
+        ui._particle_since, ui._particle_looks = camp.now - 27., 8
+        ui._particle_step = ui._particle_own_read = camp.now - since, 5
+        if walks is not None:
+            ui._particle_kept, ui._particle_kept_walks = (camp.now - since, STAR, 640, 1.1), walks
+        assert ui.particle_time_over() is over
+        # Not for ever
+        ui._particle_since = camp.now - farm.REACH_SECONDS - 1.
+        assert ui.particle_time_over()
+
+
 @pytest.mark.parametrize('look', [
     # What may be the word SPECIAL above any plate, a colour, and one of no camp here under the star
     {OVER: WORD, BESIDE: UNREAD}, {OVER: OWN, BESIDE: WORD}, {OVER: OWN, BESIDE: COLOUR},

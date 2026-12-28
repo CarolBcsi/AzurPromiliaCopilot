@@ -246,12 +246,22 @@ def sort_legs(plan, weights, step=YIELD_STEP):
 class ParticleGain:
     """Particles a run expects from the camps it cleared (data yields), until the game is read again"""
     cleared: int = 0
+    # Single kibo that fell at camps that were not cleared
+    kibo: int = 0
     particles: dict = field(default_factory=dict)
 
     def add(self, camp, step=YIELD_STEP):
         self.cleared += 1
         for currency, value in camp.yield_of(step).items():
             self.particles[currency] = self.particles.get(currency, 0.) + value
+
+    def add_kibo(self, camp, step=YIELD_STEP):
+        """
+        One kibo of a camp
+        """
+        self.kibo += 1
+        for currency, value in camp.yield_of(step).items():
+            self.particles[currency] = self.particles.get(currency, 0.) + value / max(camp.members, 1)
 
     def estimate(self, amounts):
         """

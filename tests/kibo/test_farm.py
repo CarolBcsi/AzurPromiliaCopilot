@@ -361,6 +361,16 @@ class TestKiboFarmLoop:
         assert reacted == [1]
         assert len(main.boss_calls) == (3 if reaction else 1)
 
+    @pytest.mark.parametrize('status, order', [('refused', ['away', 'look']), ('missed', ['look', 'away'])])
+    def test_away_from_a_boss_that_hits_her(self, tmp_path, monkeypatch, status, order):
+        # Live 12-28 09:53: 20 s of looking for a special kibo under the blows, then the retreat
+        main, did = StubFarmKibo(tmp_path, outcomes=[BossCatchOutcome(status=status)]), []
+        monkeypatch.setattr(main, 'special_after_fight', lambda: did.append('look'))
+        monkeypatch.setattr(main, 'field_retreat', lambda: did.append('away'), raising=False)
+        main.kibo_farm('羊面悍狼', count=1, method='boss_only', boss_reserve=5, max_wait=10,
+                       now_fn=lambda: main.now[0], sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s))
+        assert did == order
+
     def test_boss_card_reserve_stops_farm_and_triggers_no_card(self, tmp_path):
         main = StubFarmKibo(
             tmp_path,

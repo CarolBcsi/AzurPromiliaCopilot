@@ -660,11 +660,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         # A boss is not covered by the scan
         return boss is not None or not self.field_clear()
 
-    def starlink_shut_step(self):
+    def starlink_shut_step(self, sure=False):
         """
         Back from what is in front of her. The first tap right after a run opened star-link mode in 102 of 111 cases of
         December, one more tap where the last went unheard in 24 of 77.
         Straight back, else the way next to it that has no water, cliff or rock.
+
+        Args:
+            sure (bool): False to step back as well where the ground is not known
 
         Returns:
             bool: If she moved, False if there is no such way
@@ -673,7 +676,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         minimap = getattr(self, 'minimap', None)
         here = minimap.position if minimap is not None else None
         walk = self.nav_walk() if here is not None and hasattr(self, 'nav_walk') else None
-        for turn in SHUT_STEP_TURNS:
+        for turn in SHUT_STEP_TURNS if walk is not None or not sure else ():
             if walk is None or is_step_free(walk, here, (self.joystick.camera + turn) % 360):
                 angle = math.radians(turn)
                 self.joystick_hold(dx=JOYSTICK_RADIUS * math.sin(angle), dy=-JOYSTICK_RADIUS * math.cos(angle),
