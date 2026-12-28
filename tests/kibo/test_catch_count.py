@@ -282,7 +282,7 @@ def test_no_sweep_over_nothing_after_a_hit(monkeypatch, quick, bars, swept):
     done = []
     hold = SimpleNamespace(offset=(0, 0))
     monkeypatch.setattr(catch, 'enemy_bars', lambda image: bars)
-    ui = SimpleNamespace(aim_hold=lambda: hold, aim_lock_held=lambda h: False, aim_nudge=lambda h: False,
+    ui = SimpleNamespace(aim_hold=lambda: hold, aim_lock_held=lambda h: False, aim_nudge=lambda h, moves: False,
                          aim_plate=lambda h, offset: False, aim_cancel=lambda h: done.append('cancel'),
                          aim_find=lambda h, sweep, **kwargs: done.append('sweep'), aim_frame=lambda what: None,
                          device=SimpleNamespace(image=None), aim_up=0., aim_locks=0)
