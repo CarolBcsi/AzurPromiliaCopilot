@@ -2503,6 +2503,9 @@ class KiboFarmMixin(WalkLimitMixin):
                 # The respawn counts from here, the look falls into the wait for it
                 now_ts = now_fn()
                 stats.fight_s += now_ts - t0
+                if outcome.status == 'refused':
+                    # It goes on hitting her: away first, the look below takes up to 20 s
+                    self.field_retreat()
                 # The fight hid the marker of a special kibo near
                 safe = self.farm_marker(self.special_after_fight())
                 status = outcome.status
@@ -2568,7 +2571,7 @@ class KiboFarmMixin(WalkLimitMixin):
                         block_bosses('Boss not reached several times in a row')
                 else:
                     # Escaped, missed, refused, timeout: the boss may still be up and aggroed
-                    if hasattr(self, 'field_retreat'):
+                    if hasattr(self, 'field_retreat') and status != 'refused':
                         self.field_retreat()
                     # From here: the way out can take longer, and a run of one visit would begin a second one
                     state.ready[spot.key] = now_fn() + 15
