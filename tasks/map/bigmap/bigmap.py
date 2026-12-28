@@ -516,6 +516,7 @@ class BigMap(UI):
         timeout = Timer(3, count=2)
         for _ in self.loop():
             if not self.appear(WORLDMAP_CHECK):
+                self.ui_additional()
                 continue
             if not timeout.started():
                 timeout.start()
@@ -555,6 +556,9 @@ class BigMap(UI):
                     continue
             if self.appear(WORLDMAP_CHECK, interval=3):
                 self.device.click(entry)
+                continue
+            # The items of a chest opened a moment ago come up late, over the maps too (12-28 11:52, one minute lost)
+            if not self.appear(WORLDMAP_CHECK) and self.ui_additional():
                 continue
         self._map_clicks_forget(BIGMAP_GOTO_WORLD, entry)
         self.view = None
