@@ -259,7 +259,7 @@ class TestScanOfSections:
         drag, moved = SPECIAL_GRID.drag, iter([True, False])
         monkeypatch.setattr(main, 'shop_drag_to_start', lambda grid: None)
 
-        def once(main, forward=True):
+        def once(main, forward=True, far=False):
             drag.offset += 700
             return next(moved)
         monkeypatch.setattr(drag, 'drag', once)

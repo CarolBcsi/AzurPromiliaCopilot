@@ -450,20 +450,31 @@ class TallList(SimDevice):
     def __init__(self, clock):
         self.y = 0
         self.goods = list(self.GOODS)
+        # Places the list stops at when it comes by
+        self.stops = []
+        x1, _, x2, _ = SHINY_GRID.area
+        self.rows = {g: np.random.default_rng(g.id).integers(0, 255, (self.ROW, (x2 - x1) // 8 + 1, 3), dtype=np.uint8)
+                     for g in self.goods}
         super().__init__(clock)
 
     def render(self):
         x1, y1, x2, y2 = SHINY_GRID.area
-        rows = [np.random.default_rng(g.id).integers(0, 255, (self.ROW, (x2 - x1) // 8 + 1, 3), dtype=np.uint8)
-                for g in self.goods]
-        view = np.concatenate(rows)[self.y:self.y + y2 - y1]
+        first = self.y // self.ROW
+        rows = [self.rows[g] for g in self.goods[first:(self.y + y2 - y1) // self.ROW + 1]]
+        view = np.concatenate(rows)[self.y - first * self.ROW:][:y2 - y1]
         frame = np.zeros((720, 1280, 3), dtype=np.uint8)
         frame[y1:y2, x1:x2] = np.repeat(view, 8, axis=1)[:, :x2 - x1]
         return frame
 
     def on_drag(self, p1, p2):
-        end = len(self.goods) * self.ROW - (SHINY_GRID.area[3] - SHINY_GRID.area[1])
-        self.y = min(max(self.y + p1[1] - p2[1], 0), end)
+        before, self.y = self.y, min(max(self.y + p1[1] - p2[1], 0), self.end)
+        for stop in self.stops:
+            if min(before, self.y) < stop < max(before, self.y):
+                self.y = stop
+
+    @property
+    def end(self):
+        return len(self.goods) * self.ROW - (SHINY_GRID.area[3] - SHINY_GRID.area[1])
 
 
 class TestWay:
@@ -503,6 +514,29 @@ class TestWay:
 
     def test_one_read_each(self, main):
         assert [self.find(main, i) for i in (29, 28, 20, 8, 7, 0, 15, 29)] == [1] * 8
+
+    @pytest.mark.parametrize('px', [1, 5, 6, 7])
+    def test_a_few_px_before_an_end(self, main, px):
+        """
+        That is no move, but the card at the edge is whole only after them: 1 of 100 runs of test_one_read_each did not
+        find it (CI, 12-28). Past the ends of the list its measured place would be off as well
+        """
+        device, goods = main.device, TallList.GOODS
+        for y, index in ((px, 0), (device.end - px, 29)):
+            for forward in (False, True):
+                device.y = y
+                device.screenshot()
+                card = main.shop_find(SHINY_GRID, goods[index], CANDIDATES, forward=forward)
+                assert card is not None and card.goods == goods[index]
+
+    @pytest.mark.parametrize('px', [1, 5, 6, 7])
+    def test_a_scan_that_stops_there(self, main, px):
+        device = main.device
+        device.stops = [device.end - px]
+        assert list(main.shop_scan(SHINY_GRID, CANDIDATES)) == device.goods
+        assert device.y == device.end == SHINY_GRID.drag.offset
+        # Back over it: the way is known to the px
+        assert self.find(main, 0) == 1
 
     def test_no_drag_for_a_card_in_view(self, main):
         main.device.drags.clear()

@@ -728,7 +728,7 @@ class HomeSeedShop(HomeScene):
                     again = True
             # others came into view where cards went to the end
             if waiting and not again:
-                if not SHOP_LIST.drag(self):
+                if not SHOP_LIST.next_view(self):
                     logger.info(f'Not in the shop: {[goods.cn for goods, _ in waiting.values()]}')
                     for goods, _ in waiting.values():
                         self.seed_shop_failed(goods, record)

@@ -155,6 +155,9 @@ class DragList:
         # Where the view is, in px from where the caller set it to 0 (the start of the list, when its page opens): every
         # drag is measured from then on. None if it is not known, a list whose place nobody asks for is not measured
         self.offset = None
+        # px the list went on in the last drag() that does not count as moved, and if next_view() had them read
+        self.crept = 0
+        self._crept_read = False
         # Moves since the script started after which the views shared nothing
         self.unseen = 0
 
@@ -219,7 +222,28 @@ class DragList:
         Returns:
             bool: If the list moved, False at its end
         """
+        self.crept = 0
         return self._drag_or_slow(main, lambda: self.drag_points(forward, far=far), far=far) is not None
+
+    def next_view(self, main, forward=True, far=False):
+        """
+        drag(), for a loop that reads what is whole in view. The last few px of a list count as not moved, and a row
+        that was cut by the edge may be whole only after them: they are one more view to read.
+
+            for _ in range(20):
+                ...                                     # read the view
+                if not BAG_LIST.next_view(self):
+                    break
+
+        Returns:
+            bool: If the list shows something that was not on the view before, False at its end
+        """
+        if self.drag(main, forward=forward, far=far):
+            self._crept_read = False
+            return True
+        # Once: what plays in the list may look like a px or two each time
+        self._crept_read = self.crept != 0 and not self._crept_read
+        return self._crept_read
 
     @staticmethod
     def is_slow():
@@ -344,7 +368,13 @@ class DragList:
             after = main.image_crop(self.area)
             shift = view_shift(before, after, distances, vertical=self.vertical, finger=finger)
         if shift is not None and abs(shift) <= VIEW_STILL_PX:
-            logger.attr(self.name, 'not moved')
+            # Up to here each time the list is dragged to an end: left out, every place after it is that much off
+            if self.direction in ('up', 'left'):
+                shift = -shift
+            self.crept += shift
+            if self.offset is not None:
+                self.offset += shift
+            logger.attr(self.name, f'not moved, {shift} px' if shift else 'not moved')
             return None
         main.device.click_record_remove(name)
         if shift is None:
@@ -460,7 +490,7 @@ class DragList:
             found = find()
             if found is not None:
                 return found
-            if not self.drag(main, forward=forward, far=far):
+            if not self.next_view(main, forward=forward, far=far):
                 logger.info(f'{self} ended without a find')
                 return None
 

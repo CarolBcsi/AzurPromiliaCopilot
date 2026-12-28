@@ -340,7 +340,7 @@ class TestBagStock:
             clock.sleep(42)
             return {items[1]: 7} if page[0] == 5 and items[1] in wanted else {}
 
-        def drag(_main):
+        def drag(_main, **kwargs):
             moved = page[0] < 5
             page[0] += moved
             return moved
@@ -356,7 +356,7 @@ class TestBagStock:
         main = Planner(Config('template'), device=BusyDevice(clock))
         views = []
         monkeypatch.setattr(main, 'bag_counts', lambda wanted: views.append(1) or {})
-        monkeypatch.setattr(BAG_LIST, 'drag', lambda _main: True)
+        monkeypatch.setattr(BAG_LIST, 'drag', lambda _main, **kwargs: True)
         assert main.bag_scan([Item.find('淡味星语果')]) == ({}, False)
         assert len(views) <= planner_stock.BAG_VIEWS + 1
 
@@ -499,7 +499,7 @@ class TestPartialBag:
         # Seen in the bag without its count: that is not one the bag lacks
         main = Planner(Config('template'), device=SimDevice(clock))
         items = [Item.find(1533002), Item.find(1532011)]
-        monkeypatch.setattr(planner_stock.BAG_LIST, 'drag', lambda main: False)
+        monkeypatch.setattr(planner_stock.BAG_LIST, 'drag', lambda main, **kwargs: False)
         for seen, full in (({items[0]: 0, items[1]: 2}, False), ({items[1]: 2}, True)):
             monkeypatch.setattr(main, 'bag_counts', lambda targets: {k: n for k, n in seen.items() if k in targets})
             assert main.bag_scan(items) == ({items[1]: 2}, full)
@@ -685,7 +685,7 @@ class TestNotRead:
         tried.absent = {'涂山小玉': DAYS[:2]}
         left, now = list(views), []
 
-        def drag(main):
+        def drag(main, **kwargs):
             now[:] = left.pop(0) if left else ()
             return bool(now)
         monkeypatch.setattr(planner_scan.ROSTER_LIST, 'drag', drag)

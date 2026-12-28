@@ -277,7 +277,7 @@ class BagBox(Planner):
                     continue
                 seen.add((box, count))
                 counts[box] = counts.get(box, 0) + count
-            if not BAG_LIST.drag(self):
+            if not BAG_LIST.next_view(self):
                 break
         return None if want is not None else counts
 
@@ -647,7 +647,7 @@ class BagBox(Planner):
                              if c.area[0] <= x <= c.area[2] and c.area[1] <= y <= c.area[3]), None)
                 if cell is not None and self.cell_read(cell)[0] == box:
                     return cell
-            if not BAG_LIST.drag(self):
+            if not BAG_LIST.next_view(self):
                 break
         return None
 
@@ -940,7 +940,7 @@ class BagBox(Planner):
                     if self.ui_page_appear(page_bag) and Item.find_ocr(
                             OCR_BAG_DETAIL_TITLE.ocr_single_line(self.device.image), candidates=[target]) == target:
                         return button
-            if not BAG_LIST.drag(self):
+            if not BAG_LIST.next_view(self):
                 break
         return None
 
