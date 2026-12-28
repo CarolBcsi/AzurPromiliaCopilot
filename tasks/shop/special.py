@@ -32,7 +32,7 @@ from tasks.shop.clerk import ShopClerk, ShopDialog
 from tasks.shop.growth import GrowthShop
 from tasks.shop.keywords import Shop_130100
 from tasks.shop.planner import GROWTH, ShopFilter, goods_class
-from tasks.shop.ui import PanelGrid, PriceBarOcr
+from tasks.shop.ui import PanelGrid, PriceBarOcr, batch_buy_off
 
 # 村长的好东西 on the map of 夏露露村 (world_markers 2005002): the 村长, object 400026 of worldmap_200, whose
 # interaction 1011 特殊兑换 (range 2 m) opens shop 130100. He stands at (11.25, -77.15) on the porch of his house
@@ -87,6 +87,7 @@ class SpecialExchangeUI(ShopClerk, GrowthShop, WorldInteract, World):
             out: page_codex_shop, or page_main if the 村长 was not reached
         """
         if self.ui_get_current_page() == page_codex_shop:
+            batch_buy_off(self)
             return True
         self.ui_goto(page_main)
         if self.interact_row(WorldInteraction_1011) is None and not self.special_walk():
@@ -94,6 +95,7 @@ class SpecialExchangeUI(ShopClerk, GrowthShop, WorldInteract, World):
             return False
         for _ in self.loop(timeout=15):
             if self.ui_page_appear(page_codex_shop):
+                batch_buy_off(self)
                 return True
             if not self.is_in_main():
                 self.ui_additional()

@@ -31,7 +31,7 @@ from tasks.home.keywords import HomeSeed, HomeShopGoods
 from tasks.home.scene import HomeScene
 from tasks.map.keywords import WorldInteraction
 from tasks.map.resource.const import CAMERA_FOCAL
-from tasks.shop.ui import PriceBarOcr, parse_limit
+from tasks.shop.ui import PriceBarOcr, batch_buy_off, parse_limit
 
 
 class SeedBalanceOcr(PriceBarOcr):
@@ -76,6 +76,8 @@ OCR_PACK_COST = PriceBarOcr((682, 646, 790, 672), name='OCR_PACK_COST')
 PACK_COST_LOOKS = 4
 # and the seconds since the first of them: on a fast host four looks pass while the cost still counts up
 PACK_COST_SECONDS = 2
+# Times a trip opens the shop again because packs that are not to be bought are selected
+SHOP_REOPENS = 2
 # Visits a day that may fail to read or find the same pack, no other trip is made for it that day
 SEED_TRIES = 2
 PACK_PLUS = ClickButton((1115, 568, 1158, 600), name='PACK_PLUS')
@@ -136,6 +138,21 @@ class SeedShopRecord(msgspec.Struct):
     @property
     def given_up(self):
         return {goods for goods in self.failed if self.failed.count(goods) >= SEED_TRIES}
+
+
+def balance_shows(coins, exact, figures):
+    """
+    Args:
+        coins (int): Lower bound of the balance, see SeedBalanceOcr
+        exact (bool): If it is the balance itself
+        figures (int): The figures alone, read on their own: 2 for 2m, 15 for 1.5m
+
+    Returns:
+        bool: If both read the same
+    """
+    if exact:
+        return coins == figures
+    return any(0 < figures * 10 ** power - coins <= 10 ** power for power in range(2, 9))
 
 
 def names_other_shop(text):
@@ -373,6 +390,14 @@ class HomeSeedShop(HomeScene):
     seed_card = None
     # seed_shop_find() dragged the grid
     seed_grid_moved = False
+    # If a tap on a card puts the last one away, see batch_buy_off()
+    seed_single = False
+    # Packs tapped since the shop was opened or something was bought, None for a tap that opened another card
+    seed_tapped = frozenset()
+    # The cost of the last pack may be that of others with it
+    seed_others = False
+    # Times the shop was opened again on this trip
+    seed_reopens = 0
 
     def seed_shop_cap(self, level=None):
         """
@@ -496,6 +521,8 @@ class HomeSeedShop(HomeScene):
             tapped = None
             for _ in self.loop(skip_first=False, timeout=12):
                 if self.appear(SEED_SHOP_CHECK):
+                    self.seed_single = batch_buy_off(self)
+                    self.seed_tapped = frozenset()
                     return True
                 # the shop opens about 2 s after the tap
                 if tapped is not None and time.time() - tapped < 4:
@@ -587,6 +614,46 @@ class HomeSeedShop(HomeScene):
                     self.device.click(MENU_CLOSE)
                     self.get_interval_timer(MENU_CLOSE, interval=3).reset()
 
+    def seed_shop_reopen(self):
+        """
+        Leave the shop and open it again, then no pack is selected.
+
+        Returns:
+            bool: If the shop is open
+
+        Pages:
+            in: SEED_SHOP_CHECK
+            out: SEED_SHOP_CHECK, the grid anywhere
+        """
+        self.seed_reopens += 1
+        logger.info(f'Open the seed shop again, packs of before are selected ({self.seed_reopens}/{SHOP_REOPENS})')
+        self.seed_shop_close()
+        self.seed_grid_moved = True
+        return self.seed_shop_open()
+
+    def seed_shop_balance(self, timeout=2):
+        """
+        The balance at the top right. Next to an open panel 2m was read as 21m, as nothing and right, look after look
+        (a player's log, 12-29; 21m on 12-23 too): a look counts if the figures read on their own say the same. If none
+        does, the least that was read.
+
+        Returns:
+            tuple[int, bool]: Lower bound of the balance, 0 if it was not read in `timeout`, and if it is exact
+
+        Pages:
+            in: SEED_SHOP_CHECK
+        """
+        least = 0
+        for _ in self.loop(skip_first=False, timeout=timeout):
+            coins, exact = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+            if coins <= 0:
+                continue
+            if balance_shows(coins, exact, OCR_SHOP_COINS.ocr_single_line(self.device.image)):
+                return coins, exact
+            least = min(least or coins, coins)
+        logger.warning(f'The coins of the seed shop do not read the same twice, {least} at least')
+        return least, False
+
     def seed_shop_card(self, goods):
         """
         Returns:
@@ -676,11 +743,7 @@ class HomeSeedShop(HomeScene):
             in: SEED_SHOP_CHECK
             out: SEED_SHOP_CHECK
         """
-        balance = 0
-        for _ in self.loop(skip_first=False, timeout=2):
-            balance, _ = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
-            if balance:
-                break
+        balance, _ = self.seed_shop_balance()
         if sum(goods.cost[2] * packs for goods, packs in purchases) > min(budget, balance - reserve - record.held_cost):
             for goods, packs in purchases:
                 yield goods, packs, None
@@ -782,11 +845,13 @@ class HomeSeedShop(HomeScene):
         Read the panel until it is still and shows what the game data says it should: the name of the pack, `packs`
         of them for packs x its price. The panel slides in and counts up, a frame in between reads wrong
         ("20" as "201"), so only two equal reads in a row count; a card that is not selected yet is tapped again.
-        If only the cost disagrees, seed_shop_cost_known() decides after some looks.
+        If only the cost disagrees, seed_shop_cost_known() decides after some looks. seed_others tells afterwards if
+        other packs may be the reason.
 
         Returns:
             tuple[str, int, int, int] | None: The settled read, None if it still disagrees after `timeout`
         """
+        self.seed_others = False
         expected = (normalize(goods.cn), packs, packs * goods.cost[2])
         # 1 -> 19 packs takes longer than one: the time goes with the packs
         eff_timeout = max(timeout, 6 + packs * 1.6)
@@ -849,7 +914,8 @@ class HomeSeedShop(HomeScene):
     def seed_shop_cost_known(self, goods, packs, costs):
         """
         The name and the count of the panel are right, its cost was read as something else: the price on the card of
-        the pack is the second proof. A cost that keeps reading higher than expected is taken as it is.
+        the pack is the second proof. A cost that keeps reading higher than expected is taken as it is. The card says
+        nothing about other packs that may be selected too (批量购买, see batch_buy_off()).
 
         Args:
             goods (HomeShopGoods):
@@ -863,10 +929,16 @@ class HomeSeedShop(HomeScene):
             in: SEED_SHOP_CHECK, the panel of the pack
         """
         price = goods.cost[2]
+        others = bool(self.seed_tapped - {goods.id})
         higher = [cost for cost in costs if cost > packs * price]
         if any(higher.count(cost) > 1 for cost in higher):
             logger.warning(f'{goods.cn} not bought: {packs} cost {max(higher, key=higher.count)}, '
                            f'expected {packs * price}')
+            self.seed_others = others
+            return False
+        if others and not self.seed_single:
+            logger.warning(f'{goods.cn} not bought: the cost of {packs} could not be read, other packs may be with it')
+            self.seed_others = True
             return False
         if self.seed_card is None:
             logger.warning(f'{goods.cn} not bought: the cost of {packs} could not be read')
@@ -899,6 +971,7 @@ class HomeSeedShop(HomeScene):
         """
         self.device.click(card)
         self.seed_card = card
+        self.seed_tapped |= {goods.id}
         self.interval_reset(card, interval=2)
         previous = None
         for _ in self.loop(skip_first=False, timeout=4):
@@ -907,6 +980,7 @@ class HomeSeedShop(HomeScene):
                 return left
             previous = left
         logger.warning(f'Daily seed limit unreadable for {goods.cn}')
+        self.seed_tapped |= {None}
         return None
 
     def seed_shop_pack_limit(self, goods):
@@ -987,7 +1061,7 @@ class HomeSeedShop(HomeScene):
             if not self.seed_shop_save(record, exhausted=[*record.exhausted, goods.id]):
                 return None
             return 0, 0
-        balance, _ = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+        balance, _ = self.seed_shop_balance()
         affordable = min(budget, balance - reserve - record.held_cost)
         packs = min(expected, affordable // goods.cost[2])
         if packs <= 0:
@@ -995,6 +1069,12 @@ class HomeSeedShop(HomeScene):
 
         self.seed_shop_count(packs, left)
         read = self.seed_shop_settle(goods, packs)
+        if read is None and self.seed_others and self.seed_reopens < SHOP_REOPENS:
+            if not self.seed_shop_reopen():
+                return None
+            if self.seed_shop_pack_limit(goods) == left:
+                self.seed_shop_count(packs, left)
+                read = self.seed_shop_settle(goods, packs)
         if read is None:
             self.seed_shop_failed(goods, record)
             return expected, 0
@@ -1031,6 +1111,7 @@ class HomeSeedShop(HomeScene):
                             record, spent=record.spent + cost, pending=None, exhausted=exhausted):
                         return None
                     logger.info(f'Seed purchase confirmed: {packs} x {goods.cn}, spent {cost} coins')
+                    self.seed_tapped = frozenset()
                     # the popup may still come
                     for _ in self.loop(skip_first=False, timeout=3):
                         if rewarded or self.handle_reward():
@@ -1048,7 +1129,7 @@ class HomeSeedShop(HomeScene):
                 if self.seed_shop_daily_limit(goods) != left:
                     self.seed_shop_failed(goods, record)
                     return expected, 0
-                coins, exact = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
+                coins, exact = self.seed_shop_balance()
                 coin_floor = max(reserve, conf.CoinReserve) + record.held_cost
                 if coins <= 0 or coins - cost < coin_floor:
                     logger.info(f'Coins {coins} - {cost} would go below the reserve {coin_floor}')
@@ -1115,6 +1196,7 @@ class HomeSeedShop(HomeScene):
         results = []
         pending = record.pending
         moved = pending is not None or bool(record.holds)
+        self.seed_reopens = 0
         self.scene_enter()
         if self.seed_shop_open():
             if (record.day == self.seed_shop_day() and self.seed_shop_reconcile(record)

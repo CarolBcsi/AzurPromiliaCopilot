@@ -36,7 +36,7 @@ from tasks.shop.clerk import ShopClerk, plan_text
 from tasks.shop.keywords import (
     Shop_1000, Shop_1110, Shop_1120, Shop_1211, Shop_1212, Shop_1221, Shop_1222, Shop_130200)
 from tasks.shop.special import SPECIAL_GRID, SPECIAL_PANEL
-from tasks.shop.ui import PriceBarOcr
+from tasks.shop.ui import PriceBarOcr, batch_buy_off
 from tasks.shop.world_plan import exp_caps, held_back, plan_shorts, plan_week_uni, unread_uni, world_plan
 
 
@@ -192,6 +192,7 @@ class WorldShopUI(ShopClerk, WorldInteract, World):
             gone = Timer(6, count=12).start()
             for _ in self.loop(timeout=15):
                 if self.appear(WORLD_SHOP_CHECK):
+                    batch_buy_off(self)
                     self.shop_settle(SPECIAL_GRID)
                     return True
                 if not self.is_in_main():

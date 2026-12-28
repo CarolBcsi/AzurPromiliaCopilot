@@ -158,6 +158,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Collects everything. Plants what orders and cooking need first, then fills the fields by "Filler crops".
 - Buys missing seeds with 闪亮的硬币 (homestead coins), within "Seed spending a day" and keeping "Coins to keep".
 - "Buy out the daily seed packs" is off by default.
+- Turns 批量购买 (batch purchase) off at the foot of the NPC shops: while it is on, every card that was tapped stays selected and is paid for with the next one.
 
 **Fruit trees**
 - Buys the fruit tree seeds that are sold only once and plants them on 良田.

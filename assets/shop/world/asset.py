@@ -6,6 +6,31 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/shop/world'
 
+# 批量购买 (まとめて購入) at the foot of every NPC shop, 关闭: the left end of its white knob, no text
+BATCH_BUY_OFF = Asset(
+    path=_path_, name='BATCH_BUY_OFF',
+    match=Template.match_template_luma,
+    similarity=0.93,
+    template=lambda: (
+        Template(
+            area=(455, 659, 476, 676), color=(111, 119, 111)
+            # source='~npc_shop_single.webp'
+        ),
+    )
+)
+# The same, 开启: the right end of the knob, the tap goes to 关闭
+BATCH_BUY_ON = Asset(
+    path=_path_, name='BATCH_BUY_ON',
+    button=(476, 660, 518, 676),
+    match=Template.match_template_luma,
+    similarity=0.93,
+    template=lambda: (
+        Template(
+            area=(455, 659, 476, 676), color=(173, 178, 180)
+            # source='~npc_shop_batch.webp'
+        ),
+    )
+)
 # 城镇商店 / 云游商店 / 水果商店 / 伊冬书铺, the title of an NPC shop of the world that sells for 尤尼
 WORLD_SHOP_CHECK = Asset(
     path=_path_, name='WORLD_SHOP_CHECK',

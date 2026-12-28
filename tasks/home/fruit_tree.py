@@ -50,7 +50,6 @@ from tasks.home.seed_shop import (
     OCR_PACK_COST,
     OCR_PACK_LIMIT_TEXT,
     OCR_PACK_NAME,
-    OCR_SHOP_BALANCE,
     OCR_SHOP_GRID,
     SHOP_GRID,
     SHOP_LIST,
@@ -534,11 +533,7 @@ class FruitShop(HomeSeedShop):
             int: 闪亮的硬币 at the top right of the shop, 0 if not read in a few seconds (live 12-21: 0 once, right
                 after the grid was dragged back)
         """
-        for _ in self.loop(skip_first=False, timeout=4):
-            coins, _ = OCR_SHOP_BALANCE.ocr_single_line(self.device.image)
-            if coins > 0:
-                return coins
-        return 0
+        return self.seed_shop_balance(timeout=4)[0]
 
     def fruit_buy(self, fruit, reserve):
         """
