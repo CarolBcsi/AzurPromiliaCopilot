@@ -739,10 +739,18 @@ class TestScan:
     def test_a_doubtful_figure_is_not_clear(self, main, monkeypatch):
         monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: MinimapSpecial(
             (139.5, 109.5), .65) if near else None)
+        monkeypatch.setattr('tasks.story.marker.star_world', lambda tracker, icon: (101., 99.))
         since = time.time()
         assert not main.special_clear_scan() and main.special_look() is None
         # A sign for who asks after the scan (ParticleFarm.particle_scan)
         assert main._special_sign_at >= since
+        # One doubtful picture is looked at again, it is no special kibo the player is told of or APC stops for
+        ran = []
+        catcher = SimpleNamespace(special_check=lambda sight: ran.append('check'),
+                                  special_all=lambda sight: ran.append('all') or 'left')
+        monkeypatch.setattr(main, '_special_react', lambda run: run(catcher))
+        assert main.is_special_once_near() and not main.is_special_clear()
+        assert main.handle_special_marker() and ran == ['check'] and not main.is_special_once_near()
 
     def test_clear(self, main):
         assert main.special_clear_scan() and main.special_clear_scan()
