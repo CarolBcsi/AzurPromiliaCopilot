@@ -1530,6 +1530,56 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 break
         return False
 
+    T17_ROWS = (
+        '神圣宝箱', '开启宝箱', '宝箱', '调查', '解除', '解锁',
+        '开启挑战', '挑战', '触碰', '互动', '查看',
+    )
+
+    # The row shows within 1.15m of the lock, the rest is what a position on the minimap may be off
+    T17_REACH = 2.2
+
+    def _t17_at_lock(self, anchor: tuple[float, float, float]) -> bool:
+        """If she stands where a row 调查 can only be the one of this lock"""
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is not None and math.dist(here, anchor[:2]) <= self.T17_REACH:
+            return True
+        logger.info(f'T17: at {here}, not at the lock {anchor[:2]}, no row is pressed here')
+        return False
+
+    def _t17_press_row(self, spec: MinigameSpec, anchor: tuple[float, float, float]) -> Optional[str]:
+        """
+        Press the row of the lock or of the open chest. She looks before every step: at 20098 the row stood there on
+        arrival, and the step that should turn her to the lock took her away from it, twice.
+
+        Returns:
+            str: Text of the row, with '宝箱' if the chest is open. None if there was no row
+        """
+        def look(wait_s):
+            if not self._t17_at_lock(anchor):
+                return None
+            if (
+                hasattr(self, 'interact_row')
+                and hasattr(self.device, 'stuck_record_add')
+                and self.interact_row(CHEST_INTERACTIONS) is not None
+            ):
+                return '神圣宝箱'
+            return self._mg_trigger_prompt(spec, keywords=self.T17_ROWS, wait_s=wait_s)
+
+        def look_then_turn(wait_s):
+            row = look(1.2)
+            if row is None:
+                self._t21_face_beam(spec, anchor)
+                row = look(wait_s)
+            return row
+
+        row = look_then_turn(5.0)
+        if row is None:
+            self._mg_move_to(spec.plane, anchor, threshold=0.85, allow_fly=False, speed='walk', timeout=6.0)
+            row = look_then_turn(3.5)
+        if row is None and self._mg_climb_upper_platform_if_needed(spec, anchor, threshold=1.15):
+            row = look_then_turn(5.0)
+        return row
+
     def solve_t17_sacred_chest(self, spec: MinigameSpec) -> str:
         """
         Type 17 (`神圣宝箱`, 12 instances):
@@ -1544,35 +1594,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         anchor = spec.object_world_pos(locks[0]) if locks else (
             spec.object_world_pos(chests[0]) if chests else spec.pos
         )
-        # `6021400` (`world_interaction:1004`, `'调查'`) requires `<= 1.15m` range and facing into `0#225`:
-        # approach to `threshold=1.05` and align facing onto `anchor` so `'调查'` surfaces reliably.
+        # `6021400` (`world_interaction:1004`, `'调查'`) requires `<= 1.15m` range and facing into `0#225`.
         self._mg_move_to(spec.plane, anchor, threshold=1.05, allow_fly=not spec.forbid_fly, timeout=25.0)
         self._mg_dismount()
-        self._t21_face_beam(spec, anchor)
-        if (
-            hasattr(self, 'interact_row')
-            and hasattr(self.device, 'stuck_record_add')
-            and self.interact_row(CHEST_INTERACTIONS) is not None
-        ):
-            return self._mg_claim_all_rewards(spec, require_chest=True)
-        t17_kws = (
-            '神圣宝箱', '开启宝箱', '宝箱', '调查', '解除', '解锁',
-            '开启挑战', '挑战', '触碰', '互动', '查看',
-        )
-        lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=5.0)
+        lock_trig = self._t17_press_row(spec, anchor)
         if lock_trig is None:
-            self._mg_move_to(spec.plane, anchor, threshold=0.85, allow_fly=False, speed='walk', timeout=6.0)
-            self._t21_face_beam(spec, anchor)
-            lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=3.5)
-        if lock_trig is None and self._mg_climb_upper_platform_if_needed(spec, anchor, threshold=1.15):
-            self._t21_face_beam(spec, anchor)
-            if (
-                hasattr(self, 'interact_row')
-                and hasattr(self.device, 'stuck_record_add')
-                and self.interact_row(CHEST_INTERACTIONS) is not None
-            ):
-                return self._mg_claim_all_rewards(spec, require_chest=True)
-            lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=5.0)
+            if self._mg_claim_all_rewards(spec, require_chest=True) == DONE:
+                return DONE
+            # On the way to the chest she stood at the lock once more, and that only looks for rows of chests
+            if self._t17_at_lock(anchor):
+                lock_trig = self._mg_trigger_prompt(spec, keywords=self.T17_ROWS, wait_s=1.5)
         if lock_trig is not None and '宝箱' in lock_trig:
             self._mg_settle(1.0)
             if not self.is_in_main():
@@ -1584,10 +1615,6 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 self._mg_dismiss_intro(start_drawer=True)
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=6.0, settle=0.5)
-        else:
-            res = self._mg_claim_all_rewards(spec, require_chest=True)
-            if res == DONE:
-                return DONE
         if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
             return SKIP
         if self._t17_wait_for_spawned_guardians(wait_s=2.8):

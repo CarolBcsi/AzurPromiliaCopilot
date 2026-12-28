@@ -530,7 +530,7 @@ def test_t17_sacred_chest_unseals_6021400_lock_and_rejects_zero_open_chest_short
     wm._mg_claim_all_rewards = lambda _sp, require_chest=True: (events.append('claim') or DONE)
 
     assert wm.solve_t17_sacred_chest(spec) == DONE
-    assert events == [('lock', True, 5.0), 'fight', 'claim']
+    assert events == [('lock', True, 1.2), 'fight', 'claim']
 
     # Real inherited `chest_open` returning DONE without incrementing `chest_count` (neighbor/opened-before shortcut)
     # must NOT be credited as a newly opened minigame reward chest.
