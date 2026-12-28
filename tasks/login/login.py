@@ -17,8 +17,8 @@ from module.base.button import ClickButton
 from module.base.frames import save_frame
 from module.config.server import is_system_question_package
 from module.exception import (
-    GameMaintenanceError, GameNotRunningError, GameUpdateError, NeedPlayerError, OtherDeviceError, TaskStop,
-    server_notice)
+    NOTICE_LENGTH, GameMaintenanceError, GameNotRunningError, GameStuckError, GameUpdateError, NeedPlayerError,
+    OtherDeviceError, TaskStop, server_notice)
 from module.ocr.ocr import Ocr
 from module.pause import PauseRecord
 from tasks.base.rescue import find_client_check, is_dialog
@@ -40,6 +40,17 @@ SDK_AGREEMENT_SCROLL_END = (640, 220)
 # once like any dialog here, when it comes back only the player can install the new version
 NEW_VERSION_WORDS = ('新版本', '最新版本', '版本过低', '版本过旧', '应用商店', '最新バージョン', 'ストア')
 NEW_VERSION_CLICKS = 3
+# 检测到更新内容，游戏即将重启, after the download of a resource update, with 确定 alone (issue #96, Bilibili cloud
+# 12-28: 12 starts waited at it until the stuck timer, each new cloud machine downloads the update again). Both parts
+# have to be there. It is in none of the tables, the words of the JP client are not known
+UPDATE_RESTART_WORDS = ('更新内容', '即将重启')
+# Over all starts of one app_login()
+UPDATE_RESTART_CLICKS = 2
+UPDATE_RESTART_SECONDS = 10
+# After the last one, its picture may stay for a while before the game or the cloud session is gone
+UPDATE_RESTART_LAST_SECONDS = 60
+# Where the lower edge of 退出 shows below the panel, left of 确定
+UPDATE_SECOND_BUTTON = (640, 475, 760, 483)
 
 # The start label of the title page, CN then JP
 TITLE_START_WORDS = ('开始旅程', '旅を始める')
@@ -91,7 +102,34 @@ class Login(UI):
         self.device.app_start()
         self.app_login()
 
+    # Confirmed in this app_login(), and if the game has not come back to 开始旅程 since the last one
+    _update_restarts = 0
+    _update_restarting = False
+
     def app_login(self):
+        """
+        app_login_once(). When the game does not come back by itself after the restart for its update was confirmed (it
+        is closed, the cloud session ended, or nothing goes on), it is started again: that was asked for and is no
+        failure. Each time takes a confirm of handle_update_restart(), which are limited.
+
+        Raises:
+            GameUpdateError: If it asks for that restart once more
+        """
+        self._update_restarts = 0
+        while True:
+            try:
+                self.app_login_once()
+                return
+            except (GameNotRunningError, GameStuckError) as e:
+                # Not a maintenance, another device and so on
+                if type(e) not in (GameNotRunningError, GameStuckError) or not self._update_restarting:
+                    raise
+                logger.info(f'The game closed for its update, start it again ({e})')
+            self._update_restarting = False
+            self.device.app_stop()
+            self.device.app_start()
+
+    def app_login_once(self):
         """
         handle_app_login(). A system window nobody answers can be of another app, an installation it offers: the start
         of the game brings the game in front of it. So the game is started once more, only a question that is there
@@ -109,6 +147,51 @@ class Login(UI):
             self.device.app_stop()
             self.device.app_start()
             self.handle_app_login()
+
+    def handle_update_restart(self):
+        """
+        The game downloaded an update and restarts after 确定. In the cloud it has to do so in the same session, a new
+        machine does not have the update.
+
+        Returns:
+            bool: If confirmed
+
+        Raises:
+            GameUpdateError: If it asks again after UPDATE_RESTART_CLICKS
+            GameMaintenanceError, OtherDeviceError, NeedPlayerError: See check_login_notice()
+        """
+        if not self.appear(LOGIN_UPDATE_CONFIRM) or self.appear(LOGIN_UPDATE_CHECK):
+            self._update_restart_text = ''
+            return False
+        if self._update_restart_timer.started() and not self._update_restart_timer.reached():
+            # The game takes a while to close
+            return False
+        x1, y1, x2, y2 = UPDATE_SECOND_BUTTON
+        if rgb2luma(self.device.image[y1:y2, x1:x2]).mean() > 180:
+            return False
+        text = self.dialog_text()
+        if not text or text != self._update_restart_text:
+            # Read twice the same
+            self._update_restart_text = text
+            return False
+        self.check_login_notice(text)
+        if server_notice(text) is not None or len(text) > NOTICE_LENGTH \
+                or not all(word in text for word in UPDATE_RESTART_WORDS):
+            return False
+        if self._update_restarts >= UPDATE_RESTART_CLICKS:
+            raise GameUpdateError(text)
+        self._update_restarts += 1
+        self._update_restarting = True
+        logger.info(f'{text}: confirm ({self._update_restarts}/{UPDATE_RESTART_CLICKS})')
+        save_frame(self.device.image, 'login', 'update_restart', keep=30)
+        self.device.click(LOGIN_UPDATE_CONFIRM)
+        self._update_restart_text = ''
+        if self._update_restarts >= UPDATE_RESTART_CLICKS:
+            self._update_restart_timer = Timer(UPDATE_RESTART_LAST_SECONDS)
+        self._update_restart_timer.reset()
+        # It starts from the beginning
+        self.device.stuck_record_clear()
+        return True
 
     def update_progress(self):
         """
@@ -238,6 +321,7 @@ class Login(UI):
                 logger.info('Clicking title-screen 开始旅程 via OCR')
                 self.device.click(LOGIN_START)
                 self._login_start_clicked = True
+                self._update_restarting = False
                 return True
 
         return False
@@ -426,6 +510,9 @@ class Login(UI):
         self._login_start_clicked = False
         self._new_version_asked = 0
         self._new_version_left = False
+        self._update_restarting = False
+        self._update_restart_text = ''
+        self._update_restart_timer = Timer(UPDATE_RESTART_SECONDS)
         middle_text = ''
         # The start label fades in and out on the title page, click the fixed
         # position when the title page itself has been there for a while
@@ -493,6 +580,8 @@ class Login(UI):
                     # the window query answers nothing (JP 12-11, load 14), the process list does not lie
                     question.clear()
                     logger.info('Game process alive, waiting for foreground window')
+                elif self._update_restarting:
+                    raise GameNotRunningError('Game not running')
                 else:
                     logger.error('Game died during launch')
                     if self._new_version_asked:
@@ -517,6 +606,9 @@ class Login(UI):
             if self.appear(LOGIN_DOWNLOAD_FAILED) and self.appear_then_click(LOGIN_DOWNLOAD_RETRY, interval=5):
                 logger.warning('Resource download failed, retry')
                 continue
+            if self.handle_update_restart():
+                title_timer.clear()
+                continue
             if update_timer.reached():
                 update_timer.reset()
                 progress = self.update_progress()
@@ -540,6 +632,7 @@ class Login(UI):
                     continue
                 self.device.click(LOGIN_START)
                 self._login_start_clicked = True
+                self._update_restarting = False
                 title_timer.clear()
                 continue
             # B服 (Bilibili SDK / Bilibili Cloud) & pre-login User Agreement modal
@@ -570,6 +663,7 @@ class Login(UI):
                     logger.info('Title page without start label, click start anyway')
                     self.device.click(LOGIN_START)
                     self._login_start_clicked = True
+                    self._update_restarting = False
                     title_timer.reset()
                     continue
             else:
