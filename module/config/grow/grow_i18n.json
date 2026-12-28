@@ -1672,15 +1672,15 @@
     "Vein": {
       "zh-CN": {
         "name": "源脉",
-        "help": "给源脉注能、源脉蜕变，直到方案的阶段；尤尼不够保留量就停。回响或源脉果不够时不点，日志和日报写还缺几个。"
+        "help": "给源脉注能、源脉蜕变，直到方案的阶段；尤尼不够保留量就停。回响或源脉果不够时不点，日志和日报写还缺几个。日服还没有开放：打开后只在日志里提醒。"
       },
       "en-US": {
         "name": "源脉 (star soul)",
-        "help": "Infuse 源脉 nodes up to the plan, stopping before 尤尼 would fall below the reserve. When 回响 or 源脉果 are short it does not press, the log and the daily report say how many are missing."
+        "help": "Infuse 源脉 nodes up to the plan, stopping before 尤尼 would fall below the reserve. When 回响 or 源脉果 are short it does not press, the log and the daily report say how many are missing. Not open on JP yet: there it only says so in the log."
       },
       "ja-JP": {
         "name": "源脈",
-        "help": "計画の段階まで、源脈へのエネルギー注入と源脈変異を行います。ユニが保留数に足りなくなると止まります。共鳴や源脈の果実が足りないときは押さず、あと何個必要かをログと日報に書きます。"
+        "help": "計画の段階まで、源脈へのエネルギー注入と源脈変異を行います。ユニが保留数に足りなくなると止まります。共鳴や源脈の果実が足りないときは押さず、あと何個必要かをログと日報に書きます。日本版ではまだ開放していません。ON にしてもログに書くだけです。"
       }
     },
     "VeinStage": {
@@ -1769,15 +1769,15 @@
     "Mutation": {
       "zh-CN": {
         "name": "因子突变",
-        "help": "用掉奇波的突变次数，拿到目标因子或用完当天上限就停。"
+        "help": "用掉奇波的突变次数，拿到目标因子或用完当天上限就停。日服还没有开放：打开后只在日志里提醒。"
       },
       "en-US": {
         "name": "Factor mutation",
-        "help": "Use the kibo's mutation charges; stops once the target factor is there or the day's limit is used."
+        "help": "Use the kibo's mutation charges; stops once the target factor is there or the day's limit is used. Not open on JP yet: there it only says so in the log."
       },
       "ja-JP": {
         "name": "因子変異",
-        "help": "キボの変異回数を使い、目標の因子が出るか、1日の上限を使い切ると止まります。"
+        "help": "キボの変異回数を使い、目標の因子が出るか、1日の上限を使い切ると止まります。日本版ではまだ開放していません。ON にしてもログに書くだけです。"
       }
     },
     "PlanFirst": {

@@ -8,6 +8,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kibo_grow.asset import (
     EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FULL, FACTOR_NEW, ITEM_TIP, MUTATION_APPLY, MUTATION_BUTTON,
     MUTATION_KEEP, MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
+from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.kibo_grow import grow
 from tasks.kibo.box_inspector import KiboBoxInspector
@@ -89,6 +90,28 @@ class TestFeed:
         monkeypatch.setattr(main, 'factors_read', lambda: [])
         main.grow_one(0, [target])
         assert spent == ['fruit', 'mutation']
+
+    @pytest.mark.parametrize('lang, done', [('cn', ['vein', 'mutation']), ('jp', [])])
+    def test_langs(self, clock, monkeypatch, lang, done):
+        """源脉 and 因子突变 stay closed on JP, whatever the settings: their pages were never seen there"""
+        main = KiboGrow(Config('template'), device=SimDevice(clock))
+        assert main.config.KiboGrow.Vein and main.config.KiboGrow.Mutation
+        main.config.KiboGrow.FactorFruit = False
+        bat, called = species_by_name('小夜蝠'), []
+        target = GrowTarget(goal=SimpleNamespace(owner='末音'), species=bat, final=bat)
+        for name, value in (('character_detail', (70, 0, '末音', 9000, 80)), ('kibo_enter', 5),
+                            ('feed_kibo_read', (bat, 80, 6367)), ('factors_read', []),
+                            ('kibo_house_goto', True), ('box_select', True), ('ui_ensure', None)):
+            monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
+        monkeypatch.setattr(main, 'tab_set', lambda vein: called.append('tab') if vein else None)
+        monkeypatch.setattr(main, 'vein_grow', lambda *args: called.append('vein'))
+        monkeypatch.setattr(main, 'mutate', lambda *args: called.append('mutation'))
+        set_game_lang(lang)
+        try:
+            assert main.grow_one(0, [target]) is not None
+        finally:
+            set_game_lang('cn')
+        assert called == done and not main.device.clicks
 
     @pytest.mark.parametrize('owner, kibo, grown', [
         ('末音', '小夜蝠', True),
