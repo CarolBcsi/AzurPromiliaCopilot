@@ -1380,3 +1380,38 @@ def test_special_approach_does_not_call_world_goto_when_special_at_cleared():
     main.world_goto = checked_world_goto
     assert main.special_approach() is None
     assert goto_positions == []
+
+
+class Fled(Place):
+    """A 珍迹 kibo that is not where it was, its plate shows on 15 m"""
+    special_around = SpecialKiboCatch.special_around
+
+    def __init__(self, kibo):
+        super().__init__(kibo, camera=0.)
+        self._rare, self.reach = True, 15
+
+    def special_sign(self, seconds=1.2):
+        # PLATE_AREA is so wide
+        off = angle_diff(bearing(self.at, self.kibo[:2]), self.view)
+        return SpecialMarker((640, 250), 10) if abs(off) <= 40 and self.there and self.metres() <= self.reach else None
+
+
+@pytest.mark.parametrize('degrees', range(45, 316, 15))
+def test_a_rare_one_is_looked_for_all_round_first(degrees):
+    """12-27: a card reached it, it stood behind her, and five sides of its old place were walked to"""
+    main = Fled(around(degrees, 7))
+    main._special_at = 100., 106.
+    assert main.special_around() is not None
+    assert not main.walks and main._special_side == 0 and len(main.turns) <= special_catch.ROUND_LOOKS - 1
+
+
+def test_a_rare_one_out_of_sight_is_looked_for_from_the_sides():
+    main = Fled(around(90, 18))
+    main._special_at = 100., 106.
+    assert main.special_around() is not None and 1 <= len(main.walks) < len(special_catch.AROUND_TURNS)
+
+
+def test_a_rare_one_that_is_nowhere():
+    main = Fled(around(180, 22))
+    main.there, main._special_at = False, (100., 106.)
+    assert main.special_around() is None and len(main.walks) == len(special_catch.AROUND_TURNS)

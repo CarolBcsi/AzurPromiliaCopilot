@@ -26,7 +26,8 @@ from tasks.kibo.marker import RARE_ICON, marker_over_crosshair, rare_markers, sp
 from tasks.kibo.rare import MARK_SIMILARITY, KiboRare, map_mark, rare_order
 from tasks.kibo.rare_record import CATCH_TRIES, RareRecord, rare_open, rare_refresh
 from tasks.kibo.special import RARE_SPECIES
-from tasks.kibo.special_catch import RareSign, SpecialKiboCatch, bar_share, rare_height, rare_plates
+from tasks.kibo.plate import KiboPlate
+from tasks.kibo.special_catch import RareSign, SpecialKiboCatch, bar_share, rare_body, rare_height, rare_plates
 from tasks.map.bigmap.bigmap import MAP_TAP_AREA
 from tasks.map.keywords import MapMarkerType, Teleport
 from tasks.map.world.world import World
@@ -588,6 +589,15 @@ class TestFrames:
         assert marker_over_crosshair(image) is None
         assert marker_over_crosshair(load('special_lock_marker'), rare=True) is None
 
+    @pytest.mark.parametrize('icon, scale, body', [
+        # 星云伊欧 on 12-15, 绒心布里尼 on 12-27: the middle of the body as it is on the pictures
+        ((329, 265), 1., (314, 326)), ((660, 292), 1., (629, 360)), ((670, 269), .98, (633, 353)),
+        ((540, 188), .98, (534, 260)), ((665, 214), .98, (632, 296)), ((486, 217), 1.12, (474, 326)),
+        ((692, 247), 1.29, (660, 360)), ((917, 357), 1.48, (890, 520))])
+    def test_body(self, icon, scale, body):
+        x, y = rare_body(KiboPlate(icon, .9, scale=scale))
+        assert abs(x - body[0]) <= 20 and abs(y - body[1]) <= 21
+
     def test_level(self, main):
         main.device.image = load('rare_plate')
         assert main.rare_level() == 45
@@ -675,7 +685,7 @@ class TestGuard:
         seen.plates = [('火岩灵', (640, 300)), ('', (600, 300))]
         assert main.special_target() is None and not main.signs()
         seen.plates.append(('星云伊欧', (900, 300)))
-        assert main.special_target() == ((900, 360), 'plate')
+        assert main.special_target() == ((878, 380), 'plate')
 
     def test_bar(self, main, seen):
         main._rare_level = 45

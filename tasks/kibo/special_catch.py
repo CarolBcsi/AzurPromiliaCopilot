@@ -78,6 +78,9 @@ STAND_REACH = 20.
 # From another side, when something is between: metres from it, and the sides, degrees from where it was tried first
 AROUND_METRES = 8.
 AROUND_TURNS = (60, -60, 120, -120, 180)
+AROUND_SECONDS = 15
+# Looks of a whole circle: a plate is read up to 41 degrees off the middle, four of them would pass one between
+ROUND_LOOKS = 5
 # Seconds for a 珍迹 kibo (SpecialKibo.CatchMinutes for the others), walks between looks, throws between two looks at
 # the HP, looks without a sign of it in a fight before it is left
 RARE_SECONDS = 420
@@ -158,8 +161,8 @@ AIM_LOOK = ((0, 0), (0, -25), (0, 25))
 # Then to the side it was seen on last and to the other, across only: it walked past her (12-25: 6 aims at one 2-8 m off
 # looked 15 degrees to each side and found nothing)
 AIM_ASIDE = (95, 190, -95, -190)
-# A 珍迹 one is large and stays where it is
-AIM_ASIDE_RARE = (-40, 40)
+# Px of the body of a 珍迹 kibo from the crosshair by its plate: a card at the bottom of its plate came back (12-27)
+AIM_NEAR_RARE = (40, 40)
 # Locked without its word: at arm's length that is above the picture (4 of those 6 had the rate in every look). Finger
 # px up for a look, half of the picture, and how many of them: after 180 px its head was in the picture, not its word
 AIM_ABOVE = -90
@@ -265,6 +268,11 @@ RARE_SPOT_METRES = 60.
 # Luma of the letters of its name, and the widest gap between two of them, px
 RARE_NAME_WHITE = 130
 RARE_NAME_GAP = 6
+# The body of a 珍迹 kibo from the icon of its plate, px, and how much lower a plate of twice the size has it. Its plate
+# hangs 1 m above its spine, not close over its back as that of the small ones PLATE_BODY is from: 66-93 px as long as
+# the plate is no larger than a far one (14 to 7 m), 109 at 1.12, 113 at 1.29 and 163 at 1.48 (12-15 and 12-27)
+RARE_BODY = (-22, 80)
+RARE_BODY_GROWS = 150
 # Metres its plate is taken for, it shows from about 15 on
 RARE_PLATE_METRES = 10
 # Seconds for its plate, whose turn may be the marker's, seconds of looks that prove it alone, over which every marker
@@ -486,13 +494,26 @@ def bar_share(image, bar):
     return min(bar.w * RARE_BAR_FULL / end, 1.)
 
 
+def rare_body(plate):
+    """
+    Args:
+        plate (KiboPlate): Of a 珍迹 kibo
+
+    Returns:
+        tuple[int, int]: Middle of its body, px
+    """
+    x, y = plate.icon
+    return (x + round(RARE_BODY[0] * plate.scale),
+            y + round(RARE_BODY[1] + RARE_BODY_GROWS * (plate.scale - 1)))
+
+
 def rare_plates(image):
     """
     Returns:
         list[RareSign]: Plates with the name of a 珍迹 kibo, tagged or not
     """
     named = [(plate, plate_name(image, plate)) for plate in guard_plates(image) if has_label(image, plate)]
-    return [RareSign(plate.icon, plate.body, name, width=rare_name_width(image, plate), scale=plate.scale)
+    return [RareSign(plate.icon, rare_body(plate), name, width=rare_name_width(image, plate), scale=plate.scale)
             for plate, name in named if is_rare_part(name)]
 
 
@@ -1782,7 +1803,8 @@ class SpecialKiboCatch(EliteWeaken):
     def special_around(self):
         """
         A rock or a bush is between: the kibo is locked from another side of it. The sides are gone through over the
-        whole catch, the next one with each call.
+        whole catch, the next one with each call. A 珍迹 one goes elsewhere once a card has reached it, and close by it
+        has no marker: a look all round before each way (12-27: five ways round the place it had left, 3.5 minutes).
 
         Returns:
             SpecialMarker | SpecialPlate | None: Its sign from there
@@ -1792,6 +1814,9 @@ class SpecialKiboCatch(EliteWeaken):
             out: page_main, on foot
         """
         while self._special_at is not None and self._special_side < len(AROUND_TURNS):
+            sign = self.rare_look_round() if self._rare else None
+            if sign is not None:
+                return sign
             here = self.minimap.position
             if here is None:
                 return None
@@ -1802,7 +1827,11 @@ class SpecialKiboCatch(EliteWeaken):
             metres = STAND_METRES if self._special_off else AROUND_METRES
             spot = self._special_at[0] + metres * math.sin(angle), self._special_at[1] + metres * math.cos(angle)
             logger.info(f'Special kibo, from another side: ({spot[0]:.0f}, {spot[1]:.0f})')
-            self.world_goto(self.minimap.plane, spot, threshold=3., allow_teleport=False)
+            if self._rare:
+                # Not a way of 100 m round a fence for a side 8 m off
+                self.goto(Waypoint(spot, threshold=3., blocked_threshold=6., timeout=AROUND_SECONDS))
+            else:
+                self.world_goto(self.minimap.plane, spot, threshold=3., allow_teleport=False)
             self.ensure_on_foot()
             self.special_turn()
             sign = self.special_sign()
@@ -2283,7 +2312,7 @@ class SpecialKiboCatch(EliteWeaken):
         self._special_word = None
         self._special_covered = self._special_other = False
         thrown = False
-        stopped = zero_shot = None
+        stopped = zero_shot = lost_shot = None
         blind = turns = rises = looks = above = 0
         since, unlocked = time.time(), Timer(AIM_UNLOCKED_SECONDS, count=AIM_UNLOCKED)
         covered = Timer(AIM_HIDDEN_SECONDS, count=3)
@@ -2296,10 +2325,9 @@ class SpecialKiboCatch(EliteWeaken):
             return False
         # The side it was seen on last, px
         side, seen = self._special_aside
-        if self._rare or time.time() - seen > AIM_FROM_SECONDS:
+        if time.time() - seen > AIM_FROM_SECONDS:
             side = 0.
-        around = AIM_LOOK + tuple(
-            (round(math.copysign(1, side) * px), 0) for px in (AIM_ASIDE_RARE if self._rare else AIM_ASIDE))
+        around = AIM_LOOK + tuple((round(math.copysign(1, side) * px), 0) for px in AIM_ASIDE)
         try:
             if abs(side) > AIM_FROM:
                 base = round(side * AIM_DEGREE), 0
@@ -2348,6 +2376,8 @@ class SpecialKiboCatch(EliteWeaken):
                         continue
                     if blind >= len(around):
                         logger.info('No sign of the special kibo in star-link mode, no throw')
+                        if self._rare:
+                            lost_shot = self.device.image
                         break
                     hold.move((base[0] + around[blind][0], base[1] + around[blind][1]), wait=300)
                     blind += 1
@@ -2356,7 +2386,8 @@ class SpecialKiboCatch(EliteWeaken):
                 above = 0
                 ex, ey = body[0] - CROSSHAIR[0], body[1] - CROSSHAIR[1]
                 way.append(f'{time.time() - since:.1f}s {ex:+d},{ey:+d}')
-                ahead = abs(ex) <= AIM_NEAR[0] and abs(ey) <= AIM_NEAR[1]
+                near = AIM_NEAR_RARE if self._rare and sign == 'plate' else AIM_NEAR
+                ahead = abs(ex) <= near[0] and abs(ey) <= near[1]
                 own = ahead and (own or not self._special_tracked)
                 if ahead:
                     # The word took up to a second to read
@@ -2445,6 +2476,8 @@ class SpecialKiboCatch(EliteWeaken):
             if zero_shot is not None:
                 # Not before the finger is off the button
                 self.special_frame('hp_high', image=zero_shot)
+            if lost_shot is not None:
+                self.special_frame('lost', image=lost_shot)
             self._special_pitch = None
             if self.special_view(arrow=False) is not None:
                 # The view stays where the finger turned it, thrown or not
@@ -2917,6 +2950,22 @@ class SpecialKiboCatch(EliteWeaken):
         """
         image = self.device.image
         return bool(special_markers(image) or special_plates(image) or special_fight_plates(image))
+
+    def rare_look_round(self):
+        """
+        Returns:
+            RareSign | SpecialMarker | None: Its sign on one of the other sides of her, the view is on it then
+        """
+        for _ in range(ROUND_LOOKS - 1):
+            self.special_look_aside(360 / ROUND_LOOKS)
+            sign = self.special_sign()
+            if sign is not None:
+                logger.info('珍迹 kibo: found by a look round')
+                self.special_step('look round')
+                self.special_locate(sign)
+                return sign
+        self.special_look_aside(360 / ROUND_LOOKS)
+        return None
 
     def rare_target(self):
         """
