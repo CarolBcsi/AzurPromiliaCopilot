@@ -102,9 +102,9 @@ PLAN_DAYS = 3
 # The text of a 提示 dialog, read only once the dialog is there, to confirm only the dialog expected
 OCR_POPUP_TEXT = Ocr((300, 338, 980, 374), name='OCR_POPUP_TEXT')
 
-# Game languages 源脉 and 因子突变 are worked on in. Not JP: nobody has seen these pages there, and the CN templates are
-# tried on JP too. With the first picture of a page comes its language
-VEIN_LANGS, MUTATION_LANGS = ('cn',), ('cn',)
+# Game languages 源脉, 因子突变 and 进化 are worked on in. Not JP: nobody has seen these pages and the question of 进化
+# there, and the CN templates are tried on JP too. With the first picture of a page comes its language
+VEIN_LANGS, MUTATION_LANGS, EVOLVE_LANGS = ('cn',), ('cn',), ('cn',)
 
 
 def panel_changed(before, after, pixels=100):
@@ -1034,12 +1034,14 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
         # its first form for good. 源脉 and factors are the same before and after
         if self.train_later:
             log.add(f'潜能训练{"、潜能果实" if self.feeding else ""}和进化：等今天的奇波小屋整理跑完再做')
-        elif self.config.KiboGrow.Evolve:
+        elif self.evolve_on:
             species = self.evolve(target, species, level, score, log)
         else:
             nxt = evolve_next(species, target, level)
             if nxt is not None:
-                log.add(f'可进化 {species.cn} -> {nxt.cn}，未开启进化（先练完潜能再进化）')
+                open_here = game_lang() in EVOLVE_LANGS
+                why = '未开启进化（先练完潜能再进化）' if open_here else '日服还没有开放进化，请在游戏里手动进化'
+                log.add(f'可进化 {species.cn} -> {nxt.cn}，{why}')
         # After 潜能训练, which goes by the score it read, and which takes a grade from a partner first
         if self.feeding and not self.train_later:
             self.potential_fruit(target, species, log)
@@ -1070,6 +1072,15 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
         if game_lang() in MUTATION_LANGS:
             return True
         logger.warning('因子突变在日服还没有开放：设置已经打开，但这个版本在日服不会突变')
+        return False
+
+    @cached_property
+    def evolve_on(self) -> bool:
+        if not self.config.KiboGrow.Evolve:
+            return False
+        if game_lang() in EVOLVE_LANGS:
+            return True
+        logger.warning('进化在日服还没有开放：设置已经打开，但这个版本在日服不会进化奇波')
         return False
 
     def training_on(self) -> bool:

@@ -91,12 +91,12 @@ class TestFeed:
         main.grow_one(0, [target])
         assert spent == ['fruit', 'mutation']
 
-    @pytest.mark.parametrize('lang, done', [('cn', ['vein', 'mutation']), ('jp', [])])
+    @pytest.mark.parametrize('lang, done', [('cn', ['vein', 'evolve', 'mutation']), ('jp', [])])
     def test_langs(self, clock, monkeypatch, lang, done):
-        """源脉 and 因子突变 stay closed on JP, whatever the settings: their pages were never seen there"""
+        """源脉, 因子突变 and 进化 stay closed on JP, whatever the settings: their pages were never seen there"""
         main = KiboGrow(Config('template'), device=SimDevice(clock))
         assert main.config.KiboGrow.Vein and main.config.KiboGrow.Mutation
-        main.config.KiboGrow.FactorFruit = False
+        main.config.KiboGrow.FactorFruit, main.config.KiboGrow.Evolve = False, True
         bat, called = species_by_name('小夜蝠'), []
         target = GrowTarget(goal=SimpleNamespace(owner='末音'), species=bat, final=bat)
         for name, value in (('character_detail', (70, 0, '末音', 9000, 80)), ('kibo_enter', 5),
@@ -106,12 +106,15 @@ class TestFeed:
         monkeypatch.setattr(main, 'tab_set', lambda vein: called.append('tab') if vein else None)
         monkeypatch.setattr(main, 'vein_grow', lambda *args: called.append('vein'))
         monkeypatch.setattr(main, 'mutate', lambda *args: called.append('mutation'))
+        monkeypatch.setattr(main, 'evolve', lambda *args: called.append('evolve') or bat)
+        monkeypatch.setattr(grow, 'evolve_next', lambda *args: bat)
         set_game_lang(lang)
         try:
-            assert main.grow_one(0, [target]) is not None
+            log = main.grow_one(0, [target])
         finally:
             set_game_lang('cn')
         assert called == done and not main.device.clicks
+        assert ['日服还没有开放进化' in line for line in log.actions] == ([True] if lang == 'jp' else [])
 
     @pytest.mark.parametrize('owner, kibo, grown', [
         ('末音', '小夜蝠', True),

@@ -1548,15 +1548,15 @@
     "Evolve": {
       "zh-CN": {
         "name": "进化",
-        "help": "进化到方案里的最终形态，等级够了才进化，排在因子果和源脉之后。进化不可逆，潜能训练又要同形态的陪练奇波，建议先练完潜能再开；和潜能训练一起打开时，每个形态都等能用的陪练用完再进化，等什么写在日志里。关闭时只在日志里提示可进化"
+        "help": "进化到方案里的最终形态，等级够了才进化，排在因子果和源脉之后。进化不可逆，潜能训练又要同形态的陪练奇波，建议先练完潜能再开；和潜能训练一起打开时，每个形态都等能用的陪练用完再进化，等什么写在日志里。关闭时只在日志里提示可进化。日服还没有开放：打开后只在日志里提醒。"
       },
       "en-US": {
         "name": "Evolve",
-        "help": "Evolve towards the final form in the plan once the level allows, after factor fruits and 源脉. It cannot be undone and potential training needs partners of the same form: best turned on once the potential is trained. With Potential training on as well, each form evolves only once no partner can raise it any more, and the log says what it waits for. Off: the log only says who could evolve"
+        "help": "Evolve towards the final form in the plan once the level allows, after factor fruits and 源脉. It cannot be undone and potential training needs partners of the same form: best turned on once the potential is trained. With Potential training on as well, each form evolves only once no partner can raise it any more, and the log says what it waits for. Off: the log only says who could evolve. Not open on JP yet: there it only says so in the log."
       },
       "ja-JP": {
         "name": "進化",
-        "help": "計画にある最終形態まで進化させます。レベルが足りたときだけ、因子の実と源脈の後に行います。進化は元に戻せず、潜在能力訓練には同じ形態のお手伝いキボが必要なため、潜在能力を先に訓練し終えてから ON にすることをおすすめします。潜在能力訓練も ON のときは、形態ごとに、使えるお手伝いキボがいなくなってから進化させ、何を待っているかをログに書きます。OFF のときは、進化できることをログに書くだけです。"
+        "help": "計画にある最終形態まで進化させます。レベルが足りたときだけ、因子の実と源脈の後に行います。進化は元に戻せず、潜在能力訓練には同じ形態のお手伝いキボが必要なため、潜在能力を先に訓練し終えてから ON にすることをおすすめします。潜在能力訓練も ON のときは、形態ごとに、使えるお手伝いキボがいなくなってから進化させ、何を待っているかをログに書きます。OFF のときは、進化できることをログに書くだけです。日本版ではまだ開放していません。ON にしてもログに書くだけです。"
       }
     },
     "Training": {
