@@ -36,7 +36,7 @@ from tasks.planner.model import UNI
 FACTOR_SLOTS = 8
 # KiboGrow.FactorFruitGrade -> rarity of the factor
 FACTOR_GRADES = {'common': 3, 'fine': 4, 'superior': 5}
-# Slots that stay free if a better grade is fed beside the lower one of the same factor
+# Slots that stay free if a better grade is fed beside the lower one of the same factor, unless the plan names it
 UPGRADE_FREE = 2
 # Roman numerals of the 源脉 stage above 蜕变阶段
 STAGES = 5
@@ -361,7 +361,7 @@ def factor_fruit_wanted(fruit: KiboDna, owned: Sequence[KiboDna], target: GrowTa
 
     - Its factor is planned (target_dna), or recommended for the build and of the grade `lowest` or better.
     - A slot is free, and the kibo has no factor of the same trait as good or better. Beside a lower one of it, only if
-      two slots stay free after it.
+      two slots stay free after it, or if it is the very grade the plan names: that is the player's own choice.
 
     Args:
         fruit:
@@ -377,7 +377,9 @@ def factor_fruit_wanted(fruit: KiboDna, owned: Sequence[KiboDna], target: GrowTa
             or fruit.rarity < FACTOR_GRADES[lowest] and not factor_planned(fruit, target)):
         return False
     same = [dna.rarity for dna in owned if dna_trait(dna) == dna_trait(fruit)]
-    return not same or max(same) < fruit.rarity and free - 1 >= UPGRADE_FREE
+    if not same:
+        return True
+    return max(same) < fruit.rarity and (free - 1 >= UPGRADE_FREE or fruit.id in target.target_dna)
 
 
 def factor_fruit_pick(fruits: Iterable[KiboDna], owned: Sequence[KiboDna], target: GrowTarget,

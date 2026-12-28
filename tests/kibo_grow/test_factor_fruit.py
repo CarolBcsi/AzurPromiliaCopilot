@@ -120,17 +120,27 @@ class TestLowestGrade:
 
     @pytest.mark.parametrize('planned', [(), GRADES])
     def test_same_factor(self, planned):
+        """Never one the kibo has at the same or a better grade, planned or not, however many slots are free"""
         target, other = target_of(GRADES, planned), (STEADY,)
         for owned, fruit in ((WIN_1, WIN_1), (WIN_2, WIN_1), (WIN_3, WIN_2), (WIN_3, WIN_3)):
             assert not factor_fruit_wanted(fruit, [owned], target, 'common')
-        # The lower one and it: with 5 factors 2 slots stay free after it, with 6 only one
-        assert factor_fruit_wanted(WIN_3, [WIN_1, *other * 4], target, 'common')
-        assert not factor_fruit_wanted(WIN_3, [WIN_1, *other * 5], target, 'common')
-        # Another factor takes the last slot
-        assert factor_fruit_wanted(WIN_3, list(other * 7), target, 'common')
-        assert not factor_fruit_wanted(WIN_3, list(other * 8), target, 'common')
         # Two grades of it are there already
         assert not factor_fruit_wanted(WIN_2, [WIN_1, WIN_3], target, 'common')
+        # Another factor takes the last slot, there is no ninth
+        assert factor_fruit_wanted(WIN_3, list(other * 7), target, 'common')
+        assert not factor_fruit_wanted(WIN_3, list(other * 8), target, 'common')
+        assert not factor_fruit_wanted(WIN_3, [WIN_1, *other * 7], target, 'common')
+
+    def test_beside_the_lower_one(self):
+        def wanted(fruit, count, planned=()):
+            return factor_fruit_wanted(fruit, [WIN_1, *(STEADY,) * (count - 1)], target_of(GRADES, planned), 'common')
+        # Recommended: with 5 factors 2 slots stay free after it, with 6 only one
+        assert wanted(WIN_3, 5) and not wanted(WIN_3, 6)
+        # The grade the plan names: up to the last slot
+        assert wanted(WIN_3, 7, planned=(WIN_3,)) and wanted(WIN_2, 7, planned=(WIN_2,))
+        # Not the grade it names, or another factor that it names
+        assert not wanted(WIN_3, 6, planned=(WIN_2,)) and not wanted(WIN_2, 6, planned=(WIN_3,))
+        assert not wanted(WIN_3, 6, planned=(PLAIN,))
 
 
 class TestFrames:
@@ -309,6 +319,11 @@ class TestFeed:
         assert not out.log.actions
         assert sum('FactorFruitGrade' in line and WIN_1.cn in line for line in lines) == 2
         assert visit(views=((WIN_1,),), planned=(WIN_1,)).device.eaten == [WIN_1]
+
+    def test_planned_beside_the_lower_one(self, visit):
+        owned = (WIN_1, *(PLAIN,) * 6)
+        assert visit(views=((WIN_3,),), wanted=GRADES, planned=(WIN_3,), owned=owned).device.eaten == [WIN_3]
+        assert not visit(views=((WIN_3,),), wanted=GRADES, owned=owned).device.eaten
 
     def test_setting(self, visit, clock):
         device = Page(clock, views=((WIN_1, STEADY),))
