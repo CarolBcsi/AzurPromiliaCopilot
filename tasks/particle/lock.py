@@ -6,7 +6,8 @@ import time
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
-from tasks.kibo.plate_view import plate_after
+from tasks.kibo.plate import plate_scale
+from tasks.kibo.plate_view import is_plate_topped, plate_after
 from tasks.map.control.lockon import lock_star
 from tasks.map.resource.resource import angle_diff
 from tasks.particle.plan import is_elite, target_camp
@@ -127,13 +128,17 @@ class ParticleLock:
     def is_particle_lock_ready(self):
         """
         Returns:
-            bool: If the last look showed a kibo of the camp, or one that was not read, and nothing that may be special
+            bool: If the last look showed a kibo of the camp, or one that was not read, and nothing that may be special.
+                Not with one that is not read at the top of the picture, where the word above it does not show
         """
         gate, image = self._particle_gate, self.device.image
         if gate is None or gate.doubt or self._particle_covered is not None \
                 or any(plate.word for plate in self._particle_unsure):
             return False
         readings = [gate.reading(image, plate) for plate in self._particle_shown]
+        if any(not species and is_plate_topped(plate.icon, plate_scale(image, plate))
+               for plate, (species, _, _) in zip(self._particle_shown, readings)):
+            return False
         return (not any(why in SPECIAL_SIGNS for _, _, why in readings)
                 and any(not species or species in gate.names.values() for species, _, _ in readings))
 

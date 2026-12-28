@@ -59,9 +59,9 @@ from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, species_family
 from tasks.kibo.kibo import FOCAL_PX
 from tasks.kibo.plate import plate_over, plate_scale
 from tasks.kibo.plate_tracks import LINK_SCALE
-from tasks.kibo.plate_view import OPEN_X, is_plate_covered, plate_after, plate_turn
+from tasks.kibo.plate_view import OPEN_X, is_plate_covered, is_plate_kept_up, plate_after, plate_turn
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
-from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES
+from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES, SCAN_CLIENTS
 from tasks.map.bigmap.scan import areas_meet
 from tasks.map.control.lockon import FIGHT_LOCKON, lock_star
 from tasks.map.keywords import MapMarkerType, MapPlane
@@ -179,8 +179,6 @@ SCAN_CAMPS = True
 # True: such a scan is a proof too, a plate that is not read holds nothing back after it. On 12-28 06:29 as many visits
 # were won with it as without
 SCAN_PROOF = False
-# Clients whose marker was seen in recordings
-SCAN_CLIENTS = ('cn',)
 # What plate_reading() makes of the HP bar under the 「Lv.N」 of an enemy that fights, no name
 NO_NAME = frozenset('一二三十')
 # plate_reading() gives these up before it reads a name. A second reading tells if there is one: on 29 pictures around
@@ -1495,7 +1493,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return
         hidden = [(abs(plate_turn(plate.icon[0], size, OPEN_X)), plate.icon, size) for plate in seen
                   if not plates[plate.icon] and plate.icon not in covers
-                  and is_plate_covered(plate.icon, size := plate_scale(image, plate), image.shape)]
+                  and is_plate_covered(plate.icon, size := plate_scale(image, plate), image.shape)
+                  # Before her and over the top of the picture: no turn helps, and it holds the fight back
+                  and not is_plate_kept_up(plate.icon, size, OPEN_X)]
         if hidden:
             _, (x, y), size = min(hidden)
             self._particle_covered = x, y, size, sum(abs(other - x) <= CROWD_PX for other, _ in plates)
@@ -1556,7 +1556,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                         plate_scale(image, plate), word=True, high=True)
             for plate in seen
             if plate.icon[1] <= HIGH_PX and not (gate.species(image, plate) and gate.is_proven(image, [plate]))
-            and not any(other.is_at(plate.icon) for other in self._particle_unsure))
+            and not any(other.is_at(plate.icon) and other.is_like(plate_scale(image, plate))
+                        for other in self._particle_unsure))
         return gone
 
     def is_particle_read(self, plate, read, doubt, sizes):

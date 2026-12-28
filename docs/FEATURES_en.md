@@ -288,7 +288,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Also sees species you have never caught (their name plate has no card icon, they are known by name), and goes for the ones missing from your codex first.
 - Species marked "(not in the wild)" in the options come only from eggs, evolution or events.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
-- With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards.
+- With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards. She looks for special kibo from the mount first; on the JP client nothing is cleared for now.
 - With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - No card is thrown at a rate of 0%: a better card is tried first; if it is still 0%, or the game says the HP or the level is too high, this kibo is left (a boss is weakened further). At a rate that cannot be read, one card at most.
 - When 5 cards in a row come back without touching the same kibo, APC goes on to the next place. After more than 20 cards in a row without a catch, when their rates promised several, something is probably wrong: no more are thrown that day, and you get a message. Special kibo are counted apart. The number is a setting of Special Kibo, 0 never stops.

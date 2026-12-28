@@ -71,8 +71,10 @@ KIBO_GUARD_HUD = (800, 290, 1280, 720)
 KIBO_GUARD_MINIMAP = (0, 0, 245, 205)
 KIBO_PLATE_PERSIST_PX = 160
 # Before a fight is started (field_fight(provoke=True)) the 「Lv.」 of a plate is looked for all over the screen,
-# between the buttons too: lock-on takes a kibo from there as well
-KIBO_START_AREA = (0, 20, 1280, 680)
+# between the buttons too: lock-on takes a kibo from there as well. Up to the very top: that is where a tall kibo right
+# beside her has it (小黑小白, live 12-28 19:17, its icon at y 11). On 6500 pictures of the world of 12-25 to 12-28
+# the rows above 20 bring 37 plates that were overlooked, and nothing that is none but the bar of a boss in its fight
+KIBO_START_AREA = (0, 0, 1280, 680)
 # Seconds after a kibo plate was seen in which no fight is started, longer than field_fight() looks for one: a kibo that
 # is out of the picture on one look is still there (live 12-23: 5 looks with 木兜兜, one without, 3 attack presses)
 KIBO_QUIET = 20.

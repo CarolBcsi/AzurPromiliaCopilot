@@ -16,6 +16,7 @@ import time
 from alasio.base.timer import Timer
 from alasio.logger import logger
 from module.base.frames import save_frame
+from module.base.lang import game_lang
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_stopped
@@ -34,7 +35,7 @@ from tasks.kibo.keywords.pack import PACKS
 from tasks.kibo.mimic import MIMIC_OVER, mimic_stand, mimic_sweep, mimics_at, past_camp
 from tasks.kibo.plate_view import PLATE_SHOWN
 from tasks.kibo.shut import RIDING, UNSEEN
-from tasks.kibo.special import LEFT_SECONDS, is_special_left
+from tasks.kibo.special import LEFT_SECONDS, SCAN_CLIENTS, is_special_left
 from tasks.kibo.stand import SAME_CAMP, attackers_near, camp_stand, is_dry
 from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, HIGH_LOOK, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights,
@@ -145,6 +146,11 @@ RELOAD_PATIENCE = 90
 # Shiny hunt: seconds of basic attacks at a plain kibo before it is left to star-link, and between two attacks
 KILL_SECONDS = 15
 KILL_ATTACK_INTERVAL = 0.35
+# In the bout a kibo has a bar without a name instead of its plate. It is the one that was read if that came where a
+# plate went, and as long as it stands within so many px of the last look and was away for so many seconds at most. Not
+# measured yet, the log tells both
+KILL_BAR_PX = 160
+KILL_BAR_SECONDS = 1.5
 # Seconds before the next run when a run found its spots empty in a row
 FARM_EMPTY_PAUSE = 1200
 # A kibo that got away from the throws at a spot: the spot again after this many seconds
@@ -2031,12 +2037,13 @@ class KiboFarmMixin(WalkLimitMixin):
         Returns:
             list[KiboPlate] | None: The plates, None if a plate is not surely plain or there is none
         """
-        from tasks.kibo.plate import guard_plates, has_label
         from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width, plate_word
         image = self.device.image
-        plates = [p for p in guard_plates(image) if has_label(image, p)]
+        plates = self.farm_kill_plates()
         if not plates:
             return None
+        # Until every one of them is read
+        before, self.kibo_unread_at = self.kibo_unread_at, time.time()
         for plate in plates:
             name = plate_name(image, plate)
             width = plate_name_width(image, plate)
@@ -2046,7 +2053,20 @@ class KiboFarmMixin(WalkLimitMixin):
             if plate_word(image, plate):
                 logger.info(f'Plate {plate} not surely plain: something is written above it')
                 return None
+        self.kibo_unread_at = before
         return plates
+
+    def farm_kill_plates(self):
+        """
+        Returns:
+            list[KiboPlate]: Every plate that has a word in whether something is struck: also at the edges of the
+                picture and at its very top, where a tall kibo right beside her has it, cut off or not
+        """
+        from tasks.combat.field import KIBO_START_AREA
+        from tasks.kibo.plate import guard_levels, guard_plates, has_label
+        image = self.device.image
+        plates = [plate for plate in guard_plates(image) if has_label(image, plate)]
+        return plates + guard_levels(image, area=KIBO_START_AREA, known=plates)
 
     def farm_kill_plain(self, spot):
         """
@@ -2056,6 +2076,10 @@ class KiboFarmMixin(WalkLimitMixin):
         every screenshot of the bout. Basic attacks only (skills and ultimates reach the kibo around); a second kibo
         coming into the fight stops them too. Anything not sure is left to star-link, and so is every species whose
         闪光 variant has no name of its own (shiny.FLASH_NAMED).
+
+        Nothing is struck for KIBO_QUIET seconds after a plate that was not read, here or on the look round, nor without
+        a scan from the mount that saw nothing special (special_clear_scan). On a client whose marker nobody saw yet
+        there is no such scan. All of that means a card, not a wait. A kibo whose plate no picture showed is not known.
 
         Returns:
             str: 'killed', 'unsure' (nothing attacked, or attacks stopped), 'none' (no kibo in sight)
@@ -2078,6 +2102,10 @@ class KiboFarmMixin(WalkLimitMixin):
             # one of these names is checked twice below
             return 'unsure'
         self.device.screenshot()
+        if not self.farm_kill_allowed(names):
+            return 'unsure'
+        # She was on the mount meanwhile, and what stands here may have walked
+        self.device.screenshot()
         first = self.farm_plates_plain(names)
         if first is None or self.farm_special_near():
             return 'unsure'
@@ -2090,6 +2118,8 @@ class KiboFarmMixin(WalkLimitMixin):
         limit = Timer(KILL_SECONDS).start()
         quiet = Timer(2, count=4)
         attack = Timer(KILL_ATTACK_INTERVAL)
+        # Where the plates were on the last look without a bar, when that was, and (x, y, when) of its bar
+        shown, read, known = [plate.icon for plate in second], time.time(), None
         try:
             for _ in self.loop():
                 if limit.reached():
@@ -2097,16 +2127,31 @@ class KiboFarmMixin(WalkLimitMixin):
                     return 'unsure'
                 if self.farm_special_near():
                     return 'unsure'
-                image = self.device.image
-                from tasks.kibo.plate import guard_plates, has_label
-                plates = [p for p in guard_plates(image) if has_label(image, p)]
+                image, now = self.device.image, time.time()
+                plates = self.farm_kill_plates()
                 if plates and self.farm_plates_plain(names) is None:
                     logger.warning('A plate not surely plain in the fight, attacks stop')
                     return 'unsure'
-                bars = enemy_bars(image)
+                # Those beside her too, half under the minimap
+                bars = enemy_bars(image, near=True)
                 if len(bars) > 1:
                     logger.warning('A second kibo joined the fight, attacks stop')
                     return 'unsure'
+                if bars:
+                    x, y = bars[0].x, bars[0].y
+                    before, at = ([known[:2]], known[2]) if known else (shown, read)
+                    off = min((math.dist(place, (x, y)) for place in before), default=math.inf)
+                    logger.info(f'Bar at {x}, {y}, {off:.0f} px from {"itself" if known else "a plate"} '
+                                f'{now - at:.1f}s ago, {len(plates)} of {len(shown)} plates')
+                    # With every plate still up it is the bar of one beside it that no look showed
+                    if (off > KILL_BAR_PX or now - at > KILL_BAR_SECONDS
+                            or not known and len(plates) >= len(shown)):
+                        logger.warning('Not surely the bar of the kibo that was read, attacks stop')
+                        return 'unsure'
+                    known = x, y, now
+                elif plates:
+                    # Calm again, or not hit yet
+                    shown, read, known = [plate.icon for plate in plates], now, None
                 if not plates and not bars:
                     quiet.start()
                     if quiet.reached():
@@ -2119,6 +2164,31 @@ class KiboFarmMixin(WalkLimitMixin):
                     attack.reset()
         finally:
             self.control_release()
+
+    def farm_kill_allowed(self, names):
+        """
+        The checks before the two looks at its plate, the quick ones first.
+
+        Returns:
+            bool: If something may be struck here at all
+        """
+        from tasks.combat.field import KIBO_QUIET
+        if time.time() - self.kibo_unread_at < KIBO_QUIET:
+            logger.info('A plate was not read a moment ago, no attack')
+            return False
+        if self.farm_plates_plain(names) is None or self.farm_special_near():
+            return False
+        if game_lang() not in SCAN_CLIENTS:
+            return False
+        # One from before the last fight, or from 30 m away, does not tell what is next to her now
+        before, self._special_clear = self._special_clear, None
+        clear = self.special_clear_scan()
+        if clear:
+            # It counts for this kibo alone
+            self._special_clear = before
+        else:
+            logger.info('No scan from the mount that saw nothing special, no attack')
+        return clear
 
     def farm_special_near(self):
         """
