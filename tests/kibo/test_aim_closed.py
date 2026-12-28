@@ -194,3 +194,56 @@ class TestClosed:
         assert not main.starlink_aim()
         assert main.device.touches[-1] == ('u',)
         assert main.device.log.count('frame') <= 4
+
+
+class Late(Screen):
+    """The picture is behind for so many looks. With the finger off the screen the connection is made anew then"""
+
+    def __init__(self, frames, looks):
+        super().__init__(frames)
+        self.looks, self.image_late = looks, 0.
+
+    def screenshot(self):
+        self.looks -= 1
+        self.image_late = 7. if self.looks >= 0 else .1
+        return super().screenshot()
+
+
+@pytest.mark.parametrize('cls', [KiboCatchUI, SpecialKiboCatch])
+class TestLate:
+    """Star-link mode on a picture of 7 s ago: she may be on the world HUD by now, where the press is an attack"""
+
+    def late(self, cls, frames, looks):
+        main = player(cls, frames)
+        main.device = Late(frames, looks)
+        return main
+
+    def test_no_press(self, cls, before, slow_looks):
+        main = self.late(cls, [before], 100)
+        assert main.aim_hold() is None
+        assert not main.device.touches and main.aim_late and not main.aim_knocked
+
+    def test_pressed_once_it_is_in_time(self, cls, before, slow_looks):
+        main = self.late(cls, [before], 2)
+        assert main.aim_hold() is not None
+        assert main.device.log[:3] == ['frame'] * 3 and main.device.touches[0][0] == 'd' and not main.aim_late
+
+    def test_it_was_closed(self, cls, before, after, slow_looks):
+        main = self.late(cls, [before, before, after], 2)
+        assert not main.starlink_aim()
+        assert not main.device.touches
+
+    def test_late_while_the_finger_is_down(self, cls, before):
+        main = player(cls, [before])
+        main.device = Late([before], 0)
+        looks = []
+
+        def screenshot(take=main.device.screenshot):
+            looks.append(1)
+            if len(looks) == 2:
+                main.device.looks = 100
+            return take()
+        main.device.screenshot = screenshot
+        assert not main.starlink_aim()
+        # Up on the red X, no throw
+        assert main.device.touches[-1][0] == 'u' and main.aim_late and not main.aim_knocked

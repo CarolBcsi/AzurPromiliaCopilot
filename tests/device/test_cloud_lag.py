@@ -13,7 +13,8 @@ from assets.kibo.catch.asset import STARLINK_EXIT
 from module.device import cloud_web
 from module.device.cloud_web import LAG_FRESH_WAIT, LAG_GIVE_UP, LAG_RECOVERY, CloudWebDevice
 from module.exception import GameNotRunningError
-from tasks.kibo.catch import AIM_LATE, AimStopped, KiboCatchUI
+from tasks.base.ui import PICTURE_LATE_SECONDS
+from tasks.kibo.catch import AimStopped, KiboCatchUI
 
 LOOK = 0.3
 IMAGE = np.zeros((720, 1280, 3), np.uint8)
@@ -194,7 +195,7 @@ class TestAim:
             self.looks.append('check')
 
     def test_late(self):
-        main, hold = self.Catch(AIM_LATE), MagicMock()
+        main, hold = self.Catch(PICTURE_LATE_SECONDS), MagicMock()
         with pytest.raises(AimStopped) as stopped:
             main.aim_screenshot()
         assert not main.looks

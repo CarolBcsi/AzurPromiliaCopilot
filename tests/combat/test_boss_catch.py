@@ -438,6 +438,30 @@ class TestFieldCatchHpAndShinyGuard:
         assert False in throttles and True in throttles
         assert not main._control_held
 
+    @pytest.mark.parametrize('late_looks, result', [(5, 'catch_ready'), (10 ** 6, 'timeout')])
+    def test_no_hit_by_a_late_picture(self, clock, monkeypatch, late_looks, result):
+        """70 % on a picture of 7 s ago: the hits since are not on it"""
+        from tasks.combat import field as cf
+        monkeypatch.setattr(time, 'time', lambda: 1_800_000_000. + clock.now * 0.2)
+        monkeypatch.setattr(cf, 'boss_name_ocr', lambda im: '森彩灵蝶')
+        looks, steps = [0], []
+
+        def next_frame():
+            looks[0] += 1
+            return make_boss_hp_frame(0.70 if looks[0] < 30 + late_looks + 10 else 0.27)
+
+        main = field(clock, next_frame)
+        main.is_picture_late = lambda: 30 <= looks[0] < 30 + late_looks
+        step = main.control_step
+
+        def spy(*args, **kwargs):
+            steps.append(looks[0])
+            return step(*args, **kwargs)
+        main.control_step = spy
+        res = main.field_fight(timeout=120, provoke=True, catch_hp=0.3, boss=WorldBoss.find('WorldBoss_1001004'))
+        assert res == result
+        assert [n for n in steps if n < 30] and not [n for n in steps if 30 <= n < 30 + late_looks]
+
     def test_no_hit_on_a_weakened_boss_before_its_bar_is_read(self, clock, monkeypatch):
         # The next fight after star-link mode did not open: its bar is hidden on the first looks and the combo still
         # counts. Below the mark one hit may kill it

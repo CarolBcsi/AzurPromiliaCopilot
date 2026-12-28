@@ -40,6 +40,7 @@ OPEN_GROUP, SAFE_GROUP = 23110, 105
 
 class Device:
     image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    image_late = 0.
 
     def __getattr__(self, item):
         return lambda *args, **kwargs: None

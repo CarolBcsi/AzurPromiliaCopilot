@@ -421,6 +421,7 @@ class KiboCollectMixin:
         for look in range(STOP_CATCHES * 2):
             before = time.time()
             self.knocked_out = 0
+            self.aim_late = False
             # A catch may have taken the last place but those of harder ones
             self._farm_spared = self.collect_spared()
             if look and self.throws_log and not any(self.collect_left(stop, goal)):
@@ -485,7 +486,7 @@ class KiboCollectMixin:
         if result == 'none' and (sighted or self.kibo_spot_sighted) or result in ('none', 'full') and beside:
             # Not an empty camp (live 12-25: 蓝角刺, 25 s of aiming, and it was booked as empty)
             return 'missed'
-        if result == 'none' and not self.knocked_out and (lying := self.farm_hidden_here(stop)):
+        if result == 'none' and not self.knocked_out and not self.aim_late and (lying := self.farm_hidden_here(stop)):
             self.collect_hidden(stop, lying)
             return 'hidden'
         # Knocked out before a card flew: a kibo is there, MISSED_VISITS counts it
@@ -986,8 +987,10 @@ class KiboCollectMixin:
                 break
             near_only = self.farm_near_only and result in ('none', 'hidden')
             # Nothing is known of the kibo of the stop beside a special kibo, with a bar that may be an enemy's, where a
-            # name was not read, where it may lie in disguise, and where a camp up high is not in sight
-            unknown = result in ('special', 'bar', 'unnamed', 'hidden') or result == 'none' and self.kibo_unsure()
+            # name was not read, where it may lie in disguise, where a camp up high is not in sight, and where the
+            # picture was seconds late
+            unknown = result in ('special', 'bar', 'unnamed', 'hidden') or result == 'none' and (
+                self.aim_late or self.kibo_unsure())
             self.collect_again.pop(stop.key, None)
             again = 0 if near_only else self.collect_uncounted(stop, state, result)
             if again:

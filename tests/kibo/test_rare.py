@@ -862,3 +862,26 @@ class TestWeaken:
             if not main._rare_hits_over:
                 main.rare_weaken()
         assert main.taps == 1 and main.hp == pytest.approx(.76)
+
+    def test_no_hit_by_a_late_picture(self, clock, monkeypatch):
+        monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
+        main = Hitter(Config('template'), (.06, .06, .06))
+        main.tick = lambda: clock.tick(.1)
+        main.is_picture_late = lambda: True
+        main.rare_weaken()
+        # Nor is it over, the next look may be in time
+        assert not main.taps and not main._rare_hits_over
+        main.is_picture_late = lambda: False
+        main.rare_weaken()
+        assert main.taps
+
+    def test_late_after_a_hit(self, clock, monkeypatch):
+        """The bar of before the hit is not its measure: no second hit goes by it"""
+        monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
+        main = Hitter(Config('template'), (.2, .2))
+        main.tick = lambda: clock.tick(.1)
+        main.is_picture_late = lambda: main.taps == 1
+        main.rare_bar = lambda: 1. if main.is_picture_late() else main.hp
+        main.goto = lambda *args: None
+        main.rare_weaken()
+        assert main.taps == 1

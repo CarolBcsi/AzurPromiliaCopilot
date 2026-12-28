@@ -103,6 +103,13 @@ def test_catch_counts_them(looks, touches):
     assert main.device.log == touches * 3 and main.opened == 3
 
 
+def test_a_late_look_stays_known():
+    # A visit catches twice at some spots, the second one in time says nothing about the first
+    main = Player(3)
+    main.aim_late = True
+    assert main.catch(card='blue') == 'none' and main.aim_late
+
+
 def test_knocked_out_while_the_cards_are_read():
     # The cards are fine, only this kibo is over
     main = Player(3)

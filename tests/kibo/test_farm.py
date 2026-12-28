@@ -316,6 +316,23 @@ class TestKiboFarmLoop:
                        sleep_fn=lambda sec: main.now.__setitem__(0, main.now[0] + sec))
         assert len(walks) == len(set(walks)) > 1 and not state.learned and not state.ready and not state.given_up
 
+    @pytest.mark.parametrize('late', [True, False])
+    def test_a_late_picture_is_no_empty_camp(self, tmp_path, late):
+        from tasks.kibo.farm import MISSED_RETRY_SECONDS, FarmState
+        main, state, visits = StubFarmKibo(tmp_path), FarmState(), []
+        main.kibo_farm_state = lambda: state
+
+        def visit(spot, **kwargs):
+            visits.append((spot.key, main.now[0]))
+            main.aim_late = late and len(visits) == 1
+            return 'none' if len(visits) == 1 else 'caught'
+        main.farm_wild_spot = visit
+        main.kibo_farm('柔风鹰', count=1, method='wild_only', now_fn=lambda: main.now[0],
+                       sleep_fn=lambda sec: main.now.__setitem__(0, main.now[0] + sec))
+        first, at = visits[0]
+        assert (first in state.learned) == (not late)
+        assert (state.ready[first] == at + MISSED_RETRY_SECONDS) == late
+
     def test_single_boss_shadie_loop_waits_respawn_and_hits_count(self, tmp_path):
         main = StubFarmKibo(
             tmp_path,
@@ -1233,6 +1250,26 @@ class TestFarmClocksAndShiny:
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []
         assert {'小浮蝶', '浮蝶', '幻蝶', '森彩灵蝶'} <= set(kibo.farm_plain_names(spot))
+
+    def test_no_attack_by_a_late_picture(self, monkeypatch):
+        """Who stands there now is not on it"""
+        kibo, looks, attacks = KiboCatch(config=Config('template', task='KiboCatch'), device=_FakeDev()), [], []
+
+        def late():
+            looks.append(1)
+            return len(looks) <= 5
+        monkeypatch.setattr(kibo, 'is_picture_late', late)
+        monkeypatch.setattr(kibo, 'field_attack', lambda taps=3: attacks.append(len(looks)))
+        monkeypatch.setattr(kibo, 'field_tap', lambda button: None)
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: ['p'])
+        # The first attack ends it
+        monkeypatch.setattr(kibo, 'farm_special_near', lambda: bool(attacks))
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: ['bar'])
+        monkeypatch.setattr('tasks.kibo.plate.guard_plates', lambda image: [])
+        spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
+                        position=(0., 0.), reborn_seconds=600)
+        assert kibo.farm_kill_plain(spot) == 'unsure'
+        assert attacks == [6]
 
     def test_kill_only_species_whose_flash_variant_has_a_name(self, monkeypatch):
         kibo = KiboCatch(config=Config('template', task='KiboCatch'), device=_FakeDev())

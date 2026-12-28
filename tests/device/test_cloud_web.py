@@ -503,3 +503,33 @@ class TestRecover:
                   for s in (self.OLD, self.ENDED, self.COMING, self.THERE)]
         # Before the first recovery each track is a new one
         assert json.loads(out.stdout) == [states[3], 'reconnected', *states]
+
+    def test_not_while_a_finger_is_down(self, tmp_path):
+        """A finger lifted from the throw button throws the card: the page neither lifts it nor connects anew"""
+        import json
+        import shutil
+        import subprocess
+
+        from module.device.cloud_patch import APC_RUNTIME_JS
+        if shutil.which('node') is None:
+            pytest.skip('node is not installed')
+        page = RECOVER_PAGE.split('const seen = [];')[0] + r"""
+const sent = [];
+global.PointerEvent = class { constructor(type, init) { Object.assign(this, init, { type }); } };
+video.dispatchEvent = (event) => sent.push(event.type);
+window.__apcWlcg.reconnectServer = () => sent.push('reconnect');
+__apcBridge.dispatchBatch([['d', 3, 1050, 530]]);
+const answers = [__apcBridge.recoverStream(true)];
+const held = [...sent];
+__apcBridge.dispatchBatch([['u', 3]]);
+answers.push(__apcBridge.recoverStream(true));
+console.log(JSON.stringify([answers, held, sent]));
+process.exit(0);
+"""
+        (tmp_path / 'runtime.js').write_text(APC_RUNTIME_JS)
+        (tmp_path / 'page.js').write_text(page)
+        out = subprocess.run(['node', str(tmp_path / 'page.js'), str(tmp_path / 'runtime.js')],
+                             capture_output=True, text=True, timeout=60)
+        assert out.returncode == 0 and out.stdout, out.stderr
+        assert json.loads(out.stdout) == [
+            ['busy', 'reconnected'], ['pointerdown'], ['pointerdown', 'pointerup', 'reconnect']]

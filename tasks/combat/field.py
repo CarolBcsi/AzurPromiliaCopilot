@@ -1278,7 +1278,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         next_gap_at = 0.
                         gap_lock_at = 0.
                 eff_final_hp = boss_hp
-                boss_unknown = catch_hp > 0 and boss_hp is None and (bar is not None or boss_was_read)
+                # So late it is the HP of seconds ago, the hits since may have taken it past its mark
+                boss_unknown = catch_hp > 0 and (
+                    self.is_picture_late() or boss_hp is None and (bar is not None or boss_was_read))
                 if catch_hp > 0 and eff_final_hp:
                     # The HP of a boss only goes down: a frame read as an upper bar (1.0) after its last bar showed
                     # 15 % let ultimates go and killed it (live 12-21, twice)

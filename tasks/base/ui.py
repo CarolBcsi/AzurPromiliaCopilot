@@ -17,6 +17,9 @@ from tasks.base.rescue import RescueHandler
 # A tap when it is there already hits the icon 角色 under it: live 12-24 the first one took 5.6 s, the second one after
 # 4.8 s opened that page
 CLOSE_AGAIN = 8
+# Seconds the picture may be behind the cloud game for an act that must not go by an old one, see LAG_RECOVERY in
+# module/device/cloud_web.py
+PICTURE_LATE_SECONDS = 5.
 
 
 class UI(RescueHandler):
@@ -198,6 +201,14 @@ class UI(RescueHandler):
         if page.parent is page_main and page.links.get(page.parent) in (MENU_CLOSE, MENU_BACK):
             return CLOSE_AGAIN
         return 4
+
+    def is_picture_late(self):
+        """
+        Returns:
+            bool: If the screenshot is seconds behind the cloud game: a hit or a throw goes at what was there then.
+                Always False where the device does not tell
+        """
+        return getattr(self.device, 'image_late', 0.) >= PICTURE_LATE_SECONDS
 
     def ui_goto(self, destination, skip_first_screenshot=True):
         """

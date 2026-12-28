@@ -1295,6 +1295,7 @@ class KiboCatch(
 
         sighted = refused = False
         self.knocked_out = 0
+        self.aim_late = False
         try:
             aggro_swept = False
             # One fight a spot, none with strict protection and none where a special kibo was seen: once it fights her
@@ -1408,9 +1409,9 @@ class KiboCatch(
         finally:
             found = sighted or caught > 0 or self.kibo_seen
             # Enemies next to the camp kept her from looking: that says nothing about its kibo
-            # and so does a camp up high that is not in sight
+            # and so does a camp up high that is not in sight, and an aim that ended because the picture was late
             if self.kibo_log is not None and spot is not None and (
-                    found or not (refused or self.knocked_out or self.kibo_unsure())):
+                    found or not (refused or self.knocked_out or self.aim_late or self.kibo_unsure())):
                 self.kibo_log.visit(spot, found)
                 self.kibo_log.save()
         return caught
