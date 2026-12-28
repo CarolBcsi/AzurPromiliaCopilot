@@ -88,6 +88,8 @@ class Crisis(Combat):
     _crisis_retry = False
     # The keys do not tell what the last direct result cost
     _keys_unsure = False
+    # The last combat() ended without a chest and its runs are counted: there was no 再次挑战
+    _crisis_direct = False
     # KeyRecord.pending() at the start of the task
     _crisis_pending = None
 
@@ -434,6 +436,7 @@ class Crisis(Combat):
                 self.combat_done = done + runs
                 self.combat_claimed += runs
                 self.combat_resource = after
+                self._crisis_direct = True
                 logger.info(f'Crisis without a chest: {runs} runs paid, keys {unpaid} before, {after} now')
                 return True
         # The record stays open, the next visit compares again
@@ -596,7 +599,7 @@ class Crisis(Combat):
         return self.crisis_tier_set(self.crisis_tier) and self.crisis_stage_set(self.crisis_stage)
 
     def _crisis_combat(self, limit):
-        self._keys_before, self._keys_unsure = None, False
+        self._keys_before, self._keys_unsure, self._crisis_direct = None, False, False
         try:
             done = self.combat(cost=self.crisis_stage.cost[0][2], limit=limit)
         finally:
@@ -914,6 +917,13 @@ class Crisis(Combat):
             self.config.task_delay(minute=SURPRISE_LOOK, server_update=True)
             return
         done = self._crisis_combat(limit)
+        runs = self.combat_claimed
+        # Each run without a chest ends the combat, the others start here again. A limit of 0 is all keys
+        while self._crisis_direct and (not limit or runs < limit) and not turn_stopped(self.config):
+            if not self.combat_reopen():
+                break
+            done += self._crisis_combat(limit and limit - runs)
+            runs += self.combat_claimed
         if done:
             self.combat_call_quests()
         if self.combat_defeated:

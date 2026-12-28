@@ -79,8 +79,13 @@ class Main(StubCrisis):
             self.keys[411] -= 1
         if how.startswith('stuck'):
             raise GameStuckError('Wait too long')
+        if how == 'lost':
+            return False
         self.combat_result = 'won'
         return True
+
+    def combat_defeat_exit(self):
+        pass
 
     def appear(self, button, interval=0, similarity=None):
         return False
@@ -227,6 +232,36 @@ class TestDirect:
             main.shown = [main.keys[411]] * 4
             return execute()
         main.combat_execute = late
+        main.run()
+        assert main.fought == 2 and main.config.CrisisRunsToday.Value == 2
+
+    @pytest.mark.parametrize('use, runs, keys, today, fought', [
+        ('fixed', 3, 8, 0, 3), ('fixed', 3, 8, 1, 2),
+        # Fewer keys than runs, and 0 for all of them
+        ('fixed', 5, 2, 0, 2), ('fixed', 0, 4, 0, 4),
+        # Monday: one is kept for each day after it
+        ('auto', 1, 8, 0, 2)])
+    def test_all_runs_of_a_chosen_stage(self, day, monkeypatch, use, runs, keys, today, fought):
+        # Without a chest there is no 再次挑战: the next run starts at the page again
+        monkeypatch.setattr(crisis, 'server_date', lambda: datetime(2026, 12, 28).date())
+        main = Main(keys=keys, fights=['direct'] * 9, runs=runs, today=today)
+        main.config.Crisis.KeyUse = use
+        main.run()
+        assert main.fought == fought and main.keys[411] == keys - fought
+        assert main.config.CrisisRunsToday.Value == today + fought
+        assert main.delays == [{'server_update': True}] and record(day, main).pending() is None
+
+    @pytest.mark.parametrize('fights, fought, today', [
+        # The keys do not tell, a defeat
+        (['direct', 'free'], 2, 1), (['direct', 'lost'], 2, 1), (['free'], 1, 0), (['lost'], 1, 0)])
+    def test_a_chosen_stage_stops(self, day, fights, fought, today):
+        main = Main(keys=8, fights=fights + ['direct'] * 5, runs=5)
+        main.run()
+        assert main.fought == fought and main.config.CrisisRunsToday.Value == today
+
+    def test_a_chosen_stage_when_apc_stops(self, day, monkeypatch):
+        main = Main(keys=8, fights=['direct'] * 5, runs=5)
+        monkeypatch.setattr(crisis, 'turn_stopped', lambda config: main.fought >= 2)
         main.run()
         assert main.fought == 2 and main.config.CrisisRunsToday.Value == 2
 
