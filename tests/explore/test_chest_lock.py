@@ -1,0 +1,174 @@
+"""T17 神圣宝箱: the lock is picked on a page that behaves by the game's data"""
+import random
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+import pytest
+
+from assets.explore.lock.asset import LOCK_CHECK, LOCK_CLOSE, LOCK_KEY
+from module.base.button import get_button
+from tasks.explore.minigames import chest_lock as lock
+from tasks.explore.minigames import runner
+from tasks.explore.minigames.data import _all_specs_index, minigame_spec
+from tasks.map.world.world import DONE, FAILED, SKIP
+
+BLUE, DARK = (216, 230, 245), (120, 120, 122)
+
+
+class Game:
+    """
+    The page as 20098 showed it, drawn with the templates.
+
+    Args:
+        delay: Seconds from a touch to the game, and from the game to its picture, together
+        age: Seconds of them that a picture is old
+        strict: If one miss closes the page and the seal has to be touched again
+        after: Units a second the key runs after a hit
+        look: Seconds between two pictures
+    """
+
+    def __init__(self, pid, monkeypatch, delay=.15, age=.06, strict=False, after=None, look=.18, seed=0, stuck=False):
+        self.speed, self.zones = lock.LOCKS[pid]
+        self.delay, self.age, self.strict, self.after, self.look_ = delay, age, strict, after, look
+        self.random, self.stuck = random.Random(seed), stuck
+        self.now, self.shown, self.unlocked, self.opened = 1000., False, False, 0
+        self.presses, self.touches, self.clicks = 0, [], []
+        monkeypatch.setattr(lock.time, 'time', lambda: self.now)
+        monkeypatch.setattr(lock, 'Timer', lambda limit, count=0: SimpleNamespace(limit=limit))
+        monkeypatch.setattr(runner, 'find_safe_interact_row',
+                            lambda image, keywords: ('调查', 'ROW') if not self.unlocked else None)
+        self.device = SimpleNamespace(image=None, frame_time=None, click=self.click, stuck_record_clear=lambda: None,
+                                      screenshot_interval_set=lambda *a: None)
+        self.joystick = SimpleNamespace(tap=self.tap)
+        self.open()
+
+    def open(self):
+        self.shown, self.met, self.opened, self.keyed = True, set(), self.opened + 1, (self.now, 0.)
+
+    def click(self, button):
+        self.clicks.append(str(button))
+        assert button == 'ROW' and not self.shown
+        self.open()
+
+    def tap(self, point, delay_ms=0):
+        x1, y1, x2, y2 = LOCK_CHECK.button
+        assert x1 < point[0] < x2 and y1 < point[1] < y2 and delay_ms >= 0
+        self.touches.append(self.now + delay_ms / 1000. + self.delay - self.age + self.random.gauss(0, .01))
+
+    def place(self, when):
+        """Units upwards from the middle, at a time of the game"""
+        begun, at = self.keyed
+        return lock.LINE / 2. * float(lock.wave(at + (when - begun) * self.speed / (2. * lock.LINE)))
+
+    def press(self, when):
+        self.presses += 1
+        place = self.place(when)
+        hit = {z for z in self.zones if abs(z[0] - place) <= z[1] / 2.} - self.met
+        self.met |= hit
+        if hit and self.after:
+            self.keyed, self.speed = (when, self.keyed[1] + (when - self.keyed[0]) * self.speed / (2 * lock.LINE)
+                                      ), self.after
+        if len(self.met) == len(self.zones):
+            self.unlocked, self.shown = True, False
+        elif not hit and self.strict:
+            self.shown = False
+
+    def screenshot(self):
+        self.now += self.look_ * self.random.uniform(.7, 1.5)
+        for touch in [t for t in self.touches if t <= self.now]:
+            self.touches.remove(touch)
+            if self.shown and not self.stuck:
+                self.press(touch)
+        # Taken a moment ago, and what it shows is older by the way to here
+        self.device.frame_time = self.now - .02
+        self.device.image = np.zeros((720, 1280, 3), np.uint8)
+        if self.shown:
+            self.device.image = self.draw(self.device.frame_time - self.age)
+
+    def draw(self, when):
+        image = np.full((720, 1280, 3), 190, np.uint8)
+        image[113:605, 932:955] = DARK
+        for zone in self.zones:
+            top, bottom = (round(lock.MIDDLE - (zone[0] + side * zone[1] / 2.) * lock.UNIT) for side in (1, -1))
+            image[top:bottom, 936:952] = (250, 214, 120) if zone in self.met else BLUE
+        for button in (LOCK_CHECK, LOCK_CLOSE):
+            x1, y1, x2, y2 = get_button(button).templates[0].area
+            image[y1:y2, x1:x2] = get_button(button).templates[0].image
+        ring = get_button(LOCK_KEY).templates[0].image
+        top = round(lock.MIDDLE - self.place(when) * lock.UNIT) - lock.SHAFT
+        image[top:top + ring.shape[0], 866:866 + ring.shape[1]] = ring
+        image[top + lock.SHAFT - 5:top + lock.SHAFT + 6, 928:985] = 240
+        return image
+
+    def loop(self, skip_first=True, timeout=None):
+        end = self.now + getattr(timeout, 'limit', timeout)
+        if not skip_first and self.device.image is not None:
+            yield
+        while self.now < end:
+            self.screenshot()
+            yield
+
+    def appear(self, button):
+        if button not in (LOCK_CHECK, LOCK_CLOSE):
+            return False
+        return bool(get_button(button).match(self.device.image))
+
+    def appear_then_click(self, button, interval=0):
+        if self.appear(button):
+            self.clicks.append(str(button))
+            self.shown = False
+            return True
+        return False
+
+    def is_in_main(self):
+        return not self.shown
+
+    def field_special_kibo(self):
+        return None
+
+
+def test_every_sealed_chest_has_its_lock():
+    sealed = {pid for pid, spec in _all_specs_index()[1].items() if spec.type == 17}
+    assert sealed == set(lock.LOCKS) and len(sealed) == 12
+    for _, zones in lock.LOCKS.values():
+        ends = sorted((place - size / 2., place + size / 2.) for place, size in zones)
+        assert all(a[1] <= b[0] + 20. for a, b in zip(ends, ends[1:]))
+        assert ends[0][0] >= -lock.LINE / 2. and ends[-1][1] <= lock.LINE / 2.
+
+
+@pytest.mark.parametrize('pid', sorted(lock.LOCKS))
+@pytest.mark.parametrize('kwargs', [
+    dict(), dict(strict=True), dict(delay=.2, strict=True), dict(delay=.08), dict(after=180), dict(after=1000),
+    dict(look=.35, delay=.25)])
+def test_the_lock_opens(monkeypatch, pid, kwargs):
+    game = Game(pid, monkeypatch, seed=pid, **kwargs)
+    game.screenshot()
+    assert lock.pick_lock(game, minigame_spec(pid)) == DONE
+    assert game.unlocked and str(LOCK_CLOSE) not in game.clicks
+
+
+def test_a_lock_that_never_answers_is_left_by_the_x(monkeypatch):
+    game = Game(20098, monkeypatch, stuck=True)
+    game.screenshot()
+    assert lock.pick_lock(game, minigame_spec(20098)) == FAILED
+    assert game.clicks == [str(LOCK_CLOSE)] and not game.shown
+
+
+def test_a_lock_without_data_is_left(monkeypatch):
+    game = Game(20098, monkeypatch)
+    game.screenshot()
+    assert lock.pick_lock(game, SimpleNamespace(id=1)) == SKIP
+    assert not game.presses and not game.shown
+
+
+def test_the_page_of_20098():
+    image = cv2.cvtColor(cv2.imread('collection/explore/chest_lock/low.webp'), cv2.COLOR_BGR2RGB)
+    assert lock.key_row(image) == pytest.approx(582., abs=2.)
+    assert get_button(LOCK_CHECK).match(image) and get_button(LOCK_CLOSE).match(image)
+    for zone in lock.LOCKS[20098][1]:
+        top, bottom = (round(v) for v in lock.zone_rows(zone))
+        # The key runs over the lowest one
+        assert np.median(image[top:bottom, 940:947]) > 200
+        assert (lock.zone_colour(image, zone, 582.) > 200).all()
+        assert image[top - 12:top - 8, 940:947].max() < 180

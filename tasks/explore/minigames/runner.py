@@ -1486,57 +1486,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
         return clear_stronghold(self, spec)
 
-    def _t17_wait_for_spawned_guardians(self, wait_s: float = 2.8) -> bool:
-        """
-        Poll up to `wait_s` after triggering a `6021400` seal to check whether hostile guardians
-        actually spawned before invoking `field_fight`, preventing blind `WALK_SPIRAL` sprints off
-        elevated pillars (`PL=62061`) or out of unlocked chambers (`PL=62056`) when no enemies exist.
-        """
-        if 'field_fight' in self.__dict__:
-            return True
-        img = getattr(getattr(self, 'device', None), 'image', None)
-        if img is None or not isinstance(getattr(img, 'ndim', None), int):
-            return False
-        from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
-        from tasks.combat.enemy import enemy_bars
-        from tasks.combat.field import FIGHT_LOCKON
-
-        wait = Timer(wait_s, count=3).start()
-        lock_tapped = False
-        for _ in self.loop(timeout=wait_s + 3.0):
-            if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
-                return True
-            if not self.is_in_main():
-                if wait.reached():
-                    break
-                continue
-            cur = self.device.image
-            if (
-                enemy_bars(cur)
-                or (hasattr(self, 'is_auto_fighting') and self.is_auto_fighting())
-                or (hasattr(self, 'is_combo') and self.is_combo())
-                or boss_hp_ratio(cur) is not None
-                or boss_active_layer_ratio(cur) is not None
-            ):
-                return True
-            if (
-                not lock_tapped
-                and hasattr(self, 'field_tap')
-                and not (hasattr(self, 'field_kibo_plates') and self.field_kibo_plates())
-            ):
-                lock_tapped = True
-                self.field_tap(FIGHT_LOCKON)
-            if wait.reached():
-                break
-        return False
-
     def solve_t17_sacred_chest(self, spec: MinigameSpec) -> str:
         """
         Type 17 (`神圣宝箱`, 12 instances):
         Every `T17` pairs `50040 神圣宝箱` (`btnName='神圣宝箱'`) with `6021400` (`tag='lock'`, `'调查'`).
         If the chest is already unsealed (`神圣宝箱` / `开启宝箱`), open it directly; otherwise trigger the
-        `6021400` seal (`'调查'`), fight only if guardians actually spawn (never blind `provoke=True` sprints
-        off elevated pillars or out of unlocked chambers), and open `50040 神圣宝箱`.
+        `6021400` seal (`'调查'`), play its lock (`chest_lock.py`; nothing else is behind any of the twelve) and open
+        `50040 神圣宝箱`.
         """
         self._mg_dismount()
         locks = spec.objects_by_spawner(6021400)
@@ -1579,26 +1535,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 self.close_overlay_to_main(timeout=8.0, settle=0.6)
             return self._mg_claim_all_rewards(spec, require_chest=True)
         if lock_trig is not None:
-            self._mg_settle(1.5)
-            if not self.is_in_main():
-                self._mg_dismiss_intro(start_drawer=True)
-            if not self.is_in_main():
+            from tasks.explore.minigames.chest_lock import lock_opens, pick_lock
+
+            if lock_opens(self):
+                result = pick_lock(self, spec)
+                if result != DONE:
+                    return result
+            elif not self.is_in_main():
                 self.close_overlay_to_main(timeout=6.0, settle=0.5)
-        else:
-            res = self._mg_claim_all_rewards(spec, require_chest=True)
-            if res == DONE:
-                return DONE
-        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
-            return SKIP
-        if self._t17_wait_for_spawned_guardians(wait_s=2.8):
-            fight_res = self.field_fight(provoke=False, timeout=100, shiny_action='abort')
-            if fight_res in FIELD_REFUSED:
-                return SKIP
-            if fight_res in ('retreat', 'timeout'):
-                return FAILED
-            self._mg_settle(1.2)
-            if not self.is_in_main():
-                self.close_overlay_to_main(timeout=8.0, settle=0.6)
         return self._mg_claim_all_rewards(spec, require_chest=True)
 
     def solve_t03_enemy_camp(self, spec: MinigameSpec) -> str:
