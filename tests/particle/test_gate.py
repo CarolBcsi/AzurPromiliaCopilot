@@ -310,19 +310,18 @@ def test_the_star_tells_what_an_attack_hits(monkeypatch, seen, star, own):
 
 
 @pytest.mark.parametrize('look, own', [
-    # Its plate is above the picture, or flickers
-    (({}, STAR, 1.), True),
-    (({BESIDE: OTHER_ID}, STAR, 1.), True),
-    (({}, (660, 420), 1.), True),
-    # Another place, a while later, the lock is gone, or a plate is not read
+    (({OVER: OWN_ID}, STAR, 1.), True),
+    # Its plate is above the picture, or flickers: it may as well be another one that is locked on now
+    (({}, STAR, 1.), False),
+    (({BESIDE: OTHER_ID}, STAR, 1.), False),
+    (({}, (660, 420), 1.), False),
+    # Another place, the lock is gone, or a plate is not read
     (({}, (980, 420), 1.), False),
-    (({}, STAR, farm.OWN_SECONDS + 1), False),
     (({}, None, 1.), False),
     (({BESIDE: 0}, STAR, 1.), False),
-    # Another one is locked on now
     (({OVER: OTHER_ID}, STAR, 1.), False),
 ])
-def test_what_was_read_on_the_locked_kibo_counts_a_while(monkeypatch, look, own):
+def test_what_was_read_on_the_look_before_does_not_count(monkeypatch, look, own):
     _, results = _start(monkeypatch, [({OVER: OWN_ID}, STAR, 1.), look])
     assert [result for _, result in results] == [True, own]
 

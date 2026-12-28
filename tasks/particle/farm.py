@@ -58,6 +58,7 @@ from tasks.home.base import home_coin_guide
 from tasks.kibo.farm import BOSS_DAILY_LIMIT, BossDailyRecord, species_family
 from tasks.kibo.kibo import FOCAL_PX
 from tasks.kibo.plate import plate_over, plate_scale
+from tasks.kibo.plate_tracks import LINK_SCALE
 from tasks.kibo.plate_view import OPEN_X, is_plate_covered, plate_after, plate_turn
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
 from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES
@@ -130,6 +131,10 @@ UNSURE_APART = .5
 # (12-25, 12-26). Later than that 3 of 70 were
 SOON_SECONDS = 2.5
 SOON_PX = 200
+# A plate this far up may leave the picture through the top while its kibo stands right next to her (小黑小白): one look
+# at a plate near its place does not answer for it. On 12-28 08:58 such a kibo showed its plate on the look right before
+# the hit only, the plate of one farther off ended the wait, and the hit landed on the one that was never read
+HIGH_PX = 130
 # With one plate less this many px to its sides it may stand behind another one, which came to its place. While she
 # stands still 99 of 100 plates move less than 308 px to a side from one look to the next (202 of 12-24 and 12-25)
 CROWD_PX = 300
@@ -302,6 +307,19 @@ class UnsurePlate:
     word: bool = False
     reads: int = 0
     read_at: float = 0.
+    # If it was once so far up that it may have left through the top
+    high: bool = False
+
+    def is_like(self, size):
+        """
+        Returns:
+            bool: If a plate of this size may be this one: that of a kibo farther off is smaller. It is larger only
+                where she walked up to it. Without a size nothing tells them apart, where it matters (HIGH_PX) it is
+                another one
+        """
+        if not self.size or not size:
+            return not self.high
+        return self.size <= LINK_SCALE * size and (self.y is None or size <= LINK_SCALE * self.size)
 
     def is_at(self, icon):
         return (self.x is not None and abs(icon[0] - self.x) <= UNSURE_PX
@@ -372,6 +390,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     _particle_kept_walks = 0
     # The plates that were not read and hold the fight back, and how often she looked again from this place
     _particle_unsure: tuple[UnsurePlate, ...] = ()
+    # Plates near the top that were read, but not for as long as the word SPECIAL may take to come (particle_new_look)
+    _particle_new: tuple[UnsurePlate, ...] = ()
     _particle_stays = 0
     # _field_kibo_at when the camp began
     _particle_quiet_before = 0.
@@ -698,7 +718,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_same_at = 0.
         self._particle_own = self._particle_target = self._particle_target_star = None
         self._particle_kept, self._particle_kept_walks = None, 0
-        self._particle_unsure, self._particle_stays = (), 0
+        self._particle_unsure, self._particle_new, self._particle_stays = (), (), 0
         self._particle_quiet_before = self._field_kibo_at
         self._particle_clear_at, self._particle_clear_place, self._particle_named = 0., None, False
         self._particle_pauses = self._particle_passed = self._particle_second = 0
@@ -807,12 +827,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_shown = seen
         self.particle_sheet_add(seen)
         unsure = gate.filter(self, seen, star=star, tags=False)
-        names = [gate.reading(self.device.image, plate)[1:] for plate in seen]
-        special = 'SPECIAL' if gate.is_word_shown(self.device.image) else \
-            next((name or 'SPECIAL' for name, why in names if why == 'special'), None)
-        if special is not None:
-            self._particle_why['a special name'] += 1
-            raise ParticleSpecialStop(('name', special))
+        names = self.particle_special_look(seen)
         now = time.time()
         self._particle_since = self._particle_since or now
         if not self._particle_step[1]:
@@ -854,6 +869,26 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             # Nobody is left to strike
             self._field_own, self._field_idle = False, True
         return unsure
+
+    def particle_special_look(self, seen):
+        """
+        Args:
+            seen (list[KiboPlate]): Every plate of this look, after gate.look()
+
+        Returns:
+            list[tuple[str, str]]: Name and why it is not read, of each
+
+        Raises:
+            ParticleSpecialStop: If one names a special kibo, or the word SPECIAL is on the screen
+        """
+        gate, image = self._particle_gate, self.device.image
+        names = [gate.reading(image, plate)[1:] for plate in seen]
+        special = 'SPECIAL' if gate.is_word_shown(image) else \
+            next((name or 'SPECIAL' for name, why in names if why == 'special'), None)
+        if special is not None:
+            self._particle_why['a special name'] += 1
+            raise ParticleSpecialStop(('name', special))
+        return names
 
     def particle_fell_look(self, image):
         """
@@ -1158,6 +1193,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         """
         if self._particle_gate is not None:
             self._particle_gate.tracks.moved()
+        self._particle_new = ()
         for plate in self._particle_unsure:
             plate.shown = 0.
 
@@ -1177,9 +1213,44 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     def field_start_held(self):
         began = time.time()
         held = super().field_start_held()
+        if held in ('', 'new plate', 'word'):
+            held = self.particle_last_look() or held
         self._particle_held[held or 'hit'] += 1
         self._particle_held_seconds += time.time() - began
         return held
+
+    def particle_last_look(self):
+        """
+        The picture right before the hit, read like every look before it. What was read a moment ago is no reason to
+        hit: another kibo may be locked on now. A plate that only this picture shows is remembered as well, on the next
+        one it may be above the picture (HIGH_PX).
+
+        Returns:
+            str: What holds the hit back, '' if nothing does
+
+        Raises:
+            ParticleSpecialStop: If a plate names a special kibo
+        """
+        gate, image = self._particle_gate, self.device.image
+        if gate is None or self._particle_clear:
+            return ''
+        seen, star = super().field_kibo_plates(), lock_star(image)
+        gate.look(image, self.particle_shown_at(), seen)
+        gate.filter(self, seen, star=star, tags=False)
+        self.particle_special_look(seen)
+        doubt = [plate for plate in seen if not gate.species(image, plate)]
+        if doubt:
+            self._field_kibo_at = now = time.time()
+            for plate in doubt:
+                x, y = plate.icon
+                self._particle_unsure = tuple(other for other in self._particle_unsure if not other.is_at((x, y))) + (
+                    UnsurePlate(x, y, sum(abs(other.icon[0] - x) <= CROWD_PX for other in seen), now,
+                                self.particle_shown_at(), plate_scale(image, plate),
+                                word=gate.reading(image, plate)[2] == 'word', high=y <= HIGH_PX),)
+        self.particle_new_look(seen)
+        if doubt:
+            return 'a plate not read'
+        return '' if seen and gate.own else 'its own not locked on'
 
     def field_attack(self, taps=3):
         if not self._field_starting:
@@ -1241,9 +1312,10 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             star (tuple[int, int] | None): lock_star()
 
         Returns:
-            bool: If what an attack hits is surely an ordinary kibo of a camp: by its plate on this look, or on one
-                before with the lock still on it. Never with a plate in the picture that was not read, unless nothing
-                special can be here (particle_clear_look)
+            bool: If what an attack hits is surely an ordinary kibo of a camp, by its plate on this look. One read a
+                moment ago does not count: the lock may have gone over to a tall kibo next to her, whose plate is above
+                the picture. Never with a plate in the picture that was not read, unless nothing special can be here
+                (particle_clear_look)
         """
         gate = self._particle_gate
         self._particle_aim, self._particle_blind = None, False
@@ -1261,10 +1333,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             if star is not None:
                 self._particle_own = time.time(), star
             return True
-        if self._particle_own is None or star is None or seen and not gate.sure:
-            return False
-        since, place = self._particle_own
-        return time.time() - since <= OWN_SECONDS and math.dist(place, star) <= OWN_STAR_PX
+        return False
 
     def particle_keep_look(self, seen, star):
         """
@@ -1368,21 +1437,27 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         doubt = [plate.icon for plate in seen if plate.icon not in read]
         shown = self.particle_shown_at()
         waited = [plate for plate in self._particle_unsure if now - plate.at <= KIBO_QUIET]
+        sizes = {plate.icon: plate_scale(image, plate) for plate in seen if waited or plate.icon in doubt}
         left = [plate for plate in waited if not any(plate.is_at(icon) for icon in doubt)
-                and not (seen and self.is_particle_read(plate, read, doubt))]
+                and not (seen and self.is_particle_read(plate, read, doubt, sizes))]
         if not doubt and not gate.doubt and len(read) >= gate.tracks.most:
             # As many as ever since she stands here, all of them read: one look is enough soon after it
-            left = [plate for plate in left if plate.word or shown - plate.shown > SOON_SECONDS
-                    or not plate.is_near(read)]
+            left = [plate for plate in left if plate.word or plate.high or shown - plate.shown > SOON_SECONDS
+                    or not plate.is_near([icon for icon in read if plate.is_like(sizes[icon])])]
         words = [plate.icon for plate in seen if gate.reading(image, plate)[2] == 'word']
-        sizes = {plate.icon: plate_scale(image, plate) for plate in seen if plate.icon in doubt}
         for x, y in doubt:
             before = [plate for plate in waited if plate.is_at((x, y))]
             if unsure or before:
                 plate = UnsurePlate(x, y, 0, now if unsure else max(plate.at for plate in before), shown, sizes[x, y])
                 plate.crowd = max([len(plate.crowd_of(read + doubt)), *(other.crowd for other in before)])
                 plate.word = (x, y) in words or any(other.word for other in before)
+                plate.high = y <= HIGH_PX or any(other.high for other in before)
                 left.append(plate)
+        gone = self.particle_new_look(seen)
+        if gone and not self._particle_clear:
+            logger.info(f'Camp: the plate at {gone[0].x}, {gone[0].y} is gone before it could show a word above it')
+            self._field_kibo_at = now
+            left += gone
         self._particle_unsure = tuple(left)
         if waited and not left:
             logger.info('The plates that were not read are read now')
@@ -1436,25 +1511,44 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         # Not read and turned away from: it holds the fight back like any other, also where the camp's own ones stand
         self._field_kibo_at = now = time.time()
         if not any(plate.is_at((x, y)) for plate in self._particle_unsure):
-            self._particle_unsure += UnsurePlate(x, y, crowd, now, self.particle_shown_at(), size),
+            self._particle_unsure += UnsurePlate(x, y, crowd, now, self.particle_shown_at(), size, high=y <= HIGH_PX),
         self.particle_let_go()
         degree = plate_turn(x, size, OPEN_X)
         logger.info(f'Camp: something is in front of the plate at {x}, {y}, size {size:.1f}, turn {degree:.0f} degrees')
         self.particle_turn_seen(degree)
         self._particle_covers += size and plate_after(x, y, size, degree) or (None, None),
 
-    def is_particle_read(self, plate, read, doubt):
+    def particle_new_look(self, seen):
+        """
+        A plate near the top that was read once, a moment after it came, and is gone while she stands still: the word
+        SPECIAL would have come later and above the picture. It counts as one that was not read.
+
+        Returns:
+            tuple[UnsurePlate, ...]: Those that are gone
+        """
+        gate, image, now, shown = self._particle_gate, self.device.image, time.time(), self.particle_shown_at()
+        gone = tuple(plate for plate in self._particle_new
+                     if not any(plate.is_at(other.icon) for other in seen))
+        self._particle_new = tuple(
+            UnsurePlate(*plate.icon, sum(abs(other.icon[0] - plate.icon[0]) <= CROWD_PX for other in seen), now, shown,
+                        plate_scale(image, plate), word=True, high=True)
+            for plate in seen
+            if plate.icon[1] <= HIGH_PX and gate.species(image, plate) and not gate.is_proven(image, [plate]))
+        return gone
+
+    def is_particle_read(self, plate, read, doubt, sizes):
         """
         Args:
             plate (UnsurePlate):
             read (list[tuple[int, int]]): Places of the plates of this look that surely name an ordinary kibo
             doubt (list[tuple[int, int]]): Those of the others
+            sizes (dict): Size of the plate at each place, 0 or None if that is not known
 
         Returns:
             bool: If the looks up to this one tell that it was a plate of an ordinary kibo
         """
-        if (not any(plate.is_at(icon) for icon in read) or plate.crowd_of(doubt)
-                or len(plate.crowd_of(read)) < plate.crowd):
+        here = [icon for icon in read if plate.is_at(icon) and plate.is_like(sizes[icon])]
+        if not here or plate.crowd_of(doubt) or len(plate.crowd_of(read)) < plate.crowd:
             plate.reads = 0
             return False
         shown = self.particle_shown_at()
@@ -1462,7 +1556,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if plate.reads == 1:
             plate.read_at = shown
         # It may walk a little
-        plate.x, plate.y = min((icon for icon in read if plate.is_at(icon)), key=lambda icon: abs(icon[0] - plate.x))
+        plate.x, plate.y = min(here, key=lambda icon: abs(icon[0] - plate.x))
         return plate.reads >= UNSURE_LOOKS and shown - plate.read_at >= UNSURE_APART
 
     def is_particle_stay(self):
