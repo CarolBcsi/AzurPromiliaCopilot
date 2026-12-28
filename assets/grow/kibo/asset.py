@@ -71,6 +71,18 @@ FEED_REFUND = Asset(
         ),
     )
 )
+# 奇波喂食: the pencil behind the name of the kibo, wherever the name ends
+FEED_RENAME = Asset(
+    path=_path_, name='FEED_RENAME',
+    search=(900, 106, 1148, 140),
+    similarity=0.75,
+    template=lambda: (
+        Template(
+            area=(998, 112, 1014, 134), color=(216, 217, 225)
+            # source='~01_feed.webp'
+        ),
+    )
+)
 # 奇波喂食, the fruits: the label 经验果实
 FRUIT_CHECK = Asset(
     path=_path_, name='FRUIT_CHECK',
@@ -85,7 +97,8 @@ FRUIT_CHECK = Asset(
         ),
     )
 )
-# 奇波喂食, the fruits: the - of a card with fruits given, the cream badge with its bar only (its place on the card varies)
+# 奇波喂食, the fruits: the - of a card with fruits given, the cream badge with its bar only (its place varies).
+# Only to be searched on the list: the ー of a JP kibo name is one too (モルフォーレ 0.86)
 FRUIT_MINUS = Asset(
     path=_path_, name='FRUIT_MINUS',
     search=(15, 95, 580, 360),
@@ -157,7 +170,8 @@ MENU_GOTO_KIBO = Asset(
         ),
     )
 )
-# 编队, here the kibo of a team member: the title. JP: cut close, the scene behind it and the kibo in front of that move
+# 编队, here the kibo of a team member: the title. JP: cut close, what is behind it and the kibo in front move.
+# The third has a wing behind it, the first two came to 0.85 there (12-28)
 TEAM_CHECK = Asset(
     path=_path_, name='TEAM_CHECK',
     match=Template.match_template_luma,
@@ -173,6 +187,10 @@ TEAM_CHECK = Asset(
         Template(
             lang='jp', frame=2, area=(36, 22, 124, 54), color=(122, 134, 128)
             # source='~jp_team_tree.webp'
+        ),
+        Template(
+            lang='jp', frame=3, area=(36, 22, 124, 54), color=(148, 175, 188)
+            # source='~jp_team_wing.webp'
         ),
     )
 )

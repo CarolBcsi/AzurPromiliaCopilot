@@ -1700,15 +1700,15 @@
     "FactorFruit": {
       "zh-CN": {
         "name": "因子果实",
-        "help": "只喂方案点名的或游戏推荐的因子，方案点名的先喂。奇波还有空位、没有同类同级或更好的因子时才喂。喂下的因子会占掉 8 个位置中的 1 个，APC 不会撤掉或替换它。"
+        "help": "只喂方案点名的或游戏推荐的因子，方案点名的先喂。奇波还有空位、没有同类同级或更好的因子时才喂。喂下的因子会占掉 8 个位置中的 1 个，APC 不会撤掉或替换它。日服还没有开放：打开后只在日志里提醒。"
       },
       "en-US": {
         "name": "Factor fruits",
-        "help": "Feeds only factors the plan names or the game recommends, those of the plan first, into a free slot, when the kibo has no equal or better factor of that kind. A factor that was fed takes one of the eight slots; APC cannot take it back and never replaces one."
+        "help": "Feeds only factors the plan names or the game recommends, those of the plan first, into a free slot, when the kibo has no equal or better factor of that kind. A factor that was fed takes one of the eight slots; APC cannot take it back and never replaces one. Not open on JP yet: there it only says so in the log."
       },
       "ja-JP": {
         "name": "因子の実",
-        "help": "計画が指定した因子、またはゲームが推奨する因子だけを与え、計画の因子を優先します。空き枠があり、同じ種類で同じかより良い因子がないときだけ与えます。与えた因子は8枠のうち1枠を使い、APCが取り消したり入れ替えたりすることはありません。"
+        "help": "計画が指定した因子、またはゲームが推奨する因子だけを与え、計画の因子を優先します。空き枠があり、同じ種類で同じかより良い因子がないときだけ与えます。与えた因子は8枠のうち1枠を使い、APCが取り消したり入れ替えたりすることはありません。日本版ではまだ開放していません。ON にしてもログに書くだけです。"
       }
     },
     "FactorFruitGrade": {

@@ -365,7 +365,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Kibo growth** (off by default, spends 尤尼 and growth items)
 - Does 源脉, factor fruits and factor mutation for your battle kibo by the plan, keeping at least 200,000 尤尼. Of the factors the game recommends, only 优良 and 卓越 fruits are fed by default; you can change that. You can limit it to the kibo of the damage dealer, and set the last 源脉 stage. With the whole team, the damage dealer's kibo comes first: what it takes up to its next 源脉蜕变 is kept before the others get any.
-- 源脉, factor mutation and "Evolve" are not open on JP yet.
+- 源脉, factor fruits, factor mutation and "Evolve" are not open on JP yet.
 - 源脉 comes after the characters: the 尤尼 their levels, 灵子, gear and 星赐 still need is kept first. A kibo that is about to be replaced gets no 源脉. When 回响 or 源脉果 are short it does not press, and the daily report says how many are missing.
 - "Evolve" is off by default because it cannot be undone.
 - Potential fruits are off by default because a fruit cannot be taken back: 波力果, 命灯笼 and the like go to the kibo your team carries, only for potentials the game recommends, attack first, up to the grade the kibo plan aims at, one a day at most. The fruit, its count, the grade and the gain of the preview are checked first; if anything differs nothing is fed. It is not open yet, switched on it uses up no fruit.

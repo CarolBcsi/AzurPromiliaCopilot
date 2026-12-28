@@ -18,12 +18,9 @@ from module.base.words import new_kanji, variants
 from module.exception import GameStuckError
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
-from tasks.grow.kibo import OCR_FEED_LEVEL, GrowKibo
+from tasks.grow.kibo import OCR_FEED_LEVEL, GrowKibo, kibo_by_label
 
-from .plan import species_by_name
-
-# 奇波喂食: name and score of the kibo
-OCR_FEED_NAME = Ocr((898, 104, 1030, 136), name='OCR_FEED_NAME')
+# 奇波喂食: score of the kibo
 OCR_FEED_SCORE = Digit((942, 142, 1002, 164), name='OCR_FEED_SCORE')
 # Item tip: 拥有数量 and its title (尤尼)
 OCR_TIP_COUNT = Digit((164, 207, 320, 229), name='OCR_TIP_COUNT')
@@ -55,7 +52,7 @@ def cjk(text):
     for dot in '.・-—一':
         if dot != '一':
             text = (text or '').replace(dot, '·')
-    return ''.join(c for c in (text or '') if '一' <= c <= '鿿' or '぀' <= c <= 'ヿ' or c == '·')
+    return ''.join(c for c in (text or '') if '一' <= c <= '鿿' or '぀' <= c <= 'ヿ' or c in '·々')
 
 
 def name_key(text):
@@ -81,6 +78,9 @@ def cards_same(now, last) -> bool:
 
 
 class KiboFeed(GrowKibo):
+    # 异色 or 星彩 if the name of the kibo last read on 奇波喂食 says so
+    feed_look = ''
+
     def twice(self, read, timeout=8, same=lambda now, last: now == last):
         """
         Args:
@@ -206,7 +206,7 @@ class KiboFeed(GrowKibo):
                 continue
             if species is not None and stable.reached():
                 break
-        logger.attr('Kibo', f'{species.cn if species else None} Lv{level} score {score}')
+        logger.attr('Kibo', f'{self.feed_look}{species.cn if species else None} Lv{level} score {score}')
         return species, level, score
 
     def feed_kibo_parse(self):
@@ -215,7 +215,7 @@ class KiboFeed(GrowKibo):
             tuple[KiboSpecies | None, int, int]: The kibo on the current screenshot, level, score
         """
         image = self.device.image
-        species = species_by_name(cjk(OCR_FEED_NAME.ocr_single_line(image)))
+        species, self.feed_look = self.feed_label()
         return species, OCR_FEED_LEVEL.ocr_single_line(image), OCR_FEED_SCORE.ocr_single_line(image)
 
     def tip_parse(self, name):
@@ -288,7 +288,7 @@ class KiboFeed(GrowKibo):
             x, y = BOX_COLUMNS[index % 6], BOX_ROWS[index // 6] - 40
             button = ClickButton((x - 30, y - 30, x + 30, y + 30), name=f'BOX_CELL_{index}')
             for _ in self.loop(timeout=10):
-                if species_by_name(cjk(OCR_BOX_NAME.ocr_single_line(self.device.image))) == species:
+                if kibo_by_label(OCR_BOX_NAME.ocr_single_line(self.device.image)) == species:
                     return True
                 self.click_interval(button, interval=2)
         logger.warning(f'No kibo of score {score} in the box')

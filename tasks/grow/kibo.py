@@ -4,8 +4,8 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from assets.grow.character.asset import CHARACTER_CHECK, DETAIL_TAB_ON
 from assets.grow.kibo.asset import (
-    FEED_BUTTON, FEED_CHECK, FEED_CONFIRM, FEED_REFUND, FRUIT_CHECK, FRUIT_MINUS, KIBO_CHECK, KIBO_DETAIL, KIBO_FEED,
-    TEAM_CHECK)
+    FEED_BUTTON, FEED_CHECK, FEED_CONFIRM, FEED_REFUND, FEED_RENAME, FRUIT_CHECK, FRUIT_MINUS, KIBO_CHECK, KIBO_DETAIL,
+    KIBO_FEED, TEAM_CHECK)
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_kibo
@@ -20,6 +20,8 @@ KIBO_SPRITE = ClickButton((150, 520, 210, 570), name='KIBO_SPRITE')
 OCR_FEED_LEVEL = Digit((795, 93, 880, 135), name='OCR_FEED_LEVEL')
 OCR_FEED_CAP = Digit((805, 145, 875, 175), name='OCR_FEED_CAP')
 OCR_FEED_EXP = DigitCounter((785, 172, 890, 194), name='OCR_FEED_EXP')
+# Its name, from here up to the pencil behind it. A name can be as long as 異彩のモルフォーレ, then come the sprites
+FEED_NAME = (898, 104, 1144, 136)
 # 奇波喂食 from the box: the kibo of the box down the left, the first ones without scrolling
 FEED_LIST_X = 55
 FEED_LIST_Y = (138, 230, 325, 420, 512, 605)
@@ -63,21 +65,34 @@ def fruit_cells(image, minus_buttons):
 def kibo_by_label(text):
     """
     Args:
-        text (str): Label with the name of a kibo, its level before it or not: '80/影蝠'. 星彩 kibo (another colouring)
-            carry the word before the species' name: 星彩小黑小白
+        text (str): Label with the name of a kibo, its level before it or not: '80/影蝠', 星彩小黑小白
 
     Returns:
         KiboSpecies | None:
     """
     from tasks.kibo_grow.feed import cjk
-    from tasks.kibo_grow.plan import species_by_name
-    text = cjk(text)
-    return species_by_name(text[2:] if text.startswith('星彩') else text)
+    from tasks.kibo_grow.plan import species_by_label
+    return species_by_label(cjk(text))[0]
 
 
 class GrowKibo(GrowCharacter):
     def fruit_cells(self):
         return fruit_cells(self.device.image, self.match_multi(FRUIT_MINUS, search=None))
+
+    def feed_label(self):
+        """
+        Returns:
+            tuple[KiboSpecies | None, str]: The kibo of 奇波喂食 on the current screenshot, and 异色 or 星彩 if its name
+                says so, else ''
+        """
+        from tasks.kibo_grow.feed import cjk
+        from tasks.kibo_grow.plan import species_by_label
+        x1, y1, x2, y2 = FEED_NAME
+        # The pencil reads as ー
+        pencil = self.match_multi(FEED_RENAME, search=None)
+        if pencil:
+            x2 = pencil[0].area[0] - 3
+        return species_by_label(cjk(Ocr((x1, y1, x2, y2), name='OCR_FEED_NAME').ocr_single_line(self.device.image)))
 
     def is_kibo_detail(self):
         return self.appear(KIBO_DETAIL) or self.match_white(KIBO_DETAIL, similarity=0.65)
@@ -166,7 +181,7 @@ class GrowKibo(GrowCharacter):
             in: Any
             out: 奇波喂食 of the kibo if True, page_kibo else
         """
-        from tasks.kibo_grow.feed import BOX_COLUMNS, BOX_ROWS, OCR_BOX_NAME, OCR_FEED_NAME
+        from tasks.kibo_grow.feed import BOX_COLUMNS, BOX_ROWS, OCR_BOX_NAME
         name, house = row.get('kibo') or '', int(row.get('house') or 0)
         index = int(row.get('row') or 0) * 10 + int(row.get('col') or 0)
         if not name or not house or index >= len(BOX_ROWS) * len(BOX_COLUMNS):
@@ -177,12 +192,9 @@ class GrowKibo(GrowCharacter):
         x, y = BOX_COLUMNS[index % len(BOX_COLUMNS)], BOX_ROWS[index // len(BOX_COLUMNS)] - 40
         cell = ClickButton((x - 30, y - 30, x + 30, y + 30), name=f'BOX_QUEUE_{name}')
 
-        def read(ocr):
-            return kibo_by_label(ocr.ocr_single_line(self.device.image))
-
         species = None
         for _ in self.loop(timeout=10):
-            species = read(OCR_BOX_NAME)
+            species = kibo_by_label(OCR_BOX_NAME.ocr_single_line(self.device.image))
             if species is not None and species.cn == name:
                 break
             self.click_interval(cell, interval=2)
@@ -191,7 +203,7 @@ class GrowKibo(GrowCharacter):
                            f'TeamSet reads the houses again on its next run')
             return False
         self.kibo_feed_open()
-        species = read(OCR_FEED_NAME)
+        species, _ = self.feed_label()
         if species is None or species.cn != name:
             logger.warning(f'奇波喂食 shows {species.cn if species else "-"}, not {name}')
             self.kibo_leave()

@@ -85,27 +85,31 @@ class TestFeed:
         monkeypatch.setattr(main, 'factor_fruit_feed', lambda target, factors, log: spent.append('fruit') or factors)
         monkeypatch.setattr(main, 'mutate', lambda *args: spent.append('mutation'))
         monkeypatch.setattr(grow, 'evolve_next', lambda *args: None)
+        main.feed_look = '星彩'
         log = main.grow_one(0, [target])
+        assert log.kibo == '末音:星彩小夜蝠'
         assert spent == [] and any('因子没读到' in line for line in log.actions)
         monkeypatch.setattr(main, 'factors_read', lambda: [])
         main.grow_one(0, [target])
         assert spent == ['fruit', 'mutation']
 
-    @pytest.mark.parametrize('lang, done', [('cn', ['vein', 'evolve', 'mutation']), ('jp', [])])
+    @pytest.mark.parametrize('lang, done', [('cn', ['factors', 'fruit', 'vein', 'evolve', 'mutation']), ('jp', [])])
     def test_langs(self, clock, monkeypatch, lang, done):
-        """源脉, 因子突变 and 进化 stay closed on JP, whatever the settings: their pages were never seen there"""
+        """源脉, 因子果实, 因子突变 and 进化 stay closed on JP, whatever the settings: not all of them was seen there"""
         main = KiboGrow(Config('template'), device=SimDevice(clock))
-        assert main.config.KiboGrow.Vein and main.config.KiboGrow.Mutation
-        main.config.KiboGrow.FactorFruit, main.config.KiboGrow.Evolve = False, True
+        assert main.config.KiboGrow.Vein and main.config.KiboGrow.Mutation and main.config.KiboGrow.FactorFruit
+        main.config.KiboGrow.Evolve = True
         bat, called = species_by_name('小夜蝠'), []
         target = GrowTarget(goal=SimpleNamespace(owner='末音'), species=bat, final=bat)
         for name, value in (('character_detail', (70, 0, '末音', 9000, 80)), ('kibo_enter', 5),
-                            ('feed_kibo_read', (bat, 80, 6367)), ('factors_read', []),
-                            ('kibo_house_goto', True), ('box_select', True), ('ui_ensure', None)):
+                            ('feed_kibo_read', (bat, 80, 6367)), ('kibo_house_goto', True),
+                            ('box_select', True), ('ui_ensure', None)):
             monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
         monkeypatch.setattr(main, 'tab_set', lambda vein: called.append('tab') if vein else None)
         monkeypatch.setattr(main, 'vein_grow', lambda *args: called.append('vein'))
         monkeypatch.setattr(main, 'mutate', lambda *args: called.append('mutation'))
+        monkeypatch.setattr(main, 'factors_read', lambda: called.append('factors') or [])
+        monkeypatch.setattr(main, 'factor_fruit_feed', lambda target, factors, log: called.append('fruit') or factors)
         monkeypatch.setattr(main, 'evolve', lambda *args: called.append('evolve') or bat)
         monkeypatch.setattr(grow, 'evolve_next', lambda *args: bat)
         set_game_lang(lang)
