@@ -265,6 +265,13 @@ KiboGrow:
       value: 5
       range: 1~5
     FactorFruit: true
+    # The lowest grade (普通, 优良, 卓越) of a factor the game recommends: it takes one of eight slots for good. What the
+    # plan names is fed at any grade
+    FactorFruitGrade:
+      value: fine
+      option: [ common, fine, superior ]
+    # A potential fruit is eaten for good and the bag gets few of them: the player's decision
+    PotentialFruit: false
     Mutation: true
     # The 尤尼 the characters of the growth plan (Planner) still take are kept as well, beside UniReserve
     PlanFirst: true

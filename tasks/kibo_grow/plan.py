@@ -34,6 +34,10 @@ from tasks.planner.model import UNI
 
 # Factors a kibo holds at most (奇波因子果 系统说明: 每只奇波最多拥有8个因子)
 FACTOR_SLOTS = 8
+# KiboGrow.FactorFruitGrade -> rarity of the factor
+FACTOR_GRADES = {'common': 3, 'fine': 4, 'superior': 5}
+# Slots that stay free if a better grade is fed beside the lower one of the same factor, unless the plan names it
+UPGRADE_FREE = 2
 # Roman numerals of the 源脉 stage above 蜕变阶段
 STAGES = 5
 
@@ -299,7 +303,7 @@ class VeinBudget:
 Factors
 """
 
-FACTOR_QUOTE = re.compile(r'[「『\[](.+?)[」』\]]')
+FACTOR_QUOTE = re.compile(r'[「『\[【〔](.+?)[」』\]】〕]')
 
 
 def dna_text(dna, lang):
@@ -327,7 +331,10 @@ def dna_by_name(text: str) -> Optional[KiboDna]:
 
 
 def fruit_dna(description: str) -> Optional[KiboDna]:
-    """The factor of a 因子果实 card from its description: 使奇波获得因子「好胜·优良」。"""
+    """
+    The factor of a 因子果实 card from its description: 使奇波获得因子「好胜·优良」。 or
+    キボが因子【勝気・優良】を獲得する。
+    """
     found = FACTOR_QUOTE.search(description or '')
     return dna_by_name(found.group(1)) if found else None
 
@@ -337,21 +344,53 @@ def dna_trait(dna: KiboDna) -> str:
     return dna.cn.split('·')[0]
 
 
-def factor_fruit_wanted(fruit: KiboDna, owned: Sequence[KiboDna], target: GrowTarget) -> bool:
+def factor_planned(fruit: KiboDna, target: GrowTarget) -> bool:
     """
-    If a 因子果实 is fed to the kibo: its factor is planned (target_dna) or recommended for the build, the kibo has a
-    free slot, and it holds no factor of the same trait as good or better.
+    If the plan names this factor, or a lower grade of it. A grade below the one it names is no more than any other that
+    is recommended.
     """
-    if len(owned) >= FACTOR_SLOTS:
+    planned = [KiboDna.instances[i] for i in target.target_dna if i in KiboDna.instances]
+    return any(dna_trait(fruit) == dna_trait(dna) and fruit.rarity >= dna.rarity for dna in planned)
+
+
+def factor_fruit_wanted(fruit: KiboDna, owned: Sequence[KiboDna], target: GrowTarget,
+                        lowest: str = 'common') -> bool:
+    """
+    If a 因子果实 is fed to the kibo. One of its eight slots is taken for good by it, as far as this task goes: a fruit
+    can only replace a factor of a kibo that has eight, which the player does by hand.
+
+    - Its factor is planned (target_dna), or recommended for the build and of the grade `lowest` or better.
+    - A slot is free, and the kibo has no factor of the same trait as good or better. Beside a lower one of it, only if
+      two slots stay free after it, or if it is the very grade the plan names: that is the player's own choice.
+
+    Args:
+        fruit:
+        owned: Factors of the kibo
+        target:
+        lowest: Of FACTOR_GRADES, KiboGrow.FactorFruitGrade
+    """
+    free = FACTOR_SLOTS - len(owned)
+    if free <= 0:
         return False
-    if fruit.id not in target.target_dna and fruit.id not in target.recommend_dna:
+    if fruit.id not in target.target_dna and (
+            fruit.id not in target.recommend_dna
+            or fruit.rarity < FACTOR_GRADES[lowest] and not factor_planned(fruit, target)):
         return False
-    for dna in owned:
-        if dna.id == fruit.id:
-            return False
-        if dna_trait(dna) == dna_trait(fruit) and dna.rarity >= fruit.rarity:
-            return False
-    return True
+    same = [dna.rarity for dna in owned if dna_trait(dna) == dna_trait(fruit)]
+    if not same:
+        return True
+    return max(same) < fruit.rarity and (free - 1 >= UPGRADE_FREE or fruit.id in target.target_dna)
+
+
+def factor_fruit_pick(fruits: Iterable[KiboDna], owned: Sequence[KiboDna], target: GrowTarget,
+                      lowest: str = 'common') -> Optional[KiboDna]:
+    """
+    The one of the bag's 因子果实 to feed next, None if none is wanted: a planned factor first, then the best grade.
+    A species is recommended all grades of a factor, and a fruit cannot be taken back: 好胜·普通 before 好胜·卓越 would
+    use up both, and two slots.
+    """
+    wanted = [dna for dna in fruits if factor_fruit_wanted(dna, owned, target, lowest)]
+    return min(wanted, key=lambda dna: (not factor_planned(dna, target), -dna.rarity, dna.id), default=None)
 
 
 @dataclass

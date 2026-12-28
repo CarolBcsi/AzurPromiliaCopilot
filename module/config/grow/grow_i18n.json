@@ -1700,15 +1700,70 @@
     "FactorFruit": {
       "zh-CN": {
         "name": "因子果实",
-        "help": "只喂方案要的或游戏推荐的因子，奇波还有空位、没有同类更好的因子时才喂，不替换已有因子。"
+        "help": "只喂方案点名的或游戏推荐的因子，方案点名的先喂。奇波还有空位、没有同类同级或更好的因子时才喂。喂下的因子会占掉 8 个位置中的 1 个，APC 不会撤掉或替换它。"
       },
       "en-US": {
         "name": "Factor fruits",
-        "help": "Feed only factors the plan asks for or the game recommends, into a free slot, when the kibo has no equal or better factor of that kind. Never replaces a factor."
+        "help": "Feeds only factors the plan names or the game recommends, those of the plan first, into a free slot, when the kibo has no equal or better factor of that kind. A factor that was fed takes one of the eight slots; APC cannot take it back and never replaces one."
       },
       "ja-JP": {
         "name": "因子の実",
-        "help": "計画にある因子、またはゲームが推奨する因子だけを与えます。キボに空き枠があり、同じ種類でより良い因子がないときだけ与え、すでにある因子は入れ替えません。"
+        "help": "計画が指定した因子、またはゲームが推奨する因子だけを与え、計画の因子を優先します。空き枠があり、同じ種類で同じかより良い因子がないときだけ与えます。与えた因子は8枠のうち1枠を使い、APCが取り消したり入れ替えたりすることはありません。"
+      }
+    },
+    "FactorFruitGrade": {
+      "zh-CN": {
+        "name": "推荐因子最低喂哪一档",
+        "help": "只管游戏推荐的因子：低于这一档的果实留在背包里，免得低档因子先占满 8 个位置，APC 撤不回喂下的因子。方案点名的因子不受限制，哪一档都喂。奇波已有同类低档因子时，喂完还剩至少 2 个空位才再喂更好的；方案点名的正好那一档，有 1 个空位就喂。",
+        "option_i18n": {
+          "common": "普通",
+          "fine": "优良",
+          "superior": "卓越"
+        }
+      },
+      "en-US": {
+        "name": "Lowest grade of a recommended factor fruit",
+        "help": "For factors the game recommends: fruits below this grade stay in the bag, so that weak factors do not fill the eight slots; APC cannot take back what was fed. A factor the plan names is fed at any grade. Beside a lower grade of the same factor, a better one is fed only if at least 2 slots stay free afterwards; the very grade the plan names needs just one free slot.",
+        "option_i18n": {
+          "common": "普通 (lowest)",
+          "fine": "优良 (middle)",
+          "superior": "卓越 (best)"
+        }
+      },
+      "ja-JP": {
+        "name": "推奨因子の実の最低ランク",
+        "help": "ゲームが推奨する因子だけの設定です。これより低いランクの実はバッグに残し、弱い因子で8枠が埋まるのを防ぎます。与えた因子はAPCでは取り消せません。計画が指定した因子はどのランクでも与えます。同じ因子の低いランクをすでに持つキボには、与えたあとも空き枠が2つ以上残るときだけ、より良いものを与えます。計画が指定したランクそのものなら、空き枠が1つあれば与えます。",
+        "option_i18n": {
+          "common": "普通",
+          "fine": "優良",
+          "superior": "卓越"
+        }
+      }
+    },
+    "PotentialFruit": {
+      "zh-CN": {
+        "name": "潜能果实",
+        "help": [
+          "把背包里的潜能果实（波力果、命灯笼等）喂给队伍里正带着的奇波，每个提升一项潜能一级。只喂游戏给这种奇波推荐的潜能，先攻击；喂到奇波规划的「默认潜能目标等级」为止，5 就是 B。输出位的奇波先喂，快要被编队换下的不喂。",
+          "喂了就拿不回来，所以默认关闭。确认前会核对果实、数量、预览的评级和加成，有一处和游戏数据对不上就退回，不喂；一天最多喂 1 个。SS 以上的潜能不喂。",
+          "这一项还没有开放：打开后只在日志里提醒，不会用掉果实。"
+        ]
+      },
+      "en-US": {
+        "name": "Potential fruits",
+        "help": [
+          "Feeds the potential fruits of your bag (波力果, 命灯笼 and so on) to the kibo your team carries, each raises one potential by one grade. Only potentials the game recommends for the species, attack first, and only up to the \"Default Potential Level\" of Kibo Plan, where 5 is grade B. The kibo of the damage dealer comes first; one that the squad is about to replace gets none.",
+          "A fruit cannot be taken back, so this is off by default. Before confirming, the fruit, its count, the grade and the gain of the preview are compared with the game data; if anything differs it is given back and nothing is fed. One fruit a day at most. Potentials of SS and above get none.",
+          "Not open yet: switched on it only says so in the log and uses up no fruit."
+        ]
+      },
+      "ja-JP": {
+        "name": "潜在能力の果実",
+        "help": [
+          "バッグにある潜在能力の果実（波動の果実、命のランタンなど）を、編成中のキャラクターが連れているキボに与えます。1個で潜在能力が1つ、1段階上がります。ゲームがその種類に推奨する潜在能力だけを、攻撃力から順に、キボプランナーの「デフォルト潜在能力目標レベル」（5 は B）まで上げます。アタッカーのキボが先で、まもなく編成から外れるキボには与えません。",
+          "与えた果実は戻らないため、既定では OFF です。確定の前に、果実、個数、プレビューの評価と上昇値をゲームのデータと照合し、1つでも違えば取り消して与えません。1日に最大1個です。SS 以上の潜在能力には与えません。",
+          "この項目はまだ開放していません。ON にしてもログに書くだけで、果実は減りません。"
+        ]
       }
     },
     "Mutation": {

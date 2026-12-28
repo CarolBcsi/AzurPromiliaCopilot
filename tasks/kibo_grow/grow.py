@@ -11,6 +11,7 @@ TeamKibo, and on 奇波小屋 for 因子突变:
    plans only the rest. Not for a kibo that TeamSet is about to replace.
 3. 因子果实 of a planned or recommended factor the kibo does not hold as good, into a free slot.
 4. 因子突变 charges, while the plan's target factor is missing and up to the day's budget.
+潜能果实 (tasks/kibo_grow/fruit.py, off by default) is fed before 4, one a day.
 潜能训练 (tasks/kibo_grow/train_page.py, off by default: it uses partner kibo up) comes before 进化, for the kibo in
 TeamSet's leveling queue as well. Levels are Grow's (TeamKibo).
 
@@ -26,13 +27,12 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from assets.base.page.asset import MENU_BACK
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.grow.character.asset import DETAIL_TAB_ON
 from assets.grow.kibo.asset import FEED_BUTTON, FEED_CHECK, KIBO_CHECK, KIBO_DETAIL, TEAM_CHECK
-from assets.grow.kibo.asset import FEED_CONFIRM, FRUIT_CHECK
+from assets.grow.kibo.asset import FEED_CONFIRM
 from assets.kibo_grow.asset import (
-    EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FRUIT, FACTOR_NEW, MUTATION_APPLY, MUTATION_BUTTON, MUTATION_KEEP,
+    EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_NEW, MUTATION_APPLY, MUTATION_BUTTON, MUTATION_KEEP,
     MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
 from module.base.button import ClickButton
 from module.base.lang import game_lang
@@ -43,18 +43,20 @@ from module.ocr.ocr import Digit, Ocr, TotalCounter
 from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
 from tasks.grow.kibo import KIBO_SPRITE
+from tasks.grow.keywords import ExpItem
 from tasks.item.keywords import Item
 from tasks.kibo.box_record import BoxRecord
-from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords import KiboDna, KiboSpecies
 from tasks.kibo_planner import catalog
 from tasks.kibo_planner.model import kibo_plan_load
 from tasks.planner.model import UNI, key_text, plan_load, plan_save, plan_unsure, uni_ahead
 from tasks.planner.scan import PlannerScan
 
-from .feed import cjk
+from .feed import FRUIT_LIST, FRUIT_VIEWS, cards_same, cjk, names_of
+from .fruit import KiboFruit, feeding_open
 from .plan import (
-    FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, carry_owner, dna_by_name, factor_fruit_wanted,
-    fruit_dna, mutation_keep, evolve_items as evolve_items_of, evolve_next,
+    FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, carry_owner, dna_by_name, factor_fruit_pick,
+    factor_fruit_wanted, fruit_dna, mutation_keep, evolve_items as evolve_items_of, evolve_next,
     grow_targets, kibo_replaced,
     target_of, vein_cost, vein_held, vein_kept, vein_node, vein_others, vein_presses, vein_short, vein_target,
     vein_track, vein_unlock_level, vein_unpaid, vein_wait_text)
@@ -69,9 +71,6 @@ EVOLVE_BADGE = ClickButton((1212, 158, 1246, 194), name='EVOLVE_BADGE')
 FACTOR_LIST = ClickButton((790, 532, 1000, 558), name='FACTOR_LIST')
 FACTOR_DETAIL_CLOSE = ClickButton((960, 190, 1060, 250), name='FACTOR_DETAIL_CLOSE')
 FACTOR_COLUMNS = (230, 465)
-# 奇波喂食 fruits: the cards of 因子果实 below their label, 2 per row
-FACTOR_CARD_X = (40, 315)
-FACTOR_CARD_PITCH = 125
 # Tabs of 奇波喂食
 FRUIT_TAB = ClickButton((460, 18, 640, 48), name='FRUIT_TAB')
 VEIN_TAB = ClickButton((640, 18, 830, 48), name='VEIN_TAB')
@@ -94,6 +93,10 @@ OCR_MUTATION_CHARGES = Digit((898, 657, 930, 680), name='OCR_MUTATION_CHARGES')
 OCR_MUTATION_FACTOR = Ocr((452, 364, 870, 394), name='OCR_MUTATION_FACTOR')
 OCR_MUTATION_OLD = Ocr((445, 248, 700, 276), name='OCR_MUTATION_OLD')
 OCR_MUTATION_NEW = Ocr((445, 428, 700, 456), name='OCR_MUTATION_NEW')
+# 新增因子 after a 因子果实: the factor
+OCR_FACTOR_NEW = Ocr((452, 364, 870, 394), name='OCR_FACTOR_NEW')
+# Items of the list of the fruits: type of 因子果实, and of 潜能果实, which stand above them
+FACTOR_FRUIT_TYPE, POTENTIAL_FRUIT_TYPE = 322, 320
 # Days a growth plan tells what the characters take
 PLAN_DAYS = 3
 # The text of a 提示 dialog, read only once the dialog is there, to confirm only the dialog expected
@@ -117,7 +120,7 @@ def box_number(text):
     return int(found.group(1)) if found else 0
 
 
-class KiboGrow(KiboTrain, PlannerScan):
+class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
     """
     Pages:
         in: Any
@@ -128,6 +131,8 @@ class KiboGrow(KiboTrain, PlannerScan):
     # If this run trains, and if a later one does instead
     training = False
     train_later = False
+    # If it feeds 潜能果实
+    feeding = False
 
     @property
     def record(self):
@@ -810,43 +815,98 @@ class KiboGrow(KiboTrain, PlannerScan):
     因子果实
     """
 
+    # KiboDna of the 因子果实 in the bag, once a look has gone through all of them and until one is fed
+    factor_fruits = None
+
     def factor_cards(self):
         """
-        The 因子果实 cards on the fruits of 奇波喂食.
+        Returns:
+            tuple[list[FruitCard], bool] | None: The 因子果实 in view, `text` the KiboDna each gives (None if that is
+                not read), and if a fruit that stands above them is in view too. None if two looks do not agree
+        """
+        factor = names_of(item for item in Item.instances.values() if item.type == FACTOR_FRUIT_TYPE)
+        above = names_of([item for item in Item.instances.values() if item.type == POTENTIAL_FRUIT_TYPE]
+                         + ExpItem.of('kibo'))
+
+        def read():
+            return [card._replace(text=fruit_dna(card.text) if card.name in factor else None)
+                    for card in self.fruits_parse({*factor, *above})]
+        cards = self.twice(read, timeout=20, same=cards_same)
+        if cards is None:
+            return None
+        fruits = [card for card in cards if card.name in factor]
+        logger.attr('FactorFruits', [f'{card.name}: {card.text.cn if card.text else "?"}' for card in fruits])
+        return fruits, len(fruits) < len(cards)
+
+    def fruits_to_end(self) -> bool:
+        """
+        Pages:
+            in: 奇波喂食, tab 果实, or its fruits
+            out: its fruits, the end of the list
+        """
+        self.fruits_open()
+        return any(not FRUIT_LIST.drag(self, far=True) for _ in range(FRUIT_VIEWS))
+
+    def factor_fruits_look(self):
+        """
+        All 因子果实 of the bag. They are the last ones of the list, below as many 潜能果实 as the bag has kinds of:
+        from its end up to the first fruit of another kind.
 
         Returns:
-            list[tuple[KiboDna, ClickButton]]: The factor each card gives and where to tap it
-        """
-        labels = self.match_multi(FACTOR_FRUIT, search=None)
-        if not labels:
-            return []
-        top = labels[0].area[3] + 18
-        image = self.device.image
-        out = []
-        for row in range(3):
-            y0 = top + FACTOR_CARD_PITCH * row
-            if y0 + 100 > 700:
-                break
-            for x0 in FACTOR_CARD_X:
-                lines = [Ocr((x0 + 12, y0 + y, x0 + 185, y0 + y + 19), name='OCR_FACTOR_CARD').ocr_single_line(image)
-                         for y in (39, 57)]
-                dna = fruit_dna(''.join(lines).replace(' ', ''))
-                if dna is not None:
-                    out.append((dna, ClickButton((x0 + 20, y0 + 20, x0 + 200, y0 + 90), name=f'FACTOR_CARD_{dna.id}')))
-        logger.attr('FactorFruits', [d.cn for d, _ in out])
-        return out
+            list[KiboDna] | None: None if not all of the list was seen. The three grades of a factor have one name: if
+                one of a name is not read, a better grade may be what is not read, and none of that name is told
 
-    def fruit_panel_open(self):
-        for _ in self.loop(timeout=20):
-            if self.appear(FRUIT_CHECK):
+        Pages:
+            in: 奇波喂食, tab 果实
+            out: its fruits, the first of the 因子果实 in view
+        """
+        if not self.fruits_to_end():
+            logger.warning('FactorFruits: the list has no end')
+            return None
+        seen, unclear = {}, set()
+        for _ in range(FRUIT_VIEWS):
+            view = self.factor_cards()
+            if view is None or not self.fruits_shown():
                 break
-            if self.appear(FEED_CHECK) and self.appear_then_click(FEED_BUTTON, interval=3):
-                continue
-        self.wait_until_stable(FEED_CONFIRM)
+            fruits, start = view
+            for card in fruits:
+                if card.text is None:
+                    unclear.add(card.name)
+                else:
+                    seen[card.text] = card.name
+            if start or not FRUIT_LIST.drag(self, forward=False):
+                if unclear:
+                    logger.warning(f'FactorFruits: a factor is not read, none of these is fed: {unclear}')
+                return [dna for dna, name in seen.items() if name not in unclear]
+        logger.warning('FactorFruits: the list is not read')
+        return None
+
+    def factor_fruit_card(self, dna):
+        """
+        The card of a factor that is in the bag.
+
+        Returns:
+            FruitCard | None: In view
+
+        Pages:
+            in: 奇波喂食, tab 果实, or its fruits
+            out: its fruits
+        """
+        if not self.fruits_to_end():
+            return None
+        for _ in range(FRUIT_VIEWS):
+            view = self.factor_cards()
+            if view is None:
+                break
+            card = next((card for card in view[0] if card.text == dna), None)
+            if card is not None or view[1] or not FRUIT_LIST.drag(self, forward=False):
+                return card
+        return None
 
     def factor_fruit_feed(self, target: GrowTarget, factors, log: GrowLog):
         """
-        Feed the 因子果实 the plan wants, one at a time, each into a free slot.
+        Feed the 因子果实 the plan wants, one at a time, each into a free slot. What the bag has is known first: which
+        one is best does not go by the order of the list.
 
         Returns:
             list[KiboDna]: Factors after
@@ -856,48 +916,71 @@ class KiboGrow(KiboTrain, PlannerScan):
             out: 奇波喂食, tab 果实
         """
         owned = list(factors)
+        lowest = self.config.KiboGrow.FactorFruitGrade
         for _ in range(FACTOR_SLOTS):
-            if len(owned) >= FACTOR_SLOTS:
+            # Nothing there could be is wanted, or nothing the kibo before showed the bag has
+            known = self.factor_fruits
+            if factor_fruit_pick(
+                    KiboDna.instances.values() if known is None else known, owned, target, lowest) is None:
                 break
-            self.fruit_panel_open()
-            pick = next(((dna, button) for dna, button in self.factor_cards()
-                         if factor_fruit_wanted(dna, owned, target)), None)
-            if pick is None:
-                self.fruit_close()
+            if known is None:
+                known = self.factor_fruits = self.factor_fruits_look()
+            dna = factor_fruit_pick(known or [], owned, target, lowest)
+            card = self.factor_fruit_card(dna) if dna is not None else None
+            if card is None:
+                self.fruits_close()
+                if known is None or dna is not None:
+                    log.add('因子果实 列表没读清，这次不喂')
                 break
-            dna, button = pick
             logger.info(f'Feed 因子果实 {dna.cn}')
-            fed = False
-            self.device.click(button)
-            self.screen_settle(1.5)
-            for _ in self.loop(timeout=30):
-                if self.appear(FACTOR_NEW):
-                    fed = True
-                    self.click_interval(POPUP_BLANK, interval=2)
-                    continue
-                if self.appear(FRUIT_CHECK):
-                    if fed:
-                        continue
-                    self.appear_then_click(FEED_CONFIRM, interval=3)
-                    continue
-                if self.appear(POPUP_CONFIRM):
-                    self.popup_confirm_if('因子', '喂食')
-                    continue
-                if self.appear(FEED_CHECK) and self.appear(FEED_BUTTON):
-                    break
+            fed = self.factor_fruit_eat(card)
+            self.factor_fruits = None
+            self.fruits_close()
             if not fed:
                 log.add(f'因子果实 {dna.cn} 未喂上')
                 break
             owned.append(dna)
             log.add(f'因子果实 +{dna.cn} (消耗 1 个)')
+        low = [fruit.cn for fruit in self.factor_fruits or [] if factor_fruit_wanted(fruit, owned, target)
+               and not factor_fruit_wanted(fruit, owned, target, lowest)]
+        if low:
+            logger.info(f'因子果实 kept, below KiboGrow.FactorFruitGrade: {low}')
         return owned
 
-    def fruit_close(self):
-        for _ in self.loop(timeout=15):
-            if self.appear(FEED_CHECK) and self.appear(FEED_BUTTON):
+    def factor_fruit_eat(self, card) -> bool:
+        """
+        Tap the card once, and 确认喂食 while it is the one that is chosen.
+
+        Returns:
+            bool: If the page of the new factor came
+
+        Pages:
+            in: fruits, the card in view
+            out: 奇波喂食, tab 果实, or its fruits
+        """
+        fed = False
+        # The list closes by itself, as far as seen
+        back = Timer(2, count=3)
+        self.device.click(self.fruit_button(card))
+        for _ in self.loop(timeout=30):
+            # Its title has no template for JP, the name of the factor is at the same place
+            if self.appear(FACTOR_NEW) or not self.fruits_shown() and not self.fruits_gone() \
+                    and dna_by_name(cjk(OCR_FACTOR_NEW.ocr_single_line(self.device.image))) == card.text:
+                fed = True
+                back.reset()
+                self.click_interval(POPUP_BLANK, interval=2)
+                continue
+            if self.appear(POPUP_CONFIRM):
+                self.popup_confirm_if('因子', '喂食')
+                continue
+            if self.fruits_gone():
                 break
-            if self.appear(FRUIT_CHECK):
-                self.appear_then_click(MENU_BACK, interval=3)
+            if self.fruits_shown():
+                if fed and back.reached():
+                    break
+                if not fed and self.fruit_is_chosen(card):
+                    self.click_interval(FEED_CONFIRM, interval=3)
+        return fed
 
     """
     The task
@@ -946,13 +1029,16 @@ class KiboGrow(KiboTrain, PlannerScan):
         # Last of this page: a training partner must be of the same form, an evolved kibo has lost the common ones of
         # its first form for good. 源脉 and factors are the same before and after
         if self.train_later:
-            log.add('潜能训练和进化：等今天的奇波小屋整理跑完再做')
+            log.add(f'潜能训练{"、潜能果实" if self.feeding else ""}和进化：等今天的奇波小屋整理跑完再做')
         elif self.config.KiboGrow.Evolve:
             species = self.evolve(target, species, level, score, log)
         else:
             nxt = evolve_next(species, target, level)
             if nxt is not None:
                 log.add(f'可进化 {species.cn} -> {nxt.cn}，未开启进化（先练完潜能再进化）')
+        # After 潜能训练, which goes by the score it read, and which takes a grade from a partner first
+        if self.feeding and not self.train_later:
+            self.potential_fruit(target, species, log)
         if self.config.KiboGrow.Mutation and box and factors is not None:
             _, _, score = self.feed_kibo_read()
             self.ui_ensure(page_kibo)
@@ -970,6 +1056,14 @@ class KiboGrow(KiboTrain, PlannerScan):
         if training_open(self.config):
             return True
         logger.warning('潜能训练还没有开放：设置已经打开，但这个版本还不会用掉任何奇波')
+        return False
+
+    def feeding_on(self) -> bool:
+        if not self.config.KiboGrow.PotentialFruit:
+            return False
+        if feeding_open(self.config):
+            return True
+        logger.warning('潜能果实还没有开放：设置已经打开，但这个版本还不会喂')
         return False
 
     def train_waits(self) -> bool:
@@ -1053,7 +1147,7 @@ class KiboGrow(KiboTrain, PlannerScan):
 
     @alasio_task('KiboGrow')
     def run(self):
-        self.training = self.training_on()
+        self.training, self.feeding = self.training_on(), self.feeding_on()
         self.train_later = self.training and self.train_waits()
         if self.train_later:
             self.training = False

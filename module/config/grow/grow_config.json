@@ -934,6 +934,21 @@
         "dt": "checkbox",
         "value": true
       },
+      "FactorFruitGrade": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "FactorFruitGrade",
+        "dt": "select",
+        "value": "fine",
+        "option": ["common", "fine", "superior"]
+      },
+      "PotentialFruit": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "PotentialFruit",
+        "dt": "checkbox",
+        "value": false
+      },
       "Mutation": {
         "task": "KiboGrow",
         "group": "KiboGrow",
