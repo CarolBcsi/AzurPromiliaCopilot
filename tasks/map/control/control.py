@@ -33,6 +33,7 @@ from tasks.map.control.waypoint import (
 from tasks.map.keywords import MapRegion, WorldGate, closed_gates
 from tasks.map.minimap.minimap import MinimapTracker, annulus_corr
 from tasks.map.resource.resource import angle_diff, bearing, distance, plane_id
+from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import (
     BLOCKED,
@@ -161,6 +162,18 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
     # than one cell of the grid (4 m)
     OBSTACLE_AHEAD = (2., 4.5)
     OBSTACLE_SIDE = (-4., 0., 4.)
+    # nav_way_from_under(): metres round her where the ground below a floor is looked for, how far below it lies at
+    # least and at most (she may stand on top all the same and walks over the edge then), how far up or down the way
+    # out may lead, how far it ends from the edge of the floor above, how long it may be, and where the open is looked
+    # for
+    UNDER_ROOF_NEAR = 3.
+    UNDER_ROOF_LOW = 3.5
+    UNDER_ROOF_DEEP = 8.5
+    UNDER_ROOF_SLOPE = 5.
+    UNDER_ROOF_CLEAR = 1.5
+    UNDER_ROOF_WALK = 30.
+    UNDER_ROOF_OUT = tuple((round(d * math.sin(math.radians(a)), 2), round(d * math.cos(math.radians(a)), 2))
+                           for d in (6., 10., 14., 18.) for a in range(0, 360, 30))
     # An obstacle of an earlier run is only trusted when walks got stuck on it this many times
     OBSTACLE_PERSIST = 2
     ROAD_OBSTACLE_PERSIST = ROAD_OBSTACLE_PERSIST
@@ -1173,6 +1186,55 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                 if any(abs(y - h) <= 2.5 for y in outer_ys):
                     return True
         return False
+
+    def nav_way_from_under(self, position):
+        """
+        The way out from under a roof she may stand under. A plan without her height starts on top where a floor lies
+        over another, and leads into the wall below it. 12-28 19:10, plane 101000: 4.5 minutes and three targets at
+        (868, 1100), under the floor at y 202, planned from there each time; the ground she stood on is at y 195.
+
+        Returns:
+            list[tuple]: Points to walk on the ground below, the last one in the open; [] if there is no floor below
+                or her height is known, or if it lies so deep that walking on it from the top would be a fall
+        """
+        plane = self.minimap.plane
+        walk = self.nav_walk() if position is not None and plane else None
+        mesh = walk.mesh if walk is not None else None
+        if mesh is None or mesh.vertex_y is None or self.nav_height_here(position) is not None:
+            return []
+        on_top = [float(mesh.height(tri, position)) for tri in mesh.candidates(position)]
+        if not on_top:
+            return []
+        # Under it, not beside it: the ground next to the edge of a ledge is no floor below her
+        below = []
+        for tri in mesh.candidates(position, radius=self.UNDER_ROOF_NEAR):
+            point = position if mesh.contains(tri, position) else mesh._nearest_point(tri, position)
+            height = float(mesh.height(tri, point))
+            if height < max(on_top) - self.UNDER_ROOF_LOW and self.nav_has_roof_above(plane, point, height):
+                below.append((distance(position, point), height))
+        if not below:
+            return []
+        floor = min(below)[1]
+        if max(on_top) - floor > self.UNDER_ROOF_DEEP:
+            return []
+        best = []
+        for x, z in self.UNDER_ROOF_OUT:
+            target = position[0] + x, position[1] + z
+            # Clear of the edge of the floor above, else the next plan starts on top again
+            around = [float(mesh.height(tri, mesh._nearest_point(tri, target)))
+                      for tri in mesh.candidates(target, radius=self.UNDER_ROOF_CLEAR)]
+            for tri in mesh.candidates(target):
+                height = float(mesh.height(tri, target))
+                if mesh.tags[tri] == WATER_TAG or abs(height - floor) > self.UNDER_ROOF_SLOPE \
+                        or max(around, default=height) > height + self.UNDER_ROOF_LOW:
+                    continue
+                found = mesh.route(position, target, frozenset(walk._closed), heights=(floor, height))
+                if found.status != 'mesh' or any(getattr(p, 'kind', None) is not None for p in found.points):
+                    continue
+                length = WalkGrid.length(position, found.points)
+                if length <= self.UNDER_ROOF_WALK and (not best or length < best[0]):
+                    best = [length, found.points]
+        return [tuple(p) for p in best[1]] if best else []
 
     def nav_flight_profile(self, plane, start, target, target_y=None):
         """
@@ -2314,7 +2376,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                         f'{hover_ins} hovering tries, look {controller.interval:.2f}s')
 
         last_target_bearing = None
-        last_stall_pos = None
+        # Where it stalled, all of them: the banks swing her off to the other end of the pocket and back
+        stalls = []
         last_stall_remain = None
         prev_fly_remain = None
         fly_pos_hist = []
@@ -2970,7 +3033,7 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                         and remain_now >= last_stall_remain - 4.0
                     )
                     if climbs >= 2 and position is not None and (
-                        (last_stall_pos is not None and distance(last_stall_pos, position) < 3.0)
+                        any(distance(stall, position) < 3.0 for stall in stalls)
                         or no_forward_gain
                     ):
                         logger.info(f'GotoFly {fly_wp}: pinned under overhang/cliff after {climbs} climbs '
@@ -2999,7 +3062,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                         return ['stuck']
                     if climbs < max_climbs and ceiling_m - _risen() >= self.FLY_OVER_LEAST:
                         climbs += 1
-                        last_stall_pos = position
+                        if position is not None:
+                            stalls.append(position)
                         last_stall_remain = remain_now
                         if position is not None:
                             target_b = bearing(position, fly_wp.position)
@@ -3633,6 +3697,7 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
         replans = 0
         last_stuck = None
         road_tried = False
+        from_under = False
         fly_tried_at = None
         fly_attempts = 0
         around_deadline = time.time() + max(waypoint.timeout or 150., 150.)
@@ -3844,6 +3909,24 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                 # The trigger itself may be solid. Leave the character there for the solver's prompt check.
                 # A back-off here would lose the prompt and record the puzzle as a permanent obstacle.
                 return result
+            if not from_under and not waypoint.precise:
+                out = self.nav_way_from_under(position)
+                if out:
+                    from_under = True
+                    points = [(round(p[0], 1), round(p[1], 1)) for p in out]
+                    logger.info(f'Goto {waypoint}: stuck where a floor lies over another, walk out below: {points}')
+                    self._nav_count('from_under')
+                    for point in out:
+                        result = self._goto(Waypoint(point, expected_end=waypoint.expected_end), end=False)
+                        if result != ['arrive']:
+                            break
+                    if result not in (['arrive'], ['stuck']):
+                        return result
+                    if result == ['arrive']:
+                        # In the open: a flight tried down there says nothing about one from here
+                        fly_tried_at = None
+                        continue
+                    position = self.minimap.position or position
             if _can_try_fly(position) and replans >= 1 and self.nav_fly_allowed() \
                     and distance(position, waypoint.position) <= self._fly_max_dist() \
                     and (not self.minimap.plane or (
