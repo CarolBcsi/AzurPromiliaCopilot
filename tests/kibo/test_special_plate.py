@@ -14,7 +14,7 @@ from module.config.config import Config
 from tasks.base.ui import UI
 from tasks.combat.enemy import enemy_bars
 from tasks.kibo import catch, shiny, special_catch
-from tasks.kibo.catch import AIM_CANCEL, KiboCatchUI
+from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.marker import SpecialMarker, marker_over_crosshair, special_markers
 from tasks.kibo.plate import KiboPlate
@@ -123,29 +123,6 @@ class Hold:
 
     def release_moving(self, steps=0):
         self.log.append('throw')
-
-    def cancel(self):
-        self.log.append('cancel')
-
-    def cancel_x(self):
-        self.log.append('x')
-
-
-class TestCancel:
-    @pytest.mark.parametrize('locked, end', [
-        ([False], ['cancel']),
-        # A kibo is locked where the finger went down: lifted there it is a throw
-        ([True, False], [AIM_CANCEL[1], 'release']),
-        ([True] * 4, [AIM_CANCEL[3], 'x'])])
-    def test_never_on_a_lock(self, locked, end):
-        ui = KiboCatchUI.__new__(KiboCatchUI)
-        ui.device = SimpleNamespace(screenshot=lambda: None)
-        looks = iter(locked)
-        ui.is_starlink_open = lambda: True
-        ui.is_target_locked = lambda: next(looks)
-        hold = Hold()
-        ui.aim_cancel(hold)
-        assert hold.log[-len(end):] == end
 
 
 class Aimer(SpecialKiboCatch):

@@ -44,8 +44,9 @@ class _Aim(KiboCatchUI):
     def __init__(self, locks, turned=True):
         self.locks, self.turned = list(locks), turned
         self.turns = []
-        self.hold = SimpleNamespace(offset=(0, 0), release=Mock(), cancel=Mock(), cancel_x=Mock())
+        self.hold = SimpleNamespace(offset=(0, 0), release=Mock())
         self.aim_probe = lambda hold, offset, settle=None: False
+        self.aim_cancel = self.aim_x = lambda hold: None
 
     def aim_hold(self):
         return self.hold

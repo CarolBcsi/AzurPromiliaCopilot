@@ -28,7 +28,7 @@ class Scene(KiboCatchUI):
     def __init__(self, *kibo, enemy=False):
         self.kibo, self.enemy, self.ms, self.locks = kibo, enemy, 0, 0
         self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
-        self.hold = SimpleNamespace(offset=(0, 0), move=self.move, jitter=Mock(), cancel_x=Mock(), release=Mock(),
+        self.hold = SimpleNamespace(offset=(0, 0), move=self.move, jitter=Mock(), release=Mock(),
                                     release_moving=Mock())
         self.moves, self.moved, self.locked = [], False, None
 

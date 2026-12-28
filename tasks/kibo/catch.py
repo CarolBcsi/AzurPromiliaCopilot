@@ -232,6 +232,14 @@ NUMBER_SECONDS = 1.2
 # Finger offsets tried for a release that throws at nothing, and the red X that shows while the button is held
 AIM_CANCEL = ((0, 0), (-110, 0), (110, 0), (0, -110))
 AIM_CANCEL_X = (151, 274)
+# ms the finger rests on the red X before the first picture there, and seconds for one that shows that the game followed
+# it, see KiboCatchUI.aim_x(). Until 12-28 it went up 300 ms after the move without a look, and one of 11 cards was gone
+# (164, then 163, 12-28 07:23:37, pictures were slow then). In place, where no lock showed, it was one of 74
+AIM_X_SETTLE = 200
+AIM_X_SECONDS = 1.5
+# The last picture with the finger on the red X, to learn how the X looks under it, and how many are kept
+AIM_X_FOLDER = 'aim_x'
+AIM_X_KEEP = 40
 # The crosshair is on the body of a kibo when the body point under its plate is this close, px
 AIM_ON = 10
 # A plate farther than this from where the last one was is another kibo, px
@@ -292,7 +300,8 @@ class AimHold:
         hold.down()
         hold.move((40, -12), wait=500)
         hold.release()  # throws
-        hold.cancel()   # throws nothing
+
+    Without a throw it goes up only in KiboCatchUI.aim_cancel() and aim_x(), they look first.
     """
 
     def __init__(self, device, origin):
@@ -396,17 +405,9 @@ class AimHold:
         self.builder.move(x, y).commit()
         self._send()
 
-    def cancel(self):
-        # Back to where the finger went down and up there: the camera turns back to where it was and the card flies
-        # at nothing, it comes back to the column (「奇特的星结卡 x1」), a throw at nothing costs no card.
-        # Releasing on the red X instead leaves the camera turned far up and left, the drag there turns it.
-        # With a kibo under the crosshair there it is a real throw: KiboCatchUI.aim_cancel() looks first
-        self._move_to(self.origin, wait=300)
-        self.release()
-
-    def cancel_x(self):
-        self._move_to(AIM_CANCEL_X, wait=300)
-        self.release()
+    def move_x(self):
+        # Onto the red X and still down. Only KiboCatchUI.aim_x() lifts it there, after a look
+        self._move_to(AIM_CANCEL_X, wait=AIM_X_SETTLE)
 
 
 def aim_sweep(left=300, right=210, step=15, rows=(0, 24, -24)):
@@ -691,6 +692,10 @@ class KiboCatchUI(UI):
     aim_late = False
     # If the last aim ended on the red X: the view is turned far up and round after it
     aim_cancelled_x = False
+    # How the last aim without a throw ended, for the count of the cards: 'red X', 'red X unproven', 'in place', '' if
+    # she was out of star-link mode. And those by card id since its cards were counted, see card_slip_check()
+    aim_let_go = ''
+    _cards_how = None
     # Cards that were in hand when the finger last went up without a throw, at the end of a catch() or for a stronger
     # card: card id -> (count, time, rate of the last lock, KiboSpecies or None, if at a boss that counts them)
     _cards_left = None
@@ -780,6 +785,14 @@ class KiboCatchUI(UI):
         white = int((self.device.image[y1:y2, x1:x2].min(axis=2) >= 230).sum())
         # A lone 0 % has fewer white pixels than any other rate: 183 and 189 on 12-26
         return RATE_WHITE <= white <= RATE_WHITE_MAX or self.appear(LOCK_BONUS) or self.is_lock_refused()
+
+    def is_lock_sure(self):
+        """
+        Returns:
+            bool: If a kibo is locked, for a view into the sky: white clouds alone pass is_target_locked()
+        """
+        return self.is_target_locked() and bool(
+            self.is_lock_refused() or self.appear(LOCK_BONUS) or self.starlink_rate_shown())
 
     def is_lock_refused(self):
         """
@@ -1502,6 +1515,7 @@ class KiboCatchUI(UI):
         """
         self._aim_down_timer = None
         self.aim_knocked = False
+        self.aim_let_go = ''
         for _ in range(AIM_PRESSES):
             shot = self._aim_look()
             if shot is None:
@@ -1675,13 +1689,14 @@ class KiboCatchUI(UI):
             # The first look after pressing is still inside aim_hold, before its caller owns the finger.
             raise AimStopped('video unavailable while aiming', hud='') from error
 
-    def aim_stop(self, hold, stopped):
+    def aim_stop(self, hold, stopped, last=False):
         """
         End an aim without a throw.
 
         Args:
             hold (AimHold):
             stopped (AimStopped):
+            last (bool): See aim_x()
         """
         logger.info(f'Star-link aim stopped: {stopped}')
         if stopped.hud == 'world':
@@ -1689,11 +1704,12 @@ class KiboCatchUI(UI):
             hold.release()
         elif stopped.hud == 'starlink':
             self.aim_cancel(hold)
+        elif isinstance(stopped.__cause__, GameNotRunningError):
+            # No picture to look at. It may still be open with a kibo locked
+            self.aim_x(hold, look=False)
+            raise stopped.__cause__ from None
         else:
-            # It may still be open with a kibo locked: up on the red X throws nothing
-            hold.cancel_x()
-            if isinstance(stopped.__cause__, GameNotRunningError):
-                raise stopped.__cause__ from None
+            self.aim_x(hold, last=last)
 
     def aim_probe(self, hold, offset, settle=AIM_SETTLE):
         """
@@ -1749,9 +1765,13 @@ class KiboCatchUI(UI):
         logger.info('No kibo selected')
         return False
 
-    def aim_cancel(self, hold):
+    def aim_cancel(self, hold, last=False):
         """
         Lift the finger without throwing at a kibo: where none is selected, else on the red X.
+
+        Args:
+            hold (AimHold):
+            last (bool): See aim_x()
 
         Pages:
             in: star-link mode, the throw button held
@@ -1763,25 +1783,82 @@ class KiboCatchUI(UI):
             for offset in AIM_CANCEL:
                 if self.aim_probe(hold, offset):
                     continue
-                if offset == (0, 0):
-                    hold.cancel()
-                else:
-                    hold.release()
+                # Right after the look, a wait would be time for a kibo to walk in. The card flies at nothing and comes
+                # back to the column (「奇特的星结卡 x1」), and the view is where it was
+                hold.release()
+                self.aim_let_go = 'in place'
+                logger.info(f'Star-link aim cancelled at {offset[0]:+d},{offset[1]:+d}, nothing locked there')
                 return
         except AimStopped as e:
-            self.aim_stop(hold, e)
+            if last:
+                self.aim_stop(hold, e, last=True)
+            else:
+                self.aim_stop(hold, e)
             return
-        self.aim_x(hold)
+        self.aim_x(hold, last=last)
 
-    def aim_x(self, hold):
+    def aim_x(self, hold, look=True, last=False):
         """
-        Lift the finger on the red X, that throws nothing wherever a kibo is. The view is far up and round after it,
-        catch() levels it.
+        Lift the finger on the red X, that throws nothing wherever a kibo is. Every cancel that does not end in place
+        comes through here. The finger goes up once a picture shows that the game followed it: the view turned away and
+        no lock left. Without one for AIM_X_SECONDS it goes up there all the same, unless a kibo is still locked: then
+        in place where none is, that lost the fewest cards. The view is far up and round after the X, catch() levels it.
+
+        That picture does not tell yet if the X itself noticed the finger: nobody has seen it with a finger on it, so
+        the last one of each cancel is kept in log/aim_x.
+
+        Args:
+            hold (AimHold): `offset` is where the finger went up afterwards
+            look (bool): False if there are no pictures any more
+            last (bool): If in place was tried already, up on the X then whatever shows
+
+        Raises:
+            GameNotRunningError: From the look, the finger is up then
         """
-        logger.info('Star-link aim cancelled on the red X')
         self._aim_down_timer = None
-        self.aim_cancelled_x = True
-        hold.cancel_x()
+        before = self.device.image if look else None
+        hold.move_x()
+        since = time.time()
+        proof, image, stay = 'no picture', None, False
+        try:
+            limit = Timer(AIM_X_SECONDS).start()
+            while look:
+                self.device.screenshot()
+                image = self.device.image
+                if self.is_picture_late():
+                    proof = 'late'
+                elif self.is_in_main():
+                    # Out of star-link mode: she attacks as long as it is down
+                    proof = 'world'
+                    break
+                elif self.is_lock_sure():
+                    proof = 'locked'
+                elif False not in (is_view_same(before, image), is_view_same(image, before)):
+                    proof = 'not turned'
+                else:
+                    proof = 'turned'
+                    break
+                if limit.reached():
+                    stay = proof == 'locked' and not last
+                    break
+        finally:
+            # Up after an error too
+            if not stay:
+                hold.release()
+        took = (time.time() - since) * 1000
+        if stay:
+            logger.info(f'A kibo is still locked with the finger on the red X for {took:.0f} ms, not up there')
+            self.aim_cancel(hold, last=True)
+        elif proof == 'world':
+            self.aim_knocked = True
+            logger.info('Star-link mode closed with the finger on the red X')
+        else:
+            self.aim_cancelled_x = True
+            self.aim_let_go = 'red X' if proof == 'turned' else 'red X unproven'
+            logger.info(f'Star-link aim cancelled on the red X, {proof} after {took:.0f} ms')
+        if image is not None:
+            # Not before the finger is off the button
+            save_frame(image, AIM_X_FOLDER, f'{proof.replace(" ", "_")}_{took:.0f}ms', keep=AIM_X_KEEP, quick=True)
 
     def aim_edge(self, hold, start, direction, step=AIM_STEP, reach=AIM_REACH, settle=AIM_SETTLE):
         """
@@ -2637,6 +2714,10 @@ class KiboCatchUI(UI):
             # Not judged yet, and no throw with it since: the count of now may lack one that is in the air
             count = max(count, self._cards_left[card][0])
         self._cards_left[card] = count, time.time(), self.aim_rate, species, boss
+        if self.aim_let_go:
+            self._cards_how = self._cards_how or {}
+            self._cards_how.setdefault(card, []).append(self.aim_let_go)
+            self.aim_let_go = ''
 
     def card_slip_check(self, read):
         """
@@ -2655,6 +2736,11 @@ class KiboCatchUI(UI):
                 continue
             del self._cards_left[card]
             now = counts.get(card)
+            if how := (self._cards_how or {}).pop(card, None):
+                # Which way of letting go keeps the card: one line for each count, for tools that add them up
+                logger.attr('AimCancel', f'{" + ".join(how)}, card {card}: {count} before, '
+                                         f'{"not counted" if read - at > late or now is None else now} after '
+                                         f'{read - at:.0f} s')
             # Any other difference is a number misread, cards made or used elsewhere
             if read - at > late or now != count - 1:
                 continue
@@ -3300,6 +3386,7 @@ class KiboCatchUI(UI):
             self.kibo_seen = True
             # From here on one less is this throw
             (self._cards_left or {}).pop(thrown_card, None)
+            (self._cards_how or {}).pop(thrown_card, None)
             throw_timer.reset()
             settle_timer.reset()
             release_timer.reset()
