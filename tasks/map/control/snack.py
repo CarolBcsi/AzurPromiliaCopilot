@@ -162,6 +162,7 @@ class MountSnackMixin:
         plus_timer = Timer(0.6)
         initial_total = None
         last_total = 0
+        holds = snack_clicks = 0
         onekey_clicks = 0
         plus_clicks = 0
         # The food comes into the bag a moment after the page
@@ -256,9 +257,9 @@ class MountSnackMixin:
 
                 # Step 2: Inside 坐骑轮盘 (pageMountRoulette) -> tap 零食袋
                 if self.appear(MOUNT_ROULETTE_CHECK) or self.appear(MOUNT_ROULETTE_SNACK):
-                    if self.appear_then_click(MOUNT_ROULETTE_SNACK, interval=1.5):
+                    if snack_clicks < 2 and self.appear_then_click(MOUNT_ROULETTE_SNACK, interval=1.5):
+                        snack_clicks += 1
                         logger.info('[MountFeed] Open 零食袋 from mount roulette')
-                        continue
                     continue
 
                 # Step 1: On page_main -> long-press MOUNT_BUTTON to open 坐骑轮盘
@@ -267,6 +268,10 @@ class MountSnackMixin:
                         logger.info('[MountFeed] Mount button unavailable in current zone, deferring')
                         break
                     if hold_timer.reached():
+                        # The HUD stays visible behind the wheel. If the overlay was missed, do not keep toggling it.
+                        if holds >= 2:
+                            break
+                        holds += 1
                         logger.info('[MountFeed] Long-press MOUNT_BUTTON to open mount roulette')
                         self.device.long_click(MOUNT_ROULETTE_HOLD_BUTTON, duration=(0.95, 1.05))
                         hold_timer.reset()
@@ -291,4 +296,7 @@ class MountSnackMixin:
                 self._nav_count('mount_feed')
         elif saw_snack_bag and last_total == 0:
             self._nav_mount_feed_cooldown_until = now + self.MOUNT_FEED_EMPTY_COOLDOWN
+        elif not saw_snack_bag and (holds or snack_clicks):
+            logger.warning('[MountFeed] Snack bag did not open, defer the next attempt')
+            self._nav_mount_feed_cooldown_until = now + self.MOUNT_FEED_SETTLE_COOLDOWN
         return stocked
