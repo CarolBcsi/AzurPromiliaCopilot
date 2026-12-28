@@ -1,6 +1,7 @@
 """
 Nothing is locked when the finger goes down, and the plate of the kibo is in that picture: it is aimed at first. Live
-12-27 19:37 蔓音花: 12 small moves came before the first look for a plate, 5 s after the finger went down, and it was gone.
+12-27 19:37 蔓音花: 12 small moves came before the first look for a plate, 5 s after the finger went down, and it was
+gone.
 """
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -21,8 +22,8 @@ LOOK, REACH = 90, 127
 
 class Scene(KiboCatchUI):
     """
-    Kibo around her as (name, px right of the crosshair, px below it, ms from which on it is gone), the view turns with the
-    finger. One is locked if the crosshair is within REACH of it and the finger moved since the last look
+    Kibo around her as (name, px right of the crosshair, px below it, ms from which on it is gone), the view turns with
+    the finger. One is locked if the crosshair is within REACH of it and the finger moved since the last look
     """
     def __init__(self, *kibo, enemy=False):
         self.kibo, self.enemy, self.ms, self.locks = kibo, enemy, 0, 0
@@ -44,7 +45,8 @@ class Scene(KiboCatchUI):
                 yield name, right - x * AIM_GAIN, below - y * AIM_GAIN_Y
 
     def plates(self, *args, **kwargs):
-        return [KiboPlate((round(CROSSHAIR[0] + x - PLATE_BODY[0]), round(CROSSHAIR[1] + y - PLATE_BODY[1])), .9, name=name)
+        left, top = CROSSHAIR[0] - PLATE_BODY[0], CROSSHAIR[1] - PLATE_BODY[1]
+        return [KiboPlate((round(left + x), round(top + y)), .9, name=name)
                 for name, x, y in self.around() if abs(x) < 600 and abs(y) < 330]
 
     def aim_hold(self):
@@ -107,8 +109,12 @@ class TestPlateFirst:
         scene = aim(('磐甲兽', -180, 0, None), ('星鳐', 330, 0, None), wanted=RAY)
         assert scene.thrown and scene.locked == '星鳐'
 
-    def test_any_whose_name_is_read(self, aim):
-        assert aim(('磐甲兽', 300, 0, 3500)).aim_how == 'plate'
+    def test_nobody_was_named(self, aim, monkeypatch):
+        # Any kibo will do, the one ahead comes before a neighbour with a plate
+        first = Mock()
+        monkeypatch.setattr(Scene, 'aim_plate_first', first, raising=False)
+        scene = aim(('磐甲兽', 300, 0, None))
+        assert not first.called and set(catch.AIM_NUDGE) <= set(scene.moves)
 
     @pytest.mark.parametrize('name', ['异色星鳐', '星彩星鳐'])
     @pytest.mark.parametrize('wanted', [None, RAY, (RAY, BEAST)])
@@ -139,7 +145,8 @@ class TestWithoutAPlate:
         ms, moves = self.moves_before_the_sweep(aim, monkeypatch, wanted=RAY)
         assert ms < 1700 and moves == {(8, 0), (-8, 0), (0, 8), (0, 0)}
 
-    @pytest.mark.parametrize('kwargs', [{'use_plates': False}, {'quick': True}, {'up': 40.}])
+    @pytest.mark.parametrize('kwargs', [
+        {'use_plates': False, 'wanted': RAY}, {'quick': True, 'wanted': RAY}, {'up': 40., 'wanted': RAY}, {}])
     def test_the_others_are_as_before(self, aim, monkeypatch, kwargs):
         # Kibo without a plate, the aim after a hit, one above the picture: all 12 moves
         monkeypatch.setattr(Scene, 'aim_up', 0., raising=False)

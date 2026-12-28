@@ -198,9 +198,10 @@ AIM_SETTLE = 500
 # camera turns ~4 px of scene per px
 AIM_NUDGE = ((4, 0), (8, 0), (4, 0), (0, 0), (-4, 0), (-8, 0), (-4, 0), (0, 0), (0, 4), (0, 8), (0, 4), (0, 0))
 AIM_NUDGE_WAIT = 120
-# The same where plates are looked for before and after them: once to each side and down. Of 194 aims with the 12 moves
-# (12-25 to 12-28) 41 had a lock by them, 16 of these to the right, 11 to the left and 14 down or back in the middle;
-# the first look for a plate came 5 s after the finger went down
+# The same where the plate of the wanted one is looked for before and after them: once to each side and down. Of 194
+# aims with the 12 moves (12-25 to 12-28) 41 had a lock by them, 16 of these to the right, 11 to the left and 14 down or
+# back in the middle; the first look for a plate came 5 s after the finger went down. Not proven yet: that these miss
+# none of the 41
 AIM_NUDGE_SHORT = ((8, 0), (-8, 0), (0, 8), (0, 0))
 # The release while the finger moves (AimHold.release_moving, wild throws after AimHold.jitter(); bosses are released
 # still): 16 moves of 4 px back and forth, a quarter of a second
@@ -1599,8 +1600,8 @@ class KiboCatchUI(UI):
 
     def hit_frames_keep(self, frames, hit):
         """
-        After a hit that did not catch the aim ends without a lock on the kibo. If it is still in sight then stands in no
-        log line: its star-link and the look after it are kept, the plates in the last picture are named. It changes
+        After a hit that did not catch the aim ends without a lock on the kibo. If it is still in sight then stands in
+        no log line: its star-link and the look after it are kept, the plates in the last picture are named. It changes
         nothing, star-link mode is closed.
 
         Args:
@@ -2033,11 +2034,12 @@ class KiboCatchUI(UI):
         name = plate_name(self.device.image, min(plates, key=lambda p: p.distance(CROSSHAIR)))
         return KiboSpecies.find_ocr(name) if name else None
 
-    def aim_plate_first(self, hold, wanted=None, offset=(0, 0)):
+    def aim_plate_first(self, hold, wanted, offset=(0, 0)):
         """
-        Nothing is locked where the finger went down, and a plate of the kibo is in that picture: onto it before anything
-        else. Live 12-27 19:37 the one of 蔓音花 was there, 400 px off the crosshair, and gone when it was looked for 5 s
-        later. That is rare: one of the 14 aims without a lock and without a card whose pictures were kept.
+        Nothing is locked where the finger went down, and a plate of the kibo is in that picture: onto it before
+        anything else. Live 12-27 19:37 the one of 蔓音花 was there, 400 px off the crosshair, and gone when it was
+        looked for 5 s later. That is rare: one of the 14 aims without a lock and without a card whose pictures were
+        kept.
 
         Args:
             wanted (KiboSpecies | tuple[KiboSpecies]): See aim_plate_named(). Any plate, also one whose name cannot be
@@ -2133,9 +2135,9 @@ class KiboCatchUI(UI):
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
-        order: a kibo locked at once (the approach put it ahead), the crosshair onto the body under the plate of the one
-        she came for (when `use_plates=True`), a lock the aim assist pulls on with small finger moves, onto any plate in
-        sight, a sweep of the camera.
+        order: a kibo locked at once (the approach put it ahead), the crosshair onto the body under the plate of the
+        one she came for (with `wanted`, when `use_plates=True`), a lock the aim assist pulls on with small finger
+        moves, onto any plate in sight, a sweep of the camera.
         Without a lock the finger is released where it went down, a throw at nothing is refunded.
 
         Args:
@@ -2213,8 +2215,9 @@ class KiboCatchUI(UI):
                 logger.info(f'Star-link aim up to {up:.0f} degrees, {rise:+d} px')
                 hold.move((0, rise), wait=300)
             retry_offset = (offset[0] // 2, offset[1] // 2 + rise) if offset != (0, 0) else None
+            # Who came for any kibo came for the one ahead: a neighbour's plate is no better, the moves come first.
             # After a hit nothing is changed yet, see hit_frames_keep(); up there the plate is looked for first anyway
-            plates_first = use_plates and not quick and not rise
+            plates_first = use_plates and wanted is not None and not quick and not rise
             if elite and self.aim_elite(hold):
                 self.aim_how = 'elite'
             elif retry_offset and self.aim_probe(hold, retry_offset):
