@@ -10,7 +10,7 @@ from tasks.kibo.lost_cards import LostCards
 
 # Tries at a kibo that was found, over the runs of a refresh
 CATCH_TRIES = 3
-# So many more of a refresh in which no card was used up do not count as one
+# So many more of a refresh without a hit and without a card used up do not count as one
 EMPTY_TRIES = 2
 # Star-links of each 珍迹 species a week
 RARE_WEEK = 2
@@ -84,7 +84,7 @@ class RareRecord:
     notice: If the big map told of it since the refresh. False if it is searched for without
     told: If the player was told of it on a walk, with SpecialKibo.Rare = notify
     tries: Of catching it, by any task, counted before each one: a try that ends in an error is one too
-    empties: Tries without a card used up that were taken off again
+    empties: Tries without a hit and without a card used up that were taken off again
     """
 
     def __init__(self, file, readonly=False):

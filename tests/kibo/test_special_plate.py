@@ -182,6 +182,10 @@ class Aimer(SpecialKiboCatch):
     def aim_cancel(self, hold):
         hold.log.append('cancel')
 
+    def aim_x(self, hold, **kwargs):
+        self.aim_cancelled_x = True
+        hold.log.append('x')
+
     def aim_rate_read(self, looks=4):
         return 100.
 

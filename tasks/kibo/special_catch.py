@@ -286,7 +286,7 @@ RARE_CAMERA = (4.9, 3.3)
 RARE_CLOSE = (1.25, 1.12)
 # She goes so far off then, metres: the way straight away from it, or beside that, over floor she sees with no other
 # kibo on it. The least way that is of use, degrees around another plate, how far off the view the way may be, so many
-# ways looked at, and how often in one catch: it comes after her
+# ways looked at, and how often in one catch: it comes after her. Never farther than RARE_ROAM from where she went first
 RARE_STAND = 9.
 RARE_STEP_TURNS = (0, 35, -35, 70, -70, 105, -105)
 RARE_STEP_LEAST = 4.
@@ -294,6 +294,7 @@ RARE_STEP_ASIDE = 25.
 RARE_STEP_VIEW = 30.
 RARE_STEP_WAYS = 3
 RARE_STEPS = 6
+RARE_ROAM = 20.
 # Seconds for its plate, whose turn may be the marker's, seconds of looks that prove it alone, over which every marker
 # and plate has its turn, and px from the middle of what is hit
 RARE_PLATE_SECONDS = 6.
@@ -657,9 +658,13 @@ class SpecialKiboCatch(EliteWeaken):
     _rare_hits_over = False
     _rare_share = 0.
     _rare_hits = 0
-    # A card reached it, it fights and has an HP bar for that. Cards that were used up
+    # A card or a hit was at it, it fights and has an HP bar for its name. Cards that were used up
     _rare_awake = False
     _rare_cards = 0
+    # Where she stood before the first step off it
+    _rare_home = None
+    # The red X turned the view by a whole circle, no view cone was read since
+    _rare_swung = False
     # The share before the last hit, and the most one hit took
     _rare_before = 1.
     _rare_strongest = 0.
@@ -1344,6 +1349,9 @@ class SpecialKiboCatch(EliteWeaken):
             float | None: The bearing of the camera
         """
         known = self.special_view()
+        if self._rare_swung and camera is not None:
+            self._rare_swung = False
+            logger.info(f'珍迹 kibo: view cone {camera} after the red X, by the turns {known}')
         if camera is None or (known is not None and abs(angle_diff(camera, known)) > 90):
             logger.info(f'Special kibo: view cone {camera}, by the turns {known}')
             return known
@@ -2529,6 +2537,7 @@ class SpecialKiboCatch(EliteWeaken):
                 # higher than it began, in the sky after ten. After the X it is at its highest, catch() levels it
                 self.aim_x(hold)
                 self.aim_up = min(self.aim_up - hold.offset[1] * AIM_UP, AIM_UP_MOST)
+                self._rare_swung = True
             else:
                 self.aim_cancel(hold)
             if zero_shot is not None:
@@ -3089,13 +3098,14 @@ class SpecialKiboCatch(EliteWeaken):
         height = self.nav_height_here(here)
         # Hers may not be known, and the ground have more than one layer: that of its place of the data then
         heights = (height,) if height is not None else (None, rare_height(self.minimap.plane, here))
-        looks = 0
+        home, looks = self._rare_home or here, 0
         for turn in RARE_STEP_TURNS:
             heading, aside = (away + turn) % 360, metres * math.sin(math.radians(turn))
             # So far that way that RARE_STAND metres are between them
             way = math.sqrt(max(RARE_STAND ** 2 - aside ** 2, 0.)) - metres * math.cos(math.radians(turn))
             free = max(floor_ahead(mesh, here, heading, way + SEARCH_STOP, height=y) for y in heights) - SEARCH_STOP
-            if min(way, free) < RARE_STEP_LEAST:
+            way, east, north = min(way, free), math.sin(math.radians(heading)), math.cos(math.radians(heading))
+            if way < RARE_STEP_LEAST or distance((here[0] + way * east, here[1] + way * north), home) > RARE_ROAM:
                 continue
             if looks >= RARE_STEP_WAYS:
                 break
@@ -3110,11 +3120,12 @@ class SpecialKiboCatch(EliteWeaken):
                 break
             if self.rare_way_taken(heading, view):
                 continue
-            logger.info(f'珍迹 kibo: {metres:.0f} m off, too close to aim, {min(way, free):.0f} m to {heading:.0f}'
+            logger.info(f'珍迹 kibo: {metres:.0f} m off, too close to aim, {way:.0f} m to {heading:.0f}'
                         + ('' if sign is None else f', its plate {sign.scale:.2f}'))
             self.special_step('step back')
             self.joystick.camera = view
-            self.joystick.hold(heading, min(way, free) / SEARCH_RUN, run=True)
+            self._rare_home = home
+            self.joystick.hold(heading, way / SEARCH_RUN, run=True)
             self.special_here()
             self._special_at, self._special_guess = kibo, False
             self.special_turn()
@@ -3159,42 +3170,45 @@ class SpecialKiboCatch(EliteWeaken):
     def rare_bar(self):
         """
         Returns:
-            EnemyBar | None: Its HP bar: the only one on screen, with the level of its plate above it. Next to others
-                that fight its own is known by the word ELITE
+            EnemyBar | None: Its HP bar: the only one on screen, with the level of its plate above it. Not that of an
+                elite, bar_share() reads 2.4 times too much on it (12-28), so nothing is hit by that
         """
         image = self.device.image
         bars = enemy_bars(image)
-        own = [bar for bar in bars if self.is_rare_bar(image, bar, alone=len(bars) == 1)]
-        return own[0] if len(own) == 1 else None
+        if len(bars) != 1:
+            return None
+        found = re.search(r'(\d{1,3})$', self.rare_bar_text(bars[0], RARE_BAR_LEVEL))
+        return bars[0] if found and int(found.group(1)) == self._rare_level else None
 
-    def is_rare_bar(self, image, bar, alone=True):
+    def rare_bar_text(self, bar, area):
         """
-        Args:
-            image (np.ndarray): Screenshot
-            bar (EnemyBar):
-            alone (bool): If it is the only one on screen
-
         Returns:
-            bool: If its level is above it, and for one of several the word ELITE too
+            str: What stands above an HP bar
         """
-        def read(area):
-            x1, y1, x2, y2 = area
-            return Ocr((max(bar.x + x1, 0), max(bar.y + y1, 0), bar.x + x2, max(bar.y + y2, 1)),
-                       name='OCR_BAR_LEVEL').ocr_single_line(image).strip()
+        x1, y1, x2, y2 = area
+        return Ocr((max(bar.x + x1, 0), max(bar.y + y1, 0), bar.x + x2, max(bar.y + y2, 1)),
+                   name='OCR_BAR_LEVEL').ocr_single_line(self.device.image).strip()
 
-        def is_own(found):
-            return bool(found) and int(found.group(1)) == self._rare_level
-
-        if alone and is_own(re.search(r'(\d{1,3})$', read(RARE_BAR_LEVEL))):
-            return True
-        return is_own(re.search(r'Lv\D{0,2}(\d{1,3})\s*E\s*L\s*I', read(RARE_BAR_ELITE), re.IGNORECASE))
+    def rare_bar_elite(self):
+        """
+        Returns:
+            EnemyBar | None: Its HP bar as an elite, also next to those of others that fight: the only one with its
+                level and the word ELITE. For cards only
+        """
+        own = []
+        for bar in enemy_bars(self.device.image):
+            text = self.rare_bar_text(bar, RARE_BAR_ELITE)
+            found = re.search(r'Lv\D{0,2}(\d{1,3})\s*E\s*L\s*I', text, re.IGNORECASE)
+            if found and int(found.group(1)) == self._rare_level:
+                own.append(bar)
+        return own[0] if len(own) == 1 else None
 
     def rare_bar_sign(self):
         """
         Returns:
             list[RareSign]: Its HP bar, which its name gave way to when it was hit, by her or by a card
         """
-        bar = self.rare_bar() if self._rare_share or self._rare_awake else None
+        bar = self.rare_bar() or self.rare_bar_elite() if self._rare_share or self._rare_awake else None
         if bar is None:
             return []
         x, y = bar.center
@@ -3255,8 +3269,8 @@ class SpecialKiboCatch(EliteWeaken):
 
     def rare_count_empty(self, plane):
         """
-        A try in which no card was used up says nothing about the kibo: it is not one of the CATCH_TRIES, for the first
-        EMPTY_TRIES of a refresh. Those after them count, she does not go there for ever.
+        A try without a hit and without a card used up says nothing about the kibo: it is not one of the CATCH_TRIES,
+        for the first EMPTY_TRIES of a refresh. Those after them count, she does not go there for ever.
         """
         if plane not in RARE_SPOTS:
             return
@@ -3306,8 +3320,7 @@ class SpecialKiboCatch(EliteWeaken):
                 level tag of anything else
         """
         if self._rare_share:
-            alone = not self.special_near() and len(enemy_bars(self.device.image)) == 1
-            bar = self.rare_bar() if alone else None
+            bar = None if self.special_near() else self.rare_bar()
             return bar is not None and self.rare_labels(bar)
         ahead, plain = False, 0
         watched = Timer(RARE_ALONE_SECONDS).start()
@@ -3404,6 +3417,8 @@ class SpecialKiboCatch(EliteWeaken):
                 return
             self.field_attack(taps=1)
             self._rare_hits += 1
+            # Its name goes, and its HP may not be readable then: its bar is its sign all the same
+            self._rare_awake = True
             after = self.rare_settled(RARE_HIT_SECONDS)
             if not after and not self._rare_share and self._special_at is not None and self.rare_alone():
                 # It still has its name: the hit did not reach it
@@ -3968,7 +3983,7 @@ class SpecialKiboCatch(EliteWeaken):
             self._special_limit = None
             self.special_follower_away()
             self._rare_hits = self._rare_share = self._rare_strongest = self._rare_cards = 0
-            self._rare_awake = False
+            self._rare_awake, self._rare_home = False, None
             self._rare_before = 1.
             if position is not None:
                 self.world_goto(plane, position, threshold=CATCH_METRES + 2, height=rare_height(plane, position),
@@ -3995,7 +4010,7 @@ class SpecialKiboCatch(EliteWeaken):
                 return self.special_all(None)
             if result == 'box_full':
                 self.rare_count_back(plane)
-            elif result in ('left', 'gone') and not self._rare_cards:
+            elif result in ('left', 'gone') and not self._rare_cards and not self._rare_hits:
                 self.rare_count_empty(plane)
             if result == 'caught' and self.caught_kibo is None and plane in RARE_SPOTS:
                 # Its notice was not read (12-22). The number of the last lock may be of a kibo beside it

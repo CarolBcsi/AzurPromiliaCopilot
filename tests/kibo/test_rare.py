@@ -752,9 +752,18 @@ class TestGuard:
         assert not main.signs(), 'no card reached it, it has its plate'
         main._rare_awake = True
         assert [sign.body[0] for sign in main.signs()] == ([] if found is None else [140 + 300 * found])
+        # Its share is read too high on the bar of an elite, that could kill it. And nothing is hit next to another one
         main._rare_share = .9
-        if len(texts) > 1:
-            assert not main.rare_alone(), 'nothing is hit next to another one'
+        assert main.rare_alone() is (texts == ('Lv.55',)) and (main.rare_bar() is not None) is (texts == ('Lv.55',))
+
+    def test_bar_after_a_hit_that_was_not_measured(self, main, seen, monkeypatch):
+        """An effect hides its HP, its name is gone: cards fly at its bar all the same"""
+        main._rare_level, seen.level = 55, 'Lv.55'
+        main.rare_alone, main.is_field_locked_on, main.is_picture_late = lambda: True, lambda: True, lambda: False
+        main.field_attack, main.rare_settled = lambda taps: None, lambda seconds: 0.
+        main.rare_weaken()
+        seen.bars = [(600, 200, 80, 4)]
+        assert not main._rare_share and main._rare_hits == 1 and main.special_target() == ((640, 247), 'bar')
 
     def test_its_plate_goes_before_its_marker(self, main, seen, monkeypatch):
         monkeypatch.setattr(special_catch, 'marker_over_crosshair', lambda image, rare: SimpleNamespace(
@@ -854,6 +863,34 @@ class TestStepOff:
     def test_not_in_a_fight(self, main, seen):
         seen.sign, seen.bars = self.sign(532, 2.8), [EnemyBar(600, 200, 80, 4)]
         assert not main.rare_step_off(True) and not seen.runs and not seen.turns
+
+    def test_a_fight_that_begins_meanwhile(self, main, seen):
+        """No bar yet, the game tells of it. Or it begins while she looks where to go"""
+        seen.sign, main.is_field_combat = self.sign(640, 1.29), lambda: True
+        assert not main.rare_step_off(True) and not seen.runs and not seen.turns
+        main.is_field_combat = lambda: bool(seen.turns)
+        assert not main.rare_step_off(True) and not seen.runs and seen.turns
+
+    def test_it_follows_her_each_time(self, main, seen, monkeypatch):
+        """The steps end, and she is still near its place"""
+        at, aims, places = [100., 100.], [], []
+        main.field_search_fix = lambda seconds: SimpleNamespace(position=tuple(at), camera=seen.view)
+
+        def hold(heading, seconds, run):
+            for n, part in enumerate((math.sin, math.cos)):
+                at[n] += seconds * special_catch.SEARCH_RUN * part(math.radians(heading))
+            seen.view, seen.sign = heading, self.sign(640, 2.8)
+            places.append(tuple(at))
+
+        main.joystick.hold, seen.sign = hold, self.sign(640, 2.8)
+        main.special_throw = lambda throws, min_rate: aims.append(len(places)) or 'none'
+        main.special_approach = lambda around=False: 'sign' if len(aims) < 20 else None
+        main.special_gone, main.throws_log = lambda: len(aims) >= 20, []
+        main.special_name_thrown = main.rare_calmed = lambda *args: None
+        main.is_hp_bar, main.hp_ratio = lambda: False, lambda: 1.
+        assert main._special_catch() == 'gone' and len(aims) == 20
+        assert len(places) == special_catch.RARE_STEPS and aims[:7] == [1, 2, 3, 4, 5, 6, 6]
+        assert max(math.dist(place, (100., 100.)) for place in places) <= special_catch.RARE_ROAM
 
     def test_two_layers(self, main, seen, monkeypatch):
         """Hers is not known: that of the place it belongs to"""
