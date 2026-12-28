@@ -11,14 +11,15 @@ from tasks.combat.enemy import EnemyBar
 from tasks.kibo import catch, collect, collector
 from tasks.kibo.catch import (
     AIM_GAIN, AIM_GAIN_Y, CROSSHAIR, ELITE_BODY, ELITE_ON, ELITE_TURNS, AimStopped, KiboCatchUI)
-from tasks.kibo.collect import EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, UNCOUNTED_ELITE, UNCOUNTED_HIDDEN
+from tasks.kibo.collect import (
+    ELITE_CARDS, EMPTY_RETRY, MISSED_RETRY, MISSED_VISITS, UNCOUNTED_ELITE, UNCOUNTED_HIDDEN, KiboCollectMixin)
 from tasks.kibo.farm import FarmState
 from tasks.kibo.keywords import KiboSpecies
 from tests.kibo.test_catch import _StubCatchUI, _StubTimer
 from tests.kibo.test_collect import _Run, stop
 from tests.kibo.test_collector import _Task
 
-RED = KiboSpecies.find('炎晶甲').id
+RED, WHITE = KiboSpecies.find('羊面悍狼').id, KiboSpecies.find('咩呜狼').id
 
 
 class _Fight(KiboCatchUI):
@@ -110,6 +111,33 @@ class TestCatch:
         assert not aims[0][0]
         assert (aims[1:] == [(True, (0, 0))] * 2) == still
 
+    @pytest.mark.parametrize('counts, most, thrown', [
+        # Used up each time, and all of them back
+        ((27, 26, 25, 24, 23, 22), 2, 2), ((27,) * 9, 2, 5), ((27, 26, 25), 0, 0), ((27, 26, 25, 24, 23, 22), None, 5)])
+    def test_no_more_than_the_cards_of_the_day(self, monkeypatch, counts, most, thrown):
+        monkeypatch.setattr(catch, 'Timer', _StubTimer)
+        ui = _StubCatchUI(aim_rate=30., card_counts=counts)
+        ui.catch(card='blue', reserve=5, throws=5, used_most=most)
+        assert len(ui.throws_log) == thrown
+
+    def test_a_sky_that_hides_the_hud(self, monkeypatch):
+        # The view is levelled before the world HUD shows: the lost drag is seen there too
+        monkeypatch.setattr(catch, 'Timer', _StubTimer)
+        ui, lost, seen = _StubCatchUI(), [True, False], []
+
+        def aim(**kwargs):
+            ui.aim_cancelled_x, ui.aim_up = True, 80.
+            return False
+
+        def level():
+            seen.append(ui.aim_up)
+            ui.aim_up = 0.
+        ui.starlink_aim, ui._level_camera_pitch = aim, level
+        ui.is_drag_lost = lambda before: lost.pop(0)
+        ui.is_in_main = lambda: not ui.in_starlink and len(seen) == 2
+        ui.ui_additional = lambda: False
+        assert ui.catch(card='blue', reserve=5) == 'none' and seen == [80., 80.] and not ui.kibo_view_lost
+
     @pytest.mark.parametrize('lost, drags, stays', [([False], 1, False), ([True, False], 2, False),
                                                     ([True, True], 2, True)])
     def test_a_drag_that_was_lost(self, monkeypatch, lost, drags, stays):
@@ -136,6 +164,7 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr(collect, 'collect_stops', lambda *args, **kwargs: [stop('near', {RED: 1.}, (10., 0.))])
     run.state, run.kibo_collect_state = state, lambda: state
     run.farm_hidden_here = lambda spot: frozenset({RED}) if run.hidden else frozenset()
+    run.farm_elites = lambda spot: {RED}
     run.hidden, run.ended = False, 'missed'
 
     def visit(*args, **kwargs):
@@ -186,13 +215,65 @@ class TestCount:
         run.rounds(1)
         assert not run.state.hidden and run.state.uncounted == {'near': 1}
 
+    def row(self, result, panel=None, how='elite'):
+        return {'result': result, 'panel': panel, 'how': how}
+
+    @pytest.fixture
+    def cards(self, run):
+        run._collect_state, run._farm_around = run.state, {RED, WHITE}
+        run._catch_record.caught(WHITE)
+        run.farm_elites = lambda spot: {RED}
+        run.at = stop('near', {RED: 1., WHITE: 1.}, (10., 0.))
+        return run
+
+    def test_the_cards_of_a_day(self, cards):
+        cards.throws_log = [self.row('hit_failed'), self.row('miss_refunded'), self.row('unknown', how='ahead'),
+                            self.row('hit_failed', panel=3)]
+        cards.collect_elite_cards(cards.at)
+        assert cards.state.elite_cards == {RED: 2} and cards.collect_elite_left(cards.at) == ELITE_CARDS - 2
+        cards.throws_log = [self.row('hit_failed')] * (ELITE_CARDS - 2)
+        cards.collect_elite_cards(cards.at)
+        assert cards.collect_spent() == {RED} <= cards.collect_spared()
+        cards._farm_spared = cards.collect_spared()
+        assert cards.collect_elite_left(cards.at) is None and not any(cards.collect_left(cards.at, 1))
+        cards.kibo_elite_seen = True
+        assert not cards.collect_uncounted(cards.at, cards.state, 'missed')
+
+    def test_beside_another_new_one(self, cards):
+        cards._catch_record = SimpleNamespace(count=lambda s: 0)
+        cards.throws_log = [self.row('hit_failed', how='ahead'), self.row('hit_failed')]
+        cards.collect_elite_cards(cards.at)
+        assert cards.state.elite_cards == {RED: 1}
+        cards.kibo_elite_seen = True
+        cards.collect_elite_cards(cards.at)
+        assert cards.state.elite_cards == {RED: 3}
+
+    def test_closed_until_tomorrow(self, run):
+        run.state.elite_cards = {RED: ELITE_CARDS}
+        assert run.rounds(1) == [None] and run.collect_closed
+        # Not once it is caught
+        run._catch_record.caught(RED)
+        assert not run.collect_spent()
+
+    def test_an_error_has_used_its_cards(self, cards):
+        cards.collect_visit = KiboCollectMixin.collect_visit.__get__(cards)
+
+        def lost(*args, **kwargs):
+            cards.throws_log = [self.row('hit_failed')]
+            raise KeyError
+        cards.farm_wild_spot = lost
+        with pytest.raises(KeyError):
+            cards.collect_visit(cards.at, card='cheapest', reserve=0, goal=1)
+        assert cards.state.elite_cards == {RED: 1}
+
     def test_it_is_kept_for_the_day(self, tmp_path):
         file = ConfigFile('t', 'kibo_collect', folder=str(tmp_path))
         state = FarmState(file)
-        state.uncounted['near'] = 2
+        state.uncounted['near'], state.elite_cards[RED] = 2, 7
         state.save()
-        assert FarmState(file).uncounted == {'near': 2}
-        assert not FarmState(file, now=time.time() + 86400).uncounted
+        assert FarmState(file).uncounted == {'near': 2} and FarmState(file).elite_cards == {RED: 7}
+        later = FarmState(file, now=time.time() + 86400)
+        assert not later.uncounted and not later.elite_cards
 
     @pytest.mark.parametrize('again, minutes', [
         ({}, collector.NEXT_RUN), ({'a': 590, 'b': 4000}, 10), ({'a': -50}, 1), ({'a': 9000}, collector.NEXT_RUN)])

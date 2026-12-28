@@ -857,6 +857,7 @@ class FarmState:
     missed: spot key -> visits in a row that caught none of the kibo there (KiboCollect)
     hidden: spot key -> game hours, None if not read, of the visits of today that saw nobody where one may lie in
         disguise (KiboCollect, mimic.py)
+    elite_cards: KiboSpecies id -> cards used up today on an elite never caught, see collect_elite_cards()
     uncounted: spot key -> visits of today that ended without a catch and count as none, see collect_uncounted()
     hidden_locks: game hours at which star-link caught one in disguise, kept over the days
     tried: KiboSpecies id -> visits to its camps without a catch of it, kept over the days (KiboCollect)
@@ -881,6 +882,7 @@ class FarmState:
         self.missed = {k: int(v) for k, v in (data.get('missed') or {}).items()}
         self.hidden = {k: list(v) for k, v in (data.get('hidden') or {}).items()}
         self.uncounted = {k: int(v) for k, v in (data.get('uncounted') or {}).items()}
+        self.elite_cards = {int(k): int(v) for k, v in (data.get('elite_cards') or {}).items()}
         self.hidden_locks = [float(v) for v in data.get('hidden_locks') or ()]
         self.given_up = {k: int(v) for k, v in (data.get('given_up') or {}).items()}
         self.caught_today = int(data.get('caught_today') or 0)
@@ -900,7 +902,7 @@ class FarmState:
             # The 04:00 reset respawns everything
             self.date = server_day(now)
             self.ready, self.cleared, self.resync, self.absent, self.missed = {}, {}, {}, {}, {}
-            self.given_up, self.ways, self.hidden, self.uncounted = {}, {}, {}, {}
+            self.given_up, self.ways, self.hidden, self.uncounted, self.elite_cards = {}, {}, {}, {}, {}
             self.caught_today = 0
 
     @property
@@ -1031,6 +1033,7 @@ class FarmState:
             'missed': self.missed,
             'hidden': self.hidden,
             'uncounted': self.uncounted,
+            'elite_cards': self.elite_cards,
             'hidden_locks': self.hidden_locks[-HIDDEN_LOCKS_KEEP:],
             'given_up': self.given_up,
             'caught_today': self.caught_today,
@@ -1775,6 +1778,8 @@ class KiboFarmMixin(WalkLimitMixin):
                 extra['spared'] = self._farm_spared
             self._farm_around = species_around(spot.target, trial=self.kibo_trial) | set(getattr(spot, 'members', ()))
             look['wanted'] = lambda p: self.collect_plate_wanted(p, goal)
+            if (left := self.collect_elite_left(spot)) is not None:
+                extra['used_most'] = left
         if pack:
             look['pack'] = True
         self.kibo_spot_unnamed = self.kibo_spot_sighted = self.kibo_spot_bar = False

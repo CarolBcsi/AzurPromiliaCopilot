@@ -435,7 +435,7 @@ def test_a_sky_after_the_red_x_hides_the_hud(monkeypatch, cancelled_x, pitched):
         return False
     ui.waited = 0
     ui.starlink_aim, ui.handle_starlink_exit, ui._level_camera_pitch = aim, leave, level
-    ui.ui_additional = additional
+    ui.ui_additional, ui.is_drag_lost = additional, lambda before: False
     ui.is_in_main = lambda: not ui.in_starlink and not ui.sky
     assert ui.catch(card='blue', reserve=5) == 'none' and len(looks) == pitched
     # Not at once: star-link mode closes first, a drag then is lost

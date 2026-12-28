@@ -91,6 +91,9 @@ MISSED_VISITS = 3
 # visit hits that one, at 51 % (羊面悍狼, live 12-28)
 UNCOUNTED_HIDDEN = 2
 UNCOUNTED_ELITE = 3
+# Cards used up in a day on an elite never caught, over all visits, those that came back not counted: at 51 % ten hits
+# fail together in less than 1 of 1,000 days
+ELITE_CARDS = 10
 # Results of a visit no card could fly at: they tell nothing of how hard the kibo is to get
 NOT_TRIED = ('no_card', 'card_unreadable', 'strong')
 # Species the way goes to at a time with the hardest to get first: for one alone she would go back and forth
@@ -342,6 +345,8 @@ class KiboCollectMixin:
     _hidden_asked = False
     # Stop key -> time.time() when it is worth its next visit, of those whose last one in this round did not count
     collect_again = {}
+    # FarmState of this round, None outside of one
+    _collect_state = None
     # What the cards of this visit came to, KiboThrows results
     _collect_thrown = ()
     # KiboSpecies id never caught -> when cards in this round likely caught one, see collect_likely()
@@ -424,8 +429,12 @@ class KiboCollectMixin:
             stop.species = self.collect_species(stop, goal)
             # Of catch(), a look that finds nobody never calls it
             self.throws_log, self.aim_beside = [], False
-            result = self.farm_wild_spot(stop, card=card, reserve=reserve, max_throws=max_throws, goal=goal,
-                                         pack=caught > 0)
+            try:
+                result = self.farm_wild_spot(stop, card=card, reserve=reserve, max_throws=max_throws, goal=goal,
+                                             pack=caught > 0)
+            finally:
+                # A run that ends with an error has used its cards too
+                self.collect_elite_cards(stop)
             self.collect_likely(stop, result)
             self._collect_thrown += [row['result'] for row in self.throws_log]
             if self._throws_with('likely'):
@@ -535,6 +544,45 @@ class KiboCollectMixin:
         return ({key for key, (visits, _) in rows.items() if not is_hidden_left(visits, day, proven)},
                 {key for key, (_, left) in rows.items() if not any(left)})
 
+    def collect_spent(self):
+        """
+        Returns:
+            frozenset[int]: KiboSpecies ids of elites never caught that used up their ELITE_CARDS of today
+        """
+        cards = self._collect_state.elite_cards if self._collect_state is not None else {}
+        spent = {s for s, used in cards.items() if used >= ELITE_CARDS}
+        return frozenset(s for s in spent if not self.kibo_catch_record().count(s))
+
+    def collect_elite_left(self, stop):
+        """
+        Returns:
+            int | None: Cards that may still be used up today on the elites never caught at the stop, None without one
+        """
+        elites = self.farm_elites(stop) & self.farm_new_here(stop) if self._collect_state is not None else ()
+        return min((ELITE_CARDS - self._collect_state.elite_cards.get(s, 0) for s in elites), default=None)
+
+    def collect_elite_cards(self, stop):
+        """
+        Write down what the last catch() used up on the elites never caught at the stop.
+        """
+        used = self.cards_used_new() if self._collect_state is not None and self.throws_log else 0
+        elites = self.farm_elites(stop) & self.farm_new_here(stop) if used else set()
+        if not elites:
+            return
+        count = self.kibo_catch_record().count
+        if not self.kibo_elite_seen and any(not count(s) for s in self._farm_around - elites):
+            # Another one never caught lives here, only the aim at the elite bar tells
+            used = sum(row['how'] == 'elite' and not row['panel'] and row['result'] != 'miss_refunded'
+                       for row in self.throws_log)
+        cards = self._collect_state.elite_cards
+        for s in elites:
+            cards[s] = cards.get(s, 0) + used
+            if cards[s] >= ELITE_CARDS:
+                name = KiboSpecies.instances[s].cn
+                logger.info(f'[KiboCollect] {name} 今天已经用掉 {cards[s]} 张卡，04:00 之后再抓 / '
+                            f'{cards[s]} cards used up on it today, on again after 04:00')
+        self._collect_state.save()
+
     def collect_uncounted(self, stop, state, result):
         """
         A visit without a catch that says the kibo is there, or nothing at all, does not bring the stop nearer to
@@ -548,7 +596,7 @@ class KiboCollectMixin:
         """
         if result not in ('missed', 'refunded', 'hidden'):
             return 0
-        if self.kibo_elite_seen:
+        if self.kibo_elite_seen and self.farm_elites(stop) - self.collect_spent():
             # It is there, or back by then
             most, wait = UNCOUNTED_ELITE, min(stop.reborn_seconds or MISSED_RETRY, EMPTY_RETRY)
         elif self.farm_hidden_here(stop) and (
@@ -626,16 +674,17 @@ class KiboCollectMixin:
         Returns:
             frozenset[int]: Species never caught that get no card now: the places that are left are for the harder ones
                 that can still be reached in this round. Empty with places for all of those, or if it is not known how
-                many are left
+                many are left. And those of collect_spent()
         """
+        spent = self.collect_spent()
         if self.collect_hardest is None:
-            return frozenset()
+            return spent
         record = self.kibo_catch_record()
-        left = [s for s in self.collect_ranked if not record.count(s) and s not in self._farm_full]
+        left = [s for s in self.collect_ranked if not record.count(s) and s not in self._farm_full | spent]
         room = kibo_room_first(self.config)
         if not room or room >= len(left):
-            return frozenset()
-        return self.collect_missing - set(left[:room])
+            return spent
+        return self.collect_missing - set(left[:room]) | spent
 
     def collect_name_needed(self, stop):
         """
@@ -658,7 +707,7 @@ class KiboCollectMixin:
             self.collect_rank(first - without, stops, state, done)
             self.collect_missing = frozenset(first)
             spared = self.collect_spared()
-            if spared and spared != self._farm_spared:
+            if spared - self.collect_spent() and spared != self._farm_spared:
                 names = ' '.join(KiboSpecies.instances[s].cn for s in self.collect_ranked if s not in spared)
                 logger.info(f'[KiboCollect] 空位不多，先只抓 / few places left, only the hardest to get: {names}')
             self._farm_spared = spared
@@ -869,7 +918,7 @@ class KiboCollectMixin:
         self._farm_spared = frozenset()
         self._collect_likely = {}
         self._farm_used = frozenset()
-        state = self.kibo_collect_state()
+        state = self._collect_state = self.kibo_collect_state()
         caught = 0
         # Stops left in a fight in this round, and those left out of it: high above the ground, no place shows them
         barred, unseen = set(), set()
@@ -878,12 +927,12 @@ class KiboCollectMixin:
         if first or more:
             for stop in stops:
                 self.collect_way(stop, state)
-            ahead = first
+            ahead = first - self.collect_spent()
             if self.collect_hardest is not None:
-                self.collect_rank(first, stops, state)
+                self.collect_rank(ahead, stops, state)
                 logger.info('[KiboCollect] 先抓最难抓的 / the hardest to get first: '
                             + ' '.join(KiboSpecies.instances[s].cn for s in self.collect_ranked))
-                ahead = set(self.collect_ranked[:HARDEST_AT_ONCE]) - self.collect_spared() or first
+                ahead = set(self.collect_ranked[:HARDEST_AT_ONCE]) - self.collect_spared() or ahead
             if fastest and len(planes) > 1:
                 planes = self.collect_fastest(stops, planes, state, ahead, more)
             self.collect_plan(stops, planes, state, ahead, more)
@@ -898,11 +947,12 @@ class KiboCollectMixin:
             # Held in a fight every stop is a teleport away, the ones beside her too
             here = None if self.world_held else self.minimap.position
             over, today = self.collect_hidden_over(stops, state, (first | more) - self._farm_full)
-            stop = self.collect_next(stops, planes, state, first - self._farm_full, more - self._farm_full,
+            wanted, spent = (first | more) - self._farm_full, self.collect_spent()
+            today |= {s.key for s in stops if wanted & set(s.wants) and wanted & set(s.wants) <= spent}
+            stop = self.collect_next(stops, planes, state, first - self._farm_full - spent, more - self._farm_full,
                                      self.minimap.plane, here, unseen | over)
             if stop is None:
-                self.collect_closed = self.collect_all_closed(
-                    stops, state, (first | more) - self._farm_full, unseen | today)
+                self.collect_closed = self.collect_all_closed(stops, state, wanted, unseen | today)
                 logger.info(f'Kibo collect: no stop ready{", none before tomorrow" if self.collect_closed else ""}')
                 break
             logger.hr(f'Kibo stop {stop.detail} {stop.position}', level=2)

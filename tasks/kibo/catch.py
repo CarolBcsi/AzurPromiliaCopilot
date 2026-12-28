@@ -2299,6 +2299,30 @@ class KiboCatchUI(UI):
         builder.wait(60).up().commit()
         builder.send()
 
+    def aim_view_level(self):
+        """
+        _level_camera_pitch(), and once more if that drag was lost. Live 12-28 07:46: the next star-link and a look
+        round saw nothing but stars. `kibo_view_lost` if the view stays up all the same.
+        """
+        up, before = self.aim_up, self.device.image
+        self._level_camera_pitch()
+        if not self.aim_cancelled_x or not self.is_drag_lost(before):
+            return
+        logger.info('The view did not come down, once more')
+        self.aim_up, before = up, self.device.image
+        self._level_camera_pitch()
+        if self.is_drag_lost(before):
+            logger.warning('The view stays up')
+            self.kibo_view_lost = True
+
+    def cards_used_new(self):
+        """
+        Returns:
+            int: Cards of this catch() that did not come back and caught nothing for sure, at kibo without a number of
+                catches: never caught, or not read
+        """
+        return sum(not row['panel'] and row['result'] not in ('miss_refunded', 'caught') for row in self.throws_log)
+
     def is_drag_lost(self, before):
         """
         Args:
@@ -2646,6 +2670,7 @@ class KiboCatchUI(UI):
         others=False,
         elite=False,
         still=False,
+        used_most=None,
     ):
         """
         Catch the kibo in front of the player.
@@ -2682,6 +2707,8 @@ class KiboCatchUI(UI):
             elite (bool): See starlink_aim()
             still (bool): If what is aimed at does not move, a kibo in disguise: after a card that came back the next
                 one flies at the middle of the lock
+            used_most (int | None): Cards at most that are used up here on kibo without a number of catches, those
+                that came back do not count
 
         Returns:
             str: 'caught', also if a throw after it was not: `caught_times` tells how many;
@@ -2888,7 +2915,7 @@ class KiboCatchUI(UI):
                     if (high_pitch or self.aim_cancelled_x) and not pitch_leveled and (
                             not waits or sky_timer.reached()):
                         # Bright blue sky after a high-elevation throw or the red X can mask top-left MAIN_GOTO_MENU
-                        self._level_camera_pitch()
+                        self.aim_view_level()
                         pitch_leveled = True
                         continue
                     exit_timer.start()
@@ -3084,6 +3111,10 @@ class KiboCatchUI(UI):
             if self.aim_frames is not None and thrown:
                 # Those of the throw before are written or not needed
                 self.aim_frames = []
+            if used_most is not None and self.cards_used_new() >= used_most:
+                logger.info(f'{used_most} cards used up on it, no more')
+                result = 'missed' if thrown else 'none'
+                continue
             aimed = self.starlink_aim(**aim_kwargs)
             # Of this throw only: the next lock may be another species
             progress = self.aim_progress
@@ -3157,16 +3188,7 @@ class KiboCatchUI(UI):
                 or self.aim_up > AIM_UP_LEAST) and self.is_in_main():
             # Up there also after an aim that let go of the button above a kibo (live 12-27: the next visit aimed into
             # the sky)
-            up, before = self.aim_up, self.device.image
-            self._level_camera_pitch()
-            if self.aim_cancelled_x and self.is_drag_lost(before):
-                # Live 12-28 07:46: the next star-link and a look round saw nothing but stars
-                logger.info('The view did not come down, once more')
-                self.aim_up, before = up, self.device.image
-                self._level_camera_pitch()
-                if self.is_drag_lost(before):
-                    logger.warning('The view stays up')
-                    self.kibo_view_lost = True
+            self.aim_view_level()
         if self._throws_with('caught'):
             result = 'caught'
         if result == 'box_full':
