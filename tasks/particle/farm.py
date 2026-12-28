@@ -186,8 +186,9 @@ FIGHT_FILES = 40
 FIGHT_APART = 10.
 # A lock on a kibo of the camp is kept for so many seconds after its plate was read last, and for so many times that she
 # walks up to it or waits for another look, without one that may attack. On 12-28 she let it go before nearly every walk
-# and locked on anew after it: 136 s in the 17 visits without a win, for 151 s of walks
-KEEP_SECONDS = 10
+# and locked on anew after it: 136 s in the 17 visits without a win, for 151 s of walks. At 10 s a slow computer had
+# two walks in it: on 12-28 09:10 a visit ended after the second, on the way to the kibo with the lock on it
+KEEP_SECONDS = 20
 KEEP_WALKS = 3
 # Turns to a kibo of the camp before the lock-on, a visit
 LOCK_FACES = 2
@@ -202,10 +203,10 @@ IDLE_QUIET_SECONDS = 25
 # visits without a fight took 40 s each. After an attack it goes on for so many seconds more
 ALL_SECONDS = 25
 ALL_LOOKS = 8
-# Not after ALL_SECONDS but after so many, if one of its kibo was read within OWN_RECENT: she is on her way to it. On
-# 12-28 the 25 s ended 11 of 17 visits like that. In the visits of 12-24 and 12-25, which had no such limit, 15 of 52
-# that had read one began their fight between 26 and 50 s, 66 s of looking for each; without one 8 of 61, 121 s each. A
-# new camp costs more, about 250 s for a fight won
+# Not after ALL_SECONDS but after so many, if one of its kibo was read within OWN_RECENT, or the lock on it is kept
+# (KEEP_SECONDS): she is on her way to it. On 12-28 the 25 s ended 11 of 17 visits like that. In the visits of 12-24 and
+# 12-25, which had no such limit, 15 of 52 that had read one began their fight between 26 and 50 s, 66 s of looking for
+# each; without one 8 of 61, 121 s each. A new camp costs more, about 250 s for a fight won
 OWN_RECENT = 10
 REACH_SECONDS = 55
 MOST_SECONDS = 75
@@ -1102,7 +1103,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if now - self._particle_hit_at < HIT_SECONDS:
             return False
         reached = self._particle_own_read[1] and now - self._particle_own_read[0] <= OWN_RECENT
-        if seconds >= (REACH_SECONDS if reached else ALL_SECONDS) and looks >= ALL_LOOKS:
+        if seconds >= (REACH_SECONDS if reached or self.is_particle_kept() else ALL_SECONDS) and looks >= ALL_LOOKS:
             return True
         since, step = self._particle_step
         return (now - since >= (IDLE_SECONDS if self._particle_clear else IDLE_QUIET_SECONDS)
