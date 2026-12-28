@@ -201,6 +201,17 @@ def undone(config, row, lang, current=True, folder=None, now=None):
                         f'Choose the stage by hand to try it',
                         f'危機討伐：自動選択では{names}を飛ばしました。敵の間の移動がまだ実戦で確認できていません。'
                         '挑戦する場合はステージを手動で指定してください'))
+    keys = _side_file(config, 'crisis_settlement', folder)
+    if keys.get('day') == row['day'] and keys.get('paused') is not None:
+        out.append(text(lang, f'危机讨伐：有一场战斗中断，晶钥石数量对不上'
+                              f'（打之前 {keys["keys"]}，现在 {keys["paused"]}），为了不多花，这天没有再打常规关卡，'
+                              '第二天照常',
+                        f'Crisis: a fight was cut off and the 晶钥石 do not add up ({keys["keys"]} before it, '
+                        f'{keys["paused"]} now). No more regular stages that day so as not to overspend, the next day '
+                        f'goes on as usual',
+                        f'危機討伐：戦闘が中断され、{game_name("晶钥石", lang)}の数が合いません'
+                        f'（戦闘前 {keys["keys"]}、現在 {keys["paused"]}）。'
+                        '使いすぎを防ぐため、この日は通常ステージに挑戦しません。翌日は通常どおりです'))
     out += _stations(_side_file(config, 'home_loop', folder), row['day'], lang)
     return out
 

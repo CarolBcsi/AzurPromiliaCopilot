@@ -10,8 +10,7 @@ from alasio.logger import logger
 from assets.combat.finish.asset import CHEST_CHECK, CRISIS_RESULT_BACK, RESULT_AGAIN, RESULT_BACK
 from assets.crisis.page.asset import CRISIS_TIER_SELECTED
 from module.base.button import ClickButton, get_button
-from module.base.server_day import server_date, server_day
-from module.config.config_file import ConfigFile
+from module.base.server_day import server_date, server_week
 from module.ocr.ocr import BoxedResult, Digit, Ocr, TotalCounter
 from module.turns import turn_stopped
 from tasks.base.page import page_crisis
@@ -19,6 +18,7 @@ from tasks.combat.combat import Combat
 from tasks.combat.stamina import CHEST_MULTI_MAX
 from tasks.combat.stage_route import StageRoute
 from tasks.combat.tiers import TierMemory
+from tasks.crisis.key_record import KeyRecord
 from tasks.crisis.keywords import CrisisStage
 
 # The tier column at the left, it scrolls
@@ -40,10 +40,14 @@ OCR_TICKET = {
     'chest': {412: (1015, 30, 1075, 63), 411: (1165, 30, 1228, 63)},
 }
 TICKET_TOTAL = {412: 5, 411: 10}
+# Seconds for a number to read the same twice in a row, the page may still be opening
+STEADY_TIME = 4
 # Mean difference of the channels in the disc of a row: grey is a stage never cleared
 GRADE_SATURATION = 40
 # Minutes to the next look for a surprise stage while its keys are left
 SURPRISE_LOOK = 6 * 60
+# Minutes to the next look after a number that did not read the same twice
+RETRY = 60
 # Pixels from one tier of the column to the next
 TIER_PITCH = 97
 # From the numeral of the selected tier down to its badge
@@ -78,7 +82,14 @@ class Crisis(Combat):
     crisis_column: dict[str, BoxedResult] = {}
     crisis_places: dict[CrisisStage, BoxedResult] = {}
     crisis_rows_still = False
-    _settlement_day = None
+    # The fights of one combat() that spend 晶钥石: the balance and the week before them, None if there are none
+    _keys_before = None
+    # A number was not readable: nothing more is fought in this visit, and there is another one today
+    _crisis_retry = False
+    # The keys do not tell what the last direct result cost
+    _keys_unsure = False
+    # KeyRecord.pending() at the start of the task
+    _crisis_pending = None
 
     @property
     def combat_dungeon(self):
@@ -301,19 +312,90 @@ class Crisis(Combat):
         logger.warning(f'Crisis key {currency} not readable')
         return None
 
+    def steady(self, read):
+        """
+        Args:
+            read (callable): Reads a number off the screenshot, None if it is not there
+
+        Returns:
+            int | None: What two fresh screenshots in a row showed, None if no two agreed
+        """
+        last = None
+        for _ in self.loop(skip_first=False, timeout=STEADY_TIME):
+            value = read()
+            if value is not None and value == last:
+                return value
+            last = value
+        return None
+
+    def keys_steady(self, old=None):
+        """
+        Args:
+            old (int): The balance before a fight that was paid: the counter may show it for a moment longer
+
+        Returns:
+            int | None: 晶钥石 owned, read twice
+
+        Pages:
+            in: page_crisis
+        """
+        def read():
+            return self.ticket_read(411) if self.ui_page_appear(page_crisis) else None
+
+        def read_new():
+            value = read()
+            return value if value != old else None
+
+        keys = self.steady(read_new) if old is not None else None
+        if keys is None:
+            keys = self.steady(read)
+        if keys is None:
+            logger.warning('Crisis keys do not read the same twice')
+        else:
+            logger.attr('CrisisKey411', keys)
+            self.config.CrisisKey.set(keys, error='cap')
+        return keys
+
+    def crisis_price_right(self):
+        """
+        A direct result has no chest at which to turn down a multiplier, so the price on the stage card is checked.
+
+        Returns:
+            bool: If one run costs what the data say
+
+        Pages:
+            in: page_crisis, stage selected
+        """
+        ocr = Digit(OCR_CRISIS_COST, name='CrisisCost')
+        if ocr.ocr_single_line(self.device.image) == self.combat_cost:
+            return True
+        # Misread, or another price: 0 is none
+        price = self.steady(lambda: ocr.ocr_single_line(self.device.image) or None)
+        if price == self.combat_cost:
+            return True
+        if price is None:
+            logger.warning('The price of the crisis stage is not readable, look again later')
+            self._crisis_retry = True
+        else:
+            logger.warning(f'Crisis stage costs {price}, expected {self.combat_cost}, not entering')
+        return False
+
     def combat_resource_get(self):
-        keys = self.ticket_get('catalog')
         if self.crisis_currency != 411 or not self.combat_claim or self.combat_cost <= 0:
-            return keys
+            return self.ticket_get('catalog')
+        keys = self.keys_steady()
+        if keys is None:
+            self._crisis_retry = True
+            return None
         left = self.combat_remaining(keys)
         if not left:
             return keys
-        if left < min(CHEST_MULTI_MAX, keys // self.combat_cost):
-            # A direct result has no chest at which to turn down a multiplier. Check the price on the stage card.
-            price = Digit(OCR_CRISIS_COST, name='CrisisCost').ocr_single_line(self.device.image)
-            if price != self.combat_cost:
-                logger.warning(f'Crisis stage costs {price}, expected {self.combat_cost}, not entering')
-                return None
+        if left < min(CHEST_MULTI_MAX, keys // self.combat_cost) and not self.crisis_price_right():
+            return None
+        if self._keys_before is None:
+            # The worker may be stopped before it even sees the MVP page
+            KeyRecord(self.config).open(keys, self.combat_cost, self.crisis_stage.name)
+            self._keys_before = keys, server_week()
         return keys
 
     def combat_resource_get_chest(self):
@@ -326,40 +408,16 @@ class Crisis(Combat):
             return True
         return end
 
-    def _settlement_pending(self):
-        record = ConfigFile(self.config, 'crisis_settlement')
-        if not record.exists():
-            return False
-        data = record.load()
-        day, expected = data.get('day'), data.get('expected')
-        if isinstance(day, str) and re.fullmatch(r'\d{4}-\d\d-\d\d', day):
-            if day < server_day() or (type(expected) is int and 0 <= expected <= self.config.CrisisRunsToday.Value):
-                return False
-        logger.warning('Crisis: previous key spend not confirmed, no more regular fights today')
-        return True
-
-    def combat_prepare(self, skip_first_screenshot=True):
-        if (self.crisis_stage and self.crisis_currency == 411
-                and not self.combat_done and not self.combat_cleared_by_hand):
-            if self._settlement_pending():
-                return False
-            if self.combat_claim and self.combat_cost > 0:
-                # A worker may stop before even seeing the MVP page. Protect the limit before entering the stage.
-                self._settlement_day = server_day()
-                ConfigFile(self.config, 'crisis_settlement').save({'day': self._settlement_day})
-        return super().combat_prepare(skip_first_screenshot=skip_first_screenshot)
-
     def _direct_result(self):
         return (self.is_crisis_result() or self.appear(CRISIS_RESULT_BACK)
                 or (self.appear(RESULT_AGAIN) and self.appear(RESULT_BACK)))
 
     def combat_finish(self, skip_first_screenshot=True):
-        # Ordinary chests count their own claims, and a leftover has no pre-fight balance.
-        if (not self.combat_claim or self.combat_cost <= 0 or not self.crisis_stage or self.crisis_currency != 411
-                or self.appear(CHEST_CHECK) or not self._direct_result()):
+        # Ordinary chests count their own claims. The fight of another run has no balance here, its record does
+        if self._keys_before is None or self.appear(CHEST_CHECK) or not self._direct_result():
             return super().combat_finish(skip_first_screenshot=skip_first_screenshot)
 
-        before, done, claimed = self.combat_resource, self.combat_done, self.combat_claimed
+        done, claimed = self.combat_done, self.combat_claimed
         left = super().combat_finish(skip_first_screenshot=skip_first_screenshot)
         if not left or self.combat_claimed != claimed:
             return left
@@ -367,25 +425,22 @@ class Crisis(Combat):
         self.combat_resource = None
         if not self.ui_page_appear(page_crisis) and self.is_in_main():
             self.ui_ensure(page_crisis)
-        previous = None
-        for _ in range(4):
-            self.device.screenshot()
-            after = self.ticket_read(411) if self.ui_page_appear(page_crisis) else None
-            if after is None or after != previous:
-                previous = after
-                continue
-            if before is not None and 0 <= after < before <= TICKET_TOTAL[411] and self._settlement_day == server_day():
-                runs, extra = divmod(before - after, self.combat_cost)
-                if not extra and 1 <= runs <= CHEST_MULTI_MAX:
-                    self.combat_done = done + runs
-                    self.combat_claimed += runs
-                    self.combat_resource = after
-                    self.config.CrisisKey.set(after, error='cap')
-                    logger.info(f'Crisis direct result: keys {before} -> {after}, {runs} spent')
-                    return True
-            break
-        logger.warning(f'Crisis direct result: cannot verify key change from {before}, stop here')
-        self._settlement_day = None
+        before, week = self._keys_before
+        unpaid = before - claimed * self.combat_cost
+        after = self.keys_steady(old=unpaid)
+        if after is not None and week == server_week():
+            runs, rest = divmod(unpaid - after, self.combat_cost)
+            if not rest and 1 <= runs <= CHEST_MULTI_MAX:
+                self.combat_done = done + runs
+                self.combat_claimed += runs
+                self.combat_resource = after
+                logger.info(f'Crisis without a chest: {runs} runs paid, keys {unpaid} before, {after} now')
+                return True
+        # The record stays open, the next visit compares again
+        logger.warning(f'Crisis without a chest: the keys do not tell what was paid ({unpaid} before, {after} now)')
+        self._keys_unsure = True
+        # None taken: no win after another for nothing today
+        self._crisis_retry = after != unpaid
         return True
 
     def crisis_rows_read(self):
@@ -541,17 +596,38 @@ class Crisis(Combat):
         return self.crisis_tier_set(self.crisis_tier) and self.crisis_stage_set(self.crisis_stage)
 
     def _crisis_combat(self, limit):
-        self._settlement_day = None
+        self._keys_before, self._keys_unsure = None, False
         try:
             done = self.combat(cost=self.crisis_stage.cost[0][2], limit=limit)
         finally:
             # A key is spent, whatever happens on the way back to the page (12-24, stuck there after the claim)
             if self.combat_claimed and (self.crisis_stage.kind == 'regular' or self.config.Crisis.Stage != 'auto'):
                 self.config.CrisisRunsToday.add(self.combat_claimed)
-        if self._settlement_day:
-            ConfigFile(self.config, 'crisis_settlement').save(
-                {'day': self._settlement_day, 'expected': self.config.CrisisRunsToday.Value})
+        if self._keys_before is not None and not self._keys_unsure:
+            KeyRecord(self.config).close()
+        self._keys_before = None
         return done
+
+    def crisis_settle(self):
+        """
+        Count what a fight that was cut off has spent, see tasks/crisis/key_record.py
+
+        Returns:
+            bool: If regular stages can be fought
+
+        Pages:
+            in: page_crisis
+        """
+        if self._crisis_pending is None:
+            return True
+        keys = self.keys_steady()
+        if keys is None:
+            self._crisis_retry = True
+            return False
+        if not KeyRecord(self.config).settle(self._crisis_pending, keys):
+            return False
+        self._crisis_pending = None
+        return True
 
     def crisis_fight(self, stage, tiers, key, limit):
         """
@@ -711,7 +787,7 @@ class Crisis(Combat):
                     if not surprise or turn_stopped(self.config) or not self.crisis_tier_set(ROMAN[tier]):
                         break
 
-        if self._settlement_pending():
+        if not self.crisis_settle():
             return True
         keys = self.ticket_get(currency=411)
         if keys is None:
@@ -762,15 +838,23 @@ class Crisis(Combat):
             won = self.crisis_fight(stage, tiers, f'crisis:{stage.name}' if new and won_here else 'crisis',
                                     limit=1 if new else left)
             left -= self.config.CrisisRunsToday.Value - before
-            if not won and not self.combat_defeated:
+            if self._keys_unsure or not won and not self.combat_defeated:
                 # No key, or a chest not reached: not again and again
                 break
         return True
+
+    def crisis_delay(self):
+        if self._crisis_retry:
+            self.config.task_delay(minute=RETRY, server_update=True)
+        else:
+            self.config.task_delay(server_update=True)
 
     @alasio_task('Crisis')
     def run(self):
         auto = self.config.Crisis.Stage == 'auto'
         self.config.CrisisRunsToday.update()
+        self._crisis_retry, self._keys_before = False, None
+        self._crisis_pending = KeyRecord(self.config).pending()
         if auto:
             # Key counters are read for the regular stages by default
             self.crisis_stage = next(s for s in CrisisStage.all() if s.kind == 'regular')
@@ -785,25 +869,16 @@ class Crisis(Combat):
                 logger.info('Reached the runs of today')
                 self.config.task_delay(server_update=True)
                 return
-        if self._settlement_pending():
-            # A stranded result can be closed. Do not let combat_leftover claim another regular chest.
-            self.device.screenshot()
-            if self.appear(CHEST_CHECK) or self.is_combat_executing() or self.is_combat_cutscene():
-                self.config.task_delay(server_update=True)
-                return
-            if self._direct_result():
-                self.combat_cost = 0
-                self.combat_claim = False
-                self.combat_finish()
-            if not auto and self.crisis_currency == 411:
-                self.config.task_delay(server_update=True)
-                return
-        else:
-            self.combat_leftover()
+        # A chest it claims here is counted by crisis_settle()
+        if not self.combat_leftover() and self._direct_result():
+            # Its last page alone
+            self.combat_cost = 0
+            self.combat_claim = False
+            self.combat_finish()
         self.ui_ensure(page_crisis)
         if auto:
-            if not self.crisis_auto():
-                self.config.task_delay(minute=60, server_update=True)
+            if not self.crisis_auto() or self._crisis_retry:
+                self.config.task_delay(minute=RETRY, server_update=True)
                 return
             if self.config.CrisisKeySurprise.Value > 0:
                 # A surprise stage opens while playing and stays for 8 hours: another look today
@@ -812,12 +887,19 @@ class Crisis(Combat):
                 self.config.task_delay(server_update=True)
             return
 
+        if self.crisis_currency == 411 and not self.crisis_settle():
+            self.crisis_delay()
+            return
         if self.config.Crisis.KeyUse == 'fixed':
+            if self.config.Crisis.DailyRuns and self.config.CrisisRunsToday.Value >= self.config.Crisis.DailyRuns:
+                logger.info('Reached the runs of today')
+                self.config.task_delay(server_update=True)
+                return
             limit = max(self.config.Crisis.DailyRuns - self.config.CrisisRunsToday.Value, 0)
         else:
             keys = self.ticket_get(currency=411)
             if keys is None:
-                self.config.task_delay(minute=60, server_update=True)
+                self.config.task_delay(minute=RETRY, server_update=True)
                 return
             limit = self.crisis_runs_auto(keys)
             if self.crisis_currency == 411 and not limit:
@@ -837,4 +919,4 @@ class Crisis(Combat):
         if self.combat_defeated:
             logger.error(f'Lost the fight of {self.crisis_stage.cn}, the team is not strong enough, '
                          f'please choose a stage of a lower tier')
-        self.config.task_delay(server_update=True)
+        self.crisis_delay()
