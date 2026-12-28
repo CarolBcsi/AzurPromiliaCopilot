@@ -31,6 +31,27 @@ print(proc.pid, flush=True)
 time.sleep(120)
 '''
 
+# Stands for Chromium: the first one on argv[1] hangs before or after it opens the port, the second one answers
+HANGING_BROWSER = '''
+import http.server, os, socket, sys, time
+port, hangs, pids = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+first = not os.path.exists(pids)
+with open(pids, 'a') as f:
+    f.write(f'{os.getpid()} ')
+if first:
+    if hangs == 'after':
+        server = socket.create_server(('127.0.0.1', port))
+    time.sleep(120)
+
+class Page(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'[{"type": "page", "webSocketDebuggerUrl": "ws://second"}]')
+
+http.server.HTTPServer(('127.0.0.1', port), Page).serve_forever()
+'''
+
 
 def lock(profile, pid):
     os.symlink(f'somehost-{pid}', os.path.join(profile, 'SingletonLock'))
@@ -165,6 +186,33 @@ class TestLaunch:
         proc, calls = self.start(monkeypatch, profile, [error])
         assert proc.start() == 'ws://ok'
         assert calls == ['cleanup', 'launch', 'cleanup', 'launch']
+
+    def test_one_that_hangs_is_launched_once_more(self, monkeypatch, profile):
+        proc, calls = self.start(monkeypatch, profile, [TimeoutError('Timed out waiting for Chromium CDP')])
+        assert proc.start() == 'ws://ok'
+        assert calls == ['cleanup', 'launch', 'cleanup', 'launch']
+        # Not for ever
+        proc, calls = self.start(monkeypatch, profile, [TimeoutError('Timed out waiting for Chromium CDP')] * 2)
+        with pytest.raises(TimeoutError):
+            proc.start()
+        assert calls.count('launch') == 2
+
+    @posix_only
+    @pytest.mark.parametrize('hangs', ['before', 'after'])
+    def test_a_process_that_hangs(self, monkeypatch, tmp_path, profile, hangs):
+        """Before it opens its port, or after it: both seen on Windows on 12-28"""
+        script = tmp_path / 'chrome.py'
+        script.write_text(HANGING_BROWSER)
+        pids = tmp_path / 'pids'
+        monkeypatch.setattr(ChromiumProcess, '_build_args', lambda self: [
+            sys.executable, str(script), str(self.port), hangs, str(pids), '--user-data-dir=' + self.profile_dir])
+        proc = ChromiumProcess(sys.executable, profile)
+        try:
+            assert proc.start(timeout=4.) == 'ws://second'
+            first, second = map(int, pids.read_text().split())
+            assert proc.proc.pid == second and wait_gone(first)
+        finally:
+            proc.stop(graceful_cdp=False)
 
     def test_other_errors_are_not_repeated(self, monkeypatch, profile):
         proc, calls = self.start(monkeypatch, profile, [RuntimeError('Chromium exited (code=127)')])
