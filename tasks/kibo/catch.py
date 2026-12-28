@@ -70,6 +70,9 @@ THROW_POINT = (1057, 527)
 # so this only ends a sweep that finds nothing: of 192 throws in the logs up to 12-23, 46 came later than 8 s after the
 # press (nearly all by the sweep), 19 later than 25 s
 AIM_DOWN_SECONDS = 25
+# A picture this many seconds behind the cloud game shows where the kibo was: the finger goes up on the red X, and the
+# connection can be made anew then (LAG_RECOVERY in cloud_web.py)
+AIM_LATE = 5.
 # Knocked out of star-link mode this many times in a row by one kibo: it is left alone, the next try ends the same way
 KNOCK_OUTS = 3
 # Screenshots a press is tried from while the page of the browser client does not see the throw button in the video, or
@@ -1607,10 +1610,15 @@ class KiboCatchUI(UI):
     def aim_screenshot(self):
         """
         Raises:
-            AimStopped: See aim_check(). A lost picture also goes through aim_stop before the game restarts.
+            AimStopped: See aim_check(). A lost picture also goes through aim_stop before the game restarts, and one
+                that shows where the kibo was seconds ago throws nothing
         """
         try:
             self.device.screenshot()
+            late = getattr(self.device, 'image_late', 0.)
+            if late >= AIM_LATE:
+                # The cloud game does not reconnect while the finger is down
+                raise AimStopped(f'the picture is {late:.1f} s late', hud='')
             self.starlink_look()
             self.aim_check()
         except GameNotRunningError as error:
