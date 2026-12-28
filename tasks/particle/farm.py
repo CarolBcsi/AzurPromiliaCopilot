@@ -442,7 +442,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     _particle_held = None
     _particle_held_seconds = 0.
     # Species of the kibo of the camps on the last look that read one, those of them she struck at, the products named
-    # on the last look at the lines and when it was, and the camps around of which one fell to her (particle_fell_look)
+    # by the lines so far and when they were looked at, and the camps around of which one fell to her
+    # (particle_fell_look)
     _particle_own_species = frozenset()
     _particle_struck = frozenset()
     _particle_drops = frozenset()
@@ -851,16 +852,17 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
 
     def particle_fell_look(self, image):
         """
-        Read if a kibo of a camp fell: a line with a product of the kibo she struck at, that was not there on the look
-        before. On 12-28 the first strike beat the only kibo of a camp, no fight was ever seen and the visit was
-        counted as empty. It tells what to count, never what to strike.
+        Read if a kibo of a camp fell: a line with a product of the kibo she struck at, that was on no look of the
+        visit before. On 12-28 the first strike beat the only kibo of a camp, no fight was ever seen and the visit
+        was counted as empty. It tells what to count, never what to strike.
         """
         now = time.time()
         if not self._particle_struck or self._particle_fell or now - self._particle_drops_at < DROP_SECONDS:
             return
         self._particle_drops_at = now
-        before, self._particle_drops = self._particle_drops, drop_products(image)
-        new = self._particle_drops - before
+        new = drop_products(image) - self._particle_drops
+        # All of the visit: a line misread on one look is no new one on the next
+        self._particle_drops |= new
         self._particle_fell = tuple(camp for camp in self._particle_camps
                                     if new & set(camp.products) and self._particle_struck & set(camp.species))
         if self._particle_fell:

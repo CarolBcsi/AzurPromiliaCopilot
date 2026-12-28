@@ -64,6 +64,11 @@ class TestFell:
         assert 'attack' in camp.visit({OVER: OWN}, {OVER: OWN}, {}, {})
         assert camp.reads and not camp.ui._particle_fell
 
+    def test_a_line_from_before_misread_on_one_look_is_none(self, camp):
+        camp.lines_shown = [frozenset({PRODUCT}), frozenset(), frozenset({PRODUCT})]
+        assert 'attack' in camp.visit({OVER: OWN}, {OVER: OWN}, {}, {}, {}, {})
+        assert len(camp.reads) > 2 and not camp.ui._particle_fell
+
     def test_a_product_of_another_kibo_is_none(self, camp):
         other = next(p for p in product_names().values() if p not in OF_CAMP.products)
         camp.lines_shown = [frozenset(), frozenset({other})]
