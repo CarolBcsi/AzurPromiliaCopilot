@@ -85,9 +85,9 @@ LAG_RECOVERY = 5., 1., 90.
 # Seconds a new connection has to bring a picture in time, after RECOVER_WAIT has brought its first one
 LAG_FRESH_WAIT = 10.
 # Seconds the picture may stay that late while no reconnect is possible (a finger is down, or one was just made), then
-# the game is started again. No log tells how long 5 s behind last: those of 12-25 to 28 have three times over 1.5 s, at
-# most 2.8 s and for 25 s, a player told of 9.9 s (PR 95). So the number comes from what goes before it: another
-# reconnect is allowed after 90 s and has LAG_FRESH_WAIT. A restart costs minutes and the task
+# the game is started again. The number is derived, not measured: another reconnect is allowed after 90 s and has
+# LAG_FRESH_WAIT. No log tells how long 5 s behind last: those of 12-25 to 28 have three times over 1.5 s, at most 2.8 s
+# and for 25 s, a player told of 9.9 s (PR 95). A restart costs minutes and the task
 LAG_GIVE_UP = 120.
 # The page graph and the late popup handler can both tap the same X.
 STARLINK_EXIT_INTERVAL = 3.

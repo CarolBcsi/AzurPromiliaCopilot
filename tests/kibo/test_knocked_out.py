@@ -19,6 +19,7 @@ class Screen:
     """Star-link mode shows for so many screenshots after it opened, then she is hit"""
     frame_time = None
     image = None
+    image_late = 0.
 
     def __init__(self, looks):
         self.looks = looks
