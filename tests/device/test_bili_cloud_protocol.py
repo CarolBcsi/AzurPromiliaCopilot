@@ -297,3 +297,365 @@ class TestBiliCloudLoginFlow:
             assert ver_data['meta']['unlimited_card'] is True
             assert ver_data['meta']['unlimited_days'] == 30
             assert ver_data['meta']['free_minutes'] == 120
+
+
+class TestHaimaTransferDirectChannel:
+    def _make_dev(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(env, 'PROJECT_ROOT', PathStr(str(tmp_path)))
+        cfg = SimpleNamespace(
+            config_name='ut_bili_transfer',
+            Game_Platform='cloud_web',
+            CloudGame_Provider='bilibili',
+            CloudGame_Quality='raw',
+            CloudGame_Fps='30',
+            CloudGame_IdleExit=True,
+            Optimization_ScreenshotInterval=0.1,
+            Optimization_CombatScreenshotInterval=0.3,
+        )
+        dev = create_device(cfg)
+        assert isinstance(dev, BilibiliCloudDevice)
+        dev._cid = '4385423356'
+        dev._bili_mid = '87834187'
+        dev._bili_access_key = 'mock_access_key_xyz'
+        dev._bili_buvid = 'XYTESTBUVID123456'
+        dev._running = True
+        return dev
+
+    def test_transfer_handshake_routes_sso_over_direct_channel_despite_single_bind_dead_access_ws(
+        self, tmp_path, monkeypatch
+    ):
+        import json
+        import module.device.bili_cloud as bili
+
+        dev = self._make_dev(tmp_path, monkeypatch)
+        logs: list[str] = []
+        for lvl in ('info', 'warning', 'error'):
+            monkeypatch.setattr(bili.logger, lvl, lambda msg, *_: logs.append(str(msg)))
+
+        # Dead single-bind Access WS: receives OP 5 + single bind + init/initLogin, but blackholes outgoing frames
+        access_sent: list[dict] = []
+        transfer_sent: list[dict] = []
+        opened_urls: list[str] = []
+
+        op5_env = {
+            'type': 2,
+            'payload': json.dumps({
+                'operation': 5,
+                'data': {
+                    'videoUrl': 'rtmp://video.invalid/live/s1',
+                    'inputUrl': 'wss://inst.invalid/input?tok=in_secret',
+                    'screenUrl': 'wss://inst.invalid/screen?stoken=scr_secret',
+                },
+            }),
+        }
+        bind_env = {'status': 'MSG_SDK_WS_CONNECTED_BIND', 'from': f'm_{dev._cid}', 'to': dev._cid}
+        access_queue = [json.dumps(op5_env), json.dumps(bind_env)]
+
+        class FakeAccessWS:
+            is_open = True
+            peer = '10.0.0.1'
+
+            def send_text(self, s):
+                access_sent.append(json.loads(s))
+
+            def send_ping(self):
+                pass
+
+            def recv_text(self, timeout=2.0):
+                if access_queue:
+                    return access_queue.pop(0)
+                dev._stop_event.set()
+                return ''
+
+        transfer_queue = [
+            json.dumps({'hm_sys_config_channelType_ability': 1}),
+            json.dumps({
+                'from': f'm_{dev._cid}', 'to': dev._cid, 'mid': '1', 'type': 1, 'ack': 0,
+                'payload': json.dumps({'type': 'init'}),
+            }),
+            json.dumps({
+                'from': f'm_{dev._cid}', 'to': dev._cid, 'mid': '2', 'type': 1, 'ack': 0,
+                'payload': json.dumps({'type': 'initLogin'}),
+            }),
+        ]
+
+        class FakeTransferWS:
+            is_open = True
+            peer = '10.0.0.2'
+
+            def __init__(self, url, timeout=10.0):
+                opened_urls.append(url)
+
+            def send_text(self, s):
+                obj = json.loads(s)
+                transfer_sent.append(obj)
+                if obj.get('type') == 1 and not obj.get('ack'):
+                    transfer_queue.insert(0, json.dumps({**obj, 'from': f'm_{dev._cid}', 'ack': 1}))
+                    inner = json.loads(obj['payload'])
+                    if inner.get('type') == 'login':
+                        transfer_queue.append(json.dumps({
+                            'from': f'm_{dev._cid}', 'to': dev._cid, 'mid': '3', 'type': 1, 'ack': 0,
+                            'payload': json.dumps({'type': 'login'}),
+                        }))
+
+            def send_ping(self):
+                pass
+
+            def close(self):
+                self.is_open = False
+
+            def recv_text(self, timeout=2.0):
+                if transfer_queue:
+                    return transfer_queue.pop(0)
+                dev._stop_event.set()
+                return None
+
+        monkeypatch.setattr(bili, '_HaimaWS', FakeTransferWS)
+        monkeypatch.setattr(bili.threading, 'Thread', lambda target, args=(), **kw: SimpleNamespace(
+            start=lambda: None, _target=target, _args=args
+        ))
+
+        dev._access_ws = FakeAccessWS()
+        dev._access_ws_loop()
+        assert dev._screen_url == 'wss://inst.invalid/screen?stoken=scr_secret'
+        assert dev._stream_ready_event.is_set()
+        assert dev._cloud_sdk_bind_count == 1
+
+        dev._stop_event.clear()
+        assert dev._connect_transfer_ws() is True
+        assert len(opened_urls) == 1
+        assert opened_urls[0].startswith('wss://inst.invalid/screen?stoken=scr_secret&proto=1&act=1&cli=s_')
+
+        # Run the Transfer WS loop synchronously
+        dev._transfer_ws_loop(dev._transfer_ws)
+
+        # Handshake + rsa_key + login all went over direct Transfer WS, zero PAY_TYPE sent on dead Access WS
+        assert transfer_sent[0] == {'hm_sys_config_channelType_ability': 1}
+        assert transfer_sent[1] == {'hm_sys_config_channelType': 2}
+        pay_types = [json.loads(m['payload'])['type'] for m in transfer_sent if m.get('type') == 1]
+        assert pay_types == ['rsa_key', 'login']
+        assert access_sent == []
+        assert dev._transfer_active is True
+        assert dev._cloud_sso_confirmed is True
+
+        # Single-bind machine with active Transfer channel is treated as healthy (not killed after 1.5 s)
+        dev._cloud_sso_confirmed = False
+        assert dev._cloud_sso_dead(dev._cloud_sdk_first_bind_ts + 2.5, dev._cloud_sdk_first_bind_ts - 10.0) == ''
+
+        facts = dev._cloud_sso_facts()
+        assert 'transfer=active' in facts
+        full_log = '\n'.join(logs) + '\n' + facts
+        assert 'scr_secret' not in full_log and dev._cid not in full_log
+
+    def test_transfer_raw_payload_notify_toggle_and_auto_reconnect(self, tmp_path, monkeypatch):
+        import json
+        import module.device.bili_cloud as bili
+
+        dev = self._make_dev(tmp_path, monkeypatch)
+        dev._screen_url = 'wss://inst.invalid/screen?stoken=s1'
+        access_sent: list[dict] = []
+        dev._access_ws = SimpleNamespace(
+            is_open=True, send_text=lambda s: access_sent.append(json.loads(s))
+        )
+
+        # Two socket lifetimes: first drops (None), second delivers disconnected -> connected -> raw init/login
+        scripts = [
+            [json.dumps({'hm_sys_config_notify': 'disconnected', 'cli': 's_1'}), None],
+            [
+                json.dumps({'hm_sys_config_notify': 'connected', 'cli': 's_1'}),
+                json.dumps({'type': 'init'}),
+                json.dumps({'type': 'login'}),
+            ],
+        ]
+        instances: list = []
+
+        class ReconnectWS:
+            peer = '10.0.0.9'
+
+            def __init__(self, url, timeout=10.0):
+                self.is_open = True
+                self.sent: list[dict] = []
+                self.queue = list(scripts[len(instances)])
+                instances.append(self)
+
+            def send_text(self, s):
+                self.sent.append(json.loads(s))
+
+            def send_ping(self):
+                pass
+
+            def close(self):
+                self.is_open = False
+
+            def recv_text(self, timeout=2.0):
+                if self.queue:
+                    item = self.queue.pop(0)
+                    if item is None:
+                        self.is_open = False
+                    return item
+                dev._stop_event.set()
+                return None
+
+        monkeypatch.setattr(bili, '_HaimaWS', ReconnectWS)
+        monkeypatch.setattr(bili, 'CLOUD_TRANSFER_RECONNECT_PAUSE', 0.0)
+        monkeypatch.setattr(bili.threading, 'Thread', lambda target, args=(), **kw: SimpleNamespace(
+            start=lambda: None
+        ))
+
+        assert dev._connect_transfer_ws() is True
+        dev._transfer_ws_loop(dev._transfer_ws)
+
+        assert len(instances) == 2
+        assert instances[0].sent[0] == {'hm_sys_config_channelType_ability': 1}
+        assert instances[1].sent[0] == {'hm_sys_config_channelType_ability': 1}
+        assert json.loads(instances[1].sent[1]['payload'])['type'] == 'rsa_key'
+        assert access_sent == []
+        assert dev._cloud_sso_confirmed is True
+        assert dev._terminated_reason == ''
+
+    def test_message_manager_2s_resend_and_ack_cancellation(self, tmp_path, monkeypatch):
+        import json
+        import module.device.bili_cloud as bili
+
+        clock = SimpleNamespace(now=100.0)
+        monkeypatch.setattr(bili, 'time', SimpleNamespace(monotonic=lambda: clock.now, time=lambda: clock.now))
+
+        dev = self._make_dev(tmp_path, monkeypatch)
+        access_sent: list[dict] = []
+        transfer_sent: list[dict] = []
+        dev._access_ws = SimpleNamespace(is_open=True, send_text=lambda s: access_sent.append(json.loads(s)))
+        dev._transfer_ws = SimpleNamespace(is_open=True, send_text=lambda s: transfer_sent.append(json.loads(s)))
+
+        # Sent initially on Access WS before Transfer handshake finishes
+        dev._handle_cloud_app_message({'type': 'init'}, wait_rsa_ack=True)
+        assert len(access_sent) == 1 and len(transfer_sent) == 0
+        mid = access_sent[0]['mid']
+
+        # Before 2.0 s: no resend
+        clock.now = 101.5
+        dev._flush_cloud_sdk_timers()
+        assert len(access_sent) == 1 and len(transfer_sent) == 0
+
+        # Transfer becomes active -> 2.0 s retry delivers exact same mid over Transfer WS!
+        dev._transfer_active = True
+        clock.now = 102.1
+        dev._flush_cloud_sdk_timers()
+        assert len(transfer_sent) == 1 and transfer_sent[0]['mid'] == mid
+
+        # Receiving ack=1 cancels remaining retries
+        bili._process_pay_envelope(
+            dev, {'mid': mid, 'ack': 1, 'type': 1, 'from': f'm_{dev._cid}'}, {'type': 'rsa_key'}, via='transfer'
+        )
+        clock.now = 105.0
+        dev._flush_cloud_sdk_timers()
+        assert len(transfer_sent) == 1
+
+    def test_haima_access_ws_authentic_operation_codes(self, tmp_path, monkeypatch):
+        import json
+        from module.exception import GameMaintenanceError, OtherDeviceError, session_terminated
+
+        dev = self._make_dev(tmp_path, monkeypatch)
+        # op=6 (QUEUE), op=18 (GAME_CRASH), op=19 (GAME_RESTART), op=4 without finishByServer MUST NOT terminate!
+        events = [
+            {'type': 2, 'payload': json.dumps({'operation': 6, 'data': {'index': 7, 'time': '20s'}})},
+            {'type': 2, 'payload': json.dumps({'operation': 18, 'msg': 'crash'})},
+            {'type': 2, 'payload': json.dumps({'operation': 19, 'msg': 'restart'})},
+            {'type': 2, 'payload': json.dumps({'operation': 4, 'data': {'finishTip': '5 min left'}})},
+        ]
+
+        class QueueWS:
+            is_open = True
+
+            def send_ping(self):
+                pass
+
+            def recv_text(self, timeout=2.0):
+                if events:
+                    return json.dumps(events.pop(0))
+                dev._stop_event.set()
+                return ''
+
+        dev._access_ws = QueueWS()
+        dev._access_ws_loop()
+        assert dev._queue_index == 7 and dev._queue_eta == '20s'
+        assert dev._terminated_reason == ''
+
+        # op=21 -> OtherDeviceError, op=16 -> GameMaintenanceError, op=58 -> stateChangeReason, op=4 finishByServer=True
+        for payload_obj, expected_exc, expected_substr in (
+            ({'operation': 21}, OtherDeviceError, '其他设备'),
+            ({'operation': 16}, GameMaintenanceError, '维护'),
+            ({'operation': 58, 'data': {'stateChangeReason': 'openapi_released'}}, Exception, 'openapi_released'),
+            ({'operation': 4, 'data': {'finishByServer': True, 'finishTip': '时长结束'}}, Exception, '时长结束'),
+        ):
+            dev._stop_event.clear()
+            dev._terminated_reason = ''
+            term_events = [{'type': 2, 'payload': json.dumps(payload_obj)}]
+            dev._access_ws = SimpleNamespace(
+                is_open=True,
+                send_ping=lambda: None,
+                recv_text=lambda timeout=2.0, q=term_events: json.dumps(q.pop(0)) if q else None,
+            )
+            dev._access_ws_loop()
+            assert expected_substr in dev._terminated_reason
+            assert isinstance(session_terminated('terminated', dev._terminated_reason), expected_exc)
+
+    def test_empty_payload_ack_and_repair_order(self, tmp_path, monkeypatch):
+        import json
+
+        dev = self._make_dev(tmp_path, monkeypatch)
+        transfer_sent: list[dict] = []
+
+        # 1. Empty-payload ack=1 on Transfer WS flushes pending initLogin immediately and clears retry queue
+        queue = [
+            json.dumps({
+                'from': f'm_{dev._cid}', 'to': dev._cid, 'mid': '10', 'type': 1, 'ack': 0,
+                'payload': json.dumps({'type': 'init'}),
+            }),
+            json.dumps({
+                'from': f'm_{dev._cid}', 'to': dev._cid, 'mid': '11', 'type': 1, 'ack': 0,
+                'payload': json.dumps({'type': 'initLogin'}),
+            }),
+        ]
+
+        class AckNoPayloadWS:
+            is_open = True
+            peer = '10.0.0.5'
+
+            def send_text(self, s):
+                msg = json.loads(s)
+                transfer_sent.append(msg)
+                inner = json.loads(msg['payload'])
+                if inner['type'] == 'rsa_key':
+                    # Container echoes ack=1 with NO payload field
+                    queue.append(json.dumps({'mid': msg['mid'], 'type': 1, 'ack': 1}))
+                elif inner['type'] == 'login':
+                    queue.append(json.dumps({'mid': msg['mid'], 'type': 1, 'ack': 1, 'payload': ''}))
+
+            def send_ping(self):
+                pass
+
+            def recv_text(self, timeout=2.0):
+                if queue:
+                    return queue.pop(0)
+                dev._stop_event.set()
+                return None
+
+        dev._transfer_ws = AckNoPayloadWS()
+        dev._transfer_active = True
+        dev._transfer_ws_loop(dev._transfer_ws)
+        assert [json.loads(m['payload'])['type'] for m in transfer_sent] == ['rsa_key', 'login']
+        assert dev._rsa_key_acked is True
+        assert dev._pending_out_messages == {}
+
+        # 2. _repair_restarted_game reconnects Access WS (which resets channel state) BEFORE connecting Transfer WS
+        dev._stop_event.clear()
+        dev._screen_url = 'wss://inst.invalid/screen?stoken=s2'
+        order: list[str] = []
+        monkeypatch.setattr(dev, '_reconnect_access_ws', lambda: (order.append('access'), dev._reset_cloud_channel()))
+        monkeypatch.setattr(
+            dev, '_connect_transfer_ws', lambda: (order.append('transfer'), setattr(dev, '_transfer_bind_count', 1))
+        )
+        dev._restart_repair = ''
+        dev._repair_restarted_game('init_unanswered')
+        assert order == ['access', 'transfer']
+        assert dev._transfer_bind_count == 1

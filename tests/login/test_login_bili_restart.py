@@ -267,6 +267,68 @@ class TestRestartedGame:
         device = launch(times=0)
         assert device.screen == 'world' and not device.repaired and len(device.starts) == 1
 
+    def test_direct_transfer_channel_logs_in_restarted_game_when_access_ws_is_dead(self, clock, monkeypatch):
+        """
+        Issue #96 root-cause fix: Access WS drops 100% of client->game frames after the update restart (`works=None`)
+        and reports `operation=19` (`OPERATION_GAME_RESTART`), while `TransferHelper` (`screenUrl`) stays connected
+        directly to the container, delivers `rsa_key` + `login`, and enters the world with zero repairs or swaps.
+        """
+        monkeypatch.setattr(bili, 'time', SimpleNamespace(monotonic=lambda: clock.now, time=lambda: clock.now))
+        device = BiliLaunch(clock, [(0, GAME)], works=None)
+        device._running = True
+        transfer_out: list[dict] = []
+
+        class DirectTransfer:
+            is_open = True
+            peer = '10.0.0.8'
+
+            def send_text(self, text):
+                msg = json.loads(text)
+                transfer_out.append(msg)
+                if msg.get('type') == 1 and not msg.get('ack'):
+                    inner = json.loads(msg['payload'])
+                    device.sent.append((inner['type'], msg))
+                    bili._process_pay_envelope(
+                        device, {**msg, 'from': f'm_{CID}', 'ack': 1}, inner, via='transfer'
+                    )
+                    if inner['type'] == 'login':
+                        bili._process_pay_envelope(
+                            device, device.game('login'), {'type': 'login'}, via='transfer'
+                        )
+
+        device._transfer_ws = DirectTransfer()
+        device._transfer_server = '10.0.0.8'
+
+        orig_restart = device.restart
+
+        def restart_over_transfer():
+            orig_restart()
+            # Container sends op=19 on Access WS + disconnected/connected + init/initLogin over Transfer WS
+            device.talk({'type': 2, 'payload': json.dumps({'operation': 19})})
+            bili._set_transfer_active_on(device, False)
+            bili._record_transfer_bind_on(device)
+            bili._set_transfer_active_on(device, True)
+
+        device.restart = restart_over_transfer
+
+        login = Login(Config('template'), device=device)
+        for name in ('handle_channel_sdk_login', 'ui_additional', 'handle_dorm'):
+            monkeypatch.setattr(login, name, lambda *args, **kwargs: False)
+        monkeypatch.setattr(login, 'dialog_text', lambda: RESTART if device.screen == 'dialog' else '')
+        monkeypatch.setattr(login, 'update_progress', lambda: '')
+        monkeypatch.setattr('tasks.login.login.save_frame', lambda *args, **kwargs: '')
+        monkeypatch.setattr(
+            'tasks.tool.game_settings.ensure_game_settings_calibrated_once', lambda *args, **kwargs: None)
+
+        login.app_restart()
+
+        assert device.screen == 'world'
+        assert device.calls == ['stop', 'start']
+        assert device.repaired == []
+        assert len(device.starts) == 1
+        assert device._terminated_reason == ''
+        assert [json.loads(m['payload'])['type'] for m in transfer_out] == ['rsa_key', 'login']
+
 
 @pytest.mark.parametrize('answer, code', [
     (({'code': 0}, {'code': 0}), 0),
