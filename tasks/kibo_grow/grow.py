@@ -11,6 +11,7 @@ TeamKibo, and on 奇波小屋 for 因子突变:
    plans only the rest. Not for a kibo that TeamSet is about to replace.
 3. 因子果实 of a planned or recommended factor the kibo does not hold as good, into a free slot.
 4. 因子突变 charges, while the plan's target factor is missing and up to the day's budget.
+潜能果实 (tasks/kibo_grow/fruit.py, off by default) is fed before 4, one a day.
 潜能训练 (tasks/kibo_grow/train_page.py, off by default: it uses partner kibo up) comes before 进化, for the kibo in
 TeamSet's leveling queue as well. Levels are Grow's (TeamKibo).
 
@@ -52,6 +53,7 @@ from tasks.planner.model import UNI, key_text, plan_load, plan_save, plan_unsure
 from tasks.planner.scan import PlannerScan
 
 from .feed import FRUIT_LIST, FRUIT_VIEWS, cards_same, cjk, names_of
+from .fruit import KiboFruit, feeding_open
 from .plan import (
     FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, carry_owner, dna_by_name, factor_fruit_pick,
     fruit_dna, mutation_keep, evolve_items as evolve_items_of, evolve_next,
@@ -118,7 +120,7 @@ def box_number(text):
     return int(found.group(1)) if found else 0
 
 
-class KiboGrow(KiboTrain, PlannerScan):
+class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
     """
     Pages:
         in: Any
@@ -129,6 +131,8 @@ class KiboGrow(KiboTrain, PlannerScan):
     # If this run trains, and if a later one does instead
     training = False
     train_later = False
+    # If it feeds 潜能果实
+    feeding = False
 
     @property
     def record(self):
@@ -1019,13 +1023,16 @@ class KiboGrow(KiboTrain, PlannerScan):
         # Last of this page: a training partner must be of the same form, an evolved kibo has lost the common ones of
         # its first form for good. 源脉 and factors are the same before and after
         if self.train_later:
-            log.add('潜能训练和进化：等今天的奇波小屋整理跑完再做')
+            log.add(f'潜能训练{"、潜能果实" if self.feeding else ""}和进化：等今天的奇波小屋整理跑完再做')
         elif self.config.KiboGrow.Evolve:
             species = self.evolve(target, species, level, score, log)
         else:
             nxt = evolve_next(species, target, level)
             if nxt is not None:
                 log.add(f'可进化 {species.cn} -> {nxt.cn}，未开启进化（先练完潜能再进化）')
+        # After 潜能训练, which goes by the score it read, and which takes a grade from a partner first
+        if self.feeding and not self.train_later:
+            self.potential_fruit(target, species, log)
         if self.config.KiboGrow.Mutation and box and factors is not None:
             _, _, score = self.feed_kibo_read()
             self.ui_ensure(page_kibo)
@@ -1043,6 +1050,14 @@ class KiboGrow(KiboTrain, PlannerScan):
         if training_open(self.config):
             return True
         logger.warning('潜能训练还没有开放：设置已经打开，但这个版本还不会用掉任何奇波')
+        return False
+
+    def feeding_on(self) -> bool:
+        if not self.config.KiboGrow.PotentialFruit:
+            return False
+        if feeding_open(self.config):
+            return True
+        logger.warning('潜能果实还没有开放：设置已经打开，但这个版本还不会喂')
         return False
 
     def train_waits(self) -> bool:
@@ -1126,7 +1141,7 @@ class KiboGrow(KiboTrain, PlannerScan):
 
     @alasio_task('KiboGrow')
     def run(self):
-        self.training = self.training_on()
+        self.training, self.feeding = self.training_on(), self.feeding_on()
         self.train_later = self.training and self.train_waits()
         if self.train_later:
             self.training = False

@@ -265,6 +265,8 @@ KiboGrow:
       value: 5
       range: 1~5
     FactorFruit: true
+    # A potential fruit is eaten for good and the bag gets few of them: the player's decision
+    PotentialFruit: false
     Mutation: true
     # The 尤尼 the characters of the growth plan (Planner) still take are kept as well, beside UniReserve
     PlanFirst: true

@@ -153,6 +153,7 @@ class KiboGrow(a.GroupBase):
     Vein: bool = True
     VeinStage: e.Annotated[int, m.Meta(ge=1, le=5)] = 5
     FactorFruit: bool = True
+    PotentialFruit: bool = False
     Mutation: bool = True
     PlanFirst: bool = True
     UniReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 200000
