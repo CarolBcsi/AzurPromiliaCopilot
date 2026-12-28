@@ -216,11 +216,11 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
     Prepare
     """
 
-    def combat_prepare(self, skip_first_screenshot=True, *, check_result=False):
-        """
-        Args:
-            check_result (bool): The next result can arrive before the combat HUD is seen.
+    # Some stages can show the result before the combat HUD or the chest is seen.
+    combat_direct_result = False
 
+    def combat_prepare(self, skip_first_screenshot=True):
+        """
         Pages:
             in: ready page, setup page, or loading into the dungeon after 再次挑战
             out: dungeon HUD (or anything after it: cutscene, chest popup)
@@ -230,6 +230,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         logger.hr('Combat prepare', level=2)
         checked = False
+        check_result = self.combat_direct_result
         replaying = check_result and self.combat_done > 0
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End

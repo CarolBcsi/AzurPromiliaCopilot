@@ -76,6 +76,7 @@ def normalize_name(text):
 
 
 class Crisis(Combat):
+    combat_direct_result = True
     crisis_stage: CrisisStage = None
     # What was read stays valid while the page is open: the tiers and where they are, the rows at the start of the
     # list of the selected tier, and if that list stands still
@@ -368,7 +369,7 @@ class Crisis(Combat):
                 # A worker may stop before even seeing the MVP page. Protect the limit before entering the stage.
                 self._settlement_day = server_day()
                 ConfigFile(self.config, 'crisis_settlement').save({'day': self._settlement_day})
-        return super().combat_prepare(skip_first_screenshot=skip_first_screenshot, check_result=True)
+        return super().combat_prepare(skip_first_screenshot=skip_first_screenshot)
 
     def _combat_can_again(self):
         if self._settlement_day and self._settlement_day != server_day():
