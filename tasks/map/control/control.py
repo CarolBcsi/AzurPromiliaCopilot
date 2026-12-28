@@ -1196,8 +1196,9 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
 
         She may as well stand on top, stopped by something on a bridge, and would walk over its edge. Where her height
         is known it says which. Else she is taken to be on top with the goal of the walk near, the thing in the way is
-        most likely the goal, or with the goal known to lie on the floor above; and where the floor below lies so deep
-        that it would be a fall.
+        most likely the goal, or with the goal known to lie on the floor above. What is left: stuck on top with a goal
+        farther off she walks down over the edge. A known height may be wrong too, a via point can carry the one of
+        the wrong floor. So the floor below never lies more than UNDER_ROOF_DEEP metres down.
 
         Args:
             position: Where she got stuck
@@ -1234,7 +1235,7 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
         if not below:
             return []
         floor = min(below)[1]
-        if hers is None and top - floor > self.UNDER_ROOF_DEEP:
+        if top - floor > self.UNDER_ROOF_DEEP:
             return []
         best = []
         for x, z in self.UNDER_ROOF_OUT:
@@ -3700,7 +3701,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
         """The way on the ground from position through the remaining waypoints."""
         pass
 
-    def _goto_around(self, waypoint, end, land=False, mount=False, remaining_positions=(), on_the_way=False):
+    def _goto_around(self, waypoint, end, land=False, mount=False, remaining_positions=(), on_the_way=False,
+                     end_height=None):
         """
         Walk to a waypoint through the via points of the walk grid, go around what a stuck walk ran into.
         A stuck ride gets off and goes on foot first; a stuck walk steps back, marks the ground ahead (more of it
@@ -3713,6 +3715,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
             mount (bool): To mount for the way there, once it is sure that she does not fly
             remaining_positions: Positions after this waypoint in goto()
             on_the_way (bool): If it is only a point of the way to the last one of them
+
+            end_height (float): y of the last one of them where known
 
         Returns:
             list[str]: The result of the waypoint, see _goto(). ['from_under'] for a via point she walked out from under
@@ -3935,7 +3939,7 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                 return result
             if not from_under and not waypoint.precise:
                 goal = remaining_positions[-1] if on_the_way and remaining_positions else waypoint.position
-                out = self.nav_way_from_under(position, goal, goal_height=None if on_the_way else waypoint.height)
+                out = self.nav_way_from_under(position, goal, goal_height=end_height if on_the_way else waypoint.height)
                 if out:
                     from_under = True
                     points = [(round(p[0], 1), round(p[1], 1)) for p in out]
@@ -4586,7 +4590,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                     remaining_positions = [wp.position for wp in waypoints[index + 1:]]
                     land = not end and all(p == waypoint.position for p in remaining_positions)
                     result = self._goto_around(waypoint, end=end or link, land=land, mount=land and mount_later,
-                                               remaining_positions=remaining_positions, on_the_way=index < vias)
+                                               remaining_positions=remaining_positions, on_the_way=index < vias,
+                                               end_height=waypoints[-1].height)
                     if result == ['from_under']:
                         # From the open straight to the end, with a plan or a flight of its own
                         void = True

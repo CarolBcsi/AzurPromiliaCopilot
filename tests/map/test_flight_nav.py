@@ -1531,12 +1531,40 @@ def test_her_height_says_whether_she_stands_under_the_floor():
     nav.minimap.plane = 101000
     nav.nav_height_set(202.3, pocket)
     assert nav.nav_way_from_under(pocket, (760.2, 905.3)) == []
-    # Set by a pinned flight that did not get clear: below for sure, whatever the goal and however deep
+    # Set by a pinned flight that did not get clear: below, whatever the goal
     nav.nav_height_set(195.1, pocket)
-    nav.UNDER_ROOF_DEEP = 6.
     assert nav.nav_heights(pocket, Waypoint((760.2, 905.3))) is None
     assert nav.nav_way_from_under(pocket, (760.2, 905.3))
     assert nav.nav_way_from_under(pocket, near)
+
+
+def test_a_known_height_far_below_the_floor_is_no_reason_to_walk_down():
+    # A via point on a high bridge can carry the height of the ground under it: the lower floor put 12 m below the top
+    class Deep:
+        def __init__(self, mesh):
+            self.mesh = mesh
+
+        def __getattr__(self, name):
+            return getattr(self.mesh, name)
+
+        def height(self, tri, point):
+            y = self.mesh.height(tri, point)
+            return y - 5. if y < 199. else y
+
+        def route(self, a, b, blocked, heights):
+            return self.mesh.route(a, b, blocked, heights=tuple(y + 5. for y in heights))
+
+    pocket, goal = (868.35, 1100.6), (760.2, 905.3)
+    nav = _DummyNav()
+    nav.minimap.plane = 101000
+    walk = nav.nav_walk()
+    nav.nav_walk = lambda plane=None: SimpleNamespace(mesh=Deep(walk.mesh), _closed=frozenset())
+    nav.nav_has_roof_above = lambda plane, point, height: height < 199.
+    nav.nav_height_here = lambda position: 190.1
+    assert nav.nav_way_from_under(pocket, goal) == []
+    # It is the depth alone
+    nav.UNDER_ROOF_DEEP = 13.
+    assert nav.nav_way_from_under(pocket, goal)
 
 
 def _stuck_in_the_pocket(out=('arrive',)):
@@ -1603,6 +1631,24 @@ def test_the_way_that_started_on_the_upper_floor_is_given_up_with_its_via_points
     assert nav.goto(*way) == ['arrive'] * 3
     assert nav.walked[0] == (868.5, 1095.3) and nav.walked[-1] == goal
     assert not any(p in way[:2] for p in nav.walked[1:])
+
+
+@pytest.mark.parametrize('height, walks_out', [(202., False), (None, True), (193., True)])
+def test_the_end_of_the_route_on_the_upper_floor_keeps_her_there(height, walks_out):
+    # Two via points, the end 20 m off: a chest whose height is known says on which floor the way runs
+    nav = _stuck_in_the_pocket()
+    end = (855., 1085.6)
+    nav._goto_around(Waypoint((868.5, 1095.3)), end=False, remaining_positions=[(864.7, 1089.6), end],
+                     on_the_way=True, end_height=height)
+    assert (nav.nav_stats.get('from_under', 0) == 1) is walks_out
+    # goto() hands it over
+    seen = []
+    nav._goto_around = lambda waypoint, end, **kw: seen.append((kw['on_the_way'], kw['end_height'])) or ['arrive']
+    nav._should_skip_via = lambda *_a: False
+    nav.nav_learn = lambda: None
+    nav.joystick = type('J', (), {'__enter__': lambda self: self, '__exit__': lambda self, *_a: None})()
+    nav.goto((868.5, 1095.3), (864.7, 1089.6), Waypoint(end, height=height))
+    assert seen == [(True, height), (True, height), (False, height)]
 
 
 def test_goto_fly_breaks_a_wide_orbit_around_a_flat_target(monkeypatch):
