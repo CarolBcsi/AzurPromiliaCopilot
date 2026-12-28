@@ -894,8 +894,11 @@ class TestCatchCardConsumption:
             def aim_lock_still(self, h):
                 return h.offset == (102, 24)
 
-            def aim_nudge(self, h):
+            def aim_nudge(self, h, moves=()):
                 return False
+
+            def aim_plate_named(self, species):
+                return None
 
             def aim_plate(self, h, offset=(0, 0)):
                 plate_called.append((h.offset, offset))

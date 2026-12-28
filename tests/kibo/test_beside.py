@@ -119,8 +119,8 @@ class TestCatch:
         assert ui.run(goal=1, wanted=RAY) == ('missed', 1, ['likely']) and ui.aim_beside
 
     def test_the_card_was_a_catch(self):
-        # Live 12-26 00:25: 飞鳐 at 54.5 %, then 2/5 of another one. 'full' did not wait for the notice, and the catch
-        # was found in the codex 20 minutes later
+        # Like 飞鳐 at 54.5 % on 12-26 00:25, then 2/5 of another one: 'full' must wait for the notice. That card did not
+        # catch, the one 20 minutes later did
         species = KiboSpecies.find('飞鳐')
         ui = _Pack([(None, 54.5), (2, 63.3)], notice=species)
         assert ui.run(goal=1, wanted=species)[0] == 'caught' and ui.caught_kibo is species

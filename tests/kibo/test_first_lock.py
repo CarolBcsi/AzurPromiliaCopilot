@@ -103,7 +103,7 @@ class _Hold(KiboCatchUI):
 
     is_target_aimed = is_target_locked
 
-    def aim_nudge(self, hold):
+    def aim_nudge(self, hold, moves=()):
         return False
 
     def aim_find(self, hold, sweep=None, **kwargs):

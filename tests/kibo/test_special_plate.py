@@ -176,7 +176,7 @@ class Aimer(SpecialKiboCatch):
     def is_target_locked(self):
         return self.looks[0][1]
 
-    def aim_nudge(self, hold):
+    def aim_nudge(self, hold, moves=()):
         return False
 
     def aim_cancel(self, hold):

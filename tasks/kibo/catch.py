@@ -120,6 +120,10 @@ BACK_FRAMES_FOLDER = 'card_back'
 # And of a card that was used up at one never caught with others beside it, and nothing told what it caught: twice at
 # 羊面悍狼 a 咩呜狼 had one more afterwards (live 12-27, 12-28)
 USED_FRAMES_FOLDER = 'card_used'
+# And of a card that hit and did not catch, with no lock on the kibo afterwards: if it is still there, and where
+HIT_FRAMES_FOLDER = 'card_hit'
+# Plates named for it
+HIT_PLATES = 4
 AIM_FRAMES_KEEP = 100
 
 
@@ -194,6 +198,10 @@ AIM_SETTLE = 500
 # camera turns ~4 px of scene per px
 AIM_NUDGE = ((4, 0), (8, 0), (4, 0), (0, 0), (-4, 0), (-8, 0), (-4, 0), (0, 0), (0, 4), (0, 8), (0, 4), (0, 0))
 AIM_NUDGE_WAIT = 120
+# The same where plates are looked for before and after them: once to each side and down. Of 194 aims with the 12 moves
+# (12-25 to 12-28) 41 had a lock by them, 16 of these to the right, 11 to the left and 14 down or back in the middle;
+# the first look for a plate came 5 s after the finger went down
+AIM_NUDGE_SHORT = ((8, 0), (-8, 0), (0, 8), (0, 0))
 # The release while the finger moves (AimHold.release_moving, wild throws after AimHold.jitter(); bosses are released
 # still): 16 moves of 4 px back and forth, a quarter of a second
 AIM_RELEASE_STEPS = 16
@@ -1589,6 +1597,26 @@ class KiboCatchUI(UI):
             count = self._aim_frames_write(self.aim_frames, BACK_FRAMES_FOLDER)
             logger.info(f'The card came back, {count} frames of it in log/{BACK_FRAMES_FOLDER}')
 
+    def hit_frames_keep(self, frames, hit):
+        """
+        After a hit that did not catch the aim ends without a lock on the kibo. If it is still in sight then stands in no
+        log line: its star-link and the look after it are kept, the plates in the last picture are named. It changes
+        nothing, star-link mode is closed.
+
+        Args:
+            frames (list): (what, time, image) from the throw to the end of the aim after it
+            hit (dict): Of throws_log
+        """
+        from tasks.kibo.shiny import catch_plates, plate_name
+        if not frames:
+            return
+        image = frames[-1][2]
+        plates = [f'{plate_name(image, plate) or "?"} {plate.body[0] - CROSSHAIR[0]:+d},'
+                  f'{plate.body[1] - CROSSHAIR[1]:+d}' for plate in catch_plates(image)[:HIT_PLATES]]
+        count = self._aim_frames_write(frames, HIT_FRAMES_FOLDER)
+        logger.info(f'No lock after the hit at {hit["rate"]}%, plates in sight: {", ".join(plates) or "none"}, '
+                    f'{count} frames in log/{HIT_FRAMES_FOLDER}')
+
     @staticmethod
     def _aim_frames_write(frames, folder):
         """
@@ -2005,11 +2033,38 @@ class KiboCatchUI(UI):
         name = plate_name(self.device.image, min(plates, key=lambda p: p.distance(CROSSHAIR)))
         return KiboSpecies.find_ocr(name) if name else None
 
-    def aim_nudge(self, hold):
+    def aim_plate_first(self, hold, wanted=None, offset=(0, 0)):
+        """
+        Nothing is locked where the finger went down, and a plate of the kibo is in that picture: onto it before anything
+        else. Live 12-27 19:37 the one of 蔓音花 was there, 400 px off the crosshair, and gone when it was looked for 5 s
+        later. That is rare: one of the 14 aims without a lock and without a card whose pictures were kept.
+
+        Args:
+            wanted (KiboSpecies | tuple[KiboSpecies]): See aim_plate_named(). Any plate, also one whose name cannot be
+                read, is gone for later by aim_plate()
+            offset (tuple): See aim_plate()
+
+        Returns:
+            bool: See aim_plate()
+
+        Pages:
+            in: star-link mode, the throw button held
+        """
+        plate = self.aim_plate_named(wanted)
+        if plate is None:
+            return False
+        logger.info(f'A plate in the first picture: {plate}')
+        return self.aim_plate(hold, start=plate.body, offset=offset)
+
+    def aim_nudge(self, hold, moves=AIM_NUDGE):
         """
         Small finger moves around where the crosshair is: the aim assist of the game (准心吸附, mobile strength 3,
         capture within ~127 px on 1280x720, minInput 0.02) pulls the crosshair onto a kibo only while there is input.
         Stops at the first frame that shows the rate of a kibo.
+
+        Args:
+            hold (AimHold):
+            moves (tuple): px from where the finger is
 
         Returns:
             bool: If a kibo is locked (its rate shows)
@@ -2018,7 +2073,7 @@ class KiboCatchUI(UI):
             in: star-link mode, the throw button held
         """
         x, y = hold.offset
-        for dx, dy in AIM_NUDGE:
+        for dx, dy in moves:
             hold.move((x + dx, y + dy), wait=AIM_NUDGE_WAIT)
             self.aim_screenshot()
             if self.is_target_locked():
@@ -2078,8 +2133,9 @@ class KiboCatchUI(UI):
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
-        order: a kibo locked at once (the approach put it ahead), a lock the aim assist pulls on with small finger
-        moves, the crosshair onto the body under a plate in sight (when `use_plates=True`), a sweep of the camera.
+        order: a kibo locked at once (the approach put it ahead), the crosshair onto the body under the plate of the one
+        she came for (when `use_plates=True`), a lock the aim assist pulls on with small finger moves, onto any plate in
+        sight, a sweep of the camera.
         Without a lock the finger is released where it went down, a throw at nothing is refunded.
 
         Args:
@@ -2106,7 +2162,8 @@ class KiboCatchUI(UI):
             wanted (KiboSpecies): The one she came for, by its plate. A lock that shows `goal` catches is that of
                 another kibo then, unless the plate over the crosshair names this one: the aim goes on to its plate,
                 without one in sight it ends with `self.aim_beside = True`. None if no name was read. Several of them
-                (tuple) are for the sweep only, that goes for no other plate: with `goal` they count as None
+                (tuple) are for the first picture and the sweep, that go for no other plate: with `goal` they count as
+                None
             theirs (iterable[int] | None): Star-link catches of the others that live here, all of them. With `wanted`: a
                 lock with another number is on that one, whether its plate is in sight or not. None if not all are known
             spared (iterable[int]): KiboSpecies ids that get no card now: where the plate over the crosshair names one,
@@ -2156,6 +2213,8 @@ class KiboCatchUI(UI):
                 logger.info(f'Star-link aim up to {up:.0f} degrees, {rise:+d} px')
                 hold.move((0, rise), wait=300)
             retry_offset = (offset[0] // 2, offset[1] // 2 + rise) if offset != (0, 0) else None
+            # After a hit nothing is changed yet, see hit_frames_keep(); up there the plate is looked for first anyway
+            plates_first = use_plates and not quick and not rise
             if elite and self.aim_elite(hold):
                 self.aim_how = 'elite'
             elif retry_offset and self.aim_probe(hold, retry_offset):
@@ -2167,7 +2226,9 @@ class KiboCatchUI(UI):
             elif rise and use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_held(hold):
                 # Where it was seen, a few degrees off
                 self.aim_how = 'plate'
-            elif self.aim_nudge(hold) and self.aim_lock_held(hold):
+            elif plates_first and self.aim_plate_first(hold, wanted, offset=offset) and self.aim_lock_held(hold):
+                self.aim_how = 'plate'
+            elif self.aim_nudge(hold, AIM_NUDGE_SHORT if plates_first else AIM_NUDGE) and self.aim_lock_held(hold):
                 self.aim_how = 'assist'
             elif use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_held(hold):
                 self.aim_how = 'plate'
@@ -2838,6 +2899,8 @@ class KiboCatchUI(UI):
         thrown_card = None
         # The last throw, while it used its card up and nothing told what became of the kibo; and its card
         open_hit = hit_slot = None
+        # From that throw to the end of an aim without a lock after it
+        hit_frames = None
         card_min_index = max(0, int(card_min_index or 0))
         card_slot_index = card_min_index
         card_can_upgrade = (not boss and card == 'cheapest' and step_up)
@@ -3176,8 +3239,10 @@ class KiboCatchUI(UI):
                 # middle of the lock is where it is
                 aim_kwargs.update(centre=True, offset=(0, 0))
             used_frames = self.aim_frames if open_hit is not None and open_hit['panel'] is None and theirs else None
+            flight = []
             if self.aim_frames is not None and thrown:
                 # Those of the throw before are written or not needed
+                flight = [row for row in self.aim_frames if row[0] == 'flight']
                 self.aim_frames = []
             if used_most is not None and self.cards_used_new() >= used_most:
                 logger.info(f'{used_most} cards used up on it, no more')
@@ -3222,6 +3287,8 @@ class KiboCatchUI(UI):
                     continue
                 result = 'missed' if thrown else 'none'
                 knocked = self.aim_knocked
+                if open_hit is not None and self.aim_frames is not None:
+                    hit_frames = flight + self.aim_frames
                 continue
             if getattr(self, 'aim_offset', (0, 0))[1] <= -25:
                 high_pitch = True
@@ -3286,6 +3353,8 @@ class KiboCatchUI(UI):
             self.card_left(thrown_card, card_count, None if isinstance(wanted, tuple) else wanted,
                            boss=boss_cards is not None)
         self.aim_frames_save(result, boss=bool(boss))
+        if hit_frames and result == 'missed':
+            self.hit_frames_keep(hit_frames, self.throws_log[-1])
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
         return result
