@@ -10,6 +10,7 @@ from tasks.explore.collectibles import WorldCollectibles
 from tasks.kibo import catch, farm, kibo
 from tasks.kibo.catch import CardSlot, KiboCatchUI
 from tasks.kibo.farm import FarmSpot
+from tasks.kibo.kibo import KiboCatch
 from tasks.map.route.planner import RouteStop
 from tasks.map.world.world import SKIP
 from tasks.world.keywords import WorldBoss
@@ -153,6 +154,28 @@ def test_codex_stops_without_visiting_the_next_spot_and_only_real_shortage_queue
         assert not ui.kibo_no_card and ui.kibo_card_unreadable
         ui.config.task_call.assert_not_called()
         ui.config.task_delay.assert_called_once_with(minute=kibo.RETRY_HOURS * 60, server_update=True)
+
+
+@pytest.mark.parametrize('late', [True, False])
+def test_a_late_picture_is_no_visit_to_an_empty_spot(late, monkeypatch):
+    ui, spot = StubKibo(sight_default=None), Mock()
+    ui.kibo_log = Mock()
+    ui.kibo_unsure = lambda: False
+    looks = [late, False]
+
+    def catch(**kwargs):
+        # The first look is late, the one the other way round is in time
+        ui.aim_late |= looks.pop(0)
+        return 'none'
+    monkeypatch.setattr(ui, 'catch', catch)
+    monkeypatch.setattr(ui, '_kibo_catch_plateless', lambda **kw: KiboCatch._kibo_catch_plateless(ui, **kw))
+    monkeypatch.setattr(ui.joystick, 'camera_turn_rest', lambda *args: None)
+    monkeypatch.setattr(ui, '_kibo_spot_has_aggro_bar', lambda: True)
+    monkeypatch.setattr(ui, 'field_tap', lambda *args: None)
+    monkeypatch.setattr(ui.device, 'screenshot', lambda: ui.device.image)
+    ui.kibo_try_here(spot)
+    assert not looks
+    assert ui.kibo_log.visit.call_args_list == ([] if late else [((spot, False),)])
 
 
 @pytest.mark.parametrize('kind', ['boss', 'fight'])

@@ -3148,7 +3148,8 @@ class SpecialKiboCatch(EliteWeaken):
         still = Timer(RARE_SETTLE_SECONDS, count=2)
         for _ in self.loop(timeout=RARE_SETTLE_LIMIT):
             bar = self.rare_bar()
-            now = bar_share(self.device.image, bar) if bar is not None else 0.
+            # Late pictures agree on the HP from before the hit
+            now = bar_share(self.device.image, bar) if bar is not None and not self.is_picture_late() else 0.
             if not now or abs(now - share) > 0.01:
                 share = now
                 still.reset()
@@ -3177,6 +3178,9 @@ class SpecialKiboCatch(EliteWeaken):
             out: page_main
         """
         for _ in range(RARE_HITS):
+            if self.is_picture_late():
+                logger.info('[RareWeaken] the picture is late, no hit now')
+                return
             if self._rare_hits >= RARE_HITS_MAX or not self.rare_alone():
                 logger.info('[RareWeaken] no more hits, cards only')
                 self._rare_hits_over = True
@@ -3189,6 +3193,9 @@ class SpecialKiboCatch(EliteWeaken):
                     self._rare_hits_over = True
                     return
                 self._rare_before = self._rare_share
+            if self.is_picture_late():
+                logger.info('[RareWeaken] the picture is late, no hit now')
+                return
             self.field_attack(taps=1)
             self._rare_hits += 1
             after = self.rare_settled(RARE_HIT_SECONDS)

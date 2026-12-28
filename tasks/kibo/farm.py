@@ -2114,7 +2114,7 @@ class KiboFarmMixin(WalkLimitMixin):
                         return 'killed'
                     continue
                 quiet.clear()
-                if attack.reached():
+                if attack.reached() and not self.is_picture_late():
                     self.field_attack(taps=1)
                     attack.reset()
         finally:
@@ -2582,6 +2582,7 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.ready[spot.key] = max(state.ready.get(spot.key, 0.), now_fn() + LEFT_SECONDS)
             else:
                 before = self.knocked_out = knocks.get(spot.key, 0)
+                self.aim_late = False
                 if action == 'hunt':
                     res = self.farm_hunt_spot(spot, card=card, reserve=card_reserve, max_throws=max_throws)
                 else:
@@ -2592,6 +2593,10 @@ class KiboFarmMixin(WalkLimitMixin):
                 if res == 'none' and self.knocked_out > before:
                     # Not empty: she was hit before a card flew
                     res = 'missed'
+                elif res == 'none' and self.aim_late:
+                    # Neither empty nor there, it was not looked at in time: again soon
+                    logger.info(f'[KiboFarmVisit] {spot.detail}: the picture was late, that tells nothing')
+                    res = 'late'
                 near_only = self.farm_near_only and res == 'none'
                 if res == 'special':
                     # Left as the player set it: no fight and no other throw around it for a while

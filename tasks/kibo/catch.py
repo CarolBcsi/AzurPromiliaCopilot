@@ -70,6 +70,8 @@ THROW_POINT = (1057, 527)
 # so this only ends a sweep that finds nothing: of 192 throws in the logs up to 12-23, 46 came later than 8 s after the
 # press (nearly all by the sweep), 19 later than 25 s
 AIM_DOWN_SECONDS = 25
+# Seconds a press waits for a picture in time, no finger is down and the connection can be made anew meanwhile
+AIM_LATE_WAIT = 2.
 # Knocked out of star-link mode this many times in a row by one kibo: it is left alone, the next try ends the same way
 KNOCK_OUTS = 3
 # Screenshots a press is tried from while the page of the browser client does not see the throw button in the video, or
@@ -675,6 +677,9 @@ class KiboCatchUI(UI):
     # whoever goes to another kibo
     aim_knocked = False
     knocked_out = 0
+    # If an aim ended because the picture was seconds late: no throw says nothing about the kibo then. Whoever goes to
+    # another kibo sets it to False, not catch(): a visit may take several
+    aim_late = False
     # If the last aim ended on the red X: the view is turned far up and round after it
     aim_cancelled_x = False
     # Cards that were in hand when the finger last went up without a throw, at the end of a catch() or for a stronger
@@ -1489,9 +1494,11 @@ class KiboCatchUI(UI):
         self._aim_down_timer = None
         self.aim_knocked = False
         for _ in range(AIM_PRESSES):
-            # Before the screenshot: without a time of its own the picture is at most this old
-            shot = time.time()
-            self.device.screenshot()
+            shot = self._aim_look()
+            if shot is None:
+                self.aim_late = True
+                logger.warning(f'The picture is {self.device.image_late:.1f} s late, no press')
+                return None
             if not self.is_starlink_open():
                 shot = time.time()
                 hud = self.aim_hud()
@@ -1525,6 +1532,23 @@ class KiboCatchUI(UI):
         if not self._aim_quick or not self.is_target_locked():
             hold.settle()
         return hold
+
+    def _aim_look(self):
+        """
+        A picture to press by. A late one may show star-link mode when it is closed already, the press attacks then.
+
+        Returns:
+            float | None: time.time() before it was taken, None if it stays late
+        """
+        limit = Timer(AIM_LATE_WAIT).start()
+        while True:
+            # Before the screenshot: without a time of its own the picture is at most this old
+            shot = time.time()
+            self.device.screenshot()
+            if not self.is_picture_late():
+                return shot
+            if limit.reached():
+                return None
 
     def aim_frame(self, what):
         """
@@ -1607,10 +1631,15 @@ class KiboCatchUI(UI):
     def aim_screenshot(self):
         """
         Raises:
-            AimStopped: See aim_check(). A lost picture also goes through aim_stop before the game restarts.
+            AimStopped: See aim_check(). A lost picture also goes through aim_stop before the game restarts, and one
+                that shows where the kibo was seconds ago throws nothing
         """
         try:
             self.device.screenshot()
+            if self.is_picture_late():
+                # It shows where the kibo was. The cloud game does not reconnect while the finger is down
+                self.aim_late = True
+                raise AimStopped(f'the picture is {self.device.image_late:.1f} s late', hud='')
             self.starlink_look()
             self.aim_check()
         except GameNotRunningError as error:

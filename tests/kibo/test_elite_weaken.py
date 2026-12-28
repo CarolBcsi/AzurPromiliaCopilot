@@ -34,6 +34,7 @@ class Finger:
 
     def __init__(self, fight):
         self.fight, self.image, self.points = fight, np.zeros((720, 1280, 3), np.uint8), []
+        self.image_late = 0.
 
     @property
     def touch(self):
@@ -590,6 +591,27 @@ class TestFight:
 
         main.events.append((below(.7), come))
         assert main.elite_weaken() == 'caught'
+
+    @pytest.mark.parametrize('seconds, result', [(6., 'caught'), (90., 'unsure')])
+    def test_the_picture_is_late(self, fight, seconds, result):
+        """No strike by its HP of 7 s ago, and no HP of before the strike taken for the one after it"""
+        main, late = fight(), []
+        press, bar = main.pressed, main.bar
+
+        def pressed(button):
+            assert button != FIGHT_ATTACK or not main.device.image_late, 'a strike by a late picture'
+            press(button)
+
+        def come(fight):
+            fight.device.image_late, end = 7., fight.clock.perf_counter() + seconds
+            late.append(bar())
+            fight.events.append((lambda fight: fight.clock.perf_counter() > end,
+                                 lambda fight: setattr(fight.device, 'image_late', 0.)))
+        main.pressed = pressed
+        # The bar stands still on the late pictures, whatever has landed since
+        main.bar = lambda: late[-1] if main.device.image_late else bar()
+        main.events.append((lambda fight: fight.life < .7 and fight.due, come))
+        assert main.elite_weaken() == result and main.lowest > .2
 
     def test_a_special_one_beside_it(self, fight):
         main = fight((below(.7), change(plates=[PLATE], plate='异色木兜兜')))
