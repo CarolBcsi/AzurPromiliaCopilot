@@ -8,6 +8,10 @@ objects.json enemy_fixed / enemy_random / boss row (ref = world_enemy_group id) 
 The drops 240<a><b> hold the particles of the two elements of the kibo (one row each, single-element kibo twice),
 which is enemy.petId -> pet.element through the element -> particle pairs below (checked on every pack).
 
+enemy_pack.dropId ('<drop>|<drop>') holds what else a defeat gives: the kibo products of the species (items 302011 to
+302028, one of its two for sure). In the open world nothing else gives one, plants and ore do not: a line with its name
+on the left of the screen says that a kibo fell.
+
 The ref of an enemy_random row is a row of world_enemy_group_random: the camp draws its group from the lists there, by
 the hour and by whether 群星的试炼·一 is done. Its ParticleCamp has the kibo of all of them and what every one of them
 gives; without such a particle, or with hours without a group, there is none.
@@ -36,6 +40,7 @@ PLANES = (100000, 101000, 200000)
 # Camps, and the bosses and elites (强敌 / 头目) with their own groups
 CATEGORIES = ('enemy_fixed', 'enemy_random', 'boss')
 PARTICLES = range(700, 709)
+PRODUCTS = range(302011, 302029)
 # In the path or the tags of a world_ai row: its kibo may begin a fight before it is hit
 WARY = ('chase', 'isfrightenable', 'enterbattle')
 
@@ -123,6 +128,15 @@ class Tables:
             for item, value in self.expected(int(step[1])).items():
                 out[item][i] += value * int(step[2])
         return {k: tuple(v) for k, v in out.items() if any(v)}
+
+    def group_products(self, group_id):
+        """
+        Returns:
+            set[int]: Items of PRODUCTS a defeat of a kibo of the group may give
+        """
+        packs = [self.packs[i] for i in split_ints(self.groups[group_id]['enemyList']) if i in self.packs]
+        return {row['itemId'] for pack in packs for drop in split_ints(pack['dropId'])
+                for row in self.drops.get(drop, ()) if row['itemId'] in PRODUCTS}
 
     def camp_groups(self, kind, ref):
         """
@@ -252,6 +266,7 @@ def generate(folder):
             particles=tuple((item, tuple(round(v, 2) for v in total[item])) for item in sorted(total)),
             placements=placements,
             wary=any(tables.is_wary(group) for group in groups),
+            products=tuple(sorted(set().union(*(tables.group_products(group) for group in groups)))),
         ))
         count += 1
     content = module.render()
