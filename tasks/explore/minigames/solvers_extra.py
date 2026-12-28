@@ -644,6 +644,7 @@ class ExtraMinigameSolversMixin:
 
     def solve_t35_kibo_link(self, spec: MinigameSpec) -> str:
         """奇波好伙伴. Validate the board before touching cards and recheck after each pair."""
+        from tasks.explore.minigames import attacked
         from tasks.explore.minigames.kibo_link import play_board, start_link_retry
         from tasks.explore.minigames.runner import find_safe_interact_row
 
@@ -664,6 +665,8 @@ class ExtraMinigameSolversMixin:
                 self.device.click(row[1])
                 break
             previous = row[0] if row else None
+            if row is None:
+                attacked.watch(self, spec)
         else:
             return FAILED
         self._mg_settle(1.0)

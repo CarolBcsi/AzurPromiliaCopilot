@@ -15,6 +15,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.words import variants
+from tasks.explore.minigames.attacked import SIGNS, fight_sign, watch
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
 
@@ -47,12 +48,6 @@ def prompt_row(image, words):
             if (r.ocr_text or '').strip() in known and r.score >= ROW_SCORE
             and ROW_LEFT[0] <= r.box[0] <= ROW_LEFT[1]]
     return rows[0] if len(rows) == 1 else None
-
-
-def _attacked(ui):
-    from tasks.combat.enemy import enemy_bars
-
-    return bool(ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image))
 
 
 def press_prompt(ui, words, *, refuse=(), timeout=2.5, guard=None):
@@ -89,7 +84,7 @@ def press_prompt(ui, words, *, refuse=(), timeout=2.5, guard=None):
         previous = None
         if refuse and prompt_row(ui.device.image, refuse) is not None:
             return False
-        if _attacked(ui):
+        if fight_sign(ui):
             return 'attacked'
     return None
 
@@ -174,6 +169,9 @@ def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3,
 
     Returns:
         bool: If the row was pressed
+
+    Raises:
+        Attacked: attacked.watch()
     """
     limit = Timer(seconds).start()
     around = Surroundings(ui, spec.plane, target, obstacles)
@@ -183,9 +181,13 @@ def open_prompt(ui, spec, target, words, *, refuse=(), obstacles=(), radius=1.3,
         if (fix.position is None or not fix.local or fix.plane != spec.plane
                 or math.dist(fix.position, target[:2]) > REACH):
             return None
-        result = press_prompt(ui, words, refuse=refuse, guard=guard)
-        if result == 'attacked':
+        for _ in range(SIGNS):
+            result = press_prompt(ui, words, refuse=refuse, guard=guard)
+            if result != 'attacked':
+                break
             # A wild kibo, and nothing on it tells a 闪光 one from an ordinary one (game data, 12-22): never struck
+            watch(ui, spec)
+        else:
             logger.warning(f'Prompt: attacked beside {words[0]}, leaving')
             return False
         return result

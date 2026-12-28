@@ -84,6 +84,7 @@ def safe_sprite_action(ui, start):
 
 def _read_entry(ui, spec, start, timeout):
     """Tap the sign's row after two identical reads at the sprite."""
+    from tasks.explore.minigames import attacked
     from tasks.explore.minigames.runner import find_safe_interact_row
     from tasks.explore.minigames.wind_contact import entry_risk
 
@@ -92,6 +93,7 @@ def _read_entry(ui, spec, start, timeout):
     for _ in ui.loop(skip_first=False, timeout=timeout):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
+        attacked.watch(ui, spec)
         if ui.is_field_combat() or ui.is_combo() or _active(ui):
             return SKIP
         fix = _position(ui)
