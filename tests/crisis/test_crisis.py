@@ -12,8 +12,9 @@ from tasks.combat import stage_route, tiers
 from tasks.combat.tiers import TierMemory
 from tasks.base.page import page_crisis
 from tasks.crisis.crisis import ROMAN, ROWS_END, TIER_CLICKS, Crisis
+from tasks.crisis.key_record import KeyRecord
 from tasks.crisis.keywords import CrisisStage
-from tests.sim import SimDevice
+from tests.sim import GuardDevice, SimDevice
 
 
 class TestCrisis:
@@ -171,6 +172,23 @@ class TestStageList:
         # 12-29: the two surprise rows at the top were not found, six rows were taken for a list that ends there
         main.device.faint = (0, 1)
         assert list(main.crisis_rows(5)) == main.stages[2:]
+
+    @pytest.mark.parametrize('start', [0, 1, 2])
+    def test_top_of_the_list(self, main, start):
+        main.device.start, main.crisis_places = start, {'old': None}
+        main.crisis_rows_top()
+        assert main.device.start == 0 and not main.crisis_rows_still and not main.crisis_places
+
+    def test_searches_are_not_one_drag_for_ever(self, main, clock):
+        # Two stages that are not found, then the whole list is read: no GameTooManyClickError
+        class Guarded(GuardDevice, StageList):
+            pass
+
+        main.device = Guarded(clock)
+        for ident in ('CrisisStage_10401', 'CrisisStage_10402'):
+            assert not main.crisis_stage_set(CrisisStage.find(ident))
+            main.crisis_rows_top()
+        main.crisis_rows(5)
 
     def test_not_in_the_list(self, main):
         stage = CrisisStage.find('CrisisStage_10401')
@@ -374,6 +392,7 @@ class StubCrisis(Crisis):
                      for tier, row in rows.items()}
         self.keys = {411: keys, 412: surprise}
         self.unlocked, self.lose = unlocked, lose
+        self.tops = 0
         # Surprise stages with the grade S
         self.best = ()
         self.runs = []
@@ -405,6 +424,9 @@ class StubCrisis(Crisis):
 
     def crisis_rows(self, tier):
         return self.rows.get(tier, {})
+
+    def crisis_rows_top(self):
+        self.tops += 1
 
     def crisis_surprise_open(self, tier):
         # They stay open after a win
@@ -755,6 +777,8 @@ class TestSurpriseFights:
         main.price = price
         main.run()
         assert main.runs == []
+        # Each was searched in the list, the next one is looked for from its start
+        assert main.tops == 2
         assert memory.begun('crisis_surprise') == 0
 
     def test_lost_stage_once_a_visit(self, day, memory):
@@ -785,7 +809,8 @@ class TestSurpriseFights:
         assert main.runs == [(20501, 1)] * 2
 
     @pytest.mark.parametrize('keys, price, begun', [(5, 1, 1), (5, 3, 0), (0, 1, 0), (None, 1, 0)])
-    def test_counted_as_it_begins(self, day, memory, monkeypatch, keys, price, begun):
+    def test_counted_as_it_begins(self, day, memory, monkeypatch, tmp_path, keys, price, begun):
+        monkeypatch.setattr('tasks.crisis.crisis.KeyRecord', lambda config: KeyRecord(config, folder=str(tmp_path)))
         main = StubCrisis({}, surprise=keys)
         monkeypatch.setattr(main, 'ticket_read', lambda currency, where='catalog': keys if currency == 412 else 9)
         monkeypatch.setattr(main, 'ui_page_appear', lambda page: True)
@@ -796,7 +821,11 @@ class TestSurpriseFights:
         main._crisis_tiers = memory
         main.combat_cost, main.combat_limit, main.combat_claim = 1, 1, True
         main.combat_reserve = main.combat_done = 0
+        main.config.Crisis.SurpriseFights = 1
         assert main.combat_remaining(main.combat_resource_get()) == begun
+        assert memory.begun('crisis_surprise') == begun
+        # combat() enters it again after a win without its chest: that would be a second one of the day
+        assert not main.combat_remaining(main.combat_resource_get())
         assert memory.begun('crisis_surprise') == begun
 
     def test_open_by_its_card(self, clock, monkeypatch):

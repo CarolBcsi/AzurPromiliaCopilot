@@ -8,6 +8,8 @@ fight, and the next run compares it: config/<config>.crisis_settlement.json
     {"day": the game day, "stage": "CrisisStage_10608", "cost": 1, "keys": 11, "runs": CrisisRunsToday then,
      "activity": the weekly activity then, "paused": the balance that cannot be explained}
     {"day", "closed": true} after a fight whose end was seen
+    "notes" beside either of them, for the daily report: {"day", "price": {"stage", "shown", "cost"},
+     "unpaid": {"stage", "keys"}}
 
 - as many keys as before: nothing was spent, the runs of today go on (12-28 04:49 on a live account: a lesson card
   stopped the fight, the second try won)
@@ -47,6 +49,29 @@ class KeyRecord:
         self.config.WeeklyActivity.update()
         return self.config.WeeklyActivity.Value
 
+    def save(self, row):
+        """
+        Args:
+            row (dict): The record, the notes of the file stay
+        """
+        notes = self.file.load().get('notes') if self.file.exists() else None
+        self.file.save({**row, 'notes': notes} if notes else row)
+
+    def note(self, key, **data):
+        """
+        Something the player should know, module/report.py tells it
+
+        Args:
+            key (str): price for a stage that was not entered as its card shows another price, unpaid for one won
+                without a chest and with as many keys as before
+        """
+        # Without a record none is open
+        row = self.file.load() if self.file.exists() else {'day': server_day(), 'closed': True}
+        notes = row.get('notes') or {}
+        if notes.get('day') != server_day():
+            notes = {'day': server_day()}
+        self.file.save({**row, 'notes': {**notes, key: data}})
+
     def open(self, keys, cost, stage):
         """
         Before a fight
@@ -56,12 +81,12 @@ class KeyRecord:
             cost (int): Of one run
             stage (str):
         """
-        self.file.save({'day': server_day(), 'stage': stage, 'cost': cost, 'keys': keys,
-                        'runs': self.config.CrisisRunsToday.Value, 'activity': self.weekly_activity()})
+        self.save({'day': server_day(), 'stage': stage, 'cost': cost, 'keys': keys,
+                   'runs': self.config.CrisisRunsToday.Value, 'activity': self.weekly_activity()})
 
     def close(self):
         """What the fights spent is counted"""
-        self.file.save({'day': server_day(), 'closed': True})
+        self.save({'day': server_day(), 'closed': True})
 
     def pending(self):
         """
@@ -106,7 +131,7 @@ class KeyRecord:
                 logger.warning(f'危机讨伐：上次战斗中断，晶钥石 {before} 变成 {keys}，对不上，这次先不打常规关卡 / '
                                f'The last crisis fight was cut off and its keys do not add up ({before}, now {keys}), '
                                f'no regular stage this time')
-                self.file.save({**row, 'paused': keys})
+                self.save({**row, 'paused': keys})
                 return False
             # Nothing says that a fight was open at all
             runs = 0

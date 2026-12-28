@@ -94,6 +94,40 @@ def _level(row, name):
     return f'{value[0]}/{POINTS}' if name in ('daily', 'weekly') else '/'.join(str(v) for v in value)
 
 
+def _crisis_notes(notes, lang):
+    """
+    Args:
+        notes (dict): Of today, see tasks/crisis/key_record.py
+        lang (str):
+
+    Returns:
+        list[str]:
+    """
+    out = []
+    price = notes.get('price')
+    if price:
+        name = game_name(price['stage'], lang)
+        out.append(text(lang, f'危机讨伐：「{name}」的卡片上显示要 {price["shown"]} 把钥石，'
+                              f'应该是 {price["cost"]} 把，为了不多花没有打，下次再看',
+                        f'Crisis: the card of "{name}" shows a price of {price["shown"]} keys, not {price["cost"]}. It '
+                        f'was not fought so as not to overspend, the next visit looks again',
+                        f'危機討伐：「{name}」の表示価格が鍵 {price["shown"]} 個で、'
+                        f'本来の {price["cost"]} 個と違います。'
+                        '使いすぎを防ぐため挑戦していません。次回もう一度確認します'))
+    unpaid = notes.get('unpaid')
+    if unpaid:
+        name = game_name(unpaid['stage'], lang)
+        out.append(text(lang, f'危机讨伐：「{name}」打赢后没有出现宝箱，晶钥石也没有减少（还是 {unpaid["keys"]}），'
+                              '不确定奖励有没有发，当时没有再打常规关卡，下次照常',
+                        f'Crisis: "{name}" was won without a chest and with as many 晶钥石 as before '
+                        f'({unpaid["keys"]}). It is not known if the reward was paid. No more regular stages in that '
+                        f'visit, the next one goes on as usual',
+                        f'危機討伐：「{name}」に勝利しましたが宝箱が出ず、{game_name("晶钥石", lang)}も減っていません'
+                        f'（{unpaid["keys"]} 個のまま）。報酬が支払われたかは不明です。その回は通常ステージに'
+                        '挑戦していません。次回は通常どおりです'))
+    return out
+
+
 def _side_file(config, name, folder=None):
     file = ConfigFile(config, name, folder=folder)
     return file.load() if file.exists() else {}
@@ -212,6 +246,9 @@ def undone(config, row, lang, current=True, folder=None, now=None):
                         f'危機討伐：戦闘が中断され、{game_name("晶钥石", lang)}の数が合いません'
                         f'（戦闘前 {keys["keys"]}、現在 {keys["paused"]}）。'
                         '使いすぎを防ぐため、この日は通常ステージに挑戦しません。翌日は通常どおりです'))
+    notes = keys.get('notes') or {}
+    if notes.get('day') == row['day']:
+        out += _crisis_notes(notes, lang)
     out += _stations(_side_file(config, 'home_loop', folder), row['day'], lang)
     return out
 

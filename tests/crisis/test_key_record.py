@@ -141,6 +141,25 @@ class TestCutOff:
         second.run()
         assert second.fought == 0 and second.config.CrisisRunsToday.Value == 1
 
+    @pytest.mark.parametrize('spent', [0, 1])
+    def test_cut_off_at_the_claim(self, day, monkeypatch, stage, spent):
+        """领取 was decided, and the game died before or after it: the keys tell, not the decision"""
+        first = Main(keys=11, fights=['direct'], stage=stage)
+
+        def die(self, skip_first_screenshot=True):
+            self.combat_done, self.combat_claimed = 1, 1
+            raise GameStuckError('Wait too long')
+        monkeypatch.setattr(first, 'combat_finish', die.__get__(first))
+        first.keys[411] += 1 - spent
+        first.shown = [11] * 9
+        with pytest.raises(GameStuckError):
+            first.run()
+        assert first.keys[411] == 11 - spent
+        second = again(first, fights=['direct'], stage=stage)
+        second.run()
+        assert second.fought == 1 - spent and second.keys[411] == 10
+        assert second.config.CrisisRunsToday.Value == 1
+
     def test_one_of_two_paid(self, day, stage):
         first = Main(keys=11, fights=['stuck_paid'], runs=2, stage=stage)
         with pytest.raises(GameStuckError):
@@ -364,6 +383,44 @@ class TestOver0400:
         assert main._combat_can_again()
         day['day'] = '2026-12-29'
         assert not main._combat_can_again() and main._crisis_retry
+
+
+class TestNotes:
+    @staticmethod
+    def lines(day, main, lang='zh-CN'):
+        row = {'day': day['day'], 'level': {}, 'quests': {}, 'tasks': {}}
+        return [line for line in undone(main.config, row, lang, current=False, folder=day['folder'])
+                if line.startswith(('危机讨伐', 'Crisis', '危機討伐'))]
+
+    @pytest.mark.parametrize('stage', [STAGE, 'auto'])
+    def test_price(self, day, price, stage):
+        price.extend([3] * 3)
+        main = Main(keys=11, fights=['direct'], stage=stage)
+        main.run()
+        for lang in ('zh-CN', 'en-US', 'ja-JP'):
+            line, = self.lines(day, main, lang)
+            assert '3' in line and '1' in line
+        assert record(day, main).pending() is None
+        # A fight after it leaves the line, the next day has none
+        later = again(main, fights=['direct'], stage=stage)
+        later.run()
+        assert later.fought == 1 and len(self.lines(day, later)) == 1
+        day['day'] = '2026-12-29'
+        assert self.lines(day, later) == []
+
+    def test_no_key_taken(self, day):
+        main = Main(keys=8, fights=['free'], stage='auto')
+        main.run()
+        for lang in ('zh-CN', 'en-US', 'ja-JP'):
+            line, = self.lines(day, main, lang)
+            assert '8' in line
+        # The record is still open beside the note
+        assert record(day, main).pending()['keys'] == 8
+
+    def test_nothing_to_tell(self, day):
+        main = Main(keys=8, fights=['direct'], stage='auto')
+        main.run()
+        assert self.lines(day, main) == []
 
 
 class TestSteady:

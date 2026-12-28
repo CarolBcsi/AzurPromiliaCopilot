@@ -15,8 +15,6 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# "UID:xxxxxxxxxxx" at the bottom left of every page
-UID_AREA = (100, 694, 240, 720)
 SCREEN_SIZE = (1280, 720)
 
 
@@ -29,6 +27,8 @@ def parse_area(text):
 
 def collect(source, name, masks=(), force=False):
     from alasio.base.image.imfile import image_load, image_save, image_size
+
+    from module.base.private import UID_AREA
 
     image = image_load(source)
     if image_size(image) != SCREEN_SIZE:
