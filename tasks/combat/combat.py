@@ -223,6 +223,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
     Prepare
     """
 
+    # The stage may go to its result pages before its HUD or its chest was seen
+    combat_direct_result = False
+
     def combat_prepare(self, skip_first_screenshot=True):
         """
         Pages:
@@ -234,12 +237,19 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         """
         logger.hr('Combat prepare', level=2)
         checked = False
+        # The result page is the one of the run before until it was gone, 再次挑战 is tapped on that one only
+        old_result = self.combat_done > 0
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
             if self.is_combat_executing() or self.is_combat_cutscene():
                 logger.info('Combat started')
                 break
-            if self.appear(CHEST_CHECK):
+            new_result = False
+            if self.combat_direct_result:
+                result = self.appear(RESULT_AGAIN) or self.combat_execute_end() is not None
+                old_result = old_result and result
+                new_result = result and not old_result
+            if self.appear(CHEST_CHECK) or new_result and self.combat_execute_end() is not None:
                 # Auto battle persists between fights, a fight may end before we see it
                 logger.info('Combat started and already ended')
                 break
@@ -264,6 +274,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                         return False
                 if self.handle_combat_ready():
                     continue
+            if new_result:
+                # 再次挑战 shows before 返回: the page is not all there yet
+                continue
             # Still on the result page after 再次挑战, same interval as combat_finish()
             if self.appear_then_click(RESULT_AGAIN, interval=3):
                 continue
@@ -849,7 +862,11 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             return False
         if self.is_exit_question():
             # OCR can outlast the dialog. Verify the text again on a fresh screenshot before touching it.
+            before = getattr(self.device, 'frame_time', None)
             self.device.screenshot()
+            if before is not None and self.device.frame_time <= before:
+                # The same picture of the cloud game again
+                return False
             if self.appear(POPUP_CONFIRM) and self.is_exit_question():
                 self._exit_unread, self._exit_cancelled = None, ()
                 return self.handle_popup_confirm()

@@ -3,6 +3,8 @@ The question at the door of a lesson, 确定退出副本？ or ダンジョン�
 loading after the lesson (12-28), and no other dialog there is confirmed unread. A text that does not match may not
 hold the loop until the game is restarted, the next lesson would end the same way.
 """
+from types import SimpleNamespace
+
 import pytest
 from alasio.testing.screenshot import image
 
@@ -121,6 +123,52 @@ def test_not_readable(lesson, text):
     main.combat_leave()
     assert names(main) == ['DOOR', 'POPUP_CANCEL', 'DOOR', 'POPUP_CONFIRM']
     assert main.device.state == 'left' and lesson.clock.now - start < 30
+
+
+class TestLastStep:
+    """结束教程 asks the same in the fight"""
+    LAST = SimpleNamespace(words='进入指定位置,完成教程')
+
+    @pytest.mark.parametrize('text', [CN, JP])
+    def test_question(self, lesson, text):
+        main = lesson(first=text)
+        main.objective = self.LAST
+        for _ in main.loop(timeout=20):
+            if not main.handle_combat_popup():
+                break
+        assert names(main) == ['POPUP_CONFIRM']
+
+    def test_another_dialog(self, lesson):
+        main = lesson(first='是否购买该礼包?')
+        main.objective = self.LAST
+        for _ in main.loop(timeout=20):
+            # Nothing else gets the tap while it is on
+            on = bool(main.device.dialog)
+            assert main.handle_combat_popup() == on
+            if not on:
+                break
+        assert names(main) == ['POPUP_CANCEL']
+
+    @pytest.mark.parametrize('objective', [None, SimpleNamespace(words='击败当前敌人')])
+    def test_before_it(self, lesson, objective):
+        main = lesson(first=CN)
+        main.objective = objective
+        assert not main.handle_combat_popup() and names(main) == []
+
+
+def test_the_same_picture_is_no_second_look(lesson):
+    # The cloud game gives the last picture again until there is a new one
+    main = lesson(first=CN)
+    main.device.frame_time = 5.
+    main.device.screenshot()
+    assert not main.handle_combat_exit() and names(main) == []
+    screenshot = main.device.screenshot
+
+    def newer():
+        main.device.frame_time += 0.1
+        return screenshot()
+    main.device.screenshot = newer
+    assert main.handle_combat_exit() and names(main) == ['POPUP_CONFIRM']
 
 
 def test_reads_differently_each_time(lesson, monkeypatch):

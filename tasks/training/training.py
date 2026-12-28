@@ -21,6 +21,7 @@ from difflib import SequenceMatcher
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.combat.finish.asset import DEFEAT_CHECK
 from assets.training.asset import (
     TRAINING_CARD_CLEAR, TRAINING_GO, TRAINING_HERO_CLEAR, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO)
@@ -221,10 +222,12 @@ class TrainingFight(ObjectiveFight, Combat):
 
     def handle_combat_popup(self):
         # 结束教程 at the end asks 确定退出副本? (live 12-17), the lesson is finished by then
-        if self.objective is not None and '完成教程' in self.objective.words and self.handle_popup_confirm():
+        if self.objective is None or '完成教程' not in self.objective.words or not self.appear(POPUP_CONFIRM):
+            return False
+        if self.handle_combat_exit():
             logger.info('Lesson finished, leave it')
-            return True
-        return False
+        # Nothing else is tapped while a dialog is on
+        return True
 
     def combat_execute_end(self):
         """
@@ -243,6 +246,7 @@ class TrainingFight(ObjectiveFight, Combat):
 
     def objective_reset(self):
         super().objective_reset()
+        self._exit_unread, self._exit_cancelled = None, ()
         self._lesson_start = self._lesson_step = time.time()
 
     def objective_advanced(self):

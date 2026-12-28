@@ -10,7 +10,7 @@ from alasio.logger import logger
 from assets.combat.finish.asset import CHEST_CHECK, CRISIS_RESULT_BACK, RESULT_AGAIN, RESULT_BACK
 from assets.crisis.page.asset import CRISIS_TIER_SELECTED
 from module.base.button import ClickButton, get_button
-from module.base.server_day import server_date, server_week
+from module.base.server_day import server_date, server_day, server_week
 from module.ocr.ocr import BoxedResult, Digit, Ocr, TotalCounter
 from module.turns import turn_stopped
 from tasks.base.page import page_crisis
@@ -76,6 +76,7 @@ def normalize_name(text):
 
 
 class Crisis(Combat):
+    combat_direct_result = True
     crisis_stage: CrisisStage = None
     # What was read stays valid while the page is open: the tiers and where they are, the rows at the start of the
     # list of the selected tier, and if that list stands still
@@ -90,6 +91,8 @@ class Crisis(Combat):
     _keys_unsure = False
     # The last combat() ended without a chest and its runs are counted: there was no 再次挑战
     _crisis_direct = False
+    # The game day whose limit the runs are for
+    _crisis_day = None
     # KeyRecord.pending() at the start of the task
     _crisis_pending = None
 
@@ -322,8 +325,13 @@ class Crisis(Combat):
         Returns:
             int | None: What two fresh screenshots in a row showed, None if no two agreed
         """
-        last = None
+        last = seen = None
         for _ in self.loop(skip_first=False, timeout=STEADY_TIME):
+            taken = getattr(self.device, 'frame_time', None)
+            if taken is not None and seen is not None and taken <= seen:
+                # The same picture of the cloud game again
+                continue
+            seen = taken
             value = read()
             if value is not None and value == last:
                 return value
@@ -357,6 +365,17 @@ class Crisis(Combat):
             logger.attr('CrisisKey411', keys)
             self.config.CrisisKey.set(keys, error='cap')
         return keys
+
+    def crisis_day_over(self):
+        """
+        Returns:
+            bool: If 04:00 has passed since the runs were planned: the new day has its own, look again soon
+        """
+        if self._crisis_day is None or self._crisis_day == server_day():
+            return False
+        logger.info('A new game day, its crisis runs are planned anew')
+        self._crisis_retry = True
+        return True
 
     def crisis_price_right(self):
         """
@@ -394,6 +413,8 @@ class Crisis(Combat):
             return keys
         if left < min(CHEST_MULTI_MAX, keys // self.combat_cost) and not self.crisis_price_right():
             return None
+        if self.crisis_day_over():
+            return None
         if self._keys_before is None:
             # The worker may be stopped before it even sees the MVP page
             KeyRecord(self.config).open(keys, self.combat_cost, self.crisis_stage.name)
@@ -409,6 +430,9 @@ class Crisis(Combat):
             # 12-28: straight to MVP. combat_finish knows how to advance through score and rewards.
             return True
         return end
+
+    def _combat_can_again(self):
+        return super()._combat_can_again() and not self.crisis_day_over()
 
     def _direct_result(self):
         return (self.is_crisis_result() or self.appear(CRISIS_RESULT_BACK)
@@ -605,6 +629,8 @@ class Crisis(Combat):
         finally:
             # A key is spent, whatever happens on the way back to the page (12-24, stuck there after the claim)
             if self.combat_claimed and (self.crisis_stage.kind == 'regular' or self.config.Crisis.Stage != 'auto'):
+                # After 04:00 the runs of yesterday are not in it any more
+                self.config.CrisisRunsToday.update()
                 self.config.CrisisRunsToday.add(self.combat_claimed)
         if self._keys_before is not None and not self._keys_unsure:
             KeyRecord(self.config).close()
@@ -840,6 +866,8 @@ class Crisis(Combat):
             # A first clear lost beside a stage the team won already rules out that stage, not the tier
             won = self.crisis_fight(stage, tiers, f'crisis:{stage.name}' if new and won_here else 'crisis',
                                     limit=1 if new else left)
+            if self.crisis_day_over():
+                break
             left -= self.config.CrisisRunsToday.Value - before
             if self._keys_unsure or not won and not self.combat_defeated:
                 # No key, or a chest not reached: not again and again
@@ -847,7 +875,7 @@ class Crisis(Combat):
         return True
 
     def crisis_delay(self):
-        if self._crisis_retry:
+        if self._crisis_retry or self.crisis_day_over():
             self.config.task_delay(minute=RETRY, server_update=True)
         else:
             self.config.task_delay(server_update=True)
@@ -857,6 +885,7 @@ class Crisis(Combat):
         auto = self.config.Crisis.Stage == 'auto'
         self.config.CrisisRunsToday.update()
         self._crisis_retry, self._keys_before = False, None
+        self._crisis_day = server_day()
         self._crisis_pending = KeyRecord(self.config).pending()
         if auto:
             # Key counters are read for the regular stages by default
@@ -880,7 +909,7 @@ class Crisis(Combat):
             self.combat_finish()
         self.ui_ensure(page_crisis)
         if auto:
-            if not self.crisis_auto() or self._crisis_retry:
+            if not self.crisis_auto() or self._crisis_retry or self.crisis_day_over():
                 self.config.task_delay(minute=RETRY, server_update=True)
                 return
             if self.config.CrisisKeySurprise.Value > 0:
@@ -920,6 +949,8 @@ class Crisis(Combat):
         runs = self.combat_claimed
         # Each run without a chest ends the combat, the others start here again. A limit of 0 is all keys
         while self._crisis_direct and (not limit or runs < limit) and not turn_stopped(self.config):
+            if self.crisis_day_over():
+                break
             if not self.combat_reopen():
                 break
             done += self._crisis_combat(limit and limit - runs)

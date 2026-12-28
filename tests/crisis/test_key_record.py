@@ -32,6 +32,7 @@ def day(monkeypatch, tmp_path, price):
     state = {'day': '2026-12-28', 'week': '2026-12-28', 'folder': str(tmp_path)}
     monkeypatch.setattr(key_record, 'server_day', lambda now=None: state['day'] if now is None else str(
         (now - timedelta(hours=4)).date()))
+    monkeypatch.setattr(crisis, 'server_day', lambda: state['day'], raising=False)
     monkeypatch.setattr(crisis, 'server_week', lambda: state['week'])
     monkeypatch.setattr(crisis, 'KeyRecord', lambda config: KeyRecord(config, folder=state['folder']))
     monkeypatch.setattr(Combat, 'combat_prepare', prepare)
@@ -297,6 +298,72 @@ class TestDirect:
         second = again(first, fights=['direct'] * 9)
         second.run()
         assert second.fought == 0 and second.keys[411] == 8
+
+
+@pytest.mark.parametrize('stage', [STAGE, 'auto'])
+class TestOver0400:
+    @pytest.fixture(autouse=True)
+    def expire(self, day, monkeypatch):
+        """The runs of 12-28 are not those of 12-29"""
+        def update(row):
+            if day['day'] == '2026-12-29' and not day.get('expired'):
+                day['expired'], row.Value = True, 0
+        monkeypatch.setattr(type(Main().config.CrisisRunsToday), 'update', update)
+
+    def test_the_fight(self, day, stage):
+        # 1 of 3 done, the second ends after 04:00: it is the first of the new day, which plans its own soon
+        main = Main(keys=8, fights=['direct'] * 5, today=1, runs=3, stage=stage)
+        execute = main.combat_execute
+
+        def crossing():
+            day['day'] = '2026-12-29'
+            return execute()
+        main.combat_execute = crossing
+        main.run()
+        assert main.fought == 1 and main.config.CrisisRunsToday.Value == 1
+        assert main.delays == [{'minute': 60, 'server_update': True}]
+        assert record(day, main).pending() is None
+
+    def test_the_stage_is_read(self, day, stage):
+        main = Main(keys=8, fights=['direct'] * 5, today=2, runs=3, stage=stage)
+        stage_set = main.crisis_stage_set
+
+        def crossing(*args, **kwargs):
+            day['day'] = '2026-12-29'
+            return stage_set(*args, **kwargs)
+        main.crisis_stage_set = crossing
+        main.run()
+        assert main.fought == 0 and main.delays == [{'minute': 60, 'server_update': True}]
+        assert record(day, main).pending() is None
+
+    def test_no_again(self, day, stage):
+        # 再次挑战 after a chest would be a run of yesterday's plan
+        main = Main(keys=8, stage=stage)
+        main._crisis_day = '2026-12-28'
+        main.combat_limit, main.combat_done, main.combat_claim, main.combat_cost = 3, 1, True, 1
+        main.combat_resource, main.combat_reserve = 7, 0
+        assert main._combat_can_again()
+        day['day'] = '2026-12-29'
+        assert not main._combat_can_again() and main._crisis_retry
+
+
+class TestSteady:
+    @pytest.mark.parametrize('frames, shown, value', [
+        # The picture of the cloud game again is no second reading
+        ([5, 5, 5, 5, 5, 5, 5, 5], [8] * 8, None), ([5, 5, 6, 6, 6, 6, 6, 6], [8, 7, 7, 7], None),
+        ([5, 5, 6, 7, 7, 7, 7, 7], [8, 8], 8), ([5, 6, 7, 8, 9, 9, 9, 9], [8, None, 8, 8], 8),
+        ([5, 6, 7, 8, 8, 8, 8, 8], [8, None, 8, None], None),
+        # A phone does not know the time of its picture
+        ([None] * 8, [8, 8], 8)])
+    def test_new_pictures_only(self, day, frames, shown, value):
+        main = Main()
+        shown = list(shown)
+
+        def loop(skip_first=True, timeout=None):
+            for main.device.frame_time in frames:
+                yield
+        main.loop = loop
+        assert main.steady(lambda: shown.pop(0)) == value
 
 
 class TestPrice:
