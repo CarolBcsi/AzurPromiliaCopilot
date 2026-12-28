@@ -21,6 +21,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
+from assets.shop.world.asset import BATCH_BUY_OFF, BATCH_BUY_ON
 from module.base.button import ClickButton
 from module.base.number import AMOUNT, scale
 from module.ocr.ocr import Ocr, OcrResultButton, to_halfwidth
@@ -75,6 +76,31 @@ _SHOP_JP = (
 # 期間限定：3 is 本期限购：3, the line of a card with the number left alone (ui_shop_monthly_refresh_first_skip2).
 # Without a number the same word is a badge or a tab, 限时
 _LIMITED_JP = re.compile(r'期間限定(?=\s*[:：]?\s*\d)')
+
+
+def batch_buy_off(main):
+    """
+    Turn 批量购买 off, the switch every NPC shop has at its foot. While it is on, a card that was tapped stays selected
+    and 全部购买 pays for all of them: two packs that were looked at and not bought made each one after them too
+    expensive (a player's log, 12-29, 1 kind of 9 bought). Off, a tap on a card puts the last one away.
+
+    Args:
+        main (ModuleBase):
+
+    Returns:
+        bool: If it is off
+
+    Pages:
+        in: an NPC shop, it may still fade in
+        out: the same
+    """
+    for _ in main.loop(skip_first=False, timeout=5):
+        if main.appear(BATCH_BUY_OFF):
+            return True
+        if main.appear_then_click(BATCH_BUY_ON, interval=2):
+            logger.info('Turn 批量购买 off')
+    logger.warning('批量购买 is not off, cards that were tapped may stay selected')
+    return False
 
 
 def shop_cn(text):
