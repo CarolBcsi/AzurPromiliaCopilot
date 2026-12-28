@@ -1426,3 +1426,12 @@ def test_a_rare_one_behind_something():
         assert main.special_approach(around=True) is not None
         assert main._special_side == side == len(main.walks)
     assert distance(*main.walks) > special_catch.AROUND_METRES
+
+
+def test_a_rare_one_is_gone_on_to_by_its_marker():
+    """12-28: the marker of the look round was 25 m off, and the aim began there"""
+    main = Fled(around(120, 25))
+    main.reach, main.special_sign = 35, main.special_marker
+    main._special_at = 100., 106.
+    sign = main.special_approach(around=True)
+    assert sign is not None and main.metres() <= special_catch.CATCH_METRES + 2

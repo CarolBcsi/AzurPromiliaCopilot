@@ -218,8 +218,21 @@ class TestAim:
         main._rare, kept = True, []
         main.special_frame = lambda what, image=None: kept.append(what)
         assert not main.special_aim() and kept == ['lost']
-        across = [move[0] for move in main.hold.log if move != 'cancel']
+        across = [move[0] for move in main.hold.log if move != 'x']
         assert min(across) <= -190 and max(across) >= 190
+
+    @pytest.mark.parametrize('rate, last', [(0., 'x'), (30., 'cancel')])
+    def test_a_rare_one_is_let_go_on_the_x(self, rate, last):
+        """
+        12-28 20:48: let go where the finger went down a card hit a neighbour without a lock, and each aim that ran
+        into the lowest view ended higher than it began. For a hit at it she keeps the view
+        """
+        main = Aimer([(HERE, True)] if rate else [(None, False)])
+        main._rare, main.aim_rate_read = True, lambda: rate
+        if rate:
+            main.special_target = lambda near=None: (HERE, 'plate')
+        assert not main.special_aim(min_rate=60.) and main.hold.log[-1] == last
+        assert main.aim_cancelled_x is (last == 'x')
 
     @pytest.mark.parametrize('looks', [
         # A lock at 100 % and no sign: any kibo
@@ -711,9 +724,18 @@ class TestNeighbour:
         assert main._special_other is main._special_covered is not thrown
 
     def test_a_rare_one_has_a_plate_of_its_own(self, monkeypatch):
-        main = self.aimer(monkeypatch, [((641, 358), True)], lambda main: True)
+        """12-28 20:49: its marker 25 m off, the lock and the gold card were on a 木兜兜 before it"""
+        main = self.aimer(monkeypatch, [((641, 358), True)], lambda main: False)
         main._rare = True
-        assert main.special_aim()
+        assert not main.special_aim() and main._special_covered and not main._special_other
+        assert main.hold.log[-1] == 'x'
+
+    def test_a_rare_one_whose_plate_takes_turns_with_its_marker(self, monkeypatch):
+        main = self.aimer(monkeypatch, [((641, 358), True), ((641, 358), True), (None, True)], lambda main: False)
+        main._rare = True
+        marker = type(main).special_target
+        main.special_target = lambda near=None: marker(main) or ((641, 358), 'plate')
+        assert main.special_aim() and main.aim_how == 'special plate'
 
 
 class TestUnreadName:
