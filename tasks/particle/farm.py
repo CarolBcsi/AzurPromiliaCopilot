@@ -731,11 +731,11 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     def particle_camps_around(target):
         """
         Returns:
-            list[ParticleCamp]: The camps within CAMPS_AROUND metres, elites are none. A random one stands there every
-                day too, with one of its kibo
+            list[ParticleCamp]: The other camps within CAMPS_AROUND metres, elites are none. A random one stands there
+                every day too, with one of its kibo. The same camp once more if it has another place there
         """
         near = (other for other in select_targets(target.plane, categories=('enemy_fixed', 'enemy_random'))
-                if math.dist(other.position, target.position) <= CAMPS_AROUND)
+                if 0. < math.dist(other.position, target.position) <= CAMPS_AROUND)
         return [camp for other in near if not is_elite(other) and (camp := target_camp(other)) is not None]
 
     def particle_sheet_add(self, plates):

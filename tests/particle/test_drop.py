@@ -1,9 +1,12 @@
 """What fell to her without a fight that was won: the lines with what was got, and what they count for"""
+import math
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
 from tasks.item.keywords import Item
+from tasks.map.route.target import select_targets
 from tasks.map.world.world import DONE, SKIP
 from tasks.particle import drop, farm
 from tasks.particle.drop import drop_product, item_names, product_names
@@ -166,6 +169,41 @@ class TestCount:
         with pytest.raises(farm.ParticleFarmOver):
             visit.run('retreat')
         assert visit.particle_gain.kibo == 0
+
+
+class TestTheOnlyKibo:
+    """Live 2026-12-28 11:03: the only 雾粘蛙 of a camp fell and was one of two, the camp was its own neighbour"""
+
+    # 雾粘蛙 5074 of 新芽山谷
+    TARGET = next(target for target in select_targets(100000, categories=('enemy_fixed',))
+                  if target.ref == 5074 and math.dist(target.position, (-417.4, 41.7)) < 1)
+
+    @pytest.mark.parametrize('second', [False, True])
+    def test_by_a_real_visit(self, camp, monkeypatch, second):
+        own = target_camp(self.TARGET)
+        assert own.members == 1
+        if second:
+            x, z = self.TARGET.position
+            beside = replace(self.TARGET, position=(x + 20., z), object_id=1)
+            monkeypatch.setattr(farm, 'select_targets', lambda *args, **kwargs: [self.TARGET, beside])
+        camp.lines_shown = [frozenset(), frozenset({own.products[0]})]
+        look = {OVER: (own.species[0], own.cn, '')}
+        assert 'attack' in camp.visit(look, look, {}, {}, target=self.TARGET)
+        # With a second place of the camp beside it the line does not say which one fell
+        assert camp.ui._particle_fell and camp.ui.is_particle_camp_fallen(own) is not second
+
+    @pytest.mark.parametrize('plane', [100000, 101000])
+    def test_no_camp_is_its_own_neighbour(self, plane):
+        targets = [target for target in select_targets(plane, categories=('enemy_fixed', 'enemy_random'))
+                   if target_camp(target) is not None]
+        alone = 0
+        for target in targets:
+            own = target_camp(target)
+            places = sum(0 < math.dist(other.position, target.position) <= farm.CAMPS_AROUND
+                         for other in targets if target_camp(other) is own)
+            assert ParticleFarm.particle_camps_around(target).count(own) == places
+            alone += not places
+        assert alone > 20
 
 
 def farm_step():
