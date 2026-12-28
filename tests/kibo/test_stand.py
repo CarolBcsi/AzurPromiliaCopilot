@@ -17,6 +17,7 @@ from tasks.kibo.plate import KiboPlate
 from tasks.kibo.stand import (
     STAND_HEIGHT, STEP_METRES, Stand, attackers, attackers_near, camp_stand, ground_heights, is_dry, is_sight_free,
     is_step_free, outside_metres)
+from tasks.map.minimap.minimap import MinimapResult, MinimapTracker
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.target import RouteTarget
 from tasks.map.route.walk import LAND, OBSTACLE, STEEP, WATER, load_walk
@@ -94,8 +95,11 @@ class There(KiboCatch):
     """At STAND. `views`: what each look has, 'kibo', 'bar' or ''"""
 
     def __init__(self, views=(), at=(0., -16.)):
-        self.minimap = SimpleNamespace(plane=CITY, position=at, camera=0.,
-                                       update=lambda image: SimpleNamespace(camera=0.))
+        # The real one: a stand-in had a `camera` it does not have, and the first plate on the way ended the task
+        self.minimap = MinimapTracker()
+        self.minimap.plane, self.minimap.position = CITY, at
+        self.minimap.result = MinimapResult(camera=0.)
+        self.minimap.update = lambda image: MinimapResult(camera=0.)
         self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), screenshot=self.shot)
         self.joystick = SimpleNamespace(camera_rest=lambda: None, camera_turn=lambda turn: self.log.append('turn'))
         self.views, self.view = list(views), ''
@@ -271,7 +275,7 @@ class TestInto:
         main = There(['', 'kibo', 'kibo'])
         plates[:] = [main]
         main.kibo_stand_next, main.way = STAND, [(0., -13.), (0., -10.), (0., -7.)]
-        main.minimap.camera = None
+        main.minimap.result = MinimapResult(camera=None)
         assert main.kibo_look() is not None and main.log == [(0., 0.), 'to 0']
 
     def test_nobody_on_the_way(self, plates):

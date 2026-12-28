@@ -1529,7 +1529,7 @@ class KiboFarmMixin(WalkLimitMixin):
         plates = self._kibo_plates_wanted(wanted)
         self._kibo_ahead = bool(plates)
         if plates:
-            self._kibo_ahead_seen = self.minimap.camera, plates, self.device.image
+            self._kibo_ahead_seen = self.minimap.result.camera, plates, self.device.image
         return self._kibo_ahead
 
     def kibo_stand_into(self, wanted=None):
