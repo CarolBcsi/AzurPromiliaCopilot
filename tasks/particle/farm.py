@@ -61,7 +61,7 @@ from tasks.kibo.plate import plate_over, plate_scale
 from tasks.kibo.plate_tracks import LINK_SCALE
 from tasks.kibo.plate_view import OPEN_X, is_plate_covered, is_plate_kept_up, plate_after, plate_turn
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
-from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES
+from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES, SCAN_CLIENTS
 from tasks.map.bigmap.scan import areas_meet
 from tasks.map.control.lockon import FIGHT_LOCKON, lock_star
 from tasks.map.keywords import MapMarkerType, MapPlane
@@ -179,8 +179,6 @@ SCAN_CAMPS = True
 # True: such a scan is a proof too, a plate that is not read holds nothing back after it. On 12-28 06:29 as many visits
 # were won with it as without
 SCAN_PROOF = False
-# Clients whose marker was seen in recordings
-SCAN_CLIENTS = ('cn',)
 # What plate_reading() makes of the HP bar under the 「Lv.N」 of an enemy that fights, no name
 NO_NAME = frozenset('一二三十')
 # plate_reading() gives these up before it reads a name. A second reading tells if there is one: on 29 pictures around

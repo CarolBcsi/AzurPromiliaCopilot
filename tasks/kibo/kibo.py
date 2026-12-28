@@ -201,6 +201,8 @@ class KiboCatch(
     kibo_view_stuck = False
     # Plates of the last screenshot looked at whose name was not read
     _kibo_unread = ()
+    # time.time() of the last plate whose name was not read, for a hunt that strikes (farm_kill_plain)
+    kibo_unread_at = 0.
     # And those `wanted` refused; of a whole look round: (name, world bearing, metres or None if far) of each
     _kibo_refused = ()
     kibo_passed = ()
@@ -762,6 +764,8 @@ class KiboCatch(
         """
         self._kibo_unread, self._kibo_refused = [], []
         plates = catch_plates(self.device.image, unread=self._kibo_unread)
+        if self._kibo_unread:
+            self.kibo_unread_at = time.time()
         if wanted is None:
             return plates
         ranks = [int(wanted(plate)) for plate in plates]

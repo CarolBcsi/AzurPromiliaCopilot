@@ -8,6 +8,8 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.combat.boss_catch import BossCatchOutcome
+from tasks.combat.enemy import EnemyBar
+from tasks.kibo import farm as farm_module
 from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.farm import (
     BOSS_ABSENT_RETRY,
@@ -1245,7 +1247,8 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: None)
         assert kibo.farm_kill_plain(spot) == 'unsure'
         # Plain on one frame only: nothing pressed
-        frames = [['p'], None]
+        monkeypatch.setattr(kibo, 'special_clear_scan', lambda: True)
+        frames = [['p'], ['p'], None]
         monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: frames.pop(0))
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []
@@ -1264,8 +1267,9 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: ['p'])
         # The first attack ends it
         monkeypatch.setattr(kibo, 'farm_special_near', lambda: bool(attacks))
-        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: ['bar'])
-        monkeypatch.setattr('tasks.kibo.plate.guard_plates', lambda image: [])
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [EnemyBar(600, 300, 60, 6)])
+        monkeypatch.setattr(kibo, 'farm_kill_plates', lambda: [])
+        monkeypatch.setattr(kibo, 'special_clear_scan', lambda: True)
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
                         position=(0., 0.), reborn_seconds=600)
         assert kibo.farm_kill_plain(spot) == 'unsure'
@@ -1305,6 +1309,108 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'field_special_kibo', lambda: ('special_kibo', 1., 2., 0))
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []
+
+
+class Hunt:
+    """A plain 小浮蝶 before her, a second between two looks. `looks`: (plates, bars) of each in turn, the last stays"""
+    PLATE = KiboPlate(icon=(640, 300), similarity=.8, level=True)
+    # Its icon 11 px below the edge, a 小黑小白 beside her (live 12-28 19:17:15)
+    TOP = KiboPlate(icon=(479, 11), similarity=.8, scale=2.8, level=True)
+    BAR = EnemyBar(600, 280, 60, 6)
+    SPOT = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000, position=(0., 0.),
+                    reborn_seconds=600)
+
+    def __init__(self, monkeypatch, looks, scan=True, lang='cn'):
+        self.now, self.done, self.looks, self.scan = 1000., [], list(looks), scan
+        self.kibo = kibo = KiboCatch(config=Config('template', task='KiboCatch'), device=_FakeDev())
+        self.plates, self.bars = looks[0]
+        monkeypatch.setattr(kibo.device, 'screenshot', self.look)
+        monkeypatch.setattr(farm_module.time, 'time', lambda: self.now)
+        monkeypatch.setattr(farm_module, 'game_lang', lambda: lang)
+        # Every look strikes
+        monkeypatch.setattr(farm_module, 'KILL_ATTACK_INTERVAL', 0.)
+        monkeypatch.setattr('tasks.kibo.plate.guard_plates', lambda image: [])
+        monkeypatch.setattr('tasks.kibo.plate.guard_levels', self.levels)
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: self.bars)
+        # The one at the top is read as nothing, its name is cut off
+        monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '小浮蝶' if plate is self.PLATE else '')
+        monkeypatch.setattr('tasks.kibo.shiny.plate_name_width', lambda image, plate: 36)
+        monkeypatch.setattr('tasks.kibo.shiny.name_is_plain', lambda name, width, names: name == '小浮蝶')
+        monkeypatch.setattr('tasks.kibo.shiny.plate_word', lambda image, plate: '')
+        monkeypatch.setattr(kibo, 'field_special_kibo', lambda: None)
+        monkeypatch.setattr(kibo, 'is_picture_late', lambda: False)
+        monkeypatch.setattr(kibo, 'special_clear_scan', self.scanned)
+        monkeypatch.setattr(kibo, 'field_attack', lambda taps=3: self.done.append('strike'))
+        monkeypatch.setattr(kibo, 'field_tap', lambda button: self.done.append('lock'))
+
+    def look(self):
+        self.now += 1.
+        if self.looks:
+            self.plates, self.bars = self.looks.pop(0)
+        return self.kibo.device.image
+
+    def levels(self, image, area=(100, 40, 1180, 640), known=()):
+        return [plate for plate in self.plates if area[1] <= plate.icon[1] <= area[3]]
+
+    def scanned(self):
+        assert self.kibo._special_clear is None
+        self.done.append('scan')
+        return self.scan
+
+    def kill(self):
+        return self.kibo.farm_kill_plain(self.SPOT)
+
+
+PLAIN, BARE, GONE = ([Hunt.PLATE], []), ([], [Hunt.BAR]), ([], [])
+
+
+def test_a_plain_kibo_is_struck_until_it_is_gone(monkeypatch):
+    hunt = Hunt(monkeypatch, [PLAIN] * 4 + [BARE] * 3 + [GONE] * 6)
+    hunt.kibo._special_clear = before = (900., 100000, (0., 0.))
+    assert hunt.kill() == 'killed' and hunt.done[:2] == ['scan', 'lock'] and hunt.done.count('strike') == 5
+    # The scan was for this one alone
+    assert hunt.kibo._special_clear is before
+
+
+def test_a_plate_at_the_very_top_bars_the_strike_and_the_next_visit(monkeypatch):
+    hunt = Hunt(monkeypatch, [([Hunt.PLATE, Hunt.TOP], [])])
+    assert hunt.kill() == 'unsure' and hunt.done == []
+    # Out of the picture now, and she does not wait for it: a card is right there
+    hunt.plates, at = [Hunt.PLATE], hunt.now
+    hunt.now += 10.
+    assert hunt.kill() == 'unsure' and hunt.done == [] and hunt.now <= at + 12.
+    hunt.now += 10.
+    hunt.looks = [PLAIN] * 4 + [BARE] + [GONE] * 6
+    assert hunt.kill() == 'killed'
+
+
+def test_a_plate_not_read_on_the_look_round_bars_the_strike(monkeypatch):
+    hunt = Hunt(monkeypatch, [PLAIN])
+    monkeypatch.setattr('tasks.kibo.kibo.catch_plates', lambda image, unread: unread.append(Hunt.TOP) or [Hunt.PLATE])
+    monkeypatch.setattr('tasks.kibo.kibo.time.time', lambda: hunt.now)
+    assert hunt.kibo._kibo_plates_wanted() == [Hunt.PLATE]
+    assert hunt.kill() == 'unsure' and hunt.done == []
+
+
+@pytest.mark.parametrize('scan, lang, done', [(False, 'cn', ['scan']), (True, 'jp', [])])
+def test_no_strike_without_a_scan_that_saw_nothing(monkeypatch, scan, lang, done):
+    hunt = Hunt(monkeypatch, [PLAIN], scan=scan, lang=lang)
+    assert hunt.kill() == 'unsure' and hunt.done == done
+
+
+@pytest.mark.parametrize('looks, strikes', [
+    # A bar elsewhere, one that comes back after two looks without any, and one that was not there with its plate
+    ([PLAIN, BARE, ([], [EnemyBar(200, 280, 60, 6)])], 3),
+    ([PLAIN, BARE, GONE, BARE], 3),
+    ([PLAIN, GONE, BARE], 2),
+    # One that comes after another one was seen near the top, and a second bar
+    ([PLAIN, BARE, ([Hunt.TOP], [Hunt.BAR])], 3),
+    ([PLAIN, BARE, ([], [Hunt.BAR, EnemyBar(700, 280, 60, 6)])], 3),
+])
+def test_only_the_bar_of_the_one_that_was_read(monkeypatch, looks, strikes):
+    # Three looks before the lock-on, the last of them is the first of the bout
+    hunt = Hunt(monkeypatch, [PLAIN] * 3 + looks)
+    assert hunt.kill() == 'unsure' and hunt.done.count('strike') == strikes
 
 
 @pytest.mark.parametrize('name, missing, done', [

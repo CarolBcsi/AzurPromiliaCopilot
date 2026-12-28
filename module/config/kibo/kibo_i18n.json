@@ -1219,7 +1219,7 @@
     "FarmAction": {
       "zh-CN": {
         "name": "刷种方式",
-        "help": "星结全部 = 遇到的奇波都用星结卡收服（收集 / 刷因子）；刷闪 = 两帧都确认是普通奇波才用普攻清掉、让它重新刷新，异色 / 闪光 / 星彩和看不准的一律星结卡收服，绝不攻击。只有小浮蝶、浮蝶、幻蝶、森彩灵蝶会清掉普通的：其他奇波的闪光个体很可能和普通的同名，分不出来，一律星结",
+        "help": "星结全部 = 遇到的奇波都用星结卡收服（收集 / 刷因子）；刷闪 = 两帧都确认是普通奇波才用普攻清掉、让它重新刷新，异色 / 闪光 / 星彩和看不准的一律星结卡收服，绝不攻击。只有小浮蝶、浮蝶、幻蝶、森彩灵蝶会清掉普通的：其他奇波的闪光个体很可能和普通的同名，分不出来，一律星结。清掉前先骑上坐骑看附近有没有特殊奇波（约 10 秒），20 秒内有名牌没认清也不清，改用星结卡；日服还没确认过这一步，暂时全部星结",
         "option_i18n": {
           "catch": "星结全部（收集 / 刷因子）",
           "hunt": "刷闪（普通的清掉，异色只星结）"
@@ -1227,7 +1227,7 @@
       },
       "en-US": {
         "name": "Farm Action",
-        "help": "Catch all = star-link every kibo (collection / factors); Shiny hunt = a kibo that reads plain on two frames is cleared by basic attacks so it respawns, specials and anything uncertain are caught by star-link, never attacked. Plain kibo are only cleared for 小浮蝶, 浮蝶, 幻蝶 and 森彩灵蝶: a 闪光 one of any other species most likely has the plain name and can not be told, so all of those are star-linked",
+        "help": "Catch all = star-link every kibo (collection / factors); Shiny hunt = a kibo that reads plain on two frames is cleared by basic attacks so it respawns, specials and anything uncertain are caught by star-link, never attacked. Plain kibo are only cleared for 小浮蝶, 浮蝶, 幻蝶 and 森彩灵蝶: a 闪光 one of any other species most likely has the plain name and can not be told, so all of those are star-linked. Before one is cleared she gets on the mount to look for a special kibo nearby (about 10 s), and for 20 s after a name plate that was not read a card is used instead. On the JP client that look is not confirmed yet, so everything is star-linked there for now",
         "option_i18n": {
           "catch": "Catch all",
           "hunt": "Shiny hunt"
@@ -1235,7 +1235,7 @@
       },
       "ja-JP": {
         "name": "指定周回時の行動",
-        "help": "すべて捕獲＝出会った対象のキボをすべてステラカードで捕獲します（収集・因子厳選）。異彩・輝く個体の厳選＝続けて2回の画面で普通のキボと確認できたものだけを通常攻撃で倒して再出現させ、異彩・輝く個体・星彩と、見分けられないものは必ずステラカードで捕獲し、絶対に攻撃しません。普通の個体を倒すのはハルウ・ハルシィ・ハルシヨン・モルフォーレだけです。ほかのキボの輝く個体は普通のキボと同じ名前のことが多く見分けられないため、すべてスターリンクで捕獲します。",
+        "help": "すべて捕獲＝出会った対象のキボをすべてステラカードで捕獲します（収集・因子厳選）。異彩・輝く個体の厳選＝続けて2回の画面で普通のキボと確認できたものだけを通常攻撃で倒して再出現させ、異彩・輝く個体・星彩と、見分けられないものは必ずステラカードで捕獲し、絶対に攻撃しません。普通の個体を倒すのはハルウ・ハルシィ・ハルシヨン・モルフォーレだけです。ほかのキボの輝く個体は普通のキボと同じ名前のことが多く見分けられないため、すべてスターリンクで捕獲します。倒す前に騎乗して近くに特殊なキボがいないか確認し（約10秒）、読み取れない名札があった後の20秒間も倒さずにカードを使います。日本版ではこの確認方法がまだ検証できていないため、当面はすべて捕獲します。",
         "option_i18n": {
           "catch": "すべて捕獲（収集・因子厳選）",
           "hunt": "異彩・輝く個体の厳選（普通の個体は倒し、異彩などは捕獲のみ）"
