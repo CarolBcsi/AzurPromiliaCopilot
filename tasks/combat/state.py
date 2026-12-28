@@ -116,15 +116,21 @@ def hp_bar_ratio(image):
     lost_text = (min_c[:6] < 80).sum(axis=0) >= 3
     idx = np.arange(n)
     lost = np.where((idx >= HP_TEXT[0]) & (idx <= HP_TEXT[1]), lost_text, lost_outer)
-    end, miss = n, 0
-    for i in range(n - 1, -1, -1):
-        if lost[i]:
-            end, miss = i, 0
-        else:
-            miss += 1
-            max_miss = 12 if 100 <= i <= 178 else 3
-            if miss > max_miss:
-                break
+    # From left of the slot badge first: its bright ring looks like the end of the fill, 79% on slot 3 read full (live
+    # 12-28). With nothing lost there from the right end, that is a loss of a few percent beside the badge
+    end = n
+    for begin in (HP_BAR_BADGE - x1 - 4, n - 1):
+        miss = 0
+        for i in range(begin, -1, -1):
+            if lost[i]:
+                end, miss = i, 0
+            else:
+                miss += 1
+                max_miss = 12 if 100 <= i <= 178 else 3
+                if miss > max_miss:
+                    break
+        if end < n:
+            break
     if x1 + end >= full:
         return 1.
     return end / n
