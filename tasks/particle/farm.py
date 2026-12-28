@@ -1542,7 +1542,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     def particle_new_look(self, seen):
         """
         A plate near the top that was read once, a moment after it came, and is gone while she stands still: the word
-        SPECIAL would have come later and above the picture. It counts as one that was not read.
+        SPECIAL would have come later and above the picture. It counts as one that was not read. So does one that was
+        not read where the camp stands: there it holds nothing back as long as it shows.
 
         Returns:
             tuple[UnsurePlate, ...]: Those that are gone
@@ -1554,7 +1555,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             UnsurePlate(*plate.icon, sum(abs(other.icon[0] - plate.icon[0]) <= CROWD_PX for other in seen), now, shown,
                         plate_scale(image, plate), word=True, high=True)
             for plate in seen
-            if plate.icon[1] <= HIGH_PX and gate.species(image, plate) and not gate.is_proven(image, [plate]))
+            if plate.icon[1] <= HIGH_PX and not (gate.species(image, plate) and gate.is_proven(image, [plate]))
+            and not any(other.is_at(plate.icon) for other in self._particle_unsure))
         return gone
 
     def is_particle_read(self, plate, read, doubt, sizes):
