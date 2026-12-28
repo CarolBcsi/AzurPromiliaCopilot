@@ -71,6 +71,18 @@ FEED_REFUND = Asset(
         ),
     )
 )
+# 奇波喂食: the pencil behind the name of the kibo, wherever the name ends
+FEED_RENAME = Asset(
+    path=_path_, name='FEED_RENAME',
+    search=(900, 106, 1148, 140),
+    similarity=0.75,
+    template=lambda: (
+        Template(
+            area=(998, 112, 1014, 134), color=(216, 217, 225)
+            # source='~01_feed.webp'
+        ),
+    )
+)
 # 奇波喂食, the fruits: the label 经验果实
 FRUIT_CHECK = Asset(
     path=_path_, name='FRUIT_CHECK',

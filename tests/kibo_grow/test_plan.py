@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
@@ -206,6 +208,22 @@ def test_factor_names_as_read():
         set_game_lang('cn')
     names = {dna.cn for dna in KiboDna.instances.values()}
     assert len({dna_key(name) for name in names}) == len(names)
+
+
+@pytest.mark.parametrize('lang, words', [('cn', ('异色', '星彩')), ('jp', ('異彩の', '星彩の'))])
+def test_special_names(lang, words):
+    """Each kibo is known with and without the word the game writes before the name of a special one"""
+    from module.base.lang import set_game_lang
+    from tasks.kibo_grow.plan import species_by_label, species_by_name
+    set_game_lang(lang)
+    try:
+        for name in {s.text(lang) for s in KiboSpecies.instances.values()}:
+            species = species_by_name(name)
+            assert species_by_label(name) == (species, '')
+            assert [species_by_label(word + name) for word in words] == [(species, '异色'), (species, '星彩')]
+        assert species_by_label('') == (None, '') and species_by_label('星彩') == (None, '星彩')
+    finally:
+        set_game_lang('cn')
 
 
 def test_names_in_the_game_language():

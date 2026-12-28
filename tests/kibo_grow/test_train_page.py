@@ -104,6 +104,16 @@ class TestPages:
             main.device.set_image((bright * share + dark * (1 - share)).astype('uint8'))
             assert main.appear(FEED_CHECK), share
 
+    @image('kibo_grow/jp_feed_special.webp')
+    def test_feed_special(self, main: KiboGrow):
+        """異彩のモルフォーレ: the end of the name was cut off, and the word before it was not known"""
+        assert main.feed_kibo_parse()[0].cn == '森彩灵蝶' and main.feed_look == '异色'
+
+    @image('kibo_grow/jp_feed_long.webp')
+    def test_feed_long(self, main: KiboGrow):
+        """ギガンシャウラ, seven letters are more than the field had, and the pencil behind it reads as ー"""
+        assert main.feed_kibo_parse()[0].jp == 'ギガンシャウラ' and main.feed_look == ''
+
     @image('team/jp_squad_page.webp')
     def test_squad_title(self, main: KiboGrow):
         """编队 with a tree behind the title: 0.84 of the one template, cut wide with a kibo and the sky in it"""
@@ -142,8 +152,8 @@ class TestPages:
     def test_feed_others(self):
         """No other JP page comes near the title: a feeding spends"""
         templates = get_button(FEED_CHECK).templates
-        feeding = ('jp_train_feed', 'jp_feed_bright', 'jp_factors_2', 'jp_fruits_factor', 'jp_vein_infuse',
-                   'jp_factor_chosen')
+        feeding = ('jp_train_feed', 'jp_feed_bright', 'jp_feed_special', 'jp_feed_long', 'jp_factors_2',
+                   'jp_fruits_factor', 'jp_vein_infuse', 'jp_factor_chosen')
         files = [file for name in ('kibo_grow', 'kibo', 'kibo_skill', 'team') for file in
                  sorted((ROOT / 'collection' / name).glob('jp_*.webp')) if file.stem not in feeding]
         assert len(files) > 30
@@ -576,6 +586,24 @@ class TestTraining:
         data = main.record.load()
         assert data['raised'] == kept and data['trained'] == []
         assert main.train_rules().raised == set(kept)
+
+    @pytest.mark.parametrize('exp', [0, 40])
+    @pytest.mark.parametrize('look, species', [('', BUG), ('异色', BUG), ('星彩', BUG), ('', None), ('星彩', None)])
+    def test_untouched_special(self, main, monkeypatch, look, species, exp):
+        """Right in all but its name: a word before it that the record does not know, or it is not read"""
+        def parse():
+            main.feed_look = look
+            return species, 21, 6012
+
+        for name, value in (('kibo_house_goto', True), ('box_select', True), ('kibo_feed_open', None)):
+            monkeypatch.setattr(main, name, lambda *args, value=value: value)
+        monkeypatch.setattr(main, 'feed_kibo_parse', parse)
+        monkeypatch.setattr(main, 'kibo_read', lambda: (SimpleNamespace(level=21, exp=exp, total=300), 80))
+        partner = bug(score=6012, level=21)
+        self.box(main, partner)
+        plain = species is BUG and not look
+        assert main.train_untouched(partner, BoxRecord.for_config(main.config)) == (plain and not exp)
+        assert bool(main.record.load().get('raised')) == (plain and bool(exp))
 
     @pytest.mark.parametrize('change', [
         dict(stats={**GRADES, 'hp': 'C'}), dict(genes=GENES[:3]), dict(genes=[*GENES[:3], '坚毅·普通']),

@@ -665,6 +665,7 @@ def test_kibo_by_label():
     assert [kibo_by_label(text).cn for text in ('80/影蝠', '80 蓬尾狐', '星彩小黑小白', '80/莲尾狐')] == [
         '影蝠', '蓬尾狐', '小黑小白', '蓬尾狐']
     assert kibo_by_label('M') is None and kibo_by_label('') is None
+    assert kibo_by_label('异色小浮蝶80').cn == '小浮蝶'
 
 
 def test_kibo_badge_level():

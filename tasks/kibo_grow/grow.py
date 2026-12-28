@@ -1016,8 +1016,10 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             logger.info(f'{owner} has {species.cn if species else "?"} with it, the plan is for '
                         f'{" / ".join(t.name for t in targets)}: not grown')
             return None
-        log = GrowLog(kibo=f'{target.goal.owner}:{species.cn}')
-        logger.hr(f'{target.goal.owner}: {species.cn} Lv{level} -> {target.final.cn}', level=2)
+        # A special one is grown like any other of its species, the lines about it name it as the page does
+        name = f'{self.feed_look}{species.cn}'
+        log = GrowLog(kibo=f'{target.goal.owner}:{name}')
+        logger.hr(f'{target.goal.owner}: {name} Lv{level} -> {target.final.cn}', level=2)
         # Nothing else asks for them
         wanted = self.factor_on or self.mutation_on
         factors = self.factors_read() if wanted else None
@@ -1144,8 +1146,9 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
                 continue
             _, level, score = self.feed_kibo_read()
             member = row.get('member', '')
-            log = GrowLog(kibo=f'{member}:{species.cn}')
-            logger.hr(f'编队队列 {member}: {species.cn} Lv{level}', level=2)
+            name = f'{self.feed_look}{species.cn}'
+            log = GrowLog(kibo=f'{member}:{name}')
+            logger.hr(f'编队队列 {member}: {name} Lv{level}', level=2)
             self.train_kibo(species, score, int(row['house']), log)
             for line in log.actions:
                 logger.info(f'[{log.kibo}] {line}')

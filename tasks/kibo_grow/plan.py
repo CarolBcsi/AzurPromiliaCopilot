@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from module.base.lang import game_lang
-from module.base.words import new_kanji
+from module.base.words import new_kanji, variants
 from tasks.item.keywords import Item
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
 from tasks.kibo_planner import catalog
@@ -41,6 +41,8 @@ FACTOR_GRADES = {'common': 3, 'fine': 4, 'superior': 5}
 UPGRADE_FREE = 2
 # Roman numerals of the 源脉 stage above 蜕变阶段
 STAGES = 5
+# What the game writes before the name of a special kibo (pet.nameSp, pet.petColorName)
+SPECIAL_LOOKS = ('异色', '星彩')
 
 
 @dataclass
@@ -131,6 +133,23 @@ def species_by_name(text: str) -> Optional[KiboSpecies]:
         return by_name[text]
     near = [n for n in by_name if len(n) == len(text) and sum(a != b for a, b in zip(text, n)) <= 1]
     return by_name[near[0]] if len(near) == 1 else None
+
+
+def species_by_label(text: str) -> Tuple[Optional[KiboSpecies], str]:
+    """
+    A kibo by its name on a page. The game writes the look of a special one before it, 异色小浮蝶 / 星彩小浮蝶, JP
+    異彩のハルウ / 星彩のハルウ, unless the player has renamed it. A 闪光 one has the plain name of its species.
+
+    Returns:
+        tuple[KiboSpecies | None, str]: The species, and 异色 or 星彩 if its name says so, else ''
+    """
+    text = (text or '').strip()
+    for look in SPECIAL_LOOKS:
+        for word in variants(look):
+            if text.startswith(word):
+                # No species begins like this, and 星彩 alone is one character off 星鳐
+                return species_by_name(text[len(word):].removeprefix('の')), look
+    return species_by_name(text), ''
 
 
 """

@@ -383,7 +383,8 @@ class KiboTrain(KiboFeed):
         """
         Returns:
             bool: If 奇波喂食 shows a kibo of a level that counts as raised without exp, twice in a row: nothing was
-                put into it since it was caught. One with exp is kept in the record file, it is never looked at again
+                put into it since it was caught. One with exp is kept in the record file, it is never looked at again.
+                Never one with 异色 or 星彩 in its name: the record has it wrong, a special one is no partner
 
         Pages:
             in: page_kibo
@@ -400,7 +401,10 @@ class KiboTrain(KiboFeed):
                 now = panel.exp if (shown, score, panel.level, panel.total) == (
                     species, kibo.score, kibo.level, need) else None
                 if now is not None and now == last:
-                    exp = now
+                    if self.feed_look:
+                        logger.warning(f'潜能训练：{kibo.text()} 是{self.feed_look}奇波，不当材料')
+                    else:
+                        exp = now
                     break
                 last = now
             self.ui_ensure(page_kibo)

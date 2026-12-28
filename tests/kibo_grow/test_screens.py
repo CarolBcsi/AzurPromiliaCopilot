@@ -85,7 +85,9 @@ class TestFeed:
         monkeypatch.setattr(main, 'factor_fruit_feed', lambda target, factors, log: spent.append('fruit') or factors)
         monkeypatch.setattr(main, 'mutate', lambda *args: spent.append('mutation'))
         monkeypatch.setattr(grow, 'evolve_next', lambda *args: None)
+        main.feed_look = '星彩'
         log = main.grow_one(0, [target])
+        assert log.kibo == '末音:星彩小夜蝠'
         assert spent == [] and any('因子没读到' in line for line in log.actions)
         monkeypatch.setattr(main, 'factors_read', lambda: [])
         main.grow_one(0, [target])
