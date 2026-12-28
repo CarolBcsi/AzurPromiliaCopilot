@@ -128,3 +128,15 @@ def test_a_special_name_on_the_last_picture_ends_the_camp(camp):
     with pytest.raises(farm.ParticleSpecialStop):
         attacks(camp, {OVER: OWN})
     assert 'attack' not in camp.done
+
+
+@pytest.mark.parametrize('last', [False, True])
+@pytest.mark.parametrize('why', ['text', 'icon', 'size'])
+def test_an_unread_plate_where_the_camp_stands_is_gone(camp, monkeypatch, why, last):
+    """Towards the camp such a plate holds nothing back while it is there, it may be one of its own"""
+    monkeypatch.setattr(farm, 'in_corridor', lambda *args: True)
+    looks = {OVER: OWN, NEAR: (0, '', why)}, *[{OVER: OWN}] * 14
+    if last:
+        # Gone on the picture right before the hit, that of a look that has nothing unread itself
+        looks, camp.last_ones = ({OVER: OWN},) * 15, [({OVER: OWN, NEAR: (0, '', why)}, '')]
+    assert not sum(attacks(camp, *looks))
