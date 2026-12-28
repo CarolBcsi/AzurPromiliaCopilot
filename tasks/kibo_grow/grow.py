@@ -56,7 +56,7 @@ from .feed import FRUIT_LIST, FRUIT_VIEWS, cards_same, cjk, names_of
 from .fruit import KiboFruit, feeding_open
 from .plan import (
     FACTOR_SLOTS, STAGES, GrowLog, GrowTarget, MutationStop, VeinBudget, carry_owner, dna_by_name, factor_fruit_pick,
-    fruit_dna, mutation_keep, evolve_items as evolve_items_of, evolve_next,
+    factor_fruit_wanted, fruit_dna, mutation_keep, evolve_items as evolve_items_of, evolve_next,
     grow_targets, kibo_replaced,
     target_of, vein_cost, vein_held, vein_kept, vein_node, vein_others, vein_presses, vein_short, vein_target,
     vein_track, vein_unlock_level, vein_unpaid, vein_wait_text)
@@ -916,19 +916,25 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             out: 奇波喂食, tab 果实
         """
         owned = list(factors)
+        lowest = self.config.KiboGrow.FactorFruitGrade
         for _ in range(FACTOR_SLOTS):
             # Nothing there could be is wanted, or nothing the kibo before showed the bag has
             known = self.factor_fruits
-            if factor_fruit_pick(KiboDna.instances.values() if known is None else known, owned, target) is None:
+            if factor_fruit_pick(
+                    KiboDna.instances.values() if known is None else known, owned, target, lowest) is None:
                 break
             if known is None:
                 known = self.factor_fruits = self.factor_fruits_look()
-            dna = factor_fruit_pick(known or [], owned, target)
+            dna = factor_fruit_pick(known or [], owned, target, lowest)
             card = self.factor_fruit_card(dna) if dna is not None else None
             if card is None:
                 self.fruits_close()
                 if known is None or dna is not None:
                     log.add('因子果实 列表没读清，这次不喂')
+                low = [fruit.cn for fruit in known or [] if factor_fruit_wanted(fruit, owned, target)
+                       and not factor_fruit_wanted(fruit, owned, target, lowest)]
+                if low:
+                    logger.info(f'因子果实 kept, below KiboGrow.FactorFruitGrade: {low}')
                 break
             logger.info(f'Feed 因子果实 {dna.cn}')
             fed = self.factor_fruit_eat(card)

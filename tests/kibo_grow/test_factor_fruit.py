@@ -15,7 +15,8 @@ from tasks.item.keywords import Item
 from tasks.kibo_grow import grow
 from tasks.kibo_grow.feed import FRUIT_LIST, FruitCard, cards_same, names_of
 from tasks.kibo_grow.grow import FACTOR_FRUIT_TYPE, KiboGrow
-from tasks.kibo_grow.plan import GrowLog, GrowTarget, dna_by_name, factor_fruit_pick, fruit_dna, species_by_name
+from tasks.kibo_grow.plan import (
+    FACTOR_GRADES, GrowLog, GrowTarget, dna_by_name, factor_fruit_pick, factor_fruit_wanted, fruit_dna, species_by_name)
 from tests.sim import GuardDevice, SimDevice
 
 ROOT = Path(__file__).parents[2]
@@ -92,6 +93,44 @@ class TestPick:
         assert factor_fruit_pick([STEADY, WIN_1], [WIN_3], target) == STEADY
         # One below the planned grade does not take the slot
         assert factor_fruit_pick([WIN_1, STEADY], [], target_of(GRADES + (STEADY,), planned=(WIN_2,))) == STEADY
+
+
+class TestLowestGrade:
+    """KiboGrow.FactorFruitGrade: a fruit takes one of eight slots, and it is not taken back"""
+
+    def test_options(self):
+        config = Config('template')
+        assert config.KiboGrow.FactorFruitGrade == 'fine' and config.KiboGrow.FactorFruit
+        assert [dna.rarity for dna in GRADES] == list(FACTOR_GRADES.values())
+
+    @pytest.mark.parametrize('lowest, fed', [('common', GRADES), ('fine', GRADES[1:]), ('superior', GRADES[2:])])
+    def test_recommended(self, lowest, fed):
+        assert tuple(dna for dna in GRADES if factor_fruit_wanted(dna, [], target_of(GRADES), lowest)) == fed
+        assert factor_fruit_pick([WIN_1], [], target_of(GRADES), lowest) == (WIN_1 if lowest == 'common' else None)
+
+    @pytest.mark.parametrize('lowest', FACTOR_GRADES)
+    def test_planned(self, lowest):
+        """The plan names it: any grade, recommended or not"""
+        for dna in GRADES:
+            assert factor_fruit_wanted(dna, [], target_of(planned=(dna,)), lowest)
+        # Better than what it names. A grade below that is one that is recommended, no more
+        assert factor_fruit_wanted(WIN_2, [], target_of(GRADES, planned=(WIN_1,)), lowest)
+        assert factor_fruit_wanted(WIN_1, [], target_of(GRADES, planned=(WIN_2,)), lowest) == (lowest == 'common')
+        assert not factor_fruit_wanted(PLAIN, [], target_of(GRADES, planned=(WIN_1,)), lowest)
+
+    @pytest.mark.parametrize('planned', [(), GRADES])
+    def test_same_factor(self, planned):
+        target, other = target_of(GRADES, planned), (STEADY,)
+        for owned, fruit in ((WIN_1, WIN_1), (WIN_2, WIN_1), (WIN_3, WIN_2), (WIN_3, WIN_3)):
+            assert not factor_fruit_wanted(fruit, [owned], target, 'common')
+        # The lower one and it: with 5 factors 2 slots stay free after it, with 6 only one
+        assert factor_fruit_wanted(WIN_3, [WIN_1, *other * 4], target, 'common')
+        assert not factor_fruit_wanted(WIN_3, [WIN_1, *other * 5], target, 'common')
+        # Another factor takes the last slot
+        assert factor_fruit_wanted(WIN_3, list(other * 7), target, 'common')
+        assert not factor_fruit_wanted(WIN_3, list(other * 8), target, 'common')
+        # Two grades of it are there already
+        assert not factor_fruit_wanted(WIN_2, [WIN_1, WIN_3], target, 'common')
 
 
 class TestFrames:
@@ -258,6 +297,24 @@ class TestFeed:
         """Only the best one, wherever it stands: the others would take a fruit and a slot for nothing"""
         out = visit(views=(order[:split], order[split:]), wanted=GRADES)
         assert out.device.eaten == [WIN_3] and out.owned == [WIN_3]
+
+    def test_low_grade(self, visit, monkeypatch):
+        """The default: 普通 stays in the bag, the log says so. The plan names it: fed"""
+        lines = []
+        monkeypatch.setattr(grow.logger, 'info', lambda text: lines.append(str(text)))
+        out = visit(views=((WIN_1, STEADY),), wanted=GRADES + (STEADY,))
+        assert out.device.eaten == [STEADY] and out.device.page == 'feed'
+        out = visit(views=((WIN_1,),), wanted=GRADES)
+        assert not out.device.eaten and 'FRUIT_CARD' not in out.names and out.device.page == 'feed'
+        assert not out.log.actions
+        assert sum('FactorFruitGrade' in line and WIN_1.cn in line for line in lines) == 2
+        assert visit(views=((WIN_1,),), planned=(WIN_1,)).device.eaten == [WIN_1]
+
+    def test_setting(self, visit, clock):
+        device = Page(clock, views=((WIN_1, STEADY),))
+        main = KiboGrow(Config('template'), device=device)
+        main.config.KiboGrow.FactorFruitGrade = 'common'
+        assert visit(device=device, main=main, wanted=GRADES + (STEADY,)).device.eaten == [STEADY, WIN_1]
 
     def test_one_slot(self, visit):
         out = visit(views=((WIN_3, STEADY),), wanted=GRADES + (STEADY,), planned=(STEADY,), owned=(PLAIN,) * 7)
