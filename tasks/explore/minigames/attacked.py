@@ -26,10 +26,15 @@ class Attacked(Exception):
 def fight_sign(ui):
     """
     Returns:
-        bool: If the picture shows a fight. The banner and the combo counter come with fights of her own, attackers
-            have a bar over them
+        str: What on the picture shows a fight, '' for none. The banner and the combo counter come with fights of her
+            own, attackers have a bar over them
     """
-    return bool(ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy.enemy_bars(ui.device.image))
+    if ui.is_field_combat() or ui.is_auto_fighting():
+        return 'banner'
+    if ui.is_combo():
+        return 'combo'
+    bars = enemy.enemy_bars(ui.device.image)
+    return f'bar {bars[0]}' if bars else ''
 
 
 def noticed(ui):
@@ -55,16 +60,20 @@ def watch(ui, spec):
         return
     now = time.monotonic()
     signs[:] = [sign for sign in signs if now - sign[0] <= SIGNS_SECONDS]
-    if any(seen is image for _, seen in signs) or not fight_sign(ui) or ui._mg_is_challenge_hud():
+    if any(seen is image for _, seen in signs):
+        return
+    what = fight_sign(ui)
+    if not what or ui._mg_is_challenge_hud():
         return
     signs.append((now, image))
+    logger.info(f'Minigame {spec.id}: sign {len(signs)} of a fight before the round: {what}')
     if len(signs) >= SIGNS:
         raise Attacked(spec.id)
 
 
 def leave(ui, spec):
     """
-    Away without a strike, a lock-on or the own kibo, which comes out again only at the other landing.
+    Away without a strike, a lock-on or the own kibo, which comes out again only at another landing.
 
     Returns:
         bool: If a special kibo is near as well, there is no second visit on this day then
@@ -78,8 +87,12 @@ def leave(ui, spec):
     ui.control_release()
     special = ui.field_special_kibo() is not None
     follower = ui.__dict__.pop('_mg_follower_waits', False)
-    if not ui.field_go_away():
+    away = ui.field_go_away()
+    if not away:
         logger.warning(f'Minigame {spec.id}: no teleport away from the attack, the route goes on from here')
-    if follower and ui.is_in_main():
+    if follower and away:
         ui.follower_set(True)
+    elif follower:
+        # Not beside the attackers, after the next teleport
+        ui.follower_later()
     return special

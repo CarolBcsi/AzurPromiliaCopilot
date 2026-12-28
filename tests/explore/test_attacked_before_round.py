@@ -187,6 +187,29 @@ def test_20268_attacked_at_the_board_nothing_is_struck_and_her_kibo_stays_away(m
     assert sets == [False, 'teleport', True]
 
 
+def test_without_a_teleport_her_kibo_waits_for_the_next_one(monkeypatch):
+    ui = visitor(monkeypatch, a_race(), lambda n: True)
+    ui._mg_follower_waits = True
+    ui.field_go_away = lambda: False
+    ui.follower_later = lambda: ui.done.append('later')
+    attacked.leave(ui, minigame_spec(20268))
+    assert ui.done == ['release', 'later']
+
+
+def test_the_log_says_what_was_taken_for_a_fight(monkeypatch):
+    ui = visitor(monkeypatch, a_race(), lambda n: True)
+    ui._mg_attack_signs, lines = [], []
+    monkeypatch.setattr(attacked.logger, 'info', lines.append)
+    for combo in (False, True):
+        ui.is_combo = lambda combo=combo: combo
+        ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+        try:
+            attacked.watch(ui, minigame_spec(20268))
+        except attacked.Attacked:
+            assert combo
+    assert [line.split(': ')[-1] for line in lines] == ['bar bar', 'combo']
+
+
 def test_attacked_after_the_board_was_read(monkeypatch):
     """Before the HUD of the round it is no lost round either"""
     ui, spec, _ = board(monkeypatch, lambda n: ui.device.click.called)
