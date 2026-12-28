@@ -695,6 +695,20 @@ def test_the_scan_ships_as_a_stop_only():
     assert farm.SCAN_CAMPS and not farm.SCAN_PROOF
 
 
+@pytest.mark.parametrize('clear', [True, False])
+@pytest.mark.parametrize('earlier', [None, 50.])
+def test_a_scan_without_a_sign_leaves_nothing_behind(monkeypatch, clear, earlier):
+    """An elite in the fight may be hit back after a clear scan (EliteHold), not after this one"""
+    ui, log = _scan(monkeypatch, proof=False, clear=clear)
+    ui._special_clear = before = earlier and (farm.time.time() - earlier, 100000, (10., 20.))
+    told = ui.field_marker_clear()
+    assert told == bool(earlier)
+    ui.field_fight = lambda provoke: log.append(ui.field_marker_clear()) or 'win'
+    ui.particle_camp_fight(CAMP, provoke=True)
+    # The earlier one does not take the place of this scan either
+    assert log == ['scan', told] and ui._special_clear == before
+
+
 def test_a_scan_that_only_stops_is_made_near_a_rare_place_too(monkeypatch):
     ui, log = _scan(monkeypatch, proof=False)
     monkeypatch.setattr(ui, 'is_rare_place', lambda: True)

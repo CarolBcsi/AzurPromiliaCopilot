@@ -173,7 +173,8 @@ STAR_LOW = 330
 ATTACK_UNREAD = False
 # True: before a camp she gets off and on the mount, and what the game shows then tells if a special kibo is near
 # (special_clear_scan, 9 to 13 s). On foot nothing shows a special kibo right next to her whose plate is above the
-# picture. A sign ends the visit, no sign changes nothing
+# picture. A sign ends the visit. No sign changes nothing: what the scan proves is forgotten at once, for an elite that
+# comes into the fight too (EliteHold)
 SCAN_CAMPS = True
 # True: such a scan is a proof too, a plate that is not read holds nothing back after it. On 12-28 06:29 as many visits
 # were won with it as without
@@ -1077,13 +1078,18 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if SCAN_PROOF and self.is_rare_place():
             logger.attr('ParticleScan', 'a place of a 珍迹 kibo, its absence cannot be proven')
             return
-        if self._special_clear is not None and self._special_fight_at >= self._special_clear[0]:
-            # The one before the last fight is not enough
+        before = self._special_clear
+        if before is not None and (not SCAN_PROOF or self._special_fight_at >= before[0]):
+            # The one before the last fight is not enough, nor one from up to 30 m away to find what is next to her
             self._special_clear = None
         start = time.time()
         clear = self.special_clear_scan()
         logger.attr('ParticleScan', f'nothing special near: {clear}, {time.time() - start:.1f}s')
-        if not clear and self.field_marker_sign(start):
+        sign = not clear and self.field_marker_sign(start)
+        if not SCAN_PROOF and not sign:
+            # As if there had been no scan
+            self._special_clear = before
+        if sign:
             x, z = self.minimap.position or target.position
             raise ParticleSpecialStop(('marker', x, z, time.time()))
 
@@ -1249,9 +1255,11 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                     UnsurePlate(x, y, sum(abs(other.icon[0] - x) <= CROWD_PX for other in seen), now,
                                 self.particle_shown_at(), plate_scale(image, plate),
                                 word=gate.reading(image, plate)[2] == 'word', high=y <= HIGH_PX),)
-        self.particle_new_look(seen)
+        gone = self.particle_plate_gone(seen)
         if doubt:
             return 'a plate not read'
+        if gone:
+            return 'a plate is gone'
         return '' if seen and gate.own else 'its own not locked on'
 
     def field_attack(self, taps=3):
@@ -1455,12 +1463,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 plate.word = (x, y) in words or any(other.word for other in before)
                 plate.high = y <= HIGH_PX or any(other.high for other in before)
                 left.append(plate)
-        gone = self.particle_new_look(seen)
-        if gone and not self._particle_clear:
-            logger.info(f'Camp: the plate at {gone[0].x}, {gone[0].y} is gone before it could show a word above it')
-            self._field_kibo_at = now
-            left += gone
         self._particle_unsure = tuple(left)
+        left += self.particle_plate_gone(seen)
         if waited and not left:
             logger.info('The plates that were not read are read now')
             # Not that of a special kibo, nor one from before this camp
@@ -1520,6 +1524,21 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self.particle_turn_seen(degree)
         self._particle_covers += size and plate_after(x, y, size, degree) or (None, None),
 
+    def particle_plate_gone(self, seen):
+        """
+        Hold the fight back for the plates of particle_new_look(), unless nothing special can be here
+
+        Returns:
+            tuple[UnsurePlate, ...]: Those that hold it back now
+        """
+        gone = self.particle_new_look(seen)
+        if not gone or self._particle_clear:
+            return ()
+        logger.info(f'Camp: the plate at {gone[0].x}, {gone[0].y} is gone before it could show a word above it')
+        self._field_kibo_at = time.time()
+        self._particle_unsure += gone
+        return gone
+
     def particle_new_look(self, seen):
         """
         A plate near the top that was read once, a moment after it came, and is gone while she stands still: the word
@@ -1529,8 +1548,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             tuple[UnsurePlate, ...]: Those that are gone
         """
         gate, image, now, shown = self._particle_gate, self.device.image, time.time(), self.particle_shown_at()
-        gone = tuple(plate for plate in self._particle_new
-                     if not any(plate.is_at(other.icon) for other in seen))
+        gone = tuple(plate for plate in self._particle_new if not any(
+            plate.is_at(other.icon) and plate.is_like(plate_scale(image, other)) for other in seen))
         self._particle_new = tuple(
             UnsurePlate(*plate.icon, sum(abs(other.icon[0] - plate.icon[0]) <= CROWD_PX for other in seen), now, shown,
                         plate_scale(image, plate), word=True, high=True)

@@ -79,6 +79,20 @@ def test_a_plain_name_on_a_look_that_is_gone_on_the_next(camp):
     assert sum(attacks(camp, looks[0], *[{OVER: OWN, NEAR: OWN, BESIDE: OWN}] * 12)) > 6
 
 
+def test_a_plain_name_on_the_look_that_is_gone_right_before_the_hit(camp):
+    """Nothing holds the look back, and the plate leaves through the top while she waits for the word"""
+    camp.last_ones = [({OVER: OWN}, '')]
+    assert not sum(attacks(camp, {OVER: OWN, NEAR: OWN}, *[{OVER: OWN}] * 14))
+    assert camp.ui._particle_held == {'a plate is gone': 1}
+
+
+@pytest.mark.parametrize('size, struck', [(1.1, False), (2.2, True)])
+def test_the_plate_of_one_farther_off_is_not_the_one_that_is_gone(camp, size, struck):
+    camp.sizes[FAR_NEAR_IT] = size
+    camp.last_ones = [({OVER: OWN, FAR_NEAR_IT: OWN}, '')]
+    assert bool(attacks(camp, {OVER: OWN, NEAR: OWN})[0]) == struck
+
+
 def test_a_plate_that_stays_is_read_and_struck_soon(camp):
     camp.last_ones = [({OVER: OWN, NEAR: UNREAD}, 'new plate')]
     done = attacks(camp, *[{OVER: OWN, NEAR: OWN}] * 5)
