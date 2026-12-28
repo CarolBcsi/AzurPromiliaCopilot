@@ -207,9 +207,16 @@ class Rewards(SimList):
 
     def __init__(self, clock, waits):
         self.waits, self.page, self.missed = set(waits), 'panel', 0
+        # Looks until the page is there, the region is not read in them
+        self.opening = 0
         super().__init__(clock, view=EXPLORE_REWARD_LIST.area, rows=10, pitch=self.PITCH)
 
     def render(self):
+        if self.page == 'opening':
+            self.opening -= 1
+            if self.opening < 0:
+                self.page = 'list'
+            return np.zeros((720, 1280, 3), dtype=np.uint8)
         if self.page == 'panel':
             image = np.zeros((720, 1280, 3), dtype=np.uint8)
             if self.waits:
@@ -228,7 +235,7 @@ class Rewards(SimList):
 
     def on_click(self, button):
         if button.name == 'EXPLORE_REWARD_GIFT':
-            self.page, self.offset = 'list', 0
+            self.page, self.offset = 'opening', 0
         elif button.name == 'EXPLORE_REWARD_CARD' and self.page == 'list':
             if self.missed:
                 self.missed -= 1
@@ -242,11 +249,11 @@ class Rewards(SimList):
 
 
 class TestLevelRewards:
-    def claim(self, clock, monkeypatch, waits, missed=0, **kwargs):
+    def claim(self, clock, monkeypatch, waits, missed=0, opening=0, **kwargs):
         from tasks.base.ui import UI
         from tasks.explore import panel
         device = Rewards(clock, waits)
-        device.missed = missed
+        device.missed, device.opening = missed, opening
         main = UI(Config('template', task='Explore'), device=device)
         monkeypatch.setattr(panel, '_open_explore_panel_from_bigmap', lambda wc, pid: True)
         monkeypatch.setattr(panel.OCR_EXPLORE_REGION_TITLE, 'ocr_single_line',
@@ -266,6 +273,15 @@ class TestLevelRewards:
     def test_a_tap_that_got_lost(self, clock, monkeypatch):
         claimed, device = self.claim(clock, monkeypatch, (9,), missed=1)
         assert claimed == 1 and not device.waits
+
+    def test_a_page_that_opens_slowly(self, clock, monkeypatch):
+        """No title at all is no page: nothing is dragged until its own title is there"""
+        claimed, device = self.claim(clock, monkeypatch, (1, 9), opening=8)
+        assert claimed == 2 and not device.waits
+
+    def test_a_page_that_does_not_open(self, clock, monkeypatch):
+        claimed, device = self.claim(clock, monkeypatch, (9,), opening=10 ** 6)
+        assert claimed == 0 and not device.drags
 
     def test_nothing_waits(self, clock, monkeypatch):
         """The page is not opened for that, the list would be dragged to its end for nothing"""

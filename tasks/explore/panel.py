@@ -20,13 +20,14 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import GET_REWARD
 from assets.explore.asset import EXPLORE_PANEL_CHECK
 from assets.map.bigmap.asset import BIGMAP_EXPLORE
 from module.base.button import ClickButton
 from module.base.words import has_any_word, new_kanji
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
-from tasks.base.popup import EXPLORE_SECRET_CLOSE, OCR_CLICK_BLANK, OCR_EXPLORE_SECRET
+from tasks.base.popup import APPEARANCE_BACK, EXPLORE_SECRET_CLOSE, OCR_CLICK_BLANK, OCR_EXPLORE_SECRET
 from tasks.explore.collectibles import (
     BIGMAP_EXPLORE_BUTTON,
     PUZZLE_OBJECT_KINDS,
@@ -797,8 +798,7 @@ def explore_reward_take(wc, card) -> bool:
             continue
         if settle.reached():
             # A level each: no click on a stuck screen
-            wc.device.click_record_remove(card)
-            wc.device.click_record_remove(EXPLORE_REWARD_BLANK_TAP)
+            wc.claims_forget(card, pages=(GET_REWARD, APPEARANCE_BACK, EXPLORE_REWARD_BLANK_TAP))
             return True
     logger.warning('ExploreReward: the list did not come back after a claim')
     return False
@@ -833,18 +833,21 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
         _explore_panel_leave(wc)
         return 0
 
-    # Open the reward modal (`城邦秘藏` / `山谷秘藏`) and wait until region header leaves screen
+    # Open the reward modal (`城邦秘藏` / `山谷秘藏`) and wait for its own title: that of the region may be misread, or
+    # gone before the list is there
     modal_open = False
     for _ in wc.loop(timeout=10):
-        title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(wc.device.image).strip()
-        if match_region_by_name(pid, title) is None:
+        if explore_secret_open(wc.device.image):
             modal_open = True
             break
-        if wc.click_interval(EXPLORE_REWARD_GIFT, interval=2.0):
-            continue
+        title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(wc.device.image).strip()
+        if match_region_by_name(pid, title) is not None:
+            wc.click_interval(EXPLORE_REWARD_GIFT, interval=2.0)
 
     claimed = 0
     if modal_open:
+        # The cards may come after the title, and the first drag passes the first levels
+        any(find_claimable_explore_reward_card(wc.device.image) for _ in wc.loop(timeout=Timer(1, count=2)))
         while claimed < max_claims:
             # The page opens at level 1 whatever waits, and after a claim the list may stand somewhere else
             card = EXPLORE_REWARD_LIST.insight(wc, lambda: find_claimable_explore_reward_card(wc.device.image))
@@ -863,6 +866,8 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
             ):
                 break
             wc.click_interval(EXPLORE_SECRET_CLOSE, interval=1.2)
+    else:
+        logger.warning(f'ExploreReward: a reward waits on {plane_obj.cn}, its page did not open')
 
     _explore_panel_leave(wc)
     return claimed

@@ -664,31 +664,36 @@ class TestBigMap:
 
 
 class TestExplore:
-    def test_reward_tiers(self, clock, monkeypatch):
-        """山谷秘藏: the next tier moves to the card just claimed"""
+    @pytest.mark.parametrize('page,taps', [('EXPLORE_REWARD_BLANK_TAP', 1), ('GET_REWARD', 2), ('APPEARANCE_BACK', 2)])
+    def test_reward_tiers(self, clock, monkeypatch, page, taps):
+        """山谷秘藏: the next tier moves to the card just claimed, a slow page of a reward takes two taps"""
         from tasks.base.ui import UI
         from tasks.explore import panel as module
         main = make(UI, clock, 'Explore')
-        state = {'left': 8, 'popup': False}
+        state = {'left': 8, 'popup': 0}
         monkeypatch.setattr(module, 'explore_reward_waits', lambda wc: True)
         monkeypatch.setattr(module, 'explore_secret_open', lambda image: not state['popup'])
 
         def click(button):
             if button.name == 'EXPLORE_CARD':
-                state.update(left=state['left'] - 1, popup=True)
-            elif button.name == str(module.EXPLORE_REWARD_BLANK_TAP):
-                state.update(popup=False)
+                state.update(left=state['left'] - 1, popup=taps)
+            elif button.name == page:
+                state['popup'] -= 1
 
         main.device.on_click = click
+        if page != 'EXPLORE_REWARD_BLANK_TAP':
+            monkeypatch.setattr(main, 'handle_reward',
+                                lambda: bool(state['popup']) and main.click_interval(one(page), interval=2))
         monkeypatch.setattr(module, '_open_explore_panel_from_bigmap', lambda wc, pid: True)
         monkeypatch.setattr(module, 'match_region_by_name', lambda pid, title: None)
         monkeypatch.setattr(module.OCR_EXPLORE_REGION_TITLE, 'ocr_single_line', lambda image: '')
         monkeypatch.setattr(module.OCR_CLICK_BLANK, 'ocr_single_line',
-                            lambda image: '点击空白处关闭' if state['popup'] else '')
+                            lambda image: '点击空白处关闭' if state['popup'] and 'BLANK' in page else '')
         monkeypatch.setattr(module, 'find_claimable_explore_reward_card',
                             lambda image: one('EXPLORE_CARD') if state['left'] else None)
         monkeypatch.setattr(main, 'ui_goto_main', lambda: None)
         assert module.claim_explore_rewards(main, 100000) == 8
+        assert set(main.device.click_record) <= {'EXPLORE_SECRET_CLOSE'}
 
     def test_rotary(self, clock, monkeypatch):
         """The rotary pillar with four places a ring takes up to 63 turns, one ring three times out of four"""
