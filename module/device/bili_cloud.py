@@ -127,15 +127,14 @@ HAIMA_OP_NO_INPUT_REMIND = 40
 HAIMA_OP_STREAM_URL_CONTROL = 55
 HAIMA_OP_STREAM_URL_EXCHANGE = 57
 HAIMA_OP_STATE_CHANGE_REASON = 58
-HAIMA_OP_STREAM_URL_PRE = 62
 HAIMA_OP_STREAM_TIMEOUT = 69
 HAIMA_OP_SYS_CONFIG_NOTIFY = 201
 
+# Not op 62, an address that comes before the machine is ready: it must not start the session
 HAIMA_STREAM_URL_OPS = (
     HAIMA_OP_STREAM_URL,
     HAIMA_OP_STREAM_URL_CONTROL,
     HAIMA_OP_STREAM_URL_EXCHANGE,
-    HAIMA_OP_STREAM_URL_PRE,
 )
 HAIMA_TERMINATE_OPS = (
     HAIMA_OP_KICKED,
@@ -156,12 +155,23 @@ HAIMA_TERMINATE_OPS = (
 # `hm_sys_config_channelType: 2` (`MGS_SDK_CHANNEL_TYPE_WS_SERVER`), and sends PAY_TYPE SSO messages
 # directly to the cloud container instead of relying on the SaaS Access WS relay (`LINK = 1`),
 # where single-bind sessions (both initial launches and post-update game restarts) drop client->game frames.
+# Seen on the first machine of a player (issue #96, 12-29, 0.4.69): the game itself opens and closes this channel. It
+# was active 16.3 s after the picture, init came 0.03 s later, the key was acknowledged by the game and the login
+# confirmed 0.05 s after the token, all before the first bind on the Access WS. At the update restart it closed at once
+# and was active again after 22 s, the login was confirmed without a repair.
 HAIMA_TRANSFER_ABILITY_MSG = '{"hm_sys_config_channelType_ability":1}'
 HAIMA_TRANSFER_SWITCH_WS_MSG = '{"hm_sys_config_channelType":2}'
 CLOUD_TRANSFER_RECONNECTS = 5
 CLOUD_TRANSFER_RECONNECT_PAUSE = 0.3
+# A machine that accepts the connection and closes it is not contacted for ever: so often after the login. Until then it
+# may do that because the game does not run yet, only the pause gets longer, the limits of the login end it
+CLOUD_TRANSFER_RECONNECTS_TOTAL = 20
+CLOUD_TRANSFER_RECONNECT_SLOW = 1.0
 CLOUD_MSG_RETRY_INTERVAL = 2.0
 CLOUD_MSG_MAX_RETRIES = 3
+# A direct channel that neither acknowledges nor answers for so long is left for this start of the game: the same
+# messages go over the Access WS then
+CLOUD_TRANSFER_SILENT = 2.0
 
 # Haima PASS keycodes (KeyMapUtil.KeyMap_androidKeyCode2PASSKey)
 HAIMA_KEY_BACKSPACE = 8
@@ -1208,23 +1218,27 @@ class _HaimaWS:
         target = parsed.path or '/'
         if parsed.query:
             target += '?' + parsed.query
-        raw_sock = socket.create_connection((host, port), timeout=timeout)
-        # The address behind the host name, one name may stand for several servers
-        self.peer = str(raw_sock.getpeername()[0])
-        if parsed.scheme == 'wss':
-            ctx = ssl.create_default_context()
-            self._sock = ctx.wrap_socket(raw_sock, server_hostname=host)
-        else:
-            self._sock = raw_sock
-        self._sock.setblocking(True)
-        self._sock.settimeout(timeout)
+        self._sock = socket.create_connection((host, port), timeout=timeout)
+        try:
+            # The address behind the host name, one name may stand for several servers
+            self.peer = str(self._sock.getpeername()[0])
+            if parsed.scheme == 'wss':
+                ctx = ssl.create_default_context()
+                self._sock = ctx.wrap_socket(self._sock, server_hostname=host)
+            self._sock.setblocking(True)
+            self._sock.settimeout(timeout)
+            self._handshake(host if port in (80, 443) else f'{host}:{port}', target)
+        except BaseException:
+            self._sock.close()
+            raise
+
+    def _handshake(self, host: str, target: str) -> None:
         self._conn = wsproto.WSConnection(wsproto.connection.ConnectionType.CLIENT)
         self._send_lock = threading.Lock()
         self._pending_events: collections.deque = collections.deque()
         self._closed = False
 
-        host_hdr = host if port in (80, 443) else f'{host}:{port}'
-        self._raw_send(self._conn.send(wsproto.events.Request(host=host_hdr, target=target)))
+        self._raw_send(self._conn.send(wsproto.events.Request(host=host, target=target)))
         while True:
             chunk = self._sock.recv(4096)
             if not chunk:
@@ -1687,15 +1701,63 @@ def _pay_lock_of(dev) -> threading.RLock:
     return lock
 
 
+def _transfer_usable_of(dev) -> bool:
+    """If the direct channel is negotiated, connected and not given up for this start of the game"""
+    ws = getattr(dev, '_transfer_ws', None)
+    return bool(dev._transfer_active and not dev._transfer_remote_disconnected and not dev._transfer_silent
+                and ws is not None and ws.is_open)
+
+
 def _active_pay_ws_of(dev):
-    if getattr(dev, '_transfer_active', False) and not getattr(dev, '_transfer_remote_disconnected', False):
-        tws = getattr(dev, '_transfer_ws', None)
-        if tws is not None and tws.is_open:
-            return tws, 'transfer'
+    if _transfer_usable_of(dev):
+        return dev._transfer_ws, 'transfer'
     aws = getattr(dev, '_access_ws', None)
     if aws is not None and aws.is_open:
         return aws, 'access'
     return None, ''
+
+
+def _note_sent_on(dev, ws, via: str, mid: str, kind: str, env_text: str) -> None:
+    """Remember what the direct channel carries, until the game confirms the login"""
+    now = time.monotonic()
+    if kind == 'login':
+        dev._token_via = via
+    if via == 'access':
+        if dev._transfer_sent.pop(mid, None) is not None:
+            dev._access_retry_ts = now
+    elif kind:
+        dev._transfer_sent[mid] = (ws, now, kind, env_text)
+
+
+def _leave_silent_transfer_on(dev) -> None:
+    """
+    The direct channel is active, but the key is not acknowledged or the login not confirmed: both go over the Access WS
+    with the same numbers, and it stays the channel until the game starts again.
+    """
+    aws = getattr(dev, '_access_ws', None)
+    if aws is None or not aws.is_open or not _transfer_usable_of(dev):
+        return
+    now = time.monotonic()
+    if not any(
+        ws is dev._transfer_ws and now - sent >= CLOUD_TRANSFER_SILENT
+        and (mid in dev._pending_out_messages or kind == 'login')
+        for mid, (ws, sent, kind, _) in dev._transfer_sent.items()
+    ):
+        return
+    dev._transfer_silent = True
+    dev._access_retry_ts = now
+    logger.info(f'Bilibili Cloud direct instance channel does not answer (server={dev._transfer_server or "local"}), '
+                f'the login goes over the Access WS')
+    # The key before the token
+    for mid, (_, _, kind, env_text) in sorted(dev._transfer_sent.items(), key=lambda item: item[1][2] == 'login'):
+        try:
+            aws.send_text(env_text)
+        except Exception as e:
+            logger.warning(f'Haima PAY_TYPE resend failed: {type(e).__name__}')
+        dev._pending_out_messages[mid] = [env_text, now, 0, kind]
+        if kind == 'login':
+            dev._token_via = 'access'
+    dev._transfer_sent.clear()
 
 
 def _set_transfer_active_on(dev, active: bool) -> None:
@@ -1711,8 +1773,8 @@ def _set_transfer_active_on(dev, active: bool) -> None:
 def _record_transfer_bind_on(dev) -> None:
     with _pay_lock_of(dev):
         dev._transfer_bind_count = int(getattr(dev, '_transfer_bind_count', 0)) + 1
-        if not getattr(dev, '_cloud_sdk_first_bind_ts', 0.0):
-            dev._cloud_sdk_first_bind_ts = time.monotonic()
+        # Not a bind of the game: it may come before the game runs, no limit counts from it
+        dev._transfer_bind_ts = dev._transfer_bind_ts or time.monotonic()
 
 
 def _process_pay_envelope(dev, env: dict, payload: dict, via: str = 'access') -> None:
@@ -1810,6 +1872,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
 
         self._running = False
         self._terminated_reason = ''
+        # The operation that ended the session, 0 for another end
+        self._terminated_op = 0
         self._queue_index = 0
         self._queue_eta = ''
         self._ime_open = False
@@ -1900,6 +1964,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         self._transfer_server = ''
         self._transfer_active = False
         self._transfer_remote_disconnected = False
+        # The address that is being connected, see _start_transfer_ws()
+        self._transfer_connecting = ''
         self._reset_cloud_channel()
         self._stream_live_ts = 0.0
         # The addresses of the login channel, with the signature of the session in them: never in a log
@@ -1926,6 +1992,16 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             self._pending_cloud_login = False
             self._cloud_sdk_bind_count = 0
             self._transfer_bind_count = 0
+            self._transfer_bind_ts = 0.0
+            self._transfer_reconnects = 0
+            self._transfer_reconnects_in_game = 0
+            # What the direct channel carried (`mid -> (socket, sent_ts, type, envelope_json)`), if it was given up for
+            # the Access WS, and when the Access WS got the first of these messages, see _leave_silent_transfer_on()
+            self._transfer_sent: dict[str, tuple] = {}
+            self._transfer_silent = False
+            self._access_retry_ts = 0.0
+            # For the log only: which channel carried the token last
+            self._token_via = ''
             self._cloud_sdk_first_bind_ts = 0.0
             self._cloud_sdk_second_bind_ts = 0.0
             self._cloud_sdk_first_init_ts = 0.0
@@ -1935,7 +2011,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             self._rsa_ack_from = ''
             # Messages answered already. A game that starts again may count its messages from the beginning
             self._seen_app_mids: set[tuple[str, str]] = set()
-            # Unacknowledged outgoing PAY_TYPE messages (`mid -> [envelope_json, last_sent_ts, retries]`)
+            # Unacknowledged outgoing PAY_TYPE messages (`mid -> [envelope_json, last_sent_ts, retries, type]`)
             self._pending_out_messages: dict[str, list] = {}
 
     def _sleep_interruptible(self, seconds: float) -> None:
@@ -1958,18 +2034,24 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             str: Why this cloud machine will not log in any more, '' while it still may
         """
         bind, init, token = self._cloud_sdk_first_bind_ts, self._cloud_sdk_first_init_ts, self._cloud_login_ts
-        if self._cloud_sdk_bind_count >= 2 or getattr(self, '_transfer_active', False):
-            if init and now - init >= CLOUD_SSO_HEALTHY_TIMEOUT:
-                return f'bound_twice_unanswered_{now - init:.1f}s'
-        elif init:
-            # A healthy machine has bound twice before its init
-            matured = not bind or now - bind >= CLOUD_SSO_SINGLE_BIND_TIMEOUT
-            if token and matured and now - token >= CLOUD_SSO_TOKEN_TIMEOUT:
-                return f'token_unanswered_{now - token:.1f}s'
-            if now - init >= CLOUD_SSO_INIT_TIMEOUT:
-                return f'init_unanswered_{now - init:.1f}s'
+        direct = _transfer_usable_of(self) or bool(self._transfer_sent)
+        if init:
+            # What the direct channel did not deliver went over the Access WS later: its limits count from there
+            asked, sent = max(init, self._access_retry_ts), max(token, self._access_retry_ts)
+            if self._cloud_sdk_bind_count >= 2 or direct:
+                if now - asked >= CLOUD_SSO_HEALTHY_TIMEOUT:
+                    return f'{"direct" if direct else "bound_twice"}_unanswered_{now - asked:.1f}s'
+            else:
+                # A healthy machine has bound twice before its init
+                matured = not bind or now - bind >= CLOUD_SSO_SINGLE_BIND_TIMEOUT
+                if token and matured and now - sent >= CLOUD_SSO_TOKEN_TIMEOUT:
+                    return f'token_unanswered_{now - sent:.1f}s'
+                if now - asked >= CLOUD_SSO_INIT_TIMEOUT:
+                    return f'init_unanswered_{now - asked:.1f}s'
         elif bind:
-            if now - bind >= CLOUD_SSO_SINGLE_BIND_TIMEOUT:
+            # With a direct channel a game that binds once can still log in, if it asks at all
+            limit = CLOUD_SSO_HEALTHY_TIMEOUT if direct else CLOUD_SSO_SINGLE_BIND_TIMEOUT
+            if self._cloud_sdk_bind_count < 2 and now - bind >= limit:
                 return f'single_bind_no_init_{now - bind:.1f}s'
         elif now - start_ts >= CLOUD_SSO_NO_BIND_TIMEOUT:
             return f'no_sdk_bind_{now - start_ts:.1f}s'
@@ -1997,8 +2079,13 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             f'rsa_key ack from={self._rsa_ack_from or "-"}',
             f'code 2007={self._archive_waits}',
         ]
-        if getattr(self, '_transfer_ws', None) is not None or getattr(self, '_transfer_active', False):
-            parts.append(f'transfer={"active" if getattr(self, "_transfer_active", False) else "open"}')
+        if getattr(self, '_transfer_ws', None) is not None or self._transfer_active:
+            state = 'silent' if self._transfer_silent else 'active' if self._transfer_active else 'open'
+            parts.append(f'transfer={state}')
+            parts.append(f'transfer bind='
+                         f'{took(self._restart_ts or self._stream_live_ts, self._transfer_bind_ts)}')
+            parts.append(f'transfer reconnects={self._transfer_reconnects}')
+        parts.append(f'token over={self._token_via or "-"}')
         return ', '.join(parts)
 
     def _side_of(self, address: object) -> str:
@@ -2035,6 +2122,9 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         self._restart_repair_ts = self._restart_tap_ts = 0.0
         self._restart_ts = time.monotonic()
         logger.info('The game restarts in the same cloud machine, wait until it logs in again')
+        if getattr(self, '_screen_url', '') and self._transfer_ws is None:
+            # Lost while the game ran
+            self._start_transfer_ws()
 
     def channel_restart_state(self) -> str:
         """
@@ -2066,9 +2156,12 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 return 'tap'
         elif now - self._restart_ts < CLOUD_RESTART_OLD_GAME:
             self._cloud_sdk_first_bind_ts = self._cloud_sdk_first_init_ts = 0.0
+            with _pay_lock_of(self):
+                # The new game counts its messages from the beginning, too
+                self._seen_app_mids.clear()
             return 'wait'
         elif init or bind:
-            waits = now - (init or bind) < CLOUD_RESTART_ANSWER_TIMEOUT
+            waits = now - max(init or bind, self._access_retry_ts) < CLOUD_RESTART_ANSWER_TIMEOUT
             reason = 'init_unanswered' if init else 'bind_no_init'
         else:
             waits, reason = now - self._restart_ts < CLOUD_RESTART_BIND_TIMEOUT, 'no_sdk_bind'
@@ -2094,8 +2187,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         """
         if not self._restart_repair:
             self._reconnect_access_ws()
-            if getattr(self, '_screen_url', '') and hasattr(self, '_connect_transfer_ws'):
-                self._connect_transfer_ws()
+            if getattr(self, '_screen_url', ''):
+                self._start_transfer_ws()
             self._restart_repair = 'reconnect'
             if hasattr(self, 'stuck_record_clear'):
                 self.stuck_record_clear()
@@ -2191,7 +2284,22 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             logger.info('正在找一台能登录的云端机器。B 站云游戏里很多机器登录不了，通常要换几台，每台大约半分钟，'
                         'APC 会自己换，不用停止')
         for attempt in range(1, max_attempts + 1):
-            self._app_start_once(api, tok, bal, priority)
+            try:
+                self._app_start_once(api, tok, bal, priority)
+            except GameNotRunningError as e:
+                if (not verify_sso or type(e) is not GameNotRunningError
+                        or self._terminated_op != HAIMA_OP_GAME_ARCHIVING):
+                    raise
+                # The platform is still saving the last session: this machine is lost, not the search
+                last_reason = f'terminated: {self._terminated_reason}'
+                if attempt < max_attempts:
+                    logger.info(f'第 {attempt} 台云端机器断开了，正在换下一台（最多试 {max_attempts} 台）。'
+                                f'APC 会自己继续，不用停止')
+                logger.info(f'Cloud machine {attempt}/{max_attempts} was closed by the platform before its picture, '
+                            f'reason={last_reason}')
+                if attempt < max_attempts:
+                    self._sleep_interruptible(CLOUD_SSO_NEXT_PAUSE)
+                continue
             if not verify_sso:
                 return
             ok, reason = self._wait_for_cloud_sso()
@@ -2233,6 +2341,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         self._stop_event.clear()
         self._stream_ready_event.clear()
         self._terminated_reason = ''
+        self._terminated_op = 0
         self._queue_index = 0
         self._queue_eta = ''
         self._screen_size_checked = False
@@ -2370,7 +2479,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
 
             # Connect Instance Input WS, Direct Instance Transfer WS, RTMP frame grabber & Bilibili heartbeat
             self._connect_input_ws()
-            self._connect_transfer_ws()
+            self._start_transfer_ws()
             self._rtmp = _RtmpFrameReceiver(self._video_url)
             self._rtmp.start()
             self._hb_thread = threading.Thread(target=self._bili_heartbeat_loop, name='BiliHeartbeat', daemon=True)
@@ -2483,26 +2592,27 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 self._pending_cloud_login = False
                 self._rsa_key_acked = True
                 self._send_cloud_login_token()
-            pending = getattr(self, '_pending_out_messages', None)
-            if not pending:
-                return
+            pending = self._pending_out_messages
             if self._cloud_sso_confirmed:
                 pending.clear()
+                self._transfer_sent.clear()
                 return
+            _leave_silent_transfer_on(self)
             for mid, entry in list(pending.items()):
-                env_text, sent_ts, retries = entry
+                env_text, sent_ts, retries, kind = entry
                 if now - sent_ts < CLOUD_MSG_RETRY_INTERVAL:
                     continue
                 if retries >= CLOUD_MSG_MAX_RETRIES:
                     pending.pop(mid, None)
                     continue
-                ws, _ = _active_pay_ws_of(self)
+                ws, via = _active_pay_ws_of(self)
                 if ws is None:
                     continue
                 entry[1] = now
                 entry[2] = retries + 1
                 try:
                     ws.send_text(env_text)
+                    _note_sent_on(self, ws, via, mid, kind, env_text)
                 except Exception as e:
                     logger.warning(f'Haima PAY_TYPE resend failed: {type(e).__name__}')
 
@@ -2534,7 +2644,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     break
                 last_ping = now
             self._flush_cloud_sdk_timers()
-            fast_poll = self._pending_cloud_login or bool(getattr(self, '_pending_out_messages', None))
+            fast_poll = self._pending_cloud_login or bool(self._pending_out_messages or self._transfer_sent)
             msg = ws.recv_text(timeout=0.5 if fast_poll else 2.0)
             if msg is None:
                 self._access_ended(ws, 'Access WebSocket closed by server')
@@ -2601,8 +2711,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                         self._screen_url = surl
                         tws = self._transfer_ws
                         need_transfer = tws is None or not tws.is_open or surl != prev_surl
-                        if self._running and self._rtmp is not None and need_transfer:
-                            self._connect_transfer_ws()
+                        if self._running and need_transfer and (self._rtmp is not None or self._transfer_connecting):
+                            self._start_transfer_ws()
                     if self._video_url:
                         self._queue_index = 0
                         self._queue_eta = ''
@@ -2633,8 +2743,11 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                         '您的账号已在其他设备上登录' if op == HAIMA_OP_OPEN_MORE_SAME_GAME
                         else ('云游戏服务维护中' if op == HAIMA_OP_PAUSED_SAAS else f'operation={op}')
                     )
-                    err_msg = str(reason_detail or payload.get('errorMsg') or payload.get('msg') or fallback)
+                    said = payload.get('errorMsg') or payload.get('msg')
+                    # Both: the text may name a maintenance or another device, the reason is a code
+                    err_msg = ' '.join(str(text) for text in (said, reason_detail) if text) or fallback
                     logger.warning(f'Haima Access WS terminated session: op={op} {err_msg}')
+                    self._terminated_op = op
                     self._terminated_reason = err_msg
                     self._stream_ready_event.set()
                     break
@@ -2650,44 +2763,72 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         sep = '&' if '?' in self._screen_url else '?'
         return f'{self._screen_url}{sep}proto=1&act=1&cli={HAIMA_CLI_PARAM}'
 
-    def _connect_transfer_ws(self) -> bool:
+    def _open_transfer_ws(self, url: str) -> _HaimaWS:
+        ws = _HaimaWS(url, timeout=10.0)
+        try:
+            ws.send_text(HAIMA_TRANSFER_ABILITY_MSG)
+        except Exception:
+            ws.close()
+            raise
+        return ws
+
+    def _start_transfer_ws(self) -> None:
+        """Connect the direct channel in the background: neither the video nor the Access WS waits for it"""
+        with self._session_lock:
+            url = self._transfer_ws_url()
+            if not self._running or not url or url == self._transfer_connecting:
+                return
+            self._transfer_connecting = url
+        threading.Thread(target=self._connect_transfer_ws, args=(url,), name='BiliTransferConnect', daemon=True).start()
+
+    def _connect_transfer_ws(self, url: str = '') -> bool:
         """
         Connect Haima `TransferHelper` direct instance login channel (`screenUrl + "&proto=1&act=1&cli=..."`).
+
+        Args:
+            url: The address it is started for. The session may have ended meanwhile, and the next one begun
         """
-        with self._session_lock:
-            if not self._running or self._stop_event.is_set():
-                return False
-            url = self._transfer_ws_url()
-            if not url:
-                return False
-            old = self._transfer_ws
-            self._transfer_ws = None
-            _set_transfer_active_on(self, False)
-            self._transfer_remote_disconnected = False
-        if old is not None:
-            old.close()
+        url = url or self._transfer_ws_url()
         try:
-            ws = _HaimaWS(url, timeout=10.0)
-            ws.send_text(HAIMA_TRANSFER_ABILITY_MSG)
-        except Exception as e:
-            logger.warning(f'Haima Transfer WS connect failed (falling back to Access WS): {type(e).__name__}')
-            return False
-        replaced = None
-        with self._session_lock:
-            if not self._running or self._stop_event.is_set():
+            with self._session_lock:
+                if not self._transfer_wanted(url):
+                    return False
+                old = self._transfer_ws
+                self._transfer_ws = None
+                _set_transfer_active_on(self, False)
+                self._transfer_remote_disconnected = False
+            if old is not None:
+                old.close()
+            try:
+                ws = self._open_transfer_ws(url)
+            except Exception as e:
+                logger.warning(f'Haima Transfer WS connect failed (falling back to Access WS): {type(e).__name__}')
+                return False
+            with self._session_lock:
+                wanted = self._transfer_wanted(url)
+                if wanted:
+                    replaced = self._transfer_ws
+                    self._transfer_ws = ws
+                    self._transfer_server = ws.peer
+                    self._transfer_remote_disconnected = False
+                    self._transfer_thread = threading.Thread(
+                        target=self._transfer_ws_loop, args=(ws,), name='BiliTransferWS', daemon=True
+                    )
+                    self._transfer_thread.start()
+            if not wanted:
                 ws.close()
                 return False
-            replaced = self._transfer_ws
-            self._transfer_ws = ws
-            self._transfer_server = ws.peer
-            self._transfer_remote_disconnected = False
-            self._transfer_thread = threading.Thread(
-                target=self._transfer_ws_loop, args=(ws,), name='BiliTransferWS', daemon=True
-            )
-            self._transfer_thread.start()
-        if replaced is not None and replaced is not ws:
-            replaced.close()
-        return True
+            if replaced is not None and replaced is not ws:
+                replaced.close()
+            return True
+        finally:
+            with self._session_lock:
+                if self._transfer_connecting == url:
+                    self._transfer_connecting = ''
+
+    def _transfer_wanted(self, url: str) -> bool:
+        """If the session with this address is the running one. With _session_lock"""
+        return bool(url and self._running and not self._stop_event.is_set() and url == self._transfer_ws_url())
 
     def _reconnect_transfer_ws_inline(self, failed_ws: _HaimaWS) -> _HaimaWS | None:
         url = self._transfer_ws_url()
@@ -2696,12 +2837,19 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         for _ in range(CLOUD_TRANSFER_RECONNECTS):
             if self._stop_event.is_set() or not self._running or self._transfer_ws is not failed_ws:
                 return None
-            self._stop_event.wait(CLOUD_TRANSFER_RECONNECT_PAUSE)
+            slow = self._transfer_reconnects >= CLOUD_TRANSFER_RECONNECTS_TOTAL
+            self._stop_event.wait(CLOUD_TRANSFER_RECONNECT_SLOW if slow else CLOUD_TRANSFER_RECONNECT_PAUSE)
             if self._stop_event.is_set() or not self._running or self._transfer_ws is not failed_ws:
                 return None
+            if self._cloud_sso_confirmed:
+                if self._transfer_reconnects_in_game >= CLOUD_TRANSFER_RECONNECTS_TOTAL:
+                    logger.info(f'Bilibili Cloud direct instance channel given up, it was closed '
+                                f'{self._transfer_reconnects_in_game} times after the login')
+                    return None
+                self._transfer_reconnects_in_game += 1
+            self._transfer_reconnects += 1
             try:
-                new_ws = _HaimaWS(url, timeout=10.0)
-                new_ws.send_text(HAIMA_TRANSFER_ABILITY_MSG)
+                new_ws = self._open_transfer_ws(url)
             except Exception:
                 continue
             with self._session_lock:
@@ -2716,6 +2864,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
 
     def _transfer_ws_loop(self, ws: _HaimaWS) -> None:
         last_ping = time.monotonic()
+        told = False
         while not self._stop_event.is_set() and self._running and ws is self._transfer_ws:
             now = time.monotonic()
             if ws.is_open and now - last_ping >= 10.0:
@@ -2725,7 +2874,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 except Exception:
                     ws.close()
             self._flush_cloud_sdk_timers()
-            fast_poll = self._pending_cloud_login or bool(getattr(self, '_pending_out_messages', None))
+            fast_poll = self._pending_cloud_login or bool(self._pending_out_messages or self._transfer_sent)
             msg = ws.recv_text(timeout=0.5 if fast_poll else 2.0) if ws.is_open else None
             if msg is None:
                 if self._stop_event.is_set() or not self._running or ws is not self._transfer_ws:
@@ -2775,9 +2924,12 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     if ability & 1:
                         _set_transfer_active_on(self, True)
                     continue
+                if (is_link_msg or not has_sys_cfg) and not self._transfer_active and not told:
+                    # Only the negotiation switches the channel, as in the SDK of the platform. The answer goes over
+                    # the Access WS
+                    told = True
+                    logger.info('Bilibili Cloud direct instance channel carries a message, but is not negotiated')
                 if is_link_msg:
-                    self._transfer_remote_disconnected = False
-                    _set_transfer_active_on(self, True)
                     raw_p = obj.get('payload')
                     payload = json.loads(raw_p) if isinstance(raw_p, str) and raw_p else raw_p
                     if isinstance(payload, dict) or int(obj.get('ack') or 0) == 1:
@@ -2786,8 +2938,6 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                         )
                     continue
                 if not has_sys_cfg:
-                    self._transfer_remote_disconnected = False
-                    _set_transfer_active_on(self, True)
                     with _pay_lock_of(self):
                         self._handle_cloud_app_message(obj, wait_rsa_ack=True)
             except Exception as e:
@@ -2821,6 +2971,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     if aws is not None and aws.is_open:
                         try:
                             aws.send_text(env_text)
+                            ws, via = aws, 'access'
                         except Exception as e2:
                             logger.warning(f'Haima Access WS send app message failed: {e2}')
                             return ''
@@ -2829,9 +2980,12 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 else:
                     logger.warning(f'Haima Access WS send app message failed: {e}')
                     return ''
-            pending = getattr(self, '_pending_out_messages', None)
-            if isinstance(pending, dict):
-                pending[mid] = [env_text, time.monotonic(), 0]
+            kind = str(payload_obj.get('type') or '')
+            if self._restart_ts and time.monotonic() - self._restart_ts < CLOUD_RESTART_OLD_GAME:
+                # The old game goes away without an answer: that says nothing about the channel of the restarted one
+                kind = ''
+            self._pending_out_messages[mid] = [env_text, time.monotonic(), 0, kind]
+            _note_sent_on(self, ws, via, mid, kind, env_text)
             return mid
 
     def _send_access_app_ack(self, env: dict) -> None:
@@ -2899,9 +3053,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             self._cloud_confirm_ts = time.monotonic()
             self._cloud_sso_confirmed = True
             self._pending_cloud_login = False
-            pending = getattr(self, '_pending_out_messages', None)
-            if isinstance(pending, dict):
-                pending.clear()
+            self._pending_out_messages.clear()
+            self._transfer_sent.clear()
             logger.info('Bilibili Cloud SDK confirmed SSO login')
         elif mtype not in ('pay', ''):
             logger.info(f'Bilibili Cloud SDK unhandled message type={mtype!r}')

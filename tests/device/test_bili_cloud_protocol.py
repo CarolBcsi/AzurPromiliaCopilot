@@ -653,7 +653,7 @@ class TestHaimaTransferDirectChannel:
         order: list[str] = []
         monkeypatch.setattr(dev, '_reconnect_access_ws', lambda: (order.append('access'), dev._reset_cloud_channel()))
         monkeypatch.setattr(
-            dev, '_connect_transfer_ws', lambda: (order.append('transfer'), setattr(dev, '_transfer_bind_count', 1))
+            dev, '_start_transfer_ws', lambda: (order.append('transfer'), setattr(dev, '_transfer_bind_count', 1))
         )
         dev._restart_repair = ''
         dev._repair_restarted_game('init_unanswered')

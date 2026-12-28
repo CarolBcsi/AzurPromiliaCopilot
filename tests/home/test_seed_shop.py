@@ -167,7 +167,8 @@ class TestSeedShop:
 
     def buy_all(self, clock, monkeypatch, popup):
         """Buy a pack to its limit with 1m on the bar: afterwards no pack is selected (live 2026-12-23 13:49:14)"""
-        from tasks.home.seed_shop import OCR_SHOP_BALANCE, SHOP_BUY, HomeSeedShop, SeedShopRecord
+        from tasks.home.seed_shop import (
+            OCR_SHOP_BALANCE, OCR_SHOP_COINS, SHOP_BUY, HomeSeedShop, SeedShopRecord)
 
         goods = seed_packs()[WHEAT.seed_item]
         cost = goods.limit * goods.cost[2]
@@ -205,6 +206,7 @@ class TestSeedShop:
         monkeypatch.setattr(shop.config.servertime.__class__, 'get_next_update',
                             lambda server, update: server.now() + timedelta(hours=5))
         monkeypatch.setattr(OCR_SHOP_BALANCE, 'ocr_single_line', lambda _: (1900000, False))
+        monkeypatch.setattr(OCR_SHOP_COINS, 'ocr_single_line', lambda _: 2)
         start = clock.now
         result = shop.seed_shop_buy(goods, goods.limit, 0, 10000, SeedShopRecord(day='2026-12-23', spent=0))
         return goods, cost, result, saved, clock.now - start
@@ -230,7 +232,7 @@ class ShopSim(SimDevice):
     COLUMNS = (144, 294, 443)
 
     def __init__(self, clock, cards, bought=None, max_works=True, price=None, moves=(), cost_reads=None,
-                 card_price=True, lost=None, button=True):
+                 card_price=True, lost=None, button=True, batch=False):
         # (name, goods or None)
         self.cards = list(cards)
         self.left = {goods.id: goods.limit for _, goods in cards if goods is not None}
@@ -245,6 +247,10 @@ class ShopSim(SimDevice):
         # the pack whose card goes to the end of the grid and is not selected any more once its count is set
         self.lost = lost
         self.button = button
+        # 批量购买 is on and cannot be turned off: goods id -> count of what is selected besides the card tapped last
+        self.batch = batch
+        self.cart = {}
+        self.opened = 0
         self.offset = 0
         self.selected = None
         self.count = 1
@@ -288,7 +294,9 @@ class ShopSim(SimDevice):
             for index, (_, card) in enumerate(self.cards):
                 cx, cy = self.spot(index)
                 if abs(cx - x) < 60 and cy < y < cy + 160:
-                    self.selected, self.count = card, 1
+                    if self.batch and goods is not None and goods is not card:
+                        self.cart[goods.id] = self.count
+                    self.selected, self.count = card, self.cart.pop(card.id, 1) if card else 1
         elif name == 'PACK_MAX' and self.max_works:
             self.count = self.left[goods.id]
             if goods.cn == self.lost:
@@ -301,6 +309,9 @@ class ShopSim(SimDevice):
             self.count = max(self.count - 1, 1)
         elif name == 'SHOP_BUY':
             self.purchases.append((goods.cn, self.count))
+            # everything that is selected is bought
+            self.purchases += self.cart.items()
+            self.cart = {}
             self.left[goods.id] -= self.count
             self.popup = True
             if not self.left[goods.id]:
@@ -311,6 +322,10 @@ class ShopSim(SimDevice):
                 self.offset = 0
             if len(self.purchases) in self.moves:
                 self.cards.insert(0, ('因子果树种子', None))
+
+    def open(self):
+        self.opened += 1
+        self.selected, self.cart, self.offset = None, {}, 0
 
     def reward(self):
         popup, self.popup = self.popup, False
@@ -324,8 +339,8 @@ GRID = ['因子果树种子', '因子果树种子', '金麦种子*10', '丰盈�
 
 
 class TestSeedTrip:
-    def trip(self, clock, monkeypatch, bought=None, coins=1900000, pending=None, **kwargs):
-        """Packs planned in the order of the crops, not that of the grid"""
+    def trip(self, clock, monkeypatch, bought=None, coins=1900000, pending=None, balances=None, **kwargs):
+        """Packs planned in the order of the crops, not that of the grid. balances: what the bar reads look by look"""
         from tasks.home import seed_shop as module
         cards = []
         for name in GRID:
@@ -341,7 +356,14 @@ class TestSeedTrip:
             goods = device.selected
             if goods and device.cost_reads:
                 return next(device.cost_reads)
-            return device.count * device.price.get(goods.id, goods.cost[2]) if goods else 0
+            prices = {g.id: g.cost[2] for g in seed_packs().values()}
+            others = sum(prices[ident] * count for ident, count in device.cart.items())
+            return device.count * device.price.get(goods.id, goods.cost[2]) + others if goods else 0
+
+        def balance(_):
+            if device.balances:
+                return device.balances.pop(0), False
+            return coins, coins < 1000000
 
         def limit(_):
             return f'本日限购:{device.left[device.selected.id]}' if device.selected else ''
@@ -351,9 +373,10 @@ class TestSeedTrip:
         monkeypatch.setattr(module.OCR_PACK_COST, 'ocr_single_line', cost)
         monkeypatch.setattr(module.PriceBarOcr, 'ocr_single_line', lambda self, _: (
             device.selected.cost[2] if device.card_price and device.selected else -1))
-        monkeypatch.setattr(module.OCR_SHOP_COINS, 'ocr_single_line', lambda _: 1)
+        monkeypatch.setattr(module.OCR_SHOP_COINS, 'ocr_single_line', lambda _: coins if coins < 1000000 else 2)
         monkeypatch.setattr(module.OCR_PACK_LIMIT_TEXT, 'ocr_single_line', limit)
-        monkeypatch.setattr(module.OCR_SHOP_BALANCE, 'ocr_single_line', lambda _: (coins, False))
+        device.balances = list(balances or ())
+        monkeypatch.setattr(module.OCR_SHOP_BALANCE, 'ocr_single_line', balance)
         monkeypatch.setattr(module.SHOP_LIST, 'drag', lambda main, forward=True, far=False: device.drag_grid(forward))
         shop = module.HomeSeedShop(Config('template'), device=device)
         monkeypatch.setattr(shop.config.servertime.__class__, 'get_next_update',
@@ -366,7 +389,13 @@ class TestSeedTrip:
         shop.seed_shop_day = lambda: '2026-12-23'
         shop.seed_shop_cap = lambda level=None: 10000
         shop.scene_enter = shop.scene_leave = shop.seed_shop_close = lambda: None
-        shop.seed_shop_open = lambda: True
+
+        def opened():
+            device.open()
+            shop.seed_single, shop.seed_tapped = not device.batch, frozenset()
+            return True
+
+        shop.seed_shop_open = opened
         shop.config.HomeFarm.CoinReserve = 0
         shop.handle_reward = device.reward
         shop.appear = lambda button, interval=0: not device.popup and (device.button or button != module.SHOP_BUY)
@@ -394,6 +423,61 @@ class TestSeedTrip:
         assert complete and spent == sum(g.cost[2] * g.limit for g in seed_packs().values()
                                          if (g.cn, g.limit) in self.expected())
         assert device.grid_reads <= 6
+
+    def test_balance_misread(self, clock, monkeypatch):
+        # a player's log, 12-29: 2m read as 21m and as nothing on two looks of three, two packs were skipped for it
+        looks = [1900000, 20900000, 0, 20900000, 20900000, 0, 1900000] * 40
+        device, _, complete = self.trip(clock, monkeypatch, balances=looks)
+        assert set(device.purchases) == self.expected() and complete
+
+    def test_balance_never_told(self, clock, monkeypatch):
+        # the least counts: 20m would go below a reserve that 2m does not reach
+        from tasks.home import seed_shop as module
+        shop = module.HomeSeedShop(Config('template'), device=SimDevice(clock))
+        looks = itertools.cycle([20900000, 0, 1900000])
+        monkeypatch.setattr(module.OCR_SHOP_BALANCE, 'ocr_single_line', lambda _: (next(looks), False))
+        monkeypatch.setattr(module.OCR_SHOP_COINS, 'ocr_single_line', lambda _: 7)
+        assert shop.seed_shop_balance() == (1900000, False)
+        monkeypatch.setattr(module.OCR_SHOP_BALANCE, 'ocr_single_line', lambda _: (0, False))
+        assert shop.seed_shop_balance() == (0, False)
+
+    def test_balance_shows(self):
+        from tasks.home.seed_shop import OCR_SHOP_BALANCE, balance_shows
+        for text, figures in (('2m', 2), ('1.5m', 15), ('38.9万', 389), ('21m', 21), ('923382', 923382), ('9.8k', 98)):
+            assert balance_shows(*OCR_SHOP_BALANCE.format_result(text), figures), text
+        assert not balance_shows(*OCR_SHOP_BALANCE.format_result('21m'), 2)
+        assert not balance_shows(*OCR_SHOP_BALANCE.format_result('92338'), 923382)
+
+    def test_packs_stay_selected(self, clock, monkeypatch):
+        # the same log, 批量购买 on: a pack that is looked at and not bought is paid for with the next ones. The shop is
+        # opened again and all the others are bought, none with it
+        corn = next(g for g in seed_packs().values() if g.cn == '丰盈玉米种子*10')
+        device, spent, complete = self.trip(clock, monkeypatch, batch=True, price={corn.id: corn.cost[2] + 1})
+        assert set(device.purchases) == self.expected(corn.cn) and len(device.purchases) == 8
+        assert device.opened == 2 and not complete
+        assert spent == sum(g.cost[2] * g.limit for g in seed_packs().values()
+                            if (g.cn, g.limit) in self.expected(corn.cn))
+
+    def test_cost_not_readable_with_others(self, clock, monkeypatch):
+        # the price on the card is no proof while other packs may be in the sum: nothing is paid that was not planned
+        from tasks.home import seed_shop as module
+        packs = {g.cn: g for g in seed_packs().values()}
+        corn, wheat = packs['丰盈玉米种子*10'], packs['金麦种子*10']
+        shop = module.HomeSeedShop(Config('template'), device=SimDevice(clock))
+        shop.seed_card = module.card_button(wheat, (144, 190))
+        monkeypatch.setattr(module.PriceBarOcr, 'ocr_single_line', lambda *_: wheat.cost[2])
+        for tapped, single, known in (((wheat, ), False, True), ((corn, wheat), False, False),
+                                      ((corn, wheat), True, True)):
+            shop.seed_tapped = frozenset(g.id for g in tapped)
+            shop.seed_single, shop.seed_others = single, False
+            assert shop.seed_shop_cost_known(wheat, 5, [3, 6, 5, 0]) is known
+            assert shop.seed_others is not known
+
+    def test_reopened_twice_at_most(self, clock, monkeypatch):
+        # every pack costs more than it should: no endless walks
+        device, spent, _ = self.trip(clock, monkeypatch, batch=True, price={
+            g.id: g.cost[2] + 1 for g in seed_packs().values()})
+        assert not device.purchases and not spent and device.opened == 3
 
     def test_max_without_effect(self, clock, monkeypatch):
         device, _, complete = self.trip(clock, monkeypatch, max_works=False)
