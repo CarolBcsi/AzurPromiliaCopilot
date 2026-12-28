@@ -13,7 +13,7 @@ from tasks.explore.minigames import runner
 from tasks.explore.minigames.data import _all_specs_index, minigame_spec
 from tasks.map.world.world import DONE, FAILED, SKIP
 
-BLUE, DARK = (216, 230, 245), (120, 120, 122)
+BLUE, DARK = (216, 230, 245), (156, 157, 157)
 
 
 class Game:
@@ -26,12 +26,18 @@ class Game:
         strict: If one miss closes the page and the seal has to be touched again
         after: Units a second the key runs after a hit
         look: Seconds between two pictures
+        fade: Seconds the page comes with an empty bar and a key at rest
+        flash: Seconds the whole bar is lit after a miss
+        veil: Seconds the button is not seen after a hit
+        plain: If a zone that was met looks as before
     """
 
-    def __init__(self, pid, monkeypatch, delay=.15, age=.06, strict=False, after=None, look=.18, seed=0, stuck=False):
+    def __init__(self, pid, monkeypatch, delay=.15, age=.06, strict=False, after=None, look=.18, seed=0, stuck=False,
+                 fade=.5, flash=0., veil=0., plain=False):
         self.speed, self.zones = lock.LOCKS[pid]
         self.delay, self.age, self.strict, self.after, self.look_ = delay, age, strict, after, look
         self.random, self.stuck = random.Random(seed), stuck
+        self.fade, self.flash, self.veil, self.plain, self.lit, self.veiled = fade, flash, veil, plain, 0., 0.
         self.now, self.shown, self.unlocked, self.opened = 1000., False, False, 0
         self.presses, self.touches, self.clicks = 0, [], []
         monkeypatch.setattr(lock.time, 'time', lambda: self.now)
@@ -44,7 +50,7 @@ class Game:
         self.open()
 
     def open(self):
-        self.shown, self.met, self.opened, self.keyed = True, set(), self.opened + 1, (self.now, 0.)
+        self.shown, self.met, self.opened, self.keyed = True, set(), self.opened + 1, (self.now + self.fade, .25)
 
     def click(self, button):
         self.clicks.append(str(button))
@@ -59,13 +65,14 @@ class Game:
     def place(self, when):
         """Units upwards from the middle, at a time of the game"""
         begun, at = self.keyed
-        return lock.LINE / 2. * float(lock.wave(at + (when - begun) * self.speed / (2. * lock.LINE)))
+        return lock.LINE / 2. * float(lock.wave(at + max(when - begun, 0.) * self.speed / (2. * lock.LINE)))
 
     def press(self, when):
         self.presses += 1
         place = self.place(when)
         hit = {z for z in self.zones if abs(z[0] - place) <= z[1] / 2.} - self.met
         self.met |= hit
+        self.lit, self.veiled = (self.lit, when + self.veil) if hit else (when + self.flash, self.veiled)
         if hit and self.after:
             self.keyed, self.speed = (when, self.keyed[1] + (when - self.keyed[0]) * self.speed / (2 * lock.LINE)
                                       ), self.after
@@ -89,10 +96,12 @@ class Game:
     def draw(self, when):
         image = np.full((720, 1280, 3), 190, np.uint8)
         image[113:605, 932:955] = DARK
-        for zone in self.zones:
+        for zone in self.zones if when >= self.keyed[0] or self.met else ():
             top, bottom = (round(lock.MIDDLE - (zone[0] + side * zone[1] / 2.) * lock.UNIT) for side in (1, -1))
-            image[top:bottom, 936:952] = (250, 214, 120) if zone in self.met else BLUE
-        for button in (LOCK_CHECK, LOCK_CLOSE):
+            image[top:bottom, 936:952] = (250, 214, 120) if zone in self.met and not self.plain else BLUE
+        if when < self.lit:
+            image[113:605, 932:955] = 255, 120, 120
+        for button in (LOCK_CHECK, LOCK_CLOSE)[when < self.veiled:]:
             x1, y1, x2, y2 = get_button(button).templates[0].area
             image[y1:y2, x1:x2] = get_button(button).templates[0].image
         ring = get_button(LOCK_KEY).templates[0].image
@@ -103,7 +112,7 @@ class Game:
 
     def loop(self, skip_first=True, timeout=None):
         end = self.now + getattr(timeout, 'limit', timeout)
-        if not skip_first and self.device.image is not None:
+        if skip_first and self.device.image is not None:
             yield
         while self.now < end:
             self.screenshot()
@@ -140,12 +149,41 @@ def test_every_sealed_chest_has_its_lock():
 @pytest.mark.parametrize('pid', sorted(lock.LOCKS))
 @pytest.mark.parametrize('kwargs', [
     dict(), dict(strict=True), dict(delay=.2, strict=True), dict(delay=.08), dict(after=180), dict(after=1000),
-    dict(look=.35, delay=.25)])
+    dict(look=.35, delay=.25), dict(flash=.9, veil=.8), dict(flash=.9, delay=.2, strict=True), dict(fade=1.5)])
 def test_the_lock_opens(monkeypatch, pid, kwargs):
     game = Game(pid, monkeypatch, seed=pid, **kwargs)
     game.screenshot()
     assert lock.pick_lock(game, minigame_spec(pid)) == DONE
     assert game.unlocked and str(LOCK_CLOSE) not in game.clicks
+
+
+@pytest.mark.parametrize('pid', sorted(lock.LOCKS))
+def test_a_zone_that_looks_as_before_when_met(monkeypatch, pid):
+    game = Game(pid, monkeypatch, seed=pid, plain=True)
+    game.screenshot()
+    assert lock.pick_lock(game, minigame_spec(pid)) == DONE and game.unlocked
+
+
+def test_an_effect_on_the_bar_is_no_hit(monkeypatch):
+    game = Game(20098, monkeypatch, flash=1.5, delay=.6)
+    game.screenshot()
+    seen = []
+    judge = lock.Lock._judge
+
+    def judged(self, new, colours, sure):
+        judge(self, new, colours, sure)
+        seen.append(self.met <= game.met)
+
+    monkeypatch.setattr(lock.Lock, '_judge', judged)
+    lock.pick_lock(game, minigame_spec(20098))
+    assert seen and all(seen)
+
+
+def test_an_unknown_page_is_not_taken_for_an_open_lock(monkeypatch):
+    game = Game(20098, monkeypatch)
+    game.screenshot()
+    game.is_in_main = lambda: False
+    assert lock.pick_lock(game, minigame_spec(20098)) == FAILED
 
 
 def test_a_lock_that_never_answers_is_left_by_the_x(monkeypatch):
@@ -172,3 +210,17 @@ def test_the_page_of_20098():
         assert np.median(image[top:bottom, 940:947]) > 200
         assert (lock.zone_colour(image, zone, 582.) > 200).all()
         assert image[top - 12:top - 8, 940:947].max() < 180
+
+
+def test_the_page_while_it_comes():
+    """20098 12-28: the padlock is up, the bar has no zones yet and the key stands still. Nothing is taken from that"""
+    first = cv2.cvtColor(cv2.imread('collection/explore/chest_lock/fade.webp'), cv2.COLOR_BGR2RGB)
+    page = cv2.cvtColor(cv2.imread('collection/explore/chest_lock/low.webp'), cv2.COLOR_BGR2RGB)
+    assert get_button(LOCK_CHECK).match(first) and lock.key_row(first) == pytest.approx(355., abs=2.)
+    opened = lock.Lock(None, 20098, .12)
+    for n in range(3):
+        opened.look(first, 1000. + .1 * n)
+    assert opened.fresh is None and not opened.key.seen
+    opened.look(page, 1001.)
+    opened.look(page, 1001.2)
+    assert np.abs(opened.fresh - (215, 230, 245)).max() < 4 and len(opened.key.seen) == 1

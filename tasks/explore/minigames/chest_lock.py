@@ -50,8 +50,16 @@ FIT = 12.
 LATE = (.12, .16, .08, .2, .04, .24, .28, .32)
 # Seconds from an order to its touch at least, and after a touch until the page has settled
 AHEAD, SETTLED = .12, .6
-# How far one of the colours of a zone is from what it was once it was met
-MET = 18.
+# How much brighter than the bar all colours of its zones are at least: 73 and more on 20098. The page comes with an
+# empty bar first, the key at rest beside it
+BRIGHT = 35.
+# How far one of the colours of a zone, or of the bar, is from what it was once something became of it. With the key all
+# over the bar it was 14 at most for the zones and 1 for the bar (20098 12-28)
+MET = 24.
+# Seconds after a touch in which the bar has to tell what became of it
+TOLD = 2.5
+# Seconds without the page of the lock and without the world until it is left: a hit may draw over the button
+AWAY = 6.
 # Seconds for one opening of the page, and how often it is opened
 OPEN, OPENED = 45., 6
 
@@ -150,6 +158,20 @@ def zone_colour(image, zone, key):
     return np.median(image[rows, BAR[0]:BAR[1]].reshape(-1, 3), axis=0)
 
 
+def bar_rows(image, zones, key):
+    """
+    Returns:
+        np.ndarray: Colour of each row of the bar beside its zones, nan where the key hides it
+    """
+    rows = np.arange(125, 595)
+    colours = np.median(image[rows, BAR[0]:BAR[1]], axis=1)
+    if key is not None:
+        colours[np.abs(rows - key) <= HIDES] = np.nan
+    for top, bottom in (zone_rows(z) for z in zones):
+        colours[(top - 12 < rows) & (rows < bottom + 12)] = np.nan
+    return colours
+
+
 def next_late(late):
     """The one of LATE after the nearest to it"""
     near = min(range(len(LATE)), key=lambda n: abs(LATE[n] - late))
@@ -163,9 +185,16 @@ class Lock:
         self.ui, self.pid, self.late = ui, pid, late
         speed, self.zones = LOCKS[pid]
         self.key = Key(speed)
-        self.colours, self.met = {}, set()
+        # Met by the pictures
+        self.met = set()
+        # Colours of the bar and of a zone that is still to be met, None until the page has come
+        self.bar = self.fresh = None
+        # Presses for each zone
+        self.tries = dict.fromkeys(self.zones, 0)
         # The last touch: (when it reaches the game by the pictures, zone, if the key runs up then), None once judged
         self.touch, self.presses = None, 0
+        # What the last picture after it said
+        self.said = None
 
     def look(self, image, when):
         """
@@ -177,23 +206,33 @@ class Lock:
             return
         row = key_row(image)
         colours = {z: zone_colour(image, z, row) for z in self.zones}
+        bar = bar_rows(image, self.zones, row)
+        seen = [c for c in colours.values() if c is not None]
+        if self.fresh is None:
+            # The key stands still while the page comes, its pictures would spoil the fit
+            dark = np.nanmedian(bar, axis=0)
+            if row is not None and len(seen) >= 2 and all((c - dark).min() >= BRIGHT for c in seen):
+                self.bar, self.fresh = bar, np.median(seen, axis=0)
+            return
+        off = {z: c is not None and float(np.abs(c - self.fresh).max()) > MET for z, c in colours.items()}
         if self.touch:
-            if colours[self.touch[1]] is None:
+            new = {z for z in self.zones if off[z] and z not in self.met}
+            # A touch meets one zone at most, more is an effect, and so is another colour of the bar. The same has to be
+            # seen twice
+            sure = (len(new) <= 1 and new == self.said and colours[self.touch[1]] is not None
+                    and np.nanmedian(np.abs(bar - self.bar)) <= MET)
+            self.said = new
+            if not sure and when < self.touch[0] + TOLD:
                 return
-            self._judge(colours)
-        for zone, colour in colours.items():
-            if colour is not None:
-                self.colours.setdefault(zone, colour)
+            self._judge(new if sure else set(), colours, sure)
         if row is not None:
             self.key.add(when, row)
 
-    def _judge(self, colours):
-        (_, zone, up), self.touch = self.touch, None
-        new = {z for z, colour in colours.items() if z not in self.met and colour is not None and z in self.colours
-               and np.abs(colour - self.colours[z]).max() > MET}
-        before, after = self.colours[zone].astype(int), colours[zone].astype(int)
+    def _judge(self, new, colours, sure):
+        (_, zone, up), self.touch, self.said = self.touch, None, None
         logger.info(f'T17 pl={self.pid}: press {self.presses} at {zone[0]}, {self.late:.2f}s ahead, met '
-                    f'{[z[0] for z in new]}, its colour {before} -> {after}')
+                    f'{[z[0] for z in new]}{"" if sure else ", not sure"}, the zones are '
+                    f'{[None if c is None else [int(v) for v in c] for c in colours.values()]}')
         self.met |= new
         if zone not in new:
             # Met beside it: that tells how much too early or too late. Else another try
@@ -204,18 +243,20 @@ class Lock:
 
     def act(self, now):
         """
-        Presses for the next zone. The longest comes first: the delay matters least there.
+        Presses for the next zone. The longest comes first: the delay matters least there. After two
+        presses at each of them in vain the others have their turn, a zone that was met may look as before.
 
         Returns:
             bool: If a touch was sent
         """
-        left = [z for z in self.zones if z not in self.met and z in self.colours]
-        if self.touch or self.key.start is None or not left:
+        left = [z for z in self.zones if z not in self.met]
+        if self.fresh is None or self.touch or self.key.start is None or not left:
             return False
-        zone = max(left, key=lambda z: z[1])
+        zone = max(left, key=lambda z: (-(self.tries[z] // 2), z[1]))
         when = self.key.times(zone[0], now + AHEAD + self.late)[0]
         self.ui.joystick.tap(BUTTON, delay_ms=round((when - self.late - time.time()) * 1000))
         self.presses += 1
+        self.tries[zone] += 1
         self.touch = when, zone, bool(self.key.row(when + .01) < self.key.row(when))
         return True
 
@@ -254,18 +295,21 @@ def _play(ui, pid, late):
     Returns:
         Lock | None: What was done until the page went away, None if it had to be left
     """
-    lock, gone = Lock(ui, pid, late), 0
+    lock, world, away = Lock(ui, pid, late), 0, None
     ui.device.screenshot_interval_set(.1)
     try:
         for _ in ui.loop(skip_first=False, timeout=OPEN):
             if not is_lock_open(ui) or ui.appear(POPUP_CONFIRM):
-                gone += 1
-                if gone >= 3:
+                away = away or time.time()
+                world = world + 1 if ui.is_in_main() else 0
+                if world >= 2:
                     logger.info(f'T17 pl={pid}: the page is gone after {lock.presses} presses, {len(lock.met)} of '
                                 f'{len(lock.zones)} zones seen met')
                     return lock
+                if time.time() - away >= AWAY:
+                    break
                 continue
-            gone = 0
+            world, away = 0, None
             ui.device.stuck_record_clear()
             lock.look(ui.device.image, getattr(ui.device, 'frame_time', None) or time.time())
             lock.act(time.time())
@@ -311,7 +355,10 @@ def pick_lock(ui, spec):
             return FAILED
         row = _row_again(ui)
         if row is None:
-            return DONE if ui.is_in_main() else FAILED
+            if ui.is_in_main():
+                return DONE
+            leave_lock(ui)
+            return FAILED
         # The page closed on the last touch before its zone was looked at
         late = next_late(lock.late) if lock.touch else lock.late
         logger.info(f'T17 pl={spec.id}: lock {n + 1} did not open, the seal is there again')
