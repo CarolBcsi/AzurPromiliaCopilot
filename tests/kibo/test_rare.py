@@ -740,6 +740,38 @@ class TestGuard:
         seen.level = 'Lv.43'
         assert not main.rare_alone()
 
+    @pytest.mark.parametrize('texts, found', [
+        # 12-28: the level of an elite stands farther right, 林蓬蓬 of Lv.57 fought with it
+        (('6 Lv.55 ELITE',), 0), (('Lv.55',), 0), (('6 Lv.55 ELITE', 'Lv.57'), 0), (('Lv.57', 'Lv.55 ELITE'), 1),
+        (('Lv.55', 'Lv.57'), None), (('Lv.55 ELITE', 'Lv.55 ELITE'), None), (('Lv.57 ELITE',), None)])
+    def test_bar_after_a_card(self, main, seen, monkeypatch, texts, found):
+        main._rare_level = 55
+        seen.bars = [(100 + 300 * n, 200, 80, 4) for n in range(len(texts))]
+        monkeypatch.setattr(special_catch, 'Ocr', lambda area, name: SimpleNamespace(
+            ocr_single_line=lambda image: texts[(area[0] + 2 - 100) // 300][:None if area[2] - area[0] > 80 else 5]))
+        assert not main.signs(), 'no card reached it, it has its plate'
+        main._rare_awake = True
+        assert [sign.body[0] for sign in main.signs()] == ([] if found is None else [140 + 300 * found])
+        # Its share is read too high on the bar of an elite, that could kill it. And nothing is hit next to another one
+        main._rare_share = .9
+        assert main.rare_alone() is (texts == ('Lv.55',)) and (main.rare_bar() is not None) is (texts == ('Lv.55',))
+
+    def test_bar_after_a_hit_that_was_not_measured(self, main, seen, monkeypatch):
+        """An effect hides its HP, its name is gone: cards fly at its bar all the same"""
+        main._rare_level, seen.level = 55, 'Lv.55'
+        main.rare_alone, main.is_field_locked_on, main.is_picture_late = lambda: True, lambda: True, lambda: False
+        main.field_attack, main.rare_settled = lambda taps: None, lambda seconds: 0.
+        main.rare_weaken()
+        seen.bars = [(600, 200, 80, 4)]
+        assert not main._rare_share and main._rare_hits == 1 and main.special_target() == ((640, 247), 'bar')
+
+    def test_its_plate_goes_before_its_marker(self, main, seen, monkeypatch):
+        monkeypatch.setattr(special_catch, 'marker_over_crosshair', lambda image, rare: SimpleNamespace(
+            point=(640, 250), distance=9))
+        assert main.special_target()[1] == 'marker'
+        seen.plates = [('星云伊欧', (700, 300))]
+        assert main.special_target() == ((678, 380), 'plate')
+
     def test_level(self, main, seen):
         seen.plates = [('星云伊欧', (640, 300))]
         assert main.rare_level() == 45
@@ -751,6 +783,194 @@ class TestGuard:
         assert RareSign((0, 0), (0, 0), '星云伊欧', width=29).is_plain
         assert not RareSign((0, 0), (0, 0), '星云伊欧', width=46).is_plain
         assert not RareSign((0, 0), (0, 0), '星彩星云伊欧', width=46).is_plain and not RareSign((0, 0), (0, 0)).is_plain
+
+
+class TestStepOff:
+    """12-28: 22 of 25 aims at 绒心布里尼 found nothing, it stood beside her"""
+
+    @pytest.fixture
+    def seen(self, main, monkeypatch):
+        """She stands at (100, 100) and looks to the north"""
+        seen = SimpleNamespace(sign=None, bars=[], markers=[], others=[], floor=lambda heading: 50., view=0.,
+                               runs=[], turns=[], known=True)
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image: [seen.sign] if seen.sign else [])
+        monkeypatch.setattr(special_catch, 'rare_markers', lambda image: seen.markers)
+        monkeypatch.setattr(special_catch, 'enemy_bars', lambda image: seen.bars)
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: seen.bars)
+        monkeypatch.setattr(special_catch, 'load_navmesh', lambda plane: SimpleNamespace(vertex_y=1, tags=1))
+        monkeypatch.setattr(special_catch, 'floor_ahead', lambda mesh, at, heading, metres, height=None: min(
+            seen.floor(heading), metres))
+
+        def others(image):
+            # World bearings of other kibo, in the picture up to 45 degrees off the view
+            off = [math.radians((bearing - seen.view + 180) % 360 - 180) for bearing in seen.others]
+            return [SimpleNamespace(icon=(640 + special_catch.VIEW_FOCAL * math.tan(a), 300), name='木兜兜')
+                    for a in off if abs(a) < math.radians(45)]
+
+        monkeypatch.setattr(special_catch, 'guard_plates', others)
+        monkeypatch.setattr(special_catch, 'has_label', lambda image, plate: True)
+        monkeypatch.setattr(special_catch, 'plate_name', lambda image, plate: plate.name)
+        main.__dict__['minimap'] = SimpleNamespace(plane=CITY, position=(100., 100.))
+        main.__dict__['joystick'] = SimpleNamespace(
+            camera=None, hold=lambda heading, seconds, run: seen.runs.append(
+                (heading, seconds * special_catch.SEARCH_RUN)))
+        main.device.screenshot = lambda: None
+        main.is_field_combat = lambda: False
+        main.special_step = main.special_here = main.special_turn = lambda *args: None
+        main.special_camera = lambda camera: camera
+        main.nav_height_here = lambda position: 10.
+        main.field_search_fix = lambda seconds: SimpleNamespace(
+            position=(100., 100.), camera=0.) if seen.known else None
+
+        def look(turn):
+            seen.turns.append(turn)
+            seen.view += turn
+            return True
+
+        main.special_look_aside = look
+        return seen
+
+    @staticmethod
+    def sign(x, scale):
+        return RareSign((x, 290), (x, 400), '绒心布里尼', width=40, scale=scale)
+
+    @pytest.mark.parametrize('x, scale', [
+        # As measured before the empty aims
+        (532, 2.8), (448, 1.97), (810, 1.71), (640, 1.48), (655, 2.8), (864, 2.27), (502, 3.22), (412, 2.8),
+        (808, 2.12), (443, 2.27), (953, 1.96), (754, 3.22)])
+    def test_away_from_it(self, main, seen, x, scale):
+        seen.sign = self.sign(x, scale)
+        assert main.rare_step_off(False)
+        (heading, metres), = seen.runs
+        end = 100 + metres * math.sin(math.radians(heading)), 100 + metres * math.cos(math.radians(heading))
+        assert 8 <= math.dist(end, main._special_at) <= 10 and metres <= 12
+        assert abs((heading - seen.view + 180) % 360 - 180) <= special_catch.RARE_STEP_VIEW, 'she sees where she goes'
+
+    @pytest.mark.parametrize('scale, empty, steps', [
+        (.98, False, False), (1.12, False, False), (1.29, False, True), (.98, True, False), (1.12, True, True)])
+    def test_near_enough(self, main, seen, scale, empty, steps):
+        seen.sign = self.sign(640, scale)
+        assert main.rare_step_off(empty) is steps is bool(seen.runs)
+
+    def test_without_its_plate(self, main, seen):
+        assert not main.rare_step_off(False)
+        seen.markers = [SimpleNamespace(point=(640, 300), side='', distance=12)]
+        assert not main.rare_step_off(True), 'its marker shows from 10 m on'
+        seen.markers = []
+        assert main.rare_step_off(True)
+        assert len(seen.runs) == 1 and abs(seen.runs[0][0] - 180) < 1, 'straight back'
+
+    def test_not_in_a_fight(self, main, seen):
+        seen.sign, seen.bars = self.sign(532, 2.8), [EnemyBar(600, 200, 80, 4)]
+        assert not main.rare_step_off(True) and not seen.runs and not seen.turns
+
+    def test_a_fight_that_begins_meanwhile(self, main, seen):
+        """No bar yet, the game tells of it. Or it begins while she looks where to go"""
+        seen.sign, main.is_field_combat = self.sign(640, 1.29), lambda: True
+        assert not main.rare_step_off(True) and not seen.runs and not seen.turns
+        main.is_field_combat = lambda: bool(seen.turns)
+        assert not main.rare_step_off(True) and not seen.runs and seen.turns
+
+    def test_it_follows_her_each_time(self, main, seen, monkeypatch):
+        """The steps end, and she is still near its place"""
+        at, aims, places = [100., 100.], [], []
+        main.field_search_fix = lambda seconds: SimpleNamespace(position=tuple(at), camera=seen.view)
+
+        def hold(heading, seconds, run):
+            for n, part in enumerate((math.sin, math.cos)):
+                at[n] += seconds * special_catch.SEARCH_RUN * part(math.radians(heading))
+            seen.view, seen.sign = heading, self.sign(640, 2.8)
+            places.append(tuple(at))
+
+        main.joystick.hold, seen.sign = hold, self.sign(640, 2.8)
+        main.special_throw = lambda throws, min_rate: aims.append(len(places)) or 'none'
+        main.special_approach = lambda around=False: 'sign' if len(aims) < 20 else None
+        main.special_gone, main.throws_log = lambda: len(aims) >= 20, []
+        main.special_name_thrown = main.rare_calmed = lambda *args: None
+        main.is_hp_bar, main.hp_ratio = lambda: False, lambda: 1.
+        assert main._special_catch() == 'gone' and len(aims) == 20
+        assert len(places) == special_catch.RARE_STEPS and aims[:7] == [1, 2, 3, 4, 5, 6, 6]
+        assert max(math.dist(place, (100., 100.)) for place in places) <= special_catch.RARE_ROAM
+
+    def test_two_layers(self, main, seen, monkeypatch):
+        """Hers is not known: that of the place it belongs to"""
+        seen.sign, at = self.sign(532, 2.8), []
+        monkeypatch.setattr(special_catch, 'floor_ahead', lambda mesh, here, heading, metres, height=None: at.append(
+            height) or (metres if height == 239. else 0.))
+        monkeypatch.setattr(special_catch, 'rare_height', lambda plane, position: 239.)
+        assert not main.rare_step_off(False) and set(at) == {10.}
+        main.nav_height_here = lambda position: None
+        assert main.rare_step_off(False)
+
+    def test_not_without_her_place(self, main, seen):
+        seen.sign, seen.known = self.sign(532, 2.8), False
+        assert not main.rare_step_off(True) and not seen.runs and not seen.turns
+
+    def test_no_edge_and_no_other_kibo(self, main, seen):
+        seen.sign = self.sign(640, 2.8)
+        # It is right behind her: ahead is the way off. There the ground ends
+        seen.floor = lambda heading: 3. if min(heading, 360 - heading) < 20 else 50.
+        assert main.rare_step_off(False)
+        first = seen.runs.pop()[0]
+        assert 20 <= min(first, 360 - first) <= 40
+        # And a 林蓬蓬 stands on that one
+        seen.others, seen.view = [first], 0.
+        assert main.rare_step_off(False)
+        assert abs((seen.runs.pop()[0] - first + 180) % 360 - 180) > special_catch.RARE_STEP_ASIDE
+        # Nowhere: she stays and faces it again
+        faced = []
+        main.special_turn = lambda: faced.append(main._special_at)
+        seen.others, seen.view = list(range(0, 360, 20)), 0.
+        assert not main.rare_step_off(False) and not seen.runs and faced
+        seen.floor = lambda heading: 3.
+        assert not main.rare_step_off(False) and not seen.runs
+
+    @pytest.fixture
+    def tries(self, main, monkeypatch):
+        """_special_catch() with aims that find nothing"""
+        done = []
+        monkeypatch.setattr(special_catch, 'enemy_bars', lambda image: [])
+        main.special_throw = lambda throws, min_rate: done.append('aim') or main.result
+        main.rare_step_off = lambda empty: done.append(('step', empty)) or main.steps
+        main.special_approach = lambda around=False: 'sign' if len(done) < 40 else None
+        main.special_gone = lambda: len(done) >= 40
+        main.special_name_thrown = main.special_step = main.rare_calmed = lambda *args: None
+        main.is_special_hidden = main.is_hp_bar = lambda: False
+        main.hp_ratio, main.throws_log, main.result, main.steps = lambda: 1., [], 'none', True
+        return done
+
+    def test_one_step_for_each_aim(self, main, tries):
+        assert main._special_catch() == 'gone'
+        steps = [n for n, row in enumerate(tries) if row != 'aim']
+        assert tries[0] == ('step', False) and tries[1] == 'aim' and tries[2] == ('step', True)
+        assert steps == list(range(0, 2 * special_catch.RARE_STEPS, 2)), 'so many in one catch'
+        assert tries.count('aim') >= 20 and not main._rare_cards
+
+    def test_far_enough(self, main, tries):
+        main.steps = False
+        assert main._special_catch() == 'gone'
+        assert tries[:4] == [('step', False), 'aim', ('step', True), 'aim'], 'the aim comes at once'
+
+    @pytest.mark.parametrize('result, awake', [('hit_failed', True), ('miss_refunded', False)])
+    def test_a_card_wakes_it(self, main, tries, result, awake):
+        main.result, main.throws_log = 'missed', [{'result': result}]
+        main._special_catch()
+        assert main._rare_awake is awake is bool(main._rare_cards)
+
+
+class TestEmptyTries:
+    """12-28: a whole try of ten aims in which no card flew at it was one of three"""
+
+    def test_bounded(self, main):
+        record = main.__dict__['rare_record'] = SimpleNamespace(rows={}, save=lambda: None)
+        record.row = lambda plane: record.rows.setdefault(plane, {'tries': 0})
+        left = []
+        for _ in range(rare_record.EMPTY_TRIES + CATCH_TRIES):
+            main.rare_count(CITY)
+            main.rare_count_empty(CITY)
+            left.append(record.rows[CITY]['tries'])
+        assert left == [0] * rare_record.EMPTY_TRIES + [1, 2, 3]
+        main.rare_count_empty(300000)
 
 
 class TestWeek:
