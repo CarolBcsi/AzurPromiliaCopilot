@@ -733,9 +733,9 @@ def _read_and_play(ui, spec, sign, holes):
     for _ in ui.loop(skip_first=False, timeout=9.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
+        attacked.watch(ui, spec)
         if ui.field_special_kibo() is not None or _close_plate(ui.device.image):
             return SKIP
-        attacked.watch(ui, spec)
         if ui.is_field_combat():
             previous = False
             continue
@@ -778,11 +778,12 @@ def _read_and_play(ui, spec, sign, holes):
     frames = 0
     blocked = False
     for _ in ui.loop(skip_first=False, timeout=17.):
-        if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
+        if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD):
             return FAILED
+        attacked.watch(ui, spec)
         if ui.field_special_kibo() is not None:
             return SKIP
-        if ui.field_kibo_plates() or _close_plate(ui.device.image):
+        if ui.is_field_combat() or ui.field_kibo_plates() or _close_plate(ui.device.image):
             # Do not move or strike on a plate, even a single frame. A transient
             # plate during the countdown must not hand the game to overlay recovery.
             if not blocked:

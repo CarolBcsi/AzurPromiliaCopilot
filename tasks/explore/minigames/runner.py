@@ -2701,8 +2701,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     # True if a visit looked all round and saw neither the guards nor the chest, False if it saw one of them, None if it
     # ended before
     _mg_nobody = None
-    # Wild kibo attacked her before the round
-    _mg_attacked = False
+    # 'kibo' if wild ones attacked her before the round, 'special' if a special one was near then, None if nothing did
+    _mg_attacked = None
     # If the game showed that the round was won: the page of its result, or its counter with all there is. A solver that
     # only takes it for won, as the HUD went at the right moment, leaves it False
     _mg_proven = False
@@ -2890,8 +2890,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         try:
             return self._mg_run_solver(spec, solver)
         except attacked.Attacked:
-            attacked.leave(self, spec)
-            self._mg_attacked = True
+            self._mg_attacked = 'special' if attacked.leave(self, spec) else 'kibo'
             return SKIP
         finally:
             self._mg_attack_signs = None
@@ -2990,7 +2989,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         res = FAILED
         # A solver that knows the stars of a round sets them
         self._mg_stars = self._mg_stars_before = self._mg_ticked = self._mg_nobody = None
-        self._mg_proven = self._mg_attacked = False
+        self._mg_proven, self._mg_attacked = False, None
         # Reward chests seen closed at the end of the visit
         self._mg_chests = None
         try:
@@ -3151,7 +3150,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         record = getattr(self, '_active_route_record', None)
         if self._mg_attacked:
             if record is not None:
-                record.attacked(stop.target)
+                record.attacked(stop.target, last=self._mg_attacked == 'special')
             return res
         if res != DONE and self._mg_nobody:
             # Not played and lost, there was nobody to play

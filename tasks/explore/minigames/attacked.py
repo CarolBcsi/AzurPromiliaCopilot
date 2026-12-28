@@ -66,6 +66,9 @@ def leave(ui, spec):
     """
     Away without a strike, a lock-on or the own kibo, which comes out again only at the other landing.
 
+    Returns:
+        bool: If a special kibo is near as well, there is no second visit on this day then
+
     Pages:
         in: page_main, in a fight
         out: page_main, at another landing
@@ -73,8 +76,10 @@ def leave(ui, spec):
     logger.warning(f'小游戏 {spec.id}：还没开始就被野生奇波攻击，不还手，先离开，晚些再来 / '
                    f'Minigame {spec.id}: attacked by wild kibo before it began, nothing is hit back, away from here')
     ui.control_release()
+    special = ui.field_special_kibo() is not None
     follower = ui.__dict__.pop('_mg_follower_waits', False)
     if not ui.field_go_away():
         logger.warning(f'Minigame {spec.id}: no teleport away from the attack, the route goes on from here')
     if follower and ui.is_in_main():
         ui.follower_set(True)
+    return special

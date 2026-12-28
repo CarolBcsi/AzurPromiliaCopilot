@@ -475,16 +475,19 @@ class RouteRecord:
         today = server_day(time.time() if now is None else now)
         entry['nobody'] = sorted({*entry.get('nobody', []), today})[-NOBODY_DAYS:]
 
-    def attacked(self, target, now=None):
+    def attacked(self, target, now=None, last=False):
         """
         Wild kibo attacked before the round of a challenge began: not lost. Call it before skipped(). She comes back
         after the pause of a skipped one, and after ATTACKED_VISITS such visits the next day
+
+        Args:
+            last (bool): No other visit today, whatever was tried
         """
         entry = self.entries.setdefault(target.key, {'status': 'skipped', 'time': 0, 'until': 0})
         now = time.time() if now is None else now
         today = server_day(now)
         day, visits = entry.get('attacked', (today, 0))
-        entry['attacked'] = [today, visits + 1 if day == today else 1]
+        entry['attacked'] = [today, ATTACKED_VISITS if last else visits + 1 if day == today else 1]
         if self.below_three_stars(target):
             # skipped() leaves a won one as it is
             entry['until'] = max(int(now + SKIPPED_RETRY), self._attacked_until(target, now))

@@ -104,6 +104,17 @@ def test_attacked_she_leaves_and_comes_back_once_a_day(record, monkeypatch):
     assert record.available(target, now=NOON + DAY + 3600)
 
 
+def test_with_a_special_one_near_there_is_no_second_visit_and_a_restart_forgets_nothing(record, monkeypatch):
+    target = a_race()
+    ui = visitor(monkeypatch, target, lambda n: True, record)
+    ui.field_special_kibo = lambda: ('marker', 0., 0., 0.)
+    go(ui, target, record, NOON)
+    assert ui.done == ['release', 'teleport', SKIP]
+    record.save(now=NOON)
+    again = RouteRecord(record.file)
+    assert not again.available(target, now=NOON + 10 * 3600) and again.available(target, now=NOON + DAY)
+
+
 def test_a_won_challenge_visited_for_more_stars_rests_too(record, monkeypatch):
     target = a_race()
     record.entries[target.key] = {'status': 'done', 'time': 0, 'until': None, 'stars': 1}
@@ -174,6 +185,15 @@ def test_20268_attacked_at_the_board_nothing_is_struck_and_her_kibo_stays_away(m
     ui.field_go_away = lambda: sets.append('teleport') or True
     attacked.leave(ui, spec)
     assert sets == [False, 'teleport', True]
+
+
+def test_attacked_after_the_board_was_read(monkeypatch):
+    """Before the HUD of the round it is no lost round either"""
+    ui, spec, _ = board(monkeypatch, lambda n: ui.device.click.called)
+    monkeypatch.setattr(runner_mod, 'find_safe_interact_row', lambda image, keywords: ('阅读', 'sign'))
+    with pytest.raises(attacked.Attacked):
+        mole.observe_mole(ui, spec)
+    ui.device.click.assert_called_once_with('sign')
 
 
 def test_attacked_while_going_round_an_object(monkeypatch):
