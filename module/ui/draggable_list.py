@@ -343,6 +343,12 @@ class DragList:
             self.wait_until_still(main, after, late=Timer(0.4, count=2))
             after = main.image_crop(self.area)
             shift = view_shift(before, after, distances, vertical=self.vertical, finger=finger)
+        # The last few pixels at an edge are too little to keep scrolling, but count on the way back.
+        if shift is not None and self.offset is not None:
+            if self.direction in ('up', 'left'):
+                # on is where the picture goes down (to the right)
+                shift = -shift
+            self.offset += shift
         if shift is not None and abs(shift) <= VIEW_STILL_PX:
             logger.attr(self.name, 'not moved')
             return None
@@ -359,10 +365,6 @@ class DragList:
             logger.attr(self.name, 'moved, no telling how far')
             self.offset = None
             return 0
-        if self.direction in ('up', 'left'):
-            # on is where the picture goes down (to the right)
-            shift = -shift
-        self.offset += shift
         logger.attr(self.name, f'moved {shift} to {self.offset}')
         return shift
 
