@@ -116,6 +116,9 @@ class BoxKibo:
         Take over what only the 放生 mode shows, as it was seen of the kibo recorded for this slot. With another score
         it was raised or evolved since, or another one of its line stands here now: the marks stay, but it counts as
         not looked at until the next look. One of another line takes over nothing.
+
+        特殊 is never taken off again, not even by a look that shows no pill, which may be drawn late or lie under
+        another one. So a kibo of the same line that takes the slot of such a one is protected for good.
         """
         if old is None or self.species_id and old.species_id \
                 and self.species_id not in {old.species_id, *(s.id for s in family_chain(old.species_id))}:
