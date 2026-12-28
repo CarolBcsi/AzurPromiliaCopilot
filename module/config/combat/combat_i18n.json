@@ -1309,6 +1309,20 @@
         "name": "低難易度の初回クリア回収",
         "help": "勝てる最高難易度に未クリアのステージがなくなったら、繰り返し周回する前に低い難易度の未クリアステージへ挑戦します。星の報酬は各ステージ1回だけで、クリアのたびに晶鍵石を1個消費し、低い難易度の宝箱は装備の質も下がります。OFF のときは勝てる最高難易度だけを周回します。"
       }
+    },
+    "SurpriseFights": {
+      "zh-CN": {
+        "name": "惊喜关卡每天次数",
+        "help": "关卡为“自动”时，惊喜关卡开着就去打，每天最多打这么多场，没打完或打输的也算一场，0 为不打。只用异辉晶钥石，不占用晶钥石和上面的“每天次数”；钥石不够时不打，也不会购买"
+      },
+      "en-US": {
+        "name": "Surprise Stages per Day",
+        "help": "With the stage set to Auto, open surprise stages are fought, at most this many fights a day. Fights that are lost or cut off count too, 0 for none. They use only their own keys (异辉晶钥石), not the keys or the runs of the regular stages. Without enough keys nothing is started, and none are bought"
+      },
+      "ja-JP": {
+        "name": "緊急ステージの1日の回数",
+        "help": "ステージが「自動」のとき、出現中の緊急ステージに挑戦します。1日に挑戦する回数の上限です。敗北や中断も1回と数えます。0 で挑戦しません。異彩の晶鍵石だけを使い、通常ステージの晶鍵石や周回回数には影響しません。鍵が足りないときは挑戦せず、購入もしません。"
+      }
     }
   },
   "CrisisRunsToday": {

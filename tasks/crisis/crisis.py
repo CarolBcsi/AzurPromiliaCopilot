@@ -25,8 +25,12 @@ from tasks.crisis.keywords import CrisisStage
 OCR_CRISIS_TIER = (20, 85, 100, 560)
 # Stage rows of the selected tier
 OCR_CRISIS_ROWS = (190, 140, 570, 616)
-# Rows the page shows at once; a drag moves the list by about four, so that some rows are seen twice
-ROWS_SHOWN = 8
+# The page shows eight rows, 60 px apart, the last at 591; a drag moves the list by about four, so that some are seen
+# twice. A list whose last row ends above this has no more of them. By their place and not by their number: one row that
+# was not read made a full list a short one (12-29)
+ROWS_END = 500
+# Left of the badge 惊喜!! on the rows of surprise stages
+SURPRISE_BADGE = 480
 # Drags in one direction at most, the end of the list is told by its last row
 ROW_DRAGS = 5
 # Title of the stage card on the right, the card is a bit tilted
@@ -93,6 +97,10 @@ class Crisis(Combat):
     _crisis_direct = False
     # The game day whose limit the runs are for
     _crisis_day = None
+    # Of crisis_auto(), it counts the fights of surprise stages
+    _crisis_tiers = None
+    # 异辉晶钥石 before the surprise fight, None without one
+    _surprise_before = None
     # KeyRecord.pending() at the start of the task
     _crisis_pending = None
 
@@ -338,19 +346,20 @@ class Crisis(Combat):
             last = value
         return None
 
-    def keys_steady(self, old=None):
+    def keys_steady(self, old=None, currency=411):
         """
         Args:
+            currency (int): 411 for 晶钥石, 412 for 异辉晶钥石
             old (int): The balance before a fight that was paid: the counter may show it for a moment longer
 
         Returns:
-            int | None: 晶钥石 owned, read twice
+            int | None: Keys owned, read twice
 
         Pages:
             in: page_crisis
         """
         def read():
-            return self.ticket_read(411) if self.ui_page_appear(page_crisis) else None
+            return self.ticket_read(currency) if self.ui_page_appear(page_crisis) else None
 
         def read_new():
             value = read()
@@ -362,8 +371,8 @@ class Crisis(Combat):
         if keys is None:
             logger.warning('Crisis keys do not read the same twice')
         else:
-            logger.attr('CrisisKey411', keys)
-            self.config.CrisisKey.set(keys, error='cap')
+            logger.attr(f'CrisisKey{currency}', keys)
+            (self.config.CrisisKey if currency == 411 else self.config.CrisisKeySurprise).set(keys, error='cap')
         return keys
 
     def crisis_day_over(self):
@@ -402,14 +411,22 @@ class Crisis(Combat):
         return False
 
     def combat_resource_get(self):
-        if self.crisis_currency != 411 or not self.combat_claim or self.combat_cost <= 0:
+        if not self.combat_claim or self.combat_cost <= 0:
             return self.ticket_get('catalog')
-        keys = self.keys_steady()
+        keys = self.keys_steady(currency=self.crisis_currency)
         if keys is None:
             self._crisis_retry = True
             return None
         left = self.combat_remaining(keys)
         if not left:
+            return keys
+        if self.crisis_currency != 411:
+            # A won chest that the keys do not cover would be left there with its first clear (12-23: 3 for 2 keys)
+            if not self.crisis_price_right():
+                return None
+            if self._crisis_tiers is not None:
+                self._crisis_tiers.begin('crisis_surprise')
+            self._surprise_before = keys
             return keys
         if left < min(CHEST_MULTI_MAX, keys // self.combat_cost) and not self.crisis_price_right():
             return None
@@ -470,6 +487,20 @@ class Crisis(Combat):
         self._crisis_retry = after != unpaid
         return True
 
+    @staticmethod
+    def crisis_rows_ink(image):
+        """
+        Args:
+            image (np.ndarray): OCR_CRISIS_ROWS of a screenshot
+
+        Returns:
+            np.ndarray: Where the names are written: dark, those of surprise stages in violet (12-29: 146, 100, 204)
+        """
+        violet = (image.min(axis=2) < 150) & (image[..., 2].astype(int) - image[..., 1] > 60)
+        # The badge 惊喜!! at the end of the row has the same colour
+        violet[:, SURPRISE_BADGE - OCR_CRISIS_ROWS[0]:] = False
+        return (image.max(axis=2) < 150) | violet
+
     def crisis_rows_read(self):
         """
         Detection OCR leaves out every other row, so the rows are found by their dark text and read one by one.
@@ -478,8 +509,9 @@ class Crisis(Combat):
             list[BoxedResult]: Rows of the list on this screenshot from the top
         """
         x1, y1, x2, y2 = OCR_CRISIS_ROWS
+        ink = self.crisis_rows_ink(self.device.image[y1:y2, x1:x2])
         # The first characters, the names have at least five
-        dark = (self.device.image[y1:y2, x1 + 8:x1 + 110].max(axis=2) < 150).sum(axis=1) >= 2
+        dark = ink[:, 8:110].sum(axis=1) >= 2
         bands = []
         for y in np.flatnonzero(dark):
             if bands and y - bands[-1][1] <= 8:
@@ -490,9 +522,9 @@ class Crisis(Combat):
         for top, bottom in bands:
             if bottom - top < 9:
                 continue
-            top, bottom = y1 + int(top), y1 + int(bottom)
             # The name ends where only the dots of the leader are left, they cost it its last character
-            letters = (self.device.image[top:bottom + 1, x1:x2].max(axis=2) < 150).sum(axis=0) >= 4
+            letters = ink[top:bottom + 1].sum(axis=0) >= 4
+            top, bottom = y1 + int(top), y1 + int(bottom)
             boxes.append((x1, top - 6, min(x1 + int(np.flatnonzero(letters)[-1]) + 8, x2), bottom + 7))
         if not boxes:
             return []
@@ -548,6 +580,15 @@ class Crisis(Combat):
         disc = self.device.image[y - 8:y + 8, 164:180].astype(int)
         return float((disc.max(axis=2) - disc.min(axis=2)).mean()) > GRADE_SATURATION
 
+    def crisis_row_best(self, row):
+        """
+        Returns:
+            bool: If the disc shows S, the only violet grade: all stars of the stage are paid
+        """
+        y = row.center[1]
+        red, green, _ = self.device.image[y - 8:y + 8, 164:180].reshape(-1, 3).mean(axis=0)
+        return self.crisis_row_won(row) and red - green > 15
+
     def crisis_rows(self, tier):
         """
         Args:
@@ -581,7 +622,8 @@ class Crisis(Combat):
                 self.crisis_places = places
             # A list that is not full is not dragged; at the end of one its last row stays the same
             last = normalize_name(read[-1].ocr_text) if read else None
-            if len(read) < ROWS_SHOWN - 1 or last == edge or drags >= ROW_DRAGS or all(s in rows for s in regular):
+            if not read or read[-1].center[1] < ROWS_END or last == edge or drags >= ROW_DRAGS \
+                    or all(stage in rows for stage in regular):
                 break
             edge = last
             self.crisis_rows_drag()
@@ -675,7 +717,9 @@ class Crisis(Combat):
         logger.attr('CrisisStage', f'{stage.name} {stage.cn.strip()}')
         if not self.crisis_stage_set(stage):
             return False
+        self._surprise_before = None
         done = self._crisis_combat(limit)
+        self.crisis_surprise_paid()
         if done:
             self.combat_call_quests()
         tiers.result(key, stage.difficulty, self)
@@ -685,6 +729,26 @@ class Crisis(Combat):
         # The page was opened anew
         self.crisis_column, self.crisis_places, self.crisis_rows_still = {}, {}, False
         return bool(self.combat_claimed) and not self.combat_defeated
+
+    def crisis_surprise_paid(self):
+        """
+        A surprise stage that goes straight to MVP takes its key without a chest, as the regular ones do (12-28): the
+        keys tell that it was claimed
+
+        Pages:
+            in: page_crisis or page_main, after a fight
+        """
+        before = self._surprise_before
+        if before is None or self.combat_claimed or self.combat_defeated or self.combat_result != 'won':
+            return
+        if not self.ui_page_appear(page_crisis) and self.is_in_main():
+            self.ui_ensure(page_crisis)
+        after = self.keys_steady(old=before, currency=412)
+        if after is not None and 0 < before - after <= CHEST_MULTI_MAX:
+            self.combat_claimed = before - after
+            logger.info(f'Surprise stage without a chest: keys {before} before, {after} now')
+        else:
+            logger.warning(f'Surprise stage without a claim: keys {before} before, {after} now')
 
     def crisis_top(self):
         """
@@ -802,23 +866,101 @@ class Crisis(Combat):
         if not top:
             logger.warning('危机讨伐: no unlocked tier read, nothing is fought')
             return False
-        # A counter that is not read is unknown, not 0
-        surprise = self.ticket_get(currency=412) or 0
-        if surprise:
-            for tier in range(top, 0, -1):
-                if not surprise or turn_stopped(self.config):
-                    break
-                if not self.crisis_tier_set(ROMAN[tier]):
-                    continue
-                for stage in [stage for stage in self.crisis_rows(tier) if stage.kind == 'surprise']:
-                    cap = tiers.cap('crisis_surprise')
-                    if cap is not None and tier > cap or not tiers.fights_left('crisis_surprise'):
-                        continue
-                    self.crisis_fight(stage, tiers, 'crisis_surprise', limit=1)
-                    surprise = self.ticket_get(currency=412) or 0
-                    if not surprise or turn_stopped(self.config) or not self.crisis_tier_set(ROMAN[tier]):
-                        break
+        self._crisis_tiers = tiers
+        # The run of the day first: a surprise stage is open for 8 hours, and its fight may be a long one
+        read = self.crisis_regular(tiers, top)
+        self.crisis_surprise(tiers, top)
+        self._crisis_tiers = None
+        return read
 
+    def crisis_card(self, tier):
+        """
+        Returns:
+            CrisisStage | None: The stage of this tier whose card shows
+
+        Pages:
+            in: page_crisis, tier selected
+        """
+        text = [normalize_name(r.ocr_text) for r in
+                Ocr(OCR_CRISIS_TITLE, name='CrisisTitle').detect_and_ocr(self.device.image)]
+        for stage in CrisisStage.all():
+            if stage.difficulty == tier and any(
+                    normalize_name(name) in line for name in (stage.cn, stage.jp) if name for line in text):
+                return stage
+        return None
+
+    def crisis_surprise_open(self, tier):
+        """
+        Returns:
+            dict[CrisisStage, bool]: Surprise stages of the tier that are open, and if their grade is S. They stand
+                above the others, the first one is selected with its tier
+
+        Pages:
+            in: page_crisis, tier selected
+        """
+        card = None
+        for _ in self.loop(timeout=3):
+            # The card of the tier before stays for a moment
+            card = self.crisis_card(tier)
+            if card is not None:
+                break
+        self.crisis_rows_wait()
+        stages = [stage for stage in CrisisStage.all() if stage.difficulty == tier and stage.kind == 'surprise']
+        found = self.crisis_rows_match(self.crisis_rows_read(), stages)
+        out = {stage: stage in found and self.crisis_row_best(found[stage])
+               for stage in stages if stage == card or stage in found}
+        logger.attr('CrisisSurprise', [f'{stage.cn.strip()}{" S" if best else ""}' for stage, best in out.items()])
+        return out
+
+    def crisis_surprise_left(self, tiers):
+        """
+        Returns:
+            int: Fights of surprise stages that Crisis.SurpriseFights leaves for today
+        """
+        return max(self.config.Crisis.SurpriseFights - tiers.begun('crisis_surprise'), 0)
+
+    def crisis_surprise(self, tiers, top):
+        """
+        The surprise stages while their own keys last. They do not count as runs of the day. They stay open after a
+        win, and each pays the same chest: one below S first, once, for the stars it has left (12-29: 拿它们热身 with
+        609 s as its best), then the one with S for the other keys, it is the faster one.
+
+        Args:
+            tiers (TierMemory):
+            top (int): The highest unlocked tier
+
+        Pages:
+            in: page_crisis
+            out: page_crisis
+        """
+        # A counter that is not read is unknown, not 0
+        keys = self.ticket_get(currency=412) or 0
+        fought, failed = set(), set()
+        # They open in the tier of the world level (dungeon_crisiscrusade_surprise), one opened before it rose is below
+        for tier in range(top, max(top - 2, 0), -1):
+            while keys and self.crisis_surprise_left(tiers) and not turn_stopped(self.config) \
+                    and not self.crisis_day_over() and tiers.fights_left('crisis_surprise'):
+                cap = tiers.cap('crisis_surprise')
+                if cap is not None and tier > cap or not self.crisis_tier_set(ROMAN[tier]):
+                    break
+                stages = {stage: best for stage, best in self.crisis_surprise_open(tier).items()
+                          if stage not in failed}
+                if not stages:
+                    break
+                stage = min(stages, key=lambda stage: 1 if stages[stage] else 2 * (stage in fought))
+                fought.add(stage)
+                if not self.crisis_fight(stage, tiers, 'crisis_surprise', limit=1):
+                    # Not a second time in this visit
+                    failed.add(stage)
+                keys = self.ticket_get(currency=412) or 0
+
+    def crisis_regular(self, tiers, top):
+        """
+        The regular stages of crisis_auto()
+
+        Returns:
+            bool: False if the keys could not be read, look again
+        """
         if not self.crisis_settle():
             return True
         keys = self.ticket_get(currency=411)
@@ -915,7 +1057,7 @@ class Crisis(Combat):
             if not self.crisis_auto() or self._crisis_retry or self.crisis_day_over():
                 self.config.task_delay(minute=RETRY, server_update=True)
                 return
-            if self.config.CrisisKeySurprise.Value > 0:
+            if self.config.CrisisKeySurprise.Value > 0 and self.crisis_surprise_left(TierMemory(self.config)):
                 # A surprise stage opens while playing and stays for 8 hours: another look today
                 self.config.task_delay(minute=SURPRISE_LOOK, server_update=True)
             else:

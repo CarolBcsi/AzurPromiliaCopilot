@@ -154,6 +154,7 @@ class Crisis(a.GroupBase):
     KeyUse: LITERAL_Crisis_KeyUse = 'auto'
     DailyRuns: e.Annotated[int, m.Meta(ge=0, le=10)] = 1
     LowerFirstClears: bool = False
+    SurpriseFights: e.Annotated[int, m.Meta(ge=0, le=10)] = 2
 
 
 class CrisisRunsToday(a.DashboardAmount):
