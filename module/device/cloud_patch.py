@@ -309,7 +309,9 @@ APC_RUNTIME_JS = r"""
   // The track of the connection that was given up last
   let oldTrack = null;
 
-  function recoverStream() {
+  function recoverStream(onlyIdle = false) {
+    // A pointerup on the held star-link button throws the card. Its owner decides when to release it.
+    if (onlyIdle && activeContacts.size) return 'busy';
     const v = findVideoEl();
     oldTrack = videoTrack(v);
     if (v && v.tagName === 'VIDEO') {

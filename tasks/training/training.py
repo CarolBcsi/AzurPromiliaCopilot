@@ -203,6 +203,7 @@ class TrainingFight(ObjectiveFight, Combat):
     combat_auto_exists = False
     combat_manual_reason = '入门训练: a lesson is fought by hand, step by step'
     combat_stall = LESSON_STALL
+    combat_exit_question = '确定退出副本？'
 
     def is_combat_ready(self):
         return self.appear(TRAINING_START) or self.ui_page_appear(page_training)

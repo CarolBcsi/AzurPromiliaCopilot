@@ -39,6 +39,7 @@ from module.base.button import ClickButton, get_button
 from module.base.frames import save_frame
 from module.base.words import has_any_word
 from module.device.control import TouchBuilder
+from module.exception import GameNotRunningError
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.combat.enemy import elite_bars, enemy_bars
@@ -1016,6 +1017,19 @@ class KiboCatchUI(UI):
                 number = known[index][1]
             else:
                 number = self._starlink_card_number(image, index, button.area, selected)
+                if selected and fam in FAMILIES:
+                    prior = known[index][1] if known else None
+                    # The border of an expanded blue card made 37 read as 837, or the tens digit vanished.
+                    # Check a possible extra digit even on the first look, before there is a stock reading.
+                    if prior is None or number not in (prior, prior - 1):
+                        checked = self._card_number_up(image, index, button.area, selected)
+                        if prior is None:
+                            # A clipped leading digit must not turn into a cached shortage on the first look.
+                            number = checked if 0 < checked <= number else 0
+                        elif checked in (prior, prior - 1):
+                            number = checked
+                        elif checked != number:
+                            number = 0
             slots.append(CardSlot(index=index, family=fam, count=number, selected=selected,
                                   button=ClickButton(card, name=f'CARD_SLOT_{index}'), kind=kind))
         logger.attr('StarlinkCards', slots)
@@ -1062,20 +1076,22 @@ class KiboCatchUI(UI):
             count = (x1 - 4, y2 + 3, x2 + 6, y2 + 19)
         number = Digit(count, name=f'OCR_CARD_{index}').ocr_single_line(image)
         if (number <= 0 and not selected) or (selected and number in (0, 1)):
-            # Single digits (e.g. '2' on slot 4) can touch the bright card border at y2+3 and read as '二',
-            # and '11' on a selected card can clip one '1' inside `x1+1..x2-1`; retry with 3x white-text isolation.
-            x1c, y1c = max(x1 - (3 if selected else 4), 0), max(y2 + 5, 0)
-            x2c, y2c = min(x2 + (4 if selected else 6), image.shape[1]), min(y2 + 21, image.shape[0])
-            crop = image[y1c:y2c, x1c:x2c]
-            if crop.size:
-                up = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
-                _, mask = cv2.threshold(up.min(axis=2), 185, 255, cv2.THRESH_BINARY_INV)
-                up_num = Digit((0, 0, up.shape[1], up.shape[0]), name=f'OCR_CARD_{index}_UP').ocr_single_line(
-                    cv2.cvtColor(mask, cv2.COLOR_GRAY2RGB)
-                )
-                if number <= 0 or up_num >= 10:
-                    number = up_num
+            up_num = KiboCatchUI._card_number_up(image, index, area, selected)
+            if number <= 0 or up_num >= 10:
+                number = up_num
         return number
+
+    @staticmethod
+    def _card_number_up(image, index, area, selected):
+        # A digit can touch the bright card border or be clipped. Widen the crop and isolate white text at 3x.
+        x1, _, x2, y2 = area
+        crop = image[max(y2 + 5, 0):y2 + 21, max(x1 - (3 if selected else 4), 0):x2 + (4 if selected else 6)]
+        if not crop.size:
+            return 0
+        up = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        _, mask = cv2.threshold(up.min(axis=2), 185, 255, cv2.THRESH_BINARY_INV)
+        return Digit((0, 0, up.shape[1], up.shape[0]), name=f'OCR_CARD_{index}_UP').ocr_single_line(
+            cv2.cvtColor(mask, cv2.COLOR_GRAY2RGB))
 
     @staticmethod
     def card_choose(slots, card='cheapest', reserve=0, min_index=0, level=0):
@@ -1414,6 +1430,8 @@ class KiboCatchUI(UI):
                     # The last card was used up, it is 幻彩的星结卡 now
                     return None
                 continue
+            if selected[0].count <= 0:
+                continue
             if all(slot.count > 0 for slot in slots):
                 self._card_counts_keep(slots)
             return selected[0].count
@@ -1584,11 +1602,15 @@ class KiboCatchUI(UI):
     def aim_screenshot(self):
         """
         Raises:
-            AimStopped: See aim_check()
+            AimStopped: See aim_check(). A lost picture also goes through aim_stop before the game restarts.
         """
-        self.device.screenshot()
-        self.starlink_look()
-        self.aim_check()
+        try:
+            self.device.screenshot()
+            self.starlink_look()
+            self.aim_check()
+        except GameNotRunningError as error:
+            # The first look after pressing is still inside aim_hold, before its caller owns the finger.
+            raise AimStopped('video unavailable while aiming', hud='') from error
 
     def aim_stop(self, hold, stopped):
         """
@@ -1607,6 +1629,8 @@ class KiboCatchUI(UI):
         else:
             # It may still be open with a kibo locked: up on the red X throws nothing
             hold.cancel_x()
+            if isinstance(stopped.__cause__, GameNotRunningError):
+                raise stopped.__cause__ from None
 
     def aim_probe(self, hold, offset, settle=AIM_SETTLE):
         """
