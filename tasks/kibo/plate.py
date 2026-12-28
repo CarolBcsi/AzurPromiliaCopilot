@@ -202,7 +202,7 @@ FILL_SHARE = .75
 OWN_BAR = (501, 650, 778, 658)
 
 
-def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False):
+def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, tracker=True):
     """
     The plates of every wild kibo, also of a species that was never caught: by the 「Lv.」 at any size. A small picture
     first, on every second size, then the places that look like it at LEVEL_SEARCH: 90 ms, against 430 for every size
@@ -217,6 +217,7 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False):
         area (tuple): (x1, y1, x2, y2) to look in
         similarity (float): None for the similarity of KIBO_PLATE_LEVEL
         fine (bool): Every size in the first look too, 140 ms: where she stands to look or to aim
+        tracker (bool): If the tracker of the quests may stand on the screen, nothing is told in its area then
 
     Returns:
         list[KiboPlate]: Best first
@@ -269,7 +270,7 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False):
     plates = []
     for plate in sorted(found, key=lambda p: -p.similarity):
         x, y = plate.icon
-        if TRACKER_AREA[0] <= x <= TRACKER_AREA[2] and TRACKER_AREA[1] <= y <= TRACKER_AREA[3]:
+        if tracker and TRACKER_AREA[0] <= x <= TRACKER_AREA[2] and TRACKER_AREA[1] <= y <= TRACKER_AREA[3]:
             continue
         if all(not _same_plate(plate, p) for p in plates):
             plates.append(plate)
@@ -489,18 +490,18 @@ def guard_plates(image, area=PLATE_AREA, fine=False):
     return plates + guard_levels(image, area=area, known=plates, fine=fine)
 
 
-def guard_levels(image, area=PLATE_AREA, known=(), fine=False):
+def guard_levels(image, area=PLATE_AREA, known=(), fine=False, tracker=True):
     """
     Args:
         image: Screenshot, RGB
         area (tuple): (x1, y1, x2, y2) to look in
         known (list[KiboPlate]): Plates found already, left out
-        fine (bool): See kibo_level_plates()
+        fine, tracker (bool): See kibo_level_plates()
 
     Returns:
         list[KiboPlate]: By their 「Lv.」, without those of enemies with an HP bar
     """
-    levels = [level for level in kibo_level_plates(image, area=area, fine=fine)
+    levels = [level for level in kibo_level_plates(image, area=area, fine=fine, tracker=tracker)
               if not any(_same_plate(level, p) for p in known)]
     bars = enemy_bars(image) if levels else []
     return [level for level in levels if not has_bar(image, level, bars)]
