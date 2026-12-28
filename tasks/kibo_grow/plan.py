@@ -363,9 +363,13 @@ def factor_fruit_pick(fruits: Iterable[KiboDna], owned: Sequence[KiboDna], targe
     A species is recommended all grades of a factor, and a fruit cannot be taken back: 好胜·普通 before 好胜·卓越 would
     use up both, and two slots.
     """
-    planned = {dna_trait(KiboDna.instances[i]) for i in target.target_dna if i in KiboDna.instances}
+    planned = [KiboDna.instances[i] for i in target.target_dna if i in KiboDna.instances]
+
+    def fulfils(dna):
+        # The planned grade or a better one. A lower one is no more than any other that is recommended
+        return any(dna_trait(dna) == dna_trait(plan) and dna.rarity >= plan.rarity for plan in planned)
     wanted = [dna for dna in fruits if factor_fruit_wanted(dna, owned, target)]
-    return min(wanted, key=lambda dna: (dna_trait(dna) not in planned, -dna.rarity, dna.id), default=None)
+    return min(wanted, key=lambda dna: (not fulfils(dna), -dna.rarity, dna.id), default=None)
 
 
 @dataclass

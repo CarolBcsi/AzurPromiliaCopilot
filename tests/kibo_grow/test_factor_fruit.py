@@ -90,6 +90,8 @@ class TestPick:
         target = target_of(GRADES + (STEADY,), planned=(WIN_1,))
         assert factor_fruit_pick([STEADY, WIN_1, WIN_3], [], target) == WIN_3
         assert factor_fruit_pick([STEADY, WIN_1], [WIN_3], target) == STEADY
+        # One below the planned grade does not take the slot
+        assert factor_fruit_pick([WIN_1, STEADY], [], target_of(GRADES + (STEADY,), planned=(WIN_2,))) == STEADY
 
 
 class TestFrames:
