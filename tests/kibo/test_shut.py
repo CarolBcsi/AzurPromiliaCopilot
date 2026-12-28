@@ -174,8 +174,8 @@ class Tapped(KiboCatchUI):
             self.did.append('tap')
         return tapped
 
-    def starlink_shut_step(self):
-        self.did.append('step')
+    def starlink_shut_step(self, sure=False):
+        self.did.append('sure step' if sure else 'step')
         self.now[0] += .8
         return True
 
@@ -210,8 +210,16 @@ def test_refused_after_four_taps(monkeypatch, kept):
     assert kept[-1][2] == 'starlink_shut_unseen'
 
 
-def test_a_weakened_boss_is_not_left(monkeypatch, kept):
+def test_a_step_at_a_weakened_boss(monkeypatch, kept):
+    # Live 12-28 09:53: 羊面悍狼 at 27 % hit her, three taps went unheard and it was given up
+    assert tapped(monkeypatch, 1, boss=True) == ('open', ['tap', 'sure step', 'tap'])
     result, did = tapped(monkeypatch, 9, boss=True)
+    assert result == 'refused' and did[:7] == ['tap', 'sure step'] * 3 + ['tap'] and did.count('tap') == 4
+
+
+@pytest.mark.parametrize('kwargs', [{'keep_room': False}, {'shut_step': False}])
+def test_no_step_at_a_special_boss(monkeypatch, kept, kwargs):
+    result, did = tapped(monkeypatch, 9, boss=True, **kwargs)
     assert result == 'refused' and did == ['tap'] * 3
 
 
@@ -226,3 +234,14 @@ def test_the_step_is_back_from_the_kibo(main):
     main.joystick_hold = lambda dx, dy, duration: holds.append((round(dx), dy > 0, duration))
     # Where she stands is not known: straight back
     assert main.starlink_shut_step() and holds == [(0, True, SHUT_STEP_RUN)]
+    # At a boss she stays then
+    assert not main.starlink_shut_step(sure=True) and len(holds) == 1
+
+
+def test_the_step_on_the_real_ground(main):
+    # The tracker, the joystick and the walk grid as they are, where 羊面悍狼 was fought on 12-28
+    holds = []
+    main.joystick_hold = lambda dx, dy, duration: holds.append(duration)
+    main.minimap.set_plane(101000)
+    main.minimap.position, main.joystick.camera = (656.1, 871.8), 173.
+    assert main.starlink_shut_step(sure=True) and holds == [SHUT_STEP_RUN]

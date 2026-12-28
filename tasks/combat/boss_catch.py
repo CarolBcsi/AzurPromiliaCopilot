@@ -71,6 +71,9 @@ BOSS_DEAD_HP = 0.03
 ZERO_WEAKEN = 0.85
 # Max realign/re-entry retries for flying bosses (e.g. 森彩灵蝶) on crosshair loss or knockback
 MAX_BOSS_REALIGNS = 3
+# Seconds a boss that is weakened gets new tries while star-link mode does not open. About 3 of 10 taps at a boss go
+# unheard (86 of December), and one that hits her all the time shut it for a whole try (live 12-28)
+BOSS_SHUT_SECONDS = 60
 
 # Non-negotiable shiny / special keywords that must NEVER be attacked
 SPECIAL_BOSS_KEYWORDS = ('异色', '星彩', '珍迹', '闪光', '特殊')
@@ -749,6 +752,32 @@ class BossCatchMixin:
                 logger.info('Boss lock-on not shown, star-link from here')
                 break
 
+    def boss_shut_again(self, boss, timer):
+        """
+        Star-link mode did not open at a boss that is ready for a card. Nothing is lost yet: another try, until the time
+        is up or she is low on HP.
+
+        Args:
+            boss (WorldBoss):
+            timer (Timer): Of BOSS_SHUT_SECONDS, started here
+
+        Returns:
+            bool: If it is tried again
+        """
+        from tasks.combat.field import FIELD_RETREAT_HP
+        timer.start()
+        hp = self.hp_ratio() if self.is_hp_bar() else None
+        if timer.reached():
+            logger.warning(f'{boss.cn}：{BOSS_SHUT_SECONDS} 秒都打不开星结，放弃这次 / '
+                           f'Star-link mode stayed shut for {BOSS_SHUT_SECONDS} s, giving up')
+            return False
+        if hp is not None and hp < FIELD_RETREAT_HP + 0.1:
+            logger.warning(f'{boss.cn}：星结打不开，出战角色生命只剩 {hp:.0%}，离开 / '
+                           f'Star-link mode stays shut and HP is at {hp:.0%}, away')
+            return False
+        logger.info(f'{boss.cn}：星结没打开，再试一次 / star-link mode did not open, once more')
+        return True
+
     def boss_catch_record(self, boss):
         """
         Write a catch into the record that catch() did not write: it showed only after catch() was over, or its name was
@@ -835,6 +864,7 @@ class BossCatchMixin:
         # If one of the fights of this visit was with the boss
         met = False
         realigns = 0
+        shut_timer = Timer(BOSS_SHUT_SECONDS)
         shiny_info = {'name': '', 'screenshot': ''}
 
         def _on_shiny(name, screenshot=''):
@@ -945,6 +975,8 @@ class BossCatchMixin:
                     stop_on_escape=True,
                     keep_room=not shiny_starlink,
                     unread=0 if unread else 1,
+                    # A special one keeps its own rules
+                    **({'shut_step': False} if shiny_info['name'] else {}),
                 )
                 unread += sum(not entry.get('rate') for entry in self.throws_log)
                 for entry in self.throws_log:
@@ -1003,6 +1035,13 @@ class BossCatchMixin:
                         screenshot=shiny_info['screenshot'],
                         throw_results=throw_results,
                     )
+                if catch_res != 'refused':
+                    shut_timer.clear()
+                elif met and not shiny_starlink and not shiny_info['name'] and self.boss_shut_again(boss, shut_timer):
+                    # The fight ends at once while its HP is below the mark
+                    attempts -= 1
+                    skip_next_weaken = False
+                    continue
                 if catch_res == 'none' and not shiny_starlink and realigns < MAX_BOSS_REALIGNS:
                     realigns += 1
                     logger.info(

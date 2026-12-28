@@ -866,9 +866,12 @@ class KiboCatchUI(UI):
         if self._ignored_frames < KEEP_FRAMES and shut.keep_tap(self.device.image):
             self._ignored_frames += 1
 
-    def starlink_shut_step(self):
+    def starlink_shut_step(self, sure=False):
         """
         The button was tapped and nothing opened: a few steps, for a tap at once after them
+
+        Args:
+            sure (bool): Only where the ground is known
 
         Returns:
             bool: If she moved, False for a task that cannot walk
@@ -2671,6 +2674,7 @@ class KiboCatchUI(UI):
         elite=False,
         still=False,
         used_most=None,
+        shut_step=True,
     ):
         """
         Catch the kibo in front of the player.
@@ -2709,6 +2713,8 @@ class KiboCatchUI(UI):
                 one flies at the middle of the lock
             used_most (int | None): Cards at most that are used up here on kibo without a number of catches, those
                 that came back do not count
+            shut_step (bool): At a boss: if she steps back after a tap on the star-link button that went unheard. Never
+                where its kind of kibo is special (`keep_room` False), its own rules place her
 
         Returns:
             str: 'caught', also if a throw after it was not: `caught_times` tells how many;
@@ -2789,8 +2795,9 @@ class KiboCatchUI(UI):
         wait_settle = False
         stock_synced = False
         # The star-link button tapped this long without star-link mode opening: refused, e.g. in a fight. The
-        # button is tapped every 3 s, so three times at a boss, and once more where she steps back in between
-        refuse_timer = Timer(8, count=3) if boss else Timer(11, count=4)
+        # button is tapped every 3 s: three times where she stays, and once more where she steps back in between
+        shut_step = not boss or shut_step and keep_room
+        refuse_timer = Timer(11, count=4) if shut_step else Timer(8, count=3)
         ignored_timer = Timer(IGNORED_SECONDS, count=2)
         shut = StarlinkShut()
         toast_timer = Timer(1, count=1)
@@ -2891,11 +2898,12 @@ class KiboCatchUI(UI):
                         self.starlink_shut_keep(shut)
                         result = 'refused'
                         break
-                    if not boss and ignored_timer.started() and ignored_timer.reached():
+                    if shut_step and ignored_timer.started() and ignored_timer.reached():
                         ignored_timer.clear()
                         self.starlink_tap_ignored(shut)
-                        # On a mount no step helps, and a weakened boss is not left
-                        if RIDING not in shut.signs and self.starlink_shut_step():
+                        # On a mount no step helps. A weakened boss comes after her, she only steps where it is known
+                        # that she can: live 12-28 羊面悍狼 at 27 %, three taps unheard while it hit her
+                        if RIDING not in shut.signs and self.starlink_shut_step(sure=boss):
                             # The next tap comes before anything hits her again
                             toast_timer.reset()
                             continue
