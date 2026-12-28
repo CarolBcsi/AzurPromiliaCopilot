@@ -317,7 +317,9 @@ class TestFeed:
         out = visit(views=((WIN_1,),), wanted=GRADES)
         assert not out.device.eaten and 'FRUIT_CARD' not in out.names and out.device.page == 'feed'
         assert not out.log.actions
-        assert sum('FactorFruitGrade' in line and WIN_1.cn in line for line in lines) == 2
+        # The next kibo: the bag is known, its list is not opened
+        assert visit(main=out.main, device=out.device, wanted=GRADES).names == []
+        assert sum('FactorFruitGrade' in line and WIN_1.cn in line for line in lines) == 3
         assert visit(views=((WIN_1,),), planned=(WIN_1,)).device.eaten == [WIN_1]
 
     def test_planned_beside_the_lower_one(self, visit):

@@ -931,10 +931,6 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
                 self.fruits_close()
                 if known is None or dna is not None:
                     log.add('因子果实 列表没读清，这次不喂')
-                low = [fruit.cn for fruit in known or [] if factor_fruit_wanted(fruit, owned, target)
-                       and not factor_fruit_wanted(fruit, owned, target, lowest)]
-                if low:
-                    logger.info(f'因子果实 kept, below KiboGrow.FactorFruitGrade: {low}')
                 break
             logger.info(f'Feed 因子果实 {dna.cn}')
             fed = self.factor_fruit_eat(card)
@@ -945,6 +941,10 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
                 break
             owned.append(dna)
             log.add(f'因子果实 +{dna.cn} (消耗 1 个)')
+        low = [fruit.cn for fruit in self.factor_fruits or [] if factor_fruit_wanted(fruit, owned, target)
+               and not factor_fruit_wanted(fruit, owned, target, lowest)]
+        if low:
+            logger.info(f'因子果实 kept, below KiboGrow.FactorFruitGrade: {low}')
         return owned
 
     def factor_fruit_eat(self, card) -> bool:
