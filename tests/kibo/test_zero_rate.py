@@ -39,7 +39,7 @@ class _Still(catch_mod.KiboCatchUI):
     def aim_lock_still(self, hold):
         return self.is_target_locked()
 
-    def aim_nudge(self, hold):
+    def aim_nudge(self, hold, moves=()):
         return False
 
     def aim_find(self, hold, sweep=None, **kwargs):
