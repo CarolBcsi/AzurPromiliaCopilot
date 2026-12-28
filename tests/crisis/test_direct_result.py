@@ -10,7 +10,7 @@ from tests.sim import SimDevice
 
 # What is on each page
 PAGES = {
-    'ready': (), 'loading': (), 'hud': (), 'mvp': ('CRISIS_MVP',), 'chest': ('CHEST_CHECK',),
+    'ready': (), 'loading': (), 'blank': (), 'hud': (), 'mvp': ('CRISIS_MVP',), 'chest': ('CHEST_CHECK',),
     'result': ('RESULT_AGAIN', 'RESULT_BACK'), 'half': ('RESULT_AGAIN',), 'fading': ('CRISIS_STATISTICS',),
 }
 
@@ -21,6 +21,7 @@ class Pages:
     def loop(self, skip_first=True, timeout=None):
         for page in self.pages:
             self.page = page
+            self.device.clock.now += 0.3
             yield
         raise AssertionError('The loop did not end')
 
@@ -35,6 +36,9 @@ class Pages:
 
     def is_combat_executing(self):
         return self.page == 'hud'
+
+    def is_loading(self):
+        return self.page == 'loading'
 
     def is_combat_cutscene(self):
         return False
@@ -82,6 +86,11 @@ def prepare(clock, cls, pages, done):
     (['result', 'result', 'loading', 'hud'], 1, ['RESULT_AGAIN'] * 2),
     (['result', 'half', 'fading', 'loading', 'mvp'], 1, ['RESULT_AGAIN'] * 2),
     (['result', 'fading', 'result', 'loading', 'half', 'result'], 1, ['RESULT_AGAIN'] * 2),
+    # One picture without it is no other page: a new result would be a run without a key, and none after it today
+    (['result', 'blank', 'result', 'loading', 'hud'], 1, ['RESULT_AGAIN'] * 2),
+    (['result', 'blank', 'blank', 'result', 'loading', 'mvp'], 1, ['RESULT_AGAIN'] * 2),
+    # Gone for a while, whatever was there instead
+    (['result'] + ['blank'] * 6 + ['mvp'], 1, ['RESULT_AGAIN']),
     (['loading', 'mvp'], 1, [])])
 def test_crisis(clock, pages, done, taps):
     main = prepare(clock, CrisisPages, pages, done)

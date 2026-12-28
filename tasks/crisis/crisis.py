@@ -649,6 +649,9 @@ class Crisis(Combat):
         """
         if self._crisis_pending is None:
             return True
+        if self.crisis_day_over():
+            # A fight finished by combat_leftover() after 04:00: its record is of yesterday, and so are its runs
+            return False
         keys = self.keys_steady()
         if keys is None:
             self._crisis_retry = True

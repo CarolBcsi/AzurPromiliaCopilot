@@ -336,6 +336,25 @@ class TestOver0400:
         assert main.fought == 0 and main.delays == [{'minute': 60, 'server_update': True}]
         assert record(day, main).pending() is None
 
+    def test_the_record(self, day, stage):
+        # 2 of 3 done, the third was cut off after its key and is finished by the next start, over 04:00
+        first = Main(keys=8, fights=['stuck_paid'], today=2, runs=3, stage=stage)
+        with pytest.raises(GameStuckError):
+            first.run()
+        second = again(first, fights=['direct'] * 5, runs=3, stage=stage)
+
+        def leftover(*args, **kwargs):
+            day['day'] = '2026-12-29'
+            return True
+        second.combat_leftover = leftover
+        second.run()
+        # Written now, 3 would be the runs of the new day
+        assert second.config.CrisisRunsToday.Value == 2
+        assert second.fought == 0 and second.delays == [{'minute': 60, 'server_update': True}]
+        third = again(second, fights=['direct'] * 5, runs=3, stage=stage)
+        third.run()
+        assert third.fought == 3 and third.config.CrisisRunsToday.Value == 3
+
     def test_no_again(self, day, stage):
         # 再次挑战 after a chest would be a run of yesterday's plan
         main = Main(keys=8, stage=stage)

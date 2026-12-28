@@ -239,6 +239,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         checked = False
         # The result page is the one of the run before until it was gone, 再次挑战 is tapped on that one only
         old_result = self.combat_done > 0
+        gone = Timer(1, count=3)
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
             if self.is_combat_executing() or self.is_combat_cutscene():
@@ -247,7 +248,11 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             new_result = False
             if self.combat_direct_result:
                 result = self.appear(RESULT_AGAIN) or self.combat_execute_end() is not None
-                old_result = old_result and result
+                if result:
+                    # One picture without it was no other page
+                    gone.clear()
+                elif old_result and (self.is_loading() or self.is_combat_ready() or gone.start().reached()):
+                    old_result = False
                 new_result = result and not old_result
             if self.appear(CHEST_CHECK) or new_result and self.combat_execute_end() is not None:
                 # Auto battle persists between fights, a fight may end before we see it
