@@ -27,17 +27,6 @@ FACTOR_DETAIL = Asset(
         ),
     )
 )
-# 奇波喂食 fruits, the label 因子果实 (it moves down with the other sections)
-FACTOR_FRUIT = Asset(
-    path=_path_, name='FACTOR_FRUIT',
-    search=(32, 100, 131, 700),
-    template=lambda: (
-        Template(
-            area=(52, 363, 111, 380), color=(189, 192, 200)
-            # source='~151913_g35_bat_fruits.webp'
-        ),
-    )
-)
 # 奇波喂食, 因子数量已满，喂食可替换现有因子 (8 factors)
 FACTOR_FULL = Asset(
     path=_path_, name='FACTOR_FULL',

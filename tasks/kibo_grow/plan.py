@@ -299,7 +299,7 @@ class VeinBudget:
 Factors
 """
 
-FACTOR_QUOTE = re.compile(r'[「『\[](.+?)[」』\]]')
+FACTOR_QUOTE = re.compile(r'[「『\[【〔](.+?)[」』\]】〕]')
 
 
 def dna_text(dna, lang):
@@ -327,7 +327,10 @@ def dna_by_name(text: str) -> Optional[KiboDna]:
 
 
 def fruit_dna(description: str) -> Optional[KiboDna]:
-    """The factor of a 因子果实 card from its description: 使奇波获得因子「好胜·优良」。"""
+    """
+    The factor of a 因子果实 card from its description: 使奇波获得因子「好胜·优良」。 or
+    キボが因子【勝気・優良】を獲得する。
+    """
     found = FACTOR_QUOTE.search(description or '')
     return dna_by_name(found.group(1)) if found else None
 
@@ -352,6 +355,21 @@ def factor_fruit_wanted(fruit: KiboDna, owned: Sequence[KiboDna], target: GrowTa
         if dna_trait(dna) == dna_trait(fruit) and dna.rarity >= fruit.rarity:
             return False
     return True
+
+
+def factor_fruit_pick(fruits: Iterable[KiboDna], owned: Sequence[KiboDna], target: GrowTarget) -> Optional[KiboDna]:
+    """
+    The one of the bag's 因子果实 to feed next, None if none is wanted: a planned factor first, then the best grade.
+    A species is recommended all grades of a factor, and a fruit cannot be taken back: 好胜·普通 before 好胜·卓越 would
+    use up both, and two slots.
+    """
+    planned = [KiboDna.instances[i] for i in target.target_dna if i in KiboDna.instances]
+
+    def fulfils(dna):
+        # The planned grade or a better one. A lower one is no more than any other that is recommended
+        return any(dna_trait(dna) == dna_trait(plan) and dna.rarity >= plan.rarity for plan in planned)
+    wanted = [dna for dna in fruits if factor_fruit_wanted(dna, owned, target)]
+    return min(wanted, key=lambda dna: (not fulfils(dna), -dna.rarity, dna.id), default=None)
 
 
 @dataclass

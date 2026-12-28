@@ -52,6 +52,8 @@ _LOCAL_ARGS = {
     # has other kibo
     ('KiboGrow', 'Training'), ('KiboGrow', 'TrainingGrade'), ('KiboGrow', 'TrainingCaught'),
     ('KiboGrow', 'TrainingKibo'),
+    # A fruit cannot be taken back, and the bag gets few of them
+    ('KiboGrow', 'PotentialFruit'),
     # Keeps the kibo that are on the ranch of this account now, once
     ('HomeRanch', 'KeepCurrent'),
     # Opens an event before the story it comes after: the player's own choice on each account

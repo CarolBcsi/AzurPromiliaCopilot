@@ -1711,6 +1711,32 @@
         "help": "計画にある因子、またはゲームが推奨する因子だけを与えます。キボに空き枠があり、同じ種類でより良い因子がないときだけ与え、すでにある因子は入れ替えません。"
       }
     },
+    "PotentialFruit": {
+      "zh-CN": {
+        "name": "潜能果实",
+        "help": [
+          "把背包里的潜能果实（波力果、命灯笼等）喂给队伍里正带着的奇波，每个提升一项潜能一级。只喂游戏给这种奇波推荐的潜能，先攻击；喂到奇波规划的「默认潜能目标等级」为止，5 就是 B。输出位的奇波先喂，快要被编队换下的不喂。",
+          "喂了就拿不回来，所以默认关闭。确认前会核对果实、数量、预览的评级和加成，有一处和游戏数据对不上就退回，不喂；一天最多喂 1 个。SS 以上的潜能不喂。",
+          "这一项还没有开放：打开后只在日志里提醒，不会用掉果实。"
+        ]
+      },
+      "en-US": {
+        "name": "Potential fruits",
+        "help": [
+          "Feeds the potential fruits of your bag (波力果, 命灯笼 and so on) to the kibo your team carries, each raises one potential by one grade. Only potentials the game recommends for the species, attack first, and only up to the \"Default Potential Level\" of Kibo Plan, where 5 is grade B. The kibo of the damage dealer comes first; one that the squad is about to replace gets none.",
+          "A fruit cannot be taken back, so this is off by default. Before confirming, the fruit, its count, the grade and the gain of the preview are compared with the game data; if anything differs it is given back and nothing is fed. One fruit a day at most. Potentials of SS and above get none.",
+          "Not open yet: switched on it only says so in the log and uses up no fruit."
+        ]
+      },
+      "ja-JP": {
+        "name": "潜在能力の果実",
+        "help": [
+          "バッグにある潜在能力の果実（波動の果実、命のランタンなど）を、編成中のキャラクターが連れているキボに与えます。1個で潜在能力が1つ、1段階上がります。ゲームがその種類に推奨する潜在能力だけを、攻撃力から順に、キボプランナーの「デフォルト潜在能力目標レベル」（5 は B）まで上げます。アタッカーのキボが先で、まもなく編成から外れるキボには与えません。",
+          "与えた果実は戻らないため、既定では OFF です。確定の前に、果実、個数、プレビューの評価と上昇値をゲームのデータと照合し、1つでも違えば取り消して与えません。1日に最大1個です。SS 以上の潜在能力には与えません。",
+          "この項目はまだ開放していません。ON にしてもログに書くだけで、果実は減りません。"
+        ]
+      }
+    },
     "Mutation": {
       "zh-CN": {
         "name": "因子突变",

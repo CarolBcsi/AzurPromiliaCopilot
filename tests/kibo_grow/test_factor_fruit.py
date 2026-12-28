@@ -1,0 +1,308 @@
+"""因子果实 in the list of 奇波喂食: at its end, below as many 潜能果实 as the bag has kinds of"""
+from itertools import permutations
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from alasio.base.image.imfile import image_load
+from alasio.testing.screenshot import image
+
+from module.base.button import get_button
+from module.base.lang import set_game_lang
+from module.config.config import Config
+from module.exception import GameStuckError
+from tasks.item.keywords import Item
+from tasks.kibo_grow import grow
+from tasks.kibo_grow.feed import FRUIT_LIST, FruitCard, cards_same, names_of
+from tasks.kibo_grow.grow import FACTOR_FRUIT_TYPE, KiboGrow
+from tasks.kibo_grow.plan import GrowLog, GrowTarget, dna_by_name, factor_fruit_pick, fruit_dna, species_by_name
+from tests.sim import GuardDevice, SimDevice
+
+ROOT = Path(__file__).parents[2]
+KIBO = species_by_name('星云伊欧')
+STEADY, PLAIN, WIN = dna_by_name('稳重·优良'), dna_by_name('朴实·优良'), dna_by_name('好胜·优良')
+# The three grades of one factor
+GRADES = WIN_1, WIN_2, WIN_3 = dna_by_name('好胜·普通'), WIN, dna_by_name('好胜·卓越')
+
+
+def target_of(recommend=(), planned=()):
+    return GrowTarget(goal=None, species=KIBO, final=KIBO, recommend_dna=tuple(dna.id for dna in recommend),
+                      target_dna=tuple(dna.id for dna in planned))
+
+
+def frame(name):
+    return image_load(str(ROOT / f'collection/kibo_grow/{name}.webp')).copy()
+
+
+@pytest.fixture
+def still(clock):
+    """KiboGrow on a page that stays as it is. factor_cards() looks twice, a test of @image has one screenshot"""
+    def make(name):
+        page = frame(name)
+        device = SimDevice(clock)
+        device.render = lambda: page
+        device.screenshot()
+        return KiboGrow(Config('template'), device=device)
+    return make
+
+
+class TestNames:
+    @pytest.mark.parametrize('lang, text', [
+        ('cn', '使奇波获得因子「好胜·优良」。'), ('cn', '使奇波获得因子「好胜优良」。'),
+        # common_item of the JP client
+        ('jp', 'キボが因子【勝気・優良】を獲得する。')])
+    def test_effect(self, lang, text):
+        set_game_lang(lang)
+        assert fruit_dna(text) == WIN
+        set_game_lang('cn')
+
+    @pytest.mark.parametrize('lang, name', [('cn', '好胜之果'), ('jp', '勝気の実')])
+    def test_three_of_a_name(self, lang, name):
+        """普通, 优良 and 卓越 have one name, only the effect tells them apart"""
+        set_game_lang(lang)
+        names = names_of(item for item in Item.instances.values() if item.type == FACTOR_FRUIT_TYPE)
+        set_game_lang('cn')
+        assert len(names) == 34 and len(names[name]) == 3
+
+    def test_same(self):
+        card = FruitCard('好胜之果', 40, 398, WIN)
+        assert cards_same([card], [card._replace(y=400)]) and cards_same([], [])
+        for other in ([], [card._replace(y=402)], [card._replace(text=STEADY)], [card._replace(x=314)]):
+            assert not cards_same([card], other)
+
+
+class TestPick:
+    def test_recommended(self):
+        """A species is recommended all grades of a factor"""
+        assert {dna.id for dna in GRADES} <= set(species_by_name('小夜蝠').dna_recommend)
+
+    def test_best_grade(self):
+        target = target_of(GRADES + (STEADY,))
+        for bag in permutations(GRADES):
+            assert factor_fruit_pick(bag, [], target) == WIN_3
+            assert factor_fruit_pick(bag, [WIN_3], target) is None
+        assert factor_fruit_pick([WIN_1, WIN_2], [WIN_1], target) == WIN_2
+
+    def test_planned_first(self):
+        target = target_of(GRADES + (STEADY,), planned=(STEADY,))
+        assert factor_fruit_pick([WIN_3, STEADY], [], target) == STEADY
+        # The better grade of a planned factor, one fruit for it
+        target = target_of(GRADES + (STEADY,), planned=(WIN_1,))
+        assert factor_fruit_pick([STEADY, WIN_1, WIN_3], [], target) == WIN_3
+        assert factor_fruit_pick([STEADY, WIN_1], [WIN_3], target) == STEADY
+        # One below the planned grade does not take the slot
+        assert factor_fruit_pick([WIN_1, STEADY], [], target_of(GRADES + (STEADY,), planned=(WIN_2,))) == STEADY
+
+
+class TestFrames:
+    def test_below_potential(self, still):
+        """Five 潜能果实 above them, the start of the list is out of sight"""
+        main = still('potential_end')
+        assert main.fruits_shown() and not main.fruits_gone() and not main.fruits_chosen()
+        cards, start = main.factor_cards()
+        assert [(card.x, card.text) for card in cards] == [(40, STEADY), (314, PLAIN)] and start
+        assert all(abs(card.y - 518) <= 2 for card in cards)
+
+    def test_top(self, still):
+        """What KiboGrow saw until now: none"""
+        main = still('potential_top')
+        assert main.factor_cards() == ([], True)
+
+    def test_no_potential(self, still):
+        """The bag has none of those: all of the list is in view"""
+        main = still('fruit_card')
+        (card,), start = main.factor_cards()
+        assert card.text == WIN and card.x == 40 and abs(card.y - 398) <= 2 and start
+
+    @image('grow/fruit_given_second.webp')
+    def test_chosen(self, main: KiboGrow):
+        """An experience fruit in the second column"""
+        (x, y), = main.fruits_chosen()
+        assert x == 314 and main.fruit_is_chosen(FruitCard('', x, y, ''))
+        for other in ((40, y), (x, 240)):
+            assert not main.fruit_is_chosen(FruitCard('', *other, ''))
+
+    def test_factor_chosen(self, still):
+        main = still('factor_chosen')
+        (card,), _ = main.factor_cards()
+        assert card.text == WIN and main.fruit_is_chosen(card)
+
+    @image('kibo_grow/factor_new.webp')
+    def test_result(self, main: KiboGrow):
+        """By the name of the factor, as on JP, where the title has no template"""
+        assert dna_by_name(grow.cjk(grow.OCR_FACTOR_NEW.ocr_single_line(main.device.image))) == WIN
+        assert not main.fruits_shown() and not main.fruits_gone()
+
+
+class TestList:
+    """The start and the end of a list of the game, dragged between the columns"""
+
+    class Device(SimDevice):
+        def __init__(self, clock):
+            self.frames = {name: frame(f'potential_{name}') for name in ('feed', 'top', 'end')}
+            self.show = 'feed'
+            super().__init__(clock)
+
+        def render(self):
+            return self.frames[self.show]
+
+        def on_click(self, button):
+            self.show = {'FEED_BUTTON': 'top', 'MENU_BACK': 'feed'}[str(button)]
+
+        def on_drag(self, p1, p2):
+            assert all(298 <= x <= 312 for x, _ in (p1, p2))
+            self.show = 'end' if p1[1] > p2[1] else 'top'
+
+    def test_find(self, clock):
+        main = KiboGrow(Config('template'), device=self.Device(clock))
+        assert main.factor_fruits_look() == [STEADY, PLAIN] and main.device.show == 'end'
+        card = main.factor_fruit_card(PLAIN)
+        assert card.text == PLAIN and card.x == 314 and main.device.show == 'end'
+
+
+class Page(GuardDevice):
+    """奇波喂食 as KiboFeed reads it. `views`: the 因子果实 of each view of the list from its end up"""
+
+    def __init__(self, clock, views=((STEADY, PLAIN),), result='new'):
+        self.page, self.views, self.at, self.result = 'feed', [list(view) for view in views], None, result
+        self.chosen, self.eaten = None, []
+        # Those whose effect is not read
+        self.unread = ()
+        # What the game does with a tap on a card
+        self.on_card = lambda card: card
+        super().__init__(clock)
+
+    def cards(self):
+        return [FruitCard(dna.cn[:2], 40 + 274 * (i % 2), 518 + 123 * (i // 2), None if dna in self.unread else dna)
+                for i, dna in enumerate(self.views[self.at])]
+
+    def on_click(self, button):
+        name = str(button)
+        if name == 'FEED_BUTTON' and self.page == 'feed':
+            self.page, self.at = 'list', None
+        elif name == 'MENU_BACK' and self.page == 'list':
+            self.page, self.chosen = 'feed', None
+        elif name == 'FRUIT_CARD' and self.page == 'list':
+            x, y = button.button[:2]
+            self.chosen = self.on_card(next(
+                card for card in self.cards() if 0 < x - card.x < 256 and 0 < y - card.y < 106))
+        elif name == 'FEED_CONFIRM' and self.chosen:
+            self.eaten.append(self.chosen.text)
+            for view in self.views:
+                if self.chosen.text in view:
+                    view.remove(self.chosen.text)
+            self.page, self.chosen = self.result, None
+        elif name == 'POPUP_BLANK' and self.page == 'new':
+            self.page = 'feed'
+        else:
+            raise AssertionError(f'{name} on {self.page}')
+
+
+@pytest.fixture
+def visit(clock, monkeypatch):
+    """One kibo that holds `owned` and is recommended `wanted`. `endless`: the list never comes to its end"""
+    def run(device=None, main=None, owned=(), wanted=(STEADY, PLAIN), planned=(), titled=True, endless=False, **kwargs):
+        device = device or Page(clock, **kwargs)
+        main = main or KiboGrow(Config('template'), device=device)
+
+        def drag(main, forward=True, far=False):
+            if device.at is None or endless:
+                assert forward
+                device.at = 0
+                return True
+            at = device.at + (-1 if forward else 1)
+            if not 0 <= at < len(device.views):
+                return False
+            device.at = at
+            return True
+        monkeypatch.setattr(FRUIT_LIST, 'drag', drag)
+        monkeypatch.setattr(grow.OCR_FACTOR_NEW, 'ocr_single_line',
+                            lambda image: device.eaten[-1].cn if device.page == 'new' else '')
+        for name, value in (
+                ('fruits_shown', lambda: device.page == 'list'), ('fruits_gone', lambda: device.page == 'feed'),
+                ('wait_until_stable', lambda button: None),
+                ('fruit_is_chosen', lambda card: device.chosen == card),
+                ('factor_cards', lambda: (device.cards(), device.at + 1 == len(device.views))),
+                ('appear', lambda button, **_: str(get_button(button)) == 'FACTOR_NEW' and titled
+                                               and device.page == 'new')):
+            monkeypatch.setattr(main, name, value)
+        out = SimpleNamespace(main=main, device=device, log=GrowLog(kibo=''), error=None, owned=None)
+        before = len(device.clicks)
+        try:
+            out.owned = main.factor_fruit_feed(target_of(wanted, planned), list(owned), out.log)
+        except GameStuckError as e:
+            out.error = e
+        out.names = [str(get_button(click)) for click in device.clicks[before:]]
+        return out
+    return run
+
+
+class TestFeed:
+    # 新增因子 has no template for JP
+    @pytest.mark.parametrize('titled', [True, False])
+    def test_both(self, visit, titled):
+        out = visit(titled=titled)
+        assert out.device.eaten == out.owned == sorted([STEADY, PLAIN], key=lambda dna: dna.id)
+        assert out.device.page == 'feed'
+        assert out.names.count('FRUIT_CARD') == out.names.count('FEED_CONFIRM') == 2
+        assert sorted(out.log.actions) == ['因子果实 +朴实·优良 (消耗 1 个)', '因子果实 +稳重·优良 (消耗 1 个)']
+
+    def test_further_up(self, visit):
+        """More kinds of them than one view has"""
+        out = visit(views=((STEADY,), (PLAIN, WIN)), wanted=(WIN,))
+        assert out.device.eaten == [WIN]
+
+    @pytest.mark.parametrize('order', list(permutations(GRADES)))
+    @pytest.mark.parametrize('split', [0, 1, 2])
+    def test_one_of_three_grades(self, visit, order, split):
+        """Only the best one, wherever it stands: the others would take a fruit and a slot for nothing"""
+        out = visit(views=(order[:split], order[split:]), wanted=GRADES)
+        assert out.device.eaten == [WIN_3] and out.owned == [WIN_3]
+
+    def test_one_slot(self, visit):
+        out = visit(views=((WIN_3, STEADY),), wanted=GRADES + (STEADY,), planned=(STEADY,), owned=(PLAIN,) * 7)
+        assert out.device.eaten == [STEADY]
+
+    def test_not_read(self, visit, clock):
+        """What is not read may be the better grade: none of that name, the others are fed"""
+        device = Page(clock, views=((WIN_3, STEADY), (WIN_1, PLAIN)))
+        device.unread = (WIN_3,)
+        assert visit(device=device, wanted=GRADES + (STEADY,)).device.eaten == [STEADY]
+
+    def test_no_end(self, visit):
+        out = visit(endless=True)
+        assert not out.device.eaten and 'FRUIT_CARD' not in out.names and out.device.page == 'feed'
+        assert out.log.actions == ['因子果实 列表没读清，这次不喂']
+
+    def test_back_to_the_list(self, visit, clock):
+        """If the list does not close by itself after the fruit is eaten"""
+        device = Page(clock, views=((STEADY,),))
+        device.on_click = lambda button, tap=device.on_click: (
+            tap(button), setattr(device, 'page', 'list') if str(button) == 'POPUP_BLANK' else None)
+        start = clock.now
+        out = visit(device=device, wanted=(STEADY,))
+        assert out.owned == device.eaten == [STEADY] and device.page == 'feed' and clock.now - start < 15
+
+    def test_next_kibo(self, visit):
+        """The bag is looked through once a run, and again after one was fed"""
+        out = visit(wanted=(WIN,))
+        assert out.names == ['FEED_BUTTON', 'MENU_BACK'] and out.main.factor_fruits == [STEADY, PLAIN]
+        assert visit(main=out.main, device=out.device, wanted=(WIN,)).names == []
+        assert visit(main=out.main, device=out.device, wanted=(PLAIN,)).device.eaten == [PLAIN]
+
+    def test_none_wanted(self, visit):
+        # It holds them as good, or all of its slots are taken: the list is not opened
+        assert visit(owned=(STEADY, PLAIN)).names == [] and visit(owned=(WIN,) * 8).names == []
+
+    @pytest.mark.parametrize('other', [None, FruitCard(PLAIN.cn, 314, 518, PLAIN)])
+    def test_other_card(self, visit, clock, other):
+        """The tap chose another card or none"""
+        device = Page(clock)
+        device.on_card = lambda card: other
+        out = visit(device=device, wanted=(STEADY,))
+        assert not device.eaten and 'FEED_CONFIRM' not in out.names and device.page == 'feed'
+        assert out.owned == [] and out.log.actions == ['因子果实 稳重·优良 未喂上']
+
+    def test_page_not_known(self, visit):
+        out = visit(result='a page')
+        assert out.error is not None and out.names.count('FEED_CONFIRM') == 1 and out.names[-1] == 'FEED_CONFIRM'
