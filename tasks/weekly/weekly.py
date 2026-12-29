@@ -1,11 +1,14 @@
 import difflib
+from typing import NamedTuple, Optional
 
+import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from alasio.base.timer import Timer
 
-from module.base.button import ClickButton
+from assets.weekly.boss.asset import WEEKLY_CARD_1, WEEKLY_CARD_2, WEEKLY_CARD_3
+from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.exception import ChestKeptError, GameStuckError
 from module.ocr.keyword import names_of, normalize
@@ -29,9 +32,19 @@ OCR_WEEKLY_REMAIN_CHEST = (870, 30, 1080, 62)
 # 领取奖励需消耗 [icon] 40
 OCR_WEEKLY_COST = (960, 466, 1000, 494)
 WEEKLY_TOTAL = 3
-# Boss cards at the bottom left, two and the edge of the third are shown, the row is dragged for the others
-OCR_WEEKLY_CARDS = (30, 560, 610, 665)
-# Drags at most to the end of the row of three cards, two that move nothing end it before
+# Boss cards at the bottom left, two and the edge of the third are shown, the row is dragged for the others.
+# The dark bar with the name at the foot of a card, 214 px long, tells that there is a card
+CARD_BARS = (25, 632, 615, 650)
+CARD_BAR_LENGTH = 190
+# The widest gap a letter of the name makes in it, two cards are 47 px apart
+CARD_BAR_GAP = 28
+# On the card, x from the right end of its bar: the name, where the picture is searched, where it is clicked
+CARD_NAME = (-178, 630, -42, 654)
+CARD_PICTURE = (-175, 578, -10, 638)
+CARD_CLICK = (-160, 600, -60, 640)
+# By id of the boss. A card none of them is on (another picture, a new boss) is told by its name
+CARD_PICTURES = {1: WEEKLY_CARD_1, 2: WEEKLY_CARD_2, 3: WEEKLY_CARD_3}
+# Drags at most to one end of the row, two that move nothing end it before
 CARD_DRAGS = 6
 # Boss name in the detail panel
 # the JP names are wider: シャドウブレイズ
@@ -55,6 +68,36 @@ def boss_named(title, boss):
         difflib.SequenceMatcher(None, text, name).ratio() >= 0.8 for name in names[1:])
 
 
+class WeeklyCard(NamedTuple):
+    # Right end of the name bar
+    x: int
+    # None if neither the picture nor the name tells it
+    boss: Optional[WeeklyBoss]
+
+    def area(self, area):
+        x1, y1, x2, y2 = area
+        return self.x + x1, y1, self.x + x2, y2
+
+
+def card_ends(image):
+    """
+    Args:
+        image: Screenshot of page_weekly_remnant
+
+    Returns:
+        list[int]: x of the right end of the name bar of every card that is shown whole, from left to right
+    """
+    x1, y1, x2, y2 = CARD_BARS
+    bars = image[y1:y2, x1:x2]
+    low, high = bars.min(axis=2), bars.max(axis=2)
+    dark = ((low >= 30) & (high <= 76) & (high - low <= 24)).mean(axis=0) >= 0.4
+    columns = np.flatnonzero(dark)
+    if not len(columns):
+        return []
+    runs = np.split(columns, np.flatnonzero(np.diff(columns) > CARD_BAR_GAP) + 1)
+    return [int(run[-1]) + 1 + x1 for run in runs if run[-1] - run[0] >= CARD_BAR_LENGTH]
+
+
 class WeeklyRemainCounter(TotalCounter):
     def after_process(self, result):
         result = super().after_process(result)
@@ -65,6 +108,8 @@ class WeeklyRemainCounter(TotalCounter):
 class Weekly(Combat, CombatDifficulty):
     # The boss and the difficulty fought, for combat_reopen()
     _weekly_selected = None
+    # What the last walk along the row of cards showed, None in it is a card that is not told
+    weekly_row = ()
 
     def combat_reopen(self):
         if self._weekly_selected is None:
@@ -104,55 +149,94 @@ class Weekly(Combat, CombatDifficulty):
         logger.attr('WeeklyCost', cost)
         return cost
 
+    def weekly_boss_selected(self, boss):
+        title = Ocr(OCR_WEEKLY_TITLE, name='WeeklyTitle').ocr_single_line(self.device.image)
+        return boss_named(title, boss)
+
     def weekly_boss_set(self, boss, skip_first_screenshot=True):
         """
         Args:
             boss (WeeklyBoss):
 
         Returns:
-            bool: If selected, False if the boss is not unlocked
+            bool: If selected. If not, `weekly_row` tells what is there instead, no other one is selected for it
 
         Pages:
             in: page_weekly_remnant
         """
+        if not skip_first_screenshot:
+            self.device.screenshot()
+        if self.weekly_boss_selected(boss):
+            logger.info(f'Boss selected: {boss.cn}')
+            return True
+        for cards in self.weekly_walk():
+            if any(card.boss == boss for card in cards):
+                return self.weekly_card_select(boss)
+        return False
+
+    def weekly_card_select(self, boss, skip_first_screenshot=True):
+        """
+        Pages:
+            in: page_weekly_remnant, the card of the boss is shown
+        """
         click_timer = Timer(2, count=3)
-        drags = 0
-        shown, still = {}, 0
-        for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
-            title = Ocr(OCR_WEEKLY_TITLE, name='WeeklyTitle').ocr_single_line(self.device.image)
-            if boss_named(title, boss):
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=20):
+            # Only the title says which boss a fight would be
+            if self.weekly_boss_selected(boss):
                 logger.info(f'Boss selected: {boss.cn}')
-                self.device.click_record_remove('WEEKLY_CARDS_SWIPE')
                 return True
             if click_timer.reached():
-                cards = self.weekly_cards()
-                if boss in cards:
-                    self.device.click(cards[boss].button)
-                elif cards:
-                    # One drag may get lost, two in a row that move nothing are the end of the row
-                    still = still + 1 if self.is_cards_same(cards, shown) else 0
-                    shown = cards
-                    if still >= 2 or drags >= CARD_DRAGS:
+                for card in self.weekly_cards():
+                    if card.boss == boss:
+                        self.device.click(ClickButton(card.area(CARD_CLICK), name=f'WEEKLY_CARD_{boss.id}'))
                         break
-                    self.weekly_cards_drag(right=boss.sort > max(card.sort for card in cards))
-                    drags += 1
                 click_timer.reset()
-        # CARD_DRAGS limits them, the next look at the cards is not the same drag for ever
-        self.device.click_record_remove('WEEKLY_CARDS_SWIPE')
-        logger.warning(f'Boss {boss.cn} not found')
+        logger.warning(f'The card of {boss.cn} was clicked, the page does not show this boss')
         return False
+
+    def weekly_card_boss(self, card):
+        """
+        Args:
+            card (WeeklyCard):
+
+        Returns:
+            WeeklyBoss | None: By the picture on the card, else by the name on its bar. The letters are not searched on
+                the whole row: that never found シャドウブレイズ on the bar, and の舞 for 双翼の舞
+        """
+        for boss in WeeklyBoss.all():
+            asset = CARD_PICTURES.get(boss.id)
+            if asset is not None and get_button(asset).match(self.device.image, search=card.area(CARD_PICTURE)):
+                return boss
+        name = Ocr(card.area(CARD_NAME), name='WeeklyCard').ocr_single_line(self.device.image)
+        for boss in WeeklyBoss.all():
+            if boss_named(name, boss):
+                return boss
+        return None
 
     def weekly_cards(self):
         """
         Returns:
-            dict[WeeklyBoss, BoxedResult]: Boss cards with a name on this screenshot
+            list[WeeklyCard]: Cards shown whole on this screenshot, from left to right
         """
-        cards = {}
-        for card in Ocr(OCR_WEEKLY_CARDS, name='WeeklyCards').detect_and_ocr(self.device.image):
-            boss = WeeklyBoss.find_ocr(card.ocr_text)
-            if boss is not None and boss not in cards:
-                cards[boss] = card
-        return cards
+        cards = [WeeklyCard(x, None) for x in card_ends(self.device.image)]
+        return [card._replace(boss=self.weekly_card_boss(card)) for card in cards]
+
+    def weekly_cards_wait(self):
+        """
+        Returns:
+            list[WeeklyCard]: The cards once the row stands still, [] if there is none
+        """
+        shown = []
+        still = Timer(0.3, count=1)
+        for _ in self.loop(skip_first=False, timeout=3):
+            ends = card_ends(self.device.image)
+            if ends and len(ends) == len(shown) and all(abs(x - last) <= 4 for x, last in zip(ends, shown)):
+                if still.reached():
+                    break
+            else:
+                shown = ends
+                still.reset()
+        return self.weekly_cards()
 
     @staticmethod
     def is_cards_same(cards, others):
@@ -160,8 +244,8 @@ class Weekly(Combat, CombatDifficulty):
         Returns:
             bool: If both views show the same cards at the same place
         """
-        return cards.keys() == others.keys() and all(
-            abs(card.center[0] - others[boss].center[0]) <= 10 for boss, card in cards.items())
+        return len(cards) == len(others) and all(
+            card.boss == other.boss and abs(card.x - other.x) <= 10 for card, other in zip(cards, others))
 
     def weekly_cards_drag(self, right=True):
         """
@@ -171,47 +255,93 @@ class Weekly(Combat, CombatDifficulty):
         p1, p2 = (500, 610), (200, 610)
         self.device.drag(*((p1, p2) if right else (p2, p1)), name='WEEKLY_CARDS_SWIPE', slow=True)
 
-    def weekly_bosses(self):
+    def weekly_walk(self):
         """
-        Returns:
-            list[WeeklyBoss]: Bosses with a card
+        The row as the page opened it, which may be anywhere on JP, then to its left end, then to the right one.
+        One drag may get lost, two in a row that move nothing are the end.
+
+        Yields:
+            list[WeeklyCard]: The cards of each view
 
         Pages:
             in: page_weekly_remnant
         """
-        bosses = []
-        shown, still = {}, 0
-        for drag in range(CARD_DRAGS + 1):
-            if drag:
-                self.weekly_cards_drag()
-                self.device.screenshot()
-            self.wait_until_stable(ClickButton(OCR_WEEKLY_CARDS, name='WEEKLY_CARDS'), timeout=Timer(3, count=6))
-            cards = self.weekly_cards()
-            bosses += [boss for boss in cards if boss not in bosses]
-            still = still + 1 if cards and self.is_cards_same(cards, shown) else 0
-            shown = cards
-            if not bosses or len(bosses) == len(WeeklyBoss.all()) or still >= 2:
+        self.weekly_row = row = []
+
+        def look():
+            cards = self.weekly_cards_wait()
+            row.extend(card.boss for card in cards if card.boss not in row)
+            return cards
+
+        shown = look()
+        yield shown
+        for right in (False, True):
+            still = 0
+            for _ in range(CARD_DRAGS):
+                self.weekly_cards_drag(right=right)
+                cards = look()
+                # CARD_DRAGS limits them, this is not the same drag for ever
+                self.device.click_record_remove('WEEKLY_CARDS_SWIPE')
+                yield cards
+                still = still + 1 if self.is_cards_same(cards, shown) else 0
+                shown = cards
+                if still >= 2:
+                    break
+
+    def weekly_bosses(self):
+        """
+        Returns:
+            list[WeeklyBoss | None]: Bosses with a card, None among them for a card that is not told
+
+        Pages:
+            in: page_weekly_remnant
+        """
+        every = set(WeeklyBoss.all())
+        for _ in self.weekly_walk():
+            if every.issubset(self.weekly_row):
+                self.weekly_row = [boss for boss in self.weekly_row if boss is not None]
                 break
-        self.device.click_record_remove('WEEKLY_CARDS_SWIPE')
-        logger.attr('WeeklyBosses', [boss.cn for boss in bosses])
-        return bosses
+        logger.attr('WeeklyBosses', [boss.cn if boss is not None else 'unknown card' for boss in self.weekly_row])
+        return self.weekly_row
 
     def weekly_boss_choose(self):
         """
         Returns:
-            WeeklyBoss: Weekly.Boss, for auto the one of the material the growth plan lacks
+            WeeklyBoss | None: Weekly.Boss, for auto the one of the material the growth plan lacks. None if that one is
+                not found surely: a claim of the week is not spent on another boss for a card that is not read
 
         Pages:
             in: page_weekly_remnant
         """
         if self.config.Weekly.Boss != 'auto':
             return WeeklyBoss.find(self.config.Weekly.Boss)
-        boss = boss_pick(plan_load(self.config), self.weekly_bosses())
+        plan = plan_load(self.config)
+        row = self.weekly_bosses()
+        boss = boss_pick(plan, [boss for boss in row if boss is not None])
         if boss is None:
-            logger.warning('No boss card read, take the first boss')
-            boss = WeeklyBoss.find('WeeklyBoss_1')
+            logger.warning('No boss card read, no weekly fight now, look again in an hour')
+            return None
+        if None in row:
+            wanted = boss_pick(plan, WeeklyBoss.all())
+            if wanted not in row:
+                logger.warning(f'A boss card is not told and may be {wanted.cn}, the one the plan needs: '
+                               f'no other boss is fought for it, look again in an hour')
+                return None
         logger.attr('WeeklyBoss', boss.cn)
         return boss
+
+    def weekly_boss_missing(self, boss):
+        """
+        The boss could not be selected: say why once and come back later, no other one is fought.
+        """
+        row = self.weekly_row
+        if row and None not in row and boss not in row:
+            # The page shows the other bosses: this one has no card yet
+            logger.error(f'Weekly boss {boss.cn} is not unlocked, please choose another one')
+            self.config.task_delay(server_update='04:00')
+            return
+        logger.warning(f'Weekly boss {boss.cn} not found surely, no other boss is fought for it, look again in an hour')
+        self.config.task_delay(minute=60, server_update='04:00')
 
     def weekly_difficulty_set(self, tiers, key):
         """
@@ -295,6 +425,9 @@ class Weekly(Combat, CombatDifficulty):
             return
 
         boss = self.weekly_boss_choose()
+        if boss is None:
+            self.config.task_delay(minute=60, server_update='04:00')
+            return
         tiers = TierMemory(self.config)
         key = f'weekly:{boss.id}'
         climbed = set()
@@ -307,13 +440,7 @@ class Weekly(Combat, CombatDifficulty):
                 return
             self.ui_ensure(page_weekly_remnant)
             if not self.weekly_boss_set(boss):
-                if self.weekly_bosses():
-                    # The page shows the other bosses: this one has no card yet
-                    logger.error(f'Weekly boss {boss.cn} is not unlocked, please choose another one')
-                    self.config.task_delay(server_update='04:00')
-                else:
-                    logger.warning('No boss card read, look again in an hour')
-                    self.config.task_delay(minute=60, server_update='04:00')
+                self.weekly_boss_missing(boss)
                 return
             difficulty = self.weekly_difficulty_set(tiers, key)
             if not difficulty:
