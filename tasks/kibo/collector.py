@@ -81,7 +81,7 @@ NEST_FLOOR = 0.05
 BOSS_SECONDS = 600
 BOSS_TRIES = 2
 # Visits to the camps of a species without a catch, over the days, after which its elite is worth purple cards (Bosses).
-# Each one brings it in about 12 % (OCCUPANCY x CAUGHT_SHARE), and some have one camp only
+# Each one brings it in about 24 % (OCCUPANCY x CAUGHT_SHARE), and some have one camp only
 BOSS_AFTER = 3
 # An egg that hatches a species this often is a way to it: the hardest to get first leaves it for last
 EGG_CHANCE = 0.1
