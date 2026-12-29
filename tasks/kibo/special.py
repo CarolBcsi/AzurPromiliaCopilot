@@ -157,6 +157,9 @@ _LEFT = []
 _RARE_LEFT = []
 # The same of the signs seen for one look only
 _ONCE = []
+# The same of the ones that a plate told and that were gone in the catch: without their marker that is no proof. Nothing
+# is struck there and no plate starts another search for a while, a marker that shows is one to go to
+_PLATE_GONE = []
 # When a look from the mount for one of these found nothing, time.time()
 _ONCE_EMPTY = []
 
@@ -633,7 +636,8 @@ class SpecialWatch(SpecialRideLog):
 
         Returns:
             bool: If a special kibo is near: its marker, its figure on the minimap or its plate on this screenshot, one
-                that was left near here, one seen for one look and not looked at again, or one the big map showed
+                that was left near here or gone in the catch, one seen for one look and not looked at again, or one the
+                big map showed
         """
         from tasks.combat.field import SPECIAL_KIBO_AGE, SPECIAL_KIBO_METRES
         from tasks.stroll.census import special_kibo_near
@@ -647,7 +651,9 @@ class SpecialWatch(SpecialRideLog):
             return False
         if census:
             self.rare_look()
-        return is_special_left(plane, here) or census and (self.rare_near() or special_kibo_near(
+        if is_special_left(plane, here) or is_special_left(plane, here, rows=_PLATE_GONE):
+            return True
+        return census and (self.rare_near() or special_kibo_near(
             self.config, plane, here, metres=SPECIAL_KIBO_METRES, since=time.time() - SPECIAL_KIBO_AGE)) is not None
 
     # Place of the 珍迹 kibo this run saw, (plane, x, z)
@@ -1308,7 +1314,8 @@ class SpecialWatch(SpecialRideLog):
         """
         self.control_release()
         rare = not word and is_rare_name(name) and not is_shiny_name(name)
-        if not rare and is_special_left(self.minimap.plane, self.minimap.position):
+        plane, here = self.minimap.plane, self.minimap.position
+        if not rare and (is_special_left(plane, here) or is_special_left(plane, here, rows=_PLATE_GONE)):
             # Its marker need not show for the second visit: CatchCards is for one kibo, not for each visit. A 珍迹 one
             # has a list of its own
             logger.info(f'Special kibo on the plate: {name}, left a while ago')
@@ -1339,6 +1346,12 @@ class SpecialWatch(SpecialRideLog):
 
     def _special_plate_end(self, over):
         return 'left' if not over else 'caught' if self._special_ended == 'caught' else 'gone'
+
+    def special_plate_gone(self, plane, position):
+        """
+        One that its plate told was gone in the catch (special_plate_spot())
+        """
+        special_left_add(plane, position, rows=_PLATE_GONE)
 
     def special_clear_scan(self):
         """

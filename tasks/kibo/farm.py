@@ -2080,7 +2080,16 @@ class KiboFarmMixin(WalkLimitMixin):
         if held != 'special':
             return 'unsure'
         named = self.field_special_sure(self.field_special_named(*self._field_missed_special))
-        return 'special' if named is None else self.farm_special_spot(named.name, named.bearing, word=named.word)
+        if named is None:
+            return 'special'
+        # The lock on the plain one holds the view
+        self.kibo_lock_off()
+        plane, place = self.minimap.plane, self.minimap.position
+        result = self.farm_special_spot(named.name, named.bearing, word=named.word)
+        if result == 'missed' and self._special_ended != 'caught' and (named.word or is_shiny_name(named.name)):
+            # Gone, without a marker that is no proof: its plate is not searched for on each visit
+            self.special_plate_gone(plane, place)
+        return result
 
     def farm_kill_plain(self, spot):
         """

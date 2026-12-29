@@ -22,8 +22,9 @@ RARE = SpecialNamed('星云伊欧', False, 95., PLATE, 1.)
 def camp(monkeypatch):
     """`again`: (icon, size, text, why, frame_time) of the plate on the picture after the one that was read"""
     ui = _ui(monkeypatch)
-    ui.log, ui.end, ui.fights, ui.calm, ui.again = [], 'caught', False, True, None
+    ui.log, ui.end, ui.fights, ui.calm, ui.again, ui.marker = [], 'caught', False, True, None, None
     monkeypatch.setattr(special, '_LEFT', [])
+    monkeypatch.setattr(special, '_PLATE_GONE', [])
 
     def screenshot():
         if ui.again is not None:
@@ -41,6 +42,7 @@ def camp(monkeypatch):
     ui.loop = lambda timeout: [None] * 2
     ui.control_release = lambda: ui.log.append('release')
     ui.field_kibo_away = lambda: ui.log.append('away')
+    ui.special_after_fight, ui.particle_let_go = lambda: ui.marker, lambda: None
     ui.field_leave_combat, ui.special_plate_spot, ui.is_special_hidden = leave, spot, lambda: ui.fights
     ui.field_plates_shown = lambda: [KiboPlate(ui.again[0], .8, ui.again[1])] if ui.again else []
     monkeypatch.setattr(field, 'guard_missed', lambda image, area, known: [])
@@ -68,7 +70,8 @@ def test_the_word_goes_to_the_catch(camp, end, away, left):
     camp.end = end
     assert visit(camp, WORD) == [('SPECIAL', 95., True), *away]
     # Gone is no proof without its marker: nothing is struck and nothing searched here for a while
-    assert len(special._LEFT) == left and special.is_special_left(100000, (10., 20.)) == bool(left)
+    # A marker that shows there later is not one that was left
+    assert not special._LEFT and len(special._PLATE_GONE) == left
 
 
 @pytest.mark.parametrize('again, sure', [
@@ -83,8 +86,17 @@ def test_a_name_alone_is_read_on_two_pictures(camp, again, sure):
     assert visit(camp, TAGGED) == ([('星彩火花雀', pytest.approx(95.5, abs=6), False)] if sure else ['away'])
 
 
-def test_the_tag_before_the_name_of_a_rare_one_is_read_twice_too(camp):
-    assert visit(camp, SpecialNamed('星彩星云伊欧', False, 95., PLATE, 1.)) == ['away']
+@pytest.mark.parametrize('text, handed', [('星彩星云伊欧', '星彩星云伊欧'), ('星云伊欧', None)])
+def test_the_tag_before_the_name_of_a_rare_one_is_not_lost(camp, text, handed):
+    # Without it on the second picture it would be a plain 珍迹 one, that may be weakened
+    camp.again = (710, 210), 1.2, text, 'special', 2.
+    done = visit(camp, SpecialNamed('星彩星云伊欧', False, 95., PLATE, 1.))
+    assert done == ['away'] if handed is None else done[0][0] == handed and not done[0][2]
+
+
+def test_a_marker_after_the_fight_makes_it_no_plain_rare_one(camp):
+    camp.fights, camp.marker = True, SimpleNamespace()
+    assert visit(camp, RARE) == ['leave', ('SPECIAL', None, True)]
 
 
 @pytest.mark.parametrize('fights, calm, done', [

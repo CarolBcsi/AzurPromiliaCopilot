@@ -79,7 +79,8 @@ KIBO_PLATE_PERSIST_PX = 160
 # beside her has it (小黑小白, live 12-28 19:17, its icon at y 11). On 6500 pictures of the world of 12-25 to 12-28
 # the rows above 20 bring 37 plates that were overlooked, and nothing that is none but the bar of a boss in its fight
 KIBO_START_AREA = (0, 0, 1280, 680)
-# A name that says 异色 or 星彩 is to be read again within so many seconds, on a plate of about that size
+# A name that says 异色 or 星彩 is to be read again within so many seconds and two pictures at least, on a plate of
+# about that size
 NAME_AGAIN_SECONDS = 1.5
 NAME_AGAIN_SIZE = 1.3
 # x of the middle of the screen
@@ -1904,8 +1905,10 @@ class FieldWorldGuard:
         Before a special kibo that is known by its plate is handed to the catch (special_plate_spot()). Nothing is
         pressed from here on. The word SPECIAL is a sure sign, and so is the name of a 珍迹 one, no other comes near
         it. 「异色」 or 「星彩」 before a name may be misread: that has to be read once more, on another picture of the
-        same plate. A fight is left before a 珍迹 one, its try would be spent on being hit; the catch of the others
-        does that by itself.
+        same plate. A name without it there does not make it a plain 珍迹 one, the only kind that may be weakened.
+
+        A fight is left before a 珍迹 one, its try would be spent on being hit; the catch of the others does that by
+        itself. With a marker after the fight it is no plain 珍迹 one.
 
         Args:
             named (SpecialNamed):
@@ -1923,7 +1926,8 @@ class FieldWorldGuard:
             if not self.field_leave_combat():
                 logger.warning(f'{named.name}: the fight beside it does not end, it is left')
                 return None
-            named = replace(named, bearing=None)
+            marker = self.special_after_fight() is not None
+            named = replace(named, name='SPECIAL' if marker else named.name, word=marker, bearing=None)
         return named
 
     def _field_special_again(self, named):
@@ -1932,7 +1936,7 @@ class FieldWorldGuard:
             SpecialNamed | None: As read on another picture, of a plate at that place and of that size
         """
         self.device.screenshot()
-        for _ in self.loop(timeout=Timer(NAME_AGAIN_SECONDS)):
+        for _ in self.loop(timeout=Timer(NAME_AGAIN_SECONDS, count=2)):
             image, shown = self.device.image, getattr(self.device, 'frame_time', None)
             if shown is not None and shown == named.shown:
                 continue
@@ -1943,8 +1947,11 @@ class FieldWorldGuard:
                         or not 1 / NAME_AGAIN_SIZE <= size / named.plate.scale <= NAME_AGAIN_SIZE):
                     continue
                 text, why = plate_ordinary(image, plate)
-                if why == 'special':
-                    return self.field_special_named(plate, text)
+                if why != 'special':
+                    continue
+                again = self.field_special_named(plate, text)
+                if again.word or is_shiny_name(text):
+                    return again
         return None
 
     def field_boss_named(self):

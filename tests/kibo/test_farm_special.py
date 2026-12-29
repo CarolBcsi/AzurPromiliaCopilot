@@ -11,6 +11,7 @@ from tasks.kibo.farm import FarmSpot
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
+from tasks.kibo.marker import SpecialMarker
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.rare_record import CATCH_TRIES, RareRecord
 from tasks.kibo.special import LEFT_SECONDS, special_left_add
@@ -37,6 +38,7 @@ def main(monkeypatch):
     ui.camera_set = Mock(return_value=True)
     monkeypatch.setattr('tasks.kibo.special._LEFT', [])
     monkeypatch.setattr('tasks.kibo.special._RARE_LEFT', [], raising=False)
+    monkeypatch.setattr('tasks.kibo.special._PLATE_GONE', [])
     monkeypatch.setattr('tasks.kibo.plate.plate_level', lambda image, plate: 45)
     return ui
 
@@ -397,3 +399,21 @@ def test_one_left_here_is_not_searched_for_again(main):
     main.handle_special_marker = Mock()
     assert main.special_plate_spot('SPECIAL', None, word=True) == 'left'
     main.handle_special_marker.assert_not_called()
+
+
+def test_a_marker_where_one_was_gone_is_gone_to(main, monkeypatch):
+    monkeypatch.setattr(special, 'special_markers', lambda image: [])
+    monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: None)
+    monkeypatch.setattr(special, 'special_plates', lambda image: [])
+    main.minimap.plane, main.minimap.position = 100000, (0., 0.)
+    assert not main.is_special_here(census=False)
+    main.special_plate_gone(100000, (20., 0.))
+    # Nothing is struck there, and its plate starts no second search
+    assert main.is_special_here(census=False)
+    main.handle_special_marker = Mock(return_value=True)
+    assert main.special_plate_spot('SPECIAL', None, word=True) == 'left'
+    main.handle_special_marker.assert_not_called()
+    marker = SpecialMarker((640, 200), 20)
+    assert not main.special_sight_of(marker).left
+    special_left_add(100000, (0., 0.))
+    assert main.special_sight_of(marker).left

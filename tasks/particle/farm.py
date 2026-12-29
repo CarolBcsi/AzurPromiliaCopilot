@@ -61,7 +61,7 @@ from tasks.kibo.plate import plate_over, plate_scale
 from tasks.kibo.plate_tracks import LINK_SCALE
 from tasks.kibo.plate_view import OPEN_X, is_plate_covered, is_plate_kept_up, plate_after, plate_turn
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
-from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES, SCAN_CLIENTS, special_left_add
+from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES, SCAN_CLIENTS
 from tasks.map.bigmap.scan import areas_meet
 from tasks.map.control.lockon import FIGHT_LOCKON, lock_star
 from tasks.map.keywords import MapMarkerType, MapPlane
@@ -1851,11 +1851,13 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         named = self.field_special_sure(named)
         if named is None:
             return False
+        # A lock-on that is still on holds the view
+        self.particle_let_go()
         end = self.special_plate_spot(named.name, named.bearing, word=named.word)
         logger.attr('ParticleSpecial', f'{named.name}, word read: {named.word}, {end}')
         if end == 'gone' and (named.word or is_shiny_name(named.name)):
             # It may still be there: nothing is struck here for a while, and it is not searched for again
-            special_left_add(plane, place)
+            self.special_plate_gone(plane, place)
         return end != 'left'
 
     def particle_next_place(self, target):
