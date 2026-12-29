@@ -355,8 +355,11 @@ class MuMuPlayer12(Emulator):
     def open(self):
         self.control('control', '-v', str(self.index), 'launch')
 
-    def processes(self):
+    def processes(self, ended=()):
         """
+        Args:
+            ended (Iterable[int]): Processes that were ended just now, they may still be listed for a moment
+
         Returns:
             MuMuProcesses: What of MuMu runs, and to whom it belongs. One that can not be read may be anybody's
         """
@@ -367,6 +370,8 @@ class MuMuPlayer12(Emulator):
         root = os.path.dirname(folder) + '/'
         for process in psutil.process_iter(['name']):
             name = str(process.info['name'] or '').lower()
+            if process.pid in ended:
+                continue
             if name == self.SERVICE:
                 found.service.append(process)
             if name not in (*self.MACHINES, *self.WINDOWS, 'mumumanager.exe'):
@@ -384,7 +389,7 @@ class MuMuPlayer12(Emulator):
             place = os.path.dirname(lower(cmd[0])) + '/'
             number = cmd[cmd.index('-v') + 1:][:1] if '-v' in cmd else []
             if name in self.MACHINES:
-                if self.name in cmd:
+                if '--comment' in cmd and cmd[cmd.index('--comment') + 1:][:1] == [self.name]:
                     found.machines.append(process)
                 else:
                     found.others.append(shown_as)
@@ -435,13 +440,38 @@ class MuMuPlayer12(Emulator):
         End the processes of this instance, its console does not do it any more: its machine and its consoles. The
         window and what all machines run on only if no other instance is open, nor may be, and a window only with its
         machine
+
+        Returns:
+            bool: If its machine was ended, or anything if it has none
         """
         found = self.processes()
-        targets = found.machines + found.consoles
-        if not found.others and not found.unread and (found.machines or not found.windows):
-            targets += found.windows + found.service
+        ended = self.end(found.machines)
+        gone = bool(ended)
+        ended += self.end(found.consoles)
+        # Read again: another instance may have been opened meanwhile
+        now = self.processes(ended=[process.pid for process in found.machines] if gone else ())
+        if (gone or not found.machines and not now.windows) and not (
+                found.others or found.unread or now.others or now.unread or now.machines):
+            ended += self.end(now.windows + now.service)
+        if gone:
+            kept = '，其他开着的模拟器没有动' if now.others else ''
+            logger.warning(f'MuMu 模拟器 {self.name} 卡住了，它的命令行工具也没有回应，已强制关闭这一个{kept}')
+        logger.info(f'{self} ended: {", ".join(ended) or "nothing"}, '
+                    f'left alone: {", ".join(now.others) or "nothing"}, '
+                    f'not readable: {", ".join(now.unread) or "nothing"}')
+        return gone or bool(ended) and not found.machines
+
+    @staticmethod
+    def end(processes):
+        """
+        Args:
+            processes (list[psutil.Process]):
+
+        Returns:
+            list[str]: Those that were ended
+        """
         ended = []
-        for process in targets:
+        for process in processes:
             name = f'{process.info["name"]} {process.pid}'
             # Without /T: a machine is a child of the service, and an emulator may be one of the console that opened it
             cmd = ['taskkill', '/PID', str(process.pid), '/F']
@@ -458,17 +488,12 @@ class MuMuPlayer12(Emulator):
                 logger.warning(f'{name} not ended: taskkill {done.returncode}')
                 continue
             ended.append(name)
-        if found.machines and ended:
-            kept = '，其他开着的模拟器没有动' if found.others else ''
-            logger.warning(f'MuMu 模拟器 {self.name} 卡住了，它的命令行工具也没有回应，已强制关闭这一个{kept}')
-        logger.info(f'{self} ended: {", ".join(ended) or "nothing"}, '
-                    f'left alone: {", ".join(found.others) or "nothing"}, '
-                    f'not readable: {", ".join(found.unread) or "nothing"}')
+        return ended
 
     def close(self, force=False):
-        if force and self.hung:
-            self.kill()
+        if force and self.hung and self.kill():
             return
+        # It is not waited for longer than CONSOLE_TIMEOUT, also if the console still hangs
         self.control('control', '-v', str(self.index), 'shutdown')
 
 
