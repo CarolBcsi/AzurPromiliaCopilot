@@ -957,9 +957,9 @@ class Crisis(Combat):
 
     def crisis_surprise(self, tiers, top):
         """
-        The surprise stages while their own keys last. They do not count as runs of the day. They stay open after a
-        win, and each pays the same chest: one below S first, once, for the stars it has left (12-29: 拿它们热身 with
-        609 s as its best), then the one with S for the other keys, it is the faster one.
+        The surprise stages while their own keys last. They do not count as runs of the day. Each pays the same chest,
+        and one that is won is gone until it opens again (12-29: two open, 214 and 586 s). One below S first: it has
+        stars left, and the keys or the limit may not be enough for all.
 
         Args:
             tiers (TierMemory):
@@ -971,7 +971,7 @@ class Crisis(Combat):
         """
         # A counter that is not read is unknown, not 0
         keys = self.ticket_get(currency=412) or 0
-        fought, failed = set(), set()
+        failed = set()
         # They open in the tier of the world level (dungeon_crisiscrusade_surprise), one opened before it rose is below
         for tier in range(top, max(top - 2, 0), -1):
             while keys and self.crisis_surprise_left(tiers) and not turn_stopped(self.config) \
@@ -983,8 +983,7 @@ class Crisis(Combat):
                           if stage not in failed}
                 if not stages:
                     break
-                stage = min(stages, key=lambda stage: 1 if stages[stage] else 2 * (stage in fought))
-                fought.add(stage)
+                stage = min(stages, key=stages.get)
                 if not self.crisis_fight(stage, tiers, 'crisis_surprise', limit=1):
                     # Not a second time in this visit
                     failed.add(stage)
