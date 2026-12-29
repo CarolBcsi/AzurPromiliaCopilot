@@ -67,7 +67,7 @@ def test_the_word_above_a_plain_name(seen):
 def test_one_that_comes_while_the_cards_fly(seen, result, ended):
     def catch(**kwargs):
         assert seen.catch_plain
-        seen.catch_special = True
+        seen.catch_special, seen.catch_special_looks = True, 2
         return result
 
     seen.catch, seen.farm_special_spot = catch, Mock(return_value='missed')
@@ -80,14 +80,102 @@ def test_one_that_comes_while_the_cards_fly(seen, result, ended):
     seen.farm_special_spot.assert_called_once()
 
 
-@pytest.mark.parametrize('looks, special', [([1, 1], True), ([1, 0], False), ([0, 1], False)])
-@pytest.mark.parametrize('sign', ['marker.special_markers', 'special_plate.special_plates'])
-def test_the_look_before_an_aim(seen, monkeypatch, sign, looks, special):
-    for name in ('marker.special_markers', 'special_plate.special_plates'):
-        monkeypatch.setattr(f'tasks.kibo.{name}', lambda image, **kwargs: [])
-    left = list(looks)
-    monkeypatch.setattr(f'tasks.kibo.{sign}', lambda image, **kwargs: ['sign'] * left.pop(0))
-    assert seen.aim_special_seen() is special
+@pytest.fixture
+def kept(monkeypatch):
+    files = []
+    monkeypatch.setattr('tasks.kibo.catch.save_frame', lambda image, folder, name, **kwargs: files.append(
+        (folder, name, kwargs)))
+    return files
+
+
+@pytest.fixture
+def signs(seen, monkeypatch):
+    """signs(kind, looks): what every look sees from here on"""
+    def signs(sign, looks):
+        for name in ('marker.special_markers', 'special_plate.special_plates'):
+            monkeypatch.setattr(f'tasks.kibo.{name}', lambda image, **kwargs: [])
+        monkeypatch.setattr(f'tasks.kibo.{sign}', lambda image, **kwargs: ['sign'] * looks.pop(0))
+
+    seen.is_starlink_open = lambda: True
+    return signs
+
+
+@pytest.mark.parametrize('looks, special', [([1, 1], 2), ([1, 0], 1), ([0, 1], 1), ([0, 0], 0)])
+@pytest.mark.parametrize('sign, name', [('marker.special_markers', 'marker'), ('special_plate.special_plates', 'word')])
+def test_the_look_before_an_aim(seen, signs, kept, sign, name, looks, special):
+    signs(sign, list(looks))
+    assert seen.aim_special_seen() == special
+    # Both pictures are kept if one of them shows it
+    assert [file for _, file, _ in kept] == [
+        f'look_{number}_{name if look else "nothing"}' for number, look in enumerate(looks, start=1)] * bool(special)
+    assert all(folder == 'card_look' and how == {'keep': 40, 'quick': True} for folder, _, how in kept)
+
+
+def test_the_look_that_missed_it_is_kept_too(seen, signs, kept):
+    signs('special_plate.special_plates', [0, 0, 0, 0, 0, 1, 1, 0])
+    assert [seen.aim_special_seen() for _ in range(3)] == [0, 0, 1]
+    names = ['before_1_nothing', 'before_2_nothing', 'look_1_nothing', 'look_2_word']
+    assert [file for _, file, _ in kept] == names
+    # Once
+    assert seen.aim_special_seen() == 1 and len(kept) == 6
+
+
+@pytest.mark.parametrize('first, special, asked', [(0, None, 1), (1, 1, 1)])
+def test_the_buttons_of_the_world_hud_are_no_word(seen, signs, kept, first, special, asked):
+    # Knocked out of star-link mode between the two
+    looks = [first, 1]
+    signs('special_plate.special_plates', looks)
+    seen.is_starlink_open = lambda: False
+    assert seen.aim_special_seen() == special and len(looks) == 2 - asked and len(kept) == first
+
+
+def once(seen, looks=1, result='special'):
+    def catch(**kwargs):
+        seen.catch_special, seen.catch_special_looks = True, looks
+        return result
+
+    seen.catch, seen.minimap.plane, seen.minimap.position = catch, 100000, (0., 0.)
+    seen.kibo_unread_at = 0.
+
+
+@pytest.mark.parametrize('result, ended', [('special', 'missed'), ('caught', 'caught')])
+def test_a_sign_on_one_picture_starts_no_search(seen, monkeypatch, result, ended):
+    from tasks.kibo import special
+    once(seen, result=result)
+    seen._farm_stats, spot = Mock(), Mock(return_value='missed')
+    monkeypatch.setattr(seen, 'farm_special_spot', spot)
+    assert seen.farm_plain_catch() == ended
+    # No place is marked, the camps around stay open. Only the strikes wait a moment
+    assert not spot.called and not special._PLATE_GONE and not seen._farm_stats.shiny.called
+    assert seen.kibo_unread_at and not seen.catch_plain
+
+
+def test_a_sign_on_one_picture_twice(seen, monkeypatch):
+    now, spot = [1000.], Mock(return_value='missed')
+    monkeypatch.setattr('tasks.kibo.farm.time.time', lambda: now[0])
+    monkeypatch.setattr(seen, 'farm_special_spot', spot)
+    once(seen)
+    assert seen.farm_plain_catch() == 'missed' and not spot.called
+    # Somewhere else, on another map or long after it is a first one again
+    for place, plane, later in ((40., 0.), 100000, 10), ((40., 0.), 100001, 10), ((40., 0.), 100001, 400):
+        seen.minimap.position, seen.minimap.plane = place, plane
+        now[0] += later
+        assert seen.farm_plain_catch() == 'missed' and not spot.called
+    now[0] += 45
+    assert seen.farm_plain_catch() == 'missed'
+    spot.assert_called_once_with('SPECIAL', None, word=True)
+    # And from there on anew
+    assert seen.farm_plain_catch() == 'missed' and spot.call_count == 1
+
+
+def test_a_sign_on_one_picture_that_shows_again(seen, monkeypatch):
+    once(seen)
+    spot = Mock()
+    monkeypatch.setattr(seen, 'farm_special_spot', spot)
+    seen.special_look_now.side_effect = [None, SimpleNamespace(left=False)]
+    assert seen.farm_plain_catch() == 'missed'
+    seen.handle_special_marker.assert_called_once()
+    assert not spot.called and seen._farm_sign_once is None
 
 
 @pytest.mark.parametrize('beside', [False, True])
@@ -232,3 +320,22 @@ def test_no_more_cards_once_it_is_in_sight(monkeypatch, plain, signs, flew, ende
     assert ui.catch(card='blue', reserve=5, throws=3) == ended
     assert len(ui.throws_log) == flew and ui.catch_special is plain
     assert not ui.in_starlink
+
+
+@pytest.mark.parametrize('signs, aims, ended', [
+    ([0, 0, 2], 2, 'special'), ([0, 1], 1, 'special'), ([0, 0, 0], 3, 'none'),
+    # Star-link mode was gone on its second picture
+    ([None, None, 0, None], 1, 'none')])
+def test_the_look_before_an_aim_that_is_repeated(monkeypatch, signs, aims, ended):
+    monkeypatch.setattr('tasks.kibo.catch.Timer', _StubTimer)
+    ui, left, done = _StubCatchUI(aim_rate=40., card_counts=(25, 24, 23)), list(signs), []
+
+    def aim(**kwargs):
+        done.append(1)
+        ui.aim_ended = True
+        return False
+
+    ui.starlink_aim, ui.aim_again_ready = aim, lambda: True
+    ui.aim_special_seen, ui.catch_plain = lambda: left.pop(0), True
+    assert ui.catch(card='blue', reserve=5, throws=3) == ended
+    assert len(done) == aims and not left and ui.catch_special is (ended == 'special')
