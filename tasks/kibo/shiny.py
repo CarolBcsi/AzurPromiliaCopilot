@@ -126,9 +126,11 @@ WORD_ROWS = (-19, -8)
 # them: .027 and more on 151 plates with the word, 16 of 238 ordinary ones have more than .01 (white flowers, buttons)
 WORD_WHITE = 140
 WORD_STROKES = .01
-# Or the right end of its glow shows, a share of the right half with some room around it: up to .02 on ordinary ones. Or
-# it is so light all over that white letters do not show
-WORD_GLOW = .03
+# Or the right end of its glow shows, a share of the right half with some room around it. A small word on a light sky
+# has .027 (JP 12-28, strokes .0055) and was taken for nothing at .03. 413 plates that name an ordinary kibo, with
+# nothing above them, have .0006 at most (CN and JP, 12-22 to 12-29). Or it is so light all over that white letters do
+# not show
+WORD_GLOW = .015
 WORD_LIGHT = .3
 WORD_ROOM = (6, 5)
 # The word is read this far around its middle
