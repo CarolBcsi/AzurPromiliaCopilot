@@ -146,6 +146,30 @@ class TestCards:
     def test_all_read(self, main):
         assert main.weekly_bosses() == main.bosses
 
+    def test_short_and_lost_drags(self, main):
+        # The row went on by a third of a card: after two drags the boss was given up though the row had not ended
+        steps, start = iter([1, 0, 1, 1]), [0]
+
+        def on_drag(p1, p2):
+            assert main.device.slow
+            start[0] += next(steps)
+            main.device.start = start[0] // 3
+        main.device.on_drag = on_drag
+        cards = main.weekly_cards
+
+        def weekly_cards():
+            return {boss: BoxedResult((card.box[0] - 85 * (start[0] % 3), *card.box[1:3], card.box[3]), boss.cn, 0.9)
+                    for boss, card in cards().items()}
+        main.weekly_cards = weekly_cards
+        assert main.weekly_boss_set(main.bosses[2])
+
+    def test_ends_at_the_end_of_the_row(self, main, monkeypatch):
+        # A boss that is not unlocked is not in the row
+        lost = main.bosses[2]
+        main.device.on_drag = lambda p1, p2: None
+        assert not main.weekly_boss_set(lost)
+        assert len(main.device.drags) == 2
+
     @pytest.mark.parametrize('index', [0, 1, 2])
     @pytest.mark.parametrize('start', [0, 1])
     def test_select(self, main, index, start):

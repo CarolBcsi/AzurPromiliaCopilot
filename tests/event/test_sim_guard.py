@@ -933,7 +933,7 @@ def test_won_trial_is_left(main: EventSim, monkeypatch):
 class TestShop:
     """The third tab with its six articles, all in one view"""
     @image('event/sim/jp_sim_market_60002.webp')
-    @pytest.mark.parametrize('slots, drags', [(6, 0), (8, 1)])
+    @pytest.mark.parametrize('slots, drags', [(6, 0), (8, 2)])
     def test_no_drag_behind_the_last_article(self, main: EventSim, monkeypatch, slots, drags):
         watch(main, monkeypatch)
         done = []
@@ -941,6 +941,20 @@ class TestShop:
         monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         found = main.sim_shop_scan(None, slots)
         assert len(found) == 6 and len(done) == drags
+
+    def test_one_drag_is_lost(self, monkeypatch):
+        # The first drag does nothing, the second one shows the rest; two in a row that do nothing are the end
+        main = EventSim.__new__(EventSim)
+        views, drags = iter(['top', 'end', 'end', 'end']), []
+        main.device = SimpleNamespace(drag=lambda *_, name, slow: drags.append(slow))
+        state = ['top']
+        monkeypatch.setattr(main, 'sim_goods_buttons', lambda: state[0], raising=False)
+        monkeypatch.setattr(main, 'sim_goods_settle', lambda: state.__setitem__(0, next(views)) or state[0],
+                            raising=False)
+        monkeypatch.setattr(main, 'sim_goods_same', lambda a, b: a == b, raising=False)
+        seen = []
+        main.sim_shop_views(lambda: seen.append(state[0]))
+        assert seen == ['top', 'end'] and drags == [True] * 4
 
     def test_slots(self):
         assert SimData.load(60002).slots == [6, 8, 6] and SimData.load(60001).slots == []

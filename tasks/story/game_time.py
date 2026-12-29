@@ -13,6 +13,7 @@ the dialog opens at 6:28), dragging moves it, later hours run on into the next d
 A step that waits for a time of day ("寻找可疑的营地 (在10点到14点继续)", 等到第二天白天, 在附近等待夜晚降临) goes
 on once the clock is in its window: a player moves the clock instead of waiting (owner 12-03: "游戏时间可以自己调整的").
 """
+import math
 import re
 
 from alasio.base.timer import Timer
@@ -37,7 +38,10 @@ PX_PER_HOUR = 51.3
 # capture), the other labels are grey on the dark dialog (none)
 BUBBLE_WHITE = 100
 # Drags at most before giving up a time
-TIME_DRAGS = 6
+TIME_DRAGS = 8
+# px of a drag the game drops before the timeline moves, to begin with: 10 to 43 of a slow drag on the activity list (JP
+# 12-29), ~50 were seen here on the cloud game
+TIME_DRAG_LOST = 30
 
 
 def parse_time(text):
@@ -63,6 +67,58 @@ def hours_ahead(hour, now):
         float: Hours from `now` to the next time the clock shows `hour`, 0 to 24
     """
     return (hour - now) % 24
+
+
+class TimeDrag:
+    """
+    How long a drag has to be, learned from the drags before: which way the time follows the finger, and what the game
+    drops of a drag. An hour is not much more than that: a drag that moves nothing went the wrong way or was too short.
+    """
+
+    def __init__(self, way=1):
+        """
+        Args:
+            way (int): 1 if the knob follows the finger, -1 if the timeline scrolls under a fixed knob. A guess, the
+                first drag that moves the time tells
+        """
+        self.way = way
+        self.known = False
+        self.lost = TIME_DRAG_LOST
+        self.gain = PX_PER_HOUR
+        self.still = 0
+
+    def __str__(self):
+        return f'{self.way * self.gain:.1f} px/h, {self.lost:.0f} px lost'
+
+    def px(self, hours):
+        """
+        Args:
+            hours (float): To go on, negative to go back
+
+        Returns:
+            float: Way of the finger, positive to the right
+        """
+        return self.way * math.copysign(abs(hours) * self.gain + self.lost, hours)
+
+    def learn(self, px, change):
+        """
+        Args:
+            px (float): Way of the finger
+            change (float): Hours the time moved
+        """
+        if abs(change) < 0.5:
+            self.still += 1
+            if not self.known:
+                self.way = -self.way
+            if self.known or self.still % 2 == 0:
+                self.lost = min(self.lost + 45, 180)
+            return
+        self.still = 0
+        self.known = True
+        self.way = 1 if px * change > 0 else -1
+        if abs(change) >= 3:
+            self.gain = min(max((abs(px) - self.lost) / abs(change), 30), 120)
+        self.lost = min(max(abs(px) - abs(change) * self.gain, 0), 180)
 
 
 def window_hour(window, now):
@@ -188,9 +244,8 @@ class GameTime(UI):
         """
         logger.hr(f'Game time set {hour}:00', level=2)
         self.ui_ensure(page_time)
-        # Drag the knob by the hours left, the px per hour measured by each drag (the timeline may scroll under a
-        # fixed knob, a drag then moves the time the other way)
-        gain = PX_PER_HOUR
+        # Drag the knob by the hours left
+        drag = TimeDrag()
         for _ in range(TIME_DRAGS):
             read = self.game_time_read()
             if read is None:
@@ -205,19 +260,15 @@ class GameTime(UI):
                 self.game_time_close(TIME_CONFIRM)
                 logger.info(f'Game time set to {hour}:00')
                 return True
-            dx = left * gain
-            end = min(max(x + dx, TIMELINE_X[0]), TIMELINE_X[1])
-            self.device.drag((x, TIMELINE_Y), (end, TIMELINE_Y), point_random=(0, 0, 0, 0), name='TIME_DRAG')
+            end = min(max(x + drag.px(left), TIMELINE_X[0]), TIMELINE_X[1])
+            self.device.drag((x, TIMELINE_Y), (end, TIMELINE_Y), point_random=(0, 0, 0, 0), name='TIME_DRAG',
+                             slow=True)
             moved = self.game_time_read()
             if moved is None:
                 break
             change = hours_ahead(moved[1], now) - hours_ahead(chosen, now)
-            if abs(change) >= 0.5:
-                gain = (end - x) / change
-            else:
-                # Nothing moved: the time cannot go before the next hour, the drag went the wrong way
-                gain = -gain
-            logger.attr('TimeDrag', f'{end - x:+.0f} px: {change:+.1f} h, {gain:.1f} px/h')
+            drag.learn(end - x, change)
+            logger.attr('TimeDrag', f'{end - x:+.0f} px: {change:+.1f} h, {drag}')
         logger.warning(f'Game time could not be set to {hour}:00')
         self.game_time_close(TIME_CANCEL)
         return False

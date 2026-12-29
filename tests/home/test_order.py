@@ -473,3 +473,26 @@ class TestOrderRefused:
         monkeypatch.setattr(type(main.config.HomeOrderWeek), 'update', lambda self: None)
         assert main.order_submit_all() == 1
         assert taps == [first, second]
+
+
+@pytest.mark.parametrize('answers, moved, drags', [
+    # The first one got lost: the board was taken for read, the cards further down were never seen
+    ([(0, False), (120, True)], 120, 2),
+    ([(0, False), (0, False)], 0, 2),
+    # It gave way and sprang back: its end, no second drag
+    ([(0, True)], 0, 1),
+    ([(120, True)], 120, 1),
+])
+def test_a_lost_drag_is_not_the_end(clock, monkeypatch, answers, moved, drags):
+    main = Home(Config('template'), device=SimDevice(clock))
+    done = iter(answers)
+    monkeypatch.setattr(main, '_order_drag', lambda down: next(done))
+    assert main.order_drag() == moved
+    assert len(answers) - len(list(done)) == drags
+
+
+def test_a_board_that_does_not_move(clock, monkeypatch):
+    main = Home(Config('template'), device=SimDevice(clock))
+    monkeypatch.setattr(main, 'match_multi', lambda *args, **kwargs: [ClickButton((502, 266, 560, 280), name='ROW')])
+    assert main.order_drag(down=False) == 0
+    assert len(main.device.drags) == 2 and main.device.slow

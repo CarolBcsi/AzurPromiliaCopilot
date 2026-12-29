@@ -31,8 +31,8 @@ OCR_WEEKLY_COST = (960, 466, 1000, 494)
 WEEKLY_TOTAL = 3
 # Boss cards at the bottom left, two and the edge of the third are shown, the row is dragged for the others
 OCR_WEEKLY_CARDS = (30, 560, 610, 665)
-# Drags to the end of the row of three cards
-CARD_DRAGS = 2
+# Drags at most to the end of the row of three cards, two that move nothing end it before
+CARD_DRAGS = 6
 # Boss name in the detail panel
 # the JP names are wider: シャドウブレイズ
 OCR_WEEKLY_TITLE = (890, 150, 1170, 200)
@@ -117,7 +117,8 @@ class Weekly(Combat, CombatDifficulty):
         """
         click_timer = Timer(2, count=3)
         drags = 0
-        for _ in self.loop(skip_first=skip_first_screenshot, timeout=20):
+        shown, still = {}, 0
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
             title = Ocr(OCR_WEEKLY_TITLE, name='WeeklyTitle').ocr_single_line(self.device.image)
             if boss_named(title, boss):
                 logger.info(f'Boss selected: {boss.cn}')
@@ -127,7 +128,10 @@ class Weekly(Combat, CombatDifficulty):
                 if boss in cards:
                     self.device.click(cards[boss].button)
                 elif cards:
-                    if drags >= CARD_DRAGS:
+                    # One drag may get lost, two in a row that move nothing are the end of the row
+                    still = still + 1 if self.is_cards_same(cards, shown) else 0
+                    shown = cards
+                    if still >= 2 or drags >= CARD_DRAGS:
                         break
                     self.weekly_cards_drag(right=boss.sort > max(card.sort for card in cards))
                     drags += 1
@@ -147,13 +151,22 @@ class Weekly(Combat, CombatDifficulty):
                 cards[boss] = card
         return cards
 
+    @staticmethod
+    def is_cards_same(cards, others):
+        """
+        Returns:
+            bool: If both views show the same cards at the same place
+        """
+        return cards.keys() == others.keys() and all(
+            abs(card.center[0] - others[boss].center[0]) <= 10 for boss, card in cards.items())
+
     def weekly_cards_drag(self, right=True):
         """
         Args:
             right (bool): Show the cards further right
         """
         p1, p2 = (500, 610), (200, 610)
-        self.device.drag(*((p1, p2) if right else (p2, p1)), name='WEEKLY_CARDS_SWIPE')
+        self.device.drag(*((p1, p2) if right else (p2, p1)), name='WEEKLY_CARDS_SWIPE', slow=True)
 
     def weekly_bosses(self):
         """

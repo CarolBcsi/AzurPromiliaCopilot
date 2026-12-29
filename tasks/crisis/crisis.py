@@ -231,6 +231,8 @@ class Crisis(Combat):
         won = None
         # To one end of the list, then to the other
         down, turned, drags, edge = True, False, 0, None
+        # Drags in a row that left the last row where it was: one may get lost, two are the end
+        still = 0
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=60):
             title = Ocr(OCR_CRISIS_TITLE, name='CrisisTitle').detect_and_ocr(self.device.image)
             if any(name in normalize_name(r.ocr_text) for r in title for name in names):
@@ -270,11 +272,12 @@ class Crisis(Combat):
                     seen = [other for other in self.crisis_rows_match(read, others) if other.kind == 'regular']
                     down = not seen or any(other.id < stage.id for other in seen)
                 last = normalize_name(read[-1 if down else 0].ocr_text)
-                if last == edge or drags >= ROW_DRAGS:
+                still = still + 1 if last == edge else 0
+                if still >= 2 or drags >= ROW_DRAGS:
                     if turned:
                         logger.warning(f'Stage {stage.cn} not in the list')
                         return False
-                    down, turned, drags = not down, True, 0
+                    down, turned, drags, still = not down, True, 0, 0
                     last = normalize_name(read[-1 if down else 0].ocr_text)
                 edge = last
                 self.crisis_rows_drag(down=down)
@@ -553,7 +556,7 @@ class Crisis(Combat):
             down (bool): Show the rows further down
         """
         p1, p2 = (400, 500), (400, 260)
-        self.device.drag(*((p1, p2) if down else (p2, p1)), name='CRISIS_ROWS_SWIPE')
+        self.device.drag(*((p1, p2) if down else (p2, p1)), name='CRISIS_ROWS_SWIPE', slow=True)
         self.crisis_rows_still = False
 
     def crisis_rows_top(self):
@@ -632,6 +635,7 @@ class Crisis(Combat):
         rows = {}
         drags = 0
         edge = None
+        still = 0
         old_list = Timer(3, count=3).start()
         while 1:
             self.crisis_rows_wait()
@@ -646,9 +650,11 @@ class Crisis(Combat):
             if not drags:
                 # The list is moved back to here
                 self.crisis_places = places
-            # A list that is not full is not dragged; at the end of one its last row stays the same
+            # A list that is not full is not dragged; at the end of one its last row stays the same,
+            # twice: one drag may get lost
             last = normalize_name(read[-1].ocr_text) if read else None
-            if not read or read[-1].center[1] < ROWS_END or last == edge or drags >= ROW_DRAGS \
+            still = still + 1 if last == edge else 0
+            if not read or read[-1].center[1] < ROWS_END or still >= 2 or drags >= ROW_DRAGS \
                     or all(stage in rows for stage in regular):
                 break
             edge = last
@@ -815,7 +821,7 @@ class Crisis(Combat):
                 break
             if settle.reached():
                 # Two drags without a higher one: the end of the column, or locks from here
-                self.device.drag((60, 420), (60, 200), name='CRISIS_TIER_SWIPE')
+                self.device.drag((60, 420), (60, 200), name='CRISIS_TIER_SWIPE', slow=True)
                 still += 1
                 settle.reset()
         logger.attr('CrisisTop', ROMAN[top] or None)

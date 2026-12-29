@@ -166,7 +166,24 @@ class TestStageList:
         main.stages[4] = main.stages[3]
         assert lost not in main.crisis_rows(5)
         assert warnings == [f"Crisis stages of V: read 9 of 10, missing ['{lost.cn.strip()}']"]
-        assert len(main.device.drags) == 4
+        # Two that move nothing are the end, and all of them back
+        assert len(main.device.drags) == 6
+
+    @pytest.mark.parametrize('lost', [0, 1])
+    def test_one_drag_is_lost(self, main, lost):
+        # One drag that moved nothing was taken for the end of the list
+        main.device.step = 1
+        drag, count = main.device.on_drag, []
+
+        def on_drag(p1, p2):
+            count.append(main.device.slow)
+            if len(count) - 1 != lost:
+                drag(p1, p2)
+        main.device.on_drag = on_drag
+        assert list(main.crisis_rows(5)) == main.stages and all(count)
+        count.clear()
+        main.device.start, main.crisis_places = 0, {}
+        assert main.crisis_stage_set(main.stages[9])
 
     def test_two_rows_not_found(self, main):
         # 12-29: the two surprise rows at the top were not found, six rows were taken for a list that ends there
@@ -194,7 +211,7 @@ class TestStageList:
         stage = CrisisStage.find('CrisisStage_10401')
         assert not main.crisis_stage_set(stage)
         assert main.device.clicks == []
-        assert len(main.device.drags) <= 5
+        assert len(main.device.drags) <= 6
 
     @pytest.mark.parametrize('index', [0, 2, 7, 9])
     @pytest.mark.parametrize('start', [0, 2])
