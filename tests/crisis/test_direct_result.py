@@ -3,9 +3,13 @@ import pytest
 from alasio.testing.screenshot import image
 
 from module.base.button import get_button
+from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.combat.combat import Combat
+from tasks.crisis import crisis
 from tasks.crisis.crisis import Crisis
+from tasks.crisis.key_record import KeyRecord
+from tasks.crisis.keywords import CrisisStage
 from tests.sim import SimDevice
 
 # What is on each page
@@ -115,3 +119,31 @@ def test_no_result_on_the_way_in(main: Crisis):
 @image('combat/jp_crisis_result.webp')
 def test_result(main: Crisis):
     assert main.combat_execute_end() is True
+
+
+class TestPrice:
+    @pytest.fixture(autouse=True)
+    def folder(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(crisis, 'KeyRecord', lambda config: KeyRecord(config, folder=str(tmp_path)))
+
+    @staticmethod
+    def check(main):
+        # The same number again on the next frame
+        main.device.screenshot = lambda: main.device.image
+        main.crisis_stage = CrisisStage.find('CrisisStage_10201')
+        main.combat_cost = 1
+        assert main.crisis_price_right()
+        main.combat_cost = 3
+        assert not main.crisis_price_right()
+
+    @image('crisis/catalog.webp')
+    def test_cn(self, main: Crisis):
+        self.check(main)
+
+    @image('crisis/jp_catalog.webp')
+    def test_jp(self, main: Crisis):
+        set_game_lang('jp')
+        try:
+            self.check(main)
+        finally:
+            set_game_lang('cn')

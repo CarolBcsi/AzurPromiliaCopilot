@@ -407,7 +407,11 @@ class Crisis(Combat):
             logger.warning('The price of the crisis stage is not readable, look again later')
             self._crisis_retry = True
         else:
-            logger.warning(f'Crisis stage costs {price}, expected {self.combat_cost}, not entering')
+            stage = self.crisis_stage.cn.strip()
+            logger.warning(f'危机讨伐「{stage}」：卡片上的价格是 {price} 把钥石，应该是 {self.combat_cost} 把，'
+                           f'为了不多花先不打 / The card of the crisis stage shows a price of {price}, not '
+                           f'{self.combat_cost}, it is not entered')
+            KeyRecord(self.config).note('price', stage=stage, shown=price, cost=self.combat_cost)
         return False
 
     def combat_resource_get(self):
@@ -425,6 +429,9 @@ class Crisis(Combat):
             if not self.crisis_price_right():
                 return None
             if self._crisis_tiers is not None:
+                if not self.crisis_surprise_left(self._crisis_tiers):
+                    # combat() enters a stage again by itself after a win by hand that did not reach its chest
+                    return None
                 self._crisis_tiers.begin('crisis_surprise')
             self._surprise_before = keys
             return keys
@@ -481,7 +488,15 @@ class Crisis(Combat):
                 logger.info(f'Crisis without a chest: {runs} runs paid, keys {unpaid} before, {after} now')
                 return True
         # The record stays open, the next visit compares again
-        logger.warning(f'Crisis without a chest: the keys do not tell what was paid ({unpaid} before, {after} now)')
+        if after == unpaid:
+            stage = self.crisis_stage.cn.strip()
+            logger.warning(f'危机讨伐「{stage}」：打赢后没有出现宝箱，晶钥石也没有减少（还是 {after}），'
+                           f'不确定奖励有没有发，先不再打常规关卡 / Won without a chest and with as '
+                           f'many keys as before ({after}), it is not known if the reward was paid, no more regular '
+                           f'stages for now')
+            KeyRecord(self.config).note('unpaid', stage=stage, keys=after)
+        else:
+            logger.warning(f'Crisis without a chest: the keys do not tell what was paid ({unpaid} before, {after} now)')
         self._keys_unsure = True
         # None taken: no win after another for nothing today
         self._crisis_retry = after != unpaid
@@ -540,6 +555,17 @@ class Crisis(Combat):
         p1, p2 = (400, 500), (400, 260)
         self.device.drag(*((p1, p2) if down else (p2, p1)), name='CRISIS_ROWS_SWIPE')
         self.crisis_rows_still = False
+
+    def crisis_rows_top(self):
+        """
+        Back to the start of the list, wherever the search for a stage left it: the surprise stages are there, and a
+        tier that is selected already does not show it anew
+        """
+        for _ in range(2):
+            self.crisis_rows_drag(down=False)
+        # The search is over, the next one is not the same drag for ever
+        self.device.click_record_remove('CRISIS_ROWS_SWIPE')
+        self.crisis_places = {}
 
     def crisis_rows_wait(self):
         """
@@ -666,11 +692,17 @@ class Crisis(Combat):
 
     def _crisis_combat(self, limit):
         self._keys_before, self._keys_unsure, self._crisis_direct = None, False, False
+        finished = False
         try:
             done = self.combat(cost=self.crisis_stage.cost[0][2], limit=limit)
+            finished = True
         finally:
-            # A key is spent, whatever happens on the way back to the page (12-24, stuck there after the claim)
-            if self.combat_claimed and (self.crisis_stage.kind == 'regular' or self.config.Crisis.Stage != 'auto'):
+            # A fight that was cut off is counted by its keys, see crisis_settle(): 领取 was decided, but the game may
+            # have died before it. One without a record counts here, a key is spent whatever happens on the way back to
+            # the page (12-24, stuck there after the claim)
+            counted = finished or self._keys_before is None
+            of_today = self.crisis_stage.kind == 'regular' or self.config.Crisis.Stage != 'auto'
+            if self.combat_claimed and counted and of_today:
                 # After 04:00 the runs of yesterday are not in it any more
                 self.config.CrisisRunsToday.update()
                 self.config.CrisisRunsToday.add(self.combat_claimed)
@@ -716,6 +748,7 @@ class Crisis(Combat):
         self.combat_defeated = False
         logger.attr('CrisisStage', f'{stage.name} {stage.cn.strip()}')
         if not self.crisis_stage_set(stage):
+            self.crisis_rows_top()
             return False
         self._surprise_before = None
         done = self._crisis_combat(limit)
@@ -728,6 +761,9 @@ class Crisis(Combat):
         self.ui_ensure(page_crisis)
         # The page was opened anew
         self.crisis_column, self.crisis_places, self.crisis_rows_still = {}, {}, False
+        if self.combat_result is None:
+            # Not entered: it is the same page
+            self.crisis_rows_top()
         return bool(self.combat_claimed) and not self.combat_defeated
 
     def crisis_surprise_paid(self):
@@ -921,9 +957,9 @@ class Crisis(Combat):
 
     def crisis_surprise(self, tiers, top):
         """
-        The surprise stages while their own keys last. They do not count as runs of the day. They stay open after a
-        win, and each pays the same chest: one below S first, once, for the stars it has left (12-29: 拿它们热身 with
-        609 s as its best), then the one with S for the other keys, it is the faster one.
+        The surprise stages while their own keys last. They do not count as runs of the day. Each pays the same chest,
+        and one that is won is gone until it opens again (12-29: two open, 214 and 586 s). One below S first: it has
+        stars left, and the keys or the limit may not be enough for all.
 
         Args:
             tiers (TierMemory):
@@ -935,7 +971,7 @@ class Crisis(Combat):
         """
         # A counter that is not read is unknown, not 0
         keys = self.ticket_get(currency=412) or 0
-        fought, failed = set(), set()
+        failed = set()
         # They open in the tier of the world level (dungeon_crisiscrusade_surprise), one opened before it rose is below
         for tier in range(top, max(top - 2, 0), -1):
             while keys and self.crisis_surprise_left(tiers) and not turn_stopped(self.config) \
@@ -947,8 +983,7 @@ class Crisis(Combat):
                           if stage not in failed}
                 if not stages:
                     break
-                stage = min(stages, key=lambda stage: 1 if stages[stage] else 2 * (stage in fought))
-                fought.add(stage)
+                stage = min(stages, key=stages.get)
                 if not self.crisis_fight(stage, tiers, 'crisis_surprise', limit=1):
                     # Not a second time in this visit
                     failed.add(stage)

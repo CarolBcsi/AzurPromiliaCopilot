@@ -332,3 +332,16 @@ def test_damage_row_is_seen():
     cv2.putText(image, '1P', (57, 300), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (240, 240, 240), 2)
     cv2.putText(image, NAME, (84, 300), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (240, 240, 240), 1)
     assert damage_row(image)
+
+
+def test_collect_masks_the_whole_uid(tmp_path, monkeypatch):
+    # 4 pixels less at each edge left the rim of its first letter
+    from dev_tools import collect
+    monkeypatch.setattr(collect, 'ROOT', str(tmp_path))
+    source = tmp_path / 'source.png'
+    cv2.imwrite(str(source), np.full((720, 1280, 3), 200, dtype=np.uint8))
+    image = image_load(str(collect.collect(str(source), 'some/page')))
+    x1, y1, x2, y2 = private.UID_AREA
+    assert private.UID_AREA in PRIVACY_AREAS
+    assert not image[y1:y2, x1:x2].any()
+    assert image[y1 - 1, x1 - 1].any()
