@@ -951,6 +951,11 @@ class TestStepOff:
         assert main._special_catch() == 'gone'
         assert tries[:4] == [('step', False), 'aim', ('step', True), 'aim'], 'the aim comes at once'
 
+    def test_an_ended_aim_tells_nothing(self, main, tries):
+        # The game ended it, the finger was still down: no reason to step away
+        main.aim_ended = True
+        assert main._special_catch() == 'gone' and ('step', True) not in tries
+
     @pytest.mark.parametrize('result, awake', [('hit_failed', True), ('miss_refunded', False)])
     def test_a_card_wakes_it(self, main, tries, result, awake):
         main.result, main.throws_log = 'missed', [{'result': result}]

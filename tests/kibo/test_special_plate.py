@@ -386,6 +386,17 @@ class TestAim:
         main.aim_cancelled_x = False
         assert self.level(main, monkeypatch, down=0) == []
 
+    @pytest.mark.parametrize('ended', [True, False])
+    def test_an_aim_the_game_ended(self, ended):
+        # JP 12-29: locked at 40.7 % and the small X that closes star-link mode was bright, nothing would have flown
+        main = Aimer([(HERE, True)])
+        main._aim_shown = True
+        main.device.image = load('kibo/starlink_night').copy()
+        if not ended:
+            main.device.image[350:400, 1155:1205] //= 4
+        assert main.starlink_aim() is not ended and main.aim_ended is ended
+        assert main.hold.log[-1] == ('x' if ended else 'throw') and not main.aim_again_ready()
+
     def test_a_lost_drag_comes_once_more(self, monkeypatch):
         main = Aimer([(None, False)])
         main._rare = True

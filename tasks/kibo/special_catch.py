@@ -2575,6 +2575,10 @@ class SpecialKiboCatch(EliteWeaken):
                     return
         super()._level_camera_pitch()
 
+    def aim_again_ready(self):
+        # special_run() looks where it is, and what stands beside it, before the next aim
+        return not self._special_only and super().aim_again_ready()
+
     def starlink_aim(self, *args, **kwargs):
         if self._special_only:
             return self.special_aim(min_rate=kwargs.get('min_rate', 0.))
@@ -2915,7 +2919,7 @@ class SpecialKiboCatch(EliteWeaken):
                 # One that missed comes back
                 used = sum(row.get('result') != 'miss_refunded' for row in self.throws_log)
                 cards += used
-                empty = result == 'none' and not self.knocked_out
+                empty = result == 'none' and not self.knocked_out and not self.aim_ended
                 if self._rare:
                     self._rare_cards += used
                     self._rare_awake = self._rare_awake or any(
@@ -2973,7 +2977,7 @@ class SpecialKiboCatch(EliteWeaken):
                     # From another place, until the time for it is up: a restart would lose it
                     self.device.click_record_remove(STARLINK_ENTER)
                 # Nothing locked twice in a row: something is between. Knocked out says nothing about that
-                unlocked = unlocked + 1 if result == 'none' and not self.knocked_out else 0
+                unlocked = unlocked + 1 if result == 'none' and not self.knocked_out and not self.aim_ended else 0
                 around = unlocked >= 2 or result == 'none' and self._special_covered
                 if not self._rare and self.throws_log and refunds in REFUNDS_AROUND:
                     # What the cards hit stands between

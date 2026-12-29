@@ -2629,8 +2629,7 @@ class KiboCatchUI(UI):
         After an aim that the game ended and that let go on the red X: the view is far up, down again for the next one.
 
         Returns:
-            bool: If star-link mode is still open and the view came down. Not after special_aim(), nobody knows then how
-                far up it is, and whoever called it aims again by himself
+            bool: If star-link mode is still open and the view came down
 
         Pages:
             in: star-link mode, the throw button not held
@@ -3102,7 +3101,7 @@ class KiboCatchUI(UI):
         self.kibo_seen = self.aim_beside = False
         self.throws_log = []
         self.aim_frames = [] if boss or self.kibo_sighted or goal is not None else None
-        self.aim_cancelled_x = False
+        self.aim_cancelled_x = self.aim_ended = False
         self.caught_times = 1
         box = self.kibo_box_full_record()
         if box.full and box.is_recent():
