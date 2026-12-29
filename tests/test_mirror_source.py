@@ -2,6 +2,7 @@
 Updates from Mirror酱 (module/gui/mirror_source.py) with the real jobs of Alasio. A local server plays all three: the
 api of Mirror酱, the place its urls point at, and GitHub.
 """
+import contextlib
 import hashlib
 import json
 import logging
@@ -118,6 +119,8 @@ class Server:
 
     def __init__(self):
         self.asked, self.fetched, self.github = [], [], []
+        # For an answer that does not come as long as the test runs
+        self.closed = threading.Event()
         self.reply = lambda params: (200, {'code': 8001, 'msg': 'none', 'data': None})
         self.body = b''
         # 'ok', 'drip', 'cut', 'moved'
@@ -140,6 +143,7 @@ class Server:
         threading.Thread(target=self.http.serve_forever, args=(0.02,), daemon=True).start()
 
     def close(self):
+        self.closed.set()
         self.http.shutdown()
         self.http.server_close()
 
@@ -707,9 +711,9 @@ def test_mirror_cannot_be_reached(small, monkeypatch):
 
 
 def test_mirror_does_not_answer(small, monkeypatch):
-    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 0.3)
-    monkeypatch.setattr(update_net, 'READ_WAIT', 0.3)
-    small.server.reply = lambda params: time.sleep(1.5) or (200, b'{}')
+    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 1.5)
+    monkeypatch.setattr(update_net, 'READ_WAIT', 1.5)
+    small.server.reply = lambda params: small.server.closed.wait(20) and (200, b'{}')
     small.server.github_has(small.new)
     small.run(small.start)
     assert MIRROR.result[0] == 'network' and small.version() == '0.4.40'
@@ -721,15 +725,15 @@ def slow_answer(server, times):
 
     def slow(params):
         if params['cdk'] and len([asked for asked in server.asked if asked['cdk']]) <= times:
-            time.sleep(1)
+            server.closed.wait(20)
         return reply(params)
     server.reply = slow
 
 
 def test_a_cut_question_costs_one_download(small, monkeypatch):
     # The url may have been handed out: no start asks for another one
-    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 0.3)
-    monkeypatch.setattr(update_net, 'READ_WAIT', 0.3)
+    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 1.5)
+    monkeypatch.setattr(update_net, 'READ_WAIT', 1.5)
     slow_answer(small.server, 1)
     small.run(small.start)
     # The question that is free says at once what it was about
@@ -743,8 +747,8 @@ def test_a_cut_question_costs_one_download(small, monkeypatch):
 
 
 def test_a_cut_question_without_news_costs_nothing(small, monkeypatch, tmp_path):
-    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 0.3)
-    monkeypatch.setattr(update_net, 'READ_WAIT', 0.3)
+    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 1.5)
+    monkeypatch.setattr(update_net, 'READ_WAIT', 1.5)
     body = small.server.body
     small.server.mirror_has('v0.4.39', b'')
     slow_answer(small.server, 1)
@@ -758,9 +762,9 @@ def test_a_cut_question_without_news_costs_nothing(small, monkeypatch, tmp_path)
 
 def test_a_cut_question_and_no_line_at_all(small, monkeypatch):
     # Even the free question gets no answer: it is asked first the next time, after a restart as well
-    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 0.3)
-    monkeypatch.setattr(update_net, 'READ_WAIT', 0.3)
-    reply, small.server.reply = small.server.reply, lambda params: time.sleep(1) or (200, b'{}')
+    monkeypatch.setattr(mirror_source, 'ASK_TIMEOUT', 1.5)
+    monkeypatch.setattr(update_net, 'READ_WAIT', 1.5)
+    reply, small.server.reply = small.server.reply, lambda params: small.server.closed.wait(20) and (200, b'{}')
     small.run(small.start)
     assert small.cdks() == [CDK, ''] and MIRROR.result[0] == 'network' and MIRROR.state['unsure'] == 'v0.4.39'
     small.server.reply = reply
@@ -907,7 +911,15 @@ def test_a_newer_version_is_asked_for(small, monkeypatch, releases, tmp_path):
 
 def test_dripping_download(small, monkeypatch):
     monkeypatch.setattr(mirror_source, 'FETCH_WAIT', 0.5)
-    monkeypatch.setattr(mirror_source, 'FETCH_LIMIT', 1.5)
+    fail_after, limits = trio.fail_after, []
+
+    @contextlib.contextmanager
+    def kept(seconds):
+        with fail_after(seconds) as scope:
+            if seconds == mirror_source.FETCH_LIMIT:
+                limits.append(scope)
+            yield scope
+    monkeypatch.setattr(trio, 'fail_after', kept)
     small.server.mode = 'drip'
     small.server.github_has(small.new)
     done = {}
@@ -916,6 +928,8 @@ def test_dripping_download(small, monkeypatch):
         await step.update_mods(['apc'])
         # GitHub took over while the other one still ran
         done.update(version=small.version(), result=MIRROR.result[0], work=MIRROR.work is not None)
+        # The half hour is over
+        limits[0].deadline = trio.current_time()
     small.run(start)
     assert done == {'version': '0.4.40', 'result': 'fetching', 'work': True}
     assert MIRROR.result[0] == 'broken' and MIRROR.package is None
