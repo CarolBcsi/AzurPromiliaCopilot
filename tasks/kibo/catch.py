@@ -1305,6 +1305,14 @@ class KiboCatchUI(UI):
                     return True
             return False
 
+        def _card_choose_if_unreadable_usable(cur_slots):
+            hypothetical = [
+                CardSlot(s.index, s.family, reserve + 1, s.selected, s.button, s.kind)
+                if s.family != 'chromatic' and s.count <= 0 else s
+                for s in cur_slots
+            ]
+            return self.card_choose(hypothetical, card=card, reserve=reserve, min_index=min_index, level=level)
+
         for _ in self.loop(skip_first=skip_first_screenshot):
             self.starlink_look()
             if timeout.reached():
@@ -1317,9 +1325,7 @@ class KiboCatchUI(UI):
             # since chromatic (1000091) is never thrown.
             selected_n = sum(s.selected for s in slots)
             selected_ok = selected_n == 1 or (scrolls + scroll_ups > 0 and selected_n == 0 and len(slots) >= 2)
-            if (not selected_ok
-                    or any((s.family not in FAMILIES and s.family != 'chromatic')
-                           or (s.family != 'chromatic' and s.count <= 0) for s in slots)):
+            if not selected_ok or any(s.family not in FAMILIES and s.family != 'chromatic' for s in slots):
                 if self.is_in_main():
                     logger.warning('Star-link mode closed while the cards were read')
                     raise _CardSelectionUnconfirmed
@@ -1327,6 +1333,7 @@ class KiboCatchUI(UI):
                 stable_count = 0
                 empty_confirm.clear()
                 continue
+            has_unreadable = any(s.family != 'chromatic' and s.count <= 0 for s in slots)
             sig = tuple((s.family, 1 if s.family == 'chromatic' else s.count) for s in slots)
             full_sig = tuple((s.family, 1 if s.family == 'chromatic' else s.count, s.selected) for s in slots)
             if full_sig == stable_sig:
@@ -1335,9 +1342,10 @@ class KiboCatchUI(UI):
                 stable_sig = full_sig
                 stable_count = 1
                 empty_confirm.clear()
-            # During Star-link fade-in or click/throw animations, 1-2 slots can briefly vanish (len < 5) or flash
-            # a spurious colour. Require 2 identical frames before trusting a partial/anomalous or scrolled-off column.
-            if (len(slots) < 5 or selected_n == 0 or any(s.family == 'chromatic' for s in slots)) and stable_count < 2:
+            # During Star-link fade-in or click/throw animations, 1-2 slots can briefly vanish (len < 5), flash
+            # a spurious colour, or fail count OCR. Require 2 identical frames before trusting such a column.
+            if (len(slots) < 5 or selected_n == 0 or has_unreadable
+                    or any(s.family == 'chromatic' for s in slots)) and stable_count < 2:
                 continue
             if card == 'cheapest' and clicked_want is None and not self._card_top_seen \
                     and _has_cheaper_in_stock(slots, more_than=reserve):
@@ -1356,10 +1364,21 @@ class KiboCatchUI(UI):
                 self._card_top_seen = True
                 used_up = still >= 2 and not self._is_card_above(slots[0])
             known = self._card_counts
-            self._card_counts_keep(slots)
+            if not has_unreadable:
+                self._card_counts_keep(slots)
             want = self.card_choose(slots, card=card, reserve=reserve, min_index=min_index, level=level)
+            if has_unreadable:
+                alt = _card_choose_if_unreadable_usable(slots)
+                same_choice = (
+                    (want is None and alt is None)
+                    or (want is not None and alt is not None and (want.index, want.family) == (alt.index, alt.family))
+                )
+                if not same_choice:
+                    # An unreadable slot could beat `want` (or satisfy the request itself): do not skip it
+                    empty_confirm.clear()
+                    continue
             if card == 'cheapest' and want is not None and want.family not in NON_BOSS_FAMILIES \
-                    and not all(row[2] for row in self._card_counts):
+                    and (has_unreadable or not self._card_counts or not all(row[2] for row in self._card_counts)):
                 # The cheap ones are used up by one reading only: a lost digit (24 read as 2) costs no purple card
                 continue
             if clicked_want is not None and (
@@ -1381,7 +1400,8 @@ class KiboCatchUI(UI):
                 # 5-slot viewport; do not settle for a weaker fallback before checking below
                 fallback_seen = True
                 self._card_counts = None
-                _sync_stock(slots, sig)
+                if not has_unreadable:
+                    _sync_stock(slots, sig)
                 last_sig = sig
                 scrolls += 1
                 empty_confirm.clear()
@@ -1401,7 +1421,8 @@ class KiboCatchUI(UI):
                         or slots[-1].family in ('purple', 'gold')
                     )
                     if should_scroll:
-                        _sync_stock(slots, sig)
+                        if not has_unreadable:
+                            _sync_stock(slots, sig)
                         last_sig = sig
                         scrolls += 1
                         empty_confirm.clear()
@@ -1410,14 +1431,15 @@ class KiboCatchUI(UI):
                 if fallback_seen and scroll_ups < scrolls:
                     # Probed down and found only cards at/below reserve; scroll back up to the weaker fallback above
                     reached_bottom = True
-                    _sync_stock(slots, sig)
+                    if not has_unreadable:
+                        _sync_stock(slots, sig)
                     last_sig = sig
                     scroll_ups += 1
                     empty_confirm.clear()
                     _scroll_column(slots, down=False)
                     continue
-                if self._card_unread or not empty_confirm.start().reached():
-                    # A last card without a known picture is no shortage
+                if has_unreadable or self._card_unread or not empty_confirm.start().reached():
+                    # A slot whose count or picture could not be read is no confirmed shortage
                     continue
                 _sync_stock(slots, sig)
                 stock.save()
@@ -1425,14 +1447,16 @@ class KiboCatchUI(UI):
                 return None
             empty_confirm.clear()
             if want.selected:
-                if known and len(known) == len(slots) and not self._card_counts[want.index][2] and not read_again:
+                if known and len(known) == len(slots) and self._card_counts \
+                        and not self._card_counts[want.index][2] and not read_again:
                     # Two numbers for one card, a digit is lost while the card grows or shrinks. The throws are
                     # counted from this one
                     read_again = True
                     continue
                 self._card_slots = slots
-                _sync_stock(slots, sig)
-                stock.save()
+                if not has_unreadable:
+                    _sync_stock(slots, sig)
+                    stock.save()
                 logger.info(f'Card selected: {want}')
                 return want
             if self.get_interval_timer(want.button, interval=2).reached():

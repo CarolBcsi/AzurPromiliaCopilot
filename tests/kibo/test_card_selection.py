@@ -246,3 +246,191 @@ def test_boss_callers_stop_without_realigning_attacking_or_marking_cards_deplete
     wc.boss_weaken_and_catch.assert_called_once()
     wc.field_fight.assert_not_called()
     assert not getattr(wc, '_boss_cards_below_reserve', False)
+
+
+def test_unreadable_lower_priority_slot_does_not_block_best_first_scroll_or_click(monkeypatch):
+    # Live 12-29: slot 2 (green, count 77) OCR'd as '刀' -> 0; best-first shiny catch must still scroll down to
+    # purple/gold or pick blue without corrupting CardStockRecord.
+    top = _slots(
+        ('white', 163, False),
+        ('green', 22, False),
+        ('green', 0, True),
+        ('blue', 21, False),
+        ('blue', 20, False),
+    )
+    scrolled = _slots(
+        ('green', 0, False),
+        ('blue', 21, False),
+        ('blue', 20, False),
+        ('purple', 8, False),
+        ('gold', 3, False),
+    )
+    selected = _slots(
+        ('green', 0, False),
+        ('blue', 21, False),
+        ('blue', 20, False),
+        ('purple', 8, False),
+        ('gold', 3, True),
+    )
+    scroll_calls = []
+
+    class _StubTouchBuilder:
+        def __init__(self, device, contact=0):
+            self.device = device
+            self.contact = contact
+
+        def down(self, x, y):
+            scroll_calls.append(('down', y))
+            return self
+
+        def move(self, x, y):
+            return self
+
+        def wait(self, ms):
+            return self
+
+        def up(self):
+            return self
+
+        def commit(self):
+            return self
+
+        def send(self):
+            return self
+
+    monkeypatch.setattr(catch, 'TouchBuilder', _StubTouchBuilder)
+    for slot in top + scrolled + selected:
+        slot.button = SimpleNamespace(area=(56, 100, 96, 140), name=f'card_{slot.index}')
+    # top x2 -> scroll down; scrolled x2 -> probe for a 2nd gold card; scrolled -> reached_bottom, click gold once
+    ui = _Column([top, top, scrolled, scrolled, scrolled, selected, selected])
+    want = ui.starlink_card_set(card=('gold', 'purple', 'blue', 'green', 'white'), reserve=0)
+    assert (want.index, want.family, want.count) == (4, 'gold', 3)
+    assert len(scroll_calls) == 2, 'must scroll down past unreadable green slot and confirm bottom of gold tier'
+    ui.device.click.assert_called_once_with(scrolled[4].button)
+    ui._stock.update_slots.assert_not_called()
+    assert not ui._stock.saved
+
+
+def test_unreadable_non_boss_slot_does_not_block_boss_scroll(monkeypatch):
+    top = _slots(
+        ('white', 163, False),
+        ('green', 22, False),
+        ('green', 0, True),
+        ('blue', 21, False),
+        ('blue', 20, False),
+    )
+    scrolled = _slots(
+        ('green', 0, False),
+        ('blue', 21, False),
+        ('blue', 20, False),
+        ('purple', 8, False),
+        ('gold', 3, False),
+    )
+    selected = _slots(
+        ('green', 0, False),
+        ('blue', 21, False),
+        ('blue', 20, False),
+        ('purple', 8, True),
+        ('gold', 3, False),
+    )
+    scroll_calls = []
+
+    class _StubTouchBuilder:
+        def __init__(self, device, contact=0):
+            pass
+
+        def down(self, x, y):
+            scroll_calls.append(y)
+            return self
+
+        def move(self, x, y):
+            return self
+
+        def wait(self, ms):
+            return self
+
+        def up(self):
+            return self
+
+        def commit(self):
+            return self
+
+        def send(self):
+            return self
+
+    monkeypatch.setattr(catch, 'TouchBuilder', _StubTouchBuilder)
+    for slot in top + scrolled + selected:
+        slot.button = SimpleNamespace(area=(56, 100, 96, 140), name=f'card_{slot.index}')
+    ui = _Column([top, top, scrolled, scrolled, selected, selected])
+    ui._stock.count = lambda c: ui._stock.counts.get(c.item, 0)
+    want = ui.starlink_card_set(card='boss', reserve=5)
+    assert (want.index, want.family, want.count) == (3, 'purple', 8)
+    assert scroll_calls
+    ui.device.click.assert_called_once_with(scrolled[3].button)
+    ui._stock.update_slots.assert_not_called()
+
+
+def test_unreadable_more_expensive_slot_does_not_block_cheapest_selection():
+    before = _slots(
+        ('white', 163, False),
+        ('green', 22, False),
+        ('green', 0, True),
+        ('blue', 21, False),
+        ('blue', 20, False),
+    )
+    after = _slots(
+        ('white', 163, True),
+        ('green', 22, False),
+        ('green', 0, False),
+        ('blue', 21, False),
+        ('blue', 20, False),
+    )
+    ui = _Column([before, before, after, after])
+    want = ui.starlink_card_set(card='cheapest', reserve=5)
+    assert (want.index, want.family, want.count) == (0, 'white', 163)
+    ui.device.click.assert_called_once_with('card_0')
+    ui._stock.update_slots.assert_not_called()
+
+
+def test_unreadable_higher_priority_slot_still_blocks_downgrade():
+    # Cheapest must not skip an unreadable white card and spend green
+    ui_cheap = _Column([_slots(('white', 0, True), ('green', 22, False), ('blue', 20, False))])
+    assert ui_cheap.catch(card='cheapest', reserve=5) == 'card_unreadable'
+    ui_cheap.device.click.assert_not_called()
+
+    # Best-first must not settle for blue while purple is unreadable
+    ui_best = _Column([_slots(('blue', 20, True), ('purple', 0, False))])
+    assert ui_best.catch(card=('gold', 'purple', 'blue', 'green', 'white'), reserve=0) == 'card_unreadable'
+    ui_best.device.click.assert_not_called()
+
+
+def test_digit_ocr_falls_back_to_rec_digits_when_full_vocab_misreads_glyph(monkeypatch):
+    import numpy as np
+    from module.ocr import ocr as ocr_mod
+
+    image = np.zeros((32, 64, 3), dtype=np.uint8)
+    stub = SimpleNamespace(
+        rec=Mock(return_value=('刀', 0.85)),
+        rec_digits=Mock(return_value=('77', 0.42)),
+    )
+    monkeypatch.setattr(ocr_mod, 'OCR_MODEL', stub)
+    assert ocr_mod.Digit((0, 0, 64, 32), name='TEST_CARD').ocr_single_line(image) == 77
+    stub.rec_digits.assert_called_once()
+
+    # Empty text must not invoke rec_digits
+    stub_empty = SimpleNamespace(
+        rec=Mock(return_value=('', 0.0)),
+        rec_digits=Mock(return_value=('77', 0.99)),
+    )
+    monkeypatch.setattr(ocr_mod, 'OCR_MODEL', stub_empty)
+    assert ocr_mod.Digit((0, 0, 64, 32), name='TEST_EMPTY').ocr_single_line(image) == 0
+    stub_empty.rec_digits.assert_not_called()
+
+    # Low-confidence rec_digits must still return 0
+    stub_low = SimpleNamespace(
+        rec=Mock(return_value=('编队', 0.99)),
+        rec_digits=Mock(return_value=('', 0.0)),
+    )
+    monkeypatch.setattr(ocr_mod, 'OCR_MODEL', stub_low)
+    assert ocr_mod.Digit((0, 0, 64, 32), name='TEST_CN').ocr_single_line(image) == 0
+    stub_low.rec_digits.assert_called_once()
