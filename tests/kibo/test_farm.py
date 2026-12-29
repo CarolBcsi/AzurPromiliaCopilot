@@ -1333,6 +1333,10 @@ class Hunt:
         monkeypatch.setattr(farm_module, 'KILL_ATTACK_INTERVAL', 0.)
         monkeypatch.setattr('tasks.kibo.plate.guard_plates', lambda image: [])
         monkeypatch.setattr('tasks.kibo.plate.guard_levels', self.levels)
+        # What the looks overlook: from which second on
+        self.missed, self.missed_from = [], 0.
+        monkeypatch.setattr('tasks.combat.field.guard_missed', self.overlooked)
+        monkeypatch.setattr('tasks.combat.field.save_frame', lambda *args, **kwargs: '')
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near: self.bars)
         # The one at the top is read as nothing, its name is cut off
         monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '' if plate is self.TOP else '小浮蝶')
@@ -1353,6 +1357,10 @@ class Hunt:
 
     def levels(self, image, area=(100, 40, 1180, 640), known=()):
         return [plate for plate in self.plates if area[1] <= plate.icon[1] <= area[3]]
+
+    def overlooked(self, image, area, known):
+        assert area[1] == 0 and list(known) == self.plates
+        return self.missed if self.now >= self.missed_from else []
 
     def scanned(self):
         assert self.kibo._special_clear is None
@@ -1392,6 +1400,36 @@ def test_a_plate_not_read_on_the_look_round_bars_the_strike(monkeypatch):
     monkeypatch.setattr('tasks.kibo.kibo.time.time', lambda: hunt.now)
     assert hunt.kibo._kibo_plates_wanted() == [Hunt.PLATE]
     assert hunt.kill() == 'unsure' and hunt.done == []
+
+
+# As the 小黑小白 of 12-29, size 3.5, right beside the camera; one of ordinary size that has another name
+@pytest.mark.parametrize('plate, text, held', [
+    (KiboPlate(icon=(1145, 191), similarity=.8, scale=3.5, level=True), '小浮蝶', True),
+    (KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True), '异色小浮蝶', True),
+    (KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True), '', True),
+    (KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True), '小浮蝶', False),
+])
+def test_a_plate_that_was_overlooked_only_bars_the_strike(monkeypatch, plate, text, held):
+    hunt = Hunt(monkeypatch, [PLAIN] * 4 + [BARE] * 3 + [GONE] * 6)
+    hunt.missed = [plate]
+    monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: text if plate in hunt.missed else '小浮蝶')
+    assert hunt.kill() == ('unsure' if held else 'killed')
+    assert hunt.done == ['scan'] if held else hunt.done.count('strike') == 5
+    assert (hunt.kibo.kibo_unread_at == hunt.now) is held
+
+
+def test_a_plate_that_was_overlooked_stops_the_bout(monkeypatch):
+    hunt = Hunt(monkeypatch, [PLAIN] * 4 + [BARE] * 9)
+    hunt.missed, hunt.missed_from = [Hunt.TOP], 1007.
+    assert hunt.kill() == 'unsure' and hunt.done.count('strike') == 4
+    assert hunt.kibo.kibo_unread_at == hunt.now == 1007.
+
+
+def test_the_bar_of_a_plain_one_that_was_overlooked_is_not_struck(monkeypatch):
+    # The blow hit the one beside it that only the last look found, though it reads plain
+    hunt = Hunt(monkeypatch, [PLAIN, ([Hunt.PLATE], []), ([], [EnemyBar(200, 280, 60, 6)])])
+    hunt.missed = [KiboPlate(icon=(240, 300), similarity=.8, level=True)]
+    assert hunt.kill() == 'unsure' and hunt.done.count('strike') <= 2
 
 
 @pytest.mark.parametrize('scan, lang, done', [(False, 'cn', ['scan']), (True, 'jp', [])])

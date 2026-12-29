@@ -485,6 +485,16 @@ def plate_species(image, plate, names):
     return plate_reading(image, plate, names)[0]
 
 
+def plate_ordinary(image, plate):
+    """
+    plate_reading() for a task without names of its own.
+
+    Returns:
+        tuple[str, str]: The text read, and why it does not surely name an ordinary kibo, '' if it does
+    """
+    return plate_reading(image, plate, _kibo_names(game_lang()))[1:]
+
+
 def is_kibo_name(name):
     """
     Whether the text below a 「Lv.」 is a name at all: an enemy with an HP bar has none there, and neither has a word of

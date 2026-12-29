@@ -2068,6 +2068,32 @@ class KiboFarmMixin(WalkLimitMixin):
         plates = [plate for plate in guard_plates(image) if has_label(image, plate)]
         return plates + guard_levels(image, area=KIBO_START_AREA, known=plates)
 
+    def farm_kill_missed(self, known, names):
+        """
+        Before every strike, on the picture it was chosen on: a plate that farm_kill_plates() overlooked has to read
+        plain like the others (farm_plates_plain()).
+
+        Args:
+            known (list[KiboPlate]): farm_kill_plates() of this screenshot
+            names (tuple[str, ...]): farm_plain_names()
+
+        Returns:
+            bool: If one does not, nothing is struck for KIBO_QUIET then. One that does is not told to anybody: its bar
+                is not that of the kibo that was read
+        """
+        from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width, plate_word
+
+        def reads(image, plate):
+            name = plate_name(image, plate)
+            if not name_is_plain(name, plate_name_width(image, plate), names):
+                return name, 'name'
+            return name, 'word' if plate_word(image, plate) else ''
+
+        if not self.field_missed_look(known, reads):
+            return False
+        self.kibo_unread_at = time.time()
+        return True
+
     def farm_kill_plain(self, spot):
         """
         Shiny hunt: clear a plain kibo of a camp by attacks, its respawn may be a special one. Two checks, each one
@@ -2112,6 +2138,8 @@ class KiboFarmMixin(WalkLimitMixin):
         self.device.screenshot()
         second = self.farm_plates_plain(names)
         if second is None or len(second) != len(first) or self.farm_special_near():
+            return 'unsure'
+        if self.farm_kill_missed(second, names):
             return 'unsure'
         logger.info(f'Plain kibo confirmed on two frames: {second}, clearing by basic attacks')
         self.field_tap(FIGHT_LOCKON)
@@ -2159,7 +2187,12 @@ class KiboFarmMixin(WalkLimitMixin):
                         return 'killed'
                     continue
                 quiet.clear()
-                if attack.reached() and not self.is_picture_late():
+                if not attack.reached():
+                    continue
+                if self.farm_kill_missed(plates, names):
+                    logger.warning('A plate was overlooked in the fight, attacks stop')
+                    return 'unsure'
+                if not self.is_picture_late():
                     self.field_attack(taps=1)
                     attack.reset()
         finally:

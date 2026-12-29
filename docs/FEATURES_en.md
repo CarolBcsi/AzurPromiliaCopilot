@@ -148,6 +148,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 - Turn on "Elites as well" to fight elites too (off by default): up to five times a day each, one gives about as much as six camps.
 - Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.
 - A fight only starts when every name plate in view was read and is an ordinary kibo. A plate that cannot be read stops the attacks in a fight as well.
+- The last picture before a strike is searched for plates of more sizes, up to those right beside the camera (particle sweep, plain kibo of the shiny hunt). What it finds can only hold the strike back. Known limit: a faded plate, or one behind the menu, the map or the edge of the picture, can still be missed.
 - Moves on after 15 seconds at a camp without progress. On a slow computer it looks at a minimum number of pictures first.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 

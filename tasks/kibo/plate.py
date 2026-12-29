@@ -158,6 +158,11 @@ def kibo_plates_fast(image, area=PLATE_AREA, similarity=None, pre=0.6):
 
 # Sizes of the 「Lv.」 against the template, that of a kibo right before the camera
 LEVEL_SCALES = (.4, .46, .53, .61, .7, .81, .93, 1.07, 1.23, 1.41)
+# Those a look without `fine` leaves out, and up to a size of 4.9 for one beside the camera (3.5, live 12-29): see
+# guard_missed()
+LEVEL_MISSED = (*LEVEL_SCALES[1::2], 1.62, 1.86)
+# Size of a plate up to which what guard_missed() finds may be read as an ordinary one
+PLATE_READ_MOST = 2.5
 # Size of the template's plate against that of a far one, whose icon KIBO_PLATE_ICON is
 LEVEL_FAR = .41
 # The scene is made smaller instead of the template larger: the template is matched at this size
@@ -202,7 +207,7 @@ FILL_SHARE = .75
 OWN_BAR = (501, 650, 778, 658)
 
 
-def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, tracker=True):
+def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, tracker=True, scales=None):
     """
     The plates of every wild kibo, also of a species that was never caught: by the 「Lv.」 at any size. A small picture
     first, on every second size, then the places that look like it at LEVEL_SEARCH: 90 ms, against 430 for every size
@@ -218,6 +223,7 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, track
         similarity (float): None for the similarity of KIBO_PLATE_LEVEL
         fine (bool): Every size in the first look too, 140 ms: where she stands to look or to aim
         tracker (bool): If the tracker of the quests may stand on the screen, nothing is told in its area then
+        scales (tuple): Instead of those of LEVEL_SCALES that `fine` tells
 
     Returns:
         list[KiboPlate]: Best first
@@ -231,7 +237,7 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, track
     x1, y1, x2, y2 = area
     luma = rgb2luma(np.ascontiguousarray(image[y1:y2, x1:x2]))
     found = []
-    for scale in LEVEL_SCALES[::1 if fine else 2]:
+    for scale in scales or LEVEL_SCALES[::1 if fine else 2]:
         zoom = LEVEL_COARSE / scale
         scene = _zoomed(luma, zoom)
         if scene.shape[0] < th or scene.shape[1] < tw:
@@ -490,21 +496,39 @@ def guard_plates(image, area=PLATE_AREA, fine=False):
     return plates + guard_levels(image, area=area, known=plates, fine=fine)
 
 
-def guard_levels(image, area=PLATE_AREA, known=(), fine=False, tracker=True):
+def guard_levels(image, area=PLATE_AREA, known=(), fine=False, tracker=True, scales=None):
     """
     Args:
         image: Screenshot, RGB
         area (tuple): (x1, y1, x2, y2) to look in
         known (list[KiboPlate]): Plates found already, left out
-        fine, tracker (bool): See kibo_level_plates()
+        fine, tracker (bool), scales (tuple): See kibo_level_plates()
 
     Returns:
         list[KiboPlate]: By their 「Lv.」, without those of enemies with an HP bar
     """
-    levels = [level for level in kibo_level_plates(image, area=area, fine=fine, tracker=tracker)
+    levels = [level for level in kibo_level_plates(image, area=area, fine=fine, tracker=tracker, scales=scales)
               if not any(_same_plate(level, p) for p in known)]
     bars = enemy_bars(image) if levels else []
     return [level for level in levels if not has_bar(image, level, bars)]
+
+
+def guard_missed(image, area=PLATE_AREA, known=()):
+    """
+    The plates that guard_plates() overlooks because of their size: one between two sizes (two sharp ones of 72 views at
+    six camps, 12-29), or of a kibo right beside the camera. For the last look before something that does not fight is
+    struck, and only to hold that strike back: none of them is a target, and that there is none proves nothing. A plate
+    that is faded, cut at the edge of the picture, or behind the menu or the map is not found here either.
+
+    Args:
+        image: Screenshot, RGB
+        area (tuple): (x1, y1, x2, y2) to look in
+        known (list[KiboPlate]): Plates found already, left out
+
+    Returns:
+        list[KiboPlate]:
+    """
+    return guard_levels(image, area=area, known=known, scales=LEVEL_MISSED)
 
 
 def has_label(image, plate):

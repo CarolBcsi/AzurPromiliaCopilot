@@ -2,6 +2,7 @@
 A tall kibo right next to her: its plate is above the picture, and so is the word SPECIAL. As on 12-28 08:58, when the
 hit landed on a 小黑小白 whose plate only the look right before the hit had shown.
 """
+import math
 from types import SimpleNamespace
 
 import cv2
@@ -10,8 +11,10 @@ import pytest
 
 from assets.kibo.plate.asset import KIBO_PLATE_LEVEL
 from module.base.base import get_button
+from tasks.combat import field
 from tasks.combat.field import FieldCombat
 from tasks.kibo import plate as plate_module, plate_view
+from tasks.kibo.plate import KiboPlate
 from tasks.particle import farm
 from tests.particle.test_gate import CAMP
 from tests.particle.test_lock import OVER, OWN, SPECIAL, UNREAD, Camp
@@ -220,3 +223,51 @@ def test_a_plate_is_looked_for_up_to_the_edge(monkeypatch):
     ui._field_starting = True
     plate, = ui.field_kibo_plates()
     assert max(abs(at - to) for at, to in zip(plate.icon, BESIDE_HER[0])) <= 6 and 2.3 <= plate.scale <= 3.3
+
+
+def overlooked(plate_size):
+    return KiboPlate((1145, 191), .7, scale=plate_size, level=True)
+
+
+@pytest.mark.parametrize('size, why, struck', [
+    (1.2, 'text', False), (1.2, 'special', False), (1.2, '', True),
+    # Beside the camera, so large that no word before the name was ever seen on one
+    (3.5, '', False)])
+def test_a_plate_that_every_look_overlooked(camp, monkeypatch, size, why, struck):
+    kept, first = [], [True]
+
+    def missed(image, area, known):
+        assert area[:2] == (0, 0) and [plate.icon for plate in known] == [OVER]
+        return [overlooked(size)] if first and first.pop() else []
+
+    monkeypatch.setattr(field, 'guard_missed', missed)
+    monkeypatch.setattr(field, 'plate_ordinary', lambda image, plate: ('小黑小白', why))
+    monkeypatch.setattr(field, 'save_frame', lambda *args, **kwargs: kept.append(args[1:]))
+    monkeypatch.setattr(camp.ui, 'field_plates_shown', camp.plates)
+    done = attacks(camp, *[{OVER: OWN}] * 20)
+    if struck:
+        assert sum(done) == 20 and not kept
+        return
+    # KIBO_QUIET seconds, and it is never one of the plates of a look
+    assert done[:14] == [0] * 14 and sum(done[17:]) == 3 and len(kept) == 1
+    assert camp.ui._particle_held == {'special' if why == 'special' else 'overlooked': 1, 'hit': sum(done)}
+
+
+def picture(size, icon):
+    """The template of 「Lv.」 at a size"""
+    text = cv2.resize(get_button(KIBO_PLATE_LEVEL).templates[0].image_luma, None,
+                      fx=size * plate_module.LEVEL_FAR, fy=size * plate_module.LEVEL_FAR)
+    x, y = (int(at - off * size - side / 2) for at, off, side in zip(icon, plate_module.LEVEL_ICON, text.shape[1::-1]))
+    image = np.full((720, 1280, 3), 40, np.uint8)
+    image[y:y + text.shape[0], x:x + text.shape[1]] = text[:, :, None]
+    return image
+
+
+@pytest.mark.parametrize('size', [3.95, 4.5])
+def test_a_plate_beside_the_camera(size):
+    """Larger than those a look before a fight finds (3.5, 12-29 10:34:02)"""
+    image, icon = picture(size, (1145, 191)), (1145, 191)
+    assert plate_module.guard_levels(image, area=field.KIBO_START_AREA) == []
+    plate, = plate_module.guard_missed(image, area=field.KIBO_START_AREA)
+    assert math.dist(plate.icon, icon) <= 6 * size and abs(plate.scale / size - 1) < .15
+    assert plate_module.guard_missed(image, area=field.KIBO_START_AREA, known=[plate]) == []
