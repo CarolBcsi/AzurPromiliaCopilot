@@ -455,13 +455,18 @@ class DragList:
             main (ModuleBase):
             before (np.ndarray): Crop of the list before the drag, default the current screenshot
             late (Timer): How long to wait for the first move
+
+        Returns:
+            bool: If it was seen in motion, a list pulled past its end is too
         """
+        seen = False
         if before is None:
             before = main.image_crop(self.area)
         still = (late or Timer(0.2, count=1)).start()
         for _ in main.loop(skip_first=False, timeout=Timer(3, count=10)):
             image = main.image_crop(self.area)
             if not self.is_same_view(before, image):
+                seen = True
                 before = image
                 still = Timer(0.2).start()
             elif still.reached():
@@ -469,6 +474,7 @@ class DragList:
         else:
             # No list of the script moves that long by itself: a defect to look into, not a wait to live with
             logger.warning(f'{self} did not come to rest')
+        return seen
 
     def insight(self, main, find, forward=True, skip_first_screenshot=True, far=False):
         """

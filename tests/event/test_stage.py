@@ -462,7 +462,8 @@ class TestPlan:
         monkeypatch.setattr(game, 'wait_until_stable', lambda *args, **kwargs: None)
         monkeypatch.setattr(game, 'event_stage_enter', lambda event: True)
 
-        def drag(p1, p2, name=''):
+        def drag(p1, p2, name='', slow=False):
+            assert slow
             drags.append((p1, p2, name))
             game.device.image = claimed
 
@@ -489,7 +490,8 @@ class TestPlan:
         monkeypatch.setattr(game, 'wait_until_stable', lambda *args, **kwargs: None)
         monkeypatch.setattr(mod.OCR_EVENT_ROAD_TASKS, 'detect_and_ocr', lambda img: pages[min(idx[0], len(pages) - 1)])
 
-        def drag(p1, p2, name=''):
+        def drag(p1, p2, name='', slow=False):
+            assert slow
             drags.append(name)
             idx[0] += 1
 
