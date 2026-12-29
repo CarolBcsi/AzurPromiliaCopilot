@@ -137,7 +137,8 @@ class TestProduction:
         assert main.produce_rest({}, 100) == []
         assert main.done == []
 
-    def test_rows_are_filled(self, make):
+    def test_rows_are_filled(self, make, monkeypatch):
+        monkeypatch.setattr(HomeLoopRun, 'loop_produce_looks', lambda self, day: {})
         main = make()
         stock(main, PLENTY)
         finish = main.produce_rest({('common_item', ORE): 38}, 100)
@@ -153,6 +154,7 @@ class TestProduction:
         assert main.reserves[('common_item', BEAK)] == 100
 
     def test_what_a_batch_takes(self, make, monkeypatch):
+        monkeypatch.setattr(HomeLoopRun, 'loop_produce_looks', lambda self, day: {})
         lines = []
         monkeypatch.setattr(run.logger, 'attr', lambda name, text: lines.append(f'[{name}] {text}'))
         main = make()
@@ -163,14 +165,16 @@ class TestProduction:
         assert any('镜铁矿 5000 - ' in line and 'keeps 38' in line for line in lines)
 
     @pytest.mark.parametrize('beaks, crafts', [(138, False), (5000, True)])
-    def test_reserve_is_kept(self, make, beaks, crafts):
+    def test_reserve_is_kept(self, make, monkeypatch, beaks, crafts):
+        monkeypatch.setattr(HomeLoopRun, 'loop_produce_looks', lambda self, day: {})
         main = make()
         stock(main, {353002: 5000, BEAK: beaks})
         main.produce_rest({('common_item', BEAK): 38}, 100)
         # 锋喙契印
         assert (800028 in [step[0] for step in main.done if isinstance(step, tuple)]) == crafts
 
-    def test_unconfirmed_start_is_the_last(self, make):
+    def test_unconfirmed_start_is_the_last(self, make, monkeypatch):
+        monkeypatch.setattr(HomeLoopRun, 'loop_produce_looks', lambda self, day: {})
         main = make()
         main.most = None
         stock(main, PLENTY)
@@ -1085,3 +1089,151 @@ def test_who_leads(make):
     assert home_guide_leads(make('dry_run', guide=True).config)
     assert not home_guide_leads(make('run', guide=True).config)
     assert not home_guide_leads(make('off').config)
+
+
+class TestProduceAndMillLooks:
+    def test_produce_looks_clears_doubted_and_blind_materials_and_replans(self, make, monkeypatch):
+        # 镜铁矿 stuck in doubt -> blind; HomeProduce inspects 镜铁锭 card, clears doubt, and starts smelting.
+        class LookHands(Hands):
+            def __init__(self):
+                super().__init__()
+                self.looked = []
+                self.selected = None
+                self.bag = {ORE: 4500, CHARCOAL: 5000}
+
+            def produce_select(self, building, recipe):
+                self.looked.append((building.id, recipe.id))
+                self.selected = recipe
+                return True
+
+            def panel_card(self, needs):
+                mats = [(self.bag.get(m[1], 5000), n) for m, n in zip(self.selected.materials, needs)]
+                return 100, mats
+
+        # The rows go to what is the furthest behind: a second between two plans, and other metals came first
+        now = time.time()
+        monkeypatch.setattr(time, 'time', lambda: now)
+        main = make(hands=LookHands)
+        # Stock all materials except ORE (which is in doubt)
+        day = main.loop_work()
+        all_raw = {int(k.split(':')[1]) for k in day.blind if k.startswith('common_item:')}
+        stock(main, {**{ident: 5000 for ident in all_raw}, **PLENTY})
+        # Put ORE (镜铁矿) into doubt so it enters day.blind
+        assert not main.loop_state.note_count(f'common_item:{ORE}', 200)
+        assert f'common_item:{ORE}' in main.loop_work().blind
+
+        main.produce_rest({}, 0)
+        # Looked at 镜铁锭 (INGOT.id), cleared doubt, and immediately replanned + started smelting 镜铁锭
+        assert (SMELTER, INGOT.id) in main.looked
+        assert main.loop_state.count(f'common_item:{ORE}') is not None
+        assert f'common_item:{ORE}' not in main.loop_work().blind
+        assert any(isinstance(step, tuple) and step[0] == INGOT.id for step in main.done)
+
+    def test_produce_looks_respects_cooldown(self, make):
+        main = make()
+        day = main.loop_work()
+        looks = main.loop_produce_looks(day)
+        assert looks and sum(len(v) for v in looks.values()) <= run.LOOKS
+        now = int(time.time())
+        for recipes in looks.values():
+            for recipe in recipes:
+                main.loop_state.looks[f'p:{recipe.id}'] = now
+        looks2 = main.loop_produce_looks(day)
+        assert not ({r.id for rs in looks.values() for r in rs} & {r.id for rs in looks2.values() for r in rs})
+
+    def test_mill_looks_clears_doubted_crops_even_without_batches(self, make, monkeypatch):
+        monkeypatch.setattr(run, 'needs_save', lambda config, source, short, crops=None: None)
+        looked = []
+
+        class MillHands(Hands):
+            def mill_open(self):
+                self.open = MILL_ID
+                return True
+
+            def mill_card(self, flour, guide=False, high=False, plain=False):
+                looked.append(flour.cn)
+                return SimpleNamespace(crop=flour.inputs[0], owned=1100, flour=flour.outputs[0], stock=50, need=3,
+                                       quality=1, high=high, recipe=flour)
+
+        monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: {SMELTER: 1, MILL_ID: 1, 2027: 1})
+        main = make(hands=MillHands)
+        main.loop_doing = main.loop_work()
+        # Populate all mill inputs & outputs except 派派 (401001) which is stuck in doubt
+        for flour in run.mill_recipes():
+            main.loop_state.note_count(f'common_item:{flour.inputs[0]}', 1000)
+            main.loop_state.note_count(f'common_item:{flour.outputs[0]}', 500)
+        assert not main.loop_state.note_count('common_item:401001', 0)
+        assert main.loop_state.count('common_item:401001') is None
+
+        # Even with empty batches, loop_mill opens the mill to re-read 派派粉 and clears doubt
+        main.loop_mill({})
+        assert looked == ['派派粉']
+        assert main.loop_state.count('common_item:401001') == 1100
+        # Cooldown prevents re-opening immediately
+        assert main.loop_mill_looks() == []
+
+    @pytest.mark.parametrize('level, flours', [(19, 0), (20, 5), (25, 6)])
+    def test_mill_looks_at_what_it_can_read(self, make, monkeypatch, level, flours):
+        # 盐 has no star on its card and was asked for every 8 h without an answer, 派派粉 is learned at 25
+        monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: {SMELTER: 1, MILL_ID: 1, 2027: 1})
+        monkeypatch.setattr(run, 'LOOKS', 99)
+        main = make()
+        for module in (notes, run):
+            monkeypatch.setattr(module, 'known_player_level', lambda config, default=0: level)
+        main.loop_doing = main.loop_work()
+        looks = [flour.cn for flour in main.loop_mill_looks()]
+        assert len(looks) == flours and '盐' not in looks and ('派派粉' in looks) is (level >= 25)
+
+    @pytest.mark.parametrize('listed', [False, True])
+    def test_card_that_does_not_open_or_read(self, make, listed):
+        # not learned, or its numbers are not read: nothing is started or counted, and it is left alone for 8 h
+        class Locked(Hands):
+            def produce_select(self, building, recipe):
+                self.done.append(f'look {recipe.id}')
+                return listed
+
+            def panel_card(self, needs):
+                return None
+
+        main = make(hands=Locked)
+        assert main.produce_rest({}, 0) == []
+        looks = [step for step in main.done if isinstance(step, str) and step.startswith('look')]
+        assert 0 < len(looks) <= run.LOOKS
+        # every building that was opened is closed again
+        assert main.done.count('back') == sum(isinstance(step, int) for step in main.done) and not main.loop_station
+        assert not any(isinstance(step, tuple) for step in main.done) and not main.loop_state.counts
+        main.done.clear()
+        main.produce_rest({}, 0)
+        assert not set(looks) & {step for step in main.done if isinstance(step, str)}
+
+    @pytest.mark.parametrize('mode, guide', [('off', False), ('off', True), ('dry_run', False), ('dry_run', True)])
+    def test_no_looks_unless_the_loop_leads(self, make, mode, guide):
+        main = make(mode, guide=guide)
+        assert main.produce_rest({}, 0) == [] and main.done == []
+        assert main.loop_batches('HomeMill') is None
+
+    def test_mill_replan_empty_discards_stale_batches(self, make, monkeypatch):
+        monkeypatch.setattr(run, 'needs_save', lambda config, source, short, crops=None: None)
+        started = []
+
+        class MillHands(Hands):
+            def mill_open(self):
+                self.open = MILL_ID
+                return True
+
+            def mill_card(self, flour, guide=False, high=False, plain=False):
+                return SimpleNamespace(crop=flour.inputs[0], owned=1100, flour=flour.outputs[0], stock=50, need=3,
+                                       quality=1, high=high, recipe=flour)
+
+        monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: {SMELTER: 1, MILL_ID: 1, 2027: 1})
+        main = make(hands=MillHands)
+        main.loop_doing = main.loop_work()
+        for flour in run.mill_recipes():
+            main.loop_state.note_count(f'common_item:{flour.inputs[0]}', 1000)
+            main.loop_state.note_count(f'common_item:{flour.outputs[0]}', 500)
+        assert not main.loop_state.note_count('common_item:401001', 0)
+        monkeypatch.setattr(main, 'loop_batches', lambda task: {})
+        monkeypatch.setattr(main, 'loop_rows', lambda rows, *a, **kw: started.extend(rows) or 0)
+        stale = {MILL_ID: [(SimpleNamespace(key='stale'), 10)]}
+        main.loop_mill(stale)
+        assert started == []
