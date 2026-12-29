@@ -196,6 +196,10 @@ def test_where_the_key_stood_after_the_hit_on_20098():
     picked.stood = [(-.13, 454.), (.07, None), (.19, None), (.38, 506.), (.57, 510.), (.67, 512.), (.8, 514.)]
     picked._judge({zone}, {zone: None}, True)
     assert picked.met == {zone} and picked.late == pytest.approx(.091, abs=.002)
+    # Before the touch it had turned at the end of the bar: the same row on the way down and up
+    picked.late, picked.touch, picked.stood = .12, (1000., zone, False), [(-.25, 570.), (-.1, 570.), *picked.stood]
+    picked._judge({zone}, {zone: None}, True)
+    assert picked.late == pytest.approx(.091, abs=.002)
 
 
 def test_an_effect_on_the_bar_is_no_hit(monkeypatch):

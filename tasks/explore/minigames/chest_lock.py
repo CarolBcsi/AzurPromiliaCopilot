@@ -263,11 +263,13 @@ class Lock:
     def _stop(self, zone):
         """
         Returns:
-            float | None: Row where the key stood after it met this zone, that tells how much too early or late it was
+            float | None: Row where the key stood after it met this zone, that tells how much too early or late it was.
+                Only after the touch: a key that turns at an end of the bar shows a row twice as well
         """
         top, bottom = zone_rows(zone)
         for (since, row), (then, other) in zip(self.stood, self.stood[1:]):
-            if row and other and then - since >= .08 and abs(other - row) <= STOOD and top - 8 < row < bottom + 8:
+            stands = row and other and since >= 0. and then - since >= .08 and abs(other - row) <= STOOD
+            if stands and top - 8 < row < bottom + 8:
                 return row
         return None
 
