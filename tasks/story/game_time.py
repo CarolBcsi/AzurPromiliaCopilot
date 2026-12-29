@@ -279,6 +279,8 @@ class GameTime(UI):
             in: page_time
             out: page_menu
         """
+        # TIME_DRAGS limits them, the next time is not the same drag for ever
+        self.device.click_record_remove('TIME_DRAG')
         for _ in self.loop():
             if self.ui_page_appear(page_menu):
                 return

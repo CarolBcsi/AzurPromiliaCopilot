@@ -662,6 +662,8 @@ class Crisis(Combat):
             drags += 1
         for _ in range(drags):
             self.crisis_rows_drag(down=False)
+        # ROW_DRAGS limits them, the list of the next tier is not the same drag for ever
+        self.device.click_record_remove('CRISIS_ROWS_SWIPE')
         missing = [stage.cn.strip() for stage in regular if stage not in rows]
         text = f'{ROMAN[tier]}: read {len(regular) - len(missing)} of {len(regular)}'
         if missing:

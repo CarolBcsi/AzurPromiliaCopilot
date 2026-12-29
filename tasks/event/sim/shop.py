@@ -363,7 +363,10 @@ class SimShop(SimPage):
             before = self.sim_goods_buttons()
             for _ in range(2):
                 self.device.drag(*SIM_GOODS_DRAG, name='SIM_GOODS_DRAG', slow=True)
-                if not self.sim_goods_same(self.sim_goods_settle(), before):
+                same = self.sim_goods_same(self.sim_goods_settle(), before)
+                # SIM_SHOP_VIEWS limits them, the next tab is not the same drag for ever
+                self.device.click_record_remove('SIM_GOODS_DRAG')
+                if not same:
                     break
             else:
                 return

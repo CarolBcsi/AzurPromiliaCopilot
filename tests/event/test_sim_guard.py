@@ -946,7 +946,8 @@ class TestShop:
         # The first drag does nothing, the second one shows the rest; two in a row that do nothing are the end
         main = EventSim.__new__(EventSim)
         views, drags = iter(['top', 'end', 'end', 'end']), []
-        main.device = SimpleNamespace(drag=lambda *_, name, slow: drags.append(slow))
+        main.device = SimpleNamespace(drag=lambda *_, name, slow: drags.append(slow),
+                                      click_record_remove=lambda name: 1)
         state = ['top']
         monkeypatch.setattr(main, 'sim_goods_buttons', lambda: state[0], raising=False)
         monkeypatch.setattr(main, 'sim_goods_settle', lambda: state.__setitem__(0, next(views)) or state[0],

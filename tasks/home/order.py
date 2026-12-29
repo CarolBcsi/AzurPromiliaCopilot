@@ -317,8 +317,11 @@ class HomeOrder(HomeUI):
         for _ in range(2):
             moved, seen = self._order_drag(down)
             if moved or seen:
-                return moved
-        return 0
+                break
+        if not moved:
+            # Its callers stop there: the ends of one look after the other are not the same drag for ever
+            self.device.click_record_remove('ORDER_DRAG' if down else 'ORDER_DRAG_UP')
+        return moved
 
     def _order_drag(self, down):
         """

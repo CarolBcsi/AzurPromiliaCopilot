@@ -207,6 +207,17 @@ class TestStageList:
             main.crisis_rows_top()
         main.crisis_rows(5)
 
+    def test_tiers_with_a_missing_row(self, main, clock):
+        # Six drags for each tier with a row that is not read, a tier click between them
+        class Guarded(GuardDevice, StageList):
+            pass
+
+        main.device = Guarded(clock)
+        main.stages[4] = main.stages[3]
+        for _ in range(3):
+            assert len(main.crisis_rows(5)) == 9
+        assert len(main.device.drags) == 18
+
     def test_not_in_the_list(self, main):
         stage = CrisisStage.find('CrisisStage_10401')
         assert not main.crisis_stage_set(stage)

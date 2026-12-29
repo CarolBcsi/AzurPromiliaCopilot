@@ -15,7 +15,7 @@ from tasks.planner.model import EXP, Need, Plan
 from tasks.weekly.boss import boss_material, boss_pick
 from tasks.weekly.keywords import WeeklyBoss
 from tasks.weekly.weekly import WEEKLY_DIFFICULTY, Weekly
-from tests.sim import SimDevice
+from tests.sim import GuardDevice, SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -172,6 +172,27 @@ class TestCards:
         main.device.drags.clear()
         assert main.weekly_bosses() == main.bosses[:2]
         assert len(main.device.drags) == 2
+
+    def test_looks_are_not_one_drag_for_ever(self, main, clock):
+        # A boss without a card, and a card that is read now and then: weekly_bosses(), weekly_boss_set() and
+        # weekly_bosses() again are 18 drags with nothing between them
+        class Guarded(GuardDevice, CardRow):
+            def on_drag(self, p1, p2):
+                pass
+
+        main.device = Guarded(clock)
+        cards, looks = main.weekly_cards, []
+
+        def weekly_cards():
+            looks.append(1)
+            read = cards()
+            return read if len(looks) % 2 else {main.bosses[0]: read[main.bosses[0]]}
+        main.weekly_cards = weekly_cards
+        lost = main.bosses[2]
+        for _ in range(2):
+            assert lost not in main.weekly_bosses()
+            assert not main.weekly_boss_set(lost)
+        assert len(main.device.drags) == 24
 
     @pytest.mark.parametrize('index', [0, 1, 2])
     @pytest.mark.parametrize('start', [0, 1])

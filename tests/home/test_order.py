@@ -9,7 +9,7 @@ from module.config.config import Config
 from tasks.home.home import Home
 from tasks.home.ocr import NeedCounter
 from tasks.home.order import OCR_ORDER_COIN, OCR_ORDER_COUNT, OrderCounter
-from tests.sim import SimDevice
+from tests.sim import GuardDevice, SimDevice
 
 
 def cards(main):
@@ -496,3 +496,7 @@ def test_a_board_that_does_not_move(clock, monkeypatch):
     monkeypatch.setattr(main, 'match_multi', lambda *args, **kwargs: [ClickButton((502, 266, 560, 280), name='ROW')])
     assert main.order_drag(down=False) == 0
     assert len(main.device.drags) == 2 and main.device.slow
+    # One look at the board after the other, all of them end at once: no GameTooManyClickError
+    main.device = GuardDevice(clock)
+    for _ in range(8):
+        assert main.order_drag() == 0

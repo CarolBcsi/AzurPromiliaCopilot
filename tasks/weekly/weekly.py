@@ -122,6 +122,7 @@ class Weekly(Combat, CombatDifficulty):
             title = Ocr(OCR_WEEKLY_TITLE, name='WeeklyTitle').ocr_single_line(self.device.image)
             if boss_named(title, boss):
                 logger.info(f'Boss selected: {boss.cn}')
+                self.device.click_record_remove('WEEKLY_CARDS_SWIPE')
                 return True
             if click_timer.reached():
                 cards = self.weekly_cards()
@@ -136,6 +137,8 @@ class Weekly(Combat, CombatDifficulty):
                     self.weekly_cards_drag(right=boss.sort > max(card.sort for card in cards))
                     drags += 1
                 click_timer.reset()
+        # CARD_DRAGS limits them, the next look at the cards is not the same drag for ever
+        self.device.click_record_remove('WEEKLY_CARDS_SWIPE')
         logger.warning(f'Boss {boss.cn} not found')
         return False
 
@@ -189,6 +192,7 @@ class Weekly(Combat, CombatDifficulty):
             shown = cards
             if not bosses or len(bosses) == len(WeeklyBoss.all()) or still >= 2:
                 break
+        self.device.click_record_remove('WEEKLY_CARDS_SWIPE')
         logger.attr('WeeklyBosses', [boss.cn for boss in bosses])
         return bosses
 
