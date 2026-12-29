@@ -189,16 +189,18 @@ class SimList(SimDevice):
     """
 
     def __init__(self, clock=None, view=(600, 120, 1000, 560), rows=20, pitch=80, marker=None, bar=None,
-                 vertical=True, seed=1, snap=False, slop=30, click_limit=0):
+                 vertical=True, seed=1, snap=False, slop=30, click_limit=0, slow_slop=None):
         self.view = view
         self.vertical = vertical
         self.length = rows * pitch
         self.pitch = pitch
         self.offset = 0
         self.bar = bar
-        # Like the activity list: a drag first loses `slop` px to the touch slop, then the list snaps to a row
+        # A drag first loses `slop` px, a slow one `slow_slop`, then the list snaps to a row
         self.snap = snap
         self.slop = slop
+        self.slow_slop = slop if slow_slop is None else slow_slop
+        self.lossy = snap or slow_slop is not None
         # Drags since the last click_record_remove() that raise, like GameTooManyClickError; 0 for no limit
         self.click_limit = click_limit
         self.pending = 0
@@ -245,8 +247,8 @@ class SimList(SimDevice):
         if self.click_limit and self.pending >= self.click_limit:
             raise RuntimeError(f'Too many drags: {self.pending}')
         delta = (p2[1] - p1[1]) if self.vertical else (p2[0] - p1[0])
-        if self.snap:
-            delta = max(abs(delta) - self.slop, 0) * (1 if delta > 0 else -1)
+        if self.lossy:
+            delta = max(abs(delta) - (self.slow_slop if self.slow else self.slop), 0) * (1 if delta > 0 else -1)
         # The finger up shows the rows below
         offset = min(max(self.offset - delta, 0), self.max_offset)
         if self.snap:
