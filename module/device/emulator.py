@@ -294,7 +294,58 @@ class MuMuPlayer12(Emulator):
     def open(self):
         self.control('control', '-v', str(self.index), 'launch')
 
+    def _force_pids(self):
+        """
+        Locate hung MuMu 12 processes belonging to this instance (plus shared console/hypervisor processes only
+        when no other MuMu instance is running) so `close(force=True)` can recover from a hung `MuMuManager.exe`.
+        """
+        root = os.path.dirname(self.folder.replace('\\', '/')).lower()
+        folder = self.folder.replace('\\', '/').lower()
+        index = str(self.index)
+        pids, shared, other_vm = [], [], False
+        for process in psutil.process_iter(['name']):
+            pname = str(process.info.get('name') or '').lower()
+            if pname not in ('mumuvmmheadless.exe', 'nemuheadless.exe', 'mumumanager.exe',
+                             'mumunxdevice.exe', 'mumuplayer.exe', 'mumuvmmsvc.exe'):
+                continue
+            try:
+                cmd = [arg.strip('"') for arg in process.cmdline()]
+            except (psutil.Error, OSError):
+                cmd = []
+            if pname in ('mumuvmmheadless.exe', 'nemuheadless.exe'):
+                if self.name in cmd:
+                    pids.append(process.pid)
+                elif cmd:
+                    other_vm = True
+            elif pname == 'mumumanager.exe':
+                exe_dir = os.path.dirname(cmd[0].replace('\\', '/')).lower() if cmd else ''
+                if not exe_dir or exe_dir == folder or ('-v' in cmd and cmd[cmd.index('-v') + 1:][:1] == [index]):
+                    pids.append(process.pid)
+            elif pname in ('mumunxdevice.exe', 'mumuplayer.exe'):
+                exe_path = cmd[0].replace('\\', '/').lower() if cmd else ''
+                if self.name in cmd or (root and exe_path.startswith(root + '/')):
+                    shared.append(process.pid)
+            elif pname == 'mumuvmmsvc.exe':
+                shared.append(process.pid)
+        if not other_vm:
+            pids.extend(shared)
+        return list(dict.fromkeys(pids))
+
     def close(self, force=False):
+        if force and env.WINDOWS:
+            pids = self._force_pids()
+            if pids:
+                logger.warning(f'{self}: force-killing hung MuMu 12 PIDs {pids}')
+                for pid in pids:
+                    try:
+                        subprocess.run(
+                            ['taskkill', '/PID', str(pid), '/F', '/T'],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            timeout=CONSOLE_TIMEOUT, creationflags=NO_WINDOW,
+                        )
+                    except (OSError, subprocess.SubprocessError) as e:
+                        logger.warning(f'{self} PID {pid} not killed: {type(e).__name__}: {e}')
+                return
         self.control('control', '-v', str(self.index), 'shutdown')
 
 
@@ -676,30 +727,39 @@ class EmulatorStarter:
             TaskStop: If the player stops APC meanwhile
         """
         self.is_down()
+        console_hung = False
         try:
             look = emulator.look()
-        except PlayerUnread as e:
-            # Opened by the player as administrator, it may boot now
+        except (PlayerUnread, ConsoleTimeout) as e:
+            # Opened by the player as administrator, or its console hung (e.g. MuMuManager.exe stuck)
             logger.warning(e)
+            console_hung = isinstance(e, ConsoleTimeout)
             look = Look(OPEN)
         logger.info(f'{emulator} does not answer, its console says: {look.state}')
         opened = self.opened.find(emulator, look)
         worked = self.worked or opened.get('up', False)
         if look.state != STOPPED:
             # Opened a moment ago, also by the player who restarts it, busy for a moment, or never to answer
-            seconds = minutes * 60
+            seconds = ADB_TIMEOUT if console_hung else minutes * 60
             if look.state == OPEN and worked and 0 < created(look.pid) < time.time() - seconds:
                 # Its console does not know if it boots, its age does
                 seconds = ADB_TIMEOUT
             address = self.wait(emulator, serial, seconds)
             if address:
                 return address
-            look = emulator.look()
-            if look.state in (RUNNING, OPEN) and not worked:
+            try:
+                look = emulator.look()
+            except ConsoleTimeout as e:
+                logger.warning(e)
+                console_hung = True
+                look = Look(OPEN)
+            if look.state in (RUNNING, OPEN) and not worked and not console_hung:
                 raise EmulatorStartError('emulator_no_adb', f'{emulator} is open, ADB does not answer')
             # The player may have opened it anew meanwhile
             opened = self.opened.find(emulator, look)
-        may_close = restart_opened or bool(opened)
+        may_close = restart_opened or bool(opened) or (
+            console_hung and self.opened.last(serial) == emulator.key
+        )
         while 1:
             if self.starts >= MAX_STARTS:
                 raise EmulatorStartError('emulator_fails', f'{emulator} was opened {self.starts} times in vain')
@@ -707,7 +767,8 @@ class EmulatorStarter:
                 if not may_close:
                     raise EmulatorStartError('emulator_hung', f'{emulator} hangs, APC did not open it')
                 logger.warning(f'{emulator} hangs, close it')
-                self.close(emulator)
+                self.close(emulator, force=console_hung)
+                console_hung = False
             self.starts += 1
             logger.info(f'Open {emulator}, {self.starts} of at most {MAX_STARTS} times')
             emulator.open()
@@ -722,9 +783,9 @@ class EmulatorStarter:
                 raise EmulatorStartError('emulator_no_adb', f'{emulator} was opened, ADB does not answer')
             logger.warning(f'{emulator} did not come up, its console says: {look.state}')
 
-    def close(self, emulator):
-        start, force = time.monotonic(), False
-        emulator.close()
+    def close(self, emulator, force=False):
+        start = time.monotonic()
+        emulator.close(force=force)
         while self.look(emulator).state != STOPPED:
             seconds = time.monotonic() - start
             if seconds > CLOSE_TIMEOUT:
