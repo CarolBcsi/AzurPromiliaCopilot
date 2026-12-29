@@ -230,7 +230,7 @@ def overlooked(plate_size):
 
 
 @pytest.mark.parametrize('size, why, struck', [
-    (1.2, 'text', False), (1.2, 'special', False), (1.2, '', True),
+    (1.2, 'text', False), (1.2, 'word', False), (1.2, '', True),
     # Beside the camera, so large that no word before the name was ever seen on one
     (3.5, '', False)])
 def test_a_plate_that_every_look_overlooked(camp, monkeypatch, size, why, struck):
@@ -250,7 +250,7 @@ def test_a_plate_that_every_look_overlooked(camp, monkeypatch, size, why, struck
         return
     # KIBO_QUIET seconds, and it is never one of the plates of a look
     assert done[:14] == [0] * 14 and sum(done[17:]) == 3 and len(kept) == 1
-    assert camp.ui._particle_held == {'special' if why == 'special' else 'overlooked': 1, 'hit': sum(done)}
+    assert camp.ui._particle_held == {'overlooked': 1, 'hit': sum(done)}
 
 
 def test_others_that_are_read_do_not_end_the_time_of_one_that_was_overlooked(camp, monkeypatch):
