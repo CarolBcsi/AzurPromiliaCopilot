@@ -32,6 +32,7 @@ def main(monkeypatch):
     ui.kibo_sighted_plate = KiboPlate((640, 300), 0.8)
     ui.kibo_approach = Mock(return_value=0)
     ui._kibo_spot_has_aggro_bar = lambda: False
+    ui.is_special_hidden = lambda: False
     ui.catch = Mock(return_value='missed')
     ui.special_look = Mock(return_value=None)
     ui.joystick.camera_rest = lambda: None

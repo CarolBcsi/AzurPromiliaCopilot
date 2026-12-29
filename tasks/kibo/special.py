@@ -1353,6 +1353,13 @@ class SpecialWatch(SpecialRideLog):
         """
         special_left_add(plane, position, rows=_PLATE_GONE)
 
+    def is_special_plate_gone(self):
+        """
+        Returns:
+            bool: If one that its plate told was gone in the catch near here, a while ago
+        """
+        return is_special_left(self.minimap.plane, self.minimap.position, rows=_PLATE_GONE)
+
     def special_clear_scan(self):
         """
         Look whether a special kibo is near: get on the mount, which makes the game search farther than on foot

@@ -4,10 +4,20 @@ from unittest.mock import Mock
 
 import pytest
 
+from tasks.combat.field import SpecialNamed
 from tasks.kibo.farm import KiboFarmMixin
+from tasks.kibo.marker import SpecialMarker
+from tasks.kibo.special import SpecialSight
+from tasks.kibo.special_plate import SpecialPlate
 from tests.kibo.test_catch import _StubCatchUI, _StubTimer
 from tests.kibo.test_farm import PLAIN, Hunt
 from tests.kibo.test_farm_special import camp, main  # noqa: F401
+
+
+def sight(kibo, here=(0., 0.), left=False, marker=None):
+    kibo.minimap.plane, kibo.minimap.position = 100000, (0., 0.)
+    return SpecialSight(marker, 100000, here, 0., left=left)
+
 
 # conftest.py has none for the tests without pictures
 AHEAD = KiboFarmMixin.farm_special_ahead
@@ -63,6 +73,11 @@ def test_one_that_comes_while_the_cards_fly(seen, result, ended):
     seen.catch, seen.farm_special_spot = catch, Mock(return_value='missed')
     assert seen.farm_wild_spot(camp(), goal=5) == ended and not seen.catch_plain
     seen.farm_special_spot.assert_called_once_with('SPECIAL', None, word=True)
+    # Its marker in sight leads to it
+    seen.special_look_now.side_effect = [None, SimpleNamespace()]
+    assert seen.farm_wild_spot(camp(), goal=5) == ended
+    seen.handle_special_marker.assert_called_once()
+    seen.farm_special_spot.assert_called_once()
 
 
 @pytest.mark.parametrize('looks, special', [([1, 1], True), ([1, 0], False), ([0, 1], False)])
@@ -90,7 +105,6 @@ def test_a_plate_the_looks_of_the_hunt_found(monkeypatch, name, word, handed, be
     kibo.field_special_named = lambda plate, text: SimpleNamespace(
         name='SPECIAL' if word else text, bearing=10., word=bool(word))
     kibo.field_special_sure, kibo.kibo_lock_off = lambda named: named, lambda: None
-    kibo.special_plate_gone = lambda *args: None
     kibo.farm_special_spot = lambda name, bearing, word: calls.append((name, word)) or 'missed'
     kibo.farm_special_look, kibo.kibo_follower_away = lambda plane: None, lambda: None
     kibo.kibo_look, kibo.kibo_approach = lambda above: 10., lambda bearing, **kw: 0
@@ -118,16 +132,88 @@ def test_what_the_scan_saw(monkeypatch, over):
     kibo = hunt.kibo
 
     def scan():
-        kibo._special_sign_at, kibo.special_sight = hunt.now, SimpleNamespace(left=False)
+        kibo.special_sight = sight(kibo)
         return False
 
     kibo.special_clear_scan, kibo.handle_special_marker = scan, Mock(return_value=over)
     assert hunt.kill() == ('missed' if over else 'special') and hunt.done == []
-    # A sight from before it, the scan just did not work
+    # The scan just did not work. What is still known is one that was left, or one far away
     kibo.special_clear_scan = lambda: False
-    kibo._special_sign_at = 0.
-    assert hunt.kill() == 'unsure'
+    for known in (None, sight(kibo, left=True), sight(kibo, here=(80., 0.))):
+        kibo.special_sight = known
+        assert hunt.kill() == 'unsure'
     kibo.handle_special_marker.assert_called_once()
+
+
+def test_a_marker_of_one_look_in_the_bout(monkeypatch):
+    # The fight hides it on every look after that one: no card for the plain one all the same
+    hunt, looks = Hunt(monkeypatch, [PLAIN] * 9), []
+    kibo = hunt.kibo
+
+    def special():
+        looks.append(1)
+        if len(looks) == 6:
+            kibo.special_sight = sight(kibo)
+            return 'marker', 0., 0., 0
+        return None
+
+    def react():
+        kibo.special_sight = None
+        return True
+
+    kibo.field_special_kibo, kibo.handle_special_marker = special, Mock(side_effect=react)
+    kibo.farm_special_look, kibo.kibo_follower_away = lambda plane: None, lambda: None
+    kibo.kibo_look, kibo.kibo_approach = lambda above: 10., lambda bearing, **kw: 0
+    kibo.farm_wild_spot = Mock()
+    assert kibo.farm_hunt_spot(hunt.SPOT) == 'missed' and 'strike' in hunt.done
+    kibo.handle_special_marker.assert_called_once()
+    kibo.farm_wild_spot.assert_not_called()
+
+
+def test_a_mark_of_the_big_map_stops_the_strikes_only(monkeypatch):
+    hunt = Hunt(monkeypatch, [PLAIN])
+    hunt.kibo.field_special_kibo = lambda: ('special_kibo', 0., 0., 0)
+    assert hunt.kill() == 'unsure' and hunt.done == []
+
+
+def test_a_plate_of_the_visit_before_is_forgotten(monkeypatch):
+    hunt = Hunt(monkeypatch, [PLAIN])
+    hunt.kibo._farm_plate_special, hunt.kibo.kibo_unread_at = (Hunt.BESIDE, '异色小浮蝶'), hunt.now
+    hunt.kibo.farm_kill_special = Mock()
+    assert hunt.kill() == 'unsure' and not hunt.kibo.farm_kill_special.called
+
+
+@pytest.mark.parametrize('by_look', [False, True])
+def test_the_same_word_starts_one_search(seen, by_look):
+    # Behind a rock: gone without a proof. 45 s later she is here again
+    word = SpecialPlate((640, 200), 50, 'SPECIAL')
+    seen.minimap.plane, seen.minimap.position = 100000, (0., 0.)
+    if by_look:
+        def look():
+            seen.special_sight = sight(seen, marker=word)
+            return seen.special_sight
+
+        seen.special_look_now = look
+    else:
+        seen.kibo_sighted_word = True
+    assert [seen.farm_wild_spot(camp(), goal=5) for _ in range(3)] == ['missed', 'special', 'special']
+    seen.handle_special_marker.assert_called_once()
+    seen.catch.assert_not_called()
+    # A marker is one to go to
+    seen.kibo_sighted_word, seen.special_look_now = False, Mock(return_value=None)
+    seen.special_sight = sight(seen, marker=SpecialMarker((640, 200), 20))
+    assert seen.farm_wild_spot(camp(), goal=5) == 'missed' and seen.handle_special_marker.call_count == 2
+
+
+@pytest.mark.parametrize('named, handled, result', [
+    (None, 0, 'special'), (SpecialNamed('星云伊欧', False), 1, 'missed'), (SpecialNamed('SPECIAL', True), 0, 'missed')])
+def test_a_rare_one_in_a_fight(seen, monkeypatch, named, handled, result):
+    # The look round read its name while another kibo attacks: that hides whether it has a marker
+    monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '星云伊欧')
+    seen.is_special_hidden, seen.field_special_sure = lambda: True, Mock(return_value=named)
+    seen.handle_rare_plate = Mock(return_value=True)
+    assert seen.farm_wild_spot(camp(), goal=5) == result
+    assert seen.handle_rare_plate.call_count == handled and not seen.catch.called
 
 
 def test_no_strike_where_one_was_gone_or_left(monkeypatch):

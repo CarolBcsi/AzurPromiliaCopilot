@@ -1500,8 +1500,6 @@ def test_an_overlooked_special_one_is_what_the_visit_is_about(monkeypatch, text,
     kibo.farm_special_spot = lambda name, bearing, word: calls.append((name, word)) or 'missed'
     # The view is free by then
     kibo.kibo_lock_off = lambda: calls.append('lock off')
-    kibo.minimap.plane, kibo.minimap.position, gone = 100000, (0., 0.), []
-    kibo.special_plate_gone = lambda plane, place: gone.append((plane, place))
     # No card at the plain one beside it
     kibo.farm_special_look, kibo.kibo_follower_away = lambda plane: None, lambda: None
     kibo.kibo_look, kibo.kibo_approach = lambda above: 10., lambda bearing, **kw: 0
@@ -1509,8 +1507,6 @@ def test_an_overlooked_special_one_is_what_the_visit_is_about(monkeypatch, text,
     assert kibo.farm_hunt_spot(hunt.SPOT) == ('missed' if handed else 'card')
     assert calls == (['lock off', handed] if handed else []) and hunt.done.count('strike') == strikes
     assert (kibo._field_special_at > 0) is bool(handed)
-    # Gone, not caught: its plate starts no other search. A 珍迹 one has a list of its own
-    assert gone == ([(100000, (0., 0.))] if handed and handed[0] != '星云伊欧' else [])
 
 
 @pytest.mark.parametrize('name, missing, done', [
