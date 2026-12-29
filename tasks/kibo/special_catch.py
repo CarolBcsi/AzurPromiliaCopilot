@@ -355,6 +355,8 @@ class RareSign:
     @property
     def is_plain(self):
         """If it surely has no 异色 / 闪光 / 星彩 tag: nothing but the name was read, and it is no wider than that"""
+        # The letters of JP are narrower (NAME_GLYPH_JP): 「モフリーネ」 measured 22 px, 24 are asked for here (12-29).
+        # Left so on purpose: a hit hangs on this, and on JP both 珍迹 kibo were caught by cards alone
         glyphs = len(self.name) * PLATE_GLYPH_PX
         return is_rare_plain(self.name) and glyphs * 0.6 <= self.width <= glyphs + PLATE_GLYPH_PX
 
