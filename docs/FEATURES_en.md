@@ -144,6 +144,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 **Element Particle Sweep** (off by default)
 - Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
 - Before each camp it gets on the mount and looks for a special kibo nearby (about 10 s, not on the JP server yet). If one shows, nothing is attacked.
+- Seen from the mount, a map icon right beside her, such as a teleport statue, can look like the sign of a special kibo. If none of several looks shows the violet of the real sign, it does not count and the camp is fought. One look with violet counts as a special kibo. Pictures of such doubtful signs are kept in `log/minimap_sign` (UID masked, 40 at most); you can attach them to a report.
 - After three camps in a row without a fight it goes somewhere else. A camp where other kibo stand is left at once, and the log says so.
 - Turn on "Elites as well" to fight elites too (off by default): up to five times a day each, one gives about as much as six camps.
 - Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.

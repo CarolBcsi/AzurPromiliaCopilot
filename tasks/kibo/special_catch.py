@@ -1058,7 +1058,8 @@ class SpecialKiboCatch(EliteWeaken):
         self._special_on_arrow, before = False, None
         for _ in self.loop(timeout=FIGURE_SECONDS, skip_first=False):
             icon = minimap_special(self.device.image, near=True)
-            if icon is None and is_riding(self.device.image):
+            self.special_weak_keep(icon)
+            if (icon is None or icon.plain) and is_riding(self.device.image):
                 continue
             if icon is None or icon.similarity >= MINIMAP_SIMILARITY:
                 return icon
@@ -1418,7 +1419,7 @@ class SpecialKiboCatch(EliteWeaken):
             MinimapSpecial | None: _special_at is set if she is on the map
         """
         icon = None if self._rare else minimap_special(self.device.image, near=self._special_on_arrow)
-        if icon is None:
+        if icon is None or icon.plain:
             return None
         here = self.minimap.position
         place = star_world(self.minimap, icon)

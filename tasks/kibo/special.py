@@ -21,6 +21,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.base.frames import save_frame
 from module.base.lang import game_lang
 from module.base.words import has_any_word
 from module.exception import SCHEDULER_ERRORS
@@ -28,8 +29,8 @@ from module.turns import turn_stopped
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.marker import (
-    MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
-    marker_turn, minimap_special, rare_markers, special_markers)
+    MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, is_minimap_violet,
+    marker_bearing, marker_turn, minimap_special, rare_markers, special_markers)
 from tasks.kibo.shiny import RARE_SPECIES, is_rare_name, is_shiny_name  # noqa: F401 (some take it from here)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.kibo.special_record import ELITE_NEAR, SpecialPlaces, elite_at
@@ -79,6 +80,11 @@ CLEAR_WATCH = 4.
 CLEAR_FRAMES = 5
 CLEAR_SECONDS = 90
 CLEAR_METRES = 30.
+# Pictures of a weak match of the figure next to her (MinimapSpecial.weak), log/minimap_sign: to learn what they are.
+# One in so many seconds, and the newest so many
+WEAK_APART = 30.
+WEAK_FOLDER = 'minimap_sign'
+WEAK_KEEP = 40
 # Clients whose marker was seen in recordings: on another one a scan that saw nothing says nothing
 SCAN_CLIENTS = ('cn',)
 # The looks of the way here prove the same without a stop (is_special_seen_clear). Closer than about 12 m the marker is
@@ -410,6 +416,8 @@ class SpecialWatch(SpecialRideLog):
     _special_once_at = 0.
     # (time, plane, position) of the last mount scan without a marker
     _special_clear = None
+    # time.time() of the last picture of special_weak_keep()
+    _special_weak_at = 0.
     # Looked for places to go back to, once per task object
     _special_went_back = False
     # How the last try of the last reaction ended, SpecialKiboCatch._special_end
@@ -1384,7 +1392,7 @@ class SpecialWatch(SpecialRideLog):
             self.mount_set(False)
         if not self.mount_set(True):
             return False
-        seen, frames = None, 0
+        seen, frames, plain, violet = None, 0, None, False
         quiet = Timer(FIGHT_HIDES).start()
         for _ in self.loop(timeout=CLEAR_WATCH + FIGHT_HIDES):
             if self.is_in_main():
@@ -1393,6 +1401,13 @@ class SpecialWatch(SpecialRideLog):
                 frames += 1
                 seen = seen or self.special_look(interval=0., fight=True) or self.is_special_once()
                 figure = None if seen else minimap_special(self.device.image, near=True)
+                self.special_weak_keep(figure)
+                if figure is not None and figure.plain:
+                    plain, figure = figure, None
+                # Something of the map only if no look has the violet: the ring hides that half of the time
+                violet = violet or not seen and is_minimap_violet(self.device.image)
+                if plain is not None and violet:
+                    figure = figure or plain
                 if figure is not None:
                     # Right next to her, where no marker shows. A doubtful one on one picture: a sign for who asks after
                     # the scan too, and like every one seen once it is looked at again before it counts as a kibo
@@ -1405,8 +1420,26 @@ class SpecialWatch(SpecialRideLog):
         if seen or self._special_hits or not quiet.reached() or frames < CLEAR_FRAMES:
             return False
         self._special_clear = (time.time(), self.minimap.plane, self.minimap.position)
+        if plain is not None:
+            logger.info(f'小地图上的疑似标记不是特殊奇波，看了 {frames} 次都没有它的颜色 / '
+                        f'No special kibo on the minimap, none of {frames} looks has its colour: {plain}')
         logger.info('No special kibo within reach of the mount scan')
         return True
+
+    def special_weak_keep(self, figure):
+        """
+        Keep the picture of a weak match next to her, real or not
+
+        Args:
+            figure (MinimapSpecial | None): On this screenshot
+        """
+        if figure is None or not figure.weak or time.time() - self._special_weak_at < WEAK_APART:
+            return
+        self._special_weak_at = time.time()
+        (x, y), what = figure.point, 'plain' if figure.plain else 'colour'
+        file = save_frame(self.device.image, WEAK_FOLDER, f'{figure.similarity:.2f}_{what}_{x:.0f}_{y:.0f}',
+                          keep=WEAK_KEEP, quick=True)
+        logger.info(f'Weak sign on the minimap, {"nothing" if figure.plain else "something"} of its colour: {file}')
 
     def is_special_clear(self):
         """

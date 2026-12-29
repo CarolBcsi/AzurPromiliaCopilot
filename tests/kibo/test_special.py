@@ -4,6 +4,7 @@ choice per kind, and that nothing but a plain 珍迹 kibo is ever hit.
 """
 import threading
 import time
+from dataclasses import replace
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -709,6 +710,9 @@ class TestFight:
         assert main.field_must_leave(boss=SimpleNamespace(enemy_group=OPEN_GROUP))
 
 
+PLAIN_FIGURE = MinimapSpecial((131.5, 92.), .65, plain=True)
+
+
 class TestScan:
     @pytest.fixture
     def main(self, world, monkeypatch, clock):
@@ -752,6 +756,29 @@ class TestScan:
         monkeypatch.setattr(main, '_special_react', lambda run: run(catcher))
         assert main.is_special_once_near() and not main.is_special_clear()
         assert main.handle_special_marker() and ran == ['check'] and not main.is_special_once_near()
+
+    @pytest.mark.parametrize('looks, violet, clear', [
+        # The tip of a statue, 12-29 20:34: on two of three pictures, the violet of the figure on none
+        ([PLAIN_FIGURE, None, PLAIN_FIGURE], (), True), ([PLAIN_FIGURE] * 9, (), True),
+        # The ring over a real one on the first looks: its violet comes, before or after, or a look with the ring does
+        ([PLAIN_FIGURE] * 9, (4,), False), ([None, None, PLAIN_FIGURE], (0,), False), ([PLAIN_FIGURE] * 9, (5,), False),
+        ([PLAIN_FIGURE, replace(PLAIN_FIGURE, plain=False)], (), False)])
+    def test_a_weak_figure_without_its_violet(self, main, monkeypatch, looks, violet, clear):
+        shots, kept, at = list(looks), [], []
+
+        def figure(image, near=False):
+            at.append(near)
+            return (shots.pop(0) if shots else None) if near else None
+
+        monkeypatch.setattr(special, 'minimap_special', figure)
+        monkeypatch.setattr(special, 'is_minimap_violet', lambda image: sum(at) - 1 in violet)
+        monkeypatch.setattr(special, 'save_frame', lambda image, folder, name, **kwargs: kept.append(name))
+        monkeypatch.setattr('tasks.story.marker.star_world', lambda tracker, icon: (101., 99.))
+        since = time.time()
+        assert main.special_clear_scan() is clear
+        assert (main._special_sign_at >= since) is not clear and (main.special_once is None) is clear
+        # One picture of it, not one for every look
+        assert kept == ['0.65_plain_132_92']
 
     def test_clear(self, main):
         assert main.special_clear_scan() and main.special_clear_scan()
