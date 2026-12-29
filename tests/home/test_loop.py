@@ -105,6 +105,48 @@ class TestCounts:
         assert state.note_count(IRON_ORE, 16000, now=T + 12 * HOUR, comes=True)
         assert state.flow(IRON_ORE) is None
 
+    @pytest.mark.parametrize('reload', [False, True])
+    def test_rounded_count_after_a_batch(self, tmp_path, reload):
+        # 尘石 on 12-28: 4.2万, a batch took 855, two hours later 4.2万 again. 41145 was taken for a full number, the
+        # read for a doubt, and 尘石砖 was left out of the plan for a day
+        stone = 'common_item:301000'
+        state = HomeState('test', folder=str(tmp_path))
+        state.flows[stone] = (T - 30 * HOUR, 1195)
+        for hours, shown, used in [(0, 43000, 570), (3, 43000, 1491), (5.7, 42000, 816), (8.6, 42000, 855),
+                                   (10.7, 42000, 633)]:
+            assert state.note_count(stone, shown, now=T + hours * HOUR, comes=True)
+            state.note_used(stone, used)
+            assert state.count(stone) == shown - used
+            if reload:
+                state.save()
+                state = HomeState('test', folder=str(tmp_path))
+        # the steps are no pace, a lost or added digit is still none of it
+        assert state.flows[stone] == (T - 30 * HOUR, 1195)
+        for wrong in (4200, 47000, 420000):
+            state.counts[stone].doubt = None
+            assert not state.note_count(stone, wrong, now=T + 13 * HOUR, comes=True)
+
+    def test_full_number_after_a_batch(self, state):
+        # 14620 was read to the last digit: what is left of it is as exact
+        state.note_count(IRON_ORE, 14620, now=T)
+        state.note_used(IRON_ORE, 620)
+        assert state.counts[IRON_ORE].error == 0
+        state.note_count(IRON_ORE, 9000, now=T + HOUR)
+        assert state.counts[IRON_ORE].error == 0
+
+    def test_record_of_an_older_version(self, tmp_path):
+        # no errors in it, three values a count; and an older version finds its three values
+        state = HomeState('test', folder=str(tmp_path))
+        state.note_count(IRON_ORE, 42000, now=T)
+        state.note_used(IRON_ORE, 855)
+        state.save()
+        data = state.file.load()
+        assert data['counts'] == {IRON_ORE: [41145, T, None]} and data['errors'] == {IRON_ORE: 500}
+        del data['errors']
+        state.file.save(data)
+        count = HomeState('test', folder=str(tmp_path)).counts[IRON_ORE]
+        assert (count.value, count.error) == (41145, 0)
+
     def test_own_use_is_no_drop(self, state):
         state.note_count(IRON_ORE, 1000, now=T)
         state.note_used(IRON_ORE, 990)
