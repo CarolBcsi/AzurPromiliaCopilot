@@ -72,7 +72,8 @@ def lock(monkeypatch):
     """The real picking of the lock, on the simulated page of 20098. How: False for a lock that never answers"""
     def with_page(answers=True):
         game, opens, pick = Game(20098, monkeypatch, stuck=not answers), chest_lock.lock_opens, chest_lock.pick_lock
-        monkeypatch.setattr(chest_lock, 'lock_opens', lambda ui: bool(ui.pressed_at) and (game.open() or opens(game)))
+        monkeypatch.setattr(chest_lock, 'lock_opens', lambda ui, *a: (
+            opens(game, *a) if ui is game else bool(ui.pressed_at) and (game.open() or opens(game))))
         monkeypatch.setattr(chest_lock, 'pick_lock', lambda ui, spec: pick(game, spec))
         return game
     return with_page

@@ -52,7 +52,9 @@ SHAFT, HIDES = 30, 30
 FIT = 12.
 # Seconds from a touch to the game, and from the game to the picture, together: .09 on 20098 12-29, by the row where the
 # key stood after the hit. A narrow zone is 84 to 93 ms long, one that was missed is tried for with another of these
-LATE = (.09, .13, .05, .17, .21, .01, .25, .29, .33)
+LATE = (.09, .16, .23, .03, .3)
+# What a hit may make of it at most
+LEAST, MOST = .05, .3
 # Seconds from an order to its touch at least, and after a touch until the page has settled: the key all but stands for
 # .8 s after a hit, .3 s of them behind the light of it, then it runs on as before
 AHEAD, SETTLED = .12, .9
@@ -69,7 +71,7 @@ TOLD = 2.5
 # Seconds without the page of the lock and without the world until it is left: how it opens is not known yet
 AWAY = 12.
 # Seconds for one opening of the page, and how often it is opened
-OPEN, OPENED = 90., 6
+OPEN, OPENED = 90., 8
 
 
 def key_row(image):
@@ -201,6 +203,8 @@ class Lock:
         self.tries = dict.fromkeys(self.zones, 0)
         # The last touch: (when it reaches the game by the pictures, zone, if the key runs up then), None once judged
         self.touch, self.presses = None, 0
+        # A press that met no zone: what the game makes of it was not seen yet
+        self.missed = False
         # What the last picture after it said, and the rows of the key until the page settled
         self.said, self.stood = None, []
 
@@ -248,10 +252,11 @@ class Lock:
         if zone not in new:
             # Met beside it: that tells how much too early or too late. Else another try
             aside = [(z[0] - zone[0]) * (1 if up else -1) / self.key.speed for z in new]
-            self.late = min(max(self.late + aside[0], 0.), .5) if aside else next_late(self.late)
+            self.late = min(max(self.late + aside[0], LEAST), MOST) if aside else next_late(self.late)
+            self.missed = not new
         elif row := self._stop(zone):
             aside = (MIDDLE - zone[0] * UNIT - row) * (1 if up else -1) / UNIT / self.key.speed
-            self.late = min(max(self.late + aside, 0.), .5)
+            self.late = min(max(self.late + aside, LEAST), MOST)
         # The key may have stopped, or run on from another place
         self.key = Key(self.key.speed)
 
@@ -302,19 +307,18 @@ def lock_opens(ui, seconds=5.):
 
 def leave_lock(ui):
     """
-    Closes the page by its X. No dialog is confirmed.
+    Closes the page by its X. Nothing else is touched, no dialog either.
 
     Pages:
         in: 宝箱开锁
         out: page_main
     """
+    world = 0
     for _ in ui.loop(skip_first=False, timeout=Timer(10., count=5)):
-        if ui.is_in_main():
+        world = world + 1 if ui.is_in_main() else 0
+        if world >= 2:
             return True
-        if ui.appear(POPUP_CONFIRM):
-            ui.handle_popup_cancel()
-            continue
-        if is_lock_open(ui):
+        if not world and not ui.appear(POPUP_CONFIRM) and is_lock_open(ui):
             ui.appear_then_click(LOCK_CLOSE, interval=2.)
     logger.warning('T17: the page of the lock did not close')
     return False
@@ -323,7 +327,7 @@ def leave_lock(ui):
 def _play(ui, pid, late):
     """
     Returns:
-        Lock | None: What was done until the page went away, None if it had to be left
+        Lock | None: What was done until the page went away, or was left after a miss, else None
     """
     lock, world, away = Lock(ui, pid, late), 0, None
     ui.device.screenshot_interval_set(.1)
@@ -342,6 +346,9 @@ def _play(ui, pid, late):
             world, away = 0, None
             ui.device.stuck_record_clear()
             lock.look(ui.device.image, getattr(ui.device, 'frame_time', None) or time.time())
+            if lock.missed:
+                # What the zones and the key do then is not known, the seal can be touched anew
+                return lock if leave_lock(ui) else None
             lock.act(time.time())
     finally:
         ui.device.screenshot_interval_set()
@@ -385,10 +392,10 @@ def pick_lock(ui, spec):
             return FAILED
         row = _row_again(ui)
         if row is None:
-            if ui.is_in_main():
-                return DONE
-            leave_lock(ui)
-            return FAILED
+            if not ui.is_in_main():
+                leave_lock(ui)
+                return FAILED
+            return FAILED if lock.missed else DONE
         # The page closed on the last touch before its zone was looked at
         late = next_late(lock.late) if lock.touch else lock.late
         logger.info(f'T17 pl={spec.id}: lock {n + 1} did not open, the seal is there again')

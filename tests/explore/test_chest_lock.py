@@ -14,6 +14,8 @@ from tasks.explore.minigames.data import _all_specs_index, minigame_spec
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 BLUE, DARK = (216, 230, 245), (156, 157, 157)
+# Size of the button from the first touch on
+SMALL = .86
 
 
 class Game:
@@ -40,7 +42,7 @@ class Game:
         self.fade, self.flash, self.veil, self.lit, self.veiled = fade, flash, veil, 0., 0.
         self.pause, self.pressed = pause, False
         self.now, self.shown, self.unlocked, self.opened = 1000., False, False, 0
-        self.presses, self.touches, self.clicks = 0, [], []
+        self.presses, self.sent, self.touches, self.clicks = 0, 0, [], []
         monkeypatch.setattr(lock.time, 'time', lambda: self.now)
         monkeypatch.setattr(lock, 'Timer', lambda limit, count=0: SimpleNamespace(limit=limit))
         monkeypatch.setattr(runner, 'find_safe_interact_row',
@@ -60,8 +62,11 @@ class Game:
         self.open()
 
     def tap(self, point, delay_ms=0):
+        # On the smaller button too
         x1, y1, x2, y2 = LOCK_CHECK.button
-        assert x1 < point[0] < x2 and y1 < point[1] < y2 and delay_ms >= 0
+        assert np.hypot(point[0] - (x1 + x2) / 2., point[1] - (y1 + y2) / 2.) < SMALL * (x2 - x1) / 2. - 10.
+        assert self.shown and delay_ms >= 0
+        self.sent += 1
         self.touches.append(self.now + delay_ms / 1000. + self.delay - self.age + self.random.gauss(0, .01))
 
     def place(self, when):
@@ -114,7 +119,7 @@ class Game:
             drawn = get_button(button).templates[0].image
             if button is LOCK_CHECK and self.pressed:
                 # 20098 12-29: smaller from the first touch on, until the page is left
-                drawn = cv2.resize(drawn, None, fx=.86, fy=.86, interpolation=cv2.INTER_AREA)
+                drawn = cv2.resize(drawn, None, fx=SMALL, fy=SMALL, interpolation=cv2.INTER_AREA)
                 x1, y1 = (x1 + x2 - drawn.shape[1]) // 2, (y1 + y2 - drawn.shape[0]) // 2
             image[y1:y1 + drawn.shape[0], x1:x1 + drawn.shape[1]] = drawn
         if when < self.veiled:
@@ -169,7 +174,8 @@ def test_the_lock_opens(monkeypatch, pid, kwargs):
     game = Game(pid, monkeypatch, seed=pid, **kwargs)
     game.screenshot()
     assert lock.pick_lock(game, minigame_spec(pid)) == DONE
-    assert game.unlocked and str(LOCK_CLOSE) not in game.clicks
+    # The X only after a miss, and then the seal again
+    assert game.unlocked and game.clicks.count('ROW') == game.opened - 1 >= game.clicks.count(str(LOCK_CLOSE))
 
 
 @pytest.mark.parametrize('delay', [.05, .13, .2])
@@ -218,7 +224,8 @@ def test_a_lock_that_never_answers_is_left_by_the_x(monkeypatch):
     game = Game(20098, monkeypatch, stuck=True)
     game.screenshot()
     assert lock.pick_lock(game, minigame_spec(20098)) == FAILED
-    assert game.clicks == [str(LOCK_CLOSE)] and not game.shown
+    # A press without an effect ends the try: the X, and the seal once more with another delay
+    assert game.clicks == [str(LOCK_CLOSE), 'ROW'] * (lock.OPENED - 1) + [str(LOCK_CLOSE)] and not game.shown
 
 
 def test_the_page_after_a_touch_is_still_the_page(monkeypatch):
@@ -239,6 +246,21 @@ def test_the_x_of_another_page_is_not_touched(monkeypatch, name):
     game.is_in_main, game.draw = lambda: False, lambda when: image
     game.screenshot()
     assert game.appear(LOCK_CLOSE) and not lock.is_lock_open(game)
+    assert not lock.leave_lock(game) and not game.clicks
+
+
+def test_a_miss_ends_the_try_and_is_no_open_lock(monkeypatch):
+    game = Game(20098, monkeypatch, stuck=True)
+    game.screenshot()
+    monkeypatch.setattr(lock, '_row_again', lambda ui: None)
+    assert lock.pick_lock(game, minigame_spec(20098)) == FAILED
+    assert game.sent == 1 and game.clicks == [str(LOCK_CLOSE)]
+
+
+def test_no_dialog_is_touched(monkeypatch):
+    game = Game(20098, monkeypatch)
+    game.screenshot()
+    game.appear = lambda button: button in (lock.POPUP_CONFIRM, LOCK_CLOSE)
     assert not lock.leave_lock(game) and not game.clicks
 
 
