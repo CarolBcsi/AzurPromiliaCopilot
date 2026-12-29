@@ -53,7 +53,8 @@ from tasks.kibo.marker import (
 from tasks.kibo.name_votes import ASIDE, NameVotes
 from tasks.kibo.plate import PLATE_BODY, KiboPlate, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import EMPTY_TRIES, RARE_WEEK, RareRecord, rare_week_caught
-from tasks.kibo.shiny import PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_name, plate_width, plate_word
+from tasks.kibo.shiny import (
+    PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_kibo, plate_name, plate_width, plate_word)
 from tasks.kibo.special import (
     ENDS_ALL, FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, is_special_left, special_kind,
     special_left_add, special_left_forget, special_reaction, special_where, species_cut)
@@ -507,6 +508,24 @@ def is_rare_part(name):
                                                 for i in RARE_SPECIES))
 
 
+def is_rare_plate(image, plate):
+    """
+    Enough to aim at a plate, not to hit what is under it.
+
+    Args:
+        image: Screenshot, RGB
+        plate (KiboPlate):
+
+    Returns:
+        bool: If it names a 珍迹 kibo. The small letters on JP are read again enlarged, as the name that fits them best:
+            of 41 plates of ネビュリオン up to 10 m off (12-29) 10 were known by the text, most were 「礼ュリ」, and 36
+            by plate_kibo(), with no other one taken for it
+    """
+    name = plate_name(image, plate)
+    return is_rare_part(name) or is_rare_name(name) or game_lang() == 'jp' and is_rare_name(
+        plate_kibo(image, plate), misread=0)
+
+
 def bar_share(image, bar):
     """
     HP by the bar over an enemy. Its size changes with the distance, the level above it changes with it.
@@ -538,14 +557,19 @@ def rare_body(plate):
             y + round(RARE_BODY[1] + RARE_BODY_GROWS * (plate.scale - 1)))
 
 
-def rare_plates(image):
+def rare_plates(image, hit=True):
     """
+    Args:
+        image: Screenshot, RGB
+        hit (bool): If something may be hit by it: the name has to be read right then, else is_rare_plate() is enough
+
     Returns:
         list[RareSign]: Plates with the name of a 珍迹 kibo, tagged or not
     """
-    named = [(plate, plate_name(image, plate)) for plate in guard_plates(image) if has_label(image, plate)]
-    return [RareSign(plate.icon, rare_body(plate), name, width=rare_name_width(image, plate), scale=plate.scale)
-            for plate, name in named if is_rare_part(name)]
+    return [RareSign(plate.icon, rare_body(plate), plate_name(image, plate), width=rare_name_width(image, plate),
+                     scale=plate.scale)
+            for plate in guard_plates(image) if has_label(image, plate)
+            and (is_rare_part(plate_name(image, plate)) if hit else is_rare_plate(image, plate))]
 
 
 class SpecialSeen(Exception):
@@ -698,8 +722,11 @@ class SpecialKiboCatch(EliteWeaken):
             list[SpecialMarker | SpecialPlate | RareSign]: Its markers, else its plates
         """
         image = self.device.image
-        return self.sign_markers() or (
-            (rare_plates(image) or self.rare_bar_sign()) if self._rare else self.special_heard(special_plates(image)))
+        if markers := self.sign_markers():
+            return markers
+        if self._rare:
+            return rare_plates(image, hit=False) or self.rare_bar_sign()
+        return self.special_heard(special_plates(image))
 
     @cached_property
     def special_votes(self):
@@ -3065,10 +3092,10 @@ class SpecialKiboCatch(EliteWeaken):
     def rare_plate(self, seconds=1.2):
         """
         Returns:
-            RareSign | None: Its plate within a moment, it takes turns with its marker
+            RareSign | None: Its plate within a moment, it shows from about 10 m on instead of its marker
         """
         for _ in self.loop(timeout=seconds, skip_first=False):
-            signs = rare_plates(self.device.image)
+            signs = rare_plates(self.device.image, hit=False)
             if signs:
                 return min(signs, key=lambda sign: math.dist(sign.body, CROSSHAIR))
         return None
@@ -3164,7 +3191,7 @@ class SpecialKiboCatch(EliteWeaken):
         for plate in guard_plates(image):
             off = view + math.degrees(math.atan2(plate.icon[0] - CROSSHAIR[0], VIEW_FOCAL)) - heading
             if abs(angle_diff(off, 0)) <= RARE_STEP_ASIDE and has_label(image, plate) \
-                    and not is_rare_part(plate_name(image, plate)):
+                    and not is_rare_plate(image, plate):
                 return True
         return False
 
@@ -3175,7 +3202,7 @@ class SpecialKiboCatch(EliteWeaken):
         Returns:
             tuple[tuple[int, int], str] | None:
         """
-        signs = rare_plates(self.device.image)
+        signs = rare_plates(self.device.image, hit=False)
         if signs:
             return min(signs, key=lambda sign: math.dist(sign.body, CROSSHAIR)).body, 'plate'
         bar = self.rare_bar_sign()

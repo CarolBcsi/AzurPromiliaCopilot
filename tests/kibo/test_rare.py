@@ -785,6 +785,42 @@ class TestGuard:
         assert not RareSign((0, 0), (0, 0), '星彩星云伊欧', width=46).is_plain and not RareSign((0, 0), (0, 0)).is_plain
 
 
+class TestNameSign:
+    """JP 12-29: ネビュリオン 8 to 10 m off was read as 「礼ュリ」, no card in 7 aims"""
+
+    @pytest.fixture
+    def plate(self, monkeypatch):
+        text = SimpleNamespace(lang='jp', name='礼ュリ', kibo='ネビュリオン')
+        monkeypatch.setattr(special_catch, 'guard_plates', lambda image: [KiboPlate((600, 300), 1., 1.)])
+        monkeypatch.setattr(special_catch, 'has_label', lambda image, plate: True)
+        monkeypatch.setattr(special_catch, 'plate_name', lambda image, plate: text.name)
+        monkeypatch.setattr(special_catch, 'plate_kibo', lambda image, plate: text.kibo)
+        monkeypatch.setattr(special_catch, 'game_lang', lambda: text.lang)
+        return text
+
+    @staticmethod
+    def signs(hit):
+        return len(rare_plates(np.zeros((720, 1280, 3), np.uint8), hit=hit))
+
+    def test_read_again(self, plate):
+        assert self.signs(hit=False) == 1
+
+    def test_nothing_is_hit_by_it(self, plate):
+        assert not self.signs(hit=True) and not len(rare_plates(np.zeros((720, 1280, 3), np.uint8)))
+
+    @pytest.mark.parametrize('kibo', ['', 'キノカ', 'シュネルフ'])
+    def test_another_one(self, plate, kibo):
+        plate.kibo = kibo
+        assert not self.signs(hit=False)
+
+    def test_one_letter_wrong(self, plate):
+        # The owner's account 12-28, and nothing is read again there
+        plate.lang, plate.name = 'cn', '城心布里尼'
+        assert self.signs(hit=False) == 1 and not self.signs(hit=True)
+        plate.name = '礼ュリ'
+        assert not self.signs(hit=False)
+
+
 class TestStepOff:
     """12-28: 22 of 25 aims at 绒心布里尼 found nothing, it stood beside her"""
 
@@ -793,7 +829,7 @@ class TestStepOff:
         """She stands at (100, 100) and looks to the north"""
         seen = SimpleNamespace(sign=None, bars=[], markers=[], others=[], floor=lambda heading: 50., view=0.,
                                runs=[], turns=[], known=True)
-        monkeypatch.setattr(special_catch, 'rare_plates', lambda image: [seen.sign] if seen.sign else [])
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [seen.sign] if seen.sign else [])
         monkeypatch.setattr(special_catch, 'rare_markers', lambda image: seen.markers)
         monkeypatch.setattr(special_catch, 'enemy_bars', lambda image: seen.bars)
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: seen.bars)
