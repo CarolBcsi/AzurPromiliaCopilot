@@ -730,10 +730,12 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
         self.handle_popup_cancel(interval=3)
         return False
 
-    def mutation_roll(self, target: GrowTarget):
+    def mutation_roll(self, target: GrowTarget, species, score: int):
         """
-        One 因子突变 of the selected kibo. A kibo with a free slot gets a factor; a full one is offered a new factor in
-        place of an old one, taken only if mutation_keep() says so (保持 keeps the old one, after a 提示).
+        One 因子突变 of the kibo selected in the box, only while the panel shows a `species` of `score`: the tap takes a
+        charge without a question, and nothing after it says which kibo it is for. A kibo with a free slot gets a
+        factor; a full one is offered a new factor in place of an old one, taken only if mutation_keep() says so (保持
+        keeps the old one, after a 提示).
 
         Returns:
             tuple[KiboDna | None, KiboDna | None] | None: (factor gone, factor come); (None, new) for an added factor,
@@ -768,7 +770,9 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
                 # The button is gone with the last charge
                 if result is not None:
                     break
-                self.appear_then_click(MUTATION_BUTTON, interval=4)
+                # With another score the tap before may have worked, its result was not seen
+                if self.appear(MUTATION_BUTTON) and self.box_shows(species) == score:
+                    self.appear_then_click(MUTATION_BUTTON, interval=4)
         return result
 
     def mutations_today(self):
@@ -780,9 +784,10 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
         data = self.record.load().get('mutated') or {}
         return dict(data.get('rolls') or {}) if data.get('day') == server_day() else {}
 
-    def mutate(self, target: GrowTarget, species, factors, log: GrowLog):
+    def mutate(self, target: GrowTarget, species, factors, log: GrowLog, score: int):
         """
-        Roll the kibo's 因子突变 charges under the stop rule.
+        Roll the kibo's 因子突变 charges under the stop rule. Not one if the panel does not show the planned kibo: its
+        species and its `score`, after a roll the score it has then.
 
         Pages:
             in: page_kibo, the kibo selected
@@ -797,7 +802,14 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             if not stop.next_roll(charges, owned, target):
                 logger.info(f'Mutation stops: {stop.reason}')
                 break
-            rolled = self.mutation_roll(target)
+            shown = self.box_shows_still(species)
+            if not shown or score and shown != score:
+                logger.warning(f'Mutation stops: the panel shows {shown}, planned {species.cn} {score or ""}')
+                log.add('因子突变：没有确认选中的就是计划的那只，停下了')
+                break
+            rolled = self.mutation_roll(target, species, shown)
+            # Its new factors give it another one
+            score = 0
             # One without a result may have taken a charge as well
             stop.used += 1
             self.record.save({**self.record.load(), 'mutated': {
@@ -1099,7 +1111,9 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             if not self.kibo_house_goto(box):
                 log.add(f'因子突变：奇波小屋没有翻到 {box} 号，这次没做')
             elif self.box_select(species, score):
-                self.mutate(target, species, factors, log)
+                self.mutate(target, species, factors, log, score)
+            else:
+                log.add('因子突变：奇波小屋里没有选中它，这次没做')
         for line in log.actions:
             logger.info(f'[{log.kibo}] {line}')
         return log

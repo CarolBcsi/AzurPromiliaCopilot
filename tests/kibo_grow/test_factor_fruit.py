@@ -537,7 +537,7 @@ class TestAfter:
                 ('train_kibo', lambda species, score, *_: seen.append(score) or True),
                 ('ui_ensure', lambda page: None), ('kibo_house_goto', lambda box: True),
                 ('box_select', lambda *args: True),
-                ('mutate', lambda target, species, factors, log: seen.append(factors))):
+                ('mutate', lambda target, species, factors, log, score: seen.append(factors))):
             monkeypatch.setattr(main, name, value)
         main.feed_look = ''
         main.config.KiboGrow.Vein = False
