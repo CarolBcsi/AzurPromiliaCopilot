@@ -324,6 +324,24 @@ class TierMemory:
     How many fights
     """
 
+    def begin(self, group):
+        """
+        Count a fight as it begins, for a limit that holds although the game or the worker stops in it
+        """
+        row = self.fights.get(group)
+        if row is None or row['day'] != server_day():
+            row = self.fights[group] = {'day': server_day(), 'calls': 0, 'unpaid': 0}
+        row['begun'] = row.get('begun', 0) + 1
+        self.save()
+
+    def begun(self, group):
+        """
+        Returns:
+            int: begin() of today
+        """
+        row = self.fights.get(group)
+        return row.get('begun', 0) if row is not None and row['day'] == server_day() else 0
+
     def fights_left(self, group):
         """
         Returns:

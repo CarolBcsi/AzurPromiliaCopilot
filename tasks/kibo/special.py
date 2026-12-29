@@ -79,6 +79,8 @@ CLEAR_WATCH = 4.
 CLEAR_FRAMES = 5
 CLEAR_SECONDS = 90
 CLEAR_METRES = 30.
+# Clients whose marker was seen in recordings: on another one a scan that saw nothing says nothing
+SCAN_CLIENTS = ('cn',)
 # The looks of the way here prove the same without a stop (is_special_seen_clear). Closer than about 12 m the marker is
 # out, and a kibo that near may stand behind a tree with its plate: every place within COVER_METRES of her has to have
 # been between LOOK_BLIND and LOOK_REACH on COVER_LOOKS looks of the last CLEAR_SECONDS, COVER_SECONDS from the first to

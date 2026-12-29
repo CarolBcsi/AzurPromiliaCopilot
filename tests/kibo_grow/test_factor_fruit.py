@@ -250,7 +250,8 @@ class Page(GuardDevice):
 @pytest.fixture
 def visit(clock, monkeypatch):
     """One kibo that holds `owned` and is recommended `wanted`. `endless`: the list never comes to its end"""
-    def run(device=None, main=None, owned=(), wanted=(STEADY, PLAIN), planned=(), titled=True, endless=False, **kwargs):
+    def run(device=None, main=None, owned=(), wanted=(STEADY, PLAIN), planned=(), titled=True, endless=False,
+            readable=True, **kwargs):
         device = device or Page(clock, **kwargs)
         main = main or KiboGrow(Config('template'), device=device)
 
@@ -272,6 +273,7 @@ def visit(clock, monkeypatch):
                 ('wait_until_stable', lambda button: None),
                 ('fruit_is_chosen', lambda card: device.chosen == card),
                 ('factor_cards', lambda: (device.cards(), device.at + 1 == len(device.views))),
+                ('factors_read', lambda: [*owned, *device.eaten] if readable else None),
                 ('appear', lambda button, **_: str(get_button(button)) == 'FACTOR_NEW' and titled
                                                and device.page == 'new')):
             monkeypatch.setattr(main, name, value)
@@ -380,3 +382,167 @@ class TestFeed:
     def test_page_not_known(self, visit):
         out = visit(result='a page')
         assert out.error is not None and out.names.count('FEED_CONFIRM') == 1 and out.names[-1] == 'FEED_CONFIRM'
+
+
+class LatePage(Page):
+    """
+    JP 12-29: after 确认喂食 the list closes, 奇波喂食 shows, and seconds later 新增因子 comes over it; the first tap on
+    that page did nothing.
+
+    Args:
+        after: Seconds until it comes, None if it never does
+        lost: Taps on it that do nothing
+        deaf: Only a tap on a place without words is taken
+        used: If the fruit is eaten at all
+    """
+
+    def __init__(self, clock, after=7, lost=0, deaf=False, used=True, **kwargs):
+        self.after, self.lost, self.deaf, self.used, self.due = after, lost, deaf, used, None
+        super().__init__(clock, result='feed', **kwargs)
+
+    @property
+    def page(self):
+        if self.due is not None and self.clock.now >= self.due:
+            self.due, self._page = None, 'new'
+        return self._page
+
+    @page.setter
+    def page(self, value):
+        self._page = value
+
+    def on_click(self, button):
+        name = str(button)
+        if self.page == 'new' and name in ('POPUP_BLANK', 'FACTOR_NEW_BLANK'):
+            if self.lost:
+                self.lost -= 1
+            elif not self.deaf or name == 'FACTOR_NEW_BLANK':
+                self.page = 'feed'
+            return
+        super().on_click(button)
+        if name == 'FEED_CONFIRM':
+            if not self.used:
+                self.eaten.pop()
+            if self.after is not None:
+                self.due = self.clock.now + self.after
+
+
+class TestLate:
+    """After 确认喂食 the evidence tells if the fruit was fed, and nothing is tapped a second time that feeds"""
+
+    @pytest.mark.parametrize('titled', [True, False])
+    @pytest.mark.parametrize('after', [0, 3, 7, 11])
+    def test_over_the_feeding_page(self, visit, clock, after, titled):
+        out = visit(device=LatePage(clock, after=after), titled=titled)
+        assert sorted(out.log.actions) == ['因子果实 +朴实·优良 (消耗 1 个)', '因子果实 +稳重·优良 (消耗 1 个)']
+        assert out.device.eaten == out.owned and out.device.page == 'feed' and out.device.due is None
+        assert out.names.count('FEED_CONFIRM') == out.names.count('FRUIT_CARD') == 2
+
+    @pytest.mark.parametrize('lost, taps', [
+        (0, ['POPUP_BLANK']), (1, ['POPUP_BLANK'] * 2), (3, ['POPUP_BLANK'] * 2 + ['FACTOR_NEW_BLANK'] * 2)])
+    def test_tap_lost(self, visit, clock, lost, taps):
+        out = visit(device=LatePage(clock, lost=lost), wanted=(STEADY,))
+        assert out.names[-1 - len(taps):] == ['FEED_CONFIRM', *taps]
+        assert out.owned == [STEADY] and out.device.page == 'feed'
+
+    def test_words_not_taken(self, visit, clock):
+        out = visit(device=LatePage(clock, deaf=True), wanted=(STEADY,))
+        assert out.names[-1] == 'FACTOR_NEW_BLANK' and out.owned == [STEADY] and out.device.page == 'feed'
+
+    def test_page_missed(self, visit, clock):
+        """It never comes: 因子详情 has the factor"""
+        out = visit(device=LatePage(clock, after=None), wanted=(STEADY,))
+        assert out.owned == out.device.eaten == [STEADY] and out.names[-1] == 'FEED_CONFIRM'
+        assert out.log.actions == ['因子果实 +稳重·优良 (消耗 1 个)']
+
+    def test_not_fed(self, visit, clock):
+        out = visit(device=LatePage(clock, after=None, used=False), wanted=(STEADY,))
+        assert out.owned == [] and out.log.actions == ['因子果实 稳重·优良 未喂上']
+        assert out.names.count('FEED_CONFIRM') == 1
+
+    def test_not_known(self, visit, clock):
+        """Nor are the factors read: said so, and no other fruit for this kibo"""
+        out = visit(device=LatePage(clock, after=None), readable=False)
+        assert out.owned is None and out.names.count('FEED_CONFIRM') == 1
+        assert len(out.log.actions) == 1 and '不知道有没有喂上' in out.log.actions[0]
+
+    def test_confirm_lost(self, visit, clock):
+        """The list stays with the card chosen: a second 确认喂食 may be a second fruit"""
+        device = LatePage(clock)
+        device.on_click = lambda button, tap=device.on_click: None if str(button) == 'FEED_CONFIRM' else tap(button)
+        out = visit(device=device, wanted=(STEADY,))
+        assert out.names == ['FEED_BUTTON', 'FRUIT_CARD', 'FEED_CONFIRM', 'MENU_BACK'] and out.owned == []
+        assert out.log.actions == ['因子果实 稳重·优良 未喂上']
+
+    @pytest.mark.parametrize('lang, chosen, fed, new, place, dna', [
+        ('cn', 'factor_chosen', 'potential_feed', 'factor_new', None, '好胜·优良'),
+        # The fruit that is chosen here gives another factor than the one that was fed
+        ('jp', 'jp_factor_chosen', 'jp_factor_fed', 'jp_factor_new', (40, 160), '敏锐·优良')])
+    def test_frames(self, clock, lang, chosen, fed, new, place, dna):
+        """The pages as the game shows them, one tap lost"""
+        frames, dna = {name: frame(name) for name in (chosen, fed, new)}, dna_by_name(dna)
+
+        class Device(LatePage):
+            def render(self):
+                return frames[{'list': chosen, 'feed': fed, 'new': new}[self.page]]
+
+            def on_click(self, button):
+                if str(button) == 'FEED_CONFIRM':
+                    assert self.page == 'list' and not self.eaten
+                    self.eaten.append(dna)
+                    self.page, self.due = 'feed', clock.now + self.after
+                elif str(button) != 'FRUIT_CARD':
+                    super().on_click(button)
+
+        set_game_lang(lang)
+        try:
+            device = Device(clock, lost=1)
+            device.page = 'list'
+            device.screenshot()
+            main = KiboGrow(Config('template'), device=device)
+            x, y = place or main.fruits_chosen()[0]
+            assert main.factor_fruit_eat(FruitCard('', x, y, dna)) is True
+            assert device.page == 'feed' and main.fruits_gone()
+            assert [str(get_button(click)) for click in device.clicks] == [
+                'FRUIT_CARD', 'FEED_CONFIRM', 'POPUP_BLANK', 'POPUP_BLANK']
+            device.page = 'new'
+            device.screenshot()
+            assert main.appear(grow.FACTOR_NEW) and not main.fruits_gone() and not main.fruits_shown()
+        finally:
+            set_game_lang('cn')
+
+
+class TestAfter:
+    """What the rest of the visit does with it"""
+
+    @pytest.mark.parametrize('fed, scores, rolled', [
+        # The number counts up after the feeding, or is not read
+        ([STEADY], [9999, [STEADY]], True), ([], [9427, []], True), (None, [9999], False),
+        ([STEADY], [0, [STEADY]], True)])
+    def test_visit(self, clock, monkeypatch, fed, scores, rolled):
+        main, seen = KiboGrow(Config('template'), device=SimDevice(clock)), []
+        target = GrowTarget(goal=SimpleNamespace(owner='源千代'), species=KIBO, final=KIBO)
+        start = [None]
+
+        def feed(*args):
+            start[0] = clock.now
+            return fed
+
+        def parse():
+            if start[0] is None or fed == []:
+                return KIBO, 65, 9427
+            return KIBO, 65, min(9427 + 100 * int((clock.now - start[0]) / 0.9), scores[0])
+        for name, value in (
+                ('character_detail', lambda row: (90, 0, '源千代', 0, 90)), ('kibo_enter', lambda: 5),
+                ('feed_kibo_parse', parse), ('factors_read', lambda: []), ('factor_fruit_feed', feed),
+                ('train_kibo', lambda species, score, *_: seen.append(score) or True),
+                ('ui_ensure', lambda page: None), ('kibo_house_goto', lambda box: True),
+                ('box_select', lambda *args: True),
+                ('mutate', lambda target, species, factors, log: seen.append(factors))):
+            monkeypatch.setattr(main, name, value)
+        main.feed_look = ''
+        main.config.KiboGrow.Vein = False
+        main.training, main.feeding = True, False
+        log = main.grow_one(0, [target])
+        assert seen == scores and main.mutation_on
+        assert any('评分没读到' in line for line in log.actions) == (scores[0] == 0)
+        assert (len(seen) == 2) == rolled

@@ -2,7 +2,7 @@
 Where the kibo of a plate stands around her, and the turn of the view that shows it (view_turn())
 """
 
-from tasks.kibo.shiny import NAME_AREA, WORD_HUD
+from tasks.kibo.shiny import NAME_AREA, WORD_HUD, WORD_ROWS
 from tasks.map.resource.resource import view_shown, view_spot, view_turn
 
 # How far a kibo stands is told by the size of its plate: 1 at so many metres from the camera and further, nearer it
@@ -16,6 +16,8 @@ PLATE_NEAR = 1.1
 # One that is no bigger: after 14 turns by the angle on the screen and a walk of 1.4 s 11 were still on the same side of
 # the middle (12-24 to 12-26). 12 to 14 m fit best
 PLATE_FAR_METRES = 12.
+# The largest that was seen, right beside the camera
+PLATE_LARGEST = 3.5
 # Metres from her up to which a kibo shows its plate at all
 PLATE_SHOWN = 10.
 # What is drawn over the scene: buttons, portraits, the map, and the lines of the tracked quests below it
@@ -70,6 +72,36 @@ def plate_after(x, y, size, degree):
     if y is not None:
         y = int(round(360 - (360 - y) * view_shown(spot)[1] / shown[1]))
     return int(round(shown[0])), y
+
+
+def is_plate_topped(icon, size):
+    """
+    Args:
+        icon (tuple[int, int]): Of the plate
+        size (float): Of the plate, 0 if it is not known
+
+    Returns:
+        bool: If the place of the word SPECIAL above it is over the top of the picture, or a part of it. Without a size
+            if it can be
+    """
+    return icon[1] + WORD_ROWS[0] * (size or PLATE_LARGEST) < 0
+
+
+def is_plate_kept_up(icon, size, to):
+    """
+    Args:
+        to (float): Where a turn of the view would bring it, x
+
+    Returns:
+        bool: If it is at the top of the picture (is_plate_topped()) and still is after that turn. What stands beside
+            her, nearer to the camera than she, is behind her then and its plate farther down: from 749, 28 of size 2.6
+            to 542, 98 with 175 degrees (live 12-28 09:04). One that stands before her stays where it is. False
+            without a size: where it stands is not known then
+    """
+    if not size:
+        return False
+    after = plate_after(*icon, size, plate_turn(icon[0], size, to))
+    return is_plate_topped(icon, size) and (after is None or is_plate_topped(after, size))
 
 
 def is_plate_covered(icon, size, shape=(720, 1280)):

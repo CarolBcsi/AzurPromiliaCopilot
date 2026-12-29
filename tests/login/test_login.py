@@ -3,6 +3,7 @@ import os
 import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
+from alasio.base.timer import Timer
 from alasio.testing.screenshot import image
 
 from assets.login.asset import LOGIN_START, LOGIN_UPDATE_CHECK, LOGIN_UPDATE_CONFIRM
@@ -12,7 +13,8 @@ from module.config.config import Config
 from module.config.server import is_system_question_package
 from module.device.app_control import AppControl
 from module.device.device import StuckAndClickMixin
-from module.exception import GameNotRunningError, NeedPlayerError
+from module.exception import (
+    GameMaintenanceError, GameNotRunningError, GameStuckError, GameUpdateError, NeedPlayerError, OtherDeviceError)
 from tasks.base.popup import POPUP_CONFIRM
 from tasks.login.login import Login, is_update_progress
 from tests.sim import SimDevice
@@ -224,6 +226,164 @@ class TestLaunch:
         assert 60 < clock.now - start < 90
 
 
+RESTART = '检测到更新内容,游戏即将重启'
+
+
+class UpdateLaunch(Launch):
+    """
+    Its update is downloaded, 检测到更新内容，游戏即将重启 is there from the start on.
+
+    Args:
+        after (str): What 确定 does: 'back' the game restarts in the same session, 'closes', 'session' the picture ends
+            with an error, 'empty' the machine stays and shows nothing, 'deaf' nothing
+        times (int): Starts of the game that show the dialog
+        deaf (int): Taps that are lost before that
+    """
+    screenshot_cost = 1.
+
+    def __init__(self, clock, front, after='back', times=1, deaf=0, file='login/update_restart.webp', **kwargs):
+        self.closed, self.after, self.times, self.deaf, self.taps = False, after, times, deaf, []
+        super().__init__(clock, front, **kwargs)
+        self.frames['dialog'] = image_load(os.path.join(ROOT, 'collection', file))
+        self.frames['empty'] = np.zeros((720, 1280, 3), np.uint8)
+        # 5 minutes on a device
+        self.detect_record = set()
+        self.stuck_timer, self.stuck_timer_long = Timer(60, count=30).start(), Timer(120, count=60).start()
+
+    def screenshot(self):
+        self.stuck_record_check()
+        return super().screenshot()
+
+    def show(self):
+        self.screen, self.times = 'dialog' if self.times > 0 else 'title', self.times - 1
+
+    def app_current(self):
+        return '' if self.closed else GAME
+
+    def app_process_alive(self):
+        return not self.closed
+
+    def app_start(self):
+        super().app_start()
+        self.closed = False
+        self.show()
+
+    def render(self):
+        if self.closed and self.after == 'session':
+            raise GameNotRunningError('Bilibili Cloud session terminated: Access WebSocket closed by server')
+        return self.frames['empty'] if self.closed else super().render()
+
+    def on_click(self, button):
+        super().on_click(button)
+        if button.name != LOGIN_UPDATE_CONFIRM.name:
+            return
+        self.taps.append(self.clock.now)
+        if len(self.taps) <= self.deaf or self.after == 'deaf':
+            return
+        if self.after == 'back':
+            self.start = self.clock.now
+            self.show()
+        elif self.after == 'empty':
+            self.screen = 'empty'
+        else:
+            self.closed = True
+
+
+class TestUpdateRestart:
+    """Issue #96: nothing pressed 确定, and each start of the cloud game downloaded the update again"""
+
+    @pytest.fixture
+    def launch(self, clock, monkeypatch):
+        def run(text=RESTART, start='app_restart', **kwargs):
+            device = self.device = UpdateLaunch(clock, [(0, GAME)], **kwargs)
+            login = Login(Config('template'), device=device)
+            for name in ('handle_channel_sdk_login', 'ui_additional', 'handle_dorm'):
+                monkeypatch.setattr(login, name, lambda *args, **kwargs: False)
+            texts = [text] if isinstance(text, str) else list(text)
+            monkeypatch.setattr(login, 'dialog_text', lambda: '' if device.screen != 'dialog' else (
+                texts.pop(0) if len(texts) > 1 else texts[0]))
+            monkeypatch.setattr(login, 'update_progress', lambda: '')
+            monkeypatch.setattr('tasks.login.login.save_frame', lambda *args, **kwargs: '')
+            monkeypatch.setattr(
+                'tasks.tool.game_settings.ensure_game_settings_calibrated_once', lambda *args, **kwargs: None)
+            getattr(login, start)()
+            return device
+        return run
+
+    @image('login/update_restart.webp')
+    def test_the_dialog(self, main: ModuleBase):
+        from tasks.base.rescue import read_dialog
+        assert main.appear(LOGIN_UPDATE_CONFIRM)
+        assert not main.appear(LOGIN_UPDATE_CHECK) and not main.appear(POPUP_CONFIRM) and not main.appear(LOGIN_START)
+        text = read_dialog(main.device.image)
+        assert '更新内容' in text and '即将重启' in text
+
+    def test_in_the_same_session(self, launch):
+        # A new cloud machine would download the update again
+        device = launch(after='back')
+        assert device.screen == 'world' and len(device.taps) == 1 and device.calls == ['stop', 'start']
+
+    @pytest.mark.parametrize('after', ['closes', 'session', 'empty'])
+    @pytest.mark.parametrize('times', [1, 2])
+    def test_started_again_when_it_closed(self, launch, after, times):
+        device = launch(after=after, times=times)
+        assert device.screen == 'world' and len(device.taps) == times
+        assert device.calls == ['stop', 'start'] * (times + 1)
+
+    def test_a_lost_tap(self, launch):
+        device = launch(deaf=1)
+        assert device.screen == 'world' and len(device.taps) == 2
+        assert device.taps[1] - device.taps[0] >= 10
+
+    @pytest.mark.parametrize('after, starts', [('back', 1), ('closes', 3), ('session', 3), ('deaf', 1)])
+    def test_twice_over_all_starts(self, launch, after, starts):
+        with pytest.raises(GameUpdateError):
+            launch(after=after, times=100)
+        assert len(self.device.taps) == 2 and self.device.calls == ['stop', 'start'] * starts
+        # The last picture may stay for a while before the game or the session is gone
+        assert starts > 1 or self.device.clock.now - self.device.taps[-1] >= 60
+
+    @pytest.mark.parametrize('text, error', [
+        # Each has the words of the restart in it as well
+        (f'{RESTART},请手动重启游戏', GameUpdateError), (f'{RESTART},已在其它设备上登录', OtherDeviceError),
+        (f'{RESTART},服务器正在维护', GameMaintenanceError), (f'{RESTART},客户端作弊', NeedPlayerError),
+        # As before: waited at
+        (f'{RESTART},您已断开连接', GameStuckError),
+        ('检测到更新内容', GameStuckError), ('游戏即将重启', GameStuckError),
+        ('检查完成,游戏即将重启,重启后将下载缺失资源', GameStuckError), ('', GameStuckError),
+        (RESTART + '公告' * 60, GameStuckError)])
+    def test_other_texts_are_not_confirmed(self, launch, text, error):
+        with pytest.raises(error):
+            launch(text=text)
+        assert not self.device.taps and self.device.calls == ['stop', 'start']
+
+    def test_read_twice_the_same(self, launch):
+        device = launch(text=['', RESTART, '检测到更新内', RESTART])
+        assert device.screen == 'world' and len(device.taps) == 1
+
+    def test_not_beside_a_second_button(self, launch, monkeypatch):
+        # 退出 / 确定 of a resource update, in case its own template does not know the text
+        real = Login.appear
+        monkeypatch.setattr(Login, 'appear', lambda login, button, *args, **kwargs: (
+            button is not LOGIN_UPDATE_CHECK and real(login, button, *args, **kwargs)))
+        with pytest.raises(GameStuckError):
+            launch(file='login/resource_update.webp')
+        assert not self.device.taps
+
+    def test_a_game_lost_later_is_a_failure(self, launch, monkeypatch):
+        # 开始旅程 was tapped, the update is done
+        real = UpdateLaunch.on_click
+
+        def on_click(device, button):
+            real(device, button)
+            if device.screen == 'world':
+                device.screen, device.closed = 'title', True
+        monkeypatch.setattr(UpdateLaunch, 'on_click', on_click)
+        with pytest.raises(GameNotRunningError):
+            launch(after='back')
+        assert self.device.calls == ['stop', 'start']
+
+
 class WorldLaunch(Launch):
     """
     The world shows with `file`, for some seconds with the letter over it: the HUD dimmed, a bright sheet in the middle.
@@ -348,6 +508,7 @@ class TestWorldReached:
 
     @pytest.mark.parametrize('file', [
         'login/title.webp', 'login/title_2.webp', 'login/resource_update.webp', 'login/jp_resource_update.webp',
+        'login/update_restart.webp',
         'login/jp_download_failed.webp', 'base/popup_get_reward.webp', 'base/popup_confirm.webp',
         'base/guide_card_bright_training.webp'])
     @pytest.mark.parametrize('lang', ['cn', 'jp'])

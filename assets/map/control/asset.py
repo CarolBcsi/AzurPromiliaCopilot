@@ -48,7 +48,7 @@ MOUNT_DASH = Asset(
 # Mount roulette overlay center badge (点击编辑轮盘)
 MOUNT_ROULETTE_CHECK = Asset(
     path=_path_, name='MOUNT_ROULETTE_CHECK',
-    search=(575, 310, 705, 400),
+    search=(575, 310, 705, 443),
     match=Template.match_template_luma,
     similarity=0.8,
     template=lambda: (
@@ -65,7 +65,7 @@ MOUNT_ROULETTE_CHECK = Asset(
 # Mount roulette 零食袋 entry button
 MOUNT_ROULETTE_SNACK = Asset(
     path=_path_, name='MOUNT_ROULETTE_SNACK',
-    search=(330, 445, 416, 495),
+    search=(330, 445, 416, 559),
     button=(340, 460, 452, 496),
     match=Template.match_template_luma,
     similarity=0.82,

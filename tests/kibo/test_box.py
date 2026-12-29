@@ -19,12 +19,13 @@ from tasks.base.page import page_kibo
 from tasks.base.ui import UI
 from tasks.kibo import box as box_module
 from tasks.kibo import box_full, box_inspector
-from tasks.kibo.box import INVENTORY_DAYS, KiboBox, species_named
+from tasks.kibo.box import INVENTORY_DAYS, KiboBox, pills_set, species_named
 from tasks.kibo.box_inspector import KIBO_BOX_NEXT, KIBO_BOX_PREV, OCR_KIBO_BOX_INDEX, KiboBoxInspector
 from tasks.kibo.box_full import KiboBoxFull, kibo_box_free, kibo_box_room, kibo_room_unknown
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.release import needed_families
+from tasks.kibo.release import needed_families, protected
+from tasks.kibo_grow.train import TrainRules, partner_stays
 from tests.home.test_sale import collection
 from tests.conftest import MemoryFile
 from tests.jp_util import jp
@@ -208,6 +209,70 @@ class TestInventory:
             main.config.KiboBox.AutoLockPrecious = setting
             main.run()
             assert main.device.locks == locks
+
+
+class TestMarksOfOneReadAgain:
+    """A special kibo of the story, not locked, that got a level: its panel does not show 特殊 (12-29)"""
+    MARKED = (1, 0, 1)
+
+    def raised(self, make, **settings):
+        main = make({1: row(3), 2: row(1)}, **settings)
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        for kibo in record.kibo:
+            kibo.marked = int(time.time())
+        special = record.at(*self.MARKED)
+        special.rare, special.working = True, True
+        record.times = {}
+        record.save()
+        main.device.scores[self.MARKED] = 5000
+        main.device.houses[1][0, 1] = [plain(level=12)]
+        return main
+
+    def test_it_stays_special(self, make):
+        main = self.raised(make, AutoLockPrecious=False)
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        special = record.at(*self.MARKED)
+        assert (special.score, special.level, special.rare, special.working, special.marked) == (
+            5000, 12, True, True, 0)
+        assert special.verdict == 'special' and protected(special, reads=1) == '特殊奇波'
+        # The others were known by their score, their look counts
+        assert all(k.marked for k in record.kibo if k is not special)
+
+    def test_it_is_no_partner(self, make):
+        main = self.raised(make, AutoLockPrecious=False)
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        special, trained = record.at(*self.MARKED), record.at(1, 0, 0)
+        # Even if the look of today tells of no mark, for its pill was not drawn yet
+        pills_set([special], {})
+        assert partner_stays(special, trained, TrainRules(reads=1)) == '特殊奇波'
+
+    def test_it_gets_its_lock(self, make):
+        main = self.raised(make, AutoLockPrecious=True)
+        main.run()
+        assert main.device.locks == [self.MARKED]
+
+    def test_known_ones_keep_the_mark_when_the_lock_is_checked(self, make):
+        main = self.raised(make, AutoLockPrecious=True)
+        del main.device.scores[self.MARKED]
+        main.box_lock_current = lambda: False
+        main.run()
+        special = BoxRecord.for_config(main.config).at(*self.MARKED)
+        assert special.rare and special.marked
+
+    def test_the_list_of_a_release_looks_first(self, make, monkeypatch):
+        """The next one on the list stands in a house nobody looked at: its marks are looked at before it is named"""
+        main = make({1: row(2), 2: row(2)}, ReleaseMode='preview', ReleasePerRun=1, AutoLockPrecious=False)
+        TestMarks.by_house(main, monkeypatch, {(1, 0, 0): '家园中', (1, 0, 1): '特殊', (2, 0, 0): '特殊'})
+        looks, plans = [], []
+        marks, read_plan = main.box_marks, main.box_read_plan
+        monkeypatch.setattr(main, 'box_marks', lambda houses, *args: looks.append(set(houses)) or marks(houses, *args))
+        monkeypatch.setattr(main, 'box_read_plan', lambda *args: plans.append(read_plan(*args)) or plans[-1])
+        main.run()
+        assert looks == [{1}, {2}]
+        assert [k.slot for k in plans[0].go] == [(2, 0, 1)] and plans[0].go[0].marked
 
 
 class TestStrategy:

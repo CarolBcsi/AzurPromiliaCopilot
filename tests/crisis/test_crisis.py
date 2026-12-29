@@ -11,9 +11,10 @@ from module.ocr.ocr import BoxedResult
 from tasks.combat import stage_route, tiers
 from tasks.combat.tiers import TierMemory
 from tasks.base.page import page_crisis
-from tasks.crisis.crisis import ROMAN, TIER_CLICKS, Crisis
+from tasks.crisis.crisis import ROMAN, ROWS_END, TIER_CLICKS, Crisis
+from tasks.crisis.key_record import KeyRecord
 from tasks.crisis.keywords import CrisisStage
-from tests.sim import SimDevice
+from tests.sim import GuardDevice, SimDevice
 
 
 class TestCrisis:
@@ -103,10 +104,14 @@ class StageList(SimDevice):
     # Rows a drag moves the list by
     step = 4
     selected = None
+    # Rows too light to be found
+    faint = ()
 
     def render(self):
         image = np.full((720, 1280, 3), 240, dtype=np.uint8)
         for i in range(8):
+            if self.start + i in self.faint:
+                continue
             image[165 + 60 * i:180 + 60 * i, 200:290] = 40
             image[172 + 60 * i, 200] = self.start + i
         return image
@@ -162,6 +167,28 @@ class TestStageList:
         assert lost not in main.crisis_rows(5)
         assert warnings == [f"Crisis stages of V: read 9 of 10, missing ['{lost.cn.strip()}']"]
         assert len(main.device.drags) == 4
+
+    def test_two_rows_not_found(self, main):
+        # 12-29: the two surprise rows at the top were not found, six rows were taken for a list that ends there
+        main.device.faint = (0, 1)
+        assert list(main.crisis_rows(5)) == main.stages[2:]
+
+    @pytest.mark.parametrize('start', [0, 1, 2])
+    def test_top_of_the_list(self, main, start):
+        main.device.start, main.crisis_places = start, {'old': None}
+        main.crisis_rows_top()
+        assert main.device.start == 0 and not main.crisis_rows_still and not main.crisis_places
+
+    def test_searches_are_not_one_drag_for_ever(self, main, clock):
+        # Two stages that are not found, then the whole list is read: no GameTooManyClickError
+        class Guarded(GuardDevice, StageList):
+            pass
+
+        main.device = Guarded(clock)
+        for ident in ('CrisisStage_10401', 'CrisisStage_10402'):
+            assert not main.crisis_stage_set(CrisisStage.find(ident))
+            main.crisis_rows_top()
+        main.crisis_rows(5)
 
     def test_not_in_the_list(self, main):
         stage = CrisisStage.find('CrisisStage_10401')
@@ -365,6 +392,9 @@ class StubCrisis(Crisis):
                      for tier, row in rows.items()}
         self.keys = {411: keys, 412: surprise}
         self.unlocked, self.lose = unlocked, lose
+        self.tops = 0
+        # Surprise stages with the grade S
+        self.best = ()
         self.runs = []
         self.delays = []
         self.config.task_delay = lambda **kwargs: self.delays.append(kwargs)
@@ -394,6 +424,14 @@ class StubCrisis(Crisis):
 
     def crisis_rows(self, tier):
         return self.rows.get(tier, {})
+
+    def crisis_rows_top(self):
+        self.tops += 1
+
+    def crisis_surprise_open(self, tier):
+        # One that is won is gone (12-29), also one that was won when it was open before
+        return {stage: stage.id in self.best for stage in self.rows.get(tier, {})
+                if stage.kind == 'surprise' and (stage.id, 1) not in self.runs}
 
     def combat(self, cost, limit=0, reserve=0, claim=True):
         stage = self.crisis_stage
@@ -628,10 +666,19 @@ class TestAuto:
         assert main.runs == [(10601, 0), (10601, 0), (10501, 1)]
 
     def test_surprise(self, day):
-        main = StubCrisis({6: {20601: False, 10601: True}, 5: {10501: True}}, keys=6, surprise=2)
+        main = StubCrisis({6: {20601: False, 10601: True}, 5: {10501: True}}, keys=6, surprise=1)
         main.run()
-        assert main.runs == [(20601, 1), (10601, 1)]
-        # A key is left and a surprise stage opens while playing: another look today
+        # The run of the day first, a surprise fight may be a long one
+        assert main.runs == [(10601, 1), (20601, 1)]
+        assert main.delays == [{'server_update': True}]
+        # Its key is not one of the runs of the day
+        assert main.config.CrisisRunsToday.Value == 1
+
+    def test_no_surprise_open(self, day):
+        # Its keys are left and one opens while playing: another look today
+        main = StubCrisis({6: {10601: True}}, keys=6, surprise=2)
+        main.run()
+        assert main.runs == [(10601, 1)]
         assert main.delays == [{'minute': 360, 'server_update': True}]
 
     def test_fixed_runs(self, day):
@@ -646,3 +693,178 @@ class TestAuto:
         main.config.Crisis.Stage = 'CrisisStage_10201'
         main.run()
         assert main.runs == [(10201, 4)]
+
+
+class SurpriseCrisis(StubCrisis):
+    """The keys and the price are asked for as before a real fight, `price` is what the card of a stage shows"""
+
+    price = 1
+
+    def keys_steady(self, old=None, currency=411):
+        return self.keys[currency]
+
+    def crisis_price_right(self):
+        return self.price == self.combat_cost
+
+    def combat(self, cost, limit=0, reserve=0, claim=True):
+        self.combat_cost, self.combat_limit, self.combat_reserve, self.combat_claim = cost, limit, reserve, claim
+        self.combat_done = self.combat_claimed = 0
+        if self.crisis_currency == 412 and not self.combat_remaining(self.combat_resource_get()):
+            return 0
+        return super().combat(cost, limit=limit)
+
+
+class TestSurpriseFights:
+    ROWS = {6: {20601: False, 30601: False, 10601: True}}
+
+    @pytest.mark.parametrize('limit, fought', [(0, []), (1, [20601]), (2, [20601, 30601]),
+                                               (3, [20601, 30601])])
+    def test_limit_of_the_day(self, day, memory, limit, fought):
+        main = SurpriseCrisis(self.ROWS, keys=0, surprise=5)
+        main.config.Crisis.SurpriseFights = limit
+        main.run()
+        assert main.runs == [(ident, 1) for ident in fought]
+        # Nothing left to do today: no look every 6 hours for it. Another stage may open while fights are left
+        assert main.delays == [{'server_update': True} if limit < 3 else {'minute': 360, 'server_update': True}]
+
+    @pytest.mark.parametrize('best, limit, fought', [
+        # 12-29: 拿它们热身 with B, 已确认目标 with S, five keys and two fights
+        ((30601,), 5, [20601, 30601]), ((20601,), 5, [30601, 20601]),
+        # The one that has stars left, wherever it stands in the list
+        ((20601,), 1, [30601]), ((20601, 30601), 1, [20601])])
+    def test_stars_first(self, day, memory, best, limit, fought):
+        main = SurpriseCrisis(self.ROWS, keys=0, surprise=5)
+        main.config.Crisis.SurpriseFights = limit
+        main.best = best
+        main.run()
+        assert main.runs == [(ident, 1) for ident in fought]
+
+    @image('crisis/catalog_surprise.webp')
+    def test_page(self, main: Crisis):
+        main.crisis_rows_still = True
+        assert main.crisis_tier_selected() == 'VI'
+        rows = main.crisis_rows_read()
+        assert len(rows) == 8 and rows[-1].center[1] > ROWS_END
+        assert {stage.id: best for stage, best in main.crisis_surprise_open(6).items()} == {20601: False, 30601: True}
+        main.crisis_stage = CrisisStage.find('CrisisStage_20601')
+        assert main.crisis_stage_set(main.crisis_stage) and main.combat_won_before
+        assert main.ticket_get() == 5
+        main.combat_cost = 1
+        assert main.crisis_price_right()
+
+    def test_limit_after_a_restart(self, day, memory, monkeypatch, tmp_path):
+        main = SurpriseCrisis(self.ROWS, keys=0, surprise=5, lose=6)
+        main.config.Crisis.SurpriseFights = 1
+
+        def cut_off(limit):
+            raise RuntimeError('the cloud session is gone')
+
+        fight = main._crisis_combat
+        main._crisis_combat = lambda limit: (fight(limit), cut_off(limit))
+        with pytest.raises(RuntimeError):
+            main.run()
+        assert main.runs == [(20601, 0)]
+        again = TierMemory(Config('template'), folder=str(tmp_path))
+        monkeypatch.setattr('tasks.crisis.crisis.TierMemory', lambda config: again)
+        main = SurpriseCrisis(self.ROWS, keys=0, surprise=5)
+        main.config.Crisis.SurpriseFights = 1
+        main.run()
+        assert main.runs == []
+        # The next day has its own
+        day['day'] = '2026-12-23'
+        main.run()
+        assert main.runs == [(20601, 1)]
+
+    @pytest.mark.parametrize('price', [2, 3, None])
+    def test_price_above_the_data(self, day, memory, price):
+        # 12-23: a chest that cost 3 was won with 2 keys and left there
+        main = SurpriseCrisis(self.ROWS, keys=0, surprise=2)
+        main.price = price
+        main.run()
+        assert main.runs == []
+        # Each was searched in the list, the next one is looked for from its start
+        assert main.tops == 2
+        assert memory.begun('crisis_surprise') == 0
+
+    def test_lost_stage_once_a_visit(self, day, memory):
+        main = SurpriseCrisis({6: {20601: False}}, keys=0, surprise=5, lose=6)
+        main.config.Crisis.SurpriseFights = 10
+        main.run()
+        assert main.runs == [(20601, 0)]
+
+    def test_no_keys(self, day, memory):
+        main = SurpriseCrisis(self.ROWS, keys=6, surprise=0)
+        main.run()
+        assert main.runs == [(10601, 1)]
+        assert main.delays == [{'server_update': True}]
+
+    @pytest.mark.parametrize('keys', [6, 5])
+    def test_neither_counts_against_the_other(self, day, memory, keys):
+        # auto: 6 keys on a Tuesday are one run, 5 too as long as nothing was run today
+        main = SurpriseCrisis(self.ROWS, keys=keys, surprise=5)
+        main.run()
+        assert main.runs == [(10601, 1), (20601, 1), (30601, 1)]
+        assert main.config.CrisisRunsToday.Value == 1
+        assert memory.begun('crisis_surprise') == 2
+
+    def test_tier_of_the_world_level(self, day, memory):
+        # A stage two tiers below is not one that is open now, its page is not opened for it
+        main = SurpriseCrisis({5: {20501: False}, 4: {20401: False}}, keys=0, surprise=5)
+        main.run()
+        assert main.runs == [(20501, 1)]
+
+    @pytest.mark.parametrize('keys, price, begun', [(5, 1, 1), (5, 3, 0), (0, 1, 0), (None, 1, 0)])
+    def test_counted_as_it_begins(self, day, memory, monkeypatch, tmp_path, keys, price, begun):
+        monkeypatch.setattr('tasks.crisis.crisis.KeyRecord', lambda config: KeyRecord(config, folder=str(tmp_path)))
+        main = StubCrisis({}, surprise=keys)
+        monkeypatch.setattr(main, 'ticket_read', lambda currency, where='catalog': keys if currency == 412 else 9)
+        monkeypatch.setattr(main, 'ui_page_appear', lambda page: True)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
+        monkeypatch.setattr('tasks.crisis.crisis.STEADY_TIME', 0.2)
+        monkeypatch.setattr('tasks.crisis.crisis.Digit.ocr_single_line', lambda self, image: price)
+        main.crisis_stage = CrisisStage.find('CrisisStage_20601')
+        main._crisis_tiers = memory
+        main.combat_cost, main.combat_limit, main.combat_claim = 1, 1, True
+        main.combat_reserve = main.combat_done = 0
+        main.config.Crisis.SurpriseFights = 1
+        assert main.combat_remaining(main.combat_resource_get()) == begun
+        assert memory.begun('crisis_surprise') == begun
+        # combat() enters it again after a win without its chest: that would be a second one of the day
+        assert not main.combat_remaining(main.combat_resource_get())
+        assert memory.begun('crisis_surprise') == begun
+
+    def test_open_by_its_card(self, clock, monkeypatch):
+        # 12-29: the page opened with the surprise stage selected, and its row was not found
+        class CardOcr:
+            def __init__(self, area, name=''):
+                pass
+
+            def detect_and_ocr(self, image):
+                return [BoxedResult((800, 90, 1000, 120), text, 0.9) for text in ('07:37:00', '拿它们热身')]
+
+        monkeypatch.setattr('tasks.crisis.crisis.Ocr', CardOcr)
+        main = Crisis(Config('template'), device=StageList(clock))
+        main.crisis_rows_wait = lambda: None
+        main.crisis_rows_read = lambda: []
+        assert {stage.id: best for stage, best in main.crisis_surprise_open(6).items()} == {20601: False}
+        # The card of another tier says nothing about this one
+        assert main.crisis_surprise_open(5) == {}
+
+    @pytest.mark.parametrize('spent, unpaid', [(1, 0), (0, 2)])
+    def test_no_chest(self, day, memory, monkeypatch, spent, unpaid):
+        # Straight to MVP: the keys tell that a win was paid
+        main = SurpriseCrisis(self.ROWS, keys=0, surprise=3)
+        main.config.Crisis.SurpriseFights = 10
+        monkeypatch.setattr(main, 'ui_page_appear', lambda page: True)
+        fight = main.combat
+
+        def combat(cost, limit=0, **kwargs):
+            done = fight(cost, limit=limit)
+            main.keys[412] += main.combat_claimed - spent * bool(done)
+            main.combat_claimed = 0
+            return done
+        main.combat = combat
+        main.run()
+        assert len(main.runs) == 2 and main.keys[412] == 3 - spent * 2
+        assert main.combat_claimed == spent
+        assert memory.fights['crisis_surprise']['unpaid'] == unpaid

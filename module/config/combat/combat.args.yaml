@@ -213,6 +213,10 @@ Crisis:
     # costs a key like any other run and most pay less than a repeat of tier V or VI (docs/PLAN.md)
     LowerFirstClears:
       value: false
+    # Fights of surprise stages a day with Stage auto, those that did not end count too. 0: none
+    SurpriseFights:
+      value: 2
+      range: 0~10
 
 CrisisRunsToday:
   parent: DashboardAmount

@@ -24,7 +24,7 @@ from module.device.connection import Connection
 from module.device.device import Device
 from module.device.emulator import (
     BOOTING, OPEN, RUNNING, STOPPED, BlueStacks5, Emulator, EmulatorStarter, LDPlayer, Look, MEmuPlayer, MuMuPlayer12,
-    NoxPlayer, find_emulator, list_emulators, list_programs, shown)
+    NoxPlayer, PlayerUnread, find_emulator, list_emulators, list_programs, shown)
 from module.exception import EmulatorNotRunningError, EmulatorStartError, NeedPlayerError, TaskStop
 from module.explain import explain
 
@@ -115,7 +115,7 @@ def fails(key, func, *args, **kwargs):
 
 
 class Players:
-    """The processes of BlueStacks"""
+    """The processes of BlueStacks and MuMu"""
 
     def __init__(self):
         self.rows, self.killed = {}, []
@@ -145,7 +145,8 @@ def players(monkeypatch):
     players = Players()
     monkeypatch.setattr(emulator, 'READ_PAUSE', 0)
     monkeypatch.setattr(psutil, 'process_iter', lambda attrs: iter(list(players.rows.values())))
-    monkeypatch.setattr(subprocess, 'run', lambda cmd, **kwargs: players.killed.append(cmd))
+    monkeypatch.setattr(subprocess, 'run', lambda cmd, **kwargs: (
+        players.killed.append(cmd), SimpleNamespace(returncode=0))[1])
     return players
 
 
@@ -193,6 +194,196 @@ class TestConsoles:
         mumu.open()
         mumu.close()
         assert folder.calls == ['MuMuManager.exe control -v 1 launch', 'MuMuManager.exe control -v 1 shutdown']
+
+    @pytest.fixture
+    def hung(self, mumu, players, monkeypatch):
+        """
+        Instance 1 whose console hangs: 101 its machine, 102 a console that hangs, 103 its window, 104 the service
+        """
+        folder = str(mumu.folder).replace('\\', '/')
+        self.window = f'{os.path.dirname(folder)}/nx_device/12.0/shell/MuMuNxDevice.exe'
+        self.manager = f'{folder}/MuMuManager.exe'
+        self.machine = 'C:/Program Files/MuMuVMMVbox/Hypervisor/MuMuVMMHeadless.exe'
+        players.add(101, [self.machine, '--comment', 'MuMuPlayer-12.0-1'], name='MuMuVMMHeadless.exe')
+        players.add(102, [self.manager, 'info', '-v', '1'], name='MuMuManager.exe')
+        players.add(103, [self.window], name='MuMuNxDevice.exe')
+        players.add(104, psutil.AccessDenied(104), name='MuMuVMMSVC.exe')
+        # Windows of version 5 all instances are opened in, and another program
+        players.add(105, [f'{folder}/MuMuNxMain.exe'], name='MuMuNxMain.exe')
+        players.add(106, ['python.exe', '-v', '1', 'MuMuPlayer-12.0-1'], name='python.exe')
+        mumu.hung = True
+        monkeypatch.setattr(emulator, 'list_emulators', lambda path='': list(self.installed))
+        # Version 4 and 5 in one folder are one installation, other instances and names are no matter
+        beside = os.path.join(os.path.dirname(folder.replace('/', os.sep)), 'shell', 'MuMuPlayer.exe')
+        self.installed = [mumu, MuMuPlayer12('', mumu.name, beside),
+                          MuMuPlayer12('', 'MuMuPlayer-12.0-0', 'D:/Other/shell/MuMuPlayer.exe')]
+        self.other = MuMuPlayer12('', mumu.name, 'D:/Other/shell/MuMuPlayer.exe')
+
+        def killed(force=True):
+            players.killed.clear()
+            mumu.close(force=force)
+            assert all(cmd[0] == 'taskkill' and cmd[3:] == ['/F'] for cmd in players.killed)
+            return [int(cmd[2]) for cmd in players.killed]
+        return killed
+
+    def test_mumu_that_hangs(self, hung):
+        assert hung() == [101, 102, 103, 104]
+
+    @pytest.mark.parametrize('name, answer', [
+        ('MuMuVMMHeadless.exe', ['C:/x/MuMuVMMHeadless.exe', '--comment', 'MuMuPlayer-12.0-0']),
+        ('MuMuVMMHeadless.exe', ['C:/x/MuMuVMMHeadless.exe', '--comment', 'MuMuPlayer-12.0-11']),
+        ('MuMuVMMHeadless.exe', ['C:/x/MuMuVMMHeadless.exe', '--comment', 'x', '--like', 'MuMuPlayer-12.0-1']),
+        ('NemuHeadless.exe', ['C:/x/NemuHeadless.exe', '--comment', 'nemu-12.0-x64-default']),
+        # Run by an administrator or another user, gone empty: nobody knows whose it is
+        ('MuMuVMMHeadless.exe', psutil.AccessDenied(201)), ('MuMuVMMHeadless.exe', OSError(299, 'x')),
+        ('MuMuVMMHeadless.exe', []), ('MuMuNxDevice.exe', psutil.AccessDenied(201)),
+        ('MuMuManager.exe', psutil.AccessDenied(201)),
+        # Opened a moment ago, its machine is not there yet
+        ('MuMuPlayer.exe', ['C:/MuMu/shell/MuMuPlayer.exe', '-v', '0']), ('MuMuNxDevice.exe', ['WINDOW']),
+        ('MuMuNxDevice.exe', ['WINDOW', '-v', '2']),
+        ('MuMuNxDevice.exe', ['WINDOW', '-v', '1']),
+        ('MuMuManager.exe', ['MANAGER', 'control', '-v', '2', 'launch']),
+        # Another installation
+        ('MuMuPlayer.exe', ['D:/MuMu Global/shell/MuMuPlayer.exe', '-v', '1'])])
+    def test_mumu_that_hangs_beside_another(self, hung, players, name, answer):
+        """Only the machine and the console of this instance. The rest may carry the other one"""
+        if isinstance(answer, list):
+            answer = [{'WINDOW': self.window, 'MANAGER': self.manager}.get(arg, arg) for arg in answer]
+        players.add(201, answer, name=name)
+        assert hung() == [101, 102]
+        # The machine has ended: nothing more than before
+        del players.rows[101]
+        assert hung() == [102]
+
+    @pytest.mark.parametrize('cmd', [
+        ['MANAGER', 'info', '-v', '2'], ['D:/Other/MuMuManager.exe', 'info', '-v', '1'], ['MuMuManager.exe', '-v', '1'],
+        ['MANAGER', 'info', '-v', 'all'], ['MANAGER', 'info', '-v']])
+    def test_mumu_consoles_of_others(self, hung, players, cmd):
+        players.add(201, [self.manager if arg == 'MANAGER' else arg for arg in cmd], name='MuMuManager.exe')
+        assert hung() == [101, 102, 103, 104]
+
+    def test_mumu_without_its_machine(self, hung, players):
+        del players.rows[101]
+        # Whose window that is, is not known
+        assert hung() == [102]
+        del players.rows[103]
+        assert hung() == [102, 104]
+
+    def test_a_window_with_the_number(self, hung, players):
+        """It may show other instances as well: left open beside one"""
+        players.add(103, [self.window, '-v', '1'], name='MuMuNxDevice.exe')
+        assert hung() == [101, 102, 103, 104]
+        players.add(201, [self.machine, '--comment', 'MuMuPlayer-12.0-0'], name='MuMuVMMHeadless.exe')
+        assert hung() == [101, 102]
+
+    @pytest.mark.parametrize('both', [False, True])
+    def test_another_installation_with_this_name(self, hung, players, mumu, both):
+        """Which one a machine belongs to is not known, also if only one runs"""
+        if both:
+            players.add(201, [self.machine, '--comment', 'MuMuPlayer-12.0-1'], name='MuMuVMMHeadless.exe')
+        else:
+            self.installed.append(self.other)
+        assert hung() == [102]
+        with pytest.raises(emulator.ConsoleTimeout):
+            mumu.machine_pid()
+
+    def test_a_search_that_fails(self, hung, monkeypatch):
+        def fail(path=''):
+            raise OSError('registry')
+        monkeypatch.setattr(emulator, 'list_emulators', fail)
+        assert hung() == [102]
+
+    @pytest.mark.parametrize('allowed', [False, True])
+    @pytest.mark.parametrize('opened', [False, True])
+    def test_the_machine_of_another_installation(
+            self, hung, mumu, players, clock, project, monkeypatch, allowed, opened):
+        """Its console hangs, before or after APC opened it, and only the machine of the other one runs"""
+        self.installed.append(self.other)
+        for pid in (102, 103, 104):
+            del players.rows[pid]
+        launched = []
+
+        def run(*args, **kwargs):
+            if opened and not launched:
+                return MUMU_CLOSED
+            raise emulator.ConsoleTimeout('MuMuManager.exe info -v 1 does not end')
+        monkeypatch.setattr(mumu, 'run', run)
+        monkeypatch.setattr(mumu, 'open', lambda: launched.append(1))
+        starter = EmulatorStarter(lambda serial: False, config_name='apc')
+        starter.is_up()
+        with pytest.raises(EmulatorStartError):
+            starter.open(mumu, mumu.serial, restart_opened=allowed)
+        assert players.killed == [] and len(launched) == opened
+        assert starter.opened.last(mumu.serial) is None
+
+    def test_mumu_that_answers_is_not_killed(self, hung, folder, mumu):
+        folder.file('MuMuManager.exe', 'info -v 1', 'out', mumu_info())
+        assert mumu.look().pid == 4321
+        assert hung() == [] and folder.calls[-1] == 'MuMuManager.exe control -v 1 shutdown'
+        mumu.hung = True
+        assert hung(force=False) == []
+
+    @pytest.fixture
+    def warnings(self, monkeypatch):
+        lines = []
+        monkeypatch.setattr(emulator.logger, 'warning', lambda text: lines.append(str(text)))
+        return lines
+
+    @pytest.mark.parametrize('refused', [['101'], ['101', '102', '103', '104']])
+    def test_a_machine_that_can_not_be_ended(self, hung, folder, mumu, players, monkeypatch, warnings, refused):
+        """What it runs on stays, the log does not say it is closed, and its console is asked once more"""
+        tried = []
+        monkeypatch.setattr(subprocess, 'run', lambda cmd, **kwargs: (
+            tried.append(cmd[2]), SimpleNamespace(returncode=int(cmd[2] in refused)))[1])
+        mumu.close(force=True)
+        assert tried == ['101', '102']
+        assert 'MuMuVMMHeadless.exe 101 not ended: taskkill 1' in warnings[0]
+        assert '已强制关闭' not in '\n'.join(warnings)
+        assert folder.calls == ['MuMuManager.exe control -v 1 shutdown']
+
+    def test_asked_once_more_it_still_hangs(self, hung, folder, mumu, players, monkeypatch, warnings):
+        """That costs the time of one command"""
+        monkeypatch.setattr(emulator, 'CONSOLE_TIMEOUT', 0.5)
+        folder.file('MuMuManager.exe', 'control -v 1 shutdown', 'slow')
+        players.rows.clear()
+        since = time.monotonic()
+        assert hung() == [] and time.monotonic() - since < 2.5
+        assert 'go on without its answer' in warnings[-1]
+
+    def test_what_the_player_reads(self, hung, folder, players, warnings):
+        assert hung() == [101, 102, 103, 104] and folder.calls == []
+        assert len(warnings) == 1 and warnings[0].endswith('已强制关闭这一个')
+        players.add(201, [self.machine, '--comment', 'MuMuPlayer-12.0-0'], name='MuMuVMMHeadless.exe')
+        assert hung() == [101, 102]
+        assert warnings[1].endswith('已强制关闭这一个，其他开着的模拟器没有动')
+
+    def test_a_console_ended_and_still_listed(self, hung, players):
+        """Its command line is gone by then, that is nobody else's"""
+        players.add(102, [self.manager, 'info', '-v', '1'], psutil.AccessDenied(102), name='MuMuManager.exe')
+        assert hung() == [101, 102, 103, 104]
+
+    @pytest.mark.parametrize('name', ['MuMuPlayer-12.0-0', 'MuMuPlayer-12.0-1'])
+    def test_one_opened_meanwhile(self, hung, players, monkeypatch, name):
+        """While the machine is ended: what all share stays"""
+        run = subprocess.run
+
+        def end(cmd, **kwargs):
+            players.add(201, [self.machine, '--comment', name], name='MuMuVMMHeadless.exe')
+            return run(cmd, **kwargs)
+        monkeypatch.setattr(subprocess, 'run', end)
+        assert hung() == [101, 102]
+
+    def test_a_console_without_an_answer(self, mumu, folder, players, monkeypatch):
+        monkeypatch.setattr(emulator, 'CONSOLE_TIMEOUT', 0.5)
+        folder.file('MuMuManager.exe', 'info -v 1', 'stay')
+        assert mumu.look() == Look(OPEN, 0, hung=True) and mumu.hung
+        players.add(201, ['x', '--comment', 'MuMuPlayer-12.0-0'], name='MuMuVMMHeadless.exe')
+        assert mumu.look() == Look(OPEN, 0, hung=True)
+        players.add(101, ['x', '--comment', 'MuMuPlayer-12.0-1'], name='MuMuVMMHeadless.exe')
+        assert mumu.look() == Look(OPEN, 101, hung=True)
+        players.add(101, psutil.AccessDenied(101), name='MuMuVMMHeadless.exe')
+        with pytest.raises(PlayerUnread):
+            mumu.look()
 
     @pytest.fixture
     def ld(self, folder, windows):
@@ -381,6 +572,21 @@ class TestConsoles:
         assert not done.exists()
         assert wait_for(done.exists)
         assert folder.calls == ['ldconsole.exe launch --index 1']
+
+    def test_a_shutdown_that_comes_late(self, ld, folder, monkeypatch, project):
+        """The console hangs over it and goes on after APC opened the emulator again: that would close the new one"""
+        monkeypatch.setattr(emulator, 'CONSOLE_TIMEOUT', 0.5)
+        folder.file('ldconsole.exe', 'quit --index 1', 'stay')
+        ld.close()
+        console, = ld.late
+        assert console.poll() is None, 'it is not ended before the emulator is opened'
+        opened = []
+        monkeypatch.setattr(emulator, 'serial_in_files', lambda e: '')
+        monkeypatch.setattr(ld, 'look', lambda: Look(RUNNING if opened else STOPPED))
+        monkeypatch.setattr(ld, 'open', lambda: opened.append(console.wait(timeout=20)))
+        starter = EmulatorStarter(lambda serial: bool(opened), config_name='apc')
+        assert starter.open(ld, ld.serial) == ld.serial
+        assert len(opened) == 1 and ld.late == []
 
     @pytest.mark.parametrize('winerror, key', [(740, 'emulator_admin'), (5, 'emulator_fails')])
     def test_administrator(self, ld, monkeypatch, winerror, key):
@@ -825,6 +1031,90 @@ class TestStarter:
         starter.is_up()
         fails('emulator_hung', starter.open, fake, restart_opened=True)
         assert fake.calls == ['close', 'force']
+
+    @pytest.fixture
+    def hanging(self, clock):
+        """An emulator whose console hangs until it is closed by force, and that does not answer"""
+        fake = FakeEmulator(clock, pid=7)
+        look, close = fake.look, fake.close
+
+        def end(force=False):
+            close(force)
+            fake.hung = fake.hung and not force
+        fake.look = lambda: Look(OPEN, fake.pid if fake.started else 0, hung=True) if fake.hung else look()
+        fake.close, fake.hung = end, False
+        return fake
+
+    def hang(self, fake):
+        fake.stuck, fake.hung, fake.calls = True, True, []
+
+    def test_a_console_that_hangs(self, clock, hanging):
+        """The one APC opened is closed by force, also after APC itself was restarted"""
+        assert self.starter(hanging).open(hanging, '127.0.0.1:5555')
+        self.hang(hanging)
+        since = clock.now
+        assert self.starter(hanging).open(hanging, '127.0.0.1:5555') == '127.0.0.1:5555'
+        assert hanging.calls == ['force', 'open'] and clock.now - since < 120
+
+    def test_a_console_that_hangs_on_the_one_of_the_player(self, clock, hanging):
+        """He closed the one of APC and opened it anew for the same address: another process, not to be closed"""
+        assert self.starter(hanging).open(hanging, '127.0.0.1:5555')
+        self.hang(hanging)
+        hanging.pid = 8
+        fails('emulator_hung', self.starter(hanging).open, hanging, '127.0.0.1:5555')
+        assert hanging.calls == []
+        assert self.starter(hanging).open(hanging, '127.0.0.1:5555', restart_opened=True)
+        assert hanging.calls == ['force', 'open']
+
+    def test_a_slow_computer_is_no_hanging_one(self, clock, hanging):
+        """Opened a moment ago, the console too slow to answer: it has all the minutes to boot"""
+        assert self.starter(hanging).open(hanging)
+        clock.created[7] = hanging.started = clock.now
+        hanging.boot, hanging.hung, hanging.calls = 200, True, []
+        starter = self.starter(hanging)
+        starter.is_up()
+        assert starter.open(hanging, restart_opened=True)
+        assert hanging.calls == []
+
+    def test_a_console_that_answers_again(self, clock, hanging):
+        """It hung at the first look only: closed like any other"""
+        assert self.starter(hanging).open(hanging)
+        self.hang(hanging)
+        since, look = clock.now, hanging.look
+        hanging.look = lambda: (setattr(hanging, 'hung', clock.now - since < 30), look())[1]
+        assert self.starter(hanging).open(hanging)
+        assert hanging.calls == ['close', 'open']
+
+    def test_a_console_that_hangs_without_a_machine(self, clock, hanging):
+        """Nothing to close: it is opened, and what APC opened in vain is ended"""
+        hanging.hung = True
+        assert self.starter(hanging).open(hanging)
+        assert hanging.calls == ['open']
+        hanging.started, hanging.boot = None, None
+        hanging.calls.clear()
+        fails('emulator_fails', self.starter(hanging).open, hanging, minutes=2)
+        assert hanging.calls == ['open', 'force', 'open', 'close', 'open']
+
+    @pytest.mark.parametrize('both', [False, True])
+    def test_a_slow_console_and_no_adb(self, clock, hanging, both):
+        """ADB never answered: it may only be off, unless the console hangs all the time"""
+        hanging.started, hanging.adb = clock.now - 1000, None
+        since, look = clock.now, hanging.look
+        hanging.look = lambda: (setattr(hanging, 'hung', both or clock.now - since > 50), look())[1]
+        fails('emulator_fails' if both else 'emulator_no_adb', self.starter(hanging).open, hanging, restart_opened=True)
+        assert hanging.calls[:1] == (['force'] if both else [])
+
+    def test_another_console_that_hangs(self, clock):
+        """Which instance runs is not known there"""
+        fake = FakeEmulator(clock, state=RUNNING, pid=7)
+        since = clock.now
+        fake.stuck = True
+
+        def look():
+            raise emulator.ConsoleTimeout('ldconsole.exe list2 does not end')
+        fake.look = look
+        fails('emulator_fails', self.starter(fake).open, fake, restart_opened=True)
+        assert fake.calls == [] and clock.now - since >= 300
 
     def test_the_player_stops_apc(self, clock):
         fake = FakeEmulator(clock)

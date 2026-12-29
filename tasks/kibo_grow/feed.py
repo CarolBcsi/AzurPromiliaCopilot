@@ -188,15 +188,18 @@ class KiboFeed(GrowKibo):
     奇波喂食
     """
 
-    def feed_kibo_read(self):
+    def feed_kibo_read(self, seconds=0.6):
         """
+        Args:
+            seconds: All of it has to stay the same for so long
+
         Returns:
             tuple[KiboSpecies | None, int, int]: The kibo (species by its name), level, score
 
         Pages:
             in: 奇波喂食
         """
-        last, stable = None, Timer(0.6, count=2).start()
+        last, stable = None, Timer(seconds, count=2).start()
         species, level, score = None, 0, 0
         for _ in self.loop(timeout=8):
             species, level, score = now = self.feed_kibo_parse()

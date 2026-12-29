@@ -10,14 +10,18 @@ gains, so 确认喂食 is tapped once, on a page that shows in two looks: one fr
 potential one grade up by what the data says, and nothing else changed. If not it is given back, and nothing is fed on
 that run. After it the panel has to show the new grade and the bag one fruit less.
 
-One fruit a day, none while the end of the last one was not seen, and only where feeding_open() says so: nobody has seen
-yet what the game shows after 确认喂食.
+Nobody has seen yet what the game shows after 确认喂食. A 因子果实 shows 奇波喂食 first and seconds later a page
+of its own over it, so 奇波喂食 is no end before FRUIT_PAGE_WAIT. A page that comes is not known: no tap on it, a
+picture is kept, and if it stays the game is restarted. The next run then settles it by the panel and the bag.
+
+One fruit a day, none while the end of the last one was not seen, and only where feeding_open() says so.
 """
 import re
 from collections import namedtuple
 from dataclasses import dataclass
 from typing import Dict, List
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.grow.kibo.asset import FEED_CONFIRM
@@ -39,6 +43,8 @@ from .train import ATTACK, ATTR_STAT, GRADES
 # Game languages whose 确认喂食 is tapped. None: it was never done
 FRUIT_LANGS = ()
 CRIT = 7
+# Seconds after 确认喂食 in which a page may still come up over 奇波喂食. 新增因子 of a 因子果实 took up to 8 (JP 12-29)
+FRUIT_PAGE_WAIT = 15
 
 # The six stats of 奇波喂食: upper left corner of the grade, 1.3 times the letters of 奇波小屋 (0.85 and more on the
 # right one, the next 0.18 lower, seven frames of CN and JP), and the number with what a fruit adds: 18,818+666
@@ -292,10 +298,16 @@ class KiboFruit(KiboFeed):
         logger.info(f'Fruit {pick}: {before[pick.stat].value} +{gain}')
         return gain
 
-    def fruit_eaten(self, pick: FruitPick, before: Dict[str, StatRead], gain: str):
+    def fruit_eaten(self, pick: FruitPick, before: Dict[str, StatRead], gain: str) -> tuple[bool, str]:
         """
-        Wait for the panel to show what the preview said. No tap: what else may come is not known, a picture of it is
-        kept and the game is restarted.
+        Wait until no page can come up any more, and see if the panel shows what the preview said. No tap.
+
+        Returns:
+            bool: If the panel shows it. If not, the fruit may still have been eaten
+            str: Picture of a page that is not known, came up and went by itself, '' if there was none
+
+        Raises:
+            GameStuckError: Such a page stays
 
         Pages:
             in: right after 确认喂食
@@ -305,9 +317,25 @@ class KiboFruit(KiboFeed):
             known = self.fruits_gone() or self.fruits_shown() and not self.fruits_chosen()
             return True if known and not fed_doubt(before, gain, self.stats_parse() or {}, pick) else None
 
-        if not self.twice(eaten, timeout=20):
-            file = save_frame(self.device.image, 'bug', 'fruit_fed')
-            raise GameStuckError(f'潜能果实 {pick}：确认喂食之后的画面不认识，什么都不再点。{file}')
+        seen, page = False, ''
+        wait = Timer(FRUIT_PAGE_WAIT, count=5).start()
+        # The list closing is no page
+        strange = Timer(2, count=3).start()
+        for _ in self.loop(timeout=FRUIT_PAGE_WAIT + 20):
+            if self.fruits_gone() or self.fruits_shown():
+                strange.reset()
+                seen = seen or eaten() is not None
+                if wait.reached():
+                    break
+            elif not page and strange.reached():
+                page = save_frame(self.device.image, 'bug', 'fruit_page')
+                logger.warning(f'Fruit {pick}: a page that is not known, not tapped. {page}')
+        else:
+            page = page or save_frame(self.device.image, 'bug', 'fruit_page')
+            fed = f'面板上已经是 {pick.goal}，应该喂上了' if seen else '不知道有没有喂上'
+            raise GameStuckError(f'潜能果实 {pick}：确认喂食之后来了一个不认识的画面，没有点它，重开游戏。{fed}，'
+                                 f'下次运行按面板和背包核对。{page}')
+        return self.twice(eaten) is True, page
 
     def fruit_settle(self, kibo: str, before: Dict[str, StatRead], row: dict, log: GrowLog):
         """
@@ -386,13 +414,29 @@ class KiboFruit(KiboFeed):
                'gain': gain, 'left': {str(item): count for item, count in left.items()}, 'done': False}
         self.record.save({**self.record.load(), 'vein': self.veins, 'fruit': row})
         self.device.click(FEED_CONFIRM)
-        self.fruit_eaten(pick, before, gain)
-        self.vein_bag([('common_item', fruit, 1)])
-        log.add(f'潜能果实 {pick} +{gain}（消耗 1 个）')
+        fed, page = self.fruit_eaten(pick, before, gain)
+        if page:
+            log.add(f'潜能果实 {pick}：喂食之后出现过一个不认识的画面，没有点它，它自己没了。截图 {page}')
         # The bag again, the list from its start. One that is not on it is used up
         self.fruits_close()
         now, _ = self.fruits_look()
         self.fruits_close()
+        if not fed:
+            shown = self.twice(self.stats_parse) or {}
+            fed = not fed_doubt(before, gain, shown, pick)
+            if not fed and shown == before and now == counts:
+                # Neither the panel nor the bag changed: 确认喂食 was not taken
+                self.record.save({**self.record.load(), 'fruit': {**row, 'done': True}})
+                log.add(f'潜能果实 {pick} 未喂上：评级和背包都没变，今天不再喂')
+                return
+            if not fed:
+                logger.warning(f'Fruit {pick}: {before} -> {shown}, {counts} -> {now}. '
+                               f'{save_frame(self.device.image, "bug", "fruit_fed")}')
+                log.add(f'潜能果实 {pick} 不知道有没有喂上：面板 {before[pick.stat].grade} -> '
+                        f'{shown[pick.stat].grade if pick.stat in shown else "没读到"}，背包 {counts} -> {now}，不再喂')
+                return
+        self.vein_bag([('common_item', fruit, 1)])
+        log.add(f'潜能果实 {pick} +{gain}（消耗 1 个）')
         if now is None or now != {item: count for item, count in left.items() if count}:
             log.add(f'潜能果实 喂完背包数量不对: {counts} -> {now}')
             return

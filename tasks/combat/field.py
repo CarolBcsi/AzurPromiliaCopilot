@@ -6,6 +6,7 @@ from alasio.logger import logger
 
 from assets.combat.state.asset import COMBAT_EXIT
 from module.base.button import ClickButton
+from module.base.frames import save_frame
 from tasks.combat.boss_catch import (
     BOSS_HP_BAR,
     STAGE2_MARGIN,
@@ -23,8 +24,8 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.pauses import FightPauses
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
-from tasks.kibo.plate import guard_levels, guard_plates
-from tasks.kibo.shiny import PROOF_ORDINARY, WORD_SECONDS, enemy_proof, plate_word, unproven_strict
+from tasks.kibo.plate import PLATE_READ_MOST, guard_levels, guard_missed, guard_plates
+from tasks.kibo.shiny import PROOF_ORDINARY, WORD_SECONDS, enemy_proof, plate_ordinary, plate_word, unproven_strict
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
 from tasks.map.resource.resource import bearing
 from tasks.map.route.ground import floor_ahead
@@ -71,8 +72,10 @@ KIBO_GUARD_HUD = (800, 290, 1280, 720)
 KIBO_GUARD_MINIMAP = (0, 0, 245, 205)
 KIBO_PLATE_PERSIST_PX = 160
 # Before a fight is started (field_fight(provoke=True)) the 「Lv.」 of a plate is looked for all over the screen,
-# between the buttons too: lock-on takes a kibo from there as well
-KIBO_START_AREA = (0, 20, 1280, 680)
+# between the buttons too: lock-on takes a kibo from there as well. Up to the very top: that is where a tall kibo right
+# beside her has it (小黑小白, live 12-28 19:17, its icon at y 11). On 6500 pictures of the world of 12-25 to 12-28
+# the rows above 20 bring 37 plates that were overlooked, and nothing that is none but the bar of a boss in its fight
+KIBO_START_AREA = (0, 0, 1280, 680)
 # Seconds after a kibo plate was seen in which no fight is started, longer than field_fight() looks for one: a kibo that
 # is out of the picture on one look is still there (live 12-23: 5 looks with 木兜兜, one without, 3 attack presses)
 KIBO_QUIET = 20.
@@ -512,6 +515,36 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._field_kibo_at = self._field_special_at = time.time()
             return 'special'
         return ''
+
+    def field_missed_look(self, known, reads=None):
+        """
+        Before a hit on an ordinary kibo: if the screenshot has a plate that every look overlooked by its size
+        (guard_missed()). It only holds the hit back, for KIBO_QUIET like any plate that is not read. Nobody turns to it
+        or walks there, so a task whose time is over by then leaves without a hit. One that surely names an ordinary
+        kibo changes nothing. For kibo: the enemies of a challenge that stand still have a plate without a name.
+
+        Args:
+            known (list[KiboPlate]): What is known of this screenshot
+            reads (callable): (image, plate) to (text, why it is not surely an ordinary one, '' if it is), None for
+                plate_ordinary()
+
+        Returns:
+            str: What holds the hit back, 'special' or 'overlooked', '' if nothing does
+        """
+        image, held = self.device.image, ''
+        for plate in guard_missed(image, area=KIBO_START_AREA, known=known):
+            text, why = (reads or plate_ordinary)(image, plate)
+            # No picture tells how a special one of that size reads
+            why = why or ('size' if plate.scale > PLATE_READ_MOST else '')
+            logger.info(f'{plate} of size {plate.scale} was overlooked: {text!r}, {why or "ordinary"}')
+            if why and held != 'special':
+                held = 'special' if why == 'special' else 'overlooked'
+        if held:
+            self._field_kibo_at = time.time()
+            save_frame(image, 'overlooked', held, quick=True)
+        if held == 'special':
+            self._field_special_at = self._field_kibo_at
+        return held
 
     def is_field_start_seen(self, plates):
         """

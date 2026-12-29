@@ -4,9 +4,9 @@
 A kibo goes only if everything holds; what the settings say comes after what no setting changes (PROTECTED):
 - its verdict is 'ordinary' (tasks/kibo/value.py: no special, no combat or training value, not the last ones of its
   species, read completely) and it was read twice with the same result;
-- it is not locked, has no crown of any colour, is with no character, squad, duel deck or homestead job, is not raised
-  (by its level now or at any look before) and not of a family the growth plan, a codex goal or a five-of-each goal
-  still counts on;
+- it is not locked, has no crown of any colour, is with no character, squad, duel deck or homestead job, has no mark
+  特殊 and was looked at for these since it was last read anew, is not raised (by its level now or at any look before)
+  and not of a family the growth plan, a codex goal or a five-of-each goal still counts on;
 - the player's choices: the best grade it may have, purple factors, the species kept, how many of a species stay (the
   best ones), whose training partners stay, most a run.
 
@@ -37,6 +37,7 @@ PARTNERS_ALL, PARTNERS_PLANNED = 'all', 'planned'
 READS = 2
 # Kibo on one page 放生确认: ten were seen on it at once, in three rows (12-25). A longer list was never looked at
 PAGE_MOST = 10
+MARKS_UNKNOWN = '还没看过它有没有「特殊」标记、谁带着、是否在工作'
 
 
 @dataclass
@@ -102,10 +103,12 @@ def release_due(policy: ReleasePolicy, occupied: int, capacity: int) -> bool:
     return False
 
 
-def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, partners: str = PARTNERS_ALL) -> str:
+def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, partners: str = PARTNERS_ALL,
+              marked: bool = True) -> str:
     """
     Why a kibo never goes, whatever the settings but `partners`; '' if nothing protects it. A training partner is an
-    ordinary kibo but for the raised one it is good for: value.judge() says special, combat and unknown before that
+    ordinary kibo but for the raised one it is good for: value.judge() says special, combat and unknown before that.
+    Without `marked` one passes whose marks nobody looked at yet: for a list of those to look at
     """
     if kibo.locked:
         return '已上锁'
@@ -136,6 +139,8 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, p
         return f'以前读到过 Lv.{kibo.top}'
     if kibo.species_id in families:
         return '养成 / 图鉴目标的种类'
+    if marked and not kibo.marked:
+        return MARKS_UNKNOWN
     return ''
 
 
@@ -183,7 +188,7 @@ def worth(kibo: BoxKibo) -> tuple:
 
 def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Iterable[int] = (), reads: int = READS,
                  only: Optional[Iterable[Tuple[int, int, int]]] = None,
-                 specials: Optional[Dict[int, int]] = None) -> ReleasePlan:
+                 specials: Optional[Dict[int, int]] = None, marked: bool = True) -> ReleasePlan:
     """
     Args:
         kibo: every kibo of the box, the counts of a species rest on all of them
@@ -192,6 +197,7 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
         reads: reads with the same result a kibo needs; 1 for the list of the ones to read a second time
         only: slots that were looked at again in this run, every other kibo stays
         specials: special kibo the player got by the record, see specials_unseen()
+        marked: False for the list of the ones to look at, see protected()
 
     Returns:
         ReleasePlan: at most policy.per_run kibo, the worst first
@@ -206,7 +212,7 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
     unseen = specials_unseen(kibo, specials or {})
     able = []
     for k in kibo:
-        reason = protected(k, families, reads, policy.keep_partners)
+        reason = protected(k, families, reads, policy.keep_partners, marked)
         if not reason and k.species_id in unseen:
             reason = '得到过这种的特殊奇波，盘点里没有全部认出来'
         if not reason and only is not None and k.slot not in only:
@@ -243,7 +249,7 @@ def partners_compared(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: 
     """How many kibo either choice for the training partners would let go by the record, in as many runs as it takes"""
     policy = replace(policy, mode=ALWAYS, per_run=max(len(kibo), 1))
     return {partners: len(release_plan(kibo, replace(policy, keep_partners=partners), families, reads=1,
-                                       specials=specials).go)
+                                       specials=specials, marked=False).go)
             for partners in (PARTNERS_ALL, PARTNERS_PLANNED)}
 
 

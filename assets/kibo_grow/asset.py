@@ -51,6 +51,10 @@ FACTOR_NEW = Asset(
             area=(588, 165, 692, 192), color=(142, 147, 158)
             # source='~155336_h09_confirm_a.webp'
         ),
+        Template(
+            lang='jp', area=(584, 163, 696, 194), color=(132, 143, 145)
+            # source='~jp_factor_new.webp'
+        ),
     )
 )
 # Item tip, the label 拥有数量 above the owned count

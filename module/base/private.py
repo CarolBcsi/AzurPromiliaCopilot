@@ -15,11 +15,12 @@ from alasio.base.image.color import rgb2luma
 from alasio.base.image.imfile import crop
 
 TEAM_AREA = (650, 552, 1175, 590)
+# UID:xxxxxxxxxxx at the bottom left of every page, at the same place whatever the latency on its left
+UID_AREA = (98, 690, 244, 720)
 # Areas blacked out on every screenshot below log/, (x1, y1, x2, y2) at 1280x720.
 # Users attach log/error/<time>_<config>.zip to bug reports, the screenshots must not tell who the player is.
 PRIVACY_AREAS = (
-    # UID:xxxxxxxxxxx at the bottom left of every page, at the same place whatever the latency on its left
-    (98, 690, 244, 720),
+    UID_AREA,
     # Nickname of the player in the main menu
     (116, 40, 396, 86),
     # Nickname in the damage row of the combat HUD, "1P <nickname> <damage>"

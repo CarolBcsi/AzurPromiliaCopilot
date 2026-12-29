@@ -84,7 +84,7 @@ class _Hold(KiboCatchUI):
     def __init__(self, locks, rates=(100.,), plates=()):
         self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
         self.locks, self.rates, self.plates = list(locks), list(rates), list(plates)
-        self.hold = SimpleNamespace(offset=(0, 0), release_moving=Mock(), jitter=Mock(), cancel_x=Mock(),
+        self.hold = SimpleNamespace(offset=(0, 0), release_moving=Mock(), jitter=Mock(), on_x=Mock(),
                                     release=Mock(), move=Mock())
         self.cancelled = Mock()
 
@@ -103,7 +103,7 @@ class _Hold(KiboCatchUI):
 
     is_target_aimed = is_target_locked
 
-    def aim_nudge(self, hold):
+    def aim_nudge(self, hold, moves=()):
         return False
 
     def aim_find(self, hold, sweep=None, **kwargs):
@@ -129,6 +129,10 @@ class _Hold(KiboCatchUI):
 
     def aim_cancel(self, hold):
         self.cancelled()
+
+    def aim_x(self, hold):
+        self.aim_cancelled_x = True
+        hold.on_x()
 
 
 class TestAgain:
@@ -162,7 +166,7 @@ class TestFingerUp:
     def test_red_x(self, locks, rates, kwargs, x):
         ui = _Hold(locks, rates)
         assert not ui.starlink_aim(**{'adsorb': True, **kwargs})
-        assert ui.hold.cancel_x.called == x == ui.aim_cancelled_x and ui.cancelled.called != x
+        assert ui.hold.on_x.called == x == ui.aim_cancelled_x and ui.cancelled.called != x
 
     def test_the_view_is_level_after_it(self):
         ui = KiboCatchUI.__new__(KiboCatchUI)
@@ -341,7 +345,7 @@ class TestWhoseLock:
         ui = _Hold([True, True, False], rates=[100.])
         ui.starlink_progress = lambda: clock.tick(.2) or 0
         assert not ui.starlink_aim(adsorb=True, goal=5) and not ui.hold.release_moving.called
-        assert len(ui.plates) == 1 and (ui.cancelled.called or ui.hold.cancel_x.called)
+        assert len(ui.plates) == 1 and (ui.cancelled.called or ui.hold.on_x.called)
         ui = _Hold([True, True] + [False] * 5 + [True], rates=[100., 100.])
         ui.starlink_progress = lambda: clock.tick(.2) or 0
         assert ui.starlink_aim(adsorb=True, goal=5) and ui.hold.release_moving.called and not ui.rates

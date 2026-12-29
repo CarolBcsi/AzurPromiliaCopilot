@@ -95,6 +95,11 @@ OCR_MUTATION_OLD = Ocr((445, 248, 700, 276), name='OCR_MUTATION_OLD')
 OCR_MUTATION_NEW = Ocr((445, 428, 700, 456), name='OCR_MUTATION_NEW')
 # 新增因子 after a 因子果实: the factor
 OCR_FACTOR_NEW = Ocr((452, 364, 870, 394), name='OCR_FACTOR_NEW')
+# 新增因子: between the factor and the words 点击空白区域关闭. On 奇波喂食 there is only the kibo, between the cards of
+# its fruits and the panel, so a tap that comes late does nothing there
+FACTOR_NEW_BLANK = ClickButton((630, 470, 760, 560), name='FACTOR_NEW_BLANK')
+# Seconds 新增因子 has to come up after 确认喂食. JP 12-29: 奇波喂食 for up to 8 s, and then that page over it
+FACTOR_NEW_WAIT = 15
 # Items of the list of the fruits: type of 因子果实, and of 潜能果实, which stand above them
 FACTOR_FRUIT_TYPE, POTENTIAL_FRUIT_TYPE = 322, 320
 # Days a growth plan tells what the characters take
@@ -102,9 +107,10 @@ PLAN_DAYS = 3
 # The text of a 提示 dialog, read only once the dialog is there, to confirm only the dialog expected
 OCR_POPUP_TEXT = Ocr((300, 338, 980, 374), name='OCR_POPUP_TEXT')
 
-# Game languages 源脉, 因子突变, 进化 and 因子果实 are worked on in. Not JP: nobody has seen 源脉蜕变, a 因子突变, the
-# question of 进化 and what comes after a 因子果实 there, and the CN templates are tried on JP too. With the first
-# picture comes the language. 因子详情 and the tab of 源脉 were seen (12-28), their templates open nothing by themselves
+# Game languages 源脉, 因子突变, 进化 and 因子果实 are worked on in. Not JP: nobody has seen 源脉蜕变, a 因子突变 and
+# the question of 进化 there, and the CN templates are tried on JP too. With the first picture comes the language.
+# 因子详情 and the tab of 源脉 were seen (12-28), their templates open nothing by themselves. One 因子果实 was fed there
+# (12-29), but 新增因子 did not close on the one tap it got: open once that was seen
 VEIN_LANGS, MUTATION_LANGS, EVOLVE_LANGS, FACTOR_LANGS = ('cn',), ('cn',), ('cn',), ('cn',)
 
 
@@ -914,7 +920,7 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
         one is best does not go by the order of the list.
 
         Returns:
-            list[KiboDna]: Factors after
+            list[KiboDna] | None: Factors after, None if it is not known whether the last one was fed
 
         Pages:
             in: 奇波喂食, tab 果实
@@ -941,6 +947,15 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             fed = self.factor_fruit_eat(card)
             self.factor_fruits = None
             self.fruits_close()
+            if fed is None:
+                # The factors of the kibo tell it
+                now = self.factors_read()
+                fed = None if now is None else dna in now
+                logger.info(f'因子果实 {dna.cn}: 新增因子 did not show, fed by the factors of the kibo: {fed}')
+            if fed is None:
+                log.add(f'因子果实 {dna.cn} 不知道有没有喂上：没看到「新增因子」，因子也没读到。'
+                        f'这只这次不再喂，也不突变')
+                return None
             if not fed:
                 log.add(f'因子果实 {dna.cn} 未喂上')
                 break
@@ -952,40 +967,63 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             logger.info(f'因子果实 kept, below KiboGrow.FactorFruitGrade: {low}')
         return owned
 
-    def factor_fruit_eat(self, card) -> bool:
+    def factor_new(self, dna) -> bool:
         """
-        Tap the card once, and 确认喂食 while it is the one that is chosen.
+        If 新增因子 shows: its title, or where that is not found the name of the factor.
+        """
+        if self.appear(FACTOR_NEW):
+            return True
+        if self.fruits_shown() or self.fruits_gone():
+            return False
+        return dna_by_name(cjk(OCR_FACTOR_NEW.ocr_single_line(self.device.image))) == dna
+
+    def factor_fruit_eat(self, card) -> bool | None:
+        """
+        Tap the card once, and 确认喂食 once while it is the one that is chosen. After that neither is tapped again,
+        whatever shows: a second tap may feed a second fruit.
 
         Returns:
-            bool: If the page of the new factor came
+            bool | None: True if 新增因子 came, False if 确认喂食 was not tapped, None if it was and nothing came
 
         Pages:
             in: fruits, the card in view
             out: 奇波喂食, tab 果实, or its fruits
         """
-        fed = False
-        # The list closes by itself, as far as seen
-        back = Timer(2, count=3)
         self.device.click(self.fruit_button(card))
         for _ in self.loop(timeout=30):
-            # Its title has no template for JP, the name of the factor is at the same place
-            if self.appear(FACTOR_NEW) or not self.fruits_shown() and not self.fruits_gone() \
-                    and dna_by_name(cjk(OCR_FACTOR_NEW.ocr_single_line(self.device.image))) == card.text:
-                fed = True
+            if self.fruits_shown() and self.fruit_is_chosen(card):
+                self.device.click(FEED_CONFIRM)
+                break
+            if self.fruits_gone():
+                return False
+        else:
+            return False
+
+        came, taps = False, 0
+        wait = Timer(FACTOR_NEW_WAIT, count=5).start()
+        # The list closes by itself, as far as seen
+        back = Timer(2, count=3)
+        for _ in self.loop(timeout=60):
+            if self.factor_new(card.text):
+                if not came:
+                    came = True
+                    logger.info(f'新增因子 {card.text.cn}')
                 back.reset()
-                self.click_interval(POPUP_BLANK, interval=2)
+                # One tap was not taken (JP 12-29)
+                if self.click_interval(POPUP_BLANK if taps < 2 else FACTOR_NEW_BLANK, interval=2):
+                    taps += 1
                 continue
             if self.appear(POPUP_CONFIRM):
                 self.popup_confirm_if('因子', '喂食')
+                wait.reset()
                 continue
-            if self.fruits_gone():
+            # 奇波喂食 shows before 新增因子 comes over it, too: it is the end only after that page
+            if came:
+                if self.fruits_gone() or self.fruits_shown() and back.reached():
+                    return True
+            elif wait.reached() and (self.fruits_gone() or self.fruits_shown()):
                 break
-            if self.fruits_shown():
-                if fed and back.reached():
-                    break
-                if not fed and self.fruit_is_chosen(card):
-                    self.click_interval(FEED_CONFIRM, interval=3)
-        return fed
+        return True if came else None
 
     """
     The task
@@ -1027,7 +1065,12 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             logger.warning('The factors of the kibo were not read, no 因子果实 is fed and no 因子突变 is rolled')
             log.add('因子没读到，本次不喂因子果实、不做因子突变')
         if self.factor_on and factors is not None:
-            factors = self.factor_fruit_feed(target, factors, log)
+            before, factors = factors, self.factor_fruit_feed(target, factors, log)
+            if factors != before:
+                # 潜能训练 and 进化 find the kibo by it. It counts up for a moment (JP 12-29: 9885 on its way to 9999)
+                _, _, score = self.feed_kibo_read(seconds=2)
+                if not score and self.training:
+                    log.add('喂完因子果实后评分没读到，这次不做潜能训练')
         if self.vein_on:
             self.vein_grow(target, species, log)
             if target.goal.owner == self.vein_first:

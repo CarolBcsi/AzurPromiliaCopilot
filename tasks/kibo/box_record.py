@@ -11,7 +11,7 @@ What the 奇波盘点 read of 奇波小屋: config/<config name>.kibo_box.json, 
 import time
 from collections import Counter
 from dataclasses import asdict, dataclass, field, fields, replace
-from typing import Dict, Iterable, List, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from alasio.logger import logger
 from module.base.server_day import server_day
@@ -20,6 +20,7 @@ from tasks.kibo.box_rules import KiboRecord, parse_kibo_genes
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.value import (
     ATTR_NAME, COMBAT, FACTOR_GOLD, PARTNER, SPECIAL, STAT_ATTR, UNKNOWN, ValueContext, grade_rank, judge)
+from tasks.kibo_planner.catalog import family_chain
 
 # Verdicts of the report, in its order
 REPORT_VERDICTS = (SPECIAL, COMBAT, PARTNER)
@@ -59,8 +60,9 @@ class BoxKibo:
     # Carried by a character, or on duty in the homestead
     used: bool = False
     working: bool = False
-    # Unix time of the look that told these two, 0 if there was none since a task of APC last gave a kibo of this
-    # species a place, see marks_drop(): only the 放生 mode shows them
+    # Unix time of the look that told these two and the mark 特殊, 0 if there was none since the kibo was read with
+    # another score or a task of APC last gave one of this species a place, see marks_of() and marks_drop(): only the
+    # 放生 mode shows them. With 0 it is no kibo to release
     marked: int = 0
     # The sign that look found at a corner of its slot, see kibo_slot_sign(): '' if there was none
     sign: str = ''
@@ -108,6 +110,23 @@ class BoxKibo:
         return all(getattr(self, name) == getattr(other, name) for name in (
             'score', 'species_id', 'name', 'level', 'stats', 'genes', 'shiny', 'starlight', 'rare', 'crown',
             'any_crown', 'gold', 'unread'))
+
+    def marks_of(self, old: Optional['BoxKibo']) -> 'BoxKibo':
+        """
+        Take over what only the 放生 mode shows, as it was seen of the kibo recorded for this slot. With another score
+        it was raised or evolved since, or another one of its line stands here now: the marks stay, but it counts as
+        not looked at until the next look. One of another line takes over nothing.
+
+        特殊 is never taken off again, not even by a look that shows no pill, which may be drawn late or lie under
+        another one. So a kibo of the same line that takes the slot of such a one is protected for good.
+        """
+        if old is None or self.species_id and old.species_id \
+                and self.species_id not in {old.species_id, *(s.id for s in family_chain(old.species_id))}:
+            return self
+        self.rare = self.rare or old.rare
+        self.used, self.working, self.sign = old.used, old.working, old.sign
+        self.marked = old.marked if self.score and self.score == old.score else 0
+        return self
 
     def text(self) -> str:
         return (f'{self.house:02d}号小屋 {self.row + 1}排{self.col + 1}列 {self.name} Lv.{self.level or "?"}: '

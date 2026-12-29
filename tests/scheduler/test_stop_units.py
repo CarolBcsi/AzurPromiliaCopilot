@@ -181,7 +181,7 @@ def dungeon_event(work, monkeypatch):
 
 def tiers():
     return SimpleNamespace(cap=lambda key: None, climb_left=lambda *args: True, fights_left=lambda key: True,
-                           mark=lambda *args: None, result=lambda *args: None)
+                           mark=lambda *args: None, result=lambda *args: None, begun=lambda key: 0)
 
 
 def crisis(work, monkeypatch):
@@ -205,7 +205,8 @@ def crisis_surprise(work, monkeypatch):
     main = crisis(work, monkeypatch)
     from tasks.crisis.crisis import CrisisStage
     stage = next(s for s in CrisisStage.all() if s.kind == 'surprise')
-    main.crisis_rows = lambda tier: {stage: False}
+    main.crisis_rows = lambda tier: {}
+    main.crisis_surprise_open = lambda tier: {stage: False}
     main.ticket_get = lambda currency: 2
     return main
 

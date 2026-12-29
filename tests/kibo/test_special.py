@@ -1106,6 +1106,19 @@ class TestReaction:
         assert main.special_run(None) == 'left' and main.log.count('throw0') == 6 + IDLE_ROUNDS
         assert main.reports[-1] == ('left', STAR_COLOR) and main._special_again
 
+    @pytest.mark.parametrize('ended', [False, True])
+    def test_round_it_only_if_nothing_was_locked(self, config, ended):
+        # Not after aims that the game ended
+        main = Catcher(config, '星彩小浮蝶', ['none'] * 3 + ['caught'])
+        main.aim_ended = ended
+        assert main.special_run(None) == 'caught' and any(main.around) is not ended
+
+    def test_no_second_aim_in_the_mode(self, config, monkeypatch):
+        main = Catcher(config, '星彩小浮蝶')
+        monkeypatch.setattr(special_catch.EliteWeaken, 'aim_again_ready', lambda self: True)
+        for main._special_only in (True, False):
+            assert main.aim_again_ready() is not main._special_only
+
     def test_no_limit_and_no_way_to_it(self, config):
         # Its marker shows, that is no "gone"
         config.SpecialKibo.CatchMinutes = 0

@@ -109,15 +109,20 @@ def pills_set(kibo, pills: dict):
 
 
 class KiboBox(KiboBoxInspector):
-    def box_read(self, house: int, row: int, col: int) -> BoxKibo:
+    def box_read(self, house: int, row: int, col: int, old: BoxKibo | None = None) -> BoxKibo:
         """
         Read a kibo of the box on screen.
+
+        Args:
+            house, row, col:
+            old: The one recorded for the slot, its marks are not to be seen here
 
         Pages:
             in: page_kibo, box `house`
         """
         score = kibo_slot_score(self.device.image, row, col)
-        return BoxKibo.of_record(self.box_inspect_slot(row, col), house=house, row=row, col=col, score=score)
+        record = self.box_inspect_slot(row, col)
+        return BoxKibo.of_record(record, house=house, row=row, col=col, score=score).marks_of(old)
 
     def box_for_training(self) -> bool:
         """If KiboGrow uses kibo of the box up as training partners"""
@@ -144,7 +149,7 @@ class KiboBox(KiboBoxInspector):
             kibo = record.at(house, row, col)
             shown = kibo is None or not score or kibo.score != score or bool(kibo.unread)
             if shown:
-                kibo = self.box_read(house, row, col)
+                kibo = self.box_read(house, row, col, old=kibo)
                 read += 1
                 if 'panel' in kibo.unread and not self.box_is(house):
                     return False
@@ -154,9 +159,7 @@ class KiboBox(KiboBoxInspector):
             if auto_lock and not kibo.locked and worth_locking(kibo, context, training):
                 if not shown:
                     # Known from an earlier run: the lock is of the kibo on the panel, so it is read first
-                    marks = kibo.used, kibo.working, kibo.marked, kibo.sign
-                    kibo = self.box_read(house, row, col)
-                    kibo.used, kibo.working, kibo.marked, kibo.sign = marks
+                    kibo = self.box_read(house, row, col, old=kibo)
                 reasons = worth_locking(kibo, context, training)
                 if reasons and not kibo.locked and 'panel' not in kibo.unread:
                     kibo.locked = self.box_lock_current()
@@ -411,11 +414,9 @@ class KiboBox(KiboBoxInspector):
             return False
         read = []
         for old in kibo:
-            new = self.box_read(house, old.row, old.col)
+            new = self.box_read(house, old.row, old.col, old=old)
             new.locked = new.locked or kibo_slot_is_locked(self.device.image, old.row, old.col)
             new.crown = new.crown or kibo_slot_has_crown(self.device.image, old.row, old.col)
-            new.rare = new.rare or old.rare
-            new.used, new.working, new.marked, new.sign = old.used, old.working, old.marked, old.sign
             new.reads = old.reads + 1 if old.same_read(new) else 1
             read.append(new)
         if not self.box_is(house):
@@ -427,7 +428,7 @@ class KiboBox(KiboBoxInspector):
     def box_read_plan(self, record: BoxRecord, policy: ReleasePolicy, families, specials) -> ReleasePlan:
         """
         The kibo that go: the plan by what is recorded, with each of them read a second time. For one that does not
-        hold up the next one is read.
+        hold up the next one is read, its house looked at first if nobody knows its marks.
 
         Pages:
             in: page_kibo
@@ -435,11 +436,13 @@ class KiboBox(KiboBoxInspector):
         """
         checked, out = set(), set()
         for _ in range(PLAN_ROUNDS):
-            first = release_plan(record.kibo, policy, families, reads=1, specials=specials,
+            first = release_plan(record.kibo, policy, families, reads=1, specials=specials, marked=False,
                                  only={k.slot for k in record.kibo} - out)
             rest = [k for k in first.go if k.slot not in checked]
             if not rest:
                 break
+            if unmarked := {k.house for k in rest if not k.marked}:
+                self.box_marks(unmarked, record)
             for house in self.box_tour({k.house for k in rest}):
                 slots = {k.slot for k in rest if k.house == house}
                 if self.box_confirm_reads(house, [k for k in rest if k.house == house], record):
@@ -505,7 +508,8 @@ class KiboBox(KiboBoxInspector):
         # The kibo the player wants trained, and its partners
         families |= {species.id for kibo in named for species in family_chain(kibo.species.id)}
         specials = ShinyRecord.for_config(self.config).got()
-        plan = release_plan(record.kibo, policy, families, reads=1, specials=specials)
+        # The marks are looked at for a list only
+        plan = release_plan(record.kibo, policy, families, reads=1, specials=specials, marked=False)
         if plan.go:
             if preview:
                 self.box_marks({k.house for k in plan.go}, record)

@@ -186,10 +186,13 @@ class TestAim:
     class Catch(KiboCatchUI):
         def __init__(self, late):
             self.device = SimpleNamespace(screenshot=lambda: None, image_late=late)
-            self.looks = []
+            self.looks, self.x = [], []
 
         def starlink_look(self):
             self.looks.append('look')
+
+        def aim_x(self, hold, look=True, last=False):
+            self.x.append(look)
 
         def aim_check(self):
             self.looks.append('check')
@@ -201,7 +204,7 @@ class TestAim:
         assert not main.looks
         # The red X first, and no restart: the finger is up, the connection can be made anew
         main.aim_stop(hold, stopped.value)
-        assert [call[0] for call in hold.method_calls] == ['cancel_x']
+        assert main.x == [True] and not hold.method_calls
 
     def test_in_time(self):
         main = self.Catch(2.8)
@@ -215,7 +218,8 @@ class TestAim:
             main.aim_screenshot()
         with pytest.raises(GameNotRunningError, match='gone'):
             main.aim_stop(hold, stopped.value)
-        assert [call[0] for call in hold.method_calls] == ['cancel_x']
+        # No picture to look at any more
+        assert main.x == [False] and not hold.method_calls
 
 
 class TestExit:

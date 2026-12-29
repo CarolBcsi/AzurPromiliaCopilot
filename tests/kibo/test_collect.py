@@ -9,8 +9,8 @@ from module.turns import Turn
 from tasks.kibo.catch import KIBO_OVER
 from tasks.kibo.catch_record import KiboCatchRecord
 from tasks.kibo.collect import (
-    EMPTY_RETRY, LOOK_SECONDS, MISSED_RETRY, MISSED_VISITS, CollectStop, collect_blockers, collect_stops,
-    collect_value, collect_yield, stops_for_team)
+    EMPTY_RETRY, LOOK_SECONDS, MISSED_RETRY, MISSED_VISITS, OCCUPANCY, CollectStop, KiboCollectMixin, collect_blockers,
+    collect_stops, collect_value, collect_yield, stops_for_team)
 from tasks.kibo.farm import WALK_RETRY, FarmState
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.keywords.pack import PACKS
@@ -118,6 +118,13 @@ class TestValue:
         near, far = stop('a', {SMALL: 1.}), stop('b', {HEAVY: 1.})
         assert collect_value(far, {HEAVY}, {SMALL}, 0.3, 60) > collect_value(near, {HEAVY}, {SMALL}, 0.3, 20)
         assert collect_value(near, {HEAVY}, set(), 0.3) == 0
+
+    def test_what_a_visit_tells(self):
+        # 78 % of the stops had one, and an empty one is not left for the rest of the round
+        chances = [KiboCollectMixin.collect_chance(stop('a', {SMALL: 1.}, occupancy=OCCUPANCY),
+                                                    SimpleNamespace(learned={'a': seen} if seen else {}))
+                   for seen in (None, (1, 0), (2, 0), (1, 1))]
+        assert chances == pytest.approx([0.6, 0.4, 0.3, 0.733], abs=0.001)
 
     def test_what_a_stop_brings(self):
         # 焰灵偶's camp of 12-26 00:16, 14 s of way: met 1.2 times a minute, and she was there for 121 s
