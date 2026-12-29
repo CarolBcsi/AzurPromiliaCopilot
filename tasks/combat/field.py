@@ -6,6 +6,7 @@ from alasio.logger import logger
 
 from assets.combat.state.asset import COMBAT_EXIT
 from module.base.button import ClickButton
+from module.base.frames import save_frame
 from tasks.combat.boss_catch import (
     BOSS_HP_BAR,
     STAGE2_MARGIN,
@@ -23,8 +24,8 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.pauses import FightPauses
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
-from tasks.kibo.plate import guard_levels, guard_plates
-from tasks.kibo.shiny import PROOF_ORDINARY, WORD_SECONDS, enemy_proof, plate_word, unproven_strict
+from tasks.kibo.plate import PLATE_READ_MOST, guard_levels, guard_missed, guard_plates
+from tasks.kibo.shiny import PROOF_ORDINARY, WORD_SECONDS, enemy_proof, plate_ordinary, plate_word, unproven_strict
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
 from tasks.map.resource.resource import bearing
 from tasks.map.route.ground import floor_ahead
@@ -514,6 +515,36 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._field_kibo_at = self._field_special_at = time.time()
             return 'special'
         return ''
+
+    def field_missed_look(self, known, reads=None):
+        """
+        Before a hit on an ordinary kibo: if the screenshot has a plate that every look overlooked by its size
+        (guard_missed()). It only holds the hit back, for KIBO_QUIET like any plate that is not read. Nobody turns to it
+        or walks there, so a task whose time is over by then leaves without a hit. One that surely names an ordinary
+        kibo changes nothing. For kibo: the enemies of a challenge that stand still have a plate without a name.
+
+        Args:
+            known (list[KiboPlate]): What is known of this screenshot
+            reads (callable): (image, plate) to (text, why it is not surely an ordinary one, '' if it is), None for
+                plate_ordinary()
+
+        Returns:
+            str: What holds the hit back, 'special' or 'overlooked', '' if nothing does
+        """
+        image, held = self.device.image, ''
+        for plate in guard_missed(image, area=KIBO_START_AREA, known=known):
+            text, why = (reads or plate_ordinary)(image, plate)
+            # No picture tells how a special one of that size reads
+            why = why or ('size' if plate.scale > PLATE_READ_MOST else '')
+            logger.info(f'{plate} of size {plate.scale} was overlooked: {text!r}, {why or "ordinary"}')
+            if why and held != 'special':
+                held = 'special' if why == 'special' else 'overlooked'
+        if held:
+            self._field_kibo_at = time.time()
+            save_frame(image, 'overlooked', held, quick=True)
+        if held == 'special':
+            self._field_special_at = self._field_kibo_at
+        return held
 
     def is_field_start_seen(self, plates):
         """

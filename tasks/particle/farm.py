@@ -1221,6 +1221,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         held = super().field_start_held()
         if held in ('', 'new plate', 'word'):
             held = self.particle_last_look() or held
+        # Last, and only where a hit would follow: it takes longer than a look
+        held = held or self.field_missed_look(self.field_plates_shown())
         self._particle_held[held or 'hit'] += 1
         self._particle_held_seconds += time.time() - began
         return held
