@@ -2612,16 +2612,16 @@ class SpecialKiboCatch(EliteWeaken):
     def _level_camera_pitch(self):
         # A fixed drag down: after an aim that went up a little, she looked at the ground and the kibo was out of the
         # picture (live JP 12-23). Only if a bright sky hides the HUD, or by as much as the aim went up. Never in
-        # star-link mode
+        # star-link mode. False if none is made
         if self._special_only:
             for _ in self.loop(timeout=HUD_SECONDS, skip_first=False):
                 if self.is_in_starlink():
-                    return
+                    return False
                 if self.is_in_main():
                     if self.aim_up > AIM_UP_LEAST:
                         break
-                    return
-        super()._level_camera_pitch()
+                    return False
+        return super()._level_camera_pitch()
 
     def aim_again_ready(self):
         # special_run() looks where it is, and what stands beside it, before the next aim

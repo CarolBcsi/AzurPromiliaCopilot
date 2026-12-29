@@ -1974,7 +1974,9 @@ class KiboCatchUI(UI):
             self.aim_cancel(hold, last=True)
         elif proof == 'world':
             self.aim_knocked = True
-            logger.info('Star-link mode closed with the finger on the red X')
+            # No picture tells if the finger turned the view before that
+            logger.info(f'Star-link mode closed with the finger on the red X after {took:.0f} ms, how far the view '
+                        f'went up is not proven')
         else:
             self.aim_cancelled_x = True
             self.aim_let_go = 'no aim' if over else 'red X' if proof == 'turned' else 'red X unproven'
@@ -2633,20 +2635,24 @@ class KiboCatchUI(UI):
         Gently pitch camera downward toward the horizon after high-elevation aerial throws (`dy <= -25`),
         so bright blue sky behind top-left `MAIN_GOTO_MENU` never hides `page_main`. After an aim at a kibo above the
         picture as far as that went up.
+
+        Returns:
+            bool: False if no drag was made
         """
         if not hasattr(self, 'device') or not hasattr(self.device, 'touch'):
-            return
+            return False
         if self.aim_up > AIM_UP_LEAST or self.aim_cancelled_x or (self.kibo_sighted or {}).get('up') is not None:
             logger.info(f'View down again by {self.aim_up:.0f} degrees after the aim')
             self.camera_pitch(-self.aim_up)
             self.aim_up = 0.
-            return
+            return True
         builder = TouchBuilder(self.device, contact=2)
         builder.down(640, 260).commit().wait(30)
         for y in (300, 340, 380, 420):
             builder.move(640, y).commit().wait(20)
         builder.wait(60).up().commit()
         builder.send()
+        return True
 
     def aim_again_ready(self):
         """
@@ -2672,10 +2678,11 @@ class KiboCatchUI(UI):
     def aim_view_level(self):
         """
         _level_camera_pitch(), and once more if that drag was lost. Live 12-28 07:46: the next star-link and a look
-        round saw nothing but stars. `kibo_view_lost` if the view stays up all the same.
+        round saw nothing but stars. `kibo_view_lost` if the view stays up all the same, not where none was made.
         """
         up, before = self.aim_up, self.device.image
-        self._level_camera_pitch()
+        if self._level_camera_pitch() is False:
+            return
         if not self.aim_cancelled_x or not self.is_drag_lost(before):
             return
         logger.info('The view did not come down, once more')
