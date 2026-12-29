@@ -357,6 +357,11 @@ class TestConsoles:
         assert hung() == [101, 102]
         assert warnings[1].endswith('已强制关闭这一个，其他开着的模拟器没有动')
 
+    def test_a_console_ended_and_still_listed(self, hung, players):
+        """Its command line is gone by then, that is nobody else's"""
+        players.add(102, [self.manager, 'info', '-v', '1'], psutil.AccessDenied(102), name='MuMuManager.exe')
+        assert hung() == [101, 102, 103, 104]
+
     @pytest.mark.parametrize('name', ['MuMuPlayer-12.0-0', 'MuMuPlayer-12.0-1'])
     def test_one_opened_meanwhile(self, hung, players, monkeypatch, name):
         """While the machine is ended: what all share stays"""
@@ -567,6 +572,21 @@ class TestConsoles:
         assert not done.exists()
         assert wait_for(done.exists)
         assert folder.calls == ['ldconsole.exe launch --index 1']
+
+    def test_a_shutdown_that_comes_late(self, ld, folder, monkeypatch, project):
+        """The console hangs over it and goes on after APC opened the emulator again: that would close the new one"""
+        monkeypatch.setattr(emulator, 'CONSOLE_TIMEOUT', 0.5)
+        folder.file('ldconsole.exe', 'quit --index 1', 'stay')
+        ld.close()
+        console, = ld.late
+        assert console.poll() is None, 'it is not ended before the emulator is opened'
+        opened = []
+        monkeypatch.setattr(emulator, 'serial_in_files', lambda e: '')
+        monkeypatch.setattr(ld, 'look', lambda: Look(RUNNING if opened else STOPPED))
+        monkeypatch.setattr(ld, 'open', lambda: opened.append(console.wait(timeout=20)))
+        starter = EmulatorStarter(lambda serial: bool(opened), config_name='apc')
+        assert starter.open(ld, ld.serial) == ld.serial
+        assert len(opened) == 1 and ld.late == []
 
     @pytest.mark.parametrize('winerror, key', [(740, 'emulator_admin'), (5, 'emulator_fails')])
     def test_administrator(self, ld, monkeypatch, winerror, key):
