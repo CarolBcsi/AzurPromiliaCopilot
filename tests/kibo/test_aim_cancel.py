@@ -360,6 +360,17 @@ class TestAimAgain:
         assert ui.catch(card='blue', reserve=5, throws=3) == 'none'
         assert ui.aim_offsets == ['ended'] and ui.kibo_view_lost
 
+    @pytest.mark.parametrize('told, result', [('aim_full', 'full'), ('aim_zero_rate', 'zero_rate')])
+    def test_not_after_a_decision(self, told, result):
+        # The game ended it while the finger let go of that lock
+        class Told(_Ended):
+            def starlink_aim(self, **kwargs):
+                super().starlink_aim(**kwargs)
+                setattr(self, told, True)
+                return False
+        ui = Told(9)
+        assert ui.catch(card='blue', reserve=5, throws=3, goal=5) == result and ui.aim_offsets == ['ended']
+
     def test_the_throw_before_it_is_told_once(self):
         # A card is used up, the aims after it end by themselves
         class After(_Ended):

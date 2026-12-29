@@ -3485,7 +3485,9 @@ class KiboCatchUI(UI):
                 continue
             aimed = self.starlink_aim(**aim_kwargs)
             for again in range(1, AIM_AGAIN + 1):
-                if aimed or not self.aim_ended or not self.aim_again_ready():
+                # Told already if the end came while the finger let go of the lock
+                told = (self.aim_full, self.aim_beside, self.aim_spared, self.aim_low_rate, self.aim_zero_rate)
+                if aimed or any(told) or not self.aim_ended or not self.aim_again_ready():
                     break
                 logger.info(f'The game ended the aim, once more ({again}/{AIM_AGAIN})')
                 # The rows of the sweep are used up
