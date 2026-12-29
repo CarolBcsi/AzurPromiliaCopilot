@@ -113,8 +113,9 @@ def test_other_plates(sheet, known, read, word):
 
 
 @pytest.mark.parametrize('light, glow, word', [
-    # The word above a 星彩 one of JP, 12-28 14:35:26: strokes .0055 and glow .027, it was taken for nothing
-    (3, 16, 'word'), (0, 12, 'word'), (3, 0, ''), (0, 3, '')])
+    # The word above a 星彩 one of JP, 12-28 14:35:26 and 14:33:41: strokes .0055 and .0064, glow .027 and .018. Both
+    # were taken for nothing
+    (3, 16, 'word'), (3, 11, 'word'), (0, 8, 'word'), (3, 0, ''), (0, 3, '')])
 def test_a_faint_word_is_not_nothing(light, glow, word):
     """Drawn: some light px of the letters, and px of the violet end, above a plate of normal size on a light sky"""
     image = np.full((720, 1280, 3), (96, 158, 178), np.uint8)

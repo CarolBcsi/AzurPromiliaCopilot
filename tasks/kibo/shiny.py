@@ -126,11 +126,13 @@ WORD_ROWS = (-19, -8)
 # them: .027 and more on 151 plates with the word, 16 of 238 ordinary ones have more than .01 (white flowers, buttons)
 WORD_WHITE = 140
 WORD_STROKES = .01
-# Or the right end of its glow shows, a share of the right half with some room around it. A small word on a light sky
-# has .027 (JP 12-28, strokes .0055) and was taken for nothing at .03. 413 plates that name an ordinary kibo, with
-# nothing above them, have .0006 at most (CN and JP, 12-22 to 12-29). Or it is so light all over that white letters do
-# not show
-WORD_GLOW = .015
+# Or the right end of its glow shows, a share of the right half with some room around it. Two small words on a light
+# sky have .018 and .027 (JP 12-28, a 星彩 one), they were taken for nothing at .03. Of 466 looks at ordinary plates
+# that were empty then one has more than .008: the red aura of a 环影猴, .0295. Of the cut-outs of 12-25 one has .0096,
+# so not lower. Violet flowers above others reached .071, those have strokes or a button there, too. Known limit: the
+# letters of the two have strokes of .0055 and .0064, so a leaf before the violet end of such a word leaves nothing.
+# Or it is so light all over that white letters do not show
+WORD_GLOW = .01
 WORD_LIGHT = .3
 WORD_ROOM = (6, 5)
 # The word is read this far around its middle
