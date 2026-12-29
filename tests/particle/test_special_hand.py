@@ -83,7 +83,10 @@ def test_the_word_goes_to_the_catch(camp, end, away, left):
     (((710, 210), 1.2, '火花雀', '', 2.), False), (((710, 210), 1.2, '', 'text', 2.), False), (None, False)])
 def test_a_name_alone_is_read_on_two_pictures(camp, again, sure):
     camp.again = again
+    camp._field_kibo_at = camp._field_special_at = 0.
     assert visit(camp, TAGGED) == ([('星彩火花雀', pytest.approx(95.5, abs=6), False)] if sure else ['away'])
+    # On the way to a camp the walk goes on: no strike there right after it
+    assert (camp._field_kibo_at > 0, camp._field_special_at > 0) == (not sure, not sure)
 
 
 @pytest.mark.parametrize('text, handed', [('星彩星云伊欧', '星彩星云伊欧'), ('星云伊欧', None)])

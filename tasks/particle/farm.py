@@ -1850,6 +1850,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         plane, place = self.minimap.plane, self.minimap.position
         named = self.field_special_sure(named)
         if named is None:
+            # On the way she walks on, maybe to a camp close by: nothing is struck there for a while
+            self._field_kibo_at = self._field_special_at = time.time()
             return False
         # A lock-on that is still on holds the view
         self.particle_let_go()
