@@ -9,6 +9,7 @@ Whether the emulator is up is decided by ADB alone. What its console says is onl
 it did not come up. The commands are the ones the vendors describe, each names one instance:
 
 - MuMu 12: MuMuManager.exe info / control -v N, https://mumu.163.com/help/20240807/40912_1170006.html (4.0.0.3179+)
+  When it hangs, only the processes of the instance are ended, see MuMuPlayer12.kill()
 - LDPlayer: ldconsole.exe list2 / launch / quit --index N,
   https://www.ldplayer.net/support/ldplayer-ldconsole-command-line-developer-usage-guide.html
 - MEmu: memuc.exe listvms / start / stop -n NAME, https://www.memuplay.com/blog/memucommand-reference-manual.html
@@ -24,7 +25,8 @@ import re
 import subprocess
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import cached_property
 
 import psutil
 from alasio.backend.worker.bridge import BackendBridge
@@ -68,10 +70,12 @@ class Look:
         state (str): STOPPED, BOOTING, RUNNING, OPEN
         pid (int): A process of this one instance, 0 if unknown
         serial (str): The address of ADB, '' if the console does not tell
+        hung (bool): The console has no answer in time, the pid is known from the processes: 0 if there is none
     """
     state: str
     pid: int = 0
     serial: str = ''
+    hung: bool = False
 
 
 def shown(path):
@@ -261,10 +265,56 @@ def row_look(running, *pids):
     return Look(BOOTING, pid) if pid else Look(STOPPED)
 
 
+@dataclass
+class MuMuProcesses:
+    """
+    Attributes:
+        machines (list[psutil.Process]): The virtual machine of the instance, one at most
+        consoles (list[psutil.Process]): Its consoles
+        windows (list[psutil.Process]): Of the same installation. Also one with the number may show others
+        service (list[psutil.Process]): What all machines run on
+        others (list[str]): Of another instance, or not known to be of this one
+        unread (list[str]): Not readable, anybody's
+        twins (list[str]): Machines with the name of this instance, that another installation has too
+    """
+    machines: list = field(default_factory=list)
+    consoles: list = field(default_factory=list)
+    windows: list = field(default_factory=list)
+    service: list = field(default_factory=list)
+    others: list = field(default_factory=list)
+    unread: list = field(default_factory=list)
+    twins: list = field(default_factory=list)
+
+
 class MuMuPlayer12(Emulator):
     TYPE = 'MuMuPlayer12'
     ALASIO_TYPES = ('MuMuPlayer12',)
     CONSOLES = ('MuMuManager.exe',)
+    # The virtual machine of one instance, `--comment <name>` in its command line
+    MACHINES = ('mumuvmmheadless.exe', 'nemuheadless.exe')
+    # Windows of version 5 and 4, `-v <number>` if they tell the instance
+    WINDOWS = ('mumunxdevice.exe', 'mumuplayer.exe')
+    # What all machines run on
+    SERVICE = 'mumuvmmsvc.exe'
+
+    def __init__(self, serial, name, path):
+        super().__init__(serial, name, path)
+        # If the console had no answer at the last look
+        self.hung = False
+
+    @cached_property
+    def has_twin(self):
+        """
+        Returns:
+            bool: If another MuMu is installed with an instance of this name. A machine tells its name only
+        """
+        def place(emulator):
+            return os.path.normcase(os.path.normpath(os.path.dirname(emulator.folder))).lower()
+        try:
+            return any(e.name == self.name and place(e) != place(self) for e in list_emulators())
+        except Exception as e:
+            logger.warning(f'Emulator search failed: {type(e).__name__}: {e}')
+            return True
 
     @property
     def key(self):
@@ -272,8 +322,19 @@ class MuMuPlayer12(Emulator):
         return self.TYPE, self.name, os.path.dirname(self.folder).lower()
 
     def look(self):
+        """
+        Raises:
+            PlayerUnread: If the console hangs, and a machine that can not be read may be this instance
+            ConsoleTimeout: The same with one that may be of another installation
+        """
         index = str(self.index)
-        text = self.run('info', '-v', index)
+        self.hung = False
+        try:
+            text = self.run('info', '-v', index)
+        except ConsoleTimeout as e:
+            logger.warning(e)
+            self.hung = True
+            return Look(OPEN, self.machine_pid(), hung=True)
         try:
             # Lines of its log may stand around the answer
             data = json.loads(text[text.index('{'):text.rindex('}') + 1])
@@ -294,7 +355,120 @@ class MuMuPlayer12(Emulator):
     def open(self):
         self.control('control', '-v', str(self.index), 'launch')
 
+    def processes(self):
+        """
+        Returns:
+            MuMuProcesses: What of MuMu runs, and to whom it belongs. One that can not be read may be anybody's
+        """
+        def lower(path):
+            return os.path.normpath(path).replace('\\', '/').lower()
+
+        folder, found = lower(self.folder), MuMuProcesses()
+        root = os.path.dirname(folder) + '/'
+        for process in psutil.process_iter(['name']):
+            name = str(process.info['name'] or '').lower()
+            if name == self.SERVICE:
+                found.service.append(process)
+            if name not in (*self.MACHINES, *self.WINDOWS, 'mumumanager.exe'):
+                continue
+            try:
+                cmd = [arg.strip('"') for arg in process.cmdline()]
+            except psutil.NoSuchProcess:
+                continue
+            except (psutil.Error, OSError):
+                cmd = []
+            shown_as = f'{process.info["name"]} {process.pid}'
+            if not cmd:
+                found.unread.append(shown_as)
+                continue
+            place = os.path.dirname(lower(cmd[0])) + '/'
+            number = cmd[cmd.index('-v') + 1:][:1] if '-v' in cmd else []
+            if name in self.MACHINES:
+                if self.name in cmd:
+                    found.machines.append(process)
+                else:
+                    found.others.append(shown_as)
+            elif name in self.WINDOWS:
+                if not place.startswith(root) or number not in ([], [str(self.index)]):
+                    found.others.append(shown_as)
+                else:
+                    found.windows.append(process)
+            elif place == folder + '/' and number == [str(self.index)]:
+                found.consoles.append(process)
+            elif 'launch' in cmd:
+                # Its machine may not be there yet. Any other console of another instance is of no matter
+                found.others.append(shown_as)
+        if len(found.machines) > 1 or found.machines and self.has_twin:
+            found.twins = [f'{process.info["name"]} {process.pid}' for process in found.machines]
+            found.others += found.twins
+            found.machines = []
+        if len(found.windows) > 1:
+            # One of them may show another instance
+            found.others += [f'{process.info["name"]} {process.pid}' for process in found.windows]
+        return found
+
+    def machine_pid(self):
+        """
+        Returns:
+            int: Of the machine of this instance, 0 if it does not run
+
+        Raises:
+            PlayerUnread:
+            ConsoleTimeout:
+        """
+        for trial in range(READS):
+            if trial:
+                time.sleep(READ_PAUSE)
+            found = self.processes()
+            if found.machines:
+                return found.machines[0].pid
+            if found.twins:
+                raise ConsoleTimeout(f'{", ".join(found.twins)} may be of another MuMu, '
+                                     f'info -v {self.index} does not end')
+            unread = [name for name in found.unread if name.lower().startswith(self.MACHINES)]
+            if not unread:
+                return 0
+        raise PlayerUnread(f'{", ".join(unread)}: it is not known which instance it is')
+
+    def kill(self):
+        """
+        End the processes of this instance, its console does not do it any more: its machine and its consoles. The
+        window and what all machines run on only if no other instance is open, nor may be, and a window only with its
+        machine
+        """
+        found = self.processes()
+        targets = found.machines + found.consoles
+        if not found.others and not found.unread and (found.machines or not found.windows):
+            targets += found.windows + found.service
+        ended = []
+        for process in targets:
+            name = f'{process.info["name"]} {process.pid}'
+            # Without /T: a machine is a child of the service, and an emulator may be one of the console that opened it
+            cmd = ['taskkill', '/PID', str(process.pid), '/F']
+            try:
+                if not process.is_running():
+                    continue
+                done = subprocess.run(
+                    cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=CONSOLE_TIMEOUT, creationflags=NO_WINDOW if env.WINDOWS else 0)
+            except (OSError, subprocess.SubprocessError) as e:
+                logger.warning(f'{name} not ended: {type(e).__name__}: {e}')
+                continue
+            if done.returncode:
+                logger.warning(f'{name} not ended: taskkill {done.returncode}')
+                continue
+            ended.append(name)
+        if found.machines and ended:
+            kept = '，其他开着的模拟器没有动' if found.others else ''
+            logger.warning(f'MuMu 模拟器 {self.name} 卡住了，它的命令行工具也没有回应，已强制关闭这一个{kept}')
+        logger.info(f'{self} ended: {", ".join(ended) or "nothing"}, '
+                    f'left alone: {", ".join(found.others) or "nothing"}, '
+                    f'not readable: {", ".join(found.unread) or "nothing"}')
+
     def close(self, force=False):
+        if force and self.hung:
+            self.kill()
+            return
         self.control('control', '-v', str(self.index), 'shutdown')
 
 
@@ -678,11 +852,12 @@ class EmulatorStarter:
         self.is_down()
         try:
             look = emulator.look()
-        except PlayerUnread as e:
-            # Opened by the player as administrator, it may boot now
+        except (PlayerUnread, ConsoleTimeout) as e:
+            # Opened by the player as administrator, it may boot now. Or the computer is busy
             logger.warning(e)
             look = Look(OPEN)
         logger.info(f'{emulator} does not answer, its console says: {look.state}')
+        hung = look.hung
         opened = self.opened.find(emulator, look)
         worked = self.worked or opened.get('up', False)
         if look.state != STOPPED:
@@ -695,7 +870,11 @@ class EmulatorStarter:
             if address:
                 return address
             look = emulator.look()
-            if look.state in (RUNNING, OPEN) and not worked:
+            if look.hung and not look.pid:
+                logger.info(f'{emulator} has no process, it is closed')
+                look = Look(STOPPED)
+            # Without ADB it may be fine, a console that was only slow once says nothing about that
+            if look.state in (RUNNING, OPEN) and not worked and not (hung and look.hung):
                 raise EmulatorStartError('emulator_no_adb', f'{emulator} is open, ADB does not answer')
             # The player may have opened it anew meanwhile
             opened = self.opened.find(emulator, look)
@@ -707,7 +886,7 @@ class EmulatorStarter:
                 if not may_close:
                     raise EmulatorStartError('emulator_hung', f'{emulator} hangs, APC did not open it')
                 logger.warning(f'{emulator} hangs, close it')
-                self.close(emulator)
+                self.close(emulator, force=look.hung)
             self.starts += 1
             logger.info(f'Open {emulator}, {self.starts} of at most {MAX_STARTS} times')
             emulator.open()
@@ -718,14 +897,22 @@ class EmulatorStarter:
                 self.opened.save(emulator, look, up=True, serials=(serial, address))
                 logger.info(f'The emulator is up at {address}')
                 return address
-            if look.state in (RUNNING, OPEN) and not worked:
+            if look.state in (RUNNING, OPEN) and not worked and not look.hung:
                 raise EmulatorStartError('emulator_no_adb', f'{emulator} was opened, ADB does not answer')
             logger.warning(f'{emulator} did not come up, its console says: {look.state}')
 
-    def close(self, emulator):
-        start, force = time.monotonic(), False
-        emulator.close()
-        while self.look(emulator).state != STOPPED:
+    def close(self, emulator, force=False):
+        """
+        Args:
+            emulator (Emulator):
+            force (bool): Its console hangs, it would not close it
+        """
+        start = time.monotonic()
+        emulator.close(force=force)
+        while 1:
+            look = self.look(emulator)
+            if look.state == STOPPED or look.hung and not look.pid:
+                break
             seconds = time.monotonic() - start
             if seconds > CLOSE_TIMEOUT:
                 raise EmulatorStartError('emulator_hung', f'{emulator} can not be closed')
