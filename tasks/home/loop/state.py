@@ -370,19 +370,21 @@ class HomeState:
                 last.doubt = max(value, 0)
             return False
         error = count_error(value) + last.error if last is not None else 0
-        if error and value < ROUNDED:
-            # full numbers from here on, they tell the pace sooner and better
+        if error and (value < ROUNDED or crafted):
+            # full numbers from here on, they tell the pace sooner and better. Of a good made here too the steps do not
+            # tell what came in by itself, and an old pace would only sink
             self.flows.pop(key, None)
-        elif comes and last is not None and not (error and crafted):
+        elif comes and last is not None:
             since, came = self.flows.get(key, (last.time, 0))
-            if now - since > 2 * FLOW_WINDOW:
-                since, came = now - FLOW_WINDOW, came * FLOW_WINDOW // (now - since)
             gained = value - last.value - made
             # the steps of a rounded count go up and down, all of them together are the pace. A larger drop is a use
             # that was not seen, and so are many small ones
             if gained < -error:
                 gained = 0
-            self.flows[key] = (since, max(came + gained, -error))
+            came = max(came + gained, -error)
+            if now - since > 2 * FLOW_WINDOW:
+                since, came = now - FLOW_WINDOW, came * FLOW_WINDOW // (now - since)
+            self.flows[key] = (since, came)
             if not error:
                 before, span = self.came.get(key, (0, 0.))
                 self.came[key] = (before + gained, span + hours)

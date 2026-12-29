@@ -151,8 +151,18 @@ class TestCounts:
             state.note_count(IRON_ORE, 9684 + 100 * visit, now=T + (72 + 4 * visit) * HOUR, comes=True)
         assert state.flow(IRON_ORE) == 600
 
+    def test_pace_over_many_days(self, state):
+        # what came since the last read belongs to its hours when the old days are cut off, else it is 5 % too much
+        for visit in range(60):
+            state.note_count(IRON_ORE, 100 * visit, now=T + 4 * HOUR * visit, comes=True)
+        assert state.flow(IRON_ORE) == pytest.approx(600, abs=2)
+
     def test_rounded_count_of_a_good_made_here(self, state):
-        # 硬木 grows and is made of 软木: what of the steps came in by itself is not told apart
+        # 硬木 grows and is made of 软木: what of the steps came in by itself is not told apart. The pace of its full
+        # numbers is given up, it sank from 2400 to 178 a day in ten days
+        for visit in range(4):
+            state.note_count(IRON_ORE, 8000 + 400 * visit, now=T + (4 * visit - 16) * HOUR, comes=True, due=8000)
+        assert state.flow(IRON_ORE) == 2400
         for visit in range(20):
             state.note_count(IRON_ORE, 30000 + 1000 * (visit % 2), now=T + 4 * HOUR * visit, comes=True, due=30000)
         assert state.flow(IRON_ORE) is None
