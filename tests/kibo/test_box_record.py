@@ -140,6 +140,27 @@ class TestBoxRecord:
         assert [k.col for k in record.best()] == [2, 1]
         assert '01号小屋 1排3列 黄羽阿尔比' in best.text()
 
+    def test_wild_ones_are_no_partners_of_each_other(self, tmp_path):
+        """12-29: 200 wild kibo above Lv.20 were the raised ones the others are partners for"""
+        good, poor = {'atk': 'A'}, {'atk': 'C'}
+        wild = [kibo(0, species=IO, level=46, stats=poor), kibo(1, species=IO, level=46, stats=good),
+                kibo(2, species=IO, level=31, stats=good)]
+        record = judged(tmp_path, wild)
+        assert record.mains() == [] and {k.verdict for k in record.kibo} == {'ordinary'}
+        # Raised until the 星识等级 let it no further
+        raised = kibo(3, species=IO, level=50, stats=poor)
+        record = judged(tmp_path, [*wild, raised])
+        assert record.mains() == [raised]
+        assert [k.verdict for k in record.kibo] == ['ordinary', 'partner', 'partner', 'ordinary']
+
+    def test_two_at_a_level_cap(self, tmp_path, monkeypatch):
+        """Raised ones, unless the species is caught at that level"""
+        two = [kibo(i, species=IO, level=70) for i in range(2)]
+        monkeypatch.setattr(box_record, 'camp_levels', lambda species: {22, 46})
+        assert len(judged(tmp_path, two).mains()) == 2
+        monkeypatch.setattr(box_record, 'camp_levels', lambda species: {22, 70})
+        assert not judged(tmp_path, two).mains() and judged(tmp_path, two[:1]).mains() == two[:1]
+
     def test_rewards_of_the_day(self, tmp_path):
         """The day of the game starts at 04:00 (UTC+8), what went before does not count"""
         four = 1766606400

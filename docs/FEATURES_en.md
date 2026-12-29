@@ -144,11 +144,13 @@ What each task does, which setting decides, and whether it is on by default, in 
 **Element Particle Sweep** (off by default)
 - Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
 - Before each camp it gets on the mount and looks for a special kibo nearby (about 10 s, not on the JP server yet). If one shows, nothing is attacked.
+- Seen from the mount, a map icon right beside her, such as a teleport statue, can look like the sign of a special kibo. If none of several looks shows the violet of the real sign, it does not count and the camp is fought. One look with violet counts as a special kibo. Pictures of such doubtful signs are kept in `log/minimap_sign` (UID masked, 40 at most); you can attach them to a report.
 - After three camps in a row without a fight it goes somewhere else. A camp where other kibo stand is left at once, and the log says so.
 - Turn on "Elites as well" to fight elites too (off by default): up to five times a day each, one gives about as much as six camps.
 - Leaves camps alone where the big map marks a special kibo nearby. If the icon of one shows on the way, the settings under [Special Kibo](#special-kibo) decide.
 - A fight only starts when every name plate in view was read and is an ordinary kibo. A plate that cannot be read stops the attacks in a fight as well.
 - The last picture before a strike is searched for plates of more sizes, up to those right beside the camera (particle sweep, plain kibo of the shiny hunt). What it finds can only hold the strike back. Known limit: a faded plate, or one behind the menu, the map or the edge of the picture, can still be missed.
+- A special kibo that its name plate tells at a camp (particle sweep, plain kibo of the shiny hunt) stops the strikes at once and is handled as you set it for special kibo, caught if you chose that, in the middle of a fight too. A special name alone, without the word SPECIAL or a marker, has to be read on a second picture first.
 - Moves on after 15 seconds at a camp without progress. On a slow computer it looks at a minimum number of pictures first.
 - By default the three highest-level characters fight, and your own squad is put back afterwards ("Use the combat squad").
 
@@ -291,9 +293,10 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Also sees species you have never caught (their name plate has no card icon, they are known by name), and goes for the ones missing from your codex first.
 - Species marked "(not in the wild)" in the options come only from eggs, evolution or events.
 - "Targeted Species / Boss Farm" keeps catching one species and its evolution line (e.g. 森彩灵蝶). Wild ones are only caught with cards, never attacked. Bosses have to be weakened first.
-- With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards. She looks for special kibo from the mount first; on the JP client nothing is cleared for now.
+- With "Farm Action" set to "Shiny hunt", the four butterfly species are cleared when they are surely plain, so they respawn. Everything else is caught with cards. She looks for special kibo from the mount first; on the JP client nothing is cleared for now. If all that keeps her from it is one name plate behind a button or at the edge of the picture, she turns the view once and reads again before it is a card.
 - With "Cheapest" as the card, a better one is used when the success rate is too low, up to blue.
 - No card is thrown at a rate of 0%: a better card is tried first; if it is still 0%, or the game says the HP or the level is too high, this kibo is left (a boss is weakened further). At a rate that cannot be read, one card at most.
+- Before every card for an ordinary kibo it looks whether a special one is in sight (its icon, its name plate, the word "SPECIAL"). If so, the ordinary one gets no more cards and the special one is handled as you set it for special kibo. That includes flash kibo, which have a plain name with "SPECIAL" above it. A mark of the last day on the big map only stops attacks, not cards. A 珍迹 kibo is told here by its name plate only, not by its icon. Cards thrown in minigame strongholds are not covered.
 - When 5 cards in a row come back without touching the same kibo, APC goes on to the next place. After more than 20 cards in a row without a catch, when their rates promised several, something is probably wrong: no more are thrown that day, and you get a message. Special kibo are counted apart. The number is a setting of Special Kibo, 0 never stops.
 - "Card Reserve" of each card is kept. Catching stops when cards run short.
 - With a full kibo box nothing can be caught and no egg hatched: no task throws cards any more, bosses are only beaten, the round of the collecting task ends at once, a special kibo is left where it is, and a message asks you to make room. APC looks again every two hours and goes on once there is room.

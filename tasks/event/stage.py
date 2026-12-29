@@ -468,7 +468,7 @@ class EventStageRun(EventStageCombat, CombatTeam):
                 stale = 0
             prev = seen
             # Cumulative clear tasks sit below the 3-star tasks on page_event_road
-            self.device.drag((720, 560), (720, 220), name='EVENT_ROAD_SCROLL')
+            self.device.drag((720, 560), (720, 220), name='EVENT_ROAD_SCROLL', slow=True)
             self.wait_until_stable(ClickButton(OCR_EVENT_ROAD_TASKS.area, name='EVENT_ROAD_TASKS'))
         logger.attr('EventClears', clears)
         self.ui_goto(page_event_stage)

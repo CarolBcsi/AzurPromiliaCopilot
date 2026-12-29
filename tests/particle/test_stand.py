@@ -168,7 +168,7 @@ def test_a_hold_that_belongs_to_no_plate_has_its_own_time(monkeypatch, overlooke
     monkeypatch.setattr(farm.ParticleFarm, 'field_plates_shown', lambda ui: [])
 
     def missed(ui, known):
-        ui._field_kibo_at = camp.now
+        ui._field_kibo_at = ui._field_missed_at = camp.now
         return 'overlooked'
 
     ui._field_kibo_at = began

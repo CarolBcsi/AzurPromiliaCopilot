@@ -311,18 +311,34 @@ class HomeOrder(HomeUI):
             down (bool): True to see the cards below, False to go back towards the top
 
         Returns:
-            int: How far the cards moved, 0 at the end of the board
+            int: How far the cards moved, 0 at the end of the board. A board that gives way and springs back is at its
+                end, one that shows nothing at all may have lost the drag: it gets a second one
+        """
+        for _ in range(2):
+            moved, seen = self._order_drag(down)
+            if moved or seen:
+                break
+        if not moved:
+            # Its callers stop there: the ends of one look after the other are not the same drag for ever
+            self.device.click_record_remove('ORDER_DRAG' if down else 'ORDER_DRAG_UP')
+        return moved
+
+    def _order_drag(self, down):
+        """
+        Returns:
+            tuple[int, bool]: How far the cards moved, and if the board was seen in motion
         """
         view = self.image_crop(ORDER_VIEW)
         before = [b.area[1] for b in self.match_multi(ORDER_MATERIAL, search=ORDER_VIEW)]
         if down:
-            self.device.drag((980, 520), (980, 270), name='ORDER_DRAG')
+            self.device.drag((980, 520), (980, 270), name='ORDER_DRAG', slow=True)
         else:
-            self.device.drag((980, 270), (980, 520), name='ORDER_DRAG_UP')
-        ORDER_BOARD.wait_until_still(self, view)
+            self.device.drag((980, 270), (980, 520), name='ORDER_DRAG_UP', slow=True)
+        seen = ORDER_BOARD.wait_until_still(self, view, late=Timer(0.8, count=3))
         after = [b.area[1] for b in self.match_multi(ORDER_MATERIAL, search=ORDER_VIEW)]
         if not before or not after:
-            return 0
+            # No card to tell by
+            return 0, True
         # the labels sit on a lattice of ORDER_ROW
         moved = (before[0] - after[0]) % ORDER_ROW
         if moved > ORDER_ROW - 10:
@@ -331,7 +347,7 @@ class HomeOrder(HomeUI):
         if moved:
             # a drag that moved the board is no stuck click; a traversal drags up and down a dozen times
             self.device.click_record_clear()
-        return moved
+        return moved, seen
 
     def order_top(self):
         """

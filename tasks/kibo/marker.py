@@ -92,6 +92,15 @@ MINIMAP_RIM = 53.
 # from this similarity on, so many px round her
 MINIMAP_NEAR_SIMILARITY = 0.64
 MINIMAP_NEAR = 20
+# The tip of a teleport statue beside her arrow came to 0.66 (12-29 20:34), a farm run stopped for it. The figure itself
+# is violet, and every second a yellow ring runs over it. The 31 weak matches with a real one on the recordings of 12-23
+# to 12-25, some half below her arrow, in the rain and at night, have at least 13 violet px within so many px round her,
+# but for one: that has 99 px of the ring round what matches. They are of two 星彩, of a 闪光 and of one that is not
+# told, none is surely an 异色 one. On that statue and the 20 other places of the map from 0.60 on there are 3 and 13
+# at most. Never did two looks in a row at a real one show no violet
+MINIMAP_NEAR_AROUND = 37
+MINIMAP_NEAR_VIOLET = 8
+MINIMAP_NEAR_RING = 25
 # So it is compared without the pixels of her arrow, too: with at least this share of it to be seen, its middle within
 # so many px of her, and as much blue and violet round her as it has, the ground of some places is violet all over. Of
 # 58 pictures of 12-23 and 12-25 with it there 19 are over the similarity and 28 over the doubt, the ring hides it every
@@ -340,6 +349,17 @@ class MinimapSpecial:
     # Screen centre of the figure on the minimap
     point: tuple
     similarity: float
+    # If it is a weak match next to her without any of the figure's violet and without the ring: something of the map,
+    # if other looks tell the same
+    plain: bool = False
+
+    @property
+    def weak(self):
+        """
+        Returns:
+            bool: If it counts only for who knows that one is about, or asks before an attack
+        """
+        return self.similarity < MINIMAP_SIMILARITY
 
     @property
     def offset(self):
@@ -433,6 +453,48 @@ def _on_arrow(image):
     return score, (x0 + dx + .5, y0 + dy + .5)
 
 
+def _around_her(image):
+    """
+    Returns:
+        tuple[np.ndarray, tuple[int, int]]: Where the figure lies next to her, and her place on the screen
+    """
+    x, y = (round(centre + off) for centre, off in zip(MINIMAP_CENTER, MINIMAP_CENTER_OFFSET))
+    r = MINIMAP_NEAR_AROUND
+    return image[y - r:y + r + 1, x - r:x + r + 1], (x, y)
+
+
+def is_minimap_violet(image):
+    """
+    Args:
+        image (np.ndarray): World HUD, RGB 1280x720
+
+    Returns:
+        bool: If something next to her on the minimap has the violet of the figure
+    """
+    return np.count_nonzero(_contrast(_around_her(image)[0]) > 15) >= MINIMAP_NEAR_VIOLET
+
+
+def _is_near_plain(image, point):
+    """
+    Args:
+        image (np.ndarray): World HUD, on the mount, RGB 1280x720
+        point (tuple[float, float]): Centre of a weak match next to her
+
+    Returns:
+        bool: If nothing round her is violet, and no ring runs over what matches
+    """
+    if is_minimap_violet(image):
+        return False
+    window, (x, y) = _around_her(image)
+    r = MINIMAP_NEAR_AROUND
+    dy, dx = np.mgrid[-r:r + 1, -r:r + 1]
+    red, green, blue = (window[..., n].astype(np.int16) for n in range(3))
+    # Her arrow has the colour of the ring
+    ring = ((red > 225) & (green > 120) & (red - blue > 60) & (np.hypot(dx, dy) > 11)
+            & (np.hypot(x + dx - point[0], y + dy - point[1]) <= 16))
+    return np.count_nonzero(ring) < MINIMAP_NEAR_RING
+
+
 @once_a_picture
 def minimap_special(image, near=False):
     """
@@ -444,7 +506,8 @@ def minimap_special(image, near=False):
         near (bool): A doubtful one on her arrow counts too: one is known to be about, or it is asked before an attack
 
     Returns:
-        MinimapSpecial | None:
+        MinimapSpecial | None: With `near` one may be `plain`: only when several looks tell the same is it taken
+            for nothing
     """
     (cx, cy), r = MINIMAP_CENTER, MINIMAP_RADIUS + 6
     x0, y0 = max(cx - r, 0), max(cy - r, 0)
@@ -452,6 +515,7 @@ def minimap_special(image, near=False):
     found = [_best(window, corner, MINIMAP_SCALES, margin=5)
              for corner in _candidates(window, MINIMAP_FIRST_SCALES, 1, MINIMAP_FIRST_CANDIDATES, FIRST_SIMILARITY)]
     score, (x, y) = max(found, default=(0., (0., 0.)))
+    plain = False
     if score < MINIMAP_SIMILARITY:
         if not is_riding(image):
             return None
@@ -466,7 +530,8 @@ def minimap_special(image, near=False):
             score, (x, y) = _best(window, corner, MINIMAP_SCALES, margin=MINIMAP_NEAR)
             if score < MINIMAP_NEAR_SIMILARITY:
                 return None
-    best = MinimapSpecial((x0 + x, y0 + y), score)
+            plain = bool(score < MINIMAP_SIMILARITY and _is_near_plain(image, (x0 + x, y0 + y)))
+    best = MinimapSpecial((x0 + x, y0 + y), score, plain)
     logger.info(f'Special kibo on the minimap: {best}')
     return best
 

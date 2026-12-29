@@ -657,6 +657,21 @@ class TestWalk:
         assert page.main.sell_guide_goods(guide=False, goods=goods_of(古力炉=True)) == 0
         assert page.main.sale_list_read and page.top == 15
 
+    @pytest.mark.parametrize('lost', [None, 0, 1])
+    def test_the_list_ends_before_the_place(self, monkeypatch, lost):
+        # Two drags that move nothing are its end, one of them may have got lost
+        page = SalePage(monkeypatch, self.LIST[:5])
+        slow = []
+
+        def on_drag(p1, p2):
+            slow.append(page.slow)
+            if len(slow) - 1 != lost:
+                page.top = min(page.top + 1, 3)
+        page.on_drag = on_drag
+        assert page.main.sell_guide_goods(guide=False, goods=goods_of(耀目的金麦=True)) == 0
+        assert page.main.sale_list_read and page.top == 3
+        assert slow == [True] * (3 + 2 + (lost is not None))
+
     def test_card_at_the_edge(self, monkeypatch):
         # 森镜木鼓 is in the lower row without its price, beside it 古力炉 of a later place: the next view reads it
         page = SalePage(monkeypatch, self.LIST, cut=True)

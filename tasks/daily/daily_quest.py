@@ -6,6 +6,7 @@ from tasks.base.page import page_activity
 from tasks.daily.activity import ActivityUI
 from tasks.daily.calls import ACTIVITY_FULL, claim_looks, claim_rests, is_late, quests_delay, quests_seen
 from tasks.daily.left import quests_left_tell
+from tasks.kibo.caught_count import quests_kibo_count
 
 
 class DailyQuest(ActivityUI):
@@ -47,6 +48,7 @@ class DailyQuest(ActivityUI):
         for row in quests:
             logger.info(f'Quest {tab}: {row}')
         DailyQuest.quests[tab] = quests
+        quests_kibo_count(self.config, quests)
         return points
 
     @alasio_task('DailyQuest')

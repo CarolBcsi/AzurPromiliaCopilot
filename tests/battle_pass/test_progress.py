@@ -96,6 +96,8 @@ def test_progress_read_whole_row(clock, monkeypatch):
         def click_record_clear(self):
             pass
 
+    counts = []
+    monkeypatch.setattr('tasks.battle_pass.progress.pass_kibo_count', lambda config, *shown: counts.append(shown))
     device = Row(clock)
     main = BattlePassProgress(config=Config('template', task='BattlePass'), device=device)
     # Already on the weekly tab
@@ -115,6 +117,8 @@ def test_progress_read_whole_row(clock, monkeypatch):
     assert {'BattlePassTask_1001203', 'BattlePassTask_1001205', 'BattlePassTask_1001204',
             'BattlePassTask_1001206', 'BattlePassTask_1001211'} <= names
     assert device.outside == 0
+    # 星结20只奇波 is claimed
+    assert counts == [(20, True)]
     # From the first card (the tab opened anew) to the end: two drags that do not move there
     assert all(p2[0] < p1[0] for p1, p2 in device.drags)
     assert len(device.drags) <= 5

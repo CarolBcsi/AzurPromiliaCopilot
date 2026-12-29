@@ -15,6 +15,7 @@ from alasio.base.timer import Timer, getnow
 from assets.map.bigmap.asset import BIGMAP_RARE_CARD
 from module import notify
 from module.base.button import Button
+from module.base.lang import game_lang, set_game_lang
 from module.base.server_day import SERVER_TZ
 from module.config.config import Config
 from module.exception import GameStuckError, RequestHumanTakeover
@@ -777,7 +778,21 @@ class TestGuard:
         assert main.rare_level() == 45
         seen.plates = [('闪光星云伊欧', (640, 300))]
         assert main.rare_level() == 0, 'a tag: cards only'
-        assert main.rare_beatable() is None
+        assert main.rare_beatable() is None and main._rare_level == 45, 'its bar is told by it'
+
+    @pytest.mark.parametrize('name, width', [('礼ュリ', 40), ('モフリーネ', 22)])
+    def test_level_of_a_name_not_read_right(self, main, seen, monkeypatch, name, width):
+        """JP 12-29: no level, so its bar would not have been known after a card hit it"""
+        sign = RareSign((640, 300), (620, 370), name, width=width)
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: (
+            [sign] if not hit or special_catch.is_rare_part(name) else []))
+        main._rare_level, seen.level = 0, 'Lv.55'
+        assert main.rare_level() == 0 and main.rare_beatable() is None and main._rare_level == 55
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [])
+        seen.bars, main._rare_awake = [(600, 200, 80, 4)], True
+        assert main.special_target() == ((640, 247), 'bar')
+        # Not the level of the kibo before
+        assert main.rare_beatable() is None and main._rare_level == 0
 
     def test_sign(self):
         assert RareSign((0, 0), (0, 0), '星云伊欧', width=29).is_plain
@@ -804,6 +819,26 @@ class TestNameSign:
 
     def test_read_again(self, plate):
         assert self.signs(hit=False) == 1
+
+    @pytest.mark.parametrize('name, known', [('jp_rare_name_known', True), ('jp_rare_name_unread', False)])
+    def test_on_its_plate(self, name, known):
+        """JP 12-29 16:33, the plate alone on black. The first text is one wrong letter on both, that tells nothing"""
+        plate = load(name)
+        image = np.zeros((720, 1280, 3), np.uint8)
+        image[300:300 + plate.shape[0], 600:600 + plate.shape[1]] = plate
+        before = game_lang()
+        set_game_lang('jp')
+        try:
+            found, = special_catch.guard_plates(image)
+            assert special_catch.is_rare_plate(image, found) is known and not rare_plates(image)
+            assert len(rare_plates(image, hit=False)) == known
+        finally:
+            set_game_lang(before)
+
+    def test_narrow_letters_are_not_hit(self):
+        # JP: on purpose, see is_plain
+        assert not RareSign((0, 0), (0, 0), 'モフリーネ', width=22).is_plain
+        assert RareSign((0, 0), (0, 0), 'モフリーネ', width=36).is_plain
 
     def test_nothing_is_hit_by_it(self, plate):
         assert not self.signs(hit=True) and not len(rare_plates(np.zeros((720, 1280, 3), np.uint8)))

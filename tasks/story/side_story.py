@@ -24,7 +24,7 @@ from module.turns import TurnLimit, time_up, turn_delay, turn_stopped
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_main, page_quest, page_time
 from tasks.daily.calls import quests_call
-from tasks.story.game_time import PX_PER_HOUR, TIMELINE_X, TIMELINE_Y, hours_ahead, window_hour
+from tasks.story.game_time import TIME_DRAGS, TIMELINE_X, TIMELINE_Y, TimeDrag, hours_ahead, window_hour
 from tasks.story.journal import JOURNAL_EMPTY, OCR_JOURNAL_EMPTY, QUEST_TAB
 from tasks.story.keywords import Quest
 from tasks.story.marker import quest_marker, tracker_image
@@ -63,9 +63,6 @@ SIDE_STORY_FILE = 'side_story'
 SIDE_COLOUR = -40
 # Brief dark grace period before tapping black-screen narration cutscenes
 SIDE_SCENE_DARK_GRACE = 6
-# Timeline drag settings: CloudWeb drag has a ~50 px activation deadzone before the timeline scrolls
-SIDE_TIME_DRAGS = 8
-SIDE_TIME_DEADZONE = 55.0
 # Only for a line whose step is not in the quest graph, the graph tells it for all others
 SIDE_NEXT_DAY_WORDS = ('第二天', '次日', '明日', '一天之后')
 # Side quest list on tab 长路余音 (same area as tasks/trial/trial.py)
@@ -585,8 +582,7 @@ class SideQuest(SideJournal, StoryQuest):
 
     def game_time_set(self, hour, force_advance=False, window=None):
         """
-        Move the game clock on to a whole hour with deadzone compensation and direction locking so
-        small 1-hour adjustments do not oscillate.
+        Move the game clock on to a whole hour, or into a window.
 
         Args:
             hour (int): 0 to 23
@@ -599,11 +595,8 @@ class SideQuest(SideJournal, StoryQuest):
         """
         logger.hr(f'Game time set {hour}:00', level=2)
         self.ui_ensure(page_time)
-        # Timeline scrolls under the fixed knob: negative dx (drag left) moves time forward
-        gain = -PX_PER_HOUR
-        deadzone = SIDE_TIME_DEADZONE
-        direction_known = False
-        for _ in range(SIDE_TIME_DRAGS):
+        drag = TimeDrag()
+        for _ in range(TIME_DRAGS):
             read = self.game_time_read()
             if read is None:
                 break
@@ -627,28 +620,15 @@ class SideQuest(SideJournal, StoryQuest):
                 self.game_time_close(TIME_CONFIRM)
                 logger.info(f'Game time set to {hour}:00')
                 return True
-            raw_dx = left * gain
-            dx = raw_dx + math.copysign(deadzone, raw_dx)
-            end = min(max(x + dx, TIMELINE_X[0]), TIMELINE_X[1])
-            actual_dx = end - x
-            self.device.drag((x, TIMELINE_Y), (end, TIMELINE_Y), point_random=(0, 0, 0, 0), name='TIME_DRAG')
+            end = min(max(x + drag.px(left), TIMELINE_X[0]), TIMELINE_X[1])
+            self.device.drag((x, TIMELINE_Y), (end, TIMELINE_Y), point_random=(0, 0, 0, 0), name='TIME_DRAG',
+                             slow=True)
             moved = self.game_time_read()
             if moved is None:
                 break
             change = hours_ahead(moved[1], now) - hours_ahead(chosen, now)
-            if abs(change) >= 0.5:
-                direction_known = True
-                eff_dx = actual_dx - math.copysign(min(deadzone, abs(actual_dx) * 0.5), actual_dx)
-                measured = eff_dx / change
-                sign = -1.0 if measured < 0 else 1.0
-                gain = sign * min(max(abs(measured), 30.0), 120.0)
-            elif not direction_known:
-                # Direction not yet established: try the opposite direction
-                gain = -gain
-            else:
-                # Direction is already known, drag was too short to overcome snap/deadzone: push further
-                deadzone = min(deadzone + 45.0, 180.0)
-            logger.attr('TimeDrag', f'{actual_dx:+.0f} px: {change:+.1f} h, {gain:.1f} px/h, dz={deadzone:.0f}')
+            drag.learn(end - x, change, end=hours_ahead(moved[1], now) < 1)
+            logger.attr('TimeDrag', f'{end - x:+.0f} px: {change:+.1f} h, {drag}')
         logger.warning(f'Game time could not be set to {hour}:00')
         self.game_time_close(TIME_CANCEL)
         return False

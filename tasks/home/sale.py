@@ -291,6 +291,21 @@ def sale_names(rows):
     return [sale_name(sale_text(row.ocr_text).partition('数量')[0]) for row in rows]
 
 
+def same_rows(rows, others):
+    """
+    Args:
+        rows (list[BoxedResult]):
+        others (list[BoxedResult]): Of the view before
+
+    Returns:
+        bool: If both views show the same goods at the same place. False if there is nothing to tell by: stacks of one
+            good alone look alike a row further on
+    """
+    names = sale_names(rows)
+    return len(set(names) & set(sale_order())) > 1 and names == sale_names(others) and all(
+        abs(row.box[1] - other.box[1]) <= 4 for row, other in zip(rows, others))
+
+
 def sale_place(rows, by_boost):
     """
     Args:
@@ -483,6 +498,8 @@ class HomeSale(HomeUI):
         # Views of the stock list read, the first one is on screen; sold stacks are counted apart, so a list with
         # nothing to sell ends after so many views instead of dragging until the repeated-click guard
         view = 1
+        # The rows before the last drag, and the drags in a row that left them where they were
+        shown, still = [], 0
         for _ in range(views + stacks):
             used = self.sale_used(skip_first=False, expected=used)
             image = self.device.image
@@ -517,14 +534,21 @@ class HomeSale(HomeUI):
                 if sold >= stacks:
                     break
                 self.device.screenshot()
+                shown, still = [], 0
                 continue
+            still = still + 1 if same_rows(rows, shown) else 0
+            if still >= 2:
+                logger.info('The stock list is at its end')
+                self.sale_list_read = True
+                break
+            shown = rows
             if not unread or view >= views:
                 logger.info('Every good that may go was read or passed' if not unread
                             else 'No guide goods to sell in the stock list')
                 self.sale_list_read = True
                 break
             x = (SALE_STOCK.area[0] + SALE_STOCK.area[2]) // 2
-            self.device.drag((x, 520), (x, 300), name='HOME_SALE_DRAG')
+            self.device.drag((x, 520), (x, 300), name='HOME_SALE_DRAG', slow=True)
             self.wait_until_stable(SALE_STOCK)
             # the views are counted, more of them than the click guard lets pass
             self.device.click_record_remove('HOME_SALE_DRAG')

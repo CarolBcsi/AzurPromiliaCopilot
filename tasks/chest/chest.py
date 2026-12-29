@@ -1532,7 +1532,8 @@ class ChestOpen(WorldInteract, World):
                     return row.current, row.total
             if self.is_list_bottom():
                 break
-            self.activity_list_scroll('down')
+            if not self.activity_list_scroll('down'):
+                break
         logger.warning('Weekly quest of the chests not found')
         return 0, 0
 

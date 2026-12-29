@@ -32,11 +32,16 @@ class Scroll:
     can not be held: the list is dragged the other way, by as far as the list moves for that distance of the
     thumb (SRC tasks/rogue/event/event.py:122 OptionScroll does the same by overriding position_to_screen()).
     The list is dragged with Control.drag, which holds still before the finger lifts, so it does not fling.
+
+    Attributes:
+        reached (bool): If the last set() got where it should. False if the list did not go there
     """
     color_threshold = 221
     drag_threshold = 0.05
     edge_threshold = 0.05
     edge_add = (0.3, 0.5)
+    # Drags in a row that bring the list no nearer, then set() ends
+    still_limit = 3
 
     def __init__(self, area, color, is_vertical=True, name='Scroll', drag_area=None):
         """
@@ -65,6 +70,7 @@ class Scroll:
         self.length = self.total / 2
         self.drag_interval = Timer(1, count=2)
         self.drag_timeout = Timer(5, count=10)
+        self.reached = False
 
     def __str__(self):
         return f'{self.__class__.__name__}({self.name})'
@@ -190,11 +196,14 @@ class Scroll:
         distance = (target - current) * (self.total - self.length) * self.total / max(self.length, 1)
         vector = (0, -distance) if self.is_vertical else (-distance, 0)
         p1, p2 = random_rectangle_vector(vector, self.drag_area)
-        main.device.drag(p1, p2, name=self.name)
+        # Slow: the game drops the begin of a normal drag, up to 180 px of it, so a short one often does nothing. Of 180
+        # px a normal drag moved the list by 0 to 155 px, a slow one by 137 to 165 (JP 12-29, 48 of each)
+        main.device.drag(p1, p2, name=self.name, slow=True)
 
     def set(self, position, main, random_range=(-0.05, 0.05), distance_check=True, skip_first_screenshot=True):
         """
-        Set scroll to a specific position.
+        Set scroll to a specific position. A list that comes no nearer in `still_limit` drags stays where it is: see
+        `reached` afterwards, and do not ask for the same position again and again.
 
         Args:
             position (float, int): 0 to 1.
@@ -210,6 +219,9 @@ class Scroll:
         self.drag_interval.clear()
         self.drag_timeout.reset()
         dragged = 0
+        # Distance to go before the nearest drag so far, and the drags since that came no nearer
+        nearest = None
+        still = 0
         # A position between the ends is reached within drag_threshold, an end only at the end
         threshold = self.drag_threshold
         if position <= self.edge_threshold:
@@ -219,11 +231,11 @@ class Scroll:
             random_range = self.edge_add
             threshold = self.edge_threshold
 
-        reached = False
+        self.reached = False
         for _ in main.loop(skip_first=skip_first_screenshot):
             current = self.cal_position(main)
             if abs(position - current) < threshold:
-                reached = True
+                self.reached = True
                 break
             if self.length:
                 self.drag_timeout.reset()
@@ -235,13 +247,24 @@ class Scroll:
                     continue
 
             if self.drag_interval.reached():
+                # Nearer is by 3% of a page, ~13 px of the activity list, and by a pixel of the thumb at least
+                step = max(self.length * 0.03, 1) / max(self.total - self.length, 1)
+                distance = abs(position - current)
+                if nearest is None or distance < nearest - step:
+                    nearest = distance
+                    still = 0
+                else:
+                    still += 1
+                if still >= self.still_limit:
+                    logger.info(f'{self.name} stays at {current:.2f} after {still} drags, {position} not reached')
+                    break
                 self.drag(main, current, position, random_range=random_range, distance_check=distance_check)
                 self.drag_interval.reset()
                 dragged += 1
 
-        if dragged and reached:
-            # The drags got the thumb there: progress, not a click repeated on a stuck screen. A long list takes
-            # more drags than GameTooManyClickError allows; a set that never gets there keeps them in the record
+        if dragged:
+            # A long list takes more drags than GameTooManyClickError allows, each of them is progress. Drags without
+            # any end after `still_limit` here
             main.device.click_record_remove(self.name)
 
         return dragged

@@ -3,7 +3,8 @@ import math
 import pytest
 
 from module.config.config import Config
-from tasks.story.game_time import GameTime
+from tasks.story.game_time import PX_PER_HOUR, TIME_DRAG_LOST, GameTime, TimeDrag
+from tasks.story.side_story import SideQuest
 from tests.sim import SimDevice
 
 
@@ -13,14 +14,17 @@ class TimeDialog(SimDevice):
     -1 when the timeline scrolls under a fixed knob; whole hours from the next one on, 24 at most
     """
 
-    def __init__(self, clock, now=6 + 28 / 60, px_per_hour=51.3, sign=1):
+    def __init__(self, clock, now=6 + 28 / 60, px_per_hour=51.3, sign=1, lost=0):
+        self.lost = lost
         self.now, self.px_per_hour, self.sign = now, px_per_hour, sign
         self.first = math.ceil(now)
         self.chosen = self.first
         super().__init__(clock)
 
     def on_drag(self, p1, p2):
-        hours = round(self.sign * (p2[0] - p1[0]) / self.px_per_hour)
+        way = p2[0] - p1[0]
+        way = math.copysign(max(abs(way) - self.lost, 0), way)
+        hours = round(self.sign * way / self.px_per_hour)
         self.chosen = min(max(self.chosen + hours, self.first), self.first + 23)
 
 
@@ -40,6 +44,10 @@ class SimTime(GameTime):
         self.closed = button.name
 
 
+class SideTime(SimTime, SideQuest):
+    game_time_set = SideQuest.game_time_set
+
+
 def sim(clock, **kwargs):
     device = TimeDialog(clock, **kwargs)
     return device, SimTime(Config('template'), device=device)
@@ -51,14 +59,59 @@ class TestGameTimeSet:
         assert main.game_time_set(10)
         assert device.chosen == 10
         assert main.closed == 'TIME_CONFIRM'
-        assert len(device.drags) == 1, 'one drag of the measured px per hour'
+        # The first one tells that the knob follows the finger here
+        assert len(device.drags) <= 3
 
     def test_scrolling_timeline(self, clock):
-        # The timeline moves under a fixed knob: the first drag goes the wrong way, its measure turns the next one
-        device, main = sim(clock, sign=-1)
+        # The timeline moves under a fixed knob, as on JP and on the cloud game
+        device, main = sim(clock, sign=-1, lost=25)
         assert main.game_time_set(10)
-        assert device.chosen == 10
+        assert device.chosen == 10 and len(device.drags) == 1
         assert main.closed == 'TIME_CONFIRM'
+
+    @pytest.mark.parametrize('sign', [1, -1])
+    @pytest.mark.parametrize('lost', [0, 10, 25, 43, 60, 90, 130])
+    @pytest.mark.parametrize('hour', [8, 9, 10])
+    def test_the_begin_of_a_drag_is_lost(self, clock, sign, lost, hour):
+        # An hour is 51 px, less than what the game may drop: the drag was turned round for ever
+        device, main = sim(clock, sign=sign, lost=lost)
+        assert main.game_time_set(hour)
+        assert device.chosen == hour and device.slow
+        assert main.closed == 'TIME_CONFIRM'
+
+    @pytest.mark.parametrize('sign', [1, -1])
+    @pytest.mark.parametrize('lost', [0, 10, 25, 43, 60, 90, 130])
+    @pytest.mark.parametrize('hour', [8, 9, 10])
+    def test_side_quest(self, clock, sign, lost, hour):
+        device = TimeDialog(clock, sign=sign, lost=lost)
+        main = SideTime(Config('template'), device=device)
+        assert main.game_time_set(hour)
+        assert device.chosen == hour and device.slow
+
+    @pytest.mark.parametrize('px_per_hour', [34, 51.3, 77])
+    @pytest.mark.parametrize('lost', [10, 43, 90])
+    @pytest.mark.parametrize('hour', [7, 8, 14, 18, 23, 1])
+    def test_far_hours(self, clock, px_per_hour, lost, hour):
+        # The timeline scrolls under a fixed knob, as seen on the cloud game, maybe not at the pace of the finger
+        device = TimeDialog(clock, sign=-1, lost=lost, px_per_hour=px_per_hour)
+        main = SideTime(Config('template'), device=device)
+        assert main.game_time_set(hour)
+        assert device.chosen % 24 == hour
+
+    @pytest.mark.parametrize('side', [False, True])
+    def test_the_end_of_the_timeline_teaches_nothing(self, clock, side):
+        # JP 12-29: 314 px back moved one hour, the next whole hour is the first one there is. 180 px were taken for
+        # lost and four more drags put that right
+        device = TimeDialog(clock, sign=-1, lost=25)
+        main = (SideTime if side else SimTime)(Config('template'), device=device)
+        drag = TimeDrag()
+        drag.learn(314, -1, end=True)
+        assert drag.way == -1 and drag.lost == TIME_DRAG_LOST and drag.gain == PX_PER_HOUR
+        # From the evening back to the first hour, and on from there
+        device.chosen = 9
+        assert main.game_time_set(7) and device.chosen == 7
+        assert main.game_time_set(12) and device.chosen == 12
+        assert len(device.drags) <= 3
 
     def test_after_midnight(self, clock):
         # 22:10, a step that goes on from 1 o'clock: three hours on, past midnight

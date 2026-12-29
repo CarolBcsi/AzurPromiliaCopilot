@@ -30,7 +30,7 @@ that can win a spot it lost before; shared code (approach, start row, squad) rai
 # 12-27: flowers near the edge of the board are walked to, a run ends metres past them and outside of it (6)
 # 12-28: the large mark of a mole right beside her is read (24)
 SOLVER_VERSION = {
-    2: 5, 3: 2, 5: 2, 6: 2, 7: 2, 12: 3, 13: 3, 14: 4, 16: 4, 19: 4, 23: 4, 24: 5, 26: 5, 28: 3, 29: 2, 35: 2,
+    2: 5, 3: 2, 5: 2, 6: 2, 7: 2, 12: 3, 13: 3, 14: 5, 16: 4, 19: 4, 23: 4, 24: 5, 26: 5, 28: 3, 29: 2, 35: 2,
 }
 # Types with a fight: a higher 星识等级 is worth another try
 FIGHT_TYPES = (3, 12, 13, 23, 28, 29)

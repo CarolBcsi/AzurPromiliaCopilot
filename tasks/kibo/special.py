@@ -21,6 +21,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.base.frames import save_frame
 from module.base.lang import game_lang
 from module.base.words import has_any_word
 from module.exception import SCHEDULER_ERRORS
@@ -28,9 +29,9 @@ from module.turns import turn_stopped
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
 from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.marker import (
-    MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, marker_bearing,
-    marker_turn, minimap_special, rare_markers, special_markers)
-from tasks.kibo.shiny import RARE_SPECIES, is_rare_name  # noqa: F401 (for the modules that take both from here)
+    MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, is_minimap_violet,
+    marker_bearing, marker_turn, minimap_special, rare_markers, special_markers)
+from tasks.kibo.shiny import RARE_SPECIES, is_rare_name, is_shiny_name  # noqa: F401 (some take it from here)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.kibo.special_record import ELITE_NEAR, SpecialPlaces, elite_at
 from tasks.kibo.special_ride import SpecialRideLog
@@ -79,6 +80,11 @@ CLEAR_WATCH = 4.
 CLEAR_FRAMES = 5
 CLEAR_SECONDS = 90
 CLEAR_METRES = 30.
+# Pictures of a weak match of the figure next to her (MinimapSpecial.weak), log/minimap_sign: to learn what they are.
+# One in so many seconds, and the newest so many
+WEAK_APART = 30.
+WEAK_FOLDER = 'minimap_sign'
+WEAK_KEEP = 40
 # Clients whose marker was seen in recordings: on another one a scan that saw nothing says nothing
 SCAN_CLIENTS = ('cn',)
 # The looks of the way here prove the same without a stop (is_special_seen_clear). Closer than about 12 m the marker is
@@ -157,6 +163,9 @@ _LEFT = []
 _RARE_LEFT = []
 # The same of the signs seen for one look only
 _ONCE = []
+# The same of the ones that a plate told and that were gone in the catch: without their marker that is no proof. Nothing
+# is struck there and no plate starts another search for a while, a marker that shows is one to go to
+_PLATE_GONE = []
 # When a look from the mount for one of these found nothing, time.time()
 _ONCE_EMPTY = []
 
@@ -407,6 +416,8 @@ class SpecialWatch(SpecialRideLog):
     _special_once_at = 0.
     # (time, plane, position) of the last mount scan without a marker
     _special_clear = None
+    # time.time() of the last picture of special_weak_keep()
+    _special_weak_at = 0.
     # Looked for places to go back to, once per task object
     _special_went_back = False
     # How the last try of the last reaction ended, SpecialKiboCatch._special_end
@@ -633,7 +644,8 @@ class SpecialWatch(SpecialRideLog):
 
         Returns:
             bool: If a special kibo is near: its marker, its figure on the minimap or its plate on this screenshot, one
-                that was left near here, one seen for one look and not looked at again, or one the big map showed
+                that was left near here or gone in the catch, one seen for one look and not looked at again, or one the
+                big map showed
         """
         from tasks.combat.field import SPECIAL_KIBO_AGE, SPECIAL_KIBO_METRES
         from tasks.stroll.census import special_kibo_near
@@ -647,7 +659,9 @@ class SpecialWatch(SpecialRideLog):
             return False
         if census:
             self.rare_look()
-        return is_special_left(plane, here) or census and (self.rare_near() or special_kibo_near(
+        if is_special_left(plane, here) or is_special_left(plane, here, rows=_PLATE_GONE):
+            return True
+        return census and (self.rare_near() or special_kibo_near(
             self.config, plane, here, metres=SPECIAL_KIBO_METRES, since=time.time() - SPECIAL_KIBO_AGE)) is not None
 
     # Place of the 珍迹 kibo this run saw, (plane, x, z)
@@ -1287,6 +1301,73 @@ class SpecialWatch(SpecialRideLog):
             logger.info(f'Special kibo: tried before, but {again:.0f} m off where it shows now, once more')
         return self._special_react(lambda catcher: catcher.special_all(sight)) in ('caught', 'gone')
 
+    def special_plate_spot(self, name, bearing, word=False):
+        """
+        React to a special kibo that is known by its plate, as the player set it: looked at for its marker first, that
+        leads to it. Without one it is searched for around here. In a fight too, like a marker seen in one. For tasks
+        with FieldCombat, it lets go of every button first.
+
+        Args:
+            name (str): On the plate. 'SPECIAL' for a bar, which has no name, and with `word`
+            bearing (float | None): World bearing of the plate, None if it is not known
+            word (bool): If the word SPECIAL was read, whatever the name below it is
+
+        Returns:
+            str: 'caught', 'gone' or 'left', now or a while ago. That it is gone is no proof here: without its marker
+                its place is not known, and it may stand behind something
+
+        Pages:
+            in: page_main
+            out: page_main, on foot
+        """
+        self.control_release()
+        rare = not word and is_rare_name(name) and not is_shiny_name(name)
+        plane, here = self.minimap.plane, self.minimap.position
+        if not rare and (is_special_left(plane, here) or is_special_left(plane, here, rows=_PLATE_GONE)):
+            # Its marker need not show for the second visit: CatchCards is for one kibo, not for each visit. A 珍迹 one
+            # has a list of its own
+            logger.info(f'Special kibo on the plate: {name}, left a while ago')
+            return 'left'
+        self._special_ended = ''
+        # A look round turned on while the plate was read
+        self.joystick.camera_rest()
+        if bearing is not None and not self.camera_set(bearing, threshold=10):
+            # A lock-on that is still on may hold the view
+            logger.info(f'Special kibo on the plate: the view did not turn to {bearing:.0f}')
+        self.device.screenshot()
+        # One left on the way here is another one, and nobody took it
+        self.special_sight, since = None, time.time()
+        self.special_look_now()
+        self.control_release()
+        if rare and self.special_sight is None:
+            # A 珍迹 one has no such marker. With one it is a 星彩 one of its species, its tag was misread
+            return self._special_plate_end(self.handle_rare_plate(name))
+        if (self.special_sight is None and self.special_once is None and self._special_sign_at < since
+                and not word and not is_shiny_name(name) and self.is_rare_only()):
+            # A bar has no name, and what is known here is the 珍迹 beside it: no other one to search for
+            logger.info('Only a 珍迹 kibo is known here, no special one to search for')
+            return 'left'
+        if self.special_sight is None:
+            # The plate was the second sign: it is searched for, and rests here if it is not found
+            self.special_once = None
+        return self._special_plate_end(self.handle_special_marker())
+
+    def _special_plate_end(self, over):
+        return 'left' if not over else 'caught' if self._special_ended == 'caught' else 'gone'
+
+    def special_plate_gone(self, plane, position):
+        """
+        One that its plate told was gone in the catch (special_plate_spot())
+        """
+        special_left_add(plane, position, rows=_PLATE_GONE)
+
+    def is_special_plate_gone(self):
+        """
+        Returns:
+            bool: If one that its plate told was gone in the catch near here, a while ago
+        """
+        return is_special_left(self.minimap.plane, self.minimap.position, rows=_PLATE_GONE)
+
     def special_clear_scan(self):
         """
         Look whether a special kibo is near: get on the mount, which makes the game search farther than on foot
@@ -1311,29 +1392,74 @@ class SpecialWatch(SpecialRideLog):
             self.mount_set(False)
         if not self.mount_set(True):
             return False
-        seen, frames = None, 0
+        seen, frames, plain, violet = None, 0, None, False
+        # Looks that show another picture than the one before: a stream may stand still
+        fresh, before = 0, None
         quiet = Timer(FIGHT_HIDES).start()
         for _ in self.loop(timeout=CLEAR_WATCH + FIGHT_HIDES):
             if self.is_in_main():
                 if self.is_special_hidden():
                     break
                 frames += 1
+                pixels = self.device.image[::24, ::24].copy()
+                fresh += before is None or not np.array_equal(pixels, before)
+                before = pixels
                 seen = seen or self.special_look(interval=0., fight=True) or self.is_special_once()
                 figure = None if seen else minimap_special(self.device.image, near=True)
+                self.special_weak_keep(figure)
+                if figure is not None and figure.plain:
+                    plain, figure = figure, None
+                # Something of the map only if no look has the violet: the ring hides that half of the time
+                violet = violet or not seen and is_minimap_violet(self.device.image)
+                if plain is not None and violet:
+                    figure = figure or plain
                 if figure is not None:
-                    # Right next to her, where no marker shows. A doubtful one on one picture: a sign for who asks after
-                    # the scan too, and like every one seen once it is looked at again before it counts as a kibo
-                    seen, self._special_sign_at, self._special_clear = True, time.time(), None
-                    self.special_once, self.special_sight = self.special_sight_of(figure, on_minimap=True), None
-                    self._special_once_at = time.time()
+                    seen = True
+                    self._special_scan_sign(figure)
             if seen or quiet.reached() and frames >= CLEAR_FRAMES and not self._special_hits:
                 break
+        # Before she gets off, which takes a moment too
+        short = bool(self._special_hits) or not quiet.reached() or frames < CLEAR_FRAMES
+        if plain is not None and not seen and (short or fresh < CLEAR_FRAMES):
+            # Too few looks to tell that it is something of the map
+            seen = True
+            self._special_scan_sign(plain)
         self.ensure_on_foot()
-        if seen or self._special_hits or not quiet.reached() or frames < CLEAR_FRAMES:
+        if seen or short:
             return False
         self._special_clear = (time.time(), self.minimap.plane, self.minimap.position)
+        if plain is not None:
+            logger.info(f'小地图上的疑似标记不是特殊奇波，看了 {frames} 次都没有它的颜色 / '
+                        f'No special kibo on the minimap, none of {frames} looks has its colour: {plain}')
         logger.info('No special kibo within reach of the mount scan')
         return True
+
+    def _special_scan_sign(self, figure):
+        """
+        Right next to her, where no marker shows. A doubtful one on one picture: a sign for who asks after the scan too,
+        and like every one seen once it is looked at again before it counts as a kibo
+
+        Args:
+            figure (MinimapSpecial): On a picture of special_clear_scan()
+        """
+        self._special_sign_at, self._special_clear = time.time(), None
+        self.special_once, self.special_sight = self.special_sight_of(figure, on_minimap=True), None
+        self._special_once_at = time.time()
+
+    def special_weak_keep(self, figure):
+        """
+        Keep the picture of a weak match next to her, real or not
+
+        Args:
+            figure (MinimapSpecial | None): On this screenshot
+        """
+        if figure is None or not figure.weak or time.time() - self._special_weak_at < WEAK_APART:
+            return
+        self._special_weak_at = time.time()
+        (x, y), what = figure.point, 'plain' if figure.plain else 'colour'
+        file = save_frame(self.device.image, WEAK_FOLDER, f'{figure.similarity:.2f}_{what}_{x:.0f}_{y:.0f}',
+                          keep=WEAK_KEEP, quick=True)
+        logger.info(f'Weak sign on the minimap, {"nothing" if figure.plain else "something"} of its colour: {file}')
 
     def is_special_clear(self):
         """

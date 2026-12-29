@@ -526,7 +526,7 @@ The quest log opens from the note icon of the world HUD or 任务 of the main me
 The dialog 时间调整 is the sun next to the level of the main menu, 取消 closes it.
 """
 from assets.story.quest.asset import QUEST_CHECK  # noqa: E402
-from assets.story.time.asset import TIME_CANCEL, TIME_CHECK  # noqa: E402
+from assets.story.time.asset import TIME_CANCEL  # noqa: E402
 
 MAIN_GOTO_QUEST = ClickButton((41, 165, 74, 194), name='MAIN_GOTO_QUEST')
 MENU_GOTO_QUEST = ClickButton((733, 23, 764, 50), name='MENU_GOTO_QUEST')
@@ -536,7 +536,9 @@ page_quest = Page(QUEST_CHECK)
 page_main.link(MAIN_GOTO_QUEST, destination=page_quest)
 page_menu.link(MENU_GOTO_QUEST, destination=page_quest)
 page_quest.link(MENU_CLOSE, destination=page_main)
-page_time = Page(TIME_CHECK)
+# Not by its words 左右拖动调整时间: they are half transparent, over grass and trees they were not known and the
+# dialog stayed open (JP 12-29)
+page_time = Page(TIME_CANCEL)
 page_menu.link(MENU_GOTO_TIME, destination=page_time)
 page_time.link(TIME_CANCEL, destination=page_menu)
 

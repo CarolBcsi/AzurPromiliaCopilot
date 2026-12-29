@@ -157,6 +157,42 @@ class TestNextToHer:
         assert minimap_special(load_screenshot(scene), near=True) is None
 
 
+class TestWeak:
+    """Another icon of the map beside her arrow (12-29 20:34, the tip of a teleport statue)"""
+    HER = (133, 113)
+
+    @pytest.fixture(autouse=True)
+    def on_the_mount(self, monkeypatch):
+        monkeypatch.setattr(marker_module, 'is_riding', lambda image: True)
+
+    @pytest.mark.parametrize('icon', ['086b04a0a8a8fc67', 'b7cc3c06d691aedf'])
+    def test_something_of_the_map_is_plain(self, monkeypatch, icon):
+        scene = load_screenshot('base/world_day.webp')
+        with monkeypatch.context() as m:
+            m.setattr(marker_module, 'MARKER_ICON', f'assets/map/icons/{icon}.webp')
+            colour = marker_template(.29, marker_module.MARKER_ICON)[0]
+            m.setattr('tests.kibo.test_marker.marker_template', lambda scale: (colour, None))
+            image = draw(scene, (self.HER[0] - 10, self.HER[1] - 10), scale=.29, text='')
+        found = minimap_special(image, near=True)
+        assert found is not None and found.weak and found.plain
+        # Not even a sign without `near`
+        assert minimap_special(image) is None
+
+    @pytest.mark.parametrize('scene', ['base/world_day.webp', 'base/world_night.webp', 'chest/above.webp'])
+    @pytest.mark.parametrize('dx, dy', [(12, -2), (-9, 5), (2, -14), (-15, -15)])
+    def test_the_figure_never_is(self, scene, dx, dy):
+        point = self.HER[0] + dx, self.HER[1] + dy
+        for opacity in (.7, .85, 1.):
+            image = draw(load_screenshot(scene), point, scale=.29, text='', opacity=opacity)
+            assert marker_module.is_minimap_violet(image)
+            found = minimap_special(image, near=True)
+            assert found is None or not found.plain
+        assert not marker_module.is_minimap_violet(load_screenshot(scene))
+        # Below the ring nothing is violet, the ring tells that something is there
+        cv2.circle(image, point, 15, (255, 215, 90), -1, cv2.LINE_AA)
+        assert not marker_module._is_near_plain(image, point)
+
+
 class TestSide:
     @pytest.mark.parametrize('point, side', [
         ((640, 360), ''), ((800, 200), ''), ((502, 141), 'up'), ((227, 360), 'left'), ((1053, 340), 'right'),
