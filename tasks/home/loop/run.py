@@ -124,6 +124,74 @@ class HomeLoopRun(HomeLoopNotes):
     Production
     """
 
+    def loop_produce_batches(self, day):
+        batches = {}
+        for key, amount in day.start:
+            recipe = day.catalog.recipes[key]
+            # the kitchen and the mill have tasks of their own, 木炭 of another wood is not told apart by the hands
+            if recipe.building not in STATION_TASKS and '#' not in key:
+                batches.setdefault(recipe.building, []).append((HomeProduct.find(recipe.product), amount))
+        return batches
+
+    def loop_produce_looks(self, day):
+        """
+        Production recipe cards covering raw/blind materials whose stock was never read or is stuck in doubt,
+        breaking the deadlock where unread materials prevent recipes from being planned.
+
+        Returns:
+            dict[int, list[HomeProduct]]: HomeBuilding id -> recipes to inspect on this visit
+        """
+        blind = set(day.blind)
+        if not blind:
+            return {}
+        now = time.time()
+        cards = []
+        for key, recipe in day.catalog.recipes.items():
+            if recipe.building in STATION_TASKS or '#' in key:
+                continue
+            product = HomeProduct.find_or_none(recipe.product)
+            if product is None:
+                continue
+            if now - self.loop_state.looks.get(f'p:{product.id}', 0) <= LOOK_SHORT:
+                continue
+            items = {item for item, _ in recipe.materials if item in blind}
+            if items:
+                cards.append((items, recipe.building, product))
+        out = {}
+        picked = 0
+        while picked < LOOKS and cards:
+            items, building, product = max(cards, key=lambda card: (len(card[0]), -card[2].id))
+            if not items:
+                break
+            out.setdefault(building, []).append(product)
+            picked += 1
+            cards = [(rest - items, b, p) for rest, b, p in cards if p is not product]
+        return out
+
+    def loop_look_station(self, building, tile, recipes):
+        """
+        Open a production building to read material/product stocks on blind recipe cards without starting a batch.
+
+        Pages:
+            in: page_home_building
+            out: page_home_building
+        """
+        from tasks.base.page import page_home_building
+        self.loop_station = building.id
+        try:
+            self.produce_open_tile(building, tile)
+            finish = self.panel_finish_times()
+            for recipe in recipes:
+                self.loop_state.looks[f'p:{recipe.id}'] = int(time.time())
+                if self.produce_select(building, recipe):
+                    needs = [m[2] for m in recipe.materials] + [c[0][2] for c in recipe.choices]
+                    if (card := self.panel_card(needs)) is not None:
+                        self.loop_card(building, recipe, 0, card[0], card[1])
+        finally:
+            self.loop_station = 0
+        self.ui_goto(page_home_building)
+        return finish
+
     def produce_rest(self, reserves, reserve):
         finish = super().produce_rest(reserves, reserve)
         if not self.loop_leads():
@@ -134,17 +202,36 @@ class HomeLoopRun(HomeLoopNotes):
         day = self.loop_work()
         if day is None:
             return finish
-        batches = {}
-        for key, amount in day.start:
-            recipe = day.catalog.recipes[key]
-            # the kitchen and the mill have tasks of their own, 木炭 of another wood is not told apart by the hands
-            if recipe.building not in STATION_TASKS and '#' not in key:
-                batches.setdefault(recipe.building, []).append((HomeProduct.find(recipe.product), amount))
-        if not batches:
+        looks = self.loop_produce_looks(day)
+        batches = self.loop_produce_batches(day)
+        if not batches and not looks:
             return finish
         logger.hr('Loop production', level=1)
         self.building_list_open()
         slots = self.building_layout().slots_of
+        looked_finish = {}
+        if looks:
+            logger.attr('LoopProduceLooks', {
+                HomeBuilding.find(b).cn: [r.cn for r in recipes] for b, recipes in looks.items()
+            })
+            for ident in sorted(looks, key=lambda b: (slots(b) or [99])[0]):
+                building = HomeBuilding.find(ident)
+                tile = self.building_goto(building) or self.building_find(building)
+                if tile is None:
+                    logger.warning(f'{building.cn} is not in the building list')
+                    for recipe in looks[ident]:
+                        self.loop_state.looks[f'p:{recipe.id}'] = int(time.time())
+                    continue
+                looked_finish[ident] = self.loop_timed(
+                    f'station:{ident}',
+                    lambda b=building, t=tile, r=looks[ident]: self.loop_look_station(b, t, r),
+                )
+            day = self.loop_work()
+            if day is not None:
+                batches = self.loop_produce_batches(day)
+        for ident, times in looked_finish.items():
+            if ident not in batches:
+                finish += times
         for ident in sorted(batches, key=lambda b: (slots(b) or [99])[0]):
             building = HomeBuilding.find(ident)
             tile = self.building_goto(building) or self.building_find(building)
@@ -556,6 +643,24 @@ class HomeLoopRun(HomeLoopNotes):
         return any(state.count(key) != 0 or state.pending.get(key, 0) > begun[key]
                    for key in (f'common_item:{food.id}' for food in foods))
 
+    def loop_mill_looks(self):
+        """
+        Mill recipes whose plain input crop or plain output flour was never read or is stuck in doubt,
+        so HomeMill can re-read them on a visit instead of leaving them excluded from planning.
+        """
+        state, now = self.loop_state, time.time()
+        out = []
+        for flour in mill_recipes():
+            key = f'm:{flour.outputs[0]}'
+            if now - state.looks.get(key, 0) <= LOOK_SHORT:
+                continue
+            keys = (f'common_item:{flour.inputs[0]}', f'common_item:{flour.outputs[0]}')
+            if any((c := state.counts.get(k)) is None or c.doubt is not None for k in keys):
+                out.append(flour)
+                if len(out) >= LOOKS:
+                    break
+        return out
+
     def loop_mill(self, batches):
         """
         Grind what the plan wants.
@@ -569,10 +674,18 @@ class HomeLoopRun(HomeLoopNotes):
         logger.hr('Loop milling', level=1)
         self.mill_started, self.mill_more = [], False
         needs_save(self.config, 'mill', {})
-        if MILL in batches:
+        looks = self.loop_mill_looks()
+        if MILL in batches or looks:
             if not self.mill_open():
                 return None
-            self.loop_rows(batches[MILL], self.loop_flour, task='HomeMill')
+            if looks:
+                logger.attr('LoopMillLooks', [f.cn for f in looks])
+                for flour in looks:
+                    self.loop_state.looks[f'm:{flour.outputs[0]}'] = int(time.time())
+                    self.mill_card(flour, guide=True, high=False, plain=True)
+                batches = self.loop_batches('HomeMill') or batches
+            if MILL in batches:
+                self.loop_rows(batches[MILL], self.loop_flour, task='HomeMill')
             self.device.screenshot()
             self.panel_finish_times()
         return self.loop_left(MILL)
