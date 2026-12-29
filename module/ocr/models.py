@@ -156,45 +156,6 @@ class OcrModel:
             return '', 0.
         return txts[0], float(result.scores[0])
 
-    def rec_digits(self, image):
-        """
-        Recognize one numeric line by restricting CTC greedy decoding to `{blank, '0'..'9'}`.
-        Avoids full-vocabulary misreads such as '77' -> '刀' when the glyph itself carries clear digit probability.
-
-        Args:
-            image (np.ndarray): RGB image of a single line
-
-        Returns:
-            tuple[str, float]: (digits, min_char_score), ('', 0.) if no digits are decoded
-        """
-        recognizer = self.engine._load_rec_model()
-        height, width = image.shape[:2]
-        if height <= 0 or width <= 0:
-            return '', 0.
-        _, model_height, model_width = recognizer.rec_image_shape[:3]
-        batch = recognizer.resize_norm_img(image, max(model_width / model_height, width / height))[None]
-        with self._lock:
-            output = recognizer.session(batch.astype(np.float32))[0]
-        vocab = recognizer.postprocess_op.character
-        digit_indices = getattr(self, '_digit_indices', None)
-        if digit_indices is None:
-            digit_indices = [0] + [i for i, ch in enumerate(vocab) if ch in '0123456789']
-            self._digit_indices = digit_indices
-        sub = output[:, digit_indices]
-        preds = sub.argmax(axis=1)
-        chars = []
-        probs = []
-        prev = 0
-        for step, pick in enumerate(preds):
-            pick = int(pick)
-            if pick != 0 and pick != prev:
-                chars.append(vocab[digit_indices[pick]])
-                probs.append(float(sub[step, pick]))
-            prev = pick
-        if not chars:
-            return '', 0.
-        return ''.join(chars), min(probs)
-
     def rec_among(self, image, lines):
         """
         How well each of the lines fits a text line, the same model as rec(). rec() takes the best character at each

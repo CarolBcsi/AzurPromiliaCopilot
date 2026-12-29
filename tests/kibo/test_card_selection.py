@@ -1,7 +1,10 @@
 """A lost tray must not masquerade as confirmed card exhaustion."""
+import itertools
+import time
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+import numpy as np
 import pytest
 
 from tasks.combat.boss_catch import BossCatchOutcome
@@ -404,33 +407,101 @@ def test_unreadable_higher_priority_slot_still_blocks_downgrade():
     ui_best.device.click.assert_not_called()
 
 
-def test_digit_ocr_falls_back_to_rec_digits_when_full_vocab_misreads_glyph(monkeypatch):
-    import numpy as np
+@pytest.mark.parametrize('text', ['刀', 'MAX', '-', '售罄'])
+def test_text_without_a_digit_stays_0_for_every_number(monkeypatch, text):
+    # The digits alone, asked for where both pictures of a count gave none: 20 right, 589 wrong (recorded counts,
+    # blurred and moved). A price, a key or a count is no guess
     from module.ocr import ocr as ocr_mod
 
+    monkeypatch.setattr(ocr_mod, 'OCR_MODEL', SimpleNamespace(rec=lambda image: (text, .9)))
     image = np.zeros((32, 64, 3), dtype=np.uint8)
-    stub = SimpleNamespace(
-        rec=Mock(return_value=('刀', 0.85)),
-        rec_digits=Mock(return_value=('77', 0.42)),
-    )
-    monkeypatch.setattr(ocr_mod, 'OCR_MODEL', stub)
-    assert ocr_mod.Digit((0, 0, 64, 32), name='TEST_CARD').ocr_single_line(image) == 77
-    stub.rec_digits.assert_called_once()
+    assert ocr_mod.Digit((0, 0, 64, 32), name='TEST_COUNT').ocr_single_line(image) == 0
+    assert KiboCatchUI._starlink_card_number(np.zeros((720, 1280, 3), np.uint8), 2, (60, 200, 90, 220), False) == 0
 
-    # Empty text must not invoke rec_digits
-    stub_empty = SimpleNamespace(
-        rec=Mock(return_value=('', 0.0)),
-        rec_digits=Mock(return_value=('77', 0.99)),
-    )
-    monkeypatch.setattr(ocr_mod, 'OCR_MODEL', stub_empty)
-    assert ocr_mod.Digit((0, 0, 64, 32), name='TEST_EMPTY').ocr_single_line(image) == 0
-    stub_empty.rec_digits.assert_not_called()
 
-    # Low-confidence rec_digits must still return 0
-    stub_low = SimpleNamespace(
-        rec=Mock(return_value=('编队', 0.99)),
-        rec_digits=Mock(return_value=('', 0.0)),
-    )
-    monkeypatch.setattr(ocr_mod, 'OCR_MODEL', stub_low)
-    assert ocr_mod.Digit((0, 0, 64, 32), name='TEST_CN').ocr_single_line(image) == 0
-    stub_low.rec_digits.assert_called_once()
+COLOURS = ('white', 'green', 'green', 'blue', 'blue', 'purple', 'gold', 'chromatic')
+CHOICES = [('cheapest', {}), ('cheapest', {'level': 26}), ('cheapest', {'level': 43}), ('boss', {}), ('green', {}),
+           (('gold', 'purple', 'blue', 'green', 'white'), {}), (('blue', 'green'), {}),
+           *(('cheapest', {'min_index': index}) for index in range(1, 5))]
+
+
+@pytest.mark.parametrize('card,start', CHOICES)
+def test_unread_counts_never_lead_to_a_card_the_true_counts_do_not_allow(card, start):
+    """Every column of five with 0 to 3 of them unread, against each mix of what the unread ones may really be"""
+    reserve, chosen = 5, 0
+    for first in range(4):
+        colours = COLOURS[first:first + 5]
+        for counts in itertools.product((3, 9, 0), repeat=5):
+            unread = [i for i, count in enumerate(counts) if count == 0 and colours[i] != 'chromatic']
+            if not 0 < len(unread) <= 3:
+                continue
+            slots = _slots(*((colour, count, i == 4) for i, (colour, count) in enumerate(zip(colours, counts))))
+            for slot in slots:
+                slot.button = SimpleNamespace(area=(56, 100, 96, 140))
+            ui = _Column([slots])
+            ui._card_top_seen = True
+            ui.device.click.side_effect = _choose
+            ui._stock.count = lambda c: 0
+            with patch.object(catch, 'TouchBuilder', side_effect=_Chosen):
+                try:
+                    want = ui.starlink_card_set(card=card, reserve=reserve, **start)
+                except catch._CardSelectionUnconfirmed:
+                    continue
+                except _Chosen as e:
+                    want = next((slot for slot in slots if e.args and slot.button is e.args[0]), None)
+                    if want is None:
+                        # Looks further down the column
+                        continue
+            assert want is not None, 'a column that is not all read is no shortage'
+            chosen += 1
+            assert want.count == 9 and want.family != 'chromatic'
+            assert not ui._stock.saved and not ui._stock.update_slots.called
+            for real in itertools.product((3, 9), repeat=len(unread)):
+                full = _slots(*((slot.family, slot.count, False) for slot in slots))
+                for i, count in zip(unread, real):
+                    full[i].count = count
+                best = KiboCatchUI.card_choose(full, card=card, reserve=reserve, **start)
+                assert want.index == best.index or card == 'cheapest' and want.index < best.index, (slots, real)
+    assert chosen
+
+
+class _Chosen(Exception):
+    pass
+
+
+def _choose(button):
+    raise _Chosen(button)
+
+
+def test_strong_kibo_gets_the_weaker_blue_card_if_the_stronger_one_is_unread():
+    slots = _slots(('white', 163, False), ('green', 22, False), ('blue', 21, True), ('blue', 0, False))
+    want = _Column([slots]).starlink_card_set(card='cheapest', reserve=5, level=43)
+    assert (want.index, want.count) == (2, 21)
+
+
+def test_no_step_up_past_an_unread_card():
+    ui = _Column([[]])
+    ui._card_slots = _slots(('white', 9, False), ('green', 22, True), ('green', 0, False), ('blue', 21, False))
+    assert not ui.card_is_strongest(ui._card_slots[0], 5)
+    assert ui.card_is_strongest(ui._card_slots[1], 5), 'the green one that is not read comes before the blue one'
+    assert ui.card_is_strongest(ui._card_slots[3], 5)
+
+
+def test_throws_are_not_booked_on_a_card_of_the_column_before():
+    white, green = catch.family_cards('white')[0], catch.family_cards('green')[0]
+    slots = _slots(('white', 163, True), ('green', 0, False), ('blue', 21, False))
+    slots[0].kind, slots[1].kind = white, green
+    ui = _Column([slots])
+    ui._last_slot_cards = {0: green, 2: green}
+    ui.starlink_card_set(card='cheapest', reserve=5)
+    assert ui._last_slot_cards == {0: white}
+
+
+def test_unread_count_is_no_card_that_flew():
+    ui = _Column([[]])
+    ui.kibo_card_slipped = Mock()
+    card = catch.family_cards('green')[0]
+    ui.card_left(card, 1, None)
+    ui._last_slot_cards, ui._card_slots = {1: card}, _slots(('white', 163, True), ('green', 0, False))
+    ui.card_slip_check(time.time() + catch.CARD_SLIP_SECONDS[0] + 1)
+    ui.kibo_card_slipped.assert_not_called()

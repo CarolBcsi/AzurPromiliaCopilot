@@ -430,39 +430,14 @@ class Digit(Ocr):
     A number, e.g. "2400", "x12", "12,345"
     """
 
-    DIGIT_FALLBACK_SCORE = 0.05
-
-    @staticmethod
-    def _extract_digit(result):
+    def format_result(self, result) -> int:
         result = result.replace(',', '').replace('.', '')
         result = result.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1')
         res = re.search(r'(\d+)', result)
-        return int(res.group(1)) if res else None
-
-    def format_result(self, result) -> int:
-        value = self._extract_digit(result)
-        if value is not None:
-            return value
+        if res:
+            return int(res.group(1))
         logger.warning(f'No digit found in {result!r}')
         return 0
-
-    def ocr_single_line(self, image, direct_ocr=False):
-        start_time = time.time()
-        if not direct_ocr:
-            image = crop(image, self.area, copy=False)
-        image = self.pre_process(image)
-        text, _ = OCR_MODEL.rec(image)
-        cleaned = self.after_process(text)
-        value = self._extract_digit(cleaned)
-        if value is None and cleaned:
-            rec_digits = getattr(OCR_MODEL, 'rec_digits', None)
-            if callable(rec_digits):
-                digits, score = rec_digits(image)
-                if digits and score >= self.DIGIT_FALLBACK_SCORE:
-                    value = int(digits)
-        result = value if value is not None else self.format_result(cleaned)
-        self._log(result, start_time)
-        return result
 
 
 class DigitCounter(Ocr):
