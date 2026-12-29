@@ -186,6 +186,29 @@ class Page(GuardDevice):
             raise AssertionError(f'{name} on {self.page}')
 
 
+class LatePage(Page):
+    """The panel as it has to be, and `comes` seconds after 确认喂食 a page that is not known, for `lasts` seconds"""
+    def __init__(self, clock, comes, lasts=None):
+        self.comes, self.lasts, self.fed = comes, lasts, None
+        super().__init__(clock)
+
+    @property
+    def page(self):
+        since = -1 if self.fed is None else self.clock.now - self.fed
+        if since >= self.comes and (self.lasts is None or since < self.comes + self.lasts):
+            return 'a result'
+        return self._page
+
+    @page.setter
+    def page(self, value):
+        self._page = value
+
+    def on_click(self, button):
+        super().on_click(button)
+        if str(button) == CONFIRM:
+            self.fed = self.clock.now
+
+
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
     for module in (fruit, grow):
@@ -294,8 +317,28 @@ class TestFeed:
         out = visit(after=after)
         # The last tap is the one on 确认喂食, a picture is kept, and there is no second one today
         assert out.error is not None and out.names[-1] == CONFIRM and out.names.count(CONFIRM) == 1
-        assert out.saved == ['fruit_fed'] and not out.row['done']
+        assert '不知道有没有喂上' in str(out.error)
+        assert out.saved == ['fruit_page'] and not out.row['done']
         assert visit(device=Page(out.device.clock)).names == []
+
+    @pytest.mark.parametrize('comes', [1, 6, 12])
+    def test_page_later(self, visit, clock, comes):
+        """奇波喂食 with the new grade, and then a page nobody has seen over it, that stays"""
+        out = visit(device=LatePage(clock, comes=comes))
+        assert out.error is not None and out.names[-1] == CONFIRM and out.names.count(CONFIRM) == 1
+        assert '应该喂上了' in str(out.error) and out.saved == ['fruit_page'] and not out.row['done']
+        # The game was restarted. The panel and the bag tell it, and nothing more is fed on this day
+        device = Page(clock, counts=out.device.counts)
+        device.panel = dict(out.device.panel)
+        again = visit(device=device, level=9)
+        assert again.names == ['FEED_BUTTON', 'MENU_BACK'] and again.row['done'] and not device.confirmed
+
+    def test_page_goes(self, visit, clock):
+        """It closes by itself: no tap on it, the player is told of it"""
+        out = visit(device=LatePage(clock, comes=6, lasts=5))
+        assert out.names[out.names.index(CONFIRM) + 1:] == ['FEED_BUTTON', 'MENU_BACK']
+        assert out.error is None and out.row['done'] and out.saved == ['fruit_page']
+        assert '不认识的画面' in out.log.actions[0] and out.log.actions[1].endswith('+56（消耗 1 个）')
 
     @pytest.mark.parametrize('day', [None, '2030-01-01'])
     def test_not_settled(self, visit, clock, monkeypatch, day):
@@ -321,13 +364,44 @@ class TestFeed:
         # Settled, and on a later day the next one
         assert visit(device=Page(clock)).device.confirmed == (1 if day else 0)
 
-    def test_not_eaten(self, visit, clock):
-        # The page is known, but the panel does not show what the preview said
+    @pytest.mark.parametrize('left', [ATK, None])
+    def test_confirm_lost(self, visit, clock, left):
+        """The tap does nothing. The list stays, or closes: neither the panel nor the bag changed"""
+        device = Page(clock)
+
+        def on_click(button, click=device.on_click):
+            if str(button) != CONFIRM:
+                return click(button)
+            device.confirmed += 1
+            if not left:
+                device.page, device.chosen = 'feed', None
+        device.on_click = on_click
+        out = visit(device=device)
+        assert device.confirmed == 1 and device.page == 'feed' and out.error is None and not out.spent
+        assert out.log.actions == ['潜能果实 波力果（攻击 C -> B） 未喂上：评级和背包都没变，今天不再喂']
+        assert out.row['done'] and visit(device=Page(clock)).names == []
+
+    @pytest.mark.parametrize('panel, counts', [
+        # One less in the bag, but the panel shows the old grade, or is not read. All in the bag, the panel not read
+        (PANEL, {**BAG, ATK: 0}), ({}, {**BAG, ATK: 0}), ({}, BAG)])
+    def test_not_known(self, visit, clock, panel, counts):
         device = Page(clock)
         device.on_click = lambda button, click=device.on_click: (
-            click(button), device.panel.update(atk=PANEL['atk']) if str(button) == CONFIRM else None)
+            click(button), device.panel.clear(), device.panel.update(panel), device.counts.update(counts)
+        ) if str(button) == CONFIRM else click(button)
         out = visit(device=device)
-        assert out.error is not None and out.names[-1] == CONFIRM and out.saved == ['fruit_fed']
+        assert device.confirmed == 1 and out.error is None and not out.spent and out.saved == ['fruit_fed']
+        assert '不知道有没有喂上' in out.log.actions[0] and not out.row['done']
+        assert visit(device=Page(clock)).names == []
+
+    def test_panel_late(self, visit, clock):
+        """Not read while it waited, but after the look at the bag"""
+        device = Page(clock)
+        device.stats = lambda stats=device.stats: (
+            {} if device.confirmed and 'FEED_BUTTON' not in [
+                str(get_button(c)) for c in device.clicks][-2:] else stats())
+        out = visit(device=device)
+        assert out.log.actions == ['潜能果实 波力果（攻击 C -> B） +56（消耗 1 个）'] and out.row['done']
 
     @pytest.mark.parametrize('change', [{DEF: 1}, {CRIT: 0}, {ATK: 1}, {EX: 1}])
     def test_bag_differs(self, visit, clock, change):

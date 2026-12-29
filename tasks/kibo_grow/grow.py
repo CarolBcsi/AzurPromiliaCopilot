@@ -1069,6 +1069,8 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             if factors != before:
                 # 潜能训练 and 进化 find the kibo by it. It counts up for a moment (JP 12-29: 9885 on its way to 9999)
                 _, _, score = self.feed_kibo_read(seconds=2)
+                if not score and self.training:
+                    log.add('喂完因子果实后评分没读到，这次不做潜能训练')
         if self.vein_on:
             self.vein_grow(target, species, log)
             if target.goal.owner == self.vein_first:
