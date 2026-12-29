@@ -515,8 +515,9 @@ class TestAfter:
     """What the rest of the visit does with it"""
 
     @pytest.mark.parametrize('fed, scores, rolled', [
-        # The number counts up after the feeding
-        ([STEADY], [9999, [STEADY]], True), ([], [9427, []], True), (None, [9999], False)])
+        # The number counts up after the feeding, or is not read
+        ([STEADY], [9999, [STEADY]], True), ([], [9427, []], True), (None, [9999], False),
+        ([STEADY], [0, [STEADY]], True)])
     def test_visit(self, clock, monkeypatch, fed, scores, rolled):
         main, seen = KiboGrow(Config('template'), device=SimDevice(clock)), []
         target = GrowTarget(goal=SimpleNamespace(owner='源千代'), species=KIBO, final=KIBO)
@@ -529,7 +530,7 @@ class TestAfter:
         def parse():
             if start[0] is None or fed == []:
                 return KIBO, 65, 9427
-            return KIBO, 65, min(9427 + 100 * int((clock.now - start[0]) / 0.9), 9999)
+            return KIBO, 65, min(9427 + 100 * int((clock.now - start[0]) / 0.9), scores[0])
         for name, value in (
                 ('character_detail', lambda row: (90, 0, '源千代', 0, 90)), ('kibo_enter', lambda: 5),
                 ('feed_kibo_parse', parse), ('factors_read', lambda: []), ('factor_fruit_feed', feed),
@@ -541,6 +542,7 @@ class TestAfter:
         main.feed_look = ''
         main.config.KiboGrow.Vein = False
         main.training, main.feeding = True, False
-        main.grow_one(0, [target])
+        log = main.grow_one(0, [target])
         assert seen == scores and main.mutation_on
+        assert any('评分没读到' in line for line in log.actions) == (scores[0] == 0)
         assert (len(seen) == 2) == rolled
