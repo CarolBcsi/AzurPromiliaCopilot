@@ -295,3 +295,23 @@ def test_the_page_while_it_comes():
     opened.look(page, 1001.)
     opened.look(page, 1001.2)
     assert np.abs(opened.fresh - (215, 230, 245)).max() < 4 and len(opened.key.seen) == 1
+
+
+def test_the_page_after_a_hit(monkeypatch):
+    """20098 12-29: the lower zone was met. It is empty then, the button is smaller, and it is still the page"""
+    game = Game(20098, monkeypatch)
+    page, light, met = (cv2.cvtColor(cv2.imread(f'collection/explore/chest_lock/{n}.webp'), cv2.COLOR_BGR2RGB)
+                        for n in ('low', 'light', 'met'))
+    for image, is_page in ((page, True), (light, False), (met, True)):
+        # The light of the hit hides the key for a moment, that alone is no reason to leave
+        game.device.image = image
+        assert lock.is_lock_open(game) == is_page and game.appear(LOCK_CLOSE)
+    assert not game.appear(LOCK_CHECK)
+    picked, zones = lock.Lock(None, 20098, .12), lock.LOCKS[20098][1]
+    picked.look(page, 1000.)
+    picked.look(page, 1000.2)
+    picked.touch, picked.presses = (1001., zones[0], False), 1
+    picked.look(light, 1001.1)
+    picked.look(met, 1002.)
+    picked.look(met, 1002.2)
+    assert picked.met == {zones[0]} and not picked.missed and picked.touch is None
