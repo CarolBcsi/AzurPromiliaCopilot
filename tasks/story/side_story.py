@@ -595,8 +595,7 @@ class SideQuest(SideJournal, StoryQuest):
         """
         logger.hr(f'Game time set {hour}:00', level=2)
         self.ui_ensure(page_time)
-        # Timeline scrolls under the fixed knob: negative dx (drag left) moves time forward
-        drag = TimeDrag(way=-1)
+        drag = TimeDrag()
         for _ in range(TIME_DRAGS):
             read = self.game_time_read()
             if read is None:
@@ -628,7 +627,7 @@ class SideQuest(SideJournal, StoryQuest):
             if moved is None:
                 break
             change = hours_ahead(moved[1], now) - hours_ahead(chosen, now)
-            drag.learn(end - x, change)
+            drag.learn(end - x, change, end=hours_ahead(moved[1], now) < 1)
             logger.attr('TimeDrag', f'{end - x:+.0f} px: {change:+.1f} h, {drag}')
         logger.warning(f'Game time could not be set to {hour}:00')
         self.game_time_close(TIME_CANCEL)

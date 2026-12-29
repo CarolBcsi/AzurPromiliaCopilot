@@ -3,7 +3,7 @@ import math
 import pytest
 
 from module.config.config import Config
-from tasks.story.game_time import GameTime
+from tasks.story.game_time import PX_PER_HOUR, TIME_DRAG_LOST, GameTime, TimeDrag
 from tasks.story.side_story import SideQuest
 from tests.sim import SimDevice
 
@@ -59,14 +59,14 @@ class TestGameTimeSet:
         assert main.game_time_set(10)
         assert device.chosen == 10
         assert main.closed == 'TIME_CONFIRM'
-        # One more if the game dropped nothing of the first
-        assert len(device.drags) <= 2
+        # The first one tells that the knob follows the finger here
+        assert len(device.drags) <= 3
 
     def test_scrolling_timeline(self, clock):
-        # The timeline moves under a fixed knob: the first drag goes the wrong way, its measure turns the next one
-        device, main = sim(clock, sign=-1)
+        # The timeline moves under a fixed knob, as on JP and on the cloud game
+        device, main = sim(clock, sign=-1, lost=25)
         assert main.game_time_set(10)
-        assert device.chosen == 10
+        assert device.chosen == 10 and len(device.drags) == 1
         assert main.closed == 'TIME_CONFIRM'
 
     @pytest.mark.parametrize('sign', [1, -1])
@@ -97,6 +97,21 @@ class TestGameTimeSet:
         main = SideTime(Config('template'), device=device)
         assert main.game_time_set(hour)
         assert device.chosen % 24 == hour
+
+    @pytest.mark.parametrize('side', [False, True])
+    def test_the_end_of_the_timeline_teaches_nothing(self, clock, side):
+        # JP 12-29: 314 px back moved one hour, the next whole hour is the first one there is. 180 px were taken for
+        # lost and four more drags put that right
+        device = TimeDialog(clock, sign=-1, lost=25)
+        main = (SideTime if side else SimTime)(Config('template'), device=device)
+        drag = TimeDrag()
+        drag.learn(314, -1, end=True)
+        assert drag.way == -1 and drag.lost == TIME_DRAG_LOST and drag.gain == PX_PER_HOUR
+        # From the evening back to the first hour, and on from there
+        device.chosen = 9
+        assert main.game_time_set(7) and device.chosen == 7
+        assert main.game_time_set(12) and device.chosen == 12
+        assert len(device.drags) <= 3
 
     def test_after_midnight(self, clock):
         # 22:10, a step that goes on from 1 o'clock: three hours on, past midnight

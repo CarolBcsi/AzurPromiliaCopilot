@@ -169,6 +169,9 @@ class TestCards:
         main.device.on_drag = lambda p1, p2: None
         assert not main.weekly_boss_set(lost)
         assert len(main.device.drags) == 2
+        main.device.drags.clear()
+        assert main.weekly_bosses() == main.bosses[:2]
+        assert len(main.device.drags) == 2
 
     @pytest.mark.parametrize('index', [0, 1, 2])
     @pytest.mark.parametrize('start', [0, 1])

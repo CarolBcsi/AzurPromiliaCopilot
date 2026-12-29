@@ -177,14 +177,17 @@ class Weekly(Combat, CombatDifficulty):
             in: page_weekly_remnant
         """
         bosses = []
+        shown, still = {}, 0
         for drag in range(CARD_DRAGS + 1):
             if drag:
                 self.weekly_cards_drag()
                 self.device.screenshot()
             self.wait_until_stable(ClickButton(OCR_WEEKLY_CARDS, name='WEEKLY_CARDS'), timeout=Timer(3, count=6))
-            cards = [boss for boss in self.weekly_cards() if boss not in bosses]
-            bosses += cards
-            if not bosses or len(bosses) == len(WeeklyBoss.all()):
+            cards = self.weekly_cards()
+            bosses += [boss for boss in cards if boss not in bosses]
+            still = still + 1 if cards and self.is_cards_same(cards, shown) else 0
+            shown = cards
+            if not bosses or len(bosses) == len(WeeklyBoss.all()) or still >= 2:
                 break
         logger.attr('WeeklyBosses', [boss.cn for boss in bosses])
         return bosses

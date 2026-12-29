@@ -39,8 +39,8 @@ PX_PER_HOUR = 51.3
 BUBBLE_WHITE = 100
 # Drags at most before giving up a time
 TIME_DRAGS = 8
-# px of a drag the game drops before the timeline moves, to begin with: 10 to 43 of a slow drag on the activity list (JP
-# 12-29), ~50 were seen here on the cloud game
+# px of a drag the game drops before the timeline moves, to begin with: 0 to 35 of a slow drag here (JP 12-29), ~50 were
+# seen on the cloud game
 TIME_DRAG_LOST = 30
 
 
@@ -75,13 +75,10 @@ class TimeDrag:
     drops of a drag. An hour is not much more than that: a drag that moves nothing went the wrong way or was too short.
     """
 
-    def __init__(self, way=1):
-        """
-        Args:
-            way (int): 1 if the knob follows the finger, -1 if the timeline scrolls under a fixed knob. A guess, the
-                first drag that moves the time tells
-        """
-        self.way = way
+    def __init__(self):
+        # The timeline scrolls under a fixed knob (cloud game, and JP 12-29). 1 if the knob would follow the finger, the
+        # first drag that moves the time tells
+        self.way = -1
         self.known = False
         self.lost = TIME_DRAG_LOST
         self.gain = PX_PER_HOUR
@@ -100,11 +97,12 @@ class TimeDrag:
         """
         return self.way * math.copysign(abs(hours) * self.gain + self.lost, hours)
 
-    def learn(self, px, change):
+    def learn(self, px, change, end=False):
         """
         Args:
             px (float): Way of the finger
             change (float): Hours the time moved
+            end (bool): If the timeline is at its end now: it stopped there, whatever the drag was good for
         """
         if abs(change) < 0.5:
             self.still += 1
@@ -116,6 +114,8 @@ class TimeDrag:
         self.still = 0
         self.known = True
         self.way = 1 if px * change > 0 else -1
+        if end:
+            return
         if abs(change) >= 3:
             self.gain = min(max((abs(px) - self.lost) / abs(change), 30), 120)
         self.lost = min(max(abs(px) - abs(change) * self.gain, 0), 180)
@@ -267,7 +267,7 @@ class GameTime(UI):
             if moved is None:
                 break
             change = hours_ahead(moved[1], now) - hours_ahead(chosen, now)
-            drag.learn(end - x, change)
+            drag.learn(end - x, change, end=hours_ahead(moved[1], now) < 1)
             logger.attr('TimeDrag', f'{end - x:+.0f} px: {change:+.1f} h, {drag}')
         logger.warning(f'Game time could not be set to {hour}:00')
         self.game_time_close(TIME_CANCEL)
