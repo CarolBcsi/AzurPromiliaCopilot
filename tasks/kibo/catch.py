@@ -1399,6 +1399,7 @@ class KiboCatchUI(UI):
                     continue
                 # Weakest first: a weaker card than the level or the climb asks for costs nothing dearer
                 weaker = want.index, want.family
+                weaker_timer.clear()
                 # The stronger one may have been clicked, small it was read and big it is not
                 clicked_want = None
             else:

@@ -512,6 +512,14 @@ def test_stronger_card_read_only_while_it_is_small_ends_with_the_weaker_one(slow
     assert [call.args for call in ui.device.click.call_args_list] == [('card_3',), ('card_2',)]
 
 
+def test_weaker_card_unread_while_it_grows_does_not_lead_to_a_weaker_one_still(slow_weaker):
+    grows = _slots(('white', 163, False), ('green', 22, False), ('blue', 0, True), ('blue', 0, False))
+    ui = _Column([_blues(False, 0)] * 5 + [grows] * 2 + [_blues(True, 0)])
+    want = ui.starlink_card_set(card='cheapest', reserve=5, level=43)
+    assert (want.index, want.count) == (2, 21)
+    ui.device.click.assert_called_once_with('card_2')
+
+
 def test_flickering_count_does_not_start_the_wait_anew(slow_weaker):
     # Four cards: a look counts only if the one before was the same, so the single good ones never do
     ui = _Column(([_blues(False, 0)] * 2 + [_blues(False, 30)]) * 4 + [_blues(True, 0)])
