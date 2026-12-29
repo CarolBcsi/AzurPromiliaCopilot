@@ -272,6 +272,8 @@ RARE_SPOT_METRES = 60.
 # Luma of the letters of its name, and the widest gap between two of them, px
 RARE_NAME_WHITE = 130
 RARE_NAME_GAP = 6
+# So many aims in a row that ended too far off for its plate lead her nearer, the next one round it as any other
+RARE_NEARER = 2
 # The body of a 珍迹 kibo from the icon of its plate, px, and how much lower a plate of twice the size has it. Its plate
 # hangs 1 m above its spine, not close over its back as that of the small ones PLATE_BODY is from: 66-93 px as long as
 # the plate is no larger than a far one (14 to 7 m), 109 at 1.12, 113 at 1.29 and 163 at 1.48 (12-15 and 12-27)
@@ -2913,7 +2915,7 @@ class SpecialKiboCatch(EliteWeaken):
         limit = (self._special_limit or Timer(RARE_SECONDS).start()) if self._rare else self._special_limit
         max_cards = self.config.SpecialKibo.CatchCards
         cards = idle = 0
-        escapes = lost = unlocked = unreadable = crowded = zero = walled = refunds = 0
+        escapes = lost = unlocked = far_off = unreadable = crowded = zero = walled = refunds = 0
         rested = False
         rounds = RARE_ROUNDS if self._rare else 1
         steps, stepped, empty = 0, False, False
@@ -2965,8 +2967,9 @@ class SpecialKiboCatch(EliteWeaken):
                 # One that missed comes back
                 used = sum(row.get('result') != 'miss_refunded' for row in self.throws_log)
                 cards += used
-                # Too far off for its plate: nothing is between, and she is not too close
-                beyond = result == 'none' and self.is_rare_beyond()
+                # Too far off for its plate: nothing is between, and she is not too close. Unless she gets no nearer
+                far_off = far_off + 1 if result == 'none' and self.is_rare_beyond() else 0
+                beyond = 0 < far_off <= RARE_NEARER
                 empty = result == 'none' and not self.knocked_out and not self.aim_ended and not beyond
                 if self._rare:
                     self._rare_cards += used
