@@ -768,6 +768,14 @@ def release_page_kibo(image: np.ndarray) -> list[tuple[int, int]]:
         if (image[y - 5:y + 6, x - 12:x + 35].max(axis=2) < 200).mean() > 0.05)
 
 
+def release_page_open(image: np.ndarray) -> bool:
+    """
+    If the page 放生确认 is there, not only its title. While it fades in the paper is dark as well and all sixteen
+    places look taken (12-29: sixteen numbers for three kibo), the last row is never full on a page that is there.
+    """
+    return len(release_page_kibo(image)) < len(RELEASE_PAGE_X) * len(RELEASE_PAGE_Y)
+
+
 def release_page_scores(image: np.ndarray) -> list[int]:
     """
     The scores of the kibo on the page 放生确认, it shows neither names nor levels. One for each kibo, 0 if it is not
@@ -1106,7 +1114,8 @@ class KiboBoxInspector(UI):
         """
         shown = None
         same = 0
-        # The kibo of the page are drawn one after another
+        fades = False
+        # The kibo of the page are drawn one after another: from the last change of what is read
         read = Timer(5, count=4)
         self.device.click(KIBO_RELEASE_CONFIRM)
         for _ in self.loop(timeout=(2 * RELEASE_WAIT, 12)):
@@ -1120,14 +1129,17 @@ class KiboBoxInspector(UI):
                 return 'asked'
             if not self.appear(RELEASE_PAGE_CHECK):
                 continue
-            if shown is None:
+            if not release_page_open(self.device.image):
+                fades, same = True, 0
+                continue
+            fades, last, shown = False, shown, release_page_scores(self.device.image)
+            if shown != last:
                 read.reset()
-            shown = release_page_scores(self.device.image)
             same = same + 1 if shown == sorted(scores) else 0
             if same >= 2 or read.reached():
                 break
-        if shown is None:
-            logger.warning('放生：确认页没有出现，取消')
+        if shown is None or fades:
+            logger.warning(f'放生：确认页{"一直没有显示完整" if fades else "没有出现"}，取消')
             return ''
         if same < 2:
             logger.warning(f'放生：确认页与名单不符，取消。多出 {list((Counter(shown) - Counter(scores)).elements())}，'

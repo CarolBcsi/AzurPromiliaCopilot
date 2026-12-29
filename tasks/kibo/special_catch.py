@@ -4205,6 +4205,11 @@ class SpecialKiboCatch(EliteWeaken):
         if result == 'caught' and not self._rare:
             self._special_who = (self.caught_kibo.id if self.caught_kibo is not None
                                  else species_told(self.special_name)), kind
+        if result == 'caught' and not self._elite_ordered:
+            # The task that went to a boss counts it itself
+            with self.config.batch_set():
+                self.config.KiboCaughtToday.add()
+                self.config.KiboCaughtWeek.add()
         self._special_end = result
         if result == 'box_full':
             self.kibo_box_full_record().wait(f'{KIND_CN[kind]}奇波 {self.special_name}'.strip())

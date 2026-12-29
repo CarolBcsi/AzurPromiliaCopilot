@@ -148,6 +148,25 @@ class TestRests:
         task.run()
         assert seen == [(level, over)] and rests == [('BattlePass', '2026-12-26')]
 
+    @pytest.mark.parametrize('week, told', [(True, [20]), (False, [])])
+    def test_the_week_is_claimed(self, monkeypatch, week, told):
+        """星结20只奇波 is one of its tasks"""
+        counts = []
+        module = 'tasks.battle_pass.battle_pass'
+        for name in ('BATTLE_PASS_TAB', 'BATTLE_PASS_TASK_TAB'):
+            monkeypatch.setattr(f'{module}.{name}', SimpleNamespace(set=lambda name, main: None))
+        monkeypatch.setattr(f'{module}.pass_kibo_count', lambda config, done: counts.append(20) if done else None)
+        task = BattlePass.__new__(BattlePass)
+        task.__dict__['config'] = None
+        task.ui_ensure = lambda page: None
+        task.battle_pass_claim_all = lambda: False
+        task.battle_pass_tab_over = lambda: week
+        # Whatever comes after the tasks
+        task.soul_box_coming = None
+        with pytest.raises(TypeError):
+            task.run()
+        assert counts == told
+
 
     def test_the_next_look_decides_anew(self, monkeypatch):
         monkeypatch.setattr(calls, '_rest', {})

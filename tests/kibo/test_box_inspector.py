@@ -53,6 +53,7 @@ from tasks.kibo.box_inspector import (
     kibo_stat_grade,
     release_only_rewards,
     release_page_kibo,
+    release_page_open,
     release_page_rewards,
     release_page_scores,
 )
@@ -309,6 +310,8 @@ class BoxSim(SimDevice):
         self.also = []
         # Taps that hit what lies at the same place on another state: 快速选择, 喂食
         self.stray = []
+        # Seconds 放生确认 takes to fade in, None: it never does
+        self.fading, self.page_at = 0, None
         # The letters of the panel are not to be seen
         self.faded = False
         self.reads = []
@@ -334,12 +337,18 @@ class BoxSim(SimDevice):
         monkeypatch.setattr(base + 'kibo_slot_has_pill', lambda img, r, c: (r, c) in self.pills)
         monkeypatch.setattr(base + 'release_page_scores', lambda img: sorted(
             1000 + 10 * r + c for r, c in self.picked) if self.page_scores is None else self.page_scores)
+        monkeypatch.setattr(base + 'release_page_open', self.page_open)
         monkeypatch.setattr(base + 'release_page_rewards',
                             lambda img: len(self.picked) if self.rewards is None else self.rewards)
 
     def key(self, slot):
         """How a selected slot is remembered"""
         return slot
+
+    def page_open(self, image):
+        if self.page_at is None:
+            self.page_at = self.clock.now
+        return self.fading is not None and self.clock.now >= self.page_at + self.fading
 
     def let_go(self):
         for slot in [*self.picked, *self.also]:
@@ -804,6 +813,14 @@ class TestReleasePage:
     def test_scores_and_rewards(self, frame, scores, rewards):
         page = image_load(collection(f'kibo/{frame}.webp'))
         assert release_page_scores(page) == scores and release_page_rewards(page) == rewards
+
+    @pytest.mark.parametrize('frame', ['release_page', 'release_page_limit', 'jp_release_confirm'])
+    def test_a_page_that_fades_in_is_not_read(self, frame):
+        """12-29: the title was there, the paper still dark, sixteen numbers for three kibo"""
+        page = image_load(collection(f'kibo/{frame}.webp'))
+        assert release_page_open(page)
+        dark = (page * 0.72).astype('uint8')
+        assert len(release_page_kibo(dark)) == 16 and not release_page_open(dark)
 
     def test_a_dark_kibo_is_no_second_bar(self):
         """12-26 19:11, a 迅狼 among ten kibo was two of them. Here the hat of a 秋日守望者, from a box, same size"""

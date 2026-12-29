@@ -1005,7 +1005,10 @@ class Catcher(SpecialKiboCatch):
 class TestReaction:
     def test_catch(self, config):
         main = Catcher(config, '猎燃狂鲨', ['missed', 'caught'])
+        today, week = config.KiboCaughtToday.Value, config.KiboCaughtWeek.Value
         assert main.special_run(None) == 'caught'
+        # The game counts it for the day and the week like any other
+        assert (config.KiboCaughtToday.Value, config.KiboCaughtWeek.Value) == (today + 1, week + 1)
         assert main.reports == [('seen', FLASH), ('caught', FLASH)]
         assert not any(entry.startswith('hit') for entry in main.log)
 

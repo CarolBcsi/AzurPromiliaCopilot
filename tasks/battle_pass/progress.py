@@ -8,8 +8,9 @@ from module.ui.draggable_list import DragList
 from tasks.base.page import page_battle_pass
 from tasks.base.ui import UI
 from tasks.battle_pass.battle_pass import BATTLE_PASS_TAB, BATTLE_PASS_TASK_TAB
-from tasks.battle_pass.keywords import BattlePassTask
+from tasks.battle_pass.keywords import BattlePassTask, BattlePassTask_1001210
 from tasks.daily.activity import parse_progress
+from tasks.kibo.caught_count import pass_kibo_count
 
 # The task cards of a tab of 游记, a row that drags sideways: the title over two lines, the progress (2/5) above
 # the reward, the button 前往 or 已领取 at the bottom. A claimed card shows no progress
@@ -130,4 +131,6 @@ class BattlePassProgress(UI):
         self.device.click_record_clear()
         for card in found.values():
             logger.info(f'Battle pass {tab}: {card}')
+            if card.task == BattlePassTask_1001210:
+                pass_kibo_count(self.config, card.current, card.done)
         return found
