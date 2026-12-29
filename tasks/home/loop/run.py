@@ -647,10 +647,15 @@ class HomeLoopRun(HomeLoopNotes):
         """
         Mill recipes whose plain input crop or plain output flour was never read or is stuck in doubt,
         so HomeMill can re-read them on a visit instead of leaving them excluded from planning.
+        Only the flours the plan knows: one above the level of the player is not in the list of the mill, and the card
+        of 盐 shows no star, mill_card() takes it for none.
         """
         state, now = self.loop_state, time.time()
+        known = {recipe.output for recipe in self.loop_doing.catalog.recipes.values() if recipe.building == MILL}
         out = []
         for flour in mill_recipes():
+            if f'common_item:{flour.outputs[0]}' not in known:
+                continue
             key = f'm:{flour.outputs[0]}'
             if now - state.looks.get(key, 0) <= LOOK_SHORT:
                 continue

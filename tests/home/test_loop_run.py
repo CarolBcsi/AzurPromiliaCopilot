@@ -1152,7 +1152,9 @@ class TestProduceAndMillLooks:
                 return SimpleNamespace(crop=flour.inputs[0], owned=1100, flour=flour.outputs[0], stock=50, need=3,
                                        quality=1, high=high, recipe=flour)
 
+        monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: {SMELTER: 1, MILL_ID: 1, 2027: 1})
         main = make(hands=MillHands)
+        main.loop_doing = main.loop_work()
         # Populate all mill inputs & outputs except 派派 (401001) which is stuck in doubt
         for flour in run.mill_recipes():
             main.loop_state.note_count(f'common_item:{flour.inputs[0]}', 1000)
@@ -1166,3 +1168,43 @@ class TestProduceAndMillLooks:
         assert main.loop_state.count('common_item:401001') == 1100
         # Cooldown prevents re-opening immediately
         assert main.loop_mill_looks() == []
+
+    @pytest.mark.parametrize('level, flours', [(19, 0), (20, 5), (25, 6)])
+    def test_mill_looks_at_what_it_can_read(self, make, monkeypatch, level, flours):
+        # 盐 has no star on its card and was asked for every 8 h without an answer, 派派粉 is learned at 25
+        monkeypatch.setattr(HomeLoopRun, 'loop_placed', lambda self: {SMELTER: 1, MILL_ID: 1, 2027: 1})
+        monkeypatch.setattr(run, 'LOOKS', 99)
+        main = make()
+        for module in (notes, run):
+            monkeypatch.setattr(module, 'known_player_level', lambda config, default=0: level)
+        main.loop_doing = main.loop_work()
+        looks = [flour.cn for flour in main.loop_mill_looks()]
+        assert len(looks) == flours and '盐' not in looks and ('派派粉' in looks) is (level >= 25)
+
+    @pytest.mark.parametrize('listed', [False, True])
+    def test_card_that_does_not_open_or_read(self, make, listed):
+        # not learned, or its numbers are not read: nothing is started or counted, and it is left alone for 8 h
+        class Locked(Hands):
+            def produce_select(self, building, recipe):
+                self.done.append(f'look {recipe.id}')
+                return listed
+
+            def panel_card(self, needs):
+                return None
+
+        main = make(hands=Locked)
+        assert main.produce_rest({}, 0) == []
+        looks = [step for step in main.done if isinstance(step, str) and step.startswith('look')]
+        assert 0 < len(looks) <= run.LOOKS
+        # every building that was opened is closed again
+        assert main.done.count('back') == sum(isinstance(step, int) for step in main.done) and not main.loop_station
+        assert not any(isinstance(step, tuple) for step in main.done) and not main.loop_state.counts
+        main.done.clear()
+        main.produce_rest({}, 0)
+        assert not set(looks) & {step for step in main.done if isinstance(step, str)}
+
+    @pytest.mark.parametrize('mode, guide', [('off', False), ('off', True), ('dry_run', False), ('dry_run', True)])
+    def test_no_looks_unless_the_loop_leads(self, make, mode, guide):
+        main = make(mode, guide=guide)
+        assert main.produce_rest({}, 0) == [] and main.done == []
+        assert main.loop_batches('HomeMill') is None
