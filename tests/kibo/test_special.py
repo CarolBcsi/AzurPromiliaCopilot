@@ -1005,7 +1005,10 @@ class Catcher(SpecialKiboCatch):
 class TestReaction:
     def test_catch(self, config):
         main = Catcher(config, '猎燃狂鲨', ['missed', 'caught'])
+        today, week = config.KiboCaughtToday.Value, config.KiboCaughtWeek.Value
         assert main.special_run(None) == 'caught'
+        # The game counts it for the day and the week like any other
+        assert (config.KiboCaughtToday.Value, config.KiboCaughtWeek.Value) == (today + 1, week + 1)
         assert main.reports == [('seen', FLASH), ('caught', FLASH)]
         assert not any(entry.startswith('hit') for entry in main.log)
 
@@ -1338,8 +1341,10 @@ class TestRare:
         return sum(entry.startswith('hit') for entry in main.log)
 
     def test_high_rate_no_hit(self, config):
+        week = config.KiboCaughtWeek.Value
         main, result = self.run(config, ['caught'])
         assert result == 'caught' and main.log == ['throw60']
+        assert config.KiboCaughtWeek.Value == week + 1
         assert main.reports == [('seen', RARE), ('caught', RARE)] and not main._rare
 
     def test_failed_throws_are_no_reason_to_hit(self, config):
