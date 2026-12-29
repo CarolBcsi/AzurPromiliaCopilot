@@ -1110,6 +1110,9 @@ class TestProduceAndMillLooks:
                 mats = [(self.bag.get(m[1], 5000), n) for m, n in zip(self.selected.materials, needs)]
                 return 100, mats
 
+        # The rows go to what is the furthest behind: a second between two plans, and other metals came first
+        now = time.time()
+        monkeypatch.setattr(time, 'time', lambda: now)
         main = make(hands=LookHands)
         # Stock all materials except ORE (which is in doubt)
         day = main.loop_work()
