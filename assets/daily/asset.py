@@ -118,6 +118,10 @@ ROW_GOTO = Asset(
             lang='jp', area=(1149, 401, 1219, 427), color=(238, 210, 162)
             # source='~jp_daily_rows.webp'
         ),
+        Template(
+            lang='jp', frame=2, area=(1149, 288, 1219, 314), color=(160, 195, 247)
+            # source='~jp_daily_goto.webp'
+        ),
     )
 )
 # Activity quest row: 进行中, in progress
