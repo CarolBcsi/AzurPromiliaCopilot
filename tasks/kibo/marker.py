@@ -95,8 +95,9 @@ MINIMAP_NEAR = 20
 # The tip of a teleport statue beside her arrow came to 0.66 (12-29 20:34), a farm run stopped for it. The figure itself
 # is violet, and every second a yellow ring runs over it. The 31 weak matches with a real one on the recordings of 12-23
 # to 12-25, some half below her arrow, in the rain and at night, have at least 13 violet px within so many px round her,
-# but for one: that has 99 px of the ring round what matches. On that statue and the 20 other places of the map from
-# 0.60 on there are 3 and 13 at most. Never did two looks in a row at a real one show no violet
+# but for one: that has 99 px of the ring round what matches. They are of two 星彩, of a 闪光 and of one that is not
+# told, none is surely an 异色 one. On that statue and the 20 other places of the map from 0.60 on there are 3 and 13
+# at most. Never did two looks in a row at a real one show no violet
 MINIMAP_NEAR_AROUND = 37
 MINIMAP_NEAR_VIOLET = 8
 MINIMAP_NEAR_RING = 25

@@ -1393,12 +1393,17 @@ class SpecialWatch(SpecialRideLog):
         if not self.mount_set(True):
             return False
         seen, frames, plain, violet = None, 0, None, False
+        # Looks that show another picture than the one before: a stream may stand still
+        fresh, before = 0, None
         quiet = Timer(FIGHT_HIDES).start()
         for _ in self.loop(timeout=CLEAR_WATCH + FIGHT_HIDES):
             if self.is_in_main():
                 if self.is_special_hidden():
                     break
                 frames += 1
+                pixels = self.device.image[::24, ::24].copy()
+                fresh += before is None or not np.array_equal(pixels, before)
+                before = pixels
                 seen = seen or self.special_look(interval=0., fight=True) or self.is_special_once()
                 figure = None if seen else minimap_special(self.device.image, near=True)
                 self.special_weak_keep(figure)
@@ -1409,15 +1414,18 @@ class SpecialWatch(SpecialRideLog):
                 if plain is not None and violet:
                     figure = figure or plain
                 if figure is not None:
-                    # Right next to her, where no marker shows. A doubtful one on one picture: a sign for who asks after
-                    # the scan too, and like every one seen once it is looked at again before it counts as a kibo
-                    seen, self._special_sign_at, self._special_clear = True, time.time(), None
-                    self.special_once, self.special_sight = self.special_sight_of(figure, on_minimap=True), None
-                    self._special_once_at = time.time()
+                    seen = True
+                    self._special_scan_sign(figure)
             if seen or quiet.reached() and frames >= CLEAR_FRAMES and not self._special_hits:
                 break
+        # Before she gets off, which takes a moment too
+        short = bool(self._special_hits) or not quiet.reached() or frames < CLEAR_FRAMES
+        if plain is not None and not seen and (short or fresh < CLEAR_FRAMES):
+            # Too few looks to tell that it is something of the map
+            seen = True
+            self._special_scan_sign(plain)
         self.ensure_on_foot()
-        if seen or self._special_hits or not quiet.reached() or frames < CLEAR_FRAMES:
+        if seen or short:
             return False
         self._special_clear = (time.time(), self.minimap.plane, self.minimap.position)
         if plain is not None:
@@ -1425,6 +1433,18 @@ class SpecialWatch(SpecialRideLog):
                         f'No special kibo on the minimap, none of {frames} looks has its colour: {plain}')
         logger.info('No special kibo within reach of the mount scan')
         return True
+
+    def _special_scan_sign(self, figure):
+        """
+        Right next to her, where no marker shows. A doubtful one on one picture: a sign for who asks after the scan too,
+        and like every one seen once it is looked at again before it counts as a kibo
+
+        Args:
+            figure (MinimapSpecial): On a picture of special_clear_scan()
+        """
+        self._special_sign_at, self._special_clear = time.time(), None
+        self.special_once, self.special_sight = self.special_sight_of(figure, on_minimap=True), None
+        self._special_once_at = time.time()
 
     def special_weak_keep(self, figure):
         """

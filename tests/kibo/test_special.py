@@ -765,6 +765,7 @@ class TestScan:
         ([PLAIN_FIGURE, replace(PLAIN_FIGURE, plain=False)], (), False)])
     def test_a_weak_figure_without_its_violet(self, main, monkeypatch, looks, violet, clear):
         shots, kept, at = list(looks), [], []
+        self.moving_pictures(main, monkeypatch)
 
         def figure(image, near=False):
             at.append(near)
@@ -779,6 +780,39 @@ class TestScan:
         assert (main._special_sign_at >= since) is not clear and (main.special_once is None) is clear
         # One picture of it, not one for every look
         assert kept == ['0.65_plain_132_92']
+
+    @staticmethod
+    def moving_pictures(main, monkeypatch):
+        """Another picture on every look"""
+        loop = main.loop
+
+        def moving(**kwargs):
+            for number, _ in enumerate(loop(**kwargs)):
+                main.device.image = np.full((720, 1280, 3), number, np.uint8)
+                yield
+
+        monkeypatch.setattr(main, 'loop', moving)
+
+    @pytest.mark.parametrize('why', ['fight', 'three looks', 'same picture', 'marker once', ''])
+    def test_a_plain_figure_of_a_short_scan_is_a_sign(self, main, monkeypatch, why):
+        """The farm goes on after a scan that is not clear, unless there was a sign (ParticleFarm.particle_scan)"""
+        looks = []
+        if why != 'same picture':
+            self.moving_pictures(main, monkeypatch)
+        if why == 'three looks':
+            monkeypatch.setattr(main, 'is_in_main', lambda: len(looks) < 3)
+        monkeypatch.setattr(main, 'is_special_hidden', lambda: why == 'fight' and len(looks) > 0)
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: near and looks.append(1) or
+                            (PLAIN_FIGURE if near and len(looks) == 1 else None))
+        monkeypatch.setattr(special, 'is_minimap_violet', lambda image: False)
+        monkeypatch.setattr(special, 'save_frame', lambda *args, **kwargs: '')
+        monkeypatch.setattr('tasks.story.marker.star_world', lambda tracker, icon: (101., 99.))
+        if why == 'marker once':
+            monkeypatch.setattr(main, 'special_look', lambda **kwargs: setattr(main, '_special_hits', 1))
+        since = time.time()
+        assert main.special_clear_scan() is (not why)
+        assert (main._special_sign_at >= since) is bool(why) and (main.special_once is not None) is bool(why)
+        assert not why or not main.is_special_clear()
 
     def test_clear(self, main):
         assert main.special_clear_scan() and main.special_clear_scan()
