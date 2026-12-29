@@ -123,3 +123,82 @@ def test_the_camp_and_the_run_are_told(monkeypatch):
     ui.particle_told(CAMP, 'win', 20.)
     assert ui.particle_ends == {'unread': 1, 'win': 1}
     assert [name for name, _ in lines] == ['ParticleCampEnd'] * 2
+
+
+def test_a_plate_that_was_read_leaves_the_others_their_own_time(monkeypatch):
+    """
+    Live 12-29, 小黑小白: one was lost from sight at 20:32:30, one 13 s later was read at once and held for its own
+    20 s all the same
+    """
+    camp = _camp(monkeypatch)
+    ui, lost = camp.ui, farm.UnsurePlate(None, None, 1, camp.now - 12., size=1.5)
+    with ui.particle_gate(CAMP):
+        ui._field_starting, camp.seen = True, {OVER: UNREAD}
+        ui._particle_unsure, ui._field_kibo_at = (lost,), lost.at
+        for reading in (UNREAD, OWN, OWN, OWN):
+            camp.seen = {OVER: reading}
+            camp.picture()
+            camp.now += .5
+            if ui.field_kibo_plates():
+                ui._field_kibo_at = camp.now
+        assert ui._particle_unsure == (lost,)
+        assert ui._field_kibo_at == lost.at
+
+
+def _looks(camp, *looks):
+    """Looks before the fight .8 s apart, and _field_kibo_at after each"""
+    ui, times = camp.ui, []
+    for look in looks:
+        camp.seen = dict(look)
+        camp.picture()
+        camp.now += .5
+        if ui.field_kibo_plates():
+            camp.now += .1
+            ui._field_kibo_at = camp.now
+        times.append(ui._field_kibo_at)
+    return times
+
+
+@pytest.mark.parametrize('overlooked', [False, True])
+def test_a_hold_that_belongs_to_no_plate_has_its_own_time(monkeypatch, overlooked):
+    """What only the look for overlooked plates finds is on no look: the ones that are read then tell nothing of it"""
+    camp = _camp(monkeypatch)
+    ui, began = camp.ui, camp.now - 60.
+    monkeypatch.setattr(farm.ParticleFarm, 'particle_last_look', lambda ui: '')
+    monkeypatch.setattr(farm.ParticleFarm, 'field_plates_shown', lambda ui: [])
+
+    def missed(ui, known):
+        ui._field_kibo_at = camp.now
+        return 'overlooked'
+
+    ui._field_kibo_at = began
+    with ui.particle_gate(CAMP):
+        ui._field_starting = True
+        _looks(camp, {OVER: UNREAD}, {OVER: UNREAD})
+        held = camp.now
+        if overlooked:
+            monkeypatch.setattr(farm.ParticleFarm, 'field_missed_look', missed)
+            assert ui.field_start_held() == 'overlooked'
+        after = _looks(camp, *[{OVER: OWN}] * 4)[-1]
+    assert after == (held if overlooked else began)
+
+
+def test_the_wait_is_not_shorter_for_a_plate_that_is_still_not_read(monkeypatch):
+    """_field_kibo_at is set a moment after the look: reading an older one leaves it as it is"""
+    camp = _camp(monkeypatch)
+    ui = camp.ui
+    with ui.particle_gate(CAMP):
+        ui._field_starting = True
+        ui._particle_unsure = farm.UnsurePlate(*OVER, 1, camp.now - 5., camp.now - 5., 1.5),
+        times = _looks(camp, {OVER: OWN, (1000, 300): UNREAD}, *[{OVER: OWN}] * 5)
+    assert times == [times[0]] * 6
+
+
+def test_a_plate_that_is_gone_holds_from_then_on(monkeypatch):
+    camp = _camp(monkeypatch)
+    ui, high = camp.ui, (653, 90)
+    with ui.particle_gate(CAMP):
+        ui._field_starting = True
+        _looks(camp, {OVER: OWN, high: OWN})
+        gone = _looks(camp, {OVER: OWN})[-1]
+        assert gone == camp.now and _looks(camp, *[{OVER: OWN}] * 5) == [gone] * 5
