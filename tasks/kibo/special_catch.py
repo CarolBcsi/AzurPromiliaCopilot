@@ -2377,6 +2377,7 @@ class SpecialKiboCatch(EliteWeaken):
                           if not marker.side and CATCH_METRES <= marker.distance <= MARKER_RANGE), default=math.inf)
             if metres < self._rare_metres:
                 self._rare_metres = metres
+                logger.info(f'珍迹 kibo: locked {metres:.0f} m off without its plate, waited for')
                 timer.reset()
         self._special_covered = timer.reached()
         if self._special_covered:
