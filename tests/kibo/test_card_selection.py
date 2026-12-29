@@ -473,10 +473,122 @@ def _choose(button):
     raise _Chosen(button)
 
 
-def test_strong_kibo_gets_the_weaker_blue_card_if_the_stronger_one_is_unread():
-    slots = _slots(('white', 163, False), ('green', 22, False), ('blue', 21, True), ('blue', 0, False))
-    want = _Column([slots]).starlink_card_set(card='cheapest', reserve=5, level=43)
+def _blues(weaker, stronger):
+    return _slots(('white', 163, False), ('green', 22, False), ('blue', 21, weaker), ('blue', stronger, not weaker))
+
+
+@pytest.fixture
+def slow_weaker(monkeypatch):
+    # 1.5 s are four looks here
+    monkeypatch.setattr(catch, 'Timer', lambda limit, count=0: _Frames(4 if limit == 1.5 else limit, count=count))
+
+
+def test_strong_kibo_gets_the_weaker_blue_card_if_the_stronger_one_stays_unread(slow_weaker):
+    ui = _Column([_blues(False, 0)] * 5 + [_blues(True, 0)])
+    want = ui.starlink_card_set(card='cheapest', reserve=5, level=43)
     assert (want.index, want.count) == (2, 21)
+    ui.device.click.assert_called_once_with('card_2')
+    assert ui.reads >= 5
+
+
+def test_count_unread_for_a_moment_does_not_cost_the_stronger_card(slow_weaker):
+    ui = _Column([_blues(False, 0)] * 3 + [_blues(False, 30)])
+    want = ui.starlink_card_set(card='cheapest', reserve=5, level=43)
+    assert (want.index, want.count) == (3, 30)
+    ui.device.click.assert_not_called()
+
+
+def test_count_read_before_the_click_shows_keeps_the_card_clicked():
+    ui = _Column([_blues(False, 0)] * 2 + [_blues(False, 30)] * 2 + [_blues(True, 30)])
+    want = ui.starlink_card_set(card='cheapest', reserve=5, level=43)
+    assert (want.index, want.count) == (2, 21)
+    assert {call.args for call in ui.device.click.call_args_list} == {('card_2',)}
+
+
+def test_stronger_card_read_only_while_it_is_small_ends_with_the_weaker_one(slow_weaker):
+    ui = _Column([_blues(True, 30)] * 2 + [_blues(False, 0)] * 5 + [_blues(True, 30)])
+    want = ui.starlink_card_set(card='cheapest', reserve=5, level=43)
+    assert (want.index, want.count) == (2, 21)
+    assert [call.args for call in ui.device.click.call_args_list] == [('card_3',), ('card_2',)]
+
+
+def test_weaker_card_unread_while_it_grows_does_not_lead_to_a_weaker_one_still(slow_weaker):
+    grows = _slots(('white', 163, False), ('green', 22, False), ('blue', 0, True), ('blue', 0, False))
+    ui = _Column([_blues(False, 0)] * 5 + [grows] * 2 + [_blues(True, 0)])
+    want = ui.starlink_card_set(card='cheapest', reserve=5, level=43)
+    assert (want.index, want.count) == (2, 21)
+    ui.device.click.assert_called_once_with('card_2')
+
+
+def test_flickering_count_does_not_start_the_wait_anew(slow_weaker):
+    # Four cards: a look counts only if the one before was the same, so the single good ones never do
+    ui = _Column(([_blues(False, 0)] * 2 + [_blues(False, 30)]) * 4 + [_blues(True, 0)])
+    want = ui.starlink_card_set(card='cheapest', reserve=5, level=43)
+    assert (want.index, want.count) == (2, 21)
+    assert ui.reads <= 16
+
+
+@pytest.mark.parametrize('start', [{'level': 43}, {'min_index': 3}])
+def test_count_that_is_read_after_the_click_does_not_stop_the_selection(start):
+    # Big and selected it was not readable, small it is
+    ui = _Column([_blues(False, 0)] * 2 + [_blues(True, 30)])
+    want = ui.starlink_card_set(card='cheapest', reserve=5, **start)
+    assert (want.index, want.count) == (2, 21)
+    ui.device.click.assert_called_once_with('card_2')
+    assert not ui.card_is_strongest(want, 5), 'the climb may go on to the one read now'
+
+
+BEST_FIRST = ('gold', 'purple', 'blue', 'green', 'white')
+
+
+def _scrolling(monkeypatch, frames):
+    moves = []
+    touch = Mock()
+    for name in ('move', 'wait', 'up', 'commit'):
+        getattr(touch, name).return_value = touch
+    touch.down.side_effect = lambda x, y: moves.append('down' if y > 360 else 'up') or touch
+    monkeypatch.setattr(catch, 'TouchBuilder', lambda *args, **kwargs: touch)
+    for slots in frames:
+        for slot in slots:
+            slot.button = SimpleNamespace(area=(56, 100, 96, 140), name=f'card_{slot.index}')
+    return _Column(frames), moves
+
+
+def test_best_first_looks_below_an_unread_best_card(monkeypatch):
+    top = _slots(('white', 163, False), ('green', 22, False), ('green', 9, True), ('blue', 21, False),
+                 ('blue', 0, False))
+    low = _slots(('green', 9, False), ('blue', 21, False), ('blue', 0, False), ('purple', 8, False), ('gold', 3, False))
+    done = _slots(('green', 9, False), ('blue', 21, False), ('blue', 0, False), ('purple', 8, False), ('gold', 3, True))
+    ui, moves = _scrolling(monkeypatch, [top, top, low, low, low, done, done])
+    want = ui.starlink_card_set(card=BEST_FIRST, reserve=0)
+    assert (want.family, want.count) == ('gold', 3)
+    assert moves[0] == 'down'
+    ui.device.click.assert_called_once_with(low[4].button)
+    ui._stock.update_slots.assert_not_called()
+
+
+def test_unread_best_card_with_nothing_better_below_is_no_shortage(monkeypatch):
+    # The gold ones are at the reserve: neither the weaker blue one nor "no card left"
+    top = _slots(('white', 163, False), ('green', 22, False), ('green', 9, True), ('blue', 21, False),
+                 ('blue', 0, False))
+    low = _slots(('purple', 2, False), ('gold', 3, False), ('gold', 1, False))
+    ui, moves = _scrolling(monkeypatch, [top, top, low, low, low, low])
+    with pytest.raises(catch._CardSelectionUnconfirmed):
+        ui.starlink_card_set(card=BEST_FIRST, reserve=5)
+    assert moves[:2] == ['down', 'up']
+    ui.device.click.assert_not_called()
+    assert not ui._stock.saved
+
+
+@pytest.mark.parametrize('card', ['boss', ('blue', 'green')])
+def test_unread_card_is_not_passed_where_the_ones_below_are_dearer_or_not_asked_for(monkeypatch, card):
+    slots = _slots(('green', 22, False), ('green', 9, True), ('blue', 21, False), ('blue', 0, False),
+                   ('purple', 0, False))
+    ui, moves = _scrolling(monkeypatch, [slots])
+    with pytest.raises(catch._CardSelectionUnconfirmed):
+        ui.starlink_card_set(card=card, reserve=5)
+    assert not moves
+    ui.device.click.assert_not_called()
 
 
 def test_no_step_up_past_an_unread_card():
