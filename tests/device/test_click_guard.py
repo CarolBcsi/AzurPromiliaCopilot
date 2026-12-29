@@ -489,7 +489,7 @@ class TestGrowth:
         main.screen.add('MUTATION_BUTTON')
         rolls = [0]
 
-        def roll(target):
+        def roll(*args):
             main.device.click(module.MUTATION_BUTTON)
             main.device.click(module.POPUP_BLANK)
             rolls[0] += 1
@@ -509,7 +509,8 @@ class TestGrowth:
         monkeypatch.setattr(main, 'mutation_roll', roll)
         monkeypatch.setattr(module.KiboGrow, 'record', SimpleNamespace(load=dict, save=lambda data: None))
         target = SimpleNamespace(target_dna=[], goal=SimpleNamespace(owner=''), final=SimpleNamespace(cn=''))
-        main.mutate(target, None, (), SimpleNamespace(add=lambda text: None))
+        monkeypatch.setattr(main, 'box_shows_still', lambda species: 6367)
+        main.mutate(target, None, (), SimpleNamespace(add=lambda text: None), 6367)
         assert rolls == [15]
 
     @staticmethod
