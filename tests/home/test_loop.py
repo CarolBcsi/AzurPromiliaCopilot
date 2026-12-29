@@ -120,11 +120,52 @@ class TestCounts:
             if reload:
                 state.save()
                 state = HomeState('test', folder=str(tmp_path))
-        # the steps are no pace, a lost or added digit is still none of it
-        assert state.flows[stone] == (T - 30 * HOUR, 1195)
-        for wrong in (4200, 47000, 420000):
+        # a lost or added digit is still none of it
+        for wrong in (4200, 60000, 420000):
             state.counts[stone].doubt = None
             assert not state.note_count(stone, wrong, now=T + 13 * HOUR, comes=True)
+
+    def test_pace_of_a_rounded_count(self, state):
+        # 1.2万 and a use of 400 every 4 hours, 200 come in an hour: each read is off by up to half a step, all of them
+        # together by no more than that. The rises alone would say twice as much
+        have, stone = 12000, 'common_item:301000'
+        for visit in range(20):
+            shown = (have + 500) // 1000 * 1000
+            assert state.note_count(stone, shown, now=T + 4 * HOUR * visit, comes=True)
+            assert (state.flow(stone) is None) is (visit < 12)
+            state.note_used(stone, 400)
+            have += 4 * 200 - 400
+        assert state.flow(stone) == pytest.approx(4800, abs=400)
+        assert state.came == {}
+
+    def test_rounded_count_that_goes_down(self, state):
+        # used elsewhere in small steps: no pace, no dry mine, and the days after are not judged by it
+        for visit in range(9):
+            state.note_count(IRON_ORE, 19000 - 1000 * visit, now=T + 8 * HOUR * visit, comes=True)
+        assert state.flow(IRON_ORE) == 0 and state.flows[IRON_ORE][1] >= -1000
+        assert state.dried_up([IRON_ORE]) == []
+        # full numbers start a pace of their own
+        state.note_count(IRON_ORE, 9684, now=T + 72 * HOUR, comes=True)
+        assert state.flow(IRON_ORE) is None and IRON_ORE not in state.flows
+        for visit in range(1, 3):
+            state.note_count(IRON_ORE, 9684 + 100 * visit, now=T + (72 + 4 * visit) * HOUR, comes=True)
+        assert state.flow(IRON_ORE) == 600
+
+    def test_pace_over_many_days(self, state):
+        # what came since the last read belongs to its hours when the old days are cut off, else it is 5 % too much
+        for visit in range(60):
+            state.note_count(IRON_ORE, 100 * visit, now=T + 4 * HOUR * visit, comes=True)
+        assert state.flow(IRON_ORE) == pytest.approx(600, abs=2)
+
+    def test_rounded_count_of_a_good_made_here(self, state):
+        # 硬木 grows and is made of 软木: what of the steps came in by itself is not told apart. The pace of its full
+        # numbers is given up, it sank from 2400 to 178 a day in ten days
+        for visit in range(4):
+            state.note_count(IRON_ORE, 8000 + 400 * visit, now=T + (4 * visit - 16) * HOUR, comes=True, due=8000)
+        assert state.flow(IRON_ORE) == 2400
+        for visit in range(20):
+            state.note_count(IRON_ORE, 30000 + 1000 * (visit % 2), now=T + 4 * HOUR * visit, comes=True, due=30000)
+        assert state.flow(IRON_ORE) is None
 
     def test_full_number_after_a_batch(self, state):
         # 14620 was read to the last digit: what is left of it is as exact
