@@ -12,7 +12,7 @@ from assets.kibo_grow.asset import (
 from module.base.button import get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
-from tasks.kibo_grow import grow
+from tasks.kibo_grow import feed, grow
 from tasks.kibo.box_inspector import KiboBoxInspector
 from tasks.kibo_grow.feed import OCR_BOX_NAME, OCR_TIP_COUNT, OCR_TIP_NAME, cjk
 from tasks.kibo_grow.grow import (
@@ -377,33 +377,80 @@ class TestMutation:
         assert main.appear(MUTATION_BUTTON)
         assert OCR_MUTATION_CHARGES.ocr_single_line(image) == 2
 
-    @image('kibo_grow/box_mutation.webp')
-    def test_box_select(self, main: KiboGrow):
+    def test_box_select(self, clock):
+        class House(SimDevice):
+            def render(self):
+                return image_load(collection('kibo_grow/box_mutation.webp'))
+
+        main = KiboGrow(config=Config('template', task='KiboGrow'), device=House(clock))
         # The cell of score 6367 is row 1, column 5; it is selected already so no tap is needed
         assert main.box_select(species_by_name('小夜蝠'), 6367) and not main.device.clicks
         assert main.box_cell == (0, 4) and main.box_shows(species_by_name('小夜蝠')) == 6367
         assert main.box_shows(species_by_name('星云伊欧')) == 0
 
-    @pytest.mark.parametrize('taken', [True, False])
-    def test_box_select_another_of_its_species(self, clock, monkeypatch, taken):
-        """The panel shows the one selected before, its name alone is no sign that the tap took"""
-        class Box(SimDevice):
-            frame, score = image_load(collection('kibo_grow/box_mutation.webp')), 6367
+    @pytest.fixture
+    def turned(self, clock, monkeypatch):
+        """turned(frame, names, at): the house of a picture, `names` {cell: species}, that in `at` selected"""
+        class House(SimDevice):
+            # Taps that select nothing, screenshots the panel stays behind
+            lost, late, behind = False, 0, 0
+
+            def __init__(self, frame, at):
+                self.frame, self.at, self.panel = image_load(collection(f'{frame}.webp')), at, at
+                super().__init__(clock)
 
             def render(self):
+                self.behind = max(self.behind - 1, 0)
+                self.panel = self.panel if self.behind else self.at
                 return self.frame
 
             def on_click(self, button):
-                assert button.name == 'BOX_CELL_9'
-                self.score = 4351 if taken else self.score
+                if not self.lost:
+                    self.at, self.behind = divmod(int(button.name[len('BOX_CELL_'):]), 6), self.late
 
-        main = KiboGrow(config=Config('template', task='KiboGrow'), device=Box(clock))
-        monkeypatch.setattr('tasks.kibo_grow.feed.kibo_panel_score', lambda image: main.device.score)
+        def make(frame, names, at):
+            device = House(frame, at)
+            main = KiboGrow(config=Config('template', task='KiboGrow'), device=device)
+            scores = [ocr.ocr_single_line(device.frame) for ocr in feed.BOX_SCORES]
+            monkeypatch.setattr(feed, 'kibo_slot_is_selected', lambda image, row, col: (row, col) == device.at)
+            monkeypatch.setattr(feed, 'kibo_panel_score', lambda image: scores[device.panel[0] * 6 + device.panel[1]])
+            monkeypatch.setattr(OCR_BOX_NAME, 'ocr_single_line', lambda image: names.get(device.panel, '菜鸡') + '80')
+            return main
+        return make
+
+    @pytest.mark.parametrize('late', [0, 3])
+    @pytest.mark.parametrize('at', [(0, 0), (3, 5), (2, 2)])
+    def test_two_species_of_one_score(self, turned, at, late):
+        """3063 under the first and the 24th: the planned one is found, whichever was selected before"""
+        names = {(0, 0): '小夜蝠', (3, 5): '小浮蝶'}
+        for name, cell in (('小夜蝠', (0, 0)), ('小浮蝶', (3, 5))):
+            main = turned('kibo/box_locks', names, at)
+            main.device.late = late
+            assert main.box_select(species_by_name(name), 3063)
+            assert main.box_cell == cell == main.device.at and main.box_shows(species_by_name(name)) == 3063
+        assert not main.box_select(species_by_name('星云伊欧'), 3063) and main.box_cell is None
+
+    @pytest.mark.parametrize('frame', ['grow/kibo_box', 'kibo/box_grade_ss'])
+    @pytest.mark.parametrize('at', [(4, 0), (4, 1), (0, 0)])
+    def test_twins_of_one_score(self, turned, frame, at):
+        """6113 twice in the last row: nothing tells which one is the planned one"""
+        main = turned(frame, {(4, 0): '小夜蝠', (4, 1): '小夜蝠'}, at)
+        assert not main.box_select(species_by_name('小夜蝠'), 6113) and main.box_cell is None
+
+    def test_one_of_a_score_is_not_read(self, turned):
+        main = turned('kibo/box_locks', {(0, 0): '小夜蝠', (3, 5): '??'}, (0, 0))
+        assert not main.box_select(species_by_name('小夜蝠'), 3063)
+
+    @pytest.mark.parametrize('taken', [True, False])
+    def test_box_select_another_of_its_species(self, turned, monkeypatch, taken):
+        """The panel shows the one selected before, its name alone is no sign that the tap took"""
+        main = turned('kibo_grow/box_mutation', {(0, 4): '小夜蝠', (1, 3): '小夜蝠'}, (0, 4))
+        main.device.lost = not taken
         bat, rolled = species_by_name('小夜蝠'), []
         assert main.box_select(bat, 4351) is taken and main.device.clicks
 
         # What is rolled behind it cannot be taken back, and the page of 因子突变 shows no score
-        main.device.score = 6367
+        main.device.at = 0, 4
         for name, value in (('character_detail', (70, 0, '末音', 9000, 80)), ('kibo_enter', 5),
                             ('feed_kibo_read', (bat, 80, 4351)), ('vein_grow', 0), ('factors_read', []),
                             ('factor_fruit_feed', []), ('tab_set', None), ('kibo_house_goto', True),
@@ -412,10 +459,10 @@ class TestMutation:
         target = SimpleNamespace(goal=SimpleNamespace(owner='末音'), final=bat)
         monkeypatch.setattr(grow, 'target_of', lambda targets, species: target)
         monkeypatch.setattr(grow, 'evolve_next', lambda *args: None)
-        monkeypatch.setattr(main, 'mutate', lambda *args: rolled.append((main.device.score, args[-1])))
+        monkeypatch.setattr(main, 'mutate', lambda *args: rolled.append((main.device.at, args[-1])))
         log = main.grow_one(0, [target])
-        assert rolled == ([(4351, 4351)] if taken else [])
-        assert any('没有选中它' in line for line in log.actions) != taken
+        assert rolled == ([((1, 3), 4351)] if taken else [])
+        assert any('没能确定哪一只是它' in line for line in log.actions) != taken
 
     def test_box_select_without_a_score(self):
         # An empty cell has none either
