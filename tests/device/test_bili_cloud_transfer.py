@@ -414,6 +414,7 @@ class TestConnect:
         class Opened(list):
             wait, fails = None, False
         out = Opened()
+        out.begun = threading.Event()
 
         class Fake:
             peer = '10.0.0.8'
@@ -421,6 +422,7 @@ class TestConnect:
             def __init__(self, url, timeout=0):
                 self.url, self.is_open = url, True
                 out.append(self)
+                out.begun.set()
                 if out.wait is not None:
                     out.wait.wait(10)
 
@@ -462,6 +464,7 @@ class TestConnect:
         monkeypatch.setattr(device, '_transfer_ws_loop', lambda ws: None)
         opened.wait = threading.Event()
         device._start_transfer_ws()
+        assert opened.begun.wait(10)
         # Ended, and the next machine has begun
         device._reset_cloud_sso_state()
         device._screen_url = following

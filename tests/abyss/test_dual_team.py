@@ -57,6 +57,9 @@ class DualTeamStubAbyss(Abyss):
     def abyss_modes_to_run(self, now=None):
         return super().abyss_modes_to_run(now=self.now if now is None else now)
 
+    def abyss_mode_run(self, mode, now=None):
+        return super().abyss_mode_run(mode, now=self.now if now is None else now)
+
     def abyss_mode_enter(self, mode, skip_first_screenshot=True):
         self.entered_modes.append(mode.id)
         if mode.id in self.locked_modes:

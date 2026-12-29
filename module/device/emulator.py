@@ -135,6 +135,8 @@ class Emulator:
         self.name = name
         self.path = str(path)
         self.folder = os.path.dirname(self.path)
+        # Consoles that were not waited for any longer, they may still do what they were told
+        self.late = []
 
     def __str__(self):
         return f'{self.TYPE} {self.name} {self.serial} ({shown(self.folder)})'
@@ -195,9 +197,25 @@ class Emulator:
             except subprocess.TimeoutExpired:
                 if kill:
                     process.kill()
+                else:
+                    self.late.append(process)
                 raise ConsoleTimeout(f'{console} {" ".join(args)} does not end') from None
             out.seek(0)
             return decode(out.read())
+
+    def end_late(self):
+        """
+        Before it is opened again: a console that hung over a shutdown would close the new one as soon as it goes on
+        """
+        late, self.late = self.late, []
+        for process in late:
+            if process.poll() is not None:
+                continue
+            logger.info(f'{" ".join(process.args[1:])} did not end, it is of no use any more')
+            try:
+                process.kill()
+            except OSError as e:
+                logger.warning(f'{process.pid} not ended: {e}')
 
     def spawn(self, exe, *args):
         """
@@ -449,7 +467,7 @@ class MuMuPlayer12(Emulator):
         gone = bool(ended)
         ended += self.end(found.consoles)
         # Read again: another instance may have been opened meanwhile
-        now = self.processes(ended=[process.pid for process in found.machines] if gone else ())
+        now = self.processes(ended=[process.pid for process in (found.machines if gone else []) + found.consoles])
         if (gone or not found.machines and not now.windows) and not (
                 found.others or found.unread or now.others or now.unread or now.machines):
             ended += self.end(now.windows + now.service)
@@ -914,6 +932,7 @@ class EmulatorStarter:
                 self.close(emulator, force=look.hung)
             self.starts += 1
             logger.info(f'Open {emulator}, {self.starts} of at most {MAX_STARTS} times')
+            emulator.end_late()
             emulator.open()
             may_close = True
             address = self.wait(emulator, serial, minutes * 60, opened=True)
