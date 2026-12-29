@@ -1927,6 +1927,9 @@ class FieldWorldGuard:
                 logger.warning(f'{named.name}: the fight beside it does not end, it is left')
                 return None
             marker = self.special_after_fight() is not None
+            if not marker and self.is_special_hidden():
+                logger.warning(f'{named.name}: a fight hides whether it has a marker, it is left')
+                return None
             named = replace(named, name='SPECIAL' if marker else named.name, word=marker, bearing=None)
         return named
 

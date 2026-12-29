@@ -23,6 +23,7 @@ def camp(monkeypatch):
     """`again`: (icon, size, text, why, frame_time) of the plate on the picture after the one that was read"""
     ui = _ui(monkeypatch)
     ui.log, ui.end, ui.fights, ui.calm, ui.again, ui.marker = [], 'caught', False, True, None, None
+    ui.again_fights = False
     monkeypatch.setattr(special, '_LEFT', [])
     monkeypatch.setattr(special, '_PLATE_GONE', [])
 
@@ -32,6 +33,7 @@ def camp(monkeypatch):
 
     def leave():
         ui.log.append('leave')
+        ui.fights = not ui.calm or ui.again_fights
         return ui.calm
 
     def spot(name, bearing, word=False):
@@ -109,6 +111,12 @@ def test_a_marker_after_the_fight_makes_it_no_plain_rare_one(camp):
 def test_a_fight_is_left_before_a_rare_one(camp, fights, calm, done):
     camp.fights, camp.calm = fights, calm
     assert visit(camp, RARE) == done
+
+
+def test_no_plain_rare_one_while_a_fight_hides_its_marker(camp):
+    # The next one attacks before the marker had the time to show again
+    camp.fights = camp.again_fights = True
+    assert visit(camp, RARE) == ['leave', 'away']
 
 
 def test_the_catch_of_the_others_leaves_the_fight_itself(camp):
