@@ -232,6 +232,7 @@ class TestConsoles:
     @pytest.mark.parametrize('name, answer', [
         ('MuMuVMMHeadless.exe', ['C:/x/MuMuVMMHeadless.exe', '--comment', 'MuMuPlayer-12.0-0']),
         ('MuMuVMMHeadless.exe', ['C:/x/MuMuVMMHeadless.exe', '--comment', 'MuMuPlayer-12.0-11']),
+        ('MuMuVMMHeadless.exe', ['C:/x/MuMuVMMHeadless.exe', '--comment', 'x', '--like', 'MuMuPlayer-12.0-1']),
         ('NemuHeadless.exe', ['C:/x/NemuHeadless.exe', '--comment', 'nemu-12.0-x64-default']),
         # Run by an administrator or another user, gone empty: nobody knows whose it is
         ('MuMuVMMHeadless.exe', psutil.AccessDenied(201)), ('MuMuVMMHeadless.exe', OSError(299, 'x')),
@@ -322,12 +323,50 @@ class TestConsoles:
         mumu.hung = True
         assert hung(force=False) == []
 
-    def test_a_process_that_can_not_be_ended(self, hung, players, monkeypatch, mumu):
+    @pytest.fixture
+    def warnings(self, monkeypatch):
         lines = []
-        monkeypatch.setattr(emulator.logger, 'warning', lines.append)
-        monkeypatch.setattr(subprocess, 'run', lambda cmd, **kwargs: SimpleNamespace(returncode=int(cmd[2] == '101')))
+        monkeypatch.setattr(emulator.logger, 'warning', lambda text: lines.append(str(text)))
+        return lines
+
+    @pytest.mark.parametrize('refused', [['101'], ['101', '102', '103', '104']])
+    def test_a_machine_that_can_not_be_ended(self, hung, folder, mumu, players, monkeypatch, warnings, refused):
+        """What it runs on stays, the log does not say it is closed, and its console is asked once more"""
+        tried = []
+        monkeypatch.setattr(subprocess, 'run', lambda cmd, **kwargs: (
+            tried.append(cmd[2]), SimpleNamespace(returncode=int(cmd[2] in refused)))[1])
         mumu.close(force=True)
-        assert 'MuMuVMMHeadless.exe 101 not ended: taskkill 1' in lines[0]
+        assert tried == ['101', '102']
+        assert 'MuMuVMMHeadless.exe 101 not ended: taskkill 1' in warnings[0]
+        assert '已强制关闭' not in '\n'.join(warnings)
+        assert folder.calls == ['MuMuManager.exe control -v 1 shutdown']
+
+    def test_asked_once_more_it_still_hangs(self, hung, folder, mumu, players, monkeypatch, warnings):
+        """That costs the time of one command"""
+        monkeypatch.setattr(emulator, 'CONSOLE_TIMEOUT', 0.5)
+        folder.file('MuMuManager.exe', 'control -v 1 shutdown', 'slow')
+        players.rows.clear()
+        since = time.monotonic()
+        assert hung() == [] and time.monotonic() - since < 2.5
+        assert 'go on without its answer' in warnings[-1]
+
+    def test_what_the_player_reads(self, hung, folder, players, warnings):
+        assert hung() == [101, 102, 103, 104] and folder.calls == []
+        assert len(warnings) == 1 and warnings[0].endswith('已强制关闭这一个')
+        players.add(201, [self.machine, '--comment', 'MuMuPlayer-12.0-0'], name='MuMuVMMHeadless.exe')
+        assert hung() == [101, 102]
+        assert warnings[1].endswith('已强制关闭这一个，其他开着的模拟器没有动')
+
+    @pytest.mark.parametrize('name', ['MuMuPlayer-12.0-0', 'MuMuPlayer-12.0-1'])
+    def test_one_opened_meanwhile(self, hung, players, monkeypatch, name):
+        """While the machine is ended: what all share stays"""
+        run = subprocess.run
+
+        def end(cmd, **kwargs):
+            players.add(201, [self.machine, '--comment', name], name='MuMuVMMHeadless.exe')
+            return run(cmd, **kwargs)
+        monkeypatch.setattr(subprocess, 'run', end)
+        assert hung() == [101, 102]
 
     def test_a_console_without_an_answer(self, mumu, folder, players, monkeypatch):
         monkeypatch.setattr(emulator, 'CONSOLE_TIMEOUT', 0.5)
