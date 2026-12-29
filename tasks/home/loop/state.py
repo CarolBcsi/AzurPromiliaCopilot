@@ -47,10 +47,17 @@ AWAY = 86400
 
 @dataclass
 class Count:
-    """An amount of something, `doubt` is a newer read that did not fit"""
+    """
+    An amount of something, `doubt` is a newer read that did not fit. `error` is how far the read was off at most: what
+    is left of 4.2万 after a batch looks like a full number and is as rough as before
+    """
     value: int
     time: int
     doubt: 'int | None' = None
+    error: int = 0
+
+    def __post_init__(self):
+        self.error = max(self.error, count_error(self.value))
 
 
 @dataclass
@@ -97,7 +104,7 @@ def fits(last, value, hours, flow=None, due=0):
         return True
     low = last.value * (1 - DROP) - SLACK
     rise = last.value * RISE_UNKNOWN * max(hours / 24, 0.25) if flow is None else flow * hours / 24 * RISE
-    error = count_error(value) + count_error(last.value)
+    error = count_error(value) + last.error
     return low - error <= value <= last.value + rise + due + SLACK + error
 
 
@@ -107,7 +114,8 @@ class HomeState:
         self.readonly = folder is None and bool(getattr(config, 'is_template_config', False))
         data = self.file.load() if not self.readonly and self.file.exists() else {}
         # key ('common_item:303007', 'seed:1', 'coin', 'satiety') -> Count
-        self.counts = {k: Count(*v) for k, v in (data.get('counts') or {}).items()}
+        errors = data.get('errors') or {}
+        self.counts = {k: Count(*v, error=errors.get(k, 0)) for k, v in (data.get('counts') or {}).items()}
         # key -> (unix seconds, amount that came in since)
         self.flows = {k: tuple(v) for k, v in (data.get('flows') or {}).items()}
         # HomeBuilding id -> Station
@@ -165,6 +173,8 @@ class HomeState:
             return
         self.file.save({
             'counts': {k: [c.value, c.time, c.doubt] for k, c in sorted(self.counts.items())},
+            # beside the counts, an older version reads three values there
+            'errors': {k: c.error for k, c in sorted(self.counts.items()) if c.error},
             'flows': {k: list(v) for k, v in sorted(self.flows.items())},
             'stations': {str(k): vars(s) for k, s in sorted(self.stations.items())},
             'pending': self.pending,
@@ -353,7 +363,7 @@ class HomeState:
                 last.doubt = max(value, 0)
             return False
         # the steps of a rounded count are no pace
-        if comes and last is not None and not count_error(value) and not count_error(last.value):
+        if comes and last is not None and not count_error(value) and not last.error:
             since, came = self.flows.get(key, (last.time, 0))
             if now - since > 2 * FLOW_WINDOW:
                 since, came = now - FLOW_WINDOW, came * FLOW_WINDOW // (now - since)
