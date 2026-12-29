@@ -50,13 +50,17 @@ from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.target import RouteTarget
 from tasks.world.keywords import WorldBoss
 
-# Share of the camps with a kibo when the player comes by (live 12-17..12-21): 2 of 7 camps nobody had touched
-OCCUPANCY = 0.3
+# Chance that a camp has its kibo when the player comes by, and how many visits that guess weighs against those made.
+# Of 128 visits of 12-25 to 12-28, to camps that are looked at as they should be by now, 78 % found one: a stop has up
+# to three camps. 0.55 to 0.65 fits them best, 0.3 with the weight of 3 promised 51 %. An empty visit leaves 0.4
+OCCUPANCY = 0.6
+OCCUPANCY_VISITS = 2
 # Seconds of a look round
 LOOK_SECONDS = 10.
 # What a stop really takes, for the numbers of a round: its way against the planned one (23 stops of 12-25/26, 690 s
 # planned, 1,095 s with the look), the seconds at one where something was, caught or not, and the share of those stops
-# with a catch (56 of 95, 22 with one). Without them a round promised 0.31 to 0.36 catches a minute and brought 0.16
+# with a catch (56 of 95, 22 with one; 39 % fits the 128 visits above too). Without them a round promised 0.31 to 0.36
+# catches a minute and brought 0.16
 WAY_TAKES = 1.3
 KIBO_SECONDS = 50.
 CAUGHT_SHARE = 0.4
@@ -750,7 +754,7 @@ class KiboCollectMixin:
             float: Chance that a placement of the stop has its kibo, OCCUPANCY and the visits so far
         """
         visits, found = state.learned.get(stop.key, (0, 0))
-        return (found + stop.occupancy * 3) / (visits + 3)
+        return (found + stop.occupancy * OCCUPANCY_VISITS) / (visits + OCCUPANCY_VISITS)
 
     def collect_worth(self, state, first, more, value=collect_value):
         """
