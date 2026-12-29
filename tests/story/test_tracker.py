@@ -6,7 +6,7 @@ from alasio.testing.screenshot import image
 
 from assets.story.quest.asset import HANDIN_SUBMIT, QUEST_CHECK, QUEST_GOTO_TARGET, QUEST_TAB_MAIN, QUEST_TAB_SIDE, \
     QUEST_TRACK_TARGET
-from assets.story.time.asset import TIME_CANCEL, TIME_CHECK, TIME_CONFIRM
+from assets.story.time.asset import TIME_CANCEL, TIME_CONFIRM
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from module.ocr.ocr import BoxedResult
@@ -128,7 +128,6 @@ class TestGameTime:
     @image('story/time_dialog.webp')
     def test_dialog(self, main: GameTime):
         # 当前 6:28, the bubble at 7:00 over the knob in the middle
-        assert main.appear(TIME_CHECK)
         assert main.appear(TIME_CONFIRM)
         assert main.appear(TIME_CANCEL)
         assert main.ui_get_current_page() == page_time
@@ -137,13 +136,20 @@ class TestGameTime:
         assert hour == 7
         assert 630 <= x <= 650
 
+    @image('story/time_dialog.webp')
+    def test_dialog_over_a_bright_scene(self, main: GameTime):
+        # The words at the top are half transparent, the page was unknown over grass and trees (JP 12-29)
+        main.device.image = main.device.image.copy()
+        main.device.image[160:184, 580:700] = 150
+        assert main.ui_get_current_page() == page_time
+
     @image('base/menu.webp')
     def test_menu(self, main: GameTime):
-        assert not main.appear(TIME_CHECK)
+        assert not main.appear(TIME_CANCEL)
 
     @image('base/world_night.webp')
     def test_world(self, main: GameTime):
-        assert not main.appear(TIME_CHECK)
+        assert not main.appear(TIME_CANCEL)
         assert main.ui_get_current_page() == page_main
 
 

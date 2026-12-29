@@ -19,7 +19,7 @@ import re
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.story.time.asset import TIME_CANCEL, TIME_CHECK, TIME_CONFIRM
+from assets.story.time.asset import TIME_CANCEL, TIME_CONFIRM
 from module.ocr.ocr import Ocr
 from tasks.base.page import MENU_GOTO_TIME, page_menu, page_time
 from tasks.base.ui import UI
@@ -187,7 +187,7 @@ class GameTime(UI):
             if timeout.reached():
                 logger.warning('Game time not readable')
                 return None
-            if not self.appear(TIME_CHECK):
+            if not self.appear(TIME_CANCEL):
                 continue
             now = self.game_time_now()
             chosen = self.game_time_chosen()
@@ -217,7 +217,7 @@ class GameTime(UI):
         for _ in self.loop():
             if timeout.reached():
                 break
-            if self.appear(TIME_CHECK):
+            if self.appear(TIME_CANCEL):
                 read = self.game_time_read()
                 now = read[0] if read is not None else None
                 self.game_time_close(TIME_CANCEL)

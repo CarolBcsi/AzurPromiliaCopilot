@@ -21,21 +21,6 @@ TIME_CANCEL = Asset(
         ),
     )
 )
-# 左右拖动调整时间, the hint at the top of the dialog 时间调整 (the sun of the main menu)
-TIME_CHECK = Asset(
-    path=_path_, name='TIME_CHECK',
-    match=Template.match_template_luma,
-    template=lambda: (
-        Template(
-            area=(586, 163, 690, 182), color=(46, 49, 46)
-            # source='~menu_sun_icon_2.webp'
-        ),
-        Template(
-            lang='jp', area=(550, 164, 724, 182), color=(55, 71, 59)
-            # source='~page_time.webp'
-        ),
-    )
-)
 # 确定 of the dialog 时间调整, sets the time chosen on the timeline
 TIME_CONFIRM = Asset(
     path=_path_, name='TIME_CONFIRM',
