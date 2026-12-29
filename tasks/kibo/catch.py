@@ -1230,6 +1230,10 @@ class KiboCatchUI(UI):
         stable_count = 0
         empty_confirm = Timer(1., count=1)
         unread_timer = Timer(2, count=3)
+        # A count that is unread for a moment only, by a leaf or a card that still grows
+        weaker_timer = Timer(1.5, count=2)
+        weaker = None
+        passed_unread = False
         clicked_want = None
         read_again = False
         best_first = _is_strongest_first(card)
@@ -1308,7 +1312,7 @@ class KiboCatchUI(UI):
                     return True
             return False
 
-        def _is_choice_sure(cur_slots, cur_want):
+        def _choice_if_usable(cur_slots):
             # A count that was not read is above the reserve or not. If the choice is the same with none and with all of
             # them above it, it is for each mix of them too
             usable = [
@@ -1316,11 +1320,7 @@ class KiboCatchUI(UI):
                 if s.family != 'chromatic' and s.count <= 0 else s
                 for s in cur_slots
             ]
-            other = self.card_choose(usable, card=card, reserve=reserve, min_index=min_index, level=level)
-            if cur_want is None or other is None:
-                return cur_want is other
-            # Weakest first: with 'cheapest' a weaker card than the level or the climb asks for costs nothing dearer
-            return cur_want.index == other.index or card == 'cheapest' and cur_want.index < other.index
+            return self.card_choose(usable, card=card, reserve=reserve, min_index=min_index, level=level)
 
         for _ in self.loop(skip_first=skip_first_screenshot):
             self.starlink_look()
@@ -1376,10 +1376,33 @@ class KiboCatchUI(UI):
             if not has_unreadable:
                 self._card_counts_keep(slots)
             want = self.card_choose(slots, card=card, reserve=reserve, min_index=min_index, level=level)
-            if has_unreadable and not _is_choice_sure(slots, want):
+            if scrolls > 0 and sig == last_sig and scroll_ups == 0:
+                reached_bottom = True
+            if weaker is not None and weaker[0] < len(slots) and slots[weaker[0]].family == weaker[1] \
+                    and slots[weaker[0]].count > reserve:
+                # Taken for good: a count that can be read after the click would change the choice under it
+                want = slots[weaker[0]]
+            elif has_unreadable and (other := _choice_if_usable(slots)) is not None \
+                    and (want is None or want.index != other.index):
                 # An unreadable slot could beat `want` (or satisfy the request itself): do not skip it
                 empty_confirm.clear()
-                continue
+                if clicked_want is None and _may_have_stronger_below(slots, other):
+                    # Better than all of these, whatever that count is
+                    fallback_seen = passed_unread = True
+                    self._card_counts = None
+                    last_sig = sig
+                    scrolls += 1
+                    _scroll_column(slots, down=True)
+                    continue
+                if card != 'cheapest' or want is None or want.index > other.index \
+                        or not weaker_timer.start().reached():
+                    continue
+                # Weakest first: a weaker card than the level or the climb asks for costs nothing dearer
+                weaker = want.index, want.family
+                # The stronger one may have been clicked, small it was read and big it is not
+                clicked_want = None
+            else:
+                weaker_timer.clear()
             if card == 'cheapest' and want is not None and want.family not in NON_BOSS_FAMILIES \
                     and (has_unreadable or not self._card_counts or not all(row[2] for row in self._card_counts)):
                 # The cheap ones are used up by one reading only: a lost digit (24 read as 2) costs no purple card
@@ -1392,8 +1415,6 @@ class KiboCatchUI(UI):
                 )
             ):
                 continue
-            if scrolls > 0 and sig == last_sig and scroll_ups == 0:
-                reached_bottom = True
             if best_first and self._card_unread and want is not None and clicked_want is None \
                     and not unread_timer.start().reached():
                 # The last card is the best one, unless it is 幻彩的星结卡: a moment for its picture
@@ -1441,7 +1462,7 @@ class KiboCatchUI(UI):
                     empty_confirm.clear()
                     _scroll_column(slots, down=False)
                     continue
-                if has_unreadable or self._card_unread or not empty_confirm.start().reached():
+                if has_unreadable or passed_unread or self._card_unread or not empty_confirm.start().reached():
                     # A slot whose count or picture could not be read is no confirmed shortage
                     continue
                 _sync_stock(slots, sig)
