@@ -26,8 +26,9 @@ RISE = 3
 RISE_UNKNOWN = 0.5
 # The pace is of about the last days
 FLOW_WINDOW = 2 * 86400
-# A pace needs this long between its reads
-FLOW_MIN = 6 * 3600
+# A pace needs this long between its reads, and longer if the last one was rounded: it is off by a step of 1000 at most,
+# however many reads there were
+FLOW_MIN, FLOW_ROUNDED = 6 * 3600, 2 * 86400
 # A technology adds a tenth to a batch
 EXTRA_MOST = 1.1
 # The pace of the crafts is of the batches of the last day, once they were noted this long
@@ -103,7 +104,10 @@ def fits(last, value, hours, flow=None, due=0):
     if last is None:
         return True
     low = last.value * (1 - DROP) - SLACK
-    rise = last.value * RISE_UNKNOWN * max(hours / 24, 0.25) if flow is None else flow * hours / 24 * RISE
+    rise = 0 if flow is None else flow * hours / 24 * RISE
+    if flow is None or last.error:
+        # the pace of a rounded count is a rough one, and a route brings thousands at once
+        rise = max(rise, last.value * RISE_UNKNOWN * max(hours / 24, 0.25))
     error = count_error(value) + last.error
     return low - error <= value <= last.value + rise + due + SLACK + error
 
@@ -267,9 +271,9 @@ class HomeState:
         """
         since, came = self.flows.get(key, (0, 0))
         count = self.counts.get(key)
-        if count is None or not since or count.time - since < FLOW_MIN:
+        if count is None or not since or count.time - since < (FLOW_ROUNDED if count.error else FLOW_MIN):
             return None
-        return came * 86400 / (count.time - since)
+        return max(came, 0) * 86400 / (count.time - since)
 
     def dried_up(self, keys, hours=24):
         """
@@ -284,7 +288,8 @@ class HomeState:
         for key in keys:
             since, came = self.flows.get(key, (0, 0))
             count = self.counts.get(key)
-            if count is not None and since and not came and count.time - since >= hours * 3600:
+            # a rounded count may stand still while something comes in
+            if count is not None and not count.error and since and came <= 0 and count.time - since >= hours * 3600:
                 out.append(key)
         return out
 
@@ -348,6 +353,8 @@ class HomeState:
         now = _now(now)
         value = int(value)
         made = math.ceil(round(self.pending.get(key, 0) * EXTRA_MOST, 6))
+        # batches of the player may bring it too
+        crafted = due > 0
         due += made
         last = self.counts.get(key)
         hours = max(now - last.time, 0) / 3600 if last else 0
@@ -362,15 +369,25 @@ class HomeState:
             if last is not None:
                 last.doubt = max(value, 0)
             return False
-        # the steps of a rounded count are no pace
-        if comes and last is not None and not count_error(value) and not last.error:
+        error = count_error(value) + last.error if last is not None else 0
+        if error and (value < ROUNDED or crafted):
+            # full numbers from here on, they tell the pace sooner and better. Of a good made here too the steps do not
+            # tell what came in by itself, and an old pace would only sink
+            self.flows.pop(key, None)
+        elif comes and last is not None:
             since, came = self.flows.get(key, (last.time, 0))
+            gained = value - last.value - made
+            # the steps of a rounded count go up and down, all of them together are the pace. A larger drop is a use
+            # that was not seen, and so are many small ones
+            if gained < -error:
+                gained = 0
+            came = max(came + gained, -error)
             if now - since > 2 * FLOW_WINDOW:
                 since, came = now - FLOW_WINDOW, came * FLOW_WINDOW // (now - since)
-            gained = max(value - last.value - made, 0)
-            self.flows[key] = (since, came + gained)
-            before, span = self.came.get(key, (0, 0.))
-            self.came[key] = (before + gained, span + hours)
+            self.flows[key] = (since, came)
+            if not error:
+                before, span = self.came.get(key, (0, 0.))
+                self.came[key] = (before + gained, span + hours)
         self.counts[key] = Count(value, now)
         self.pending.pop(key, None)
         # what the rows still make comes later

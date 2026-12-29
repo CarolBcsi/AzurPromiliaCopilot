@@ -109,7 +109,7 @@ def home_stock(state, now, placed, plots, ranks=None, brought=None):
         plots (int):
         ranks (Container[int] | None): Levels of the orders goods are made for, all if None
         brought (dict[str, float] | None): Key -> amount a day the gathering buildings bring by the game data, for the
-            goods without a measured flow: from ten thousand on the game shows a rounded count, and that tells none
+            goods without a measured flow: a rounded count, from ten thousand on, tells one after two days only
 
     Returns:
         HomeStock: What the rules can count on, a number in doubt is left out
