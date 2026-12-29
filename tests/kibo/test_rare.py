@@ -777,7 +777,21 @@ class TestGuard:
         assert main.rare_level() == 45
         seen.plates = [('闪光星云伊欧', (640, 300))]
         assert main.rare_level() == 0, 'a tag: cards only'
-        assert main.rare_beatable() is None
+        assert main.rare_beatable() is None and main._rare_level == 45, 'its bar is told by it'
+
+    @pytest.mark.parametrize('name, width', [('礼ュリ', 40), ('モフリーネ', 22)])
+    def test_level_of_a_name_not_read_right(self, main, seen, monkeypatch, name, width):
+        """JP 12-29: no level, so its bar would not have been known after a card hit it"""
+        sign = RareSign((640, 300), (620, 370), name, width=width)
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: (
+            [sign] if not hit or special_catch.is_rare_part(name) else []))
+        main._rare_level, seen.level = 0, 'Lv.55'
+        assert main.rare_level() == 0 and main.rare_beatable() is None and main._rare_level == 55
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [])
+        seen.bars, main._rare_awake = [(600, 200, 80, 4)], True
+        assert main.special_target() == ((640, 247), 'bar')
+        # Not the level of the kibo before
+        assert main.rare_beatable() is None and main._rare_level == 0
 
     def test_sign(self):
         assert RareSign((0, 0), (0, 0), '星云伊欧', width=29).is_plain

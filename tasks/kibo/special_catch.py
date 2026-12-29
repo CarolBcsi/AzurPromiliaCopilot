@@ -3282,22 +3282,40 @@ class SpecialKiboCatch(EliteWeaken):
 
     def rare_level(self):
         """
+        Its level for a hit, and `_rare_level`: that one also from a plate whose name is not read right or not a plain
+        one. Its HP bar is told by it once a card hit it, for the next cards. JP 12-29: 「Lv.55」 can be read on all
+        plates of it, but it was 0 three times for its name.
+
         Returns:
             int: Level on its plate, 0 if unreadable or the plate is not that of a plain one
         """
+        self._rare_level, why = 0, 'no plate of it'
         for _ in self.loop(timeout=RARE_PLATE_SECONDS, skip_first=False):
-            signs = rare_plates(self.device.image)
+            image = self.device.image
+            for sign in rare_plates(image, hit=False):
+                self._rare_level = self.rare_sign_level(sign) or self._rare_level
+                why = f'read as {sign.name!r}, {sign.width} wide'
+            signs = rare_plates(image)
             if not all(sign.is_plain for sign in signs):
-                return 0
+                break
             for sign in signs:
-                x, y = sign.point
-                left, near, half = (int(round(d * sign.scale)) for d in (50, 9, 9))
-                text = Ocr((max(x - left, 0), max(y - half, 0), x - near, y + half),
-                           name='OCR_PLATE_LEVEL').ocr_single_line(self.device.image)
-                found = re.search(r'(\d{1,3})', text)
-                if found:
-                    return int(found.group(1))
+                level = self.rare_sign_level(sign)
+                if level:
+                    self._rare_level = level
+                    return level
+        logger.info(f'珍迹 kibo: Lv.{self._rare_level}, no hit by it: {why}')
         return 0
+
+    def rare_sign_level(self, sign):
+        """
+        Returns:
+            int: Level on a plate, 0 if unreadable
+        """
+        x, y = sign.point
+        left, near, half = (int(round(d * sign.scale)) for d in (50, 9, 9))
+        found = re.search(r'(\d{1,3})', Ocr((max(x - left, 0), max(y - half, 0), x - near, y + half),
+                                            name='OCR_PLATE_LEVEL').ocr_single_line(self.device.image))
+        return int(found.group(1)) if found else 0
 
     def rare_beatable(self):
         """
@@ -3305,7 +3323,7 @@ class SpecialKiboCatch(EliteWeaken):
             bool | None: If the team is strong enough for it. None for cards only: a level is not known, or the team
                 is so far above it that the first hit could be too much
         """
-        level = self._rare_level = self.rare_level()
+        level = self.rare_level()
         self.config.GrowTeamLevel.update()
         team = int(self.config.GrowTeamLevel.Value or 0)
         logger.attr('RareLevel', f'kibo {level}, team {team}')
