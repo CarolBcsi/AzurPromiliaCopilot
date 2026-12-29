@@ -16,7 +16,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.lock.asset import LOCK_CHECK, LOCK_CLOSE, LOCK_KEY
+from assets.explore.lock.asset import LOCK_CLOSE, LOCK_KEY
 from module.base.button import get_button
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -37,6 +37,11 @@ LOCKS = {
 }
 # Units of the bar, and rows of the screen for one: the page is laid out for 1920x1080
 LINE, UNIT = 737., 2 / 3
+# Seconds more than by its speed for a way up and down: 2.078 and not 2.047 over 13 s of film (20098 12-29)
+TURNS = .031
+# Pictures of the key for its way at least, at most, and the seconds they cover at least. On the film a forecast of .4
+# to 2.2 s was more than 40 ms off in 22 % of all cases with 4 pictures and in 13 % with up to 24
+FEW, MANY, COVER = 8, 24, 1.
 # Row of the middle of the bar, and the columns of its zones left of the shaft of the key
 MIDDLE, BAR = 359., (937, 950)
 # The middle of the button
@@ -45,11 +50,14 @@ BUTTON = 640, 560
 SHAFT, HIDES = 30, 30
 # Rows the pictures of the key may be off its way, half of them
 FIT = 12.
-# Seconds from a touch to the game, and from the game to the picture, together: not measured on this page. A narrow zone
-# is 84 to 93 ms long, one that was missed is tried for with another of these
-LATE = (.12, .16, .08, .2, .04, .24, .28, .32)
-# Seconds from an order to its touch at least, and after a touch until the page has settled
-AHEAD, SETTLED = .12, .6
+# Seconds from a touch to the game, and from the game to the picture, together: .09 on 20098 12-29, by the row where the
+# key stood after the hit. A narrow zone is 84 to 93 ms long, one that was missed is tried for with another of these
+LATE = (.09, .13, .05, .17, .21, .01, .25, .29, .33)
+# Seconds from an order to its touch at least, and after a touch until the page has settled: the key all but stands for
+# .8 s after a hit, .3 s of them behind the light of it, then it runs on as before
+AHEAD, SETTLED = .12, .9
+# Rows the key moves at most between two pictures while it stands: 4 on 20098 12-29, on its way it is 38 and more
+STOOD = 12
 # How much brighter than the bar all colours of its zones are at least: 73 and more on 20098. The page comes with an
 # empty bar first, the key at rest beside it
 BRIGHT = 35.
@@ -58,10 +66,10 @@ BRIGHT = 35.
 MET = 24.
 # Seconds after a touch in which the bar has to tell what became of it
 TOLD = 2.5
-# Seconds without the page of the lock and without the world until it is left: a hit may draw over the button
-AWAY = 6.
+# Seconds without the page of the lock and without the world until it is left: how it opens is not known yet
+AWAY = 12.
 # Seconds for one opening of the page, and how often it is opened
-OPEN, OPENED = 45., 6
+OPEN, OPENED = 90., 6
 
 
 def key_row(image):
@@ -98,17 +106,17 @@ class Key:
 
     @property
     def period(self):
-        return 2. * LINE / self.speed
+        return 2. * LINE / self.speed + TURNS
 
     def add(self, when, row):
         if self.seen and when <= self.seen[-1][0]:
             return
-        self.seen = [*self.seen[-11:], (when, row)]
-        if len(self.seen) < 4 or when - self.seen[0][0] < .4:
+        self.seen = [*self.seen[1 - MANY:], (when, row)]
+        if len(self.seen) < FEW or when - self.seen[0][0] < COVER:
             return
         off, self.start = self._fit(self.speed)
-        if off > FIT and len(self.seen) >= 8:
-            # What it does after a hit is not known: the data has a second speed, of the end
+        if off > FIT and len(self.seen) >= 2 * FEW:
+            # After a hit it runs on as before (20098 12-29). The data has a second speed, of the end
             speed = min(range(100, 1200, 50), key=lambda v: self._fit(v, .02)[0])
             speed = min(range(speed - 40, speed + 41, 10), key=lambda v: self._fit(v, .01)[0])
             off, self.start = self._fit(speed)
@@ -124,7 +132,7 @@ class Key:
             tuple[float, float]: Rows the pictures are off, half of them, and when it was at the top end by them
         """
         times, rows = (np.array(v) for v in zip(*self.seen))
-        period = 2. * LINE / speed
+        period = 2. * LINE / speed + TURNS
         starts = times[-1] - np.arange(0., period, step)
         way = MIDDLE - UNIT * LINE / 2. * wave((times[None, :] - starts[:, None]) / period)
         off = np.median(np.abs(way - rows[None, :]), axis=1)
@@ -193,8 +201,8 @@ class Lock:
         self.tries = dict.fromkeys(self.zones, 0)
         # The last touch: (when it reaches the game by the pictures, zone, if the key runs up then), None once judged
         self.touch, self.presses = None, 0
-        # What the last picture after it said
-        self.said = None
+        # What the last picture after it said, and the rows of the key until the page settled
+        self.said, self.stood = None, []
 
     def look(self, image, when):
         """
@@ -202,9 +210,10 @@ class Lock:
             image: Screenshot of the page
             when: time.time() of the picture
         """
-        if self.touch and when < self.touch[0] + SETTLED:
-            return
         row = key_row(image)
+        if self.touch and when < self.touch[0] + SETTLED:
+            self.stood.append((round(when - self.touch[0], 2), row))
+            return
         colours = {z: zone_colour(image, z, row) for z in self.zones}
         bar = bar_rows(image, self.zones, row)
         seen = [c for c in colours.values() if c is not None]
@@ -230,6 +239,8 @@ class Lock:
 
     def _judge(self, new, colours, sure):
         (_, zone, up), self.touch, self.said = self.touch, None, None
+        logger.info(f'T17 pl={self.pid}: press {self.presses} at row {MIDDLE - zone[0] * UNIT:.0f} on the way '
+                    f'{"up" if up else "down"}, the key was at {self.stood}')
         logger.info(f'T17 pl={self.pid}: press {self.presses} at {zone[0]}, {self.late:.2f}s ahead, met '
                     f'{[z[0] for z in new]}{"" if sure else ", not sure"}, the zones are '
                     f'{[None if c is None else [int(v) for v in c] for c in colours.values()]}')
@@ -238,8 +249,22 @@ class Lock:
             # Met beside it: that tells how much too early or too late. Else another try
             aside = [(z[0] - zone[0]) * (1 if up else -1) / self.key.speed for z in new]
             self.late = min(max(self.late + aside[0], 0.), .5) if aside else next_late(self.late)
+        elif row := self._stop(zone):
+            aside = (MIDDLE - zone[0] * UNIT - row) * (1 if up else -1) / UNIT / self.key.speed
+            self.late = min(max(self.late + aside, 0.), .5)
         # The key may have stopped, or run on from another place
         self.key = Key(self.key.speed)
+
+    def _stop(self, zone):
+        """
+        Returns:
+            float | None: Row where the key stood after it met this zone, that tells how much too early or late it was
+        """
+        top, bottom = zone_rows(zone)
+        for (since, row), (then, other) in zip(self.stood, self.stood[1:]):
+            if row and other and then - since >= .08 and abs(other - row) <= STOOD and top - 8 < row < bottom + 8:
+                return row
+        return None
 
     def act(self, now):
         """
@@ -256,13 +281,18 @@ class Lock:
         when = self.key.times(zone[0], now + AHEAD + self.late)[0]
         self.ui.joystick.tap(BUTTON, delay_ms=round((when - self.late - time.time()) * 1000))
         self.presses += 1
+        self.stood = []
         self.tries[zone] += 1
         self.touch = when, zone, bool(self.key.row(when + .01) < self.key.row(when))
         return True
 
 
 def is_lock_open(ui):
-    return bool(ui.appear(LOCK_CHECK))
+    """
+    The X is on many pages, the key on this one alone. The button does not tell: from the first touch on it is drawn
+    smaller. The light of a hit hides the key for .3 s
+    """
+    return bool(ui.appear(LOCK_CLOSE)) and key_row(ui.device.image) is not None
 
 
 def lock_opens(ui, seconds=5.):

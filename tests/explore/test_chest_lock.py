@@ -28,16 +28,17 @@ class Game:
         look: Seconds between two pictures
         fade: Seconds the page comes with an empty bar and a key at rest
         flash: Seconds the whole bar is lit after a miss
-        veil: Seconds the button is not seen after a hit
-        plain: If a zone that was met looks as before
+        veil: Seconds the key is not seen after a hit
+        pause: Seconds the key stands still after a hit
     """
 
     def __init__(self, pid, monkeypatch, delay=.15, age=.06, strict=False, after=None, look=.18, seed=0, stuck=False,
-                 fade=.5, flash=0., veil=0., plain=False):
+                 fade=.5, flash=0., veil=.3, pause=.8):
         self.speed, self.zones = lock.LOCKS[pid]
         self.delay, self.age, self.strict, self.after, self.look_ = delay, age, strict, after, look
         self.random, self.stuck = random.Random(seed), stuck
-        self.fade, self.flash, self.veil, self.plain, self.lit, self.veiled = fade, flash, veil, plain, 0., 0.
+        self.fade, self.flash, self.veil, self.lit, self.veiled = fade, flash, veil, 0., 0.
+        self.pause, self.pressed = pause, False
         self.now, self.shown, self.unlocked, self.opened = 1000., False, False, 0
         self.presses, self.touches, self.clicks = 0, [], []
         monkeypatch.setattr(lock.time, 'time', lambda: self.now)
@@ -50,6 +51,7 @@ class Game:
         self.open()
 
     def open(self):
+        self.pressed = False
         self.shown, self.met, self.opened, self.keyed = True, set(), self.opened + 1, (self.now + self.fade, .25)
 
     def click(self, button):
@@ -65,17 +67,22 @@ class Game:
     def place(self, when):
         """Units upwards from the middle, at a time of the game"""
         begun, at = self.keyed
-        return lock.LINE / 2. * float(lock.wave(at + max(when - begun, 0.) * self.speed / (2. * lock.LINE)))
+        return lock.LINE / 2. * float(lock.wave(at + max(when - begun, 0.) / self.period))
+
+    @property
+    def period(self):
+        # 20098 12-29: a little longer than by the speed of the data
+        return 2. * lock.LINE / self.speed + .031
 
     def press(self, when):
-        self.presses += 1
+        self.presses, self.pressed = self.presses + 1, True
         place = self.place(when)
         hit = {z for z in self.zones if abs(z[0] - place) <= z[1] / 2.} - self.met
         self.met |= hit
         self.lit, self.veiled = (self.lit, when + self.veil) if hit else (when + self.flash, self.veiled)
-        if hit and self.after:
-            self.keyed, self.speed = (when, self.keyed[1] + (when - self.keyed[0]) * self.speed / (2 * lock.LINE)
-                                      ), self.after
+        if hit:
+            at = self.keyed[1] + max(when - self.keyed[0], 0.) / self.period
+            self.keyed, self.speed = (when + self.pause, at), self.after or self.speed
         if len(self.met) == len(self.zones):
             self.unlocked, self.shown = True, False
         elif not hit and self.strict:
@@ -88,22 +95,30 @@ class Game:
             if self.shown and not self.stuck:
                 self.press(touch)
         # Taken a moment ago, and what it shows is older by the way to here
-        self.device.frame_time = self.now - .02
+        taken = self.now - .02
+        self.device.frame_time = taken + self.random.gauss(0, .01)
         self.device.image = np.zeros((720, 1280, 3), np.uint8)
         if self.shown:
-            self.device.image = self.draw(self.device.frame_time - self.age)
+            self.device.image = self.draw(taken - self.age)
 
     def draw(self, when):
         image = np.full((720, 1280, 3), 190, np.uint8)
         image[113:605, 932:955] = DARK
         for zone in self.zones if when >= self.keyed[0] or self.met else ():
             top, bottom = (round(lock.MIDDLE - (zone[0] + side * zone[1] / 2.) * lock.UNIT) for side in (1, -1))
-            image[top:bottom, 936:952] = (250, 214, 120) if zone in self.met and not self.plain else BLUE
+            image[top:bottom, 936:952] = DARK if zone in self.met else BLUE
         if when < self.lit:
             image[113:605, 932:955] = 255, 120, 120
-        for button in (LOCK_CHECK, LOCK_CLOSE)[when < self.veiled:]:
+        for button in LOCK_CHECK, LOCK_CLOSE:
             x1, y1, x2, y2 = get_button(button).templates[0].area
-            image[y1:y2, x1:x2] = get_button(button).templates[0].image
+            drawn = get_button(button).templates[0].image
+            if button is LOCK_CHECK and self.pressed:
+                # 20098 12-29: smaller from the first touch on, until the page is left
+                drawn = cv2.resize(drawn, None, fx=.86, fy=.86, interpolation=cv2.INTER_AREA)
+                x1, y1 = (x1 + x2 - drawn.shape[1]) // 2, (y1 + y2 - drawn.shape[0]) // 2
+            image[y1:y1 + drawn.shape[0], x1:x1 + drawn.shape[1]] = drawn
+        if when < self.veiled:
+            return image
         ring = get_button(LOCK_KEY).templates[0].image
         top = round(lock.MIDDLE - self.place(when) * lock.UNIT) - lock.SHAFT
         image[top:top + ring.shape[0], 866:866 + ring.shape[1]] = ring
@@ -157,11 +172,24 @@ def test_the_lock_opens(monkeypatch, pid, kwargs):
     assert game.unlocked and str(LOCK_CLOSE) not in game.clicks
 
 
-@pytest.mark.parametrize('pid', sorted(lock.LOCKS))
-def test_a_zone_that_looks_as_before_when_met(monkeypatch, pid):
-    game = Game(pid, monkeypatch, seed=pid, plain=True)
+@pytest.mark.parametrize('delay', [.05, .13, .2])
+def test_the_first_hit_tells_the_delay(monkeypatch, delay):
+    """The widest zone comes first and may be met beside its middle, the narrow ones need the real delay"""
+    game, lates = Game(20098, monkeypatch, delay=delay), []
+    judge = lock.Lock._judge
+    monkeypatch.setattr(lock.Lock, '_judge', lambda self, *a: (judge(self, *a), lates.append(self.late)))
     game.screenshot()
-    assert lock.pick_lock(game, minigame_spec(pid)) == DONE and game.unlocked
+    assert lock.pick_lock(game, minigame_spec(20098)) == DONE
+    assert game.presses == 3 and lates[0] == pytest.approx(delay, abs=.035)
+
+
+def test_where_the_key_stood_after_the_hit_on_20098():
+    """Film of 12-29: planned for row 520 on the way down with .12 s, the key stood 14 rows above it"""
+    picked, zone = lock.Lock(None, 20098, .12), (-242, 208)
+    picked.touch, picked.presses = (1000., zone, False), 1
+    picked.stood = [(-.13, 454.), (.07, None), (.19, None), (.38, 506.), (.57, 510.), (.67, 512.), (.8, 514.)]
+    picked._judge({zone}, {zone: None}, True)
+    assert picked.met == {zone} and picked.late == pytest.approx(.091, abs=.002)
 
 
 def test_an_effect_on_the_bar_is_no_hit(monkeypatch):
@@ -191,6 +219,27 @@ def test_a_lock_that_never_answers_is_left_by_the_x(monkeypatch):
     game.screenshot()
     assert lock.pick_lock(game, minigame_spec(20098)) == FAILED
     assert game.clicks == [str(LOCK_CLOSE)] and not game.shown
+
+
+def test_the_page_after_a_touch_is_still_the_page(monkeypatch):
+    """20098 12-29: a zone was met by the first press, the smaller button was taken for a page that is gone"""
+    game = Game(20098, monkeypatch)
+    game.screenshot()
+    game.press(game.now + 1.)
+    game.now += 3.
+    game.screenshot()
+    assert not game.appear(LOCK_CHECK) and lock.is_lock_open(game)
+    assert lock.leave_lock(game) and game.clicks == [str(LOCK_CLOSE)]
+
+
+@pytest.mark.parametrize('name', ['kibo/release_empty_slots', 'kibo/jp_release_mode', 'event/delivery_open'])
+def test_the_x_of_another_page_is_not_touched(monkeypatch, name):
+    game = Game(20098, monkeypatch)
+    image = cv2.cvtColor(cv2.imread(f'collection/{name}.webp'), cv2.COLOR_BGR2RGB)
+    game.is_in_main, game.draw = lambda: False, lambda when: image
+    game.screenshot()
+    assert game.appear(LOCK_CLOSE) and not lock.is_lock_open(game)
+    assert not lock.leave_lock(game) and not game.clicks
 
 
 def test_a_lock_without_data_is_left(monkeypatch):
