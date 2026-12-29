@@ -174,6 +174,14 @@ class TestListThatDoesNotMove:
         assert len(rows) == 9 and not page.claimable
         assert {row.quest.id for row in rows if row.state == 'claimed'} == {1001, 1002, 1005}
 
+    @pytest.mark.parametrize('lost', [130, 150, 190])
+    def test_slow_drags_lose_as_much(self, clock, lost):
+        # The official cloud game, CN 12-29: 120 to 190 px of a page were lost and every correction of 117 to 141 px,
+        # twelve in a row. The next page is a long drag again and goes on from there
+        page = self.page(clock, {1001, 1005}, slop=lost, slow_slop=lost)
+        rows = page.activity_sweep('weekly')
+        assert len(rows) == 9 and not page.claimable and page.is_list_bottom()
+
     @pytest.mark.parametrize('offset', [0, 300])
     def test_claims_what_is_in_view(self, clock, offset):
         page = self.page(clock, slow_slop=1000)
@@ -203,6 +211,45 @@ class TestListThatDoesNotMove:
         page.device.on_drag = on_drag
         rows = page.activity_sweep('weekly')
         assert 3 < len(rows) < 9 and page.device.offset
+
+    def test_springs_back_from_the_end(self, clock):
+        # At 0.97 under the drag and at 0.93 once it stands still: not its end, and no reason to drag for ever
+        page = self.page(clock)
+        device = page.device
+        limit = int(device.max_offset * 0.93)
+        drag = device.on_drag
+
+        def on_drag(p1, p2):
+            assert len(device.drags) < 20, 'dragged for ever'
+            drag(p1, p2)
+            device.offset = min(device.offset, int(device.max_offset * 0.97))
+        device.on_drag = on_drag
+
+        def settle(area):
+            device.offset = min(device.offset, limit)
+            device.screenshot()
+        page.wait_until_stable = settle
+        # The last row is cut there
+        assert len(page.activity_sweep('weekly')) == 8
+        assert len(device.drags) <= 5
+
+    def test_open_first_and_claimed_later(self, clock):
+        # Read as open on the way down, claimable in the next view: it is claimed in the end, the list stays down there
+        page = self.page(clock)
+        both = page.order[3]
+        read = page.activity_rows
+        views = []
+
+        def activity_rows(ocr=True, tab=None):
+            views.append(page.device.offset)
+            if page.device.offset and both not in page.claimed:
+                page.claimable.add(both.id)
+                page.device.slow_slop = 1000
+            return read(ocr=ocr, tab=tab)
+        page.activity_rows = activity_rows
+        rows = {row.quest.id: row.state for row in page.activity_sweep('weekly')}
+        assert views[0] == 0 and both in page.claimed
+        assert rows[both.id] == 'claimed'
 
     def test_chest_quest_not_found(self, clock):
         from tasks.chest.chest import WEEKLY_QUEST, Chest

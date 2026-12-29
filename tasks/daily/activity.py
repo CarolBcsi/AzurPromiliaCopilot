@@ -193,10 +193,13 @@ class ActivityUI(UI):
             dragged = ACTIVITY_SCROLL.prev_page(main=self, page=ACTIVITY_PAGE)
         if dragged:
             self.wait_until_stable(LIST_AREA)
-        if ACTIVITY_SCROLL.reached:
-            return bool(dragged)
-        moved = ACTIVITY_SCROLL.cal_position(self) - before
-        return bool(ACTIVITY_SCROLL.length) and (moved if direction == 'down' else -moved) > 0.03
+        # Where it stands now: it may have sprung back from where the drag got it
+        position = ACTIVITY_SCROLL.cal_position(self)
+        if not dragged or not ACTIVITY_SCROLL.length:
+            return False
+        if direction == 'down':
+            return position - before > 0.03 or position > 1 - ACTIVITY_SCROLL.edge_threshold
+        return before - position > 0.03 or position < ACTIVITY_SCROLL.edge_threshold
 
     def activity_list_top(self):
         """
@@ -274,6 +277,8 @@ class ActivityUI(UI):
                 # The claimed row went to the bottom, a list that does not move does not show it again
                 if claimable[0].quest is not None:
                     claimed[claimable[0].quest.name] = replace(claimable[0], state='claimed')
+                    # Read as open before, on a list that is not read again
+                    quests.pop(claimable[0].quest.name, None)
                 # The list re-sorts after a claim, read it again from the top. If it does not go there, go on from here
                 top = top and self.activity_list_top()
                 if top:
