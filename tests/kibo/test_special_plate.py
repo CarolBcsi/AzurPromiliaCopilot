@@ -325,6 +325,14 @@ class TestAim:
         main._level_camera_pitch()
         assert len(drags) == 2
 
+    def test_no_view_is_lost_without_a_drag(self, monkeypatch):
+        # The X was used and star-link mode is still open: no drag there, and nothing that did not come down
+        main = Aimer([(HERE, True)])
+        main.device.touch, main.aim_cancelled_x, main.aim_up = None, True, 70.
+        main.is_in_starlink, main.is_drag_lost = lambda: True, lambda before: True
+        main.aim_view_level()
+        assert not main.kibo_view_lost and main.aim_up == 70.
+
     def level(self, main, monkeypatch, hud='world', down=1):
         """
         catch() levels the view: its own code down to the touch. The world HUD can be read, and drag number `down`
