@@ -840,6 +840,32 @@ class TestNeighbour:
         assert not main.special_aim() and main._special_covered and not main._special_other
         assert main.hold.log[-1] == 'x'
 
+    def test_a_rare_one_that_comes_nearer_is_waited_for(self, monkeypatch):
+        """JP 12-29 13:16:30: locked from 15 m to 10 m, its plate showed when the 8 s were over"""
+        def looks(*metres, plate):
+            main = self.aimer(monkeypatch, [((641, 358), True)], lambda main: False)
+            main._rare, main.metres = True, list(metres)
+            shown = main.aim_screenshot
+
+            def screenshot():
+                shown()
+                main.metres = main.metres[1:]
+            main.aim_screenshot = screenshot
+            main.sign_markers = lambda: [SpecialMarker((641, 300), next(iter(main.metres), 0))] if main.metres else []
+            main.special_target = lambda near=None: ((641, 358), 'marker' if main.metres or not plate else 'plate')
+            return main
+        # The rate over it is read as metres at times: those are none
+        nearer = [15, 15, 15, 783, 14, 3, 14, 13, 3, 13, 12, 71, 12, 11, 11, 3, 10, 10]
+        main = looks(*nearer, plate=True)
+        assert main.special_aim() and main.aim_how == 'special plate' and not main.is_rare_beyond()
+        # One that stays out there: as long as before, then she goes nearer
+        main = looks(*[14, 3, 783, 15] * 10, plate=True)
+        assert not main.special_aim() and main._special_covered and main.is_rare_beyond()
+        assert 40 - len(main.metres) <= special_catch.AIM_HIDDEN_SECONDS + 6
+        # And one whose plate stays away though it is near: from another side
+        main = looks(*[12, 11, 10] + [10] * 30, plate=False)
+        assert not main.special_aim() and main._special_covered and not main.is_rare_beyond()
+
     def test_a_rare_one_whose_plate_takes_turns_with_its_marker(self, monkeypatch):
         main = self.aimer(monkeypatch, [((641, 358), True), ((641, 358), True), (None, True)], lambda main: False)
         main._rare = True

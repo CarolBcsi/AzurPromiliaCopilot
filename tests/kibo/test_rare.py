@@ -987,6 +987,15 @@ class TestStepOff:
         assert main._special_catch() == 'gone'
         assert tries[:4] == [('step', False), 'aim', ('step', True), 'aim'], 'the aim comes at once'
 
+    @pytest.mark.parametrize('metres, nearer', [(14., True), (10., False), (math.inf, False)])
+    def test_too_far_off_for_its_plate(self, main, tries, metres, nearer):
+        # On to it, neither round it nor away from it
+        ways, approach = [], main.special_approach
+        main.special_approach = lambda around=False: ways.append(around) or approach()
+        main.steps, main._rare_metres, main._special_covered = False, metres, True
+        assert main._special_catch() == 'gone'
+        assert any(ways) is not nearer and (('step', True) in tries) is not nearer
+
     def test_an_ended_aim_tells_nothing(self, main, tries):
         # The game ended it, the finger was still down: no reason to step away
         main.aim_ended = True

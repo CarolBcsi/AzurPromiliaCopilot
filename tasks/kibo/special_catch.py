@@ -671,6 +671,8 @@ class SpecialKiboCatch(EliteWeaken):
     _special_tracked = False
     # If the last aim ended on a lock that could not be told to be its own
     _special_covered = False
+    # The least metres on the marker of a 珍迹 kibo while this aim waited on its lock for its plate
+    _rare_metres = math.inf
     # If it ended so because of another kibo at the crosshair
     _special_other = False
     # The Timer of the whole catch, None for a 珍迹 kibo
@@ -2366,10 +2368,26 @@ class SpecialKiboCatch(EliteWeaken):
         """
         if not timer.started():
             timer.start()
+        if self._rare:
+            # Its plate shows within about 10 m and its marker beyond, in star-link mode too (JP 12-29): waited for as
+            # long as it comes nearer. The rate over the marker is read as 3, 71 or 783 m at times
+            metres = min((marker.distance for marker in self.sign_markers()
+                          if not marker.side and CATCH_METRES <= marker.distance <= MARKER_RANGE), default=math.inf)
+            if metres < self._rare_metres:
+                self._rare_metres = metres
+                timer.reset()
         self._special_covered = timer.reached()
         if self._special_covered:
-            logger.info('Special kibo: hidden on the lock, no throw, from another side')
+            way = f'{self._rare_metres:.0f} m off, nearer first' if self.is_rare_beyond() else 'from another side'
+            logger.info(f'Special kibo: hidden on the lock, no throw, {way}')
         return self._special_covered
+
+    def is_rare_beyond(self):
+        """
+        Returns:
+            bool: If a 珍迹 kibo was too far off for its plate all the time the aim waited on its lock
+        """
+        return self._rare and self._special_covered and CATCH_METRES < self._rare_metres < math.inf
 
     def special_aim(self, min_rate=0.):
         """
@@ -2397,6 +2415,7 @@ class SpecialKiboCatch(EliteWeaken):
         self.aim_offset = (0, 0)
         self._special_word = None
         self._special_covered = self._special_other = False
+        self._rare_metres = math.inf
         thrown = False
         stopped = zero_shot = lost_shot = None
         blind = turns = rises = looks = above = 0
@@ -2946,7 +2965,9 @@ class SpecialKiboCatch(EliteWeaken):
                 # One that missed comes back
                 used = sum(row.get('result') != 'miss_refunded' for row in self.throws_log)
                 cards += used
-                empty = result == 'none' and not self.knocked_out and not self.aim_ended
+                # Too far off for its plate: nothing is between, and she is not too close
+                beyond = result == 'none' and self.is_rare_beyond()
+                empty = result == 'none' and not self.knocked_out and not self.aim_ended and not beyond
                 if self._rare:
                     self._rare_cards += used
                     self._rare_awake = self._rare_awake or any(
@@ -3004,8 +3025,9 @@ class SpecialKiboCatch(EliteWeaken):
                     # From another place, until the time for it is up: a restart would lose it
                     self.device.click_record_remove(STARLINK_ENTER)
                 # Nothing locked twice in a row: something is between. Knocked out says nothing about that
-                unlocked = unlocked + 1 if result == 'none' and not self.knocked_out and not self.aim_ended else 0
-                around = unlocked >= 2 or result == 'none' and self._special_covered
+                unlocked = unlocked + 1 if (
+                    result == 'none' and not self.knocked_out and not self.aim_ended and not beyond) else 0
+                around = unlocked >= 2 or result == 'none' and self._special_covered and not beyond
                 if not self._rare and self.throws_log and refunds in REFUNDS_AROUND:
                     # What the cards hit stands between
                     around = True
