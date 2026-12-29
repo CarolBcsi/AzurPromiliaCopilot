@@ -297,3 +297,16 @@ class TestRowsJP:
             assert len(main.match_multi(ROW_CLAIMED, search=None)) == 1
         finally:
             set_game_lang('cn')
+
+    @image('daily/jp_daily_goto.webp')
+    def test_blue_goto(self, main: DailyQuest):
+        # 向かう is yellow on the weekly tab and blue on the daily one: three daily quests were never read (JP 12-29)
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            rows = main.activity_rows(tab='daily')
+        finally:
+            set_game_lang('cn')
+        assert [row.state for row in rows] == ['claimable', 'goto', 'in_progress', 'in_progress']
+        assert (rows[1].current, rows[1].total) == (0, 200)
+        assert rows[1].quest is not None and rows[1].quest.tab == 'daily'
