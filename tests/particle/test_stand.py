@@ -194,6 +194,25 @@ def test_the_wait_is_not_shorter_for_a_plate_that_is_still_not_read(monkeypatch)
     assert times == [times[0]] * 6
 
 
+@pytest.mark.parametrize('waited', [18., 10.])
+def test_a_plate_that_is_turned_to_holds_from_the_turn_on(monkeypatch, waited):
+    """Also one that waits already, and where the camp stands: another that is read after the turn does not end it"""
+    camp = _camp(monkeypatch)
+    ui, covered = camp.ui, (1100, 400)
+    monkeypatch.setattr(farm.ParticleFarm, 'particle_let_go', lambda ui: None)
+    monkeypatch.setattr(farm.ParticleFarm, 'particle_turn_seen', lambda ui, degree: ui.particle_moved())
+    monkeypatch.setattr(farm.ParticleFarm, 'particle_tracks_lost', lambda ui: None)
+    with ui.particle_gate(CAMP):
+        ui._field_starting = True
+        other = farm.UnsurePlate(*OVER, 1, camp.now - 5., camp.now - 5., 1.5)
+        ui._particle_unsure = farm.UnsurePlate(*covered, 1, camp.now - waited, camp.now - waited, 1.5), other
+        ui._field_kibo_at, ui._particle_covered = other.at, (*covered, 1.5, 1)
+        ui.particle_uncover()
+        turned, (other.x, other.y) = ui._field_kibo_at, OVER
+        times = _looks(camp, *[{OVER: OWN}] * 5)
+    assert turned > other.at and other not in ui._particle_unsure and times == [turned] * 5
+
+
 def test_a_plate_that_is_gone_holds_from_then_on(monkeypatch):
     camp = _camp(monkeypatch)
     ui, high = camp.ui, (653, 90)

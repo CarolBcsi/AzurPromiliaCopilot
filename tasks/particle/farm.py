@@ -1544,7 +1544,10 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_cover_turns += 1
         # Not read and turned away from: it holds the fight back like any other, also where the camp's own ones stand
         self._field_kibo_at = now = time.time()
-        if not any(plate.is_at((x, y)) for plate in self._particle_unsure):
+        known = [plate for plate in self._particle_unsure if plate.is_at((x, y))]
+        for plate in known:
+            plate.at = now
+        if not known:
             self._particle_unsure += UnsurePlate(x, y, crowd, now, self.particle_shown_at(), size, high=y <= HIGH_PX),
         self.particle_let_go()
         degree = plate_turn(x, size, OPEN_X)
