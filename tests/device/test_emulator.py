@@ -194,6 +194,23 @@ class TestConsoles:
         mumu.close()
         assert folder.calls == ['MuMuManager.exe control -v 1 launch', 'MuMuManager.exe control -v 1 shutdown']
 
+    def test_mumu_force_close_respects_other_instances(self, mumu, players):
+        root = str(mumu.folder).replace('\\', '/')
+        parent = os.path.dirname(root)
+        # Single-instance: kills this instance's VM, hung manager, device window, and shared hypervisor service.
+        players.add(101, ['C:/MuMu/MuMuVMMHeadless.exe', '--comment', 'MuMuPlayer-12.0-1'], name='MuMuVMMHeadless.exe')
+        players.add(102, [f'{root}/MuMuManager.exe', 'info', '-v', '1'], name='MuMuManager.exe')
+        players.add(103, [f'{parent}/nx_device/MuMuNxDevice.exe'], name='MuMuNxDevice.exe')
+        players.add(104, ['C:/MuMu/MuMuVMMSVC.exe', '-Embedding'], name='MuMuVMMSVC.exe')
+        mumu.close(force=True)
+        assert [cmd[2] for cmd in players.killed] == ['101', '102', '103', '104']
+
+        # Multi-instance: another VM running -> only kill this instance's VM and manager, spare shared processes.
+        players.killed.clear()
+        players.add(201, ['C:/MuMu/MuMuVMMHeadless.exe', '--comment', 'MuMuPlayer-12.0-0'], name='MuMuVMMHeadless.exe')
+        mumu.close(force=True)
+        assert [cmd[2] for cmd in players.killed] == ['101', '102']
+
     @pytest.fixture
     def ld(self, folder, windows):
         folder.program('ldconsole.exe')
@@ -825,6 +842,30 @@ class TestStarter:
         starter.is_up()
         fails('emulator_hung', starter.open, fake, restart_opened=True)
         assert fake.calls == ['close', 'force']
+
+    def test_console_timeout_recovers_by_force_close(self, clock):
+        fake = FakeEmulator(clock, pid=os.getpid())
+        starter = self.starter(fake)
+        assert starter.open(fake, '127.0.0.1:5555') == '127.0.0.1:5555'
+        starter.is_up()
+        # Console later hangs (ConsoleTimeout) while ADB stops answering: force-close recovers and re-opens.
+        fake.stuck, fake.calls = True, []
+        hung = [True]
+        orig_look, orig_close = fake.look, fake.close
+
+        def look():
+            if hung[0]:
+                raise emulator.ConsoleTimeout('MuMuManager.exe info -v 0 does not end')
+            return orig_look()
+
+        def close(force=False):
+            if force:
+                hung[0] = False
+            orig_close(force=force)
+
+        fake.look, fake.close = look, close
+        assert self.starter(fake).open(fake, '127.0.0.1:5555') == '127.0.0.1:5555'
+        assert fake.calls == ['force', 'open']
 
     def test_the_player_stops_apc(self, clock):
         fake = FakeEmulator(clock)
