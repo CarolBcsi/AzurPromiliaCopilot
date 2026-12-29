@@ -1113,7 +1113,7 @@ class KiboGrow(KiboFruit, KiboTrain, PlannerScan):
             elif self.box_select(species, score):
                 self.mutate(target, species, factors, log, score)
             else:
-                log.add('因子突变：奇波小屋里没有选中它，这次没做')
+                log.add('因子突变：奇波小屋里没能确定哪一只是它，这次没做')
         for line in log.actions:
             logger.info(f'[{log.kibo}] {line}')
         return log
