@@ -145,9 +145,9 @@ class HomeLoopRun(HomeLoopNotes):
         if not blind:
             return {}
         now = time.time()
-        cards = []
-        for key, recipe in day.catalog.recipes.items():
-            if recipe.building in STATION_TASKS or '#' in key:
+        by_product = {}
+        for recipe in day.catalog.recipes.values():
+            if recipe.building in STATION_TASKS:
                 continue
             product = HomeProduct.find_or_none(recipe.product)
             if product is None:
@@ -156,7 +156,12 @@ class HomeLoopRun(HomeLoopNotes):
                 continue
             items = {item for item, _ in recipe.materials if item in blind}
             if items:
-                cards.append((items, recipe.building, product))
+                entry = by_product.get(product.id)
+                if entry is None:
+                    by_product[product.id] = (set(items), recipe.building, product)
+                else:
+                    entry[0].update(items)
+        cards = list(by_product.values())
         out = {}
         picked = 0
         while picked < LOOKS and cards:
@@ -227,8 +232,7 @@ class HomeLoopRun(HomeLoopNotes):
                     lambda b=building, t=tile, r=looks[ident]: self.loop_look_station(b, t, r),
                 )
             day = self.loop_work()
-            if day is not None:
-                batches = self.loop_produce_batches(day)
+            batches = self.loop_produce_batches(day) if day is not None else {}
         for ident, times in looked_finish.items():
             if ident not in batches:
                 finish += times
@@ -688,7 +692,8 @@ class HomeLoopRun(HomeLoopNotes):
                 for flour in looks:
                     self.loop_state.looks[f'm:{flour.outputs[0]}'] = int(time.time())
                     self.mill_card(flour, guide=True, high=False, plain=True)
-                batches = self.loop_batches('HomeMill') or batches
+                refreshed = self.loop_batches('HomeMill')
+                batches = refreshed if refreshed is not None else {}
             if MILL in batches:
                 self.loop_rows(batches[MILL], self.loop_flour, task='HomeMill')
             self.device.screenshot()
