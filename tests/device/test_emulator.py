@@ -194,22 +194,39 @@ class TestConsoles:
         mumu.close()
         assert folder.calls == ['MuMuManager.exe control -v 1 launch', 'MuMuManager.exe control -v 1 shutdown']
 
-    def test_mumu_force_close_respects_other_instances(self, mumu, players):
+    def test_mumu_force_close_respects_other_instances(self, mumu, folder, players, monkeypatch):
         root = str(mumu.folder).replace('\\', '/')
         parent = os.path.dirname(root)
-        # Single-instance: kills this instance's VM, hung manager, device window, and shared hypervisor service.
+        # Single-instance: kills this instance's VM, matching manager, device window, and shared hypervisor service.
         players.add(101, ['C:/MuMu/MuMuVMMHeadless.exe', '--comment', 'MuMuPlayer-12.0-1'], name='MuMuVMMHeadless.exe')
         players.add(102, [f'{root}/MuMuManager.exe', 'info', '-v', '1'], name='MuMuManager.exe')
+        # Manager for another index or another install is never killed
+        players.add(105, [f'{root}/MuMuManager.exe', 'info', '-v', '0'], name='MuMuManager.exe')
+        players.add(106, ['C:/OtherMuMu/nx_main/MuMuManager.exe', 'info', '-v', '1'], name='MuMuManager.exe')
         players.add(103, [f'{parent}/nx_device/MuMuNxDevice.exe'], name='MuMuNxDevice.exe')
         players.add(104, ['C:/MuMu/MuMuVMMSVC.exe', '-Embedding'], name='MuMuVMMSVC.exe')
         mumu.close(force=True)
         assert [cmd[2] for cmd in players.killed] == ['101', '102', '103', '104']
 
-        # Multi-instance: another VM running -> only kill this instance's VM and manager, spare shared processes.
+        # Unreadable VM cmdline is treated as another possible VM -> spare shared processes.
+        players.killed.clear()
+        players.add(202, psutil.AccessDenied(202), name='MuMuVMMHeadless.exe')
+        mumu.close(force=True)
+        assert [cmd[2] for cmd in players.killed] == ['101', '102']
+
+        # Multi-instance: another named VM running -> only kill this instance's VM and manager.
+        players.rows.pop(202)
         players.killed.clear()
         players.add(201, ['C:/MuMu/MuMuVMMHeadless.exe', '--comment', 'MuMuPlayer-12.0-0'], name='MuMuVMMHeadless.exe')
         mumu.close(force=True)
         assert [cmd[2] for cmd in players.killed] == ['101', '102']
+
+        # Nonzero taskkill falls back to normal shutdown instead of returning silently.
+        players.killed.clear()
+        monkeypatch.setattr(subprocess, 'run', lambda cmd, **kwargs: (
+            players.killed.append(cmd), SimpleNamespace(returncode=128))[1])
+        mumu.close(force=True)
+        assert folder.calls[-1] == 'MuMuManager.exe control -v 1 shutdown'
 
     @pytest.fixture
     def ld(self, folder, windows):
@@ -848,7 +865,7 @@ class TestStarter:
         starter = self.starter(fake)
         assert starter.open(fake, '127.0.0.1:5555') == '127.0.0.1:5555'
         starter.is_up()
-        # Console later hangs (ConsoleTimeout) while ADB stops answering: force-close recovers and re-opens.
+        # Console later hangs (ConsoleTimeout) on the same APC-owned PID: force-close recovers and re-opens.
         fake.stuck, fake.calls = True, []
         hung = [True]
         orig_look, orig_close = fake.look, fake.close
@@ -863,9 +880,15 @@ class TestStarter:
                 hung[0] = False
             orig_close(force=force)
 
-        fake.look, fake.close = look, close
+        fake.look, fake.close, fake.hung_pid = look, close, lambda: fake.pid
         assert self.starter(fake).open(fake, '127.0.0.1:5555') == '127.0.0.1:5555'
         assert fake.calls == ['force', 'open']
+
+        # If the player reopened with a different PID and restart_opened=False, refuse to force-kill it.
+        fake.stuck, fake.calls, hung[0] = True, [], True
+        fake.pid = os.getppid()
+        fails('emulator_hung', self.starter(fake).open, fake, '127.0.0.1:5555', restart_opened=False)
+        assert fake.calls == []
 
     def test_the_player_stops_apc(self, clock):
         fake = FakeEmulator(clock)

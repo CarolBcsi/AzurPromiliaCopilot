@@ -245,6 +245,10 @@ class Emulator:
         """
         raise NotImplementedError
 
+    def hung_pid(self):
+        """PID of this instance read without the console, 0 if unknown."""
+        return 0
+
 
 def row_look(running, *pids):
     """
@@ -294,15 +298,17 @@ class MuMuPlayer12(Emulator):
     def open(self):
         self.control('control', '-v', str(self.index), 'launch')
 
-    def _force_pids(self):
+    def _scan_mumu_processes(self):
         """
-        Locate hung MuMu 12 processes belonging to this instance (plus shared console/hypervisor processes only
-        when no other MuMu instance is running) so `close(force=True)` can recover from a hung `MuMuManager.exe`.
+        Scan running MuMu 12 processes without using the console.
+
+        Returns:
+            tuple[list[int], list[int], bool]: (instance_pids, shared_pids, other_vm)
         """
         root = os.path.dirname(self.folder.replace('\\', '/')).lower()
         folder = self.folder.replace('\\', '/').lower()
         index = str(self.index)
-        pids, shared, other_vm = [], [], False
+        instance_pids, shared_pids, other_vm = [], [], False
         for process in psutil.process_iter(['name']):
             pname = str(process.info.get('name') or '').lower()
             if pname not in ('mumuvmmheadless.exe', 'nemuheadless.exe', 'mumumanager.exe',
@@ -313,38 +319,75 @@ class MuMuPlayer12(Emulator):
             except (psutil.Error, OSError):
                 cmd = []
             if pname in ('mumuvmmheadless.exe', 'nemuheadless.exe'):
-                if self.name in cmd:
-                    pids.append(process.pid)
-                elif cmd:
+                if not cmd:
+                    # Cannot confirm which VM this is: never kill shared hypervisor/device services
+                    other_vm = True
+                elif '--comment' in cmd and cmd[cmd.index('--comment') + 1:][:1] == [self.name]:
+                    instance_pids.append(process.pid)
+                else:
                     other_vm = True
             elif pname == 'mumumanager.exe':
-                exe_dir = os.path.dirname(cmd[0].replace('\\', '/')).lower() if cmd else ''
-                if not exe_dir or exe_dir == folder or ('-v' in cmd and cmd[cmd.index('-v') + 1:][:1] == [index]):
-                    pids.append(process.pid)
+                if not cmd:
+                    continue
+                exe_dir = os.path.dirname(cmd[0].replace('\\', '/')).lower()
+                if exe_dir == folder and '-v' in cmd and cmd[cmd.index('-v') + 1:][:1] == [index]:
+                    instance_pids.append(process.pid)
             elif pname in ('mumunxdevice.exe', 'mumuplayer.exe'):
-                exe_path = cmd[0].replace('\\', '/').lower() if cmd else ''
-                if self.name in cmd or (root and exe_path.startswith(root + '/')):
-                    shared.append(process.pid)
+                if not cmd:
+                    continue
+                exe_path = cmd[0].replace('\\', '/').lower()
+                if root and exe_path.startswith(root + '/'):
+                    shared_pids.append(process.pid)
             elif pname == 'mumuvmmsvc.exe':
-                shared.append(process.pid)
-        if not other_vm:
-            pids.extend(shared)
-        return list(dict.fromkeys(pids))
+                shared_pids.append(process.pid)
+        return list(dict.fromkeys(instance_pids)), list(dict.fromkeys(shared_pids)), other_vm
+
+    def hung_pid(self):
+        if not env.WINDOWS:
+            return 0
+        for process in psutil.process_iter(['name']):
+            pname = str(process.info.get('name') or '').lower()
+            if pname not in ('mumuvmmheadless.exe', 'nemuheadless.exe'):
+                continue
+            try:
+                cmd = [arg.strip('"') for arg in process.cmdline()]
+            except (psutil.Error, OSError):
+                continue
+            if '--comment' in cmd and cmd[cmd.index('--comment') + 1:][:1] == [self.name]:
+                return process.pid
+        return 0
+
+    def _taskkill(self, pids):
+        killed = False
+        for pid in pids:
+            try:
+                res = subprocess.run(
+                    ['taskkill', '/PID', str(pid), '/F', '/T'],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=CONSOLE_TIMEOUT, creationflags=NO_WINDOW,
+                )
+                if getattr(res, 'returncode', 0) == 0:
+                    killed = True
+                else:
+                    logger.warning(f'{self} PID {pid} taskkill exited with {res.returncode}')
+            except (OSError, subprocess.SubprocessError) as e:
+                logger.warning(f'{self} PID {pid} not killed: {type(e).__name__}: {e}')
+        return killed
 
     def close(self, force=False):
         if force and env.WINDOWS:
-            pids = self._force_pids()
-            if pids:
-                logger.warning(f'{self}: force-killing hung MuMu 12 PIDs {pids}')
-                for pid in pids:
-                    try:
-                        subprocess.run(
-                            ['taskkill', '/PID', str(pid), '/F', '/T'],
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                            timeout=CONSOLE_TIMEOUT, creationflags=NO_WINDOW,
-                        )
-                    except (OSError, subprocess.SubprocessError) as e:
-                        logger.warning(f'{self} PID {pid} not killed: {type(e).__name__}: {e}')
+            instance_pids, _, other_vm = self._scan_mumu_processes()
+            killed = False
+            if instance_pids:
+                logger.warning(f'{self}: force-killing hung MuMu 12 instance PIDs {instance_pids}')
+                killed |= self._taskkill(instance_pids)
+            if not other_vm:
+                # Re-check for other VMs right before terminating shared device/hypervisor processes
+                _, shared_pids, other_vm = self._scan_mumu_processes()
+                if not other_vm and shared_pids:
+                    logger.warning(f'{self}: force-killing shared MuMu 12 PIDs {shared_pids}')
+                    killed |= self._taskkill(shared_pids)
+            if killed:
                 return
         self.control('control', '-v', str(self.index), 'shutdown')
 
@@ -734,13 +777,13 @@ class EmulatorStarter:
             # Opened by the player as administrator, or its console hung (e.g. MuMuManager.exe stuck)
             logger.warning(e)
             console_hung = isinstance(e, ConsoleTimeout)
-            look = Look(OPEN)
+            look = Look(OPEN, emulator.hung_pid() if console_hung else 0)
         logger.info(f'{emulator} does not answer, its console says: {look.state}')
         opened = self.opened.find(emulator, look)
         worked = self.worked or opened.get('up', False)
         if look.state != STOPPED:
             # Opened a moment ago, also by the player who restarts it, busy for a moment, or never to answer
-            seconds = ADB_TIMEOUT if console_hung else minutes * 60
+            seconds = minutes * 60
             if look.state == OPEN and worked and 0 < created(look.pid) < time.time() - seconds:
                 # Its console does not know if it boots, its age does
                 seconds = ADB_TIMEOUT
@@ -752,14 +795,12 @@ class EmulatorStarter:
             except ConsoleTimeout as e:
                 logger.warning(e)
                 console_hung = True
-                look = Look(OPEN)
+                look = Look(OPEN, emulator.hung_pid())
             if look.state in (RUNNING, OPEN) and not worked and not console_hung:
                 raise EmulatorStartError('emulator_no_adb', f'{emulator} is open, ADB does not answer')
             # The player may have opened it anew meanwhile
             opened = self.opened.find(emulator, look)
-        may_close = restart_opened or bool(opened) or (
-            console_hung and self.opened.last(serial) == emulator.key
-        )
+        may_close = restart_opened or bool(opened)
         while 1:
             if self.starts >= MAX_STARTS:
                 raise EmulatorStartError('emulator_fails', f'{emulator} was opened {self.starts} times in vain')
