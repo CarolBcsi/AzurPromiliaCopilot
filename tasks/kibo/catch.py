@@ -249,6 +249,8 @@ AIM_EXIT_REACH = 15
 AIM_ON_RED = 35
 AIM_OFF_RED = 50
 AIM_OFF_LOOKS = 2
+# Times one throw is aimed anew after the game ended the aim
+AIM_AGAIN = 2
 # The crosshair is on the body of a kibo when the body point under its plate is this close, px
 AIM_ON = 10
 # A plate farther than this from where the last one was is another kibo, px
@@ -707,6 +709,8 @@ class KiboCatchUI(UI):
     _aim_shown = False
     _aim_off = 0
     _aim_off_frame = None
+    # If the last aim ended that way
+    aim_ended = False
     # If the view did not come down after a catch(): what is looked for next is not in it. Reset by who asks
     kibo_view_lost = False
     # If this aim throws at the first lock it sees, see starlink_aim()
@@ -1598,6 +1602,7 @@ class KiboCatchUI(UI):
         self._aim_down_timer = None
         self.aim_knocked = False
         self.aim_let_go = ''
+        self.aim_ended = False
         for _ in range(AIM_PRESSES):
             shot = self._aim_look()
             if shot is None:
@@ -1628,7 +1633,7 @@ class KiboCatchUI(UI):
             return None
         self._aim_down_timer = Timer(AIM_DOWN_SECONDS).start()
         self._aim_locked = False
-        self._aim_shown, self._aim_off = False, 0
+        self._aim_shown, self._aim_off, self._aim_off_frame = False, 0, None
         self.aim_frame('open')
         try:
             self.aim_screenshot()
@@ -1804,6 +1809,7 @@ class KiboCatchUI(UI):
             last (bool): See aim_x()
         """
         logger.info(f'Star-link aim stopped: {stopped}')
+        self.aim_ended = stopped.hud == 'over'
         if stopped.hud == 'world':
             self.aim_knocked = True
             hold.release()
@@ -2617,6 +2623,28 @@ class KiboCatchUI(UI):
             builder.move(640, y).commit().wait(20)
         builder.wait(60).up().commit()
         builder.send()
+
+    def aim_again_ready(self):
+        """
+        After an aim that the game ended and that let go on the red X: the view is far up, down again for the next one.
+
+        Returns:
+            bool: If star-link mode is still open and the view came down. Not after special_aim(), nobody knows then how
+                far up it is, and whoever called it aims again by himself
+
+        Pages:
+            in: star-link mode, the throw button not held
+        """
+        if self.aim_knocked or self.aim_up <= AIM_UP_LEAST:
+            return False
+        lost, self.kibo_view_lost = self.kibo_view_lost, False
+        self.aim_view_level()
+        if self.kibo_view_lost:
+            return False
+        self.kibo_view_lost = lost
+        self.aim_cancelled_x = False
+        self.device.screenshot()
+        return self.is_starlink_open()
 
     def aim_view_level(self):
         """
@@ -3456,6 +3484,13 @@ class KiboCatchUI(UI):
                 result = 'missed' if thrown else 'none'
                 continue
             aimed = self.starlink_aim(**aim_kwargs)
+            for again in range(1, AIM_AGAIN + 1):
+                if aimed or not self.aim_ended or not self.aim_again_ready():
+                    break
+                logger.info(f'The game ended the aim, once more ({again}/{AIM_AGAIN})')
+                # The rows of the sweep are used up
+                aim_kwargs['sweep'] = sweep() if callable(sweep) else (boss_aim_sweep() if boss else None)
+                aimed = self.starlink_aim(**aim_kwargs)
             # Of this throw only: the next lock may be another species
             progress = self.aim_progress
             if open_hit is not None and (

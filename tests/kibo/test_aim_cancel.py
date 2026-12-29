@@ -12,6 +12,7 @@ from tasks.kibo import catch
 from tasks.kibo.catch import AIM_CANCEL, AIM_CANCEL_X, AimStopped, KiboCatchUI
 from tasks.kibo.keywords import KiboSpecies
 from tests.kibo.test_aim_closed import Screen, frame, player
+from tests.kibo.test_catch import _StubCatchUI, _StubTimer
 
 X, UP = ('m', *AIM_CANCEL_X), ('u',)
 BLUE, RAY = 1000083, KiboSpecies.find('星鳐')
@@ -313,3 +314,68 @@ class TestAimOver:
         for last in (True, False):
             main.aim_stop(hold, AimStopped('too long', hud='starlink'), last=last)
         assert seen == [True, False]
+
+
+class _Ended(_StubCatchUI):
+    """The game ends the first `ended` aims by itself. `down`: if the view comes down after the red X"""
+
+    def __init__(self, ended, down=True, **kwargs):
+        super().__init__(**kwargs)
+        self.ended, self.down, self.levels = ended, down, 0
+        self.device.screenshot = lambda: None
+
+    def starlink_aim(self, **kwargs):
+        self.ended -= 1
+        self.aim_ended = self.ended >= 0
+        if not self.aim_ended:
+            return super().starlink_aim(**kwargs)
+        self.aim_offsets.append('ended')
+        self.aim_full = False
+        self.aim_up, self.aim_cancelled_x = 80., True
+        return False
+
+    def aim_view_level(self):
+        self.levels += 1
+        self.aim_up, self.kibo_view_lost = 0., not self.down
+
+
+class TestAimAgain:
+    @pytest.fixture(autouse=True)
+    def timers(self, monkeypatch):
+        monkeypatch.setattr(catch, 'Timer', _StubTimer)
+
+    def test_once_more_with_the_same_card(self):
+        ui = _Ended(1, aim_rate=100.0, card_counts=(25, 24), notice_species=KiboSpecies.find('嘟噜'))
+        assert ui.catch(card='blue', reserve=5, throws=3) == 'caught'
+        assert ui.aim_offsets[0] == 'ended' and len(ui.aim_offsets) == 2 and ui.levels == 1
+        assert [row['result'] for row in ui.throws_log] == ['caught']
+
+    def test_not_for_ever(self):
+        ui = _Ended(9)
+        assert ui.catch(card='blue', reserve=5, throws=3) == 'none'
+        assert ui.aim_offsets == ['ended'] * (1 + catch.AIM_AGAIN) and ui.throws_log == []
+
+    def test_not_into_the_sky(self):
+        ui = _Ended(9, down=False)
+        assert ui.catch(card='blue', reserve=5, throws=3) == 'none'
+        assert ui.aim_offsets == ['ended'] and ui.kibo_view_lost
+
+    def test_the_throw_before_it_is_told_once(self):
+        # A card is used up, the aims after it end by themselves
+        class After(_Ended):
+            def starlink_aim(self, **kwargs):
+                if not self.aim_offsets:
+                    self.aim_ended = False
+                    return _StubCatchUI.starlink_aim(self, **kwargs)
+                return super().starlink_aim(**kwargs)
+        ui = After(9, aim_rate=50.0, card_counts=(25, 24, 24, 24))
+        assert ui.catch(card='blue', reserve=5, throws=3) == 'missed'
+        assert ui.aim_offsets[1:] == ['ended'] * (1 + catch.AIM_AGAIN)
+        assert len(ui.throws_log) == 1 and ui.throws_log[0]['result'] == 'hit_failed'
+
+    def test_after_a_stop(self, lock):
+        main, hold = hold_at([lock])
+        for hud, ended in (('over', True), ('', False)):
+            main.device.frames = [frame('starlink_day')]
+            main.aim_stop(hold, AimStopped('', hud=hud))
+            assert main.aim_ended is ended
