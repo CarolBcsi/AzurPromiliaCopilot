@@ -153,7 +153,7 @@ class TestPages:
         """No other JP page comes near the title: a feeding spends"""
         templates = get_button(FEED_CHECK).templates
         feeding = ('jp_train_feed', 'jp_feed_bright', 'jp_feed_special', 'jp_feed_long', 'jp_factors_2',
-                   'jp_fruits_factor', 'jp_vein_infuse', 'jp_factor_chosen')
+                   'jp_fruits_factor', 'jp_vein_infuse', 'jp_factor_chosen', 'jp_factor_fed')
         files = [file for name in ('kibo_grow', 'kibo', 'kibo_skill', 'team') for file in
                  sorted((ROOT / 'collection' / name).glob('jp_*.webp')) if file.stem not in feeding]
         assert len(files) > 30
