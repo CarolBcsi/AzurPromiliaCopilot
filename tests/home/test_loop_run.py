@@ -1166,3 +1166,27 @@ class TestProduceAndMillLooks:
         assert main.loop_state.count('common_item:401001') == 1100
         # Cooldown prevents re-opening immediately
         assert main.loop_mill_looks() == []
+
+    def test_mill_replan_empty_discards_stale_batches(self, make, monkeypatch):
+        monkeypatch.setattr(run, 'needs_save', lambda config, source, short, crops=None: None)
+        started = []
+
+        class MillHands(Hands):
+            def mill_open(self):
+                self.open = MILL_ID
+                return True
+
+            def mill_card(self, flour, guide=False, high=False, plain=False):
+                return SimpleNamespace(crop=flour.inputs[0], owned=1100, flour=flour.outputs[0], stock=50, need=3,
+                                       quality=1, high=high, recipe=flour)
+
+        main = make(hands=MillHands)
+        for flour in run.mill_recipes():
+            main.loop_state.note_count(f'common_item:{flour.inputs[0]}', 1000)
+            main.loop_state.note_count(f'common_item:{flour.outputs[0]}', 500)
+        assert not main.loop_state.note_count('common_item:401001', 0)
+        monkeypatch.setattr(main, 'loop_batches', lambda task: {})
+        monkeypatch.setattr(main, 'loop_rows', lambda rows, *a, **kw: started.extend(rows) or 0)
+        stale = {MILL_ID: [(SimpleNamespace(key='stale'), 10)]}
+        main.loop_mill(stale)
+        assert started == []
