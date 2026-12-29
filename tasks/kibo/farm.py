@@ -2129,7 +2129,7 @@ class KiboFarmMixin(WalkLimitMixin):
         else:
             logger.info('That was on one picture only and shows no more: no more cards this time, and no search')
             self._farm_sign_once = self.minimap.plane, self.minimap.position, time.time()
-            # Not sure is no proof that nothing is there
+            # Only the strikes wait (farm_kill_allowed()): not sure is no proof that nothing is there
             self.kibo_unread_at = time.time()
             special = 'missed'
         return result if result == 'caught' else special

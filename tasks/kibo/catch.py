@@ -2219,7 +2219,8 @@ class KiboCatchUI(UI):
 
         Returns:
             int | None: On how many of the two one shows. None if there is no answer: nothing on the first one, and
-                star-link mode is gone on the second. The buttons of the world HUD have the colours of the word
+                star-link mode is gone for the second, `aim_knocked` tells if to the world HUD. The buttons there have
+                the colours of the word
 
         Pages:
             in: star-link mode
@@ -2230,7 +2231,9 @@ class KiboCatchUI(UI):
         for look in range(2):
             if look:
                 self.device.screenshot()
-                if not self.is_starlink_open():
+                # A bright scene hides the button and the card for a picture or two
+                if (hud := self.aim_hud()) != 'starlink':
+                    self.aim_knocked = hud == 'world'
                     break
             image, shown = self.device.image, getattr(self.device, 'frame_time', None) or time.time()
             looks.append((image, 'word' if special_plates(image, star=True) else
@@ -2241,8 +2244,11 @@ class KiboCatchUI(UI):
             apart = f', {(looks[1][2] - looks[0][2]) * 1000:.0f} ms apart' if len(looks) > 1 else ''
             logger.info(f'The look before a card: {" and ".join(signs)}{apart}')
             for name, pair in ('before', self._look_empty), ('look', looks):
-                for number, (image, sign, _) in enumerate(pair, start=1):
-                    save_frame(image, LOOK_FOLDER, f'{name}_{number}_{sign or "nothing"}', keep=LOOK_KEEP, quick=True)
+                for number, (image, sign, shown) in enumerate(pair, start=1):
+                    # ms from the first picture of this look, the file has the time of saving
+                    away = abs(shown - looks[0][2]) * 1000
+                    save_frame(image, LOOK_FOLDER, f'{name}_{number}_{sign or "nothing"}_{away:.0f}ms', keep=LOOK_KEEP,
+                               quick=True)
             self._look_empty = ()
         elif len(looks) < 2:
             return None
@@ -3509,6 +3515,9 @@ class KiboCatchUI(UI):
                 self.card_slip_check(selected)
             seen = self.catch_special_look()
             if seen is None:
+                # As an aim that ends without a card. Another round would judge the throw before a second time
+                result = 'missed' if thrown else 'none'
+                knocked = self.aim_knocked
                 continue
             if seen:
                 result = 'special'
