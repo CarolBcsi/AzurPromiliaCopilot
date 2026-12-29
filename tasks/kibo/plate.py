@@ -158,11 +158,12 @@ def kibo_plates_fast(image, area=PLATE_AREA, similarity=None, pre=0.6):
 
 # Sizes of the 「Lv.」 against the template, that of a kibo right before the camera
 LEVEL_SCALES = (.4, .46, .53, .61, .7, .81, .93, 1.07, 1.23, 1.41)
-# Those a look without `fine` leaves out, and up to a size of 4.9 for one beside the camera (3.5, live 12-29): see
-# guard_missed()
-LEVEL_MISSED = (*LEVEL_SCALES[1::2], 1.62, 1.86)
-# Size of a plate up to which what guard_missed() finds may be read as an ordinary one
-PLATE_READ_MOST = 2.5
+# Those a look without `fine` leaves out, and up to a plate of 4.9 beside the camera, see guard_missed(). The large ones
+# closer together: so small a picture has them well at one size and not at the next (3.5, live 12-29: .67 and .54)
+LEVEL_MISSED = (.46, .61, .81, 1.07, 1.32, 1.41, 1.5, 1.62, 1.74, 1.86)
+# Size of a plate up to which what guard_missed() finds may be read as an ordinary one. Of 110 on pictures around
+# special kibo no special one read so, and the largest of those was 1.72
+PLATE_READ_MOST = 1.75
 # Size of the template's plate against that of a far one, whose icon KIBO_PLATE_ICON is
 LEVEL_FAR = .41
 # The scene is made smaller instead of the template larger: the template is matched at this size
@@ -515,10 +516,10 @@ def guard_levels(image, area=PLATE_AREA, known=(), fine=False, tracker=True, sca
 
 def guard_missed(image, area=PLATE_AREA, known=()):
     """
-    The plates that guard_plates() overlooks because of their size: one between two sizes (two sharp ones of 72 views at
-    six camps, 12-29), or of a kibo right beside the camera. For the last look before something that does not fight is
-    struck, and only to hold that strike back: none of them is a target, and that there is none proves nothing. A plate
-    that is faded, cut at the edge of the picture, or behind the menu or the map is not found here either.
+    The plates that guard_plates() overlooks because of their size: one between two sizes, or of a kibo right beside
+    the camera. For the last look before something that does not fight is struck, and only to hold that strike back:
+    none of them is a target, and that there is none proves nothing. A plate that is faded, cut at the edge of the
+    picture, or behind the menu or the map is not found here either.
 
     Args:
         image: Screenshot, RGB

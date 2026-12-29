@@ -534,7 +534,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         image, held = self.device.image, ''
         for plate in guard_missed(image, area=KIBO_START_AREA, known=known):
             text, why = (reads or plate_ordinary)(image, plate)
-            # A word before the name or above it was never seen on one so large
+            # No picture tells how a special one of that size reads
             why = why or ('size' if plate.scale > PLATE_READ_MOST else '')
             logger.info(f'{plate} of size {plate.scale} was overlooked: {text!r}, {why or "ordinary"}')
             if why and held != 'special':

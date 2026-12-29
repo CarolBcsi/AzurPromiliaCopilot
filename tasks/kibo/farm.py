@@ -2081,13 +2081,13 @@ class KiboFarmMixin(WalkLimitMixin):
             bool: If one does not, nothing is struck for KIBO_QUIET then. One that does is not told to anybody: its bar
                 is not that of the kibo that was read
         """
-        from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width, plate_word
+        from tasks.kibo.shiny import is_shiny_name, name_is_plain, plate_name, plate_name_width, plate_word
 
         def reads(image, plate):
-            name = plate_name(image, plate)
-            if not name_is_plain(name, plate_name_width(image, plate), names):
-                return name, 'name'
-            return name, 'word' if plate_word(image, plate) else ''
+            name, word = plate_name(image, plate), plate_word(image, plate)
+            if word == 'special' or is_shiny_name(name):
+                return name, 'special'
+            return name, word or ('' if name_is_plain(name, plate_name_width(image, plate), names) else 'name')
 
         if not self.field_missed_look(known, reads):
             return False

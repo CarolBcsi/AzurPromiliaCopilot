@@ -1418,6 +1418,17 @@ def test_a_plate_that_was_overlooked_only_bars_the_strike(monkeypatch, plate, te
     assert (hunt.kibo.kibo_unread_at == hunt.now) is held
 
 
+@pytest.mark.parametrize('text, word, special', [
+    ('星彩小浮蝶', '', True), ('小浮蝶', 'special', True), ('', 'special', True), ('小浮蝶', 'word', False)])
+def test_a_special_one_that_was_overlooked_is_told(monkeypatch, text, word, special):
+    hunt = Hunt(monkeypatch, [PLAIN])
+    hunt.missed = [KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True)]
+    monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: text if plate in hunt.missed else '小浮蝶')
+    monkeypatch.setattr('tasks.kibo.shiny.plate_word', lambda image, plate: word if plate in hunt.missed else '')
+    assert hunt.kill() == 'unsure' and hunt.done == ['scan']
+    assert (hunt.kibo._field_special_at == hunt.now) is special
+
+
 def test_a_plate_that_was_overlooked_stops_the_bout(monkeypatch):
     hunt = Hunt(monkeypatch, [PLAIN] * 4 + [BARE] * 9)
     hunt.missed, hunt.missed_from = [Hunt.TOP], 1007.
