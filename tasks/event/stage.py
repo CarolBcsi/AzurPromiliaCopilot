@@ -398,13 +398,17 @@ class EventStageRun(EventStageCombat, CombatTeam):
 
     @staticmethod
     def _event_clears_from(results):
+        """
+        A finished task moves below the others and shows its own goal, 10/10, whatever the clears so far: only an
+        unfinished one tells them.
+        """
         for title in results:
             task = EventClears.find_ocr(re.sub(r'\d+$', '', title.ocr_text), threshold=0.6)
             if task is None:
                 continue
             for result in results:
                 res = re.fullmatch(r'(\d+)/([1-6]0)', result.ocr_text.replace(' ', ''))
-                if res and 0 < result.box[1] - title.box[1] < 45:
+                if res and int(res[1]) < int(res[2]) and 0 < result.box[1] - title.box[1] < 45:
                     return int(res[1])
         return None
 

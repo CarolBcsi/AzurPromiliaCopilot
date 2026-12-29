@@ -1,5 +1,6 @@
 import os
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -482,3 +483,16 @@ class TestPlan:
         game.event_clears_run(EVENT)
         assert drags == ['EVENT_ROAD_SCROLL']
         assert not game.fights
+
+    @pytest.mark.parametrize('rows, clears', [
+        ([('10/10', 10), ('20/20', 20), ('60/60', 60)], None),
+        # The first one waits for its claim
+        ([('10/10', 10), ('14/20', 20)], 14),
+    ])
+    def test_event_clears_of_finished_tasks(self, game, rows, clears):
+        titles = {task.clears: task.cn for task in mod.EventClears.all()}
+        results = []
+        for i, (count, goal) in enumerate(rows):
+            results.append(SimpleNamespace(ocr_text=titles[goal], box=(560, 160 + 90 * i, 800, 180 + 90 * i)))
+            results.append(SimpleNamespace(ocr_text=count, box=(560, 190 + 90 * i, 620, 210 + 90 * i)))
+        assert game._event_clears_from(results) == clears
