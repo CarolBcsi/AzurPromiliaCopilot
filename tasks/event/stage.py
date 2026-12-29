@@ -449,15 +449,19 @@ class EventStageRun(EventStageCombat, CombatTeam):
             return
         self.ui_goto(page_event_road)
         self.wait_until_stable(ClickButton(OCR_EVENT_ROAD_TASKS.area, name='EVENT_ROAD_TASKS'))
-        clears, prev = None, None
-        for step in range(4):
+        clears, prev, stale = None, None, 0
+        for step in range(5):
             results = OCR_EVENT_ROAD_TASKS.detect_and_ocr(self.device.image)
             clears = self._event_clears_from(results)
-            if clears is not None or step == 3:
+            if clears is not None or step == 4:
                 break
             seen = tuple(r.ocr_text for r in results)
             if seen and seen == prev:
-                break
+                stale += 1
+                if stale >= 2:
+                    break
+            else:
+                stale = 0
             prev = seen
             # Cumulative clear tasks sit below the 3-star tasks on page_event_road
             self.device.drag((720, 560), (720, 220), name='EVENT_ROAD_SCROLL')

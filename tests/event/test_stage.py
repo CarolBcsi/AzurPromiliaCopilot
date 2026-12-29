@@ -452,7 +452,8 @@ class TestPlan:
     def test_event_clears_scrolls_past_star_tasks(self, game, monkeypatch):
         road = image_load(os.path.join(ROOT, 'collection/event/road.webp'))
         claimed = image_load(os.path.join(ROOT, 'collection/event/road_claimed.webp'))
-        end = datetime.now(SERVER_TZ) + timedelta(days=1)
+        # With 8 days left: event_clears_need(0, 8) == 10 while event_clears_need(8, 8) == 4.
+        end = datetime.now(SERVER_TZ) + timedelta(days=8)
         monkeypatch.setattr(mod, 'event_window', lambda config, event: (None, end))
         drags = []
         game.device = ScreenshotDevice(road)
@@ -468,17 +469,31 @@ class TestPlan:
         monkeypatch.setattr(game.device, 'drag', drag)
         game.event_clears_run(EVENT)
         assert len(drags) == 1 and drags[0][2] == 'EVENT_ROAD_SCROLL'
-        assert game.fights == [(1, 0, 10)]
+        assert game.fights == [(1, 0, 4)]
 
     def test_event_clears_stops_when_scroll_reaches_bottom(self, game, monkeypatch):
-        road = image_load(os.path.join(ROOT, 'collection/event/road.webp'))
-        end = datetime.now(SERVER_TZ) + timedelta(days=1)
+        from types import SimpleNamespace
+
+        end = datetime.now(SERVER_TZ) + timedelta(days=8)
         monkeypatch.setattr(mod, 'event_window', lambda config, event: (None, end))
-        drags = []
-        game.device = ScreenshotDevice(road)
+        pages = [
+            [SimpleNamespace(ocr_text='玩法中有1个关卡达到3星', box=(0, 10, 100, 30))],
+            [SimpleNamespace(ocr_text='玩法中有5个关卡达到3星', box=(0, 10, 100, 30))],
+            [SimpleNamespace(ocr_text='玩法中有5个关卡达到3星', box=(0, 10, 100, 30))],
+            [SimpleNamespace(ocr_text='玩法中有5个关卡达到3星', box=(0, 10, 100, 30))],
+        ]
+        idx, drags = [0], []
+        game.device = ScreenshotDevice(np.zeros((720, 1280, 3), np.uint8))
         monkeypatch.setattr(game, 'ui_goto', lambda page: None)
         monkeypatch.setattr(game, 'wait_until_stable', lambda *args, **kwargs: None)
-        monkeypatch.setattr(game.device, 'drag', lambda p1, p2, name='': drags.append(name))
+        monkeypatch.setattr(mod.OCR_EVENT_ROAD_TASKS, 'detect_and_ocr', lambda img: pages[min(idx[0], len(pages) - 1)])
+
+        def drag(p1, p2, name=''):
+            drags.append(name)
+            idx[0] += 1
+
+        monkeypatch.setattr(game.device, 'drag', drag)
         game.event_clears_run(EVENT)
-        assert drags == ['EVENT_ROAD_SCROLL']
+        # Drag 1 moves to a new page, drag 2 hits the bottom (stale=1, retries once), drag 3 confirms bottom (stale=2).
+        assert drags == ['EVENT_ROAD_SCROLL'] * 3
         assert not game.fights
