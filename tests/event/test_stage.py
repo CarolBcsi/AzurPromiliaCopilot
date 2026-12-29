@@ -448,3 +448,37 @@ class TestPlan:
         game.cleared, game.config.Dungeon.MaxRuns = 12, 2
         assert game.event_stage_run(0) == 0
         assert game.fights == ['slot 1', (12, 30, 2)]
+
+    def test_event_clears_scrolls_past_star_tasks(self, game, monkeypatch):
+        road = image_load(os.path.join(ROOT, 'collection/event/road.webp'))
+        claimed = image_load(os.path.join(ROOT, 'collection/event/road_claimed.webp'))
+        end = datetime.now(SERVER_TZ) + timedelta(days=1)
+        monkeypatch.setattr(mod, 'event_window', lambda config, event: (None, end))
+        drags = []
+        game.device = ScreenshotDevice(road)
+        monkeypatch.setattr(game, 'ui_goto', lambda page: None)
+        monkeypatch.setattr(game, 'wait_until_stable', lambda *args, **kwargs: None)
+        monkeypatch.setattr(game, 'event_stage_enter', lambda event: True)
+
+        def drag(p1, p2, name=''):
+            drags.append((p1, p2, name))
+            game.device.image = claimed
+
+        game.picked = 1
+        monkeypatch.setattr(game.device, 'drag', drag)
+        game.event_clears_run(EVENT)
+        assert len(drags) == 1 and drags[0][2] == 'EVENT_ROAD_SCROLL'
+        assert game.fights == [(1, 0, 10)]
+
+    def test_event_clears_stops_when_scroll_reaches_bottom(self, game, monkeypatch):
+        road = image_load(os.path.join(ROOT, 'collection/event/road.webp'))
+        end = datetime.now(SERVER_TZ) + timedelta(days=1)
+        monkeypatch.setattr(mod, 'event_window', lambda config, event: (None, end))
+        drags = []
+        game.device = ScreenshotDevice(road)
+        monkeypatch.setattr(game, 'ui_goto', lambda page: None)
+        monkeypatch.setattr(game, 'wait_until_stable', lambda *args, **kwargs: None)
+        monkeypatch.setattr(game.device, 'drag', lambda p1, p2, name='': drags.append(name))
+        game.event_clears_run(EVENT)
+        assert drags == ['EVENT_ROAD_SCROLL']
+        assert not game.fights

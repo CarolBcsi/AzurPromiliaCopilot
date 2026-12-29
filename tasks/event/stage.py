@@ -396,15 +396,8 @@ class EventStageRun(EventStageCombat, CombatTeam):
         self.ui_goto(page_event_stage)
         return claimed
 
-    def event_clears_read(self):
-        """
-        Returns:
-            int | None: Clears so far, None if no task of them is in view
-
-        Pages:
-            in: page_event_road
-        """
-        results = OCR_EVENT_ROAD_TASKS.detect_and_ocr(self.device.image)
+    @staticmethod
+    def _event_clears_from(results):
         for title in results:
             task = EventClears.find_ocr(re.sub(r'\d+$', '', title.ocr_text), threshold=0.6)
             if task is None:
@@ -414,6 +407,16 @@ class EventStageRun(EventStageCombat, CombatTeam):
                 if res and 0 < result.box[1] - title.box[1] < 45:
                     return int(res[1])
         return None
+
+    def event_clears_read(self):
+        """
+        Returns:
+            int | None: Clears so far, None if no task of them is in view
+
+        Pages:
+            in: page_event_road
+        """
+        return self._event_clears_from(OCR_EVENT_ROAD_TASKS.detect_and_ocr(self.device.image))
 
     @staticmethod
     def event_clears_need(clears, days):
@@ -446,7 +449,19 @@ class EventStageRun(EventStageCombat, CombatTeam):
             return
         self.ui_goto(page_event_road)
         self.wait_until_stable(ClickButton(OCR_EVENT_ROAD_TASKS.area, name='EVENT_ROAD_TASKS'))
-        clears = self.event_clears_read()
+        clears, prev = None, None
+        for step in range(4):
+            results = OCR_EVENT_ROAD_TASKS.detect_and_ocr(self.device.image)
+            clears = self._event_clears_from(results)
+            if clears is not None or step == 3:
+                break
+            seen = tuple(r.ocr_text for r in results)
+            if seen and seen == prev:
+                break
+            prev = seen
+            # Cumulative clear tasks sit below the 3-star tasks on page_event_road
+            self.device.drag((720, 560), (720, 220), name='EVENT_ROAD_SCROLL')
+            self.wait_until_stable(ClickButton(OCR_EVENT_ROAD_TASKS.area, name='EVENT_ROAD_TASKS'))
         logger.attr('EventClears', clears)
         self.ui_goto(page_event_stage)
         need = self.event_clears_need(clears, days) if clears is not None else 0
