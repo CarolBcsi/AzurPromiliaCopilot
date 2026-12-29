@@ -2,12 +2,14 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kibo_grow.asset import (
     EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FULL, FACTOR_NEW, ITEM_TIP, MUTATION_APPLY, MUTATION_BUTTON,
     MUTATION_KEEP, MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
+from module.base.button import get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.kibo_grow import grow
@@ -18,6 +20,7 @@ from tasks.kibo_grow.grow import (
     KiboGrow)
 from tasks.kibo_grow.plan import GrowLog, GrowTarget, MutationStop, dna_by_name, species_by_name, vein_track
 from tasks.planner.model import UNI, Need, Plan
+from tests.home.test_sale import collection
 from tests.sim import SimDevice, shows
 
 # Of a KiboGoal
@@ -377,7 +380,46 @@ class TestMutation:
     @image('kibo_grow/box_mutation.webp')
     def test_box_select(self, main: KiboGrow):
         # The cell of score 6367 is row 1, column 5; it is selected already so no tap is needed
-        assert main.box_select(species_by_name('小夜蝠'), 6367)
+        assert main.box_select(species_by_name('小夜蝠'), 6367) and not main.device.clicks
+        assert main.box_cell == (0, 4) and main.box_shows(species_by_name('小夜蝠')) == 6367
+        assert main.box_shows(species_by_name('星云伊欧')) == 0
+
+    @pytest.mark.parametrize('taken', [True, False])
+    def test_box_select_another_of_its_species(self, clock, monkeypatch, taken):
+        """The panel shows the one selected before, its name alone is no sign that the tap took"""
+        class Box(SimDevice):
+            frame, score = image_load(collection('kibo_grow/box_mutation.webp')), 6367
+
+            def render(self):
+                return self.frame
+
+            def on_click(self, button):
+                assert button.name == 'BOX_CELL_9'
+                self.score = 4351 if taken else self.score
+
+        main = KiboGrow(config=Config('template', task='KiboGrow'), device=Box(clock))
+        monkeypatch.setattr('tasks.kibo_grow.feed.kibo_panel_score', lambda image: main.device.score)
+        bat, rolled = species_by_name('小夜蝠'), []
+        assert main.box_select(bat, 4351) is taken and main.device.clicks
+
+        # What is rolled behind it cannot be taken back, and the page of 因子突变 shows no score
+        main.device.score = 6367
+        for name, value in (('character_detail', (70, 0, '末音', 9000, 80)), ('kibo_enter', 5),
+                            ('feed_kibo_read', (bat, 80, 4351)), ('vein_grow', 0), ('factors_read', []),
+                            ('factor_fruit_feed', []), ('tab_set', None), ('kibo_house_goto', True),
+                            ('ui_ensure', None)):
+            monkeypatch.setattr(main, name, lambda *args, value=value, **kwargs: value)
+        target = SimpleNamespace(goal=SimpleNamespace(owner='末音'), final=bat)
+        monkeypatch.setattr(grow, 'target_of', lambda targets, species: target)
+        monkeypatch.setattr(grow, 'evolve_next', lambda *args: None)
+        monkeypatch.setattr(main, 'mutate', lambda *args: rolled.append((main.device.score, args[-1])))
+        log = main.grow_one(0, [target])
+        assert rolled == ([(4351, 4351)] if taken else [])
+        assert any('没有选中它' in line for line in log.actions) != taken
+
+    def test_box_select_without_a_score(self):
+        # An empty cell has none either
+        assert not KiboGrow.box_select(SimpleNamespace(), species_by_name('小夜蝠'), 0)
 
     @image('kibo_grow/mutation_replace.webp')
     def test_replace(self, main: KiboGrow):
@@ -404,11 +446,64 @@ class TestMutation:
         monkeypatch.setattr(main, 'appear', lambda *args, **kwargs: True)
         monkeypatch.setattr(OCR_MUTATION_CHARGES, 'ocr_single_line', lambda image: 3)
         monkeypatch.setattr(MutationStop, 'next_roll', lambda self, *args: True)
-        monkeypatch.setattr(main, 'mutation_roll', lambda target: rolls.append(target))
+        monkeypatch.setattr(main, 'mutation_roll', lambda *args: rolls.append(args))
+        monkeypatch.setattr(main, 'box_shows_still', lambda species: 6367)
         record = kept(monkeypatch)
-        assert main.mutate(target_named('源千代', '星云伊欧'), None, ('old',), None) == ['old']
+        target = target_named('源千代', '星云伊欧')
+        assert main.mutate(target, target.species, ('old',), None, 6367) == ['old']
         # It may have taken a charge all the same
         assert len(rolls) == 1 and record['mutated']['rolls'] == {'源千代:星云伊欧': 1}
+
+    @pytest.fixture
+    def house(self, clock, monkeypatch):
+        """奇波小屋 with a 小夜蝠 selected, `score` on its panel. A tap on 因子突变 calls `rolls` for the next score"""
+        class House(SimDevice):
+            frame = image_load(collection('kibo_grow/box_mutation.webp'))
+            score, charges, page, taps = 6367, 2, 'box', 0
+            # Score after each roll, and if its result is seen
+            rolls = [(6500, True), (6600, True)]
+
+            def render(self):
+                return self.frame
+
+            def on_click(self, button):
+                if button.name == 'MUTATION_BUTTON':
+                    assert self.page == 'box'
+                    (self.score, seen), self.taps = self.rolls[self.taps], self.taps + 1
+                    self.charges, self.page = self.charges - 1, 'result' if seen else 'box'
+                else:
+                    self.page = 'box'
+
+        main = KiboGrow(Config('template'), device=House(clock))
+        device, buttons = main.device, {'box': ('MUTATION_BUTTON', 'KIBO_CHECK'), 'result': ('MUTATION_RESULT',)}
+        monkeypatch.setattr(main, 'appear', lambda button, interval=0, similarity=None: (
+            get_button(button).name in buttons[device.page]
+            and (not interval or main.get_interval_timer(get_button(button), interval=interval, renew=True).reached())))
+        monkeypatch.setattr('tasks.kibo_grow.feed.kibo_panel_score', lambda image: device.score)
+        monkeypatch.setattr(OCR_MUTATION_CHARGES, 'ocr_single_line', lambda image: device.charges)
+        monkeypatch.setattr(OCR_MUTATION_FACTOR, 'ocr_single_line', lambda image: '好胜·普通')
+        monkeypatch.setattr(MutationStop, 'next_roll', lambda self, charges, *args: charges > 0)
+        main.box_cell, main.seen, main.log = (0, 4), kept(monkeypatch), GrowLog(kibo='')
+        return main
+
+    def roll(self, main, score=6367, species='小夜蝠'):
+        main.mutate(target_named('源千代', species), species_by_name(species), (), main.log, score)
+        return main.device.taps
+
+    def test_every_roll_is_for_the_planned_kibo(self, house):
+        assert self.roll(house) == 2 and house.seen['mutated']['rolls'] == {'源千代:小夜蝠': 2}
+
+    @pytest.mark.parametrize('change', [
+        dict(score=4351), dict(score=0), dict(cell=(0, 3)), dict(cell=None), dict(species='星云伊欧')])
+    def test_no_roll_on_another_one(self, house, change):
+        """It cannot be taken back: its score is another one or not read, it is not in its cell, or no 星云伊欧"""
+        house.device.score, house.box_cell = change.get('score', 6367), change.get('cell', (0, 4))
+        assert self.roll(house, species=change.get('species', '小夜蝠')) == 0 and not house.device.clicks
+        assert not house.seen and '没有确认选中的就是计划的那只' in house.log.actions[-1]
+
+    def test_no_second_tap_when_the_first_one_took(self, house):
+        house.device.rolls = [(6500, False)]
+        assert self.roll(house) == 1
 
     def test_budget_of_a_day(self, clock, monkeypatch):
         """The task runs again on the same day, after KiboBox: the budget is not for each run"""
@@ -420,9 +515,11 @@ class TestMutation:
             main = KiboGrow(Config('template'), device=SimDevice(clock))
             main.config.KiboGrow.MutationBudget = 4
             shows(main, {'MUTATION_BUTTON'})
-            monkeypatch.setattr(main, 'mutation_roll', lambda target: rolls.append(kibo) or (None, None))
+            monkeypatch.setattr(main, 'mutation_roll', lambda *args: rolls.append(kibo) or (None, None))
+            monkeypatch.setattr(main, 'box_shows_still', lambda species: 6367 + len(rolls))
             before = len(rolls)
-            main.mutate(target_named('源千代', kibo), None, (), GrowLog(kibo=''))
+            target = target_named('源千代', kibo)
+            main.mutate(target, target.species, (), GrowLog(kibo=''), 6367 + before)
             return len(rolls) - before
         assert [run('星云伊欧'), run('星云伊欧'), run('小浮蝶')] == [4, 0, 4]
         assert record['mutated'] == {'day': '2026-12-26', 'rolls': {'源千代:星云伊欧': 4, '源千代:小浮蝶': 4}}

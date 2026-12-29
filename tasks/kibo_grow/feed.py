@@ -19,6 +19,7 @@ from module.exception import GameStuckError
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.grow.kibo import OCR_FEED_LEVEL, GrowKibo, kibo_by_label
+from tasks.kibo.box_inspector import kibo_panel_score, kibo_slot_is_selected
 
 # 奇波喂食: score of the kibo
 OCR_FEED_SCORE = Digit((942, 142, 1002, 164), name='OCR_FEED_SCORE')
@@ -277,21 +278,60 @@ class KiboFeed(GrowKibo):
             self.click_interval(button, interval=3)
         return count
 
+    # (row, col) of the kibo box_select() went to
+    box_cell = None
+
+    def box_shows(self, species) -> int:
+        """
+        Returns:
+            int: The score of the kibo selected, 0 if it is not read, or if it is not a `species` in the cell
+                box_select() went to
+        """
+        image = self.device.image
+        if self.box_cell is None or not kibo_slot_is_selected(image, *self.box_cell) \
+                or kibo_by_label(OCR_BOX_NAME.ocr_single_line(image)) != species:
+            return 0
+        return kibo_panel_score(image)
+
+    def box_shows_still(self, species) -> int:
+        """
+        Returns:
+            int: As box_shows(), once it stays the same: a new score counts up for a moment
+
+        Pages:
+            in: page_kibo
+        """
+        last, still = 0, Timer(1, count=3)
+        for _ in self.loop(timeout=(6, 8)):
+            now = self.box_shows(species)
+            if now != last:
+                last = now
+                still.reset()
+            elif now and still.reached():
+                return now
+        return 0
+
     def box_select(self, species, score):
         """
-        Select the kibo of `score` (its score under the sprite) in the box on show and check its name.
+        Select the kibo of `score` (its score under the sprite) in the box on show and check its name and score: the one
+        selected before may be another of its species.
 
         Returns:
             bool: If selected
         """
+        if not score:
+            # Not read: an empty cell has no number either
+            return False
         image = self.device.image
         for index, ocr in enumerate(BOX_SCORES):
             if ocr.ocr_single_line(image) != score:
                 continue
             x, y = BOX_COLUMNS[index % 6], BOX_ROWS[index // 6] - 40
             button = ClickButton((x - 30, y - 30, x + 30, y + 30), name=f'BOX_CELL_{index}')
+            self.box_cell = divmod(index, 6)
             for _ in self.loop(timeout=10):
-                if kibo_by_label(OCR_BOX_NAME.ocr_single_line(self.device.image)) == species:
+                if kibo_by_label(OCR_BOX_NAME.ocr_single_line(self.device.image)) == species \
+                        and kibo_panel_score(self.device.image) == score:
                     return True
                 self.click_interval(button, interval=2)
         logger.warning(f'No kibo of score {score} in the box')
