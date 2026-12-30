@@ -30,8 +30,8 @@ RESCUE_STEP_LIMIT = 8
 # The text of the dialog 提示, one to three lines between its title and its buttons
 DIALOG_AREA = (250, 290, 1030, 440)
 OCR_DIALOG = Ocr(DIALOG_AREA, name='OCR_DIALOG')
-# The line that says how to close an overlay, wherever the overlay puts it
-OCR_RESCUE_BLANK = Ocr((440, 600, 840, 715), name='OCR_RESCUE_BLANK')
+# The line that says how to close an overlay, wherever the overlay puts it: at y 575 to 594 on the page of rewards
+OCR_RESCUE_BLANK = Ocr((440, 560, 840, 715), name='OCR_RESCUE_BLANK')
 # (tap, where or what happens) of 点击空白处关闭 / 点击任意处继续, JP タップして閉じる / 続ける / 空白部分をタップ
 BLANK_TAP = ('点击', 'タップ')
 BLANK_LEAVE = ('空白', '关闭', '继续', '返回', '閉', '続')
