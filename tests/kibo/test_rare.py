@@ -719,22 +719,25 @@ class TestGuard:
         main.near = True
         assert not main.rare_alone()
 
-    @pytest.mark.parametrize('since, alone', [(1.5, True), (5., False)])
-    def test_not_before_a_plate_had_the_time_for_its_word(self, main, seen, since, alone):
-        """Another one of its name comes up beside it: its word may not be there yet"""
-        seen.plates, start, tick, looks = [('星云伊欧', (640, 300))], [], main.tick, []
+    @pytest.mark.parametrize('plates, waited', [
+        # It walks 150 px between two looks (JP 12-29 13:09), and is behind a bush for a moment
+        (lambda at: [('星云伊欧', (500 + int(at / .5) % 3 * 150, 300))], 2.),
+        (lambda at: [('星云伊欧', (640, 300))] if at < .5 or at > 1.9 else [], 2.),
+        # First seen a while after she looks
+        (lambda at: [('星云伊欧', (640, 300))] if at > 1.4 else [], 3.5),
+        # Two of that name: only one can be it, and which one came just now is not known
+        (lambda at: [('星云伊欧', (640, 300)), ('星云伊欧', (700, 300))][:1 if at < 1. else 2], None)])
+    def test_not_before_its_word_had_the_time_to_come(self, main, seen, plates, waited):
+        tick, start = main.tick, []
 
         def later():
             tick()
             start.append(main.device.frame_time)
-            looks.append(1)
-            if start[-1] - start[0] >= since and len(seen.plates) < 2:
-                seen.plates = [('星云伊欧', (640, 300)), ('星云伊欧', (700, 300))]
+            seen.plates = plates(start[-1] - start[0])
 
         main.tick, main.rare_labels = later, lambda *args: True
-        assert main.rare_alone() is True
-        waited = start[-1] - start[0]
-        assert waited == pytest.approx(3.5 if alone else 2., abs=.11)
+        assert main.rare_alone() is (waited is not None)
+        assert waited is None or start[-1] - start[0] == pytest.approx(waited, abs=.11)
 
     def test_tag_unread(self, main, seen):
         """Only the name was read, but the letters on the screen are two more"""

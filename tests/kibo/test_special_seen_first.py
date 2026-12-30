@@ -229,7 +229,7 @@ def test_a_sign_on_one_picture_that_shows_again(seen, monkeypatch):
     ('星云伊欧', '', ('星云伊欧', False)), ('小浮蝶', 'word', None), ('小浮', '', None)])
 def test_a_plate_the_looks_of_the_hunt_found(monkeypatch, name, word, handed, beside):
     # Before the first strike, or one that comes into the bout beside the plain one
-    looks = [PLAIN] * 8 + [([Hunt.PLATE, Hunt.BESIDE], [])] * 5 if beside else [([Hunt.BESIDE], [])] * 5
+    looks = [PLAIN] * 9 + [([Hunt.PLATE, Hunt.BESIDE], [])] * 5 if beside else [([Hunt.BESIDE], [])] * 5
     hunt, calls = Hunt(monkeypatch, looks), []
     for module in ('tasks.kibo.shiny', 'tasks.kibo.kibo'):
         monkeypatch.setattr(f'{module}.plate_name', lambda image, plate: name if plate is Hunt.BESIDE else '小浮蝶')

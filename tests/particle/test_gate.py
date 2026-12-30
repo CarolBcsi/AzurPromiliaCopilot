@@ -1628,6 +1628,13 @@ def test_no_reading_stays_after_a_move(monkeypatch, between):
     assert _stays(monkeypatch, looks, between)[1] == [True, True, False]
 
 
+def test_a_turned_view_makes_the_plates_of_that_look_young(monkeypatch):
+    ui, _ = _stays(monkeypatch, [*READ, (READ_OWN, 1.)])
+    assert not ui.field_ages().is_young()
+    ui.particle_tracks_lost()
+    assert ui.field_ages().image is ui.device.image and ui.field_ages().is_young()
+
+
 @pytest.mark.parametrize('reading', [(0, '星彩火花雀', 'special'), (0, '', 'special')])
 def test_a_special_one_ends_the_camp_whatever_was_read_before(monkeypatch, reading):
     with pytest.raises(farm.ParticleSpecialStop):

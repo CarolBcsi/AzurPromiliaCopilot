@@ -1209,6 +1209,53 @@ class TestLiveCalibratedUpgrades:
         assert events[1][0] == 'reward_chest'
         assert wc.collected_counts['puzzle'] == 1
 
+    @pytest.mark.parametrize('refused, radar, chest, result', [
+        # Refused: neither solved (no icon to tell) nor out of reach (its icon still there). An old chest is one
+        ([True], None, False, 'skip'), ([True], True, False, 'skip'), ([True], None, True, 'done'),
+        # Cast, and a second cast that is refused: its icon is still there
+        ([False, True], True, False, 'skip'), ([False, False], True, False, 'failed'),
+        ([False], None, False, 'done')])
+    def test_a_refused_blind_cast_is_another_time(self, monkeypatch, refused, radar, chest, result):
+        from types import SimpleNamespace
+        from tasks.explore import collectibles as col
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        monkeypatch.setattr(col, 'PUZZLE_HELD', {})
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        wc.device = SimpleNamespace(image=image, screenshot=lambda: image, stuck_record_add=lambda *a: None)
+        wc.config = SimpleNamespace(
+            WorldExplore=SimpleNamespace(PuzzleGrid='auto_setup', PuzzleGridOrder='火,风,地,木,冰,水,雷,光,暗'))
+        wc.collected_counts = {'puzzle': 0}
+        wc.minimap = SimpleNamespace(plane=101000, position=(421.5, 702.5))
+        wc.is_in_main = lambda: True
+        wc.interact_row = lambda *a, **kw: None
+        wc.loop = lambda timeout=20, **kw: iter(range(3))
+        wc._minimap_stop_icon_state = lambda stop: radar
+        wc._verify_minimap_icon_cleared = lambda stop: False
+        wc._should_blind_cast_puzzle = lambda stop: True
+        wc._is_standing_on_overhead_roof = lambda stop: False
+        wc._is_puzzle_in_battle = lambda: False
+        wc._aim_at_puzzle_target = lambda stop: None
+        wc.goto_no_chest_detour = lambda wp: ['arrive']
+        wc._open_puzzle_reward_chest = lambda stop, desc, **kw: chest
+        answers = list(refused)
+        wc.field_cast_held = lambda seconds: 'word' if answers.pop(0) else ''
+
+        def cast(desc, element='', single_shot=False):
+            return not wc._puzzle_cast_refused(desc)
+
+        wc._try_puzzle_grid_slots = cast
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
+        monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(col, 'puzzle_spawner_meta', lambda sp: {'name': '菜鸡喷泉', 'element': '冰'})
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+        target = RouteTarget((421.5, 702.5), 'kibo_puzzle', 2500158, 6021110, 101000, height=234.5)
+        assert wc.collect_puzzle(RouteStop((421.5, 702.5), 'kibo_puzzle', target=target)) == result
+        assert not answers and wc.collected_counts['puzzle'] == (result == 'done')
+        assert len(col.PUZZLE_HELD) == (result == 'skip')
+
     def test_wumi_post_tap_settle_and_balcony_cave_parapet_geometry(self, monkeypatch):
         from types import SimpleNamespace
         import numpy as np

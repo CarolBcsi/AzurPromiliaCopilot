@@ -1458,6 +1458,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             trig = self._mg_trigger_prompt(spec, keywords=ENTRY_ROWS, wait_s=2.0)
         if trig is None and starters[0].tag == 'qikbo':
             self._aim_at_puzzle_target(SimpleNamespace(position=start[:2]))
+            if self.field_cast_held():
+                return SKIP
             self.device.click(FIGHT_KIBO)
             self._mg_settle(1.2)
             trig = self._mg_trigger_prompt(spec, keywords=ENTRY_ROWS, wait_s=3.5)

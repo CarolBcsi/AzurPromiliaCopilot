@@ -1377,9 +1377,9 @@ class Hunt:
 
 
 PLAIN, BARE, GONE = ([Hunt.PLATE], []), ([], [Hunt.BAR]), ([], [])
-# Three looks, and until its plate is there for WORD_SECONDS both before the lock-on and after it. The last of them is
-# the one of the first strike
-AGED = [PLAIN] * 7
+# Three looks, and until its plate is there for WORD_SECONDS both before the lock-on and after it. The picture from before
+# the tap does not count for that. The last of them is the one of the first strike
+AGED = [PLAIN] * 8
 
 
 @pytest.mark.parametrize('stars, result, done', [
@@ -1457,9 +1457,9 @@ def test_a_plate_that_was_overlooked_only_bars_the_strike(monkeypatch, plate, te
 
 def test_a_plate_that_was_overlooked_stops_the_bout(monkeypatch):
     hunt = Hunt(monkeypatch, [*AGED, PLAIN] + [BARE] * 9)
-    hunt.missed, hunt.missed_from = [Hunt.TOP], 1011.
+    hunt.missed, hunt.missed_from = [Hunt.TOP], 1012.
     assert hunt.kill() == 'unsure' and hunt.done.count('strike') == 4
-    assert hunt.kibo.kibo_unread_at == hunt.now == 1011.
+    assert hunt.kibo.kibo_unread_at == hunt.now == 1012.
 
 
 def test_the_bar_of_a_plain_one_that_was_overlooked_is_not_struck(monkeypatch):
@@ -1478,7 +1478,7 @@ def test_no_strike_without_a_scan_that_saw_nothing(monkeypatch, scan, lang, done
 def test_one_of_two_plain_ones_is_struck_beside_the_other(monkeypatch):
     two, one = ([Hunt.PLATE, Hunt.BESIDE], []), ([Hunt.BESIDE], [Hunt.BAR])
     # Its bar came where its plate went. Once it is gone the other one is as good
-    hunt = Hunt(monkeypatch, [two] * 8 + [one] * 3 + [([], [])] * 6)
+    hunt = Hunt(monkeypatch, [two] * 9 + [one] * 3 + [([], [])] * 6)
     assert hunt.kill() == 'killed' and hunt.done.count('strike') == 5
 
 
@@ -1515,7 +1515,7 @@ def test_no_card_beside_a_name_that_was_read_as_special_once(monkeypatch):
     assert hunt.kill() == 'special' and hunt.done == ['scan']
 
 
-@pytest.mark.parametrize('since, strikes', [(0., 0), (1009., 2)])
+@pytest.mark.parametrize('since, strikes', [(0., 0), (1010., 2)])
 @pytest.mark.parametrize('text, word, handed', [
     ('小浮蝶', 'special', ('SPECIAL', True)), ('星云伊欧', 'special', ('SPECIAL', True)),
     ('星云伊欧', '', ('星云伊欧', False)), ('异色小浮蝶', '', ('异色小浮蝶', False)),
@@ -1578,3 +1578,9 @@ def test_a_plate_that_comes_up_before_the_first_strike(monkeypatch):
     # Between the two readings: waited for, then it is one more than on the first
     hunt = Hunt(monkeypatch, [PLAIN] * 3 + [beside] * 12)
     assert hunt.kill() == 'unsure' and hunt.done == ['scan']
+
+
+def test_no_first_strike_at_a_bar_beside_a_young_plate(monkeypatch):
+    # Something fights already, and a plate came up with the lock-on
+    hunt = Hunt(monkeypatch, [PLAIN] * 5 + [([Hunt.PLATE], [Hunt.BAR])] * 2 + [([Hunt.PLATE, Hunt.BESIDE], [])] * 9)
+    assert hunt.kill() == 'unsure' and 'strike' not in hunt.done

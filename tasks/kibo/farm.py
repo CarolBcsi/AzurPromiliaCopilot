@@ -2551,7 +2551,7 @@ class KiboFarmMixin(WalkLimitMixin):
                 # Those beside her too, half under the minimap
                 bars = enemy_bars(image, near=True)
                 self.farm_ages_look(ages, plates)
-                if not struck and not bars and ages.is_young():
+                if not struck and ages.is_young():
                     if ages.newest() - locked > KILL_VIEW_SECONDS:
                         logger.warning('A plate came up before the first strike, it may be that of a special kibo')
                         return self.farm_kill_unsure()

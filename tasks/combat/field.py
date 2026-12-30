@@ -25,11 +25,13 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.pauses import FightPauses
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import PLATE_READ_MOST, KiboPlate, guard_levels, guard_missed, guard_plates, plate_scale
 from tasks.kibo.plate_ages import PlateAges
+from tasks.kibo.plate_view import PLATE_NEAR
 from tasks.kibo.shiny import (
-    PROOF_ORDINARY, WORD_SECONDS, enemy_proof, is_rare_name, is_shiny_name, plate_ordinary, plate_word, sprint_plates,
-    unproven_strict)
+    PROOF_ORDINARY, WORD_SECONDS, enemy_proof, is_rare_name, is_shiny_name, plate_name, plate_ordinary, plate_word,
+    sprint_plates, unproven_strict)
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lock_unseen, is_lockon_active, lock_star
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import bearing
@@ -82,6 +84,8 @@ AGE_ROOM = .1
 YOUNG_LOW = 4
 # Seconds a cast beside a plate that is not read is waited with, a leaf or a lamp before it may go
 CAST_SECONDS = 12.
+# The same where that was in vain on several visits
+CAST_SECONDS_LATER = 3.
 # Before a fight is started (field_fight(provoke=True)) the 「Lv.」 of a plate is looked for all over the screen,
 # between the buttons too: lock-on takes a kibo from there as well. Up to the very top: that is where a tall kibo right
 # beside her has it (小黑小白, live 12-28 19:17, its icon at y 11). On 6500 pictures of the world of 12-25 to 12-28
@@ -634,11 +638,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             return 'word'
         return ''
 
-    def field_cast_held(self):
+    def field_cast_held(self, seconds=CAST_SECONDS):
         """
-        Before a kibo skill that is no hit at anybody, for a puzzle or a grass: it reaches what stands around. Every
-        plate in sight has to be there for WORD_SECONDS and to name an ordinary kibo. That is waited for, for
-        CAST_SECONDS.
+        Before a kibo skill that is no hit at anybody, for a puzzle or a grass: it reaches what stands around. Waited
+        for until every plate in sight is there for WORD_SECONDS and nothing on it may be a sign of a special kibo.
+
+        Args:
+            seconds (float): As long as that is waited for
 
         Returns:
             str: What still holds the cast back, '' if nothing does. It says nothing about the next visit
@@ -647,18 +653,47 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             in: page_main
         """
         why = ''
-        for _ in self.loop(timeout=CAST_SECONDS, skip_first=False):
+        for _ in self.loop(timeout=seconds, skip_first=False):
             plates = self.field_plates_shown()
             why = 'a plate too young' if self.field_ages().is_young() else \
-                next(filter(None, (plate_ordinary(self.device.image, plate)[1] for plate in plates)), '')
-            if why == 'special':
-                break
-            if not why:
-                if not plates or not self.field_special_now():
-                    return ''
+                next(filter(None, (self.field_cast_doubt(plate) for plate in plates)), '')
+            if not why and self.field_ages().is_young():
+                # The names were read by now, and one is another kibo than on the look before
+                why = 'a plate too young'
+            if not why and plates and self.field_special_now():
                 why = 'special'
+            if not why or why == 'special':
                 break
-        logger.info(f'No cast of a kibo skill here now: {why}')
+        if why:
+            logger.info(f'No cast of a kibo skill here now: {why}')
+        return why
+
+    def field_cast_doubt(self, plate):
+        """
+        A cast is not aimed at the kibo of a plate, so one that is not read does not matter by itself: an enemy has no
+        kibo name, and a far name is read on one look of two. A special one has the word above it, or its name says it.
+
+        Args:
+            plate (KiboPlate): On this screenshot, there for WORD_SECONDS
+
+        Returns:
+            str: Why it may be a special kibo, '' if nothing says so
+        """
+        image = self.device.image
+        if word := plate_word(image, plate):
+            return word
+        text, why = plate_ordinary(image, plate)
+        if not why or why in ('special', 'word'):
+            return why
+        name = plate_name(image, plate)
+        if any(is_shiny_name(read) or is_rare_name(read) for read in (name, text)):
+            return 'special'
+        if why in ('place', 'colour'):
+            # Something may stand before the name, or it has not the colour of an ordinary one
+            return why
+        if (plate_scale(image, plate) or plate.scale) < PLATE_NEAR or KiboSpecies.find_ocr(name) is None:
+            return ''
+        # A kibo right here whose name is not sure
         return why
 
     def field_missed_look(self, known, reads=None):
