@@ -18,7 +18,7 @@ from tasks.base.page import page_home
 from tasks.home.home import Home
 from tasks.home.keywords import HomeOrder, HomeSellPrice
 from tasks.home.order import OCR_ORDER_COIN
-from tasks.home.purse import coin_plausible
+from tasks.home.purse import coin_plausible, coins_counted
 from tasks.home.sale import (OCR_SALE_DIALOG, sale_dialog_known,
     OCR_SALE_INCOME, OCR_SALE_STOCK, order_goods, sale_boosted_price, sale_choice, sale_goods, sale_name, sale_offers,
     sale_order, sale_place, sale_stock, sale_week)
@@ -470,7 +470,8 @@ def test_sale_without_the_reward_page(monkeypatch, clock):
 
 class TestCoins:
     @pytest.mark.parametrize('text, coins', [
-        ('806482', 806482), ('1m', 1_000_000), ('1.2m', 1_100_000), ('1.1M', 1_000_000), ('12m', 11_000_000),
+        ('806482', 806482), ('1m', 1_000_000), ('1.2m', 1_100_000), ('1.1M', 1_000_001),
+        ('2m', 1_000_001), ('12m', 11_000_000),
         ('49.6万', 495_000), ('112万', 1_110_000), ('1.0K', 1000), ('1,123,462', 1123462),
         ('', 0), ('m', 0), ('1x', 0), ('806 482', 806482)])
     def test_at_least(self, text, coins):
@@ -498,7 +499,7 @@ class TestCoins:
 
     def test_the_board_keeps_the_last_read(self, monkeypatch):
         main = Home(Config('template', task='Home'), device=SimpleDevice())
-        main.config.HomeCoin.set(806482)
+        coins_counted(main.config, 806482)
         for text, noted in (('1', 806482), ('806000', 806000), ('1m', 1_000_000)):
             coins = OCR_ORDER_COIN.format_result(text)
             monkeypatch.setattr(OCR_ORDER_COIN, 'ocr_single_line', lambda image, c=coins: c)

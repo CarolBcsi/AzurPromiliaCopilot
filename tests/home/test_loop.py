@@ -576,11 +576,11 @@ class Chores:
                 for n in (40000, 260000)]
         return [(600, 200, pays[0], 1, 1), (600, 340, pays[1], 1, 1)]
 
-    def order_income(self, button):
-        return None
+    order_handed = None
 
     def order_submit_one(self, button):
-        self.income = self.order_income(button)
+        # HomeOrder.order_of()
+        self.order_handed = {456: self.order_cards()[1][2]}.get(button.area[1])
         return self.done
 
     def sale_one(self, offer, used):
@@ -735,7 +735,7 @@ class TestNotes:
         main.loop_begin()
         main.loop_state.note_count('common_item:1200008', 200)
         assert main.order_submit_one(button) and main.sale_one(offer, 0)
-        assert main.loop_income == 260000 + 49950 and main.income == 260000
+        assert main.loop_income == 260000 + 49950
         # the stack is gone from the record, no card has to be read for that
         assert main.loop_state.count('common_item:1200008') == 15
         # what the order took, the stars of a crop as one
@@ -744,12 +744,11 @@ class TestNotes:
         assert not main.order_submit_one(button) and not main.sale_one(offer, 0)
         assert main.loop_income == 260000 + 49950 and main.loop_handed['common_item:1200008'] == 38
         main.done = True
-        assert main.order_submit_one(SimpleNamespace(area=(100, 100, 200, 120))) and main.income is None
+        assert main.order_submit_one(SimpleNamespace(area=(100, 100, 200, 120)))
         assert main.loop_income == 260000 + 49950
 
     def test_income_off(self, tmp_path, monkeypatch):
         main = task('off', tmp_path, monkeypatch)
-        main.order_cards = None
         main.loop_begin()
         assert main.order_submit_one(SimpleNamespace(area=(601, 456, 700, 480)))
         assert main.sale_one(SimpleNamespace(proceeds=49950), 0)

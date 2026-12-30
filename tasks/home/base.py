@@ -37,7 +37,9 @@ class CoinOcr(Ocr):
         # one step of the shown digits less, in case it was rounded up; a unit is only shown from a whole one on
         step = scale(unit) // 10 ** len(text.partition('.')[2])
         coins = round(float(text) * scale(unit))
-        return max(coins - step, scale(unit)) if coins >= scale(unit) else max(coins - step, 0)
+        least = max(coins - step, scale(unit)) if coins >= scale(unit) else max(coins - step, 0)
+        # 2m is more than a million, 1m a million at least: they leave another room above, see coin_room()
+        return least + 1 if least == 1_000_000 < coins else least
 
 
 # Text of the dialog 上限已满, two lines:

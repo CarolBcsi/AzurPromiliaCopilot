@@ -1,12 +1,14 @@
 """闪亮的硬币 on the dashboard: the fine read of 闪亮奇珍, what is booked since then, and the board that checks it"""
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 
 from module.config.config import Config
+from tasks.home import purse as mod
 from tasks.home.home import Home
 from tasks.home.order import OCR_ORDER_COIN
-from tasks.home.purse import coins_counted, coins_earned, coins_seen, coins_spent
+from tasks.home.purse import coins_counted, coins_earned, coins_fit, coins_seen, coins_shown, coins_spent
 
 
 @pytest.fixture
@@ -30,11 +32,96 @@ def test_day_of_12_30(config):
     assert purse(config) == (15_733_103, False)
 
 
-def test_misread(config):
+class Days:
+    """The clock of the dashboard"""
+
+    def __init__(self):
+        self.now = datetime(2026, 12, 30, 5, tzinfo=timezone.utc)
+
+    def go(self, hours):
+        self.now += timedelta(hours=hours)
+
+
+@pytest.fixture
+def days(monkeypatch):
+    out = Days()
+    monkeypatch.setattr(mod, 'getnow', lambda: out.now)
+    monkeypatch.setattr('tasks.home.order.getnow', lambda: out.now)
+    monkeypatch.setattr('alasio.config.alasio.store_model.getnow', lambda: out.now)
+    return out
+
+
+def test_misread(config, days):
     coins_counted(config, 14_300_000)
     assert not coins_seen(config, 114_000_000) and not coins_seen(config, 1_000_000) and not coins_seen(config, 0)
-    coins_counted(config, 114_300_000)
-    assert purse(config) == (14_300_000, False)
+    # There may be more than that, until the board says otherwise
+    assert purse(config) == (14_300_000, True)
+    coins_earned(config, 200_000)
+    assert coins_seen(config, 13_000_000) and purse(config) == (14_500_000, False)
+    # The next misread stands alone again
+    days.go(4)
+    assert not coins_seen(config, 114_000_000) and purse(config) == (14_500_000, True)
+
+
+def test_misread_of_a_lower_bound(config, days):
+    coins_seen(config, 14_000_000)
+    assert not coins_seen(config, 114_000_000) and coins_seen(config, 14_000_000)
+    assert purse(config) == (14_000_000, True)
+
+
+def test_unknown_income_beside_a_misread(config, days):
+    coins_counted(config, 14_300_000)
+    assert not coins_seen(config, 114_000_000)
+    coins_earned(config, None)
+    assert coins_seen(config, 13_000_000) and purse(config) == (13_000_000, True)
+
+
+@pytest.mark.parametrize('hours', [1, 4])
+def test_sold_by_hand(config, days, hours):
+    # 8 million, 7 more sold by hand, and a sale booked on every visit
+    coins_counted(config, 8_000_000)
+    days.go(hours)
+    assert not coins_seen(config, 14_000_000) and purse(config) == (8_000_000, True)
+    coins_earned(config, 90_000)
+    # The same visit says nothing new
+    days.go(0.1)
+    assert not coins_seen(config, 14_000_000)
+    days.go(hours)
+    assert coins_seen(config, 14_000_000) and purse(config) == (14_000_000, True)
+
+
+def test_board_and_shop_agree(config, days):
+    coins_counted(config, 8_000_000)
+    assert not coins_seen(config, 14_000_000)
+    days.go(0.1)
+    coins_counted(config, 15_479_000)
+    assert purse(config) == (15_479_000, False)
+
+
+def test_shop_misread(config, days):
+    # 15.479m without its first figure
+    coins_counted(config, 15_479_000)
+    coins_counted(config, 5_479_000)
+    assert purse(config) == (5_479_000, False)
+    for _ in range(2):
+        coins_seen(config, 14_000_000)
+        assert config.HomeCoin.AtLeast
+        coins_earned(config, 90_000)
+        days.go(1)
+    assert purse(config) == (14_090_000, True)
+    coins_counted(config, 15_659_000)
+    assert purse(config) == (15_659_000, False)
+
+
+def test_a_day_is_counted_from_a_read(config, days):
+    # A new number on every visit, none says the same as the one before
+    coins_counted(config, 8_000_000)
+    taken = []
+    for visit in range(1, 8):
+        days.go(4)
+        coins_earned(config, 10_000)
+        taken.append(coins_seen(config, 20_000_000 + visit % 2 * 10_000_000))
+    assert taken == [False] * 6 + [True]
 
 
 def test_spent_by_hand(config):
@@ -51,6 +138,21 @@ def test_below_a_million(config):
     assert coins_seen(config, 806_482) and purse(config) == (806_482, False)
     coins_earned(config, None, seen=832_482)
     assert purse(config) == (832_482, True)
+
+
+@pytest.mark.parametrize('text, value, fits', [
+    ('1m', 1_900_000, True), ('1m', 2_100_000, False), ('2m', 2_900_000, True), ('2m', 3_100_000, False),
+    ('15m', 15_999_000, True), ('15m', 16_200_000, False), ('806482', 806_482, True), ('806482', 806_483, False)])
+def test_room(config, text, value, fits):
+    config.HomeCoin.set(value)
+    assert coins_fit(config, OCR_ORDER_COIN.format_result(text)) is fits
+
+
+@pytest.mark.parametrize('value', [900_000, 1_500_000, 2_500_000, 3_100_000, 15_479_000])
+def test_a_walk_ends_at_no_page_it_could_know(value):
+    # What the dialog of a totem reads with the coins of the dashboard is not less than what the walk was planned with
+    text = f'{value // 1_000_000}m' if value >= 1_000_000 else str(value)
+    assert coins_shown(value) <= OCR_ORDER_COIN.format_result(text) <= value
 
 
 class Frames:

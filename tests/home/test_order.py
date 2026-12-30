@@ -1,6 +1,8 @@
 from itertools import chain, repeat
+from types import SimpleNamespace
 
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.home.order.asset import ORDER_SUBMIT
@@ -8,7 +10,7 @@ from module.base.button import ClickButton
 from module.config.config import Config
 from tasks.home.home import Home
 from tasks.home.ocr import NeedCounter
-from tasks.home.order import OCR_ORDER_COIN, OCR_ORDER_COUNT, OrderCounter
+from tasks.home.order import OCR_ORDER_COIN, OCR_ORDER_COUNT, OrderCounter, order_income
 from tasks.home.purse import coins_counted
 from tests.sim import GuardDevice, SimDevice
 
@@ -26,6 +28,25 @@ class TestOrderCards:
             (0, '浮音风铃委托', 0, 5), (1, '尘石砖供应', 0, 70), (2, '蜜汁征集', 200, 200), (3, '桃荔子征集', 0, 200)]
         order = main.order_cards()[0][2]
         assert order.needs[0][1] == 1200017  # 浮音风铃
+
+    @pytest.mark.parametrize('file', ['order_top', 'order_bottom'])
+    def test_card_of_a_button(self, file, monkeypatch):
+        device = SimDevice()
+        device.set_image(image_load(f'collection/home/{file}.webp'))
+        main = Home(Config('template'), device=device)
+        cards = main.order_cards()
+        buttons = main.iter_order_submit()
+        assert buttons
+        reads = []
+        read = main._read_order_counters
+        monkeypatch.setattr(main, '_read_order_counters', lambda *args: reads.append(args) or read(*args))
+        for button in buttons:
+            order = main.order_of(button)
+            assert order is next(card[2] for card in cards if abs(card[0] - button.area[0]) <= 12)
+            assert order_income(order) > 0
+        # one card read for each button
+        assert len(reads) == len(buttons)
+        assert main.order_of(ClickButton((10, 10, 20, 20), name='SUBMIT')) is None
 
     @image('home/order_bottom.webp')
     def test_bottom(self, main: Home):
@@ -294,7 +315,8 @@ class TestOrderSubmit:
         monkeypatch.setattr(OCR_ORDER_COIN, 'ocr_single_line', lambda _: next(coins))
         monkeypatch.setattr(OCR_ORDER_COUNT, 'ocr_single_line', lambda _: (device.count, 15 - device.count, 15))
         main = ReadHome(Config('template'), device=device)
-        main.order_income = lambda button: income
+        main.order_of = lambda button: income and SimpleNamespace(
+            reward=(('currency', 103, income), ('common_item', 5, 9)))
         coins_counted(main.config, 15479000)
         assert main.order_submit_one(ClickButton((503, 382, 565, 402), name='SUBMIT'))
         assert (main.config.HomeCoin.Value, main.config.HomeCoin.AtLeast) == noted
@@ -375,7 +397,7 @@ class TestOrderOnce:
         warned = []
         monkeypatch.setattr('tasks.home.order.logger.warning', warned.append)
         self.visit(clock, monkeypatch, 3)
-        assert not warned
+        assert 'Order submit timeout' not in warned
 
     def test_count_misread_before_the_tap(self, clock, monkeypatch):
         # 4 read as 14: the right number on the next look is no order that left

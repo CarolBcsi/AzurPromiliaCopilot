@@ -37,6 +37,8 @@ ORDER_DRAGS = 8
 ORDER_REFRESH_OFFSET = (92, -114)
 # Top-left of the CN submit label relative to the material label of the same card.
 ORDER_SUBMIT_DY = 116
+# 闪亮的硬币 in the table currency
+HOME_COIN = 103
 # Tier pill above the card title -> HomeOrder.level
 ORDER_TIERS = {'普通': 1, '中级': 2, '高级': 3}
 # Option of HomeProduce.Orders -> HomeOrder.level
@@ -79,6 +81,14 @@ def near(button, other, distance=40):
     x, y = button.area.center()
     ox, oy = other.area.center()
     return abs(ox - x) < distance and abs(oy - y) < distance
+
+
+def order_income(order):
+    """
+    Returns:
+        int: Home coins an order pays
+    """
+    return sum(amount for _, item, amount in order.reward if item == HOME_COIN)
 
 
 def guide_costly_order(order):
@@ -241,9 +251,12 @@ class HomeOrder(HomeUI):
                 parsed.append((have, need))
         return parsed
 
-    def order_cards(self):
+    def order_cards(self, button=None):
         """
         The cards in view whose title and counter(s) are whole.
+
+        Args:
+            button (ClickButton): 提交订单, to read the card of this one only
 
         Returns:
             list[tuple[int, int, OrderKeyword, int | tuple[int, ...], int | tuple[int, ...]]]:
@@ -254,6 +267,9 @@ class HomeOrder(HomeUI):
         for label in self.match_multi(ORDER_MATERIAL, search=ORDER_VIEW):
             x, y = label.area[:2]
             if y - 38 < ORDER_VIEW[1] or y + 84 > ORDER_VIEW[3]:
+                continue
+            if button is not None and not (
+                    abs(button.area[0] - x) <= 12 and abs(button.area[1] - y - ORDER_SUBMIT_DY) <= 12):
                 continue
             # The titles are wider on JP: 青銅のインゴットの超大量供給
             right = 125 if game_lang() == 'jp' else 95
@@ -360,6 +376,8 @@ class HomeOrder(HomeUI):
 
     # What order_submit_all() read on its way down, with nothing submitted: the board as it still is
     _order_board = None
+    # The order handed in last, None if its card was not read
+    order_handed = None
 
     def _order_view_read(self, cards, offset):
         """
@@ -407,7 +425,7 @@ class HomeOrder(HomeUI):
         coin = OCR_ORDER_COIN.ocr_single_line(self.device.image)
         if not record:
             last = self.config.HomeCoin
-            return coin if coin_plausible(last.Value, last.Time, coin, getnow()) else 0
+            return coin if coin_plausible(last.Value, last.Read, coin, getnow()) else 0
         if not coins_fit(self.config, coin):
             # Another number than the dashboard knows: two frames in a row have to say it
             for _ in self.loop(skip_first=False, timeout=2):
@@ -416,15 +434,19 @@ class HomeOrder(HomeUI):
                     break
         return coin if coins_seen(self.config, coin) else 0
 
-    def order_income(self, button):
+    def order_of(self, button):
         """
         Args:
             button (ClickButton): 提交订单 of a card in view
 
         Returns:
-            int | None: Coins the order pays, None if its card is not read: that takes a second, only the loop does it
+            OrderKeyword | None: Its order, None if the card is not read
         """
-        return None
+        cards = self.order_cards(button)
+        if not cards:
+            logger.warning('The order handed in is not read, its coins and pieces are missing in the record')
+            return None
+        return cards[0][2]
 
     def is_order_submit_at(self, button):
         """
@@ -474,7 +496,7 @@ class HomeOrder(HomeUI):
             out: page_home_order
         """
         logger.info(f'Submit order at {button.area}')
-        income = self.order_income(button)
+        self.order_handed = order = self.order_of(button)
         coin = new = self.get_order_coin(record=False)
         count = self.order_count()
         self.device.click(button)
@@ -517,7 +539,7 @@ class HomeOrder(HomeUI):
         if refused and not changed:
             return None
         if changed:
-            coins_earned(self.config, income, seen=new)
+            coins_earned(self.config, None if order is None else order_income(order), seen=new)
         return changed
 
     def order_submit_all(self, read=False):

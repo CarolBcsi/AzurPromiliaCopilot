@@ -99,6 +99,24 @@ HomeCoin:
     AtLeast:
       hide: true
       value: true
+    # When a page was read last and believed, Time is of the bookings too
+    Read:
+      hide: true
+      value: 2020-01-01T00:00:00Z
+    # A read far above Value that was not believed, 0 for none, its page and time, and if Value was no bound before
+    Doubt:
+      hide: true
+      value: 0
+    DoubtPage:
+      dt: input
+      hide: true
+      value: ""
+    DoubtTime:
+      hide: true
+      value: 2020-01-01T00:00:00Z
+    DoubtExact:
+      hide: true
+      value: false
 
 # 本周获取上限 of 货品出售: what the sales of the trading post brought this week, WEEKLY_SALE_CAP of tasks/home/sale.py
 HomeSaleWeek:

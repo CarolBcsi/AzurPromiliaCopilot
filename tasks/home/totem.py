@@ -30,7 +30,7 @@ from module.ocr.ocr import Ocr
 from tasks.home.advanced_planner import plan_totem_upgrades
 from tasks.home.base import CoinOcr
 from tasks.home.place import PLACE_PITCH, PlaceMemory, place_areas, place_spots
-from tasks.home.purse import coins_spent
+from tasks.home.purse import coins_seen, coins_shown, coins_spent
 from tasks.home.scene import SCENE_PLANE, HomeBuild
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_5008
@@ -183,7 +183,7 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             return 0
         logger.hr('Totem buy', level=1)
         self.shiny_goto()
-        balance = SHINY_BALANCE.ocr_single_line(self.device.image)
+        balance = self.shop_balance(lambda: SHINY_BALANCE.ocr_single_line(self.device.image))
         if balance < 0:
             logger.warning('闪亮奇珍: balance not read, buy nothing')
             return 0
@@ -349,7 +349,7 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         """
         if len(record.found) >= len(totem_goods()) or record.dense:
             return False
-        coins = self.config.HomeCoin.Value
+        coins = coins_shown(self.config.HomeCoin.Value)
         if coins - reserve < TOTEM_FIRST_LEVEL:
             logger.info(f'{len(record.found)} totems known, coins {coins} buy no level above {reserve}: no survey')
             return False
@@ -405,6 +405,8 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             coins = OCR_TOTEM_COINS.ocr_single_line(self.device.image)
             if cost <= 0 or cost != step.coin_cost or coins - cost < reserve:
                 logger.info(f'Upgrade costs {cost} of {coins} coins, keep {reserve}: stop')
+                # Else the number that led here leads here again on every visit
+                coins_seen(self.config, coins, page='totem')
                 record.found[build] = (x, z, level)
                 record.save()
                 self.totem_close()
@@ -446,7 +448,7 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             # a walk to a totem only when the coins buy its next level, the survey when they buy any
             reserve = self.config.HomeTotem.CoinReserve + self.shop_reserve()
             steps = totem_steps(record.levels(), team_stats(self.config), self.config.HomeTotem.MaxCost)
-            coins = self.config.HomeCoin.Value
+            coins = coins_shown(self.config.HomeCoin.Value)
             upgrade = bool(steps and coins - steps[0].coin_cost >= reserve) or self.totem_survey_due(record, reserve)
         if not search and not upgrade:
             return 0

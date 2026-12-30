@@ -49,7 +49,7 @@ from tasks.home.ground import free_block, ground_cells
 from tasks.home.place import (
     FIELD_SIZE, PlaceMemory, area_holds, footprint_high, footprint_low, near, place_areas, place_order,
     place_search, place_spots)
-from tasks.home.purse import coins_spent
+from tasks.home.purse import coin_room, coins_spent
 from tasks.map.bigmap.view import TEXTURE_FOLDER
 from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
@@ -1223,6 +1223,8 @@ class HomeExpand(HomeBuild):
         if coins <= 0:
             # 49.6万 on the bar: read the dashboard record instead
             coins = self.config.HomeCoin.Value
+            # Above a million it may be too high by that much, the player spends too
+            coins -= coin_room(coins)
         if not self.appear(RARE_COIN) or price != PERMIT_PRICE:
             logger.warning(f'{PERMIT}: price {price} not 闪亮的硬币 {PERMIT_PRICE}, buy nothing')
             return 'failed'

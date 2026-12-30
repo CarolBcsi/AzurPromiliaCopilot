@@ -127,7 +127,7 @@ class TestSurveyDue:
         # 12-21: ~904k coins under the ~1.6M of the reserves, no walk for positions that buy nothing
         main, record = self.main(904482, found=3)
         assert not main.totem_survey_due(record, 1_600_000)
-        main, record = self.main(1_700_000, found=3)
+        main, record = self.main(3_700_000, found=3)
         assert main.totem_survey_due(record, 1_600_000)
 
     def test_done(self):
