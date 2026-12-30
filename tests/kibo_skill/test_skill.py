@@ -440,7 +440,7 @@ class TestKiboList:
         monkeypatch.setattr('tasks.kibo_skill.skill.cell_kibo', without)
         text = OCR_KIBO_CELLS[1][2].ocr_single_line(main.device.image)
         _, said = shown(main)
-        lines = [line for line in said if 'not told' in line]
+        lines = [line for line in said if 'of the list not told' in line]
         assert len(lines) == 1 and f"'{text}' 7-2-3" in lines[0]
         assert main.skill_untold == 1
 

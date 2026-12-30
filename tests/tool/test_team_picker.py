@@ -159,7 +159,7 @@ def test_a_house_is_logged_once_without_another_look(monkeypatch):
     tool.device = type('Device', (), {'image': image})()
     # 显示名字 cannot be switched off here: no levels
     tool.team_toggle_names = lambda on: False
-    monkeypatch.setattr(P, 'identify', lambda window, text, names: (0, 0.5))
+    monkeypatch.setattr(P, 'identify', lambda window, text, names, scores=(): (0, 0.5))
     lines = []
     monkeypatch.setattr(team_module.logger, 'info', lines.append)
     found = tool.team_kibo_read_house(7, identify_home=False)
