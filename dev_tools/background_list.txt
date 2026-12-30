@@ -51,8 +51,8 @@ gap map/bigmap/BIGMAP_PLANE_100000 50 pictures from 0.84 on, anything else up to
 gap map/bigmap/BIGMAP_PLANE_100000.jp 28 pictures from 0.91 on, anything else up to 0.67
 gap map/bigmap/BIGMAP_PLANE_101000 50 pictures from 0.64 on, anything else up to 0.40
 gap map/bigmap/BIGMAP_PLANE_200000 8 pictures from 0.76 on, anything else up to 0.58
-gap map/control/FOLLOWER_AWAY white with a soft shadow of its own; 2388 pictures from 0.77 on, anything else up to 0.61
-gap map/control/FOLLOWER_OUT white with a soft shadow of its own; 2388 pictures from 0.77 on, anything else up to 0.61
+gap map/control/FOLLOWER_AWAY white with a soft shadow of its own; 2558 pictures from 0.82 on, anything else up to 0.58
+gap map/control/FOLLOWER_OUT white with a soft shadow of its own; 2558 pictures from 0.82 on, anything else up to 0.58
 gap team/KIBO_PICK_CHECK 16 pictures from 0.86 on, anything else up to 0.59
 gap trial/TRIAL_AUTO_EXIT 5 pictures from 0.85 on, anything else up to 0.46
 
@@ -520,7 +520,7 @@ weak tasks/kibo/special_catch.py:rare_name_width on a light scene the name is to
 measured tasks/combat/controller.py:boss_break_ratio 35 of 103 bars looked at, over dark, white and pink scenes, all right
 measured tasks/combat/identity.py:SkillIcons.match the button has a dark disc: every lit icon of 900 pictures from 0.48 on, the ones missed are deep in their cooldown
 measured tasks/explore/collectibles.py:is_scenic_camera_shutter none of 2436 pictures of the world; the reward page of the battle pass is like it, told apart by its callers
-measured tasks/explore/minigames/dulu.py the star on 119 of 125 places, the others lie under another one; one false on 2436 pictures
+measured tasks/explore/minigames/dulu.py 119 stars found, a dozen more lie under another mark; one false on 2436 pictures
 measured tasks/explore/minigames/dulu_flank.py the banner on 8 pictures, none of 6300 others
 measured tasks/map/control/state.py:_bar_fill_ratio only asked while riding; full on wheat without a bar
 measured tasks/map/minimap/minimap.py:MinimapTracker.minimap_visible none of 3764 pictures without it, 18 of 2423 with it missed, a frame each

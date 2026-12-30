@@ -38,7 +38,7 @@ FLY_UP_AREA = (1048, 388, 1094, 434)
 # character, up while it is put away. A tap toggles (probe 12-03: one tap away, the next back beside the
 # character)
 FOLLOWER_BUTTON = (1204, 643)
-# Light of the arrow, its median: 195 and more on 2388 pictures, 130 and less dimmed
+# Light of the arrow, its median: 173 and more on 2558 pictures, 135 and less dimmed
 FOLLOWER_LIT = 165
 
 
