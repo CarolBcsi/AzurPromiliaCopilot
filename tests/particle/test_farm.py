@@ -463,7 +463,7 @@ class TestRun:
         near, far = SimpleNamespace(cn='近', landing=(0, 0)), SimpleNamespace(cn='远', landing=(900, 900))
 
         def target(ref, x):
-            return SimpleNamespace(kind='enemy_fixed', ref=ref, plane=100000, position=(x, 0))
+            return SimpleNamespace(kind='enemy_fixed', ref=ref, plane=100000, position=(x, 0), key=(ref, x))
 
         def leg(teleport, *targets):
             return SimpleNamespace(teleport=teleport, targets=targets, stops=targets)
@@ -486,7 +486,7 @@ class TestRun:
 
         for name, value in (('route_run', route_run), ('particle_enough', lambda: False),
                             ('particle_legs', lambda: [(plane, row) for row in (first, second, beside, same, other)]),
-                            ('ui_goto_main', lambda: None)):
+                            ('particle_attackers_back', lambda legs: []), ('ui_goto_main', lambda: None)):
             monkeypatch.setattr(stub, name, value)
         monkeypatch.setattr(farm, 'target_camp', lambda target: SimpleNamespace(cn=f'营地{target.ref}'))
         monkeypatch.setattr(farm, 'particle_leg_elites', lambda leg: [])

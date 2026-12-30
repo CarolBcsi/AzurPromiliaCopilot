@@ -416,6 +416,8 @@ class SpecialWatch(SpecialRideLog):
     _special_once_at = 0.
     # (time, plane, position) of the last mount scan without a marker
     _special_clear = None
+    # If that scan had a figure on the minimap it took for something of the map
+    _special_clear_plain = False
     # time.time() of the last picture of special_weak_keep()
     _special_weak_at = 0.
     # Looked for places to go back to, once per task object
@@ -1393,7 +1395,7 @@ class SpecialWatch(SpecialRideLog):
         if not self.mount_set(True):
             return False
         seen, frames, plain, violet = None, 0, None, False
-        # Looks that show another picture than the one before: a stream may stand still
+        # Looks that show another picture than the one before: a stream may stand still, and that shows nothing
         fresh, before = 0, None
         quiet = Timer(FIGHT_HIDES).start()
         for _ in self.loop(timeout=CLEAR_WATCH + FIGHT_HIDES):
@@ -1416,11 +1418,11 @@ class SpecialWatch(SpecialRideLog):
                 if figure is not None:
                     seen = True
                     self._special_scan_sign(figure)
-            if seen or quiet.reached() and frames >= CLEAR_FRAMES and not self._special_hits:
+            if seen or quiet.reached() and fresh >= CLEAR_FRAMES and not self._special_hits:
                 break
         # Before she gets off, which takes a moment too
-        short = bool(self._special_hits) or not quiet.reached() or frames < CLEAR_FRAMES
-        if plain is not None and not seen and (short or fresh < CLEAR_FRAMES):
+        short = bool(self._special_hits) or not quiet.reached() or fresh < CLEAR_FRAMES
+        if plain is not None and not seen and short:
             # Too few looks to tell that it is something of the map
             seen = True
             self._special_scan_sign(plain)
@@ -1428,6 +1430,7 @@ class SpecialWatch(SpecialRideLog):
         if seen or short:
             return False
         self._special_clear = (time.time(), self.minimap.plane, self.minimap.position)
+        self._special_clear_plain = plain is not None
         if plain is not None:
             logger.info(f'小地图上的疑似标记不是特殊奇波，看了 {frames} 次都没有它的颜色 / '
                         f'No special kibo on the minimap, none of {frames} looks has its colour: {plain}')

@@ -453,6 +453,18 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         return False
 
+    def field_turned_look(self, bars):
+        """
+        One look at a fight that only a turn of the view showed (_field_turned): what stood there before is not known.
+
+        Args:
+            bars (list[EnemyBar]): HP bars on this look
+
+        Returns:
+            str: 'leave', 'wait' for another look without a hit, or 'fight' if nothing special is there
+        """
+        return 'leave'
+
     def field_start_stay(self):
         """
         A plate is not read, no fight is started on this look.
@@ -1067,7 +1079,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 'catch_ready' boss HP reached `<= catch_hp`, 'timeout',
                 'unproven' left without a hit, the enemies may be special kibo (field_must_leave), or the name of an
                 elite or a boss could not be read (field_name_needed), or her HP went low before it was,
-                'left' the fight goes on with an enemy that only a turn of the view showed (_field_turned), or began
+                'left' the fight goes on with an enemy that only a turn of the view showed (field_turned_look), or began
                 right after a lock-on with something not known here (is_field_lock_fight()), nothing pressed since, the
                 caller goes away from it
 
@@ -1363,11 +1375,18 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if not boss_lock_hold.started():
                         boss_lock_hold.start()
                     boss_locked = not boss_lock_hold.reached()
-                if primary_active and self._field_turned and (boss is None or bar is None):
+                turned = self.field_turned_look(bars) if (
+                    primary_active and self._field_turned and (boss is None or bar is None)) else ''
+                if turned == 'fight':
+                    self._field_turned = False
+                elif turned:
                     self.control_release()
                     if auto:
                         # Native auto battle hits it, a push of the joystick takes over from it
                         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
+                    if turned == 'wait':
+                        pauses.why = 'turned'
+                        continue
                     logger.attr('FieldLeft', f'an enemy that only a turn of the view showed, {len(bars)} HP bars and '
                                              f'nothing that says what it is, {"after" if fought else "before"} the '
                                              f'fight: not attacked')

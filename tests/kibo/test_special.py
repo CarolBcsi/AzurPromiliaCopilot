@@ -777,6 +777,8 @@ class TestScan:
         monkeypatch.setattr('tasks.story.marker.star_world', lambda tracker, icon: (101., 99.))
         since = time.time()
         assert main.special_clear_scan() is clear
+        # A clear one that needed the colour to tell says so (ParticleFarm.particle_scan)
+        assert main._special_clear_plain is clear
         assert (main._special_sign_at >= since) is not clear and (main.special_once is None) is clear
         # One picture of it, not one for every look
         assert kept == ['0.65_plain_132_92']
@@ -814,9 +816,23 @@ class TestScan:
         assert (main._special_sign_at >= since) is bool(why) and (main.special_once is not None) is bool(why)
         assert not why or not main.is_special_clear()
 
-    def test_clear(self, main):
+    @pytest.mark.parametrize('pictures, clear', [(1, False), (4, False), (5, True)])
+    def test_a_stream_that_stands_still_shows_nothing(self, main, monkeypatch, pictures, clear):
+        """The looks go on, on the same picture: up to 0.4.76 that was a clear scan"""
+        loop = main.loop
+
+        def frozen(**kwargs):
+            for number, _ in enumerate(loop(**kwargs)):
+                main.device.image = np.full((720, 1280, 3), min(number, pictures - 1), np.uint8)
+                yield
+
+        monkeypatch.setattr(main, 'loop', frozen)
+        assert main.special_clear_scan() is clear and main.is_special_clear() is clear
+
+    def test_clear(self, main, monkeypatch):
+        self.moving_pictures(main, monkeypatch)
         assert main.special_clear_scan() and main.special_clear_scan()
-        assert main.mounts == [True]
+        assert main.mounts == [True] and not main._special_clear_plain
         # Too far from where it was scanned, or too long ago
         main.minimap.position = (100., 140.)
         assert not main.is_special_clear()

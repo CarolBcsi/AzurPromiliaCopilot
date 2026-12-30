@@ -167,17 +167,32 @@ class Tables:
                     total[item][i] += value
         return total
 
+    def group_behaviours(self, group_id):
+        """
+        Returns:
+            list[bool | None]: For each behaviour of the kibo of the group if it begins fights (WARY), None for one
+                that is not known
+        """
+        rows = [self.behaviours.get(i) for i in split_ints(self.groups[group_id]['enemyAI'])]
+        rows += [self.behaviours.get(int(part.split('#')[1])) for row in rows if row
+                 for part in str(row['subTrees'] or '').split('|') if '#' in part]
+        return [None if row is None else any(word in f"{row['path']}{row['paramBool']}".lower() for word in WARY)
+                for row in rows]
+
     def is_wary(self, group_id):
         """
         Returns:
             bool: If a kibo of the group may begin a fight by itself. True if its behaviour is not known
         """
-        ids = split_ints(self.groups[group_id]['enemyAI'])
-        rows = [self.behaviours.get(i) for i in ids]
-        rows += [self.behaviours.get(int(part.split('#')[1])) for row in rows if row
-                 for part in str(row['subTrees'] or '').split('|') if '#' in part]
-        return not ids or any(row is None or any(word in f"{row['path']}{row['paramBool']}".lower() for word in WARY)
-                              for row in rows)
+        found = self.group_behaviours(group_id)
+        return not found or any(wary is None or wary for wary in found)
+
+    def is_attacker(self, group_id):
+        """
+        Returns:
+            bool: If a kibo of the group begins the fight by itself. False if its behaviour is not known
+        """
+        return any(self.group_behaviours(group_id))
 
     def pack_pet(self, pack_id):
         pack = self.packs.get(pack_id)
@@ -266,6 +281,7 @@ def generate(folder):
             particles=tuple((item, tuple(round(v, 2) for v in total[item])) for item in sorted(total)),
             placements=placements,
             wary=any(tables.is_wary(group) for group in groups),
+            attacks=all(tables.is_attacker(group) for group in groups),
             products=tuple(sorted(set().union(*(tables.group_products(group) for group in groups)))),
         ))
         count += 1

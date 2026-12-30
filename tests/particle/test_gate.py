@@ -711,6 +711,15 @@ def test_the_scan_ships_as_no_proof():
     assert farm.SCAN_CAMPS and not farm.SCAN_PROOF and farm.QUIET_SCANNED == 5
 
 
+@pytest.mark.parametrize('clear, plain, kept', [(True, False, True), (True, True, False), (False, False, False)])
+def test_which_scan_shortens_the_wait(monkeypatch, clear, plain, kept):
+    """Not one with a figure on the minimap that was taken for something of the map"""
+    ui, _ = _scan(monkeypatch, proof=False, clear=clear)
+    ui._special_clear_plain = plain
+    ui.particle_scan(CAMP)
+    assert (ui._particle_scan is not None) is kept
+
+
 @pytest.mark.parametrize('clear', [True, False])
 @pytest.mark.parametrize('earlier', [None, 50.])
 def test_a_scan_without_a_sign_leaves_nothing_behind(monkeypatch, clear, earlier):

@@ -2040,6 +2040,35 @@
         "help": "各微粒子がこの数に達したら集めるのをやめます。0 で所持上限（6000、元素の星楔1基ごとに +1000）まで集めます。"
       }
     },
+    "AttackFirst": {
+      "zh-CN": {
+        "name": "会主动攻击的营地",
+        "help": "有些营地的奇波会自己冲过来打（迅狼、炎豹、穿甲蜥、烈猛鲨、火岩卫等）。在那里只等它们先动手，从不先打，所以不会误打还没认出来的特殊奇波。优先：先去这些营地，附近都打完了才去其他营地；只去：不去其他营地；不区分：按收益排，和以前一样。木、光元素没有这样的营地",
+        "option_i18n": {
+          "prefer": "优先",
+          "only": "只去这些",
+          "any": "不区分"
+        }
+      },
+      "en-US": {
+        "name": "Camps that attack first",
+        "help": "At some camps the kibo come for you by themselves (迅狼, 炎豹, 穿甲蜥, 烈猛鲨, 火岩卫 and others). There APC only waits for them and never strikes first, so no special kibo it has not recognized is hit by mistake. Prefer: these camps first, others only when none of them is left; Only: no other camps; No preference: by yield, as before. Wood and light have no such camp",
+        "option_i18n": {
+          "prefer": "Prefer",
+          "only": "Only these",
+          "any": "No preference"
+        }
+      },
+      "ja-JP": {
+        "name": "先に攻撃してくる群れ",
+        "help": "自分から襲ってくるキボの群れがあります。そこでは相手が動くのを待つだけで、先に攻撃しません。まだ見分けられていない特別なキボを誤って攻撃することがありません。優先：先にこれらの群れへ行き、なくなったら他の群れへ行きます。これだけ：他の群れには行きません。区別しない：これまでどおり効率順です。木と光の元素にはこのような群れがありません。",
+        "option_i18n": {
+          "prefer": "優先",
+          "only": "これだけ",
+          "any": "区別しない"
+        }
+      }
+    },
     "TimeLimit": {
       "zh-CN": {
         "name": "单次时长（分钟）",

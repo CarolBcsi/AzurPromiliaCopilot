@@ -27,6 +27,10 @@ class ParticleCamp(Keyword):
     # If a kibo of it may begin a fight before it is hit, by its behaviour in the game: it runs after her, is frightened
     # by her or attacks. One that only walks away from her ('escape' in world_ai, 175 places) does not count
     wary: bool
+    # If a kibo of every group that may stand here does so, by the same table; False where a behaviour is not known. In
+    # the logs of 12-24 to 12-30 a fight began with nothing hit on 26 of 45 visits to such camps, 9 of 194 to others and
+    # 20 of 20 to elites. The 45 were to 4 of the 35 groups, no other one was seen yet
+    attacks: bool
     # Item ids of the kibo products its kibo drop, besides the particles. Each gives one for sure when it is defeated
     products: Tuple[int, ...] = ()
 

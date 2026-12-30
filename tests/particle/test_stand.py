@@ -127,8 +127,31 @@ def test_the_wait_is_shorter_where_the_scan_showed_nothing_special(monkeypatch):
     # After a sign of a special kibo, or a plate that was overlooked by its size, it is as long as ever
     assert _seconds_to_attack(monkeypatch, special=True) >= farm.KIBO_QUIET
     assert _seconds_to_attack(monkeypatch, missed=True) >= farm.KIBO_QUIET
-    # So it is after a name in another colour
+    # So it is after a name in another colour, and after something above a name that may be the word SPECIAL
     assert _seconds_to_attack(monkeypatch, before=({OVER: OWN, BESIDE: COLOUR},)) >= farm.KIBO_QUIET
+    assert _seconds_to_attack(monkeypatch, before=({OVER: OWN, BESIDE: WORD},)) >= farm.KIBO_QUIET
+    # That one unread otherwise on the next look is the same plate
+    assert _seconds_to_attack(monkeypatch, before=(
+        {OVER: OWN, BESIDE: WORD}, {OVER: OWN, BESIDE: UNREAD})) >= farm.KIBO_QUIET
+
+
+@pytest.mark.parametrize('ago, line', [(6., True), (19., True), (21., False)])
+@pytest.mark.parametrize('read', [False, True])
+def test_a_strike_soon_after_an_unread_plate_is_told(monkeypatch, ago, line, read):
+    camp = _camp(monkeypatch)
+    ui = camp.ui
+    camp.seen = {OVER: OWN, BESIDE: UNREAD}
+    with ui.particle_gate(CAMP):
+        ui._field_starting = True
+        camp.picture()
+        ui.field_kibo_plates()
+        ui._field_kibo_at = camp.now - 5. * read
+        camp.now += ago
+        ui.particle_soon_log()
+    told = camp.lines.get('ParticleSoonStrike', '')
+    assert bool(told) is line
+    if line:
+        assert f'{ago:.1f}s after' in told and '火 (text)' in told and ('read since' in told) is read
 
 
 @pytest.mark.parametrize('looks', [
@@ -174,6 +197,9 @@ def test_she_goes_on_where_one_is_not_read(monkeypatch):
     ('none', {'its own': 2}, {'attacks': 1}, 'missed'), ('none', {'not its own': 2}, {'elsewhere': True}, 'other'),
     ('none', {'a plate not read': 2, 'no plate': 9}, {}, 'unread'),
     ('none', {'quiet after a plate not read': 2}, {'own': True}, 'late'), ('none', {'its own': 1}, {}, 'late'),
+    ('none', {'its own': 3, 'a plate not read': 2}, {'own': True, 'waited': True}, 'calm'),
+    ('left', {}, {'waited': True}, 'left'), ('win', {}, {'waited': True}, 'win'),
+    ('none', {'not its own': 2}, {'elsewhere': True, 'waited': True}, 'other'),
     ('none', {'no plate': 2, 'locked on, no plate': 4}, {}, 'hidden'), ('none', {'no plate': 6}, {}, 'empty'),
     ('none', None, {}, 'empty')])
 def test_what_a_camp_came_to(result, why, more, end):

@@ -630,6 +630,16 @@ class TestKiboFight:
         # Nothing is pressed from the first turn on
         assert turns[0] == len(main.inputs) and not main._control_held
 
+    @pytest.mark.parametrize('said, result', [
+        (['wait'] * 3 + ['fight'], 'timeout'), (['wait'] * 3 + ['leave'], 'left'), (['fight'], 'timeout')])
+    def test_a_task_may_tell_who_is_behind_her(self, clock, said, result):
+        """field_turned_look(): looks without a hit, then on with the fight. Here its enemies stay for good"""
+        main, turns = self.round_look(clock, 1)
+        said, pressed = list(said), []
+        main.field_turned_look = lambda bars: (pressed.append(len(main.inputs)), said.pop(0))[1]
+        assert main.field_fight(timeout=60) == result and not said
+        assert set(pressed) == {turns[0]} and (len(main.inputs) > turns[0]) is (result != 'left')
+
     @pytest.mark.parametrize('taken, looks', [([False, True, True], 3), ([False] * 9, 4)])
     def test_a_turn_that_was_not_taken_is_no_look(self, clock, taken, looks):
         main, turns = self.round_look(clock, None)
