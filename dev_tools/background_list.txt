@@ -13,7 +13,7 @@ weak base/page/MENU_BACK found on 145 pictures, 33 more by its glyph; 0.84 on pu
 weak chest/CHEST_INDICATOR on a flat scene like anything, 0.81: chest_indicators asks for contrast as well; 0.51 on sky
 weak daily/ROW_CLAIM.jp found on 6 pictures, none missed; 0.47 on purple
 weak event/sim/SIM_BACK found on 160 pictures
-weak explore/mole/MG_MOLE_GOAL found on 56 of 57 pictures by its glyph, 27 more than by its light; 0.06 on sky
+weak explore/mole/MG_MOLE_GOAL found on 98 pictures by its glyph, 27 more than by its light; 0.06 on sky
 weak explore/mole/MG_MOLE_UNLOCKED found on 158 pictures; 0.17 on purple
 weak freebies/EVENT_TAB_DOT found on 17 pictures; 0.64 on sky
 weak home/hub/MENU_GOTO_HOME.2 found on 23 pictures, 2334 more by its glyph
@@ -33,7 +33,7 @@ weak team/BADGE_1 found on 19 pictures; 0.50 on purple
 weak training/TRAINING_BACK found on 159 pictures
 
 # gap: lost on some scenes, but its similarity lies between the lowest of it on all backgrounds seen and the highest of
-# anything else, both numbers behind it (12-30, 6500 screenshots). For text with an outline or a plate of its own, where
+# anything else, both numbers behind it (12-30, 6300 screenshots). For text with an outline or a plate of its own, where
 # the glyph alone says too little
 gap abyss/combat/ABYSS_APPROACH text with its own outline; 66 pictures from 0.79 on, anything else up to 0.40
 gap affinity/GIFT_PANEL_CHECK 11 pictures from 0.82 on, anything else up to 0.44

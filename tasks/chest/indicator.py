@@ -17,7 +17,7 @@ from tasks.map.resource.resource import view_angle
 
 # Distance text below the disc, from the disc centre
 DISTANCE_OFFSET = (-24, 13, 26, 31)
-# How much light and dark there is in the icon at least: 62 to 81 on 103 pictures, 1 and less on the 5 without one
+# How much light and dark there is in the icon at least: 62 to 81 on 103 of them, under 3 on the 5 walls and skies
 ICON_CONTRAST = 20
 # Green of the arrow beside the disc
 ARROW_SEARCH = 30
