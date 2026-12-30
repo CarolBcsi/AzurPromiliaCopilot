@@ -15,6 +15,7 @@ from module.config.server import (
     is_promilia_package,
 )
 from module.device.connection import Connection
+from module.device.device_info import read_device
 from module.exception import NeedPlayerError
 
 # package: server_id across Official, Bilibili (B服), and all registered Android channels
@@ -62,6 +63,14 @@ class AppControl(Connection):
         self._server = spec if spec is not None else CN_CUSTOM_SERVER
         set_game_lang(self._server.asset_lang)
         return package
+
+    @cached_property
+    def device_info(self):
+        """
+        Returns:
+            dict[str, str]: The emulator, its Android, the screen, the renderer, the version of the game
+        """
+        return read_device(self)
 
     @property
     def server(self):

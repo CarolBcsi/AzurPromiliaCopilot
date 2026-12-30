@@ -4,6 +4,7 @@ from alasio.testing.screenshot_device import ScreenshotNotProvided
 
 from assets.combat.prepare.asset import SETUP_CHECK, SETUP_START
 from assets.dungeon.page.asset import MAIN_QUEST_CHECK
+from module.base.lang import set_game_lang
 from tasks.base.page import page_main_quest
 from tasks.dungeon.dungeon import Dungeon
 from tasks.dungeon.keywords import MainQuestChapter, MainQuestStage
@@ -18,6 +19,15 @@ class TestMainQuestPage:
         assert not main.appear(SETUP_CHECK)
         assert set(main.main_quest_stages()) == {'2-5', '2-6', '2-7'}
         assert main.main_quest_chapter_set(2)
+
+    @image('dungeon/jp_main_quest_ch3_end.webp')
+    def test_page_jp(self, main: MainQuest):
+        # The art of chapter III is brighter than the one behind the title of the template
+        set_game_lang('jp')
+        try:
+            assert main.ui_get_current_page() == page_main_quest
+        finally:
+            set_game_lang('cn')
 
     @image('dungeon/main_quest.webp')
     def test_stage_click(self, main: MainQuest):

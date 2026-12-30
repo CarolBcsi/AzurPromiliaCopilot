@@ -67,7 +67,10 @@ class Scheduler(TaskEntryGenerated):
     def create_device(self):
         from module.device.config import DeviceConfig
         from module.device.device import create_device
-        return create_device(DeviceConfig.from_config(self.config))
+        from module.device.device_info import device_info_save
+        device = create_device(DeviceConfig.from_config(self.config))
+        device_info_save(self.config, device)
+        return device
 
     @cached_property
     def device(self):

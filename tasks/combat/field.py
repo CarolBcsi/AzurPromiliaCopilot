@@ -1027,6 +1027,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         on_shiny=None,
         groups=(),
         proven=None,
+        search=True,
     ):
         """
         Fight what is around until nothing is left on screen. Nothing is attacked that does not fight, and no input
@@ -1048,6 +1049,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             groups (tuple[int, ...]): world_enemy_group ids of the enemies if the caller knows them, `boss` has its own
             proven (ProvenEnemy | None): Enemies whose plain names the caller read on their own plates, for the plate of
                 an elite, `Lv.63ELITE`, that has none
+            search (bool): Run a few steps to look for enemies if none fights. False: only what comes to her where she
+                stands, 'none' without a step
 
         Returns:
             str: 'win' fought and nothing left, 'none' nothing to fight here, or nothing came after her when she went
@@ -1624,7 +1627,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self._field_idle = self._field_stays = False
                     engage = Timer(FIELD_ENGAGE_LOOK, count=3).start()
                     continue
-                max_holds = 2 if provoke else len(WALK_SPIRAL) // 2
+                max_holds = 0 if not search else 2 if provoke else len(WALK_SPIRAL) // 2
                 if holds >= max_holds:
                     logger.info('Nothing to fight here')
                     result = 'none'

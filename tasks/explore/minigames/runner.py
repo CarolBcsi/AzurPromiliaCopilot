@@ -1494,57 +1494,103 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
         return clear_stronghold(self, spec)
 
-    def _t17_wait_for_spawned_guardians(self, wait_s: float = 2.8) -> bool:
-        """
-        Poll up to `wait_s` after triggering a `6021400` seal to check whether hostile guardians
-        actually spawned before invoking `field_fight`, preventing blind `WALK_SPIRAL` sprints off
-        elevated pillars (`PL=62061`) or out of unlocked chambers (`PL=62056`) when no enemies exist.
-        """
-        if 'field_fight' in self.__dict__:
-            return True
-        img = getattr(getattr(self, 'device', None), 'image', None)
-        if img is None or not isinstance(getattr(img, 'ndim', None), int):
-            return False
-        from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
-        from tasks.combat.enemy import enemy_bars
-        from tasks.combat.field import FIGHT_LOCKON
+    T17_ROWS = (
+        '神圣宝箱', '开启宝箱', '宝箱', '调查', '解除', '解锁',
+        '开启挑战', '挑战', '触碰', '互动', '查看',
+    )
 
-        wait = Timer(wait_s, count=3).start()
-        lock_tapped = False
-        for _ in self.loop(timeout=wait_s + 3.0):
-            if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
-                return True
-            if not self.is_in_main():
-                if wait.reached():
-                    break
-                continue
-            cur = self.device.image
-            if (
-                enemy_bars(cur)
-                or (hasattr(self, 'is_auto_fighting') and self.is_auto_fighting())
-                or (hasattr(self, 'is_combo') and self.is_combo())
-                or boss_hp_ratio(cur) is not None
-                or boss_active_layer_ratio(cur) is not None
-            ):
-                return True
-            if (
-                not lock_tapped
-                and hasattr(self, 'field_tap')
-                and not (hasattr(self, 'field_kibo_plates') and self.field_kibo_plates())
-            ):
-                lock_tapped = True
-                self.field_tap(FIGHT_LOCKON)
-            if wait.reached():
-                break
+    # The row shows within 1.15m of the lock, the rest is what a position on the minimap may be off
+    T17_REACH = 2.2
+    # Where the row was read at the nine locks from 12-10 to 12-29: on every side, mostly 0.5 to 1.2m from the lock
+    T17_ROUND = 0.95
+
+    def _t17_at_lock(self, anchor: tuple[float, float, float]) -> bool:
+        """If she stands where a row 调查 can only be the one of this lock"""
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is not None and math.dist(here, anchor[:2]) <= self.T17_REACH:
+            return True
+        logger.info(f'T17: at {here}, not at the lock {anchor[:2]}, no row is pressed here')
         return False
+
+    def _t17_press_row(self, spec: MinigameSpec, anchor: tuple[float, float, float]) -> Optional[str]:
+        """
+        Press the row of the lock or of the open chest. She looks before every step: at 20098 the row stood there on
+        arrival, and the step that should turn her to the lock took her away from it, twice.
+
+        Returns:
+            str: Text of the row, with '宝箱' if the chest is open. None if there was no row
+        """
+        def look(wait_s):
+            if not self._t17_at_lock(anchor):
+                return None
+            if (
+                hasattr(self, 'interact_row')
+                and hasattr(self.device, 'stuck_record_add')
+                and self.interact_row(CHEST_INTERACTIONS) is not None
+            ):
+                return '神圣宝箱'
+            return self._mg_trigger_prompt(spec, keywords=self.T17_ROWS, wait_s=wait_s)
+
+        def look_then_turn(wait_s):
+            row = look(1.2)
+            if row is None:
+                self._t21_face_beam(spec, anchor)
+                row = look(wait_s)
+            return row
+
+        row = look_then_turn(5.0)
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if row is None and (here is None or math.dist(here, anchor[:2]) > 0.85):
+            self._mg_move_to(spec.plane, anchor, threshold=0.85, allow_fly=False, speed='walk', timeout=6.0)
+            row = look_then_turn(3.5)
+        if row is None and self._mg_climb_upper_platform_if_needed(spec, anchor, threshold=1.15):
+            row = look_then_turn(5.0)
+        if row is None:
+            row = self._t17_walk_round(spec, anchor, look)
+        return row
+
+    def _t17_walk_round(self, spec, anchor, look):
+        """
+        Back from the lock and round it, with a look from every side. 20098 12-30: she landed 0.2m from its middle, the
+        only row there was the plant 月麻, and every step until then only led nearer.
+
+        Args:
+            look: Presses the row if it is there, called with the seconds to wait
+
+        Returns:
+            str: What `look` returned, None if no side offers a row
+        """
+        from tasks.explore.minigames.prompt import Surroundings
+        from tasks.map.resource.resource import bearing
+
+        if not self._t17_at_lock(anchor):
+            return None
+        around = Surroundings(self, spec.plane, anchor)
+        side = bearing(anchor, self.minimap.position)
+        # Always on to the next side: the straight way there keeps 0.8m from the middle, where the chest stands
+        for turn in range(0, 360, 60):
+            point = around.at(side + turn, self.T17_ROUND)
+            if not around.free(point):
+                continue
+            if not self.is_in_main() or self.field_special_kibo() is not None:
+                return None
+            logger.info(f'T17 pl={spec.id}: no row, on to {(side + turn) % 360:.0f}° of the lock')
+            self._mg_move_to(
+                spec.plane, (*point, anchor[2]), threshold=0.35, allow_fly=False, speed='walk', timeout=6.0
+            )
+            self._mg_face_nearby(anchor)
+            row = look(1.5)
+            if row is not None:
+                return row
+        return None
 
     def solve_t17_sacred_chest(self, spec: MinigameSpec) -> str:
         """
         Type 17 (`神圣宝箱`, 12 instances):
         Every `T17` pairs `50040 神圣宝箱` (`btnName='神圣宝箱'`) with `6021400` (`tag='lock'`, `'调查'`).
         If the chest is already unsealed (`神圣宝箱` / `开启宝箱`), open it directly; otherwise trigger the
-        `6021400` seal (`'调查'`), fight only if guardians actually spawn (never blind `provoke=True` sprints
-        off elevated pillars or out of unlocked chambers), and open `50040 神圣宝箱`.
+        `6021400` seal (`'调查'`), play its lock (`chest_lock.py`; nothing else is behind any of the twelve) and open
+        `50040 神圣宝箱`.
         """
         self._mg_dismount()
         locks = spec.objects_by_spawner(6021400)
@@ -1552,61 +1598,34 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         anchor = spec.object_world_pos(locks[0]) if locks else (
             spec.object_world_pos(chests[0]) if chests else spec.pos
         )
-        # `6021400` (`world_interaction:1004`, `'调查'`) requires `<= 1.15m` range and facing into `0#225`:
-        # approach to `threshold=1.05` and align facing onto `anchor` so `'调查'` surfaces reliably.
+        # `6021400` (`world_interaction:1004`, `'调查'`) requires `<= 1.15m` range and facing into `0#225`.
         self._mg_move_to(spec.plane, anchor, threshold=1.05, allow_fly=not spec.forbid_fly, timeout=25.0)
         self._mg_dismount()
-        self._t21_face_beam(spec, anchor)
-        if (
-            hasattr(self, 'interact_row')
-            and hasattr(self.device, 'stuck_record_add')
-            and self.interact_row(CHEST_INTERACTIONS) is not None
-        ):
-            return self._mg_claim_all_rewards(spec, require_chest=True)
-        t17_kws = (
-            '神圣宝箱', '开启宝箱', '宝箱', '调查', '解除', '解锁',
-            '开启挑战', '挑战', '触碰', '互动', '查看',
-        )
-        lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=5.0)
+        lock_trig = self._t17_press_row(spec, anchor)
         if lock_trig is None:
-            self._mg_move_to(spec.plane, anchor, threshold=0.85, allow_fly=False, speed='walk', timeout=6.0)
-            self._t21_face_beam(spec, anchor)
-            lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=3.5)
-        if lock_trig is None and self._mg_climb_upper_platform_if_needed(spec, anchor, threshold=1.15):
-            self._t21_face_beam(spec, anchor)
-            if (
-                hasattr(self, 'interact_row')
-                and hasattr(self.device, 'stuck_record_add')
-                and self.interact_row(CHEST_INTERACTIONS) is not None
-            ):
-                return self._mg_claim_all_rewards(spec, require_chest=True)
-            lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=5.0)
-        if lock_trig is not None and '宝箱' in lock_trig:
+            if self._mg_claim_all_rewards(spec, require_chest=True) == DONE:
+                return DONE
+            # On the way to the chest she stood at the lock once more, and that only looks for rows of chests
+            if self._t17_at_lock(anchor):
+                lock_trig = self._mg_trigger_prompt(spec, keywords=self.T17_ROWS, wait_s=1.5)
+            if lock_trig is None:
+                return FAILED
+        if '宝箱' in lock_trig:
             self._mg_settle(1.0)
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=8.0, settle=0.6)
             return self._mg_claim_all_rewards(spec, require_chest=True)
-        if lock_trig is not None:
-            self._mg_settle(1.5)
-            if not self.is_in_main():
-                self._mg_dismiss_intro(start_drawer=True)
-            if not self.is_in_main():
-                self.close_overlay_to_main(timeout=6.0, settle=0.5)
-        else:
-            res = self._mg_claim_all_rewards(spec, require_chest=True)
-            if res == DONE:
+        from tasks.explore.minigames.chest_lock import LOOT, lock_opens, pick_lock
+
+        if lock_opens(self):
+            result = pick_lock(self, spec)
+            if result == LOOT:
+                self.chest_count += 1
                 return DONE
-        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
-            return SKIP
-        if self._t17_wait_for_spawned_guardians(wait_s=2.8):
-            fight_res = self.field_fight(provoke=False, timeout=100, shiny_action='abort')
-            if fight_res in FIELD_REFUSED:
-                return SKIP
-            if fight_res in ('retreat', 'timeout'):
-                return FAILED
-            self._mg_settle(1.2)
-            if not self.is_in_main():
-                self.close_overlay_to_main(timeout=8.0, settle=0.6)
+            if result != DONE:
+                return result
+        elif not self.is_in_main():
+            self.close_overlay_to_main(timeout=6.0, settle=0.5)
         return self._mg_claim_all_rewards(spec, require_chest=True)
 
     def solve_t03_enemy_camp(self, spec: MinigameSpec) -> str:

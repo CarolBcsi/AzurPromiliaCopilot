@@ -1,8 +1,31 @@
+import pytest
+from alasio.base.image.imfile import image_load
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import EVENT_GOTO_SIGNIN, MAIL_CLAIM_ALL, MENU_GOTO_EVENT, MENU_GOTO_MAIL, SIGNIN_CHECK
+from module.base.button import get_button
+from module.config.config import Config
 from tasks.base.page import page_event, page_mail, page_menu
 from tasks.freebies.freebies import Freebies
+from tests.sim import SimDevice
+
+
+class MailSim(SimDevice):
+    """The mail page, with or without its button 全部领取"""
+
+    def __init__(self, clock, button):
+        self.page = image_load(f'{env.PROJECT_ROOT}/collection/freebies/mail.webp').copy()
+        if not button:
+            x1, y1, x2, y2 = get_button(MAIL_CLAIM_ALL).button
+            self.page[y1:y2, x1:x2] = 200
+        self.looks = 0
+        super().__init__(clock)
+
+    def render(self):
+        self.looks += 1
+        assert self.looks < 300, 'waits for ever'
+        return self.page
 
 
 class TestMail:
@@ -16,6 +39,14 @@ class TestMail:
         assert main.ui_get_current_page() == page_mail
         assert main.appear_then_click(MAIL_CLAIM_ALL)
         assert str(main.device.clicks[-1]) == 'MAIL_CLAIM_ALL'
+
+    @pytest.mark.parametrize('button', [True, False])
+    def test_claim_all(self, clock, button):
+        # Without its button (一括受取 not known on a device) it waited for ever
+        mails = MailSim(clock, button)
+        main = Freebies(Config('template', task='Freebies'), device=mails)
+        assert main.mail_claim_all() is False
+        assert [str(click) for click in mails.clicks] == ['MAIL_CLAIM_ALL'] * button
 
     @image('base/menu.webp')
     def test_menu_entries(self, main: Freebies):

@@ -48,6 +48,12 @@ COARSE_KEEP = 10
 SLOT_EDITED_SURE = 0.5
 # A slot sprite this good is a kibo, below it the slot is empty
 SLOT_SURE = 0.7
+# told_apart(): px whose colour differs by more than this between two sprites, so many of them, and how far off their
+# colours may be on the screen: 11 to 18 for the right one, 34 to 42 for the other (seven cells, one of them NO.13A)
+TOLD_DIFFER = 40
+TOLD_PX = 40
+TOLD_SURE = 25
+TOLD_LEAD = 1.6
 HOME_WORDS = ('家园',)
 RIDE_WORDS = ('骑乘',)
 
@@ -164,10 +170,8 @@ def label_candidates(text: str, names: Dict[int, str]) -> List[int]:
     Species a label can be, best guesses first: its exact name, names with one wrong character, names sharing two
     characters with it (柔风 -> 柔风鹰), names sharing one (夜 -> 夜蝠, 小夜蝠 ...); [] for a label that says nothing.
     """
-    text = (text or '').strip().lstrip('「『[').rstrip('」』]')
-    if text.startswith('星彩'):
-        # 星彩 kibo (another colouring) carry the species' name after the word
-        text = text[2:]
+    from tasks.kibo.name_votes import split_look
+    text = split_look(text)[1]
     if not text:
         return []
     exact = [i for i, n in names.items() if n == text]
@@ -204,6 +208,39 @@ def identify(window: np.ndarray, text: str, names: Optional[Dict[int, str]] = No
     if scores and scores[0][0] >= SPRITE_SURE and _same_name_lead(scores, names) >= SPRITE_MARGIN:
         return _twin_pick(scores[0][1], narrowed), scores[0][0]
     return 0, scores[0][0] if scores else 0.0
+
+
+def told_apart(window: np.ndarray, ident: int, others: Sequence[int], scale: float = CELL_SPRITE_SCALE) -> int:
+    """
+    Of species whose sprites differ in the colour of a part only, 苗鸡 and its other form (NO.12 with green leaves,
+    12A with brown ones): the match is as good with either, so only the pixels that differ are looked at.
+
+    Args:
+        ident: one of them
+        others: the others
+        scale: of the sprites in the window
+
+    Returns:
+        int: The one whose colours are there, 0 if that is not clear: another colouring of either, a dimmed cell
+    """
+    template = _template(ident, scale)
+    result = cv2.matchTemplate(window, template[0], cv2.TM_CCOEFF_NORMED, mask=template[1])
+    result[~np.isfinite(result)] = 0
+    x, y = cv2.minMaxLoc(result)[3]
+    away = {}
+    for one in others:
+        rgb, mask = _template(one, scale)
+        if rgb.shape != template[0].shape:
+            return 0
+        differ = (np.abs(rgb.astype(int) - template[0]).max(axis=2) > TOLD_DIFFER) & (mask[:, :, 0] > 0)
+        if int(differ.sum()) < TOLD_PX:
+            return 0
+        shown = window[y:y + rgb.shape[0], x:x + rgb.shape[1]].astype(int)
+        for species, picture in ((ident, template[0]), (one, rgb)):
+            off = float(np.abs(shown - picture)[differ].mean())
+            away[species] = max(away.get(species, 0.0), off)
+    best, second = sorted(away, key=away.get)[:2]
+    return best if away[best] <= TOLD_SURE and away[best] * TOLD_LEAD <= away[second] else 0
 
 
 def identify_own(window: np.ndarray, level: int, own: Sequence[Tuple[str, int]],

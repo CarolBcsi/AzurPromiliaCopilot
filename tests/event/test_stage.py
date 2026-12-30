@@ -9,6 +9,7 @@ from alasio.testing.screenshot import image
 from alasio.testing.screenshot_device import ScreenshotDevice
 
 import tasks.event.stage as mod
+from module.base.lang import set_game_lang
 from module.base.server_day import SERVER_TZ
 from module.base.words import has_word
 from module.config.config import Config
@@ -32,6 +33,17 @@ class TestPages:
         assert selected and button.name == 'EVENT_TAB'
         assert not main.event_tab_find(GameEvent.find('星临旅记'))[1]
         assert main.appear(EVENT_GOTO_STAGE)
+
+    @image('event/sim/jp_sim_tabs.webp')
+    def test_confirm_of_another_tab(self, main: Dungeon):
+        # The same 確認 on the pink button of 花逢ひの縁契りて, 0.84 like it: a little more and it was pressed
+        set_game_lang('jp')
+        try:
+            assert not main.appear(EVENT_GOTO_STAGE, similarity=0.8)
+            main.device.image = image_load(f'{ROOT}/collection/event/jp_event_hub_stage_tab.webp')
+            assert main.appear(EVENT_GOTO_STAGE)
+        finally:
+            set_game_lang('cn')
 
     @image('event/stages_new.webp')
     def test_new(self, main: Dungeon):

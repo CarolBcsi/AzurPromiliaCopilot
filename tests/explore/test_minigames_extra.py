@@ -507,6 +507,7 @@ def test_t21_scenic_challenge_cycles_to_valid_18064_camera_and_verifies_close(mo
 def test_t17_sacred_chest_unseals_6021400_lock_and_rejects_zero_open_chest_shortcut(monkeypatch):
     from types import SimpleNamespace
     from tasks.chest.indicator import ChestIndicator
+    from tasks.explore.minigames import chest_lock
     from tasks.explore.minigames.data import minigame_spec
     from tasks.map.world.world import DONE, FAILED
 
@@ -520,17 +521,23 @@ def test_t17_sacred_chest_unseals_6021400_lock_and_rejects_zero_open_chest_short
     wm._mg_dismount = lambda: None
     wm._mg_move_to = lambda *_a, **_kw: True
     wm._mg_settle = lambda _s=1.0: None
-    wm._mg_dismiss_intro = lambda **_kw: None
     wm.is_in_main = lambda: True
-    wm.field_special_kibo = lambda: None
     wm._mg_trigger_prompt = lambda _sp, keywords=(), wait_s=5.0: (
         events.append(('lock', '调查' in tuple(keywords), wait_s)) or '调查'
     )
-    wm.field_fight = lambda **_kw: (events.append('fight') or 'win')
+    monkeypatch.setattr(chest_lock, 'lock_opens', lambda _ui: True)
+    results = [DONE, FAILED, chest_lock.LOOT]
+    monkeypatch.setattr(chest_lock, 'pick_lock', lambda _ui, _sp: (events.append('pick') or results.pop(0)))
     wm._mg_claim_all_rewards = lambda _sp, require_chest=True: (events.append('claim') or DONE)
 
     assert wm.solve_t17_sacred_chest(spec) == DONE
-    assert events == [('lock', True, 5.0), 'fight', 'claim']
+    assert events == [('lock', True, 1.2), 'pick', 'claim']
+    # A lock that stays shut has no chest to claim
+    assert wm.solve_t17_sacred_chest(spec) == FAILED
+    assert events[3:] == [('lock', True, 1.2), 'pick']
+    # One that opened with its lock is gone, nothing is left to claim (20098 12-30)
+    assert wm.solve_t17_sacred_chest(spec) == DONE
+    assert events[5:] == [('lock', True, 1.2), 'pick'] and wm.chest_count == 1
 
     # Real inherited `chest_open` returning DONE without incrementing `chest_count` (neighbor/opened-before shortcut)
     # must NOT be credited as a newly opened minigame reward chest.
@@ -652,25 +659,7 @@ def test_sacred_chest_hud_text_and_no_guardian_chamber_never_sprints_off_cliff()
     assert wm_top._mg_move_to(100000, spec_62061.pos, threshold=1.0, allow_fly=True) is True
     assert fly_calls == []
 
-    # 3. In an unlocked chamber with 0 guardians (`PL=62056`), `solve_t17_sacred_chest` does NOT invoke inherited
-    #    `field_fight` (preventing 25m `WALK_SPIRAL` sprints out of the chamber) and opens `50040` on foot.
-    spec_62056 = minigame_spec(62056)
-    assert spec_62056 is not None
-    wm_ch = WorldMinigames.__new__(WorldMinigames)
-    wm_ch.chest_count = 0
-    wm_ch.device = SimpleNamespace(image=None)
-    wm_ch.minimap = SimpleNamespace(position=(spec_62056.pos[0], spec_62056.pos[1]))
-    wm_ch._mg_dismount = lambda: None
-    wm_ch._mg_move_to = lambda *_a, **_kw: True
-    wm_ch._mg_settle = lambda _s=1.0: None
-    wm_ch._mg_dismiss_intro = lambda **_kw: None
-    wm_ch.is_in_main = lambda: True
-    wm_ch.field_special_kibo = lambda: None
-    wm_ch._mg_trigger_prompt = lambda *_a, **_kw: '调查'
-    wm_ch._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
-    assert wm_ch.solve_t17_sacred_chest(spec_62056) == DONE
-
-    # 4. `T01 pl=62099` (`str_stone_sequence='stone1,stone2,stone3,stone4'`) activates `btn_tar` and visits all 4
+    # 3. `T01 pl=62099` (`str_stone_sequence='stone1,stone2,stone3,stone4'`) activates `btn_tar` and visits all 4
     #    stones in exact sequence before claiming `50040 神圣宝箱`.
     spec_62099 = minigame_spec(62099)
     assert spec_62099 is not None and spec_62099.type == 1
@@ -714,15 +703,7 @@ def test_t06_ignores_off_trail_6021400_and_locked_energy_door_fast_skips(monkeyp
     assert len(sprinted) == 15
     assert all(abs(x - 7.7) > 1.5 or abs(z - 732.9) > 1.5 for x, z in sprinted)
 
-    # 2. `_t17_wait_for_spawned_guardians` ignores colored bars while a non-main QTE overlay (`pageQTECircle`) is open.
-    wm_qte = WorldMinigames.__new__(WorldMinigames)
-    wm_qte.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
-    wm_qte.is_in_main = lambda: False
-    wm_qte.field_special_kibo = lambda: None
-    wm_qte.loop = lambda timeout=5.0: iter([0, 1])
-    assert wm_qte._t17_wait_for_spawned_guardians(wait_s=0.0) is False
-
-    # 3. `T17 pl=62055` (`object_id=9462055`, gated by energy door `3600024`) fast-skips when `3600024` failed unlock.
+    # 2. `T17 pl=62055` (`object_id=9462055`, gated by energy door `3600024`) fast-skips when `3600024` failed unlock.
     spec_62055 = minigame_spec(62055)
     assert spec_62055 is not None
     tgt = RouteTarget(

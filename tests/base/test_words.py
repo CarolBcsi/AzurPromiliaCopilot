@@ -1,4 +1,5 @@
-from module.base.words import has_any_word, has_word, variants, word_pattern
+from module.base.words import has_any_word, has_word, is_row, variants, word_area, word_pattern
+from module.ocr.ocr import BoxedResult
 
 
 def test_variants_cn_first():
@@ -32,6 +33,15 @@ def test_words_with_a_key_below_zero():
     # Not in the decoded tables before 12-24
     assert has_word('派遣待ち', '待派驻奇波') and has_word('編成中', '编队中')
     assert has_word('ログイン', '登录') and not has_word('ログアウト', '登录')
+
+
+def test_long_vowel_read_as_one():
+    # OCR takes the ー of kana for 一, and the other way round
+    assert has_word('キャラクタ一', '角色') and has_word('ー括受け取り', '一键领取')
+    assert not has_word('キャラクタ', '角色')
+    assert is_row('キャラクタ一', '角色') and not is_row('キャラクタ', '角色')
+    result = BoxedResult((100, 0, 220, 20), 'バッグキャラクタ一', 1.)
+    assert word_area(result, '角色') == (140, 0, 220, 20)
 
 
 def test_old_kanji_forms_of_the_ocr():

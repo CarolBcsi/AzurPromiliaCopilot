@@ -211,6 +211,27 @@ def slot_mouth(step, pose):
     return ax + 2.4 * px / side, az + 2.4 * pz / side, y
 
 
+def round_pillar(here, point, end, blockers, radius=2.4, clearance=1.5):
+    """
+    Corners to walk round a raised pillar she stands right beside, `around()` finds none from there. The shorter way
+    that keeps `clearance` from the other blockers, () if she stands on that side already or no way is clear.
+    """
+    if here is None:
+        return ()
+    start = bearing(point, here)
+    turn = angle_diff(bearing(point, end), start)
+    if abs(turn) < 45:
+        return ()
+    for way in (turn, turn - 360 if turn > 0 else turn + 360):
+        count = math.ceil(abs(way) / 50)
+        path = [(point[0] + radius * math.sin(math.radians(start + way * i / count)),
+                 point[1] + radius * math.cos(math.radians(start + way * i / count)), point[2])
+                for i in range(count + 1)]
+        if all(math.dist(corner[:2], b[:2]) >= clearance for corner in path for b in blockers):
+            return tuple(path)
+    return ()
+
+
 def around(here, end, blockers, clearance=1.5):
     """
     One corner to walk round the first blocker the straight line passes within `clearance` of: 2.2 m to the side
@@ -277,6 +298,7 @@ class MonumentSquare:
         self.spec = spec
         self.goals = {spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('des')}
         self.raised = {spec.object_world_pos(o) for o in spec.objects_by_spawner(6021500)}
+        self.pillars = tuple(self.raised)
         self.tablets = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021480)]
         self.floor = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021490, 6021500)]
         self.solved = 0
@@ -777,8 +799,19 @@ class MonumentSquare:
         # must independently verify two local fixes, the row and colour.
         return True
 
-    def _side_stance(self, point):
-        """Stand on the free tile next to a lowered pillar, 1.7 m from its centre, closest to the player."""
+    def _twins(self, point):
+        """
+        Returns:
+            list: Other pillars whose 按压 could be the one on the screen beside this pillar: every pillar has the same
+                row, read up to 2.45 m from it. Of all boards only 10215 has such a pair, 2.6 m apart
+        """
+        return [p for p in self.pillars if p[:2] != point[:2] and math.dist(p[:2], point[:2]) < 4.2]
+
+    def _side_stance(self, point, twins=()):
+        """
+        Stand on the free tile next to a pillar, 1.7 m from its centre: the closest to the player, beside `twins` the
+        one farthest from them, and none within reach of their row.
+        """
         here = self.ui.minimap.position
         if here is None:
             return None
@@ -789,6 +822,9 @@ class MonumentSquare:
             if not 2.5 <= d <= 3.5 or any(math.dist(tile[:2], b[:2]) < 1.5 for b in blockers):
                 continue
             options.append(tuple(c + (t - c) * 1.7 / d for c, t in zip(point[:2], tile[:2])) + (point[2],))
+        if twins:
+            gaps = {p: min(math.dist(p[:2], t[:2]) for t in twins) for p in options}
+            return max((p for p in options if gaps[p] > 2.8), key=gaps.get, default=None)
         return min(options, key=lambda p: math.dist(here, p[:2]), default=None)
 
     def _face(self, point):
@@ -813,9 +849,14 @@ class MonumentSquare:
         before = point in self.raised
         # PL20388 06:00:36: a walk onto the lowered pillar stopped on top of it, 0.94 m from
         # its centre, and no 按压 was offered. Raise it from the adjacent tile instead.
-        stance = None if before or west else self._side_stance(point)
+        # 10215 12-30: 1.3 m from the second pillar already, but still before the first one pressed down, whose row and
+        # blue light were read. The first one keeps its old way: a tablet stands beside it, no tile is left.
+        twins = [] if west else self._twins(point)
+        stance = None if west or (before and not twins) else self._side_stance(point, twins)
         if west is None:
-            if stance:
+            if stance and before:
+                vias = round_pillar(self.ui.minimap.position, point, stance, [*self.tablets, *self.raised - {point}])
+            elif stance:
                 # PL20388 10:11: the hand-pulsed walk round the moved tablet stalled 1.2 m from its
                 # first bend. Walk with the navigator, round the corner of whatever tablet is in the way.
                 vias = around(self.ui.minimap.position, stance, [*self.tablets, *self.raised])
@@ -841,6 +882,13 @@ class MonumentSquare:
                     break
             if arrived:
                 self._face(point)
+            if arrived and twins:
+                here = self.ui.minimap.position
+                if here is None or min(math.dist(here, t[:2]) for t in twins) <= 2.45:
+                    logger.warning(f'T13 pl={self.spec.id}: at {here}, the row could be the one of another pillar')
+                    return False
+                # Which of them is up is read off the screen
+                self.ui.camera_set(bearing(here, point), threshold=20)
         else:
             arrived = self._walk(point, threshold=1.5)
         if not arrived or west or self._check_ring(point):
@@ -857,6 +905,8 @@ class MonumentSquare:
                 from tasks.explore.minigames.monument_rim import press_first
 
                 return press_first(self, point)
+            logger.info(f'T13 pl={self.spec.id}: the pillar at {point[:2]} does not read {"up" if before else "down"} '
+                        f'from {self.ui.minimap.position}, no press')
             return False
         # If only the ring distinguished a raised switch, losing the ring alone
         # is ambiguous. Require a blue light at the same spot after the press.

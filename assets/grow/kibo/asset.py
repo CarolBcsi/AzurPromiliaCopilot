@@ -144,6 +144,14 @@ KIBO_FEED = Asset(
             lang='jp', area=(989, 648, 1061, 678), color=(93, 94, 95)
             # source='~page_kibo.webp'
         ),
+        Template(
+            frame=2, area=(1145, 655, 1187, 678), color=(112, 112, 115), button=(1106, 652, 1224, 686)
+            # source='~box_mutation.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(1135, 655, 1195, 680), color=(102, 102, 105), button=(1106, 652, 1224, 686)
+            # source='~jp_box.webp'
+        ),
     )
 )
 # Main menu: the label 奇波 of the kibo box
@@ -162,8 +170,8 @@ MENU_GOTO_KIBO = Asset(
         ),
     )
 )
-# 编队, here the kibo of a team member: the title. JP: cut close, what is behind it and the kibo in front move.
-# The third has a wing behind it, the first two came to 0.85 there (12-28)
+# 编队, here the kibo of a team member: the title. JP: its white letters only, the scene behind them moves: 0.87 to 0.99 on
+# 85 pictures (bright clouds). No other page has over 0.68, the list of the squads with its pale panel 0.48
 TEAM_CHECK = Asset(
     path=_path_, name='TEAM_CHECK',
     match=Template.match_template_luma,
@@ -173,16 +181,8 @@ TEAM_CHECK = Asset(
             # source='~s26_kibo_from_char.webp'
         ),
         Template(
-            lang='jp', area=(36, 22, 124, 54), color=(163, 179, 183)
+            lang='jp', area=(36, 22, 124, 54), color=(163, 179, 183), match=Template.match_template_white, similarity=0.8
             # source='~page_team.webp'
-        ),
-        Template(
-            lang='jp', frame=2, area=(36, 22, 124, 54), color=(122, 134, 128)
-            # source='~jp_team_tree.webp'
-        ),
-        Template(
-            lang='jp', frame=3, area=(36, 22, 124, 54), color=(148, 175, 188)
-            # source='~jp_team_wing.webp'
         ),
     )
 )
