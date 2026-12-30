@@ -1,14 +1,19 @@
+import math
+from types import SimpleNamespace
+
+import pytest
 from alasio.testing.screenshot import image
 
 from tasks.chest.chest import CHEST_INTERACTIONS, CHEST_WALK, Chest, chest_walk, cut_plan, node_heights, reachable
-from tasks.chest.indicator import chest_indicators
+from tasks.chest.indicator import ChestIndicator, chest_indicators
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
 from module.config.config_file import ConfigFile
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
-from tasks.map.route.target import select_targets
+from tasks.map.route.target import RouteTarget, select_targets
 from tasks.map.route.walk import load_walk
+from tasks.map.world.world import FAILED
 
 ACTIVATED = [Teleport.find(i) for i in (1000001, 1000002, 1000004, 1000011, 1000013)]
 
@@ -230,6 +235,30 @@ class TestWorldChest:
         main.interact_until_gone = lambda *a, **kw: False
         main.field_fight = lambda **kw: 'shiny'
         assert main.chest_open(stop) == FAILED
+
+    # As in production: where the stop was, the seal is up to 2.2 m from there when the chest was seen on the way. The
+    # last one is the ordinary chest 4.6 m from the seal of 62056
+    @pytest.mark.parametrize('plane, position, sealed', [
+        (100000, (103.6, -738.5), True), (100000, (-68.3, 378.1), True), (100000, (-69.1, 379.2), True),
+        (101000, (340.0, -299.5), True), (101000, (1138.7, 1432.1), True),
+        (100000, (340.0, -299.5), False), (101000, (464.9, -203.2), False), (100000, None, False)])
+    @pytest.mark.parametrize('known', [True, False], ids=['target', 'seen'])
+    @image('base/world_day.webp')
+    def test_no_fight_at_sealed_chest(self, main: Chest, monkeypatch, plane, position, sealed, known):
+        if position is None:
+            position = min((t.position for t in select_targets(plane, categories=('chest',))),
+                           key=lambda p: math.dist(p, (-68.3, 378.1)))
+        monkeypatch.setattr('tasks.chest.chest.chest_indicators', lambda _: [ChestIndicator((690, 596), 0)])
+        fights = []
+        main.interact_until_gone = lambda *a, **kw: False
+        main.field_fight = lambda **kw: fights.append(kw) or 'none'
+        # The runner gives a sealed chest the spawner of an ordinary one
+        target = RouteTarget(position, 'chest', 0, 50030, plane, height=0.) if known else None
+        here = position[0] + 1.2, position[1]
+        main.minimap = SimpleNamespace(position=here, plane=None if known else plane)
+        main.goto = lambda wp: ['arrive']
+        assert main.chest_open(RouteStop(position=position, kind='chest', target=target)) == FAILED
+        assert len(fights) == (0 if sealed else 1)
 
     @image('base/world_day.webp')
     def test_chest_open_steps_off_nearby_perch_before_fighting(self, main: Chest, monkeypatch):

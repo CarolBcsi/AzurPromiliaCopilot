@@ -30,7 +30,7 @@ from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
 from tasks.daily.calls import quests_call
 from tasks.daily.keywords import ActivityQuest_7, ActivityQuest_11
-from tasks.explore.minigames.data import GUARDED_CHEST_CHALLENGE_TYPES
+from tasks.explore.minigames.data import GUARDED_CHEST_CHALLENGE_TYPES, minigame_specs
 from tasks.map.control.waypoint import GotoController, Waypoint
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import (
@@ -60,6 +60,13 @@ from tasks.map.world.world import DONE, FAILED, SKIP, RouteRun, World
 CHAIN_LOCKED_CHEST_SPAWNER = 50034
 CHAIN_ANCHOR_SPAWNERS = (8004014, 8004015, 8004016)
 CHAIN_ANCHOR_RADIUS = 75.0
+# 神圣宝箱 (challenge type 17): sealed until the 调查 of its lock, which stands in the same place. What stands around
+# has nothing to do with that: 109 times enemies were looked for there because no row was read (12-07 to 12-30), 10 of
+# them ended in a fight, none opened the chest
+SEALED_CHEST_TYPE = 17
+SEALED_CHEST_SPAWNER = 50040
+# Metres a chest seen on the way may be off its place: up to 2.2 at a sealed one, the next other chest is 4.6 away
+SEALED_CHEST_NEAR = 4.0
 CHAIN_ANCHOR_INTERACTIONS = [WorldInteraction_8001, WorldInteraction_2, WorldInteraction_39]
 ENERGY_DOOR_INTERACTIONS = [
     WorldInteraction_8001,
@@ -124,6 +131,22 @@ ENERGY_DOOR_GRAPHS = {
         },
     ),
 }
+
+
+@lru_cache(maxsize=None)
+def sealed_chest_positions(plane):
+    """
+    Args:
+        plane (int): Plane id
+
+    Returns:
+        tuple[tuple[float, float], ...]: World (x, z) of every 神圣宝箱 there, open or not
+    """
+    return tuple(
+        spec.object_world_pos(chest)[:2]
+        for spec in minigame_specs(plane=plane, types=(SEALED_CHEST_TYPE,))
+        for chest in spec.objects_by_spawner(SEALED_CHEST_SPAWNER)
+    )
 
 
 def energy_door_graph_for_target(plane_id: int, object_id: int):
@@ -780,7 +803,9 @@ class ChestOpen(WorldInteract, World):
                     logger.info(f'Chain-locked chest opened at {stop} after releasing nearby chain anchors')
                     self.chest_count += 1
                     return DONE
-                if hasattr(self, 'field_fight'):
+                if self.is_sealed_chest_stop(stop):
+                    logger.info(f'Chest at {stop}: a 神圣宝箱, its lock is opened first, no fight')
+                elif hasattr(self, 'field_fight'):
                     # Visible chest right at our level with no interaction row is commonly red-sealed by a
                     # nearby monster camp: clear guarding enemies safely (FieldWorldGuard protects all shinies/kibos),
                     # walk back to the chest coordinate, and retry opening it.
@@ -803,6 +828,18 @@ class ChestOpen(WorldInteract, World):
                             return DONE
         logger.warning(f'Chest at {stop}: {ind} but no row, out of reach')
         return FAILED
+
+    def is_sealed_chest_stop(self, stop):
+        """
+        Args:
+            stop (RouteStop): Of a chest, with or without a target: one seen on the way has none
+
+        Returns:
+            bool: If the chest there is a 神圣宝箱
+        """
+        plane = getattr(stop.target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        return bool(plane) and any(
+            math.dist(stop.position, chest) <= SEALED_CHEST_NEAR for chest in sealed_chest_positions(int(plane)))
 
     def _unlock_chain_chest_anchors(self, stop) -> bool:
         """
