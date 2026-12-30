@@ -16,6 +16,10 @@ MENU_GOTO_TECH = Asset(
             area=(205, 664, 250, 684), color=(73, 74, 73)
             # source='~160505_menu.webp'
         ),
+        Template(
+            lang='jp', area=(206, 663, 246, 685), color=(84, 85, 85)
+            # source='~jp_menu_tech.webp'
+        ),
     )
 )
 # 家园心得: the title over the scene

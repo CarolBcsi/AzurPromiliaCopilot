@@ -407,12 +407,20 @@ class WorldLaunch(Launch):
         return super().render()
 
 
+def house_page():
+    """The loading screen with a picture that changes, the logo of the house on a light band below it (JP 12-30)"""
+    page = np.full((720, 1280, 3), 240, np.uint8)
+    page[:492] = (60, 110, 90)
+    page[592:648, 556:724] = image_load(os.path.join(ROOT, 'assets/base/page/LOADING_HOUSE.webp'))
+    return page
+
+
 class SlowLaunch(WorldLaunch):
     """The loading screen of the world stands for a while before it, as on a slow device"""
 
     def __init__(self, clock, file, seconds, dialog=False):
         super().__init__(clock, 'base/world_day.webp')
-        self.frames['loading'] = image_load(os.path.join(ROOT, 'collection', file))
+        self.frames['loading'] = house_page() if file == 'house' else image_load(os.path.join(ROOT, 'collection', file))
         if dialog:
             # Its card alone, the emblem below it stays sharp
             shown = image_load(os.path.join(ROOT, 'collection/base/popup_confirm.webp'))
@@ -468,9 +476,10 @@ class TestWorldReached:
             return clock.now - device.world_since, reads
         return run
 
-    @pytest.mark.parametrize('file', ['base/loading_world.webp', 'base/jp_loading_world.webp'])
+    @pytest.mark.parametrize('file', ['base/loading_world.webp', 'base/jp_loading_world.webp', 'house'])
     def test_nothing_is_read_while_the_world_loads(self, login, file):
-        # JP 12-25: 2 min of OCR in one login, on a tip that changes, and up to 5 s late on the world
+        # JP 12-25: 2 min of OCR in one login, on a tip that changes, and up to 5 s late on the world.
+        # JP 12-30: the same on the other loading screen
         seconds, reads = login(file, loading=90)
         assert 'title' in reads and 'loading' not in reads and 'world' not in reads
         assert 3 <= seconds < 5
@@ -478,6 +487,7 @@ class TestWorldReached:
     def test_a_dialog_over_the_loading_screen_is_handled(self, login):
         # Another device logged in, the connection is lost: not only after the 300 s of a login that hangs
         login('base/jp_loading_world.webp', loading=20, dialog=True)
+        login('house', loading=20, dialog=True)
 
     @pytest.mark.parametrize('file, lang', [
         ('base/world_day.webp', 'cn'),

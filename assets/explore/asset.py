@@ -303,6 +303,10 @@ MG_CLOUD_PAUSED = Asset(
             area=(596, 342, 683, 361), color=(196, 196, 199)
             # source='~cloud_pause_masked.webp'
         ),
+        Template(
+            lang='jp', area=(574, 340, 699, 363), color=(206, 207, 207)
+            # source='~jp_mg_pause.webp'
+        ),
     )
 )
 # 浮云 horn seen edge-on
@@ -384,6 +388,10 @@ MG_CLOUD_RESUME = Asset(
         Template(
             area=(849, 449, 925, 474), color=(107, 108, 109)
             # source='~cloud_pause_masked.webp'
+        ),
+        Template(
+            lang='jp', area=(845, 448, 927, 473), color=(112, 114, 114)
+            # source='~jp_mg_pause.webp'
         ),
     )
 )

@@ -11,7 +11,7 @@ from alasio.logger import logger
 from assets.login.asset import (
     LOGIN_AGE_RATING, LOGIN_DOWNLOAD_FAILED, LOGIN_DOWNLOAD_RETRY, LOGIN_START, LOGIN_UPDATE_CHECK,
     LOGIN_UPDATE_CONFIRM)
-from assets.base.page.asset import LOADING_WORLD
+from assets.base.page.asset import LOADING_HOUSE, LOADING_WORLD
 from assets.base.popup.asset import POPUP_CLOSE, POPUP_CONFIRM
 from module.base.button import ClickButton
 from module.base.frames import save_frame
@@ -627,7 +627,7 @@ class Login(UI):
             # The world comes up, after the resources and the title page: nothing to press or to read until it is there.
             # Its tip was read as the progress of an update and as an overlay (JP 12-25: 2 min of OCR in one login)
             # A dialog over it (connection lost, another device) is answered, in case the game does not blur the emblem
-            if self.appear(LOADING_WORLD) and not is_dialog(self.device.image):
+            if (self.appear(LOADING_WORLD) or self.appear(LOADING_HOUSE)) and not is_dialog(self.device.image):
                 update_timer.reset()
                 title_timer.clear()
                 continue
