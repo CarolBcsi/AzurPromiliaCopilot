@@ -54,6 +54,19 @@ TOLD_DIFFER = 40
 TOLD_PX = 40
 TOLD_SURE = 25
 TOLD_LEAD = 1.6
+# Where the sprites stand: on 23 lists (570 kibo of 130 species) the middle of a sprite was 48 to 59 px from the left of
+# its cell window, its feet 62 to 75 px from the top. Looked at as far as here, in px
+STAND_X = (44, 64)
+STAND_Y = (58, 78)
+# house_scores(): the picture at a quarter of its size with every sprite, then the best ones around their best place at
+# half and at full size. Sprites kept, how far behind the best one, and the px around the place on each of the two
+STAND_STEPS = ((2, 60, 0.6, 1), (1, COARSE_KEEP, 0.25, 2))
+# The label: a name stands light on a dark pill, 家园中 and 骑乘中 (JP 農園内, 騎乗中) dark on a light one. Share of the
+# px that are light, and dark: 0.48-0.61 and 0.02-0.08 on 188 busy ones, 0-0.28 and 0.33 or more on 940 names
+LABEL_HALF = (34, 9)
+LABEL_LIGHT, LABEL_DARK = 185, 110
+LABEL_BUSY = (0.4, 0.2)
+LABEL_NAME = (0.34, 0.25)
 HOME_WORDS = ('家园',)
 RIDE_WORDS = ('骑乘',)
 
@@ -185,14 +198,29 @@ def label_candidates(text: str, names: Dict[int, str]) -> List[int]:
     return near + share2
 
 
+def sure_of(scores: Sequence[Tuple[float, int]], sure: float = SPRITE_SURE) -> int:
+    """
+    Args:
+        scores: (match, species) of all sprites, best first
+        sure: The match it has to have
+
+    Returns:
+        int: The species of the picture, the lowest id of twins, 0 if it is not clear
+    """
+    if scores and scores[0][0] >= sure and _same_name_lead(scores, fighters()) >= SPRITE_MARGIN:
+        return _twin_pick(scores[0][1], ())
+    return 0
+
+
 def identify(window: np.ndarray, text: str, names: Optional[Dict[int, str]] = None,
-             scale: float = CELL_SPRITE_SCALE) -> Tuple[int, float]:
+             scale: float = CELL_SPRITE_SCALE, scores: Sequence[Tuple[float, int]] = ()) -> Tuple[int, float]:
     """
     The species of a cell from its sprite, the label narrowing the candidates first.
 
     Args:
         window: the area of the cell's sprite
         text: the label read with 显示名字 on ('' when blurred away, 家园中 / 骑乘中 for a busy kibo)
+        scores: of house_scores(), all sprites are searched here only if they do not tell it
 
     Returns:
         (species id, match), (0, match) if unsure
@@ -201,13 +229,125 @@ def identify(window: np.ndarray, text: str, names: Optional[Dict[int, str]] = No
     clean = '' if label_busy(text) else text
     narrowed = label_candidates(clean, names)
     if narrowed:
-        scores = sprite_scores(window, narrowed, scale)
-        if scores and scores[0][0] >= SPRITE_SURE and (len(narrowed) == 1 or _same_name_lead(scores, names) >= 0.03):
-            return _twin_pick(scores[0][1], narrowed), scores[0][0]
+        near = sprite_scores(window, narrowed, scale)
+        if near and near[0][0] >= SPRITE_SURE and (len(narrowed) == 1 or _same_name_lead(near, names) >= 0.03):
+            return _twin_pick(near[0][1], narrowed), near[0][0]
+    if scores and sure_of(scores):
+        return _twin_pick(scores[0][1], narrowed), scores[0][0]
     scores = sprite_scores(window, names, scale)
     if scores and scores[0][0] >= SPRITE_SURE and _same_name_lead(scores, names) >= SPRITE_MARGIN:
         return _twin_pick(scores[0][1], narrowed), scores[0][0]
     return 0, scores[0][0] if scores else 0.0
+
+
+@lru_cache(maxsize=4)
+def _sprite_matrix(scale: float):
+    """
+    All sprites as rows of one matrix, each with its feet in the middle of the last line: (species, height, width,
+    sprite without its mean colour (0 outside its mask) / its length, mask / its number of px).
+    """
+    idents = [i for i in fighters() if _template(i, scale) is not None]
+    sprites = [_template(i, scale) for i in idents]
+    height = max(rgb.shape[0] for rgb, _ in sprites)
+    width = max(rgb.shape[1] for rgb, _ in sprites)
+    colours = np.zeros((len(idents), height, width, 3), np.float32)
+    masks = np.zeros((len(idents), height, width), np.float32)
+    for n, (rgb, mask) in enumerate(sprites):
+        h, w = rgb.shape[:2]
+        x = (width - w) // 2
+        inside = mask[:, :, 0] > 0
+        plain = rgb.astype(np.float32) * inside[..., None]
+        plain -= plain.sum(axis=(0, 1)) / inside.sum() * inside[..., None]
+        colours[n, height - h:, x:x + w] = plain / max(float(np.sqrt((plain ** 2).sum())), 1e-6)
+        masks[n, height - h:, x:x + w] = inside
+    return idents, height, width, colours.reshape(len(idents), -1), masks.reshape(len(idents), -1)
+
+
+def _patches(picture: np.ndarray, ys: np.ndarray, xs: np.ndarray, height: int, width: int) -> np.ndarray:
+    """The parts of a picture whose feet stand at (y, x): (*ys.shape, height, width, 3), float"""
+    views = np.lib.stride_tricks.sliding_window_view(picture, (height, width), axis=(0, 1))
+    return np.moveaxis(views[ys - height, xs - width // 2], -3, -1).astype(np.float32)
+
+
+def _masked_match(patches: np.ndarray, colours: np.ndarray, masks: np.ndarray, product: str) -> np.ndarray:
+    """
+    TM_CCOEFF_NORMED with a mask, (sprites, patches).
+
+    Args:
+        patches: (patches, height, width, 3), or (sprites, patches, height, width, 3)
+        colours: (sprites, height * width * 3) of _sprite_matrix()
+        masks: (sprites, height * width)
+        product: 'every' sprite with every patch, or each with its 'own' patches
+    """
+    flat = patches.reshape(*patches.shape[:-3], -1)
+    plane = patches.reshape(*patches.shape[:-3], -1, 3)
+
+    def put(sprites, parts):
+        if product == 'every':
+            return sprites @ parts.T
+        return np.matmul(parts, sprites[:, :, None])[:, :, 0]
+
+    top = put(colours, flat)
+    spread = put(masks, (plane ** 2).sum(axis=-1))
+    count = masks.sum(axis=1, keepdims=True)
+    for channel in range(3):
+        spread = spread - put(masks, plane[..., channel]) ** 2 / count
+    return np.where(spread > 1, top / np.sqrt(np.maximum(spread, 1)), 0)
+
+
+def house_scores(image: np.ndarray, cells: Sequence[Tuple[int, int]],
+                 scale: float = CELL_SPRITE_SCALE) -> Dict[Tuple[int, int], List[Tuple[float, int]]]:
+    """
+    The sprites of a whole house in one go. sprite_scores() does it cell by cell with a call for each sprite, 600 cells
+    took 4 minutes on a busy host (12-30). The kibo stand at one place of their cells, so each sprite is laid on the few
+    places where it can be, all of them in one product of matrices.
+
+    Args:
+        image: Screenshot, RGB
+        cells: (row, col) of those with a kibo
+        scale: of the sprites
+
+    Returns:
+        dict[tuple, list[tuple]]: cell -> (match, species) as sprite_scores() has them, best first
+    """
+    if not cells:
+        return {}
+    corner = {(r, c): (cell_xy(r, c)[1] - CELL_SPRITE_TOP, cell_xy(r, c)[0] - CELL_SPRITE_HALF) for r, c in cells}
+    # Room for the widest sprite, a multiple of the first step
+    pad = 40
+    high, wide = CELL_SPRITE_TOP + CELL_SPRITE_BOTTOM + pad, 2 * CELL_SPRITE_HALF + pad
+    pictures = {n: image[y - pad:y + high, x - pad:x + wide] for n, (y, x) in corner.items()}
+
+    def picture(cell, step):
+        part = pictures[cell]
+        if step == 1:
+            return part
+        return cv2.resize(part, (part.shape[1] // step, part.shape[0] // step), interpolation=cv2.INTER_AREA)
+
+    step = 4
+    idents, height, width, colours, masks = _sprite_matrix(scale / step)
+    ys, xs = (axis.ravel() for axis in np.meshgrid(
+        np.arange((pad + STAND_Y[0]) // step, (pad + STAND_Y[1]) // step + 1),
+        np.arange((pad + STAND_X[0]) // step, (pad + STAND_X[1]) // step + 1), indexing='ij'))
+    patches = np.concatenate([_patches(picture(cell, step), ys, xs, height, width) for cell in cells])
+    match = _masked_match(patches, colours, masks, 'every').reshape(len(idents), len(cells), len(ys))
+    out = {}
+    for n, cell in enumerate(cells):
+        best, place = match[:, n].max(axis=1), match[:, n].argmax(axis=1)
+        y, x, before, lines = ys[place], xs[place], step, np.arange(len(idents))
+        for size, keep, behind, near in STAND_STEPS:
+            order = np.argsort(-best)[:keep]
+            order = order[best[order] >= best[order[0]] - behind]
+            lines, y, x = lines[order], y[order] * before // size, x[order] * before // size
+            _, height, width, colours, masks = _sprite_matrix(scale / size)
+            move = np.arange(-near, near + 1)
+            down, right = (axis.ravel() for axis in np.meshgrid(move, move, indexing='ij'))
+            around = _patches(picture(cell, size), y[:, None] + down, x[:, None] + right, height, width)
+            found = _masked_match(around, colours[lines], masks[lines], 'own')
+            best, place = found.max(axis=1), found.argmax(axis=1)
+            y, x, before = y + down[place], x + right[place], size
+        out[cell] = sorted(((float(b), idents[k]) for b, k in zip(best, lines)), reverse=True)
+    return out
 
 
 def told_apart(window: np.ndarray, ident: int, others: Sequence[int], scale: float = CELL_SPRITE_SCALE) -> int:
@@ -344,6 +484,23 @@ def slot_shows(image: np.ndarray, slot: int, name: str) -> bool:
     best = max((s for scale in (0.6, SLOT_SPRITE_SCALE) for s, _ in sprite_scores(window, wanted, scale, coarse=0)),
                default=0.0)
     return best >= SLOT_EDITED_SURE
+
+
+def label_shown(image: np.ndarray, row: int, col: int) -> str:
+    """
+    What the label of a cell is, by its colours, without reading it.
+
+    Returns:
+        str: 'busy' for 家园中 or 骑乘中, 'name' for a name, '' if it looks like neither
+    """
+    x, y = cell_xy(row, col)
+    dx, dy = LABEL_HALF
+    label = image[y - dy:y + dy + 1, x - dx:x + dx + 1]
+    light = float((label.min(axis=2) > LABEL_LIGHT).mean())
+    dark = float((label.max(axis=2) < LABEL_DARK).mean())
+    if light >= LABEL_BUSY[0] and dark <= LABEL_BUSY[1]:
+        return 'busy'
+    return 'name' if light <= LABEL_NAME[0] and dark >= LABEL_NAME[1] else ''
 
 
 def label_busy(text: str) -> str:

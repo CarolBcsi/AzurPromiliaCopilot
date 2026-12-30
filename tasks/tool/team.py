@@ -1144,12 +1144,15 @@ class TeamSet(World):
         names = team_picker.fighters()
         out = []
         matches = {}
+        scores = team_picker.house_scores(image, [
+            cell for cell in cells if identify_home or team_picker.label_busy(texts[cell]) != 'home'])
         for r, c in cells:
             busy = team_picker.label_busy(texts[(r, c)])
             if busy == 'home' and not identify_home:
                 out.append(Owned(house, r, c, '', 0, home=True))
                 continue
-            species, matches[(r, c)] = team_picker.identify(windows[(r, c)], texts[(r, c)], names)
+            species, matches[(r, c)] = team_picker.identify(windows[(r, c)], texts[(r, c)], names,
+                                                                 scores=scores.get((r, c), ()))
             if not species and own:
                 # The squad's own kibo are lit and dimmed in its list: told by the slots it fills, at their level
                 species = team_picker.identify_own(windows[(r, c)], levels.get((r, c), 0), own, names,
