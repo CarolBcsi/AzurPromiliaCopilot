@@ -1010,7 +1010,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             # The restart link is lower when a second objective is present. Never press it.
             challenge = (check_challenge and self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75)
                          and get_button(MG_SUBMAP_RESTART).match_template(
-                             self.device.image, search=(16, 282, 140, 372), similarity=0.70))
+                             self.device.image, search=(16, 282, 140, 372)))
             seen = bool(seen or fighting or challenge)
             if fighting and not fought:
                 fought = True

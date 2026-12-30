@@ -7,113 +7,59 @@
 # score on a scene
 
 # weak: the background behind it changes on the screenshots we have, and it is lost on some scenes
-weak abyss/combat/ABYSS_APPROACH found on 18 pictures; 0.15 on sky
-weak affinity/AFFINITY_CHECK found on 9 pictures, 6 more by its glyph; 0.50 on purple
 weak affinity/AFFINITY_CHECK.2 found on 6 pictures, 9 more by its glyph; 0.64 on flowers
-weak affinity/GIFT_PANEL_CHECK found on 10 pictures, 1 more by its glyph; 0.19 on sky
-weak base/page/LOADING_WORLD found on 14 pictures; 0.08 on sky
-weak base/page/MAIN_CHAT found on 1758 pictures; 0.30 on sky
+weak base/page/MAIN_CHAT found on 1798 pictures by its glyph, 40 more than by its light; 0.11 on sky
 weak base/page/MENU_BACK found on 145 pictures, 33 more by its glyph; 0.84 on purple
-weak base/popup/GET_REWARD found on 9 pictures, none missed; 0.26 on sky
-weak chest/CHEST_INDICATOR found on 10 pictures; 0.51 on sky
-weak combat/finish/CRISIS_MVP_SMALL found on 9 pictures; 0.18 on purple
-weak combat/prepare/CHEST_STAMINA_ICON found on 5 pictures; 0.23 on sky
-weak combat/prepare/STAMINA_ICON found on 34 pictures
-weak combat/prepare/STAMINA_ICON.2 found on 16 pictures; 0.21 on sky
-weak combat/state/COMBAT_APPROACH found on 31 pictures; 0.18 on sky
-weak combat/state/COMBAT_AUTO_OFF found on 20 pictures, none missed; 0.24 on purple
-weak combat/state/COMBAT_AUTO_ON found on 20 pictures, none missed; 0.24 on sky
-weak combat/state/COMBAT_CHEST_GOAL found on 7 pictures; 0.10 on sky
-weak combat/state/COMBAT_COMBO found on 106 pictures; 0.43 on purple
-weak combat/state/COMBAT_FIGHTING found on 12 pictures, none missed; 0.49 on purple
-weak combat/state/COMBAT_STANDBY found on 61 pictures, none missed; 0.37 on sky
-weak combat/state/COMBAT_STANDBY.jp found on 26 pictures, none missed; 0.34 on sky
-weak combat/state/CUTSCENE_SKIP found on 9 pictures, none missed; 0.11 on sky
-weak combat/team/ACTIVE_1 found on 857 pictures, 12 more by its glyph; 0.57 on sky
-weak combat/team/ACTIVE_3 found on 332 pictures; 0.57 on sky
-weak combat/team/SLOT_1 found on 961 pictures; 0.42 on sky
-weak combat/team/SLOT_2 found on 1102 pictures; 0.43 on sky
-weak combat/team/SLOT_2.jp found on 181 pictures, 16 more by its glyph; 0.51 on sky
-weak combat/team/SLOT_2.jp.2 found on 1053 pictures, none missed; 0.54 on sky
-weak combat/team/SLOT_3 found on 1240 pictures; 0.45 on sky
-weak combat/team/SLOT_3.jp.2 found on 108 pictures; 0.46 on sky
+weak chest/CHEST_INDICATOR on a flat scene like anything, 0.81: chest_indicators asks for contrast as well; 0.51 on sky
 weak daily/ROW_CLAIM.jp found on 6 pictures, none missed; 0.47 on purple
-weak dungeon/page/MAIN_QUEST_CHECK.2 found on 3 pictures; 0.48 on purple
-weak dungeon/page/MAIN_QUEST_CHECK.3 found on 4 pictures; 0.50 on flowers
-weak dungeon/page/MAIN_QUEST_CHECK.4 found on 2 pictures; 0.50 on flowers
-weak dungeon/page/MAIN_QUEST_CHECK.5 found on 3 pictures; 0.53 on purple
-weak event/delivery/DELIVERY_LOCK found on 8 pictures; 0.60 on sky
 weak event/sim/SIM_BACK found on 160 pictures
-weak event/sim/SIM_COIN found on 4 pictures; 0.24 on sky
-weak event/sim/SIM_ENDLESS_APPLY.2 found on 4 pictures; 0.75 on purple
-weak event/sim/SIM_ENDLESS_GO found on 3 pictures; 0.37 on sky
-weak event/sim/SIM_GUILD_CHECK found on 19 pictures; 0.57 on purple
-weak event/sim/SIM_OUTING_CHECK.2 found on 4 pictures, none missed; 0.61 on purple
-weak event/sim/SIM_TEXT_BUTTON.2 found on 4 pictures; 0.64 on purple
-weak event/sim/SIM_TRAIN_CHECK.2 found on 4 pictures; 0.74 on sky
-weak event/stage/EVENT_STAGE_CHECK found on 15 pictures; 0.17 on sky
-weak explore/MG_CHALLENGE_CHECK found on 6 pictures, none missed; 0.44 on purple
-weak explore/MG_RESCUE_ESCORT found on 20 pictures; 0.19 on sky
-weak explore/MG_RESCUE_GOAL found on 20 pictures; 0.25 on sky
-weak explore/MG_STRONGHOLD_TREASURE found on 4 pictures; 0.20 on sky
-weak explore/MG_SUBMAP_RESTART found on 41 pictures; 0.17 on sky
-weak explore/marker/MG_MARKER_COMPLETE found on 56 pictures; 0.65 on sky
-weak explore/marker/MG_MARKER_COMPLETE.2 found on 69 pictures; 0.69 on sky
-weak explore/marker/MG_MARKER_PENDING found on 102 pictures; 0.70 on sky
-weak explore/mole/MG_MOLE_GOAL found on 29 pictures; 0.11 on sky
+weak explore/mole/MG_MOLE_GOAL found on 56 of 57 pictures by its glyph, 27 more than by its light; 0.06 on sky
 weak explore/mole/MG_MOLE_UNLOCKED found on 158 pictures; 0.17 on purple
 weak freebies/EVENT_TAB_DOT found on 17 pictures; 0.64 on sky
-weak freebies/MENU_GOTO_ACHIEVEMENT found on 24 pictures, none missed; 0.66 on purple
-weak freebies/MENU_GOTO_ACHIEVEMENT.jp found on 14 pictures, none missed; 0.58 on purple
-weak freebies/MENU_GOTO_MAIL found on 39 pictures, none missed; 0.73 on sky
-weak freebies/MENU_GOTO_SHOP found on 25 pictures, none missed; 0.50 on purple
-weak grow/character/TEAM_BADGE_1.jp over the 3D scene, cut 12-30 for JP
-weak grow/character/TEAM_BADGE_2.jp over the 3D scene, cut 12-30 for JP
-weak grow/character/TEAM_BADGE_3 found on 31 pictures; 0.58 on sky
-weak grow/character/TEAM_BADGE_3.jp over the 3D scene, cut 12-30 for JP
-weak grow/kibo/TEAM_CHECK found on 15 pictures; 0.59 on purple
-weak grow/kibo/TEAM_CHECK.jp found on 12 pictures; 0.13 on sky
-weak home/hatch/HATCH_NEST found on 16 pictures, 120 more by its glyph; 0.29 on sky
-weak home/hub/MENU_GOTO_HOME found on 23 pictures, none missed; 0.55 on purple
 weak home/hub/MENU_GOTO_HOME.2 found on 23 pictures, 2334 more by its glyph
-weak home/hub/MENU_GOTO_HOME.jp found on 14 pictures, none missed; 0.56 on flowers
 weak home/produce/PANEL_MATERIAL_STAR found on 661 pictures
-weak home/produce/PANEL_MIN found on 63 pictures, none missed; 0.64 on sky
-weak home/scene/SCENE_CHECK found on 61 pictures, none missed; 0.39 on purple
-weak home/scene/SEED_SHOP_CHECK found on 14 pictures; 0.10 on sky
-weak kibo/card/CARD_SMALL found on 72 pictures; 0.15 on sky
 weak kibo/catch/LOCK_BONUS found on 12 pictures; 0.14 on sky
 weak kibo/catch/LOCK_BONUS.2 found on 14 pictures; 0.17 on sky
 weak kibo/catch/LOCK_BONUS.3 found on 18 pictures; 0.18 on purple
 weak kibo/catch/RATE_SIGN with LOCK_BONUS beside it: 183 of 193 locks on 1480 pictures, no false one; 0.56 on sky
 weak kibo/catch/RATE_SIGN.jp with LOCK_BONUS beside it: 94 of 97 locks on 1124 pictures, the other 3 fading, no false one; 0.19 on sky
-weak kibo/catch/STARLINK_ENTER found on 15 pictures; 0.09 on sky
 weak kibo/catch/STARLINK_EXIT.2 found on 80 pictures
-weak kibo_grow/TRAIN_HELP found on 40 pictures, 62 more by its glyph; 0.65 on purple
 weak kiboduel/DUEL_MAP_CHECK found on 6 pictures, 2 more by its glyph; 0.62 on purple
-weak map/bigmap/BIGMAP_EXPLORE found on 55 pictures, none missed; 0.26 on sky
-weak map/bigmap/BIGMAP_PLANE_100000 found on 48 pictures, none missed; 0.48 on sky
-weak map/bigmap/BIGMAP_PLANE_100000.jp found on 28 pictures, none missed; 0.40 on sky
-weak map/bigmap/BIGMAP_PLANE_101000 found on 26 pictures, none missed
-weak map/bigmap/BIGMAP_PLANE_200000 found on 2 pictures, none missed
 weak map/control/FLY_DOWN found on 43 pictures; 0.14 on sky
 weak map/control/FLY_UP found on 43 pictures; 0.13 on sky
-weak redeem/MENU_GOTO_SETTINGS found on 37 pictures, none missed; 0.73 on purple
-weak shop/world/BATCH_BUY_OFF found on 34 pictures, 3 more by its glyph; 0.88 on flowers
-weak shop/world/WORLD_SHOP_CLOSE found on 778 pictures, 49 more by its glyph; 0.72 on purple
 weak story/STORY_NEXT found on 10 pictures, none missed; 0.26 on sky
-weak story/STORY_SKIP found on 9 pictures, none missed; 0.13 on sky
-weak story/STORY_SKIP.jp found on 10 pictures, none missed; 0.12 on sky
-weak stroll/STROLL_SCAN found on 1447 pictures; 0.21 on sky
+weak stroll/STROLL_SCAN found on 1468 pictures by its glyph, 21 more than by its light; 0.25 on sky
 weak team/BADGE_1 found on 19 pictures; 0.50 on purple
-weak team/KIBO_PICK_CHECK found on 16 pictures; 0.18 on sky
-weak team/QUICK_TEAM_CLOSE found on 742 pictures, 75 more by its glyph; 0.67 on purple
 weak training/TRAINING_BACK found on 159 pictures
-weak trial/LEVEL_PAGE_2.jp found on 6 pictures; 0.37 on flowers
-weak trial/MAP_LEVEL_1 found on 18 pictures; 0.45 on purple
-weak trial/MAP_LEVEL_2 found on 7 pictures; 0.43 on purple
-weak trial/MAP_LEVEL_2.jp found on 20 pictures; 0.53 on flowers
-weak trial/TRIAL_AUTO_EXIT found on 4 pictures, none missed; 0.57 on purple
+
+# gap: lost on some scenes, but its similarity lies between the lowest of it on all backgrounds seen and the highest of
+# anything else, both numbers behind it (12-30, 6500 screenshots). For text with an outline or a plate of its own, where
+# the glyph alone says too little
+gap abyss/combat/ABYSS_APPROACH text with its own outline; 66 pictures from 0.79 on, anything else up to 0.40
+gap affinity/GIFT_PANEL_CHECK 11 pictures from 0.82 on, anything else up to 0.44
+gap base/page/LOADING_WORLD it fades; 15 pictures from 0.82 on, anything else up to 0.52
+gap base/popup/GET_REWARD 9 pictures from 0.95 on, anything else up to 0.30
+gap combat/state/COMBAT_APPROACH text with its own outline; 64 pictures from 0.85 on, anything else up to 0.51
+gap combat/state/COMBAT_CHEST_GOAL text with its own outline; 8 pictures from 0.81 on, anything else up to 0.36
+gap explore/MG_SUBMAP_RESTART colored text with its own outline; 157 of 158 pictures from 0.52 on, anything else up to 0.45
+gap grow/character/TEAM_BADGE_1.jp white ring and dark disc of its own; from 0.88 on, anything else up to 0.71
+gap grow/character/TEAM_BADGE_2.jp white ring and dark disc of its own; from 0.87 on, anything else up to 0.65
+gap grow/character/TEAM_BADGE_3 white ring and dark disc of its own; 33 pictures from 0.83 on, anything else up to 0.61
+gap grow/character/TEAM_BADGE_3.jp white ring and dark disc of its own; from 0.85 on, anything else up to 0.61
+gap home/scene/SEED_SHOP_CHECK 14 pictures from 0.89 on, anything else up to 0.47
+gap map/bigmap/BIGMAP_PLANE_100000 50 pictures from 0.84 on, anything else up to 0.48
+gap map/bigmap/BIGMAP_PLANE_100000.jp 28 pictures from 0.91 on, anything else up to 0.67
+gap map/bigmap/BIGMAP_PLANE_101000 50 pictures from 0.64 on, anything else up to 0.40
+gap map/bigmap/BIGMAP_PLANE_200000 8 pictures from 0.76 on, anything else up to 0.58
+gap team/KIBO_PICK_CHECK 16 pictures from 0.86 on, anything else up to 0.59
+gap trial/TRIAL_AUTO_EXIT 5 pictures from 0.85 on, anything else up to 0.46
+
+# unmatched: no appear() or match looks for it, only its place is tapped or a detector takes its picture
+unmatched combat/state/COMBAT_COMBO compared by its gold by is_combo
+unmatched explore/marker/MG_MARKER_COMPLETE marker.py compares its least channel
+unmatched explore/marker/MG_MARKER_COMPLETE.2 marker.py compares its least channel
+unmatched explore/marker/MG_MARKER_PENDING marker.py compares its least channel
+unmatched kibo/catch/STARLINK_ENTER only tapped
 
 # once: lost on some scenes, only one or two screenshots of it to tell whether its background changes
 once abyss/combat/ABYSS_APPROACH.jp
@@ -144,14 +90,12 @@ once combat/state/COMBAT_APPROACH.jp
 once combat/state/COMBAT_APPROACH.jp.2
 once combat/state/COMBAT_CHEST_GOAL.jp
 once combat/state/COMBAT_TAKEOVER
-once daily/ROW_CLAIM
 once daily/ROW_GOTO
 once daily/ROW_GOTO.2
 once daily/ROW_GOTO.jp
 once dungeon/page/DUNGEON_TAB_BOSS
 once dungeon/page/MAIN_QUEST_CARD_LOCK
 once dungeon/page/MAIN_QUEST_CHAPTER_LOCK
-once dungeon/page/MAIN_QUEST_CHECK
 once dungeon/page/MAIN_QUEST_CHECK.jp
 once event/shop/EVENT_SHOP_CHECK.jp
 once event/sim/SIM_CARD_START
@@ -286,7 +230,6 @@ once trial/TRIAL_AUTO_EXIT.jp
 panel abyss/combat/ABYSS_DEFEAT
 panel abyss/stage/ABYSS_STAGE_LOCK
 panel abyss/stage/ABYSS_STAR_DARK
-panel affinity/AFFINITY_CHECK.jp
 panel affinity/GIFT_PANEL_CHECK.jp
 panel base/page/MENU_CHECK
 panel base/page/MENU_CHECK.jp
@@ -296,9 +239,27 @@ panel base/popup/GUIDE_CARD_CLOSE
 panel battle_pass/MENU_GOTO_BATTLE_PASS
 panel battle_pass/MENU_GOTO_BATTLE_PASS.jp
 panel codex/shop/SHOP_CHECK
+panel combat/finish/CRISIS_MVP_SMALL opaque picture, none missed
 panel combat/finish/CRISIS_STATISTICS
 panel combat/finish/DEFEAT_CHECK
+panel combat/prepare/CHEST_STAMINA_ICON opaque icon, none missed
 panel combat/prepare/DIFFICULTY_LOCK
+panel combat/prepare/STAMINA_ICON opaque icon; from 0.79 on, anything else up to 0.51
+panel combat/prepare/STAMINA_ICON.2 opaque icon; from 0.87 on, anything else up to 0.69
+panel combat/state/COMBAT_AUTO_OFF dark disc of its own; from 0.96 on, anything else up to 0.88
+panel combat/state/COMBAT_AUTO_ON dark disc of its own; from 0.96 on, anything else up to 0.62
+panel combat/state/COMBAT_FIGHTING banner of its own, none missed
+panel combat/state/COMBAT_STANDBY blue banner of its own, 61 pictures, none missed
+panel combat/state/COMBAT_STANDBY.jp blue banner of its own, 26 pictures, none missed
+panel combat/state/CUTSCENE_SKIP dark pill of its own, 9 pictures, none missed
+panel combat/team/ACTIVE_1 dark disc of its own; none missed on 1460 pictures of the HUD
+panel combat/team/ACTIVE_3 dark disc of its own; none missed on 1460 pictures of the HUD
+panel combat/team/SLOT_1 dark disc of its own; none missed on 1460 pictures of the HUD
+panel combat/team/SLOT_2 dark disc of its own; none missed on 1460 pictures of the HUD
+panel combat/team/SLOT_2.jp.2 dark disc of its own; none missed on 1460 pictures of the HUD
+panel combat/team/SLOT_2.jp dark disc of its own; none missed on 1460 pictures of the HUD
+panel combat/team/SLOT_3 dark disc of its own; none missed on 1460 pictures of the HUD
+panel combat/team/SLOT_3.jp.2 dark disc of its own; none missed on 1460 pictures of the HUD
 panel combat/team/SLOT_3.jp
 panel daily/ACTIVITY_CHECK
 panel daily/MENU_GOTO_ACTIVITY
@@ -309,12 +270,24 @@ panel event/delivery/DELIVERY_CHECK
 panel event/delivery/DELIVERY_DONE
 panel event/delivery/DELIVERY_GOTO
 panel event/delivery/DELIVERY_GOTO.jp
+panel event/delivery/DELIVERY_LOCK tile of its own, none missed
 panel event/shop/EVENT_SHOP_CHECK
+panel event/sim/SIM_COIN opaque icon, none missed
+panel event/sim/SIM_ENDLESS_APPLY.2 button of its own, none missed
+panel event/sim/SIM_ENDLESS_GO button of its own, none missed
+panel event/sim/SIM_GUILD_CHECK button of its own, none missed
+panel event/sim/SIM_OUTING_CHECK.2 button of its own, none missed
 panel event/sim/SIM_RUN_CHECK.2
 panel event/sim/SIM_SOUL_SKIP
 panel event/sim/SIM_TEAM_CLOSE.2
+panel event/sim/SIM_TEXT_BUTTON.2 button of its own, none missed
+panel event/sim/SIM_TRAIN_CHECK.2 light panel of its own, none missed
 panel event/stage/EVENT_ROAD_CHECK
+panel event/stage/EVENT_STAGE_CHECK opaque icon, 15 pictures, none missed
 panel explore/MG_HERD_SCORE_PANEL
+panel explore/MG_RESCUE_ESCORT plate of its own, 20 pictures, none missed
+panel explore/MG_RESCUE_GOAL plate of its own, 20 pictures, none missed
+panel explore/MG_STRONGHOLD_TREASURE plate of its own, none missed
 panel freebies/ACHIEVEMENT_CHECK
 panel freebies/CODEX_REWARD.jp
 panel freebies/EVENT_GOTO_SIGNIN
@@ -348,6 +321,7 @@ panel home/food/FOOD_CHECK
 panel home/hatch/HATCH_EGG
 panel home/hatch/HATCH_IDLE
 panel home/hatch/HATCH_IDLE.jp
+panel home/hatch/HATCH_NEST opaque icon, none missed
 panel home/hub/HOME_CHECK
 panel home/hub/HOME_CHECK.jp
 panel home/hub/HOME_COLLECT_RANCH
@@ -358,14 +332,17 @@ panel home/hub/HOME_GOTO_FOOD.jp
 panel home/hub/HOME_GOTO_ORDER
 panel home/hub/HOME_GOTO_ORDER.jp
 panel home/produce/FORGE_IDLE
+panel home/produce/PANEL_MIN panel of its own, 63 pictures, none missed
 panel home/produce/PRODUCE_CHECK
 panel home/produce/PRODUCE_CHECK.jp
 panel home/ranch/HOME_GOTO_RANCH
 panel home/ranch/HOME_GOTO_RANCH.jp
 panel home/scene/DORM_CHECK
+panel home/scene/SCENE_CHECK panel of its own, 61 pictures, none missed
 panel kibo/box/RELEASE_MODE_CHECK
 panel kibo/box/RELEASE_PAGE_CANCEL
 panel kibo/card/CARD_BIG
+panel kibo/card/CARD_SMALL opaque icon, 72 pictures, none missed
 panel kibo/catch/LOCK_HP_HIGH
 panel kibo/catch/STARLINK_SUCCESS
 panel kibo_grow/MUTATION_RESULT
@@ -379,6 +356,7 @@ panel login/LOGIN_DOWNLOAD_RETRY.jp
 panel login/LOGIN_UPDATE_CONFIRM
 panel login/LOGIN_UPDATE_CONFIRM.jp
 panel map/bigmap/BIGMAP_BOSS_COUNT
+panel map/bigmap/BIGMAP_EXPLORE button of its own, 55 pictures, none missed
 panel map/bigmap/BIGMAP_PLANE_101000.jp
 panel map/control/MOUNT_ROULETTE_CHECK
 panel map/control/MOUNT_ROULETTE_SNACK
@@ -386,7 +364,10 @@ panel map/control/SNACK_BAG_CLOSE
 panel oculus/OCULUS_CLOSE
 panel redeem/SETTINGS_CHECK
 panel redeem/SETTINGS_CHECK.jp
+panel shop/world/BATCH_BUY_OFF opaque switch; 1.00, anything else up to 0.94
 panel shop/world/WORLD_SHOP_CHECK.2
+panel story/STORY_SKIP dark pill of its own, 9 pictures, none missed
+panel story/STORY_SKIP.jp dark pill of its own, 10 pictures, none missed
 panel story/quest/HANDIN_CLOSE
 panel team/BADGE_2
 panel team/KIBO_PICK_CHECK.jp
@@ -395,7 +376,10 @@ panel training/TRAINING_GO
 panel training/TRAINING_GO.jp
 panel trial/LEVEL_PAGE_1.jp
 panel trial/LEVEL_PAGE_3.jp
+panel trial/MAP_LEVEL_1 plate of its own, 18 pictures, none missed
 panel trial/MAP_LEVEL_1.jp
+panel trial/MAP_LEVEL_2 plate of its own, 7 pictures, none missed
+panel trial/MAP_LEVEL_2.jp plate of its own, 20 pictures, none missed
 panel weekly/boss/WEEKLY_CARD_1
 panel weekly/boss/WEEKLY_CARD_2
 panel weekly/boss/WEEKLY_CARD_3

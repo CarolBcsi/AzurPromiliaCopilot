@@ -17,6 +17,8 @@ from tasks.map.resource.resource import view_angle
 
 # Distance text below the disc, from the disc centre
 DISTANCE_OFFSET = (-24, 13, 26, 31)
+# How much light and dark there is in the icon at least: 62 to 81 on 103 pictures, 1 and less on the 5 without one
+ICON_CONTRAST = 20
 # Green of the arrow beside the disc
 ARROW_SEARCH = 30
 SCREEN_CENTRE_X = 640
@@ -113,6 +115,9 @@ def chest_indicators(main):
     out = []
     for button in main.match_multi(CHEST_INDICATOR, similarity=0.8):
         x1, y1, x2, y2 = button.area
+        # The noise of a clear sky or a dark wall is like anything, .81 to the icon
+        if main.device.image[y1:y2, x1:x2].std() < ICON_CONTRAST:
+            continue
         point = ((x1 + x2) / 2, (y1 + y2) / 2)
         dx1, dy1, dx2, dy2 = DISTANCE_OFFSET
         area = (int(point[0] + dx1), int(point[1] + dy1), int(point[0] + dx2), int(point[1] + dy2))

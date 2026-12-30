@@ -23,7 +23,7 @@ MG_MOLE_COMPLETE = Asset(
 MG_MOLE_GOAL = Asset(
     path=_path_, name='MG_MOLE_GOAL',
     search=(20, 244, 164, 277),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     similarity=0.79,
     template=lambda: (
         Template(

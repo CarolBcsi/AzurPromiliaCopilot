@@ -2019,7 +2019,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def _t31_is_active(self) -> bool:
         """The white heading fades over the START banner. The cyan restart link stays visible."""
-        return (self.appear(MG_SUBMAP_RESTART, similarity=0.78)
+        return (self.appear(MG_SUBMAP_RESTART)
                 or self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75))
 
     def _t31_wait_shuffle_end(self, spec: MinigameSpec, shuffle_s: float = 16.8) -> bool:
@@ -2287,7 +2287,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         return True
                 return False
             return (self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
-                    or self.appear(MG_SUBMAP_RESTART, similarity=0.78)
+                    or self.appear(MG_SUBMAP_RESTART)
                     or (spec.id == 10270 and fire_hud(self, spec)))
 
         def location():

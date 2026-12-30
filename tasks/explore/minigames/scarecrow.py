@@ -624,7 +624,7 @@ def _remaining(ui):
 
 
 def _active(ui):
-    if ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) or ui.appear(MG_SUBMAP_RESTART, similarity=.78):
+    if ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) or ui.appear(MG_SUBMAP_RESTART):
         return True
     # PL20351: on yellow wheat the objective header scored .746 and there was no restart
     # row. The timer appears before the objective, so require both live numbers as well.

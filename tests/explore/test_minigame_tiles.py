@@ -623,7 +623,7 @@ def test_10172_restarts_a_confirmed_dirty_start_only_once():
     walk._count = lambda: next(counts)
     assert not walk.walk(path)
     assert walk._walk.call_count == 2
-    walk.ui.appear_then_click.assert_called_once_with(MG_SUBMAP_RESTART, similarity=0.78)
+    walk.ui.appear_then_click.assert_called_once_with(MG_SUBMAP_RESTART)
 
 
 @pytest.mark.parametrize('count, centred', [(1, True), (2, False)])

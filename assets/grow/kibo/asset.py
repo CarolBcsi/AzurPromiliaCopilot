@@ -174,14 +174,14 @@ MENU_GOTO_KIBO = Asset(
 # 85 pictures (bright clouds). No other page has over 0.68, the list of the squads with its pale panel 0.48
 TEAM_CHECK = Asset(
     path=_path_, name='TEAM_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(76, 27, 121, 52), color=(120, 124, 116)
             # source='~s26_kibo_from_char.webp'
         ),
         Template(
-            lang='jp', area=(36, 22, 124, 54), color=(163, 179, 183), match=Template.match_template_white, similarity=0.8
+            lang='jp', area=(36, 22, 124, 54), color=(163, 179, 183), match=Template.match_template_glyph, similarity=0.88
             # source='~page_team.webp'
         ),
     )

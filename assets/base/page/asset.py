@@ -43,6 +43,7 @@ LOADING_SKY = Asset(
 LOADING_WORLD = Asset(
     path=_path_, name='LOADING_WORLD',
     match=Template.match_template_luma,
+    similarity=0.7,
     template=lambda: (
         Template(
             area=(602, 554, 678, 624), color=(75, 81, 79)
@@ -53,7 +54,7 @@ LOADING_WORLD = Asset(
 # World HUD: the chat icon at the bottom left, on its own dark disc
 MAIN_CHAT = Asset(
     path=_path_, name='MAIN_CHAT',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(54, 630, 85, 659), color=(123, 127, 119)

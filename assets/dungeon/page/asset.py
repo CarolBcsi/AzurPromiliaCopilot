@@ -95,7 +95,7 @@ MAIN_QUEST_CHAPTER_LOCK = Asset(
 # 主线委托: the title, one frame per chapter art behind it. JP: its white letters only, on any art
 MAIN_QUEST_CHECK = Asset(
     path=_path_, name='MAIN_QUEST_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     similarity=0.8,
     template=lambda: (
         Template(

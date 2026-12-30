@@ -28,7 +28,7 @@ def safe_third_read(ui):
     """Keep the original flight, wild Kibo and HUD vetoes through both final prompt reads."""
     image = ui.device.image
     return (getattr(image, 'shape', None) == (720, 1280, 3) and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
-            and ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.78) and ui.appear(MG_SUBMAP_RESTART, similarity=.78)
+            and ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.78) and ui.appear(MG_SUBMAP_RESTART)
             and not ui.is_flying() and not ui.is_mounted() and not ui.is_field_combat() and not ui.is_combo()
             and not ui.is_auto_fighting() and not ui.is_field_locked_on() and not enemy_bars(image)
             and not _protected(ui) and not _close_plate(image) and ui.is_hp_bar() and .98 <= ui.hp_ratio() <= 1.)
