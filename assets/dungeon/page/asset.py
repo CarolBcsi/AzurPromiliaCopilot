@@ -92,7 +92,7 @@ MAIN_QUEST_CHAPTER_LOCK = Asset(
         ),
     )
 )
-# 主线委托: the title, one frame per chapter art behind it
+# 主线委托: the title, one frame per chapter art behind it. JP: its white letters only, on any art
 MAIN_QUEST_CHECK = Asset(
     path=_path_, name='MAIN_QUEST_CHECK',
     match=Template.match_template_luma,
@@ -103,7 +103,7 @@ MAIN_QUEST_CHECK = Asset(
             # source='~ent_main.webp'
         ),
         Template(
-            lang='jp', area=(66, 20, 224, 55), color=(39, 42, 46)
+            lang='jp', area=(66, 20, 224, 55), color=(39, 42, 46), match=Template.match_template_white
             # source='~page_main_quest.webp'
         ),
         Template(
