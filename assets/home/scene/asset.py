@@ -9,7 +9,7 @@ _path_ = 'assets/home/scene'
 # 建造模式, the title while a building from the shortcut bar is being placed
 BUILD_CHECK = Asset(
     path=_path_, name='BUILD_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(592, 35, 688, 60), color=(112, 142, 157)
@@ -78,7 +78,7 @@ FARM_GUIDE_CLOSE = Asset(
 FARM_MODE_ENTER = Asset(
     path=_path_, name='FARM_MODE_ENTER',
     button=(1108, 322, 1250, 354),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1150, 327, 1224, 349), color=(103, 124, 103)
@@ -94,7 +94,7 @@ FARM_MODE_ENTER = Asset(
 FARM_MODE_EXIT = Asset(
     path=_path_, name='FARM_MODE_EXIT',
     button=(1108, 322, 1250, 354),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1148, 327, 1220, 349), color=(139, 153, 116)

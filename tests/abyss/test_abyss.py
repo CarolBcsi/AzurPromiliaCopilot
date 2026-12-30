@@ -1,9 +1,11 @@
 import pytest
+from alasio.base.image.imfile import image_load
+from alasio.ext import env
 from alasio.testing.screenshot import image
 from alasio.testing.screenshot_device import ScreenshotNotProvided
 
 from assets.abyss.page.asset import ABYSS_PRESET_CHECK, ABYSS_START
-from tasks.abyss.abyss import ABYSS_SAVE_EXIT, Abyss, AbyssOverToday, card_numeral
+from tasks.abyss.abyss import ABYSS_SAVE_EXIT, CARD_LOCK, Abyss, AbyssOverToday, card_numeral
 from tasks.abyss.keywords import AbyssMode, AbyssStage
 from tasks.base.page import (
     page_abyss, page_abyss_prepare, page_abyss_rewards, page_abyss_stages, page_commission_star, page_crisis,
@@ -44,6 +46,24 @@ class TestAbyssPages:
         assert cards[5].locked is None
         # The card art of I, above its label
         assert 230 < cards[1].button.area[0] < 300
+
+    @image('abyss/stages.webp')
+    def test_a_padlock_not_seen_is_no_open_stage(self, main: Abyss):
+        # The padlock of II lost in the art of its card: its label is gray, not open and not known
+        cards = main.abyss_cards(SULIU)
+        x, y = cards[2].label[:2]
+        art = main.device.image.copy()
+        x1, y1, x2, y2 = x + CARD_LOCK[0], y + CARD_LOCK[1], x + CARD_LOCK[2], y + CARD_LOCK[3]
+        art[y1:y2, x1:x2] = 235
+        main.device.image = art
+        assert main.abyss_cards(SULIU)[2].locked is None
+        # And a white label under a padlock is not known either
+        light = art.copy()
+        own = cards[1].label[0] + CARD_LOCK[0], cards[1].label[1] + CARD_LOCK[1]
+        lock = image_load(f'{env.PROJECT_ROOT}/collection/abyss/stages.webp')[y1:y2, x1:x2]
+        light[own[1]:own[1] + y2 - y1, own[0]:own[0] + x2 - x1] = lock
+        main.device.image = light
+        assert main.abyss_cards(SULIU)[1].locked is None
 
     @image('abyss/stages_end.webp')
     def test_stages_end(self, main: Abyss):

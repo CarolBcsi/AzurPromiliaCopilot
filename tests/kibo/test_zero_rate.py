@@ -7,6 +7,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 
 import tasks.kibo.catch as catch_mod
+from module.base.button import get_button
 from module.base.lang import set_game_lang
 from module.base.server_day import server_day
 from module.config.config import Config
@@ -17,6 +18,7 @@ from tasks.kibo.special_catch import REFUNDS_AROUND, ZERO_LOOKS
 from tests.conftest import lost_row
 from tests.kibo.test_catch import _StubCatchUI, _StubTimer
 from tests.kibo.test_special import Catcher
+from tests.jp_util import jp as jp  # noqa: F401 (the fixture)
 
 
 def load(name):
@@ -86,6 +88,17 @@ class TestSign:
         'jp_lock_plate', 'starlink_day', 'starlink_night'])
     def test_any_other_lock(self, name):
         assert not _Still(load(name)).is_lock_refused()
+
+    @pytest.mark.parametrize('name', ['jp_lock_rows', 'jp_lock_plate', 'jp_lock_5of5_lifted', 'jp_lock_thin_rate'])
+    def test_the_rate_in_japanese(self, name, jp):
+        # Its % is thinner: the CN sign alone, .54 to .59 on it, missed 12 of 94 locks of the films of 12-29
+        main = _Still(load(name))
+        sign = next(sign for sign in get_button(catch_mod.RATE_SIGN).templates if sign.lang == 'jp')
+        assert sign.match(main.device.image, similarity=.75)
+        assert main.is_rate_shown()
+        main.device.image = main.device.image.copy()
+        main.device.image[315:340, 625:655] = 90
+        assert not main.is_rate_shown()
 
     def test_the_bonus_rows_in_japanese(self):
         # Without them a 0.0 is never sure and the stronger card never comes

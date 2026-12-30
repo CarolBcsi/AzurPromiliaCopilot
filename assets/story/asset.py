@@ -10,7 +10,7 @@ _path_ = 'assets/story'
 STORY_AUTO = Asset(
     path=_path_, name='STORY_AUTO',
     button=(1029, 20, 1135, 60),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1046, 30, 1120, 50), color=(83, 93, 114)
@@ -26,7 +26,7 @@ STORY_AUTO = Asset(
 STORY_HIDE = Asset(
     path=_path_, name='STORY_HIDE',
     search=(10, 10, 90, 75),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(30, 26, 64, 52), color=(58, 72, 85)

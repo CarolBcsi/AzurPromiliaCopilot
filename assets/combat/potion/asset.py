@@ -35,7 +35,7 @@ USE_CHECK = Asset(
 USE_CLOSE = Asset(
     path=_path_, name='USE_CLOSE',
     button=(1140, 182, 1174, 215),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1145, 187, 1168, 210), color=(109, 112, 111)

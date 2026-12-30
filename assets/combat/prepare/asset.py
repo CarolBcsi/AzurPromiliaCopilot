@@ -76,7 +76,7 @@ DIFFICULTY_LOCK = Asset(
 # Setup page: the title 单人挑战
 SETUP_CHECK = Asset(
     path=_path_, name='SETUP_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(75, 26, 163, 53), color=(135, 136, 132)

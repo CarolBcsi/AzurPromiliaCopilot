@@ -9,35 +9,15 @@ _path_ = 'assets/grow/character'
 # Characters 角色: the title at the top left
 CHARACTER_CHECK = Asset(
     path=_path_, name='CHARACTER_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(76, 27, 121, 52), color=(126, 151, 157)
             # source='~s01_character.webp'
         ),
         Template(
-            frame=2, area=(76, 27, 121, 52), color=(185, 164, 148)
-            # source='~s02_avatar.webp'
-        ),
-        Template(
             lang='jp', area=(78, 30, 182, 52), color=(166, 180, 162)
             # source='~jp_aff_char_detail.webp'
-        ),
-        Template(
-            lang='jp', frame=2, area=(78, 30, 182, 52), color=(162, 178, 163)
-            # source='~jp_aff_char_0004.webp'
-        ),
-        Template(
-            lang='jp', frame=3, area=(78, 30, 182, 52), color=(90, 121, 122)
-            # source='~jp_aff_char_0042.webp'
-        ),
-        Template(
-            lang='jp', frame=4, area=(78, 30, 182, 52), color=(151, 162, 149)
-            # source='~jp_aff_char_0005.webp'
-        ),
-        Template(
-            lang='jp', frame=5, area=(78, 30, 182, 52), color=(152, 160, 149)
-            # source='~jp_aff_char_0008.webp'
         ),
     )
 )

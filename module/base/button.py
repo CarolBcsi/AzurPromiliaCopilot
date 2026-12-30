@@ -62,6 +62,29 @@ def white_mask(image, threshold=215):
     return np.where(image.min(axis=2) >= threshold, np.uint8(255), np.uint8(0))
 
 
+# Light a glyph keeps in match_template_glyph(): what is so much darker than its bright parts is background. White text
+# keeps 185 to 255, a gray icon starts lower. Between the two limits whatever the template
+GLYPH_DEPTH = 70
+GLYPH_FLOOR = (110, 185)
+# The place found must be drawn this strong, as a share of the template: a faint pattern of a sky has the shape of
+# anything. White letters on a sky of 235 have .28
+GLYPH_CONTRAST = 0.15
+# Places without that contrast looked at before giving up
+GLYPH_PLACES = 5
+
+
+def least_channel(image):
+    """
+    Args:
+        image: RGB image
+
+    Returns:
+        np.ndarray: uint8, how white a pixel is: the least of its channels. image.min(axis=2), 16 times as fast
+    """
+    r, g, b = cv2.split(image)
+    return cv2.min(cv2.min(r, g), b)
+
+
 class TemplateState:
     """
     One template of an asset with its matching parameters resolved
@@ -103,7 +126,8 @@ class TemplateState:
 
         # match method, by the name of the function declared on the asset
         methods = ('match_template', 'match_color', 'match_template_color',
-                   'match_template_luma', 'match_template_luma_color', 'match_template_white')
+                   'match_template_luma', 'match_template_luma_color', 'match_template_white',
+                   'match_template_glyph', 'match_template_luma_glyph')
         default = 'match_template_luma_color'
         name = getattr(template.__dict__.get('match'), '__name__', default)
         if name == default or name not in methods:
@@ -114,6 +138,7 @@ class TemplateState:
         self._image = None
         self._image_luma = None
         self._image_white = {}
+        self._image_glyph = None
 
     def __str__(self):
         return f'TemplateState({self.file})'
@@ -142,10 +167,25 @@ class TemplateState:
             self._image_white[threshold] = image
             return image
 
+    @property
+    def image_glyph(self):
+        """
+        Returns:
+            tuple[np.ndarray, int]: The template with only the light of its glyph left, and the floor that is taken off,
+                see match_template_glyph()
+        """
+        if self._image_glyph is None:
+            light = least_channel(self.image)
+            low, high = GLYPH_FLOOR
+            floor = int(min(max(np.percentile(light, 97) - GLYPH_DEPTH, low), high))
+            self._image_glyph = cv2.subtract(light, floor), floor
+        return self._image_glyph
+
     def release(self):
         self._image = None
         self._image_luma = None
         self._image_white = {}
+        self._image_glyph = None
 
     def _search_area(self, image, search=None) -> Area:
         """
@@ -265,6 +305,63 @@ class TemplateState:
         return MatchResult(match=True, area=self.area.move(move), move=move, button=self.button.move(move),
                            similarity=float(sim))
 
+    def match_template_glyph(self, image, similarity=None, search=None) -> MatchResult:
+        """
+        Match a white or light gray glyph whatever is behind it, a sky too: the first choice for text and icons that
+        are see-through over a scene, a film or changing art.
+
+        Everything darker than the glyph becomes black, in the template and on the screenshot, so a scene behind it is
+        gone. What is as light as the glyph keeps its shades: the letters still stand out of a pale sky, where
+        match_template_white() sees one white area. No use for dark text, or for colored icons: they have no white.
+
+        Args:
+            image: Screenshot in RGB
+            similarity (float): 0 to 1
+            search: See _search_area()
+        """
+        similarity = self.similarity if similarity is None else similarity
+        search = self._search_area(image, search)
+        template, floor = self.image_glyph
+        cropped = crop(image, search, copy=False)
+        height, width = cropped.shape[:2]
+        t_height, t_width = template.shape[:2]
+        if width < t_width or height < t_height:
+            return self._false(error=MatchResult.ERROR_IMAGE_TOO_SMALL)
+        cropped = cv2.subtract(least_channel(cropped), floor)
+        # A flat template or a flat search area has no shape to compare
+        if not template.any() or not cropped.any():
+            return self._false(similarity=0.)
+
+        res = cv2.matchTemplate(template, cropped, cv2.TM_CCOEFF_NORMED)
+        contrast = GLYPH_CONTRAST * template.std()
+        for _ in range(GLYPH_PLACES):
+            _, sim, _, (x, y) = cv2.minMaxLoc(res)
+            if sim < similarity:
+                return self._false(similarity=float(sim))
+            if cropped[y:y + t_height, x:x + t_width].std() >= contrast:
+                break
+            res[y, x] = -1
+        else:
+            return self._false(similarity=0.)
+
+        move = Point((x, y)) + search.upperleft - self.area.upperleft
+        return MatchResult(match=True, area=self.area.move(move), move=move, button=self.button.move(move),
+                           similarity=float(sim))
+
+    def match_template_luma_glyph(self, image, similarity=None, search=None) -> MatchResult:
+        """
+        match_template() on luma, then match_template_glyph(): for the title, the X and the arrow of a page and the
+        icons of the HUD. The first also finds them dimmed under a guide or while they fade in, the second
+        on any background
+        """
+        luma = self.match_template(image, similarity=similarity, search=search)
+        if luma:
+            return luma
+        # A lower similarity asked for by the caller makes up for a background, the glyph has none: at .7 it is anything
+        strict = max(self.similarity if similarity is None else similarity, self.similarity)
+        glyph = self.match_template_glyph(image, similarity=strict, search=search)
+        return glyph if glyph or glyph.similarity > luma.similarity else luma
+
     def match(self, image, similarity=None, colordiff=None, search=None) -> MatchResult:
         method = self.method
         if method == 'match_color':
@@ -275,6 +372,10 @@ class TemplateState:
             return self.match_template(image, similarity=similarity, search=search, luma=True)
         if method == 'match_template_white':
             return self.match_template_white(image, similarity=similarity, search=search)
+        if method == 'match_template_glyph':
+            return self.match_template_glyph(image, similarity=similarity, search=search)
+        if method == 'match_template_luma_glyph':
+            return self.match_template_luma_glyph(image, similarity=similarity, search=search)
         colordiff = self.colordiff if colordiff is None else colordiff
         if method == 'match_template_color':
             return self.match_template(image, similarity=similarity, search=search, luma=False,
@@ -328,8 +429,10 @@ class TemplateState:
         return results
 
 
-# An asset declares by the name of a method of Template how it is matched. Alasio has none for the white glyphs
+# An asset declares by the name of a method of Template how it is matched. Alasio has none for the glyphs
 Template.match_template_white = TemplateState.match_template_white
+Template.match_template_glyph = TemplateState.match_template_glyph
+Template.match_template_luma_glyph = TemplateState.match_template_luma_glyph
 
 
 class Button:
@@ -432,6 +535,18 @@ class Button:
         result = None
         for template in self.templates:
             result = template.match_template_white(image, similarity=similarity, search=search, threshold=threshold)
+            if result:
+                self._result = result
+                return result
+        return result
+
+    def match_template_glyph(self, image, similarity=None, search=None) -> MatchResult:
+        """
+        The light glyph only, on any background. See TemplateState.match_template_glyph()
+        """
+        result = None
+        for template in self.templates:
+            result = template.match_template_glyph(image, similarity=similarity, search=search)
             if result:
                 self._result = result
                 return result

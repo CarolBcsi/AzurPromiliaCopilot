@@ -399,7 +399,7 @@ MG_CLOUD_RESUME = Asset(
 MG_CLOUD_RUNNING = Asset(
     path=_path_, name='MG_CLOUD_RUNNING',
     search=(18, 15, 76, 71),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     similarity=0.87,
     template=lambda: (
         Template(
@@ -747,7 +747,7 @@ MG_STRONGHOLD_TREASURE = Asset(
 MG_SUBMAP_CHALLENGE_CHECK = Asset(
     path=_path_, name='MG_SUBMAP_CHALLENGE_CHECK',
     search=(16, 210, 120, 256),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(26, 221, 102, 244), color=(100, 118, 112)
