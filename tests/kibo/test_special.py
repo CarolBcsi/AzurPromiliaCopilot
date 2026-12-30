@@ -926,6 +926,7 @@ class TestFollower:
         from tasks.map.control.state import NavState
         monkeypatch.setattr(time, 'time', lambda: 1_800_000_000. + clock.now)
         world.shown, world.sets, world.looks, world.hidden = [], [], [], []
+        world.device.frame_time = None
         world.is_in_main = lambda: True
         world.is_special_hidden = lambda: world.looks.append(1) or bool(world.hidden and world.hidden.pop(0))
         world.loop = lambda **kwargs: (clock.tick(0.5) for _ in range(int(kwargs['timeout'] * 2)))
