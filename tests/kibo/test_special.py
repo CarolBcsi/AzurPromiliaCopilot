@@ -520,7 +520,8 @@ class TestPlateInAFight:
     def test_word_above_the_bar(self, world, monkeypatch):
         world.shown = []
         monkeypatch.setattr(special, 'special_plates', lambda image: [])
-        monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars: [SpecialPlate((640, 300), 36)])
+        monkeypatch.setattr(special, 'special_fight_plates',
+                            lambda image, bars, pale=True: [SpecialPlate((640, 300), 36)])
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: ['bar'])
         # Not on a walk, the marker shows there
         assert world.special_look(interval=0.) is None and not world._special_hits
@@ -539,7 +540,8 @@ class TestPlateInAFight:
 
         monkeypatch.setattr(special_plate, 'special_plates', search)
         monkeypatch.setattr(special, 'special_plates', search)
-        monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars: [])
+        monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars, pale=True: [])
+        monkeypatch.setattr(special_plate, 'special_fight_plates', lambda image, bars: [])
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: ['bar'])
         return world
 
@@ -575,6 +577,39 @@ class TestPlateInAFight:
         beside.device = SimpleNamespace(image=np.ones_like(shown), frame_time=None)
         assert beside.special_look(interval=0., fight=True) is None and beside._special_hits == 1
         assert np.array_equal(beside._special_first[1], shown) and beside.searched == ['PlateSearch']
+
+    @pytest.mark.parametrize('begun', [True, False])
+    def test_without_a_bar(self, beside, monkeypatch, begun):
+        """12-30 20:39: more than half of the looks had no bar, each search took seconds and nobody fought"""
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [])
+        beside._special_beside = begun
+        if not begun:
+            beside.found.set()
+            assert beside._special_plate_look() and beside.searched == [threading.current_thread().name]
+            return
+        assert beside._special_plate_look() == []
+        beside.found.set()
+        # Waited for before the fight is over, and left for the next look
+        assert beside.special_search_found() and beside.special_search_found()
+        assert beside.special_look_now().position == pytest.approx((100., 110.))
+        # The hit is confirmed at once, on a picture of its own
+        assert beside.searched == ['PlateSearch', threading.current_thread().name]
+        assert not beside.special_search_found()
+
+    def test_what_is_read_while_she_fights(self, beside, monkeypatch):
+        """Above the bars only where the glow shows, the pale places in the thread. All of them to confirm a hit"""
+        asked = []
+        monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars, pale=True: asked.append(pale) or [])
+        monkeypatch.setattr(special_plate, 'special_fight_plates', lambda image, bars: asked.append(bars) or ['pale'])
+        beside._special_beside = True
+        beside._special_plate_look()
+        assert beside.special_search_found() and asked == [False, ['bar']] and not beside.searched
+        beside._special_hits = 1
+        beside.found.set()
+        beside._special_plate_look()
+        beside._special_hits, beside._special_beside = 0, False
+        beside._special_plate_look()
+        assert asked[2:] == [True, True]
 
     def test_a_search_that_fails(self, beside, monkeypatch):
         monkeypatch.setattr(special_plate, 'special_plates', lambda image: 1 / 0)

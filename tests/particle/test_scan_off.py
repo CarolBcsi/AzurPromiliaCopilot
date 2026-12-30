@@ -183,14 +183,13 @@ def stub_record():
     return farm.RouteRecord.for_config('apc')
 
 
-@pytest.mark.parametrize('ended, order, count, minutes', [
-    ('camps', 'only', {'visits': 6, 'won': 3}, farm.AGAIN_MINUTES), ('camps', 'only', {'visits': 7, 'won': 3}, 60),
-    ('camps', 'only', {'visits': 2, 'won': 2}, 60), ('camps', 'prefer', {'visits': 6, 'won': 6}, 60),
-    ('dry', 'only', {'visits': 8, 'won': 4}, 60), ('camps', 'only', None, 60)])
-def test_when_it_comes_back(stub, monkeypatch, ended, order, count, minutes):  # noqa: F811
+@pytest.mark.parametrize('ended, count, minutes', [
+    ('camps', {'visits': 6, 'won': 3}, 15), ('camps', {'visits': 7, 'won': 3}, 60), ('camps', {'visits': 1}, 60),
+    ('camps', None, 60), ('dry', {'visits': 8, 'won': 4}, 60), ('failures', {'visits': 4, 'won': 2}, 60)])
+def test_when_it_comes_back(stub, monkeypatch, ended, count, minutes):  # noqa: F811
     """Dark has 6 of these camps in all: 12-30 20:55 the run had seen them after 16 min, and rested for 60"""
-    assert farm.AGAIN_MINUTES * 60 > farm.CAMP_RESPAWN and farm.NEXT_RUN_MINUTES == 60
-    monkeypatch.setattr(farm.ParticleFarm, 'particle_order', order)
+    assert stub.config.ParticleFarm.AgainMinutes == farm.NEXT_RUN_MINUTES == 60
+    monkeypatch.setattr(stub.config.ParticleFarm, 'AgainMinutes', 15, raising=False)
     monkeypatch.setattr(stub, 'is_particle_calm_only', lambda: False)
 
     def sweep(deadline):

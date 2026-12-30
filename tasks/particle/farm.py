@@ -113,10 +113,8 @@ KIBO_RESCAN = 1800
 KIBO_FRESH = 86400
 # Minutes to the next run when the targets are not reached (the camps are back 10 min after their fight)
 NEXT_RUN_MINUTES = 60
-# With AttackFirst 'only' there may be few of them (dark: 6 places in all): once every one was gone to, the next run is
-# when those that were won stand again, if at least so many were and that is this share of the visits
-AGAIN_MINUTES = 12
-AGAIN_WON = 3
+# After a run that went to all of them and won so many of its visits, ParticleFarm.AgainMinutes is in its place: with
+# AttackFirst 'only' there may be few (dark: 6 places in all)
 AGAIN_SHARE = .5
 KIBO_NAMES = {'special_kibo': '异色奇波', 'rare_kibo': '珍迹奇波'}
 # Out of a fight before the menus: screenshots in a row without enemy bar, auto battle or combo, and seconds at most
@@ -2660,11 +2658,10 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     def is_particle_again(self):
         """
         Returns:
-            bool: If the next run is worth it once the camps of this one stand again
+            bool: If the camps of this run were won often enough to go to them again when the player set it
         """
         count = Counter(self.particle_count)
-        return (self.particle_order == 'only' and count['won'] >= AGAIN_WON
-                and count['won'] >= count['visits'] * AGAIN_SHARE)
+        return count['won'] > 0 and count['won'] >= count['visits'] * AGAIN_SHARE
 
     def is_particle_dry(self):
         """
@@ -2846,7 +2843,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             deadline (Timer): Not started yet
 
         Returns:
-            str: Why it ended: 'time', 'enough', 'team', 'camps', 'dry'
+            str: Why it ended: 'time', 'enough', 'team', 'camps' (all were gone to), 'dry', 'failures'
 
         Pages:
             in: Any
@@ -2924,7 +2921,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                     legs = self.particle_elsewhere(legs)
                 if misses >= self.FAILURES_IN_ROW:
                     logger.warning('Too many legs without a camp cleared in a row')
-                    return 'camps'
+                    return 'failures'
                 if run.aborted == 'time' or run.aborted == 'enough' and not empty:
                     return run.aborted
         except ParticleFarmOver as e:
@@ -3070,5 +3067,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         elif ended == 'time':
             turn_delay(self.config, more=True)
         else:
-            again = ended == 'camps' and self.is_particle_again()
-            self.config.task_delay(minute=AGAIN_MINUTES if again else NEXT_RUN_MINUTES, server_update=True)
+            minutes = NEXT_RUN_MINUTES
+            if ended == 'camps' and self.is_particle_again():
+                minutes = self.config.ParticleFarm.AgainMinutes
+            self.config.task_delay(minute=minutes, server_update=True)

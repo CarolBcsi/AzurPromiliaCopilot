@@ -957,6 +957,15 @@
         "ge": 5,
         "le": 240
       },
+      "AgainMinutes": {
+        "task": "ParticleFarm",
+        "group": "ParticleFarm",
+        "arg": "AgainMinutes",
+        "dt": "input-int",
+        "value": 60,
+        "ge": 10,
+        "le": 240
+      },
       "Elites": {
         "task": "ParticleFarm",
         "group": "ParticleFarm",
