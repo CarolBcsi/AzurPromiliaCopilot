@@ -2208,7 +2208,13 @@ class Abyss(AbyssUI):
                 # The stages short of three stars, the lowest (the easiest to speed up) first, each once a day
                 missing = [s for s in stages if 0 < cards[s.index].stars < 3 and not self.abyss_stage_waits(s)]
                 if not missing:
-                    logger.info(f'{mode.cn}: no stage short of three stars to fight again today')
+                    # The stages unlock one after another: the first one without stars is the next to fight
+                    first = next((s for s in stages if not cards[s.index].stars), None)
+                    if first is not None and cards[first.index].locked is None:
+                        logger.warning(f'{mode.cn} {ROMAN[first.index]} is the next stage, but its card does not tell '
+                                       f'if it is open or locked: not fought, looked at again next time')
+                    else:
+                        logger.info(f'{mode.cn}: no stage short of three stars to fight again today')
                     break
                 stage = missing[0]
                 logger.info(f'{stage.cn} has {cards[stage.index].stars} stars, fight it again for the others')

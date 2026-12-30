@@ -86,6 +86,7 @@ weak kibo/catch/LOCK_BONUS found on 12 pictures; 0.14 on sky
 weak kibo/catch/LOCK_BONUS.2 found on 14 pictures; 0.17 on sky
 weak kibo/catch/LOCK_BONUS.3 found on 18 pictures; 0.18 on purple
 weak kibo/catch/RATE_SIGN with LOCK_BONUS beside it: 183 of 193 locks on 1480 pictures, no false one; 0.56 on sky
+weak kibo/catch/RATE_SIGN.jp with LOCK_BONUS beside it: 94 of 97 locks on 1124 pictures, the other 3 fading, no false one; 0.19 on sky
 weak kibo/catch/STARLINK_ENTER found on 15 pictures; 0.09 on sky
 weak kibo/catch/STARLINK_EXIT.2 found on 80 pictures
 weak kibo_grow/TRAIN_HELP found on 40 pictures, 62 more by its glyph; 0.65 on purple
@@ -195,6 +196,7 @@ once explore/MG_CLOUD_RESULT_GOLD
 once explore/MG_CLOUD_RESULT_GOLD.2
 once explore/MG_CLOUD_RESULT_THREE
 once explore/MG_CLOUD_RESUME
+once explore/MG_CLOUD_RESUME.jp a button of the pause panel
 once explore/MG_LINK_RESULT_HEADER
 once explore/MG_PHOTO_LOCK
 once explore/MG_RACE_CRYSTAL
@@ -441,6 +443,7 @@ dark explore/MG_CLOUD_COUNTER
 dark explore/MG_CLOUD_HORN
 dark explore/MG_CLOUD_MUZZLE
 dark explore/MG_CLOUD_PAUSED
+dark explore/MG_CLOUD_PAUSED.jp dark text on the light panel of the pause
 dark explore/MG_CLOUD_RESULT_FACE
 dark explore/MG_CLOUD_SIDE_CURL
 dark explore/MG_MUSIC_RESULT_CHECK

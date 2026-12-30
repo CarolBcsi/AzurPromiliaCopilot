@@ -439,6 +439,41 @@ def compare():
     return new, gone
 
 
+def report(new, gone):
+    """
+    Args:
+        new, gone: See compare()
+
+    Returns:
+        str: All there is to do in one go, a renamed detector as one thing. Empty if the list is right
+    """
+    new, gone = dict(new), set(gone)
+    text = []
+    for name in sorted(gone):
+        file = name.partition(':')[0]
+        renamed = [other for other in new if ':' in name and other.partition(':')[0] == file]
+        if len(renamed) == 1 and sum(other.partition(':')[0] == file for other in gone) == 1:
+            text.append(f'改名: 把 {name} 那一行的名字改成 {renamed[0]}')
+            gone.discard(name)
+            del new[renamed[0]]
+    if new:
+        known = read_list()
+        text.append('换个背景就认不出、会认错，或者没人试过。先看 docs/DEVELOPMENT.md 的“按背景选识别方法”，能改就改；'
+                    '确实改不了的，在 dev_tools/background_list.txt 里加下面这些行，写上原因'
+                    '（模板加在 # Templates 下面，函数加在 # Detectors 下面，放在同类的行旁边，'
+                    '类别的意思写在各段开头）：')
+        for name, fault in sorted(new.items()):
+            count = detectors().get(name, 1)
+            kind = known[name][0] if name in known else 'weak' if name in CASES else 'scene' if '.py' in name else (
+                'dark' if fault == 'no white glyph' else 'once')
+            line = f'{kind} {name}{f"*{count}" if count > 1 else ""}'
+            text.append(f'    {line} 原因    <- {fault}{"（这一行已经有了，只改数字）" if name in known else ""}')
+    if gone:
+        text.append('不再需要的行，运行 python -m dev_tools.background_check --write 去掉：')
+        text += [f'    {name}' for name in sorted(gone)]
+    return '\n'.join(text)
+
+
 def write_list():
     """Drop the lines that are not needed, lower the numbers. A new one is added by hand, with its reason"""
     counts = detectors()
@@ -530,11 +565,7 @@ def main():
     if args.pictures:
         parser.error('--pictures needs names')
     new, gone = compare()
-    for name, text in sorted(new.items()):
-        print(f'NEW   {name}: {text}')
-    for name in sorted(gone):
-        print(f'GONE  {name}')
-    print(f'{len(new)} not on the list, {len(gone)} lines not needed (--write)')
+    print(report(new, gone) or 'Everything is proof against the background, or on the list')
     return 1 if new or gone else 0
 
 

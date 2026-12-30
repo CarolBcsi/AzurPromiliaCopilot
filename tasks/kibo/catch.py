@@ -94,8 +94,9 @@ PITCH_X = (640, 740, 540)
 PITCH_Y = 260
 # The crosshair, the centre of the screen
 CROSSHAIR = (640, 360)
-# How strong its % must be drawn against RATE_SIGN, for it fades out: 0.87 to 1.8 locked on, 0.33 to 0.46 fading
-RATE_CONTRAST = 0.6
+# How strong its % must be drawn against RATE_SIGN of the language, for it fades out: 0.87 to 1.8 locked on and 0.33 to
+# 0.46 fading on CN, 0.6 to 0.97 and 0.13 to 0.18 on JP
+RATE_CONTRAST = {'': 0.6, 'jp': 0.4}
 # Frames for the bonus rows of a new lock to fade in
 LOCK_FADES = 2
 # Frames for a rate that does not show while a kibo is locked
@@ -821,13 +822,17 @@ class KiboCatchUI(UI):
                 The white pixels of the rate, counted until 12-30, told 68 of 193 locks on 1,480 pictures of 12-17 to
                 12-27 and took clouds for one 8 times; the sign tells 183 and takes nothing else for it
         """
-        if not self.appear(RATE_SIGN):
-            return False
-        sign = get_button(RATE_SIGN)
-        x1, y1, x2, y2 = sign.area
-        light, floor = sign.templates[0].image_glyph
-        shown = cv2.subtract(least_channel(self.device.image[y1:y2, x1:x2]), floor)
-        return bool(shown.std() >= RATE_CONTRAST * light.std())
+        for sign in get_button(RATE_SIGN).templates:
+            # The % of JP is thinner than the one of CN and has its own
+            found = sign.match(self.device.image)
+            if not found:
+                continue
+            x1, y1, x2, y2 = found.area
+            light, floor = sign.image_glyph
+            shown = cv2.subtract(least_channel(self.device.image[y1:y2, x1:x2]), floor)
+            if shown.std() >= RATE_CONTRAST[sign.lang] * light.std():
+                return True
+        return False
 
     def is_target_locked(self):
         """

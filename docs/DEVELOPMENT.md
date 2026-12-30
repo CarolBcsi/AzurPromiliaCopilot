@@ -166,7 +166,7 @@ python -m dev_tools.crop bbox shot.png:1000,620,1220,700 --thr 200
   例 `AbyssUI.abyss_card_locked`（挂锁和变灰的标签）。“没看见”是没读到，不是“没有”，更不是“没解锁”。
 - 只裁字形，少带背景。不要为每种背景各裁一张，也不要靠调低相似度来凑。
 - 新的模板和识别函数由 `tests/base/test_background.py` 检查：把字形贴到五种实景（夜、天空、花、草地、紫色）上，每种都要认得出，空景上不许认成有。
-  自己数像素的函数在 `dev_tools/background_check.py` 的 `CASES` 里加一条。确实过不了的写进 `dev_tools/background_list.txt` 并写原因；这份清单只能变短。
+  自己数像素的函数在 `dev_tools/background_check.py` 的 `CASES` 里加一条。确实过不了的写进 `dev_tools/background_list.txt` 并写原因，测试失败时会给出要加的行；这份清单只能变短，留了约 20 行余量给同时合并的分支。
 - 默认方式（带颜色）的模板不在检查范围内：一张图看不出底板是不是不透明的，要自己看。
 
 ```bash

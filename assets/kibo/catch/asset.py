@@ -94,13 +94,17 @@ LOCK_HP_HIGH = Asset(
 # Star-link mode: the % of the success rate above the crosshair, always at this place, see is_rate_shown()
 RATE_SIGN = Asset(
     path=_path_, name='RATE_SIGN',
-    search=(629, 317, 652, 337),
+    search=(629, 317, 653, 337),
     match=Template.match_template_luma,
     similarity=0.6,
     template=lambda: (
         Template(
             area=(631, 319, 649, 335), color=(63, 152, 150)
             # source='~lock_4of5.webp'
+        ),
+        Template(
+            lang='jp', area=(632, 319, 650, 335), color=(164, 113, 115)
+            # source='~jp_lock_rows.webp'
         ),
     )
 )

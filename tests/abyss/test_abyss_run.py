@@ -91,6 +91,21 @@ class TestAbyssRun:
         assert misses_load(main.config.Abyss.Misses) == {STAGES[6].id: (1, 0, '2026-12-05'),
                                                          STAGES[5].id: (1, 0, '2026-12-05')}
 
+    @pytest.mark.parametrize('locked, told', [(None, True), (True, False)])
+    def test_a_stage_that_stays_unknown_is_told(self, make, monkeypatch, locked, told):
+        # Its padlock and its label do not agree: not "nothing to fight today". VII behind it does not matter
+        main = make([3, 3, 3, 3, 3, None, None], {})
+        cards = main.abyss_cards_all(SULIU)
+        cards[6].locked, cards[7].locked = locked, None
+        lines = []
+        for level in ('info', 'warning'):
+            monkeypatch.setattr(abyss_module.logger, level, lambda text, *args: lines.append(str(text)))
+        monkeypatch.setattr(main, 'abyss_cards_all', lambda mode: cards)
+        main.abyss_mode_run(SULIU)
+        assert not main.fights
+        assert any('VI is the next stage' in line for line in lines) is told
+        assert any('no stage short of three stars' in line for line in lines) is not told
+
     def test_progress_then_retry(self, make):
         # V and VI cleared by hand today with two stars, then VII won with three: V, then VI, both gain
         main = make([3, 3, 3, 3, 2, 2, 0], {7: 3, 5: 3, 6: 3})
