@@ -329,6 +329,11 @@ CASES = {
     'tasks/combat/enemy.py:enemy_bars': [case(function('tasks.combat.enemy', 'enemy_bars'))],
     'tasks/combat/enemy.py:elite_bars': [case(function('tasks.combat.enemy', 'elite_bars'))],
     'tasks/combat/enemy.py:_elite_bar': [case(function('tasks.combat.enemy', 'elite_bars'))],
+    'tasks/combat/enemy.py:_pointers': [
+        # The templates of enemy_pointers(). A shape of white alone is lost on the lightest sky, this one has its shadow
+        case(function('tasks.combat.enemy', 'enemy_pointers', read=bool),
+             'combat/scan_fight_12.webp', (153, 430, 194, 471), glyph=60, want=True)],
+    'tasks/combat/enemy.py:is_battle_banner': [case(function('tasks.combat.enemy', 'is_battle_banner'))],
     'tasks/combat/team.py:CombatTeam.team_side_slots': [
         case(on_screen('tasks.combat.team', 'CombatTeam', 'team_side_slots'),
              'combat/hud_auto_on.webp', (1212, 180, 1244, 284), nothing=([None, None],))],
@@ -373,7 +378,8 @@ def check_detector(name):
             if picture:
                 inside = canvas[y1:y2, x1:x2]
                 inside[:] = paste(piece, inside, None if glyph is None else light_above(piece, glyph))
-                seen = run(canvas)
+                # Another picture: what was found on the last one is kept for it (module/base/once.py)
+                seen = run(canvas.copy())
                 if not (seen == want or isinstance(want, float) and abs(seen - want) <= .02):
                     wrong.append(f'{scene_name}: {seen!r} instead of {want!r} ({picture})')
     return wrong

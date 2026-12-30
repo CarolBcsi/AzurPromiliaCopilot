@@ -1102,12 +1102,18 @@ class SpecialWatch(SpecialRideLog):
 
     def is_special_unproven(self):
         """
-        Asked where something is called gone, calm or ordinary, not on every look: 25 ms and more.
+        is_special_hidden() where something is called gone, calm or ordinary, with the signs of a fight in which she
+        strikes nobody. Not for every look, it takes 25 ms and more.
 
         Returns:
-            bool: If a fight may hide a special kibo on this screenshot, special_hidden_by()
+            bool: If a fight may hide a special kibo on this screenshot
         """
-        return bool(self.special_hidden_by(riding=is_riding(self.device.image)))
+        from tasks.combat import enemy
+        image = self.device.image
+        hidden = self.is_special_hidden() or bool(enemy.fight_sign(image, riding=is_riding(image)))
+        if hidden:
+            self._special_hidden_at = time.time()
+        return hidden
 
     def is_special_marker(self):
         """
