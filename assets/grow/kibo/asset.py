@@ -55,11 +55,15 @@ FEED_CONFIRM = Asset(
 # 材料返还 after feeding a kibo past its cap: the fruits over it come back, closed by a tap below
 FEED_REFUND = Asset(
     path=_path_, name='FEED_REFUND',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(586, 190, 694, 216), color=(185, 192, 189)
             # source='~r02_after_stuck.webp'
+        ),
+        Template(
+            lang='jp', area=(584, 189, 696, 217), color=(184, 191, 187)
+            # source='~233312_close_02.4.webp'
         ),
     )
 )

@@ -11,6 +11,7 @@ weak affinity/AFFINITY_CHECK.2 found on 6 pictures, 9 more by its glyph; 0.64 on
 weak base/page/MAIN_CHAT found on 1798 pictures by its glyph, 40 more than by its light; 0.11 on sky
 weak base/page/MENU_BACK found on 145 pictures, 33 more by its glyph; 0.84 on purple
 weak chest/CHEST_INDICATOR on a flat scene like anything, 0.81: chest_indicators asks for contrast as well; 0.51 on sky
+weak combat/state/COMBAT_FIGHTING.jp found on 9 of 9 live pictures (12-30), 0.90 or more; 0.47 on sky, the same blue film
 weak daily/ROW_CLAIM.jp found on 6 pictures, none missed; 0.47 on purple
 weak event/sim/SIM_BACK found on 160 pictures
 weak explore/mole/MG_MOLE_GOAL found on 98 pictures by its glyph, 27 more than by its light; 0.06 on sky
@@ -90,6 +91,7 @@ once combat/state/COMBAT_APPROACH.jp
 once combat/state/COMBAT_APPROACH.jp.2
 once combat/state/COMBAT_CHEST_GOAL.jp
 once combat/state/COMBAT_TAKEOVER
+once combat/state/COMBAT_TAKEOVER.jp the orange film of the game lies behind it; 0.60 on sky
 once daily/ROW_GOTO
 once daily/ROW_GOTO.2
 once daily/ROW_GOTO.jp
@@ -174,7 +176,6 @@ once freebies/JOURNEY_CHECK.jp
 once freebies/MAIL_CHECK.jp
 once freebies/SIGNIN_CHECK
 once freebies/SURVEY_CHECK
-once grow/kibo/FEED_REFUND
 once grow/level/LEVEL_CHECK.jp
 once home/farm/FARM_COLLECT
 once home/farm/FARM_COLLECT.jp
@@ -460,6 +461,7 @@ dark home/cook/RECIPE_BISCUIT_CELL
 dark home/fruit/CROP_ERADICATE
 dark home/fruit/FARM_ROW
 dark home/hatch/HATCH_CARD_SHORT
+dark home/hatch/HATCH_CARD_SHORT.jp
 dark home/hatch/HATCH_READY
 dark home/hatch/SHOWCASE_CLOSE
 dark home/hatch/SHOWCASE_CLOSE.jp
@@ -679,6 +681,7 @@ panel tasks/home/building.py:BuildingIcon.match
 panel tasks/home/labour.py:HomeLabour.labour_tiles
 panel tasks/home/ocr.py:MaterialCounter.pre_process
 panel tasks/home/tech.py:HomeTech.tech_tab_selected
+panel tasks/home/totem.py:CostOcr.pre_process on the dark button of the upgrade dialog
 panel tasks/item/icon.py:ItemIcon.match_at
 panel tasks/item/icon.py:grid_cells
 panel tasks/kibo/box_inspector.py:kibo_factor_chip

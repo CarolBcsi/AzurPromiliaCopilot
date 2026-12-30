@@ -1194,6 +1194,10 @@
       "zh-CN": "大地图详情",
       "en-US": "bigmap detail"
     },
+    "page_bigmap_filter": {
+      "zh-CN": "大地图筛选",
+      "en-US": "bigmap filter"
+    },
     "page_bigmap_mark": {
       "zh-CN": "大地图标记",
       "en-US": "bigmap mark"

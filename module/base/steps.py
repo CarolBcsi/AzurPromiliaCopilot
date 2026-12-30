@@ -334,6 +334,7 @@ VALUES = {
     'page_home_tech_tree': ('心得树', 'home tech tree'),
     'page_bigmap': ('大地图', 'bigmap'),
     'page_bigmap_detail': ('大地图详情', 'bigmap detail'),
+    'page_bigmap_filter': ('大地图筛选', 'bigmap filter'),
     'page_bigmap_mark': ('大地图标记', 'bigmap mark'),
     'page_worldmap': ('世界地图', 'worldmap'),
     'page_starlink': ('星结卡', 'starlink'),

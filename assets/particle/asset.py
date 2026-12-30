@@ -14,6 +14,10 @@ PICKER_CHECK = Asset(
             lang='cn', area=(180, 150, 312, 174), color=(174, 174, 174)
             # source='~p12_input_pick.webp'
         ),
+        Template(
+            lang='jp', area=(180, 151, 349, 173), color=(165, 165, 163)
+            # source='~l5_picker.webp'
+        ),
     )
 )
 # X of the material picker
