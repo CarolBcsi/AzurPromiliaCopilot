@@ -10,7 +10,8 @@ _path_ = 'assets/redeem'
 MENU_GOTO_SETTINGS = Asset(
     path=_path_, name='MENU_GOTO_SETTINGS',
     button=(130, 90, 178, 126),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
+    similarity=0.8,
     template=lambda: (
         Template(
             area=(137, 95, 171, 120), color=(116, 125, 145)

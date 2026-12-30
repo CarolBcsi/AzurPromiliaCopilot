@@ -246,6 +246,7 @@ class ParticleFarm(a.GroupBase):
     Target: e.Annotated[int, m.Meta(ge=0, le=20000)] = 0
     AttackFirst: LITERAL_ParticleFarm_AttackFirst = 'only'
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
+    AgainMinutes: e.Annotated[int, m.Meta(ge=10, le=240)] = 60
     Elites: bool = False
     CombatSquad: bool = True
 

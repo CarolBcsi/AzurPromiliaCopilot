@@ -8,7 +8,7 @@ _path_ = 'assets/stroll'
 
 STROLL_SCAN = Asset(
     path=_path_, name='STROLL_SCAN',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(292, 40, 315, 61), color=(142, 159, 174)

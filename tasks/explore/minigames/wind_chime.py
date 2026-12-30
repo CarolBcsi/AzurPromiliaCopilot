@@ -33,7 +33,7 @@ def _active(ui):
     # show its treasure objective, including seven with the shared header.
     return not ui.appear(MG_STRONGHOLD_TREASURE) and (
         ui._mg_is_challenge_hud() or ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, similarity=.83)
-        or ui.appear(MG_SUBMAP_RESTART, similarity=.78))
+        or ui.appear(MG_SUBMAP_RESTART))
 
 
 def _position(ui):

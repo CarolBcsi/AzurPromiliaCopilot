@@ -42,6 +42,9 @@ def test_a_fight_without_a_pause_says_nothing(lines):
 
 
 class Device(SimDevice):
+    def stuck_record_clear(self):
+        pass
+
     def screenshot_interval_set(self, interval=None):
         pass
 
@@ -97,3 +100,26 @@ def test_one_look_at_a_plate_costs_the_time_of_the_quiet(monkeypatch, clock, lin
     assert ("'quiet'" in text) is quiet and (8 in main.hits) is not quiet
     if quiet:
         assert "begun by {'plate': 5." in text
+
+
+def test_a_search_beside_the_fight(monkeypatch, clock, lines):
+    """Waited for before the first enemy fights, beside it afterwards, and no fight is over before the last one is"""
+    monkeypatch.setattr(field.time, 'time', clock.perf_counter)
+    monkeypatch.setattr(field, 'enemy_bars', lambda image: [])
+    main, asked, pending = Fighter(clock, (), False), [], [True, True]
+
+    def loop(*args, **kwargs):
+        for main.at in range(80):
+            clock.sleep(.5)
+            yield
+
+    main.loop, main.is_combo, main.FIELD_LOOK_ROUND = loop, lambda: main.at < 5, True
+    main.field_look_behind = lambda: asked.append(('turn', len(pending)))
+    main.field_special_kibo = lambda: asked.append((main.at, main._special_beside))
+    main.field_special_pending = lambda: bool(pending) and (pending.pop() or True)
+    assert main.field_fight() == 'win' and not main._special_beside
+    assert ('turn', 2) not in asked and ('turn', 0) in asked
+    # The combo is there on the first look, that is before the fight has begun
+    assert [beside for _, beside in asked[:3]] == [False, True, True]
+    # What a turn shows is not known yet: each look is waited for
+    assert asked[-1][1] is False and main._field_turned

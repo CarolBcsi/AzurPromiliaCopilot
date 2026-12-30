@@ -45,6 +45,20 @@ BIGMAP_EXPLORE = Asset(
         ),
     )
 )
+# Big map: title 筛选 of the panel that picks which markers are drawn, opened by the button at the right
+BIGMAP_FILTER_CHECK = Asset(
+    path=_path_, name='BIGMAP_FILTER_CHECK',
+    template=lambda: (
+        Template(
+            area=(897, 42, 953, 72), color=(199, 192, 177)
+            # source='~filter_panel.webp'
+        ),
+        Template(
+            lang='jp', area=(899, 42, 1022, 72), color=(220, 215, 203)
+            # source='~jp_filter_panel.webp'
+        ),
+    )
+)
 # Big map: the 世界地图 button at the bottom right, hidden while a marker detail is open
 BIGMAP_GOTO_WORLD = Asset(
     path=_path_, name='BIGMAP_GOTO_WORLD',
@@ -79,6 +93,7 @@ BIGMAP_PLANE_100000 = Asset(
     path=_path_, name='BIGMAP_PLANE_100000',
     search=(570, 24, 706, 66),
     match=Template.match_template_luma,
+    similarity=0.68,
     template=lambda: (
         Template(
             area=(586, 32, 690, 58), color=(114, 123, 91)
@@ -95,13 +110,14 @@ BIGMAP_PLANE_101000 = Asset(
     path=_path_, name='BIGMAP_PLANE_101000',
     search=(564, 24, 716, 66),
     match=Template.match_template_luma,
+    similarity=0.54,
     template=lambda: (
         Template(
             area=(576, 32, 704, 58), color=(190, 183, 164)
             # source='~fris_zoom15.webp'
         ),
         Template(
-            lang='jp', area=(550, 29, 727, 61), search=(538, 17, 739, 73), color=(115, 129, 92), match=Template.match_template_luma_glyph
+            lang='jp', area=(550, 29, 727, 61), search=(538, 17, 739, 73), color=(115, 129, 92), match=Template.match_template_luma_glyph, similarity=0.85
             # source='~jp_bigmap_101000.webp'
         ),
     )
@@ -111,13 +127,14 @@ BIGMAP_PLANE_200000 = Asset(
     path=_path_, name='BIGMAP_PLANE_200000',
     search=(570, 24, 706, 66),
     match=Template.match_template_luma,
+    similarity=0.7,
     template=lambda: (
         Template(
             area=(586, 32, 690, 58), color=(177, 173, 155)
             # source='~village.webp'
         ),
         Template(
-            lang='jp', area=(561, 28, 704, 62), search=(549, 16, 716, 74), color=(152, 151, 132)
+            lang='jp', area=(561, 28, 704, 62), search=(549, 16, 716, 74), color=(152, 151, 132), similarity=0.82
             # source='~jp_bigmap_200000.webp'
         ),
     )

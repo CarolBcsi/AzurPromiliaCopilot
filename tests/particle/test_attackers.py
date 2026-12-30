@@ -280,7 +280,7 @@ def test_the_lines_of_a_run(camp):
         camp.now += 60.
         assert ui.field_turned_look([None]) == 'leave'
         ui.particle_told(CAMP, 'left', 25.)
-    assert ', left, ' in camp.lines['ParticleVisitLine'] and 'no fight, a fight that a turn showed was left: ' \
+    assert ', behind, ' in camp.lines['ParticleVisitLine'] and 'no fight, a fight that a turn showed was left: ' \
         'no scan proof' in camp.lines['ParticleVisitLine']
     ui.particle_amounts = {700: 60, 701: 5}
     ui.particle_run_log('time', 10., {700: 10, 701: 5})

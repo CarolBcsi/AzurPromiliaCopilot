@@ -59,7 +59,7 @@ def approach_first_fire(ui, spec, here, pos, walk):
         image = ui.device.image
         if (getattr(image, 'shape', ()) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
                 or ui._mg_is_challenge_hud() or ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.78)
-                or ui.appear(MG_SUBMAP_RESTART, similarity=.78) or ui.is_field_combat() or ui.is_combo()
+                or ui.appear(MG_SUBMAP_RESTART) or ui.is_field_combat() or ui.is_combo()
                 or ui.is_auto_fighting() or ui.is_mounted() or ui.is_flying()
                 or enemy_bars(image) or _protected(ui) or _close_plate(image)):
             return False

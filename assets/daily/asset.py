@@ -68,7 +68,7 @@ ROW_CLAIM = Asset(
     path=_path_, name='ROW_CLAIM',
     search=(1140, 120, 1225, 555),
     button=(1130, 160, 1230, 205),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1164, 174, 1197, 190), color=(155, 189, 239)

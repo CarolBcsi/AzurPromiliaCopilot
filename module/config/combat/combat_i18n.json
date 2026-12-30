@@ -2083,6 +2083,20 @@
         "help": "1回の実行時間の上限です。目標に届いていなければ、他の長時間タスクと交代しながら続けます。"
       }
     },
+    "AgainMinutes": {
+      "zh-CN": {
+        "name": "去完后隔多久再来（分钟）",
+        "help": "能去的营地都去过了、而且至少赢了一半时，隔这么久再来。营地打赢后 10 分钟刷新，设得越短刷得越勤，没有别的任务时云游戏会更常关了再开。没赢到一半时隔 60 分钟"
+      },
+      "en-US": {
+        "name": "Wait before the next round (minutes)",
+        "help": "After a run that went to every camp and won at least half of them, the next one starts this much later. A camp stands again 10 minutes after it was won: a shorter wait farms more often, and with no other task due the cloud game is closed and opened more often. With fewer wins it waits 60 minutes"
+      },
+      "ja-JP": {
+        "name": "一巡後、次に行くまでの時間（分）",
+        "help": "行ける群れをすべて回り、半分以上に勝ったときは、この時間を空けてからまた行きます。群れは倒してから10分で復活します。短くすると回る回数が増えますが、他にタスクがないときはクラウドゲームの終了と再起動も増えます。勝ちが半分に満たないときは60分後です。"
+      }
+    },
     "Elites": {
       "zh-CN": {
         "name": "也打头目",

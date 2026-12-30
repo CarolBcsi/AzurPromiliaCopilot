@@ -500,7 +500,7 @@ class TestCoins:
     def test_the_board_keeps_the_last_read(self, monkeypatch):
         main = Home(Config('template', task='Home'), device=SimpleDevice())
         coins_counted(main.config, 806482)
-        for text, noted in (('1', 806482), ('806000', 806000), ('1m', 1_000_000)):
+        for text, noted in (('1', 806482), ('805999', 805999), ('1m', 1_000_000)):
             coins = OCR_ORDER_COIN.format_result(text)
             monkeypatch.setattr(OCR_ORDER_COIN, 'ocr_single_line', lambda image, c=coins: c)
             main.get_order_coin()

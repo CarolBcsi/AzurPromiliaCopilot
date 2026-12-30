@@ -65,7 +65,7 @@ WORLD_SHOP_CHECK = Asset(
 # An NPC shop of the world, its X at the top right (MENU_CLOSE fails its colour over the scene behind)
 WORLD_SHOP_CLOSE = Asset(
     path=_path_, name='WORLD_SHOP_CLOSE',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1222, 22, 1252, 52), color=(117, 108, 98)

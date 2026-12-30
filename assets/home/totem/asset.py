@@ -15,6 +15,10 @@ TOTEM_CANCEL = Asset(
             area=(738, 532, 776, 554), color=(115, 115, 117)
             # source='~162005_totem_upgrade.webp'
         ),
+        Template(
+            lang='jp', area=(711, 532, 803, 554), color=(93, 94, 95)
+            # source='~l16_totem.webp'
+        ),
     )
 )
 # Totem dialog: 升级
@@ -25,6 +29,10 @@ TOTEM_UPGRADE = Asset(
         Template(
             area=(1058, 532, 1102, 554), color=(120, 120, 122)
             # source='~162005_totem_upgrade.webp'
+        ),
+        Template(
+            lang='jp', area=(993, 532, 1109, 554), color=(89, 89, 91)
+            # source='~l16_totem.webp'
         ),
     )
 )

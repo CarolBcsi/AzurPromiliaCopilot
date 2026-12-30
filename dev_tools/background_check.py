@@ -67,6 +67,9 @@ GLYPH_SHARE = 0.6
 TEMPLATE_KINDS = {
     'weak': 'the background behind it changes on the screenshots we have, and it is lost on some scenes',
     'once': 'lost on some scenes, only one or two screenshots of it to tell whether its background changes',
+    'gap': 'lost on some scenes, but its similarity lies between the lowest of it on all backgrounds seen and the '
+           'highest of anything else, both numbers in the note',
+    'unmatched': 'nothing looks for it by its picture: only its place is tapped, or a detector takes the picture',
     'panel': 'lost on some scenes, but it had the same background on all screenshots, a panel of its own',
     'dark': 'no white glyph: dark text or a colored icon, the scenes cannot be tried',
 }

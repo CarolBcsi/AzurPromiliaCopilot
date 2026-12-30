@@ -398,25 +398,27 @@ class PlateSearch:
         self.thread = None
         self.result = None
 
-    def start(self, image, shown):
+    def start(self, image, shown, bars=()):
         """
         Args:
             image: Screenshot, RGB
             shown (float): time.time() of it
+            bars (list[EnemyBar]): To look above each of them first, where the whole screen may have better places
 
         Returns:
             bool: False while the last search runs
         """
         if self.thread is not None:
             return False
-        self.thread = threading.Thread(target=self._run, args=(image.copy(), shown), name='PlateSearch', daemon=True)
+        self.thread = threading.Thread(target=self._run, args=(image.copy(), shown, bars), name='PlateSearch',
+                                       daemon=True)
         self.thread.start()
         return True
 
-    def _run(self, image, shown):
+    def _run(self, image, shown, bars):
         plates = []
         try:
-            plates = special_plates(image)
+            plates = bars and special_fight_plates(image, bars) or special_plates(image)
         except Exception as e:
             logger.warning(f'The search for the word SPECIAL failed: {e!r}')
         self.result = plates, shown, image
@@ -432,8 +434,21 @@ class PlateSearch:
         result, self.thread, self.result = self.result, None, None
         return result or ([], 0., None)
 
+    def found(self, timeout):
+        """
+        Args:
+            timeout (float): Seconds the last search is waited for, if it still runs
 
-def special_fight_plates(image, bars=None):
+        Returns:
+            bool: If take() gives, or may still give a plate. It is not taken by this
+        """
+        if self.thread is None:
+            return False
+        self.thread.join(timeout)
+        return self.thread.is_alive() or bool(self.result and self.result[0])
+
+
+def special_fight_plates(image, bars=None, pale=True):
     """
     The word above the HP bars only, for the looks of a fight: the glow costs ~1 ms a bar, the letters are read where
     it shows.
@@ -441,6 +456,8 @@ def special_fight_plates(image, bars=None):
     Args:
         image: Screenshot, RGB
         bars (list[EnemyBar] | None): enemy_bars()
+        pale (bool): False to read only where the colours of the glow show: 1 of the 12 places read above the bars of
+            107 pictures of a fight. PlateSearch has the others then
 
     Returns:
         list[SpecialPlate]:
@@ -456,9 +473,11 @@ def special_fight_plates(image, bars=None):
             continue
         if points := glow_candidates(image, area)[:1]:
             plate = read_special(image, points[0])
+        elif not pale:
+            continue
         else:
-            pale = (read_pale(image, point) for point in scene_candidates(image, area, count=1))
-            plate = next(filter(None, pale), None)
+            places = (read_pale(image, point) for point in scene_candidates(image, area, count=1))
+            plate = next(filter(None, places), None)
         if plate is not None:
             plates.append(plate)
     return plates

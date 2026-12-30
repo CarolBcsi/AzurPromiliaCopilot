@@ -520,7 +520,7 @@ class TestRun:
         assert not any(stub.particle_record.available(target) for target in (second, *others))
         # The route writes the short rest over it, the sweep puts it back. Not for the day
         stub.particle_record.skipped(second)
-        stub.particle_wrong_rest()
+        stub.particle_rest()
         assert not stub.particle_record.available(second, now=time.time() + farm.WRONG_REST - 60)
         assert stub.particle_record.available(second, now=time.time() + farm.WRONG_REST + 60)
 

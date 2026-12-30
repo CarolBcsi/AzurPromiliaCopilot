@@ -198,7 +198,9 @@ def test_she_goes_on_where_one_is_not_read(monkeypatch):
     ('none', {'a plate not read': 2, 'no plate': 9}, {}, 'unread'),
     ('none', {'quiet after a plate not read': 2}, {'own': True}, 'late'), ('none', {'its own': 1}, {}, 'late'),
     ('none', {'its own': 3, 'a plate not read': 2}, {'own': True, 'waited': True}, 'calm'),
-    ('left', {}, {'waited': True}, 'left'), ('win', {}, {'waited': True}, 'win'),
+    ('left', {}, {'waited': True}, 'left'), ('left', {}, {'untold': True}, 'behind'),
+    ('special', {}, {'untold': True}, 'special'), ('win', {}, {'untold': True}, 'win'),
+    ('win', {}, {'waited': True}, 'win'),
     ('none', {'not its own': 2}, {'elsewhere': True, 'waited': True}, 'other'),
     ('none', {'no plate': 2, 'locked on, no plate': 4}, {}, 'hidden'), ('none', {'no plate': 6}, {}, 'empty'),
     ('none', None, {}, 'empty')])

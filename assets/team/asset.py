@@ -47,7 +47,7 @@ KIBO_PICK_CHECK = Asset(
     path=_path_, name='KIBO_PICK_CHECK',
     search=(590, 280, 700, 330),
     match=Template.match_template_luma,
-    similarity=0.8,
+    similarity=0.72,
     template=lambda: (
         Template(
             area=(610, 299, 658, 316), color=(138, 140, 139)
@@ -144,7 +144,7 @@ QUICK_TEAM_CHECK = Asset(
 QUICK_TEAM_CLOSE = Asset(
     path=_path_, name='QUICK_TEAM_CLOSE',
     button=(1216, 18, 1260, 58),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1220, 20, 1256, 56), color=(108, 130, 144)

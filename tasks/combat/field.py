@@ -661,6 +661,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         return None
 
+    def field_special_pending(self):
+        """
+        Before the view turns, or a fight is over: a look for a special kibo that runs beside it is waited for
+
+        Returns:
+            bool: If it found one, the next look tells
+        """
+        return False
+
     def field_special_marker(self):
         """
         React to a special kibo whose marker field_special_kibo() saw, ('marker', ...)
@@ -1010,7 +1019,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             # The restart link is lower when a second objective is present. Never press it.
             challenge = (check_challenge and self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75)
                          and get_button(MG_SUBMAP_RESTART).match_template(
-                             self.device.image, search=(16, 282, 140, 372), similarity=0.70))
+                             self.device.image, search=(16, 282, 140, 372)))
             seen = bool(seen or fighting or challenge)
             if fighting and not fought:
                 fought = True
@@ -1239,7 +1248,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     continue
 
                 asked = time.time()
-                special = self.field_special_kibo()
+                # Before the first enemy fights, and after a turn until it is known who does, each look is waited for
+                self._special_beside = fought and not self._field_turned
+                try:
+                    special = self.field_special_kibo()
+                finally:
+                    self._special_beside = False
                 pauses.search += time.time() - asked
                 if special is not None:
                     self._field_kibo_at = self._field_special_at = time.time()
@@ -1671,6 +1685,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             # Re-lock camera once in case an agile boss (e.g. 幻域兽·阿玛尔蒂亚) leaped behind us
                             self.field_tap(FIGHT_LOCKON)
                         idle.start()
+                    if idle.reached() and self.field_special_pending():
+                        continue
                     if self.FIELD_LOOK_ROUND and boss is None and idle.reached():
                         if bars:
                             # On its first look, the next one tells if an enemy fights there
@@ -1987,6 +2003,9 @@ class FieldWorldGuard:
             return None
         return self.rare_near() or special_kibo_near(self.config, plane, position, metres=SPECIAL_KIBO_METRES,
                                                      since=time.time() - SPECIAL_KIBO_AGE)
+
+    def field_special_pending(self):
+        return self.special_search_found()
 
     def field_special_marker(self):
         return self.handle_special_marker()

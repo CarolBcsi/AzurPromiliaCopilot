@@ -17,13 +17,16 @@ ENDS = {
     'other': ('这里是别的奇波', 'other kibo stand there'),
     'special': ('附近有特殊奇波，避开', 'a special kibo was near, kept away'),
     'left': ('附近有别的奇波或头目，离开', 'left because of another kibo or an elite'),
+    'behind': ('有奇波从背后打过来，没法确认不是特殊奇波，离开',
+               'something attacked from behind and may have been a special kibo, left'),
     'lost': ('打不过或超时', 'not won in time, or fled'),
 }
 UNREAD = 'a plate not read', 'quiet after a plate not read'
 OWN = 'its own', 'its own, read before', 'its own, another one locked on'
 
 
-def camp_end(result, why=None, attacks=0, elsewhere=False, fell=False, own=False, waited=False):
+def camp_end(result, why=None, attacks=0, elsewhere=False, fell=False, own=False, waited=False,
+             untold=False):
     """
     Args:
         result (str): Of the visit, as particle_stop() counts it
@@ -33,6 +36,7 @@ def camp_end(result, why=None, attacks=0, elsewhere=False, fell=False, own=False
         fell (bool): If one of its kibo fell and the camp is not won
         own (bool): If one of its kibo was read
         waited (bool): If its kibo were to attack by themselves
+        untold (bool): If a fight was left because nothing told that it was with no special kibo
 
     Returns:
         str: Key of ENDS
@@ -45,7 +49,7 @@ def camp_end(result, why=None, attacks=0, elsewhere=False, fell=False, own=False
     if result == 'special':
         return 'special'
     if result in ('left', 'avoid', 'shiny', 'unproven'):
-        return 'left'
+        return 'behind' if untold and result == 'left' else 'left'
     if result != 'none':
         return 'lost'
     if attacks:
