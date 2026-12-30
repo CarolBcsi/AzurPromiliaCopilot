@@ -15,6 +15,7 @@ from alasio.logger import logger
 from module.base.redact import redact
 from module.config.portable import export_document
 from module.config.texts import option_name, setting_name, task_name
+from module.device.device_info import device_info_load
 from module.explain import explain
 from module.history import DayHistory
 from module.notify import CHANNELS, notify_lang, text
@@ -99,6 +100,7 @@ class FeedbackPack:
         else:
             info['Screenshot'] = config.cross_get('Device', 'Emulator', 'ScreenshotMethod')
             info['Control'] = config.cross_get('Device', 'Emulator', 'ControlMethod')
+            info.update(device_info_load(config))
         channel = config.cross_get('Notify', 'Notify', 'Channel')
         info['Notify'] = channel if channel in CHANNELS else 'onepush'
         return info
@@ -173,7 +175,8 @@ class FeedbackPack:
                     pack.writestr(target, data, compress_type=zipfile.ZIP_STORED)
 
     def issue_url(self, lang):
-        env_text = ' / '.join(str(v) for k, v in self.environment().items() if k in ('System', 'Platform', 'Client'))
+        shown = ('System', 'Platform', 'Client', 'Emulator', 'Android')
+        env_text = ' / '.join(str(v) for k, v in self.environment().items() if k in shown)
         problems = self.summary()[:3]
         fields = {
             'template': text(lang, 'bug_report_cn.yaml', 'bug_report_en.yaml', 'bug_report_en.yaml'),
