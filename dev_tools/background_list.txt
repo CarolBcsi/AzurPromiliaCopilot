@@ -728,6 +728,8 @@ panel tasks/map/bigmap/view.py:locate_texture
 panel tasks/planner/scan.py:find_roster_ys
 panel tasks/shop/ui.py:PriceBarOcr.pre_process
 panel tasks/story/game_time.py:GameTime.game_time_chosen
+panel tasks/tool/team_picker.py:_masked_match the sprite alone, its background is masked
+panel tasks/tool/team_picker.py:house_scores the cells of the house, by _masked_match()
 panel tasks/tool/team_picker.py:told_apart
 
 # data: no screenshot: templates, tables, routes, or a picture it made itself
@@ -755,3 +757,4 @@ data tasks/map/route/roads.py:simplify
 data tasks/map/route/walk.py:WalkGrid.line_costs
 data tasks/story/marker.py:MarkerIcon.__init__
 data tasks/stroll/planner.py:principal_axis
+data tasks/tool/team_picker.py:_sprite_matrix
