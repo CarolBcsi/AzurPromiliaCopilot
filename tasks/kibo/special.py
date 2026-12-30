@@ -556,7 +556,22 @@ class SpecialWatch(SpecialRideLog):
             if not self.is_special_hidden() and not self.special_elite_look(elite):
                 return ['is_special_marker']
             return super().goto(*waypoints)
-        keep = KeepOff(elite.position, ELITE_OFF, ELITE_LAND)
+        return self.goto_look(waypoints, KeepOff(elite.position, ELITE_OFF, ELITE_LAND),
+                              lambda: self.special_elite_look(elite), elite.cn)
+
+    def goto_look(self, waypoints, keep, look, name):
+        """
+        MapControl.goto() with a look on the way, from outside the alarm of what stands at its end.
+
+        Args:
+            waypoints (list[Waypoint]):
+            keep (KeepOff): The place, and the metres from it the look is from
+            look (callable): If nothing special showed, with the HUD there
+            name (str): Of the place, for the log
+
+        Returns:
+            list[str]: As MapControl.goto(), 'is_special_marker' in place of the rest if the look showed one
+        """
         results = super().goto(*waypoints[:-1], replace(waypoints[-1], keep_off=keep))
         if not results or results[-1] != 'arrive':
             return results
@@ -566,13 +581,13 @@ class SpecialWatch(SpecialRideLog):
             self.ui_additional()
         else:
             # No look without it, and she is not where the way was to end
-            logger.warning(f'Elite {elite.cn}: no HUD {ELITE_OFF:.0f} m from it')
+            logger.warning(f'{name}: no HUD {keep.metres:.0f} m from it')
             return [*results[:-1], 'timeout']
         # The corners inside that distance are still ahead
         reached = len(waypoints) - 1
-        while reached and math.dist(waypoints[reached - 1].position[:2], elite.position) < ELITE_OFF:
+        while reached and math.dist(waypoints[reached - 1].position[:2], keep.position) < keep.metres:
             reached -= 1
-        rest = super().goto(*waypoints[reached:]) if self.special_elite_look(elite) else ['is_special_marker']
+        rest = super().goto(*waypoints[reached:]) if look() else ['is_special_marker']
         return ['arrive'] * reached + rest
 
     def special_elite_ahead(self, end):
