@@ -25,7 +25,8 @@ weak combat/state/COMBAT_AUTO_OFF found on 20 pictures, none missed; 0.24 on pur
 weak combat/state/COMBAT_AUTO_ON found on 20 pictures, none missed; 0.24 on sky
 weak combat/state/COMBAT_CHEST_GOAL found on 7 pictures; 0.10 on sky
 weak combat/state/COMBAT_COMBO found on 106 pictures; 0.43 on purple
-weak combat/state/COMBAT_FIGHTING found on 12 pictures, none missed; 0.49 on purple
+weak combat/state/COMBAT_FIGHTING found on 12 pictures, none missed; 0.72 on sky, a blue film of the game lies behind it
+weak combat/state/COMBAT_FIGHTING.jp found on 9 of 9 live pictures (12-30), 0.90 or more; 0.47 on sky, the same blue film
 weak combat/state/COMBAT_STANDBY found on 61 pictures, none missed; 0.37 on sky
 weak combat/state/COMBAT_STANDBY.jp found on 26 pictures, none missed; 0.34 on sky
 weak combat/state/CUTSCENE_SKIP found on 9 pictures, none missed; 0.11 on sky
@@ -144,6 +145,7 @@ once combat/state/COMBAT_APPROACH.jp
 once combat/state/COMBAT_APPROACH.jp.2
 once combat/state/COMBAT_CHEST_GOAL.jp
 once combat/state/COMBAT_TAKEOVER
+once combat/state/COMBAT_TAKEOVER.jp the orange film of the game lies behind it; 0.60 on sky
 once daily/ROW_CLAIM
 once daily/ROW_GOTO
 once daily/ROW_GOTO.2
@@ -230,7 +232,6 @@ once freebies/JOURNEY_CHECK.jp
 once freebies/MAIL_CHECK.jp
 once freebies/SIGNIN_CHECK
 once freebies/SURVEY_CHECK
-once grow/kibo/FEED_REFUND
 once grow/level/LEVEL_CHECK.jp
 once home/farm/FARM_COLLECT
 once home/farm/FARM_COLLECT.jp
@@ -476,6 +477,7 @@ dark home/cook/RECIPE_BISCUIT_CELL
 dark home/fruit/CROP_ERADICATE
 dark home/fruit/FARM_ROW
 dark home/hatch/HATCH_CARD_SHORT
+dark home/hatch/HATCH_CARD_SHORT.jp
 dark home/hatch/HATCH_READY
 dark home/hatch/SHOWCASE_CLOSE
 dark home/hatch/SHOWCASE_CLOSE.jp

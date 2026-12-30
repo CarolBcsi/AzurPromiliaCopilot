@@ -15,6 +15,10 @@ BUILD_CHECK = Asset(
             area=(592, 35, 688, 60), color=(112, 142, 157)
             # source='~build_overlap.webp'
         ),
+        Template(
+            lang='jp', area=(578, 35, 700, 61), color=(92, 121, 141)
+            # source='~l8_build1.webp'
+        ),
     )
 )
 # 建造模式, the ✓ lit up: the building fits where it stands
