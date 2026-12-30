@@ -36,6 +36,17 @@ ELITE_LINE_BETWEEN = .3
 ELITE_WHITE = 170
 ELITE_LINE_GAP = 14
 ELITE_LINE_MOST = 320
+# The bar of an elite in star-link mode: the camera is close behind her there, the red 14 px high and the line 17 px
+# below it (12-31, 绒心布里尼 at 3-5 m), and the top or a side of the picture may cut it off. Right of the cards; how
+# high the red is and how long at least; rows to look for the line in, and rows of it at most; px between parts of the
+# line; its whole length by the rows between the red and the line, for one that is cut off at a side
+STAR_BAR_LEFT = 180
+STAR_BAR_HEIGHT = (3, 24)
+STAR_BAR_LEAST = 60
+STAR_LINE_ROWS = 30
+STAR_LINE_MOST = 9
+STAR_LINE_GAP = 40
+STAR_LINE_LENGTH = 24
 # An enemy that fights and is out of the picture has a white pointer on an ellipse round the view, turned to where it
 # is: centre and half axes. All of 72 films of 12-15 to 12-30 that have one show a fight there. The template is the one
 # at the bottom, turned by the place there is one for each POINTER_TURNS of the ellipse
@@ -260,17 +271,61 @@ def fight_sign(image, riding=False):
     return 'the banner of a fight' if is_battle_banner(image) else ''
 
 
-def elite_bars(image):
+def elite_bars(image, star=False):
     """
     Args:
         image (np.ndarray): Screenshot in RGB
+        star (bool): In star-link mode: also large ones, and those that are cut off by the edge of the picture
 
     Returns:
         list[EnemyBar]: Of enemy_bars(), near ones too, those over an elite, as wide as the line under them: the red
             gets shorter with its HP. Widest first, that is the nearest
     """
     bars = {_elite_bar(image, bar) for bar in enemy_bars(image, near=True)} - {None}
+    if star:
+        bars |= {large for large in _star_bars(image) if not any(
+            abs(large.y - bar.y) <= large.h + bar.h and large.x < bar.x + bar.w and bar.x < large.x + large.w
+            for bar in bars)}
     return sorted(bars, key=lambda bar: -bar.w)
+
+
+def _star_bars(image):
+    """
+    Returns:
+        set[EnemyBar]: Large bars of elites, as wide as their line: may reach out of the picture at the right
+    """
+    r, g, b = cv2.split(image)
+    red = cv2.bitwise_and(
+        cv2.bitwise_and(cv2.compare(r, 170, cv2.CMP_GT), cv2.compare(cv2.subtract(r, g), 90, cv2.CMP_GT)),
+        cv2.compare(cv2.subtract(r, b), 90, cv2.CMP_GT))
+    red[:, :STAR_BAR_LEFT] = 0
+    red = cv2.morphologyEx(red, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (STAR_BAR_LEAST, 1)))
+    n, _, stats, _ = cv2.connectedComponentsWithStats(red)
+    found = set()
+    for i in range(1, n):
+        x, y, w, h, area = (int(v) for v in stats[i])
+        if not (STAR_BAR_HEIGHT[0] <= h <= STAR_BAR_HEIGHT[1] and w >= 4 * h and area >= .6 * w * h):
+            continue
+        below = image[y + h:y + h + STAR_LINE_ROWS].min(axis=2) > ELITE_WHITE
+        share = below[:, x:x + w].mean(axis=1)
+        line = np.flatnonzero(share >= ELITE_LINE_SHARE)
+        # Dark between the red and the line, and under it again: a bright scene is no line
+        if not len(line) or line[0] < 3 or share[1:line[0] - 1].max() > ELITE_LINE_BETWEEN:
+            continue
+        under = share[line[0]:line[0] + STAR_LINE_MOST]
+        if len(under) < STAR_LINE_MOST or under.min() > ELITE_LINE_BETWEEN:
+            continue
+        columns = np.flatnonzero(below[line[0]])
+        columns = columns[columns >= STAR_BAR_LEFT]
+        parts = np.split(columns, np.flatnonzero(np.diff(columns) > STAR_LINE_GAP) + 1)
+        part = max(parts, key=lambda part: np.count_nonzero((part >= x) & (part < x + w)))
+        left, right, whole = int(part[0]), int(part[-1]) + 1, STAR_LINE_LENGTH * int(line[0])
+        if right >= image.shape[1] - 3:
+            right = max(right, left + whole)
+        elif left <= STAR_BAR_LEFT + 3:
+            left = min(left, right - whole)
+        found.add(EnemyBar(left, y, right - left, h))
+    return found
 
 
 def _elite_bar(image, bar):

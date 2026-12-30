@@ -15,12 +15,12 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import CROSSHAIR, KiboCatch
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.stand import (
-    STAND_HEIGHT, STEP_METRES, Stand, attackers, attackers_near, camp_stand, ground_heights, is_dry, is_sight_free,
-    is_step_free, outside_metres)
+    STAND_HEIGHT, STEP_METRES, Stand, attackers, attackers_near, camp_stand, dry_ground, ground_heights, is_dry,
+    is_sight_free, is_step_free, outside_metres)
 from tasks.map.minimap.minimap import MinimapResult, MinimapTracker
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.target import RouteTarget
-from tasks.map.route.walk import LAND, OBSTACLE, STEEP, WATER, load_walk
+from tasks.map.route.walk import LAND, OBSTACLE, STEEP, WATER, WalkGrid, load_walk
 
 CITY = 101000
 # Two 嘻哈蝠 and an elite 笑面蝠, the only camp of that one
@@ -465,3 +465,16 @@ class TestWay:
             position=(0., 0.), kind='egg', object_id=0, spawner=0, plane=CITY))
         main.on_route_stop_begin(egg, plane=CITY)
         assert egg.position == (0., 0.)
+
+
+@pytest.mark.parametrize('here, ground', [
+    # On the shore, in the lake, and in it farther out than she looks
+    ((4.5, -10.5), None), ((14.5, -10.5), (8.5, -10.5)), ((12.5, -10.5), (8.5, -10.5)), ((60.5, -10.5), None)])
+def test_out_of_the_water(here, ground):
+    classes = np.full((40, 80), LAND, np.uint8)
+    classes[:, 10:] = WATER
+    # A rock in the shore is no place, nor is a lone stone in the lake
+    classes[20, 9] = OBSTACLE
+    classes[10, 13] = LAND
+    found = dry_ground(WalkGrid(classes, 1., (0., 0.)), here, 25)
+    assert found == (None if ground is None else pytest.approx(ground, abs=.01))

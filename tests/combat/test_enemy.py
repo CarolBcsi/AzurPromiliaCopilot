@@ -101,6 +101,39 @@ class TestEnemyBars:
         # A plain one, a white scene right under the bar, and something short below it
         assert enemy_bars(self.drawn(500, **kwargs)) and not elite_bars(self.drawn(500, **kwargs))
 
+    @staticmethod
+    def large(x, y, w, red, line=True, between=40):
+        """In star-link mode as on 12-31 05:56 and 06:00: 14 px high, the line 17 px below with its two marks"""
+        img = np.full((760, 1700, 3), 40, dtype=np.uint8)
+        img[20 + y:34 + y, 200 + x:200 + x + red] = (225, 80, 80)
+        img[34 + y:51 + y, 200 + x:200 + x + w] = between
+        if line:
+            img[51 + y:56 + y, 200 + x:200 + x + w] = 220
+            for share in (.27, .71):
+                img[51 + y:56 + y, 185 + x + round(share * w):215 + x + round(share * w)] = 40
+        return img[20:740, 200:1480].copy()
+
+    @pytest.mark.parametrize('x, y, w, red, found', [
+        (500, 200, 400, 400, (500, 400)), (500, 200, 400, 100, (500, 400)),
+        # Above the picture but for some rows, out of it at the right, and below the cards at the left
+        (497, -8, 360, 360, (497, 360)), (885, 281, 408, 408, (885, 408)), (60, 200, 400, 400, (52, 408))])
+    def test_a_large_one_in_star_link_mode(self, x, y, w, red, found):
+        img = self.large(x, y, w, red)
+        (bar,) = elite_bars(img, star=True)
+        assert (bar.x, bar.w) == (pytest.approx(found[0], abs=3), pytest.approx(found[1], abs=6))
+        assert bar.y == max(y, 0) and elite_bars(img) == []
+
+    def test_no_large_one(self):
+        for kwargs in ({'line': False}, {'between': 220}):
+            assert elite_bars(self.large(500, 200, 400, 400, **kwargs), star=True) == []
+        # A bright scene from the line on
+        img = self.large(500, 200, 400, 400)
+        img[236:300] = 230
+        assert elite_bars(img, star=True) == []
+
+    def test_small_ones_in_star_link_mode(self):
+        assert elite_bars(self.drawn(500, red=120), star=True) == [(500, 200, 230, 5)]
+
     @image('combat/enemy_mobs.webp')
     def test_mobs_are_no_elites(self, main: CombatState):
         assert elite_bars(main.device.image) == []

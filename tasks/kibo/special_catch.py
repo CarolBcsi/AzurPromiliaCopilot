@@ -37,7 +37,7 @@ from module.device.control import TouchBuilder
 from module.exception import RequestHumanTakeover
 from module.ocr.ocr import Ocr
 from module.turns import turn_stopped
-from tasks.combat.enemy import enemy_bars
+from tasks.combat.enemy import elite_bars, enemy_bars, enemy_pointers
 from tasks.combat.field import FIGHT_LOCKON, SEARCH_RUN, SEARCH_STOP
 from tasks.explore.minigames.camp_labels import read_labels
 from tasks.kibo.box_full import kibo_box_free, kibo_box_is_full
@@ -61,6 +61,7 @@ from tasks.kibo.special import (
 from tasks.kibo.special_plate import (
     WORD_REACH, read_special, special_fight_plates, special_plate_read, special_plates, track_special)
 from tasks.kibo.special_record import SpecialPlaces, elite_at, is_other, species_told
+from tasks.kibo.stand import dry_ground
 from tasks.map.control.camera_drag import TURN_SECONDS
 from tasks.map.control.lockon import lock_star
 from tasks.map.control.state import is_riding
@@ -323,8 +324,27 @@ RARE_BAR_LEVEL = (-2, -21, 62, -2)
 RARE_BAR_ELITE = (-2, -21, 130, -2)
 # Where that level ends, as a share of the full bar from its left end: 0.44-0.48 on bars of 88-184 px
 RARE_BAR_FULL = 0.47
-# From its HP bar down to its body, px
+# From its HP bar down to its body, px. That of an elite is larger the nearer it is: in widths of it, 0.54 to 0.65 on 5
+# pictures of 绒心布里尼 (12-31), and its width at the size of a plate of 1.0
 RARE_BAR_BODY = 45
+RARE_ELITE_BODY = .6
+RARE_ELITE_WIDTH = 194
+# In a fight its plate is gone. The level above the bar of an elite, by the width of the bar how high
+RARE_ELITE_LEVEL = .2
+# Its bar may be out of the picture above, with the lock on it: seconds since its level was read, for the lock alone
+RARE_BAR_SECONDS_AGO = 20.
+# The aim after it in a fight, it runs round her: where the finger looks for it, its bar is above the picture close by
+# (12-31 05:59: beside her for 9 s, eight looks went past below the bar). Rounds of that, ms the view gets to stand.
+# Degrees to the side a pointer at the edge tells and to behind her, how often, and px of such a pointer
+RARE_FIGHT_LOOK = ((0, 0), (0, -45), (95, -45), (190, -45), (-95, -45), (-190, -45))
+RARE_FIGHT_ROUNDS = 2
+RARE_FIGHT_WAIT = 150
+RARE_CHASE = (60, 130)
+RARE_CHASES = 6
+RARE_CHASE_BEHIND = (150, 500)
+# Metres to dry ground for a star-link that does not open while she swims, and seconds for the way
+DRY_METRES = 25
+DRY_SECONDS = 15
 
 
 @dataclass
@@ -729,6 +749,8 @@ class SpecialKiboCatch(EliteWeaken):
     # A card or a hit was at it, it fights and has an HP bar for its name. Cards that were used up
     _rare_awake = False
     _rare_cards = 0
+    # When its HP bar was read last
+    _rare_bar_at = 0.
     # Where she stood before the first step off it
     _rare_home = None
     # The red X turned the view by a whole circle, no view cone was read since
@@ -2478,6 +2500,10 @@ class SpecialKiboCatch(EliteWeaken):
         if time.time() - seen > AIM_FROM_SECONDS:
             side = 0.
         around = AIM_LOOK + tuple((round(math.copysign(1, side) * px), 0) for px in AIM_ASIDE)
+        # It fights and runs round her
+        fight, chased = self._rare and self._rare_awake, 0
+        if fight:
+            around = tuple((round(math.copysign(1, side) * x), y) for x, y in RARE_FIGHT_LOOK) * RARE_FIGHT_ROUNDS
         try:
             if abs(side) > AIM_FROM:
                 base = round(side * AIM_DEGREE), 0
@@ -2486,6 +2512,8 @@ class SpecialKiboCatch(EliteWeaken):
                 self.aim_check()
                 looks += 1
                 target = self.special_target(self._special_word)
+                if fight and (target is None or target[1] == 'bar') and self.is_target_locked() and self.rare_ring():
+                    target = CROSSHAIR, 'ring'
                 if target is None:
                     self._special_word = None
                     if own and self.is_target_locked():
@@ -2494,6 +2522,12 @@ class SpecialKiboCatch(EliteWeaken):
                             break
                         continue
                     own = False
+                    turn = self.rare_pointer_turn() if fight and chased < RARE_CHASES else 0.
+                    if turn:
+                        chased += 1
+                        base, lost = (hold.offset[0] + round(turn * AIM_DEGREE), hold.offset[1]), None
+                        hold.move(base, wait=RARE_FIGHT_WAIT)
+                        continue
                     # Its marker at the edge tells the side, else on the way it was seen last. Nothing is thrown there
                     # The nearest of several, one with an unread distance may be near
                     aside = min((marker for marker in self.sign_markers() if marker.side),
@@ -2529,7 +2563,8 @@ class SpecialKiboCatch(EliteWeaken):
                         if self._rare:
                             lost_shot = self.device.image
                         break
-                    hold.move((base[0] + around[blind][0], base[1] + around[blind][1]), wait=300)
+                    hold.move((base[0] + around[blind][0], base[1] + around[blind][1]),
+                              wait=RARE_FIGHT_WAIT if fight else 300)
                     blind += 1
                     continue
                 body, sign = target
@@ -2566,6 +2601,11 @@ class SpecialKiboCatch(EliteWeaken):
                                 continue
                             # The lock goes to what is nearest to the crosshair: onto its own body
                             word = False
+                        elif sign == 'bar' and self.special_other_ahead(marker=True):
+                            if self.special_aim_covered(covered):
+                                self._special_other = True
+                                break
+                            continue
                         if word:
                             self.aim_how = f'special {sign}'
                             # The number fades and comes back. No card at 0 %, and none at a rate nobody knows
@@ -2617,6 +2657,9 @@ class SpecialKiboCatch(EliteWeaken):
         finally:
             if thrown:
                 hold.release_moving(steps=SPECIAL_RELEASE_STEPS)
+                # It may fight from now on, whatever becomes of the card (12-31: it came back, and the four aims after
+                # it saw no sign)
+                self._rare_awake = self._rare_awake or self._rare
                 if self._special_word is not None:
                     self._special_thrown = self.device.image, self._special_word
                 self.special_frame('throw')
@@ -2693,6 +2736,35 @@ class SpecialKiboCatch(EliteWeaken):
         logger.attr('SpecialThrow', ', '.join(parts))
         self.special_frame('star')
 
+    def special_dry(self):
+        """
+        Star-link mode does not open while she swims (12-31 05:56, 12 s and three taps): to the nearest ground first.
+
+        Returns:
+            bool: If she went. Not where her place or the map is not known
+
+        Pages:
+            in: page_main
+            out: page_main, on foot
+        """
+        here, walk = self.minimap.position, self.nav_walk() if self.minimap.plane else None
+        if walk is None:
+            return False
+        if here is None:
+            fix = self.field_search_fix(seconds=MINIMAP_SECONDS)
+            here = fix.position if fix is not None else None
+        if here is None:
+            return False
+        spot = dry_ground(walk, here, DRY_METRES)
+        if spot is None:
+            return False
+        logger.info(f'Special kibo: she swims, to the ground at ({spot[0]:.0f}, {spot[1]:.0f}) first')
+        self.special_step('out of the water')
+        self.goto(Waypoint(spot, threshold=1.5, blocked_threshold=3., timeout=DRY_SECONDS))
+        self.ensure_on_foot()
+        self.special_turn()
+        return True
+
     def special_throw(self, throws, min_rate=0.):
         """
         Star-link at what is in the middle of the screen. Its own auto battle and kibo do not hit it.
@@ -2701,8 +2773,13 @@ class SpecialKiboCatch(EliteWeaken):
             str: catch()
         """
         self.special_follower_away()
+        self.special_dry()
         self.special_throw_log()
         self._special_covered = self._special_other = False
+        if self._rare and self._rare_awake and self.is_special_hidden():
+            # Out of its next strike, and star-link opens on the first tap after a run: in a fight 4 of 5 went unheard
+            # without one, 2.4 s each (12-31). Only where her place and dry ground are known
+            self.starlink_shut_step(sure=True)
         extra = {}
         if self._special_only:
             # Its own aim. Not locked on to: that would take whatever stands nearest
@@ -3147,7 +3224,7 @@ class SpecialKiboCatch(EliteWeaken):
             RareSign | SpecialMarker | None: Its sign on one of the other sides of her, the view is on it then
         """
         for _ in range(ROUND_LOOKS - 1):
-            self.special_look_aside(360 / ROUND_LOOKS)
+            self.special_look_aside(self.rare_pointer_turn() or 360 / ROUND_LOOKS)
             sign = self.special_sign()
             if sign is not None:
                 logger.info('珍迹 kibo: found by a look round')
@@ -3273,11 +3350,51 @@ class SpecialKiboCatch(EliteWeaken):
         Returns:
             tuple[tuple[int, int], str] | None:
         """
-        signs = rare_plates(self.device.image, hit=False)
-        if signs:
-            return min(signs, key=lambda sign: math.dist(sign.body, CROSSHAIR)).body, 'plate'
+        # In a fight it has the bar for its plate, and that is read in a tenth of the time
         bar = self.rare_bar_sign()
-        return (bar[0].body, 'bar') if bar else None
+        if bar:
+            return bar[0].body, 'bar'
+        signs = rare_plates(self.device.image, hit=False)
+        return (min(signs, key=lambda sign: math.dist(sign.body, CROSSHAIR)).body, 'plate') if signs else None
+
+    def rare_ring(self):
+        """
+        In star-link mode with a lock. It stands so close that its bar is above the picture or cut off, or it runs and
+        the crosshair is not on the middle of it (12-31 06:00: 100 % at it, nothing thrown).
+
+        Returns:
+            bool: If nothing else can be what is locked on: it fights, its own bar is there or was read a moment ago,
+                and no other kibo and no other bar is in the picture
+        """
+        if not (self._rare and self._rare_awake):
+            return False
+        image = self.device.image
+        bars = elite_bars(image, star=True)
+        if len(bars) > 1 or any(not any(abs(bar.y - own.y) <= bar.h + own.h for own in bars)
+                                for bar in enemy_bars(image, near=True)):
+            return False
+        level = self.rare_elite_level(bars[0]) if bars else 0
+        if level and self.is_rare_level(level):
+            self._rare_bar_at = time.time()
+        elif level or time.time() - self._rare_bar_at > RARE_BAR_SECONDS_AGO:
+            return False
+        return not any(has_label(image, plate) and not is_rare_plate(image, plate) for plate in guard_plates(image))
+
+    def rare_pointer_turn(self):
+        """
+        Returns:
+            float: Degrees to turn to it by the pointer of an enemy out of the picture, 0 without one. It tells a
+                direction to look in, not whose it is
+        """
+        if not self._rare_awake:
+            return 0.
+        pointers = enemy_pointers(self.device.image)
+        if not pointers:
+            return 0.
+        x, y = pointers[0]
+        aside, low = RARE_CHASE_BEHIND
+        behind = abs(x - CROSSHAIR[0]) <= aside and y >= low
+        return math.copysign(RARE_CHASE[behind], x - CROSSHAIR[0])
 
     def rare_bar(self):
         """
@@ -3333,7 +3450,10 @@ class SpecialKiboCatch(EliteWeaken):
             EnemyBar | None: Its HP bar as an elite, also next to those of others that fight: the only one with its
                 level and the word ELITE. For cards only
         """
-        own = []
+        own = [bar for bar in elite_bars(self.device.image, star=True)
+               if self.is_rare_level(self.rare_elite_level(bar))]
+        if own:
+            return own[0] if len(own) == 1 else None
         for bar in enemy_bars(self.device.image):
             text = self.rare_bar_text(bar, RARE_BAR_ELITE)
             found = re.search(r'Lv\D{0,2}(\d{1,3})\s*E\s*L\s*I', text, re.IGNORECASE)
@@ -3341,16 +3461,37 @@ class SpecialKiboCatch(EliteWeaken):
                 own.append(bar)
         return own[0] if len(own) == 1 else None
 
+    def rare_elite_level(self, bar):
+        """
+        Args:
+            bar (EnemyBar): Of elite_bars(), the line under it proves the elite
+
+        Returns:
+            int: Level above it, 0 if it is unreadable or out of the picture
+        """
+        high = max(round(bar.w * RARE_ELITE_LEVEL), 20)
+        if bar.y < high * 2 // 3:
+            return 0
+        found = re.search(r'L\D{0,3}(\d{1,3})', self.rare_bar_text(bar, (-2, -high, min(bar.w, 1280 - bar.x), -2)))
+        return int(found.group(1)) if found else 0
+
     def rare_bar_sign(self):
         """
         Returns:
-            list[RareSign]: Its HP bar, which its name gave way to when it was hit, by her or by a card
+            list[RareSign]: Its HP bar, which its name gave way to when it was hit, by her or by a card, or when a card
+                flew at it
         """
-        bar = self.rare_bar() or self.rare_bar_elite() if self._rare_share or self._rare_awake else None
-        if bar is None:
+        if not (self._rare_share or self._rare_awake):
             return []
+        bar, below, scale = self.rare_bar(), RARE_BAR_BODY, 1.
+        if bar is None:
+            bar = self.rare_bar_elite()
+            if bar is None:
+                return []
+            below, scale = max(round(RARE_ELITE_BODY * bar.w), below), bar.w / RARE_ELITE_WIDTH
+        self._rare_bar_at = time.time()
         x, y = bar.center
-        return [RareSign((x, y), (x, y + RARE_BAR_BODY))]
+        return [RareSign((x, y), (x, y + below), scale=scale)]
 
     def rare_level(self):
         """
@@ -4242,7 +4383,7 @@ class SpecialKiboCatch(EliteWeaken):
             self._special_limit = None
             self.special_follower_away()
             self._rare_hits = self._rare_share = self._rare_strongest = self._rare_cards = 0
-            self._rare_awake, self._rare_home = False, None
+            self._rare_awake, self._rare_home, self._rare_bar_at = False, None, 0.
             self._rare_before = 1.
             self._rare_checks = 0
             self._rare_never = self._rare_again = self._rare_unread = False

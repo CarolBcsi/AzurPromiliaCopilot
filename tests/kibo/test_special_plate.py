@@ -14,7 +14,7 @@ import pytest
 from dev_tools.background_check import SCENES, full_screen
 from module.config.config import Config
 from tasks.base.ui import UI
-from tasks.combat.enemy import enemy_bars
+from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.kibo import catch, shiny, special_catch
 from tasks.kibo.catch import AIM_CANCEL_X, AIM_UP_MOST, THROW_POINT, AimStopped, KiboCatchUI
 from tasks.kibo.keywords import KiboSpecies
@@ -251,6 +251,111 @@ class TestAim:
         assert not main.special_aim() and kept == ['lost']
         across = [move[0] for move in main.hold.log if move != 'x']
         assert min(across) <= -190 and max(across) >= 190
+
+    @pytest.fixture
+    def fighting(self, monkeypatch):
+        """A 珍迹 one in a fight: what is in the picture, and how long ago its level was read over its bar"""
+        seen = SimpleNamespace(elites=[], bars=[], plates=[], pointers=[], level=55, rate=100.)
+        monkeypatch.setattr(special_catch, 'elite_bars', lambda image, star=False: seen.elites)
+        monkeypatch.setattr(special_catch, 'enemy_bars', lambda image, near=False: seen.bars)
+        monkeypatch.setattr(special_catch, 'enemy_pointers', lambda image: seen.pointers)
+        monkeypatch.setattr(special_catch, 'guard_plates', lambda image, **kwargs: seen.plates)
+        monkeypatch.setattr(special_catch, 'has_label', lambda image, plate: True)
+        monkeypatch.setattr(special_catch, 'is_rare_plate', lambda image, plate: False)
+        monkeypatch.setattr(special_catch, 'plate_scale', lambda image, plate: 1.)
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [])
+        monkeypatch.setattr(special_catch, 'marker_over_crosshair', lambda image, rare: None)
+        monkeypatch.setattr(special_catch, 'rare_markers', lambda image: [])
+
+        def make(looks):
+            main = Aimer(looks)
+            main._rare = main._rare_awake = True
+            main._rare_level, main._rare_bar_at = 55, time.time()
+            main.rare_elite_level = lambda bar: seen.level
+            main.aim_rate_read = lambda: seen.rate
+            main.special_target = lambda near=None: SpecialKiboCatch.special_target(main, near)
+            return main
+
+        seen.make = make
+        return seen
+
+    def test_locked_in_a_fight(self, fighting):
+        """12-31 06:00: it stands over the crosshair, its bar above the picture, 100 % in the ring, and no card flew"""
+        main = fighting.make([(None, False), (None, True)])
+        assert main.special_aim(min_rate=60.) and main.hold.log[-1] == 'throw' and len(main.hold.log) == 2
+        assert main.aim_how == 'special ring' and main._rare_awake
+        # Its bar in the picture, cut off at the top or not, and the crosshair not on the middle of it
+        fighting.elites, fighting.level = [EnemyBar(497, 0, 360, 7)], 0
+        assert fighting.make([(None, True)]).special_aim(min_rate=60.)
+        fighting.elites, fighting.level = [EnemyBar(700, 150, 300, 11)], 55
+        main = fighting.make([(None, True)])
+        main._rare_bar_at = 0.
+        assert main.special_aim(min_rate=60.) and main.hold.log == ['throw']
+
+    @pytest.mark.parametrize('seen', [
+        # Another kibo or another bar in the picture, two elites, an elite of another level
+        {'plates': [KiboPlate((900, 300), 1., 1.)]}, {'bars': [EnemyBar(300, 200, 80, 4)]},
+        {'elites': [EnemyBar(400, 100, 200, 6), EnemyBar(900, 100, 200, 6)], 'level': 57},
+        {'elites': [EnemyBar(400, 100, 200, 6)], 'level': 57}, {'ago': 60.}, {'awake': False}])
+    def test_what_is_locked_may_be_another(self, fighting, seen):
+        ago, awake = seen.pop('ago', 0.), seen.pop('awake', True)
+        for key, value in seen.items():
+            setattr(fighting, key, value)
+        main = fighting.make([(None, True)])
+        main._rare_bar_at -= ago
+        main._rare_awake = awake
+        assert not main.special_aim(min_rate=60.) and 'throw' not in main.hold.log
+
+    @pytest.mark.parametrize('rate, thrown', [(100., True), (30., False), (0., False), (None, False)])
+    def test_the_rate_decides_in_a_fight(self, fighting, rate, thrown):
+        fighting.rate = rate
+        main = fighting.make([(None, True)])
+        assert main.special_aim(min_rate=60.) is thrown and main.aim_low_rate is (rate == 30.)
+
+    def test_after_its_bar(self, fighting):
+        """05:56: its bar at the right edge. Its body is below it, more so the nearer it is"""
+        fighting.elites = [EnemyBar(883, 282, 408, 14)]
+        main = fighting.make([(None, False)])
+        assert main.special_target() == ((1087, 282 + 7 + 245), 'bar')
+        main.special_aim()
+        assert main.hold.log[0][0] > 60 and main.hold.log[0][1] > 0
+        # Its level is not read: any elite
+        fighting.level = 0
+        assert main.special_target() is None
+
+    def test_another_one_at_the_crosshair(self, fighting):
+        fighting.elites, fighting.plates = [EnemyBar(540, 240, 200, 5)], [KiboPlate((650, 300), 1., 1.)]
+        main = fighting.make([(None, True)])
+        assert main.special_target()[1] == 'bar'
+        assert not main.special_aim() and 'throw' not in main.hold.log
+
+    @pytest.mark.parametrize('pointer, first', [((1147, 390), 156), ((234, 492), -156), ((660, 690), 338)])
+    def test_turned_by_the_pointer(self, fighting, pointer, first):
+        fighting.pointers = [pointer]
+        main = fighting.make([(None, False)])
+        main.special_aim()
+        assert main.hold.log[0][0] == first and len(main.hold.log) >= special_catch.RARE_CHASES
+
+    def test_looked_for_above_the_picture(self, fighting):
+        """05:59: beside her for nine seconds, its bar above each of the eight looks"""
+        main = fighting.make([(None, False)])
+        assert not main.special_aim() and main.hold.log[-1] == 'x'
+        looks = main.hold.log[:-1]
+        assert len(looks) == 12 and sum(y == -45 for _, y in looks) == 10
+        # Calm: as before
+        main = fighting.make([(None, False)])
+        main._rare_awake = False
+        assert not main.special_aim() and all(abs(y) <= 25 for _, y in main.hold.log[:-1])
+
+    def test_a_card_wakes_it(self, fighting):
+        """12-31 05:55: the card came back, it fought, and its bar was no sign of it for four aims"""
+        main = fighting.make([(HERE, True)])
+        main._rare_awake, main.special_target = False, lambda near=None: (HERE, 'plate')
+        assert main.special_aim() and main._rare_awake
+        main = fighting.make([(HERE, True)])
+        main._rare = main._rare_awake = False
+        main.special_target = lambda near=None: (HERE, 'plate')
+        assert main.special_aim() and not main._rare_awake
 
     @pytest.mark.parametrize('rate, last', [(0., 'x'), (30., 'cancel')])
     def test_a_rare_one_is_let_go_on_the_x(self, rate, last):
@@ -701,6 +806,49 @@ class TestName:
     def test_place(self, rows, name):
         row = name_row((640, 200), 44, [(*row, 11) for row in rows])
         assert (row[2] if row else '') == name
+
+
+class TestBeforeTheThrow:
+    @pytest.fixture
+    def main(self, monkeypatch):
+        main = Aimer([(None, False)])
+        main.log, main.position = [], (0., 0.)
+        main.__dict__['minimap'] = SimpleNamespace(plane=101000, position=(0., 0.))
+        main.hidden = True
+        for name in ('special_follower_away', 'special_throw_log', 'special_hands_on', 'ensure_on_foot',
+                     'special_turn'):
+            setattr(main, name, lambda: None)
+        main.nav_walk = lambda: SimpleNamespace()
+        main.is_special_hidden = lambda: main.hidden
+        main.goto = lambda waypoint: main.log.append(waypoint.position)
+        main.starlink_shut_step = lambda sure=False: main.log.append(f'step {sure}')
+        main.catch = lambda **kwargs: main.log.append('catch')
+        main.ground = None
+        monkeypatch.setattr(special_catch, 'dry_ground', lambda walk, here, metres: main.ground)
+        return main
+
+    def test_out_of_the_water_first(self, main):
+        """12-31 05:56: she swam, three taps opened nothing"""
+        main.special_throw(1)
+        assert main.log == ['catch']
+        main.log.clear()
+        main.ground = (3., 4.)
+        main.special_throw(1)
+        assert main.log == [(3., 4.), 'catch']
+        # Her place is not known, and the map does not find her
+        main.log.clear()
+        main.minimap.position, main.field_search_fix = None, lambda seconds: None
+        main.special_throw(1)
+        assert main.log == ['catch']
+
+    def test_a_step_out_of_its_strike(self, main):
+        main._rare = main._rare_awake = True
+        main.special_throw(1)
+        assert main.log == ['step True', 'catch']
+        main.log.clear()
+        main.hidden = False
+        main.special_throw(1)
+        assert main.log == ['catch']
 
 
 class TestFollowed:
