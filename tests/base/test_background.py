@@ -30,10 +30,10 @@ from dev_tools.background_check import (
     iter_templates, read_list, report)
 from module.base.button import TemplateState, get_button, least_channel
 
-# Weak spots on the list, 328 on 12-30, and room for branches that are merged together. Lower it when the list gets
+# Weak spots on the list, 285 on 12-30, and room for branches that are merged together. Lower it when the list gets
 # shorter, never raise it: match_template_luma_glyph for white text and icons over a scene, a case in CASES for a
 # detector
-WEAK_MAX = 348
+WEAK_MAX = 305
 
 
 def picture(name):
@@ -88,6 +88,10 @@ def test_the_check_finds_them():
         'def text(image):\n    return image.shape\n'
         'class Page:\n    def row(self):\n        return cv2.inRange(self.image, 1, 2).mean() > 3\n'
     ) == ['seen', 'Page.row']
+    # If it is another picture than the last one: nothing is looked for
+    assert detectors_of(
+        'import cv2\ndef fresh(view, last):\n'
+        '    return np.count_nonzero(cv2.absdiff(view, last).max(axis=2) > 20) >= 8\n') == []
 
 
 @pytest.fixture

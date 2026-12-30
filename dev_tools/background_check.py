@@ -76,6 +76,7 @@ TEMPLATE_KINDS = {
 DETECTOR_KINDS = {
     'weak': 'depends on the background, known to miss or to see things on some scenes',
     'scene': 'looks at things over the scene, not tried on the scenes yet',
+    'measured': 'looks at things over the scene, compared with what is on real screenshots of many places, in the note',
     'panel': 'looks at an opaque page or panel',
     'data': 'no screenshot: templates, tables, routes, or a picture it made itself',
 }
@@ -225,6 +226,8 @@ PIXEL_OPS = re.compile(
     r'\b(inRange|connectedComponents|findContours|cvtColor|matchTemplate|filter2D|HoughCircles|Canny'
     r'|least_channel|white_mask)\b'
     r'|\.(sum|mean|max|min|any|all|std)\(axis|np\.(flatnonzero|convolve|argmax|count_nonzero)\b')
+# Two pictures compared with each other: if it is another one, or she moved. Nothing is looked for in it
+ANOTHER_PICTURE = re.compile(r'np\.count_nonzero\(cv2\.absdiff\([^()]*\)\.max\(axis=2\) > \d+\)')
 THRESHOLD = re.compile(r'[<>]=?\s*-?\.?\d')
 # The rounds of the minigames are counted by file, each reads its own board
 BY_FILE = 'tasks/explore/minigames/'
@@ -272,7 +275,7 @@ def detectors_of(source):
             if isinstance(child, ast.ClassDef):
                 walk(child, f'{prefix}{child.name}.')
             elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                body = '\n'.join(lines[child.lineno - 1:child.end_lineno])
+                body = ANOTHER_PICTURE.sub('', '\n'.join(lines[child.lineno - 1:child.end_lineno]))
                 if PIXEL_OPS.search(body) and THRESHOLD.search(body):
                     names.append(prefix + child.name)
 

@@ -12,7 +12,13 @@ The homestead has no button.
     ...
     if is_scan_fired(self.device.image): ...
 """
+from functools import lru_cache
+
+import cv2
 import numpy as np
+
+from assets.stroll.asset import STROLL_SCAN
+from module.base.button import get_button, least_channel
 
 # Centre of the eye button, and the radius of its disc
 SCAN_BUTTON = (303, 50)
@@ -20,6 +26,24 @@ SCAN_DISC = 20
 # Cyan pixels of the glow in the disc: 145-344 in the frames 0.2-0.8 s after a tap, 0-26 otherwise (live 12-04: on
 # foot, running, riding, sky and forest behind)
 SCAN_GLOW = 80
+# Red of the white icon in it: the glow takes it, 49-161, and leaves it on water and sky, 203-233. They have as many
+# cyan pixels as the glow, 20-425
+ICON_WHITE = 182
+
+
+@lru_cache(maxsize=None)
+def _icon():
+    """
+    Returns:
+        np.ndarray: Mask of the inner parts of the icon, of the size of the disc
+    """
+    template = get_button(STROLL_SCAN).templates[0]
+    x1, y1, x2, y2 = template.area
+    size = 2 * SCAN_DISC + 1
+    left, top = x1 - SCAN_BUTTON[0] + SCAN_DISC, y1 - SCAN_BUTTON[1] + SCAN_DISC
+    mask = np.zeros((size, size), np.uint8)
+    mask[top:top + y2 - y1, left:left + x2 - x1] = least_channel(template.image) > 200
+    return cv2.erode(mask, np.ones((3, 3), np.uint8)) > 0
 
 
 def scan_glow(image):
@@ -33,6 +57,8 @@ def scan_glow(image):
     yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
     disc = xx * xx + yy * yy <= r * r
     red, green, blue = crop[..., 0], crop[..., 1], crop[..., 2]
+    if np.median(red[_icon()]) >= ICON_WHITE:
+        return 0
     return int(np.count_nonzero(disc & (blue > 180) & (green > 170) & (red < 140)))
 
 

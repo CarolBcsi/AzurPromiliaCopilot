@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.base.timer import Timer
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
 from module.base.button import ClickButton
@@ -51,6 +52,13 @@ POPUP_REWARD = image_load('collection/base/popup_get_reward.webp')
 MENU_SCREEN = image_load('collection/base/menu.webp')
 # Synthetic dark fullscreen book reader overlay (no MENU_CLOSE/MENU_BACK -> tests BACK/ESC dismissal)
 BOOK_OVERLAY = np.full((720, 1280, 3), 24, dtype=np.uint8)
+
+
+def world_with_puzzle():
+    """The skill button next to a puzzle, on the world of WORLD_DAY"""
+    out, button = WORLD_DAY.copy(), np.s_[344:464, 910:1030]
+    out[button] = image_load(f'{env.PROJECT_ROOT}/collection/kibo/plate_world_night.webp')[button]
+    return out
 
 
 class OverlaySimDevice(SimDevice):
@@ -634,19 +642,11 @@ class TestLiveCalibratedUpgrades:
         assert len(puzzles_100) == 68
         assert len(eggs_100) == 35
 
-        # Golden ring detector on KIBO_PUZZLE_BUTTON: 0 on normal world HUD, True with 4-quadrant golden halo
         assert not is_puzzle_button_ready(WORLD_DAY)
-        halo = WORLD_DAY.copy()
-        yy, xx = np.ogrid[:720, :1280]
-        ring = ((xx - 970) ** 2 + (yy - 404) ** 2 >= 33 ** 2) & ((xx - 970) ** 2 + (yy - 404) ** 2 <= 43 ** 2)
-        halo[ring] = (250, 230, 120)
-        assert is_puzzle_button_ready(halo)
+        assert is_puzzle_button_ready(world_with_puzzle())
 
     def test_collect_puzzle_clicks_golden_halo_and_opens_spawned_chest(self, clock):
-        halo_img = WORLD_DAY.copy()
-        yy, xx = np.ogrid[:720, :1280]
-        ring = ((xx - 970) ** 2 + (yy - 404) ** 2 >= 33 ** 2) & ((xx - 970) ** 2 + (yy - 404) ** 2 <= 43 ** 2)
-        halo_img[ring] = (250, 230, 120)
+        halo_img = world_with_puzzle()
 
         class PuzzleSim(SimDevice):
             def __init__(self, clk):
@@ -2516,3 +2516,12 @@ def test_explore_level_badge():
     # collection/map/jp_bigmap_100000.webp
     assert parse_explore_level('探索度Iv9') == 9
     assert parse_explore_level('探索度') is None
+
+
+@pytest.mark.parametrize('name, ready', [
+    ('gather/row_bush', True), ('kibo/plate_world_night', True),
+    # The white ring of a skill and a skill cooling down, over sand and wheat: taken for the gold ring of a puzzle
+    ('combat/team_s1_start', False), ('stroll/scan_idle', False), ('stroll/scan_glow_run', False),
+    ('home/scene_bar_two', False), ('base/world_day', False)])
+def test_puzzle_button(name, ready):
+    assert is_puzzle_button_ready(image_load(f'{env.PROJECT_ROOT}/collection/{name}.webp')) is ready

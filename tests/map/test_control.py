@@ -6,6 +6,7 @@ import math
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from alasio.base.image.imfile import image_load
 from alasio.ext import env
 from alasio.testing.screenshot import image
@@ -682,6 +683,17 @@ class TestFollower:
     @image('map/control/follower_away.webp')
     def test_away(self, main: MapControl):
         assert main.follower_state() == 'away'
+
+    @image('map/control/follower_out.webp')
+    @pytest.mark.parametrize('name, state', [
+        # Not read before: the button is as light as 195 to 215, and more than the arrow was white around it
+        ('combat/field_after', 'out'), ('explore/herd/grass_heading', 'out'), ('kibo/marker_up_bright', 'away'),
+        ('kibo/special_plate_far', 'away'), ('kibo/shut_elite_before', 'away'),
+        # Dimmed, and no button
+        ('combat/hp_blue', ''), ('map/bigmap/open', '')])
+    def test_on_any_ground(self, main: MapControl, name, state):
+        main.device.image = image_load(f'{env.PROJECT_ROOT}/collection/{name}.webp')
+        assert main.follower_state() == state
 
     @image('map/control/hud_on_foot.webp')
     def test_stuck_twice_puts_it_away(self, main: MapControl):
