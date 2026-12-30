@@ -418,6 +418,8 @@ class SpecialWatch(SpecialRideLog):
     _special_clear = None
     # If that scan had a figure on the minimap it took for something of the map
     _special_clear_plain = False
+    # What ended the last scan early: (sign of a fight, the picture), None if it was not one
+    _special_scan_cut = None
     # time.time() of the last picture of special_weak_keep()
     _special_weak_at = 0.
     # Looked for places to go back to, once per task object
@@ -1075,6 +1077,16 @@ class SpecialWatch(SpecialRideLog):
         is_combo = getattr(self, 'is_combo', None)
         return bool(enemy.enemy_bars(self.device.image) or self.is_field_combat() or (is_combo and is_combo()))
 
+    def special_hidden_by(self):
+        """
+        Returns:
+            str: Which sign of is_special_hidden() the screenshot has, for the log
+        """
+        from tasks.combat import enemy
+        if enemy.enemy_bars(self.device.image):
+            return 'an HP bar'
+        return 'auto battle' if self.is_field_combat() else 'the combo counter'
+
     def is_special_marker(self):
         """
         The check of the walks (World.world_hud_interrupts)
@@ -1386,6 +1398,7 @@ class SpecialWatch(SpecialRideLog):
             in: page_main
             out: page_main, on foot
         """
+        self._special_scan_cut = None
         if self.is_special_clear():
             return True
         if not self.SPECIAL_WATCH or not self.is_in_main() or self.is_field_combat() or not self.nav_mount_allowed():
@@ -1401,6 +1414,7 @@ class SpecialWatch(SpecialRideLog):
         for _ in self.loop(timeout=CLEAR_WATCH + FIGHT_HIDES):
             if self.is_in_main():
                 if self.is_special_hidden():
+                    self._special_scan_cut = self.special_hidden_by(), self.device.image
                     break
                 frames += 1
                 pixels = self.device.image[::24, ::24].copy()

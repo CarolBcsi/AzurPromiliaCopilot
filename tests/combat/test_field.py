@@ -653,6 +653,22 @@ class TestKiboFight:
         assert (len(asked), len(retreats)) == ((3, 1) if result == 'retreat' else (9, 0))
         assert len(main.inputs) == turns[0]
 
+    @pytest.mark.parametrize('hp, result, looks', [(.9, 'none', 5), (.05, 'retreat', 2)])
+    def test_she_stands_still_after_a_bar(self, clock, hp, result, looks):
+        """field_bar_stay(): not one step to start a fight, also after FIELD_ENGAGE"""
+        calm = frame('combat/field_fight_off_screen')
+        main = field(clock, lambda: calm)
+        asked, started, retreats = [], [], []
+        main.FIELD_LOOKS = 1
+        main.field_bar_stay = lambda: (asked.append(1), clock.sleep(3.), len(asked) <= 5)[-1]
+        main.field_start = lambda plates, locked: started.append(len(asked))
+        main.field_look_on = lambda: started.append(len(asked)) or False
+        main.field_retreat = lambda: retreats.append(1)
+        main.is_hp_bar, main.hp_ratio = lambda: True, lambda: hp
+        assert main.field_fight(timeout=60, provoke=True) == result
+        assert len(retreats) == (result == 'retreat')
+        assert not main.inputs and all(number > 5 for number in started) and len(asked) >= looks
+
     @pytest.mark.parametrize('taken, looks', [([False, True, True], 3), ([False] * 9, 4)])
     def test_a_turn_that_was_not_taken_is_no_look(self, clock, taken, looks):
         main, turns = self.round_look(clock, None)

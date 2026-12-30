@@ -239,6 +239,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     # special kibo: it is not hit, whatever SpecialKibo.Unproven says (the owner's rule, 12-24). Until the plate of an
     # enemy of this task was read and attacked
     _field_turned = False
+    # time.time() of the first look at a fight in the last field_fight(), 0. without one
+    _field_begun_at = 0.
     # When the last picture without any sign of a fight was taken
     _field_calm_at = 0.
     # The HP bar of a boss in the last field_fight(): if it was shown, and the names read off it
@@ -464,6 +466,34 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             str: 'leave', 'wait' for another look without a hit, or 'fight' if nothing special is there
         """
         return 'leave'
+
+    def field_bar_stay(self):
+        """
+        Before a fight, on each look that does not tell one yet.
+
+        Returns:
+            bool: If she stands still for another look, because an HP bar showed a moment ago
+        """
+        return False
+
+    def field_wait_low(self, looks, least):
+        """
+        While she only waits and may be hit. Nobody is changed in: some strike as they come in.
+
+        Args:
+            looks (int): Looks in a row with low HP before this one
+            least (float): HP to leave at
+
+        Returns:
+            int: The same with this look. On the second one she has retreated
+        """
+        hp = self.hp_ratio() if self.is_hp_bar() else None
+        looks = looks + 1 if hp is not None and hp < least else 0
+        if looks >= 2:
+            logger.warning(f'HP of the member on the field is {hp:.0%} before it is known who attacks')
+            self.control_release()
+            self.field_retreat()
+        return looks
 
     def field_start_stay(self):
         """
@@ -1124,7 +1154,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         # Turns of the view after the last sign of the fight
         turns = blind = 0
         self._field_turned = False
-        self._field_calm_at = 0.
+        self._field_calm_at = self._field_begun_at = 0.
         # Bars and plates of the last frame: one alone counts from its second frame, a red effect may look like a
         # bar, the flash of a skill like the icon of a plate
         bars_shown = Timer(FIELD_CONFIRM, count=1)
@@ -1390,11 +1420,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if turned == 'wait':
                         pauses.why = 'turned'
                         # It hits her meanwhile. Nobody is changed in: some strike as they come in
-                        hp = self.hp_ratio() if self.is_hp_bar() else None
-                        low_hp_streak = low_hp_streak + 1 if hp is not None and hp < retreat_hp else 0
+                        low_hp_streak = self.field_wait_low(low_hp_streak, retreat_hp)
                         if low_hp_streak >= 2:
-                            logger.warning(f'HP of the member on the field is {hp:.0%} before it is known who attacks')
-                            self.field_retreat()
                             result = 'retreat'
                             break
                         continue
@@ -1414,6 +1441,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if primary_active or boss_locked:
                     if not fought and self.FIELD_LOOKS:
                         self.device.screenshot_interval_set('combat')
+                    if not fought:
+                        self._field_begun_at = time.time()
                     fought = True
                     self._field_turned = False
                     idle.clear()
@@ -1641,6 +1670,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 # Nothing fights yet: wait a moment, then look around, an outward spiral like the commission walk. A
                 # creature that does not fight is never attacked to start one, except enemies the caller knows of
                 # (provoke)
+                if provoke and self.field_bar_stay():
+                    # An HP bar showed a moment ago: nothing pressed, no turn, no step until the next look
+                    pauses.why = 'bar'
+                    low_hp_streak = self.field_wait_low(low_hp_streak, retreat_hp)
+                    if low_hp_streak >= 2:
+                        result = 'retreat'
+                        break
+                    continue
                 look_on = provoke and self.FIELD_LOOKS
                 if not engage.reached() and not (look_on and self._field_idle):
                     if provoke and not boss_unknown:

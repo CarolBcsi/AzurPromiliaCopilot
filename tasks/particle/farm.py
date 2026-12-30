@@ -211,6 +211,13 @@ TURNED_LOOKS = 3
 TURNED_MOST = 12.
 # Seconds after which the next look is at another fight
 TURNED_APART = 5.
+# An HP bar at such a camp before a fight is known to have begun: she stands still for the next looks, for so many
+# seconds after the last bar and at most so many in a row, and the camp's time does not end meanwhile. On 12-30 she
+# turned away from 4 of 17 camps that had begun to fight her: a fight is one from the second look with a bar on
+BAR_STAY = 3.
+BAR_MOST = 10.
+# Visits in a row without a win or a single kibo after which the run ends: it does not pay now
+DRY_VISITS = 8
 # What plate_reading() makes of the HP bar under the 「Lv.N」 of an enemy that fights, no name
 NO_NAME = frozenset('一二三十')
 # plate_reading() gives these up before it reads a name. A second reading tells if there is one: on 29 pictures around
@@ -441,6 +448,17 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     _particle_attackers = False
     # (first look at a fight that a turn showed, first and last picture of it with an HP bar, how many, last look)
     _particle_turned = None
+    # time.time() of the last look with an HP bar before a fight, and of the first one she stood still for
+    _particle_bar_at = _particle_bar_since = 0.
+    # Why a fight that a turn showed was left
+    _particle_left = ''
+    # The scan of this visit: seconds, and how it ended
+    _particle_scan_told = ''
+    # Visits in a row without a win. Of this run: visits to camps whose kibo attack first, fights and wins there
+    particle_dry = 0
+    particle_count = None
+    # time.time() of the first leg of this run
+    particle_started = 0.
     # (time.time(), why not) of the last plates before a fight that were not read
     _particle_unread_at = 0., ()
     # {RouteTarget.key: time.time()} of the camps a leg of this run went to
@@ -772,6 +790,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_attackers = (target is not None and not is_elite(target) and is_attacker(target)
                                     and self.particle_order != 'any')
         self._particle_turned, self._particle_unread_at = None, (0., ())
+        self._particle_bar_at = self._particle_bar_since = 0.
+        self._particle_left = ''
         self._particle_clear = self._particle_blind = False
         self._particle_aim = self._particle_unread = None
         self._particle_same = self._particle_star_walks = self._particle_faces = 0
@@ -892,6 +912,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         unsure = gate.filter(self, seen, star=star, tags=False)
         names = self.particle_special_look(seen)
         now = time.time()
+        if self._particle_attackers and enemy_bars(self.device.image, near=True):
+            self._particle_bar_at = now
         self._particle_since = self._particle_since or now
         if not self._particle_step[1]:
             self._particle_step = now, self._particle_looks
@@ -1133,7 +1155,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         Raises:
             ParticleSpecialStop: If it showed a sign of a special kibo
         """
-        self._particle_scan = None
+        self._particle_scan, self._particle_scan_told, self._particle_left = None, 'none', ''
         if (not SCAN_CAMPS or target is None or is_elite(target) or target_camp(target) is None
                 or unproven_strict(self.config) or game_lang() not in SCAN_CLIENTS or self.special_seen_since()):
             return
@@ -1146,7 +1168,14 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             self._special_clear = None
         start = time.time()
         clear = self.special_clear_scan()
-        logger.attr('ParticleScan', f'nothing special near: {clear}, {time.time() - start:.1f}s')
+        cut = ''
+        if not clear and self._special_scan_cut is not None:
+            sign, image = self._special_scan_cut
+            cut = f', cut by {sign}'
+            save_frame(image, 'particle', 'scan_cut', quick=True)
+        self._special_scan_cut = None
+        self._particle_scan_told = f'{"clear" if clear else "not clear"} in {time.time() - start:.1f}s{cut}'
+        logger.attr('ParticleScan', f'nothing special near: {clear}, {time.time() - start:.1f}s{cut}')
         # Not one that took a figure on the minimap for something of the map
         self._particle_scan = self._special_clear if clear and not self._special_clear_plain else None
         sign = not clear and self.field_marker_sign(start)
@@ -1245,7 +1274,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if seconds >= MOST_SECONDS:
             return True
         if self._particle_attackers:
-            return seconds >= ATTACK_SECONDS and looks >= ATTACK_LOOKS
+            return seconds >= ATTACK_SECONDS and looks >= ATTACK_LOOKS and not self.is_particle_bar()
         if now - self._particle_hit_at < HIT_SECONDS:
             return False
         reached = self._particle_own_read[1] and now - self._particle_own_read[0] <= OWN_RECENT
@@ -1301,6 +1330,25 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         for plate in self._particle_unsure:
             plate.shown = 0.
 
+    def is_particle_bar(self):
+        """
+        Returns:
+            bool: If an HP bar showed a moment ago at a camp whose kibo begin the fight
+        """
+        return self._particle_attackers and time.time() - self._particle_bar_at < BAR_STAY
+
+    def field_bar_stay(self):
+        """
+        At a camp whose kibo begin the fight. It hits nothing: field_fight() tells by its next looks if one fights her
+        """
+        if not self.is_particle_bar():
+            self._particle_bar_since = 0.
+            return False
+        if not self._particle_bar_since:
+            logger.info('Camp: an HP bar, she stands still for the next look')
+            self._particle_bar_since = time.time()
+        return time.time() - self._particle_bar_since < BAR_MOST
+
     def field_turned_look(self, bars):
         """
         At a camp whose kibo attack what comes from the side is one of them, if the scan beside it showed nothing
@@ -1314,8 +1362,10 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             raise ParticleSpecialStop(('name', 'SPECIAL'), SpecialNamed('SPECIAL', True))
         if (gate.doubt or self._particle_named or now - self._special_sign_at < CLEAR_SECONDS
                 or now - self._field_special_at < CLEAR_SECONDS or self.is_rare_place()):
+            self._particle_left = 'a sign'
             return 'leave'
         if not self.is_particle_scanned():
+            self._particle_left = 'no scan proof'
             logger.attr('ParticleTurned', f'{gate.label}, TURNED fight left, no scan proof')
             return 'leave'
         shown = self.particle_shown_at()
@@ -1331,7 +1381,10 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                                           f'{last - first:.1f}s without a sign of a special kibo: fought')
             self._particle_turned = None
             return 'fight'
-        return 'wait' if now - asked < TURNED_MOST else 'leave'
+        if now - asked < TURNED_MOST:
+            return 'wait'
+        self._particle_left = 'not told in time'
+        return 'leave'
 
     def field_start_stay(self):
         if self._particle_attackers:
@@ -2416,6 +2469,61 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self.particle_ends = self.particle_ends or Counter()
         self.particle_ends[end] += 1
         logger.attr('ParticleCampEnd', camp_line(camp.cn if camp else target.ref, end, seconds))
+        if end != 'special':
+            self.particle_dry = 0 if end in ('win', 'one') else self.particle_dry + 1
+        self.particle_visit_log(target, end, seconds)
+
+    def particle_visit_log(self, target, end, seconds):
+        """
+        One line for each visit that tells all of it, and what particle_run_log() counts
+        """
+        count = self.particle_count = Counter() if self.particle_count is None else self.particle_count
+        camp, now = target_camp(target), time.time()
+        attackers = not is_elite(target) and is_attacker(target)
+        began = self._field_begun_at - (now - seconds) if self._field_begun_at > now - seconds else None
+        # A scan that ends the visit comes before particle_gate()
+        strikes = 0 if end == 'special' else self._particle_attacks
+        count['visits'] += 1
+        count['won'] += end == 'win'
+        if attackers:
+            count.update({'first visits': 1, 'first fights': began is not None, 'first won': end == 'win',
+                          'first strikes': strikes, 'first no proof': self._particle_left == 'no scan proof'})
+        x, z = target.position
+        logger.attr('ParticleVisitLine', ', '.join((
+            f'{count["visits"]}. {camp.cn if camp else target.ref} {int(target.plane)} ({x:.0f}, {z:.0f})',
+            'attacks first' if attackers else 'calm' if not is_elite(target) else 'elite', end,
+            f'scan {self._particle_scan_told or "none"}',
+            f'fight after {began:.1f}s' if began is not None else 'no fight',
+            *([f'a fight that a turn showed was left: {self._particle_left}'] if self._particle_left else []),
+            f'{strikes} strikes to start it', f'{seconds:.0f}s',
+            f'minute {(now - self.particle_started) / 60 if self.particle_started else 0.:.1f} of the run')))
+
+    def particle_run_log(self, ended, minutes, before):
+        """
+        One line at the end of a run
+
+        Args:
+            ended (str): particle_sweep()
+            minutes (float): Of farming
+            before (dict[int, int]): Particles before it
+        """
+        count, after = Counter(self.particle_count), self.particle_amounts or {}
+        gain = sum(max(after.get(c, 0) - n, 0) for c, n in before.items()) if before and after else None
+        logger.attr('ParticleRunLine', ', '.join((
+            f'{ended} after {minutes:.1f} min', f'{count["visits"]} visits', f'{count["won"]} won',
+            f'camps that attack first: {count["first visits"]} visits, {count["first fights"]} fights, '
+            f'{count["first won"]} won, {count["first strikes"]} strikes to start one, '
+            f'{count["first no proof"]} left without a scan proof',
+            'particles not read' if gain is None else
+            f'particles before {sum(before.values())}, after {sum(after.values())}, +{gain}'
+            + (f', {gain / minutes:.1f} a minute' if minutes >= 1 else ''))))
+
+    def is_particle_dry(self):
+        """
+        Returns:
+            bool: If the last DRY_VISITS visits won nothing: farming does not pay now
+        """
+        return self.particle_dry >= DRY_VISITS
 
     def particle_wrong_place(self, target):
         """
@@ -2590,13 +2698,14 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             deadline (Timer): Not started yet
 
         Returns:
-            str: Why it ended: 'time', 'enough', 'team', 'camps'
+            str: Why it ended: 'time', 'enough', 'team', 'camps', 'dry'
 
         Pages:
             in: Any
             out: page_main
         """
         misses, self.particle_empty, self.particle_gone = 0, (), {}
+        self.particle_dry, self.particle_count, self.particle_started = 0, Counter(), 0.
         legs = self.particle_legs()
         # id of a leg -> time.time() from when its elite stands again
         ready = {}
@@ -2630,6 +2739,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 if not deadline.started():
                     logger.info(f'Farming starts, {deadline.limit / 60:.0f} min')
                     deadline.start()
+                self.particle_started = self.particle_started or time.time()
                 self.particle_leg_targets, self.particle_looked = leg.targets, {}
                 self.particle_gone.update(dict.fromkeys((target.key for target in leg.targets), time.time()))
                 try:
@@ -2638,7 +2748,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                                                 lambda: BossDailyRecord.for_config(self.config)):
                         run = self.route_run(RoutePlan(plane=plane.id, legs=[leg], unreachable=[]),
                                              self.particle_stop, record=self.particle_record, deadline=deadline,
-                                             enough=lambda: self.is_particle_leg_empty() or self.particle_enough())
+                                             enough=lambda: (self.is_particle_leg_empty() or self.is_particle_dry()
+                                                             or self.particle_enough()))
                 except BossUsedUp:
                     continue
                 finally:
@@ -2648,6 +2759,11 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                         self.particle_record.save()
                         self.particle_resting = ()
                 self.ui_goto_main()
+                if self.is_particle_dry():
+                    logger.warning(f'连着 {self.particle_dry} 个营地都没打赢，现在刷不划算，先停，'
+                                   f'{NEXT_RUN_MINUTES} 分钟后再来 / {self.particle_dry} camps in a row without a win, '
+                                   f'it does not pay now, again in {NEXT_RUN_MINUTES} min')
+                    return 'dry'
                 empty = self.is_particle_leg_empty()
                 if run.done:
                     misses = 0
@@ -2764,6 +2880,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if not turn_stopped(self.config):
             self.particle_squad(True)
             ended = self.particle_sweep(deadline)
+        minutes = (time.time() - self.particle_started) / 60 if self.particle_started else 0.
         self.particle_record.save()
         self.world_teleports_save(teleports)
         logger.attr('ParticleFarmEnd', f'{ended}, {self.particle_gain.cleared} camps')
@@ -2783,6 +2900,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         else:
             # No menu opens in a fight: the squad goes back and the gain is read on the next run
             logger.warning('Still in a fight: the squad and the particles wait for the next run')
+        self.particle_run_log(ended, minutes, before)
         self.particle_dashboard(gain=gain)
         if self.particle_gain.cleared:
             quests_call(self.config, ActivityQuest_7, ActivityQuest_11)

@@ -15,6 +15,7 @@ import pytest
 from module.base.server_day import next_reset
 from module.config.config import Config
 from module.exception import RequestHumanTakeover
+from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import KIBO_AWAY_TRIES, FieldCombat, FieldWorldGuard
 from tasks.kibo import special, special_catch, special_plate, special_record
 from tasks.kibo.box_full import KiboBoxFull
@@ -815,6 +816,13 @@ class TestScan:
         assert main.special_clear_scan() is (not why)
         assert (main._special_sign_at >= since) is bool(why) and (main.special_once is not None) is bool(why)
         assert not why or not main.is_special_clear()
+
+    def test_what_cut_it_is_told(self, main, monkeypatch):
+        self.moving_pictures(main, monkeypatch)
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near=False: [EnemyBar(600, 200, 60, 5)])
+        assert main.special_clear_scan() is False and main._special_scan_cut[0] == 'an HP bar'
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near=False: [])
+        assert main.special_clear_scan() is True and main._special_scan_cut is None
 
     @pytest.mark.parametrize('pictures, clear', [(1, False), (4, False), (5, True)])
     def test_a_stream_that_stands_still_shows_nothing(self, main, monkeypatch, pictures, clear):

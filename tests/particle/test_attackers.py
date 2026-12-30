@@ -12,7 +12,7 @@ from tasks.map.world.world import RouteRun
 from tasks.particle import farm
 from tasks.particle.farm import ParticleFarm, ParticleSpecialStop
 from tasks.particle.keywords import ParticleCamp
-from tasks.particle.plan import is_attacker, leg_rank
+from tasks.particle.plan import ParticleGain, is_attacker, leg_rank
 from tests.particle.test_farm import stub  # noqa: F401
 from tests.particle.test_gate import CAMP
 from tests.particle.test_lock import BESIDE, COLOUR, OTHER, OVER, OWN, SPECIAL, UNREAD, WORD, Camp
@@ -66,6 +66,68 @@ def test_when_she_leaves(camp, looks, seconds, over):
         # Neither one of its own nor a step towards it keeps her there
         ui._particle_own_read, ui._particle_step = (camp.now, looks), (camp.now, looks)
         assert ui.particle_time_over() is over
+
+
+class TestBar:
+    """12-30: four camps fought her already, she turned away after the first look with an HP bar and left them"""
+
+    @pytest.fixture
+    def bars(self, monkeypatch):
+        bars = []
+        monkeypatch.setattr(farm, 'enemy_bars', lambda image, near=False: bars if near else [])
+        return bars
+
+    def look(self, camp):
+        camp.picture()
+        camp.ui._field_starting = True
+        camp.ui.field_kibo_plates()
+        return camp.ui.field_bar_stay()
+
+    def test_she_stands_still(self, camp, bars):
+        ui = camp.ui
+        with ui.particle_gate(CAMP):
+            assert not self.look(camp)
+            bars.append(1)
+            assert self.look(camp)
+            # For a moment after it, not for good
+            bars.clear()
+            assert self.look(camp)
+            camp.now += farm.BAR_STAY
+            assert not self.look(camp)
+        assert not camp.done
+
+    def test_not_for_good(self, camp, bars):
+        bars.append(1)
+        with camp.ui.particle_gate(CAMP):
+            began = camp.now
+            while self.look(camp):
+                camp.now += 1.
+            assert farm.BAR_MOST <= camp.now - began < farm.BAR_MOST + 3
+            # The next one in a row only after a while without
+            assert not self.look(camp)
+            bars.clear()
+            camp.now += farm.BAR_STAY
+            assert not self.look(camp)
+            bars.append(1)
+            assert self.look(camp)
+
+    def test_her_time_does_not_end_meanwhile(self, camp, bars):
+        ui = camp.ui
+        with ui.particle_gate(CAMP):
+            self.look(camp)
+            ui._particle_since, ui._particle_looks = camp.now - farm.ATTACK_SECONDS, farm.ATTACK_LOOKS
+            assert ui.particle_time_over()
+            bars.append(1)
+            self.look(camp)
+            assert not ui.particle_time_over()
+            ui._particle_since = camp.now - farm.MOST_SECONDS
+            assert ui.particle_time_over()
+
+    def test_not_at_other_camps(self, camp, bars, monkeypatch):
+        bars.append(1)
+        monkeypatch.setattr(ParticleCamp.instances[CAMP.ref], 'attacks', False)
+        with camp.ui.particle_gate(CAMP):
+            assert not self.look(camp)
 
 
 def _turned(camp, *looks, bars=1, apart=.6, scan=True):
@@ -202,11 +264,64 @@ class TestOrder:
         assert ran == [0, 1, 0, 1, 0, 1]
 
 
+def test_the_lines_of_a_run(camp):
+    ui = camp.ui
+    ui.particle_started = camp.now - 90.
+    with ui.particle_gate(CAMP):
+        ui._particle_scan_told, ui._field_begun_at = 'clear in 9.2s', camp.now - 20.
+        ui.particle_told(CAMP, 'win', 30.)
+    line = camp.lines['ParticleVisitLine']
+    assert line.startswith('1. ') and 'attacks first, win, scan clear in 9.2s, fight after 10.0s, 0 strikes' in line
+    assert line.endswith('30s, minute 1.5 of the run')
+    with ui.particle_gate(CAMP):
+        camp.now += 60.
+        assert ui.field_turned_look([None]) == 'leave'
+        ui.particle_told(CAMP, 'left', 25.)
+    assert ', left, ' in camp.lines['ParticleVisitLine'] and 'no fight, a fight that a turn showed was left: ' \
+        'no scan proof' in camp.lines['ParticleVisitLine']
+    ui.particle_amounts = {700: 60, 701: 5}
+    ui.particle_run_log('time', 10., {700: 10, 701: 5})
+    assert camp.lines['ParticleRunLine'] == (
+        'time after 10.0 min, 2 visits, 1 won, camps that attack first: 2 visits, 1 fights, 1 won, 0 strikes to start '
+        'one, 1 left without a scan proof, particles before 15, after 65, +50, 5.0 a minute')
+    ui.particle_run_log('dry', 10., {})
+    assert camp.lines['ParticleRunLine'].endswith('particles not read')
+
+
+def test_it_stops_where_nothing_is_won(camp):
+    for ends, dry in ((['none'] * 7, False), (['none'] * 7 + ['win'], False), (['left'] * 5 + ['none'] * 3, True)):
+        camp.ui.particle_dry = 0
+        for end in ends:
+            with camp.ui.particle_gate(CAMP):
+                camp.ui.particle_told(CAMP, end, 20.)
+        assert camp.ui.is_particle_dry() is dry
+
+
+def test_the_sweep_stops_then(stub, tmp_path, monkeypatch):  # noqa: F811
+    stub.particle_record = RouteRecord(farm.ConfigFile('apc', 'route', folder=str(tmp_path)))
+    stub.particle_weights, stub.particle_gain, ran = {703: 1.}, ParticleGain(), []
+    monkeypatch.setattr(farm, 'PARTICLE_PLANES', (100000,))
+    monkeypatch.setattr(stub, 'particle_enough', lambda: False)
+
+    def route_run(plan, handler, record=None, deadline=None, enough=None):
+        run = RouteRun()
+        for _ in range(3):
+            stub.particle_told(CAMP, 'left', 20.)
+            ran.append(enough())
+        run.aborted = 'enough' if enough() else ''
+        run.done = 1
+        return run
+
+    monkeypatch.setattr(stub, 'route_run', route_run)
+    assert stub.particle_sweep(Timer(6000)) == 'dry'
+    assert ran == [False] * 7 + [True] * 2
+
+
 def test_a_visit_without_a_fight_is_told(camp, monkeypatch):
     lines = []
     monkeypatch.setattr(farm.logger, 'attr', lambda name, text: lines.append(text))
     ui = camp.ui
     with ui.particle_gate(CAMP):
         ui.particle_told(CAMP, 'none', 21.)
-    assert ui.particle_ends == {'calm': 1} and '没有奇波主动打过来' in lines[-1]
+    assert ui.particle_ends == {'calm': 1} and '没有奇波主动打过来' in lines[0]
     assert ParticleFarm.field_turned_look is not farm.FieldCombat.field_turned_look
