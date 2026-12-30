@@ -18,8 +18,9 @@ from tasks.kibo.shiny import WORD_SECONDS
 # A plate is at most so far from where it was on the look before, px at 720p
 PAIR_PX = 100.
 # Seconds between two looks up to which that is so, and px more for each second after it, up to PAIR_FAR_PX: a slow host
-# looks every 1 to 1.5 s, and a kibo that walks has gone farther by then. Only for the one plate that is left on both
-# looks once all others have their partner, so near ones are paired as before
+# looks every 1 to 1.5 s. On the farm's films 145 of 149 kibo were at most 100 px off after less than 1 s, and 11 of 13
+# after 1 to 1.5 s, the other two up to 159 px. Only for the one plate that is left on both looks once all others have
+# their partner, so near ones are paired as before
 PAIR_LOOK = .6
 PAIR_SPEED = 100.
 PAIR_FAR_PX = 200.

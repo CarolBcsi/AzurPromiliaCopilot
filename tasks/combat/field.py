@@ -691,10 +691,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if why in ('place', 'colour'):
             # Something may stand before the name, or it has not the colour of an ordinary one
             return why
-        if (plate_scale(image, plate) or plate.scale) < PLATE_NEAR or KiboSpecies.find_ocr(name) is None:
+        if (plate_scale(image, plate) or plate.scale) < PLATE_NEAR or not name:
+            # Far away, or an enemy: that one has a level and nothing below it
             return ''
-        # A kibo right here whose name is not sure
-        return why
+        # One or two glyphs right here are most often a part of a kibo name (「菇」, 「噜赠」), the next look reads more
+        return why if len(name) <= 2 or KiboSpecies.find_ocr(name) is not None else ''
 
     def field_missed_look(self, known, reads=None):
         """

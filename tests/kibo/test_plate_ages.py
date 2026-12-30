@@ -254,7 +254,7 @@ def test_a_puzzle_waits_with_its_cast(monkeypatch, clock, shown, special, refuse
         ('加多利', ''), ('加多', 'text'), ('', 'icon'), ('', 'no name'))),
     # Right here: an enemy without a kibo name is none, a kibo that is not surely read is waited for
     ('', ('', 'no name'), '', 2., ''), ('', ('岩石守卫', 'text'), '岩石守卫', 2., ''),
-    ('', ('小岩', 'text'), '小岩蹄', 2., 'text')])
+    ('', ('小岩', 'text'), '小岩蹄', 2., 'text'), ('', ('菇', 'text'), '菇', 2., 'text')])
 def test_what_a_cast_waits_for(monkeypatch, word, reading, name, scale, doubt):
     main = FieldCombat.__new__(FieldCombat)
     main.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
