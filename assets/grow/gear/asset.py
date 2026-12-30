@@ -265,6 +265,10 @@ STAR_RANK_UP = Asset(
             area=(1097, 592, 1139, 614), color=(211, 181, 93)
             # source='~200311_star_lan_before.webp'
         ),
+        Template(
+            lang='jp', area=(1093, 590, 1143, 616), color=(213, 184, 95)
+            # source='~star_4.webp'
+        ),
     )
 )
 STAR_RANK_UP_CANCEL = Asset(
@@ -283,6 +287,10 @@ STAR_RANK_UP_CHECK = Asset(
             area=(167, 232, 246, 254), color=(168, 173, 175)
             # source='~200406_rankup_dialog_2.webp'
         ),
+        Template(
+            lang='jp', area=(163, 229, 309, 255), color=(199, 202, 201)
+            # source='~star_rank_up.webp'
+        ),
     )
 )
 STAR_RANK_UP_CONFIRM = Asset(
@@ -292,6 +300,10 @@ STAR_RANK_UP_CONFIRM = Asset(
         Template(
             area=(1034, 522, 1072, 543), color=(108, 110, 112)
             # source='~200406_rankup_dialog_2.webp'
+        ),
+        Template(
+            lang='jp', area=(1029, 520, 1076, 545), color=(99, 101, 103)
+            # source='~star_rank_up.webp'
         ),
     )
 )

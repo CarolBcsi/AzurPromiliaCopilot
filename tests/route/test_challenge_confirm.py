@@ -157,6 +157,29 @@ def test_a_panel_that_misses_more_than_the_record_looks_instead_of_playing_all_a
     assert not any(record.look_due(t) for t in places)
 
 
+def test_a_challenge_with_opened_chests_does_not_hide_one_that_is_not_done(record):
+    """
+    丰饶谷地 12-28: the panel missed as many as were open here. One of these had its chests opened, so another one was
+    recorded done and was not. Nothing looked for it.
+    """
+    places, scored = targets(False), targets(True)
+    for target in places:
+        record.done(target)
+    for target in scored[1:]:
+        record.done(target, stars=3)
+    # Won before its stars were kept, lost since then
+    record.entries[scored[0].key] = {'status': 'failed', 'time': 0, 'until': 0, 'rewards': {'opened': 2}}
+    total = len(places) + len(scored)
+    reconcile_route_record(record, [RegionExploreStats(100000, 100001, '倚风林地', challenge=(total - 1, total))])
+    looks = [t for t in places if record.look_due(t)]
+    # The strongholds first, older versions took an egg for their treasure
+    assert len(looks) == LOOKS_A_DAY and any(t.spawner == 29 for t in looks)
+    # It is played for its stars as before
+    assert record.available(scored[0]) and not record.panel_counts([scored[0]], False)
+    # A full region tells of it like of any other without a star
+    assert record.panel_counts([scored[0]], True) == [scored[0]]
+
+
 @pytest.mark.parametrize('rows, stars', [((), 0), ((373,), 1), ((341, 373), 2), ((309, 341, 373), 3), ((309, 360), 0)])
 def test_ticks_of_the_start_drawer(rows, stars):
     ui = SimpleNamespace(match_multi=lambda *a, **k: [SimpleNamespace(area=(LEFT, y, LEFT + 20, y + 20)) for y in rows])

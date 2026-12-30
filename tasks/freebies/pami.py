@@ -628,6 +628,9 @@ class PamiLetterReward(UI):
                     body = '\n'.join(lines[1:])
                     cls, _ = self.pami_handle_open_letter(title, body)
                     found.append(cls)
+            else:
+                # JP: なし, its two letters apart on the ring, each read on its own
+                logger.info('Pami: no letter in 交游来信')
         finally:
             self.pami_post_close()
         return found

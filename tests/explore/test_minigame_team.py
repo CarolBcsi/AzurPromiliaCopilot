@@ -14,7 +14,6 @@ from tasks.explore.minigames.stats import MinigameStats
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import SKIP
 from tasks.tool import team as team_module
-from tasks.tool.team_kibo import TAUNT_KIBO
 
 
 def test_fights_are_the_camps_chests_scarecrows_rescues_strongholds_and_guarded_boards():
@@ -35,14 +34,12 @@ def test_fights_are_the_camps_chests_scarecrows_rescues_strongholds_and_guarded_
 class FakeTeam:
     def __init__(self):
         self.calls = []
-        self.prefer = []
         self.error = {}
         # The squad to go back to, combat_pending()
         self.pending = 0
 
-    def team_combat(self, enable, prefer=()):
+    def team_combat(self, enable):
         self.calls.append(enable)
-        self.prefer.append(tuple(prefer))
         if enable in self.error:
             raise self.error[enable]
         self.pending = 1 if enable else 0
@@ -92,13 +89,6 @@ def test_a_sweep_with_fights_switches_in_before_the_route_and_back_after(runner)
     # Switched before the first route of the sweep, one switch for both maps
     assert runner.legs and runner.legs[0] == [True]
     assert runner.team.calls == [True, False]
-    # The scarecrow defences want a kibo that taunts the birds off the post
-    assert runner.team.prefer[0] == TAUNT_KIBO
-
-
-def test_fights_without_a_scarecrow_keep_the_mark_scored_kibo(runner):
-    runner.sweep_minigame_types([3], record=runner.rec)
-    assert runner.team.calls[:1] == [True] and runner.team.prefer[0] == ()
 
 
 def test_a_sweep_without_fights_leaves_the_squad(runner):

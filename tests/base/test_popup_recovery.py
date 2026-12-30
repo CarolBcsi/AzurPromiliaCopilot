@@ -30,6 +30,12 @@ class TestMainPageAndRecovery:
         monkeypatch.setattr(popup_mod.OCR_CLICK_BLANK, 'ocr_single_line', lambda _: pytest.fail('read a tip'))
         main.click_blank_timer.clear()
         assert main.handle_click_blank() is False
+        # The one with the logo of the house on a light band (JP 12-30, read all through a login)
+        page = np.full((720, 1280, 3), 240, np.uint8)
+        page[592:648, 556:724] = image_load('assets/base/page/LOADING_HOUSE.webp')
+        main.device.image = page
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is False
 
     @image('stroll/scan_glow_ride.webp')
     def test_is_in_main_recognizes_canopy_and_scan_glow(self, main: UI):

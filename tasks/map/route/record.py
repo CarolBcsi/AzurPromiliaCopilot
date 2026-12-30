@@ -224,9 +224,13 @@ class RouteRecord:
     def counted(self, target):
         """
         Returns:
-            bool: If the panel counts a challenge: done, won with one star or more, or its whole region is counted
+            bool: If the panel counts a challenge: done, won with one star or more, one of its reward chests opened, or
+                its whole region is counted
         """
-        return self._won(target) or self.panel_only(target)
+        # 20016 has two of its chests open and no star here, from before the stars were kept. It hid 20090, which the
+        # record called done and the panel did not count: as many were missing on the panel as open here
+        return (self._won(target) or self.panel_only(target)
+                or bool(self.entries.get(target.key, {}).get('rewards', {}).get('opened')))
 
     def _won(self, target):
         entry = self.entries.get(target.key, {})
@@ -254,7 +258,7 @@ class RouteRecord:
                 self.entries.get(target.key, {}).pop('panel', None)
             return []
         now = time.time() if now is None else now
-        found = [t for t in targets if not self.counted(t)]
+        found = [t for t in targets if not self._won(t) and not self.panel_only(t)]
         for target in found:
             entry = self.entries.setdefault(target.key, {'status': 'skipped', 'time': int(now), 'until': 0})
             entry['panel'] = server_day(now)

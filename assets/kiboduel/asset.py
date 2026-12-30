@@ -248,6 +248,10 @@ DUEL_GOTO_CENTER = Asset(
             area=(830, 142, 948, 162), color=(214, 217, 210)
             # source='~c01_star.webp'
         ),
+        Template(
+            lang='jp', area=(834, 140, 984, 174), color=(233, 235, 229)
+            # source='~commission_star.webp'
+        ),
     )
 )
 # 推荐训练家 of the card of 地区挑战, opens the duel map with the next duelist to beat
