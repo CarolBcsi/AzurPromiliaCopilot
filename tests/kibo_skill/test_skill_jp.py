@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.ext import env
@@ -10,6 +12,7 @@ from module.base.lang import set_game_lang
 from tasks.combat.field import ring_fill
 from tasks.kibo_skill.skill import KIBO_SKILL_RING, KiboSkill, cell_kibo, resolve_species, species_by_name
 from tasks.tool.team import OCR_KIBO_CELLS
+from tasks.tool.team_picker import fighters
 
 
 @pytest.fixture(autouse=True)
@@ -53,6 +56,20 @@ class TestKiboSkillJP:
         assert names[3] == names[29] == table['クロディーメ']
         assert names[0] is None and names[2] is None
         assert table['ギガンシャウラ'] in names
+
+    @image('kibo_skill/jp_kibo_list.webp')
+    def test_a_kibo_of_the_squad(self, main: KiboSkill):
+        # 星彩のセレージャ, dimmed under a glow: told by the slots, whatever is read. And one of the two カトゥ at work
+        # without its feet
+        table, frame = species_by_name(), main.device.image
+        ids = {name: ident for ident, name in fighters().items()}
+        own = [('', 0), ('柯瑞夏', 70), ('摩空球', 80)]
+        assert cell_kibo(frame, 0, 9, table).species == ids['柯瑞夏']
+        with patch.object(OCR_KIBO_CELLS[0][9], 'ocr_single_line', return_value='レーク'):
+            assert cell_kibo(frame, 0, 9, table).species == 0
+            assert cell_kibo(frame, 0, 9, table, own=own).species == ids['柯瑞夏']
+        cell = cell_kibo(frame, 1, 4, table)
+        assert cell.busy and cell.species == ids['加杜']
 
     @image('kibo_skill/jp_stage_kibo_ready.webp')
     def test_stage(self, main: KiboSkill):

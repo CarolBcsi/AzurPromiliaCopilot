@@ -189,6 +189,28 @@ def test_a_house_in_one_go_is_as_good_as_cell_by_cell(name):
         assert ident == scores[cell][0][1] and match == pytest.approx(scores[cell][0][0], abs=0.005)
 
 
+@pytest.mark.parametrize('name', ['kibo_picker_names', 'kibo_picker_home', 'jp_kibo_list_house12'])
+def test_the_feet_behind_the_pill(name):
+    """busy_species() sees the part of the sprite above 家园中 only: the same kibo as the whole picture or none"""
+    image = frame(name)
+    cells = [(r, c) for r in range(3) for c in range(0, 10, 2)]
+    scores = P.house_scores(image, cells)
+    clear = {cell: P.sure_of(scores[cell]) for cell in cells if P.sure_of(scores[cell])}
+    assert len(clear) >= 9
+    assert all(P.busy_species(P.cell_window(image, *cell), scores[cell]) == ident for cell, ident in clear.items())
+    # nothing there
+    assert P.busy_species(P.cell_window(image, 0, 0) * 0, scores[(0, 0)]) == 0
+    assert P.busy_species(P.cell_window(image, 0, 0), []) == 0
+
+
+def test_the_glow_of_the_squad():
+    lit = {'kibo_picker_names': [(0, 4)], 'kibo_picker_lit': [(0, 7)], 'jp_kibo_list_renamed': [(0, 0), (0, 9)],
+           'kibo_picker_home': []}
+    for name, cells in lit.items():
+        image = frame(name)
+        assert [(r, c) for r in range(3) for c in range(10) if P.cell_lit(image, r, c)] == cells
+
+
 def test_labels_by_their_colours():
     # 家园中, 骑乘中 and the names of CN, 農園内, 騎乗中 on a lit cell and the names of JP
     image = frame('kibo_picker_home')

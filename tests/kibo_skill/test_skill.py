@@ -13,9 +13,10 @@ from tasks.combat.field import ring_fill
 from tasks.kibo_skill.plan import (
     MISS_CASTS, MISS_LIMIT, SkillProgress, SkillRecord, band_rate, choose, goals, parse_counter, unchecked)
 from tasks.kibo_skill.skill import (
-    CELL_TRIES, KIBO_SKILL_RING, LIST_SHUT, CellKibo, KiboSkill, cell_kibo, name_groups, parse_survey_exp,
-    resolve_species, skill_task_checked, skill_text_tier, skill_text_two_lines, species_by_name)
+    CELL_TRIES, KIBO_SKILL_RING, LIST_SHUT, PLACE_VISITS, QUIET_NODES, CellKibo, KiboSkill, cell_kibo, name_groups,
+    parse_survey_exp, resolve_species, skill_task_checked, skill_text_tier, skill_text_two_lines, species_by_name)
 from tasks.kibo_skill.survey import LEVEL_EXP, LEVEL_UNI, SKILL_SPECIES, SKILL_TIERS, TASK_EXP
+from tasks.map.keywords import MapPlane, Teleport
 from tasks.tool import team_picker
 from tasks.tool.team import KIBO_NEXT, KIBO_PREV, OCR_KIBO_CELLS
 from tests.jp_util import jp
@@ -25,13 +26,13 @@ BLACK = np.zeros((720, 1280, 3), dtype=np.uint8)
 CHICK, CHICK_A, HEN, HEN_A = 500023, 500297, 500024, 500298
 
 
-def cell_told(image, row, col, text=None):
+def cell_told(image, row, col, text=None, own=()):
     """(species, maybe) of a cell, `text` for its name as read"""
     if text is None:
-        cell = cell_kibo(image, row, col, species_by_name())
+        cell = cell_kibo(image, row, col, species_by_name(), own=own)
     else:
         with patch.object(OCR_KIBO_CELLS[row][col], 'ocr_single_line', return_value=text):
-            cell = cell_kibo(image, row, col, species_by_name())
+            cell = cell_kibo(image, row, col, species_by_name(), own=own)
     return cell.species, cell.maybe
 
 
@@ -231,6 +232,28 @@ class TestCells:
         names = species_by_name()
         assert cell_told(main.device.image, 0, 7)[0] == names['暗夜守望者']
 
+    @image('team/kibo_picker_names.webp')
+    def test_a_kibo_of_the_squad(self, main: KiboSkill):
+        """12-30: 兔耳鳐 and 星鳐 of the last batch, dimmed under a glow, were read as 免耳解 and 星"""
+        frame, own = main.device.image, [('影蝠', 80), ('嗔怨坊', 56), ('暗夜守望者', 80)]
+        bat = species_by_name()['影蝠']
+        for text in ('', '免耳解'):
+            assert cell_told(frame, 0, 4, text)[0] == 0
+            assert cell_told(frame, 0, 4, text, own) == (bat, ())
+        # its slot was not read: nobody
+        assert cell_told(frame, 0, 4, '', own[1:]) == (0, ())
+        # and only where the glow is: 家园中 stays what its picture says
+        assert cell_told(frame, 0, 2, '', own) == (species_by_name()['尾火羊'], ())
+
+    @image('team/kibo_picker_home.webp')
+    def test_which_one_is_at_work(self, main: KiboSkill):
+        """19 of the 22 not told on 12-30: 家园中 hides their feet"""
+        names, frame = species_by_name(), main.device.image
+        for (row, col), name in {(0, 1): '木灵朵', (0, 2): '木灵朵', (1, 0): '加杜', (2, 4): '加杜'}.items():
+            assert cell_told(frame, row, col) == (names[name], ())
+        # one picture of two
+        assert cell_told(frame, 0, 6) == (0, tuple(sorted((names['加多利'], names['木钉']))))
+
     @image('kibo_skill/kibo_list_house10.webp')
     def test_twins(self, main: KiboSkill):
         names, frame = species_by_name(), main.device.image
@@ -363,6 +386,7 @@ class TestKiboList:
         monkeypatch.setattr(main, 'team_kibo_goto', lambda page: True)
         monkeypatch.setattr(main, 'team_kibo_page', lambda: state['house'])
         monkeypatch.setattr(main, 'team_kibo_flip', flip)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         found = main.skill_kibo_scan()
         assert flips == [1, 2, 3] and toggled == [True]
         assert found and all(spots[0][0] == 1 for spots in found.values())
@@ -380,6 +404,7 @@ class TestKiboList:
         for name in ('team_toggle_names', 'team_kibo_open', 'team_kibo_goto'):
             monkeypatch.setattr(main, name, lambda *args: True)
         monkeypatch.setattr(main, 'team_kibo_page', lambda: 80)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         monkeypatch.setattr(main, 'team_kibo_flip', lambda arrow, current: pytest.fail('tapped without an arrow'))
         assert main.skill_kibo_scan()
 
@@ -392,6 +417,7 @@ class TestKiboList:
                 monkeypatch.setattr(main, name, lambda *args: True)
             monkeypatch.setattr(main, 'team_kibo_open', lambda slot: shown or main.team_kibo_shut())
             monkeypatch.setattr(main, 'team_kibo_page', lambda: house)
+            monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
             monkeypatch.setattr('tasks.kibo_skill.skill.team_picker.cell_occupied', lambda image, r, c: not blank)
             monkeypatch.setattr('tasks.kibo_skill.skill.cell_kibo', lambda *args: CellKibo(text='C'))
             return main.skill_kibo_scan(), main.team_list_shut
@@ -411,6 +437,7 @@ class TestKiboList:
             for name in ('team_toggle_names', 'team_kibo_open', 'team_kibo_goto'):
                 monkeypatch.setattr(main, name, lambda *args: True)
             monkeypatch.setattr(main, 'team_kibo_page', lambda: 7)
+            monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
             monkeypatch.setattr(main, 'team_kibo_arrow', lambda arrow: False)
             said = []
             monkeypatch.setattr('tasks.kibo_skill.skill.logger.info', said.append)
@@ -432,10 +459,10 @@ class TestKiboList:
     def test_a_name_that_is_nobody_is_said(self, main: KiboSkill, shown, monkeypatch):
         told = cell_kibo
 
-        def without(frame, row, col, table, scores):
+        def without(frame, row, col, table, scores, own):
             if (row, col) == (1, 2):
                 return CellKibo(text=OCR_KIBO_CELLS[row][col].ocr_single_line(frame))
-            return told(frame, row, col, table, scores)
+            return told(frame, row, col, table, scores, own)
 
         monkeypatch.setattr('tasks.kibo_skill.skill.cell_kibo', without)
         text = OCR_KIBO_CELLS[1][2].ocr_single_line(main.device.image)
@@ -582,6 +609,8 @@ class TestBatchTime:
         for name in ('skill_team_open', 'skill_team_members', 'team_confirm', 'team_squad_activate', 'skill_kibo_set',
                      'ui_goto_main'):
             monkeypatch.setattr(main, name, lambda *args: True)
+        main.placed = []
+        monkeypatch.setattr(main, 'skill_quiet_place', lambda: main.placed.append(main.casts))
 
         def scan():
             main.now += 90
@@ -604,7 +633,12 @@ class TestBatchTime:
 
     def test_next_batch(self, batches):
         batches.skill_batches(batches.record, 10, 1000. + 1100, '2026-12-24')
-        assert batches.casts == 2
+        assert batches.casts == 2 and batches.placed == [0, 1]
+
+    def test_no_teleport_for_a_few_visits(self, batches, monkeypatch):
+        monkeypatch.setattr('tasks.kibo_skill.skill.goals', lambda targets: {500110: PLACE_VISITS - 1})
+        batches.skill_batches(batches.record, 10, 1000. + 740, '2026-12-24')
+        assert batches.casts == 1 and not batches.placed
 
     @pytest.mark.parametrize('unread', [True, False])
     def test_nothing_left_is_said_only_of_every_house(self, batches, monkeypatch, unread):
@@ -645,6 +679,7 @@ class TestSlot:
         monkeypatch.setattr(main, 'team_settle', lambda seconds: None)
         monkeypatch.setattr(main, 'skill_kibo_slot_empty', lambda slot: False)
         monkeypatch.setattr(main.device, 'click', lambda button: main.tapped.append(button))
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         return main
 
     def test_next_cell_when_one_is_refused(self, slot, monkeypatch):
@@ -674,6 +709,90 @@ class TestSlot:
         assert not main.skill_slot_took(3, other, before)
         # and a slot that shows somebody else for sure is not taken either
         assert not main.skill_slot_took(3, other, np.zeros_like(before))
+
+
+    def test_the_very_kibo_is_on_it(self, slot, monkeypatch):
+        """No list is opened. A tap on it would take it off"""
+        monkeypatch.setattr('tasks.kibo_skill.skill.team_picker.slot_shows', lambda image, slot, name: name == '伶牙狼')
+        monkeypatch.setattr(slot, 'team_kibo_open', lambda slot: pytest.fail('list opened'))
+        wolf = species_by_name()['伶牙狼']
+        slot.skill_slots = {2: (wolf, (9, 0, 6))}
+        assert slot.skill_kibo_set(2, wolf, [(9, 0, 6), (10, 0, 0)]) and not slot.tapped
+
+    def test_not_if_the_slot_shows_another(self, slot, monkeypatch):
+        monkeypatch.setattr('tasks.kibo_skill.skill.team_picker.slot_shows', lambda *args: False)
+        monkeypatch.setattr(slot, 'skill_slot_took', lambda *args: True)
+        slot.skill_slots = {2: (500110, (9, 0, 6)), 3: (500092, (4, 1, 1))}
+        assert slot.skill_kibo_set(2, 500110, [(9, 0, 6)]) and slot.tapped
+        # the kibo of slot 3 goes over to slot 1, a slot has one kibo and a kibo one slot
+        assert slot.skill_kibo_set(1, 500092, [(4, 1, 1)])
+        assert slot.skill_slots == {2: (500110, (9, 0, 6)), 1: (500092, (4, 1, 1))}
+
+
+class TestSlotPlan:
+    """12-30: 22 turns of houses for the three kibo of a batch, 1.5 s each"""
+
+    @staticmethod
+    def plan(slots, at_hand):
+        main = KiboSkill(Config('template', task='KiboSkill'), device=ScreenshotDevice(BLACK))
+        main.skill_slots = slots
+        order = main.skill_kibo_plan([SkillProgress(species=s) for s in at_hand], at_hand)
+        return [p.species for p in order]
+
+    def test_each_where_its_list_opens_nearby(self):
+        # the lists open at houses 1, 9 and 11: 1 + 1 + 1 turns, 27 in the order of the targets
+        at_hand = {1: [(12, 0, 0)], 2: [(2, 0, 0)], 3: [(8, 0, 0)]}
+        assert self.plan({2: (7, (9, 1, 6)), 3: (8, (11, 2, 2))}, at_hand) == [2, 3, 1]
+
+    def test_the_nearest_free_one_first(self):
+        at_hand = {1: [(2, 0, 0), (10, 0, 0), (13, 0, 0)]}
+        assert self.plan({1: (7, (12, 0, 0))}, at_hand) == [1]
+        assert at_hand[1] == [(13, 0, 0), (10, 0, 0), (2, 0, 0)]
+
+    def test_a_kibo_keeps_its_slot(self):
+        # both orders need no turn, its other free one stands in the list before it
+        at_hand = {1: [(5, 0, 0)], 2: [(5, 0, 1), (5, 0, 2)]}
+        assert self.plan({1: (2, (5, 0, 2)), 2: (7, (5, 1, 0))}, at_hand) == [2, 1]
+        assert at_hand[2][0] == (5, 0, 2)
+
+    def test_an_empty_squad(self):
+        assert sorted(self.plan({}, {1: [(3, 0, 0)], 2: [(1, 0, 0)], 3: [(2, 0, 0)]})) == [1, 2, 3]
+
+
+class TestQuietPlace:
+    """The world around the character is loaded on every way out of the stage: 33 s in 夏露露村, 19 s at 壬阳关"""
+
+    @pytest.fixture
+    def place(self, monkeypatch):
+        def go(found, locked=(), activated=()):
+            main = KiboSkill(Config('template', task='KiboSkill'), device=ScreenshotDevice(BLACK))
+            main.went = []
+            monkeypatch.setattr(main, 'world_teleports_load', lambda: None)
+            main.teleport_locked = {Teleport.find(node) for node in locked}
+            main.teleports_activated = {Teleport.find(node) for node in activated}
+            monkeypatch.setattr(main, 'world_position', lambda: found)
+            monkeypatch.setattr(main, 'teleport', lambda node: main.went.append(node.id) or node.id != 1010009)
+            main.skill_quiet_place()
+            main.skill_quiet_place()
+            return main.went
+        return go
+
+    def test_once_a_run(self, place):
+        far = MapPlane.find(100000), (5000., 5000.)
+        assert place(far, activated=[1000005]) == [1000005]
+        # the first is refused, the other one is tried
+        assert place(far) == [1010009, 1000005]
+        assert place(far, locked=[1010009]) == [1000005]
+        assert place(far, locked=QUIET_NODES) == []
+
+    def test_stays_where_it_is_fast(self, place):
+        node = Teleport.find(1010009)
+        x, z = node.landing[:2]
+        assert place((node.arrival_plane, (x + 100, z))) == []
+        assert place((node.arrival_plane, (x + 200, z)), activated=[1000005]) == [1000005]
+
+    def test_nobody_knows_where(self, place):
+        assert place(None) == []
 
 
 class TestPages:
