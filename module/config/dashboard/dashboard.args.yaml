@@ -103,7 +103,7 @@ HomeCoin:
     Read:
       hide: true
       value: 2020-01-01T00:00:00Z
-    # A read far above Value that was not believed, 0 for none, its page and time, and if Value was no bound before
+    # A read far above or below Value that was not believed, 0 for none, its page and time, and if Value was no bound before
     Doubt:
       hide: true
       value: 0
