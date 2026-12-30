@@ -13,7 +13,9 @@ from alasio.ext import env
 from alasio.ext.path import PathStr
 
 from module.base.server_day import server_day
+from module.config.config_file import ConfigFile
 from module.turns import TurnRecord
+from module.unreachable import UnreachableStore
 from tasks.combat.boss_daily import BossDailyState
 from tasks.combat.tiers import TierMemory
 from tasks.event.record import event_keep, event_record_set, event_records, event_window
@@ -77,6 +79,13 @@ def boss_daily_state(config):
     state.save()
 
 
+def unreachable(config):
+    store = UnreachableStore(ConfigFile(config, 'unreachable'), 'zh-CN', 1)
+    store.left_out('100000:1')
+    store.record_failure('100000:1', 100000, (120.4, -45.2), 'chest')
+    store.save()
+
+
 LOST = {'losses': 2, 'lost_day': '2026-12-22', 'strength': 5, 'by': 'squad', 'day': '2026-12-22', 'today': 2}
 FILES = {
     'duel': (duel, {
@@ -97,6 +106,7 @@ FILES = {
         'date': server_day(), 'losses': {'1001002': 1}, 'beaten': {'1001002': 1}, 'skipped': {'1001003': 'shiny'},
         'unreachable': {'1001001': 1},
         'last_max_loss_day': {'1001004': '2026-12-24'}, 'paused_until': {'1011001': '2027-01-01'}}),
+    'unreachable': (unreachable, {'points': {'100000:1': {'kind': 'chest', 'fail_count': 2, 'retry_at_ts': 1}}}),
 }
 
 

@@ -1,0 +1,760 @@
+# Known templates and detectors that are not proof against the background behind them, or cannot be tried.
+# kind name note, checked by dev_tools/background_check.py. The list only gets shorter: --write drops what is not
+# needed. A new line is added by hand, with the reason; WEAK_MAX in tests/base/test_background.py holds the number of
+# the weak ones.
+
+# Templates (without assets/ and .webp). The number of pictures: found among 4146 screenshots on 12-30, and the worst
+# score on a scene
+
+# weak: the background behind it changes on the screenshots we have, and it is lost on some scenes
+weak abyss/combat/ABYSS_APPROACH found on 18 pictures; 0.15 on sky
+weak affinity/AFFINITY_CHECK found on 9 pictures, 6 more by its glyph; 0.50 on purple
+weak affinity/AFFINITY_CHECK.2 found on 6 pictures, 9 more by its glyph; 0.64 on flowers
+weak affinity/GIFT_PANEL_CHECK found on 10 pictures, 1 more by its glyph; 0.19 on sky
+weak base/page/LOADING_WORLD found on 14 pictures; 0.08 on sky
+weak base/page/MAIN_CHAT found on 1758 pictures; 0.30 on sky
+weak base/page/MENU_BACK found on 145 pictures, 33 more by its glyph; 0.84 on purple
+weak base/popup/GET_REWARD found on 9 pictures, none missed; 0.26 on sky
+weak chest/CHEST_INDICATOR found on 10 pictures; 0.51 on sky
+weak combat/finish/CRISIS_MVP_SMALL found on 9 pictures; 0.18 on purple
+weak combat/prepare/CHEST_STAMINA_ICON found on 5 pictures; 0.23 on sky
+weak combat/prepare/STAMINA_ICON found on 34 pictures
+weak combat/prepare/STAMINA_ICON.2 found on 16 pictures; 0.21 on sky
+weak combat/state/COMBAT_APPROACH found on 31 pictures; 0.18 on sky
+weak combat/state/COMBAT_AUTO_OFF found on 20 pictures, none missed; 0.24 on purple
+weak combat/state/COMBAT_AUTO_ON found on 20 pictures, none missed; 0.24 on sky
+weak combat/state/COMBAT_CHEST_GOAL found on 7 pictures; 0.10 on sky
+weak combat/state/COMBAT_COMBO found on 106 pictures; 0.43 on purple
+weak combat/state/COMBAT_FIGHTING found on 12 pictures, none missed; 0.49 on purple
+weak combat/state/COMBAT_STANDBY found on 61 pictures, none missed; 0.37 on sky
+weak combat/state/COMBAT_STANDBY.jp found on 26 pictures, none missed; 0.34 on sky
+weak combat/state/CUTSCENE_SKIP found on 9 pictures, none missed; 0.11 on sky
+weak combat/team/ACTIVE_1 found on 857 pictures, 12 more by its glyph; 0.57 on sky
+weak combat/team/ACTIVE_3 found on 332 pictures; 0.57 on sky
+weak combat/team/SLOT_1 found on 961 pictures; 0.42 on sky
+weak combat/team/SLOT_2 found on 1102 pictures; 0.43 on sky
+weak combat/team/SLOT_2.jp found on 181 pictures, 16 more by its glyph; 0.51 on sky
+weak combat/team/SLOT_2.jp.2 found on 1053 pictures, none missed; 0.54 on sky
+weak combat/team/SLOT_3 found on 1240 pictures; 0.45 on sky
+weak combat/team/SLOT_3.jp.2 found on 108 pictures; 0.46 on sky
+weak daily/ROW_CLAIM.jp found on 6 pictures, none missed; 0.47 on purple
+weak dungeon/page/MAIN_QUEST_CHECK.2 found on 3 pictures; 0.48 on purple
+weak dungeon/page/MAIN_QUEST_CHECK.3 found on 4 pictures; 0.50 on flowers
+weak dungeon/page/MAIN_QUEST_CHECK.4 found on 2 pictures; 0.50 on flowers
+weak dungeon/page/MAIN_QUEST_CHECK.5 found on 3 pictures; 0.53 on purple
+weak event/delivery/DELIVERY_LOCK found on 8 pictures; 0.60 on sky
+weak event/sim/SIM_BACK found on 160 pictures
+weak event/sim/SIM_COIN found on 4 pictures; 0.24 on sky
+weak event/sim/SIM_ENDLESS_APPLY.2 found on 4 pictures; 0.75 on purple
+weak event/sim/SIM_ENDLESS_GO found on 3 pictures; 0.37 on sky
+weak event/sim/SIM_GUILD_CHECK found on 19 pictures; 0.57 on purple
+weak event/sim/SIM_OUTING_CHECK.2 found on 4 pictures, none missed; 0.61 on purple
+weak event/sim/SIM_TEXT_BUTTON.2 found on 4 pictures; 0.64 on purple
+weak event/sim/SIM_TRAIN_CHECK.2 found on 4 pictures; 0.74 on sky
+weak event/stage/EVENT_STAGE_CHECK found on 15 pictures; 0.17 on sky
+weak explore/MG_CHALLENGE_CHECK found on 6 pictures, none missed; 0.44 on purple
+weak explore/MG_RESCUE_ESCORT found on 20 pictures; 0.19 on sky
+weak explore/MG_RESCUE_GOAL found on 20 pictures; 0.25 on sky
+weak explore/MG_STRONGHOLD_TREASURE found on 4 pictures; 0.20 on sky
+weak explore/MG_SUBMAP_RESTART found on 41 pictures; 0.17 on sky
+weak explore/marker/MG_MARKER_COMPLETE found on 56 pictures; 0.65 on sky
+weak explore/marker/MG_MARKER_COMPLETE.2 found on 69 pictures; 0.69 on sky
+weak explore/marker/MG_MARKER_PENDING found on 102 pictures; 0.70 on sky
+weak explore/mole/MG_MOLE_GOAL found on 29 pictures; 0.11 on sky
+weak explore/mole/MG_MOLE_UNLOCKED found on 158 pictures; 0.17 on purple
+weak freebies/EVENT_TAB_DOT found on 17 pictures; 0.64 on sky
+weak freebies/MENU_GOTO_ACHIEVEMENT found on 24 pictures, none missed; 0.66 on purple
+weak freebies/MENU_GOTO_ACHIEVEMENT.jp found on 14 pictures, none missed; 0.58 on purple
+weak freebies/MENU_GOTO_MAIL found on 39 pictures, none missed; 0.73 on sky
+weak freebies/MENU_GOTO_SHOP found on 25 pictures, none missed; 0.50 on purple
+weak grow/character/TEAM_BADGE_1.jp over the 3D scene, cut 12-30 for JP
+weak grow/character/TEAM_BADGE_2.jp over the 3D scene, cut 12-30 for JP
+weak grow/character/TEAM_BADGE_3 found on 31 pictures; 0.58 on sky
+weak grow/character/TEAM_BADGE_3.jp over the 3D scene, cut 12-30 for JP
+weak grow/kibo/TEAM_CHECK found on 15 pictures; 0.59 on purple
+weak grow/kibo/TEAM_CHECK.jp found on 12 pictures; 0.13 on sky
+weak home/hatch/HATCH_NEST found on 16 pictures, 120 more by its glyph; 0.29 on sky
+weak home/hub/MENU_GOTO_HOME found on 23 pictures, none missed; 0.55 on purple
+weak home/hub/MENU_GOTO_HOME.2 found on 23 pictures, 2334 more by its glyph
+weak home/hub/MENU_GOTO_HOME.jp found on 14 pictures, none missed; 0.56 on flowers
+weak home/produce/PANEL_MATERIAL_STAR found on 661 pictures
+weak home/produce/PANEL_MIN found on 63 pictures, none missed; 0.64 on sky
+weak home/scene/SCENE_CHECK found on 61 pictures, none missed; 0.39 on purple
+weak home/scene/SEED_SHOP_CHECK found on 14 pictures; 0.10 on sky
+weak kibo/card/CARD_SMALL found on 72 pictures; 0.15 on sky
+weak kibo/catch/LOCK_BONUS found on 12 pictures; 0.14 on sky
+weak kibo/catch/LOCK_BONUS.2 found on 14 pictures; 0.17 on sky
+weak kibo/catch/LOCK_BONUS.3 found on 18 pictures; 0.18 on purple
+weak kibo/catch/RATE_SIGN with LOCK_BONUS beside it: 183 of 193 locks on 1480 pictures, no false one; 0.56 on sky
+weak kibo/catch/RATE_SIGN.jp with LOCK_BONUS beside it: 94 of 97 locks on 1124 pictures, the other 3 fading, no false one; 0.19 on sky
+weak kibo/catch/STARLINK_ENTER found on 15 pictures; 0.09 on sky
+weak kibo/catch/STARLINK_EXIT.2 found on 80 pictures
+weak kibo_grow/TRAIN_HELP found on 40 pictures, 62 more by its glyph; 0.65 on purple
+weak kiboduel/DUEL_MAP_CHECK found on 6 pictures, 2 more by its glyph; 0.62 on purple
+weak map/bigmap/BIGMAP_EXPLORE found on 55 pictures, none missed; 0.26 on sky
+weak map/bigmap/BIGMAP_PLANE_100000 found on 48 pictures, none missed; 0.48 on sky
+weak map/bigmap/BIGMAP_PLANE_100000.jp found on 28 pictures, none missed; 0.40 on sky
+weak map/bigmap/BIGMAP_PLANE_101000 found on 26 pictures, none missed
+weak map/bigmap/BIGMAP_PLANE_200000 found on 2 pictures, none missed
+weak map/control/FLY_DOWN found on 43 pictures; 0.14 on sky
+weak map/control/FLY_UP found on 43 pictures; 0.13 on sky
+weak redeem/MENU_GOTO_SETTINGS found on 37 pictures, none missed; 0.73 on purple
+weak shop/world/BATCH_BUY_OFF found on 34 pictures, 3 more by its glyph; 0.88 on flowers
+weak shop/world/WORLD_SHOP_CLOSE found on 778 pictures, 49 more by its glyph; 0.72 on purple
+weak story/STORY_NEXT found on 10 pictures, none missed; 0.26 on sky
+weak story/STORY_SKIP found on 9 pictures, none missed; 0.13 on sky
+weak story/STORY_SKIP.jp found on 10 pictures, none missed; 0.12 on sky
+weak stroll/STROLL_SCAN found on 1447 pictures; 0.21 on sky
+weak team/BADGE_1 found on 19 pictures; 0.50 on purple
+weak team/KIBO_PICK_CHECK found on 16 pictures; 0.18 on sky
+weak team/QUICK_TEAM_CLOSE found on 742 pictures, 75 more by its glyph; 0.67 on purple
+weak training/TRAINING_BACK found on 159 pictures
+weak trial/LEVEL_PAGE_2.jp found on 6 pictures; 0.37 on flowers
+weak trial/MAP_LEVEL_1 found on 18 pictures; 0.45 on purple
+weak trial/MAP_LEVEL_2 found on 7 pictures; 0.43 on purple
+weak trial/MAP_LEVEL_2.jp found on 20 pictures; 0.53 on flowers
+weak trial/TRIAL_AUTO_EXIT found on 4 pictures, none missed; 0.57 on purple
+
+# once: lost on some scenes, only one or two screenshots of it to tell whether its background changes
+once abyss/combat/ABYSS_APPROACH.jp
+once abyss/combat/ABYSS_RESULT_WON
+once abyss/combat/ABYSS_ROOM_CLEAR
+once abyss/page/ABYSS_REWARDS_CHECK
+once abyss/page/ABYSS_TEAM_EMPTY
+once affinity/GIFT_PANEL_CHECK.2
+once base/page/LOADING_KIBO
+once base/popup/GET_REWARD.jp
+once base/popup/GUIDE_CARD_CHECK.2
+once base/popup/GUIDE_CARD_CHECK.jp
+once base/popup/GUIDE_CARD_CLOSE.jp
+once base/popup/KIBO_EXCHANGE_CLOSE
+once base/popup/PREMIUM_FURNITURE_CHECK
+once battle_pass/CLAIM_ALL
+once battle_pass/CLAIM_ALL.jp
+once battle_pass/LEVEL_UP
+once battle_pass/LEVEL_UP.jp
+once battle_pass/SEASON_START
+once combat/finish/CRISIS_MVP
+once combat/finish/CRISIS_STATISTICS.jp
+once combat/finish/MAIN_RESULT_AGAIN
+once combat/finish/MAIN_RESULT_AGAIN.jp
+once combat/finish/MAIN_RESULT_BACK
+once combat/finish/MAIN_RESULT_BACK.jp
+once combat/state/COMBAT_APPROACH.jp
+once combat/state/COMBAT_APPROACH.jp.2
+once combat/state/COMBAT_CHEST_GOAL.jp
+once combat/state/COMBAT_TAKEOVER
+once daily/ROW_CLAIM
+once daily/ROW_GOTO
+once daily/ROW_GOTO.2
+once daily/ROW_GOTO.jp
+once dungeon/page/DUNGEON_TAB_BOSS
+once dungeon/page/MAIN_QUEST_CARD_LOCK
+once dungeon/page/MAIN_QUEST_CHAPTER_LOCK
+once dungeon/page/MAIN_QUEST_CHECK
+once dungeon/page/MAIN_QUEST_CHECK.jp
+once event/shop/EVENT_SHOP_CHECK.jp
+once event/sim/SIM_CARD_START
+once event/sim/SIM_CARD_START.2
+once event/sim/SIM_ENDING_GO
+once event/sim/SIM_ENDING_GO.2
+once event/sim/SIM_ENDLESS_APPLY
+once event/sim/SIM_ENDLESS_GO.2
+once event/sim/SIM_ENDLESS_RESULT
+once event/sim/SIM_ENDLESS_RESULT.2
+once event/sim/SIM_END_CHECK
+once event/sim/SIM_GOODS_BUY
+once event/sim/SIM_OUTING_CHECK
+once event/sim/SIM_PANEL_CHECK.3
+once event/sim/SIM_PRICE_COIN
+once event/sim/SIM_PRICE_COIN.2
+once event/sim/SIM_RESULT_CHECK
+once event/sim/SIM_RESULT_CHECK.2
+once event/sim/SIM_START_CONFIRM
+once event/sim/SIM_START_CONFIRM.2
+once event/sim/SIM_TEXT_BUTTON
+once event/sim/SIM_TRAIN_CHECK
+once event/sim/SIM_TRIAL_START.2
+once event/stage/EVENT_ROAD_CHECK.jp
+once explore/MG_BOWLING_LEAVE
+once explore/MG_BOWLING_TOP_DAY
+once explore/MG_BOWLING_TOP_NIGHT
+once explore/MG_CHALLENGE_COMPLETE
+once explore/MG_CLOUD_DECOY
+once explore/MG_CLOUD_DISTANT_HORN
+once explore/MG_CLOUD_DISTANT_PROFILE
+once explore/MG_CLOUD_DISTANT_SMALL
+once explore/MG_CLOUD_OVERHEAD_BACK
+once explore/MG_CLOUD_OVERHEAD_LEFT
+once explore/MG_CLOUD_OVERHEAD_REAR
+once explore/MG_CLOUD_OVERHEAD_RIGHT
+once explore/MG_CLOUD_OVERHEAD_SIDE
+once explore/MG_CLOUD_OVERHEAD_TAIL
+once explore/MG_CLOUD_PROFILE
+once explore/MG_CLOUD_RESULT_EXIT
+once explore/MG_CLOUD_RESULT_GOLD
+once explore/MG_CLOUD_RESULT_GOLD.2
+once explore/MG_CLOUD_RESULT_THREE
+once explore/MG_CLOUD_RESUME
+once explore/MG_CLOUD_RESUME.jp a button of the pause panel
+once explore/MG_LINK_RESULT_HEADER
+once explore/MG_PHOTO_LOCK
+once explore/MG_RACE_CRYSTAL
+once explore/MG_RESTART
+once explore/MG_STRONGHOLD_TREASURE.jp
+once explore/MG_SUBMAP_RESTART.jp
+once explore/chick/CHICK_SEED_LABEL
+once explore/chick/CHICK_SEED_LABEL.2
+once explore/chick/CHICK_SEED_LABEL.jp
+once explore/marker/MG_MARKER_COMPLETE.3
+once explore/marker_lower/MG_MARKER_LOWER_TICK
+once explore/mole/MG_MOLE_COMPLETE
+once explore/mole/MG_MOLE_RESULT_EXIT
+once explore/mole/MG_MOLE_RING
+once explore/mole/MG_MOLE_RING.2
+once explore/pillow/MG_PILLOW_TITLE
+once explore/race/MG_RACE_SEED
+once explore/race_result/MG_RACE_CLEARED
+once explore/race_result/MG_RACE_FAILED
+once explore/race_result/MG_RACE_RESULT_EXIT
+once explore/totem/MG_TOTEM_CHECK
+once explore/totem/MG_TOTEM_END
+once explore/totem/MG_TOTEM_END.jp
+once explore/totem/MG_TOTEM_PLACE
+once freebies/ACHIEVEMENT_CHECK.jp
+once freebies/ACHIEVEMENT_REWARD_CHECK
+once freebies/ACHIEVEMENT_REWARD_CHECK.jp
+once freebies/CODEX_REWARD
+once freebies/GET_SHOWCASE.jp
+once freebies/JOURNEY_CHECK.jp
+once freebies/MAIL_CHECK.jp
+once freebies/SIGNIN_CHECK
+once freebies/SURVEY_CHECK
+once grow/kibo/FEED_REFUND
+once grow/level/LEVEL_CHECK.jp
+once home/farm/FARM_COLLECT
+once home/farm/FARM_COLLECT.jp
+once home/food/FOOD_CHECK.jp
+once home/food/FOOD_STAR
+once home/hatch/HATCH_READY.jp
+once home/hub/HARVEST_CLOSE
+once home/produce/FORGE_IDLE.jp
+once home/produce/PRODUCE_LOCKED
+once home/scene/SCENE_CHECK.jp
+once home/scene/SEED_SHOP_CHECK.jp
+once home/tech/TECH_CHECK
+once home/tech/TECH_CHECK.jp
+once kibo/catch/CATCH_NOTICE
+once kibo/catch/CATCH_NOTICE.jp
+once kibo/catch/LOCK_BONUS.jp
+once kibo/catch/LOCK_BONUS.jp.2
+once kibo/catch/STARLINK_SUCCESS.2
+once kibo/catch/STARLINK_SUCCESS.3
+once kibo/catch/STARLINK_SUCCESS.4
+once kibo_grow/FACTOR_NEW
+once kibo_grow/FACTOR_NEW.jp
+once kibo_grow/MUTATION_REPLACE
+once kiboduel/DUEL_EDIT.jp
+once kiboduel/DUEL_MAP_CHECK.2
+once kiboduel/DUEL_SLOT_EMPTY
+once login/LOGIN_START
+once login/LOGIN_START.jp
+once map/bigmap/BIGMAP_PLANE_200000.jp
+once map/bigmap/BIGMAP_PLANE_HOME
+once map/bigmap/BIGMAP_PLANE_HOME.jp
+once map/control/MOUNT_DASH
+once map/control/MOUNT_ROULETTE_CHECK.jp
+once map/control/MOUNT_ROULETTE_SNACK.jp
+once map/control/SNACK_BAG_CHECK
+once map/control/SNACK_BAG_CHECK.jp
+once shop/world/WORLD_SHOP_CHECK.3
+once story/STORY_SUMMARY_CHECK
+once story/quest/QUEST_PANEL_GOTO
+once story/quest/QUEST_PANEL_GOTO.jp
+once team/BADGE_3
+once training/TRAINING_HERO_CLEAR
+once training/TRAINING_HERO_CLEAR.2
+once training/TRAINING_HERO_CLEAR.3
+once trial/LEVEL_PAGE_1
+once trial/LEVEL_PAGE_2
+once trial/LEVEL_PAGE_3
+once trial/MAP_LEVEL_3
+once trial/MAP_LEVEL_3.jp
+once trial/TRIAL_AUTO_EXIT.jp
+
+# panel: lost on some scenes, but it had the same background on all screenshots, a panel of its own
+panel abyss/combat/ABYSS_DEFEAT
+panel abyss/stage/ABYSS_STAGE_LOCK
+panel abyss/stage/ABYSS_STAR_DARK
+panel affinity/AFFINITY_CHECK.jp
+panel affinity/GIFT_PANEL_CHECK.jp
+panel base/page/MENU_CHECK
+panel base/page/MENU_CHECK.jp
+panel base/popup/APPEARANCE_CHECK
+panel base/popup/GUIDE_CARD_CHECK
+panel base/popup/GUIDE_CARD_CLOSE
+panel battle_pass/MENU_GOTO_BATTLE_PASS
+panel battle_pass/MENU_GOTO_BATTLE_PASS.jp
+panel codex/shop/SHOP_CHECK
+panel combat/finish/CRISIS_STATISTICS
+panel combat/finish/DEFEAT_CHECK
+panel combat/prepare/DIFFICULTY_LOCK
+panel combat/team/SLOT_3.jp
+panel daily/ACTIVITY_CHECK
+panel daily/MENU_GOTO_ACTIVITY
+panel daily/MENU_GOTO_ACTIVITY.jp
+panel daily/ROW_GOTO.jp.2
+panel dungeon/page/DUNGEON_TAB_MATERIAL
+panel event/delivery/DELIVERY_CHECK
+panel event/delivery/DELIVERY_DONE
+panel event/delivery/DELIVERY_GOTO
+panel event/delivery/DELIVERY_GOTO.jp
+panel event/shop/EVENT_SHOP_CHECK
+panel event/sim/SIM_RUN_CHECK.2
+panel event/sim/SIM_SOUL_SKIP
+panel event/sim/SIM_TEAM_CLOSE.2
+panel event/stage/EVENT_ROAD_CHECK
+panel explore/MG_HERD_SCORE_PANEL
+panel freebies/ACHIEVEMENT_CHECK
+panel freebies/CODEX_REWARD.jp
+panel freebies/EVENT_GOTO_SIGNIN
+panel freebies/JOURNEY_CHECK
+panel freebies/MAIL_CHECK
+panel freebies/MENU_GOTO_EVENT
+panel freebies/MENU_GOTO_EVENT.jp
+panel freebies/MENU_GOTO_JOURNEY
+panel freebies/MENU_GOTO_JOURNEY.jp
+panel freebies/MENU_GOTO_SHOP.jp
+panel freebies/SHOP_CHECK
+panel freebies/SHOP_CHECK.jp
+panel grow/character/CHARACTER_LEVEL_UP
+panel grow/character/DETAIL_MORE_CHECK
+panel grow/character/MENU_GOTO_CHARACTER
+panel grow/character/MENU_GOTO_CHARACTER.jp
+panel grow/character/TEAM_BADGE_1
+panel grow/character/TEAM_BADGE_2
+panel grow/kibo/KIBO_CHECK
+panel grow/kibo/KIBO_CHECK.jp
+panel grow/kibo/MENU_GOTO_KIBO
+panel grow/kibo/MENU_GOTO_KIBO.jp
+panel grow/level/LEVEL_CHECK
+panel grow/level/LEVEL_CHECK.2
+panel home/cook/COOK_IDLE
+panel home/cook/COOK_IDLE.jp
+panel home/farm/FARM_CHECK
+panel home/farm/FARM_CHECK.jp
+panel home/farm/SEED_STAR
+panel home/food/FOOD_CHECK
+panel home/hatch/HATCH_EGG
+panel home/hatch/HATCH_IDLE
+panel home/hatch/HATCH_IDLE.jp
+panel home/hub/HOME_CHECK
+panel home/hub/HOME_CHECK.jp
+panel home/hub/HOME_COLLECT_RANCH
+panel home/hub/HOME_GOTO_FARM
+panel home/hub/HOME_GOTO_FARM.jp
+panel home/hub/HOME_GOTO_FOOD
+panel home/hub/HOME_GOTO_FOOD.jp
+panel home/hub/HOME_GOTO_ORDER
+panel home/hub/HOME_GOTO_ORDER.jp
+panel home/produce/FORGE_IDLE
+panel home/produce/PRODUCE_CHECK
+panel home/produce/PRODUCE_CHECK.jp
+panel home/ranch/HOME_GOTO_RANCH
+panel home/ranch/HOME_GOTO_RANCH.jp
+panel home/scene/DORM_CHECK
+panel kibo/box/RELEASE_MODE_CHECK
+panel kibo/box/RELEASE_PAGE_CANCEL
+panel kibo/card/CARD_BIG
+panel kibo/catch/LOCK_HP_HIGH
+panel kibo/catch/STARLINK_SUCCESS
+panel kibo_grow/MUTATION_RESULT
+panel kibo_grow/PARTNER_CHECK
+panel kiboduel/DUEL_AUTO_LOCKED
+panel kiboduel/DUEL_DEFEAT
+panel kiboduel/DUEL_EDIT
+panel kiboduel/DUEL_GUIDE_ARROW.2
+panel kiboduel/DUEL_MAP_CHECK.jp
+panel login/LOGIN_DOWNLOAD_RETRY.jp
+panel login/LOGIN_UPDATE_CONFIRM
+panel login/LOGIN_UPDATE_CONFIRM.jp
+panel map/bigmap/BIGMAP_BOSS_COUNT
+panel map/bigmap/BIGMAP_PLANE_101000.jp
+panel map/control/MOUNT_ROULETTE_CHECK
+panel map/control/MOUNT_ROULETTE_SNACK
+panel map/control/SNACK_BAG_CLOSE
+panel oculus/OCULUS_CLOSE
+panel redeem/SETTINGS_CHECK
+panel redeem/SETTINGS_CHECK.jp
+panel shop/world/WORLD_SHOP_CHECK.2
+panel story/quest/HANDIN_CLOSE
+panel team/BADGE_2
+panel team/KIBO_PICK_CHECK.jp
+panel training/TRAINING_CARD_CLEAR
+panel training/TRAINING_GO
+panel training/TRAINING_GO.jp
+panel trial/LEVEL_PAGE_1.jp
+panel trial/LEVEL_PAGE_3.jp
+panel trial/MAP_LEVEL_1.jp
+panel weekly/boss/WEEKLY_CARD_1
+panel weekly/boss/WEEKLY_CARD_2
+panel weekly/boss/WEEKLY_CARD_3
+
+# dark: no white glyph: dark text or a colored icon, the scenes cannot be tried
+dark affinity/GIFT_PANEL_CHECK.3
+dark base/page/LOADING_HOUSE
+dark base/page/LOADING_SKY
+dark base/page/MENU_BACK.2
+dark base/popup/GUIDE_SPOT
+dark base/popup/KIBO_EXCHANGE_CHECK
+dark base/popup/KIBO_EXCHANGE_CHECK.jp
+dark codex/CODEX_STRIP_NO
+dark codex/shop/SHOP_CHECK.jp
+dark crisis/page/CRISIS_CHECK
+dark crisis/page/CRISIS_CHECK.2
+dark crisis/page/CRISIS_CHECK.jp
+dark daily/ROW_CLAIMED
+dark daily/ROW_CLAIMED.2
+dark daily/ROW_CLAIMED.jp
+dark daily/ROW_PROGRESS
+dark daily/ROW_PROGRESS.jp
+dark dungeon/page/DAILY_CHECK
+dark dungeon/page/DAILY_CHECK.jp
+dark dungeon/page/DUNGEON_TAB_WEAPON
+dark event/sim/SIM_DAY_CHECK
+dark event/sim/SIM_DAY_CHECK.2
+dark event/sim/SIM_EARLY_CHECK
+dark event/sim/SIM_END_CHECK.2
+dark event/sim/SIM_HELPER_FREE
+dark event/sim/SIM_HELPER_FREE.2
+dark event/sim/SIM_HUB_RUNNING
+dark event/sim/SIM_PANEL_CHECK
+dark event/sim/SIM_PANEL_CHECK.2
+dark event/sim/SIM_RUN_CHECK
+dark event/sim/SIM_TEAM_PICK
+dark event/sim/SIM_TEXT_NEXT
+dark event/sim/SIM_TRIAL_SKIP
+dark event/sim/SIM_TRIAL_SKIP.2
+dark event/sim/SIM_TRIAL_START
+dark event/sim/SIM_TRIAL_TEAM
+dark explore/MG_BOWLING_LEAVE_CHECK
+dark explore/MG_CLOUD_BANK_STAR
+dark explore/MG_CLOUD_COUNTER
+dark explore/MG_CLOUD_HORN
+dark explore/MG_CLOUD_MUZZLE
+dark explore/MG_CLOUD_PAUSED
+dark explore/MG_CLOUD_PAUSED.jp dark text on the light panel of the pause
+dark explore/MG_CLOUD_RESULT_FACE
+dark explore/MG_CLOUD_SIDE_CURL
+dark explore/MG_MUSIC_RESULT_CHECK
+dark explore/MG_PHOTO_RIVER_CRATE
+dark explore/MG_TILE_RESET_BODY
+dark explore/MG_TILE_RESET_CHECK
+dark explore/MG_TOTEM_TITLE
+dark explore/MG_TOTEM_TITLE.jp
+dark explore/lock/LOCK_CHECK
+dark explore/lock/LOCK_CLOSE
+dark explore/lock/LOCK_KEY
+dark explore/monument/MG_TABLET_FRONT
+dark explore/pillow/MG_PILLOW_GOLD
+dark explore/stronghold/MG_NEST_QUESTION
+dark explore/totem/MG_TOTEM_PAUSED
+dark explore/totem/MG_TOTEM_PAUSED.jp
+dark freebies/CODEX_CHECK
+dark freebies/CODEX_CHECK.jp
+dark freebies/EVENT_CHECK
+dark freebies/EVENT_CHECK.jp
+dark freebies/GET_SHOWCASE
+dark gather/GATHER_CHOP
+dark gather/GATHER_HIT
+dark gather/GATHER_PICK
+dark grow/gear/GEAR_ENHANCE_CHECK
+dark grow/gear/GEAR_ENHANCE_CHECK.jp
+dark home/cook/COOK_FINISHED
+dark home/cook/COOK_FINISHED.jp
+dark home/cook/RECIPE_BISCUIT_CELL
+dark home/fruit/CROP_ERADICATE
+dark home/fruit/FARM_ROW
+dark home/hatch/HATCH_CARD_SHORT
+dark home/hatch/HATCH_READY
+dark home/hatch/SHOWCASE_CLOSE
+dark home/hatch/SHOWCASE_CLOSE.jp
+dark home/hub/HOME_GOTO_BUILDING
+dark home/hub/HOME_GOTO_BUILDING.jp
+dark home/hub/HOME_GOTO_SALE
+dark home/hub/HOME_GOTO_SALE.jp
+dark home/order/ORDER_MATERIAL
+dark home/order/ORDER_MATERIAL.jp
+dark home/tech/TECH_CHECK.2
+dark home/tech/TECH_CHECK.jp.2
+dark home/tech/TECH_CLOSE
+dark kibo/box/BOX_DIALOG_CHECK
+dark kibo/box/RELEASE_PAGE_CHECK
+dark kibo/catch/STARLINK_EXIT
+dark kibo_grow/FACTOR_FULL
+dark kibo_grow/ITEM_TIP
+dark kibo_grow/ITEM_TIP.jp
+dark kibo_grow/VEIN_STAGE
+dark kibo_grow/VEIN_STAGE.jp
+dark kibo_skill/KIBO_SLOT_EMPTY
+dark kiboduel/DUEL_CARD_IN
+dark kiboduel/DUEL_MAP_GUIDE_DESELECT
+dark login/LOGIN_DOWNLOAD_FAILED.jp
+dark login/LOGIN_UPDATE_CHECK
+dark login/LOGIN_UPDATE_CHECK.jp
+dark map/control/STICK_IDLE
+dark settings/SETTINGS_BOSS_INTRO_LABEL
+dark settings/SETTINGS_BOSS_INTRO_LABEL.jp
+dark settings/SETTINGS_GOTO_GRAPHICS
+dark settings/SETTINGS_GOTO_OTHER
+dark settings/SETTINGS_MINIMAP_LOCK_LABEL
+dark settings/SETTINGS_MINIMAP_LOCK_LABEL.jp
+dark shop/world/WORLD_SHOP_CHECK
+dark shop/world/WORLD_SHOP_CHECK.4
+dark shop/world/WORLD_SHOP_CHECK.jp
+dark shop/world/WORLD_SHOP_CHECK.jp.2
+dark shop/world/WORLD_SHOP_UNI
+dark story/quest/QUEST_TRACKED_ROW
+dark team/KIBO_PICK_HOUSE
+dark team/SQUAD_LIST_CHECK
+dark team/SQUAD_LIST_CHECK.jp
+dark training/TRAINING_CHECK
+dark training/TRAINING_CHECK.jp
+
+# Detectors: file:function, in the minigames the number of functions of a file
+
+# weak: depends on the background, known to miss or to see things on some scenes
+weak tasks/base/guide.py:is_dimmed the black night scene is taken for a dimmed page: a look for a guide, half a second
+weak tasks/combat/controller.py:count_elemental_marks 7 on purple flowers: a joint skill is pressed too early, seconds
+weak tasks/kibo/catch.py:KiboCatchUI.is_rate_shown not on a pale sky; LOCK_BONUS beside it is the second sign
+
+# scene: looks at things over the scene, not tried on the scenes yet
+scene module/base/private.py:is_login_banner
+scene tasks/abyss/abyss.py:AbyssUI.abyss_card_stars over the art of the card
+scene tasks/abyss/abyss.py:card_numeral_glyph over the art of the card; the OCR of the label is the second sign
+scene tasks/abyss/abyss.py:dark_pixels
+scene tasks/abyss/abyss.py:gold_pixels
+scene tasks/abyss/abyss.py:red_pixels
+scene tasks/base/guide.py:_lit_middle
+scene tasks/base/guide.py:guide_spot the scene is dimmed there
+scene tasks/combat/controller.py:boss_break_ratio
+scene tasks/combat/difficulty.py:CombatDifficulty.difficulty_selected
+scene tasks/combat/difficulty.py:DifficultyBar.ring_score
+scene tasks/combat/identity.py:SkillIcons.match
+scene tasks/combat/marker_walk.py:sky_marker
+scene tasks/combat/wind_up.py:wind_up_ring
+scene tasks/explore/collectibles.py:is_puzzle_button_ready
+scene tasks/explore/collectibles.py:is_scenic_camera_shutter
+scene tasks/explore/minigames/altar_main_side.py
+scene tasks/explore/minigames/altar_marker.py
+scene tasks/explore/minigames/bowling.py
+scene tasks/explore/minigames/bowling_plan.py
+scene tasks/explore/minigames/bowling_view.py
+scene tasks/explore/minigames/cage_delivery.py
+scene tasks/explore/minigames/cage_doorway.py
+scene tasks/explore/minigames/cage_north.py
+scene tasks/explore/minigames/cage_pursuit.py
+scene tasks/explore/minigames/cage_route.py
+scene tasks/explore/minigames/camp_chest.py*4
+scene tasks/explore/minigames/camp_labels.py
+scene tasks/explore/minigames/camps.py*5
+scene tasks/explore/minigames/chick_plan.py*8
+scene tasks/explore/minigames/cloud_crossing.py
+scene tasks/explore/minigames/cloud_curls.py*2
+scene tasks/explore/minigames/cloud_dusk.py*2
+scene tasks/explore/minigames/cloud_flock.py*3
+scene tasks/explore/minigames/cloud_front.py
+scene tasks/explore/minigames/cloud_horn.py*2
+scene tasks/explore/minigames/cloud_open_pair.py*2
+scene tasks/explore/minigames/cloud_pair.py
+scene tasks/explore/minigames/cloud_readings.py
+scene tasks/explore/minigames/cloud_rewards.py
+scene tasks/explore/minigames/cloud_split.py*2
+scene tasks/explore/minigames/cloud_sunlit.py*5
+scene tasks/explore/minigames/cloud_turn.py*2
+scene tasks/explore/minigames/count_cloud.py*11
+scene tasks/explore/minigames/dulu.py*3
+scene tasks/explore/minigames/dulu_field.py
+scene tasks/explore/minigames/dulu_flank.py*2
+scene tasks/explore/minigames/dulu_fris_entry.py
+scene tasks/explore/minigames/dulu_grass.py
+scene tasks/explore/minigames/dulu_guagua.py
+scene tasks/explore/minigames/dulu_overlap.py
+scene tasks/explore/minigames/dulu_plan.py
+scene tasks/explore/minigames/dulu_ridge.py
+scene tasks/explore/minigames/dulu_west.py
+scene tasks/explore/minigames/escort.py
+scene tasks/explore/minigames/fire_third.py*2
+scene tasks/explore/minigames/flower_music.py*3
+scene tasks/explore/minigames/grass_marker.py
+scene tasks/explore/minigames/kibo_link.py*3
+scene tasks/explore/minigames/marker.py*2
+scene tasks/explore/minigames/mole.py*4
+scene tasks/explore/minigames/mole_sight.py
+scene tasks/explore/minigames/monument.py*3
+scene tasks/explore/minigames/monument_corner.py*2
+scene tasks/explore/minigames/monument_fork.py*2
+scene tasks/explore/minigames/monument_gap.py
+scene tasks/explore/minigames/monument_medallion.py*3
+scene tasks/explore/minigames/monument_rim.py*3
+scene tasks/explore/minigames/monument_sixth.py*2
+scene tasks/explore/minigames/photo.py*5
+scene tasks/explore/minigames/photo_arrow.py*2
+scene tasks/explore/minigames/photo_marker.py
+scene tasks/explore/minigames/purification_bank.py
+scene tasks/explore/minigames/purification_entry.py
+scene tasks/explore/minigames/purification_glints.py
+scene tasks/explore/minigames/purification_mist.py*4
+scene tasks/explore/minigames/race.py*2
+scene tasks/explore/minigames/race_digits.py
+scene tasks/explore/minigames/race_look.py
+scene tasks/explore/minigames/race_pilot.py
+scene tasks/explore/minigames/race_sign_turn.py
+scene tasks/explore/minigames/race_water_sign.py
+scene tasks/explore/minigames/scarecrow.py*4
+scene tasks/explore/minigames/scarecrow_entry.py
+scene tasks/explore/minigames/scarecrow_plate.py
+scene tasks/explore/minigames/solvers_extra.py*2
+scene tasks/explore/minigames/stronghold.py
+scene tasks/explore/minigames/stronghold_arrival.py*2
+scene tasks/explore/minigames/stronghold_bank.py*5
+scene tasks/explore/minigames/stronghold_contact.py
+scene tasks/explore/minigames/stronghold_count.py*2
+scene tasks/explore/minigames/stronghold_edge.py*3
+scene tasks/explore/minigames/stronghold_facing.py
+scene tasks/explore/minigames/stronghold_glow.py*2
+scene tasks/explore/minigames/stronghold_pin.py
+scene tasks/explore/minigames/stronghold_return.py
+scene tasks/explore/minigames/stronghold_west.py
+scene tasks/explore/minigames/tiles.py*3
+scene tasks/explore/minigames/totem.py*3
+scene tasks/explore/minigames/totem_phase.py
+scene tasks/explore/minigames/totem_pillow.py*4
+scene tasks/explore/minigames/totem_top.py*2
+scene tasks/explore/minigames/wind_chime.py
+scene tasks/explore/minigames/wind_ledge.py
+scene tasks/explore/minigames/wumi_shuffle.py*5
+scene tasks/grow/character.py:roster_selected
+scene tasks/kibo/catch.py:card_family
+scene tasks/kibo/marker.py:_best_shown
+scene tasks/kibo/marker.py:_is_near_plain
+scene tasks/kibo/marker.py:_match
+scene tasks/kibo/marker.py:_on_arrow
+scene tasks/kibo/marker.py:is_minimap_violet
+scene tasks/kibo/plate.py:_line_share
+scene tasks/kibo/plate.py:has_label
+scene tasks/kibo/plate.py:kibo_level_plates
+scene tasks/kibo/plate.py:kibo_plates
+scene tasks/kibo/plate.py:kibo_plates_fast
+scene tasks/kibo/plate.py:plate_icon
+scene tasks/kibo/progress.py:_row_count
+scene tasks/kibo/rare.py:map_mark
+scene tasks/kibo/shiny.py:_is_word_like
+scene tasks/kibo/shiny.py:_name_line
+scene tasks/kibo/shiny.py:plate_name_width
+scene tasks/kibo/special_catch.py:bar_share
+scene tasks/kibo/special_catch.py:rare_name_width
+scene tasks/kiboduel/duel.py:clock_still
+scene tasks/map/control/state.py:NavState.follower_state on a light scene it says '', unread
+scene tasks/map/control/state.py:_bar_fill_ratio
+scene tasks/map/minimap/cone.py:_ground
+scene tasks/map/minimap/cone.py:_match
+scene tasks/map/minimap/minimap.py:MinimapTracker._outlier_mask
+scene tasks/map/minimap/minimap.py:MinimapTracker._search_global
+scene tasks/map/minimap/minimap.py:MinimapTracker.minimap_visible
+scene tasks/map/minimap/radar.py:minimap_check_target_icon
+scene tasks/map/minimap/utils.py:glyph_mask
+scene tasks/story/tracker.py:has_bullet
+scene tasks/story/tracker.py:line_colour
+scene tasks/stroll/scan.py:scan_glow
+scene tasks/weekly/weekly.py:card_ends read over dark and light art since 0.4.76
+
+# panel: looks at an opaque page or panel
+panel tasks/bag/bag.py:grid_rows
+panel tasks/codex/codex.py:card_collected
+panel tasks/crisis/crisis.py:Crisis.crisis_row_best
+panel tasks/crisis/crisis.py:Crisis.crisis_rows_ink
+panel tasks/crisis/crisis.py:Crisis.crisis_rows_read
+panel tasks/event/sim/digits.py:cut_glyphs
+panel tasks/event/sim/fight.py:find_pillar
+panel tasks/event/sim/page.py:SimPage.sim_blue_rows
+panel tasks/event/sim/page.py:SimPage.sim_options_ready
+panel tasks/event/sim/page.py:SimPage.sim_read_fail
+panel tasks/event/sim/page.py:SimPage.sim_read_gain
+panel tasks/event/sim/page.py:SimPage.sim_training_chosen
+panel tasks/event/sim/reward.py:SimReward.sim_marked
+panel tasks/event/sim/shop.py:SimShop.sim_sells_for_coins
+panel tasks/event/sim/shop.py:picture_same
+panel tasks/event/sim/start.py:SimStart.sim_helpers
+panel tasks/explore/collectibles.py:puzzle_grid_detect_slot_elements
+panel tasks/explore/collectibles.py:puzzle_grid_populated_slots
+panel tasks/freebies/event.py:same_picture
+panel tasks/freebies/pami.py:pami_tab_has_badge
+panel tasks/grow/gear.py:gear_slots_unseen
+panel tasks/grow/gear.py:star_cost_uni
+panel tasks/home/building.py:BuildingIcon.match
+panel tasks/home/labour.py:HomeLabour.labour_tiles
+panel tasks/home/ocr.py:MaterialCounter.pre_process
+panel tasks/home/tech.py:HomeTech.tech_tab_selected
+panel tasks/item/icon.py:ItemIcon.match_at
+panel tasks/item/icon.py:grid_cells
+panel tasks/kibo/box_inspector.py:kibo_factor_chip
+panel tasks/kibo/box_inspector.py:kibo_factor_list
+panel tasks/kibo/box_inspector.py:kibo_gold_pixels
+panel tasks/kibo/box_inspector.py:kibo_inspector_has_crown
+panel tasks/kibo/box_inspector.py:kibo_panel_crown
+panel tasks/kibo/box_inspector.py:kibo_panel_special
+panel tasks/kibo/box_inspector.py:kibo_score_bars
+panel tasks/kibo/box_inspector.py:kibo_slot_sign
+panel tasks/kibo/box_inspector.py:kibo_stat_grade
+panel tasks/kibo/box_inspector.py:release_page_kibo
+panel tasks/kibo/box_inspector.py:release_page_rewards
+panel tasks/kibo_grow/feed.py:KiboFeed.fruits_chosen
+panel tasks/kibo_grow/grow.py:panel_changed
+panel tasks/kibo_grow/train_page.py:flat
+panel tasks/kibo_skill/skill.py:skill_text_two_lines
+panel tasks/kiboduel/duel.py:KiboDuelUI.duel_first_chosen
+panel tasks/kiboduel/duel.py:has_duel_difficulty_confirm
+panel tasks/map/bigmap/markers.py:MarkerFinder.name_all
+panel tasks/map/bigmap/markers.py:fog_mask
+panel tasks/map/bigmap/markers.py:overlays
+panel tasks/map/bigmap/track.py:bigmap_tracked_edge
+panel tasks/map/bigmap/track.py:tracked_marker
+panel tasks/map/bigmap/view.py:_block_vote_candidates
+panel tasks/map/bigmap/view.py:_fine_match
+panel tasks/map/bigmap/view.py:find_player
+panel tasks/map/bigmap/view.py:fog_ratio
+panel tasks/map/bigmap/view.py:locate_texture
+panel tasks/planner/scan.py:find_roster_ys
+panel tasks/shop/ui.py:PriceBarOcr.pre_process
+panel tasks/story/game_time.py:GameTime.game_time_chosen
+panel tasks/tool/team_picker.py:_masked_match the sprite alone, its background is masked
+panel tasks/tool/team_picker.py:house_scores the cells of the house, by _masked_match()
+panel tasks/tool/team_picker.py:told_apart
+
+# data: no screenshot: templates, tables, routes, or a picture it made itself
+data module/device/bili_cloud.py:_RtmpFrameReceiver._run
+data module/device/device.py:StuckAndClickMixin._log_near_miss_templates
+data module/device/screenshot.py:decode_screencap_raw
+data module/ocr/models.py:ctc_scores
+data tasks/combat/identity.py:icon_glyph
+data tasks/combat/stage_route.py:StagePosition.onward
+data tasks/explore/collectibles.py:_load_petelem_templates
+data tasks/home/loop/economy.py:simplex
+data tasks/kibo/marker.py:marker_template
+data tasks/kibo/rare.py:_mark_halves
+data tasks/map/bigmap/markers.py:MarkerIcon.__init__
+data tasks/map/bigmap/view.py:NodeIcon.__init__
+data tasks/map/minimap/cone.py:peak_angle
+data tasks/map/minimap/minimap.py:MinimapTracker.arrow_templates
+data tasks/map/minimap/radar.py:_load_radar_template
+data tasks/map/route/planner.py:_Reach.factors
+data tasks/map/route/planner.py:_held_karp_open
+data tasks/map/route/planner.py:_insertion_tour
+data tasks/map/route/planner.py:airwall_crossing_mask
+data tasks/map/route/planner.py:plan_route
+data tasks/map/route/roads.py:simplify
+data tasks/map/route/walk.py:WalkGrid.line_costs
+data tasks/story/marker.py:MarkerIcon.__init__
+data tasks/stroll/planner.py:principal_axis
+data tasks/tool/team_picker.py:_sprite_matrix

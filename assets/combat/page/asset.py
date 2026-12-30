@@ -9,7 +9,7 @@ _path_ = 'assets/combat/page'
 # Commission hub: the title 委托 at the top left
 COMMISSION_CHECK = Asset(
     path=_path_, name='COMMISSION_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(75, 26, 124, 54), color=(99, 103, 101)

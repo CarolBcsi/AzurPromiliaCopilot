@@ -128,7 +128,7 @@ QUICK_TEAM_BUTTON_2 = Asset(
 QUICK_TEAM_CHECK = Asset(
     path=_path_, name='QUICK_TEAM_CHECK',
     search=(56, 4, 228, 76),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(78, 28, 162, 52), color=(160, 168, 172)

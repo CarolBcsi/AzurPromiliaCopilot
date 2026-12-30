@@ -1154,14 +1154,14 @@ class SpecialKiboCatch(EliteWeaken):
         before = far = math.inf
         for way in range(ways + 1):
             self.special_way_begin(place)
-            if self.is_special_hidden():
+            if self.is_special_unproven():
                 why, hidden = 'a fight hides it', True
                 break
             again = self.special_check_look()
             here = self.minimap.position
             far = distance(here, place) if None not in (here, place) else math.inf
             why = f'{far:.0f} m from its place' if far < math.inf else 'its place is not known'
-            if again is None and self.is_special_hidden():
+            if again is None and self.is_special_unproven():
                 # One that began while she looked, by the kibo itself it may be (12-26 07:10:23, a 星彩 elite taken for
                 # gone): nothing that is not seen now is gone
                 why, hidden = f'a fight hides it, {why}', True
@@ -1463,7 +1463,7 @@ class SpecialKiboCatch(EliteWeaken):
             if not self.is_in_main():
                 self.ui_additional()
                 continue
-            if self.is_special_hidden():
+            if self.is_special_unproven():
                 quiet.reset()
                 self.special_hands_on()
             elif quiet.reached():
@@ -2729,14 +2729,14 @@ class SpecialKiboCatch(EliteWeaken):
         else:
             logger.info('Special kibo: no way off its place, that it is gone is not proven')
             return None
-        if self.is_special_hidden():
+        if self.is_special_unproven():
             return False
         seconds = FIGHT_HIDES + GONE_SECONDS
         if not self.special_ride_ready():
             return self.special_quiet(seconds)
         self._special_icon = None
         marker = self.special_ride(seconds=seconds)
-        return marker is None and self._special_icon is None and not self.is_special_hidden()
+        return marker is None and self._special_icon is None and not self.is_special_unproven()
 
     def special_walk_off(self, metres, turn=0):
         """
@@ -2784,7 +2784,7 @@ class SpecialKiboCatch(EliteWeaken):
                 continue
             if self.signs() or self.special_on_minimap() is not None:
                 return False
-            if self.is_special_hidden():
+            if self.is_special_unproven():
                 if not self._rare:
                     # Out of the fight first
                     return False
@@ -3715,7 +3715,7 @@ class SpecialKiboCatch(EliteWeaken):
         """
         self._special_most = 0
         first = self.special_check_look()
-        if first is None and self.is_special_hidden():
+        if first is None and self.is_special_unproven():
             self.ensure_on_foot()
             return None
         sights = []

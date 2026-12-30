@@ -483,7 +483,7 @@ class WorldFight(BossCatchMixin, BossCountMixin, FieldWorldGuard, FieldCombat, M
             out: page_main
         """
         if record is None:
-            record = RouteRecord.for_config(self.config.config_name)
+            record = RouteRecord.for_config(self.config)
         self.world_fight_need = need
         self.world_fight_wins = 0
         self.world_fight_no_cards = False

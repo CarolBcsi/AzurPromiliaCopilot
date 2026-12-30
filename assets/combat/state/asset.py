@@ -122,7 +122,7 @@ COMBAT_FIGHTING = Asset(
 # Dungeon HUD: the label 挑战目标
 COMBAT_GOAL = Asset(
     path=_path_, name='COMBAT_GOAL',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(27, 86, 95, 102), color=(129, 135, 143)

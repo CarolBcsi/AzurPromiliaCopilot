@@ -256,8 +256,9 @@ class EventSim(SimStart, SimEndless, SimGrowth, SimRun):
                 continue
             if self.appear(SIM_HUB_CHECK):
                 return
-            # The page of the sim has its X in the same place, paler: 0.84 at most, 0.96 and more on the pages to close
-            if closed < SIM_GUIDE_PAGES and self.appear(MENU_CLOSE, similarity=0.9) \
+            # The page of the sim has its X in the same place, paler: 0.84 at most, 0.96 and more on the pages to close.
+            # By its light, not by its glyph as in appear(), that is the same for both
+            if closed < SIM_GUIDE_PAGES and self.match_template(MENU_CLOSE, similarity=0.9) \
                     and self.click_interval(SIM_ENDLESS_CLOSE, interval=SIM_GUIDE_QUIET):
                 closed += 1
                 quiet.reset()

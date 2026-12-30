@@ -202,6 +202,7 @@
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldExplore"},
       "WorldExplore": {"file": "explore/explore_model.py", "cls": "WorldExplore", "task": "WorldExplore"},
+      "UnreachableSkip": {"file": "explore/explore_model.py", "cls": "UnreachableSkip", "task": "WorldExplore"},
       "MountFeed": {"file": "explore/explore_model.py", "cls": "MountFeed", "task": "WorldExplore"},
       "ExploreCurrentScan": {"file": "explore/explore_model.py", "cls": "ExploreCurrentScan", "task": "WorldExplore"},
       "ExploreRegion100001": {"file": "explore/explore_model.py", "cls": "ExploreRegion100001", "task": "WorldExplore"},
@@ -525,6 +526,10 @@
       "Stroll": {"file": "tool/tool_model.py", "cls": "Stroll", "task": "Stroll"}
     },
     "config": {"task": ["Stroll"], "group": []}
+  },
+  "UnreachableReset": {
+    "group": {},
+    "config": {"task": [], "group": []}
   },
   "DeviceCheck": {
     "group": {},

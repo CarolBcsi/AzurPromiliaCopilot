@@ -1066,6 +1066,8 @@ class World(SpecialWatch, MapControl, BigmapScan):
 
     # Flush RouteRecord to disk every N stops (and after every leg) so marathon runs never lose progress
     RECORD_SAVE_EVERY = 5
+    # Why nothing came of a stop, set by its handler where the place is not to blame ('combat'): RouteRecord.failed()
+    route_stop_reason = None
     # Opt-in live sub-region scanning telemetry for open-world exploration & chest harvesters
     TRACK_EXPLORE_SCAN = False
     _last_explore_scan_sig = None
@@ -1239,7 +1241,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     via, trapped = [], False
                     run.unresolved += 1
                     if record is not None:
-                        record.failed(stop.target, reached=False)
+                        record.failed(stop.target, reached=False, reason='unreachable')
                         dirty += 1
                     continue
                 # On from where the stop before left her, or at a landing: where the mesh has no way on (a rock top,
@@ -1278,6 +1280,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     run.skipped += 1
                     continue
                 if result == 'arrive':
+                    self.route_stop_reason = None
                     outcome = handler(stop)
                     # Nothing came of it: she may still stand where the walk ended
                     trapped = close_by and outcome == FAILED
@@ -1285,7 +1288,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     logger.warning(f'Leg {leg.teleport.cn} lost, the rest of the leg is skipped')
                     run.failed += 1
                     if record is not None:
-                        record.failed(stop.target)
+                        record.failed(stop.target, reason='lost')
                         dirty += 1
                     return
                 else:
@@ -1306,7 +1309,8 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     failures += 1
                     run.consecutive_failures += 1
                     if record is not None:
-                        record.failed(stop.target, reached=result == 'arrive', tried=self.route_stop_tried(stop))
+                        record.failed(stop.target, reached=result == 'arrive', tried=self.route_stop_tried(stop),
+                                      reason=self.route_stop_reason if result == 'arrive' else result)
                         dirty += 1
                     if run.consecutive_failures >= self.FAILURES_IN_ROW:
                         run.aborted = 'failures'

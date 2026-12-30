@@ -826,6 +826,8 @@ class ChestOpen(WorldInteract, World):
                             logger.info(f'Chest opened at {stop} after clearing guarding monsters')
                             self.chest_count += 1
                             return DONE
+                    else:
+                        self.route_stop_reason = 'combat'
         logger.warning(f'Chest at {stop}: {ind} but no row, out of reach')
         return FAILED
 
@@ -2323,7 +2325,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             need = max(target - current, 0)
         else:
             need = max(target - min(current, total or current), 1)
-        record = RouteRecord.for_config(self.config.config_name)
+        record = RouteRecord.for_config(self.config)
         panel_store = ExplorePanelStore.for_config(self.config)
         consume_pending_region_reset(self.config, record, task_name='Chest', scope='daily_chest' if daily else 'chest')
         if not daily and panel_store is not None:

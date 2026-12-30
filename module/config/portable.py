@@ -19,7 +19,7 @@ _ROOT = Path(__file__).resolve().parent
 # New fields in the groups below still need a supported, bounded control type.
 _GROUPS = {
     'Dungeon', 'StaminaPotion', 'Weekly', 'Crisis', 'Abyss', 'BossDaily', 'WorldFight',
-    'WorldExplore', 'MountFeed', 'Chest', 'Gather', 'Explore', 'Stroll',
+    'WorldExplore', 'UnreachableSkip', 'MountFeed', 'Chest', 'Gather', 'Explore', 'Stroll',
     'Grow', 'Planner', *(f'PlannerCharacter{i}' for i in range(1, 5)),
     'KiboPlanner', *KIBO_PLANNER_SLOT_GROUPS, 'KiboCatch', 'KiboCollect', 'KiboRare', 'KiboDuel',
     'Home', 'HomeCollect', 'HomeFarm', 'HomeBuild', 'HomeFeed', 'HomeLabour',

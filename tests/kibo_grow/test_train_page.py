@@ -163,10 +163,10 @@ class TestPages:
                 assert template.match(picture, similarity=0).similarity < 0.65, file.stem
 
     def test_feed_cn(self):
-        """The CN title keeps its two templates and the common limit"""
+        """The CN title keeps the common limit. One template: its glyph is found on both pages"""
         set_game_lang('cn')
         templates = get_button(FEED_CHECK).templates
-        assert [template.similarity for template in templates] == [0.85, 0.85]
+        assert [template.similarity for template in templates] == [0.85]
         for name in ('feed_bat', 'potential_feed'):
             assert any(template.match(frame(name)) for template in templates), name
 

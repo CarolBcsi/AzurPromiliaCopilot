@@ -69,9 +69,9 @@ class TestUnknownPage:
 
     @image('crisis/catalog_tier3.webp')
     def test_return_arrow_over_scene(self, main: UI):
-        # The daytime sky behind the arrow, no template with a baked background matches it
-        assert not main.appear(MENU_BACK)
-        assert main.match_white(MENU_BACK)
+        # The daytime sky behind the arrow, no template with a baked background matches it, its glyph does
+        assert not main.match_template(MENU_BACK)
+        assert main.appear(MENU_BACK)
         assert main.handle_ui_back()
 
     @image('weekly/catalog.webp')
@@ -86,8 +86,8 @@ class TestUnknownPage:
     @image('freebies/journey_nothing.webp')
     def test_close_x_over_bright_scene(self, main: UI):
         # Bright starry/3D background behind the white top-right X (like 投食点 / 星之旅录 where baked luma < 0.85)
-        assert not main.appear(MENU_CLOSE)
-        assert main.match_white(MENU_CLOSE)
+        assert not main.match_template(MENU_CLOSE)
+        assert main.appear(MENU_CLOSE)
         assert main.handle_ui_close()
 
     @image('base/popup_confirm.webp')

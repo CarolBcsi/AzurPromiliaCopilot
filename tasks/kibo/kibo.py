@@ -1455,7 +1455,7 @@ class KiboCatch(
             out: page_main
         """
         if record is None:
-            record = RouteRecord.for_config(self.config.config_name)
+            record = RouteRecord.for_config(self.config)
         if self.kibo_log is None:
             self.kibo_log = KiboSpotLog.for_config(self.config)
         self.kibo_need = need

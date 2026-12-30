@@ -522,7 +522,7 @@ class SpecialWatch(SpecialRideLog):
         for _ in self.loop(timeout=FIGHT_HIDES * 2, skip_first=False):
             if not self.is_in_main():
                 continue
-            if self.is_special_hidden() or self.is_special_here():
+            if self.is_special_unproven() or self.is_special_here():
                 return False
             if quiet.reached():
                 return True
@@ -636,7 +636,7 @@ class SpecialWatch(SpecialRideLog):
                 return False
             if looked.reached() and not self._special_hits:
                 break
-        if not self.is_special_hidden():
+        if not self.is_special_unproven():
             _ELITE_LOOKS[elite.id] = time.time()
         return True
 
@@ -909,6 +909,9 @@ class SpecialWatch(SpecialRideLog):
                 or not tracker.plane or tracker.position is None or (age := now - tracker.position_time) > LOOK_PLACE
                 or not self.is_in_main() or not is_minimap_plain(image)):
             return
+        if self.special_hidden_by(riding=True):
+            # Asked only of a look that would be kept
+            return
         self._special_looks = (*(look for look in looks if now - look[0] <= CLEAR_SECONDS),
                                (shown, tracker.plane, tuple(tracker.position), age * LOOK_SPEED))
 
@@ -1052,7 +1055,7 @@ class SpecialWatch(SpecialRideLog):
         for _ in self.loop(timeout=timeout):
             if not self.is_in_main():
                 continue
-            if self.is_special_hidden():
+            if self.is_special_unproven():
                 quiet.reset()
                 continue
             # Its plate too: within about 12 m no marker shows
@@ -1096,6 +1099,21 @@ class SpecialWatch(SpecialRideLog):
         if sign:
             self._special_hidden_at = time.time()
         return sign
+
+    def is_special_unproven(self):
+        """
+        is_special_hidden() where something is called gone, calm or ordinary, with the signs of a fight in which she
+        strikes nobody. Not for every look, it takes 25 ms and more.
+
+        Returns:
+            bool: If a fight may hide a special kibo on this screenshot
+        """
+        from tasks.combat import enemy
+        image = self.device.image
+        hidden = self.is_special_hidden() or bool(enemy.fight_sign(image, riding=is_riding(image)))
+        if hidden:
+            self._special_hidden_at = time.time()
+        return hidden
 
     def is_special_marker(self):
         """

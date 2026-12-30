@@ -50,6 +50,8 @@ def pack(tmp_path, monkeypatch):
     # What opens 自动放生 for one config stays with it
     (tmp_path / 'config').mkdir()
     (tmp_path / 'config/template.release_open.json').write_text('{"config": "template"}', encoding='utf-8')
+    # Where the player goes
+    (tmp_path / 'config/template.unreachable.json').write_text('{"points": {}}', encoding='utf-8')
 
     buffer = io.BytesIO()
     tool = FeedbackPack(config)
@@ -78,7 +80,8 @@ def test_nothing_private(pack):
     assert 'UID:***' in content
     for private in (NUMBER, PUSH_KEY, '192.168.77.5'):
         assert private not in content
-    assert not any('evil' in n or 'release_open' in n for n in names) and 'release_open' not in content
+    assert not any(word in n for n in names for word in ('evil', 'release_open', 'unreachable'))
+    assert 'release_open' not in content
 
 
 def test_a_lost_round_that_cannot_be_read_does_not_cost_the_pack(pack, tmp_path):

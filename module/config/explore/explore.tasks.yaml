@@ -2,6 +2,7 @@ WorldExplore:
   groups:
     Scheduler: SchedulerU04
     WorldExplore:
+    UnreachableSkip:
     MountFeed:
     ExploreCurrentScan:
     ExploreRegion100001:
@@ -16,6 +17,7 @@ WorldExplore:
     ExploreRegion200000:
   displays:
     - [ WorldExplore, Scheduler, ExploreCurrentScan ]
+    - [ UnreachableSkip ]
     - [ MountFeed ]
     - [ { info: ExploreRegionOverview }, ExploreRegion100001, ExploreRegion100002, ExploreRegion100003,
         ExploreRegion100004, ExploreRegion100005, ExploreRegion101001, ExploreRegion101002,
@@ -34,6 +36,11 @@ ExploreReset:
     ExploreReset:
   displays:
     - [ ExploreReset ]
+
+UnreachableReset:
+  tool: true
+  displays:
+    - [ { info: UnreachableReset } ]
 
 Chest:
   groups:

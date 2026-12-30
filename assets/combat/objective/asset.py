@@ -10,7 +10,7 @@ _path_ = 'assets/combat/objective'
 FIGHT_JOINT = Asset(
     path=_path_, name='FIGHT_JOINT',
     search=(840, 330, 920, 410),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(864, 354, 896, 386), color=(214, 192, 152)
@@ -23,7 +23,7 @@ INTERACT_DUNGEON_ROW = Asset(
     path=_path_, name='INTERACT_DUNGEON_ROW',
     search=(730, 110, 790, 620),
     button=(746, 348, 980, 381),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(746, 356, 768, 378), color=(173, 186, 207)
@@ -34,7 +34,7 @@ INTERACT_DUNGEON_ROW = Asset(
 # 挑战目标, the title over the goal lines of a dungeon HUD (matched white, the scene behind it changes)
 OBJECTIVE_CHECK = Asset(
     path=_path_, name='OBJECTIVE_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(27, 86, 96, 103), color=(116, 121, 116)

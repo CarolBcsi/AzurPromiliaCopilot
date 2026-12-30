@@ -159,7 +159,7 @@ def test_a_house_is_logged_once_without_another_look(monkeypatch):
     tool.device = type('Device', (), {'image': image})()
     # 显示名字 cannot be switched off here: no levels
     tool.team_toggle_names = lambda on: False
-    monkeypatch.setattr(P, 'identify', lambda window, text, names: (0, 0.5))
+    monkeypatch.setattr(P, 'identify', lambda window, text, names, scores=(): (0, 0.5))
     lines = []
     monkeypatch.setattr(team_module.logger, 'info', lines.append)
     found = tool.team_kibo_read_house(7, identify_home=False)
@@ -174,3 +174,26 @@ def test_a_house_is_logged_once_without_another_look(monkeypatch):
     lines.clear()
     tool.team_kibo_read_house(7, identify_home=False, own=[('影蝠', 80)])
     assert '~' not in next(text for text in lines if text.startswith('[KiboHouse 7] '))
+
+
+@pytest.mark.parametrize('name', ['kibo_picker_names', 'kibo_picker_home', 'jp_kibo_list_house12', 'kibo_picker_lit'])
+def test_a_house_in_one_go_is_as_good_as_cell_by_cell(name):
+    """house_scores() lays the sprites on fewer places: the same match for the same kibo as the search of the cell"""
+    image = frame(name)
+    cells = [(r, c) for r in range(3) for c in range(10)]
+    scores = P.house_scores(image, cells)
+    clear = [cell for cell in cells if P.sure_of(scores[cell])]
+    assert len(clear) >= 18
+    for cell in clear[::6]:
+        match, ident = P.sprite_scores(P.cell_window(image, *cell), P.fighters(), P.CELL_SPRITE_SCALE)[0]
+        assert ident == scores[cell][0][1] and match == pytest.approx(scores[cell][0][0], abs=0.005)
+
+
+def test_labels_by_their_colours():
+    # 家园中, 骑乘中 and the names of CN, 農園内, 騎乗中 on a lit cell and the names of JP
+    image = frame('kibo_picker_home')
+    assert [P.label_shown(image, 0, c) for c in (0, 1, 7, 8, 9)] == ['name', 'busy', 'busy', 'busy', 'name']
+    image = frame('jp_kibo_list_renamed')
+    assert [P.label_shown(image, 0, c) for c in (0, 1, 2, 3, 9)] == ['busy', 'name', 'busy', 'name', 'name']
+    # nothing there, or a picture in between, is read
+    assert P.label_shown(image * 0 + 150, 0, 0) == ''

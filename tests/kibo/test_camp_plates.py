@@ -18,7 +18,7 @@ from tasks.kibo import shiny
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import KiboPlate, guard_plates, plate_over
 from tasks.kibo.shiny import plate_reading
-from tasks.map.control.lockon import LOCK_STAR_HALF, lock_star
+from tasks.map.control.lockon import LOCK_STAR_HALF, is_lock_unseen, lock_star
 
 COLLECTION = Path(__file__).parents[2] / 'collection' / 'kibo'
 GURULU, BLACK_WHITE, CHICKEN = 500213, 500557, 500298
@@ -140,6 +140,19 @@ def test_how_well_a_name_has_to_fit(monkeypatch, fits, taken):
         '松野鹿', -.5, np.array([fits.get(line, -25.) for line in lines])))
     species, *_ = plate_reading(image, plate, PlateGate(None, species=[], label='test').known)
     assert bool(species) == taken
+
+
+def test_the_star_on_a_white_kibo():
+    """12-30 16:45:14: it was not found, and the plate beside it was struck for"""
+    image = image_load(str(COLLECTION / 'lock_star_white.webp'))
+    star = lock_star(image)
+    assert math.dist(star, (478, 267)) <= 2 and not is_lock_unseen(image)
+    plates = guard_plates(image, area=(0, 20, 1280, 680))
+    assert plates and all(plate_over(image, plate, star) == math.inf for plate in plates)
+    # Under the star nothing is left: something is locked on, and nothing tells what
+    hidden = image.copy()
+    hidden[240:295, 450:505] = 120
+    assert lock_star(hidden) is None and is_lock_unseen(hidden)
 
 
 def test_the_star_at_half_the_size(image):

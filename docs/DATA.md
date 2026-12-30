@@ -161,7 +161,7 @@ from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import select_targets
 
-record = RouteRecord.for_config(self.config.config_name)        # config/<配置名>.route.json
+record = RouteRecord.for_config(self.config)        # config/<配置名>.route.json
 targets = record.filter(select_targets(100000, items=['风铜矿'], categories=['chest']))
 plan = plan_route(targets, teleports=unlocked)                   # unlocked: 大地图上已激活的 Teleport
 for leg in plan.legs:                                            # leg.teleport → 落点 leg.start

@@ -2897,7 +2897,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         weights = {CURRENCY_PARTICLE[c]: round(w, 2) for c, w in self.particle_weights.items()}
         logger.attr('ParticleWeights', weights)
 
-        self.particle_record = RouteRecord.for_config(self.config.config_name)
+        self.particle_record = RouteRecord.for_config(self.config)
         self.particle_gain = ParticleGain()
         self.particle_ends = Counter()
         # Started by particle_sweep with the first leg

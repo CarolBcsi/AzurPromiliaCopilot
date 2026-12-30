@@ -39,10 +39,12 @@ def test_ten_domain_nav_structure_and_order():
     explore_cards = [k for k in explore_nav if k != '_info']
     assert explore_cards == [
         'card-WorldExplore-WorldExplore',
+        'card-WorldExplore-UnreachableSkip',
         'card-WorldExplore-MountFeed',
         'card-WorldExplore-ExploreRegionOverview',
         'card-Oculus-Oculus',
         'card-ExploreReset-ExploreReset',
+        'card-UnreachableReset-UnreachableReset',
         'card-Chest-Chest',
         'card-Gather-Gather',
         'card-Explore-Explore',
@@ -63,6 +65,7 @@ def test_queue_index_has_localized_names_for_all_tasks():
     queue_index = json.loads((ROOT / 'module/config/_index/queue.index.json').read_text(encoding='utf-8'))
     assert queue_index['WorldExplore']['zh-CN'] == '大世界探索收集'
     assert queue_index['ExploreReset']['zh-CN'] == '探索校对与地区重置'
+    assert queue_index['UnreachableReset']['zh-CN'] == '重新尝试走不到的地点'
     assert queue_index['KiboPlanner']['zh-CN'] == '奇波规划'
     assert queue_index['KiboBox']['zh-CN'] == '奇波小屋整理'
 

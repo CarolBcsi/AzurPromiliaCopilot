@@ -4,6 +4,7 @@ button lies the attack button of the world HUD, each try risks a hit at it.
 """
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 import tasks.kibo.catch as catch
@@ -226,6 +227,7 @@ def test_calm(clock):
 
     class Waiter(SpecialKiboCatch):
         fights = 10.
+        device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
 
         def __init__(self):
             pass

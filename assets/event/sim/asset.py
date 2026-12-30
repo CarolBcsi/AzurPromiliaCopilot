@@ -197,7 +197,7 @@ SIM_HELPER_FREE = Asset(
 # Icon of the tasks at the bottom left of the page of the sim
 SIM_HUB_CHECK = Asset(
     path=_path_, name='SIM_HUB_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(136, 648, 168, 680), color=(171, 175, 202)
@@ -305,7 +305,7 @@ SIM_RUN_CHECK = Asset(
 # Door on the button that leaves the shops of a run
 SIM_SHOP_LEAVE = Asset(
     path=_path_, name='SIM_SHOP_LEAVE',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1156, 647, 1180, 672), color=(146, 149, 179)

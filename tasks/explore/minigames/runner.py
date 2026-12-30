@@ -67,6 +67,7 @@ from tasks.explore.minigames.drawer import note_stars
 from tasks.explore.minigames.solvers_extra import ExtraMinigameSolversMixin
 from tasks.explore.minigames.stats import MinigameStats
 from tasks.explore.solver_versions import FIGHT_TYPES
+from tasks.map.control.lockon import lock_star
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
@@ -253,13 +254,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def field_kibo_plates(self):
         """
         Plates of kibo around the character. Inside a running T03 / T29 challenge whose objective is confirmed, the
-        plates of its own enemies, and plates without a readable tag, are left out (challenge_plates.py).
+        plates of its own enemies, and plates without a readable tag, are left out (challenge_plates.py). What is locked
+        on is one of its own only if the star of lock-on is over that plate, not over a kibo beside it.
         """
         plates = super().field_kibo_plates()
+        self._field_lock_other = False
         gate = getattr(self, '_mg_plate_gate', None)
         if plates and gate is not None:
-            plates = gate.filter(self, plates)
+            star = lock_star(self.device.image)
+            plates = gate.filter(self, plates, star=star)
             self._field_own = gate.own
+            self._field_lock_other = star is not None and gate.confirmed and not gate.own
         return plates
 
     # callable(image) that raises PursuitStopped if somebody joined the bout that is not to be struck, None outside one
@@ -3413,7 +3418,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             sync_explore_dashboard,
         )
 
-        rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
+        rec = record if record is not None else RouteRecord.for_config(self.config)
         cfg_mode, cfg_regions, _ = self._region_options()
         eff_mode = region_mode if region_mode is not None else cfg_mode
         eff_regions = regions if regions is not None else cfg_regions
@@ -3661,7 +3666,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         Sweep all 27 open-world Exploration Challenge (`探索挑战`) types in progressive easy-to-hard
         tier order (`MINIGAME_EASY_TO_HARD_TIERS`) across `planes`.
         """
-        rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
+        rec = record if record is not None else RouteRecord.for_config(self.config)
         self._mg_changed_planes = set()
         self._mg_unfinished_stronghold = None
         self._mg_exit_unresolved = False

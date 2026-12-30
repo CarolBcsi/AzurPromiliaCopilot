@@ -1,8 +1,11 @@
 import math
+from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.combat.enemy.asset import BATTLE_BANNER, ENEMY_POINTER
@@ -10,6 +13,9 @@ from module.base.button import get_button
 from tasks.combat.enemy import (
     POINTER_AXES, POINTER_CENTRE, elite_bars, enemy_bars, enemy_pointers, fight_sign, is_battle_banner)
 from tasks.combat.state import CombatState
+from tasks.map.world.world import World
+
+COLLECTION = Path(__file__).parents[2] / 'collection'
 
 
 class TestEnemyBars:
@@ -152,6 +158,23 @@ class TestFightOnTheMount:
         shown[400:460, 560:620] = 60
         blended(shown, get_button(ENEMY_POINTER).templates[0].image.min(axis=2), 590, 430)
         assert enemy_pointers(shown) == []
+
+    @pytest.mark.parametrize('name, sign', [
+        ('fight_03', 'an enemy out of the picture'), ('fight_08', 'an HP bar'),
+        ('fight_12', 'an enemy out of the picture'), ('fight_17', 'an enemy out of the picture'),
+        ('fight_22', 'an enemy out of the picture'), ('calm_11', ''), ('calm_13', ''), ('calm_15', '')])
+    def test_looks_of_the_scans(self, name, sign):
+        """By the number of the visit, 12-30 16:14 to 16:43. None of these fights had a sign up to then"""
+        shown = image_load(str(COLLECTION / 'combat' / f'scan_{name}.webp'))
+        assert fight_sign(shown, riding=True) == sign
+
+    @pytest.mark.parametrize('name, hidden', [('fight_03', True), ('fight_17', True), ('calm_11', False)])
+    def test_it_hides_a_special_kibo(self, name, hidden):
+        """The catch looks for one, waits until it is calm and tells that it is gone: none of that in such a fight"""
+        main = World.__new__(World)
+        main.device = SimpleNamespace(image=image_load(str(COLLECTION / 'combat' / f'scan_{name}.webp')))
+        main.is_field_combat = main.is_combo = lambda: False
+        assert main.is_special_unproven() is hidden and not main.is_special_hidden()
 
     @pytest.mark.parametrize('dark', [False, True])
     @pytest.mark.parametrize('size', [.96, 1.02, 1.12])
