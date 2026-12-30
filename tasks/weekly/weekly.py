@@ -33,17 +33,21 @@ OCR_WEEKLY_REMAIN_CHEST = (870, 30, 1080, 62)
 OCR_WEEKLY_COST = (960, 466, 1000, 494)
 WEEKLY_TOTAL = 3
 # Boss cards at the bottom left, two and the edge of the third are shown, the row is dragged for the others.
-# The dark bar with the name at the foot of a card, 214 px long, tells that there is a card
-CARD_BARS = (25, 632, 615, 650)
-CARD_BAR_LENGTH = 190
-# The widest gap a letter of the name makes in it, two cards are 47 px apart
-CARD_BAR_GAP = 28
-# On the card, x from the right end of its bar: the name, where the picture is searched, where it is clicked
-CARD_NAME = (-178, 630, -42, 654)
-CARD_PICTURE = (-175, 578, -10, 638)
+# A card is where its picture is found. The dark bar with the name at its foot, 214 px long, tells of a card whose
+# picture is not known
+CARD_ROW = (25, 578, 615, 638)
+CARD_BARS = (25, 634, 615, 649)
+# From one card to the next, and how far off the place of a card may be read
+CARD_PITCH = 260
+CARD_NEAR = 60
+# Right ends of the bars between which a card is shown whole, the row is cut at x 600
+CARD_FIRST, CARD_LAST = 236, 600
+# On the card, x from the right end of its bar: the name, where it is clicked
+CARD_NAME = (-175, 630, -39, 654)
 CARD_CLICK = (-160, 600, -60, 640)
-# By id of the boss. A card none of them is on (another picture, a new boss) is told by its name
-CARD_PICTURES = {1: WEEKLY_CARD_1, 2: WEEKLY_CARD_2, 3: WEEKLY_CARD_3}
+# By id of the boss: a piece of the picture on its card, and px from the left of it to the right end of the bar. A card
+# with none of them (another picture, a new boss) is told by its name
+CARD_PICTURES = {1: (WEEKLY_CARD_1, 147), 2: (WEEKLY_CARD_2, 127), 3: (WEEKLY_CARD_3, 152)}
 # Drags at most to one end of the row, two that move nothing end it before
 CARD_DRAGS = 6
 # Boss name in the detail panel
@@ -81,6 +85,9 @@ class WeeklyCard(NamedTuple):
 
 def card_ends(image):
     """
+    The name bars of the cards. Beside them it may be as dark (CN 12-30, 暗焰兽 behind the row: two cards were one bar),
+    so both ends of a bar, beside the letters, are compared with the gaps to the next cards.
+
     Args:
         image: Screenshot of page_weekly_remnant
 
@@ -90,12 +97,23 @@ def card_ends(image):
     x1, y1, x2, y2 = CARD_BARS
     bars = image[y1:y2, x1:x2]
     low, high = bars.min(axis=2), bars.max(axis=2)
-    dark = ((low >= 30) & (high <= 76) & (high - low <= 24)).mean(axis=0) >= 0.4
-    columns = np.flatnonzero(dark)
-    if not len(columns):
-        return []
-    runs = np.split(columns, np.flatnonzero(np.diff(columns) > CARD_BAR_GAP) + 1)
-    return [int(run[-1]) + 1 + x1 for run in runs if run[-1] - run[0] >= CARD_BAR_LENGTH]
+    dark = ((low >= 40) & (high <= 62) & (high - low <= 12)).mean(axis=0)
+    total = np.concatenate([[0], np.cumsum(dark)])
+    width = x2 - x1
+    ends = np.arange(206, CARD_LAST - x1 + 1)
+
+    def mean(left, right):
+        left, right = np.clip(ends + left, 0, width), np.clip(ends + right, 0, width)
+        return (total[right] - total[left]) / np.maximum(right - left, 1)
+
+    inside = np.minimum(np.minimum(mean(-196, -176), mean(-40, -14)), 1.4 * mean(-172, -44))
+    score = inside - np.maximum(mean(6, 38), mean(-246, -218))
+    found = []
+    while score.max() > 0.3:
+        best = int(score.argmax())
+        found.append(int(ends[best]) + x1)
+        score[max(best - 200, 0):best + 200] = -1
+    return sorted(found)
 
 
 class WeeklyRemainCounter(TotalCounter):
@@ -194,19 +212,15 @@ class Weekly(Combat, CombatDifficulty):
         logger.warning(f'The card of {boss.cn} was clicked, the page does not show this boss')
         return False
 
-    def weekly_card_boss(self, card):
+    def weekly_card_named(self, card):
         """
         Args:
             card (WeeklyCard):
 
         Returns:
-            WeeklyBoss | None: By the picture on the card, else by the name on its bar. The letters are not searched on
-                the whole row: that never found シャドウブレイズ on the bar, and の舞 for 双翼の舞
+            WeeklyBoss | None: By the name on its bar. The letters are not searched on the whole row: that never found
+                シャドウブレイズ on the bar, and の舞 for 双翼の舞
         """
-        for boss in WeeklyBoss.all():
-            asset = CARD_PICTURES.get(boss.id)
-            if asset is not None and get_button(asset).match(self.device.image, search=card.area(CARD_PICTURE)):
-                return boss
         name = Ocr(card.area(CARD_NAME), name='WeeklyCard').ocr_single_line(self.device.image)
         for boss in WeeklyBoss.all():
             if boss_named(name, boss):
@@ -218,8 +232,27 @@ class Weekly(Combat, CombatDifficulty):
         Returns:
             list[WeeklyCard]: Cards shown whole on this screenshot, from left to right
         """
-        cards = [WeeklyCard(x, None) for x in card_ends(self.device.image)]
-        return [card._replace(boss=self.weekly_card_boss(card)) for card in cards]
+        cards = []
+
+        def is_new(x):
+            return all(abs(x - card.x) >= CARD_PITCH - CARD_NEAR for card in cards)
+
+        for boss in WeeklyBoss.all():
+            asset, end = CARD_PICTURES.get(boss.id, (None, 0))
+            if asset is not None:
+                result = get_button(asset).match(self.device.image, search=CARD_ROW)
+                if result:
+                    cards.append(WeeklyCard(int(result.area[0]) + end, boss))
+        others = [x for x in card_ends(self.device.image) if is_new(x)]
+        # The row begins at the left of the page: a card at the right has another one before it, found or not. One that
+        # is missed would be a boss that is not unlocked
+        others += [x - CARD_PITCH for x in [card.x for card in cards] + others
+                   if x - CARD_PITCH >= CARD_FIRST and is_new(x - CARD_PITCH)
+                   and all(abs(x - CARD_PITCH - other) >= CARD_NEAR for other in others)]
+        for x in others:
+            card = WeeklyCard(x, None)
+            cards.append(card._replace(boss=self.weekly_card_named(card)))
+        return sorted(cards, key=lambda card: card.x)
 
     def weekly_cards_wait(self):
         """
