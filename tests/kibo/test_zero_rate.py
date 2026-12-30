@@ -89,7 +89,7 @@ class TestSign:
     def test_any_other_lock(self, name):
         assert not _Still(load(name)).is_lock_refused()
 
-    @pytest.mark.parametrize('name', ['jp_lock_rows', 'jp_lock_plate', 'jp_lock_5of5_lifted'])
+    @pytest.mark.parametrize('name', ['jp_lock_rows', 'jp_lock_plate', 'jp_lock_5of5_lifted', 'jp_lock_thin_rate'])
     def test_the_rate_in_japanese(self, name, jp):
         # Its % is thinner: the CN sign alone, .54 to .59 on it, missed 12 of 94 locks of the films of 12-29
         main = _Still(load(name))
