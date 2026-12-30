@@ -29,7 +29,7 @@ from tasks.kibo.plate import PLATE_READ_MOST, KiboPlate, guard_levels, guard_mis
 from tasks.kibo.shiny import (
     PROOF_ORDINARY, WORD_SECONDS, enemy_proof, is_rare_name, is_shiny_name, plate_ordinary, plate_word, sprint_plates,
     unproven_strict)
-from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
+from tasks.map.control.lockon import FIGHT_LOCKON, is_lock_unseen, is_lockon_active, lock_star
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import bearing
 from tasks.map.route.ground import floor_ahead
@@ -211,6 +211,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_starting = False
     # If a plate on the last look is surely that of an enemy of the task (PlateGate.own)
     _field_own = False
+    # If the star of lock-on is not over the plate of an enemy of the task on the last look
+    _field_lock_other = False
     # When a kibo was last seen by field_fight()
     _field_kibo_at = 0.
     # The same for a special kibo alone
@@ -239,6 +241,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     # special kibo: it is not hit, whatever SpecialKibo.Unproven says (the owner's rule, 12-24). Until the plate of an
     # enemy of this task was read and attacked
     _field_turned = False
+    # time.time() of the first look at a fight in the last field_fight(), 0. without one
+    _field_begun_at = 0.
     # When the last picture without any sign of a fight was taken
     _field_calm_at = 0.
     # The HP bar of a boss in the last field_fight(): if it was shown, and the names read off it
@@ -363,7 +367,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if locked and self._field_lock_new:
             self._field_lock_new = False
             self.field_locked_look()
-        blocked = plates or time.time() - self._field_kibo_at < KIBO_QUIET
+        blocked = plates or self.is_field_quiet()
         early = blocked and not locked and self.is_field_lock_early()
         if blocked and not early:
             if self.field_start_stay():
@@ -383,9 +387,20 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self.field_lock_on()
             return True
         if self._field_own and not self._field_elite_place and not self.field_start_held():
+            if self.is_field_lock_unseen():
+                logger.info('Something is locked on and its star is not seen, no hit: let go and look again')
+                # field_lock_on() lets go and locks on anew
+                return False
             self._field_turned = False
             self.field_attack()
         return True
+
+    def is_field_quiet(self):
+        """
+        Returns:
+            bool: If no fight is started because of a plate that was seen a moment ago (KIBO_QUIET)
+        """
+        return time.time() - self._field_kibo_at < KIBO_QUIET
 
     def field_lock_on(self):
         """
@@ -411,6 +426,16 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             # It was on, with its star out of the picture: that tap let go
         self._field_gold = gold and on
         self._field_idle = not on
+
+    def is_field_lock_unseen(self):
+        """
+        The last look before a hit, on the screenshot of field_start_held().
+
+        Returns:
+            bool: If something is locked on and nothing shows what: it may be another kibo than that of the plate that
+                was read. Not where the button reads as on all the time, on golden ground, that tells nothing
+        """
+        return not self._field_gold and is_lock_unseen(self.device.image)
 
     def is_field_lock_seen(self):
         """
@@ -445,6 +470,53 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 leaves without a hit
         """
         return False
+
+    def field_turned_look(self, bars):
+        """
+        One look at a fight that only a turn of the view showed (_field_turned): what stood there before is not known.
+
+        Args:
+            bars (list[EnemyBar]): HP bars on this look
+
+        Returns:
+            str: 'leave', 'wait' for another look without a hit, or 'fight' if nothing special is there
+        """
+        return 'leave'
+
+    def field_enemy_bars(self):
+        """
+        Returns:
+            list[EnemyBar]: HP bars of enemies on this look of a fight
+        """
+        return enemy_bars(self.device.image)
+
+    def field_bar_stay(self):
+        """
+        Before a fight, on each look that does not tell one yet.
+
+        Returns:
+            bool: If she stands still for another look, because an HP bar showed a moment ago
+        """
+        return False
+
+    def field_wait_low(self, looks, least):
+        """
+        While she only waits and may be hit. Nobody is changed in: some strike as they come in.
+
+        Args:
+            looks (int): Looks in a row with low HP before this one
+            least (float): HP to leave at
+
+        Returns:
+            int: The same with this look. On the second one she has retreated
+        """
+        hp = self.hp_ratio() if self.is_hp_bar() else None
+        looks = looks + 1 if hp is not None and hp < least else 0
+        if looks >= 2:
+            logger.warning(f'HP of the member on the field is {hp:.0%} before it is known who attacks')
+            self.control_release()
+            self.field_retreat()
+        return looks
 
     def field_start_stay(self):
         """
@@ -1063,7 +1135,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 'catch_ready' boss HP reached `<= catch_hp`, 'timeout',
                 'unproven' left without a hit, the enemies may be special kibo (field_must_leave), or the name of an
                 elite or a boss could not be read (field_name_needed), or her HP went low before it was,
-                'left' the fight goes on with an enemy that only a turn of the view showed (_field_turned), or began
+                'left' the fight goes on with an enemy that only a turn of the view showed (field_turned_look), or began
                 right after a lock-on with something not known here (is_field_lock_fight()), nothing pressed since, the
                 caller goes away from it
 
@@ -1105,7 +1177,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         # Turns of the view after the last sign of the fight
         turns = blind = 0
         self._field_turned = False
-        self._field_calm_at = 0.
+        self._field_calm_at = self._field_begun_at = 0.
         # Bars and plates of the last frame: one alone counts from its second frame, a red effect may look like a
         # bar, the flash of a skill like the icon of a plate
         bars_shown = Timer(FIELD_CONFIRM, count=1)
@@ -1295,7 +1367,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 else:
                     catch_shown.clear()
 
-                bars = enemy_bars(self.device.image)
+                bars = self.field_enemy_bars()
                 # Dedicated WorldBoss arenas already enforce 40m census (`field_special_kibo`) and shiny-name OCR;
                 # skip 0.70 plate false positives on boss fire orbs so `field_kibo_away` never leashes a 3% boss
                 self._field_starting = provoke and not fought
@@ -1359,11 +1431,23 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if not boss_lock_hold.started():
                         boss_lock_hold.start()
                     boss_locked = not boss_lock_hold.reached()
-                if primary_active and self._field_turned and (boss is None or bar is None):
+                turned = self.field_turned_look(bars) if (
+                    primary_active and self._field_turned and (boss is None or bar is None)) else ''
+                if turned == 'fight':
+                    self._field_turned = False
+                elif turned:
                     self.control_release()
                     if auto:
                         # Native auto battle hits it, a push of the joystick takes over from it
                         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
+                    if turned == 'wait':
+                        pauses.why = 'turned'
+                        # It hits her meanwhile. Nobody is changed in: some strike as they come in
+                        low_hp_streak = self.field_wait_low(low_hp_streak, retreat_hp)
+                        if low_hp_streak >= 2:
+                            result = 'retreat'
+                            break
+                        continue
                     logger.attr('FieldLeft', f'an enemy that only a turn of the view showed, {len(bars)} HP bars and '
                                              f'nothing that says what it is, {"after" if fought else "before"} the '
                                              f'fight: not attacked')
@@ -1380,6 +1464,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if primary_active or boss_locked:
                     if not fought and self.FIELD_LOOKS:
                         self.device.screenshot_interval_set('combat')
+                    if not fought:
+                        self._field_begun_at = time.time()
                     fought = True
                     self._field_turned = False
                     idle.clear()
@@ -1607,6 +1693,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 # Nothing fights yet: wait a moment, then look around, an outward spiral like the commission walk. A
                 # creature that does not fight is never attacked to start one, except enemies the caller knows of
                 # (provoke)
+                if provoke and self.field_bar_stay():
+                    # An HP bar showed a moment ago: nothing pressed, no turn, no step until the next look
+                    pauses.why = 'bar'
+                    low_hp_streak = self.field_wait_low(low_hp_streak, retreat_hp)
+                    if low_hp_streak >= 2:
+                        result = 'retreat'
+                        break
+                    continue
                 look_on = provoke and self.FIELD_LOOKS
                 if not engage.reached() and not (look_on and self._field_idle):
                     if provoke and not boss_unknown:
@@ -1635,6 +1729,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 dx, dy, duration = WALK_SPIRAL[holds]
                 holds += 1
                 self.device.stuck_record_clear()
+                if locked and self._field_lock_other:
+                    # field_lock_on() keeps a lock whose star shows: let go, else it stays on the wrong one
+                    logger.info('The star of lock-on is not over an enemy of the task, no hit: let go, look elsewhere')
+                    self.field_tap(FIGHT_LOCKON)
                 self.field_search_walk(dx, dy, min(duration, 2.5))
                 locked = False
                 engage = Timer(3.5 + LOCK_SECONDS if provoke else 6, count=2 if provoke else 3).start()
@@ -1932,12 +2030,12 @@ class FieldWorldGuard:
             if named is None:
                 logger.info('The name of a special kibo was read once and not again, nothing is hit here')
                 return None
-        if not named.word and not is_shiny_name(named.name) and self.is_special_hidden():
+        if not named.word and not is_shiny_name(named.name) and self.is_special_unproven():
             if not self.field_leave_combat():
                 logger.warning(f'{named.name}: the fight beside it does not end, it is left')
                 return None
             marker = self.special_after_fight() is not None
-            if not marker and self.is_special_hidden():
+            if not marker and self.is_special_unproven():
                 logger.warning(f'{named.name}: a fight hides whether it has a marker, it is left')
                 return None
             named = replace(named, name='SPECIAL' if marker else named.name, word=marker, bearing=None)

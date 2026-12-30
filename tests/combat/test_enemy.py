@@ -1,10 +1,21 @@
+import math
+from pathlib import Path
+from types import SimpleNamespace
+
 import cv2
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from tasks.combat.enemy import elite_bars, enemy_bars
+from assets.combat.enemy.asset import BATTLE_BANNER, ENEMY_POINTER
+from module.base.button import get_button
+from tasks.combat.enemy import (
+    POINTER_AXES, POINTER_CENTRE, elite_bars, enemy_bars, enemy_pointers, fight_sign, is_battle_banner)
 from tasks.combat.state import CombatState
+from tasks.map.world.world import World
+
+COLLECTION = Path(__file__).parents[2] / 'collection'
 
 
 class TestEnemyBars:
@@ -104,3 +115,93 @@ class TestEnemyBars:
         # 钻山蜥 beaten, its drops in toasts at the bottom left: nothing to fight
         assert enemy_bars(main.device.image) == []
         assert not main.is_combo()
+
+
+def blended(image, shape, x, y, dark=False):
+    """
+    The white `shape` on `image`, its middle at x, y
+    """
+    high, wide = shape.shape
+    x, y = int(round(x)) - wide // 2, int(round(y)) - high // 2
+    part, share = image[y:y + high, x:x + wide], shape[..., None] / 255
+    part[:] = part * (1 - share) + (0 if dark else 250) * share
+
+
+class TestFightOnTheMount:
+    """
+    12-30: five scans of 17 for a special kibo went on in a fight, which hides its marker, and counted as a proof
+    """
+    @staticmethod
+    def pointer(image, degrees):
+        """What points at an enemy out of the picture, 0 ahead of the view, 90 on the right"""
+        upright = np.clip(get_button(ENEMY_POINTER).templates[0].image.min(axis=2).astype(int) - 45, 0, 200) * 1.275
+        middle = upright.shape[0] / 2 - .5
+        turned = cv2.warpAffine(upright.astype(np.uint8), cv2.getRotationMatrix2D((middle, middle), -degrees, 1),
+                                upright.shape)
+        angle = math.radians(degrees)
+        x = POINTER_CENTRE[0] + POINTER_AXES[0] * math.sin(angle)
+        y = POINTER_CENTRE[1] - POINTER_AXES[1] * math.cos(angle)
+        blended(image, turned, x, y)
+        return x, y
+
+    @image('map/control/hud_riding.webp')
+    def test_an_enemy_out_of_the_picture(self, main: CombatState):
+        calm = main.device.image
+        assert enemy_pointers(calm) == [] and not is_battle_banner(calm) and fight_sign(calm, riding=True) == ''
+        for degrees in range(100, 262, 7):
+            shown = calm.copy()
+            x, y = self.pointer(shown, degrees)
+            assert any(math.dist((x, y), found) <= 2 for found in enemy_pointers(shown)), degrees
+            assert fight_sign(shown, riding=True) == 'an enemy out of the picture'
+        # At another place of the screen it is something else
+        shown = calm.copy()
+        shown[400:460, 560:620] = 60
+        blended(shown, get_button(ENEMY_POINTER).templates[0].image.min(axis=2), 590, 430)
+        assert enemy_pointers(shown) == []
+
+    @pytest.mark.parametrize('name, sign', [
+        ('fight_03', 'an enemy out of the picture'), ('fight_08', 'an HP bar'),
+        ('fight_12', 'an enemy out of the picture'), ('fight_17', 'an enemy out of the picture'),
+        ('fight_22', 'an enemy out of the picture'), ('calm_11', ''), ('calm_13', ''), ('calm_15', '')])
+    def test_looks_of_the_scans(self, name, sign):
+        """By the number of the visit, 12-30 16:14 to 16:43. None of these fights had a sign up to then"""
+        shown = image_load(str(COLLECTION / 'combat' / f'scan_{name}.webp'))
+        assert fight_sign(shown, riding=True) == sign
+
+    @pytest.mark.parametrize('name, hidden', [('fight_03', True), ('fight_17', True), ('calm_11', False)])
+    def test_it_hides_a_special_kibo(self, name, hidden):
+        """The catch looks for one, waits until it is calm and tells that it is gone: none of that in such a fight"""
+        main = World.__new__(World)
+        main.device = SimpleNamespace(image=image_load(str(COLLECTION / 'combat' / f'scan_{name}.webp')))
+        main.is_field_combat = main.is_combo = lambda: False
+        assert main.is_special_unproven() is hidden and not main.is_special_hidden()
+
+    @pytest.mark.parametrize('dark', [False, True])
+    @pytest.mark.parametrize('size', [.96, 1.02, 1.12])
+    @image('map/control/hud_riding.webp')
+    def test_the_banner(self, main: CombatState, dark, size):
+        x1, y1, x2, y2 = get_button(BATTLE_BANNER).area
+        letters = get_button(BATTLE_BANNER).templates[0].image.min(axis=2)
+        shown = main.device.image.copy()
+        # Black ones are on a light band
+        if dark:
+            shown[y1:y2] = shown[y1:y2] // 4 + 150
+        blended(shown, cv2.resize(letters, None, fx=size, fy=size, interpolation=cv2.INTER_AREA),
+                641 + ((x1 + x2) / 2 - 641) * size, (y1 + y2) / 2, dark=dark)
+        assert is_battle_banner(shown) and fight_sign(shown, riding=True)
+
+    @pytest.mark.parametrize('x, y, h, on_foot', [
+        # Where the buttons of a fight are on foot, and below what is read there
+        (828, 561, 7, False), (768, 613, 9, False), (560, 610, 5, False), (560, 500, 5, True)])
+    def test_a_bar_low_on_the_screen(self, x, y, h, on_foot):
+        img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+        img[y:y + h, x:x + 200] = (225, 90, 90)
+        cv2.putText(img, 'Lv.55', (x + 30, y - 2 * h), cv2.FONT_HERSHEY_SIMPLEX, .7, (255, 255, 255), 2)
+        assert enemy_bars(img, near=True, riding=True) == [(x, y, 200, h)]
+        assert bool(enemy_bars(img, near=True)) == on_foot
+
+    def test_her_own_hp_is_no_bar(self):
+        img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+        cv2.putText(img, 'buffs', (505, 640), cv2.FONT_HERSHEY_SIMPLEX, .6, (255, 255, 255), 2)
+        img[651:656, 502:600] = (225, 60, 60)
+        assert enemy_bars(img, near=True, riding=True) == []

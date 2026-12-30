@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from tasks.explore.minigames import camps, challenge_plates
+from tasks.explore.minigames import camps, challenge_plates, runner
 from tasks.explore.minigames.camp_labels import Label, plate_part
 from tasks.explore.minigames.challenge_plates import (
     CLEAR, PAUSE, STOP, TAG_DX, TAG_DY, PlateGate, challenge_gate, group_species)
@@ -79,6 +79,23 @@ def test_after_two_readings_of_the_objective_the_tags_decide(monkeypatch, pl, ta
         assert x1 < icon[0] < x2 and y1 < icon[1] < y2 and (x2 - x1) * (y2 - y1) < 110000
     assert challenge_plates.active_gate() is None and ui._mg_plate_gate is None
     assert ui.field_kibo_plates() == [plate for _, plate in tags]
+
+
+@pytest.mark.parametrize('star, own', [
+    # On the body under that plate; on what stands beside it, or is nearer; the button is off
+    ((740, 260), True), ((900, 260), False), ((740, 600), False), (None, True)])
+def test_the_star_over_another_kibo_is_no_enemy_of_the_challenge(monkeypatch, star, own):
+    """The plate next to the crosshair is one of the group, and the lock is on a kibo whose plate is not found"""
+    ui = _ui(monkeypatch, [], [SPARROW[1]])
+    monkeypatch.setattr(challenge_plates, 'plate_reading', lambda image, plate, names: (500156, '', ''))
+    monkeypatch.setattr(runner, 'lock_star', lambda image: star)
+    with challenge_gate(ui, minigame_spec(11020)) as gate:
+        gate.confirmed = True
+        # The plate pauses nothing either way
+        assert ui.field_kibo_plates() == []
+        assert ui._field_own is own and ui._field_lock_other is not own
+        ui.raw = []
+        assert ui.field_kibo_plates() == [] and not ui._field_lock_other
 
 
 @pytest.mark.parametrize('scale', [1., 1.5, 2.3, 0.])

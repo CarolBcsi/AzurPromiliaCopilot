@@ -168,6 +168,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- WorldExplore -----
     # Scheduler: "alasio.SchedulerU04"
     WorldExplore: "explore.WorldExplore"
+    UnreachableSkip: "explore.UnreachableSkip"
     MountFeed: "explore.MountFeed"
     ExploreCurrentScan: "explore.ExploreCurrentScan"
     ExploreRegion100001: "explore.ExploreRegion100001"

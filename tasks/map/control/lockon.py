@@ -33,6 +33,16 @@ LOCK_STAR_AREA = (60, 40, 1220, 680)
 LOCK_STAR_RED = 15
 LOCK_STAR_GLOW = (7., 12.)
 LOCK_STAR_OUT = (19., 23.)
+# On a white or a bright kibo the star stands out less: 0.784 and 0.775 on a white one with green leaves (12-30
+# 16:45:09), the button was gold, nothing was found, and she struck for the plate beside it. The button is on on 2436 of
+# 30776 pictures of 12-15 to 12-30: 1966 have a star as similar as the template asks for, 200 more one down to this with
+# so much red, and none of those is another thing. With less of either come marks of the minimap, flowers and icons
+LOCK_STAR_WEAK = 0.74
+LOCK_STAR_WEAK_RED = 40
+# The least channel in the middle of such a one: 221 to 252 on them, 204 at most on an icon, a flower or a mark
+LOCK_STAR_WHITE = 212
+# Places looked at, the best first
+LOCK_STAR_PLACES = 8
 # Similarity at half the size: at least 0.68 on the 3404 places like the star, on 1248 pictures of 12-20 to 12-27 that
 # are locked on
 LOCK_STAR_HALF = 0.62
@@ -88,7 +98,8 @@ def lock_star(image):
         image (np.ndarray): Screenshot, RGB
 
     Returns:
-        tuple[int, int] | None: On the screen, None if no star shows, or if the button is off
+        tuple[int, int] | None: On the screen, None if no star shows, or if the button is off (is_lock_unseen() tells
+            the two apart)
     """
     if not is_lockon_active(image):
         return None
@@ -96,20 +107,38 @@ def lock_star(image):
     x1, y1, x2, y2 = LOCK_STAR_AREA
     luma = rgb2luma(np.ascontiguousarray(image[y1:y2, x1:x2]))
     found = half_first_matches(luma, [t.image_luma for t in button.templates],
-                               limit=button.templates[0].similarity, half=LOCK_STAR_HALF)
+                               limit=LOCK_STAR_WEAK, half=LOCK_STAR_HALF)
     half = button.templates[0].image_luma.shape[0] // 2
     size = int(LOCK_STAR_OUT[1]) + 1
     rows, columns = np.mgrid[-size:size + 1, -size:size + 1]
     away = np.hypot(rows, columns)
     glow, out = ((away >= low) & (away < high) for low, high in (LOCK_STAR_GLOW, LOCK_STAR_OUT))
-    for _ in range(5):
+    for _ in range(LOCK_STAR_PLACES):
         _, similarity, _, (x, y) = cv2.minMaxLoc(found)
-        if similarity < button.templates[0].similarity:
+        if similarity < LOCK_STAR_WEAK:
             return None
         found[max(y - half, 0):y + half + 1, max(x - half, 0):x + half + 1] = -1
         x, y = x + x1 + half, y + y1 + half
         part = image[y - size:y + size + 1, x - size:x + size + 1].astype(np.int16)
         red = part[..., 0] - part[..., 1:].max(axis=2)
-        if red[glow].mean() - red[out].mean() >= LOCK_STAR_RED:
+        red = red[glow].mean() - red[out].mean()
+        if similarity >= button.templates[0].similarity:
+            if red >= LOCK_STAR_RED:
+                return x, y
+        elif red >= LOCK_STAR_WEAK_RED and image[y - 1:y + 2, x - 1:x + 2].min(axis=2).mean() >= LOCK_STAR_WHITE:
             return x, y
     return None
+
+
+def is_lock_unseen(image):
+    """
+    Something is locked on, and nothing tells what: it may be another kibo than that of the plate next to the crosshair.
+    Nothing is struck then.
+
+    Args:
+        image (np.ndarray): Screenshot, RGB
+
+    Returns:
+        bool: If the button is on and no star shows
+    """
+    return is_lockon_active(image) and lock_star(image) is None

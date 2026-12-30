@@ -17,6 +17,9 @@ The decision, from the amounts the game shows and the user's choice:
 - Elites (头目): a kill gives 30 particles at the lowest level step and 60 at the highest (light and dark half), about
   six camps; the 04:00 spawn and 5 respawns, 60 s after a kill. Every elite is a leg of its own and comes up again
   while it has kills left, the other legs fill the time in between.
+- Attackers: at some camps a kibo begins the fight by itself (ParticleCamp.attacks), there nothing is struck that does
+  not fight yet. AttackFirst 'prefer' goes to those first and to the others only while none of them is left, 'only'
+  never to others, 'any' takes them as they come.
 - Order: the route planner groups the camps into legs from the landings; legs go by value per second (walk at 6 m/s,
   a teleport, a fight per camp), the best first, until the time budget runs out or the targets are reached.
 
@@ -151,6 +154,38 @@ def camp_elements(camp):
             if element not in out:
                 out.append(element)
     return tuple(out)
+
+
+def is_attacker(target):
+    """
+    Returns:
+        bool: If a kibo of a camp or an elite begins the fight by itself (ParticleCamp.attacks)
+    """
+    camp = target_camp(target)
+    return camp is not None and camp.attacks
+
+
+def attack_groups(targets, order):
+    """
+    Args:
+        targets (list[RouteTarget]): Camps
+        order (str): AttackFirst, 'prefer', 'only' or 'any'
+
+    Returns:
+        list[list[RouteTarget]]: The camps to plan legs for together, those to go to first first
+    """
+    if order == 'any':
+        return [targets]
+    first = [target for target in targets if is_attacker(target)]
+    return [first] if order == 'only' else [first, [target for target in targets if not is_attacker(target)]]
+
+
+def leg_rank(leg, order):
+    """
+    Returns:
+        int: 0 for a leg that goes before all those of 1: to elites, and to camps whose kibo attack
+    """
+    return int(order != 'any' and not all(is_elite(target) or is_attacker(target) for target in leg.targets))
 
 
 def target_camp(target):

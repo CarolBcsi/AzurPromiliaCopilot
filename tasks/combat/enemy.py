@@ -1,8 +1,12 @@
+from functools import lru_cache
+import math
 from typing import NamedTuple
 
 import cv2
 import numpy as np
 
+from assets.combat.enemy.asset import BATTLE_BANNER, ENEMY_POINTER
+from module.base.button import get_button
 from module.base.once import once_a_picture
 
 # Bars float over the enemies' heads, never this low on the screen: below is the character and the HUD
@@ -13,6 +17,13 @@ ENEMY_BAR_MASKS = [
     (0, 0, 330, 320), (1080, 160, 1280, 320), (800, 340, 1280, 720), (430, 600, 800, 720),
     (1140, 0, 1280, 80), (540, 100, 740, 150), (0, 600, 120, 720),
 ]
+# On the mount there are no buttons of the fight, and she looks down on what attacks: the bars of the fights of 12-30
+# 16:15 to 16:43 were at y 440 to 650, at the place of those buttons. Of the lower part only her own HP is none
+ENEMY_BAR_MASKS_RIDING = [mask for mask in ENEMY_BAR_MASKS if mask not in (
+    (800, 340, 1280, 720), (430, 600, 800, 720))] + [(480, 640, 800, 668), (0, 540, 120, 600)]
+# How much darker than the fill the frame of a bar is at least. It lets the ground through: 23 and 31 on bright grass
+ENEMY_FRAME = 40
+ENEMY_FRAME_RIDING = 20
 # A bar reaching out from under the first of them: the HUD over it breaks its red for so many pixels at most
 ENEMY_BAR_GAP = 14
 # The white line under the bar of an elite, a few px below it and as wide: rows under the bar it is looked for in, the
@@ -25,6 +36,30 @@ ELITE_LINE_BETWEEN = .3
 ELITE_WHITE = 170
 ELITE_LINE_GAP = 14
 ELITE_LINE_MOST = 320
+# An enemy that fights and is out of the picture has a white pointer on an ellipse round the view, turned to where it
+# is: centre and half axes. All of 72 films of 12-15 to 12-30 that have one show a fight there. The template is the one
+# at the bottom, turned by the place there is one for each POINTER_TURNS of the ellipse
+POINTER_CENTRE = (640, 360)
+POINTER_AXES = (514., 215.7)
+POINTER_TURNS = 60
+POINTER_HALF = 18
+# Most have a similarity of .80 to .99. In front of something light, or beside another one, it is less, and down to .66
+# other things have that too: then the pointer has to be white and what is around it not. On 30776 pictures 212 more
+# were found by that, all of them real. What else had .80 were a sparkle and a lamp
+POINTER_SIMILARITY = .80
+POINTER_WEAK = .66
+POINTER_WHITE = 205
+# Share of its pixels that are white, and of the px round it that are not: .90 and .86 at least on those
+POINTER_INSIDE = .90
+POINTER_ROUND = .86
+# How far off the ellipse it is at most, as a share of it: .008 on the real ones
+POINTER_OFF = .012
+# The letters of the banner 「BATTLE」 when a fight begins, half a second of it: B, A, L and E, the two T are under a
+# flash. White at first, then black. x and width of each in the template
+BANNER_LETTERS = ((8, 46), (52, 55), (242, 34), (278, 40))
+BANNER_SIZES = (.96, 1., 1.04, 1.08, 1.12)
+# Of the letter least like it. Of the 30776 pictures 29 have .43 to .75, all of them with the banner, and no other .4
+BANNER_SIMILARITY = .42
 
 
 class EnemyBar(NamedTuple):
@@ -40,7 +75,7 @@ class EnemyBar(NamedTuple):
 
 
 @once_a_picture
-def enemy_bars(image, near=False):
+def enemy_bars(image, near=False, riding=False):
     """
     HP bars over enemies: a horizontal red fill in a dark frame with the white "Lv.35" above it. Bars float
     over the enemies in the scene, their size changes with the distance; elites and bosses have theirs at
@@ -51,20 +86,21 @@ def enemy_bars(image, near=False):
         near (bool): Also those of what stands right beside her: thicker, and those that reach out from under the
             minimap and the objectives by 20 px or more, with the part below, their level is there. Live 12-25 10:54, a
             bat 2 m away at the edge of the screen
+        riding (bool): On the mount: down to the bottom of the screen, and where the buttons of a fight are on foot
 
     Returns:
         list[EnemyBar]: Widest first
     """
     # Above the HUD only, uint8 channels with saturating subtraction: a look of the fight by hand has ~50 ms for
     # everything (int16 copies of the whole screen took 46 ms)
-    top = image[:ENEMY_BAR_BOTTOM]
+    top = image if riding else image[:ENEMY_BAR_BOTTOM]
     r, g, b = top[..., 0], top[..., 1], top[..., 2]
     red = cv2.bitwise_and(
         cv2.bitwise_and(cv2.compare(r, 170, cv2.CMP_GT), cv2.compare(cv2.subtract(r, g), 90, cv2.CMP_GT)),
         cv2.compare(cv2.subtract(r, b), 90, cv2.CMP_GT))
     x1, y1, x2, y2 = ENEMY_BAR_MASKS[0]
     under = red[y1:y2, x1:x2].copy() if near else None
-    for x1, y1, x2, y2 in ENEMY_BAR_MASKS:
+    for x1, y1, x2, y2 in ENEMY_BAR_MASKS_RIDING if riding else ENEMY_BAR_MASKS:
         red[y1:y2, x1:x2] = 0
     red = cv2.morphologyEx(red, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (15, 1)))
     n, _, stats, _ = cv2.connectedComponentsWithStats(red)
@@ -89,11 +125,139 @@ def enemy_bars(image, near=False):
         fill = image[y:y + h, x:x + w].max(axis=2).mean()
         edge = min(image[max(y - 2, 0), x:x + w].max(axis=1).mean(),
                    image[min(y + h + 1, image.shape[0] - 1), x:x + w].max(axis=1).mean())
-        if edge > fill - 40:
+        if edge > fill - (ENEMY_FRAME_RIDING if riding else ENEMY_FRAME):
             continue
         bars.append(EnemyBar(x, y, w, h))
     bars.sort(key=lambda bar: -bar.w)
     return bars
+
+
+@lru_cache(maxsize=1)
+def _pointers():
+    """
+    Returns:
+        list[tuple]: For each turn of the ellipse the box to look in and the pointer as it is turned there
+    """
+    upright = get_button(ENEMY_POINTER).templates[0].image.min(axis=2)
+    middle, half, found = upright.shape[0] // 2, POINTER_HALF, []
+    for turn in range(POINTER_TURNS):
+        angle = 2 * math.pi * turn / POINTER_TURNS
+        cos, sin = math.cos(angle), math.sin(angle)
+        turned = cv2.warpAffine(upright, np.array([
+            [cos, sin, middle - half * (cos + sin)], [-sin, cos, middle - half * (cos - sin)]], np.float32),
+            (2 * half + 1, 2 * half + 1), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+            borderMode=cv2.BORDER_REPLICATE)
+        inside = (turned > 190).astype(np.uint8)
+        wide, thin = (cv2.dilate(inside, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))) for size in (7, 3))
+        around = [angle + side * (math.pi / POINTER_TURNS + .02) for side in (-1, 0, 1)]
+        xs = [POINTER_CENTRE[0] + POINTER_AXES[0] * math.sin(a) for a in around]
+        ys = [POINTER_CENTRE[1] - POINTER_AXES[1] * math.cos(a) for a in around]
+        edge = half + 3
+        found.append(((int(min(xs)) - edge, int(min(ys)) - edge, int(max(xs)) + edge + 2, int(max(ys)) + edge + 2),
+                      turned, inside > 0, (wide > 0) & (thin == 0)))
+    return found
+
+
+def _is_pointer(white, x, y, inside, around):
+    """
+    Returns:
+        bool: If the shape is white at x, y or a px beside it, and what is round it is not
+    """
+    half = POINTER_HALF
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            part = white[y + dy - half:y + dy + half + 1, x + dx - half:x + dx + half + 1] >= POINTER_WHITE
+            if part[inside].mean() >= POINTER_INSIDE and part[around].mean() <= 1 - POINTER_ROUND:
+                return True
+    return False
+
+
+@once_a_picture
+def enemy_pointers(image):
+    """
+    Where an enemy that fights her is out of the picture. 2 to 17 ms, the more of the ellipse is white the longer
+
+    Args:
+        image (np.ndarray): Screenshot in RGB
+
+    Returns:
+        list[tuple[int, int]]: Of each pointer on the screen, its middle. One may be there twice, next to itself
+    """
+    red, green, blue = cv2.split(image)
+    white, found = cv2.min(cv2.min(red, green), blue), []
+    # What is taken below has 3x3 white px or is white nearly all over. Most of the ellipse is neither, not looked at
+    bright = cv2.compare(white, POINTER_WHITE, cv2.CMP_GE)
+    spots = cv2.erode(bright, np.ones((3, 3), np.uint8))
+    for (x1, y1, x2, y2), turned, inside, around in _pointers():
+        if not cv2.hasNonZero(spots[y1:y2, x1:x2]) and (
+                cv2.countNonZero(bright[y1:y2, x1:x2]) < POINTER_INSIDE * inside.sum()):
+            continue
+        _, similarity, _, (x, y) = cv2.minMaxLoc(
+            cv2.matchTemplate(white[y1:y2, x1:x2], turned, cv2.TM_CCOEFF_NORMED))
+        if similarity < POINTER_WEAK:
+            continue
+        x, y = x + x1 + POINTER_HALF, y + y1 + POINTER_HALF
+        off = math.hypot((x - POINTER_CENTRE[0]) / POINTER_AXES[0], (y - POINTER_CENTRE[1]) / POINTER_AXES[1]) - 1
+        if abs(off) <= POINTER_OFF and (_is_pointer(white, x, y, inside, around) or similarity >= POINTER_SIMILARITY
+                                        and white[y - 1:y + 2, x - 1:x + 2].min() >= POINTER_WHITE):
+            found.append((x, y))
+    return found
+
+
+@lru_cache(maxsize=1)
+def _banner_letters():
+    button = get_button(BATTLE_BANNER)
+    x1, y1, _, y2 = button.area
+    banner, middle, found = button.templates[0].image.min(axis=2), 641, []
+    for size in BANNER_SIZES:
+        letters = []
+        for x, width in BANNER_LETTERS:
+            letter = cv2.resize(banner[:, x:x + width], None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
+            left = middle + (x1 + x + width / 2 - middle) * size - letter.shape[1] / 2
+            letters.append((int(round(left)) - 5, letter))
+        found.append(letters)
+    return found
+
+
+def is_battle_banner(image):
+    """
+    Args:
+        image (np.ndarray): Screenshot in RGB
+
+    Returns:
+        bool: If the banner of a fight that begins is on the screen. It is readable for half a second
+    """
+    row = image[320:406].min(axis=2)
+    for letters in _banner_letters():
+        for sign in (1, -1):
+            heights = []
+            for x, letter in letters:
+                like = sign * cv2.matchTemplate(row[:, x:x + letter.shape[1] + 11], letter, cv2.TM_CCOEFF_NORMED)
+                _, similarity, _, (_, y) = cv2.minMaxLoc(like)
+                if similarity < BANNER_SIMILARITY:
+                    break
+                heights.append(y)
+            if len(heights) == len(letters) and max(heights) - min(heights) <= 3:
+                return True
+    return False
+
+
+def fight_sign(image, riding=False):
+    """
+    What shows a fight that has no COMBO and no auto battle: she stands still or rides in it, and strikes nobody.
+
+    Args:
+        image (np.ndarray): Screenshot in RGB
+        riding (bool): On the mount
+
+    Returns:
+        str: For the log, '' if nothing does
+    """
+    if enemy_bars(image, near=True, riding=riding):
+        return 'an HP bar'
+    if enemy_pointers(image):
+        return 'an enemy out of the picture'
+    return 'the banner of a fight' if is_battle_banner(image) else ''
 
 
 def elite_bars(image):

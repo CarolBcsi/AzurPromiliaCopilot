@@ -162,5 +162,11 @@ class Explore(a.GroupBase):
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
 
 
+class UnreachableSkip(a.GroupBase):
+    Enable: bool = False
+    FailThreshold: e.Annotated[int, m.Meta(ge=1, le=20)] = 3
+    RetryHours: e.Annotated[int, m.Meta(ge=1, le=720)] = 24
+
+
 class Oculus(a.GroupBase):
     Handled: str = ''

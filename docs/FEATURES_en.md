@@ -143,6 +143,7 @@ What each task does, which setting decides, and whether it is on by default, in 
 
 **Element Particle Sweep** (off by default)
 - Defeats camps of wild kibo for element particles, the scarcest element first. It can also farm only what the growth plan still lacks, or the elements and target amount you choose.
+- By default only camps whose kibo come for you by themselves (35 of 326 groups). There APC only waits for them and never strikes first, and goes on after 20 s without a fight. After 8 camps in a row without a win the run stops and comes back an hour later. Wood and light have none: for those set "Camps that attack first" to Prefer or No preference.
 - Before each camp it gets on the mount and looks for a special kibo nearby (about 10 s, not on the JP server yet). If one shows, nothing is attacked.
 - Seen from the mount, a map icon right beside her, such as a teleport statue, can look like the sign of a special kibo. If none of several looks shows the violet of the real sign, it does not count and the camp is fought. One look with violet counts as a special kibo. Pictures of such doubtful signs are kept in `log/minimap_sign` (UID masked, 40 at most); you can attach them to a report.
 - After three camps in a row without a fight it goes somewhere else. A camp where other kibo stand is left at once, and the log says so.
@@ -257,6 +258,10 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Activate Teleports** (off by default)
 - Walks to teleports that are not active yet and activates them.
+
+**Skip Unreachable Places** (off by default)
+- A place that could not be reached several times in a row is left out of the routes and tried again after the time you set. The log and a list on your PC tell where it is and why.
+- To try at once, run "Retry Unreachable Places" by hand.
 
 **Exploration Calibration & Region Reset** (run by hand)
 - Checks APC's records against the exploration shown in the game, or clears a region's records so it is scanned again. Your game progress is not touched.

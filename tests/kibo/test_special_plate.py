@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
+from dev_tools.background_check import SCENES, full_screen
 from module.config.config import Config
 from tasks.base.ui import UI
 from tasks.combat.enemy import enemy_bars
@@ -22,7 +23,7 @@ from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special import special_kind
 from tasks.kibo.special_catch import AIM_ABOVE, AIM_ABOVES, AIM_ASIDE, AIM_LOOK, SpecialKiboCatch
 from tasks.kibo.special_plate import (
-    STAR_AREA, SpecialPlate, glow_candidates, is_special_word, name_row, read_special,
+    STAR_AREA, SpecialPlate, glow_candidates, is_special_word, name_row, read_special, scene_candidates,
     special_fight_plates, special_plate_read, special_plates, track_special)
 from tasks.map.control.joystick import Turned
 from tests.kibo.test_catch import _StubCatchUI, _StubTimer
@@ -94,6 +95,44 @@ class TestPlate:
         assert glow_candidates(image, STAR_AREA, star=True)[0] == pytest.approx(point, abs=8)
         followed = track_special(image, SpecialPlate((point[0] - 20, point[1] + 15), 67))
         assert followed is not None and followed.point == pytest.approx(point, abs=8)
+
+    @staticmethod
+    def washed_out(colour, point=(640, 300), size=.5, share=.25):
+        """The word as a light scene shows it: its letters, and that scene through the glow around them"""
+        word = load('kibo/special_plate_fight')[268:316, 500:618]
+        word = cv2.resize(word, None, fx=size, fy=size, interpolation=cv2.INTER_AREA).astype(np.float32)
+        light = word.max(axis=2, keepdims=True)
+        letters = np.clip((word.min(axis=2, keepdims=True) - 110) / 90, 0, 1)
+        share = np.maximum(letters, np.minimum(light / 255, 1) * share)
+        image = np.full((720, 1280, 3), colour, np.float32)
+        x, y = point[0] - word.shape[1] // 2, point[1] - word.shape[0] // 2
+        part = image[y:y + word.shape[0], x:x + word.shape[1]]
+        part[:] = part * (1 - share) + word / light * 240 * share
+        return image.astype(np.uint8)
+
+    @pytest.mark.parametrize('star', [False, True])
+    @pytest.mark.parametrize('colour', [(150, 200, 235), (140, 170, 75), (165, 160, 155), (200, 165, 90)],
+                             ids=['sky', 'grass', 'stone', 'wheat'])
+    def test_over_a_light_scene(self, colour, star):
+        """12-25 to 12-29: 50 pictures of ten kibo with a word that nobody read, its glow is paler there"""
+        image = self.washed_out(colour)
+        assert glow_candidates(image, star=star) == []
+        assert [plate.point for plate in special_plates(image, star=star)] == [pytest.approx((640, 300), abs=6)]
+
+    def test_over_a_light_scene_in_a_fight(self):
+        image, bar = self.washed_out((150, 200, 235)), SimpleNamespace(center=(640, 337), y=335)
+        assert len(special_fight_plates(image, [bar])) == 1
+        assert special_fight_plates(np.full_like(image, (150, 200, 235)), [bar]) == []
+
+    @pytest.mark.parametrize('name', SCENES)
+    def test_a_scene_is_no_word(self, name):
+        assert special_plates(full_screen(name)) == []
+
+    def test_few_places_are_read(self):
+        """Each takes 40 ms and more"""
+        for name in SCENES:
+            assert len(scene_candidates(full_screen(name))) <= 5
+            assert len(scene_candidates(full_screen(name), (400, 200, 590, 262), count=1)) <= 2
 
     def test_an_aim_looks_there(self, monkeypatch):
         areas, plate = [], SpecialPlate((149, 101), 57)

@@ -260,7 +260,8 @@ def skill(work, monkeypatch):
     monkeypatch.setattr(module, 'choose', lambda *args, **kwargs: [progress])
     monkeypatch.setattr(module, 'goals', lambda targets: {'a': 5})
     main = task(module.KiboSkill, 'KiboSkill', (
-        'skill_stage_leave', 'codex_claim', 'skill_team_restore', 'skill_pairs_book', 'skill_summary_log'))
+        'skill_stage_leave', 'codex_claim', 'skill_team_restore', 'skill_pairs_book', 'skill_summary_log',
+        'skill_quiet_place'))
     for step in ('skill_team_open', 'skill_team_members', 'team_confirm', 'team_squad_activate', 'skill_kibo_set',
                  'combat_reopen', 'combat_ready_wait', 'combat_prepare', 'skill_on_field'):
         setattr(main, step, lambda *args: True)

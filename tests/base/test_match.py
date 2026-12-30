@@ -11,7 +11,7 @@ from alasio.base.image.color import rgb2luma
 
 from assets.kibo.plate.asset import KIBO_PLATE_ICON, KIBO_PLATE_LEVEL
 from module.base import match
-from module.base.button import get_button
+from module.base.button import get_button, least_channel
 from module.base.match import best_matches, half_first_matches
 from tasks.kibo.plate import LEVEL_COARSE, LEVEL_PRE, LEVEL_SCALES, _half_templates, _zoomed
 
@@ -43,19 +43,20 @@ def same(scene, templates, limit):
 
 
 def level_template():
-    return cv2.resize(get_button(KIBO_PLATE_LEVEL).templates[0].image_luma, None, fx=LEVEL_COARSE, fy=LEVEL_COARSE,
-                      interpolation=cv2.INTER_AREA)
+    white = least_channel(get_button(KIBO_PLATE_LEVEL).templates[0].image)
+    return cv2.resize(white, None, fx=LEVEL_COARSE, fy=LEVEL_COARSE, interpolation=cv2.INTER_AREA)
 
 
 @pytest.mark.parametrize('file', (
     'kibo/plate_world_day', 'kibo/plate_world_night', 'kibo/plate_never_caught', 'kibo/plate_none', 'base/world_day'))
 def test_plates_as_matchtemplate(file):
     picture = cv2.cvtColor(cv2.imread(str(COLLECTION / f'{file}.webp')), cv2.COLOR_BGR2RGB)
+    white = least_channel(picture[40:640, 100:1180])
     luma = rgb2luma(np.ascontiguousarray(picture[40:640, 100:1180]))
     small = cv2.resize(luma, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
     found = same(small, _half_templates(), .6)
     for scale in LEVEL_SCALES[::2]:
-        found += same(_zoomed(luma, LEVEL_COARSE / scale), [level_template()], LEVEL_PRE)
+        found += same(_zoomed(white, LEVEL_COARSE / scale), [level_template()], LEVEL_PRE)
     assert found
 
 

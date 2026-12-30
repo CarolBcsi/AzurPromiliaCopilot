@@ -645,7 +645,6 @@ scene tasks/kibo/marker.py:_on_arrow
 scene tasks/kibo/marker.py:is_minimap_violet
 scene tasks/kibo/plate.py:_line_share
 scene tasks/kibo/plate.py:has_label
-scene tasks/kibo/plate.py:kibo_level_plates
 scene tasks/kibo/plate.py:kibo_plates
 scene tasks/kibo/plate.py:kibo_plates_fast
 scene tasks/kibo/plate.py:plate_icon

@@ -9,8 +9,8 @@ from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import select_targets
 from tasks.particle.keywords import ELEMENT_PARTICLE, ParticleCamp
 from tasks.particle.plan import (
-    PARTICLE_CURRENCY, PARTICLE_OPTIONS, ParticleGain, camp_elements, camp_value, particle_targets,
-    particle_targets_of, particle_weights, particles_reached, sort_legs, target_camp,
+    PARTICLE_CURRENCY, PARTICLE_OPTIONS, ParticleGain, attack_groups, camp_elements, camp_value, is_attacker,
+    particle_targets, particle_targets_of, particle_weights, particles_reached, sort_legs, target_camp,
 )
 
 
@@ -69,7 +69,36 @@ class TestData:
         assert tables.camp_groups('enemy_fixed', 7) == [7] and tables.camp_groups('enemy_fixed', 8) == []
 
 
+    def test_whose_kibo_begin_the_fight(self):
+        tables = Tables.__new__(Tables)
+        tables.groups = {n: {'enemyAI': ai} for n, ai in enumerate(('1|2', '2', '3|2', '9', '', '2|9'))}
+        plain = {'path': 'bevtree_subtree_daily', 'paramBool': '', 'subTrees': ''}
+        tables.behaviours = {1: {**plain, 'subTrees': '102#4|101#2'}, 2: plain, 4: {**plain, 'path': 'subtree_chase'},
+                             3: {**plain, 'paramBool': 'TagBool_IsFrightenable#true'}}
+        # A behaviour that is not known: careful with it, and nothing to go there for
+        assert [tables.is_attacker(n) for n in range(6)] == [True, False, True, False, False, False]
+        assert [tables.is_wary(n) for n in range(6)] == [True, False, True, True, True, True]
+
+    def test_the_camps_that_attack(self):
+        camps = [camp for camp in ParticleCamp.instances.values() if camp.attacks and camp.kind != 'boss']
+        assert all(camp.wary for camp in camps) and {camp.kind for camp in camps} == {'enemy_fixed'}
+        # Those of the logs: 26 of 45 visits came to a fight with nothing hit
+        assert {'笑面蝠/嘻哈蝠', '嘻哈蝠', '嘻哈蝠/竖耳蝠', '黑白无安/小黑小白'} <= {camp.cn for camp in camps}
+        # What the help of ParticleFarm.AttackFirst says, its numbers too
+        every = [camp for camp in ParticleCamp.instances.values() if camp.kind != 'boss']
+        assert (len(camps), len(every)) == (35, 326)
+        given = {currency for camp in camps for currency, _ in camp.particles}
+        assert given == set(range(700, 709)) - {706, 707}
+
+
 class TestDecision:
+    def test_who_comes_first(self):
+        targets = particle_targets(101000, dict.fromkeys(PARTICLE_CURRENCY.values(), 1.))
+        first, others = attack_groups(targets, 'prefer')
+        assert first and others and len(first) + len(others) == len(targets)
+        assert all(map(is_attacker, first)) and not any(map(is_attacker, others))
+        assert attack_groups(targets, 'only') == [first] and attack_groups(targets, 'any') == [targets]
+
     def test_no_rare_kibo(self):
         """Up to 0.4.60 the camp of the 珍迹 kibo of each map was one to defeat, for its 微粒"""
         for plane in (100000, 101000):

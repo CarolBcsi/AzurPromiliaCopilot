@@ -20,6 +20,7 @@ from module.base.lang import game_lang
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_stopped
+from module.unreachable import UnreachableStore
 from tasks.base.account import first_trial_load
 
 from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
@@ -45,6 +46,7 @@ from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, HIGH_LOOK, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights,
     camp_reborn, figure_species, near_camps, near_world_boss, only_found, species_around)
 from tasks.kibo.walk_limit import DETOUR, ON_FOOT, TELEPORT_SECONDS, WalkLimitMixin
+from tasks.map.control.lockon import is_lockon_active, lock_star
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, MapRegion, Teleport
 from tasks.map.route.record import next_daily_reset
@@ -144,6 +146,8 @@ WALK_TRIES = 2
 WALK_RETRY = 300
 # The same for a boss, there are few and each is worth more: again after 5, 20 and 80 minutes
 BOSS_WAYS = 4
+# Before the key of a spot in the list of places she does not get to (module/unreachable.py)
+FARM_KEY = 'farm:'
 BOSS_WAY_LONGER = 4
 # Seconds a respawned spot may wait for others coming due, so that one teleport shows them all
 RELOAD_PATIENCE = 90
@@ -155,6 +159,10 @@ KILL_ATTACK_INTERVAL = 0.35
 # measured yet, the log tells both
 KILL_BAR_PX = 160
 KILL_BAR_SECONDS = 1.5
+# Times it locks on anew because not the kibo that was read has the star of lock-on, and seconds the button takes to
+# go off
+KILL_LOCKS = 2
+KILL_LOCK_SECONDS = .5
 # A plate behind a button that the view was turned to is found again within so many px of where the turn puts it: in the
 # middle 25 recorded turns were off by 48 px in y alone
 UNCOVER_PX = 100
@@ -938,6 +946,20 @@ class FarmState:
         logger.info(f'{spot.detail}: walk given up, ' + (
             'left out until 04:00' if spot.key in self.unreachable else f'again in {retry // 60} min'))
 
+    def walks_forget(self, keys):
+        """
+        Args:
+            keys (list[str]): As farm_way() writes them
+
+        Returns:
+            int: How many of these spots may be walked to again today
+        """
+        spots = [k[len(FARM_KEY):] for k in keys if k.startswith(FARM_KEY)]
+        known = [k for k in spots if self.given_up.pop(k, None) is not None]
+        for key in known:
+            self.ready.pop(key, None)
+        return len(known)
+
     def learn(self, spot, found, refill=0., now=None):
         """
         Args:
@@ -1069,6 +1091,8 @@ class KiboFarmMixin(WalkLimitMixin):
     farm_near_only = False
     # Key of the boss the last way did not reach: AT_SPOT_METRES from it is not at it then, she tries again
     _farm_boss_short = None
+    # UnreachableStore of this run, None while its switch is off
+    farm_skip = None
     _boss_daily = None
     # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time
     _farm_card_min = None
@@ -1681,6 +1705,29 @@ class KiboFarmMixin(WalkLimitMixin):
             self._farm_target_spot = None
             self._farm_boss_engaged = False
 
+    def farm_way(self, spot, reached):
+        """
+        The list of the player of places she does not get to (WorldExplore.UnreachableSkip), beside the walks given up
+        of today
+
+        Args:
+            reached (bool): If she got there, else the way is a bad one
+
+        Returns:
+            bool: If the spot is left out from now on
+        """
+        skip = self.farm_skip
+        if skip is None:
+            return False
+        key = FARM_KEY + spot.key
+        if reached:
+            skip.record_success(key)
+        else:
+            skip.record_failure(key, spot.plane, spot.position, 'boss' if spot.kind == 'boss' else 'kibo',
+                                spot.species.text(skip.lang))
+        skip.save()
+        return bool(skip.left_out(key))
+
     def farm_boss_near(self, spot):
         """
         No way led to the boss, the ways round and over included. It may still come from where she stands: 12-07
@@ -2012,7 +2059,7 @@ class KiboFarmMixin(WalkLimitMixin):
         """
         from tasks.kibo.shiny import is_rare_name, is_shiny_name
         rare = not word and is_rare_name(name) and not is_shiny_name(name)
-        if rare and self.is_special_hidden():
+        if rare and self.is_special_unproven():
             # The only kind that may be weakened: not while a fight hides whether it has the marker of a 星彩 one
             from tasks.combat.field import SpecialNamed
             named = self.field_special_sure(SpecialNamed(name, False, bearing))
@@ -2441,7 +2488,6 @@ class KiboFarmMixin(WalkLimitMixin):
         """
         from tasks.combat.enemy import enemy_bars
         from tasks.combat.field import FIGHT_LOCKON
-
         from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof
 
         names = self.farm_plain_names(spot)
@@ -2480,7 +2526,8 @@ class KiboFarmMixin(WalkLimitMixin):
         quiet = Timer(2, count=4)
         attack = Timer(KILL_ATTACK_INTERVAL)
         # Where the plates were on the last look without a bar, when that was, and (x, y, when) of its bar
-        shown, read, known, struck = [plate.icon for plate in second], time.time(), None, False
+        shown, read, known, struck, anew = [plate.icon for plate in second], time.time(), None, False, 0
+        lit = False
         try:
             for _ in self.loop():
                 if limit.reached():
@@ -2525,12 +2572,49 @@ class KiboFarmMixin(WalkLimitMixin):
                 if held := self.farm_kill_missed(plates, names):
                     logger.warning('A plate was overlooked in the fight, attacks stop')
                     return held
+                if known is None and not self.is_farm_kill_locked(plates):
+                    # Another one may stand there without its plate in the picture
+                    anew += 1
+                    if anew > KILL_LOCKS:
+                        logger.warning(
+                            'No attack: ' + ('the lock-on button looks lit with nothing locked on (golden ground), it '
+                                             'does not tell what is' if lit else
+                                             'nothing shows what is locked on' if lock_star(self.device.image) is None
+                                             else 'the star of lock-on is over another kibo than the one read'))
+                        return self.farm_kill_unsure()
+                    logger.info('Not surely the kibo that was read is locked on, let go and lock on anew')
+                    self.field_tap(FIGHT_LOCKON)
+                    for _ in self.loop(timeout=KILL_LOCK_SECONDS):
+                        if not is_lockon_active(self.device.image):
+                            lit = False
+                            break
+                    else:
+                        # Let go and still lit
+                        lit = True
+                    self.field_tap(FIGHT_LOCKON)
+                    attack.reset()
+                    continue
                 if not self.is_picture_late():
                     self.field_attack(taps=1)
                     struck = True
                     attack.reset()
         finally:
             self.control_release()
+
+    def is_farm_kill_locked(self, plates):
+        """
+        Args:
+            plates (list[KiboPlate]): On this screenshot, all of them plain
+
+        Returns:
+            bool: If what is locked on is under one of them. With nothing locked on too: a strike goes to the one ahead
+        """
+        from tasks.kibo.plate import plate_over
+        image = self.device.image
+        if not is_lockon_active(image):
+            return True
+        star = lock_star(image)
+        return star is not None and any(plate_over(image, plate, star) < math.inf for plate in plates)
 
     def farm_kill_allowed(self, names):
         """
@@ -2783,6 +2867,9 @@ class KiboFarmMixin(WalkLimitMixin):
 
         has_wild = any(s.kind != 'boss' for s in spots_list)
         blocked = set(state.unreachable)
+        self.farm_skip = UnreachableStore.for_config(self.config)
+        if self.farm_skip is not None:
+            blocked |= {s.key for s in spots_list if self.farm_skip.left_out(FARM_KEY + s.key)}
         now_ts = now_fn()
         boss_daily = self.kibo_boss_daily(now=now_ts)
 
@@ -2928,6 +3015,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.walk_given_up(spot, now_fn())
                     blocked |= state.unreachable
                     state.save()
+                    if self.walk_given_up and self.farm_way(spot, False):
+                        blocked.add(spot.key)
                 stats.visit(spot, 'unreachable')
                 if spot.kind == 'boss':
                     boss_failures += 1
@@ -2966,6 +3055,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.absent.pop(spot.key, None)
                 if status != 'unreachable':
                     state.given_up.pop(spot.key, None)
+                if self.farm_way(spot, status != 'unreachable'):
+                    blocked.add(spot.key)
                 if status in ('caught', 'died'):
                     boss_failures = 0
                     state.boss_cleared(spot, now_ts)
@@ -3048,6 +3139,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     logger.info(f'[KiboFarmVisit] {spot.detail}: the picture was late, that tells nothing')
                     res = 'late'
                 near_only = self.farm_near_only and res == 'none'
+                if self.farm_way(spot, not near_only):
+                    blocked.add(spot.key)
                 if res == 'special':
                     # Left as the player set it: no fight and no other throw around it for a while
                     state.ready[spot.key] = now_fn() + LEFT_SECONDS

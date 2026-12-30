@@ -63,6 +63,18 @@ HUD_AREAS = ((880, 340, 1280, 720), (750, 500, 880, 720))
 # hand takes two of them. Of 296 pictures of 12-25 the word was found on 63 so, on 49 with those of the world HUD
 STAR_AREA = (110, 10, 1270, 600)
 STAR_CANDIDATES = 6
+# A light scene washes its colours out: over grass in the sun and sky they are below TEAL and PURPLE (12-25 to 12-29,
+# ten kibo). So both ends are compared with the scene above and below them too. The right one has less green against red
+# and blue. The left one has more of it, but not over grass: there it has less red against green and blue. For each of
+# these two (weights of red, green, blue): levels of difference at least (words have 10 to 60) and places a picture. Of
+# 464 pictures with the word 414 were read by the colours, 461 with this, and none of 4,000 without it (12-30). Where
+# the scene has the colour of one end itself, teal, pink or violet, that end does not stand out
+SCENE_SIGNS = (((-.5, 1, -.5), 12, 4), ((-1, .7, .3), 12, 1))
+# Width and height of an end, and the way from there up and down to the scene, at the sizes of GLOW_SCALES
+SCENE_END = (30, 16)
+SCENE_AWAY = 24
+# What is found is read without what is around it: a level or a cloud beside such pale letters takes them
+SCENE_REACH = (45, 16)
 # Around the HP bar of an enemy: the word is above its level, px left and right of the bar's middle, above its top
 BAR_SIDES = 95
 BAR_ABOVE = 62
@@ -151,14 +163,76 @@ def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE, star=False, scales
         left, right = cv2.boxFilter(teal, -1, size), cv2.boxFilter(purple, -1, size)
         part = best[:, reach:-reach]
         np.maximum(part, np.minimum(left[:, :-2 * reach], right[:, 2 * reach:]), out=part)
-    for hx1, hy1, hx2, hy2 in () if star else HUD_AREAS:
-        best[max(hy1 - y1, 0):max(hy2 - y1, 0), max(hx1 - x1, 0):max(hx2 - x1, 0)] = 0
+    return _best_places(best, (x1, y1), share, STAR_CANDIDATES if star else GLOW_CANDIDATES, star)
+
+
+def scene_candidates(image, area=PLATE_AREA, star=False, scales=GLOW_SCALES, count=None):
+    """
+    The places glow_candidates() misses over a light scene, see SCENE_SIGNS. At half size, it takes as long as that.
+
+    Args:
+        image: Screenshot, RGB
+        area (tuple): Where to look
+        star (bool): If it shows star-link mode, not the world HUD
+        scales (tuple): Sizes to look for
+        count (int): Places at most for each sign, None for its own
+
+    Returns:
+        list[tuple[int, int]]: Points with teal to the left and purple to the right, against what is above and below
+    """
+    x1, y1, x2, y2 = area
+    # The scene around a word at the edge of the area counts too
+    top, bottom = max(y1 - 30, 0), min(y2 + 30, image.shape[0])
+    scene = cv2.resize(image[top:bottom, x1:x2], None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA).astype(np.float32)
+    height, width = scene.shape[:2]
+    sizes = [(round(GLOW_REACH * scale / 2), round(SCENE_AWAY * scale / 2),
+              tuple(int(side * scale / 2) | 1 for side in SCENE_END)) for scale in scales]
+    sizes = [size for size in sizes if width > size[0] * 2 and height > size[1] * 2]
+    pink = cv2.transform(scene, np.float32([[.5, -1, .5]]))
+    right = [_above_scene(pink, away, end)[:, 2 * reach:] for reach, away, end in sizes]
     points = []
-    while len(points) < (STAR_CANDIDATES if star else GLOW_CANDIDATES):
+    for weights, least, most in SCENE_SIGNS:
+        teal = cv2.transform(scene, np.float32([weights]))
+        best = np.zeros(teal.shape, np.float32)
+        for (reach, away, end), purple in zip(sizes, right):
+            part = best[away:-away, reach:-reach]
+            np.maximum(part, np.minimum(_above_scene(teal, away, end)[:, :-2 * reach], purple), out=part)
+        best = cv2.resize(best, (x2 - x1, bottom - top), interpolation=cv2.INTER_LINEAR)[y1 - top:y2 - top]
+        points += [(x, y) for x, y in _best_places(best, (x1, y1), least, count or most, star)
+                   if not any(abs(x - other[0]) <= 12 and abs(y - other[1]) <= 8 for other in points)]
+    return points
+
+
+def _above_scene(colour, away, end):
+    """
+    Returns:
+        np.ndarray: How much more of a colour every place has than those `away` px above and below, without these edges
+    """
+    mean = cv2.boxFilter(colour, -1, end)
+    return mean[away:-away] - np.maximum(mean[:-2 * away], mean[2 * away:])
+
+
+def _best_places(best, corner, least, count, star):
+    """
+    Args:
+        best (np.ndarray): How much every place looks like the glow, changed
+        corner (tuple[int, int]): Of that on the screen
+        least (float): A place needs
+        count (int): Places at most
+        star (bool): If it is star-link mode, without the buttons of HUD_AREAS
+
+    Returns:
+        list[tuple[int, int]]:
+    """
+    left, top = corner
+    for x1, y1, x2, y2 in () if star else HUD_AREAS:
+        best[max(y1 - top, 0):max(y2 - top, 0), max(x1 - left, 0):max(x2 - left, 0)] = 0
+    points = []
+    while len(points) < count:
         _, value, _, (x, y) = cv2.minMaxLoc(best)
-        if value < share:
+        if value < least:
             break
-        points.append((x + x1, y + y1))
+        points.append((x + left, y + top))
         best[max(y - 25, 0):y + 25, max(x - 50, 0):x + 50] = 0
     return points
 
@@ -283,13 +357,30 @@ def special_plates(image, star=False):
     Returns:
         list[SpecialPlate]:
     """
+    area = STAR_AREA if star else PLATE_AREA
     plates = []
-    for point in glow_candidates(image, STAR_AREA if star else PLATE_AREA, star=star):
+    for point in glow_candidates(image, area, star=star):
         plate = read_special(image, point)
         # Two glows can belong to one word
         if plate is not None and all(math.dist(plate.point, other.point) > plate.width for other in plates):
             plates.append(plate)
-    return plates
+    if plates:
+        return plates
+    for point in scene_candidates(image, area, star=star):
+        if plate := read_pale(image, point):
+            return [plate]
+    return []
+
+
+def read_pale(image, point):
+    """
+    read_special() of a place of scene_candidates(): the word by itself first, then with what is below it.
+
+    Returns:
+        SpecialPlate | None:
+    """
+    plate = read_special(image, point, reach=SCENE_REACH)
+    return plate and (read_special(image, plate.point) or plate)
 
 
 class PlateSearch:
@@ -363,6 +454,11 @@ def special_fight_plates(image, bars=None):
         area = (max(x - BAR_SIDES, 0), max(y - BAR_ABOVE, 0), min(x + BAR_SIDES, image.shape[1]), y)
         if area[3] - area[1] < 20:
             continue
-        points = glow_candidates(image, area)[:1]
-        plates += [plate for plate in (read_special(image, point) for point in points) if plate is not None]
+        if points := glow_candidates(image, area)[:1]:
+            plate = read_special(image, points[0])
+        else:
+            pale = (read_pale(image, point) for point in scene_candidates(image, area, count=1))
+            plate = next(filter(None, pale), None)
+        if plate is not None:
+            plates.append(plate)
     return plates

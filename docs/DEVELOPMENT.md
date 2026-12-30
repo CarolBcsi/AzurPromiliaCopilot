@@ -160,6 +160,7 @@ python -m dev_tools.crop bbox shot.png:1000,620,1220,700 --thr 200
 | 同上，而且变暗或淡出时**不许**认成有 | `match_template_glyph`，只比字形 |
 | 旧代码里的 `match_template_white` / `self.match_white()` | 只留 215 以上的白点，浅色天空上整片都是白的，认不出来；新的不要再用 |
 | 场景上的彩色图标、深色字 | 上面几种都不适用：找旁边不透明的图标或白字，或者比边缘形状 |
+| 场景上半透明的彩色光晕（奇波头顶的 SPECIAL） | 和它正上方、正下方的场景比颜色差，不和固定的颜色范围比（例 `special_plate.scene_candidates`）；这一步只决定读哪里，算不算有由读出的字定 |
 | 用亮度、颜色阈值或行列求和自己数像素 | 先用 `least_channel(image)` 取“有多白”，亮度和模板或周围比，不和固定数比（例 `KiboCatchUI.is_rate_shown`） |
 
 - **会花掉东西的判断要两个互相独立的标志**（打哪个首领、领不领、买不买、扔不扔）：两个对不上就返回 `None`，重读，

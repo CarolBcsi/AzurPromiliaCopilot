@@ -237,12 +237,14 @@ class WorldFightToday(a.DashboardAmount):
 
 LITERAL_ParticleFarm_ElementMode = t.Literal['auto', 'plan', 'custom']
 LITERAL_ParticleFarm_Elements = t.Literal['earth', 'water', 'fire', 'wind', 'ice', 'thunder', 'wood', 'light', 'dark']
+LITERAL_ParticleFarm_AttackFirst = t.Literal['prefer', 'only', 'any']
 
 
 class ParticleFarm(a.GroupBase):
     ElementMode: LITERAL_ParticleFarm_ElementMode = 'auto'
     Elements: t.Tuple[LITERAL_ParticleFarm_Elements, ...] = ('fire', 'water', 'wind')
     Target: e.Annotated[int, m.Meta(ge=0, le=20000)] = 0
+    AttackFirst: LITERAL_ParticleFarm_AttackFirst = 'only'
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
     Elites: bool = False
     CombatSquad: bool = True

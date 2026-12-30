@@ -69,6 +69,16 @@ LABEL_HALF = (34, 9)
 LABEL_LIGHT, LABEL_DARK = 185, 110
 LABEL_BUSY = (0.4, 0.2)
 LABEL_NAME = (0.34, 0.25)
+# The kibo of the squad whose list it is stand dimmed before a blue glow: how much more green and blue than red the
+# edges of their cells are, 38 to 42 on 29 of them, at most 2 on 2,300 others
+LIT_EDGE = (45, 49)
+LIT_COLOUR = 20
+# The pill of a busy kibo hides the feet of its sprite from here on, px from the top of the cell window
+PILL_TOP = 62
+# Lead over the next species above the pill, 木灵朵 before 风灵朵 has 0.055
+PILL_MARGIN = 0.04
+# How many of the best are compared again, the right one was the first or its twin on all 59 that were not sure
+PILL_KEEP = 4
 HOME_WORDS = ('家园',)
 RIDE_WORDS = ('骑乘',)
 
@@ -363,6 +373,36 @@ def house_scores(image: np.ndarray, cells: Sequence[Tuple[int, int]],
     return out
 
 
+def busy_species(window: np.ndarray, scores: Sequence[Tuple[float, int]]) -> int:
+    """
+    A kibo behind 家园中: its label is wider and higher than a name and hides the feet of the sprite, so 木灵朵, 加杜 or
+    尾火羊 match at 0.56 to 0.68 only. The best sprites are compared again above the label.
+
+    Args:
+        scores: of the cell by house_scores()
+
+    Returns:
+        int: species id, 0 if not clear
+    """
+    out = []
+    for _, ident in scores[:PILL_KEEP]:
+        rgb, mask = _template(ident, CELL_SPRITE_SCALE)
+        height, best = rgb.shape[0], 0.0
+        for feet in range(max(STAND_Y[0], height), STAND_Y[1] + 1):
+            rows = min(height, PILL_TOP - (feet - height))
+            if rows < height // 3:
+                continue
+            strip = window[feet - height:feet - height + rows]
+            match = cv2.matchTemplate(strip, rgb[:rows], cv2.TM_CCOEFF_NORMED, mask=mask[:rows])
+            match[~np.isfinite(match)] = 0
+            best = max(best, float(match.max()))
+        out.append((best, ident))
+    out.sort(reverse=True)
+    if out and out[0][0] >= SPRITE_SURE and _same_name_lead(out, fighters()) >= PILL_MARGIN:
+        return _twin_pick(out[0][1], ())
+    return 0
+
+
 def told_apart(window: np.ndarray, ident: int, others: Sequence[int], scale: float = CELL_SPRITE_SCALE) -> int:
     """
     Of species whose sprites differ in the colour of a part only, 苗鸡 and its other form (NO.12 with green leaves,
@@ -497,6 +537,15 @@ def slot_shows(image: np.ndarray, slot: int, name: str) -> bool:
     best = max((s for scale in (0.6, SLOT_SPRITE_SCALE) for s, _ in sprite_scores(window, wanted, scale, coarse=0)),
                default=0.0)
     return best >= SLOT_EDITED_SURE
+
+
+def cell_lit(image: np.ndarray, row: int, col: int) -> bool:
+    """If the kibo of the cell is one of the squad whose list is on show: dimmed, before a blue glow"""
+    x, y = cell_xy(row, col)
+    near, far = LIT_EDGE
+    edge = np.concatenate([image[y - 45:y - 15, x - far:x - near], image[y - 45:y - 15, x + near:x + far]])
+    red, green, blue = edge.reshape(-1, 3).mean(axis=0)
+    return float(green + blue) / 2 - float(red) > LIT_COLOUR
 
 
 def label_shown(image: np.ndarray, row: int, col: int) -> str:

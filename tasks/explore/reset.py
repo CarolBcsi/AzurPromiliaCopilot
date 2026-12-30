@@ -176,6 +176,9 @@ def reset_regions_in_record(
             selected_rids.add(rid)
         label = rcn if pid == 200000 else f'{MapPlane.find(pid).cn}·{rcn}'
         pool = collect_region_targets_for_scope(pid, rid, scope=sc)
+        if record.skip is not None:
+            for t in pool:
+                record.skip.record_success(t.key)
         cleared = 0
         for t in pool:
             ent = record.entries.get(t.key)
@@ -367,7 +370,7 @@ class ExploreReset(ModuleBase):
         logger.attr('目标地区', region_desc)
         logger.attr('重置范围', SCOPE_LABELS_CN.get(effective_scope, effective_scope))
 
-        record = RouteRecord.for_config(self.config.config_name)
+        record = RouteRecord.for_config(self.config)
         panel_store = ExplorePanelStore.for_config(self.config)
 
         live_stats = []

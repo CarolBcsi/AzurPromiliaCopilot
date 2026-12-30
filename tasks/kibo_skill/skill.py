@@ -14,9 +14,11 @@ TeamSet's), made active for the casts, and the squad active before is made activ
 several presets at once, the player's squads keep theirs. The plan is in
 tasks/kibo_skill/plan.py.
 """
+import math
 import re
 import time
 from dataclasses import dataclass
+from itertools import permutations
 from typing import Optional, Tuple
 
 import numpy as np
@@ -44,6 +46,7 @@ from tasks.kibo.name_votes import split_look
 from tasks.kibo_skill.plan import (
     MISS_LIMIT, RETRY_LIMIT, SKILL_TIERS, SLOTS, SkillProgress, SkillRecord, choose, goals, parse_counter, unchecked)
 from tasks.kibo_skill.survey import LEVEL_EXP, SKILL_SPECIES
+from tasks.map.keywords import Teleport
 from tasks.tool import team_picker
 from tasks.tool.team import (
     KIBO_CARD_CLOSE, KIBO_CELL_DX, KIBO_CELL_X0, KIBO_CELL_Y, KIBO_ICON_X, KIBO_NEXT, KIBO_PAGE_MAX, LIST_BLANK,
@@ -60,6 +63,11 @@ BATCH_MIN = 300
 # Seconds to wait for a charged kibo, and for its ring to empty after the tap
 CAST_READY_WAIT = 4
 CAST_DONE_WAIT = 3
+# Nodes where the world loads fast, see skill_quiet_place(): 壬阳关·简易节点 and 迹影崖谷·星脉节点. Near one of them is
+# good too, and fewer visits than this are not worth the 20 s of the teleport
+QUIET_NODES = (1010009, 1000005)
+QUIET_METRES = 150
+PLACE_VISITS = 4
 # Minutes until the task comes back when 编队 stays refused
 RETRY_MINUTES = 30
 LIST_SHUT = (
@@ -202,7 +210,7 @@ class CellKibo:
     text: Optional[str] = None
 
 
-def cell_kibo(image, row, col, table, scores=None):
+def cell_kibo(image, row, col, table, scores=None, own=()):
     """
     The kibo of a cell of the kibo list. The small names are misread often (12-30: 130 of 535 were no name, 甲轨 for
     覆甲犰), so its picture tells it. The name is read if the picture is not clear (another colouring, the glow of the
@@ -214,6 +222,7 @@ def cell_kibo(image, row, col, table, scores=None):
         col (int):
         table (dict[str, int]): species_by_name()
         scores (list[tuple[float, int]]): Of the cell by team_picker.house_scores(), looked up here if None
+        own (list[tuple[str, int]]): team_slots_kibo() of the squad on show, its kibo are dimmed in the list
 
     Returns:
         CellKibo:
@@ -228,14 +237,21 @@ def cell_kibo(image, row, col, table, scores=None):
         return CellKibo(species)
     text = OCR_KIBO_CELLS[row][col].ocr_single_line(image) if label != 'busy' else ''
     if label == 'busy' or not label and team_picker.label_busy(text):
-        species, maybe = pair_told(window, codex_twin(team_picker.sure_of(scores), groups), '', groups)
+        species = team_picker.sure_of(scores) or team_picker.busy_species(window, scores)
+        if not species and own and team_picker.cell_lit(image, row, col):
+            species = team_picker.identify_own(window, 0, own)
+        species, maybe = pair_told(window, codex_twin(species, groups), '', groups)
         return CellKibo(species, True, maybe)
 
     named = resolve_species(text, table)
     if named and not team_picker.sure_of(scores):
         return CellKibo(named, text=text)
+    # The kibo of the last batch still stand on the squad (12-30: 兔耳鳐 read as 免耳解, 星鳐 as 星)
+    species = 0
+    if own and not team_picker.sure_of(scores) and team_picker.cell_lit(image, row, col):
+        species = team_picker.identify_own(window, 0, own, text=text)
     # The name tells which sprites to ask first. All of them are only searched again if neither says anything
-    species = codex_twin(team_picker.identify(window, text, scores=scores)[0], groups)
+    species = codex_twin(species or team_picker.identify(window, text, scores=scores)[0], groups)
     if not species:
         # A pair in another colouring: the name alone, 星彩苗鸡
         name = split_look(text)[1]
@@ -480,6 +496,12 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         """
         # 显示名字 off, as the player may have left it, has the levels where the names are read
         self.team_toggle_names(True)
+        self.device.screenshot()
+        own = self.team_slots_kibo()
+        if any(not name and not self.skill_kibo_slot_empty(slot) for slot, (name, _) in enumerate(own, 1)):
+            # A dimmed kibo may be the one of the slot that was not read, not the most similar of the others
+            own = ()
+        self.skill_slots = {}
         if not self.team_kibo_open(1):
             return None
         table = species_by_name()
@@ -499,7 +521,12 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             shown = []
             for r, c in cells:
                 kibo += 1
-                cell = cell_kibo(image, r, c, table, scores[(r, c)])
+                cell = cell_kibo(image, r, c, table, scores[(r, c)], own)
+                if cell.species and team_picker.cell_lit(image, r, c):
+                    name = CodexEntry.instances[cell.species].cn
+                    for slot, (carried, _) in enumerate(own, 1):
+                        if carried == name:
+                            self.skill_slots.setdefault(slot, (cell.species, (house, r, c)))
                 self.skill_same.update(cell.maybe)
                 if cell.species and cell.busy:
                     self.skill_busy.add(cell.species)
@@ -564,6 +591,35 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             spots.pop(0)
         return False
 
+    def skill_kibo_plan(self, targets, at_hand):
+        """
+        Which slot gets which kibo, with the fewest houses to turn: the list of a slot opens at the house of the kibo
+        it has, at house 1 if it has none. A turn takes 1.5 s, 22 of them were a third of the 86 s of a batch (12-30).
+        The free kibo of each species are sorted, the one next to its slot first.
+
+        Args:
+            targets (list[SkillProgress]):
+            at_hand (dict[int, list[tuple]]): Their free kibo, sorted here
+
+        Returns:
+            list[SkillProgress]: For slot 1, 2, 3
+        """
+        def turns(slot, species):
+            """Houses to turn for the nearest free kibo of a species"""
+            _, (house, *_) = self.skill_slots.get(slot, (0, (1, 0, 0)))
+            return min(abs(spot[0] - house) for spot in at_hand[species])
+
+        def cost(order):
+            same = sum(self.skill_slots.get(slot, (0,))[0] == p.species for slot, p in enumerate(order, 1))
+            return sum(turns(slot, p.species) for slot, p in enumerate(order, 1)), -same
+
+        best = min(permutations(targets), key=cost)
+        for slot, progress in enumerate(best, 1):
+            on, (house, *_) = self.skill_slots.get(slot, (0, (1, 0, 0)))
+            there = self.skill_slots[slot][1] if on == progress.species else None
+            at_hand[progress.species].sort(key=lambda spot: (spot != there, abs(spot[0] - house)))
+        return list(best)
+
     def skill_kibo_put(self, slot, species, spot):
         """
         A tap on the kibo the slot has takes it off (live 12-19, a second batch with the same species left the slots
@@ -577,6 +633,12 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             in: 快捷编队
         """
         name = CodexEntry.instances[species].cn
+        if self.skill_slots.get(slot) == (species, spot):
+            self.device.screenshot()
+            if team_picker.slot_shows(self.device.image, slot, name) and not self.skill_kibo_slot_empty(slot):
+                logger.info(f'Slot {slot}: {name} is on it already')
+                return True
+        self.skill_slots.pop(slot, None)
         _, row, col = spot
         cell = ClickButton((KIBO_CELL_X0 + col * KIBO_CELL_DX - 35, KIBO_CELL_Y[row] - 55,
                             KIBO_CELL_X0 + col * KIBO_CELL_DX + 35, KIBO_CELL_Y[row] - 5), name=f'TEAM_KIBO_{slot}')
@@ -594,6 +656,9 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
                 continue
             if self.skill_slot_took(slot, name, before):
                 logger.info(f'Slot {slot}: {name} of house {spot[0]} ({row}, {col})')
+                # A kibo that was on another slot has left it
+                self.skill_slots = {s: kibo for s, kibo in self.skill_slots.items() if kibo[1] != spot}
+                self.skill_slots[slot] = (species, spot)
                 return True
             return False
         return False
@@ -624,6 +689,10 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
     skill_busy = set()
     skill_same = set()
     skill_untold = 0
+    # Slot of the squad -> (species, spot) of the kibo it has, as far as known
+    skill_slots = {}
+    # The place of the character was looked at in this run, see skill_quiet_place()
+    skill_placed = False
     # Species with a free kibo, None if the list was not read in this run
     skill_at_hand = None
     # Species whose codex page was not read, and those no slot took, in this run
@@ -759,10 +828,55 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         self.combat_leave()
         self.combat_defeat_exit()
 
+    def skill_quiet_place(self):
+        """
+        Once a run: to a node whose surroundings load fast. The way out of the stage loads the world around the
+        character, the longest part of a visit: 31 to 33 s in 弗利斯城, at 护林员之家 and in 夏露露村, 18 to 19 s at
+        壬阳关 and 迹影崖谷, the same within 1 s in one place (12 runs, 12-20 to 12-30). A teleport to 壬阳关 in the
+        middle of a run made it 19 s from 25.
+
+        No special kibo is hunted on the way, the squad is the one of the casts: the next task goes back to it.
+
+        Pages:
+            in: any
+            out: any
+        """
+        if self.skill_placed:
+            return
+        self.skill_placed = True
+        # Indoors the casts work too, the way out through the homestead is two loads
+        self.WORLD_LEAVE_INDOORS = False
+        try:
+            with self.special_watch_off():
+                self.skill_quiet_go()
+        finally:
+            del self.WORLD_LEAVE_INDOORS
+
+    def skill_quiet_go(self):
+        """
+        Pages:
+            in: any
+            out: any
+        """
+        self.world_teleports_load()
+        nodes = [Teleport.find(node) for node in QUIET_NODES]
+        nodes = [node for node in nodes if node not in self.teleport_locked]
+        found = self.world_position()
+        if found is None:
+            return
+        plane, position = found
+        if any(node.arrival_plane == plane and math.dist(node.landing[:2], position) < QUIET_METRES for node in nodes):
+            return
+        for node in sorted(nodes, key=lambda node: node not in self.teleports_activated):
+            if self.teleport(node):
+                self.map_init(node.arrival_plane, node.landing)
+                return
+
     def handle_combat_ready(self, interval=2.5):
         """
-        The catalog that comes back after a visit does not take the first tap (55 of 55 since 12-20), again soon. A tap
-        that is taken opens the setup page within 2.4 s (168 visits of every task).
+        The catalog that comes back after a visit does not take the first tap (410 of 410 since 12-20), again soon. A
+        tap that is taken opens the setup page within 2.4 s, 5 of 293 took more than 1.8 s: a second tap then hits the
+        card of a member there.
         """
         return super().handle_combat_ready(interval=interval)
 
@@ -866,7 +980,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             if not self.skill_team_open(preset):
                 return
             slots = {}
-            for slot, progress in enumerate(targets, 1):
+            for slot, progress in enumerate(self.skill_kibo_plan(targets, at_hand), 1):
                 marks_drop(self.config, progress.species)
                 if self.skill_kibo_set(slot, progress.species, at_hand[progress.species]):
                     slots[progress.species] = slot
@@ -883,6 +997,8 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
 
             wanted = goals([p for p in targets if p.species in slots])
             logger.attr('KiboSkillWanted', wanted)
+            if max(wanted.values()) >= PLACE_VISITS:
+                self.skill_quiet_place()
             done = self.skill_cast_run(slots, wanted, deadline)
             # Counted by the casts seen. The page is read before the species is cast with again
             for species, count in done.items():
@@ -1025,6 +1141,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         self.skill_team_refused = self.team_list_shut = False
         self.skill_busy, self.skill_same, self.skill_untold, self.skill_at_hand = set(), set(), 0, None
         self.skill_unread, self.skill_refused = set(), set()
+        self.skill_slots, self.skill_placed = {}, False
         record = SkillRecord.for_config(self.config.config_name)
         day = server_day()
         spent = record.spent(day)
