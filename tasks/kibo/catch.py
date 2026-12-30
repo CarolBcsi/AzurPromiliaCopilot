@@ -125,6 +125,10 @@ HIT_FRAMES_FOLDER = 'card_hit'
 # Plates named for it
 HIT_PLATES = 4
 AIM_FRAMES_KEEP = 100
+# The two pictures of a look before a card with a sign of a special kibo on one of them, and the last two of that catch
+# without one: the word SPECIAL is missed before a light sky, and those tell where. The newest so many
+LOOK_FOLDER = 'card_look'
+LOOK_KEEP = 40
 
 
 class OcrRate(Ocr):
@@ -685,6 +689,9 @@ class KiboCatchUI(UI):
     # If catch() is for ordinary kibo only and ends for a special one in sight, see farm_plain_catch(); if it did
     catch_plain = False
     catch_special = False
+    # On how many of the two pictures of that look, and the pictures of the last look of this catch without a sign
+    catch_special_looks = 0
+    _look_empty = ()
     # The plate icon and the offset of the last plate aim, None if the throw was not aimed by a plate
     aim_last = None
     # px from the crosshair to the aimed point at the last look, the way the finger moves at the release
@@ -2207,23 +2214,63 @@ class KiboCatchUI(UI):
     def aim_special_seen(self):
         """
         The look before each aim at an ordinary kibo (`catch_plain`): the word SPECIAL or the marker, on two pictures.
-        Neither needs the kibo to be the one under the crosshair.
+        Neither needs the kibo to be the one under the crosshair. One picture is enough to keep the card: of 66 with
+        the word of a 闪光 库库尔 before a light sky (12-25) it was not read on 20.
 
         Returns:
-            bool: If a special kibo is in sight
+            int | None: On how many of the two one shows. None if there is no answer: nothing on the first one, and
+                star-link mode is gone for the second, `aim_knocked` tells if to the world HUD. The buttons there have
+                the colours of the word
 
         Pages:
             in: star-link mode
         """
         from tasks.kibo.marker import special_markers
         from tasks.kibo.special_plate import special_plates
+        looks = []
         for look in range(2):
             if look:
                 self.device.screenshot()
-            image = self.device.image
-            if not special_plates(image, star=True) and not special_markers(image):
-                return False
-        return True
+                # A bright scene hides the button and the card for a picture or two
+                if (hud := self.aim_hud()) != 'starlink':
+                    self.aim_knocked = hud == 'world'
+                    break
+            image, shown = self.device.image, getattr(self.device, 'frame_time', None) or time.time()
+            looks.append((image, 'word' if special_plates(image, star=True) else
+                          'marker' if special_markers(image) else '', shown))
+        signs = [sign or 'nothing' for _, sign, _ in looks]
+        seen = len(signs) - signs.count('nothing')
+        if seen:
+            apart = f', {(looks[1][2] - looks[0][2]) * 1000:.0f} ms apart' if len(looks) > 1 else ''
+            logger.info(f'The look before a card: {" and ".join(signs)}{apart}')
+            for name, pair in ('before', self._look_empty), ('look', looks):
+                for number, (image, sign, shown) in enumerate(pair, start=1):
+                    # ms from the first picture of this look, the file has the time of saving
+                    away = abs(shown - looks[0][2]) * 1000
+                    save_frame(image, LOOK_FOLDER, f'{name}_{number}_{sign or "nothing"}_{away:.0f}ms', keep=LOOK_KEEP,
+                               quick=True)
+            self._look_empty = ()
+        elif len(looks) < 2:
+            return None
+        else:
+            self._look_empty = looks
+        return seen
+
+    def catch_special_look(self):
+        """
+        aim_special_seen() of a catch() for ordinary kibo only, and what it found is kept for farm_plain_catch().
+
+        Returns:
+            int | None: See there, 0 for any other catch
+        """
+        if not self.catch_plain:
+            return 0
+        seen = self.aim_special_seen()
+        if seen:
+            logger.warning('旁边有特殊奇波，不再对普通奇波扔卡 / '
+                           'A special kibo is in sight, no more cards for the ordinary one')
+            self.catch_special, self.catch_special_looks = True, seen
+        return seen
 
     def aim_plate_named(self, species):
         """
@@ -3166,6 +3213,8 @@ class KiboCatchUI(UI):
         thrown_card = None
         # The last throw, while it used its card up and nothing told what became of the kibo; and its card
         open_hit = hit_slot = None
+        # If the last throw was told by the count of its cards already, that count is of a throw only once
+        judged = True
         # From that throw to the end of an aim without a lock after it
         hit_frames = None
         card_min_index = max(0, int(card_min_index or 0))
@@ -3328,7 +3377,7 @@ class KiboCatchUI(UI):
             if result is not None:
                 self.handle_starlink_exit()
                 continue
-            if thrown:
+            if not judged:
                 if not release_timer.reached() and self.is_toast_bar() and self.is_kibo_box_full_toast():
                     # The card never left her hand
                     self.throws_log.pop()
@@ -3381,6 +3430,7 @@ class KiboCatchUI(UI):
                     result = 'caught'
                     continue
                 logger.info('Star-link not caught, or not yet told')
+                judged = True
                 if self.throws_log and count is not None and card_count is not None:
                     self.throws_log[-1]['result'] = {card_count: 'miss_refunded', card_count - 1: 'hit_failed'}.get(
                         count, 'unknown')
@@ -3466,10 +3516,13 @@ class KiboCatchUI(UI):
                 thrown_card = (self._last_slot_cards or {}).get(slot.index)
                 card_checked = True
                 self.card_slip_check(selected)
-            if self.catch_plain and self.aim_special_seen():
-                logger.warning('旁边有特殊奇波，不再对普通奇波扔卡 / '
-                               'A special kibo is in sight, no more cards for the ordinary one')
-                self.catch_special = True
+            seen = self.catch_special_look()
+            if seen is None:
+                # As an aim that ends without a card. Another round would judge the throw before a second time
+                result = 'missed' if thrown else 'none'
+                knocked = self.aim_knocked
+                continue
+            if seen:
                 result = 'special'
                 continue
             aim_use_plates = (not boss) if use_plates is None else bool(use_plates)
@@ -3527,10 +3580,16 @@ class KiboCatchUI(UI):
                 told = (self.aim_full, self.aim_beside, self.aim_spared, self.aim_low_rate, self.aim_zero_rate)
                 if aimed or any(told) or not self.aim_ended or not self.aim_again_ready():
                     break
+                seen = self.catch_special_look()
+                if seen != 0:
+                    break
                 logger.info(f'The game ended the aim, once more ({again}/{AIM_AGAIN})')
                 # The rows of the sweep are used up
                 aim_kwargs['sweep'] = sweep() if callable(sweep) else (boss_aim_sweep() if boss else None)
                 aimed = self.starlink_aim(**aim_kwargs)
+            if seen:
+                result = 'special'
+                continue
             # Of this throw only: the next lock may be another species
             progress = self.aim_progress
             if open_hit is not None and (
@@ -3575,6 +3634,7 @@ class KiboCatchUI(UI):
             if getattr(self, 'aim_offset', (0, 0))[1] <= -25:
                 high_pitch = True
             thrown += 1
+            judged = False
             unread_left -= not self.aim_rate
             self.kibo_seen = True
             # From here on one less is this throw

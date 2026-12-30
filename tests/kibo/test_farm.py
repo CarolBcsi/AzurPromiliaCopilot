@@ -1246,12 +1246,12 @@ class TestFarmClocksAndShiny:
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
                         position=(0., 0.), reborn_seconds=600)
         # Not surely plain on the first frame: nothing pressed
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: None)
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: None)
         assert kibo.farm_kill_plain(spot) == 'unsure'
         # Plain on one frame only: nothing pressed
         monkeypatch.setattr(kibo, 'special_clear_scan', lambda: True)
         frames = [['p'], ['p'], None]
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: frames.pop(0))
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: frames.pop(0))
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []
         assert {'小浮蝶', '浮蝶', '幻蝶', '森彩灵蝶'} <= set(kibo.farm_plain_names(spot))
@@ -1267,7 +1267,7 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'field_attack', lambda taps=3: attacks.append(len(looks)))
         monkeypatch.setattr(kibo, 'field_tap', lambda button: None)
         plain = KiboPlate(icon=(620, 290), similarity=.8, level=True)
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: [plain])
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: [plain])
         # The first attack ends it
         monkeypatch.setattr(kibo, 'farm_special_near', lambda: bool(attacks))
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near: [EnemyBar(600, 300, 60, 6)])
@@ -1283,7 +1283,7 @@ class TestFarmClocksAndShiny:
         attacks = []
         monkeypatch.setattr(kibo, 'field_attack', lambda taps=3: attacks.append(taps))
         monkeypatch.setattr(kibo, 'field_tap', lambda button: attacks.append(button))
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: ['p'])
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: ['p'])
         monkeypatch.setattr(kibo, 'field_special_kibo', lambda: None)
         # 小岩蹄: its 闪光 variant has no name of its own, two plain reads mean nothing
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500467), plane=101000,
@@ -1308,7 +1308,7 @@ class TestFarmClocksAndShiny:
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
                         position=(0., 0.), reborn_seconds=600)
         # Every plate reads plain, but a special kibo of the census is near: nothing pressed
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: ['p'])
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: ['p'])
         monkeypatch.setattr(kibo, 'field_special_kibo', lambda: ('special_kibo', 1., 2., 0))
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []

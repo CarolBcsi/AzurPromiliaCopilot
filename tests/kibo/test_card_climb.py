@@ -10,6 +10,7 @@ from tasks.kibo import catch
 from tasks.kibo.catch import CardSlot, KiboCatchUI
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.kibo import KiboCatch
+from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.plate import KiboPlate
 from tests.kibo.test_catch import _StubCatchUI, _StubTimer
 from tests.kibo.test_farm import _FakeDev
@@ -72,6 +73,48 @@ def test_the_strongest_card_allowed_is_thrown_at_any_rate(level, aimed):
     ui.in_starlink = True
     ui.catch(card='cheapest', reserve=5, throws=1, level=level, card_min_index=ui.last_card_min_index)
     assert ui.aimed == [3]
+
+
+class PackClimbStub(ClimbStub):
+    """`locks`: what the lock panel shows at each aim, (catches of the species, rate). Every card is used up"""
+
+    def __init__(self, locks):
+        super().__init__(RATES_45)
+        self.locks = list(locks)
+
+    def starlink_card_count(self):
+        return self.card_counts[0]
+
+    def starlink_aim(self, min_rate=0., **kwargs):
+        self.aim_progress, self.aim_rate = self.locks.pop(0)
+        self.aimed.append(self.slot.index)
+        self.aim_low_rate, self.aim_full = 0 < self.aim_rate < min_rate, False
+        self.aim_how = 'ahead'
+        if self.aim_low_rate:
+            return False
+        self.cards = [(family, count - (i == self.slot.index)) for i, (family, count) in enumerate(self.cards)]
+        self.card_counts = [self.card_counts[0] - 1]
+        return True
+
+
+@pytest.mark.parametrize('locks, first, second, in_row', [
+    # The next lock tells what became of the throw before, its low rate asks for a better card
+    (((3, 76.), (4, 20.), (4, 90.)), 'caught', 'likely', (0, 0.)),
+    (((None, 76.), (None, 20.), (None, 90.)), 'likely', 'hit_failed', (1, .9)),
+    (((3, 76.), (3, 20.), (3, 90.)), 'hit_failed', 'hit_failed', (2, 1.66)),
+    # Two better cards in a row
+    (((3, 76.), (4, 20.), (4, 20.), (4, 90.)), 'caught', 'likely', (0, 0.)),
+])
+def test_a_throw_is_judged_once(monkeypatch, locks, first, second, in_row):
+    # Before: the count of its cards was read a second time, now the same, and the card had come back
+    lost, told = LostCards(None, readonly=True), []
+    monkeypatch.setattr(LostCards, 'for_config', classmethod(lambda cls, config: lost))
+    ui = PackClimbStub(locks)
+    ui.aim_frames_back = lambda: told.append('back')
+    ui.catch(card='cheapest', reserve=5, throws=2)
+    assert ui.aimed == [0, *range(len(locks) - 1)] and not ui.locks
+    assert [row['result'] for row in ui.throws_log] == [first, second] and not told
+    assert lost.rows['cards'] == in_row
 
 
 def test_a_fair_rate_on_the_way_ends_the_climb():
