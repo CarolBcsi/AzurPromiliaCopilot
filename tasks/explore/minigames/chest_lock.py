@@ -375,7 +375,7 @@ def _row_again(ui):
     from tasks.explore.minigames.runner import find_safe_interact_row
 
     last = False
-    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=6)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(10., count=6)):
         if ui.appear(GET_REWARD):
             return LOOT
         if ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:

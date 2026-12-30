@@ -7,8 +7,9 @@ task is TASK_EXP survey exp, so the first one is 3 casts for 10 exp and the last
 tiers of many species come before the expensive ones of a few. Ties go to the species whose survey level pays more
 尤尼 per exp (the level band of the detail page, 下一等级(a/b)).
 
-The progress of each species is read from its detail page and kept in config/<name>.kiboskill.json, casts done by
-the task count up in it; the codex is read again for the species that were cast with.
+The progress of each species is read from its detail page and kept in config/<name>.kiboskill.json. Casts done by the
+task count up in it, but only the page says what the game counted: it is read again before the species is cast with once
+more, and nothing is done before the page says so. Until 0.4.77 a chain was done by the own count and never read again.
 """
 from dataclasses import dataclass
 from typing import Dict, Optional
@@ -22,6 +23,9 @@ SLOTS = 3
 EXTEND_CASTS = 7
 # Times a day the task comes back after 编队 was refused
 RETRY_LIMIT = 3
+# Batches in a row whose casts the codex did not count at all, then the species gets one try a day of the first tier
+MISS_LIMIT = 2
+MISS_CASTS = SKILL_TIERS[0]
 
 
 def band_rate(need):
@@ -57,6 +61,12 @@ class SkillProgress:
     need: Optional[int] = None
     # The page was read; False for a species assumed at 0/3
     read: bool = False
+    # The page was read since the last cast
+    checked: bool = False
+    # Casts since the page was read, batches in a row of which it did not count one, and the day of the last cast
+    pending: int = 0
+    missed: int = 0
+    day: str = ''
 
     @property
     def cost(self):
@@ -81,24 +91,60 @@ class SkillProgress:
         """尤尼 one cast brings, on average up to the next task"""
         return TASK_EXP * self.rate / self.cost
 
-    def cast(self, count=1):
-        """Count casts done by the task, on to the next task when one is reached"""
+    @property
+    def total(self):
+        """Casts of the whole chain so far"""
+        return SKILL_TIERS[-1] if self.done else self.casts
+
+    def cast(self, count=1, day=''):
+        """
+        Count casts done by the task, on to the next task when one is reached. The last one is done when its page says
+        so: a cast that the game did not count would leave the chain at 49/50 for good.
+        """
+        if count:
+            self.checked = False
+            self.pending += count
+            self.day = day
         self.casts += count
-        while not self.done and self.casts >= self.tier:
-            index = SKILL_TIERS.index(self.tier)
-            if index + 1 >= len(SKILL_TIERS):
-                self.done = True
-            else:
-                self.tier = SKILL_TIERS[index + 1]
+        while self.casts >= self.tier and self.tier != SKILL_TIERS[-1]:
+            self.tier = SKILL_TIERS[SKILL_TIERS.index(self.tier) + 1]
+        self.casts = min(self.casts, SKILL_TIERS[-1])
+
+    def uncount(self):
+        """Take the casts since the last read back: their page could not be read, and they may be another species'"""
+        self.casts = max(self.casts - self.pending, 0)
+        self.tier = next((t for t in SKILL_TIERS if t > self.casts), SKILL_TIERS[-1])
+        self.pending, self.checked = 0, False
+
+    def follow(self, before):
+        """
+        This one was read from the page, `before` is what was known of the species.
+
+        Args:
+            before (SkillProgress):
+        """
+        self.checked, self.day, self.missed = True, before.day, before.missed
+        if before.pending:
+            counted = self.total > before.total - before.pending
+            self.missed = 0 if counted else before.missed + 1
+
+    def rests(self, day):
+        """
+        Returns:
+            bool: If its casts did not count in the last batches and it had its try today
+        """
+        return self.missed >= MISS_LIMIT and self.day == day
 
     def to_dict(self):
-        return dict(casts=self.casts, tier=self.tier, done=self.done, exp=self.exp, need=self.need, read=self.read)
+        return dict(casts=self.casts, tier=self.tier, done=self.done, exp=self.exp, need=self.need, read=self.read,
+                    checked=self.checked, pending=self.pending, missed=self.missed, day=self.day)
 
     @classmethod
     def from_dict(cls, species, row):
         return cls(species=int(species), casts=int(row.get('casts', 0)), tier=int(row.get('tier', SKILL_TIERS[0])),
                    done=bool(row.get('done', False)), exp=int(row.get('exp', 0)), need=row.get('need'),
-                   read=bool(row.get('read', False)))
+                   read=bool(row.get('read', False)), checked=bool(row.get('checked', False)),
+                   pending=int(row.get('pending', 0)), missed=int(row.get('missed', 0)), day=str(row.get('day', '')))
 
 
 def parse_counter(text):
@@ -192,30 +238,32 @@ class SkillRecord:
         })
 
 
-def choose(record, at_hand, count=SLOTS):
+def choose(record, at_hand, count=SLOTS, day=''):
     """
     The species to cast with next.
 
     Args:
         record (SkillRecord):
-        at_hand (Iterable[int]): Species with a kibo at hand (not at work, not in the player's squads)
+        at_hand (Iterable[int]): Species with a kibo at hand (not at work, not ridden)
         count (int): How many
+        day (str): The server day, for SkillProgress.rests()
 
     Returns:
         list[SkillProgress]: Highest priority first, the fewest casts to the next task on a tie
     """
     candidates = [record.get(s) for s in sorted(set(at_hand))]
-    candidates = [p for p in candidates if p.worth]
+    candidates = [p for p in candidates if p.worth and not p.rests(day)]
     candidates.sort(key=lambda p: (-p.priority, p.cost, p.species))
     return candidates[:count]
 
 
-def unread(record, at_hand):
+def unchecked(record, at_hand):
     """
     Returns:
-        list[int]: Species at hand whose detail page was never read
+        list[int]: Species at hand that are done by the record, but not by a page read since the last cast: those of the
+            versions up to 0.4.77, which counted for themselves
     """
-    return [s for s in sorted(set(at_hand)) if not record.get(s).read]
+    return [s for s in sorted(set(at_hand)) if record.get(s).done and not record.get(s).checked]
 
 
 def goals(targets):
@@ -240,4 +288,7 @@ def goals(targets):
                 break
             goal = tier
         out[p.species] = max(goal - p.casts, 1)
+        if p.missed:
+            # The page did not count the last ones: a few, then it is read again
+            out[p.species] = min(out[p.species], MISS_CASTS)
     return out

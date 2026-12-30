@@ -21,9 +21,12 @@ from alasio.base.image.imfile import crop
 from alasio.logger import logger
 
 from module.base.lang import game_lang
+from module.base.words import variants
 from module.ocr.models import OCR_MODEL
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 
+# The looks of a special kibo that its name begins with
+NAME_LOOKS = ('异色', '星彩')
 # Words before the name on a plate. A 闪光 one has none, the word SPECIAL above it alone tells it
 TAGS = {'cn': ('', '异色', '星彩'), 'jp': ('', '異彩の', '星彩の')}
 # How much the line is enlarged, as for reading it
@@ -71,6 +74,25 @@ def split_tag(name):
     name = re.sub(r'[^぀-ヿ一-鿿·]', '', name or '')
     tag = max((tag for tags in TAGS.values() for tag in tags if name.startswith(tag)), key=len)
     return tag, name[len(tag):]
+
+
+def split_look(text):
+    """
+    The name on a label or a page of an own kibo. The game writes the look of a special one before it: 异色小浮蝶 and
+    星彩小浮蝶, JP 異彩のハルウ and 星彩のハルウ. A 闪光 one has the plain name of its species.
+
+    Args:
+        text (str): As read
+
+    Returns:
+        tuple[str, str]: 异色, 星彩 or '', and the name without it
+    """
+    text = (text or '').strip().lstrip('「『[(（').rstrip('」』])）').strip()
+    for look in NAME_LOOKS:
+        for word in variants(look):
+            if text.startswith(word):
+                return look, text[len(word):].removeprefix('の').strip()
+    return '', text
 
 
 def species_near(plane, position, level=0):

@@ -343,6 +343,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Kibo Skill Survey** (off by default)
 - Casts kibo skills in a commission without spending stamina, for the codex cast tasks and their 尤尼.
+- Uses the free kibo of the kibo list, told by picture and name, 异色 and 星彩 ones and the two 苗鸡 and 菜鸡 too. The codex page is read again after the casts, only the page says that a species is finished.
+- At the end of a run the log says how many are finished, how many are open and why.
 - Uses the empty squad you choose and switches back to your own afterwards.
 - Kibo houses may have any name; if the kibo list does not open it says so with a screenshot and tries again after 30 minutes, three times a day at most.
 
