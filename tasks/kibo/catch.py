@@ -3213,6 +3213,8 @@ class KiboCatchUI(UI):
         thrown_card = None
         # The last throw, while it used its card up and nothing told what became of the kibo; and its card
         open_hit = hit_slot = None
+        # If the last throw was told by the count of its cards already, that count is of a throw only once
+        judged = True
         # From that throw to the end of an aim without a lock after it
         hit_frames = None
         card_min_index = max(0, int(card_min_index or 0))
@@ -3375,7 +3377,7 @@ class KiboCatchUI(UI):
             if result is not None:
                 self.handle_starlink_exit()
                 continue
-            if thrown:
+            if not judged:
                 if not release_timer.reached() and self.is_toast_bar() and self.is_kibo_box_full_toast():
                     # The card never left her hand
                     self.throws_log.pop()
@@ -3428,6 +3430,7 @@ class KiboCatchUI(UI):
                     result = 'caught'
                     continue
                 logger.info('Star-link not caught, or not yet told')
+                judged = True
                 if self.throws_log and count is not None and card_count is not None:
                     self.throws_log[-1]['result'] = {card_count: 'miss_refunded', card_count - 1: 'hit_failed'}.get(
                         count, 'unknown')
@@ -3631,6 +3634,7 @@ class KiboCatchUI(UI):
             if getattr(self, 'aim_offset', (0, 0))[1] <= -25:
                 high_pitch = True
             thrown += 1
+            judged = False
             unread_left -= not self.aim_rate
             self.kibo_seen = True
             # From here on one less is this throw
