@@ -221,13 +221,14 @@ class TestWorldChest:
             return calls['interact'] >= 2
 
         main.interact_until_gone = fake_interact
+        main.is_chest_attacked = lambda: True
         main.field_fight = lambda **kw: calls['fight'].append(kw) or 'win'
         main.minimap = type('M', (), {'position': (470.0, -203.2)})()
         main.goto = lambda wp: calls['goto'].append(wp.position) or ['arrive']
         main.chest_count = 0
         assert main.chest_open(stop) == DONE
         assert main.chest_count == 1
-        assert calls['fight'] == [{'provoke': True, 'timeout': 45, 'shiny_action': 'abort'}]
+        assert calls['fight'] == [{'provoke': False, 'search': False, 'timeout': 45, 'shiny_action': 'abort'}]
         assert calls['goto'] == [(464.9, -203.2)]
 
         # Shiny / avoid never retries or opens
@@ -251,6 +252,7 @@ class TestWorldChest:
         monkeypatch.setattr('tasks.chest.chest.chest_indicators', lambda _: [ChestIndicator((690, 596), 0)])
         fights = []
         main.interact_until_gone = lambda *a, **kw: False
+        main.is_chest_attacked = lambda: True
         main.field_fight = lambda **kw: fights.append(kw) or 'none'
         # The runner gives a sealed chest the spawner of an ordinary one
         target = RouteTarget(position, 'chest', 0, 50030, plane, height=0.) if known else None
@@ -259,6 +261,48 @@ class TestWorldChest:
         main.goto = lambda wp: ['arrive']
         assert main.chest_open(RouteStop(position=position, kind='chest', target=target)) == FAILED
         assert len(fights) == (0 if sealed else 1)
+
+    @image('combat/enemy_mobs.webp')
+    def test_attacked(self, main: Chest, monkeypatch):
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
+        assert main.is_chest_attacked()
+
+    @image('combat/team_s1_start.webp')
+    def test_calm_kibo_beside_her(self, main: Chest, monkeypatch):
+        # The plate of a 嘟噜 Lv.9 that does nothing
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
+        assert not main.is_chest_attacked()
+
+    @pytest.mark.parametrize('bars, attacked', [
+        ([0] * 9, False), ([1] * 9, True), ([0, 0, 1, 1, 1], True), ([0, 1] * 9, False), ([1] + [0] * 9, False)],
+        ids=['calm', 'attacked', 'later', 'flicker', 'gone'])
+    @image('base/world_day.webp')
+    def test_only_an_attack_starts_a_fight(self, main: Chest, monkeypatch, clock, bars, attacked):
+        """
+        An ordinary chest without a row. Whatever stands there without an HP bar may be a wild kibo: nothing is pressed
+        """
+        monkeypatch.setattr('tasks.chest.chest.chest_indicators', lambda _: [ChestIndicator((690, 596), 0)])
+        looks = iter(bars)
+
+        def loop(skip_first=True, timeout=None):
+            timeout.start()
+            while not timeout.reached():
+                yield
+                clock.now += .5
+
+        def refuse(*args, **kwargs):
+            raise AssertionError('pressed without an attack')
+
+        fights = []
+        main.loop = loop
+        monkeypatch.setattr('tasks.chest.chest.enemy_bars', lambda _: next(looks, 0))
+        main.interact_until_gone = lambda *a, **kw: False
+        main.field_fight = lambda **kw: fights.append(kw) or 'none'
+        main.field_tap = main.field_lock_on = main.joystick_hold = main.field_search_walk = refuse
+        main.minimap = SimpleNamespace(position=(466.1, -203.2), plane=101000)
+        main.goto = lambda wp: ['arrive']
+        assert main.chest_open(RouteStop(position=(464.9, -203.2), kind='chest')) == FAILED
+        assert [(kw['provoke'], kw['search']) for kw in fights] == [(False, False)] * attacked
 
     @image('base/world_day.webp')
     def test_chest_open_steps_off_nearby_perch_before_fighting(self, main: Chest, monkeypatch):

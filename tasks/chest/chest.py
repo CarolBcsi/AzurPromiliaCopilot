@@ -26,7 +26,8 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.turns import TurnLimit, turn_delay
 from tasks.chest.indicator import chest_indicators, indicator_position
-from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import FIELD_CONFIRM, FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
 from tasks.daily.calls import quests_call
 from tasks.daily.keywords import ActivityQuest_7, ActivityQuest_11
@@ -67,6 +68,8 @@ SEALED_CHEST_TYPE = 17
 SEALED_CHEST_SPAWNER = 50040
 # Metres a chest seen on the way may be off its place: up to 2.2 at a sealed one, the next other chest is 4.6 away
 SEALED_CHEST_NEAR = 4.0
+# Seconds to see at a chest without a row if something attacks her
+CHEST_ATTACK_SECONDS = 2.
 CHAIN_ANCHOR_INTERACTIONS = [WorldInteraction_8001, WorldInteraction_2, WorldInteraction_39]
 ENERGY_DOOR_INTERACTIONS = [
     WorldInteraction_8001,
@@ -805,14 +808,11 @@ class ChestOpen(WorldInteract, World):
                     return DONE
                 if self.is_sealed_chest_stop(stop):
                     logger.info(f'Chest at {stop}: a 神圣宝箱, its lock is opened first, no fight')
-                elif hasattr(self, 'field_fight'):
-                    # Visible chest right at our level with no interaction row is commonly red-sealed by a
-                    # nearby monster camp: clear guarding enemies safely (FieldWorldGuard protects all shinies/kibos),
-                    # walk back to the chest coordinate, and retry opening it.
-                    logger.info(
-                        f'Chest at {stop}: {ind} visible with no row (likely monster-sealed), clearing nearby camp'
-                    )
-                    fight_res = self.field_fight(provoke=True, timeout=45, shiny_action='abort')
+                elif hasattr(self, 'field_fight') and self.is_chest_attacked():
+                    # In a fight the game shows no row, and the guards of a chest may come by themselves. What stands
+                    # still there may be a wild kibo: no lock-on and no step towards it
+                    logger.info(f'Chest at {stop}: {ind} visible with no row, and she is attacked: fight, then again')
+                    fight_res = self.field_fight(provoke=False, search=False, timeout=45, shiny_action='abort')
                     if fight_res == 'win':
                         here = getattr(getattr(self, 'minimap', None), 'position', None)
                         if here is not None and math.dist(here, stop.position) > 1.3 and hasattr(self, 'goto'):
@@ -828,6 +828,19 @@ class ChestOpen(WorldInteract, World):
                             return DONE
         logger.warning(f'Chest at {stop}: {ind} but no row, out of reach')
         return FAILED
+
+    def is_chest_attacked(self):
+        """
+        Returns:
+            bool: If something fights her where she stands: the HP bar of an enemy on two pictures. Nothing is pressed
+        """
+        seen = Timer(FIELD_CONFIRM, count=1)
+        for _ in self.loop(timeout=Timer(CHEST_ATTACK_SECONDS, count=3)):
+            if not enemy_bars(self.device.image):
+                seen.clear()
+            elif seen.start().reached():
+                return True
+        return False
 
     def is_sealed_chest_stop(self, stop):
         """
