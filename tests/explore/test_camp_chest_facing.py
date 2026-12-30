@@ -73,6 +73,15 @@ def test_white_saddle_is_dimmer_over_dark_ground(white, yellow, colour):
     assert camp_chest._saddle_colour(ui.device.image) == colour
 
 
+def test_saddle_in_the_flash_of_the_change():
+    ui = Mock()
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    _saddle(ui, background=False, white=175, yellow=0)
+    assert camp_chest._saddle_colour(ui.device.image) == 'white'
+    ui.device.image[575:581, 53:83] = (90, 225, 235)
+    assert camp_chest._saddle_colour(ui.device.image) is None
+
+
 def _session(monkeypatch, pid, bad=None):
     spec = minigame_spec(pid)
     reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])

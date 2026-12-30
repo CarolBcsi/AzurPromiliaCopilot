@@ -7,7 +7,7 @@ from module.config.config_file import ConfigFile
 from module.base.lang import set_game_lang
 from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.catch_record import KiboCatchRecord
-from tasks.kibo.progress import LINES, is_numbered, lock_progress
+from tasks.kibo.progress import LINES, _row_count, is_numbered, lock_progress
 
 
 class TestLockProgress:
@@ -103,6 +103,15 @@ class TestNumber:
         frame[300:336, 700:900] = 90
         assert is_numbered(frame)
         frame[318:398, 700:900] = frame[330:410, 700:900].copy()
+        assert not is_numbered(frame)
+
+    @image('kibo/starlink_never_caught.webp')
+    def test_green_behind_the_rows(self, main: KiboCatchUI):
+        # A leaf as green as the arrows below two rows made four of them, with four she had met it before (12-23)
+        frame = main.device.image
+        assert not is_numbered(frame)
+        frame[388:442, 700:900] = (61, 214, 112)
+        assert _row_count(frame, 338) == 2
         assert not is_numbered(frame)
 
     @image('kibo/starlink_never_caught.webp')

@@ -490,7 +490,9 @@ def test_ways_that_led_to_it_do_not_count(on_the_minimap):
 @pytest.mark.parametrize('looks, found', [
     ([(12, .7), (12, .7)], True), ([(12, .7), None, (13, .66)], True), ([(12, .85)], True),
     # One look, or two things
-    ([(12, .7), None, None], False), ([(12, .7), (-9, .7), None], False)])
+    ([(12, .7), None, None], False), ([(12, .7), (-9, .7), None], False),
+    # Pale at the rim, not on her arrow
+    ([(50, .75), (51, .74)], True)])
 def test_on_her_arrow_two_looks_count(monkeypatch, looks, found):
     main, rest = Place(around(0, 8)), iter(looks)
     main.riding, main.loop = True, lambda **kwargs: range(len(looks))
@@ -498,10 +500,10 @@ def test_on_her_arrow_two_looks_count(monkeypatch, looks, found):
 
     def icon(image, near=False):
         look = next(rest)
-        return look and MinimapSpecial((100 + look[0], 100), look[1])
+        return look and MinimapSpecial((133 + look[0], 113), look[1])
     monkeypatch.setattr(special_catch, 'minimap_special', icon)
     assert (main.special_figure() is not None) == found
-    assert main._special_on_arrow == (found and looks[0][1] < .8)
+    assert main._special_on_arrow == (found and looks[0][1] < .8 and looks[0][0] < 20)
 
 
 @pytest.mark.parametrize('here, below', [((100., 95.), True), ((100., 60.), False)])

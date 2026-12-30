@@ -30,10 +30,10 @@ from dev_tools.background_check import (
     iter_templates, read_list, report)
 from module.base.button import TemplateState, get_button, least_channel
 
-# Weak spots on the list, 273 on 12-31, and room for branches that are merged together. Lower it when the list gets
+# Weak spots on the list, 255 on 12-31, and room for branches that are merged together. Lower it when the list gets
 # shorter, never raise it: match_template_luma_glyph for white text and icons over a scene, a case in CASES for a
 # detector
-WEAK_MAX = 293
+WEAK_MAX = 275
 
 
 def picture(name):

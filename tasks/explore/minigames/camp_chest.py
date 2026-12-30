@@ -58,9 +58,11 @@ def _saddle_colour(image):
     yellow = np.count_nonzero((r > 220) & (g > 180) & (b < 170) & (r - b > 60))
     # PL20307/20313: 243–289 white and 4–26 yellow in the central 30px
     # while walking. The 12 mounted frames had 0–35 white, 234–431 yellow.
-    # Over dark ground, at night and in the cave it is dimmer: 171-199 on 27 of 2,042 pictures on foot. Without the
-    # button the scene had 132 at most, a mounted one 117
-    if white >= 160 and yellow <= 50:
+    # Over dark ground, at night and in the cave it is dimmer: 163-199 on some 40 pictures on foot. Without the
+    # button the scene had 132 at most. The light blue flash while it changes hides the yellow: one on the mount had 175
+    # white, so it needs 200 there
+    flash = np.count_nonzero((r < 180) & (g > 200) & (b > 200)) >= 20
+    if white >= (200 if flash else 160) and yellow <= 50:
         return 'white'
     if yellow >= 180 and white <= 70:
         return 'yellow'

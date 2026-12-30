@@ -526,27 +526,44 @@ measured tasks/combat/controller.py:boss_break_ratio 35 of 103 bars looked at, o
 measured tasks/combat/difficulty.py:CombatDifficulty.difficulty_selected 93 of 93 bars of the daily and the weekly commissions
 measured tasks/combat/difficulty.py:DifficultyBar.ring_score the ring 0.78 at least on 93 bars, any other place 0.33 at most
 measured tasks/combat/identity.py:SkillIcons.match the button has a dark disc: every lit icon of 900 pictures from 0.48 on, the ones missed are deep in their cooldown
+measured tasks/combat/marker_walk.py:sky_marker 501 frames: 0.53 to 0.86 with the marker, 0.45 at most without, see its comment
+measured tasks/combat/wind_up.py:wind_up_ring a ring 0.227 at least, anything else 0.216 at most, see RING_SCORE
 measured tasks/explore/collectibles.py:is_scenic_camera_shutter none of 2436 pictures of the world; the reward page of the battle pass is like it, told apart by its callers
 measured tasks/explore/minigames/dulu.py 119 stars found, a dozen more lie under another mark; one false on 2436 pictures
 measured tasks/explore/minigames/dulu_flank.py the banner on 8 pictures, none of 6300 others
 measured tasks/explore/minigames/mole_sight.py every question mark of 140 pictures, 42 from 0.83 on and golden; of the rest none is golden above 0.78
+measured tasks/grow/character.py:roster_selected 52 of 52 rows right; none told on 10 lists that scroll or fade, the character is read there
 measured tasks/kibo/marker.py:_best_shown see _on_arrow
-measured tasks/kibo/marker.py:_has_its_violet 36 of 36 minimaps with the figure clear to see, none of 3675 others
+measured tasks/kibo/marker.py:_has_its_violet 36 of 36 minimaps with the figure clear to see; two false ones of 9400 others, off the minimap, see _is_pale_figure
 measured tasks/kibo/marker.py:_is_near_plain 31 weak ones with a kibo and 21 places of the map without, see MINIMAP_NEAR_VIOLET
 measured tasks/kibo/marker.py:_match 39 minimaps with the figure, none of 3675 others
 measured tasks/kibo/marker.py:_on_arrow 19 of 58 with it, the ring hides it every second; none of 736 without
 measured tasks/kibo/marker.py:is_minimap_violet 31 weak ones with a kibo and 21 places of the map without, see MINIMAP_NEAR_VIOLET
+measured tasks/kibo/plate.py:has_label 171 hits of the icon on 3116 pictures: the 20 it refuses are no plates, 5 of the 151 it keeps are none either
+measured tasks/kibo/plate.py:plate_icon 188 of 188 plates told to have it do; half of 102 others have one too, faint or covered: their name is read
+measured tasks/kibo/progress.py:_row_count 136 of 136 locks, two had a green leaf behind the rows
+measured tasks/kibo/rare.py:map_mark 132 pictures of the big map: 33 with the mark from 0.87 on, the others 0.64 at most
+measured tasks/kibo/shiny.py:_is_word_like 193 plates: the 11 with the word all told, 20 not sure, no word on the 162 told to have none
+measured tasks/kibo/shiny.py:_name_line 193 plates: 84 told as ordinary kibo, all right, and none of the 11 special ones; the pale names over light grass are given up
+measured tasks/kiboduel/duel.py:clock_still a standing clock 0.999 at least, one that runs 0.92 at most, see its comment
 measured tasks/map/control/state.py:_bar_fill_ratio only asked while riding; full on wheat without a bar
+measured tasks/map/minimap/cone.py:_ground 5435 frames, see the head of the file
+measured tasks/map/minimap/cone.py:_match 5435 frames, see the head of the file
+measured tasks/map/minimap/minimap.py:MinimapTracker._outlier_mask see _search_global
+measured tasks/map/minimap/minimap.py:MinimapTracker._search_global 129 of 130 frames at 75 places within 2 m from nothing, no wrong place; plain wheat gave none
 measured tasks/map/minimap/minimap.py:MinimapTracker.minimap_visible none of 3764 pictures without it, 18 of 2423 with it missed, a frame each
+measured tasks/map/minimap/radar.py:minimap_check_target_icon 82 of 97 markers seen, 15 not told, none told to be gone; no picture where it is gone
+measured tasks/map/minimap/utils.py:glyph_mask see _search_global
+measured tasks/story/tracker.py:has_bullet 647 of 647 targets have it, 587 of 596 names have none; the data is asked first
+measured tasks/story/tracker.py:line_colour 579 of 596 names have their colour; the data is asked first
 measured tasks/stroll/scan.py:scan_glow with the red of the icon: 12 of 12 glows and none of 90 over water and sky
+measured tasks/weekly/weekly.py:card_ends 56 of 57 pictures right, none told on a page still fading in
 
 # scene: looks at things over the scene, not tried on the scenes yet
 scene module/base/private.py:is_login_banner
 scene tasks/abyss/abyss.py:card_numeral_glyph JP only: over the art of the card one numeral in three is misread on CN pictures, the cards that agree place the list; 3 JP pictures
-scene tasks/base/guide.py:_lit_middle
-scene tasks/base/guide.py:guide_spot the scene is dimmed there
-scene tasks/combat/marker_walk.py:sky_marker
-scene tasks/combat/wind_up.py:wind_up_ring
+scene tasks/base/guide.py:_lit_middle see guide_spot
+scene tasks/base/guide.py:guide_spot 7 of 7 bubbles and buttons right, too few to tell; the scene is dimmed there
 scene tasks/explore/minigames/altar_main_side.py
 scene tasks/explore/minigames/altar_marker.py
 scene tasks/explore/minigames/bowling.py
@@ -600,28 +617,11 @@ scene tasks/explore/minigames/totem_top.py*2
 scene tasks/explore/minigames/wind_chime.py
 scene tasks/explore/minigames/wind_ledge.py
 scene tasks/explore/minigames/wumi_shuffle.py*5
-scene tasks/grow/character.py:roster_selected
 scene tasks/kibo/catch.py:card_family
 scene tasks/kibo/plate.py:_line_share
-scene tasks/kibo/plate.py:has_label
-scene tasks/kibo/plate.py:kibo_plates
-scene tasks/kibo/plate.py:kibo_plates_fast
-scene tasks/kibo/plate.py:plate_icon
-scene tasks/kibo/progress.py:_row_count
-scene tasks/kibo/rare.py:map_mark
-scene tasks/kibo/shiny.py:_is_word_like
-scene tasks/kibo/shiny.py:_name_line
+scene tasks/kibo/plate.py:kibo_plates see kibo_plates_fast
+scene tasks/kibo/plate.py:kibo_plates_fast a third of the plates on 1581 pictures: the larger ones and those over a light scene are found by their level, guard_levels
 scene tasks/kibo/special_catch.py:bar_share
-scene tasks/kiboduel/duel.py:clock_still
-scene tasks/map/minimap/cone.py:_ground
-scene tasks/map/minimap/cone.py:_match
-scene tasks/map/minimap/minimap.py:MinimapTracker._outlier_mask
-scene tasks/map/minimap/minimap.py:MinimapTracker._search_global
-scene tasks/map/minimap/radar.py:minimap_check_target_icon
-scene tasks/map/minimap/utils.py:glyph_mask
-scene tasks/story/tracker.py:has_bullet
-scene tasks/story/tracker.py:line_colour
-scene tasks/weekly/weekly.py:card_ends read over dark and light art since 0.4.76
 
 # panel: looks at an opaque page or panel
 panel tasks/bag/bag.py:grid_rows

@@ -141,6 +141,18 @@ class TestPaleOnMinimap:
         assert found is not None and found.weak and found.similarity >= marker_module.MINIMAP_VIOLET_SIMILARITY
         assert math.dist(found.point, (112, 160)) <= 3
 
+    def test_only_on_the_disc_of_a_minimap(self):
+        def pale(image, x, y):
+            image = draw(image, (x, y), scale=.29, text='', opacity=.85)
+            cv2.circle(image, (x, y + 12), 9, (240, 200, 90), -1, cv2.LINE_AA)
+            return minimap_special(image)
+        scene = load_screenshot('base/world_night.webp')
+        assert pale(scene, 112, 160) is not None
+        # In the corner beside the disc, 80 px from its middle (12-21 07:04)
+        assert pale(scene, 189, 171) is None
+        # A page without the minimap
+        assert pale(np.full_like(scene, 60), 112, 160) is None
+
     @pytest.mark.parametrize('scene', ['base/world_day.webp', 'base/world_night.webp', 'chest/above.webp'])
     def test_without_its_violet(self, scene):
         image = draw(load_screenshot(scene), (112, 160), scale=.29, text='')

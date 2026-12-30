@@ -1063,9 +1063,10 @@ class SpecialKiboCatch(EliteWeaken):
                 continue
             if icon is None or icon.similarity >= MINIMAP_SIMILARITY:
                 return icon
-            # On her arrow: two looks have to tell the same
+            # Weak, on her arrow or pale at the rim: two looks have to tell the same
             if before is not None and distance(before.point, icon.point) <= FIGURE_SAME:
-                self._special_on_arrow = True
+                # A pale one at the rim is no less seen from farther on
+                self._special_on_arrow = icon.is_near
                 return icon
             before = icon
         return None
