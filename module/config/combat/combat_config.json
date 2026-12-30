@@ -945,7 +945,7 @@
         "group": "ParticleFarm",
         "arg": "AttackFirst",
         "dt": "select",
-        "value": "prefer",
+        "value": "only",
         "option": ["prefer", "only", "any"]
       },
       "TimeLimit": {

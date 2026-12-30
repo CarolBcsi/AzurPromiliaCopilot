@@ -74,6 +74,7 @@ from tasks.map.world.world import DONE, FAILED, SKIP, World
 from tasks.particle.drop import drop_products
 from tasks.particle.gate import CampGate
 from tasks.particle.lock import SPECIAL_SIGNS, ParticleLock
+from tasks.particle.keywords import ParticleCamp
 from tasks.particle.plan import (
     CURRENCY_PARTICLE, PARTICLE_CURRENCY, PARTICLE_OPTIONS, PARTICLE_PLANES, PROTECTED_CAMP_M, ParticleGain,
     attack_groups, camp_elements, element_particles, elite_targets, is_attacker, is_elite, leg_rank, leg_seconds,
@@ -604,6 +605,16 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             str: 'prefer', 'only' or 'any': how camps whose kibo begin the fight stand to the others
         """
         return self.config.ParticleFarm.AttackFirst
+
+    def is_particle_calm_only(self):
+        """
+        Returns:
+            bool: If only camps whose kibo begin the fight are gone to, and none of them has a particle that is short
+        """
+        wanted = {currency for currency, weight in self.particle_weights.items() if weight}
+        return self.particle_order == 'only' and not self.config.ParticleFarm.Elites and not any(
+            currency in wanted for camp in ParticleCamp.instances.values() if camp.attacks and camp.kind != 'boss'
+            for currency, _ in camp.particles)
 
     @property
     def particle_target(self):
@@ -2896,6 +2907,14 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return
         weights = {CURRENCY_PARTICLE[c]: round(w, 2) for c, w in self.particle_weights.items()}
         logger.attr('ParticleWeights', weights)
+        if self.is_particle_calm_only():
+            # AttackFirst is only these by default: said once a day, instead of a look for nothing each hour
+            wanted = '、'.join(self.particle_name(c) for c, weight in self.particle_weights.items() if weight)
+            logger.warning(f'{wanted}：会主动攻击的营地里没有，要刷请把「会主动攻击的营地」改成「优先」或「不区分」 / '
+                           f'No camp that attacks first has them, set "Camps that attack first" to Prefer or '
+                           f'No preference for them')
+            self.config.task_delay(server_update=True)
+            return
 
         self.particle_record = RouteRecord.for_config(self.config)
         self.particle_gain = ParticleGain()

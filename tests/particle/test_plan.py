@@ -84,7 +84,9 @@ class TestData:
         assert all(camp.wary for camp in camps) and {camp.kind for camp in camps} == {'enemy_fixed'}
         # Those of the logs: 26 of 45 visits came to a fight with nothing hit
         assert {'笑面蝠/嘻哈蝠', '嘻哈蝠', '嘻哈蝠/竖耳蝠', '黑白无安/小黑小白'} <= {camp.cn for camp in camps}
-        # What the help of ParticleFarm.AttackFirst says
+        # What the help of ParticleFarm.AttackFirst says, its numbers too
+        every = [camp for camp in ParticleCamp.instances.values() if camp.kind != 'boss']
+        assert (len(camps), len(every)) == (35, 326)
         given = {currency for camp in camps for currency, _ in camp.particles}
         assert given == set(range(700, 709)) - {706, 707}
 

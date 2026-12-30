@@ -227,7 +227,8 @@ class TestOrder:
         return [all(map(is_attacker, leg.targets)) for _, leg in legs]
 
     def test_legs(self, farmer):
-        assert farmer.config.ParticleFarm.AttackFirst == 'prefer'
+        assert farmer.config.ParticleFarm.AttackFirst == 'only'
+        farmer.config.ParticleFarm.AttackFirst = 'prefer'
         ranks = self.ranks(farmer.particle_legs())
         assert any(ranks) and not all(ranks) and ranks == sorted(ranks, reverse=True)
         farmer.config.ParticleFarm.AttackFirst = 'only'
@@ -237,6 +238,7 @@ class TestOrder:
         assert farmer.particle_legs() == []
 
     def test_those_that_stand_again_come_before_the_others(self, farmer, monkeypatch):
+        farmer.config.ParticleFarm.AttackFirst = 'prefer'
         plane, ran = MapPlane.find(100000), []
         clock = SimpleNamespace(now=time.time())
         monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: clock.now, strftime=time.strftime))

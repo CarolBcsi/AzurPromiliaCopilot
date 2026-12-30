@@ -381,6 +381,19 @@ class TestRun:
         stub.run()
         assert stub.delays == [{'server_update': True}]
 
+    @pytest.mark.parametrize('order, elements, swept', [
+        ('only', ('wood', 'light'), 0), ('only', ('wood', 'fire'), 1),
+        ('prefer', ('wood',), 1), ('any', ('light',), 1)])
+    def test_no_camp_that_attacks_has_them(self, stub, order, elements, swept):
+        # 木 and 光 are in none of those camps: told once a day, not a run each hour that finds nothing
+        stub.config.ParticleFarm.ElementMode = 'custom'
+        stub.config.ParticleFarm.Elements, stub.config.ParticleFarm.AttackFirst = elements, order
+        stub.reads, runs = [(full(3000), {})] * 2, []
+        stub.particle_sweep = lambda deadline: runs.append(1) or 'camps'
+        stub.run()
+        assert len(runs) == swept
+        assert swept or stub.delays == [{'server_update': True}] and stub.squads == []
+
     def test_run_sweeps_and_measures(self, stub, tmp_path):
         stub.reads = [(full(3000), {}), (full(3000, **{'702': 3040, '703': 3010}), {})]
         swept = []
@@ -432,6 +445,7 @@ class TestRun:
     def test_sweep_legs(self, stub, monkeypatch, tmp_path):
         stub.particle_amounts, stub.particle_caps = full(0), {}
         stub.config.ParticleFarm.ElementMode = 'custom'
+        stub.config.ParticleFarm.AttackFirst = 'prefer'
         stub.config.ParticleFarm.Elements = ('thunder',)
         stub.particle_weights = {705: 1.}
         stub.particle_record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
