@@ -914,8 +914,9 @@ class SimRun(SimShop, EventPage):
                 look.reset()
             if self.sim_elsewhere:
                 continue
-            # A page the guide led to, 剑技
-            if lost.reached() and self.appear_then_click(MENU_CLOSE, interval=2):
+            # A page the guide led to, 剑技. The X of the sim is paler and leaves the event: sim_hub_guides()
+            if lost.reached() and self.match_template(MENU_CLOSE, interval=2):
+                self.device.click(MENU_CLOSE)
                 continue
             taps = 1 if unknown.current_time() < SIM_TAPPING else 10
             if quiet.reached() and self.click_interval(SIM_TAP, interval=taps):

@@ -171,7 +171,11 @@ class SimReward(SimPage):
             if self.handle_sim_reward():
                 continue
             if close is None:
-                self.appear_then_click(MENU_CLOSE, interval=3) or self.appear_then_click(SIM_BACK, interval=3)
+                # The X of the page of the sim is paler and leaves the event, see sim_hub_guides()
+                if self.match_template(MENU_CLOSE, interval=3):
+                    self.device.click(MENU_CLOSE)
+                else:
+                    self.appear_then_click(SIM_BACK, interval=3)
             else:
                 self.click_interval(close, interval=3)
 

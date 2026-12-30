@@ -2,6 +2,9 @@
 Recognition that does not depend on what is behind the thing: dev_tools/background_check.py and its list, and the
 matching of white glyphs. How to choose the way is in docs/DEVELOPMENT.md, 按背景选识别方法.
 """
+import subprocess
+import sys
+
 import cv2
 import numpy as np
 import pytest
@@ -109,6 +112,21 @@ def test_glyph_needs_contrast(letters):
     # Nothing as light as the letters, and a search area smaller than them
     assert not letters.match_template_glyph(np.zeros((90, 200, 3), np.uint8))
     assert not letters.match_template_glyph(faint, search=(0, 0, 20, 20))
+
+
+def test_a_lower_similarity_is_for_the_background(letters, monkeypatch):
+    # Asked for by many callers for the scene in the template. A glyph half like it is another one
+    image = np.full((90, 200, 3), 228, np.uint8)
+    cv2.putText(image, 'Guess', (46, 49), cv2.FONT_HERSHEY_SIMPLEX, .7, (250,) * 3, 2, cv2.LINE_AA)
+    monkeypatch.setattr(letters, 'match_template', lambda *args, **kwargs: letters._false(similarity=0.))
+    assert .6 < letters.match_template_glyph(image, similarity=0).similarity < .85
+    assert not letters.match(image, similarity=.6)
+    assert letters.match(drawn(np.full((90, 200, 3), 228, np.uint8)), similarity=.6)
+
+
+def test_assets_alone():
+    # python -m module.config.gen came to an asset.py before module.base.button, 12-30
+    subprocess.run([sys.executable, '-c', 'import assets.base.page.asset'], cwd=env.PROJECT_ROOT, check=True)
 
 
 def test_least_channel():

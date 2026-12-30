@@ -357,7 +357,9 @@ class TemplateState:
         luma = self.match_template(image, similarity=similarity, search=search)
         if luma:
             return luma
-        glyph = self.match_template_glyph(image, similarity=similarity, search=search)
+        # A lower similarity asked for by the caller makes up for a background, the glyph has none: at .7 it is anything
+        strict = max(self.similarity if similarity is None else similarity, self.similarity)
+        glyph = self.match_template_glyph(image, similarity=strict, search=search)
         return glyph if glyph or glyph.similarity > luma.similarity else luma
 
     def match(self, image, similarity=None, colordiff=None, search=None) -> MatchResult:
