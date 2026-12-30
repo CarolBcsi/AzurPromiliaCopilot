@@ -59,6 +59,24 @@ class TestDodge:
         assert main.control_step([], approach=True) == 'approach'
 
     @image('combat/hud_xiaoyu.webp')
+    def test_no_hit_while_a_plate_is_young(self, main: Combat, clock, monkeypatch):
+        game = FakeGame(main, clock, monkeypatch, {1: 101010})
+        base = main.device.image.copy()
+        clock.tick(5.)
+        assert [main.control_guard_step(lock=lock) for lock in (False, True, True)] == ['wait', 'lockon', 'wait']
+        main.device.image = _draw_cross(base)
+        clock.tick(.25)
+        assert main.control_guard_step() == 'evade'
+        assert game.taps == ['FIGHT_LOCKON', 'FIGHT_EVADE']
+        # One that came up later: single hits, nothing is held
+        main.device.image, main.control_attack = base.copy(), 'hold'
+        actions = []
+        for _ in range(12):
+            clock.tick(.5)
+            actions.append(main.control_step([], basic=True))
+        assert set(actions) <= {'attack', 'wait', 'lockon'} and 'attack' in actions
+
+    @image('combat/hud_xiaoyu.webp')
     def test_no_dodge_of_colour(self, main: Combat, clock, monkeypatch):
         # Red and gold spots of our own skills made her dodge and counter (54 and 9 of 8,385 frames of films, none of
         # them an attack)
