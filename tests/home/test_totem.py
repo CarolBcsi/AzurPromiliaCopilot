@@ -19,12 +19,12 @@ class TestTotem:
         assert parse_cost('1万') == 10000 and parse_cost('16万') == 160000 and parse_cost('') == 0
 
     def test_steps(self):
-        # 风语 Lv1 placed, the team is 风 / 冰 / 雷: its Lv2 for 10000; 炽烈 (火) is left
+        # 风语 Lv1 placed, the team is 风 / 冰 / 雷: its Lv2 for the 1万 of the dialog; 炽烈 (火) is left
         steps = totem_steps({140002: 1, 140001: 1}, {53, 56, 58, 5}, 200000)
-        assert [(s.node.build_id, s.coin_cost) for s in steps] == [(140002, 20000)] or \
-            [s.node.build_id for s in steps] == [140002]
+        assert [(s.node.build_id, s.node.lv, s.coin_cost) for s in steps] == [(140002, 2, 10000)]
+        assert [s.coin_cost for s in totem_steps({140002: 2}, {53}, 200000)] == [20000]
         # past MaxCost nothing
-        assert totem_steps({140002: 8}, {53}, 200000) == []
+        assert totem_steps({140002: 9}, {53}, 200000) == []
 
     @image('home/totem_upgrade.webp')
     def test_dialog(self, main: Home):

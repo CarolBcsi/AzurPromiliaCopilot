@@ -78,8 +78,9 @@ def test_plan_totem_upgrades():
     assert len(recs) == 10
     fire = next(r for r in recs if r.node.build_id == 140001)
     assert fire.node.lv == 2
-    assert fire.coin_cost == 20000
-    assert fire.affordable is False
+    # what the dialog of a Lv1 totem asks for
+    assert fire.coin_cost == 10000
+    assert fire.affordable is True
     hp_totem = next(r for r in recs if r.node.build_id == 140010)
     assert hp_totem.node.lv == 1
-    assert hp_totem.affordable is True
+    assert hp_totem.coin_cost == 0

@@ -451,7 +451,10 @@ def plan_totem_upgrades(
         prev = lv_map.get(cur_lv)
         prev_val = prev.battle_stat_val if prev is not None else 0
         stat_gain = max(0, nxt.battle_stat_val - prev_val)
-        coin_cost = sum(amt for tbl, iid, amt in nxt.materials if tbl == 'currency' and iid == 103)
+        # The row of a level holds what the next one costs: the dialog of a Lv1 totem asks for 1万, the row of level 1
+        # (live, 风语图腾 on CN, 生命のトーテム on JP 12-30). Level 1 comes with the totem
+        materials = prev.materials if prev is not None else ()
+        coin_cost = sum(amt for tbl, iid, amt in materials if tbl == 'currency' and iid == 103)
         eff = round(stat_gain / max(coin_cost / 10000.0, 0.1), 2)
         if preferred and nxt.battle_stat_id in preferred:
             eff = round(eff * 1.5, 2)
