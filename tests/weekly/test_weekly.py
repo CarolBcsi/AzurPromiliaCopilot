@@ -330,6 +330,17 @@ class TestCardsOnFrames:
         image[y1:y2, x1:x2] = image[y1:y2, x1:x2][:, ::-1]
         assert self.bosses(ScreenshotDevice(image)) == ['暗焰兽']
 
+    @pytest.mark.parametrize('name, bosses', [
+        ('cn_boss_row_dark.webp', ['暗焰兽', '双翼之舞']), ('cn_boss_row_dark_end.webp', ['双翼之舞', '灾陨者'])])
+    @pytest.mark.parametrize('known', [True, False])
+    def test_dark_row_cn(self, name, bosses, known):
+        # CN 12-30: the left card of both was missed, by picture and by name
+        image = frame(name)
+        if not known:
+            x1, y1, x2, y2 = self.ART
+            image[y1:y2, x1:x2] = image[y1:y2, x1:x2][:, ::-1]
+        assert self.bosses(ScreenshotDevice(image)) == bosses
+
     def test_neither(self, clock, no_names):
         # The card is there, the boss on it stays unknown
         assert self.bosses(JpRow(clock, spoil=[self.ART])) == [None, None]
