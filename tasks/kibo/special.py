@@ -1077,15 +1077,25 @@ class SpecialWatch(SpecialRideLog):
         is_combo = getattr(self, 'is_combo', None)
         return bool(enemy.enemy_bars(self.device.image) or self.is_field_combat() or (is_combo and is_combo()))
 
-    def special_hidden_by(self):
+    def special_hidden_by(self, riding=False):
         """
+        is_special_hidden() for a proof that no special kibo is here, with the signs of a fight in which she strikes
+        nobody. 12-30: five of 17 scans went on in one and counted, the bars stood where the buttons of a fight are on
+        foot, or the enemies were out of the picture.
+
+        Args:
+            riding (bool): On the mount
+
         Returns:
-            str: Which sign of is_special_hidden() the screenshot has, for the log
+            str: What on the screenshot shows a fight, for the log, '' if nothing does
         """
         from tasks.combat import enemy
-        if enemy.enemy_bars(self.device.image):
-            return 'an HP bar'
-        return 'auto battle' if self.is_field_combat() else 'the combo counter'
+        sign = enemy.fight_sign(self.device.image, riding=riding)
+        if not sign and self.is_special_hidden():
+            sign = 'auto battle' if self.is_field_combat() else 'the combo counter'
+        if sign:
+            self._special_hidden_at = time.time()
+        return sign
 
     def is_special_marker(self):
         """
@@ -1413,8 +1423,9 @@ class SpecialWatch(SpecialRideLog):
         quiet = Timer(FIGHT_HIDES).start()
         for _ in self.loop(timeout=CLEAR_WATCH + FIGHT_HIDES):
             if self.is_in_main():
-                if self.is_special_hidden():
-                    self._special_scan_cut = self.special_hidden_by(), self.device.image
+                sign = self.special_hidden_by(riding=True)
+                if sign:
+                    self._special_scan_cut = sign, self.device.image
                     break
                 frames += 1
                 pixels = self.device.image[::24, ::24].copy()
@@ -1442,6 +1453,12 @@ class SpecialWatch(SpecialRideLog):
             self._special_scan_sign(plain)
         self.ensure_on_foot()
         if seen or short:
+            return False
+        sign = self.special_hidden_by()
+        if sign:
+            # It began on the last looks, or did not show from the mount
+            self._special_scan_cut = sign, self.device.image
+            logger.info(f'The scan counts for nothing, {sign} right after it')
             return False
         self._special_clear = (time.time(), self.minimap.plane, self.minimap.position)
         self._special_clear_plain = plain is not None

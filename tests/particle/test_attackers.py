@@ -88,7 +88,8 @@ class TestBar:
         with ui.particle_gate(CAMP):
             assert not self.look(camp)
             bars.append(1)
-            assert self.look(camp)
+            # A large one beside her is one for the fight too
+            assert self.look(camp) and ui.field_enemy_bars() == [1]
             # For a moment after it, not for good
             bars.clear()
             assert self.look(camp)
@@ -127,7 +128,7 @@ class TestBar:
         bars.append(1)
         monkeypatch.setattr(ParticleCamp.instances[CAMP.ref], 'attacks', False)
         with camp.ui.particle_gate(CAMP):
-            assert not self.look(camp)
+            assert not self.look(camp) and camp.ui.field_enemy_bars() == []
 
 
 def _turned(camp, *looks, bars=1, apart=.6, scan=True):

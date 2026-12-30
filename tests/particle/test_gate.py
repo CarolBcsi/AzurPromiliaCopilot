@@ -1082,6 +1082,48 @@ def test_the_star_of_before_is_gone_on_the_next_look(monkeypatch, kept, attacks)
     assert camp.done.count('attack') == attacks
 
 
+@pytest.mark.parametrize('clear, done, idle', [
+    # It lets go twice, for another lock-on. What is locked on may be so tall that its star is above the picture
+    (False, ['lock', 'lock'], True),
+    # Nothing special is here: it lets go before it goes to the one that was read, and strikes without a lock
+    (True, None, False)])
+def test_no_strike_while_the_star_is_not_found(monkeypatch, clear, done, idle):
+    """
+    12-30 16:45:14: a white kibo without a plate was locked on, its star was not found, and she struck for the plate of
+    another one next to the crosshair
+    """
+    camp = _Camp(monkeypatch, {OVER: READ_OWN}, None, clear=clear)
+    for module in (farm, field):
+        monkeypatch.setattr(module, 'is_lock_unseen', lambda image: True)
+    ui = camp.ui
+    with ui.particle_gate(CAMP):
+        assert [camp.looks(1, locked=True) for _ in range(3)] and ui._field_idle == idle
+        if not clear:
+            assert camp.done == done and ui._particle_why == {'locked on, no star': 3}
+            # It shows up right before the hit only
+            ui._field_own = True
+            monkeypatch.setattr(ui, 'field_kibo_plates', lambda: [])
+            assert ui.particle_last_look() == 'its own not locked on'
+        else:
+            assert camp.done[0] == 'lock' and 'attack' in camp.done
+
+
+def test_no_strike_in_a_challenge_while_the_star_is_not_found(monkeypatch):
+    unseen, taps = [True], []
+    monkeypatch.setattr(field, 'is_lock_unseen', lambda image: unseen[0])
+    ui = FieldCombat.__new__(FieldCombat)
+    ui.device = SimpleNamespace(image=None)
+    ui._field_own = True
+    ui.is_field_quiet = ui.field_start_held = lambda: False
+    ui.field_attack = lambda: taps.append('attack')
+    assert not ui.field_start([], True) and not taps
+    # The button looks like that on golden ground all the time
+    ui._field_gold = True
+    assert ui.field_start([], True) and taps == ['attack']
+    ui._field_gold, unseen[0] = False, False
+    assert ui.field_start([], True) and len(taps) == 2
+
+
 def test_a_line_of_every_visit(monkeypatch):
     camp = _Camp(monkeypatch, {OVER: READ_OWN}, STAR)
 

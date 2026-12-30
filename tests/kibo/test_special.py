@@ -817,11 +817,32 @@ class TestScan:
         assert (main._special_sign_at >= since) is bool(why) and (main.special_once is not None) is bool(why)
         assert not why or not main.is_special_clear()
 
-    def test_what_cut_it_is_told(self, main, monkeypatch):
+    @pytest.mark.parametrize('bars, pointers, banner, sign', [
+        ([EnemyBar(600, 200, 60, 5)], [], False, 'an HP bar'),
+        # An elite whose bar was under the minimap, and one that had no bar on any look (12-30 16:43, 16:15)
+        ([], [(230, 490)], False, 'an enemy out of the picture'), ([], [], True, 'the banner of a fight')])
+    @pytest.mark.parametrize('on_foot', [False, True])
+    def test_a_fight_makes_it_no_proof(self, main, monkeypatch, bars, pointers, banner, sign, on_foot):
+        """
+        On the last look from the mount, or on the first one on foot
+        """
+        looks, foot = [], []
         self.moving_pictures(main, monkeypatch)
-        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near=False: [EnemyBar(600, 200, 60, 5)])
-        assert main.special_clear_scan() is False and main._special_scan_cut[0] == 'an HP bar'
-        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near=False: [])
+        monkeypatch.setattr(main, 'ensure_on_foot', lambda: foot.append(True))
+
+        def shown(found):
+            return lambda image, **kwargs: found if (foot if on_foot else len(looks) >= 5) else type(found)()
+
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: looks.append(image))
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', shown(bars))
+        monkeypatch.setattr('tasks.combat.enemy.enemy_pointers', shown(pointers))
+        monkeypatch.setattr('tasks.combat.enemy.is_battle_banner', shown(banner))
+        since = time.time()
+        assert main.special_clear_scan() is False and not main.is_special_clear() and foot
+        assert main._special_scan_cut[0] == sign and main._special_hidden_at >= since
+        # It is over
+        for name in ('enemy_bars', 'enemy_pointers', 'is_battle_banner'):
+            monkeypatch.setattr(f'tasks.combat.enemy.{name}', lambda image, **kwargs: [])
         assert main.special_clear_scan() is True and main._special_scan_cut is None
 
     @pytest.mark.parametrize('pictures, clear', [(1, False), (4, False), (5, True)])
