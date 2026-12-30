@@ -187,11 +187,11 @@ SCAN_CAMPS = True
 SCAN_PROOF = False
 # Seconds without a fight after a plate that was not read is gone, where that scan beside the camp showed nothing
 # special (is_particle_scanned), instead of KIBO_QUIET. All of the reading stays: every plate in the picture, on this
-# look and on the one right before the hit, has to be read as an ordinary kibo. To wait longer proves nothing: on 82
-# visits of 12-28 to 12-30 another plate that is not read showed as often from the 5th to the 12th second (.13 a second)
-# as from the 3rd to the 5th (.12), and began the 20 s anew. Of the 31 visits of the last two days 10 came to a look
-# that may strike with 20 s, 13 with 8, 19 with 5, 20 with 3. The scan is what tells of a special kibo: its marker
-# showed on all 32 starts of a ride with one within 96 m (marker.py)
+# look and on the one right before the hit, has to be read as an ordinary kibo. Replayed on 82 visits of 12-28 to 12-30,
+# not yet live: another plate that is not read showed as often from the 5th to the 12th second (.13 a second) as from
+# the 3rd to the 5th (.12), and began the 20 s anew. Of the 31 visits of the last two days 10 came to a look that may
+# strike with 20 s, 13 with 8, 19 with 5, 20 with 3. What it rests on is the scan: the marker showed on all 32 starts of
+# a ride with a special kibo within 96 m, but those were 5 kibo (marker.py), and no recording has a scan that missed one
 QUIET_SCANNED = 5.
 # What plate_reading() makes of the HP bar under the 「Lv.N」 of an enemy that fights, no name
 NO_NAME = frozenset('一二三十')
