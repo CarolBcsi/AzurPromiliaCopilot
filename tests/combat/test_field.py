@@ -261,6 +261,15 @@ class TestKiboFight:
         assert main.field_fight(timeout=120) == 'none'
         assert main.inputs and all(kind == 'hold' for kind, *_ in main.inputs)
 
+    @pytest.mark.parametrize('other', [False, True])
+    def test_a_lock_on_another_one_is_let_go(self, clock, other):
+        # Its star is over no enemy of the task: no hit, and she lets go before each walk to where they may stand
+        main = field(clock, frame('combat/field_fight_off_screen'))
+        main.field_kibo_plates, main._field_lock_other = lambda: [], other
+        assert main.field_fight(timeout=60, provoke=True) == 'none'
+        taps = [''.join(kind[0] for kind, *_ in main.inputs)]
+        assert taps == ['tthttht' if other else 'ththt']
+
     def test_fight_next_to_kibo(self, clock):
         # The elite fights with a kibo plate next to the character (the plate of the night frame laid over the
         # elite frame): away from it, never a lock or an attack, then the fight is left

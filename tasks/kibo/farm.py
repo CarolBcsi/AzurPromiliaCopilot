@@ -2017,7 +2017,7 @@ class KiboFarmMixin(WalkLimitMixin):
         """
         from tasks.kibo.shiny import is_rare_name, is_shiny_name
         rare = not word and is_rare_name(name) and not is_shiny_name(name)
-        if rare and self.is_special_hidden():
+        if rare and self.is_special_unproven():
             # The only kind that may be weakened: not while a fight hides whether it has the marker of a 星彩 one
             from tasks.combat.field import SpecialNamed
             named = self.field_special_sure(SpecialNamed(name, False, bearing))
@@ -2485,6 +2485,7 @@ class KiboFarmMixin(WalkLimitMixin):
         attack = Timer(KILL_ATTACK_INTERVAL)
         # Where the plates were on the last look without a bar, when that was, and (x, y, when) of its bar
         shown, read, known, struck, anew = [plate.icon for plate in second], time.time(), None, False, 0
+        lit = False
         try:
             for _ in self.loop():
                 if limit.reached():
@@ -2533,13 +2534,21 @@ class KiboFarmMixin(WalkLimitMixin):
                     # Another one may stand there without its plate in the picture
                     anew += 1
                     if anew > KILL_LOCKS:
-                        logger.warning('Not surely the kibo that was read is locked on, no attack')
+                        logger.warning(
+                            'No attack: ' + ('the lock-on button looks lit with nothing locked on (golden ground), it '
+                                             'does not tell what is' if lit else
+                                             'nothing shows what is locked on' if lock_star(self.device.image) is None
+                                             else 'the star of lock-on is over another kibo than the one read'))
                         return self.farm_kill_unsure()
                     logger.info('Not surely the kibo that was read is locked on, let go and lock on anew')
                     self.field_tap(FIGHT_LOCKON)
                     for _ in self.loop(timeout=KILL_LOCK_SECONDS):
                         if not is_lockon_active(self.device.image):
+                            lit = False
                             break
+                    else:
+                        # Let go and still lit
+                        lit = True
                     self.field_tap(FIGHT_LOCKON)
                     attack.reset()
                     continue

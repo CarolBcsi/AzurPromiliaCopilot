@@ -175,7 +175,7 @@ def _is_pointer(white, x, y, inside, around):
 @once_a_picture
 def enemy_pointers(image):
     """
-    Where an enemy that fights her is out of the picture. 15 ms, not for each look of a fight
+    Where an enemy that fights her is out of the picture. 2 to 17 ms, the more of the ellipse is white the longer
 
     Args:
         image (np.ndarray): Screenshot in RGB
@@ -183,8 +183,15 @@ def enemy_pointers(image):
     Returns:
         list[tuple[int, int]]: Of each pointer on the screen, its middle. One may be there twice, next to itself
     """
-    white, found = image.min(axis=2), []
+    red, green, blue = cv2.split(image)
+    white, found = cv2.min(cv2.min(red, green), blue), []
+    # What is taken below has 3x3 white px or is white nearly all over. Most of the ellipse is neither, not looked at
+    bright = cv2.compare(white, POINTER_WHITE, cv2.CMP_GE)
+    spots = cv2.erode(bright, np.ones((3, 3), np.uint8))
     for (x1, y1, x2, y2), turned, inside, around in _pointers():
+        if not cv2.hasNonZero(spots[y1:y2, x1:x2]) and (
+                cv2.countNonZero(bright[y1:y2, x1:x2]) < POINTER_INSIDE * inside.sum()):
+            continue
         _, similarity, _, (x, y) = cv2.minMaxLoc(
             cv2.matchTemplate(white[y1:y2, x1:x2], turned, cv2.TM_CCOEFF_NORMED))
         if similarity < POINTER_WEAK:

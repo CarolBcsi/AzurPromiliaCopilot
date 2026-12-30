@@ -1397,8 +1397,12 @@ def test_what_is_locked_on_is_the_kibo_that_was_read(monkeypatch, stars, result,
 
     monkeypatch.setattr(hunt.kibo, 'is_farm_kill_locked', look)
     monkeypatch.setattr(farm_module, 'KILL_LOCK_SECONDS', 0.)
+    lines = []
+    monkeypatch.setattr(farm_module.logger, 'warning', lines.append)
     assert hunt.kill() == result and hunt.done[:len(done)] == done
     assert result == 'killed' or 'strike' not in hunt.done
+    # The button stays lit here whatever is tapped, as on golden ground: the log says why nothing is struck
+    assert any('golden ground' in line for line in lines) is (result != 'killed')
 
 
 def test_a_plain_kibo_is_struck_until_it_is_gone(monkeypatch):

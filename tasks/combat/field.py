@@ -211,6 +211,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_starting = False
     # If a plate on the last look is surely that of an enemy of the task (PlateGate.own)
     _field_own = False
+    # If the star of lock-on is not over the plate of an enemy of the task on the last look
+    _field_lock_other = False
     # When a kibo was last seen by field_fight()
     _field_kibo_at = 0.
     # The same for a special kibo alone
@@ -1649,6 +1651,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 dx, dy, duration = WALK_SPIRAL[holds]
                 holds += 1
                 self.device.stuck_record_clear()
+                if locked and self._field_lock_other:
+                    # field_lock_on() keeps a lock whose star shows: let go, else it stays on the wrong one
+                    logger.info('The star of lock-on is not over an enemy of the task, no hit: let go, look elsewhere')
+                    self.field_tap(FIGHT_LOCKON)
                 self.field_search_walk(dx, dy, min(duration, 2.5))
                 locked = False
                 engage = Timer(3.5 + LOCK_SECONDS if provoke else 6, count=2 if provoke else 3).start()
@@ -1946,12 +1952,12 @@ class FieldWorldGuard:
             if named is None:
                 logger.info('The name of a special kibo was read once and not again, nothing is hit here')
                 return None
-        if not named.word and not is_shiny_name(named.name) and self.is_special_hidden():
+        if not named.word and not is_shiny_name(named.name) and self.is_special_unproven():
             if not self.field_leave_combat():
                 logger.warning(f'{named.name}: the fight beside it does not end, it is left')
                 return None
             marker = self.special_after_fight() is not None
-            if not marker and self.is_special_hidden():
+            if not marker and self.is_special_unproven():
                 logger.warning(f'{named.name}: a fight hides whether it has a marker, it is left')
                 return None
             named = replace(named, name='SPECIAL' if marker else named.name, word=marker, bearing=None)
