@@ -14,8 +14,9 @@ from assets.freebies.asset import (
 from module.config.config import Config
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_codex, page_event, page_journey, page_menu, page_shop
-from tasks.freebies.event import EVENT_CONTENT, EVENT_TAB_LIST
+from tasks.freebies.event import EVENT_CONTENT, EVENT_TAB_DOTS, EVENT_TAB_LIST
 from tasks.freebies.freebies import Freebies
+from tasks.freebies.notice import red_dots
 from tasks.freebies.shop import FREE_CLAIM_TEXT, SHOP_DIALOG_CONFIRM, SHOP_PACK_TRIES
 from tests.sim import GuardDevice
 
@@ -35,6 +36,15 @@ class TestEvent:
         # The hub has 前往 buttons only, one with a red dot, nothing to claim
         assert main.event_claim_buttons() == []
         assert [title for title, _ in main.event_tabs()] == ['小小侠客养成记', '花会缘结之约', '新芽初萌之旅']
+
+    @image('freebies/event.webp')
+    def test_no_dot_on_a_red_banner(self, main: Freebies):
+        # JP live 12-30: a blob of the banner of the opened tab was taken for the dot of another tab, 20 s for nothing
+        main.device.image = main.device.image.copy()
+        main.device.image[348:400, 40:320] = (205, 145, 148)
+        main.device.image[357:370, 219:232] = (215, 120, 124)
+        assert (225, 363) in red_dots(main.device.image, EVENT_TAB_DOTS)
+        assert [title for title, _ in main.event_tabs()] == ['小小侠客养成记', '新芽初萌之旅']
 
     @image('freebies/event.webp')
     def test_tab_unvisited(self, main: Freebies):
