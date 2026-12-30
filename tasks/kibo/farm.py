@@ -2156,10 +2156,15 @@ class KiboFarmMixin(WalkLimitMixin):
             names += [n for n in (sp.cn, sp.jp) if n]
         return tuple(names)
 
-    def farm_plates_plain(self, names):
+    def farm_plates_plain(self, names, first=False):
         """
         Every kibo plate on this screenshot reads as a plain kibo of `names` (shiny.name_is_plain: name and glyph
         width) without the word SPECIAL above it, and there is at least one.
+
+        Args:
+            names (tuple[str, ...]): farm_plain_names()
+            first (bool): Before the first strike, also what shows through the sprint button (shiny.sprint_plates()).
+                Not in the fight: its effects have the colours of the word
 
         Returns:
             list[KiboPlate] | None: The plates, None if a plate is not surely plain or there is none.
@@ -2167,9 +2172,11 @@ class KiboFarmMixin(WalkLimitMixin):
                 the one plate that is not read, if something of the HUD or the edge of the picture is over it
         """
         from tasks.kibo.plate import plate_scale
-        from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width, plate_word
+        from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width, plate_word, sprint_plates
         image, self._farm_plate_special, self._farm_plate_hidden = self.device.image, None, None
         plates = self.farm_kill_plates()
+        if first:
+            plates += sprint_plates(image)
         if not plates:
             return None
         for plate in plates:
@@ -2210,7 +2217,7 @@ class KiboFarmMixin(WalkLimitMixin):
             list[KiboPlate] | None: As farm_plates_plain(), of the new view after a turn
         """
         unread_at = self.kibo_unread_at
-        plates, hidden = self.farm_plates_plain(names), self._farm_plate_hidden
+        plates, hidden = self.farm_plates_plain(names, first=True), self._farm_plate_hidden
         if hidden is None or self._farm_uncovered:
             return plates
         from tasks.kibo.plate import plate_scale
@@ -2261,7 +2268,7 @@ class KiboFarmMixin(WalkLimitMixin):
         if not turn.seen:
             return None, 'the turn did not come'
         self.device.screenshot()
-        first, held = self.farm_plates_plain(names), self._farm_uncover_held(start)
+        first, held = self.farm_plates_plain(names, first=True), self._farm_uncover_held(start)
         if first is None or held:
             return None, held or self._farm_uncover_unread()
         # The word SPECIAL comes a moment after its plate, and the turn brought plates that were not in the picture
@@ -2273,7 +2280,7 @@ class KiboFarmMixin(WalkLimitMixin):
         self.special_look(interval=0., fight=True)
         if held := self._farm_uncover_held(start):
             return None, held
-        plates = self.farm_plates_plain(names)
+        plates = self.farm_plates_plain(names, first=True)
         if plates is None:
             return None, self._farm_uncover_unread()
         return self._farm_uncover_found(hidden, beside, turn.degrees, first, plates)
@@ -2462,7 +2469,7 @@ class KiboFarmMixin(WalkLimitMixin):
             # Both looks are at the same view
             first = second
             self.device.screenshot()
-            second = self.farm_plates_plain(names)
+            second = self.farm_plates_plain(names, first=True)
         if second is None or len(second) != len(first) or self.farm_special_near():
             return self.farm_kill_unsure()
         if held := self.farm_kill_missed(second, names):
@@ -2473,7 +2480,7 @@ class KiboFarmMixin(WalkLimitMixin):
         quiet = Timer(2, count=4)
         attack = Timer(KILL_ATTACK_INTERVAL)
         # Where the plates were on the last look without a bar, when that was, and (x, y, when) of its bar
-        shown, read, known = [plate.icon for plate in second], time.time(), None
+        shown, read, known, struck = [plate.icon for plate in second], time.time(), None, False
         try:
             for _ in self.loop():
                 if limit.reached():
@@ -2483,7 +2490,7 @@ class KiboFarmMixin(WalkLimitMixin):
                     return self.farm_kill_unsure()
                 image, now = self.device.image, time.time()
                 plates = self.farm_kill_plates()
-                if plates and self.farm_plates_plain(names) is None:
+                if plates and self.farm_plates_plain(names, first=not struck) is None:
                     logger.warning('A plate not surely plain in the fight, attacks stop')
                     return self.farm_kill_unsure()
                 # Those beside her too, half under the minimap
@@ -2520,6 +2527,7 @@ class KiboFarmMixin(WalkLimitMixin):
                     return held
                 if not self.is_picture_late():
                     self.field_attack(taps=1)
+                    struck = True
                     attack.reset()
         finally:
             self.control_release()

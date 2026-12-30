@@ -27,7 +27,8 @@ from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
 from tasks.kibo.plate import PLATE_READ_MOST, KiboPlate, guard_levels, guard_missed, guard_plates, plate_scale
 from tasks.kibo.shiny import (
-    PROOF_ORDINARY, WORD_SECONDS, enemy_proof, is_rare_name, is_shiny_name, plate_ordinary, plate_word, unproven_strict)
+    PROOF_ORDINARY, WORD_SECONDS, enemy_proof, is_rare_name, is_shiny_name, plate_ordinary, plate_word, sprint_plates,
+    unproven_strict)
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import bearing
@@ -318,10 +319,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Returns:
             list[KiboPlate]: Kibo name plates around the character on this screenshot (tasks/kibo/plate.py), with or
                 without the icon a species gets with its first catch. A creature that is not fighting: the plate of a
-                kibo enemy gives way to its HP bar once it fights
+                kibo enemy gives way to its HP bar once it fights. Before a fight also one that only shows through
+                the sprint button, sprint_plates()
         """
         self._field_own = False
-        return self.field_plates_shown(starting=self._field_starting)
+        shown = self.field_plates_shown(starting=self._field_starting)
+        return shown + sprint_plates(self.device.image) if self._field_starting else shown
 
     def field_plates_shown(self, starting=True):
         """
@@ -527,6 +530,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if self.field_special_now():
             self._field_kibo_at = self._field_special_at = time.time()
             return 'special'
+        # On the picture of the hit itself, the next look turns to it
+        if sprint_plates(self.device.image):
+            logger.info('Under the sprint button may be the word SPECIAL, another look before the first hit')
+            return 'word'
         return ''
 
     def field_missed_look(self, known, reads=None):

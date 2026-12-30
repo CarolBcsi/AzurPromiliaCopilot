@@ -35,8 +35,10 @@ GLOW_SHARE = 0.18
 GLOW_CANDIDATES = 4
 # Where a plate can be, without the HUD. Of 83 pictures of a fight that show the word (12-23) it was read on 66: it was
 # not looked for near the top and the left edge (10), and the glow beside the skill buttons took the places (4). With
-# both it is read on 80, the last three are under a flash or another icon
-PLATE_AREA = (170, 30, 1110, 600)
+# both it is read on 80, the last three are under a flash or another icon. Up to y 10: on 2700 pictures (12-22 to 12-30)
+# the rows above 30 bring the word of six more (y 6 to 19) and nothing that is none. All of the 437 before are still
+# among the GLOW_CANDIDATES, and it takes no longer: .75 places a picture as before
+PLATE_AREA = (170, 10, 1110, 600)
 # px read around the glow, and how much larger
 READ_REACH = (75, 32)
 READ_SCALE = 3
@@ -124,13 +126,14 @@ def is_special_word(text):
     return same >= 4 and 2 * same / (len(text) + len(WORD)) >= 0.6
 
 
-def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE, star=False):
+def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE, star=False, scales=GLOW_SCALES):
     """
     Args:
         image: Screenshot, RGB
         area (tuple): Where to look
         share (float): Of both ends that has to be coloured
         star (bool): If it shows star-link mode, not the world HUD
+        scales (tuple): Sizes to look for
 
     Returns:
         list[tuple[int, int]]: Points with teal to the left and purple to the right, best first
@@ -140,7 +143,7 @@ def glow_candidates(image, area=PLATE_AREA, share=GLOW_SHARE, star=False):
     teal = cv2.inRange(hsv, *TEAL).astype(np.float32) / 255
     purple = cv2.inRange(hsv, *PURPLE).astype(np.float32) / 255
     best = np.zeros(teal.shape, np.float32)
-    for scale in GLOW_SCALES:
+    for scale in scales:
         reach = int(GLOW_REACH * scale)
         if teal.shape[1] <= reach * 2:
             continue
