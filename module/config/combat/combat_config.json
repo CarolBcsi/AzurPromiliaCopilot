@@ -940,6 +940,14 @@
         "ge": 0,
         "le": 20000
       },
+      "AttackFirst": {
+        "task": "ParticleFarm",
+        "group": "ParticleFarm",
+        "arg": "AttackFirst",
+        "dt": "select",
+        "value": "only",
+        "option": ["prefer", "only", "any"]
+      },
       "TimeLimit": {
         "task": "ParticleFarm",
         "group": "ParticleFarm",

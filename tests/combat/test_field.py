@@ -261,6 +261,15 @@ class TestKiboFight:
         assert main.field_fight(timeout=120) == 'none'
         assert main.inputs and all(kind == 'hold' for kind, *_ in main.inputs)
 
+    @pytest.mark.parametrize('other', [False, True])
+    def test_a_lock_on_another_one_is_let_go(self, clock, other):
+        # Its star is over no enemy of the task: no hit, and she lets go before each walk to where they may stand
+        main = field(clock, frame('combat/field_fight_off_screen'))
+        main.field_kibo_plates, main._field_lock_other = lambda: [], other
+        assert main.field_fight(timeout=60, provoke=True) == 'none'
+        taps = [''.join(kind[0] for kind, *_ in main.inputs)]
+        assert taps == ['tthttht' if other else 'ththt']
+
     def test_fight_next_to_kibo(self, clock):
         # The elite fights with a kibo plate next to the character (the plate of the night frame laid over the
         # elite frame): away from it, never a lock or an attack, then the fight is left
@@ -629,6 +638,45 @@ class TestKiboFight:
         assert len(turns) == (behind or 2)
         # Nothing is pressed from the first turn on
         assert turns[0] == len(main.inputs) and not main._control_held
+
+    @pytest.mark.parametrize('said, result', [
+        (['wait'] * 3 + ['fight'], 'timeout'), (['wait'] * 3 + ['leave'], 'left'), (['fight'], 'timeout')])
+    def test_a_task_may_tell_who_is_behind_her(self, clock, said, result):
+        """field_turned_look(): looks without a hit, then on with the fight. Here its enemies stay for good"""
+        main, turns = self.round_look(clock, 1)
+        said, pressed = list(said), []
+        main.field_turned_look = lambda bars: (pressed.append(len(main.inputs)), said.pop(0))[1]
+        assert main.field_fight(timeout=60) == result and not said
+        assert set(pressed) == {turns[0]} and (len(main.inputs) > turns[0]) is (result != 'left')
+
+    @pytest.mark.parametrize('hp, result', [([.9], 'left'), ([.05, .9], 'left'), ([.9, .05], 'retreat')])
+    def test_low_hp_while_that_is_not_known(self, clock, hp, result):
+        main, turns = self.round_look(clock, 1)
+        hp, retreats, asked = list(hp), [], []
+        main.is_hp_bar = lambda: bool(asked)
+        main.hp_ratio = lambda: hp.pop(0) if len(hp) > 1 else hp[0]
+        main.field_turned_look = lambda bars: (asked.append(1), 'wait' if len(asked) < 9 else 'leave')[1]
+        main.field_retreat = lambda: retreats.append(1)
+        assert main.field_fight(timeout=60) == result
+        # The second low look, and nothing pressed
+        assert (len(asked), len(retreats)) == ((3, 1) if result == 'retreat' else (9, 0))
+        assert len(main.inputs) == turns[0]
+
+    @pytest.mark.parametrize('hp, result, looks', [(.9, 'none', 5), (.05, 'retreat', 2)])
+    def test_she_stands_still_after_a_bar(self, clock, hp, result, looks):
+        """field_bar_stay(): not one step to start a fight, also after FIELD_ENGAGE"""
+        calm = frame('combat/field_fight_off_screen')
+        main = field(clock, lambda: calm)
+        asked, started, retreats = [], [], []
+        main.FIELD_LOOKS = 1
+        main.field_bar_stay = lambda: (asked.append(1), clock.sleep(3.), len(asked) <= 5)[-1]
+        main.field_start = lambda plates, locked: started.append(len(asked))
+        main.field_look_on = lambda: started.append(len(asked)) or False
+        main.field_retreat = lambda: retreats.append(1)
+        main.is_hp_bar, main.hp_ratio = lambda: True, lambda: hp
+        assert main.field_fight(timeout=60, provoke=True) == result
+        assert len(retreats) == (result == 'retreat')
+        assert not main.inputs and all(number > 5 for number in started) and len(asked) >= looks
 
     @pytest.mark.parametrize('taken, looks', [([False, True, True], 3), ([False] * 9, 4)])
     def test_a_turn_that_was_not_taken_is_no_look(self, clock, taken, looks):

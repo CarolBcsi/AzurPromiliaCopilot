@@ -46,6 +46,7 @@ from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, HIGH_LOOK, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights,
     camp_reborn, figure_species, near_camps, near_world_boss, only_found, species_around)
 from tasks.kibo.walk_limit import DETOUR, ON_FOOT, TELEPORT_SECONDS, WalkLimitMixin
+from tasks.map.control.lockon import is_lockon_active, lock_star
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, MapRegion, Teleport
 from tasks.map.route.record import next_daily_reset
@@ -158,6 +159,10 @@ KILL_ATTACK_INTERVAL = 0.35
 # measured yet, the log tells both
 KILL_BAR_PX = 160
 KILL_BAR_SECONDS = 1.5
+# Times it locks on anew because not the kibo that was read has the star of lock-on, and seconds the button takes to
+# go off
+KILL_LOCKS = 2
+KILL_LOCK_SECONDS = .5
 # A plate behind a button that the view was turned to is found again within so many px of where the turn puts it: in the
 # middle 25 recorded turns were off by 48 px in y alone
 UNCOVER_PX = 100
@@ -2054,7 +2059,7 @@ class KiboFarmMixin(WalkLimitMixin):
         """
         from tasks.kibo.shiny import is_rare_name, is_shiny_name
         rare = not word and is_rare_name(name) and not is_shiny_name(name)
-        if rare and self.is_special_hidden():
+        if rare and self.is_special_unproven():
             # The only kind that may be weakened: not while a fight hides whether it has the marker of a 星彩 one
             from tasks.combat.field import SpecialNamed
             named = self.field_special_sure(SpecialNamed(name, False, bearing))
@@ -2483,7 +2488,6 @@ class KiboFarmMixin(WalkLimitMixin):
         """
         from tasks.combat.enemy import enemy_bars
         from tasks.combat.field import FIGHT_LOCKON
-
         from tasks.kibo.shiny import PROOF_ORDINARY, enemy_proof
 
         names = self.farm_plain_names(spot)
@@ -2522,7 +2526,8 @@ class KiboFarmMixin(WalkLimitMixin):
         quiet = Timer(2, count=4)
         attack = Timer(KILL_ATTACK_INTERVAL)
         # Where the plates were on the last look without a bar, when that was, and (x, y, when) of its bar
-        shown, read, known, struck = [plate.icon for plate in second], time.time(), None, False
+        shown, read, known, struck, anew = [plate.icon for plate in second], time.time(), None, False, 0
+        lit = False
         try:
             for _ in self.loop():
                 if limit.reached():
@@ -2567,12 +2572,49 @@ class KiboFarmMixin(WalkLimitMixin):
                 if held := self.farm_kill_missed(plates, names):
                     logger.warning('A plate was overlooked in the fight, attacks stop')
                     return held
+                if known is None and not self.is_farm_kill_locked(plates):
+                    # Another one may stand there without its plate in the picture
+                    anew += 1
+                    if anew > KILL_LOCKS:
+                        logger.warning(
+                            'No attack: ' + ('the lock-on button looks lit with nothing locked on (golden ground), it '
+                                             'does not tell what is' if lit else
+                                             'nothing shows what is locked on' if lock_star(self.device.image) is None
+                                             else 'the star of lock-on is over another kibo than the one read'))
+                        return self.farm_kill_unsure()
+                    logger.info('Not surely the kibo that was read is locked on, let go and lock on anew')
+                    self.field_tap(FIGHT_LOCKON)
+                    for _ in self.loop(timeout=KILL_LOCK_SECONDS):
+                        if not is_lockon_active(self.device.image):
+                            lit = False
+                            break
+                    else:
+                        # Let go and still lit
+                        lit = True
+                    self.field_tap(FIGHT_LOCKON)
+                    attack.reset()
+                    continue
                 if not self.is_picture_late():
                     self.field_attack(taps=1)
                     struck = True
                     attack.reset()
         finally:
             self.control_release()
+
+    def is_farm_kill_locked(self, plates):
+        """
+        Args:
+            plates (list[KiboPlate]): On this screenshot, all of them plain
+
+        Returns:
+            bool: If what is locked on is under one of them. With nothing locked on too: a strike goes to the one ahead
+        """
+        from tasks.kibo.plate import plate_over
+        image = self.device.image
+        if not is_lockon_active(image):
+            return True
+        star = lock_star(image)
+        return star is not None and any(plate_over(image, plate, star) < math.inf for plate in plates)
 
     def farm_kill_allowed(self, names):
         """

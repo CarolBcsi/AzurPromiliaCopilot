@@ -1270,7 +1270,7 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: [plain])
         # The first attack ends it
         monkeypatch.setattr(kibo, 'farm_special_near', lambda: bool(attacks))
-        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near: [EnemyBar(600, 300, 60, 6)])
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near, **kw: [EnemyBar(600, 300, 60, 6)])
         monkeypatch.setattr(kibo, 'farm_kill_plates', lambda: [])
         monkeypatch.setattr(kibo, 'special_clear_scan', lambda: True)
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
@@ -1340,7 +1340,7 @@ class Hunt:
         monkeypatch.setattr('tasks.combat.field.guard_missed', self.overlooked)
         monkeypatch.setattr('tasks.combat.field.save_frame', lambda *args, **kwargs: '')
         monkeypatch.setattr('tasks.combat.field.plate_scale', lambda image, plate: plate.scale)
-        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near: self.bars)
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near, riding=False: self.bars)
         # The one at the top is read as nothing, its name is cut off
         monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '' if plate is self.TOP else '小浮蝶')
         monkeypatch.setattr('tasks.kibo.shiny.plate_name_width', lambda image, plate: 36)
@@ -1375,6 +1375,34 @@ class Hunt:
 
 
 PLAIN, BARE, GONE = ([Hunt.PLATE], []), ([], [Hunt.BAR]), ([], [])
+
+
+@pytest.mark.parametrize('stars, result, done', [
+    # On its star, at the second lock-on
+    ([(620, 420)], 'killed', ['scan', 'lock', 'strike', 'strike']),
+    ([None, (900, 300), (620, 420)], 'killed', ['scan'] + ['lock'] * 5 + ['strike']),
+    # Another one without a plate is locked on each time, or the star is not found: a card
+    ([(900, 300)] * 9, 'unsure', ['scan'] + ['lock'] * 5), ([None] * 9, 'unsure', ['scan'] + ['lock'] * 5)])
+def test_what_is_locked_on_is_the_kibo_that_was_read(monkeypatch, stars, result, done):
+    hunt = Hunt(monkeypatch, [PLAIN] * 8 + [BARE] * 3 + [GONE] * 6)
+    star = [None]
+    monkeypatch.setattr(farm_module, 'is_lockon_active', lambda image: True)
+    monkeypatch.setattr(farm_module, 'lock_star', lambda image: star[0])
+    monkeypatch.setattr('tasks.kibo.plate.plate_over', lambda image, plate, at: 0. if at == (620, 420) else math.inf)
+    locked = hunt.kibo.is_farm_kill_locked
+
+    def look(plates):
+        star[0] = stars.pop(0) if stars else (620, 420)
+        return locked(plates)
+
+    monkeypatch.setattr(hunt.kibo, 'is_farm_kill_locked', look)
+    monkeypatch.setattr(farm_module, 'KILL_LOCK_SECONDS', 0.)
+    lines = []
+    monkeypatch.setattr(farm_module.logger, 'warning', lines.append)
+    assert hunt.kill() == result and hunt.done[:len(done)] == done
+    assert result == 'killed' or 'strike' not in hunt.done
+    # The button stays lit here whatever is tapped, as on golden ground: the log says why nothing is struck
+    assert any('golden ground' in line for line in lines) is (result != 'killed')
 
 
 def test_a_plain_kibo_is_struck_until_it_is_gone(monkeypatch):

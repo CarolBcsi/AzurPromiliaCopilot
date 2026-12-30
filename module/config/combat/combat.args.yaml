@@ -402,6 +402,11 @@ ParticleFarm:
     Target:
       value: 0
       range: 0~20000
+    # Camps whose kibo begin the fight by themselves, nothing is struck first there. prefer: before all others; only: no
+    # others; any: as they come. 35 of the 326 groups of camps, none of them with wood or light
+    AttackFirst:
+      value: only
+      option: [ prefer, only, any ]
     # Minutes a run may take
     TimeLimit:
       value: 30
