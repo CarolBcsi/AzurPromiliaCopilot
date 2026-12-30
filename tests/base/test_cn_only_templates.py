@@ -28,8 +28,6 @@ combat/state/COMBAT_TAKEOVER 玩家接管
 explore/MG_BOWLING_LEAVE 放弃挑战
 explore/MG_BOWLING_LEAVE_CHECK 重新挑战
 explore/MG_CHALLENGE_CHECK 挑战目标
-explore/MG_CLOUD_PAUSED 挑战已暂停
-explore/MG_CLOUD_RESUME 继续挑战
 explore/MG_MUSIC_END 结束挑战
 explore/MG_MUSIC_RESULT_END 结束挑战
 explore/MG_MUSIC_RESUME 继续游戏
@@ -48,9 +46,6 @@ freebies/SHOP_DAY_CLAIM 可领取
 freebies/SIGNIN_CHECK 的礼赠
 freebies/SURVEY_CHECK 奇波侦查队
 grow/gear/STAR_FILL_CHECK 补齐材料
-grow/gear/STAR_RANK_UP 临阶
-grow/gear/STAR_RANK_UP_CHECK 临阶预览
-grow/gear/STAR_RANK_UP_CONFIRM 临阶
 grow/kibo/FEED_REFUND 材料返还
 grow/level/LEVEL_CAPPED 星识等级30可
 home/fruit/CROP_ERADICATE 铲除
@@ -58,8 +53,6 @@ home/hatch/HATCH_CARD_SHORT 当前选择的星结卡不足
 home/produce/PRODUCE_LOCKED 前往查看
 home/scene/BUILD_CHECK 建造模式
 home/scene/EXPAND_SUBMIT 提交
-home/scene/FARM_GUIDE_CLOSE 关闭
-home/tech/MENU_GOTO_TECH 心得
 home/totem/TOTEM_CANCEL 取消
 home/totem/TOTEM_UPGRADE 升级
 kibo_grow/EVOLVE_CHECK 奇波成长
@@ -71,7 +64,6 @@ kibo_grow/MUTATION_REPLACE 突变不可逆转，请谨慎选择
 kibo_grow/MUTATION_RESULT 因子突变
 kibo_grow/VEIN_BREAK 源脉蜕变
 kibo_grow/VEIN_LEVEL 前往升级
-kiboduel/DUEL_GOTO_CENTER 奇波对决中
 kiboduel/DUEL_MAP_GUIDE_DESELECT 请取消选择这位对决者
 particle/PICKER_CHECK 选择使用的原料
 story/STORY_SUMMARY_CHECK 剧情梗概

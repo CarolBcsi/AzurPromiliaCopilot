@@ -6,7 +6,7 @@ import pytest
 from module.config.config_file import ConfigFile
 from tasks.combat.keywords import CharacterKit
 from tasks.tool import team as team_module
-from tasks.tool.team import TeamSet, combat_pending, combat_slot, kibo_taken
+from tasks.tool.team import TeamSet, combat_pending, combat_slot
 from tasks.tool.team_plan import combat_squad, plan_squads, profile_of
 
 # The roster TeamSet read on 2026-12-12
@@ -46,13 +46,6 @@ def test_the_combat_preset_is_the_squad_after_the_growth_squads():
     assert combat_slot(3) == 4
     assert combat_slot(1) == 2
     assert combat_slot(9) == 4
-
-
-def test_the_kibo_of_the_other_squads_are_kept_away():
-    state = {'kibo': {'1': {'涂山小玉': '森彩灵蝶', '米砂': None}, '2': {'末音': '乐乐蛙', '莉莉': '乐乐蛙'},
-                      '3': {'末音': '音霸蛙'}}}
-    assert sorted(kibo_taken(state, 3)) == ['乐乐蛙', '乐乐蛙', '森彩灵蝶']
-    assert kibo_taken({}, 3) == []
 
 
 class FakeTeam:

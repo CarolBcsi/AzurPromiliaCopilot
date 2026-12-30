@@ -68,6 +68,10 @@ FARM_GUIDE_CLOSE = Asset(
             area=(600, 620, 676, 642), color=(63, 71, 70)
             # source='~farm_guide.webp'
         ),
+        Template(
+            lang='jp', area=(608, 620, 672, 645), color=(79, 86, 86)
+            # source='~jp_guide_card_last.webp'
+        ),
     )
 )
 # Homestead scene, the pill 耕作模式 inside a buildable area

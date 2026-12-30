@@ -1,4 +1,5 @@
 import cv2
+import numpy as np
 from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -20,6 +21,9 @@ from tasks.freebies.survey import SurveyReward
 # the label centre is 9 px below the dot. The selected tab is a large banner, its dot sits at x ~290 (EVENT_TAB_DOT):
 # the banner may be red itself, so not by its colour (栗栗花的大计划, live 12-26).
 EVENT_TAB_DOTS = (205, 90, 245, 640)
+# A red banner gives a blob as small as a dot now and then (JP live 12-30: リリカの大作戦 was opened twice). Told
+# apart by the red over the green of the row left of it: the paper of the other tabs 0, the banner 48 or more
+EVENT_BANNER_RED = 25
 # The tab list, dragged on the column of the labels by ~300 px
 EVENT_TAB_LIST = DragList('EVENT_TAB_LIST', area=(20, 100, 300, 600), drag_vector=(0.55, 0.65),
                           drag_area=(140, 200, 160, 540))
@@ -92,6 +96,9 @@ class EventReward(SurveyReward):
         """
         tabs = []
         for _, y in red_dots(self.device.image, EVENT_TAB_DOTS):
+            row = crop(self.device.image, (100, y - 12, 205, y + 3)).astype(np.int16)
+            if np.median(row[..., 0] - row[..., 1]) > EVENT_BANNER_RED:
+                continue
             title = Ocr((75, y - 5, 215, y + 23), name='OCR_EVENT_TAB').ocr_single_line(self.device.image)
             tabs.append((title, ClickButton((60, y - 5, 215, y + 23), name='EVENT_TAB')))
         return tabs

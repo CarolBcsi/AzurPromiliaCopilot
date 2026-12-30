@@ -56,7 +56,7 @@ from tasks.planner.model import AVATAR
 from tasks.planner.scan import fold_name, kit_name, match_non_avatar_kit
 from tasks.tool import team_picker
 from tasks.tool.team_guide import Owned, explain, guide_assign, guide_targets
-from tasks.tool.team_kibo import kibo_assign, prefer_kibo
+from tasks.tool.team_kibo import kibo_assign
 from tasks.tool.team_plan import (
     SQUAD_SIZE, average_level, combat_squad, later_squads, plan_squads, strongest_squad)
 
@@ -122,6 +122,11 @@ OCR_TEAM_CELLS_NARROW = [cell_ocrs(30, 27, 51, 'OCR_TEAM_SHORT'), cell_ocrs(37, 
 # One kibo serves in several presets of the squad list at once (KiboSkill 12-19 live; the list shows the kibo of
 # every squad and a tap takes it without asking, 12-21), see plan_all
 KIBO_SHARE = True
+# The combat preset changes between the strongest trio and the second team of 日渡尘影. A trio that comes back gets the
+# kibo it had without a look at every house (20 houses took 3 to 9 minutes, 12-23..30), for so many days. Then they
+# are chosen again: others were caught and raised since
+KIT_DAYS = 7
+KITS_MAX = 4
 # Kibo on the leveling queue at most (team.json kibo_targets): raising one costs a lot of kibo EXP
 QUEUE_MAX = 3
 # Backups of the squads' kibo kept in config/<name>.team_backup.json
@@ -366,10 +371,37 @@ def find_kept(pool: Sequence[Owned], name: str, level: int, used: set) -> Option
     return min(same, key=lambda k: (abs(k.level - level), k.key))
 
 
-def kibo_taken(state: dict, slot: int) -> List[str]:
-    """Kibo the other squads hold (one entry per kibo), kept away from the combat preset so it takes none of theirs."""
-    return [k for index, squad in (state.get('kibo') or {}).items() if str(index) != str(slot)
-            for k in (squad or {}).values() if k]
+def kit_key(names: Iterable[str]) -> str:
+    """The combat preset remembers the kibo of a trio whatever slot each member stands in"""
+    return ' · '.join(sorted(names))
+
+
+def kits_with(combat: dict, names: Sequence[str], worn: Dict[str, Optional[Owned]]) -> Dict[str, dict]:
+    """
+    The remembered kibo of the trios (team file combat.kits: member -> species, level, house, row, col) with the ones
+    `names` carry now. A trio with a member without a kibo, or with one whose place is not known, is not remembered:
+    its kibo are chosen from all houses again when it comes back.
+    """
+    kits = {k: v for k, v in (combat.get('kits') or {}).items() if k != kit_key(names)}
+    if all(worn.get(n) is not None and worn[n].house for n in names):
+        kits[kit_key(names)] = {'time': int(time.time()), 'kibo': {
+            n: [worn[n].name, worn[n].level, *worn[n].key] for n in names}}
+    newest = sorted(kits, key=lambda k: kits[k].get('time') or 0)[-KITS_MAX:]
+    return {k: kits[k] for k in newest}
+
+
+def kit_remembered(combat: dict, names: Sequence[str], taken: Sequence[Tuple[str, int]] = ()) -> Dict[str, Owned]:
+    """
+    The kibo these three carried when they were the combat preset last, {} if that is KIT_DAYS ago or unknown, or if
+    one of them is a kibo that is not to be used (`taken`: species, level)
+    """
+    kit = (combat.get('kits') or {}).get(kit_key(names)) or {}
+    if time.time() - (kit.get('time') or 0) > KIT_DAYS * 86400:
+        return {}
+    kibo = kit.get('kibo') or {}
+    if any(n not in kibo or tuple(kibo[n][:2]) in taken for n in names):
+        return {}
+    return {n: Owned(house, row, col, name, level) for n in names for name, level, house, row, col in [kibo[n]]}
 
 
 def team_planned(config_name: str) -> bool:
@@ -1217,11 +1249,61 @@ class TeamSet(World):
             out.append((names.get(species, ''), level))
         return out
 
-    def team_kibo_put(self, slot: int, kibo: Owned) -> bool:
+    def team_kibo_there(self, kibo: Owned, own: Sequence[Tuple[str, int]] = ()) -> bool:
+        """
+        If the house on show still has this species in its place
+
+        Pages:
+            in: the kibo list, 显示名字 on
+        """
+        if not team_picker.cell_occupied(self.device.image, kibo.row, kibo.col):
+            return False
+        text = OCR_KIBO_CELLS[kibo.row][kibo.col].ocr_single_line(self.device.image)
+        if team_picker.label_busy(text) == 'home':
+            return False
+        names = team_picker.fighters()
+        window = team_picker.cell_window(self.device.image, kibo.row, kibo.col)
+        species, _ = team_picker.identify(window, text, names)
+        species = species or team_picker.identify_own(window, kibo.level, own, names, text)
+        return names.get(species) == kibo.name
+
+    def team_kibo_recall(self, names: Sequence[str], kit: Dict[str, Owned]) -> bool:
+        """
+        Give a trio the kibo it had before, each from the place it was in, without reading the other houses.
+
+        Args:
+            names: members, slot 1 first
+            kit: member -> kibo (kit_remembered)
+
+        Returns:
+            bool: If the slots show all of them at their level or above, else the kibo have to be chosen again
+
+        Pages:
+            in: 快捷编队
+        """
+        def carried(own):
+            return [name == kit[n].name and level >= kit[n].level for n, (name, level) in zip(names, own)]
+
+        self.device.screenshot()
+        own = self.team_slots_kibo()
+        for slot, (member, there) in enumerate(zip(names, carried(own)), 1):
+            if there:
+                continue
+            if not self.team_toggle_names(True) or not self.team_kibo_put(slot, kit[member], own=own):
+                logger.info(f'{member}: {kit[member].name} Lv{kit[member].level} is not where it was')
+                return False
+        self.team_settle(0.5)
+        return all(carried(self.team_slots_kibo()))
+
+    def team_kibo_put(self, slot: int, kibo: Owned, own: Optional[Sequence[Tuple[str, int]]] = None) -> bool:
         """
         Put one kibo on a slot: open the slot's list, turn to its house, tap it (applied at once, saved only by
         确认编队), close the stats card it opens and check the slot shows it. A tap on the kibo a slot carries takes
         it off again (KiboSkill 12-19), so the cell is tapped a second time only if the slot did not change at all.
+
+        Args:
+            own: Kibo of the slots now, for a place that was not read in this visit: it is tapped only if the kibo is
+                still there
 
         Pages:
             in: 快捷编队
@@ -1231,6 +1313,8 @@ class TeamSet(World):
         for _ in range(2):
             if not self.team_kibo_open(slot) or not self.team_kibo_goto(kibo.house):
                 continue
+            if own is not None and not self.team_kibo_there(kibo, own):
+                return False
             before = team_picker.slot_window(self.device.image, slot).copy()
             x, y = team_picker.cell_xy(kibo.row, kibo.col)
             self.device.click(ClickButton((x - 35, y - 55, x + 35, y - 5), name=f'TEAM_KIBO_{kibo.name}'))
@@ -1268,16 +1352,20 @@ class TeamSet(World):
             return chosen
         return guide_assign(names, pool, levels, current=current)
 
-    def team_kibo_assign(self, names: Sequence[str], taken: Sequence[str] = (),
-                         levels: Optional[Dict[str, int]] = None, prefer: Sequence[str] = ()) -> Dict[str, str]:
+    # member -> the kibo it carries since team_kibo_assign(), with its place, None if that is not known
+    team_kibo_worn: Dict[str, Optional[Owned]] = {}
+
+    def team_kibo_assign(self, names: Sequence[str], levels: Optional[Dict[str, int]] = None,
+                         found: Optional[List[Owned]] = None,
+                         taken: Sequence[Tuple[str, int]] = ()) -> Dict[str, str]:
         """
         Pick and put a kibo on each member of the squad open in the editor (TeamSet.KiboMode).
 
         Args:
             names: members, slot 1 first
-            taken: kibo species the other squads hold, one entry per kibo, left out of the choice
             levels: character levels
-            prefer: kibo species given out first when at hand, in this order (a taunt for T23), the rest by the mode
+            found: every kibo of the houses, read for a squad before. Read here if empty, and left in it for the next
+            taken: (species, level) of kibo that are not to be used
 
         Returns:
             dict[str, str]: member -> kibo species it carries now, `team_list_shut` if none could be chosen
@@ -1287,29 +1375,27 @@ class TeamSet(World):
         """
         mode = self.config.cross_get('TeamSet', 'TeamSet', 'KiboMode', 'guide')
         home = self.config.cross_get('TeamSet', 'TeamSet', 'KiboHome', 'skip') == 'use'
+        self.team_kibo_worn = {}
         if mode == 'keep':
             return {}
+        found = [] if found is None else found
         self.device.screenshot()
         own = self.team_slots_kibo()
-        if not self.team_kibo_open(1):
+        if not found and not self.team_kibo_open(1):
             logger.warning(f'{" · ".join(names)}：奇波列表没有打开，这队的奇波没有换 / '
                            'The kibo list did not open, their kibo are left as they are / '
                            'キボ一覧が開かなかったため、キボはそのままです')
             return {member: name for member, (name, _) in zip(names, own) if name}
-        found = self.team_kibo_scan(identify_home=home, own=own)
+        if not found:
+            found += self.team_kibo_scan(identify_home=home, own=own)
+        # The ones other squads carry too: one kibo serves in several presets (KIBO_SHARE)
         pool = [k for k in found if k.name and (home or not k.home)]
-        for name in taken:
-            spot = next((k for k in sorted(pool, key=lambda k: -k.level) if k.name == name), None)
-            if spot is not None:
-                pool.remove(spot)
-        current = squad_current({'names': list(names), 'kibo': [list(k) for k in own]}, pool)
-        first = prefer_kibo(names, pool, prefer)
-        if prefer:
-            logger.attr('PreferKibo', {m: f'{k.name} Lv{k.level}' for m, k in first.items()} or 'none at hand')
-        used = {k.key for k in first.values()}
-        rest = [n for n in names if n not in first]
-        wanted = self.team_kibo_choose(rest, [k for k in pool if k.key not in used], levels or {}, mode, current)
-        wanted.update(first)
+        for name, level in taken:
+            kibo = next((k for k in pool if (k.name, k.level) == (name, level)), None)
+            if kibo is not None:
+                pool.remove(kibo)
+        current = squad_current({'names': list(names), 'kibo': [['', 0] if k in taken else list(k) for k in own]}, pool)
+        wanted = self.team_kibo_choose(names, pool, levels or {}, mode, current)
         logger.attr('Kibo', {m: (f'{k.name} Lv{k.level}' if k else None) for m, k in wanted.items()})
         done = {}
         for slot, member in enumerate(names, 1):
@@ -1321,6 +1407,10 @@ class TeamSet(World):
                 done[member] = kibo.name
             elif own[slot - 1][0]:
                 done[member] = own[slot - 1][0]
+                kibo = current.get(member)
+            else:
+                kibo = None
+            self.team_kibo_worn[member] = kibo
         return done
 
     def team_state_save(self, data: dict):
@@ -1352,16 +1442,15 @@ class TeamSet(World):
 
     # Combat preset
     def team_combat_fill(self, slot: int, state: dict, exclude: Sequence[str] = (),
-                         prefer: Sequence[str] = ()) -> bool:
+                         taken: Sequence[Tuple[str, int]] = ()) -> bool:
         """
         Put the strongest trio of the roster in squad `slot`, planned again on every call from the levels on the
         cards, with kibo by the same mark scoring as the growth squads. A squad that already holds the trio is
-        left as it is (and its kibo too, once set).
+        left as it is (and its kibo too, once set), one that held it before gets the kibo it had then.
 
         Args:
             exclude: Characters kept out besides TeamSet.Exclude (the other team of a stage of two teams)
-            prefer: Kibo species wanted on the squad (team_kibo_assign). A squad set with other ones, or set for
-                a wish that is over, gets its kibo picked again
+            taken: (species, level) of the kibo that other team carries, kept out too
 
         Returns:
             bool: If the squad holds the trio
@@ -1393,11 +1482,21 @@ class TeamSet(World):
             self.team_quick_close()
             return False
         kibo = combat.get('kibo') if same and sorted(combat.get('names') or []) == sorted(names) else None
-        if kibo and list(prefer) != list(combat.get('prefer') or ()):
+        if combat.get('prefer'):
+            # Until 12-30 the squad got kibo that taunt for the scarecrow, 叶冠驼 Lv.1 in the place of a Lv.90 one
+            kibo = None
+        if kibo and set(kibo.values()) & {name for name, _ in taken}:
             kibo = None
         changed = not same
+        kits = combat.get('kits') or {}
         if not kibo and self.config.cross_get('TeamSet', 'TeamSet', 'KiboMode', 'guide') != 'keep':
-            kibo = self.team_kibo_assign(names, taken=kibo_taken(state, slot), levels=roster, prefer=prefer)
+            kit = kit_remembered(combat, names, taken)
+            if kit and self.team_kibo_recall(names, kit):
+                kibo = {n: k.name for n, k in kit.items()}
+                logger.attr('KiboAsBefore', kibo)
+            else:
+                kibo = self.team_kibo_assign(names, levels=roster, taken=taken)
+                kits = kits_with(combat, names, self.team_kibo_worn)
             if self.team_list_shut:
                 # not chosen, the next call tries again
                 kibo = None
@@ -1409,11 +1508,12 @@ class TeamSet(World):
             logger.info(f'Squad {slot}: {" · ".join(names)} saved')
         else:
             self.team_quick_close()
-        combat.update(names=list(names), kibo=kibo or {}, prefer=list(prefer))
+        combat.update(names=list(names), kibo=kibo or {}, kits=kits)
+        combat.pop('prefer', None)
         state['roster'] = roster
         return True
 
-    def team_combat(self, enable: bool, prefer: Sequence[str] = ()) -> bool:
+    def team_combat(self, enable: bool) -> bool:
         """
         Fight the open-world challenges with the strongest characters: switch to the combat preset, the first
         squad after the growth squads, and later back to the squad that was active before. The squad to go back
@@ -1421,7 +1521,6 @@ class TeamSet(World):
 
         Args:
             enable: True to switch to the combat preset, False to go back
-            prefer: Kibo species wanted on the preset (team_combat_fill)
 
         Returns:
             bool: If the wanted squad is the active one
@@ -1447,7 +1546,7 @@ class TeamSet(World):
         if enable:
             slot = combat_slot(self.config.cross_get('TeamSet', 'TeamSet', 'Squads', 2))
             active = self.team_squad_active()
-            if active and self.team_combat_fill(slot, state, prefer=prefer):
+            if active and self.team_combat_fill(slot, state):
                 # Already on the combat preset: keep the squad remembered from before, if any
                 if active != slot:
                     # What the fights were weighed against until now (tasks/combat/squad_record.py), to put back
@@ -1504,9 +1603,12 @@ class TeamSet(World):
             cards = self.team_read_all()
             members = {c.slot: ('星临者' if c.name == AVATAR else c.name) for c in cards if c.slot}
             names = [members[i] for i in sorted(members)]
+            self.team_settle(0.6)
+            self.device.screenshot()
+            worn = [k for k in self.team_slots_kibo() if k[0]]
             self.team_quick_close()
             logger.attr('FirstTeam', f'squad {first}: {" · ".join(names)}')
-            if names and self.team_combat_fill(slot, state, exclude=names):
+            if names and self.team_combat_fill(slot, state, exclude=names, taken=worn):
                 second = list((state.get('combat') or {}).get('names') or [])
                 if not set(second) & set(names):
                     result = (first, slot, names, second)
@@ -1718,7 +1820,12 @@ class TeamSet(World):
         slot = str(combat.get('slot') or '')
         if slot in kibo_state and sorted(combat.get('names') or []) == sorted(kibo_state[slot]):
             # the combat preset keeps the kibo set here (team_combat_fill sets kibo only when it has none)
-            update['combat'] = {**combat, 'kibo': kibo_state[slot]}
+            worn = plan.get(int(slot)) or {}
+            if any(worn.get(m) is None or worn[m].name != name for m, name in kibo_state[slot].items()):
+                worn = {}
+            update['combat'] = {**combat, 'kibo': kibo_state[slot],
+                                'kits': kits_with(combat, combat['names'], worn)}
+            update['combat'].pop('prefer', None)
         self.team_state_save(update)
         if active:
             self.team_squad_select(active)
@@ -1772,13 +1879,15 @@ class TeamSet(World):
         })
         done = 0
         kibo, shut = {}, []
+        # Read once for all squads
+        houses: List[Owned] = []
         for index, names in enumerate(planned, 1):
             if not self.team_squad_select(index) or not self.team_quick_open():
                 logger.warning(f'Squad {index} could not be opened')
                 continue
             filled = self.team_fill(names)
             if filled and cfg.KiboMode != 'keep':
-                kibo[index] = self.team_kibo_assign(names, levels=roster)
+                kibo[index] = self.team_kibo_assign(names, levels=roster, found=houses)
                 if self.team_list_shut:
                     shut.append(index)
             if filled and self.team_confirm():

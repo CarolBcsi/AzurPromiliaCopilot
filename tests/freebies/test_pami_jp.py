@@ -1,8 +1,10 @@
 """Letters of コロコロ on the JP client, texts of pami_letter_list / pami_letter_text with names filled in"""
 import pytest
+from alasio.testing.screenshot import image
 
+from module.ocr.ocr import Ocr
 from tasks.freebies import pami
-from tasks.freebies.pami import classify_pami_letter
+from tasks.freebies.pami import PamiLetterReward, classify_pami_letter
 
 SIGHTING = ('星臨者ー！\n{0}で{3}の{1}の目撃情報があったんだケロ！'
             '時間があったら、\n探しに行ってみて！\n'
@@ -71,3 +73,20 @@ def test_drawer_entry(monkeypatch, text, box, left, right):
     assert post.pami_post_open()
     (x1, y1, x2, y2), = clicks
     assert left <= x1 < x2 <= right and (y1, y2) == (340, 402)
+
+
+class TestPage:
+    """The page of the JP client, live 12-30: 仲間の手紙 / 交流の手紙 / 旅の手紙, the boxes of the CN one fit"""
+
+    @image('freebies/jp_pami_post.webp')
+    def test_tabs_and_badges(self, main: PamiLetterReward):
+        assert main.is_in_pami_post()
+        assert [pami.pami_tab_has_badge(main.device.image, tab) for tab in ('companion', 'social', 'journey')] \
+            == [True, False, True]
+
+    @image('freebies/jp_pami_empty.webp')
+    def test_no_letter(self, main: PamiLetterReward):
+        # なし on the ring, its letters apart: no line that a letter would be opened by
+        assert main.is_in_pami_post()
+        lines = Ocr(pami.OCR_PAMI_CARDS, name='OCR_PAMI_CARDS').detect_and_ocr(main.device.image)
+        assert not [line.ocr_text for line in lines if len(line.ocr_text.strip()) >= 2]
