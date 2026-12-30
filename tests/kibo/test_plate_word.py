@@ -230,7 +230,7 @@ def test_what_was_not_there_a_moment_ago(sheet, monkeypatch):
     calm = screen(sheet, SHEEP)[0]
     assert held(monkeypatch, calm * 0, calm)[0] == 'new plate'
     assert held(monkeypatch, screen(sheet, SHEEP, (400, 300))[0], calm)[0] == 'new plate'
-    assert held(monkeypatch, screen(sheet, SHEEP, (560, 250))[0], calm)[0] == 'new plate'
+    assert held(monkeypatch, screen(sheet, SHEEP, (470, 250))[0], calm)[0] == 'new plate'
     # One more than before, beside the one that was there: its word may still come
     two = np.maximum(calm, screen(sheet, SHEEP, (810, 230))[0])
     assert held(monkeypatch, calm, two)[0] == 'new plate' and held(monkeypatch, two, two)[0] == ''

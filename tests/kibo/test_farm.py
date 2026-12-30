@@ -1377,8 +1377,8 @@ class Hunt:
 
 
 PLAIN, BARE, GONE = ([Hunt.PLATE], []), ([], [Hunt.BAR]), ([], [])
-# Three looks, and until its plate is there for WORD_SECONDS both before the lock-on and after it. The picture from before
-# the tap does not count for that. The last of them is the one of the first strike
+# Three looks, and until its plate is there for WORD_SECONDS both before the lock-on and after it. The picture from
+# before the tap does not count for that. The last of them is the one of the first strike
 AGED = [PLAIN] * 8
 
 
