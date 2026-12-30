@@ -24,7 +24,7 @@ import numpy as np
 from alasio.base.image.color import rgb2luma
 
 from assets.kibo.plate.asset import KIBO_PLATE_ICON, KIBO_PLATE_LEVEL
-from module.base.button import get_button
+from module.base.button import get_button, least_channel
 from module.base.match import best_matches
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
@@ -184,6 +184,9 @@ ICON_NEAR = 3
 ICON_OFF_SIZE = .55
 RING_EDGE = 12
 RING_SHARE = .75
+# The level left of the HP bar of a boss is not over that bar: where its icon would be, px around that, its size. The
+# game draws it over all that stands there (12-20 to 12-30: 428 to 433, 47 to 48, 1.96 to 2.12)
+BOSS_LEVEL, BOSS_LEVEL_OFF, BOSS_LEVEL_SIZE = (429, 48), 6, (1.75, 2.3)
 # The tracker of the quests names levels too (「Lv.77呼姆猴」)
 TRACKER_AREA = (40, 150, 300, 300)
 # The HP bar of an enemy from the middle of its 「Lv.」, on a far one
@@ -215,6 +218,9 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, track
     at once. A plate between two of the sizes may be missed: 9 of 66 on 100 frames of 12-27, one with `fine`. Live
     12-27 21:27 the sharp plate of a 炎晶甲 3 m away was one of them, and the aim swept away from it.
 
+    What is compared is the least channel of the picture, how white it is. By its brightness a plate over grass in the
+    sun or a light sky was missed: of 249 plates on 1,018 pictures (12-30) 236 were found, 245 by this.
+
     An enemy with an HP bar has a 「Lv.」 too, see has_bar(), and a word of the scene may look like one: read the name
     before a kibo is walked to.
 
@@ -231,16 +237,16 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, track
     """
     button = get_button(KIBO_PLATE_LEVEL).templates[0]
     similarity = button.similarity if similarity is None else similarity
-    small, exact = (cv2.resize(button.image_luma, None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
+    small, exact = (cv2.resize(least_channel(button.image), None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
                     for size in (LEVEL_COARSE, LEVEL_SEARCH))
     th, tw = small.shape[:2]
     eh, ew = exact.shape[:2]
     x1, y1, x2, y2 = area
-    luma = rgb2luma(np.ascontiguousarray(image[y1:y2, x1:x2]))
+    white = least_channel(image[y1:y2, x1:x2])
     found = []
     for scale in scales or LEVEL_SCALES[::1 if fine else 2]:
         zoom = LEVEL_COARSE / scale
-        scene = _zoomed(luma, zoom)
+        scene = _zoomed(white, zoom)
         if scene.shape[0] < th or scene.shape[1] < tw:
             continue
         res = best_matches(scene, [small], limit=LEVEL_PRE)
@@ -257,7 +263,7 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, track
             for near in sizes:
                 size = LEVEL_SEARCH / near
                 left, top = (max(int(at - length / size / 2 - margin), 0) for at, length in ((cx, ew), (cy, eh)))
-                part = _zoomed(luma[top:int(cy + eh / size / 2 + margin), left:int(cx + ew / size / 2 + margin)], size)
+                part = _zoomed(white[top:int(cy + eh / size / 2 + margin), left:int(cx + ew / size / 2 + margin)], size)
                 if part.shape[0] < eh or part.shape[1] < ew:
                     continue
                 close = cv2.matchTemplate(part, exact, cv2.TM_CCOEFF_NORMED)
@@ -510,8 +516,21 @@ def guard_levels(image, area=PLATE_AREA, known=(), fine=False, tracker=True, sca
     """
     levels = [level for level in kibo_level_plates(image, area=area, fine=fine, tracker=tracker, scales=scales)
               if not any(_same_plate(level, p) for p in known)]
+    levels = [level for level in levels if not is_boss_level(image, level)]
     bars = enemy_bars(image) if levels else []
     return [level for level in levels if not has_bar(image, level, bars)]
+
+
+def is_boss_level(image, plate):
+    """
+    Returns:
+        bool: If this is no plate but the level beside the HP bar of a boss, BOSS_LEVEL, and that bar shows
+    """
+    if not (plate.level and BOSS_LEVEL_SIZE[0] <= plate.scale <= BOSS_LEVEL_SIZE[1]
+            and all(abs(at - boss) <= BOSS_LEVEL_OFF for at, boss in zip(plate.icon, BOSS_LEVEL))):
+        return False
+    from tasks.combat.boss_catch import boss_bar
+    return boss_bar(image) is not None
 
 
 def guard_missed(image, area=PLATE_AREA, known=()):
