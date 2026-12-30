@@ -26,6 +26,7 @@ from alasio.logger import logger
 from assets.home.totem.asset import TOTEM_CANCEL, TOTEM_UPGRADE
 from module.base.number import AMOUNT, scale
 from module.config.config_file import ConfigFile
+from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
 from tasks.home.advanced_planner import plan_totem_upgrades
 from tasks.home.base import CoinOcr
@@ -67,17 +68,17 @@ def totem_goods():
 def totem_names():
     """
     Returns:
-        dict[str, int]: Name of a totem -> its home_building id (140001 ...)
+        dict[str, int]: Name of a totem in every language of the game, normalized -> its home_building id (140001 ...)
     """
-    return {g.cn: g.item[1] for g in totem_goods()}
+    return {name: g.item[1] for g in totem_goods() for name in names_of(g.cn)}
 
 
 def parse_title(text):
     """
     Returns:
-        tuple[int, int] | None: (home_building id, level) of 「风语图腾·Lv1」
+        tuple[int, int] | None: (home_building id, level) of 「风语图腾·Lv1」, 「生命のトーテム·Lv1」
     """
-    text = text.replace(' ', '')
+    text = normalize(text)
     # 「流光图腾·Ly1」 (live 2026-12-21): the v comes back as y
     level = re.search(r'L[vy]\.?(\d+)', text, re.IGNORECASE)
     for name, build in totem_names().items():
