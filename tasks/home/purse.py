@@ -5,8 +5,8 @@ The pages say it with different care: the order board shortens 15479000 to 15m, 
 the number is the last fine read with the income and the purchases booked since then, and the board only checks it. When
 the board does not fit it any more (the player spent coins by hand), or without a fine read, it is what the board shows
 at least, and HomeCoin.AtLeast says so. Live 12-30: 15479000 at 05:07 and 754103 of sales, the board said 16m.
-A read that is far too high is kept in HomeCoin.Doubt, and the number is a lower bound: until another visit or another
-page says the same, then that is the number, or until the board agrees with the number again.
+A read that is far too high or too low is kept in HomeCoin.Doubt until another visit or another page says the same, then
+that is the number, or until the board agrees with the number again. Beside a higher one the number is a lower bound.
 """
 from alasio.base.timer import getnow
 from alasio.logger import logger
@@ -90,6 +90,14 @@ def _note(config, coins, least):
     logger.attr('HomeCoins', f'{"at least " if least else ""}{coins}')
 
 
+def _rounded(coins):
+    """
+    Returns:
+        int: CoinOcr says 1000001 for 2m, for the player that is a million
+    """
+    return coins // 1000 * 1000 if coins > MILLION else coins
+
+
 def _seen(config, exact=False):
     """A read of a page was right: the doubt is over. The hours of coin_plausible() count from here, not from a sale"""
     last = config.HomeCoin
@@ -113,8 +121,10 @@ def _believe(config, coins, page):
     last, now = config.HomeCoin, getnow()
     if coin_plausible(last.Value, last.Read, coins, now):
         return True
-    if coins > last.Value:
-        if last.Doubt and abs(coins - last.Doubt) <= 2 * MILLION:
+    # A few coins are what is left of a number that was cut off, on every visit (12-18 to 12-21): only the day counts
+    if coins > last.Value or coins >= COIN_DROP_FROM:
+        near = 2 * MILLION if min(coins, last.Doubt) >= MILLION else 100_000
+        if last.Doubt and abs(coins - last.Doubt) <= near:
             if page != last.DoubtPage or (now - last.DoubtTime).total_seconds() >= COIN_VISIT_MINUTES * 60:
                 logger.info(f'Home coin {last.Value} -> {coins}, {last.DoubtPage} said {last.Doubt} before')
                 return True
@@ -123,8 +133,9 @@ def _believe(config, coins, page):
                 if not last.Doubt:
                     last.DoubtExact = not last.AtLeast
                 last.Doubt, last.DoubtPage, last.DoubtTime = coins, page, now
-                # There may be more than this
-                last.AtLeast = True
+                if coins > last.Value:
+                    # There may be more than this
+                    last.AtLeast = True
     logger.warning(f'Home coin {last.Value} -> {coins} is no read to trust, not noted')
     return False
 
@@ -146,7 +157,7 @@ def coins_seen(config, coins, page='board'):
         # The finer number stays, it was seen to be right now. A higher one that was not noted was a misread
         _seen(config, exact=True)
     else:
-        _note(config, coins // 1000 * 1000 if coins > MILLION else coins, least=coin_room(coins) > 0)
+        _note(config, _rounded(coins), least=coin_room(coins) > 0)
         _seen(config)
     return True
 
@@ -180,7 +191,7 @@ def coins_earned(config, amount, seen=0):
     if amount is None:
         # Unknown for good, also if the doubt turns out to be a misread
         last.DoubtExact = False
-        _note(config, max(last.Value, seen), least=True)
+        _note(config, max(last.Value, _rounded(seen)), least=True)
     elif amount:
         _book(config, amount, last.AtLeast)
 

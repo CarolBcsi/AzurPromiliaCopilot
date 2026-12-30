@@ -69,6 +69,54 @@ def test_misread_of_a_lower_bound(config, days):
     assert purse(config) == (14_000_000, True)
 
 
+def test_misread_on_two_visits(config, days):
+    # 10.2 million, read as 110m twice: the true reads after it are below a tenth, two visits bring them back as well
+    coins_counted(config, 10_200_000)
+    assert not coins_seen(config, 109_000_000)
+    days.go(1)
+    assert coins_seen(config, 109_000_000) and purse(config) == (109_000_000, True)
+    days.go(1)
+    assert not coins_seen(config, 9_000_000)
+    coins_earned(config, 90_000)
+    days.go(0.1)
+    assert not coins_seen(config, 9_000_000)
+    days.go(1)
+    assert coins_seen(config, 9_000_000) and purse(config) == (9_000_000, True)
+
+
+def test_low_read_of_board_and_shop(config, days):
+    coins_seen(config, 109_000_000)
+    assert not coins_seen(config, 9_000_000)
+    coins_counted(config, 10_200_000)
+    assert purse(config) == (10_200_000, False)
+
+
+def test_one_low_misread(config, days):
+    # A higher number is no lower bound for that, and nothing is left of it after the next look
+    coins_counted(config, 15_479_000)
+    assert not coins_seen(config, 1_000_000) and purse(config) == (15_479_000, False)
+    days.go(1)
+    assert coins_seen(config, 14_000_000)
+    days.go(1)
+    assert not coins_seen(config, 1_000_000) and purse(config) == (15_479_000, False)
+
+
+def test_first_figure_on_every_visit(config, days):
+    # Live 12-18 to 12-21: the coins of the board read as 1. The number stays for a day, as before
+    coins_counted(config, 806_482)
+    for _ in range(5):
+        days.go(4)
+        coins_earned(config, 1_000)
+        assert not coins_seen(config, 1)
+    assert purse(config) == (811_482, False)
+
+
+def test_board_after_an_unread_card(config):
+    coins_seen(config, 900_001)
+    coins_earned(config, None, seen=OCR_ORDER_COIN.format_result('2m'))
+    assert purse(config) == (1_000_000, True)
+
+
 def test_unknown_income_beside_a_misread(config, days):
     coins_counted(config, 14_300_000)
     assert not coins_seen(config, 114_000_000)
