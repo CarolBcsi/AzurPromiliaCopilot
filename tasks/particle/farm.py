@@ -190,8 +190,9 @@ SCAN_PROOF = False
 # look and on the one right before the hit, has to be read as an ordinary kibo. Replayed on 82 visits of 12-28 to 12-30,
 # not yet live: another plate that is not read showed as often from the 5th to the 12th second (.13 a second) as from
 # the 3rd to the 5th (.12), and began the 20 s anew. Of the 31 visits of the last two days 10 came to a look that may
-# strike with 20 s, 13 with 8, 19 with 5, 20 with 3. What it rests on is the scan: the marker showed on all 32 starts of
-# a ride with a special kibo within 96 m, but those were 5 kibo (marker.py), and no recording has a scan that missed one
+# strike with 20 s, 12 with 8, 18 with 5, 19 with 3. What it rests on is the scan: the marker showed on all 32 starts of
+# a ride with a special kibo within 96 m, but those were 5 kibo (marker.py). How often such a scan misses one was never
+# measured: after 70 that showed nothing no sure sign came within 90 s, and nobody looked for one in another way
 QUIET_SCANNED = 5.
 # What plate_reading() makes of the HP bar under the 「Lv.N」 of an enemy that fights, no name
 NO_NAME = frozenset('一二三十')
@@ -1123,14 +1124,16 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         """
         Returns:
             bool: If the scan from the mount beside this camp showed nothing special, and that still counts: here and
-                now, with no sign since, on a plate neither (CampGate.doubt), and no fight, which hides the marker.
-                Never near a place of a 珍迹 kibo
+                now, with no sign since nor in the CLEAR_SECONDS before it (as special_seen_since()), on a plate neither
+                (CampGate.doubt), and no fight since, which hides the marker. Never near a place of a 珍迹 kibo
         """
         if self._particle_scan is None or self._particle_gate is None or self._particle_gate.doubt:
             return False
         at, plane, place = self._particle_scan
         here = self.minimap.position
-        return (time.time() - at <= CLEAR_SECONDS and max(self._special_sign_at, self._special_fight_at) < at
+        if at - self._special_sign_at < CLEAR_SECONDS or self._special_fight_at >= at:
+            return False
+        return (time.time() - at <= CLEAR_SECONDS
                 and plane == self.minimap.plane and None not in (place, here) and math.dist(here, place) <= CLEAR_METRES
                 and not self.is_rare_place())
 

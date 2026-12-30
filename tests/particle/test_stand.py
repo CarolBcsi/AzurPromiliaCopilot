@@ -89,6 +89,8 @@ def test_she_waits_where_every_plate_is_read(monkeypatch):
 
 def _scanned(camp, ago=0., place=(10., 20.), plane=100000):
     camp.ui._particle_scan = camp.now - ago, plane, place
+    # No sign yet: the clock of the test begins near 0
+    camp.ui._special_sign_at = -1000.
     return camp
 
 
@@ -143,9 +145,11 @@ def test_the_scan_never_lets_her_hit_beside_a_plate_that_is_not_read(monkeypatch
     # Elsewhere, or not known where
     ({'place': (10., 49.)}, {}, True), ({'place': (10., 51.)}, {}, False), ({'place': None}, {}, False),
     ({'plane': 101000}, {}, False),
-    # A sign or a fight since, not one before it
+    # A sign or a fight since, not a fight before it
     ({}, {'_special_sign_at': 100.5}, False), ({}, {'_special_fight_at': 100.5}, False),
-    ({}, {'_special_sign_at': 99., '_special_fight_at': 99.}, True),
+    ({}, {'_special_sign_at': 9., '_special_fight_at': 99.}, True),
+    # Live 12-30 12:11: a figure on the minimap for 4 s, and a scan right after it that showed nothing
+    ({}, {'_special_sign_at': 99.}, False), ({}, {'_special_sign_at': 11.}, False),
     ({}, {'is_rare_place': lambda: True}, False), ({}, {'_particle_scan': None}, False)])
 def test_when_the_scan_counts(monkeypatch, kw, change, counts):
     camp = _scanned(_camp(monkeypatch), **kw)
