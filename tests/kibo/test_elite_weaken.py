@@ -16,6 +16,7 @@ from tasks.combat.boss_catch import boss_bar
 from tasks.combat.field import FIGHT_ATTACK, FIGHT_LOCKON, FieldCombat
 from tasks.kibo import elite_weaken
 from tasks.kibo.elite_weaken import EXTRAS, FLOOR, MISSES, PAST, STRIKES, EliteHits
+from tasks.kibo.plate import kibo_level_plates
 from tasks.kibo.special import FLASH, OFF_COLOR, RARE, STAR_COLOR
 from tasks.kibo.special_catch import SpecialKiboCatch
 from tasks.world.keywords import WorldBoss
@@ -623,8 +624,8 @@ class TestFight:
         main = fight()
         monkeypatch.setattr(elite_weaken, 'boss_bar', boss_bar)
         main.device.image = cv2.cvtColor(cv2.imread(f'collection/combat/{name}.webp'), cv2.COLOR_BGR2RGB)
-        own, = FieldCombat.field_plates_shown(main)
-        assert main.is_elite_level(own)
+        own, = [plate for plate in kibo_level_plates(main.device.image) if main.is_elite_level(plate)]
+        assert FieldCombat.field_plates_shown(main) == []
         # One with an icon there, one elsewhere, and a level there without a bar: another kibo
         assert not main.is_elite_level(SimpleNamespace(icon=own.icon, level=False))
         assert not main.is_elite_level(SimpleNamespace(icon=(own.icon[0], own.icon[1] + 20), level=True))
