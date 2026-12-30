@@ -18,6 +18,7 @@ from tasks.battle_pass.soul import SOUL_BOX_LEVEL, SoulChoice
 from tasks.daily.activity import red_count
 from tasks.daily.calls import claim_looks, claim_rests, is_late, quests_delay
 from tasks.event.page import time_left
+from tasks.kibo.caught_count import pass_kibo_count
 
 BATTLE_PASS_TAB = Switch('BattlePassTab', is_selector=True)
 BATTLE_PASS_TAB.add_state('reward', check_button=TAB_REWARD_ON)
@@ -194,6 +195,8 @@ class BattlePass(SoulChoice):
             # After a claim the cards may not be sorted again
             if not self.battle_pass_claim_all() and self.battle_pass_tab_over():
                 over.add(tab)
+        if 'weekly' in over:
+            pass_kibo_count(self.config, done=True)
 
         logger.hr('Battle pass rewards', level=2)
         BATTLE_PASS_TAB.set('reward', main=self)

@@ -112,6 +112,21 @@ def test_other_plates(sheet, known, read, word):
         assert (species or why) == read
 
 
+@pytest.mark.parametrize('light, glow, word', [
+    # The word above a 星彩 one of JP, 12-28 14:35:26 and 14:33:41: strokes .0055 and .0064, glow .027 and .018. Both
+    # were taken for nothing
+    (3, 16, 'word'), (3, 11, 'word'), (0, 8, 'word'), (3, 0, ''), (0, 3, '')])
+def test_a_faint_word_is_not_nothing(light, glow, word):
+    """Drawn: some light px of the letters, and px of the violet end, above a plate of normal size on a light sky"""
+    image = np.full((720, 1280, 3), (96, 158, 178), np.uint8)
+    plate, middle = KiboPlate((640, 360), 1., 1.), 640 - 14
+    for px in range(light):
+        image[360 - 14, middle - 12 + 5 * px] = 235
+    image[360 - 16:360 - 12, middle + 8:middle + 8 + glow // 4] = 150, 90, 215
+    image[360 - 11, middle + 8:middle + 8 + glow % 4] = 150, 90, 215
+    assert plate_word(image, plate) == word
+
+
 @pytest.mark.parametrize('index', [CALM, SHEEP])
 @pytest.mark.parametrize('at', [
     # The left end of the word is out of the picture, and its top is. The right side

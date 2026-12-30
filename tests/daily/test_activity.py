@@ -1,10 +1,16 @@
+import random
+
+import numpy as np
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.daily.asset import ACTIVITY_DAILY_ON, ACTIVITY_WEEKLY_ON
+from module.config.config import Config
 from tasks.base.page import page_activity
 from tasks.daily.activity import ACTIVITY_SCROLL, ACTIVITY_TAB, ActivityUI, QuestRow
 from tasks.daily.daily_quest import DailyQuest
 from tasks.daily.keywords import ActivityQuest
+from tests.sim import SimList
 
 
 class TestActivityPage:
@@ -133,6 +139,174 @@ class TestActivitySweep:
         assert start[1] - end[1] > 113
 
 
+class _Page(ActivityUI):
+    """The weekly tab over a list that is dragged, its rows by the offset; a claimed row goes to the bottom"""
+
+    def __init__(self, device, claimable=(), tab='weekly'):
+        super().__init__(Config('template'), device=device)
+        self.order = [quest for quest in ActivityQuest.all() if quest.tab == tab]
+        self.claimable, self.claimed = set(claimable), []
+
+    def activity_rows(self, ocr=True, tab=None):
+        rows = []
+        for index, quest in enumerate(self.order):
+            y = 125 + index * 113 + 56 - self.device.offset
+            if 150 <= y <= 525:
+                state = 'claimable' if quest.id in self.claimable else 'claimed' if quest in self.claimed else 'goto'
+                rows.append(QuestRow(quest.cn, 1, 1, state, button=None, quest=quest))
+        return rows
+
+    def activity_claim_row(self, row):
+        self.claimable.discard(row.quest.id)
+        self.claimed.append(row.quest)
+        self.order.remove(row.quest)
+        self.order.append(row.quest)
+
+
+class TestActivitySweepOnTheBar:
+    @pytest.mark.parametrize('tab, rows', [('daily', 11), ('weekly', 9)])
+    def test_every_row_is_read(self, clock, monkeypatch, tab, rows):
+        # Many passes: where the list stops depends on the lengths of the drags, one time in twenty the daily one is at
+        # the bottom by its bar with the last row still under the view (CI 12-30)
+        rng = random.Random(1)
+        monkeypatch.setattr('module.ui.scroll.random', rng)
+        np.random.seed(1)
+        lasts = []
+        monkeypatch.setattr(_Page, 'activity_list_last', lambda page: lasts.append(page.device.offset)
+                            or ActivityUI.activity_list_last(page))
+        monkeypatch.setattr(_Page, 'wait_until_stable', lambda page, area: page.device.screenshot())
+        for _ in range(100):
+            device = SimList(clock, view=(650, 125, 1000, 550), rows=rows, pitch=113, bar=(1252, 133, 1258, 541),
+                             click_limit=12, slop=135, slow_slop=rng.randint(10, 45))
+            page = _Page(device, tab=tab)
+            assert len(page.order) == rows and len(page.activity_sweep(tab)) == rows
+        # The passes had the case in them; on the weekly tab the last row is in view before the bar is at the bottom
+        assert bool(lasts) == (tab == 'daily')
+
+
+class TestListThatDoesNotMove:
+    """#65: the list was dragged until GameTooManyClickError"""
+
+    def page(self, clock, claimable=(), **kwargs):
+        kwargs = {'slop': 135, 'slow_slop': 25, **kwargs}
+        return _Page(SimList(clock, view=(650, 125, 1000, 550), rows=9, pitch=113, bar=(1252, 133, 1258, 541),
+                             click_limit=12, **kwargs), claimable=claimable)
+
+    def test_short_drags_lost(self, clock):
+        page = self.page(clock, {1001, 1002, 1005})
+        rows = page.activity_sweep('weekly')
+        assert len(rows) == 9 and not page.claimable
+        assert {row.quest.id for row in rows if row.state == 'claimed'} == {1001, 1002, 1005}
+
+    @pytest.mark.parametrize('lost', [130, 150, 190])
+    def test_slow_drags_lose_as_much(self, clock, lost):
+        # The official cloud game, CN 12-29: 120 to 190 px of a page were lost and every correction of 117 to 141 px,
+        # twelve in a row. The next page is a long drag again and goes on from there
+        page = self.page(clock, {1001, 1005}, slop=lost, slow_slop=lost)
+        rows = page.activity_sweep('weekly')
+        assert len(rows) == 9 and not page.claimable and page.is_list_bottom()
+
+    @pytest.mark.parametrize('offset', [0, 300])
+    def test_claims_what_is_in_view(self, clock, offset):
+        page = self.page(clock, slow_slop=1000)
+        page.device.offset = offset
+        page.device.screenshot()
+        view = [row.quest.id for row in page.activity_rows()]
+        page.claimable = set(view[:2])
+        rows = page.activity_sweep('weekly')
+        assert not page.claimable
+        read = {row.quest.id: row.state for row in rows}
+        # The two claimed ones, and all that were in view before or after
+        assert set(view) <= set(read) and [read[quest] for quest in view[:2]] == ['claimed'] * 2
+        assert len(page.device.drags) <= 6
+        # Not taken for the end of the list, nor for its top
+        assert not page.is_list_bottom() and page.activity_list_top() == (offset == 0)
+        assert not page.activity_list_scroll('down')
+
+    def test_stops_on_the_way(self, clock):
+        # One drag got half a page: go on from there, then the list takes no more
+        page = self.page(clock)
+        moves = iter([25])
+        drag = page.device.on_drag
+
+        def on_drag(p1, p2):
+            page.device.slow_slop = next(moves, 1000)
+            drag(p1, p2)
+        page.device.on_drag = on_drag
+        rows = page.activity_sweep('weekly')
+        assert 3 < len(rows) < 9 and page.device.offset
+
+    def test_springs_back_from_the_end(self, clock):
+        # At 0.97 under the drag and at 0.93 once it stands still: not its end, and no reason to drag for ever
+        page = self.page(clock)
+        device = page.device
+        limit = int(device.max_offset * 0.93)
+        drag = device.on_drag
+
+        def on_drag(p1, p2):
+            assert len(device.drags) < 20, 'dragged for ever'
+            drag(p1, p2)
+            device.offset = min(device.offset, int(device.max_offset * 0.97))
+        device.on_drag = on_drag
+
+        def settle(area):
+            device.offset = min(device.offset, limit)
+            device.screenshot()
+        page.wait_until_stable = settle
+        # The last row is cut there
+        assert len(page.activity_sweep('weekly')) == 8
+        assert len(device.drags) <= 5
+
+    def test_open_first_and_claimed_later(self, clock):
+        # Read as open on the way down, claimable in the next view: it is claimed in the end, the list stays down there
+        page = self.page(clock)
+        both = page.order[3]
+        read = page.activity_rows
+        views = []
+
+        def activity_rows(ocr=True, tab=None):
+            views.append(page.device.offset)
+            if page.device.offset and both not in page.claimed:
+                page.claimable.add(both.id)
+                page.device.slow_slop = 1000
+            return read(ocr=ocr, tab=tab)
+        page.activity_rows = activity_rows
+        rows = {row.quest.id: row.state for row in page.activity_sweep('weekly')}
+        assert views[0] == 0 and both in page.claimed
+        assert rows[both.id] == 'claimed'
+
+    def test_chest_quest_not_found(self, clock):
+        from tasks.chest.chest import WEEKLY_QUEST, Chest
+        page = self.page(clock, slow_slop=1000)
+        page.order.sort(key=lambda quest: quest.id == WEEKLY_QUEST)
+        page.activity_tab_set = lambda tab: None
+        assert Chest.chest_weekly_progress(page) == (0, 0)
+        assert len(page.device.drags) == 3
+
+    @pytest.mark.parametrize('there', [True, False])
+    def test_chest_quest_under_the_view(self, clock, there):
+        # Claimed it is the last row. The bar is at the bottom 2 px of the list after that row comes into view, here a
+        # little before it
+        from tasks.chest.chest import WEEKLY_QUEST, Chest
+        page = self.page(clock)
+        page.order.sort(key=lambda quest: quest.id == WEEKLY_QUEST)
+        page.activity_tab_set = lambda tab: None
+        device, drag, read = page.device, page.device.on_drag, page.activity_rows
+        stops = []
+
+        def on_drag(p1, p2):
+            drag(p1, p2)
+            if device.offset > 565 and not stops:
+                stops.append(device.offset)
+                device.offset = 565
+        device.on_drag = on_drag
+        page.activity_rows = lambda ocr=True, tab=None: [
+            row for row in read(ocr=ocr, tab=tab) if row.quest.id != WEEKLY_QUEST or there and device.offset > 580]
+        assert Chest.chest_weekly_progress(page) == ((1, 1) if there else (0, 0))
+        # Once, a quest that is not there is no reason to drag on
+        assert stops and device.offset == device.max_offset and len(device.drags) <= 5
+
+
 class TestActivityChest:
     @image('daily/weekly_chest_claimable.webp')
     def test_claimable_chest(self, main: DailyQuest):
@@ -170,3 +344,16 @@ class TestRowsJP:
             assert len(main.match_multi(ROW_CLAIMED, search=None)) == 1
         finally:
             set_game_lang('cn')
+
+    @image('daily/jp_daily_goto.webp')
+    def test_blue_goto(self, main: DailyQuest):
+        # 向かう is yellow on the weekly tab and blue on the daily one: three daily quests were never read (JP 12-29)
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            rows = main.activity_rows(tab='daily')
+        finally:
+            set_game_lang('cn')
+        assert [row.state for row in rows] == ['claimable', 'goto', 'in_progress', 'in_progress']
+        assert (rows[1].current, rows[1].total) == (0, 200)
+        assert rows[1].quest is not None and rows[1].quest.tab == 'daily'

@@ -4,6 +4,7 @@ choice per kind, and that nothing but a plain 珍迹 kibo is ever hit.
 """
 import threading
 import time
+from dataclasses import replace
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -709,6 +710,9 @@ class TestFight:
         assert main.field_must_leave(boss=SimpleNamespace(enemy_group=OPEN_GROUP))
 
 
+PLAIN_FIGURE = MinimapSpecial((131.5, 92.), .65, plain=True)
+
+
 class TestScan:
     @pytest.fixture
     def main(self, world, monkeypatch, clock):
@@ -752,6 +756,63 @@ class TestScan:
         monkeypatch.setattr(main, '_special_react', lambda run: run(catcher))
         assert main.is_special_once_near() and not main.is_special_clear()
         assert main.handle_special_marker() and ran == ['check'] and not main.is_special_once_near()
+
+    @pytest.mark.parametrize('looks, violet, clear', [
+        # The tip of a statue, 12-29 20:34: on two of three pictures, the violet of the figure on none
+        ([PLAIN_FIGURE, None, PLAIN_FIGURE], (), True), ([PLAIN_FIGURE] * 9, (), True),
+        # The ring over a real one on the first looks: its violet comes, before or after, or a look with the ring does
+        ([PLAIN_FIGURE] * 9, (4,), False), ([None, None, PLAIN_FIGURE], (0,), False), ([PLAIN_FIGURE] * 9, (5,), False),
+        ([PLAIN_FIGURE, replace(PLAIN_FIGURE, plain=False)], (), False)])
+    def test_a_weak_figure_without_its_violet(self, main, monkeypatch, looks, violet, clear):
+        shots, kept, at = list(looks), [], []
+        self.moving_pictures(main, monkeypatch)
+
+        def figure(image, near=False):
+            at.append(near)
+            return (shots.pop(0) if shots else None) if near else None
+
+        monkeypatch.setattr(special, 'minimap_special', figure)
+        monkeypatch.setattr(special, 'is_minimap_violet', lambda image: sum(at) - 1 in violet)
+        monkeypatch.setattr(special, 'save_frame', lambda image, folder, name, **kwargs: kept.append(name))
+        monkeypatch.setattr('tasks.story.marker.star_world', lambda tracker, icon: (101., 99.))
+        since = time.time()
+        assert main.special_clear_scan() is clear
+        assert (main._special_sign_at >= since) is not clear and (main.special_once is None) is clear
+        # One picture of it, not one for every look
+        assert kept == ['0.65_plain_132_92']
+
+    @staticmethod
+    def moving_pictures(main, monkeypatch):
+        """Another picture on every look"""
+        loop = main.loop
+
+        def moving(**kwargs):
+            for number, _ in enumerate(loop(**kwargs)):
+                main.device.image = np.full((720, 1280, 3), number, np.uint8)
+                yield
+
+        monkeypatch.setattr(main, 'loop', moving)
+
+    @pytest.mark.parametrize('why', ['fight', 'three looks', 'same picture', 'marker once', ''])
+    def test_a_plain_figure_of_a_short_scan_is_a_sign(self, main, monkeypatch, why):
+        """The farm goes on after a scan that is not clear, unless there was a sign (ParticleFarm.particle_scan)"""
+        looks = []
+        if why != 'same picture':
+            self.moving_pictures(main, monkeypatch)
+        if why == 'three looks':
+            monkeypatch.setattr(main, 'is_in_main', lambda: len(looks) < 3)
+        monkeypatch.setattr(main, 'is_special_hidden', lambda: why == 'fight' and len(looks) > 0)
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: near and looks.append(1) or
+                            (PLAIN_FIGURE if near and len(looks) == 1 else None))
+        monkeypatch.setattr(special, 'is_minimap_violet', lambda image: False)
+        monkeypatch.setattr(special, 'save_frame', lambda *args, **kwargs: '')
+        monkeypatch.setattr('tasks.story.marker.star_world', lambda tracker, icon: (101., 99.))
+        if why == 'marker once':
+            monkeypatch.setattr(main, 'special_look', lambda **kwargs: setattr(main, '_special_hits', 1))
+        since = time.time()
+        assert main.special_clear_scan() is (not why)
+        assert (main._special_sign_at >= since) is bool(why) and (main.special_once is not None) is bool(why)
+        assert not why or not main.is_special_clear()
 
     def test_clear(self, main):
         assert main.special_clear_scan() and main.special_clear_scan()
@@ -1005,7 +1066,10 @@ class Catcher(SpecialKiboCatch):
 class TestReaction:
     def test_catch(self, config):
         main = Catcher(config, '猎燃狂鲨', ['missed', 'caught'])
+        today, week = config.KiboCaughtToday.Value, config.KiboCaughtWeek.Value
         assert main.special_run(None) == 'caught'
+        # The game counts it for the day and the week like any other
+        assert (config.KiboCaughtToday.Value, config.KiboCaughtWeek.Value) == (today + 1, week + 1)
         assert main.reports == [('seen', FLASH), ('caught', FLASH)]
         assert not any(entry.startswith('hit') for entry in main.log)
 
@@ -1338,8 +1402,10 @@ class TestRare:
         return sum(entry.startswith('hit') for entry in main.log)
 
     def test_high_rate_no_hit(self, config):
+        week = config.KiboCaughtWeek.Value
         main, result = self.run(config, ['caught'])
         assert result == 'caught' and main.log == ['throw60']
+        assert config.KiboCaughtWeek.Value == week + 1
         assert main.reports == [('seen', RARE), ('caught', RARE)] and not main._rare
 
     def test_failed_throws_are_no_reason_to_hit(self, config):

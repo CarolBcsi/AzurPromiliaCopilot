@@ -352,7 +352,7 @@ class SimShop(SimPage):
 
     def sim_shop_views(self, until):
         """
-        From the top of a tab to its end, where a drag changes nothing.
+        From the top of a tab to its end, where two drags in a row change nothing: one may get lost.
 
         Args:
             until (callable): Works on the view, True ends it
@@ -361,8 +361,14 @@ class SimShop(SimPage):
             if until():
                 return
             before = self.sim_goods_buttons()
-            self.device.drag(*SIM_GOODS_DRAG, name='SIM_GOODS_DRAG')
-            if self.sim_goods_same(self.sim_goods_settle(), before):
+            for _ in range(2):
+                self.device.drag(*SIM_GOODS_DRAG, name='SIM_GOODS_DRAG', slow=True)
+                same = self.sim_goods_same(self.sim_goods_settle(), before)
+                # SIM_SHOP_VIEWS limits them, the next tab is not the same drag for ever
+                self.device.click_record_remove('SIM_GOODS_DRAG')
+                if not same:
+                    break
+            else:
                 return
 
     def sim_shop_scan(self, tab, slots):

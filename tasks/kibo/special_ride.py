@@ -173,7 +173,9 @@ class SpecialRideLog:
             ride.sign = sign_told(markers[0] if markers else icon, self.minimap)
             self.special_ride_end()
         elif not ride.doubt:
-            ride.doubt = minimap_special(image, near=True) is not None
+            figure = minimap_special(image, near=True)
+            ride.doubt = figure is not None
+            self.special_weak_keep(figure)
 
     def special_ride_end(self):
         """The first seconds are over, or it showed: a line if one was known near, or if it is a new one"""

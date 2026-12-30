@@ -9,7 +9,7 @@ Supports:
 - Continuous single-boss or multi-spot farm loop with respawn cooldown tracking, `CardStockRecord` updates,
   automatic `HomeProduce` trigger when cards dip below reserve, and strict shiny/special boss abort guard.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import time
 
@@ -33,9 +33,13 @@ from tasks.kibo.hunt import HUNT_PLANES, fogged_regions, route_metres, spots, us
 from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.keywords.pack import PACKS
 from tasks.kibo.mimic import MIMIC_OVER, mimic_stand, mimic_sweep, mimics_at, past_camp
-from tasks.kibo.plate_view import PLATE_SHOWN
+from tasks.kibo.plate_view import (
+    OPEN_X, PLATE_SHOWN, is_plate_covered, is_plate_kept_up, plate_after, plate_size_after, plate_turn)
+from tasks.kibo.shiny import WORD_SECONDS
 from tasks.kibo.shut import RIDING, UNSEEN
-from tasks.kibo.special import LEFT_SECONDS, SCAN_CLIENTS, is_special_left
+from tasks.kibo.special import (
+    CLEAR_METRES, LEFT_METRES, LEFT_SECONDS, ONCE_SECONDS, SCAN_CLIENTS, is_special_left)
+from tasks.kibo.special_plate import SpecialPlate
 from tasks.kibo.stand import SAME_CAMP, attackers_near, camp_stand, is_dry
 from tasks.kibo.target import (
     FIGHT_REBORN_SECONDS, HIGH_LOOK, LOOK, PLATELESS_SPECIES, REBORN_DAILY, REBORN_DAY, SPOT_LINK, camp_fights,
@@ -151,6 +155,9 @@ KILL_ATTACK_INTERVAL = 0.35
 # measured yet, the log tells both
 KILL_BAR_PX = 160
 KILL_BAR_SECONDS = 1.5
+# A plate behind a button that the view was turned to is found again within so many px of where the turn puts it: in the
+# middle 25 recorded turns were off by 48 px in y alone
+UNCOVER_PX = 100
 # Seconds before the next run when a run found its spots empty in a row
 FARM_EMPTY_PAUSE = 1200
 # A kibo that got away from the throws at a spot: the spot again after this many seconds
@@ -1075,6 +1082,15 @@ class KiboFarmMixin(WalkLimitMixin):
     _farm_stats = None
     # KiboSpecies ids whose plate stood over a lock that showed all catches done, passed over for this run
     _farm_full = frozenset()
+    # (plate, name) of a special kibo that farm_plates_plain() came across, None if none
+    _farm_plate_special = None
+    # The one plate that kept farm_plates_plain() from saying plain because a button or the edge of the picture is over
+    # it, None if there was none. If the view was turned to one in this visit, and (seconds, if plain) of every turn
+    _farm_plate_hidden = None
+    _farm_uncovered = False
+    _farm_uncovers = ()
+    # Map, place and time of the last sign on one picture only before a card, see farm_plain_catch()
+    _farm_sign_once = None
     # And those that stood beside such a lock. The own number of both is read from the codex after the run
     _farm_beside = frozenset()
     # Species the collection keeps the last places from, see collect_spared()
@@ -1373,14 +1389,16 @@ class KiboFarmMixin(WalkLimitMixin):
             look (dict): For kibo_look()
 
         Returns:
-            tuple[str | None, float | None]: The result of catch() if something was selected, else None; and the world
-                bearing of a kibo that shows its plate now, else None
+            tuple[str | None, float | None]: The result of catch() if something was selected, or of a special kibo in
+                sight, else None; and the world bearing of a kibo that shows its plate now, else None
 
         Pages:
             in: page_main, at the stand
             out: page_main
         """
         self.farm_hidden_frame(spot, 'before')
+        if special := self.farm_special_ahead():
+            return special, None
         if self.is_special_here(census=False):
             # The sweep takes what is under the crosshair. A look all round finds its plate
             self.kibo_stand = None
@@ -1391,7 +1409,8 @@ class KiboFarmMixin(WalkLimitMixin):
             self.kibo_sighted = {'hidden': True, 'bearing': stand.bearing, 'plate_y': 0}
             if stand.rise is not None:
                 self.kibo_sighted['up'] = round(stand.up)
-            res = self.catch(card=card, reserve=reserve, throws=throws, sweep=mimic_sweep, still=True, **extra)
+            res = self.farm_plain_catch(card=card, reserve=reserve, throws=throws, sweep=mimic_sweep, still=True,
+                                        **extra)
             locked = self.kibo_seen or bool(self.throws_log)
             self.kibo_hidden_locked = any(row['panel'] is None for row in self.throws_log)
             self.kibo_sighted = None
@@ -1811,8 +1830,10 @@ class KiboFarmMixin(WalkLimitMixin):
             name = plate_name(self.device.image, plate) if plate is not None else ''
             if name:
                 logger.attr('KiboPlateName', name)
-            if is_shiny_name(name) or is_rare_name(name):
-                return self.farm_special_spot(name, bearing)
+            if word := plate is not None and self.kibo_sighted_word:
+                name = 'SPECIAL'
+            if word or is_shiny_name(name) or is_rare_name(name):
+                return self.farm_special_spot(name, bearing, word=word)
             if goal is not None and self.kibo_team and not self.kibo_beatable(spot.target, plate):
                 return 'strong'
             plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
@@ -1864,10 +1885,10 @@ class KiboFarmMixin(WalkLimitMixin):
                 # It came at the character: its plate gave way to an HP bar
                 self.field_tap(FIGHT_LOCKON)
                 extra.update(sweep=wild_fly_sweep, use_plates=False)
-            res = self.catch(card=throw_card, reserve=reserve, throws=throws, **extra)
+            res = self.farm_plain_catch(card=throw_card, reserve=reserve, throws=throws, **extra)
             if res == 'no_card' and throw_card != card:
                 logger.info(f'No {throw_card} card above the reserve, the {card} one')
-                res = self.catch(card=card, reserve=reserve, throws=throws, **extra)
+                res = self.farm_plain_catch(card=card, reserve=reserve, throws=throws, **extra)
             if res == 'full' and seen is not None:
                 # The next look passes it over. Its number was not read as its own, so it is not written down
                 self._farm_full |= {seen.id}
@@ -1909,8 +1930,8 @@ class KiboFarmMixin(WalkLimitMixin):
                 extra['elite'] = self.farm_elite_new(spot)
             if self._kibo_spot_has_aggro_bar():
                 self.field_tap(FIGHT_LOCKON)
-            res = self.catch(card=card, reserve=reserve, throws=throws, sweep=wild_fly_sweep, use_plates=False,
-                             **extra)
+            res = self.farm_plain_catch(card=card, reserve=reserve, throws=throws, sweep=wild_fly_sweep,
+                                        use_plates=False, **extra)
         else:
             return 'none'
         self.kibo_held(res)
@@ -1970,7 +1991,7 @@ class KiboFarmMixin(WalkLimitMixin):
         elif species is not None:
             self._farm_beside |= {species.id}
 
-    def farm_special_spot(self, name, bearing):
+    def farm_special_spot(self, name, bearing, word=False):
         """
         A plate at a spot of the farm or the hunt names a special kibo, a 珍迹 one too. What happens is up to the
         SpecialKibo settings of the player, as on every walk: the choice for its kind, the cards, how many and how many
@@ -1980,6 +2001,7 @@ class KiboFarmMixin(WalkLimitMixin):
         Args:
             name (str): As read off the plate
             bearing (float | None): World bearing of the plate, None if it has none in sight
+            word (bool): If the word SPECIAL was read, see special_plate_spot()
 
         Returns:
             str: 'missed' if it is caught or gone, another kibo may stand here; 'special' if it was left
@@ -1989,35 +2011,140 @@ class KiboFarmMixin(WalkLimitMixin):
             out: page_main, on foot
         """
         from tasks.kibo.shiny import is_rare_name, is_shiny_name
-        rare = is_rare_name(name) and not is_shiny_name(name)
+        rare = not word and is_rare_name(name) and not is_shiny_name(name)
+        if rare and self.is_special_hidden():
+            # The only kind that may be weakened: not while a fight hides whether it has the marker of a 星彩 one
+            from tasks.combat.field import SpecialNamed
+            named = self.field_special_sure(SpecialNamed(name, False, bearing))
+            if named is None:
+                return 'special'
+            name, bearing, word, rare = named.name, named.bearing, named.word, not named.word
         if not rare and is_special_left(self.minimap.plane, self.minimap.position):
-            # Its marker need not show for the second visit: CatchCards is for one kibo, not for each visit
+            # As special_plate_spot() asks, before it counts as one more seen
             logger.info(f'Special kibo on the plate: {name}, left a while ago')
             return 'special'
         logger.warning(f'Special kibo on the plate: {name}, SpecialKibo decides')
         if self._farm_stats is not None:
             self._farm_stats.shiny('seen', name)
-        # The look round turned on while the plate was read
-        self.joystick.camera_rest()
-        if bearing is not None:
-            self.camera_set(bearing, threshold=10)
+        plane, place = self.minimap.plane, self.minimap.position
+        end = self.special_plate_spot(name, bearing, word=word)
+        if end == 'gone' and (word or is_shiny_name(name)):
+            # No proof without a marker, it may stand behind a rock: its plate starts no other search for a while
+            self.special_plate_gone(plane, place)
+        return 'special' if end == 'left' else 'missed'
+
+    def farm_special_ahead(self):
+        """
+        Before a card for an ordinary kibo: a special one that shows here by its marker, its figure on the minimap or
+        the word SPECIAL, on two looks as on every walk, is what the visit is about (handle_special_marker()). So is
+        one that a walk or a scan saw for one look near here.
+
+        Returns:
+            str: '' if none does, else what became of it, as farm_special_spot()
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
         self.device.screenshot()
-        # One left on the way here is another one, and nobody took it
-        self.special_sight, since = None, time.time()
-        self.special_look_now()
+        # Whenever the last look was
+        self._special_time = self._special_plate_time = 0.
+        if self.special_look_now() is None and not self.is_special_waiting():
+            return ''
+        logger.warning('A special kibo is in sight, no card for the ordinary one')
+        return self.farm_special_sight()
+
+    def is_special_waiting(self):
+        """
+        Returns:
+            bool: If a look near here saw a special kibo and nobody went to it yet: one that was confirmed, a fight or a
+                turn may hide it since, or one seen for one look only
+        """
+        sight, here = self.special_sight, self.minimap.position
+        if sight is not None and not sight.left and sight.plane == self.minimap.plane and (
+                None in (sight.here, here) or math.dist(sight.here, here) <= LEFT_METRES):
+            return True
+        return self.is_special_once()
+
+    def farm_special_sight(self):
+        """
+        What a look saw is what the visit is about (handle_special_marker()).
+
+        Returns:
+            str: 'missed' if it is caught or gone, 'special' if it was left, as farm_special_spot()
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
         self.control_release()
-        if rare and self.special_sight is None:
-            # A 珍迹 one has no such marker. With one it is a 星彩 one of its species, its tag was misread
-            return 'missed' if self.handle_rare_plate(name) else 'special'
-        if (self.special_sight is None and self.special_once is None and self._special_sign_at < since
-                and not is_shiny_name(name) and self.is_rare_only()):
-            # A bar has no name, and what is known here is the 珍迹 beside it: no other one to search for
-            logger.info('Only a 珍迹 kibo is known here, no special one to search for')
+        plane, place = self.minimap.plane, self.minimap.position
+        word = self.special_sight is not None and isinstance(self.special_sight.marker, SpecialPlate)
+        if word and self.is_special_plate_gone():
+            # As special_plate_spot(): it was searched for a while ago. A marker is gone to all the same
+            logger.info('The word SPECIAL, searched for here a while ago')
+            self.special_sight = None
             return 'special'
-        if self.special_sight is None:
-            # The plate was the second sign: it is searched for, and rests here if it is not found
-            self.special_once = None
-        return 'missed' if self.handle_special_marker() else 'special'
+        self._special_ended = ''
+        over = self.handle_special_marker()
+        if over and word and self._special_ended != 'caught':
+            self.special_plate_gone(plane, place)
+        return 'missed' if over else 'special'
+
+    def farm_plain_catch(self, **kwargs):
+        """
+        catch() of an ordinary kibo. With a special one in sight, before it or while the cards fly, no more card goes to
+        the ordinary one, and the special one is up to its own settings.
+
+        A sign on one of the two pictures before a card ends the cards too, but is looked at again before it counts as a
+        special kibo: where one was not found nothing is struck within 50 m for 30 min (special_plate_gone()), too much
+        for one wrong picture. A second time at the same place it does count.
+
+        Returns:
+            str: As catch(), or 'missed' / 'special' as farm_special_spot()
+
+        Pages:
+            in: page_main, at the kibo
+            out: page_main
+        """
+        if special := self.farm_special_ahead():
+            # What the last catch() left is not of this kibo
+            self.kibo_seen = self.aim_beside = False
+            self.throws_log = []
+            return special
+        self.catch_plain, self.catch_special, self.catch_special_looks = True, False, 0
+        try:
+            result = self.catch(**kwargs)
+        finally:
+            self.catch_plain, self._look_empty = False, ()
+        if not self.catch_special:
+            return result
+        # Its marker leads to it, a word alone does not
+        special = self.farm_special_ahead()
+        if special:
+            self._farm_sign_once = None
+        elif self.catch_special_looks > 1 or self.is_farm_sign_again():
+            self._farm_sign_once = None
+            special = self.farm_special_spot('SPECIAL', None, word=True)
+        else:
+            logger.info('That was on one picture only and shows no more: no more cards this time, and no search')
+            self._farm_sign_once = self.minimap.plane, self.minimap.position, time.time()
+            # Only the strikes wait (farm_kill_allowed()): not sure is no proof that nothing is there
+            self.kibo_unread_at = time.time()
+            special = 'missed'
+        return result if result == 'caught' else special
+
+    def is_farm_sign_again(self):
+        """
+        Returns:
+            bool: If a sign on one picture only ended the cards near here a moment ago already
+        """
+        if self._farm_sign_once is None:
+            return False
+        plane, place, at = self._farm_sign_once
+        here = self.minimap.position
+        return (plane == self.minimap.plane and time.time() - at < ONCE_SECONDS
+                and (None in (place, here) or math.dist(place, here) <= CLEAR_METRES))
 
     def farm_plain_names(self, spot):
         """
@@ -2029,32 +2156,186 @@ class KiboFarmMixin(WalkLimitMixin):
             names += [n for n in (sp.cn, sp.jp) if n]
         return tuple(names)
 
-    def farm_plates_plain(self, names):
+    def farm_plates_plain(self, names, first=False):
         """
         Every kibo plate on this screenshot reads as a plain kibo of `names` (shiny.name_is_plain: name and glyph
         width) without the word SPECIAL above it, and there is at least one.
 
+        Args:
+            names (tuple[str, ...]): farm_plain_names()
+            first (bool): Before the first strike, also what shows through the sprint button (shiny.sprint_plates()).
+                Not in the fight: its effects have the colours of the word
+
         Returns:
-            list[KiboPlate] | None: The plates, None if a plate is not surely plain or there is none
+            list[KiboPlate] | None: The plates, None if a plate is not surely plain or there is none.
+                `_farm_plate_special` is (plate, name) of one of a special kibo then, else None. `_farm_plate_hidden` is
+                the one plate that is not read, if something of the HUD or the edge of the picture is over it
         """
-        from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width, plate_word
-        image = self.device.image
+        from tasks.kibo.plate import plate_scale
+        from tasks.kibo.shiny import name_is_plain, plate_name, plate_name_width, plate_word, sprint_plates
+        image, self._farm_plate_special, self._farm_plate_hidden = self.device.image, None, None
         plates = self.farm_kill_plates()
+        if first:
+            plates += sprint_plates(image)
         if not plates:
             return None
+        for plate in plates:
+            if self.kibo_is_special(plate):
+                self._farm_plate_special = plate, plate.name or plate_name(image, plate)
+                logger.warning(f'Plate {plate} of a special kibo: {self._farm_plate_special[1]!r}')
+                self.kibo_unread_at = time.time()
+                return None
         # Until every one of them is read
         before, self.kibo_unread_at = self.kibo_unread_at, time.time()
+        unread = []
         for plate in plates:
             name = plate_name(image, plate)
             width = plate_name_width(image, plate)
             if not name_is_plain(name, width, names):
                 logger.info(f'Plate {plate} not surely plain: {name!r} {width}px')
+            elif plate_word(image, plate):
+                logger.info(f'Plate {plate} not surely plain: something is or may be written above it')
+            else:
+                continue
+            unread.append(plate)
+            if len(unread) > 1 or not is_plate_covered(plate.icon, plate_scale(image, plate) or plate.scale,
+                                                       image.shape):
                 return None
-            if plate_word(image, plate):
-                logger.info(f'Plate {plate} not surely plain: something is written above it')
-                return None
+        if unread:
+            self._farm_plate_hidden, = unread
+            return None
         self.kibo_unread_at = before
         return plates
+
+    def farm_plates_look(self, names):
+        """
+        farm_plates_plain() before the first strike. A plate behind a button or cut by the edge of the picture is not
+        read there, and that says nothing about its kibo: the view is turned to it, once in a visit, and everything is
+        read again. The button is never taken for a clean place. Any other doubt stays one.
+
+        Returns:
+            list[KiboPlate] | None: As farm_plates_plain(), of the new view after a turn
+        """
+        unread_at = self.kibo_unread_at
+        plates, hidden = self.farm_plates_plain(names, first=True), self._farm_plate_hidden
+        if hidden is None or self._farm_uncovered:
+            return plates
+        from tasks.kibo.plate import plate_scale
+        self._farm_uncovered, start = True, time.time()
+        hidden = replace(hidden, scale=plate_scale(self.device.image, hidden) or hidden.scale)
+        plates, result = self._farm_uncover(hidden, names)
+        if plates is not None:
+            # Nothing else was unread. What the looks before this visit did not read is older than KIBO_QUIET
+            self.kibo_unread_at = unread_at
+        took = time.time() - start
+        self._farm_uncovers = *self._farm_uncovers, (took, plates is not None)
+        logger.attr('KiboUncover', f'{hidden.icon}, size {hidden.scale:.2f}: {result}, {took:.1f}s. In this run '
+                                   f'{len(self._farm_uncovers)}, plain {sum(plain for _, plain in self._farm_uncovers)}'
+                                   f', {sum(seconds for seconds, _ in self._farm_uncovers):.0f}s')
+        return plates
+
+    def _farm_uncover(self, hidden, names):
+        """
+        Args:
+            hidden (KiboPlate): Of this screenshot, with its size
+
+        Returns:
+            tuple[list[KiboPlate] | None, str]: The plates of the new view if every one is plain, and the hidden one and
+                each one beside it surely among them, else None. And why, for the log
+        """
+        from tasks.kibo.plate import plate_scale
+        degree = plate_turn(hidden.icon[0], hidden.scale, OPEN_X)
+        if (is_plate_kept_up(hidden.icon, hidden.scale, OPEN_X)
+                or plate_after(*hidden.icon, hidden.scale, degree) is None):
+            return None, 'no turn helps'
+        beside = [replace(plate, scale=plate_scale(self.device.image, plate) or plate.scale)
+                  for plate in self.farm_kill_plates() if plate.icon != hidden.icon]
+        start, watch = time.time(), self.joystick.look
+
+        def watched():
+            # A marker shows before the view rests
+            if watch is not None:
+                watch()
+            self.special_look(interval=0., fight=True)
+
+        self.joystick.look = watched
+        try:
+            turn = self.joystick.camera_turn_rest(degree)
+        finally:
+            self.joystick.look = watch
+            # Where it points is read anew by the walk
+            self.map_camera = None
+        if not turn.seen:
+            return None, 'the turn did not come'
+        self.device.screenshot()
+        first, held = self.farm_plates_plain(names, first=True), self._farm_uncover_held(start)
+        if first is None or held:
+            return None, held or self._farm_uncover_unread()
+        # The word SPECIAL comes a moment after its plate, and the turn brought plates that were not in the picture
+        for _ in self.loop(timeout=Timer(WORD_SECONDS)):
+            self.special_look(interval=0., fight=True)
+            if held := self._farm_uncover_held(start):
+                return None, held
+        self.device.screenshot()
+        self.special_look(interval=0., fight=True)
+        if held := self._farm_uncover_held(start):
+            return None, held
+        plates = self.farm_plates_plain(names, first=True)
+        if plates is None:
+            return None, self._farm_uncover_unread()
+        return self._farm_uncover_found(hidden, beside, turn.degrees, first, plates)
+
+    def _farm_uncover_held(self, since):
+        """
+        Returns:
+            str: What ends the look at the turned view at once: a sign of a special kibo, farm_kill_unsure() goes to it,
+                or a fight. '' if nothing does
+        """
+        if self.field_marker_sign(since):
+            self.special_look_now()
+            return 'a sign of a special kibo'
+        return 'a fight' if self.is_special_hidden() else ''
+
+    def _farm_uncover_unread(self):
+        if self._farm_plate_special is not None:
+            return 'the plate of a special kibo'
+        return 'still covered' if self._farm_plate_hidden is not None else 'not every plate is plain, or there is none'
+
+    def _farm_uncover_found(self, hidden, beside, degree, first, plates):
+        """
+        Args:
+            hidden (KiboPlate): Before the turn
+            beside (list[KiboPlate]): The others before the turn
+            degree (float): She was turned by
+            first (list[KiboPlate]): The plain ones when the view stood
+            plates (list[KiboPlate]): Those WORD_SECONDS later
+
+        Returns:
+            tuple[list[KiboPlate] | None, str]: See _farm_uncover()
+        """
+        from tasks.combat.field import KIBO_PLATE_PERSIST_PX, NAME_AGAIN_SIZE
+        from tasks.kibo.plate import PLATE_READ_MOST, plate_scale
+        sizes = {plate.icon: plate_scale(self.device.image, plate) or plate.scale for plate in plates}
+        if max(sizes.values()) > PLATE_READ_MOST:
+            return None, f'a plate of size {max(sizes.values()):.2f}, how a special one reads there is not known'
+        if any(all(math.dist(plate.icon, other.icon) > KIBO_PLATE_PERSIST_PX for other in first) for plate in plates):
+            return None, 'another plate came'
+        found = []
+        for plate in (hidden, *beside):
+            place = plate_after(*plate.icon, plate.scale, degree)
+            near = [icon for icon in sizes if place is not None and math.dist(icon, place) <= UNCOVER_PX]
+            if len(near) != 1:
+                # Of one beside it too: read on one look alone, and the lock-on takes one out of the picture as well
+                return None, (f'{len(near)} plates where {"it" if plate is hidden else "the one beside it"} should be, '
+                              f'{place}')
+            found += near
+        if len(set(found)) < len(found):
+            return None, 'one plate where two should be'
+        icon, off = found[0], math.dist(found[0], plate_after(*hidden.icon, hidden.scale, degree))
+        size = plate_size_after(hidden.icon[0], hidden.scale, degree)
+        if not 1 / NAME_AGAIN_SIZE <= sizes[icon] / size <= NAME_AGAIN_SIZE:
+            return None, f'the plate there has size {sizes[icon]:.2f}, not {size:.2f}'
+        return plates, f'plain, turned {degree:.0f} degrees, {off:.0f} px off'
 
     def farm_kill_plates(self):
         """
@@ -2071,28 +2352,70 @@ class KiboFarmMixin(WalkLimitMixin):
     def farm_kill_missed(self, known, names):
         """
         Before every strike, on the picture it was chosen on: a plate that farm_kill_plates() overlooked has to read
-        plain like the others (farm_plates_plain()).
+        plain like the others (farm_plates_plain()). One of a special kibo is what this visit is about from here on
+        (farm_special_spot()), in the fight too as with a marker there, and nothing is thrown at the plain one.
 
         Args:
             known (list[KiboPlate]): farm_kill_plates() of this screenshot
             names (tuple[str, ...]): farm_plain_names()
 
         Returns:
-            bool: If one does not, nothing is struck for KIBO_QUIET then. One that does is not told to anybody: its bar
-                is not that of the kibo that was read
+            str: '' if every one does. One that does is not told to anybody: its bar is not that of the kibo that was
+                read. Else what farm_kill_plain() returns: 'unsure', nothing is struck for KIBO_QUIET then, or for a
+                special one what became of it, 'missed' or 'special'
         """
-        from tasks.kibo.shiny import is_shiny_name, name_is_plain, plate_name, plate_name_width, plate_word
+        from tasks.kibo.shiny import (
+            is_rare_name, is_shiny_name, name_is_plain, plate_name, plate_name_width, plate_word)
 
         def reads(image, plate):
             name, word = plate_name(image, plate), plate_word(image, plate)
-            if word == 'special' or is_shiny_name(name):
+            if word == 'special' or is_shiny_name(name) or is_rare_name(name):
                 return name, 'special'
             return name, word or ('' if name_is_plain(name, plate_name_width(image, plate), names) else 'name')
 
-        if not self.field_missed_look(known, reads):
-            return False
+        held = self.field_missed_look(known, reads)
+        if not held:
+            return ''
         self.kibo_unread_at = time.time()
-        return True
+        return self.farm_kill_special(*self._field_missed_special) if held == 'special' else 'unsure'
+
+    def farm_kill_special(self, plate, name):
+        """
+        A plate on this screenshot tells a special kibo: that is what the visit is about, nothing is struck and no card
+        goes to the plain one.
+
+        Returns:
+            str: What became of it, 'missed' or 'special', see farm_special_spot()
+        """
+        return self.farm_special_named(self.field_special_named(plate, name))
+
+    def farm_special_named(self, named):
+        """
+        A special kibo beside the plain one of the hunt, by its plate: it is what the visit is about from here on
+
+        Args:
+            named (SpecialNamed):
+
+        Returns:
+            str: As farm_special_spot(), 'special' too if its name was not read again
+        """
+        named = self.field_special_sure(named)
+        if named is None:
+            return 'special'
+        # The lock on the plain one holds the view
+        self.kibo_lock_off()
+        return self.farm_special_spot(named.name, named.bearing, word=named.word)
+
+    def farm_kill_unsure(self):
+        """
+        Returns:
+            str: What farm_kill_plain() returns when a look does not allow a strike: 'unsure', or what became of a
+                special kibo that a plate or a marker of it told
+        """
+        special, self._farm_plate_special = self._farm_plate_special, None
+        if special is not None:
+            return self.farm_kill_special(*special)
+        return self.farm_special_sight() if self.is_special_waiting() else 'unsure'
 
     def farm_kill_plain(self, spot):
         """
@@ -2106,9 +2429,11 @@ class KiboFarmMixin(WalkLimitMixin):
         Nothing is struck for KIBO_QUIET seconds after a plate that was not read, here or on the look round, nor without
         a scan from the mount that saw nothing special (special_clear_scan). On a client whose marker nobody saw yet
         there is no such scan. All of that means a card, not a wait. A kibo whose plate no picture showed is not known.
+        Only for a plate behind a button or at the edge the view is turned once first (farm_plates_look()).
 
         Returns:
-            str: 'killed', 'unsure' (nothing attacked, or attacks stopped), 'none' (no kibo in sight)
+            str: 'killed', 'unsure' (nothing attacked, or attacks stopped), or what became of a special kibo that a
+                plate or the scan told, 'missed' or 'special' (farm_special_spot())
 
         Pages:
             in: page_main, facing a kibo of the spot
@@ -2128,38 +2453,46 @@ class KiboFarmMixin(WalkLimitMixin):
             # one of these names is checked twice below
             return 'unsure'
         self.device.screenshot()
+        self._farm_plate_special, self._farm_uncovered = None, False
         if not self.farm_kill_allowed(names):
-            return 'unsure'
+            # The scan from the mount too: it sees one farther away than she does on foot
+            return self.farm_kill_unsure()
         # She was on the mount meanwhile, and what stands here may have walked
         self.device.screenshot()
-        first = self.farm_plates_plain(names)
+        first = self.farm_plates_look(names)
         if first is None or self.farm_special_near():
-            return 'unsure'
+            return self.farm_kill_unsure()
         self.device.screenshot()
-        second = self.farm_plates_plain(names)
+        turned = self._farm_uncovered
+        second = self.farm_plates_look(names)
+        if second is not None and self._farm_uncovered is not turned:
+            # Both looks are at the same view
+            first = second
+            self.device.screenshot()
+            second = self.farm_plates_plain(names, first=True)
         if second is None or len(second) != len(first) or self.farm_special_near():
-            return 'unsure'
-        if self.farm_kill_missed(second, names):
-            return 'unsure'
+            return self.farm_kill_unsure()
+        if held := self.farm_kill_missed(second, names):
+            return held
         logger.info(f'Plain kibo confirmed on two frames: {second}, clearing by basic attacks')
         self.field_tap(FIGHT_LOCKON)
         limit = Timer(KILL_SECONDS).start()
         quiet = Timer(2, count=4)
         attack = Timer(KILL_ATTACK_INTERVAL)
         # Where the plates were on the last look without a bar, when that was, and (x, y, when) of its bar
-        shown, read, known = [plate.icon for plate in second], time.time(), None
+        shown, read, known, struck = [plate.icon for plate in second], time.time(), None, False
         try:
             for _ in self.loop():
                 if limit.reached():
                     logger.info('Kibo not cleared in time, left to star-link')
                     return 'unsure'
                 if self.farm_special_near():
-                    return 'unsure'
+                    return self.farm_kill_unsure()
                 image, now = self.device.image, time.time()
                 plates = self.farm_kill_plates()
-                if plates and self.farm_plates_plain(names) is None:
+                if plates and self.farm_plates_plain(names, first=not struck) is None:
                     logger.warning('A plate not surely plain in the fight, attacks stop')
-                    return 'unsure'
+                    return self.farm_kill_unsure()
                 # Those beside her too, half under the minimap
                 bars = enemy_bars(image, near=True)
                 if len(bars) > 1:
@@ -2189,11 +2522,12 @@ class KiboFarmMixin(WalkLimitMixin):
                 quiet.clear()
                 if not attack.reached():
                     continue
-                if self.farm_kill_missed(plates, names):
+                if held := self.farm_kill_missed(plates, names):
                     logger.warning('A plate was overlooked in the fight, attacks stop')
-                    return 'unsure'
+                    return held
                 if not self.is_picture_late():
                     self.field_attack(taps=1)
+                    struck = True
                     attack.reset()
         finally:
             self.control_release()
@@ -2209,7 +2543,11 @@ class KiboFarmMixin(WalkLimitMixin):
         if time.time() - self.kibo_unread_at < KIBO_QUIET:
             logger.info('A plate was not read a moment ago, no attack')
             return False
-        if self.farm_plates_plain(names) is None or self.farm_special_near():
+        if self.farm_plates_look(names) is None or self.farm_special_near():
+            return False
+        if self.is_special_here(census=False):
+            # One in sight, one that was left here, or one that was gone in the catch without a proof
+            logger.info('A special kibo is or was near, no attack')
             return False
         if game_lang() not in SCAN_CLIENTS:
             return False
@@ -2271,6 +2609,7 @@ class KiboFarmMixin(WalkLimitMixin):
             str: 'killed', or what farm_wild_spot() returns
         """
         from tasks.kibo.kibo import KIBO_FAR_Y
+        from tasks.kibo.shiny import plate_name
         if not self._farm_special_at or self._farm_synced_at > self._farm_special_at:
             # What the last teleport showed: special kibo markers into the census before any attack
             self.farm_special_look(spot.plane)
@@ -2280,13 +2619,20 @@ class KiboFarmMixin(WalkLimitMixin):
         bearing = self.kibo_look(above=False)
         if bearing is None:
             return 'none'
+        plate = self.kibo_sighted_plate
+        if plate is not None and self.kibo_is_special(plate):
+            word = self.kibo_sighted_word
+            name = 'SPECIAL' if word else plate.name or plate_name(self.device.image, plate)
+            return self.farm_special_spot(name, bearing, word=word)
         plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
         flying = spot.species is not None and spot.species.id in FLYING_SPECIES
         self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y and not flying, plate_y=plate_y)
         # One the codex lacks is worth more than its respawn
         new = self.kibo_sighted_plate is not None and self.kibo_is_new(self.kibo_sighted_plate)
-        if not new and self.farm_kill_plain(spot) == 'killed':
-            return 'killed'
+        result = 'unsure' if new else self.farm_kill_plain(spot)
+        if result in ('killed', 'missed', 'special'):
+            # With a special one beside it no card goes to the plain one
+            return result
         return self.farm_wild_spot(spot, card=card, reserve=reserve, max_throws=max_throws)
 
     def farm_marker(self, sight):
@@ -2433,6 +2779,7 @@ class KiboFarmMixin(WalkLimitMixin):
         self._farm_card_min = {}
         state = self.kibo_farm_state()
         stats = self._farm_stats = FarmStats(start=now_fn())
+        self._farm_uncovers = ()
 
         has_wild = any(s.kind != 'boss' for s in spots_list)
         blocked = set(state.unreachable)

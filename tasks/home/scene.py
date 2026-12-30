@@ -853,7 +853,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
         for _ in range(SHORTCUT_PAGES - 1):
             if cells:
                 return cells
-            self.device.drag((800, 640), (450, 640), name='SHORTCUT_PAGE')
+            self.device.drag((800, 640), (450, 640), name='SHORTCUT_PAGE', slow=True)
             self.device.click_record_remove('SHORTCUT_PAGE')
             self.wait_until_stable(ClickButton((400, 600, 880, 680), name='SHORTCUT'), timeout=Timer(1.5, count=4))
             cells = self.build_shortcut_cells()

@@ -1524,6 +1524,7 @@ class ChestOpen(WorldInteract, World):
         """
         self.activity_tab_set('weekly')
         self.activity_list_top()
+        last = False
         for _ in range(8):
             self.device.screenshot()
             for row in self.activity_rows(tab='weekly'):
@@ -1531,8 +1532,14 @@ class ChestOpen(WorldInteract, World):
                     logger.attr('ChestWeekly', f'{row.current}/{row.total}')
                     return row.current, row.total
             if self.is_list_bottom():
+                if last:
+                    break
+                # The claimed quest is the last row, it may still be under the view, see activity_list_last()
+                last = True
+                self.activity_list_last()
+                continue
+            if not self.activity_list_scroll('down'):
                 break
-            self.activity_list_scroll('down')
         logger.warning('Weekly quest of the chests not found')
         return 0, 0
 

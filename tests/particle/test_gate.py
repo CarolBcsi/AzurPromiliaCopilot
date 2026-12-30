@@ -518,10 +518,10 @@ def test_a_name_with_a_special_word_ends_the_camp(monkeypatch):
     with ui.particle_gate(CAMP), pytest.raises(farm.ParticleSpecialStop) as stop:
         ui.field_kibo_plates()
     assert stop.value.args[0] == ('name', '星彩火花雀')
-    # In a fight and in a challenge it pauses as every other kibo does
+    # In a fight too
     ui._field_starting = False
-    with ui.particle_gate(CAMP):
-        assert ui.field_kibo_plates() == ui.raw
+    with ui.particle_gate(CAMP), pytest.raises(farm.ParticleSpecialStop):
+        ui.field_kibo_plates()
 
 
 def _fight(monkeypatch, looks, clear=True, own=True, sign=0., ago=0., walked=0., name='', **kw):
@@ -571,7 +571,7 @@ BAR = (0, '', 'colour')
     ((0, '', 'text'), False), ((0, '一', 'text'), False), ((0, '10', 'text'), False), ((0, '一二', 'text'), False),
     # A name, something before the name, a special one, and one that ends at the edge of the picture
     ((0, '小白', 'text'), True), ((0, '来', 'text'), True), ((0, 'ウル', 'text'), True),
-    ((0, '小黑小白', 'place'), True), ((0, '星彩火花雀', 'special'), True), ((0, '', 'special'), True),
+    ((0, '小黑小白', 'place'), True),
     ((0, '', 'edge'), True),
     # Surely ordinary ones, of the camp and of another species
     ((OWN_ID, '火花雀', ''), False), ((OTHER_ID, '森浮浮', ''), False)])
@@ -592,17 +592,19 @@ def test_the_name_of_a_rare_one_ends_a_fight(monkeypatch, read, name, kw):
 
 
 @pytest.mark.parametrize('name, over, done', [
-    # What the player set for 珍迹 kibo, then away if it stays
-    ('星云伊欧', True, ['星云伊欧']), ('星云伊欧', False, ['星云伊欧', 'away']), ('星彩火花雀', True, ['away'])])
+    # What the player set for 珍迹 kibo, then away if it stays. The others: test_special_hand.py
+    ('星云伊欧', True, ['星云伊欧']), ('星云伊欧', False, ['星云伊欧', 'away'])])
 def test_what_is_done_with_a_name_that_ends_the_camp(monkeypatch, name, over, done):
     ui, log = _ui(monkeypatch), []
 
     def fight(provoke):
-        raise farm.ParticleSpecialStop(('name', name))
+        raise farm.ParticleSpecialStop(('name', name), field.SpecialNamed(name, False))
 
     ui.field_fight, ui.control_release = fight, lambda: None
     ui.device.screenshot_interval_set = lambda *args: None
     ui.handle_rare_plate = lambda read: log.append(read) or over
+    ui.is_special_hidden, ui.special_look = lambda: False, lambda **kwargs: None
+    ui.__dict__['joystick'] = SimpleNamespace(camera_rest=lambda: None)
     ui.field_kibo_away = lambda: log.append('away')
     assert ui.particle_camp_fight(CAMP, provoke=True) == 'special' and log == done
 
@@ -741,7 +743,8 @@ def test_nothing_is_scanned_for_what_attacks_her_on_the_way(monkeypatch):
 
 
 def test_a_special_name_ends_the_calm_of_a_fight(monkeypatch):
-    _, results = _fight(monkeypatch, [(BAR, 1.), ((0, '', 'special'), 1.), (BAR, 1.), (BAR, 30.)])
+    # By the second reading, a sure one ends the fight (test_special_hand.py)
+    _, results = _fight(monkeypatch, [(BAR, 1.), ((0, '', 'size'), 1.), (BAR, 1.), (BAR, 30.)], name='星彩火花雀')
     assert results == [False, True, True, True]
 
 
@@ -1226,13 +1229,13 @@ def test_closer_once_before_the_first_attack(monkeypatch, size, star, walks):
     assert camp.done == [*walks, *['attack'] * (1 if walks else 2), *closer]
 
 
-def test_the_longer_way_to_its_own_kibo_is_off(monkeypatch):
-    """Two slots of 12-28 showed no gain (farm.KEEP_WALKS): the 25 s hold on the way as well, and no lock is kept"""
+def test_no_lock_is_kept_and_a_camp_whose_kibo_was_read_has_longer(monkeypatch):
+    """Two slots of 12-28 showed no gain of the walks (farm.KEEP_WALKS). The longer time is back since 12-29"""
     ui, _ = _look_on(monkeypatch)
     ui._particle_looks, ui._particle_step, ui._particle_own_read = 20, (99., 19), (99., 19)
     ui._particle_kept = 99., STAR, OVER[0], 1.
-    for seconds, over in ((24, False), (25, True)):
-        ui._particle_since = 100. - seconds
+    for read_at, seconds, over in ((99., 54, False), (99., 55, True), (89., 24, False), (89., 25, True)):
+        ui._particle_own_read, ui._particle_since = (read_at, 19), 100. - seconds
         assert ui.particle_time_over() is over and not ui.is_particle_kept()
 
 

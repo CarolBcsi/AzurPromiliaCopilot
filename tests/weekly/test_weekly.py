@@ -8,14 +8,13 @@ from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
 from module.exception import ChestKeptError, GameStuckError
-from module.ocr.ocr import BoxedResult
 from tasks.combat.difficulty import DIFFICULTY_NAMES
 from tasks.combat.tiers import TierMemory
 from tasks.planner.model import EXP, Need, Plan
 from tasks.weekly.boss import boss_material, boss_pick
 from tasks.weekly.keywords import WeeklyBoss
 from tasks.weekly.weekly import WEEKLY_DIFFICULTY, Weekly
-from tests.sim import SimDevice
+from tests.sim import GuardDevice, SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -110,49 +109,216 @@ class TestBoss:
 
 
 class CardRow(SimDevice):
-    """Three boss cards, two fit on the page"""
-    start = 0
+    """
+    The row of boss cards: 262 px from one to the next, two fit on the page. Only the name bars are drawn, so no card
+    has a picture that is known, the names come from RowOcr
+    """
+    pitch = 262
     selected = 0
 
+    def __init__(self, clock, names, offset=0):
+        self.names = names
+        self.offset = offset
+        # What a drag moves the row by, 0 is a lost one
+        self.moves = []
+        super().__init__(clock)
+
+    @property
+    def end(self):
+        return max(len(self.names) * self.pitch - 550, 0)
+
+    def left(self, index):
+        return 79 + index * self.pitch - self.offset
+
+    def render(self):
+        image = np.full((720, 1280, 3), 200, dtype=np.uint8)
+        for index in range(len(self.names)):
+            x = self.left(index)
+            image[632:652, min(max(x, 33), 600):min(max(x + 214, 33), 600)] = (49, 49, 52)
+        return image
+
     def on_drag(self, p1, p2):
-        self.start = min(max(self.start + (1 if p2[0] < p1[0] else -1), 0), 1)
+        assert self.slow
+        move = self.moves.pop(0) if self.moves else 290
+        self.offset = min(max(self.offset + (move if p2[0] < p1[0] else -move), 0), self.end)
+
+    def index(self, area):
+        return int((area[0] + area[2]) / 2 - 79 + self.offset) // self.pitch
 
     def on_click(self, button):
-        self.selected = self.start + (button.area[0] > 300)
+        self.selected = self.index(button.area)
 
 
 class TestCards:
     @pytest.fixture
-    def main(self, clock, monkeypatch):
-        bosses = sorted(WeeklyBoss.all(), key=lambda boss: boss.sort)
-        main = Weekly(Config('template'), device=CardRow(clock))
-        device = main.device
+    def bosses(self):
+        return sorted(WeeklyBoss.all(), key=lambda boss: boss.sort)
 
-        class RowOcr:
-            def __init__(self, area, name=''):
-                self.area = area
+    @pytest.fixture
+    def make(self, clock, monkeypatch, bosses):
+        def build(names=None, offset=0):
+            device = CardRow(clock, [boss.cn for boss in bosses] if names is None else names, offset)
+            main = Weekly(Config('template'), device=device)
 
-            def ocr_single_line(self, image):
-                return bosses[device.selected].cn
+            class RowOcr:
+                def __init__(self, area, name=''):
+                    self.area = area
 
-            def detect_and_ocr(self, image):
-                assert self.area[2] > 600
-                return [BoxedResult((150 + 260 * i, 630, 220 + 260 * i, 650), boss.cn, 0.9)
-                        for i, boss in enumerate(bosses[device.start:device.start + 2])]
-        monkeypatch.setattr('tasks.weekly.weekly.Ocr', RowOcr)
-        main.bosses = bosses
-        return main
+                def ocr_single_line(self, image):
+                    return device.names[device.selected if self.area[1] < 500 else device.index(self.area)]
+            monkeypatch.setattr('tasks.weekly.weekly.Ocr', RowOcr)
+            return main
+        return build
 
-    def test_all_read(self, main):
-        assert main.weekly_bosses() == main.bosses
+    @pytest.mark.parametrize('offset', [0, 100, 236])
+    def test_all_read(self, make, bosses, offset):
+        # On JP the page may open with the row at its right end: only the bosses from there on were found
+        assert set(make(offset=offset).weekly_bosses()) == set(bosses)
 
     @pytest.mark.parametrize('index', [0, 1, 2])
-    @pytest.mark.parametrize('start', [0, 1])
-    def test_select(self, main, index, start):
-        main.device.start = start
+    @pytest.mark.parametrize('offset', [0, 236])
+    def test_select(self, make, bosses, index, offset):
+        main = make(offset=offset)
         main.device.selected = 1 if index != 1 else 0
-        assert main.weekly_boss_set(main.bosses[index])
+        assert main.weekly_boss_set(bosses[index])
         assert main.device.selected == index
+
+    def test_short_and_lost_drags(self, make, bosses):
+        # Opened in the middle, one drag to the left and one to the right are lost, the others are short
+        main = make(offset=150)
+        main.device.selected = 1
+        main.device.moves = [60, 0, 60, 60, 0, 0, 90, 0, 90, 90]
+        assert main.weekly_boss_set(bosses[2])
+        assert main.device.selected == 2
+        assert not main.device.moves
+
+    def test_stops_at_the_boss(self, make, bosses):
+        main = make(offset=236)
+        main.device.selected = 1
+        assert main.weekly_boss_set(bosses[0])
+        assert len(main.device.drags) == 1
+
+    def test_boss_without_a_card(self, make, bosses):
+        main = make([boss.cn for boss in bosses[:2]])
+        assert not main.weekly_boss_set(bosses[2])
+        assert not main.device.clicks
+        # two to the left end, two to the right end
+        assert len(main.device.drags) == 4
+        assert set(main.weekly_row) == set(bosses[:2])
+
+    @pytest.mark.parametrize('name', ['', 'の舞', '翼'])
+    def test_unread_stays_unread(self, make, bosses, name):
+        main = make([bosses[0].cn, name, bosses[2].cn])
+        assert not main.weekly_boss_set(bosses[1])
+        assert not main.device.clicks
+        assert set(main.weekly_row) == {bosses[0], None, bosses[2]}
+
+    def test_title_decides(self, make, bosses):
+        # The card was taken for the boss, the page shows another one
+        main = make()
+        main.device.selected = 1
+        main.device.on_click = lambda button: None
+        assert not main.weekly_boss_set(bosses[0])
+
+    def test_auto_does_not_take_another_boss(self, make, bosses, monkeypatch):
+        plan = Plan(player_level=60, needs=[need(boss_material(bosses[1]), 1)])
+        monkeypatch.setattr('tasks.weekly.weekly.plan_load', lambda config: plan)
+        assert make().weekly_boss_choose() == bosses[1]
+        # Its card is not told: it may be there
+        assert make([bosses[0].cn, '', bosses[2].cn]).weekly_boss_choose() is None
+        # A card that is not told, the wanted one is another
+        assert make([bosses[0].cn, bosses[1].cn, '']).weekly_boss_choose() == bosses[1]
+        # Every card is told and it has none: not unlocked
+        assert make([bosses[0].cn]).weekly_boss_choose() == bosses[0]
+        # Nothing read was the first boss
+        assert make([]).weekly_boss_choose() is None
+        assert make(['', '']).weekly_boss_choose() is None
+
+    def test_looks_are_not_one_drag_for_ever(self, make, bosses, clock):
+        main = make([bosses[0].cn, '', '', '', ''])
+        row, main.device = main.device, GuardDevice(clock)
+        main.device.render, main.device.on_drag = row.render, lambda p1, p2: row.on_drag(p1, p2)
+        row.slow = True
+        # Every drag moves a little: each way takes all of its drags
+        row.moves = [20] * 100
+        for _ in range(3):
+            assert bosses[2] not in main.weekly_bosses()
+            assert not main.weekly_boss_set(bosses[2])
+        assert len(main.device.drags) > 36
+
+
+def frame(name):
+    return image_load(os.path.join(ROOT, 'collection', 'weekly', name))
+
+
+class JpRow(SimDevice):
+    """The two ends of the row on JP"""
+
+    def __init__(self, clock, right=True, spoil=()):
+        self.views = [frame('jp_boss_page.webp'), frame('jp_boss_row_end.webp')]
+        for area in spoil:
+            x1, y1, x2, y2 = area
+            for view in self.views:
+                view[y1:y2, x1:x2] = view[y1:y2, x1:x2][:, ::-1]
+        self.right = right
+        super().__init__(clock)
+
+    def render(self):
+        return self.views[self.right]
+
+    def on_drag(self, p1, p2):
+        self.right = p2[0] < p1[0]
+
+
+class TestCardsOnFrames:
+    # The art of the cards, all of it above the name bars
+    ART = (25, 575, 615, 631)
+
+    def bosses(self, device):
+        main = Weekly(Config('template'), device=device)
+        return [card.boss.cn if card.boss else None for card in main.weekly_cards()]
+
+    @pytest.fixture
+    def no_names(self, monkeypatch):
+        monkeypatch.setattr('tasks.weekly.weekly.Ocr.ocr_single_line', lambda self, image: '')
+
+    def test_by_picture(self, clock, no_names):
+        assert self.bosses(JpRow(clock, right=False)) == ['暗焰兽', '双翼之舞']
+        assert self.bosses(JpRow(clock, right=True)) == ['双翼之舞', '灾陨者']
+
+    @pytest.mark.parametrize('name', ['catalog.webp', 'catalog_low.webp'])
+    def test_by_picture_cn(self, no_names, name):
+        assert self.bosses(ScreenshotDevice(frame(name))) == ['暗焰兽']
+
+    def test_by_name(self, clock):
+        """Another picture on the cards: the name on the bar tells the boss, never another one"""
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            assert self.bosses(JpRow(clock, right=False, spoil=[self.ART])) == ['暗焰兽', '双翼之舞']
+            assert self.bosses(JpRow(clock, right=True, spoil=[self.ART])) == ['双翼之舞', '灾陨者']
+        finally:
+            set_game_lang('cn')
+
+    @pytest.mark.parametrize('name', ['catalog.webp', 'catalog_low.webp'])
+    def test_by_name_cn(self, name):
+        image = frame(name)
+        x1, y1, x2, y2 = self.ART
+        image[y1:y2, x1:x2] = image[y1:y2, x1:x2][:, ::-1]
+        assert self.bosses(ScreenshotDevice(image)) == ['暗焰兽']
+
+    def test_neither(self, clock, no_names):
+        # The card is there, the boss on it stays unknown
+        assert self.bosses(JpRow(clock, spoil=[self.ART])) == [None, None]
+
+    @pytest.mark.parametrize('name', ['chest.webp', 'settlement.webp'])
+    def test_no_cards(self, name):
+        assert self.bosses(ScreenshotDevice(frame(name))) == []
+
+    def test_opened_at_the_right_end(self, clock):
+        # The three bosses were ルダリス alone, or none
+        main = Weekly(Config('template'), device=JpRow(clock))
+        assert {boss.cn for boss in main.weekly_bosses()} == {'暗焰兽', '双翼之舞', '灾陨者'}
 
 
 class StubWeekly(Weekly):
@@ -289,14 +455,27 @@ class TestRun:
         assert main.remain == 3
         assert main.delays == [{'server_update': '04:00'}]
 
-    def test_not_unlocked(self, stub):
+    def test_boss_not_found(self, stub):
+        first, second, third = sorted(WeeklyBoss.all(), key=lambda b: b.sort)[:3]
+        hour, day = {'minute': 60, 'server_update': '04:00'}, {'server_update': '04:00'}
+        for row, delay in (
+                # Every card is told, this boss has none
+                ([second, third], day),
+                # Nothing read at all, a card that is not told, a card that does not open its boss: no lock
+                ([], hour), ([second, None], hour), ([first, second], hour)):
+            main = stub()
+            main.weekly_boss_set = lambda boss: False
+            main.weekly_row = row
+            main.run()
+            assert main.delays == [delay]
+            assert not main.runs
+
+    def test_auto_without_a_sure_boss(self, stub):
         main = stub()
-        main.weekly_boss_set = lambda boss: False
-        main.run()
-        # Nothing read at all is no lock: the week is not given up
         main.weekly_bosses = lambda: []
         main.run()
-        assert main.delays == [{'server_update': '04:00'}, {'minute': 60, 'server_update': '04:00'}]
+        assert main.delays == [{'minute': 60, 'server_update': '04:00'}]
+        assert not main.runs
 
     def test_growth_called(self, stub):
         """The material a character waits for is claimed: Planner and Grow ran before, they run again the same day"""

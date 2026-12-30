@@ -1,5 +1,6 @@
 from datetime import datetime
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -33,6 +34,7 @@ from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special import LEFT_SECONDS
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import BOSS_EXCLUSION_METRES
+from tasks.map.control.joystick import Turned
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteStop
 from module.base.server_day import SERVER_TZ, server_day
@@ -1244,12 +1246,12 @@ class TestFarmClocksAndShiny:
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
                         position=(0., 0.), reborn_seconds=600)
         # Not surely plain on the first frame: nothing pressed
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: None)
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: None)
         assert kibo.farm_kill_plain(spot) == 'unsure'
         # Plain on one frame only: nothing pressed
         monkeypatch.setattr(kibo, 'special_clear_scan', lambda: True)
         frames = [['p'], ['p'], None]
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: frames.pop(0))
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: frames.pop(0))
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []
         assert {'小浮蝶', '浮蝶', '幻蝶', '森彩灵蝶'} <= set(kibo.farm_plain_names(spot))
@@ -1265,7 +1267,7 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'field_attack', lambda taps=3: attacks.append(len(looks)))
         monkeypatch.setattr(kibo, 'field_tap', lambda button: None)
         plain = KiboPlate(icon=(620, 290), similarity=.8, level=True)
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: [plain])
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: [plain])
         # The first attack ends it
         monkeypatch.setattr(kibo, 'farm_special_near', lambda: bool(attacks))
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near: [EnemyBar(600, 300, 60, 6)])
@@ -1281,7 +1283,7 @@ class TestFarmClocksAndShiny:
         attacks = []
         monkeypatch.setattr(kibo, 'field_attack', lambda taps=3: attacks.append(taps))
         monkeypatch.setattr(kibo, 'field_tap', lambda button: attacks.append(button))
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: ['p'])
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: ['p'])
         monkeypatch.setattr(kibo, 'field_special_kibo', lambda: None)
         # 小岩蹄: its 闪光 variant has no name of its own, two plain reads mean nothing
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500467), plane=101000,
@@ -1306,7 +1308,7 @@ class TestFarmClocksAndShiny:
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
                         position=(0., 0.), reborn_seconds=600)
         # Every plate reads plain, but a special kibo of the census is near: nothing pressed
-        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names: ['p'])
+        monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: ['p'])
         monkeypatch.setattr(kibo, 'field_special_kibo', lambda: ('special_kibo', 1., 2., 0))
         assert kibo.farm_kill_plain(spot) == 'unsure'
         assert attacks == []
@@ -1337,6 +1339,7 @@ class Hunt:
         self.missed, self.missed_from = [], 0.
         monkeypatch.setattr('tasks.combat.field.guard_missed', self.overlooked)
         monkeypatch.setattr('tasks.combat.field.save_frame', lambda *args, **kwargs: '')
+        monkeypatch.setattr('tasks.combat.field.plate_scale', lambda image, plate: plate.scale)
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near: self.bars)
         # The one at the top is read as nothing, its name is cut off
         monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '' if plate is self.TOP else '小浮蝶')
@@ -1355,7 +1358,7 @@ class Hunt:
             self.plates, self.bars = self.looks.pop(0)
         return self.kibo.device.image
 
-    def levels(self, image, area=(100, 40, 1180, 640), known=()):
+    def levels(self, image, area=(100, 40, 1180, 640), known=(), fine=False):
         return [plate for plate in self.plates if area[1] <= plate.icon[1] <= area[3]]
 
     def overlooked(self, image, area, known):
@@ -1384,6 +1387,8 @@ def test_a_plain_kibo_is_struck_until_it_is_gone(monkeypatch):
 
 def test_a_plate_at_the_very_top_bars_the_strike_and_the_next_visit(monkeypatch):
     hunt = Hunt(monkeypatch, [([Hunt.PLATE, Hunt.TOP], [])])
+    # test_hunt_uncover.py is about the turn to it
+    hunt.kibo.__dict__['joystick'] = SimpleNamespace(look=None, camera_turn_rest=lambda degree: Turned(degree, False))
     assert hunt.kill() == 'unsure' and hunt.done == []
     # Out of the picture now, and she does not wait for it: a card is right there
     hunt.plates, at = [Hunt.PLATE], hunt.now
@@ -1405,7 +1410,6 @@ def test_a_plate_not_read_on_the_look_round_bars_the_strike(monkeypatch):
 # As the 小黑小白 of 12-29, size 3.5, right beside the camera; one of ordinary size that has another name
 @pytest.mark.parametrize('plate, text, held', [
     (KiboPlate(icon=(1145, 191), similarity=.8, scale=3.5, level=True), '小浮蝶', True),
-    (KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True), '异色小浮蝶', True),
     (KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True), '', True),
     (KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True), '小浮蝶', False),
 ])
@@ -1416,17 +1420,6 @@ def test_a_plate_that_was_overlooked_only_bars_the_strike(monkeypatch, plate, te
     assert hunt.kill() == ('unsure' if held else 'killed')
     assert hunt.done == ['scan'] if held else hunt.done.count('strike') == 5
     assert (hunt.kibo.kibo_unread_at == hunt.now) is held
-
-
-@pytest.mark.parametrize('text, word, special', [
-    ('星彩小浮蝶', '', True), ('小浮蝶', 'special', True), ('', 'special', True), ('小浮蝶', 'word', False)])
-def test_a_special_one_that_was_overlooked_is_told(monkeypatch, text, word, special):
-    hunt = Hunt(monkeypatch, [PLAIN])
-    hunt.missed = [KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True)]
-    monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: text if plate in hunt.missed else '小浮蝶')
-    monkeypatch.setattr('tasks.kibo.shiny.plate_word', lambda image, plate: word if plate in hunt.missed else '')
-    assert hunt.kill() == 'unsure' and hunt.done == ['scan']
-    assert (hunt.kibo._field_special_at == hunt.now) is special
 
 
 def test_a_plate_that_was_overlooked_stops_the_bout(monkeypatch):
@@ -1474,6 +1467,49 @@ def test_only_the_bar_of_the_one_that_was_read(monkeypatch, looks, strikes):
     # Three looks before the lock-on, the last of them is the first of the bout
     hunt = Hunt(monkeypatch, [PLAIN] * 3 + looks)
     assert hunt.kill() == 'unsure' and hunt.done.count('strike') == strikes
+
+
+OVERLOOKED = KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True)
+
+
+def test_no_card_beside_a_name_that_was_read_as_special_once(monkeypatch):
+    hunt = Hunt(monkeypatch, [PLAIN])
+    hunt.missed = [OVERLOOKED]
+    monkeypatch.setattr('tasks.kibo.shiny.plate_name',
+                        lambda image, plate: '异色小浮蝶' if plate in hunt.missed else '小浮蝶')
+    monkeypatch.setattr('tasks.combat.field.plate_word', lambda image, plate: '')
+    monkeypatch.setattr('tasks.combat.field.plate_ordinary', lambda image, plate: ('小浮蝶', ''))
+    hunt.kibo.minimap.update = lambda image, rotation: SimpleNamespace(camera=90.)
+    assert hunt.kill() == 'special' and hunt.done == ['scan']
+
+
+@pytest.mark.parametrize('since, strikes', [(0., 0), (1005., 2)])
+@pytest.mark.parametrize('text, word, handed', [
+    ('小浮蝶', 'special', ('SPECIAL', True)), ('星云伊欧', 'special', ('SPECIAL', True)),
+    ('星云伊欧', '', ('星云伊欧', False)), ('异色小浮蝶', '', ('异色小浮蝶', False)),
+    ('', 'special', ('SPECIAL', True)),
+    # Something is written there that is not read, or a name of no kibo here: a hold, and nobody is called
+    ('小浮蝶', 'word', None), ('小浮', '', None)])
+def test_an_overlooked_special_one_is_what_the_visit_is_about(monkeypatch, text, word, handed, since, strikes):
+    hunt, calls = Hunt(monkeypatch, [PLAIN]), []
+    hunt.missed, hunt.missed_from = [OVERLOOKED], since
+    monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: text if plate in hunt.missed else '小浮蝶')
+    for module in ('tasks.kibo.shiny', 'tasks.combat.field'):
+        monkeypatch.setattr(f'{module}.plate_word', lambda image, plate: word if plate in hunt.missed else '')
+    monkeypatch.setattr('tasks.combat.field.plate_ordinary', lambda image, plate: (text, 'special'))
+    kibo = hunt.kibo
+    kibo.minimap.update = lambda image, rotation: SimpleNamespace(camera=90.)
+    kibo.is_special_hidden = lambda: False
+    kibo.farm_special_spot = lambda name, bearing, word: calls.append((name, word)) or 'missed'
+    # The view is free by then
+    kibo.kibo_lock_off = lambda: calls.append('lock off')
+    # No card at the plain one beside it
+    kibo.farm_special_look, kibo.kibo_follower_away = lambda plane: None, lambda: None
+    kibo.kibo_look, kibo.kibo_approach = lambda above: 10., lambda bearing, **kw: 0
+    kibo.farm_wild_spot = lambda spot, **kw: 'card'
+    assert kibo.farm_hunt_spot(hunt.SPOT) == ('missed' if handed else 'card')
+    assert calls == (['lock off', handed] if handed else []) and hunt.done.count('strike') == strikes
+    assert (kibo._field_special_at > 0) is bool(handed)
 
 
 @pytest.mark.parametrize('name, missing, done', [

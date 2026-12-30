@@ -621,8 +621,11 @@ class TestRun:
         main.special_approach, main.special_catch = approach, star_link
         main.elite_weaken = lambda: main.tried.append('hit') or 'caught'
         sight = SpecialSight(None, ELITE_PLANE, (0., 300.), None, on_minimap=ELITE)
+        week = config.KiboCaughtWeek.Value
         main.special_boss(sight, ordered)
         assert main.tried == tried and not main._elite_ordered
+        # That task counts it, special_run() only those of nobody
+        assert config.KiboCaughtWeek.Value == week
 
     @pytest.mark.parametrize('result', ['caught', 'gone', 'limit', 'hard', 'unsure', 'no_card'])
     def test_a_boss_of_a_task_is_tried_once(self, file, config, result):

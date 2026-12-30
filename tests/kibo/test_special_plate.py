@@ -52,6 +52,12 @@ class TestPlate:
         assert len(plates) == 1
         assert plates[0].point == pytest.approx(point, abs=6)
 
+    @pytest.mark.parametrize('y', [14, 18, 27])
+    def test_at_the_top_of_the_picture(self, y):
+        """12-23 17:45, a 星彩松野鹿 beside her: the word at y 18, the search began at 30"""
+        image = np.roll(load('kibo/special_plate_far'), y - 293, axis=0)
+        assert [plate.point for plate in special_plates(image)] == [pytest.approx((820, y), abs=6)]
+
     def test_above_the_bar(self):
         image = load('kibo/special_plate_fight')
         bars = enemy_bars(image)
@@ -74,7 +80,7 @@ class TestPlate:
             self.glow(image, x, y)
         assert glow_candidates(image) == []
 
-    @pytest.mark.parametrize('point', [(360, 290), (720, 560), (500, 49), (957, 82), (210, 204)])
+    @pytest.mark.parametrize('point', [(360, 290), (720, 560), (500, 49), (421, 20), (957, 82), (210, 204)])
     def test_everywhere_else(self, point):
         image = np.zeros((720, 1280, 3), np.uint8)
         self.glow(image, *point)
@@ -324,6 +330,14 @@ class TestAim:
         main._special_only = False
         main._level_camera_pitch()
         assert len(drags) == 2
+
+    def test_no_view_is_lost_without_a_drag(self, monkeypatch):
+        # The X was used and star-link mode is still open: no drag there, and nothing that did not come down
+        main = Aimer([(HERE, True)])
+        main.device.touch, main.aim_cancelled_x, main.aim_up = None, True, 70.
+        main.is_in_starlink, main.is_drag_lost = lambda: True, lambda before: True
+        main.aim_view_level()
+        assert not main.kibo_view_lost and main.aim_up == 70.
 
     def level(self, main, monkeypatch, hud='world', down=1):
         """

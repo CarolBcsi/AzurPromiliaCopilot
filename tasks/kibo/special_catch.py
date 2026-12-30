@@ -355,6 +355,8 @@ class RareSign:
     @property
     def is_plain(self):
         """If it surely has no 异色 / 闪光 / 星彩 tag: nothing but the name was read, and it is no wider than that"""
+        # The letters of JP are narrower (NAME_GLYPH_JP): 「モフリーネ」 measured 22 px, 24 are asked for here (12-29).
+        # Left so on purpose: a hit hangs on this, and on JP both 珍迹 kibo were caught by cards alone
         glyphs = len(self.name) * PLATE_GLYPH_PX
         return is_rare_plain(self.name) and glyphs * 0.6 <= self.width <= glyphs + PLATE_GLYPH_PX
 
@@ -1056,7 +1058,8 @@ class SpecialKiboCatch(EliteWeaken):
         self._special_on_arrow, before = False, None
         for _ in self.loop(timeout=FIGURE_SECONDS, skip_first=False):
             icon = minimap_special(self.device.image, near=True)
-            if icon is None and is_riding(self.device.image):
+            self.special_weak_keep(icon)
+            if (icon is None or icon.plain) and is_riding(self.device.image):
                 continue
             if icon is None or icon.similarity >= MINIMAP_SIMILARITY:
                 return icon
@@ -1416,7 +1419,7 @@ class SpecialKiboCatch(EliteWeaken):
             MinimapSpecial | None: _special_at is set if she is on the map
         """
         icon = None if self._rare else minimap_special(self.device.image, near=self._special_on_arrow)
-        if icon is None:
+        if icon is None or icon.plain:
             return None
         here = self.minimap.position
         place = star_world(self.minimap, icon)
@@ -2377,6 +2380,7 @@ class SpecialKiboCatch(EliteWeaken):
                           if not marker.side and CATCH_METRES <= marker.distance <= MARKER_RANGE), default=math.inf)
             if metres < self._rare_metres:
                 self._rare_metres = metres
+                logger.info(f'珍迹 kibo: locked {metres:.0f} m off without its plate, waited for')
                 timer.reset()
         self._special_covered = timer.reached()
         if self._special_covered:
@@ -2612,16 +2616,16 @@ class SpecialKiboCatch(EliteWeaken):
     def _level_camera_pitch(self):
         # A fixed drag down: after an aim that went up a little, she looked at the ground and the kibo was out of the
         # picture (live JP 12-23). Only if a bright sky hides the HUD, or by as much as the aim went up. Never in
-        # star-link mode
+        # star-link mode. False if none is made
         if self._special_only:
             for _ in self.loop(timeout=HUD_SECONDS, skip_first=False):
                 if self.is_in_starlink():
-                    return
+                    return False
                 if self.is_in_main():
                     if self.aim_up > AIM_UP_LEAST:
                         break
-                    return
-        super()._level_camera_pitch()
+                    return False
+        return super()._level_camera_pitch()
 
     def aim_again_ready(self):
         # special_run() looks where it is, and what stands beside it, before the next aim
@@ -3282,22 +3286,40 @@ class SpecialKiboCatch(EliteWeaken):
 
     def rare_level(self):
         """
+        Its level for a hit, and `_rare_level`: that one also from a plate whose name is not read right or not a plain
+        one. Its HP bar is told by it once a card hit it, for the next cards. JP 12-29: 「Lv.55」 can be read on all
+        plates of it, but it was 0 three times for its name.
+
         Returns:
             int: Level on its plate, 0 if unreadable or the plate is not that of a plain one
         """
+        self._rare_level, why = 0, 'no plate of it'
         for _ in self.loop(timeout=RARE_PLATE_SECONDS, skip_first=False):
-            signs = rare_plates(self.device.image)
+            image = self.device.image
+            for sign in rare_plates(image, hit=False):
+                self._rare_level = self.rare_sign_level(sign) or self._rare_level
+                why = f'read as {sign.name!r}, {sign.width} wide'
+            signs = rare_plates(image)
             if not all(sign.is_plain for sign in signs):
-                return 0
+                break
             for sign in signs:
-                x, y = sign.point
-                left, near, half = (int(round(d * sign.scale)) for d in (50, 9, 9))
-                text = Ocr((max(x - left, 0), max(y - half, 0), x - near, y + half),
-                           name='OCR_PLATE_LEVEL').ocr_single_line(self.device.image)
-                found = re.search(r'(\d{1,3})', text)
-                if found:
-                    return int(found.group(1))
+                level = self.rare_sign_level(sign)
+                if level:
+                    self._rare_level = level
+                    return level
+        logger.info(f'珍迹 kibo: Lv.{self._rare_level}, no hit by it: {why}')
         return 0
+
+    def rare_sign_level(self, sign):
+        """
+        Returns:
+            int: Level on a plate, 0 if unreadable
+        """
+        x, y = sign.point
+        left, near, half = (int(round(d * sign.scale)) for d in (50, 9, 9))
+        found = re.search(r'(\d{1,3})', Ocr((max(x - left, 0), max(y - half, 0), x - near, y + half),
+                                            name='OCR_PLATE_LEVEL').ocr_single_line(self.device.image))
+        return int(found.group(1)) if found else 0
 
     def rare_beatable(self):
         """
@@ -3305,7 +3327,7 @@ class SpecialKiboCatch(EliteWeaken):
             bool | None: If the team is strong enough for it. None for cards only: a level is not known, or the team
                 is so far above it that the first hit could be too much
         """
-        level = self._rare_level = self.rare_level()
+        level = self.rare_level()
         self.config.GrowTeamLevel.update()
         team = int(self.config.GrowTeamLevel.Value or 0)
         logger.attr('RareLevel', f'kibo {level}, team {team}')
@@ -4205,6 +4227,11 @@ class SpecialKiboCatch(EliteWeaken):
         if result == 'caught' and not self._rare:
             self._special_who = (self.caught_kibo.id if self.caught_kibo is not None
                                  else species_told(self.special_name)), kind
+        if result == 'caught' and not self._elite_ordered:
+            # The task that went to a boss counts it itself
+            with self.config.batch_set():
+                self.config.KiboCaughtToday.add()
+                self.config.KiboCaughtWeek.add()
         self._special_end = result
         if result == 'box_full':
             self.kibo_box_full_record().wait(f'{KIND_CN[kind]}奇波 {self.special_name}'.strip())

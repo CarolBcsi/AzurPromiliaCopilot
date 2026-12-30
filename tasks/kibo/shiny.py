@@ -44,8 +44,9 @@ from tasks.kibo.box_rules import RARE_SPECIES
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.ordinary import ORDINARY_GROUPS
 from tasks.kibo.name_votes import split_tag
-from tasks.kibo.plate import PLATE_AREA, guard_levels, has_label, kibo_plates_fast, plate_icon, plate_scale
-from tasks.kibo.special_plate import PURPLE, read_special
+from tasks.kibo.plate import (
+    PLATE_AREA, KiboPlate, guard_levels, has_label, kibo_plates_fast, plate_icon, plate_scale)
+from tasks.kibo.special_plate import PURPLE, glow_candidates, read_special
 
 # CN words of the special variants, has_any_word() matches their JP words too
 SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
@@ -126,9 +127,13 @@ WORD_ROWS = (-19, -8)
 # them: .027 and more on 151 plates with the word, 16 of 238 ordinary ones have more than .01 (white flowers, buttons)
 WORD_WHITE = 140
 WORD_STROKES = .01
-# Or the right end of its glow shows, a share of the right half with some room around it: up to .02 on ordinary ones. Or
-# it is so light all over that white letters do not show
-WORD_GLOW = .03
+# Or the right end of its glow shows, a share of the right half with some room around it. Two small words on a light
+# sky have .018 and .027 (JP 12-28, a 星彩 one), they were taken for nothing at .03. Of 466 looks at ordinary plates
+# that were empty then one has more than .008: the red aura of a 环影猴, .0295. Of the cut-outs of 12-25 one has .0096,
+# so not lower. Violet flowers above others reached .071, those have strokes or a button there, too. Known limit: the
+# letters of the two have strokes of .0055 and .0064, so a leaf before the violet end of such a word leaves nothing.
+# Or it is so light all over that white letters do not show
+WORD_GLOW = .01
 WORD_LIGHT = .3
 WORD_ROOM = (6, 5)
 # The word is read this far around its middle
@@ -140,6 +145,17 @@ WORD_SECONDS = 1.5
 # Buttons and pictures of the world HUD, what stands behind them is not seen: map, scan, menu, team, card, fight
 WORD_HUD = ((0, 0, 245, 205), (275, 22, 332, 78), (680, 22, 1255, 78), (1090, 120, 1255, 312), (1170, 350, 1240, 412),
             (800, 350, 1240, 690))
+# A kibo right beside her, its plate under the sprint button: its level is not found there and the word is not read, but
+# the glow of the word shows through (12-23 17:46, a 星彩松野鹿 beside an ordinary one, two pictures half a second
+# apart). Looked for below the green arc of the button and up to the next one. Measured on every recorded picture with
+# that button, 12-22 to 12-30: 27 of 9649 without a boss fight, the two real ones and 25 with violet flowers, 17 of
+# these in two films. None of the other 199 pictures on which every plate reads as an ordinary kibo. In fights the
+# effects have these colours
+SPRINT_AREA = (960, 626, 1212, 720)
+SPRINT_SCALES = (.85, 1.1, 1.5)
+SPRINT_SHARE = .13
+# Size of such a plate
+SPRINT_SIZE = 3.2
 # KiboSpecies ids whose 闪光 variant has a name of its own (pet.nameSp, second entry): 小浮蝶 浮蝶 幻蝶 森彩灵蝶. Only
 # for these a plain name means a plain kibo
 FLASH_NAMED = frozenset({500043, 500044, 500045, 500185})
@@ -398,6 +414,25 @@ def plate_word(image, plate):
         return ''
     word = read_special(image, (x, (up + down) / 2), reach=[int(size * scale) for size in WORD_REACH])
     return 'word' if word is None else 'special'
+
+
+def sprint_plates(image):
+    """
+    Before the first strike at something that does not fight yet: a plate under the sprint button that no look reads,
+    told by the colours of the word SPECIAL. The attack button, the skills and the dodge button are NOT covered: what
+    stands behind those is seen by nobody. Not for a fight, its effects have these colours.
+
+    Args:
+        image: Screenshot of the world HUD, RGB
+
+    Returns:
+        list[KiboPlate]: None or one, nothing on it can be read (is_plate_covered())
+    """
+    if getattr(image, 'shape', None) is None:
+        return []
+    return [KiboPlate((int(x - NAME_MIDDLE[False] * SPRINT_SIZE), int(y - sum(WORD_ROWS) / 2 * SPRINT_SIZE)), 0.,
+                      scale=SPRINT_SIZE, level=True, name='')
+            for x, y in glow_candidates(image, SPRINT_AREA, SPRINT_SHARE, star=True, scales=SPRINT_SCALES)[:1]]
 
 
 def _is_word_like(image, x, y, scale):

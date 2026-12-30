@@ -11,13 +11,15 @@ What the 奇波盘点 read of 奇波小屋: config/<config name>.kibo_box.json, 
 import time
 from collections import Counter
 from dataclasses import asdict, dataclass, field, fields, replace
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from functools import lru_cache
+from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from alasio.logger import logger
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
+from tasks.grow.keywords import GrowLine
 from tasks.kibo.box_rules import KiboRecord, parse_kibo_genes
-from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.value import (
     ATTR_NAME, COMBAT, FACTOR_GOLD, PARTNER, SPECIAL, STAT_ATTR, UNKNOWN, ValueContext, grade_rank, judge)
 from tasks.kibo_planner.catalog import family_chain
@@ -31,6 +33,14 @@ RELEASED_LIMIT = 500
 # Kibo a day that give the reward of a release. Live 12-25 (CN): 26 kibo on five pages gave one each, the next page of
 # ten showed 4. The texts have 今日奇波放生额外奖励已达上限 and 当日放生可获得星结徽记已达上限, the tables no number
 RELEASE_REWARDS = 30
+
+
+@lru_cache(maxsize=None)
+def camp_levels(species_id: int) -> FrozenSet[int]:
+    """The levels a species is caught at in the open world"""
+    from tasks.kibo.target import camp_fights
+    return frozenset(
+        level for fight in camp_fights(KiboSource.instances.get(species_id)) for level in fight.levels if level)
 
 
 @dataclass
@@ -316,13 +326,20 @@ class BoxRecord:
     def mains(self) -> List[BoxKibo]:
         """
         The kibo the player fights with, the ones partners are for: carried by a character, and the highest of a
-        species that was raised at all
+        species if it was raised as far as the 星识等级 let it. RAISED_LEVEL is no sign of that: most wild kibo stand
+        above it, and by it 200 of them were partners of each other (12-29)
         """
-        top = {}
+        line = GrowLine.kibo()
+        waits = {line.level_limit(step.player_level) for step in line.levels}
+        top, alone = {}, Counter()
         for k in self.kibo:
-            if k.species_id and k.level >= RAISED_LEVEL:
+            if k.species_id:
                 top[k.species_id] = max(top.get(k.species_id, 0), k.level)
-        return [k for k in self.kibo if k.used or top.get(k.species_id) == k.level]
+                alone[k.species_id, k.level] += 1
+        return [k for k in self.kibo if k.used or (
+            k.species_id and k.level in waits and k.level == top[k.species_id]
+            # Several at a level it is caught at are wild ones
+            and (alone[k.species_id, k.level] == 1 or k.level not in camp_levels(k.species_id)))]
 
     def context(self, keep: int = 1) -> ValueContext:
         return ValueContext.of([k.kibo_record() for k in self.kibo], used=[k.kibo_record() for k in self.mains()],

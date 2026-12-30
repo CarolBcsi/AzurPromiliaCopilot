@@ -113,45 +113,78 @@ class TestScrollDrag:
         assert p2[1] > p1[1]
 
 
-class TestSnappingList:
+class TestActivityList:
     """
-    The activity list (live 12-03): 11 rows of 113 px seen through 425 px, the bar is the track of y 133-541; a drag
-    loses ~30 px to the touch slop and the list snaps to a row, so a correction shorter than half a row snaps back
+    The activity list: rows of 113 px seen through 425 px, 9 of them on the weekly tab, 11 on the daily one. Of a normal
+    drag the game drops up to 180 px, of a slow one 10 to 45 (JP 12-29)
     """
     VIEW = (650, 125, 1000, 550)
     BAR = (1252, 133, 1258, 541)
 
-    def device(self, clock):
-        return SimList(clock, view=self.VIEW, rows=11, pitch=113, bar=self.BAR, snap=True, click_limit=12)
+    def device(self, clock, rows=9, **kwargs):
+        kwargs = {'slop': 135, 'slow_slop': 25, **kwargs}
+        return SimList(clock, view=self.VIEW, rows=rows, pitch=113, bar=self.BAR, click_limit=12, **kwargs)
 
-    def test_src_threshold_gets_stuck(self, clock):
-        # 0.05 is a third of a row: the corrections snap back until the click guard
-        device = self.device(clock)
-        scroll = Scroll(self.BAR, color=(255, 255, 255), name='SIM_SCROLL', drag_area=(880, 180, 920, 500))
-        with pytest.raises(RuntimeError):
-            for _ in range(5):
-                scroll.next_page(module(device), page=0.7)
+    def scroll(self):
+        from tasks.daily.activity import ActivityScroll
+        return ActivityScroll(self.BAR, color=(255, 255, 255), name='SIM_SCROLL', drag_area=(880, 180, 920, 500))
 
-    def test_activity_scroll(self, clock):
-        from tasks.daily.activity import ACTIVITY_PAGE, ActivityScroll
-        device = self.device(clock)
-        main = module(device)
-        scroll = ActivityScroll(self.BAR, color=(255, 255, 255), name='SIM_SCROLL', drag_area=(880, 180, 920, 500))
+    @pytest.mark.parametrize('rows', [9, 11])
+    def test_every_row_is_read(self, clock, rows):
+        # Normal drags raised GameTooManyClickError here: of the first page 135 px were lost, and every correction of
+        # 113 to 135 px was lost whole (#65)
+        from tasks.daily.activity import ACTIVITY_PAGE
+        device = self.device(clock, rows=rows)
+        main, scroll = module(device), self.scroll()
         read = set()
         for _ in range(8):
             # Rows read where activity_rows() reads them: the status centre inside ROW_Y_RANGE (150-525)
-            read.update(row for row in range(11)
+            read.update(row for row in range(rows)
                         if 150 - 125 <= row * 113 + 56 - device.offset <= 525 - 125)
             if scroll.at_bottom(main):
                 break
-            assert scroll.next_page(main, page=ACTIVITY_PAGE) <= 2
-        assert scroll.at_bottom(main) and device.offset == device.max_offset
-        assert read == set(range(11)), 'no row skipped between two pages'
+            assert scroll.next_page(main, page=ACTIVITY_PAGE) <= 2 and scroll.reached
+        assert scroll.at_bottom(main)
+        # The bar is at the bottom from 0.95 on, the last of 11 rows is in view from 0.96 on: one time in twenty it is
+        # not read here. activity_sweep() drags once more for it, see TestActivitySweepOnTheBar
+        assert read | ({10} if rows == 11 else set()) == set(range(rows)), 'no row skipped between two pages'
         # Back to the top: an end is reached at the end, not a row before it
         scroll.set_top(main)
-        assert device.offset == 0
-        # Each set that got there left the click record
+        assert scroll.reached and scroll.at_top(main)
+        # Each set left the click record
         assert device.pending == 0 and 'SIM_SCROLL' in device.records_removed
+
+    def test_a_list_that_does_not_move(self, clock):
+        device = self.device(clock, slow_slop=1000, slop=1000)
+        main, scroll = module(device), self.scroll()
+        for _ in range(6):
+            assert scroll.next_page(main) == 3 and not scroll.reached
+        device.offset = 200
+        main.device.screenshot()
+        for go in (scroll.set_top, scroll.set_bottom, scroll.prev_page):
+            assert go(main) == 3 and not scroll.reached
+        assert device.offset == 200 and device.pending == 0
+        # Nothing of it stays for the next one
+        device.slow_slop = 25
+        assert scroll.set_top(main) and scroll.reached
+
+    def test_a_list_that_snaps_back(self, clock):
+        # A bar that never gets within the threshold: a third of a row is asked for, the list stops at rows only
+        device = self.device(clock, rows=11, slop=30, slow_slop=None, snap=True)
+        main = module(device)
+        scroll = Scroll(self.BAR, color=(255, 255, 255), name='SIM_SCROLL', drag_area=(880, 180, 920, 500))
+        ends = []
+        for _ in range(5):
+            assert scroll.next_page(main, page=0.7) <= 6
+            ends.append(scroll.reached)
+        assert False in ends and device.pending == 0
+
+    def test_a_long_list_is_progress(self, clock):
+        # 200 rows: a drag is a pixel or two of the thumb, more drags than the click guard allows in one go
+        device = SimList(clock, view=VIEW, bar=BAR, rows=200)
+        main, scroll = module(device), Scroll(BAR, color=(255, 255, 255), name='SIM_SCROLL', drag_area=VIEW)
+        assert scroll.set_bottom(main) > 12
+        assert scroll.reached and device.position > 0.95 and device.pending == 0
 
 
 class TestAdaptiveScroll:

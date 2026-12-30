@@ -47,7 +47,7 @@ from module.turns import TurnLimit, turn_delay, turn_stopped
 from tasks.chest.indicator import SCREEN_CENTRE_X
 from tasks.combat.boss_count import BossCountMixin, BossUsedUp
 from tasks.combat.enemy import enemy_bars
-from tasks.combat.field import FIELD_RETREAT_HP, KIBO_QUIET, FieldCombat, FieldWorldGuard
+from tasks.combat.field import FIELD_RETREAT_HP, KIBO_QUIET, FieldCombat, FieldWorldGuard, SpecialNamed
 from tasks.combat.keywords import CharacterKit
 from tasks.combat.state import JOYSTICK_RADIUS
 from tasks.combat.world_fight import elite_boss, elite_options
@@ -77,6 +77,7 @@ from tasks.particle.plan import (
     camp_elements, element_particles, elite_targets, is_elite, leg_seconds, leg_value, particle_targets,
     particle_targets_of, particle_weights, particles_reached, sort_legs, target_camp,
 )
+from tasks.particle.story import camp_end, camp_line, run_line
 from tasks.particle.ui import ParticleUI
 from tasks.planner.particle import particle_need
 from tasks.stroll.census import CENSUS_MERGE, KIBO_KINDS, NOTIFY_KINDS, PROTECTED_KINDS, Census
@@ -142,6 +143,11 @@ CROWD_PX = 300
 # 19:23 she moved before a second look, the next look read 9 of the 18 others. None of the 15 stands of 12-25 and 12-26
 # with more than 4 looks came to a fight after these
 UNSURE_STAYS = 2
+# But at least for so many seconds while it is in the picture with nothing in front of it. Two looks are 2 to 4 s here,
+# and .6 s on a fast computer, where no plate can be read UNSURE_LOOKS times UNSURE_APART: in 80 visits of such a one
+# (12-29) 125 of 294 stands had one look, every walk lost the places, and she attacked twice. From one look to the
+# next, .3 s later, 1 plate of 5 is read that was not
+UNSURE_STAY_SECONDS = 4.
 # What was seen this many seconds ago is turned and walked to
 SEEN_SECONDS = 8
 # Degrees off the middle of the picture from which on the view is turned
@@ -195,7 +201,7 @@ FIGHT_APART = 10.
 # and locked on anew after it: 136 s in the 17 visits without a win, for 151 s of walks. At 10 s a slow computer had
 # two walks in it: on 12-28 09:10 a visit ended after the second, on the way to the kibo with the lock on it
 #
-# KEEP_WALKS, REACH_SECONDS and STEP_SIZE are off, they showed no gain. Two slots of 12-28 went to 12 camps with 3
+# KEEP_WALKS and STEP_SIZE are off, they showed no gain with REACH_SECONDS. Two slots of 12-28 went to 12 camps with 3
 # walks, 55 s and 1.35 and to the same 12 without, in turn. 08:56 to 09:34: 4 camps won with them, 278 s for each, and
 # 2 without, 474 s (load 16). 10:40 to 11:06: 1 with, 790 s, and 5 without, 148 s (load 9). In all 5 of 24 visits,
 # 380 s, and 7 of 24, 241 s; 8 of 24 came to an attack both ways. What holds her up are the plates that are not read
@@ -217,9 +223,10 @@ ALL_LOOKS = 8
 # Not after ALL_SECONDS but after so many, if one of its kibo was read within OWN_RECENT, or the lock on it is kept
 # (KEEP_SECONDS): she is on her way to it. On 12-28 the 25 s ended 11 of 17 visits like that. In the visits of 12-24 and
 # 12-25, which had no such limit, 15 of 52 that had read one began their fight between 26 and 50 s, 66 s of looking for
-# each; without one 8 of 61, 121 s each. A new camp costs more, about 250 s for a fight won. Off, see KEEP_WALKS
+# each; without one 8 of 61, 121 s each. A new camp costs more, about 250 s for a fight won. It was off from 0.4.62 to
+# 0.4.72: KIBO_QUIET is 20 of the 25 s, so one plate not read after the 5th second ended the visit (12-29: 49 of 80)
 OWN_RECENT = 10
-REACH_SECONDS = ALL_SECONDS
+REACH_SECONDS = 55
 MOST_SECONDS = 75
 HIT_SECONDS = 15
 # Bursts of attacks after which she steps up to what is locked on: they did not start a fight from there. To one whose
@@ -347,8 +354,10 @@ def particle_leg_elites(leg):
 
 
 class ParticleSpecialStop(Exception):
-    """A special kibo near during a camp fight: no further input, the camp is left"""
-    pass
+    """
+    A special kibo near during a camp fight: no further input, the camp is left. The first argument is what
+    field_special_kibo() gives, or ('name', name) and a SpecialNamed as the second
+    """
 
 
 class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, World, ParticleUI):
@@ -372,6 +381,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     # the places of the leg that rest for it
     particle_empty = ()
     particle_wrong: Counter = None
+    # How the visits of this run ended, {story.ENDS: camps}
+    particle_ends: Counter = None
     particle_resting = ()
     # RouteTarget.key -> what the look at a camp next to one just won gave, until it is visited
     particle_looked: dict = None
@@ -394,8 +405,12 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     # Plates near the top that were read, but not for as long as the word SPECIAL may take to come (particle_new_look)
     _particle_new: tuple[UnsurePlate, ...] = ()
     _particle_stays = 0
+    # time.time() of the first of them
+    _particle_stay_at = 0.
     # _field_kibo_at when the camp began
     _particle_quiet_before = 0.
+    # Those of _particle_unsure that the last look did not read: _field_kibo_at is set for them a moment after it
+    _particle_doubted: tuple[UnsurePlate, ...] = ()
     # (time, x, size of the plate) of what is to be turned to, and the turns without anything
     _particle_target = None
     # The star of lock-on on the look that saw what to walk to
@@ -720,7 +735,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_own = self._particle_target = self._particle_target_star = None
         self._particle_kept, self._particle_kept_walks = None, 0
         self._particle_unsure, self._particle_new, self._particle_stays = (), (), 0
-        self._particle_quiet_before = self._field_kibo_at
+        self._particle_quiet_before, self._particle_doubted = self._field_kibo_at, ()
         self._particle_clear_at, self._particle_clear_place, self._particle_named = 0., None, False
         self._particle_pauses = self._particle_passed = self._particle_second = 0
         self._particle_calm = False
@@ -888,7 +903,10 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             next((name or 'SPECIAL' for name, why in names if why == 'special'), None)
         if special is not None:
             self._particle_why['a special name'] += 1
-            raise ParticleSpecialStop(('name', special))
+            plate = next((plate for plate, (_, why) in zip(seen, names) if why == 'special'), None)
+            # The word may stand above a plate that is not found
+            named = SpecialNamed('SPECIAL', True) if plate is None else self.field_special_named(plate, special)
+            raise ParticleSpecialStop(('name', special), named)
         return names
 
     def particle_fell_look(self, image):
@@ -935,7 +953,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             list[KiboPlate]: Those that are to stop it
 
         Raises:
-            ParticleSpecialStop: With the name of a 珍迹 kibo, nothing but that tells one
+            ParticleSpecialStop: If one names a special kibo
         """
         gate, image = self._particle_gate, self.device.image
         self._field_own = False
@@ -948,11 +966,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         unsure = gate.filter(self, seen, tags=not calm)
         self._field_own = gate.own
         readings = [gate.reading(image, plate) for plate in seen]
-        rare = next((text for _, text, why in readings if why == 'special' and is_rare_name(text)), '')
-        if rare:
-            raise ParticleSpecialStop(('name', rare))
-        if any(why == 'special' for _, _, why in readings):
-            self._particle_named, calm = True, False
+        for plate, (_, text, why) in zip(seen, readings):
+            if why == 'special':
+                raise ParticleSpecialStop(('name', text or 'SPECIAL'), self.field_special_named(plate, text))
         if any(species in gate.names.values() for species, _, _ in readings):
             self._particle_own_read = time.time(), max(self._particle_looks, 1)
         named = [plate for plate, (species, text, why) in zip(seen, readings)
@@ -981,7 +997,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         """
         name = plate_name(self.device.image, plate)
         if is_rare_name(name):
-            raise ParticleSpecialStop(('name', name))
+            raise ParticleSpecialStop(('name', name), self.field_special_named(plate, name))
         if is_shiny_name(name):
             self._particle_named = True
         return is_plate_named(name, 'text')
@@ -1223,6 +1239,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             held = self.particle_last_look() or held
         # Last, and only where a hit would follow: it takes longer than a look
         held = held or self.field_missed_look(self.field_plates_shown())
+        if self._field_missed_special is not None and held == 'special':
+            plate, text = self._field_missed_special
+            raise ParticleSpecialStop(('name', text or 'SPECIAL'), self.field_special_named(plate, text))
         self._particle_held[held or 'hit'] += 1
         self._particle_held_seconds += time.time() - began
         return held
@@ -1442,6 +1461,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         behind another. What leaves the picture elsewhere does not matter.
         """
         gate, image, now = self._particle_gate, self.device.image, time.time()
+        for plate in self._particle_doubted:
+            plate.at = max(plate.at, self._field_kibo_at)
         read = [plate.icon for plate in seen if gate.species(image, plate)
                 and (gate.bystanders or gate.is_own(image, plate))]
         doubt = [plate.icon for plate in seen if plate.icon not in read]
@@ -1463,12 +1484,18 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 plate.word = (x, y) in words or any(other.word for other in before)
                 plate.high = y <= HIGH_PX or any(other.high for other in before)
                 left.append(plate)
+        self._particle_doubted = tuple(plate for plate in left if plate.at == now)
         self._particle_unsure = tuple(left)
         left += self.particle_plate_gone(seen)
-        if waited and not left:
-            logger.info('The plates that were not read are read now')
-            # Not that of a special kibo, nor one from before this camp
-            self._field_kibo_at = max(self._field_special_at, self._particle_quiet_before)
+        if waited and not (left and max(plate.at for plate in left) >= max(plate.at for plate in waited)):
+            if not left:
+                logger.info('The plates that were not read are read now')
+            # Not that of a special kibo or of a plate that was overlooked, nor one from before this camp. Of those
+            # that are left each has its own time: one that was read since does not hold the fight back for longer
+            # than the last of them does
+            self._field_kibo_at = min(self._field_kibo_at, max(
+                self._field_special_at, self._field_missed_at, self._particle_quiet_before,
+                *(plate.at for plate in left)))
         if self._particle_side and gate.sure and not left:
             # What the turn showed has its names
             self._field_turned = self._particle_side = False
@@ -1506,6 +1533,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if self._particle_gate is not None and self._particle_covered is not None:
             self.particle_uncover()
             return False
+        if self.is_particle_wait():
+            return locked
         return super().field_start(plates, locked)
 
     def particle_uncover(self):
@@ -1518,7 +1547,10 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_cover_turns += 1
         # Not read and turned away from: it holds the fight back like any other, also where the camp's own ones stand
         self._field_kibo_at = now = time.time()
-        if not any(plate.is_at((x, y)) for plate in self._particle_unsure):
+        known = [plate for plate in self._particle_unsure if plate.is_at((x, y))]
+        for plate in known:
+            plate.at = now
+        if not known:
             self._particle_unsure += UnsurePlate(x, y, crowd, now, self.particle_shown_at(), size, high=y <= HIGH_PX),
         self.particle_let_go()
         degree = plate_turn(x, size, OPEN_X)
@@ -1537,7 +1569,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if not gone or self._particle_clear:
             return ()
         logger.info(f'Camp: the plate at {gone[0].x}, {gone[0].y} is gone before it could show a word above it')
-        self._field_kibo_at = time.time()
+        self._field_kibo_at = now = time.time()
+        for plate in gone:
+            plate.at = now
         self._particle_unsure += gone
         return gone
 
@@ -1590,10 +1624,38 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         Returns:
             bool: If she looks again from here, for a plate that was not read. A walk or a turn loses its place
         """
-        if self._particle_stays >= UNSURE_STAYS or all(plate.x is None for plate in self._particle_unsure):
+        if all(plate.x is None for plate in self._particle_unsure):
+            return False
+        now = time.time()
+        if not self._particle_stays:
+            self._particle_stay_at = now
+        if self._particle_stays >= UNSURE_STAYS and (
+                now - self._particle_stay_at >= UNSURE_STAY_SECONDS or not self.is_particle_unsure_shown()):
             return False
         self._particle_stays += 1
         return True
+
+    def is_particle_wait(self):
+        """
+        Returns:
+            bool: If only the wait for a plate of before holds her back (KIBO_QUIET), with a kibo of the camp and every
+                plate here surely read: she waits where she stands. A walk or a turn shows other plates, and one that is
+                not read there begins the wait anew
+        """
+        gate, shown = self._particle_gate, self._particle_shown
+        return (gate is not None and time.time() - self._field_kibo_at < KIBO_QUIET and not self.particle_time_over()
+                and any(gate.is_own(self.device.image, plate) for plate in shown)
+                and gate.is_proven(self.device.image, shown))
+
+    def is_particle_unsure_shown(self):
+        """
+        Returns:
+            bool: If one of the plates that were not read is on this look, and another look from here may read it
+        """
+        image = self.device.image
+        return any(unsure.is_at(plate.icon) and not is_plate_covered(
+            plate.icon, plate_scale(image, plate) or plate.scale, image.shape)
+            for plate in self._particle_shown or () for unsure in self._particle_unsure)
 
     def particle_moved(self):
         """
@@ -1639,6 +1701,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             logger.info('Camp: its only kibo fell')
             return False
         self._particle_same = 0
+        if self.is_particle_wait():
+            self._field_stays = True
+            return True
         if self._field_own:
             if not self.particle_face():
                 logger.info('Its own kibo is next to her or locked on, attack on')
@@ -1824,12 +1889,37 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             if e.args[0][0] == 'marker' and self.field_special_marker():
                 logger.info('The special kibo is gone, the camp is fought at its next turn')
                 return 'special'
-            if e.args[0][0] == 'name' and is_rare_name(e.args[0][1]) and self.handle_rare_plate(e.args[0][1]):
+            if e.args[0][0] == 'name' and self.particle_special_plate(*e.args[1:]):
                 return 'special'
             self.field_kibo_away()
             return 'special'
         finally:
             self.combat_enemies = ()
+
+    def particle_special_plate(self, named):
+        """
+        Hand a special kibo that its plate told to the catch, as its marker does (field_special_marker())
+
+        Args:
+            named (SpecialNamed):
+
+        Returns:
+            bool: If it is caught or gone
+        """
+        plane, place = self.minimap.plane, self.minimap.position
+        named = self.field_special_sure(named)
+        if named is None:
+            # On the way she walks on, maybe to a camp close by: nothing is struck there for a while
+            self._field_kibo_at = self._field_special_at = time.time()
+            return False
+        # A lock-on that is still on holds the view
+        self.particle_let_go()
+        end = self.special_plate_spot(named.name, named.bearing, word=named.word)
+        logger.attr('ParticleSpecial', f'{named.name}, word read: {named.word}, {end}')
+        if end == 'gone' and (named.word or is_shiny_name(named.name)):
+            # It may still be there: nothing is struck here for a while, and it is not searched for again
+            self.special_plate_gone(plane, place)
+        return end != 'left'
 
     def particle_next_place(self, target):
         """
@@ -2073,6 +2163,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                                      f'a second reading, {self._particle_passed} passed, '
                                      f'last looks {dict(self._particle_held or {})} in '
                                      f'{self._particle_held_seconds:.1f}s, looks {dict(self._particle_why or {})}')
+        seconds = time.time() - start
         # Nothing is written while the team is low and enemies may still be near
         self.particle_sheet_keep(target, write=result != 'retreat')
         looked = (self.particle_looked or {}).pop(target.key, None)
@@ -2080,6 +2171,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             logger.attr('ParticleNeighbourCheck', f'the look said {looked}, the visit {result}, '
                                                   f'plates {dict(self._particle_seen or {})}')
         if result == 'special':
+            self.particle_told(target, result, seconds)
             # Rests SKIPPED_RETRY: the special kibo may have moved on by then
             return SKIP
         if is_elite(target):
@@ -2092,8 +2184,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         away = result == 'left'
         if fell and self.is_particle_camp_fallen(camp):
             logger.attr('ParticleCamp', f'{result}, its only kibo fell')
-            result = 'win'
-        elif fell:
+            result, fell = 'win', ()
+        self.particle_told(target, result, seconds, fell=bool(fell))
+        if fell:
             # Not the camp: the others of it may stand there, or it was one of the camp beside it
             self.particle_gain.add_kibo(fell[0])
             logger.attr('ParticleCamp', f'{result}, one fallen')
@@ -2131,6 +2224,17 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return SKIP
         # 'avoid' / 'shiny': a kibo stayed next to it, 'timeout'
         return FAILED
+
+    def particle_told(self, target, result, seconds, fell=False):
+        """
+        The line for the player on how a camp ended (story.camp_end)
+        """
+        camp = target_camp(target)
+        end = camp_end(result, self._particle_why, attacks=self._particle_attacks, fell=fell,
+                       elsewhere=self.is_particle_elsewhere(), own=bool(self._particle_own_read[1]))
+        self.particle_ends = self.particle_ends or Counter()
+        self.particle_ends[end] += 1
+        logger.attr('ParticleCampEnd', camp_line(camp.cn if camp else target.ref, end, seconds))
 
     def particle_wrong_place(self, target):
         """
@@ -2420,6 +2524,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
 
         self.particle_record = RouteRecord.for_config(self.config.config_name)
         self.particle_gain = ParticleGain()
+        self.particle_ends = Counter()
         # Started by particle_sweep with the first leg
         deadline = TurnLimit(self.config, self.config.ParticleFarm.TimeLimit * 60)
         teleports = self.world_teleports_load()
@@ -2430,6 +2535,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self.particle_record.save()
         self.world_teleports_save(teleports)
         logger.attr('ParticleFarmEnd', f'{ended}, {self.particle_gain.cleared} camps')
+        line = run_line(self.particle_ends or {})
+        if line:
+            logger.attr('ParticleRun', line)
         gain = 0
         if self.particle_leave_combat():
             self.particle_squad(False)

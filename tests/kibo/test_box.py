@@ -637,6 +637,23 @@ class TestStrategy:
         main.run()
         assert count(main) == 3
 
+    @pytest.mark.parametrize('fading, left', [(8, 1), (None, 5)])
+    def test_the_page_is_read_once_it_is_there(self, make, monkeypatch, fading, left):
+        """12-29: read while it faded in, it showed sixteen kibo"""
+        main = make({1: row(5)}, ReleaseMode='always')
+        main.releases, main.device.fading = True, fading
+        scores = box_inspector.release_page_scores
+
+        def read(image):
+            assert box_inspector.release_page_open(image)
+            return scores(image)
+        monkeypatch.setattr(box_inspector, 'release_page_scores', read)
+        # The first run lists only
+        main.run()
+        main.run()
+        assert count(main) == left and main.device.ok_taps == (left == 1)
+        assert main.release_state == ('released' if left == 1 else '')
+
     def test_the_player_hears_of_it_when_it_goes_on(self, make, monkeypatch):
         sent = []
         monkeypatch.setattr('module.notify.send', lambda config, *message: sent.append(message))

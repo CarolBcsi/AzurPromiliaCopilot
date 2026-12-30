@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from alasio.base.timer import Timer
@@ -30,15 +30,13 @@ ROW_Y_RANGE = (150, 525)
 
 
 class ActivityScroll(Scroll):
-    # The list snaps to its rows once the finger lifts: a row is 0.14 of the position on the daily tab, 0.19 on the
-    # weekly one, a drag shorter than about half a row snaps back (live 12-03: corrections of 50-90 px did not move
-    # it, twelve of them raised GameTooManyClickError). A position is reached at the nearest row.
+    # A row is 0.14 of the position on the daily tab, 0.19 on the weekly one: about a row off is near enough to read on
     drag_threshold = 0.2
 
 
 # The scrollbar right of the list, a white line of 2 px that can not be held: the list is dragged on the column
-# of the titles. A page of 0.7 is ~290 px, the list stops 2 or 3 rows (226 / 339 px) further, less than the 375 px
-# of ROW_Y_RANGE, so every row is read
+# of the titles. A page of 0.7 is ~290 px, the list goes 260-275 px of it, less than the 375 px of ROW_Y_RANGE, so every
+# row is read
 ACTIVITY_SCROLL = ActivityScroll((1252, 133, 1258, 541), color=(255, 255, 255), name='ACTIVITY_SCROLL',
                                  drag_area=(880, 180, 920, 500))
 ACTIVITY_PAGE = 0.7
@@ -186,20 +184,31 @@ class ActivityUI(UI):
             direction (str): up to see the rows above, down to see the rows below
 
         Returns:
-            bool: If dragged, False if the list can not move that way (no scrollbar)
+            bool: If the list moved that way, False if it did not: at its end, no scrollbar, or it takes no drag
         """
+        before = ACTIVITY_SCROLL.cal_position(self)
         if direction == 'down':
             dragged = ACTIVITY_SCROLL.next_page(main=self, page=ACTIVITY_PAGE)
         else:
             dragged = ACTIVITY_SCROLL.prev_page(main=self, page=ACTIVITY_PAGE)
         if dragged:
             self.wait_until_stable(LIST_AREA)
-        return bool(dragged)
+        # Where it stands now: it may have sprung back from where the drag got it
+        position = ACTIVITY_SCROLL.cal_position(self)
+        if not dragged or not ACTIVITY_SCROLL.length:
+            return False
+        if direction == 'down':
+            return position - before > 0.03 or position > 1 - ACTIVITY_SCROLL.edge_threshold
+        return before - position > 0.03 or position < ACTIVITY_SCROLL.edge_threshold
 
     def activity_list_top(self):
+        """
+        Returns:
+            bool: If the list is at its top
+        """
         if ACTIVITY_SCROLL.set_top(main=self):
             self.wait_until_stable(LIST_AREA)
-        return True
+        return ACTIVITY_SCROLL.reached
 
     def activity_list_last(self):
         """
@@ -241,7 +250,8 @@ class ActivityUI(UI):
 
     def activity_sweep(self, tab):
         """
-        Claim every claimable row of the tab and read the whole quest list.
+        Claim every claimable row of the tab and read the whole quest list. Of a list that does not move it is the rows
+        in view.
 
         Returns:
             list[QuestRow]: Every quest of the tab, read after the claims
@@ -251,9 +261,10 @@ class ActivityUI(UI):
             out: page_activity, list at the bottom
         """
         logger.hr(f'Activity sweep {tab}', level=3)
-        self.activity_list_top()
+        top = self.activity_list_top()
         every = {quest.name for quest in ActivityQuest.all() if quest.tab == tab}
         quests = {}
+        claimed = {}
         claims = 0
         last = False
         for _ in self.loop():
@@ -262,10 +273,16 @@ class ActivityUI(UI):
             if claimable and claims < 15:
                 self.activity_claim_row(claimable[0])
                 claims += 1
-                # The list re-sorts after a claim, read it again from the top
-                self.activity_list_top()
-                quests = {}
                 last = False
+                # The claimed row went to the bottom, a list that does not move does not show it again
+                if claimable[0].quest is not None:
+                    claimed[claimable[0].quest.name] = replace(claimable[0], state='claimed')
+                    # Read as open before, on a list that is not read again
+                    quests.pop(claimable[0].quest.name, None)
+                # The list re-sorts after a claim, read it again from the top. If it does not go there, go on from here
+                top = top and self.activity_list_top()
+                if top:
+                    quests = {}
                 continue
             for row in rows:
                 quests.setdefault(row.quest.name if row.quest is not None else row.title, row)
@@ -276,9 +293,10 @@ class ActivityUI(UI):
                 self.activity_list_last()
                 continue
             if not self.activity_list_scroll('down'):
-                logger.warning('Activity list did not reach the bottom')
+                logger.warning(f'Activity list does not move any further, {len({**claimed, **quests})} of {len(every)} '
+                               f'quests read')
                 break
-        return list(quests.values())
+        return list({**claimed, **quests}.values())
 
     def activity_claim_chests(self, points):
         """
