@@ -1,4 +1,6 @@
 import pytest
+from alasio.base.image.imfile import image_load
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import CODEX_REWARD
@@ -6,7 +8,7 @@ from assets.kibo_skill.asset import CODEX_DETAIL_CHECK
 from assets.team.asset import KIBO_PICK_CHECK, QUICK_TEAM_CHECK, QUICK_TEAM_CONFIRM, SQUAD_LIST_CHECK
 from module.base.lang import set_game_lang
 from tasks.combat.field import ring_fill
-from tasks.kibo_skill.skill import KIBO_SKILL_RING, KiboSkill, resolve_species, species_by_name
+from tasks.kibo_skill.skill import KIBO_SKILL_RING, KiboSkill, cell_species, resolve_species, species_by_name
 from tasks.tool.team import OCR_KIBO_CELLS
 
 
@@ -57,3 +59,22 @@ class TestKiboSkillJP:
         center, radius = KIBO_SKILL_RING
         assert ring_fill(main.device.image, center, radius) > 0.9
         assert main.team_side_slots() == [1, 3]
+
+    @pytest.mark.parametrize('name, row, col, label', [
+        ('jp_kibo_list_all_houses', 1, 0, 'ブルーシィグナ'), ('jp_kibo_list_house12', 2, 1, 'ツリィフ')])
+    def test_other_look(self, name, row, col, label):
+        """異彩のブルーシィグナ and 異彩のツリィフ (12-21): only 星彩の was taken off"""
+        image = image_load(f'{env.PROJECT_ROOT}/collection/team/{name}.webp')
+        table = species_by_name()
+        text = OCR_KIBO_CELLS[row][col].ocr_single_line(image)
+        assert text.startswith('異彩の')
+        assert resolve_species(text, table) == table[label]
+        assert cell_species(image, row, col, text, table) == (table[label], ())
+
+    @image('kibo_skill/jp_kibo_list.webp')
+    def test_names_misread_and_at_work(self, main: KiboSkill):
+        table, frame = species_by_name(), main.device.image
+        told = [[cell_species(frame, r, c, OCR_KIBO_CELLS[r][c].ocr_single_line(frame), table)[0] for c in range(10)]
+                for r in range(3)]
+        # モーモ read as 8 and グルル 農園内, told by their pictures
+        assert told[0][4] == 500244 and told[1][7] == 500213

@@ -25,9 +25,10 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from module.base.lang import game_lang
-from module.base.words import new_kanji, variants
+from module.base.words import new_kanji
 from tasks.item.keywords import Item
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
+from tasks.kibo.name_votes import split_look
 from tasks.kibo_planner import catalog
 from tasks.kibo_planner.model import KiboGoal, KiboPlan
 from tasks.planner.gear import is_carry
@@ -41,8 +42,6 @@ FACTOR_GRADES = {'common': 3, 'fine': 4, 'superior': 5}
 UPGRADE_FREE = 2
 # Roman numerals of the 源脉 stage above 蜕变阶段
 STAGES = 5
-# What the game writes before the name of a special kibo (pet.nameSp, pet.petColorName)
-SPECIAL_LOOKS = ('异色', '星彩')
 
 
 @dataclass
@@ -143,13 +142,9 @@ def species_by_label(text: str) -> Tuple[Optional[KiboSpecies], str]:
     Returns:
         tuple[KiboSpecies | None, str]: The species, and 异色 or 星彩 if its name says so, else ''
     """
-    text = (text or '').strip()
-    for look in SPECIAL_LOOKS:
-        for word in variants(look):
-            if text.startswith(word):
-                # No species begins like this, and 星彩 alone is one character off 星鳐
-                return species_by_name(text[len(word):].removeprefix('の')), look
-    return species_by_name(text), ''
+    # No species begins like this, and 星彩 alone is one character off 星鳐
+    look, name = split_look(text)
+    return species_by_name(name), look
 
 
 """
