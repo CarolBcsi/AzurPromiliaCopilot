@@ -50,6 +50,7 @@ from tasks.base.page import (
     Page,
     page_bigmap,
     page_bigmap_detail,
+    page_bigmap_filter,
     page_bigmap_mark,
     page_main,
     page_worldmap,
@@ -335,7 +336,8 @@ class BigMap(UI):
             out: page_bigmap, no marker selected
         """
         self.ui_get_current_page()
-        if self.ui_current in (page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap):
+        if self.ui_current in (page_bigmap, page_bigmap_detail, page_bigmap_filter, page_bigmap_mark,
+                               page_worldmap):
             self.ui_ensure(page_bigmap)
             return
         self.ui_goto_main()
@@ -361,7 +363,7 @@ class BigMap(UI):
                 )
                 if other_page is not None:
                     unknown_timer.clear()
-                    if other_page in (page_bigmap_detail, page_bigmap_mark, page_worldmap):
+                    if other_page in (page_bigmap_detail, page_bigmap_filter, page_bigmap_mark, page_worldmap):
                         self.ui_ensure(page_bigmap, skip_first_screenshot=True)
                         return
                     logger.info(f'Bigmap open saw {other_page}, returning to page_main')

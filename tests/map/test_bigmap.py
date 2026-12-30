@@ -118,8 +118,8 @@ class TestPage:
             main.device.screenshot()
             assert main.ui_get_current_page() == page_bigmap_filter and main.is_bigmap_panel()
             assert not main.ui_page_appear(page_bigmap_mark)
-            main.ui_goto(page_bigmap)
-            assert not main.is_bigmap_panel() and len(main.device.clicks) == 1
+            main.bigmap_open()
+            assert main.ui_page_appear(page_bigmap) and not main.is_bigmap_panel() and len(main.device.clicks) == 1
         finally:
             set_game_lang('cn')
 
