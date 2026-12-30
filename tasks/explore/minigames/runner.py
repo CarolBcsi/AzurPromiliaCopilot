@@ -1501,6 +1501,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     # The row shows within 1.15m of the lock, the rest is what a position on the minimap may be off
     T17_REACH = 2.2
+    # Where the row was read at the nine locks from 12-10 to 12-29: on every side, mostly 0.5 to 1.2m from the lock
+    T17_ROUND = 0.95
 
     def _t17_at_lock(self, anchor: tuple[float, float, float]) -> bool:
         """If she stands where a row 调查 can only be the one of this lock"""
@@ -1537,12 +1539,50 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return row
 
         row = look_then_turn(5.0)
-        if row is None:
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if row is None and (here is None or math.dist(here, anchor[:2]) > 0.85):
             self._mg_move_to(spec.plane, anchor, threshold=0.85, allow_fly=False, speed='walk', timeout=6.0)
             row = look_then_turn(3.5)
         if row is None and self._mg_climb_upper_platform_if_needed(spec, anchor, threshold=1.15):
             row = look_then_turn(5.0)
+        if row is None:
+            row = self._t17_walk_round(spec, anchor, look)
         return row
+
+    def _t17_walk_round(self, spec, anchor, look):
+        """
+        Back from the lock and round it, with a look from every side. 20098 12-30: she landed 0.2m from its middle, the
+        only row there was the plant 月麻, and every step until then only led nearer.
+
+        Args:
+            look: Presses the row if it is there, called with the seconds to wait
+
+        Returns:
+            str: What `look` returned, None if no side offers a row
+        """
+        from tasks.explore.minigames.prompt import Surroundings
+        from tasks.map.resource.resource import bearing
+
+        if not self._t17_at_lock(anchor):
+            return None
+        around = Surroundings(self, spec.plane, anchor)
+        side = bearing(anchor, self.minimap.position)
+        # Always on to the next side: the straight way there keeps 0.8m from the middle, where the chest stands
+        for turn in range(0, 360, 60):
+            point = around.at(side + turn, self.T17_ROUND)
+            if not around.free(point):
+                continue
+            if not self.is_in_main() or self.field_special_kibo() is not None:
+                return None
+            logger.info(f'T17 pl={spec.id}: no row, on to {(side + turn) % 360:.0f}° of the lock')
+            self._mg_move_to(
+                spec.plane, (*point, anchor[2]), threshold=0.35, allow_fly=False, speed='walk', timeout=6.0
+            )
+            self._mg_face_nearby(anchor)
+            row = look(1.5)
+            if row is not None:
+                return row
+        return None
 
     def solve_t17_sacred_chest(self, spec: MinigameSpec) -> str:
         """
