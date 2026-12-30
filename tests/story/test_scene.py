@@ -13,7 +13,7 @@ from alasio.base.image.imfile import image_load
 from alasio.ext import env
 from alasio.testing.screenshot import image
 
-from assets.story.asset import STORY_AUTO, STORY_NEXT, STORY_SKIP
+from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_NEXT, STORY_SKIP
 from module.base.button import ClickButton, get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
@@ -44,6 +44,28 @@ def jp():
     set_game_lang('jp')
     yield
     set_game_lang('cn')
+
+
+def with_controller(picture, letters=1.):
+    """
+    The page as the game draws it with a game controller at hand (#65): a white disc with the key left of each button,
+    AUTO 39 px further left and the eye 38 px further right. SKIP keeps its place.
+
+    Args:
+        letters (float): Width of the lettering, 0.98 for the thinner face of that client (AUTO: 53 px for 54)
+    """
+    out = picture.copy()
+    for (x1, x2), move, disc in (((1029, 1135), -39, 972), ((20, 74), 38, 44)):
+        button = picture[16:66, x1:x2]
+        if letters != 1:
+            width = round((x2 - x1) * letters)
+            side = (x2 - x1 - width) // 2
+            button = cv2.copyMakeBorder(cv2.resize(button, (width, 50), interpolation=cv2.INTER_AREA),
+                                        0, 0, side, x2 - x1 - width - side, cv2.BORDER_REPLICATE)
+        out[16:66, x1:x2] = picture[70:120, x1:x2]
+        out[16:66, x1 + move:x2 + move] = button
+        cv2.circle(out, (disc, 40), 12, (245, 245, 245), -1)
+    return out
 
 
 def auto_on(picture):
@@ -110,6 +132,23 @@ class TestAutoButton:
             view = cv2.imdecode(cv2.imencode('.jpg', picture, [cv2.IMWRITE_JPEG_QUALITY, quality])[1],
                                 cv2.IMREAD_COLOR)
             assert is_auto_on(view) is True
+
+    @pytest.mark.parametrize('name, lang', [('dialogue', 'cn'), ('dialogue_choice', 'cn'), ('jp_dialogue_auto', 'jp')])
+    def test_controller(self, jp, name, lang):
+        # The buttons are found where a controller moves them, the tap and the colour follow
+        set_game_lang(lang)
+        on = lang == 'jp'
+        for letters in (1., .98):
+            picture = with_controller(frame(f'story/{name}'), letters)
+            auto, eye = get_button(STORY_AUTO), get_button(STORY_HIDE)
+            try:
+                assert get_button(STORY_SKIP).match(picture)
+                assert auto.match(picture) and abs(auto.button[0] - 990) <= 2 and auto.button[2] <= 1098
+                assert eye.match(picture) and abs(eye.button[0] - 68) <= 2
+                assert is_auto_on(picture) is on
+            finally:
+                auto.clear_offset()
+                eye.clear_offset()
 
 
 class Scene(SimDevice):

@@ -151,6 +151,9 @@ def test_boss_targets_and_bidirectional_panel_sync():
         def available(self, t):
             return t.key not in self.entries
 
+        def left_out(self, t):
+            return False
+
         def done(self, t):
             self.entries[t.key] = {'status': 'done', 'taken': 1}
 
@@ -208,6 +211,9 @@ def test_reconcile_reopens_failed_before_done():
 
         def available(self, t):
             return t.key not in self.entries
+
+        def left_out(self, t):
+            return False
 
         def done(self, t):
             self.entries[t.key] = {'status': 'done', 'taken': 1}

@@ -278,6 +278,7 @@ STEPS = {
     '安全边界 / Safety': ('一键方案配置：安全边界', 'Onboarding preset: safety'),
     '入门训练 {}': ('入门训练 {}', 'Training: {}'),
     '星律 {}': ('星律 {}', 'Oculus: {}'),
+    'Unreachable places reset': ('重新尝试走不到的地点', 'Try the unreachable places again'),
     '大世界探索校对与地区重置': ('大世界探索校对与地区重置', 'Exploration check and region reset'),
     '全图 10 子区域探索度与待扫明细': ('全图 10 子区域探索度与待扫明细', 'Exploration of the 10 sub-regions'),
     '校对与重置结果汇总': ('校对与重置结果汇总', 'Check and reset summary'),

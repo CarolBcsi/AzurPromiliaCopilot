@@ -16,6 +16,8 @@ tasks/kibo_skill/plan.py.
 """
 import re
 import time
+from dataclasses import dataclass
+from typing import Optional, Tuple
 
 import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
@@ -69,10 +71,15 @@ SUMMARY = {
     'done': ('已完成', 'finished', '完了'),
     'time': ('今天的时间用完了，之后继续', 'time of today used up, goes on', '本日の時間切れ、次回続行'),
     'busy': ('只有在家园工作或骑乘中的', 'only one at work in the homestead or ridden', '農園で作業中か騎乗中のみ'),
-    'absent': ('奇波列表里没有或没认出来', 'not in the kibo list or not recognised', 'キボ一覧にいないか認識できず'),
+    'absent': ('奇波列表里没有，抓到后才能放', 'not in the kibo list, to be caught first',
+               'キボ一覧にいない、捕まえてから'),
+    'unsure': ('奇波列表里没有，或是没认出的 {untold} 只里的',
+               'not in the kibo list, or among the {untold} not recognised',
+               'キボ一覧にいないか、認識できなかった {untold} 匹のどれか'),
     'missing': ('图鉴里还没有', 'not in your codex yet', '図鑑に未登録'),
-    'same': ('和另一种同名或同图，分不清', 'same name or picture as another one, not told apart',
-             '同名または同じ画像で区別できず'),
+    'same': ('列表里只有一只可能是它（同名或同图，异色 / 星彩的分不出），没有放',
+             'only one of the list may be it (same name or picture, not told apart in 异色 / 星彩), not cast',
+             '一覧に候補は1匹だけ（同名か同じ画像、異彩 / 星彩は区別できず）、発動せず'),
     'unread': ('图鉴页没读出来', 'codex page not read', '図鑑ページを読み取れず'),
     'refused': ('放不进编队', 'not taken by the squad', '編成に入れられず'),
     'uncounted': ('放了技能但图鉴没有计数', 'cast, but not counted by the codex', '発動したが図鑑に反映されず'),
@@ -145,7 +152,7 @@ def species_by_name():
     """
     Returns:
         dict[str, int]: Name in the game's language -> codex species, names of two cards (苗鸡, NO.12 and NO.12A) left
-            out: only their pictures tell them, see cell_species()
+            out: only their pictures tell them, see cell_kibo()
     """
     lang = game_lang()
     names = {}
@@ -184,48 +191,90 @@ def name_groups():
     return {species: tuple(group) for group in groups.values() for species in group}
 
 
-def cell_species(image, row, col, text, table):
+@dataclass
+class CellKibo:
+    """A kibo of the list: codex species (0 if not told), whether it works or is ridden, and its name as read"""
+    species: int = 0
+    busy: bool = False
+    # The codex cards it may be, if they have one name or one picture and nothing tells them
+    maybe: Tuple[int, ...] = ()
+    # None if the picture was enough
+    text: Optional[str] = None
+
+
+def cell_kibo(image, row, col, table, scores=None):
     """
-    The species of a cell of the kibo list. The small names are misread often (12-30: 130 of 535 were no name, 甲轨 for
-    覆甲犰), so its picture tells it, and the name if the picture is not clear: another colouring, the glow of the slot.
+    The kibo of a cell of the kibo list. The small names are misread often (12-30: 130 of 535 were no name, 甲轨 for
+    覆甲犰), so its picture tells it. The name is read if the picture is not clear (another colouring, the glow of the
+    slot) or not enough (two cards of one picture or name), one that is busy has none.
 
     Args:
         image: Screenshot, RGB, 显示名字 on
         row (int):
         col (int):
-        text (str): Its name as read
         table (dict[str, int]): species_by_name()
+        scores (list[tuple[float, int]]): Of the cell by team_picker.house_scores(), looked up here if None
 
     Returns:
-        tuple[int, tuple[int, ...]]: Codex species, 0 if not sure. And those it may be, if two cards have one name or
-            one picture and nothing tells them
+        CellKibo:
     """
+    if scores is None:
+        scores = team_picker.house_scores(image, [(row, col)])[(row, col)]
     window = team_picker.cell_window(image, row, col)
-    named = resolve_species(text, table)
-    busy = team_picker.label_busy(text)
-    species, _ = team_picker.identify(window, text)
     groups = name_groups()
-    if species not in groups:
-        # 乌尔 has a second one of the same picture that is no card of the codex
-        species = next((s for s in team_picker.twins().get(species, ()) if s in groups), 0)
+    label = team_picker.label_shown(image, row, col)
+    species = codex_twin(team_picker.sure_of(scores, team_picker.SPRITE_NOTE), groups)
+    if label == 'name' and species and len(groups[species]) == 1 and len(codex_twins(species, groups)) < 2:
+        return CellKibo(species)
+    text = OCR_KIBO_CELLS[row][col].ocr_single_line(image) if label != 'busy' else ''
+    if label == 'busy' or not label and team_picker.label_busy(text):
+        species, maybe = pair_told(window, codex_twin(team_picker.sure_of(scores), groups), '', groups)
+        return CellKibo(species, True, maybe)
+
+    named = resolve_species(text, table)
+    if named and not team_picker.sure_of(scores):
+        return CellKibo(named, text=text)
+    # The name tells which sprites to ask first. All of them are only searched again if neither says anything
+    species = codex_twin(team_picker.identify(window, text, scores=scores)[0], groups)
     if not species:
-        if named or busy:
-            return named or 0, ()
         # A pair in another colouring: the name alone, 星彩苗鸡
         name = split_look(text)[1]
         pair = next((group for group in groups.values() if len(group) > 1 and name in {
             getattr(CodexEntry.instances[s], game_lang()) for s in group}), ())
-        return 0, pair
+        return CellKibo(maybe=pair, text=text)
+    species, maybe = pair_told(window, species, text, groups)
+    return CellKibo(species, maybe=maybe, text=text)
+
+
+def codex_twins(species, groups):
+    """tuple[int, ...]: The codex species of the picture of `species`, 火花雀 and 小火球"""
+    return tuple(s for s in team_picker.twins().get(species, (species,)) if s in groups)
+
+
+def codex_twin(species, groups):
+    """int: A codex species of that picture: 乌尔 has a second one that is no card of the codex. 0 if there is none"""
+    return species if species in groups else next(iter(codex_twins(species, groups)), 0)
+
+
+def pair_told(window, species, text, groups):
+    """
+    Args:
+        window (np.ndarray): The picture of the cell
+        species (int): By the picture, 0 if not told
+        text (str): The name as read, '' for a busy one
+        groups (dict): name_groups()
+
+    Returns:
+        tuple[int, tuple[int, ...]]: Which one of two cards with one name or one picture it is, or 0 and both of them
+    """
+    if not species:
+        return 0, ()
     if len(pair := groups[species]) > 1:
-        if split_look(text)[0]:
-            # The colours of its other look are not known
-            return 0, pair
-        told = team_picker.told_apart(window, species, [s for s in pair if s != species])
+        # The colours of the other look of 苗鸡 and 菜鸡 are not known
+        told = 0 if split_look(text)[0] else team_picker.told_apart(window, species, [s for s in pair if s != species])
         return told, () if told else pair
-    twins = tuple(s for s in team_picker.twins().get(species, ()) if s in groups)
-    if len(twins) > 1:
-        # 火花雀 and 小火球 have one picture, the name decides
-        said = [s for s in team_picker.label_candidates(text, team_picker.fighters()) if s in twins] if not busy else []
+    if len(twins := codex_twins(species, groups)) > 1:
+        said = [s for s in team_picker.label_candidates(text, team_picker.fighters()) if s in twins]
         return (said[0], ()) if len(said) == 1 else (0, twins)
     return species, ()
 
@@ -436,29 +485,33 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         table = species_by_name()
         found, unknown = {}, []
         kibo = 0
-        self.skill_busy, self.skill_same = {}, set()
+        self.skill_busy, self.skill_same, self.skill_untold = set(), set(), 0
         self.skill_houses_unread = False
         self.team_kibo_goto(1)
         house = self.team_kibo_page()
         houses = 0
         while house and houses < KIBO_PAGE_MAX:
             houses += 1
-            for r in range(3):
-                for c in range(10):
-                    if not team_picker.cell_occupied(self.device.image, r, c):
-                        continue
-                    kibo += 1
-                    text = OCR_KIBO_CELLS[r][c].ocr_single_line(self.device.image)
-                    species, maybe = cell_species(self.device.image, r, c, text, table)
-                    busy = team_picker.label_busy(text)
-                    if maybe:
-                        self.skill_same.update(maybe)
-                    if species and busy:
-                        self.skill_busy.setdefault(species, busy)
-                    elif species:
-                        found.setdefault(species, []).append((house, r, c))
-                    elif not busy:
-                        unknown.append(f'{text!r} {house}-{r + 1}-{c + 1}' + (f' {maybe}' if maybe else ''))
+            # One still picture of the house, its cells in one go
+            image = self.device.image
+            cells = [(r, c) for r in range(3) for c in range(10) if team_picker.cell_occupied(image, r, c)]
+            scores = team_picker.house_scores(image, cells)
+            shown = []
+            for r, c in cells:
+                kibo += 1
+                cell = cell_kibo(image, r, c, table, scores[(r, c)])
+                self.skill_same.update(cell.maybe)
+                if cell.species and cell.busy:
+                    self.skill_busy.add(cell.species)
+                elif cell.species:
+                    found.setdefault(cell.species, []).append((house, r, c))
+                elif not cell.maybe:
+                    self.skill_untold += 1
+                if not cell.species and not cell.busy:
+                    unknown.append(f'{cell.text!r} {house}-{r + 1}-{c + 1}' + (f' {cell.maybe}' if cell.maybe else ''))
+                name = CodexEntry.instances[cell.species].cn if cell.species else '?'
+                shown.append(f'家{name}' if cell.busy else name)
+            logger.info(f'[KiboHouse {house}] {" ".join(shown)}')
             # the next house, tapped again while the number on show stays; the last house stays (or goes round to
             # the first). 12-21: team_kibo_flip() took the house on show, the call without it raised TypeError under
             # the restore of the squad, which then stood in 编队's question until GameStuckError
@@ -466,7 +519,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             self.skill_houses_unread = not page
             house = page if page > house else 0
         logger.info(f'[KiboSkill] {len(found)} species at hand in {houses} houses, '
-                    f'{len(set(self.skill_busy) - set(found))} only at work or ridden')
+                    f'{len(self.skill_busy - set(found))} only at work or ridden, {self.skill_untold} kibo not told')
         if unknown:
             logger.info(f'[KiboSkill] {len(unknown)} kibo of the list not told, name as read and house-row-column: '
                         f'{", ".join(unknown)}')
@@ -566,9 +619,11 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
 
     # The scan ended at a house whose number was not to be read, there are more behind it
     skill_houses_unread = False
-    # The scan of this run: species -> 'home' or 'ride' of those not free, and the species that nothing tells apart
-    skill_busy = {}
+    # The scan of this run: species of those not free, the species that nothing tells apart, and the kibo that were not
+    # told at all, free or busy
+    skill_busy = set()
     skill_same = set()
+    skill_untold = 0
     # Species with a free kibo, None if the list was not read in this run
     skill_at_hand = None
     # Species whose codex page was not read, and those no slot took, in this run
@@ -872,7 +927,8 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
                 return targets
             # Two species of one name: both pages, to see which of them the casts count for
             groups = name_groups()
-            for species in self.skill_codex_update(record, sorted({s for one in unread for s in groups[one]})):
+            pages = {s for one in unread for s in groups[one] if s == one or not record.get(s).checked}
+            for species in self.skill_codex_update(record, sorted(pages)):
                 if species in unread:
                     at_hand.pop(species, None)
                     self.skill_unread.add(species)
@@ -894,7 +950,9 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             if len(pair) < 2:
                 continue
             before = {s: record.get(s).total - (record.get(s).pending if s == species else 0) for s in pair}
-            unread = self.skill_codex_update(record, pair)
+            # One that is done has no count left to rise
+            unread = self.skill_codex_update(record, [
+                s for s in pair if s == species or not (record.get(s).done and record.get(s).checked)])
             if species in unread:
                 # Not known where they went: the count of the record is taken back
                 self.skill_unread.add(species)
@@ -942,7 +1000,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
             elif codex.is_missing(species):
                 key = 'missing'
             else:
-                key = 'absent'
+                key = 'unsure' if self.skill_untold else 'absent'
             groups[key].append(species)
         return groups
 
@@ -951,10 +1009,11 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         groups = self.skill_summary(record)
         names = {key: ' '.join(CodexEntry.instances[s].label + getattr(CodexEntry.instances[s], game_lang())
                                for s in species) for key, species in groups.items() if key != 'done' and species}
+        why = {key: [text.format(untold=self.skill_untold) for text in SUMMARY[key]] for key in names}
         for key, text in names.items():
-            logger.info(f'[KiboSkillOpen] {SUMMARY[key][1]}: {text}')
+            logger.info(f'[KiboSkillOpen] {why[key][1]}: {text}')
         done, still = len(groups['done']), sum(len(s) for key, s in groups.items() if key != 'done')
-        parts = [', '.join(f'{SUMMARY[key][lang]} {len(groups[key])}' for key in names) for lang in range(3)]
+        parts = [', '.join(f'{why[key][lang]} {len(groups[key])}' for key in names) for lang in range(3)]
         logger.info(
             f'奇波技能调查：{done} 种全部完成，{still} 种还没完成{"（" + parts[0] + "）" if still else ""} / '
             f'KiboSkill: {done} kibo finished, {still} still open{" (" + parts[1] + ")" if still else ""} / '
@@ -964,7 +1023,7 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
     def run(self):
         conf = self.config.KiboSkill
         self.skill_team_refused = self.team_list_shut = False
-        self.skill_busy, self.skill_same, self.skill_at_hand = {}, set(), None
+        self.skill_busy, self.skill_same, self.skill_untold, self.skill_at_hand = set(), set(), 0, None
         self.skill_unread, self.skill_refused = set(), set()
         record = SkillRecord.for_config(self.config.config_name)
         day = server_day()

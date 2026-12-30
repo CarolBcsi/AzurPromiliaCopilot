@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import numpy as np
 import pytest
 from alasio.testing.screenshot import image
@@ -11,8 +13,8 @@ from tasks.combat.field import ring_fill
 from tasks.kibo_skill.plan import (
     MISS_CASTS, MISS_LIMIT, SkillProgress, SkillRecord, band_rate, choose, goals, parse_counter, unchecked)
 from tasks.kibo_skill.skill import (
-    CELL_TRIES, KIBO_SKILL_RING, LIST_SHUT, KiboSkill, cell_species, name_groups, parse_survey_exp, resolve_species,
-    skill_task_checked, skill_text_tier, skill_text_two_lines, species_by_name)
+    CELL_TRIES, KIBO_SKILL_RING, LIST_SHUT, CellKibo, KiboSkill, cell_kibo, name_groups, parse_survey_exp,
+    resolve_species, skill_task_checked, skill_text_tier, skill_text_two_lines, species_by_name)
 from tasks.kibo_skill.survey import LEVEL_EXP, LEVEL_UNI, SKILL_SPECIES, SKILL_TIERS, TASK_EXP
 from tasks.tool import team_picker
 from tasks.tool.team import KIBO_NEXT, KIBO_PREV, OCR_KIBO_CELLS
@@ -24,9 +26,13 @@ CHICK, CHICK_A, HEN, HEN_A = 500023, 500297, 500024, 500298
 
 
 def cell_told(image, row, col, text=None):
+    """(species, maybe) of a cell, `text` for its name as read"""
     if text is None:
-        text = OCR_KIBO_CELLS[row][col].ocr_single_line(image)
-    return cell_species(image, row, col, text, species_by_name())
+        cell = cell_kibo(image, row, col, species_by_name())
+    else:
+        with patch.object(OCR_KIBO_CELLS[row][col], 'ocr_single_line', return_value=text):
+            cell = cell_kibo(image, row, col, species_by_name())
+    return cell.species, cell.maybe
 
 
 class TestSurvey:
@@ -232,6 +238,16 @@ class TestCells:
         assert cell_told(frame, 2, 5, '小火球') == (names['小火球'], ())
         assert cell_told(frame, 2, 5, '') == (0, tuple(sorted((names['火花雀'], names['小火球']))))
 
+    @image('team/kibo_picker_home.webp')
+    def test_no_name_is_read_that_nobody_needs(self, main: KiboSkill, monkeypatch):
+        """12-30: 600 names were read, 0.2 to 0.4 s each on a busy host, those of the busy kibo too"""
+        frame, read = main.device.image, []
+        scores = team_picker.house_scores(frame, [(r, c) for r in range(3) for c in range(10)])
+        monkeypatch.setattr('module.ocr.ocr.Ocr.ocr_single_line', lambda ocr, image: read.append(ocr.name) or '')
+        busy = [(r, c) for r, c in scores if cell_kibo(frame, r, c, species_by_name(), scores[(r, c)]).busy]
+        assert len(busy) == 21 and (0, 8) in busy and (1, 3) not in busy
+        assert not {f'OCR_KIBO_CELL_{r}_{c}' for r, c in busy} & set(read) and len(read) <= 5
+
     def test_nothing_there(self):
         assert cell_told(BLACK, 0, 0, '') == (0, ())
         assert cell_told(BLACK, 0, 0, '苗鸡') == (0, (CHICK, CHICK_A))
@@ -377,7 +393,7 @@ class TestKiboList:
             monkeypatch.setattr(main, 'team_kibo_open', lambda slot: shown or main.team_kibo_shut())
             monkeypatch.setattr(main, 'team_kibo_page', lambda: house)
             monkeypatch.setattr('tasks.kibo_skill.skill.team_picker.cell_occupied', lambda image, r, c: not blank)
-            monkeypatch.setattr('tasks.kibo_skill.skill.cell_species', lambda *args: (0, ()))
+            monkeypatch.setattr('tasks.kibo_skill.skill.cell_kibo', lambda *args: CellKibo(text='C'))
             return main.skill_kibo_scan(), main.team_list_shut
         return go
 
@@ -408,22 +424,25 @@ class TestKiboList:
         names = species_by_name()
         assert found[names['音霸蛙']] == [(7, 1, 6)]
         assert found[names['闪闪萤']] == [(7, 2, 2)]
-        assert main.skill_busy[names['闪闪萤']] == 'home'
+        assert names['闪闪萤'] in main.skill_busy
         # 霜灵偶 only works
-        assert names['霜灵偶'] not in found and main.skill_busy[names['霜灵偶']] == 'home'
+        assert names['霜灵偶'] not in found and names['霜灵偶'] in main.skill_busy
 
     @image('kibo_skill/kibo_list_house10.webp')
     def test_a_name_that_is_nobody_is_said(self, main: KiboSkill, shown, monkeypatch):
-        told = cell_species
+        told = cell_kibo
 
-        def without(frame, row, col, text, table):
-            return (0, ()) if (row, col) == (1, 2) else told(frame, row, col, text, table)
+        def without(frame, row, col, table, scores):
+            if (row, col) == (1, 2):
+                return CellKibo(text=OCR_KIBO_CELLS[row][col].ocr_single_line(frame))
+            return told(frame, row, col, table, scores)
 
-        monkeypatch.setattr('tasks.kibo_skill.skill.cell_species', without)
+        monkeypatch.setattr('tasks.kibo_skill.skill.cell_kibo', without)
         text = OCR_KIBO_CELLS[1][2].ocr_single_line(main.device.image)
         _, said = shown(main)
-        lines = [line for line in said if 'not told' in line]
+        lines = [line for line in said if 'of the list not told' in line]
         assert len(lines) == 1 and f"'{text}' 7-2-3" in lines[0]
+        assert main.skill_untold == 1
 
 
 class TestLeave:
@@ -664,7 +683,7 @@ class TestPages:
     def main(self, monkeypatch, tmp_path):
         main = KiboSkill(Config('template', task='KiboSkill'), device=ScreenshotDevice(BLACK))
         main.record = SkillRecord(ConfigFile('apc', 'kiboskill', folder=str(tmp_path)))
-        main.skill_unread, main.skill_refused, main.skill_busy, main.skill_same = set(), set(), {}, set()
+        main.skill_unread, main.skill_refused, main.skill_busy, main.skill_same = set(), set(), set(), set()
         main.pages, main.looks = {}, []
 
         def read(species):
@@ -719,6 +738,16 @@ class TestPages:
         assert {s: main.record.get(s).casts for s in (CHICK, CHICK_A)} == main.pages
         assert at_hand == {counted: [(5, 0, 4)]}
 
+    def test_a_done_one_of_a_pair_is_not_read_again(self, main):
+        """The live run of 12-30 read the done page of NO.13 three times, 5 to 13 s each"""
+        main.record.set(SkillProgress(species=HEN, casts=50, tier=50, done=True, need=20, read=True, checked=True))
+        main.pages = {HEN_A: 0}
+        assert [p.species for p in self.targets(main, {HEN_A: [(1, 0, 0)]})] == [HEN_A]
+        main.record.get(HEN_A).cast(3, '2026-12-30')
+        main.pages = {HEN_A: 3}
+        main.skill_pairs_book(main.record, {HEN_A: [(1, 0, 0)]}, [HEN_A])
+        assert main.looks == [HEN_A, HEN_A] and main.record.get(HEN_A).casts == 3
+
     def test_a_pair_whose_page_is_not_read_books_nothing(self, main):
         for species in (CHICK, CHICK_A):
             main.record.set(SkillProgress(species=species, casts=3, tier=10, need=20, read=True, checked=True))
@@ -735,7 +764,7 @@ class TestPages:
         main.record.set(SkillProgress(species=ids[1], need=0, read=True))
         main.record.set(SkillProgress(species=ids[2], missed=MISS_LIMIT, need=20, read=True))
         main.skill_at_hand = {ids[2], ids[3]}
-        main.skill_busy = {ids[4]: 'home', ids[3]: 'home'}
+        main.skill_busy = {ids[4], ids[3]}
         main.skill_same = {ids[6]}
         main.skill_refused = {ids[7]}
         groups = main.skill_summary(main.record)
@@ -746,5 +775,12 @@ class TestPages:
         said = []
         monkeypatch.setattr('tasks.kibo_skill.skill.logger.info', said.append)
         main.skill_summary_log(main.record)
+        # every kibo of the list was told: the others are not in it
+        assert '奇波列表里没有，抓到后才能放 208' in said[-1] and '没认出' not in said[-1]
+        assert '列表里只有一只可能是它（同名或同图，异色 / 星彩的分不出），没有放 1' in said[-1]
+        main.skill_untold = 3
+        assert len(main.skill_summary(main.record)['unsure']) == 208 and not main.skill_summary(main.record)['absent']
+        main.skill_summary_log(main.record)
+        assert '或是没认出的 3 只里的 208' in said[-1] and 'the 3 not recognised 208' in said[-1]
         assert '1 种全部完成，215 种还没完成' in said[-1] and '只有在家园工作或骑乘中的 1' in said[-1]
         assert '1 kibo finished, 215 still open' in said[-1] and '1 種が完了、215 種が未完了' in said[-1]

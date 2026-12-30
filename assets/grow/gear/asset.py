@@ -323,6 +323,14 @@ STAR_RESULT = Asset(
             frame=2, area=(606, 299, 674, 318), color=(189, 190, 192)
             # source='~200426_rankup_result_3.webp'
         ),
+        Template(
+            lang='jp', frame=2, area=(596, 299, 684, 321), color=(204, 206, 205)
+            # source='~jp_star_result.webp'
+        ),
+        Template(
+            lang='jp', frame=3, area=(589, 296, 692, 322), color=(208, 208, 209)
+            # source='~jp_lvpop.webp'
+        ),
     )
 )
 STAR_REWARD_READY = Asset(

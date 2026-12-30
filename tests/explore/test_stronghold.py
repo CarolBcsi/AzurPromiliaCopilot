@@ -836,8 +836,9 @@ def test_pl20322_sunlit_rock_only_replaces_the_heading_match(monkeypatch, bad):
         monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
     ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
     ui.device = SimpleNamespace(image=frame, stuck_record_add=lambda b: None)
-    assert not ui.appear(title, similarity=.75)
-    assert ui.match_white(title, threshold=215, similarity=.90) is (bad != 'heading')
+    assert not ui.match_template(title, similarity=.75)
+    # Its glyph is there, the split behind it does not matter
+    assert ui.appear(title, similarity=.75) is (bad != 'heading')
     groups = {'missing_groups': '', 'wrong_groups': '4/3', 'wrong_total': '0/4', 'missing_tick': '3/3'}
     found = {'missing_treasure': '', 'wrong_treasure': '0/2'}
     monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', lambda _: groups.get(bad, '013'))

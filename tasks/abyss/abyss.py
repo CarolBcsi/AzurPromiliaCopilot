@@ -23,7 +23,7 @@ from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.base.page.asset import MENU_BACK
 from assets.combat.finish.asset import DEFEAT_EXIT
 from module import notify
-from module.base.button import ClickButton
+from module.base.button import ClickButton, least_channel
 from module.base.frames import save_frame
 from module.base.lang import game_lang
 from module.base.server_day import server_day
@@ -421,6 +421,10 @@ CARD_NUMERAL = (5, -300, 115, -225)
 # Columns of the glyph of a numeral are separated by gaps: a bar of I is 4 to 6 px wide, the left arm of a V 8 or more
 CARD_NUMERAL_BRIGHT = 225
 CARD_NUMERAL_ARM = 8
+# The label of an open stage is white (brightest pixels 251 to 255), of a locked one gray (159):
+# 60 cards of three modes, CN and JP
+LABEL_OPEN = 220
+LABEL_LOCKED = 190
 
 
 def card_numeral_glyph(image, label):
@@ -1377,13 +1381,33 @@ class AbyssUI(Combat):
                 continue
             x, y = result.box[:2]
             lock = (x + CARD_LOCK[0], y + CARD_LOCK[1], x + CARD_LOCK[2], y + CARD_LOCK[3])
-            locked = bool(self.match_multi(ABYSS_STAGE_LOCK, search=lock)) if lock[2] <= width else None
+            locked = self.abyss_card_locked(lock, result.box) if lock[2] <= width else None
             cards[index] = AbyssCard(index=index, label=result.box, locked=locked,
                                      stars=self.abyss_card_stars(result.box), box=self.abyss_card_box(result.box))
         logger.attr('AbyssCards', {ROMAN[i]: ('locked' if c.locked else ('?' if c.locked is None else 'open'))
                                    + f' stars={c.stars}' + (' box' if c.box else '')
                                    for i, c in sorted(cards.items())})
         return cards
+
+    def abyss_card_locked(self, lock, label):
+        """
+        Args:
+            lock (tuple[int, int, int, int]): Where the padlock of the card would be
+            label (tuple[int, int, int, int]): OCR box of its label
+
+        Returns:
+            bool | None: By two signs, the padlock and the gray label: a padlock that is not seen over the art of the
+                card is not an open stage yet. None if they do not agree, the card is read again
+        """
+        padlock = bool(self.match_multi(ABYSS_STAGE_LOCK, search=lock))
+        x1, y1, x2, y2 = label
+        light = float(np.percentile(least_channel(self.device.image[y1:y2, x1:x2]), 98))
+        if padlock and light <= LABEL_LOCKED:
+            return True
+        if not padlock and light >= LABEL_OPEN:
+            return False
+        logger.info(f'Stage card at {label}: {"a" if padlock else "no"} padlock, its label is {light:.0f} light')
+        return None
 
     def abyss_cards_stable(self, mode, skip_first_screenshot=True):
         """
@@ -2184,7 +2208,13 @@ class Abyss(AbyssUI):
                 # The stages short of three stars, the lowest (the easiest to speed up) first, each once a day
                 missing = [s for s in stages if 0 < cards[s.index].stars < 3 and not self.abyss_stage_waits(s)]
                 if not missing:
-                    logger.info(f'{mode.cn}: no stage short of three stars to fight again today')
+                    # The stages unlock one after another: the first one without stars is the next to fight
+                    first = next((s for s in stages if not cards[s.index].stars), None)
+                    if first is not None and cards[first.index].locked is None:
+                        logger.warning(f'{mode.cn} {ROMAN[first.index]} is the next stage, but its card does not tell '
+                                       f'if it is open or locked: not fought, looked at again next time')
+                    else:
+                        logger.info(f'{mode.cn}: no stage short of three stars to fight again today')
                     break
                 stage = missing[0]
                 logger.info(f'{stage.cn} has {cards[stage.index].stars} stars, fight it again for the others')

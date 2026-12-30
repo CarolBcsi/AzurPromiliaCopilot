@@ -258,6 +258,10 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Activate Teleports** (off by default)
 - Walks to teleports that are not active yet and activates them.
 
+**Skip Unreachable Places** (off by default)
+- A place that could not be reached several times in a row is left out of the routes and tried again after the time you set. The log and a list on your PC tell where it is and why.
+- To try at once, run "Retry Unreachable Places" by hand.
+
 **Exploration Calibration & Region Reset** (run by hand)
 - Checks APC's records against the exploration shown in the game, or clears a region's records so it is scanned again. Your game progress is not touched.
 

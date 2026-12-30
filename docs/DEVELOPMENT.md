@@ -145,13 +145,36 @@ python -m dev_tools.crop bbox shot.png:1000,620,1220,700 --thr 200
 - 选**只在目标状态出现**、不随数值和动画变化的小区域：标题文字、固定图标、按钮上的字。避开红点、数字、头像、UID。
 - `area` 是模板在截图上的位置；`search` 是搜索范围（默认 `area` 外扩 20 像素，会移动的元素才需要加大）；`button` 是点击范围（默认同 `area`，按钮比文字大时单独指定）。
 - 默认匹配方式是“亮度模板 + 平均颜色”，适合不透明的 2D 界面。
-- 压在 3D 场景上的半透明图标和文字（世界 HUD、主菜单、标题页）用 `--match match_template_luma`，只比形状不比颜色。
+- 压在 3D 场景、影片、立绘上的图标和文字（世界 HUD、主菜单、标题页）没有自己的底板，先看下面的“按背景选识别方法”。
 - 同一按钮有可点 / 不可点两种颜色、需要区分时用默认方式；只关心“这个按钮在不在”时用 `match_template_luma`。
 - 模板尽量小而有特征，相似度默认 0.85；确实需要再调 `--similarity`。
-- 压在 3D 场景上的**纯白图标**（返回箭头等），背景会随地点和昼夜变化，带背景的模板会失配：
-  代码里用 `self.match_white(ASSET)`，只比较白色字形的形状。模板要从深色背景的截图上裁。
-- 压在会变的画面上的**白色文字**（日服的页面标题、`旅を始める`）同理：在 `asset.py` 的模板上写 `match=Template.match_template_white`，
-  可以只给一种语言的模板写，`self.appear(ASSET)` 和页面图照常使用，不必为每种背景各裁一张。
+
+### 按背景选识别方法
+
+先看要找的东西**后面**是什么，不是看它自己长什么样。同一页在两个地点、白天和夜里各截一张，后面变了，就不能靠背景的亮度和颜色。
+
+| 后面是什么 | 用什么 |
+| --- | --- |
+| 自己的不透明底板（弹窗、按钮、页签） | 默认的 `match_template_luma_color` |
+| 场景、影片、立绘，东西是白色或浅灰的文字、图标 | `--match match_template_luma_glyph`：先比亮度，不中再只比字形，浅色天空、花丛、变暗的引导页都能认 |
+| 同上，而且变暗或淡出时**不许**认成有 | `match_template_glyph`，只比字形 |
+| 旧代码里的 `match_template_white` / `self.match_white()` | 只留 215 以上的白点，浅色天空上整片都是白的，认不出来；新的不要再用 |
+| 场景上的彩色图标、深色字 | 上面几种都不适用：找旁边不透明的图标或白字，或者比边缘形状 |
+| 用亮度、颜色阈值或行列求和自己数像素 | 先用 `least_channel(image)` 取“有多白”，亮度和模板或周围比，不和固定数比（例 `KiboCatchUI.is_rate_shown`） |
+
+- **会花掉东西的判断要两个互相独立的标志**（打哪个首领、领不领、买不买、扔不扔）：两个对不上就返回 `None`，重读，
+  例 `AbyssUI.abyss_card_locked`（挂锁和变灰的标签）。“没看见”是没读到，不是“没有”，更不是“没解锁”。
+- 只裁字形，少带背景。不要为每种背景各裁一张，也不要靠调低相似度来凑。
+- 新的模板和识别函数由 `tests/base/test_background.py` 检查：把字形贴到五种实景（夜、天空、花、草地、紫色）上，每种都要认得出，空景上不许认成有。
+  自己数像素的函数在 `dev_tools/background_check.py` 的 `CASES` 里加一条。确实过不了的写进 `dev_tools/background_list.txt` 并写原因，测试失败时会给出要加的行；这份清单只能变短，留了约 20 行余量给同时合并的分支。
+- 默认方式（带颜色）的模板不在检查范围内：一张图看不出底板是不是不透明的，要自己看。
+
+```bash
+python -m dev_tools.background_check MENU_BACK                          # 每种实景上的相似度，三种方法对比
+python -m dev_tools.background_check MENU_BACK --pictures collection    # 真实截图上，现在的方法和字形不一致的有哪些
+python -m dev_tools.background_check                                    # 全部，和清单对比
+python -m dev_tools.background_check --write                            # 改好以后，把不再需要的行去掉
+```
 
 ### 多服务器 / 多语言素材（国服 `cn`、日服 `jp`）
 
@@ -203,7 +226,7 @@ if icons[0] in found:
 
 | 识别对象 | 正确做法 | 禁止做法 |
 | --- | --- | --- |
-| 页面标题、页签选中态、固定文字按钮（`开始对决`、`卸下`、`重新挑战`、`挑战目标`）、地图大陆标题、固定弹窗 | `python -m dev_tools.asset` 生成 `.webp` 模板，用 `self.appear(...)` / `self.appear_then_click(...)`（半透明 3D 叠层用 `match_template_luma`，纯白图标用 `self.match_white(...)`） | 用 `Ocr` 读按钮/标题文字做 `in text` 判断 |
+| 页面标题、页签选中态、固定文字按钮（`开始对决`、`卸下`、`重新挑战`、`挑战目标`）、地图大陆标题、固定弹窗 | `python -m dev_tools.asset` 生成 `.webp` 模板，用 `self.appear(...)` / `self.appear_then_click(...)`（压在场景上的用 `match_template_luma_glyph`） | 用 `Ocr` 读按钮/标题文字做 `in text` 判断 |
 | 确认框里的账号安全防呆词（如是否含 `秘虹晶` / `购买`） | **先** `if self.appear(POPUP_CONFIRM):` 模板命中确认框存在（0.15 ms），**命中后**再对弹窗正文小框做一次 `Ocr` | 每帧无门槛直接跑 `Ocr` 或整屏 `detect_and_ocr` |
 | 动态数字、比例、倒计时（`47/300`、`65%`、`01:20`、价格、等级） | `Digit` / `DigitCounter` / `Duration` / `PriceOcr` 紧贴数字区域单行读取 | 框进整块面板用 `detect_and_ocr` |
 | 滚动列表动态条目、大世界动态交互名、动态道具/角色/奇波名称 | `Ocr(紧缩区域, name='OCR_XXX').ocr_single_line(image)` 或 `matched_ocr(image, 关键字类)`；误读写进子类 `after_process` 并注明原始误读 | 在 `for _ in self.loop():` 内临时 `Ocr((x1, y1, x2, y2))` 或整屏 `Ocr((0, 0, 1280, 720))` |

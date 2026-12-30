@@ -11,7 +11,7 @@ ADVENTURE_MAP_CHECK = Asset(
     path=_path_, name='ADVENTURE_MAP_CHECK',
     search=(60, 14, 180, 64),
     button=(48, 22, 165, 58),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(74, 24, 166, 54), color=(89, 87, 86)

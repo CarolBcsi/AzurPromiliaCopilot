@@ -101,7 +101,7 @@ BIGMAP_PLANE_101000 = Asset(
             # source='~fris_zoom15.webp'
         ),
         Template(
-            lang='jp', area=(550, 29, 727, 61), search=(538, 17, 739, 73), color=(115, 129, 92)
+            lang='jp', area=(550, 29, 727, 61), search=(538, 17, 739, 73), color=(115, 129, 92), match=Template.match_template_luma_glyph
             # source='~jp_bigmap_101000.webp'
         ),
     )

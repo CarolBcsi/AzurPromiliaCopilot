@@ -24,7 +24,7 @@ BAG_CHECK = Asset(
 MENU_GOTO_BAG = Asset(
     path=_path_, name='MENU_GOTO_BAG',
     button=(738, 630, 792, 688),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(746, 662, 783, 685), color=(98, 100, 99)

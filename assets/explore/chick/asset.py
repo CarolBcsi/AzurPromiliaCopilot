@@ -9,7 +9,7 @@ _path_ = 'assets/explore/chick'
 CHICK_FLIGHT = Asset(
     path=_path_, name='CHICK_FLIGHT',
     search=(986, 485, 1064, 572),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     similarity=0.78,
     template=lambda: (
         Template(

@@ -1511,6 +1511,80 @@
       }
     }
   },
+  "UnreachableSkip": {
+    "_info": {
+      "zh-CN": {
+        "name": "跳过走不到的地点",
+        "help": "同一个地点（宝箱、奇波蛋、采集点、奇波、敌人营地、强敌或探索挑战）连续几次走不到时，路线先不去那里，过了设定的时间再自动去一次。打输的战斗、当天不在的奇波、不去打扰的特殊奇波都不算；每天换位置的每日宝箱也不会因此跳过。跳过的地点会写进日志，并记在本机的 config/<配置名>.unreachable.json：最近的传送点、方向、距离、坐标、原因和次数，不含 UID 和昵称。"
+      },
+      "en-US": {
+        "name": "Skip Unreachable Places",
+        "help": "A place (a chest, a kibo egg, a gathering node, a kibo, an enemy camp, a boss or an exploration challenge) that could not be reached several times in a row is left out of the routes and tried again after the time set here. Lost fights, a kibo that is not there today and special kibo left in peace do not count, and daily chests, which change their places, are never skipped. Skipped places are written to the log and to config/<config name>.unreachable.json on this PC: nearest teleport, direction, distance, coordinates, reason and count, without UID or nickname."
+      },
+      "ja-JP": {
+        "name": "行けない場所をスキップ",
+        "help": "同じ場所（宝箱・キボのタマゴ・採集ポイント・キボ・敵の拠点・強敵・探索チャレンジ）に連続してたどり着けなかったとき、しばらくルートから外し、設定した時間が過ぎたら自動でもう一度行きます。負けた戦闘、その日いなかったキボ、手を出さずに離れた特殊なキボは数えません。毎日場所が変わるデイリー宝箱もスキップしません。スキップした場所はログと、この PC の config/<設定名>.unreachable.json に、最寄りのテレポート・方向・距離・座標・理由・回数を記録します。UID とニックネームは含みません。"
+      }
+    },
+    "Enable": {
+      "zh-CN": {
+        "name": "启用",
+        "help": "默认关闭。关闭时什么都不记录，路线和以前完全一样。"
+      },
+      "en-US": {
+        "name": "Enable",
+        "help": "Off by default. While it is off nothing is recorded and the routes are the same as before."
+      },
+      "ja-JP": {
+        "name": "有効にする",
+        "help": "既定ではオフです。オフの間は何も記録せず、ルートも今までとまったく同じです。"
+      }
+    },
+    "FailThreshold": {
+      "zh-CN": {
+        "name": "连续几次走不到后跳过",
+        "help": "成功到达一次后重新计数。"
+      },
+      "en-US": {
+        "name": "Failures in a row before skipping",
+        "help": "Getting there once starts the count anew."
+      },
+      "ja-JP": {
+        "name": "スキップするまでの連続失敗回数",
+        "help": "一度たどり着くと、回数は最初から数え直します。"
+      }
+    },
+    "RetryHours": {
+      "zh-CN": {
+        "name": "多久后再试（小时）",
+        "help": "过了这个时间路线会再去一次，仍然走不到就再等同样长的时间。想马上重试，请运行「重新尝试走不到的地点」。不开这个功能时，有 2 天走不到的地点会停 14 天；想少跑可以把时间调长。"
+      },
+      "en-US": {
+        "name": "Try again after (hours)",
+        "help": "After this time a route goes there once more; if that fails too, it waits as long again. To try at once, run \"Retry Unreachable Places\". With this feature off, a place that could not be reached on 2 days rests for 14 days; set a longer time for fewer walks."
+      },
+      "ja-JP": {
+        "name": "再挑戦までの時間（時間）",
+        "help": "この時間が過ぎるとルートがもう一度行き、それでも着けなければ同じ時間だけ待ちます。すぐに行きたいときは「行けない場所へもう一度行く」を実行してください。この機能がオフのときは、2 日たどり着けなかった場所を 14 日休みます。行く回数を減らしたいときは時間を長くしてください。"
+      }
+    }
+  },
+  "UnreachableReset": {
+    "_info": {
+      "zh-CN": {
+        "name": "重新尝试走不到的地点",
+        "help": "点击「启动」清空「跳过走不到的地点」的记录，下次路线会重新去这些地点。不需要打开游戏。平时不用运行，到了设定的时间会自动重试。"
+      },
+      "en-US": {
+        "name": "Retry Unreachable Places",
+        "help": "Click Start to clear the list of \"Skip Unreachable Places\", the next route goes to these places again. The game is not needed. Usually there is no need to run it: each place is tried again by itself after the time set there."
+      },
+      "ja-JP": {
+        "name": "行けない場所へもう一度行く",
+        "help": "「起動」を押すと「行けない場所をスキップ」の記録を消し、次のルートでその場所へもう一度行きます。ゲームの起動は不要です。設定した時間が過ぎれば自動で再挑戦するので、普段は実行しなくてかまいません。"
+      }
+    }
+  },
   "Oculus": {
     "_info": {
       "zh-CN": {

@@ -63,7 +63,7 @@ ABYSS_EXIT = Asset(
 ABYSS_GOAL = Asset(
     path=_path_, name='ABYSS_GOAL',
     search=(10, 80, 130, 400),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(28, 224, 98, 241), color=(126, 130, 139)

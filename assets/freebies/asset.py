@@ -203,7 +203,7 @@ MENU_GOTO_ACHIEVEMENT = Asset(
 MENU_GOTO_CODEX = Asset(
     path=_path_, name='MENU_GOTO_CODEX',
     button=(870, 630, 950, 690),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(878, 667, 942, 683), color=(156, 159, 159)
@@ -305,7 +305,7 @@ SHOP_DAY_CLAIM = Asset(
 # Shop: the X of the dialog of a pack, opened by the button of its card
 SHOP_DIALOG_CLOSE = Asset(
     path=_path_, name='SHOP_DIALOG_CLOSE',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1174, 178, 1202, 206), color=(99, 97, 98)
