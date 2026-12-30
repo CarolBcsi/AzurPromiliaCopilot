@@ -1389,6 +1389,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
                     if turned == 'wait':
                         pauses.why = 'turned'
+                        # It hits her meanwhile. Nobody is changed in: some strike as they come in
+                        hp = self.hp_ratio() if self.is_hp_bar() else None
+                        low_hp_streak = low_hp_streak + 1 if hp is not None and hp < retreat_hp else 0
+                        if low_hp_streak >= 2:
+                            logger.warning(f'HP of the member on the field is {hp:.0%} before it is known who attacks')
+                            self.field_retreat()
+                            result = 'retreat'
+                            break
                         continue
                     logger.attr('FieldLeft', f'an enemy that only a turn of the view showed, {len(bars)} HP bars and '
                                              f'nothing that says what it is, {"after" if fought else "before"} the '

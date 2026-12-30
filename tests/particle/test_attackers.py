@@ -16,6 +16,7 @@ from tasks.particle.plan import is_attacker, leg_rank
 from tests.particle.test_farm import stub  # noqa: F401
 from tests.particle.test_gate import CAMP
 from tests.particle.test_lock import BESIDE, COLOUR, OTHER, OVER, OWN, SPECIAL, UNREAD, WORD, Camp
+from tests.particle.test_stand import _scanned
 
 NOBODY = {}
 
@@ -67,8 +68,10 @@ def test_when_she_leaves(camp, looks, seconds, over):
         assert ui.particle_time_over() is over
 
 
-def _turned(camp, *looks, bars=1, apart=.6):
+def _turned(camp, *looks, bars=1, apart=.6, scan=True):
     said = []
+    if scan:
+        _scanned(camp)
     with camp.ui.particle_gate(CAMP):
         for look in looks:
             camp.seen = dict(look)
@@ -88,7 +91,7 @@ class TestBehindHer:
         assert _turned(camp, *[NOBODY] * 5, apart=.35) == ['wait'] * 5
 
     def test_a_picture_counts_once(self, camp):
-        ui = camp.ui
+        ui = _scanned(camp).ui
         with ui.particle_gate(CAMP):
             ui.device.frame_time = 100.
             assert [ui.field_turned_look([None]) for _ in range(9)] == ['wait'] * 9
@@ -96,10 +99,32 @@ class TestBehindHer:
     def test_without_a_bar_she_leaves_in_the_end(self, camp):
         assert _turned(camp, *[NOBODY] * 8, bars=0, apart=2.) == ['wait'] * 6 + ['leave'] * 2
 
+    def test_as_before_without_the_scan(self, camp):
+        """Main, 12-30: a wild special kibo is never hit, so only with the proof that none is here"""
+        assert _turned(camp, *[NOBODY] * 5, scan=False) == ['leave'] * 5
+        assert 'TURNED fight left, no scan proof' in camp.lines['ParticleTurned']
+        # Too old, and too far from here
+        for change in ({'ago': farm.CLEAR_SECONDS + 1.}, {'place': (10., 60.)}):
+            _scanned(camp, **change)
+            assert _turned(camp, *[NOBODY] * 5, scan=False) == ['leave'] * 5
+        # It runs out while she looks
+        _scanned(camp, ago=farm.CLEAR_SECONDS - 1.)
+        assert _turned(camp, *[NOBODY] * 5, scan=False) == ['wait', 'leave', 'leave', 'leave', 'leave']
+
+    @pytest.mark.parametrize('lang, scans', [('cn', True), ('jp', False)])
+    def test_never_on_a_client_without_a_scan(self, camp, monkeypatch, lang, scans):
+        ui = _scanned(camp).ui
+        monkeypatch.setattr(farm, 'game_lang', lambda: lang)
+        clear = camp.now, 100000, (10., 20.)
+        ui.special_clear_scan = lambda: setattr(ui, '_special_clear', clear) or True
+        ParticleFarm.particle_scan(ui, CAMP)
+        assert (ui._particle_scan is not None) is scans
+        assert ('fight' in _turned(camp, *[NOBODY] * 5, scan=False)) is scans
+
     @pytest.mark.parametrize('change', [
         {'_special_sign_at': 90.}, {'_field_special_at': 90.}, {'is_rare_place': lambda: True}, {'_particle_named': 1}])
     def test_as_before_with_a_sign(self, camp, change):
-        with camp.ui.particle_gate(CAMP):
+        with _scanned(camp).ui.particle_gate(CAMP):
             camp.ui.__dict__.update(change)
             assert camp.ui.field_turned_look([None]) == 'leave'
 
@@ -112,7 +137,7 @@ class TestBehindHer:
         assert _turned(camp, NOBODY) == ['leave']
 
     def test_a_special_one_is_not_fought(self, camp, monkeypatch):
-        with camp.ui.particle_gate(CAMP) as gate:
+        with _scanned(camp).ui.particle_gate(CAMP) as gate:
             gate.particle_doubt('a name in another colour')
             assert camp.ui.field_turned_look([None]) == 'leave'
             monkeypatch.setattr(gate, 'is_word_shown', lambda image: True)

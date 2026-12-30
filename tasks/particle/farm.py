@@ -204,9 +204,9 @@ QUIET_SCANNED = 5.
 ATTACK_SECONDS = 20.
 ATTACK_LOOKS = 5
 # A fight there that only a turn of the view showed: on 12-29 she left two such camps, their own kibo had come from
-# behind. She fights once an HP bar was there on so many pictures for WORD_SECONDS, without the word SPECIAL or any
-# other sign, and leaves as before if that takes longer than TURNED_MOST. An enemy that came from the front is hit at
-# once, so nothing is asked less here
+# behind. She fights only if the scan beside the camp was complete and showed nothing special, and once an HP bar was
+# there on so many pictures for WORD_SECONDS, without the word SPECIAL or any other sign. She leaves as before without
+# the scan, or if that takes longer than TURNED_MOST
 TURNED_LOOKS = 3
 TURNED_MOST = 12.
 # Seconds after which the next look is at another fight
@@ -1303,8 +1303,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
 
     def field_turned_look(self, bars):
         """
-        At a camp whose kibo attack what comes from the side is one of them, unless something tells a special one: then,
-        and at every other camp, she leaves as before
+        At a camp whose kibo attack what comes from the side is one of them, if the scan beside it showed nothing
+        special and nothing tells of one since. Without that scan (never on a client without one), and at every other
+        camp, she leaves as before
         """
         gate, now = self._particle_gate, time.time()
         if gate is None or not self._particle_attackers or unproven_strict(self.config):
@@ -1313,6 +1314,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             raise ParticleSpecialStop(('name', 'SPECIAL'), SpecialNamed('SPECIAL', True))
         if (gate.doubt or self._particle_named or now - self._special_sign_at < CLEAR_SECONDS
                 or now - self._field_special_at < CLEAR_SECONDS or self.is_rare_place()):
+            return 'leave'
+        if not self.is_particle_scanned():
+            logger.attr('ParticleTurned', f'{gate.label}, TURNED fight left, no scan proof')
             return 'leave'
         shown = self.particle_shown_at()
         before = self._particle_turned

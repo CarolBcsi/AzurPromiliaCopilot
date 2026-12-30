@@ -640,6 +640,19 @@ class TestKiboFight:
         assert main.field_fight(timeout=60) == result and not said
         assert set(pressed) == {turns[0]} and (len(main.inputs) > turns[0]) is (result != 'left')
 
+    @pytest.mark.parametrize('hp, result', [([.9], 'left'), ([.05, .9], 'left'), ([.9, .05], 'retreat')])
+    def test_low_hp_while_that_is_not_known(self, clock, hp, result):
+        main, turns = self.round_look(clock, 1)
+        hp, retreats, asked = list(hp), [], []
+        main.is_hp_bar = lambda: bool(asked)
+        main.hp_ratio = lambda: hp.pop(0) if len(hp) > 1 else hp[0]
+        main.field_turned_look = lambda bars: (asked.append(1), 'wait' if len(asked) < 9 else 'leave')[1]
+        main.field_retreat = lambda: retreats.append(1)
+        assert main.field_fight(timeout=60) == result
+        # The second low look, and nothing pressed
+        assert (len(asked), len(retreats)) == ((3, 1) if result == 'retreat' else (9, 0))
+        assert len(main.inputs) == turns[0]
+
     @pytest.mark.parametrize('taken, looks', [([False, True, True], 3), ([False] * 9, 4)])
     def test_a_turn_that_was_not_taken_is_no_look(self, clock, taken, looks):
         main, turns = self.round_look(clock, None)
