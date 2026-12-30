@@ -8,7 +8,7 @@ from assets.kibo_skill.asset import CODEX_DETAIL_CHECK
 from assets.team.asset import KIBO_PICK_CHECK, QUICK_TEAM_CHECK, QUICK_TEAM_CONFIRM, SQUAD_LIST_CHECK
 from module.base.lang import set_game_lang
 from tasks.combat.field import ring_fill
-from tasks.kibo_skill.skill import KIBO_SKILL_RING, KiboSkill, cell_species, resolve_species, species_by_name
+from tasks.kibo_skill.skill import KIBO_SKILL_RING, KiboSkill, cell_kibo, resolve_species, species_by_name
 from tasks.tool.team import OCR_KIBO_CELLS
 
 
@@ -69,12 +69,14 @@ class TestKiboSkillJP:
         text = OCR_KIBO_CELLS[row][col].ocr_single_line(image)
         assert text.startswith('異彩の')
         assert resolve_species(text, table) == table[label]
-        assert cell_species(image, row, col, text, table) == (table[label], ())
+        assert cell_kibo(image, row, col, table).species == table[label]
 
     @image('kibo_skill/jp_kibo_list.webp')
     def test_names_misread_and_at_work(self, main: KiboSkill):
         table, frame = species_by_name(), main.device.image
-        told = [[cell_species(frame, r, c, OCR_KIBO_CELLS[r][c].ocr_single_line(frame), table)[0] for c in range(10)]
-                for r in range(3)]
+        told = {(r, c): cell_kibo(frame, r, c, table) for r in range(3) for c in range(10)}
         # モーモ read as 8 and グルル 農園内, told by their pictures
-        assert told[0][4] == 500244 and told[1][7] == 500213
+        assert told[(0, 4)].species == 500244 and told[(1, 7)].species == 500213
+        # 騎乗中 on a lit cell, 農園内
+        assert [cell for cell, kibo in told.items() if kibo.busy] == [
+            (0, 0), (0, 2), (0, 6), (1, 4), (1, 5), (1, 7), (1, 8), (1, 9), (2, 0), (2, 2), (2, 6), (2, 7)]
