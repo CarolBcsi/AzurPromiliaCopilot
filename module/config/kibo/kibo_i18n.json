@@ -1989,15 +1989,15 @@
     "_info": {
       "zh-CN": {
         "name": "奇波技能调查",
-        "help": "完成星临图志里各奇波的「累计释放主动战斗技能 3/10/15/25/50 次」调查任务（每个 10 点调查经验，调查等级奖励尤尼和源脉果），最后领取调查奖励。在日常委托「银光闪闪 I」里施放：进入关卡时每只奇波都已充能，各成员各放一次技能后从门退出，不领取宝箱，不消耗体力，也不碰深渊。先做最省次数的任务（第一档 3 次就有 10 点经验），奇波放在下面选的空编队里，只在施放时启用，结束后换回原来启用的编队；同一只奇波可以同时在多个编队里，你的编队不会变"
+        "help": "完成星临图志里各奇波的「累计释放主动战斗技能 3/10/15/25/50 次」调查任务（每个 10 点调查经验，调查等级奖励尤尼和源脉果），最后领取调查奖励。在日常委托「银光闪闪 I」里施放：进入关卡时每只奇波都已充能，各成员各放一次技能后从门退出，不领取宝箱，不消耗体力，也不碰深渊。先做最省次数的任务（第一档 3 次就有 10 点经验），奇波放在下面选的空编队里，只在施放时启用，结束后换回原来启用的编队；同一只奇波可以同时在多个编队里，你的编队不会变。只能用奇波列表里空闲的奇波：没抓到的、只有在家园工作或骑乘中的，这次不会放。每次结束时日志会写出完成了几种、还剩几种和原因，没有可放的奇波不等于全部完成"
       },
       "en-US": {
         "name": "Kibo skill survey",
-        "help": "Clears the 星临图志 survey tasks 'cast the kibo's active battle skill 3/10/15/25/50 times' of each kibo (10 survey exp each, the survey levels pay 尤尼 and 源脉果), then claims 调查奖励. Casts in the daily commission 银光闪闪 I: every kibo is charged when the stage starts, each member casts once and the door leaves it, the chest is never claimed, no stamina is spent and the abyss is not touched. The cheapest tasks go first (the first one is 3 casts for 10 exp). The kibo go on the empty preset chosen below, active only during the casts; the squad active before is made active again at the end. A kibo can be on several presets at once, your squads do not change"
+        "help": "Clears the 星临图志 survey tasks 'cast the kibo's active battle skill 3/10/15/25/50 times' of each kibo (10 survey exp each, the survey levels pay 尤尼 and 源脉果), then claims 调查奖励. Casts in the daily commission 银光闪闪 I: every kibo is charged when the stage starts, each member casts once and the door leaves it, the chest is never claimed, no stamina is spent and the abyss is not touched. The cheapest tasks go first (the first one is 3 casts for 10 exp). The kibo go on the empty preset chosen below, active only during the casts; the squad active before is made active again at the end. A kibo can be on several presets at once, your squads do not change. Only free kibo of the kibo list can cast: a species you do not have, or whose only kibo works in the homestead or is ridden, is left open. At the end of each run the log says how many are finished, how many are still open and why; nothing left to cast with does not mean that all are finished"
       },
       "ja-JP": {
         "name": "キボスキル調査",
-        "help": "キボ図鑑の各キボの調査クエスト「アクティブ戦闘スキルを累計 3/10/15/25/50 回発動」（1つにつき調査経験値10、調査レベルの報酬はユニと源脈の実）を達成し、最後に調査の報酬を受け取ります。発動する場所はデイリー依頼「銀の輝き I」です：入場時にどのキボもチャージ済みなので、各メンバーが1回ずつスキルを使ってから出口で退出します。宝箱は受け取らず、原初の潮も消費せず、天道の余塵にも入りません。回数が最も少なくて済むものから進めます（最初の段階は3回で経験値10）。キボは下で選んだ空き編成に入れ、発動の間だけその編成を使い、終わったら元の編成に戻します。同じキボを複数の編成に入れられるため、ご自身の編成は変わりません。"
+        "help": "キボ図鑑の各キボの調査クエスト「アクティブ戦闘スキルを累計 3/10/15/25/50 回発動」（1つにつき調査経験値10、調査レベルの報酬はユニと源脈の実）を達成し、最後に調査の報酬を受け取ります。発動する場所はデイリー依頼「銀の輝き I」です：入場時にどのキボもチャージ済みなので、各メンバーが1回ずつスキルを使ってから出口で退出します。宝箱は受け取らず、原初の潮も消費せず、天道の余塵にも入りません。回数が最も少なくて済むものから進めます（最初の段階は3回で経験値10）。キボは下で選んだ空き編成に入れ、発動の間だけその編成を使い、終わったら元の編成に戻します。同じキボを複数の編成に入れられるため、ご自身の編成は変わりません。使えるのはキボ一覧にいる手の空いたキボだけです。持っていないキボや、農園で作業中・騎乗中のものしかいないキボは未完了のまま残ります。実行の最後に、完了数・未完了数とその理由をログに表示します。発動できるキボがいなくても、すべて完了したという意味ではありません。"
       }
     },
     "Preset": {

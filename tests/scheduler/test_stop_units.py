@@ -253,17 +253,18 @@ def trial(work, monkeypatch):
 
 def skill(work, monkeypatch):
     from tasks.kibo_skill import skill as module
-    progress = SimpleNamespace(species='a', read=True, casts=0, tier=3, cast=lambda count: None)
+    progress = SimpleNamespace(species='a', read=True, checked=True, casts=0, tier=3, cast=lambda *args: None)
     record = SimpleNamespace(spent=lambda day: 0, spend=lambda *args: None, save=lambda: None,
                              get=lambda species: progress, set=lambda progress: None)
     monkeypatch.setattr(module.SkillRecord, 'for_config', lambda name: record)
-    monkeypatch.setattr(module, 'choose', lambda *args: [progress])
+    monkeypatch.setattr(module, 'choose', lambda *args, **kwargs: [progress])
     monkeypatch.setattr(module, 'goals', lambda targets: {'a': 5})
-    main = task(module.KiboSkill, 'KiboSkill', ('skill_stage_leave', 'codex_claim', 'skill_team_restore'))
+    main = task(module.KiboSkill, 'KiboSkill', (
+        'skill_stage_leave', 'codex_claim', 'skill_team_restore', 'skill_pairs_book', 'skill_summary_log'))
     for step in ('skill_team_open', 'skill_team_members', 'team_confirm', 'team_squad_activate', 'skill_kibo_set',
                  'combat_reopen', 'combat_ready_wait', 'combat_prepare', 'skill_on_field'):
         setattr(main, step, lambda *args: True)
-    main.skill_kibo_scan = lambda: {'a': 1}
+    main.skill_kibo_scan = lambda: {'a': [(1, 0, 0)]}
     main.is_combat_ready = lambda: False
     main.skill_cast = unit(work, True)
     return main
