@@ -41,6 +41,15 @@ def new_kanji(text):
     return str(text).translate(_OLD_KANJI)
 
 
+def _alike(text):
+    """
+    Returns:
+        str: The text for a comparison: new forms of the kanji, and one character for 一 and ー, which OCR mixes up. No
+            two JP words of the game differ in these alone
+    """
+    return new_kanji(text).replace('一', 'ー')
+
+
 def variants(cn):
     """
     Args:
@@ -61,8 +70,8 @@ def has_word(text, cn):
     Returns:
         bool: If the text holds the word in either language
     """
-    text = new_kanji(text)
-    return any(new_kanji(word) in text for word in variants(cn))
+    text = _alike(text)
+    return any(_alike(word) in text for word in variants(cn))
 
 
 def word_area(result, cn):
@@ -77,9 +86,9 @@ def word_area(result, cn):
     Returns:
         tuple[int, int, int, int] | None: The part of the box where the word stands, None if it does not hold it
     """
-    text = new_kanji(result.ocr_text)
+    text = _alike(result.ocr_text)
     x1, y1, x2, y2 = result.box
-    for word in map(new_kanji, variants(cn)):
+    for word in map(_alike, variants(cn)):
         start = text.find(word)
         if start >= 0:
             width = (x2 - x1) / len(text)
@@ -112,9 +121,9 @@ def is_row(text, cn):
     Returns:
         bool:
     """
-    text = ''.join(str(text).split())
+    text = _alike(''.join(str(text).split()))
     n = len(text)
-    for word in variants(cn):
+    for word in map(_alike, variants(cn)):
         if text == word:
             return True
         if len(word) >= 8 and 7 <= n <= len(word) + 1 and word.startswith(text[:n - 1]):

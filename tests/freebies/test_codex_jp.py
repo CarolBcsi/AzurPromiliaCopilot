@@ -38,7 +38,8 @@ def test_level_up(main: Freebies):
 
 @image('freebies/jp_codex_level_up.webp')
 def test_level_up_other_font(main: Freebies, monkeypatch):
-    # The title is drawn smaller on some devices (#65) and is not the template any more: タップして続ける closes it
+    # On some devices (#65) the title is drawn in the regular weight of the font of the game instead of the semi-bold
+    # one: as large, the Latin letters narrower, and not the template any more. タップして続ける closes it
     level_up = main.device.image.copy()
     level_up[92:116, 580:702] = level_up[92:116, 458:580]
     closed = image_load(str(Path(__file__).parents[2] / 'collection/freebies/jp_codex_claimable.webp')).copy()

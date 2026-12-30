@@ -66,8 +66,8 @@ class JourneyReward(UI):
         """
         tabs = []
         for _, y in red_dots(self.device.image, JOURNEY_TAB_DOTS):
-            # The label is 20-40 px below the dot, e.g. 筑梦据点
-            title = Ocr((135, y + 15, 215, y + 50), name='OCR_JOURNEY_TAB').ocr_single_line(self.device.image)
+            # The label is 20-40 px below the dot, e.g. 筑梦据点, 旅仲間の手記 of JP is wider
+            title = Ocr((100, y + 15, 222, y + 50), name='OCR_JOURNEY_TAB').ocr_single_line(self.device.image)
             tabs.append((title, ClickButton((60, y + 10, 200, y + 60), name='JOURNEY_TAB')))
         return tabs
 

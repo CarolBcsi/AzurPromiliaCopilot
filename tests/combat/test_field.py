@@ -951,6 +951,26 @@ def no_kibo():
     return screen
 
 
+class TestNoSearch:
+    @pytest.mark.parametrize('screen', [no_kibo, lambda: frame('combat/team_s1_start')], ids=['nobody', 'a calm kibo'])
+    def test_nothing_is_pressed(self, clock, screen):
+        # At a chest without a row: what does not fight is not looked for, not locked on to and not hit
+        main = field(clock, screen())
+        assert main.field_fight(timeout=45, search=False) == 'none'
+        assert main.inputs == []
+        # A task that knows of enemies runs a few steps
+        main.field_fight(timeout=45)
+        assert [kind for kind, *_ in main.inputs].count('hold') > 1
+
+    def test_an_attack_is_answered(self, clock, monkeypatch):
+        main = field(clock, no_kibo())
+        looks = iter([False] * 2 + [True] * 20)
+        monkeypatch.setattr(main, 'is_combo', lambda: next(looks, False))
+        assert main.field_fight(timeout=200, search=False) == 'win'
+        assert any(kind in ('attack', 'hold-attack', 'tap') for kind, *_ in main.inputs)
+        assert all(kind != 'hold' for kind, *_ in main.inputs)
+
+
 class TestProvoke:
     def test_enemies_without_a_sign(self, clock):
         # A quest fight: enemies stand here, no kibo plate and no HP bar. Locked on to, nothing says they are enemies

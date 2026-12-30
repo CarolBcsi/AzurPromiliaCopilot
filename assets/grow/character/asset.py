@@ -130,6 +130,10 @@ TEAM_BADGE_1 = Asset(
             area=(117, 133, 130, 146), color=(71, 81, 94)
             # source='~s47_char_moyin.webp'
         ),
+        Template(
+            lang='jp', area=(117, 133, 130, 146), color=(74, 73, 68)
+            # source='~jp_gear_tab.webp'
+        ),
     )
 )
 # Characters: the digit 2 of the second team slot's badge
@@ -142,6 +146,10 @@ TEAM_BADGE_2 = Asset(
             area=(117, 213, 130, 226), color=(83, 92, 105)
             # source='~s47_char_moyin.webp'
         ),
+        Template(
+            lang='jp', area=(117, 213, 130, 226), color=(96, 95, 91)
+            # source='~jp_gear_tab.webp'
+        ),
     )
 )
 # Characters: the digit 3 of the third team slot's badge
@@ -153,6 +161,10 @@ TEAM_BADGE_3 = Asset(
         Template(
             area=(117, 293, 130, 306), color=(92, 97, 115)
             # source='~s47_char_moyin.webp'
+        ),
+        Template(
+            lang='jp', area=(117, 293, 130, 306), color=(108, 105, 99)
+            # source='~jp_gear_tab.webp'
         ),
     )
 )

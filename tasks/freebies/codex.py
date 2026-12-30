@@ -23,9 +23,10 @@ class CodexReward(UI):
 
     def handle_codex_continue(self):
         """
-        LEVEL UP!! in another size of the font (JP, #65 on 12-29: waited on it until GameStuckError) is not
-        CODEX_LEVEL_UP any more, what closes it is read: タップして続ける or 点击继续. The latter stands on other
-        pages too, so it is read here only.
+        On some devices LEVEL UP!! is not CODEX_LEVEL_UP (JP, #65 on 12-29: waited on it until GameStuckError). The
+        client there draws in the regular weight of the font of the game, not in the semi-bold one: as large, but the
+        Latin letters are narrower, 96 px of 101. Kana and kanji keep their width, so what closes the page is read:
+        タップして続ける or 点击继续. The latter stands on other pages too, so it is read here only.
 
         Returns:
             bool: If clicked

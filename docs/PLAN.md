@@ -835,7 +835,7 @@ owner：家园要「持续稳定产出循环」，攻略模式是别人贡献的
 - 推送：`module/notify.py`，五类消息各有开关（停止、暂停 / 恢复、需要你、特殊奇波、每日报告），没有渠道就不发。服务返回的错误算发送失败，日志只写一行、不含密钥，20 秒超时。
 - 日报：`module/history.py` 在每个任务后读仪表盘已有的计数（不加 OCR），04:00 换日，写 `config/<配置>.history.jsonl`；`module/report.py` 另读对决的 `blocked`、家园的 `home_loop.json`（文件还没有时跳过）和暂停记录，列出没做完的事和原因；0.4.17 起还读支线的 `side_story.json`（`QUEST_WAITS` 分出要玩家做的步骤，其余算第二天再试）和 `events.json`（养成活动页面不对 `left`、剧情未到 `early`，活动商店 `shop_locked`）。
 - 截图打码：`log/` 下保存的每张截图都经 `module/base/private.py` 的 `privacy_mask()`（UID、昵称、登录横幅的手机号；进行中的小游戏画面不遮队伍名那一条，它是场地的一部分，可能看得到昵称），`dev_tools/check_apc.py` 在 CI 里拒绝没有打码的 `image_save` / `imwrite`；日志里的手机号写入前隐去。
-- 反馈包：`tasks/tool/feedback.py`，只在本机写 zip，不上传。
+- 反馈包：`tasks/tool/feedback.py`，只在本机写 zip，不上传。设备信息由 `module/device/device_info.py` 在调度器启动时读一次，写进日志和 `config/<配置名>.device.json`，出错 zip 的第一行也有；不读序列号、账号、地址和电脑名。
 - 出错 zip：`module/error_zip.py`，log.txt 第一行是 APC 版本、客户端语言、ADB / 云游戏和系统；用 deflate 压缩，unzip 和 Windows 资源管理器都能打开。
 - 先更新再试：更新器只知道发布线的提交，`module/gui/update_watch.py` 在后端从更新源的 `manifest.json`（`label`）查出版本号，写 `config/update.json`；`module/explain.py` 的 `UPDATE_FIRST` 列出哪些出错原因要提醒先更新。
 - 启动不等更新：Alasio 每次启动和例行重启先跑一次完整更新，期间「启动」只排队，而它自己没有总时限（慢速下载不算错误，更新目录的锁一直等）。`module/gui/start_update.py` 在后端分段加上时限，只在有配置等着时算：检查和下载 20 秒，下载好后的解包和全文件校验 120 秒（例行重启都是 600 秒），依赖（Alasio）300 秒；点 ✕ 再点「启动」立即放弃。`JobBase.replace` 开始替换文件后不再打断。放弃的更新在后台下好更新包，放在 Alasio 中断续用的位置（`.pack/workspace/job.pack`），下次启动只核对校验和；依赖没装完，下次启动再装。装不上（Alasio 改了接口）时只写警告，行为照旧。

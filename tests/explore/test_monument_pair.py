@@ -1,0 +1,153 @@
+"""
+Two pillars side by side on the board of 10215. 12-30 07:29 and 11:26, on film: the first went down, then she stood
+1.3 m from the second already and still faced the first. The row 按压 and the blue light were the first one's, that was
+the end of the round.
+"""
+import math
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from tasks.explore.minigames import monument, runner
+from tasks.explore.minigames.altar import altar_board_plan, child_playable_spec
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.control.waypoint import GotoController
+from tasks.map.resource.resource import angle_diff, bearing
+
+CHILD = child_playable_spec(minigame_spec(10202), 10215)
+FIRST, SECOND = (step['pos'] for step in altar_board_plan(CHILD)[:2])
+# Where she came to stand at the first pillar, 11:26:00
+BESIDE = 125.63, 279.73
+
+
+class Pair:
+    """
+    She faces where she walked last. The row belongs to a pillar within 2.45 m in front of her, the one she faces most.
+    The screen shows the light of the pillar the view looks at. No step leads through a pillar that is up.
+    """
+    def __init__(self, monkeypatch, place=BESIDE, stuck=None):
+        self.up = {p[:2]: True for p in monument.MonumentSquare(None, CHILD).pillars}
+        self.facing = bearing(place, FIRST)
+        self.camera = 261.
+        self.stuck, self.pressed, self.walks = stuck, [], []
+        self.minimap = SimpleNamespace(position=place, update=lambda *_a, **_k: self.fix())
+        self.device = SimpleNamespace(image=None, click=lambda _button: self.press())
+        monkeypatch.setattr(monument, 'pillar_up', lambda _image: self.light())
+        monkeypatch.setattr(monument, 'walk_pulse', self.turn)
+        monkeypatch.setattr(runner, 'find_safe_interact_row',
+                            lambda _image, keywords: ('按压', '按压') if self.offered() else None)
+
+    def fix(self):
+        return SimpleNamespace(position=self.minimap.position, camera=self.camera)
+
+    def gap(self, pillar):
+        return math.dist(self.minimap.position, pillar)
+
+    def aside(self, pillar, look):
+        return abs(angle_diff(bearing(self.minimap.position, pillar), look))
+
+    def offered(self):
+        near = [p for p in self.up if self.gap(p) <= 2.45 and self.aside(p, self.facing) < 112]
+        return min(near, key=lambda p: self.aside(p, self.facing), default=None)
+
+    def light(self):
+        seen = [p for p in self.up if self.gap(p) <= 3 and self.aside(p, self.camera) < 60]
+        return self.up[min(seen, key=self.gap)] if seen else None
+
+    def press(self):
+        pillar = self.offered()
+        self.pressed.append(pillar)
+        self.up[pillar] = not self.up[pillar]
+
+    def turn(self, _device, heading, _ms, **_kw):
+        self.facing = (heading + self.camera + GotoController.CONE_OFFSET) % 360
+
+    def camera_set(self, angle, threshold=0):
+        self.camera = angle
+        return True
+
+    def _mg_move_to(self, _plane, point, threshold, **_kw):
+        here, end = self.minimap.position, point[:2]
+        if math.dist(here, end) <= threshold:
+            return True
+        for i in range(1, 21):
+            step = tuple(a + (b - a) * i / 20 for a, b in zip(here, end))
+            for pillar, up in self.up.items():
+                assert not up or math.dist(step, pillar) > min(1.25, math.dist(here, pillar) - .05), (here, end)
+        self.walks.append(end)
+        if self.stuck:
+            self.minimap.position = self.stuck
+            return False
+        self.minimap.position, self.facing = end, bearing(here, end)
+        return True
+
+    def _mg_settle(self, _seconds):
+        pass
+
+    def is_in_main(self):
+        return True
+
+    def loop(self, **_kw):
+        for look in range(4):
+            self.device.image = np.full(4, look)
+            yield look
+
+
+def _board(ui):
+    board = type('Within', (monument.MonumentSquare,), dict(WITHIN=True, _active=lambda _self: True))(ui, CHILD)
+    return board
+
+
+def test_the_second_pillar_is_pressed_from_its_far_side(monkeypatch):
+    ui = Pair(monkeypatch)
+    board = _board(ui)
+    assert board._toggle(FIRST) and board._toggle(SECOND)
+    assert ui.pressed == [FIRST[:2], SECOND[:2]]
+    assert not {FIRST, SECOND} & board.raised and len(board.raised) == 2
+    assert ui.gap(SECOND[:2]) == pytest.approx(1.7, abs=.01) and ui.gap(FIRST[:2]) > 4
+    assert ui.aside(SECOND[:2], ui.facing) < 5 and ui.aside(SECOND[:2], ui.camera) < 5
+
+
+def test_it_is_raised_again_from_there_too(monkeypatch):
+    # Step 14: she comes from the push over the place of the first pillar
+    ui = Pair(monkeypatch, place=(124.84, 276.65))
+    board = _board(ui)
+    for pillar in (FIRST, SECOND):
+        ui.up[pillar[:2]] = False
+        board.raised.discard(pillar)
+    assert board._toggle(SECOND)
+    assert ui.pressed == [SECOND[:2]] and SECOND in board.raised
+
+
+def test_a_walk_that_ends_between_the_two_presses_nothing(monkeypatch):
+    ui = Pair(monkeypatch, stuck=(126.4, 280.))
+    board = _board(ui)
+    ui.up[FIRST[:2]] = False
+    board.raised.discard(FIRST)
+    assert not board._toggle(SECOND)
+    assert not ui.pressed
+
+
+def test_the_way_round_keeps_off_the_tablets_and_ends_where_it_should():
+    board = _board(SimpleNamespace(minimap=SimpleNamespace(position=BESIDE)))
+    end = board._side_stance(SECOND, board._twins(SECOND))
+    way = monument.round_pillar(BESIDE, SECOND, end, board.tablets)
+    assert math.dist(way[-1][:2], end[:2]) < .8
+    assert min(math.dist(p[:2], b[:2]) for p in way for b in board.tablets) >= 1.5
+    # From the far side already there is no way to go
+    assert monument.round_pillar(end, SECOND, end, board.tablets) == ()
+    # A stone on the one side: round by the other, on both: none
+    other = monument.round_pillar(BESIDE, SECOND, end, [way[2]])
+    assert other and way[2] not in other
+    assert monument.round_pillar(BESIDE, SECOND, end, [way[2], other[2]]) == ()
+
+
+def test_only_the_board_of_10215_has_such_a_pair():
+    from tasks.explore.minigames.data import minigame_specs
+
+    boards = [monument.MonumentSquare(None, spec) for spec in minigame_specs() if spec.type == 13]
+    assert len(boards) == 9
+    assert not [b.spec.id for b in boards if any(b._twins(p) for p in b.pillars)]
+    board = _board(None)
+    assert {p for p in board.pillars if board._twins(p)} == {FIRST, SECOND}

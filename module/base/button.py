@@ -30,6 +30,8 @@ from module.base.lang import game_lang, on_lang_change
 DEFAULT_SIMILARITY = 0.85
 DEFAULT_COLORDIFF = 30
 DEFAULT_SEARCH_OUTSET = 20
+
+
 def asset_lang():
     """
     Languages of the templates to load: the shared ones ('') and the ones of the current game.
@@ -101,7 +103,7 @@ class TemplateState:
 
         # match method, by the name of the function declared on the asset
         methods = ('match_template', 'match_color', 'match_template_color',
-                   'match_template_luma', 'match_template_luma_color')
+                   'match_template_luma', 'match_template_luma_color', 'match_template_white')
         default = 'match_template_luma_color'
         name = getattr(template.__dict__.get('match'), '__name__', default)
         if name == default or name not in methods:
@@ -271,6 +273,8 @@ class TemplateState:
             return self.match_template(image, similarity=similarity, search=search, luma=False)
         if method == 'match_template_luma':
             return self.match_template(image, similarity=similarity, search=search, luma=True)
+        if method == 'match_template_white':
+            return self.match_template_white(image, similarity=similarity, search=search)
         colordiff = self.colordiff if colordiff is None else colordiff
         if method == 'match_template_color':
             return self.match_template(image, similarity=similarity, search=search, luma=False,
@@ -322,6 +326,10 @@ class TemplateState:
                 similarity=float(res[y, x])))
         results.sort(key=lambda r: (r.area[1], r.area[0]))
         return results
+
+
+# An asset declares by the name of a method of Template how it is matched. Alasio has none for the white glyphs
+Template.match_template_white = TemplateState.match_template_white
 
 
 class Button:
