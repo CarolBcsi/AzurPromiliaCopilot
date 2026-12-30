@@ -33,9 +33,9 @@ from alasio.logger import logger
 from assets.base.page.asset import MAIN_GOTO_MENU
 from assets.kibo.card.asset import CARD_BIG, CARD_SMALL
 from assets.kibo.catch.asset import (
-    CATCH_NOTICE, GET_PET_CHECK, GET_PET_CLOSE, LOCK_BONUS, LOCK_HP_HIGH, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT,
-    STARLINK_SUCCESS)
-from module.base.button import ClickButton, get_button
+    CATCH_NOTICE, GET_PET_CHECK, GET_PET_CLOSE, LOCK_BONUS, LOCK_HP_HIGH, RATE_SIGN, STARLINK_CHECK, STARLINK_ENTER,
+    STARLINK_EXIT, STARLINK_SUCCESS)
+from module.base.button import ClickButton, get_button, least_channel
 from module.base.frames import save_frame
 from module.base.lang import game_lang
 from module.base.words import has_any_word
@@ -94,12 +94,8 @@ PITCH_X = (640, 740, 540)
 PITCH_Y = 260
 # The crosshair, the centre of the screen
 CROSSHAIR = (640, 360)
-# The success rate of the target under the crosshair, white text above it
-RATE_AREA = (580, 300, 660, 345)
-# White pixels of the rate, ~310-340 with a target locked, < 150 without or while it fades out;
-# bright sky/clouds flood RATE_AREA (3600 px) with >1400 white pixels and must not register as a lock
-RATE_WHITE = 200
-RATE_WHITE_MAX = 1400
+# How strong its % must be drawn against RATE_SIGN, it fades out for a moment: 0.87 to 1.8 locked on, 0.33 to 0.46 fading
+RATE_CONTRAST = 0.6
 # Frames for the bonus rows of a new lock to fade in
 LOCK_FADES = 2
 # Frames for a rate that does not show while a kibo is locked
@@ -818,17 +814,29 @@ class KiboCatchUI(UI):
         """
         return self.appear(STARLINK_CHECK, interval=interval) or self.appear(CARD_BIG, interval=interval)
 
+    def is_rate_shown(self):
+        """
+        Returns:
+            bool: If the success rate shows, by its %: the same sign at the same place for any rate, whatever is behind.
+                The white pixels of the rate, counted until 12-30, told 68 of 193 locks on 1,480 pictures of 12-17 to
+                12-27 and took clouds for one 8 times; the sign tells 183 and takes nothing else for it
+        """
+        if not self.appear(RATE_SIGN):
+            return False
+        sign = get_button(RATE_SIGN)
+        x1, y1, x2, y2 = sign.area
+        light, floor = sign.templates[0].image_glyph
+        shown = cv2.subtract(least_channel(self.device.image[y1:y2, x1:x2]), floor)
+        return bool(shown.std() >= RATE_CONTRAST * light.std())
+
     def is_target_locked(self):
         """
         Returns:
-            bool: If the success rate of a kibo shows above the crosshair, or the bonus rows beside it: before a bright
-                scene the rate has too few white pixels. Live 12-27 19:36 a lock at 100 % was there on the first frame,
-                was taken for one 2.6 s later, and the kibo walked on
+            bool: If the success rate of a kibo shows above the crosshair, or the bonus rows beside it: an effect may
+                cover one of the two. Live 12-27 19:36 a lock at 100 % was there on the first frame, was taken for one
+                2.6 s later, and the kibo walked on
         """
-        x1, y1, x2, y2 = RATE_AREA
-        white = int((self.device.image[y1:y2, x1:x2].min(axis=2) >= 230).sum())
-        # A lone 0 % has fewer white pixels than any other rate: 183 and 189 on 12-26
-        return RATE_WHITE <= white <= RATE_WHITE_MAX or self.appear(LOCK_BONUS) or self.is_lock_refused()
+        return self.is_rate_shown() or self.appear(LOCK_BONUS) or self.is_lock_refused()
 
     def is_lock_sure(self):
         """

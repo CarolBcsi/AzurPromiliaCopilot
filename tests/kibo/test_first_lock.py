@@ -55,7 +55,7 @@ class TestThrow:
     def test_a_rate_before_a_bright_scene(self, lock):
         # Live 12-27 19:36: 100 % on the first frame, with a fifth of the white pixels, seen 2.6 s later
         main = player(KiboCatchUI, [lock])
-        x1, y1, x2, y2 = catch.RATE_AREA
+        x1, y1, x2, y2 = 580, 300, 660, 345
         pale = lock.copy()
         pale[y1:y2, x1:x2] = np.minimum(pale[y1:y2, x1:x2], 225)
         main.device.image = pale

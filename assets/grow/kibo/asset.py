@@ -25,23 +25,15 @@ FEED_BUTTON = Asset(
 # makes 0.81 (12-28), so there is one of each
 FEED_CHECK = Asset(
     path=_path_, name='FEED_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(76, 27, 163, 52), color=(122, 134, 131)
             # source='~s32_feed_panel.webp'
         ),
         Template(
-            frame=2, area=(76, 27, 163, 52), color=(122, 134, 131)
-            # source='~s50_magnifier.webp'
-        ),
-        Template(
             lang='jp', area=(76, 26, 186, 52), color=(145, 152, 136)
             # source='~jp_feed.webp'
-        ),
-        Template(
-            lang='jp', frame=2, area=(76, 26, 186, 52), color=(161, 182, 179)
-            # source='~jp_feed_bright.webp'
         ),
     )
 )

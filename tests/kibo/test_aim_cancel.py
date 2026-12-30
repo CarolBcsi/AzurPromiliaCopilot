@@ -160,14 +160,13 @@ class TestOnTheX:
         assert main.device.log[-2:] == [X, UP] and 'frame' not in main.device.log
 
     def test_white_clouds_are_no_lock(self, far):
-        # The view is up in the sky there
+        # The view is up in the sky there. 400 white pixels where the rate stands were one until 12-30
         main, _ = hold_at([far])
-        x1, y1, x2, y2 = catch.RATE_AREA
         clouds = far.copy()
-        clouds[y1:y2, x1:x2] = 100
-        clouds[y1:y1 + 10, x1:x1 + 40] = 255
+        clouds[300:345, 580:660] = 100
+        clouds[300:310, 580:620] = 255
         main.device.image = clouds
-        assert main.is_target_locked() and not main.is_lock_sure()
+        assert not main.is_target_locked() and not main.is_lock_sure()
 
     def test_a_lock_is(self, lock):
         main, _ = hold_at([lock])

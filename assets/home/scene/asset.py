@@ -9,7 +9,7 @@ _path_ = 'assets/home/scene'
 # 建造模式, the title while a building from the shortcut bar is being placed
 BUILD_CHECK = Asset(
     path=_path_, name='BUILD_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(592, 35, 688, 60), color=(112, 142, 157)

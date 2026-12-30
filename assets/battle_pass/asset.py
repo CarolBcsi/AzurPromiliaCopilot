@@ -35,22 +35,14 @@ BAG_SOUL_BOX = Asset(
 # Battle pass: the title 普罗米利亚游记 at the top left, on both tabs
 BATTLE_PASS_CHECK = Asset(
     path=_path_, name='BATTLE_PASS_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(78, 29, 226, 51), color=(128, 138, 161)
             # source='~R2_pass_open.webp'
         ),
         Template(
-            lang='jp', area=(69, 22, 254, 55), color=(214, 214, 210)
-            # source='~page_battle_pass.webp'
-        ),
-        Template(
-            lang='jp', frame=2, area=(41, 24, 74, 52), color=(207, 205, 199)
-            # source='~page_battle_pass.webp'
-        ),
-        Template(
-            lang='jp', frame=3, area=(41, 24, 74, 52), color=(123, 129, 148)
+            lang='jp', area=(41, 24, 74, 52), color=(123, 129, 148)
             # source='~jp_bp_dark.webp'
         ),
     )

@@ -91,6 +91,19 @@ LOCK_HP_HIGH = Asset(
         ),
     )
 )
+# Star-link mode: the % of the success rate above the crosshair, always at this place, see is_rate_shown()
+RATE_SIGN = Asset(
+    path=_path_, name='RATE_SIGN',
+    search=(629, 317, 652, 337),
+    match=Template.match_template_luma,
+    similarity=0.6,
+    template=lambda: (
+        Template(
+            area=(631, 319, 649, 335), color=(63, 152, 150)
+            # source='~lock_4of5.webp'
+        ),
+    )
+)
 # Star-link mode, the white card glyph of the throw button 长按瞄准, matched by its white shape. Hold it to aim, release to throw. Riding a mount it sits 35 px further left
 STARLINK_CHECK = Asset(
     path=_path_, name='STARLINK_CHECK',
