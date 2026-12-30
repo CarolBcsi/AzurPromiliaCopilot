@@ -49,7 +49,7 @@ from alasio.ext.path.atomic import atomic_read_bytes  # noqa: E402
 from alasio.logger import logger  # noqa: E402
 
 MATCH_METHODS = ('match_template', 'match_color', 'match_template_color',
-                 'match_template_luma', 'match_template_luma_color')
+                 'match_template_luma', 'match_template_luma_color', 'match_template_white')
 
 
 class AssetFolder(AlasioAssetFolder):

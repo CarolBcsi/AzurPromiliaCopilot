@@ -19,6 +19,8 @@ from tasks.freebies.freebies import Freebies
 from tasks.freebies.shop import FREE_CLAIM_TEXT, SHOP_DIALOG_CONFIRM, SHOP_PACK_TRIES
 from tests.sim import GuardDevice
 
+# 前往查看 of event_delivery_dot
+GOLDEN = (980, 636, 1160, 664)
 FRAMES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'collection', 'freebies')
 
 
@@ -73,14 +75,14 @@ class TestEvent:
         import tasks.freebies.event as event
         texts = ['领取', '受け取る', '已领取', '受取済み', '进行中', '前往']
         rows = [SimpleNamespace(ocr_text=text, center=(900, 200 + 50 * i)) for i, text in enumerate(texts)]
-        monkeypatch.setattr(event.OCR_EVENT_CLAIM, 'detect_and_ocr', lambda image: rows)
+        monkeypatch.setattr(event.OCR_EVENT_CLAIM, 'text_lines', lambda image: SimpleNamespace(read=lambda keep: rows))
         assert [button.name for button in main.event_claim_buttons()] == ['EVENT_CLAIM_900_200', 'EVENT_CLAIM_900_250']
 
     @image('freebies/event_task_claimed.webp')
     def test_a_page_is_read_once(self, main: Freebies, monkeypatch):
         import tasks.freebies.event as event
-        reads, read = [], event.OCR_EVENT_CLAIM.detect_and_ocr
-        monkeypatch.setattr(event.OCR_EVENT_CLAIM, 'detect_and_ocr', lambda image: reads.append(1) or read(image))
+        reads, read = [], event.OCR_EVENT_CLAIM.text_lines
+        monkeypatch.setattr(event.OCR_EVENT_CLAIM, 'text_lines', lambda image: reads.append(1) or read(image))
         monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         assert main.event_claim_visible() == 0
         assert len(reads) == 1
@@ -88,6 +90,25 @@ class TestEvent:
         main.device.image = main.device.image.copy()
         main.device.image[300:320, 900:960] = (250, 200, 80)
         assert main.event_claim_buttons() == [] and len(reads) == 2
+
+    @image('event/event_delivery_dot.webp')
+    def test_a_shine_is_not_read_again(self, main: Freebies, monkeypatch):
+        # Over the golden button runs a shine all the time (JP 12-26: the page was read three times, 8 s)
+        import module.ocr.ocr as ocr
+        read, rec_lines = [], ocr.OCR_MODEL.rec_lines
+        monkeypatch.setattr(ocr.OCR_MODEL, 'rec_lines', lambda images: read.append(len(images)) or rec_lines(images))
+        monkeypatch.setattr(ocr.OCR_MODEL, 'det_rec', lambda image: pytest.fail('the whole page was read'))
+        assert main.event_claim_buttons() == [] and len(read) == 1
+        shine = main.device.image = main.device.image.copy()
+        x1, y1, x2, y2 = GOLDEN
+        shine[y1:y2, x1:x1 + 90] = 255 - (255 - shine[y1:y2, x1:x1 + 90]) // 3
+        assert main.event_claim_buttons() == [] and sum(read[1:]) <= 1
+        # A button that comes up where nothing was is read
+        claim = image_load(os.path.join(FRAMES, 'event_task_claimable.webp'))[330:355, 850:910]
+        main.device.image = shine.copy()
+        main.device.image[330:355, 850:910] = claim
+        button, = main.event_claim_buttons()
+        assert 860 < button.area[0] + 30 < 900 and 330 < button.area[1] + 15 < 355
 
     @image('freebies/event_task_claimed.webp')
     def test_task_claimed(self, main: Freebies):
@@ -231,6 +252,18 @@ class TestJourney:
         # 收取家园产出 (10/10), the first row of the tab
         assert 90 <= row.area[1] <= 110 and 165 <= row.area[3] <= 185
         assert [title for title, _ in main.journey_tabs()] == ['星轨旅录']
+
+    def test_journey_tab_of_jp(self, monkeypatch):
+        # 旅仲間の手記 begins at x 107, at 135 it was read 中間の手記
+        import tasks.freebies.journey as journey
+        areas = []
+        monkeypatch.setattr(journey, 'red_dots', lambda image, area: [(210, 305)])
+        monkeypatch.setattr(journey, 'Ocr', lambda area, name: areas.append(area) or SimpleNamespace(
+            ocr_single_line=lambda image: '旅仲間の手記'))
+        ui = journey.JourneyReward.__new__(journey.JourneyReward)
+        ui.device = SimpleNamespace(image=None)
+        assert [title for title, _ in ui.journey_tabs()] == ['旅仲間の手記']
+        assert areas[0][0] <= 105 and areas[0][2] >= 210
 
     @image('freebies/journey_nothing.webp')
     def test_nothing(self, main: Freebies):

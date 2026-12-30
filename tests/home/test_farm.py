@@ -1,9 +1,14 @@
+import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
+from module.config.config import Config
 from tasks.home.farm import plan_seeds
 from tasks.home.home import Home
 from tasks.home.keywords import HomeSeed
+from tests.sim import SimDevice
 
 WHEAT = HomeSeed.find('普通金麦种子')
 CORN = HomeSeed.find('普通丰盈玉米种子')
@@ -356,3 +361,37 @@ class TestDailyPacks:
         assert shop.seed_shop_cap(60) == 8300
         shop.config.HomeFarm.DailySpend = 20000
         assert shop.seed_shop_cap(60) == 20000
+
+
+class DepositSim(SimDevice):
+    """
+    The quantity card of a seed over the warehouse
+
+    Args:
+        seen (list[bool]): If the card is on the next pictures, the last one stays. A tap closes it
+    """
+
+    def __init__(self, clock, seen):
+        self.seen = list(seen)
+        self.card = image_load(f'{env.PROJECT_ROOT}/collection/home/seed_quantity.webp')
+        self.closed = False
+        super().__init__(clock)
+        self.seen = list(seen)
+
+    def on_click(self, button):
+        self.closed = button.name == 'SEED_DEPOSIT'
+
+    def render(self):
+        seen = self.seen.pop(0) if len(self.seen) > 1 else self.seen[0]
+        return self.card if seen and not self.closed else np.zeros_like(self.card)
+
+
+@pytest.mark.parametrize('seen, deposited', [([True], 20), ([False, False, True], 20), ([False], 0)])
+def test_only_what_was_deposited_counts(clock, monkeypatch, seen, deposited):
+    # The card not seen on one picture was taken for 存入 pressed: the seeds counted as sown, the queue was empty
+    device = DepositSim(clock, seen)
+    main = Home(Config('template', task='Home'), device=device)
+    monkeypatch.setattr(main, 'ui_input_number', lambda *args, **kwargs: True)
+    monkeypatch.setattr(main, 'seed_card_area', lambda offset: (0, 0, 10, 10))
+    assert main.seed_type_quantity(HomeSeed.find(1), 20) == deposited
+    assert len(device.clicks) == (deposited > 0)

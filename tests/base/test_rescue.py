@@ -68,6 +68,13 @@ class TestStep:
         x, y = spot(clicks[0])
         assert 440 < x < 840 and 600 < y < 715
 
+    @image('base/popup_get_reward.webp')
+    def test_blank_hint_of_the_rewards(self, main: UI):
+        # 点击下方空白处关闭 stands higher there, at y 575 to 594
+        assert main._rescue_blank()
+        x, y = spot(main.device.clicks[-1])
+        assert 566 < x < 714 and 575 < y < 594
+
     @image('login/resource_update.webp')
     def test_download_question_is_not_answered(self, main: UI, monkeypatch):
         clicks = record(main, monkeypatch)

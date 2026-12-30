@@ -11,7 +11,7 @@ from tasks.freebies.freebies import Freebies
 
 @image('freebies/codex_level_up.webp')
 def test_level_up_other_font_cn(main: Freebies, monkeypatch):
-    # The title is not the template on a device that draws it smaller: 点击继续 closes the screen
+    # The title is not the template on a device that draws it in another weight of the font: 点击继续 closes the screen
     level_up = main.device.image.copy()
     level_up[92:116, 580:702] = level_up[92:116, 458:580]
     closed = image_load(str(Path(__file__).parents[2] / 'collection/freebies/codex.webp')).copy()

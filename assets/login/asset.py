@@ -41,7 +41,8 @@ LOGIN_DOWNLOAD_RETRY = Asset(
         ),
     )
 )
-# Title page: the start label over an animated bright scene
+# Title page: the start label over an animated bright scene. JP: its white letters only, 0.79 to 0.96 on 41 pictures of
+# the film, with the film behind them 0.51 to 0.93
 LOGIN_START = Asset(
     path=_path_, name='LOGIN_START',
     button=(540, 536, 740, 578),
@@ -52,7 +53,7 @@ LOGIN_START = Asset(
             # source='~4016a8a4eb7be1638db270a00f2f6a4f3dc7d93c2ef2f39c19aa7bc1f979b832.webp'
         ),
         Template(
-            lang='jp', area=(565, 539, 711, 574), color=(139, 166, 144)
+            lang='jp', area=(565, 539, 711, 574), color=(139, 166, 144), match=Template.match_template_white, similarity=0.78
             # source='~jp_title.webp'
         ),
     )

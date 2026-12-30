@@ -14,17 +14,19 @@ from alasio.logger.error import ErrorZipWriter, extract_last_task
 
 from module.base.lang import game_lang
 from module.base.private import hide_names, is_login_banner, learn_from_plate, privacy_mask
+from module.device.device_info import device_line
 from module.pause import apc_version
 
 
-def error_header(config):
+def error_header(config, device=None):
     """
     Args:
         config (Config):
+        device (Device):
 
     Returns:
-        str: 'APC 0.4.15 | client cn (auto) | ADB | Windows 11 AMD64': what a reader has to know first and nothing
-            personal, no device address, path or name
+        str: 'APC 0.4.15 | client cn (auto) | ADB | Windows 11 AMD64 | MuMuPlayer12 (port) | Android 12 ...': what a
+            reader has to know first and nothing personal, no device address, path or name
     """
     game = config.Game
     if game.Platform == 'cloud_web':
@@ -37,7 +39,7 @@ def error_header(config):
         f'client {game_lang()} ({game.PackageName})',
         backend,
         f'{platform.system()} {platform.release()} {platform.machine()}',
-    ])
+    ] + [line for line in [device_line(device)] if line])
 
 
 class ErrorZip(ErrorZipWriter):
@@ -80,7 +82,7 @@ def save_error_zip(config, device):
     banner = any(is_login_banner(data['image']) for data in device.screenshot_deque)
     for data in device.screenshot_deque:
         data['image'] = privacy_mask(data['image'], plates=any(plates), banner=banner)
-    with ErrorZip(env.PROJECT_ROOT.joinpath(path), error_header(config)) as archive:
+    with ErrorZip(env.PROJECT_ROOT.joinpath(path), error_header(config, device)) as archive:
         archive.add_log(logger._writer.file)
         for file, image in device.screenshot_deque_iter():
             archive.add_image(image, file)

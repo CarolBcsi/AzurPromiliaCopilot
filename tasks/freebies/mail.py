@@ -25,17 +25,23 @@ class Mail(UI):
         claimed = False
         clicked = False
         wait = Timer(3, count=6)
+        # The button fades in with the page
+        missing = Timer(6, count=12)
         for _ in self.loop():
             if self.handle_reward():
                 claimed = True
                 wait.reset()
                 continue
             if not self.appear(MAIL_CHECK):
+                missing.clear()
                 continue
             if not clicked:
                 if self.appear_then_click(MAIL_CLAIM_ALL, interval=3):
                     clicked = True
                     wait.reset()
+                elif missing.start().reached():
+                    logger.warning('No button 全部领取 on the mail page, no mail claimed')
+                    break
                 continue
             if wait.reached():
                 break
