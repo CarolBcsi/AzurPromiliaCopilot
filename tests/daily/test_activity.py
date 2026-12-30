@@ -283,6 +283,29 @@ class TestListThatDoesNotMove:
         assert Chest.chest_weekly_progress(page) == (0, 0)
         assert len(page.device.drags) == 3
 
+    @pytest.mark.parametrize('there', [True, False])
+    def test_chest_quest_under_the_view(self, clock, there):
+        # Claimed it is the last row. The bar is at the bottom 2 px of the list after that row comes into view, here a
+        # little before it
+        from tasks.chest.chest import WEEKLY_QUEST, Chest
+        page = self.page(clock)
+        page.order.sort(key=lambda quest: quest.id == WEEKLY_QUEST)
+        page.activity_tab_set = lambda tab: None
+        device, drag, read = page.device, page.device.on_drag, page.activity_rows
+        stops = []
+
+        def on_drag(p1, p2):
+            drag(p1, p2)
+            if device.offset > 565 and not stops:
+                stops.append(device.offset)
+                device.offset = 565
+        device.on_drag = on_drag
+        page.activity_rows = lambda ocr=True, tab=None: [
+            row for row in read(ocr=ocr, tab=tab) if row.quest.id != WEEKLY_QUEST or there and device.offset > 580]
+        assert Chest.chest_weekly_progress(page) == ((1, 1) if there else (0, 0))
+        # Once, a quest that is not there is no reason to drag on
+        assert stops and device.offset == device.max_offset and len(device.drags) <= 5
+
 
 class TestActivityChest:
     @image('daily/weekly_chest_claimable.webp')
