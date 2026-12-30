@@ -42,6 +42,9 @@ def test_a_fight_without_a_pause_says_nothing(lines):
 
 
 class Device(SimDevice):
+    def stuck_record_clear(self):
+        pass
+
     def screenshot_interval_set(self, interval=None):
         pass
 
