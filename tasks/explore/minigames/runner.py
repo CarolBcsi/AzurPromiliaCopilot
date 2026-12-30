@@ -3413,7 +3413,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             sync_explore_dashboard,
         )
 
-        rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
+        rec = record if record is not None else RouteRecord.for_config(self.config)
         cfg_mode, cfg_regions, _ = self._region_options()
         eff_mode = region_mode if region_mode is not None else cfg_mode
         eff_regions = regions if regions is not None else cfg_regions
@@ -3661,7 +3661,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         Sweep all 27 open-world Exploration Challenge (`探索挑战`) types in progressive easy-to-hard
         tier order (`MINIGAME_EASY_TO_HARD_TIERS`) across `planes`.
         """
-        rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
+        rec = record if record is not None else RouteRecord.for_config(self.config)
         self._mg_changed_planes = set()
         self._mg_unfinished_stronghold = None
         self._mg_exit_unresolved = False

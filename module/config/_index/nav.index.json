@@ -403,6 +403,13 @@
         "ja-JP": "フィールド探索収集"
       }
     },
+    "card-WorldExplore-UnreachableSkip": {
+      "i18n": {
+        "zh-CN": "跳过到达不能地点",
+        "en-US": "Skip Unreachable Places",
+        "ja-JP": "到達不能地点をスキップ"
+      }
+    },
     "card-WorldExplore-MountFeed": {
       "i18n": {
         "zh-CN": "坐骑自动补粮（零食袋）",
@@ -430,6 +437,13 @@
         "zh-CN": "探索校对与地区重置",
         "en-US": "Exploration Calibration & Region Reset",
         "ja-JP": "探索照合・エリアリセット"
+      }
+    },
+    "card-UnreachableReset-UnreachableReset": {
+      "i18n": {
+        "zh-CN": "解除到达地点记录",
+        "en-US": "Release Unreachable Point Records",
+        "ja-JP": "到達地点記録の解除"
       }
     },
     "card-Chest-Chest": {

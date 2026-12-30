@@ -1173,6 +1173,7 @@ class KiboCatch(
         """
         spot = stop.target
         self._farm_target_spot = None
+        self.route_stop_reason = None
         kibo = target_species(spot) if spot is not None else None
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
         if self.kibo_stand_next is not None:
@@ -1295,6 +1296,7 @@ class KiboCatch(
         if special is not None and not (special[0] == 'marker' and self.field_special_marker()):
             # One known from the big map only, or left by the reaction the player set: its 40 m are left alone
             logger.warning('A special kibo is known near this spot, leaving it')
+            self.route_stop_reason = 'protected_special'
             return 0
         self.kibo_follower_away()
         caught = 0
@@ -1329,8 +1331,9 @@ class KiboCatch(
                     logger.attr('KiboPlateName', name)
                 word = plate is not None and self.kibo_sighted_word
                 if word or is_shiny_name(name) or is_rare_name(name):
-                    # Not the cards of the hunt: its own settings
+                    # Not the cards of the hunt: its own settings. Never a normal attack, protection first
                     sighted = defended = True
+                    self.route_stop_reason = 'protected_shiny'
                     if self.farm_special_spot('SPECIAL' if word else name, bearing, word=word) == 'special':
                         break
                     continue
@@ -1455,7 +1458,7 @@ class KiboCatch(
             out: page_main
         """
         if record is None:
-            record = RouteRecord.for_config(self.config.config_name)
+            record = RouteRecord.for_config(self.config)
         if self.kibo_log is None:
             self.kibo_log = KiboSpotLog.for_config(self.config)
         self.kibo_need = need

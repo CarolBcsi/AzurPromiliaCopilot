@@ -196,6 +196,36 @@
       }
     }
   },
+  "card-WorldExplore-UnreachableSkip": {
+    "_info": {"group": "UnreachableSkip", "arg": "_info", "card": "card-WorldExplore-UnreachableSkip"},
+    "UnreachableSkip": {
+      "Enable": {
+        "task": "WorldExplore",
+        "group": "UnreachableSkip",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": false
+      },
+      "FailThreshold": {
+        "task": "WorldExplore",
+        "group": "UnreachableSkip",
+        "arg": "FailThreshold",
+        "dt": "input-int",
+        "value": 3,
+        "ge": 1,
+        "le": 20
+      },
+      "RetryHours": {
+        "task": "WorldExplore",
+        "group": "UnreachableSkip",
+        "arg": "RetryHours",
+        "dt": "input-int",
+        "value": 24,
+        "ge": 1,
+        "le": 720
+      }
+    }
+  },
   "card-WorldExplore-MountFeed": {
     "_info": {"group": "MountFeed", "arg": "_info", "card": "card-WorldExplore-MountFeed"},
     "MountFeed": {
@@ -729,6 +759,9 @@
         "option": ["mismatch_only", "all", "pure", "chest", "minigame", "failed"]
       }
     }
+  },
+  "card-UnreachableReset-UnreachableReset": {
+    "_info": {"group": "UnreachableReset", "arg": "_info", "card": "card-UnreachableReset-UnreachableReset", "tool": "UnreachableReset"}
   },
   "card-Chest-Chest": {
     "_info": {"group": "Chest", "arg": "_info", "card": "card-Chest-Chest"},

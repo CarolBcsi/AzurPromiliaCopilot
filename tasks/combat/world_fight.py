@@ -431,7 +431,7 @@ class WorldFight(BossCatchMixin, BossCountMixin, FieldWorldGuard, FieldCombat, M
             if outcome.status == 'card_unreadable':
                 raise WorldFightOver('card_unreadable')
             if outcome.status == 'retreat':
-                self.world_fight_record.failed(elite, reached=True)
+                self.world_fight_record.failed(elite, reached=True, reason='retreat')
                 raise WorldFightOver('retreat')
             if outcome.status != 'box_full' or outcome.shiny_name:
                 return FAILED
@@ -465,8 +465,11 @@ class WorldFight(BossCatchMixin, BossCountMixin, FieldWorldGuard, FieldCombat, M
                 raise WorldFightOver(f'Beaten {self.world_fight_wins}')
             return DONE
         if result == 'retreat':
-            self.world_fight_record.failed(elite, reached=True)
+            self.world_fight_record.failed(elite, reached=True, reason='retreat')
             raise WorldFightOver('retreat')
+        if result:
+            self.route_stop_reason = ('protected_shiny' if result == 'shiny'
+                                      else 'not_found' if result == 'none' else str(result))
         return FAILED
 
     def world_fight_hunt(self, need, record=None):
@@ -483,7 +486,7 @@ class WorldFight(BossCatchMixin, BossCountMixin, FieldWorldGuard, FieldCombat, M
             out: page_main
         """
         if record is None:
-            record = RouteRecord.for_config(self.config.config_name)
+            record = RouteRecord.for_config(self.config)
         self.world_fight_need = need
         self.world_fight_wins = 0
         self.world_fight_no_cards = False

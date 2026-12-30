@@ -1239,7 +1239,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     via, trapped = [], False
                     run.unresolved += 1
                     if record is not None:
-                        record.failed(stop.target, reached=False)
+                        record.failed(stop.target, reached=False, reason='unreachable')
                         dirty += 1
                     continue
                 # On from where the stop before left her, or at a landing: where the mesh has no way on (a rock top,
@@ -1278,6 +1278,8 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     run.skipped += 1
                     continue
                 if result == 'arrive':
+                    # A handler names a failure it knows better (e.g. a rare / shiny kibo kept safe)
+                    self.route_stop_reason = None
                     outcome = handler(stop)
                     # Nothing came of it: she may still stand where the walk ended
                     trapped = close_by and outcome == FAILED
@@ -1285,7 +1287,7 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     logger.warning(f'Leg {leg.teleport.cn} lost, the rest of the leg is skipped')
                     run.failed += 1
                     if record is not None:
-                        record.failed(stop.target)
+                        record.failed(stop.target, reason='lost')
                         dirty += 1
                     return
                 else:
@@ -1306,7 +1308,10 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     failures += 1
                     run.consecutive_failures += 1
                     if record is not None:
-                        record.failed(stop.target, reached=result == 'arrive', tried=self.route_stop_tried(stop))
+                        reason = ((getattr(self, 'route_stop_reason', None) if result == 'arrive' else None)
+                                  or ('arrive_failed' if result == 'arrive' else result))
+                        record.failed(stop.target, reached=result == 'arrive', tried=self.route_stop_tried(stop),
+                                      reason=reason)
                         dirty += 1
                     if run.consecutive_failures >= self.FAILURES_IN_ROW:
                         run.aborted = 'failures'
