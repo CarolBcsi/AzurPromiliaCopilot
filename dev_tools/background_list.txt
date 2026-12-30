@@ -697,6 +697,7 @@ panel tasks/home/building.py:BuildingIcon.match
 panel tasks/home/labour.py:HomeLabour.labour_tiles
 panel tasks/home/ocr.py:MaterialCounter.pre_process
 panel tasks/home/tech.py:HomeTech.tech_tab_selected
+panel tasks/home/totem.py:CostOcr.pre_process on the dark button of the upgrade dialog
 panel tasks/item/icon.py:ItemIcon.match_at
 panel tasks/item/icon.py:grid_cells
 panel tasks/kibo/box_inspector.py:kibo_factor_chip

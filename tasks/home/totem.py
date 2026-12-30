@@ -21,6 +21,8 @@ import math
 import re
 import time
 
+import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.home.totem.asset import TOTEM_CANCEL, TOTEM_UPGRADE
@@ -38,13 +40,28 @@ from tasks.shop.keywords import Shop_200026
 from tasks.shop.planner import goods_class
 from tasks.shop.shiny import SHINY_BALANCE, SHINY_DIALOG, SHINY_GRID, ShinyShop
 
+
+class CostOcr(Ocr):
+    """
+    The pale yellow cost on the 升级 button. On JP the white レベルアップ begins right behind it and was read with it
+    (「10KL」, 12-30): cut off where the white begins, a longer cost keeps its room.
+    """
+
+    def pre_process(self, image):
+        # the least channel: up to 193 in the cost, 255 in the text
+        white = np.flatnonzero(image.min(axis=2).max(axis=0) > 230)
+        if len(white) and white[0] > 12:
+            image = image[:, :white[0] - 2]
+        return image
+
+
 # HomeBuilding group of the totems, the one HomeBuild places
 TOTEM_GROUP = 14000
 # battle stat of a totem: 51 + element of element_type (52 火 ... 60 暗), 5 the HP of 活力
 HP_STAT = 5
 # The upgrade dialog: 「风语图腾·Lv1」, the cost on the 升级 button 「1万」, the coins at the top right
 OCR_TOTEM_TITLE = Ocr((180, 155, 420, 185), name='OCR_TOTEM_TITLE')
-OCR_TOTEM_COST = Ocr((945, 530, 1005, 556), name='OCR_TOTEM_COST')
+OCR_TOTEM_COST = CostOcr((945, 530, 1005, 556), name='OCR_TOTEM_COST')
 OCR_TOTEM_COINS = CoinOcr((1150, 26, 1250, 52), name='OCR_TOTEM_COINS')
 # Rings of spots around where HomeBuild put a totem, the ghost lands a few metres off the character (live: 6.4 m)
 SEARCH_RINGS = (0, 3, 6)
@@ -55,6 +72,9 @@ SURVEY_SPOTS = 80
 SURVEY_DENSE_PITCH = 5
 # The cost of the first level of a totem
 TOTEM_FIRST_LEVEL = 10000
+# Seconds after a press of 升级 with nothing changed on the dialog until it counts as lost, and until the dialog is left
+PRESS_LOST = 5
+PRESS_WAIT = 15
 
 
 def totem_goods():
@@ -355,6 +375,53 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             return False
         return True
 
+    def totem_press(self, build, level, cost, coins):
+        """
+        Buy one level: every press of 升级 buys the next one, so it is pressed once and the new level waited for. A
+        second time only when a picture PRESS_LOST later shows the same totem, level, cost and coins, never a third.
+
+        Args:
+            build (int): home_building id, as read on the dialog like the others
+            level (int):
+            cost (int):
+            coins (int):
+
+        Returns:
+            int | None: The level the dialog shows now, None if it was not seen to rise: the next run reads it
+
+        Pages:
+            in: the upgrade dialog
+            out: the upgrade dialog, or closed by the game
+        """
+        self.device.click(TOTEM_UPGRADE)
+        lost = Timer(PRESS_LOST, count=5).start()
+        again = False
+        for _ in self.loop(skip_first=False, timeout=PRESS_WAIT):
+            if self.handle_reward():
+                continue
+            if not self.appear(TOTEM_UPGRADE):
+                continue
+            read = parse_title(OCR_TOTEM_TITLE.ocr_single_line(self.device.image))
+            if read is None:
+                continue
+            if read[0] != build:
+                logger.warning(f'The dialog is of totem {read[0]}, not {build}')
+                return None
+            if read[1] > level:
+                return read[1]
+            if again or not lost.reached():
+                continue
+            now = (read[1], parse_cost(OCR_TOTEM_COST.ocr_single_line(self.device.image)),
+                   OCR_TOTEM_COINS.ocr_single_line(self.device.image))
+            if now != (level, cost, coins):
+                logger.warning(f'Level, cost, coins are {now} after the press, before {(level, cost, coins)}')
+                return None
+            logger.info('Nothing changed, the press was lost')
+            self.device.click(TOTEM_UPGRADE)
+            again = True
+        logger.warning(f'Totem {build} was not seen to rise from Lv{level}, the next run looks again')
+        return None
+
     def totem_upgrade(self):
         """
         Find the totems placed, upgrade the ones of the team while the coins allow, see the module docstring.
@@ -409,21 +476,12 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
                 record.save()
                 self.totem_close()
                 break
-            read = None
-            for _ in self.loop(timeout=10):
-                if self.appear(TOTEM_UPGRADE):
-                    read = parse_title(OCR_TOTEM_TITLE.ocr_single_line(self.device.image))
-                    if read is not None and read[1] > level:
-                        break
-                    if self.appear_then_click(TOTEM_UPGRADE, interval=3):
-                        continue
-                if self.handle_reward():
-                    continue
-            if read is None or read[1] <= level:
+            new = self.totem_press(build, level, cost, coins)
+            if new is None:
                 self.totem_close()
                 break
-            logger.info(f'Totem {build} Lv{level} -> Lv{read[1]} for {cost}')
-            record.found[build] = (x, z, read[1])
+            logger.info(f'Totem {build} Lv{level} -> Lv{new} for {cost}')
+            record.found[build] = (x, z, new)
             record.save()
             done += 1
             self.totem_close()

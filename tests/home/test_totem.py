@@ -1,7 +1,17 @@
+import os
+
+import numpy as np
+import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
+from module.config.config import Config
 from tasks.home.home import Home
-from tasks.home.totem import OCR_TOTEM_COST, OCR_TOTEM_TITLE, parse_cost, parse_title, totem_goods, totem_steps
+from tasks.home.totem import (
+    OCR_TOTEM_COINS, OCR_TOTEM_COST, OCR_TOTEM_TITLE, TotemRecord, parse_cost, parse_title, totem_goods, totem_steps)
+from tests.sim import SimDevice
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 class TestTotem:
@@ -30,6 +40,115 @@ class TestTotem:
     def test_dialog(self, main: Home):
         assert parse_title(OCR_TOTEM_TITLE.ocr_single_line(main.device.image)) == (140002, 1)
         assert parse_cost(OCR_TOTEM_COST.ocr_single_line(main.device.image)) == 10000
+
+    def test_cost_before_the_text(self):
+        # JP: the white text starts 12 px behind the cost, CN: outside the area
+        crop = np.full((26, 60, 3), 60, dtype=np.uint8)
+        crop[5:20, 8:38] = (200, 200, 160)
+        assert OCR_TOTEM_COST.pre_process(crop).shape == (26, 60, 3)
+        crop[5:20, 50:] = 255
+        assert OCR_TOTEM_COST.pre_process(crop).shape == (26, 48, 3)
+
+
+class Dialog(SimDevice):
+    """The upgrade dialog. `lag`: seconds until a press shows, None: it is lost; `shown`: what the title says"""
+    level, coins, lags, title = 1, 557222, (), None
+    costs = {1: 10000, 2: 20000, 3: 160000}
+
+    def __init__(self, clock):
+        self.frame = image_load(os.path.join(ROOT, 'collection/home/totem_upgrade.webp'))
+        self.bought = []
+        super().__init__(clock)
+
+    def render(self):
+        while self.bought and self.bought[0] <= self.clock.now:
+            self.bought.pop(0)
+            self.coins -= self.costs[self.level]
+            self.level += 1
+        return self.frame
+
+    def on_click(self, button):
+        assert button.name == 'TOTEM_UPGRADE'
+        lag = self.lags[len(self.clicks) - 1] if len(self.clicks) <= len(self.lags) else 0.
+        if lag is not None:
+            self.bought = sorted(self.bought + [self.clock.now + lag])
+
+
+class TestPress:
+    """Every press of 升级 buys a level: one press for one level, whatever is read behind it"""
+
+    @pytest.fixture
+    def main(self, clock, monkeypatch):
+        main = Home(Config('template'), device=Dialog(clock))
+        dev = main.device
+        dev.titles = lambda: f'风语图腾·Lv{dev.level}'
+        monkeypatch.setattr(OCR_TOTEM_TITLE, 'ocr_single_line', lambda im: dev.titles())
+        monkeypatch.setattr(OCR_TOTEM_COST, 'ocr_single_line', lambda im: str(dev.costs[dev.level]))
+        monkeypatch.setattr(OCR_TOTEM_COINS, 'ocr_single_line', lambda im: dev.coins)
+        return main
+
+    def press(self, main):
+        return main.totem_press(140002, 1, 10000, 557222), len(main.device.clicks), main.device.level
+
+    @pytest.mark.parametrize('lag', [0., 1.5, 4.5])
+    def test_one(self, main, lag):
+        main.device.lags = (lag,)
+        assert self.press(main) == (2, 1, 2)
+
+    def test_title_not_read(self, main):
+        # bought, but its title stays unreadable: before, this bought a level every 3 s
+        main.device.titles = lambda: '风语图腾' if main.device.clicks else '风语图腾·Lv1'
+        assert self.press(main) == (None, 1, 2)
+
+    def test_title_read_late(self, main, clock):
+        start = clock.now
+        main.device.titles = lambda: f'风语图腾·Lv{main.device.level}' if clock.now > start + 9 else ''
+        assert self.press(main) == (2, 1, 2)
+
+    def test_lost_press(self, main, clock):
+        start = clock.now
+        main.device.lags = (None, .5)
+        assert self.press(main) == (2, 2, 2)
+        assert clock.now - start >= 5
+
+    def test_both_lost(self, main):
+        main.device.lags = (None, None, None)
+        assert self.press(main) == (None, 2, 1)
+
+    def test_slow_server(self, main):
+        # The coins went, the title is still the old one after 5 s: no second press
+        main.device.lags = (1.,)
+        main.device.titles = lambda: '风语图腾·Lv1'
+        assert self.press(main) == (None, 1, 2)
+
+    def test_very_slow_server(self, main):
+        # Nothing at all changes for 7 s: the second press is made, never a third
+        main.device.lags = (7., 7.)
+        assert self.press(main)[:2] == (2, 2)
+
+    def test_another_totem(self, main):
+        main.device.titles = lambda: '炽烈图腾·Lv4'
+        assert self.press(main)[:2] == (None, 1)
+
+    @pytest.mark.parametrize('read, levels', [(True, 2), (False, 0)])
+    def test_upgrade(self, main, monkeypatch, read, levels):
+        # The whole run: Lv1 -> 3 for 1万 and 2万, each level bought after its own check; stopped when not read
+        record = TotemRecord.__new__(TotemRecord)
+        record.readonly, record.found, record.searched = True, {140002: (0., 0., 1)}, []
+        record.complete, record.surveyed, record.dense = True, True, True
+        monkeypatch.setattr('tasks.home.totem.TotemRecord', lambda config: record)
+        monkeypatch.setattr('tasks.home.totem.team_stats', lambda config: {53})
+        main.config.HomeTotem.Upgrade = True
+        main.config.HomeTotem.MaxCost = 20000
+        main.shop_reserve = lambda: 0
+        main.world_goto = lambda *a, **k: True
+        main.totem_close = lambda: None
+        main.totem_open = lambda: main.device.screenshot() is not None and (140002, main.device.level)
+        if not read:
+            main.device.titles = lambda: ''
+        assert main.totem_upgrade() == levels
+        assert len(main.device.clicks) == (2 if read else 1)
+        assert record.found[140002][2] == (3 if read else 1)
 
 
 class TestBar:
