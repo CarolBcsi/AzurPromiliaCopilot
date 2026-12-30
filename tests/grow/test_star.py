@@ -5,6 +5,7 @@ import os
 
 import pytest
 from alasio.base.image.imfile import image_load
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
 from assets.grow.gear.asset import (
@@ -23,6 +24,7 @@ from tasks.grow.star import kept_text, rank_blocked, rank_kept, rank_materials, 
 from tasks.planner.farm import source_of
 from tasks.planner.model import AVATAR, UNI, CharacterState, Plan, StarState, Targets
 from tasks.planner.scan import OCR_CHAR_NAME
+from tests.jp_util import jp  # noqa: F401
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -65,6 +67,20 @@ class TestFrames:
     def test_result(self, main: Grow):
         assert main.appear(STAR_RESULT) and not main.appear(STAR_RANK_UP_CHECK)
         assert main.ui_get_current_page() == page_star_result
+
+    @pytest.mark.usefixtures('jp')
+    @image('planner/jp_star_result.webp')
+    def test_result_jp_heading(self, main: Grow):
+        # A client may draw LEVEL UP in a thinner face (#65): the Japanese heading below it tells the page as well
+        picture = main.device.image.copy()
+        picture[184:208, 590:690] = picture[184:208, 480:580]
+        main.device.set_image(picture)
+        assert main.appear(STAR_RESULT) and main.ui_get_current_page() == page_star_result
+        # That of a 昇臨 has レベルアップ in its place
+        picture[296:322, 580:700] = 226
+        assert not main.appear(STAR_RESULT)
+        picture[296:322, 589:692] = image_load(f'{env.PROJECT_ROOT}/assets/grow/gear/STAR_RESULT.jp.3.webp')
+        assert main.appear(STAR_RESULT)
 
 
 class StarSim(SimDevice):

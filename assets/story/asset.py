@@ -9,6 +9,8 @@ _path_ = 'assets/story'
 # AUTO at the top right of a story dialogue or cutscene, next to SKIP
 STORY_AUTO = Asset(
     path=_path_, name='STORY_AUTO',
+    # with the hints of a game controller on the page the button stands 39 px further left
+    search=(985, 10, 1140, 70),
     button=(1029, 20, 1135, 60),
     match=Template.match_template_luma_glyph,
     template=lambda: (
@@ -25,7 +27,8 @@ STORY_AUTO = Asset(
 # Hide-UI eye at the top left of a story dialogue, a cutscene or a narration
 STORY_HIDE = Asset(
     path=_path_, name='STORY_HIDE',
-    search=(10, 10, 90, 75),
+    # with the hints of a game controller on the page the eye stands 38 px further right
+    search=(10, 10, 128, 75),
     match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
