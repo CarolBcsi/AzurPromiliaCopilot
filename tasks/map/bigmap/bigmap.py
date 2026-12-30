@@ -26,6 +26,7 @@ from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.map.bigmap.asset import (
     BIGMAP_DETAIL_CHECK,
+    BIGMAP_FILTER_CHECK,
     BIGMAP_GOTO_WORLD,
     BIGMAP_MARK_CHECK,
     BIGMAP_PLANE_100000,
@@ -821,7 +822,7 @@ class BigMap(UI):
         recovery = False
         for _ in self.loop():
             # A panel open on the right turns a drag into a tap that closes it
-            if self.appear(BIGMAP_DETAIL_CHECK) or self.appear(BIGMAP_MARK_CHECK):
+            if self.is_bigmap_panel():
                 self.ui_goto(page_bigmap)
                 last = None
                 recovery = False
@@ -947,6 +948,13 @@ class BigMap(UI):
             for button in buttons:
                 self.device.click_record_remove(button)
 
+    def is_bigmap_panel(self):
+        """
+        Returns:
+            bool: If a panel lies over the right of the map: the detail of a marker, 标记点 or 筛选
+        """
+        return self.appear(BIGMAP_DETAIL_CHECK) or self.appear(BIGMAP_MARK_CHECK) or self.appear(BIGMAP_FILTER_CHECK)
+
     def bigmap_detail_close(self):
         """
         Pages:
@@ -1016,6 +1024,10 @@ class BigMap(UI):
                 self.bigmap_detail_close()
                 logger.warning(f'{teleport.cn} is not drawn on the map')
                 return False
+            if self.appear(BIGMAP_FILTER_CHECK):
+                logger.info('Tapped the filter button, close 筛选')
+                self.ui_goto(page_bigmap)
+                continue
 
             # The map without a selection, 3 s after the last tap
             if self.appear(BIGMAP_GOTO_WORLD, interval=3):
@@ -1330,7 +1342,7 @@ class BigMap(UI):
                 if self.appear(BIGMAP_DETAIL_CHECK) and is_teleport_title(self.bigmap_title(), teleport):
                     logger.info(f'Teleport selected: {teleport.cn}')
                     return True
-            if self.appear(BIGMAP_DETAIL_CHECK) or self.appear(BIGMAP_MARK_CHECK):
+            if self.is_bigmap_panel():
                 self.ui_goto(page_bigmap)
             return False
         return False

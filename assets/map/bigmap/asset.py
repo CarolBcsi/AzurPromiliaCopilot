@@ -45,6 +45,20 @@ BIGMAP_EXPLORE = Asset(
         ),
     )
 )
+# Big map: title 筛选 of the panel that picks which markers are drawn, opened by the button at the right
+BIGMAP_FILTER_CHECK = Asset(
+    path=_path_, name='BIGMAP_FILTER_CHECK',
+    template=lambda: (
+        Template(
+            area=(897, 42, 953, 72), color=(199, 192, 177)
+            # source='~filter_panel.webp'
+        ),
+        Template(
+            lang='jp', area=(899, 42, 1022, 72), color=(220, 215, 203)
+            # source='~jp_filter_panel.webp'
+        ),
+    )
+)
 # Big map: the 世界地图 button at the bottom right, hidden while a marker detail is open
 BIGMAP_GOTO_WORLD = Asset(
     path=_path_, name='BIGMAP_GOTO_WORLD',

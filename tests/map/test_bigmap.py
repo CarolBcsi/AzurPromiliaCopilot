@@ -4,13 +4,16 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
+from module.base.lang import set_game_lang
+from module.config.config import Config
+from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_filter, page_bigmap_mark, page_worldmap
 from tasks.map.bigmap.bigmap import (
     OCR_LABELS, BigMap, classify_teleport_icon, is_teleport_title, nearest_teleport)
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.view import BigmapView, NodeIcon, default_scale, find_player, locate_labels, locate_texture
 from tests.sim import SimDevice
 
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VALLEY = MapPlane.find(100000)
 FRIS = MapPlane.find(101000)
 VILLAGE = MapPlane.find(200000)
@@ -86,6 +89,39 @@ class TestPage:
         assert not main.ui_page_appear(page_bigmap_detail)
         assert main.ui_get_current_page() == page_bigmap_mark
         assert main.bigmap_title() == ''
+
+    @pytest.mark.parametrize('name, title, corner, lang', [
+        ('map/bigmap/mark', 'BIGMAP_FILTER_CHECK', (897, 42), 'cn'),
+        ('map/jp_bigmap_marker', 'BIGMAP_FILTER_CHECK.jp', (899, 42), 'jp')])
+    def test_filter(self, clock, name, title, corner, lang):
+        # 筛选 / フィルター (JP 12-30: Unknown ui page): its title put on the same panel, closed by a tap on the map
+        opened = image_load(os.path.join(ROOT, 'collection', f'{name}.webp')).copy()
+        word = image_load(os.path.join(ROOT, 'assets/map/bigmap', f'{title}.webp'))
+        opened[36:76, 890:1040] = word[0, 0]
+        opened[corner[1]:corner[1] + word.shape[0], corner[0]:corner[0] + word.shape[1]] = word
+        closed = image_load(os.path.join(
+            ROOT, 'collection/map', 'jp_bigmap_100000.webp' if lang == 'jp' else 'bigmap/open.webp'))
+
+        class Map(SimDevice):
+            is_open = True
+
+            def render(self):
+                return opened if self.is_open else closed
+
+            def on_click(self, button):
+                assert str(button) == 'BIGMAP_PANEL_CLOSE'
+                self.is_open = False
+
+        set_game_lang(lang)
+        try:
+            main = BigMap(Config('template'), device=Map(clock))
+            main.device.screenshot()
+            assert main.ui_get_current_page() == page_bigmap_filter and main.is_bigmap_panel()
+            assert not main.ui_page_appear(page_bigmap_mark)
+            main.ui_goto(page_bigmap)
+            assert not main.is_bigmap_panel() and len(main.device.clicks) == 1
+        finally:
+            set_game_lang('cn')
 
     @image('map/bigmap/village.webp')
     def test_village(self, main: BigMap):
