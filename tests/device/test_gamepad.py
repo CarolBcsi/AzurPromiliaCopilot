@@ -8,6 +8,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.ext import env
 
+from dev_tools.background_check import SCENES, scene_of_size
 from module.device.device import Device
 from module.device.gamepad import (
     GAMEPAD_CORNER, LETTER_B, PAGE_KEYS, PAGE_WAIT, TAP_INTERVAL, WORLD_KEYS, GamepadMixin, is_page_pad, is_world_pad)
@@ -42,7 +43,8 @@ def page_pad(image, place=0):
 
 def scenes():
     noise = np.random.default_rng(65).integers(0, 255, (720, 1280, 3), dtype=np.uint8)
-    return [np.full((720, 1280, 3), v, dtype=np.uint8) for v in (0, 128, 255)] + [noise, frame('story/dialogue')]
+    return [np.full((720, 1280, 3), v, dtype=np.uint8) for v in (0, 128, 255)] + [
+        noise, frame('story/dialogue'), *(scene_of_size(name, 1280, 720) for name in SCENES)]
 
 
 class TestSign:
