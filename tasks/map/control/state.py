@@ -8,14 +8,16 @@ A fight in the field: native auto battle shows 自动战斗中 above the HP bar 
 track, COMBAT_FIGHTING), but while the joystick is held the banner reads 玩家接管中 whatever happens. So a walk
 also watches the HP bar: HP going down while walking means something hits the character.
 """
+from functools import lru_cache
+
 import numpy as np
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.combat.state.asset import COMBAT_FIGHTING
-from assets.map.control.asset import FLY_DOWN, FLY_UP, MOUNT_DASH
-from module.base.button import ClickButton
+from assets.map.control.asset import FLY_DOWN, FLY_UP, FOLLOWER_AWAY, FOLLOWER_OUT, MOUNT_DASH
+from module.base.button import ClickButton, get_button, least_channel
 from tasks.base.ui import UI
 from tasks.combat.state import CombatState
 
@@ -34,9 +36,10 @@ STAMINA_BAR_AREA = (534, 591, 616, 602)
 FLY_UP_AREA = (1048, 388, 1094, 434)
 # Follower kibo button at the bottom right: a kibo head and an arrow, down while the follower walks with the
 # character, up while it is put away. A tap toggles (probe 12-03: one tap away, the next back beside the
-# character). The area of the arrow
+# character)
 FOLLOWER_BUTTON = (1204, 643)
-FOLLOWER_ARROW = (1208, 613, 1230, 673)
+# Light of the arrow, its median: 195 and more on 2388 pictures, 130 and less dimmed
+FOLLOWER_LIT = 165
 
 
 def _count(image, area, condition):
@@ -63,6 +66,15 @@ def _bar_fill_ratio(image, area, require_left=False):
         return None
     filled = int(np.where(cols)[0][-1]) + 1
     return min(max(filled / float(max(x2 - x1, 1)), 0.0), 1.0)
+
+
+@lru_cache(maxsize=None)
+def _arrow(asset):
+    """
+    Returns:
+        np.ndarray: Mask of the arrow on a template of the follower button
+    """
+    return least_channel(get_button(asset).templates[0].image) > 190
 
 
 def _icon_colored_pixels(image, area):
@@ -210,19 +222,16 @@ class NavState(UI):
         """
         Returns:
             str: 'out' while the follower kibo walks with the character, 'away' while put away,
-                '' if the button can not be read (its summon animation, a bright scene behind)
+                '' if the button is not there, dimmed or in its summon animation
         """
-        x1, y1, x2, y2 = FOLLOWER_ARROW
-        white = self.device.image[y1:y2, x1:x2].min(axis=2) > 200
-        # The arrow alone is 176 px, the half it points to has 110 of them
-        if not 120 <= int(white.sum()) <= 240:
-            return ''
-        half = (y2 - y1) // 2
-        top, bottom = int(white[:half].sum()), int(white[half:].sum())
-        if bottom > top + 20:
-            return 'out'
-        if top > bottom + 20:
-            return 'away'
+        for state, asset in (('out', FOLLOWER_OUT), ('away', FOLLOWER_AWAY)):
+            button = get_button(asset).match(self.device.image)
+            if not button:
+                continue
+            x1, y1, x2, y2 = button.area
+            arrow = least_channel(self.device.image[y1:y2, x1:x2])
+            # Dimmed while the button can not be used, and it may change then
+            return state if np.median(arrow[_arrow(asset)]) >= FOLLOWER_LIT else ''
         return ''
 
     def follower_set(self, out):

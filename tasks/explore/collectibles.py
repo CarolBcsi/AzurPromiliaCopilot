@@ -34,7 +34,8 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from module.base.button import ClickButton
+from assets.explore.puzzle.asset import PUZZLE_READY
+from module.base.button import ClickButton, get_button
 from module.base.imread import imread
 from module.base.words import has_any_word, has_word, row_word
 from module.exception import SCHEDULER_ERRORS
@@ -419,33 +420,17 @@ def is_scenic_camera_shutter(image) -> bool:
     return r >= 220.0 and g >= 200.0 and b >= 140.0 and (r - b) >= 25.0 and max_ch_std <= 25.0
 
 
-def is_puzzle_button_ready(image, threshold: int = 160, quadrant_min: int = 20) -> bool:
+def is_puzzle_button_ready(image) -> bool:
     """
-    Detect the bright golden-yellow circular halo glowing around `KIBO_PUZZLE_BUTTON` center `(970, 404)`
-    when standing next to an unsolved `kibo_puzzle` / `spirit_puzzle` / `creature_puzzle`.
-    Requires golden pixels in all four quadrants of the ring so bright terrain cannot false-trigger.
-    Live-calibrated on 菜鸡喷泉 & 石壶嫩苗.
+    If the skill button shows the kibo of a puzzle in its ring of light, next to an unsolved `kibo_puzzle`,
+    `spirit_puzzle` or `creature_puzzle`.
+
+    Told by the kibo, 0.83 and more on 176 pictures, 0.50 and less on 6100 others. The light of the ring is added to the
+    scene: gold over sand, white over the sky, and the white ring of an ordinary skill over sand counted as gold.
     """
-    if image is None or getattr(image, 'ndim', 0) < 3:
+    if image is None or getattr(image, 'ndim', 0) < 3 or image.shape[0] < 460 or image.shape[1] < 1030:
         return False
-    if image.shape[0] < 460 or image.shape[1] < 1030:
-        return False
-    import cv2
-    crop = image[352:456, 918:1022]
-    hsv = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)
-    yy, xx = np.ogrid[:crop.shape[0], :crop.shape[1]]
-    dy = yy - 52
-    dx = xx - 52
-    dist2 = dx * dx + dy * dy
-    ring = (dist2 >= 30 ** 2) & (dist2 <= 48 ** 2)
-    gold = ring & (hsv[:, :, 0] >= 15) & (hsv[:, :, 0] <= 42) & (hsv[:, :, 1] >= 45) & (hsv[:, :, 2] >= 200)
-    if int(gold.sum()) < threshold:
-        return False
-    q1 = int((gold & (dx >= 0) & (dy < 0)).sum())
-    q2 = int((gold & (dx < 0) & (dy < 0)).sum())
-    q3 = int((gold & (dx < 0) & (dy >= 0)).sum())
-    q4 = int((gold & (dx >= 0) & (dy >= 0)).sum())
-    return min(q1, q2, q3, q4) >= quadrant_min
+    return bool(get_button(PUZZLE_READY).match(image))
 
 
 # 9-slot 奇波解谜网格 canonical element order populated by in-game 「一键装配」 (live-verified 2026-12-06):

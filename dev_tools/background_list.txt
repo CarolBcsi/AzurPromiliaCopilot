@@ -51,6 +51,8 @@ gap map/bigmap/BIGMAP_PLANE_100000 50 pictures from 0.84 on, anything else up to
 gap map/bigmap/BIGMAP_PLANE_100000.jp 28 pictures from 0.91 on, anything else up to 0.67
 gap map/bigmap/BIGMAP_PLANE_101000 50 pictures from 0.64 on, anything else up to 0.40
 gap map/bigmap/BIGMAP_PLANE_200000 8 pictures from 0.76 on, anything else up to 0.58
+gap map/control/FOLLOWER_AWAY white with a soft shadow of its own; 2388 pictures from 0.77 on, anything else up to 0.61
+gap map/control/FOLLOWER_OUT white with a soft shadow of its own; 2388 pictures from 0.77 on, anything else up to 0.61
 gap team/KIBO_PICK_CHECK 16 pictures from 0.86 on, anything else up to 0.59
 gap trial/TRIAL_AUTO_EXIT 5 pictures from 0.85 on, anything else up to 0.46
 
@@ -511,6 +513,18 @@ dark training/TRAINING_CHECK.jp
 weak tasks/base/guide.py:is_dimmed the black night scene is taken for a dimmed page: a look for a guide, half a second
 weak tasks/combat/controller.py:count_elemental_marks 7 on purple flowers: a joint skill is pressed too early, seconds
 weak tasks/kibo/catch.py:KiboCatchUI.is_rate_shown not on a pale sky; LOCK_BONUS beside it is the second sign
+weak tasks/kibo/shiny.py:plate_name_width on a light scene the name is too wide: not a plain one for sure, so nothing hits it
+weak tasks/kibo/special_catch.py:rare_name_width on a light scene the name is too wide: not a plain one for sure, so nothing hits it
+
+# measured: looks at things over the scene, compared with what is on real screenshots of many places, in the note
+measured tasks/combat/controller.py:boss_break_ratio 35 of 103 bars looked at, over dark, white and pink scenes, all right
+measured tasks/combat/identity.py:SkillIcons.match the button has a dark disc: every lit icon of 900 pictures from 0.48 on, the ones missed are deep in their cooldown
+measured tasks/explore/collectibles.py:is_scenic_camera_shutter none of 2436 pictures of the world; the reward page of the battle pass is like it, told apart by its callers
+measured tasks/explore/minigames/dulu.py the star on 119 of 125 places, the others lie under another one; one false on 2436 pictures
+measured tasks/explore/minigames/dulu_flank.py the banner on 8 pictures, none of 6300 others
+measured tasks/map/control/state.py:_bar_fill_ratio only asked while riding; full on wheat without a bar
+measured tasks/map/minimap/minimap.py:MinimapTracker.minimap_visible none of 3764 pictures without it, 18 of 2423 with it missed, a frame each
+measured tasks/stroll/scan.py:scan_glow with the red of the icon: 12 of 12 glows and none of 90 over water and sky
 
 # scene: looks at things over the scene, not tried on the scenes yet
 scene module/base/private.py:is_login_banner
@@ -521,30 +535,20 @@ scene tasks/abyss/abyss.py:gold_pixels
 scene tasks/abyss/abyss.py:red_pixels
 scene tasks/base/guide.py:_lit_middle
 scene tasks/base/guide.py:guide_spot the scene is dimmed there
-scene tasks/combat/controller.py:boss_break_ratio
 scene tasks/combat/difficulty.py:CombatDifficulty.difficulty_selected
 scene tasks/combat/difficulty.py:DifficultyBar.ring_score
-scene tasks/combat/identity.py:SkillIcons.match
 scene tasks/combat/marker_walk.py:sky_marker
 scene tasks/combat/wind_up.py:wind_up_ring
-scene tasks/explore/collectibles.py:is_puzzle_button_ready
-scene tasks/explore/collectibles.py:is_scenic_camera_shutter
 scene tasks/explore/minigames/altar_main_side.py
 scene tasks/explore/minigames/altar_marker.py
 scene tasks/explore/minigames/bowling.py
 scene tasks/explore/minigames/bowling_plan.py
 scene tasks/explore/minigames/bowling_view.py
-scene tasks/explore/minigames/cage_delivery.py
-scene tasks/explore/minigames/cage_doorway.py
-scene tasks/explore/minigames/cage_north.py
-scene tasks/explore/minigames/cage_pursuit.py
-scene tasks/explore/minigames/cage_route.py
-scene tasks/explore/minigames/camp_chest.py*4
+scene tasks/explore/minigames/camp_chest.py*3
 scene tasks/explore/minigames/camp_labels.py
-scene tasks/explore/minigames/camps.py*5
-scene tasks/explore/minigames/chick_plan.py*8
+scene tasks/explore/minigames/camps.py*3
 scene tasks/explore/minigames/cloud_crossing.py
-scene tasks/explore/minigames/cloud_curls.py*2
+scene tasks/explore/minigames/cloud_curls.py
 scene tasks/explore/minigames/cloud_dusk.py*2
 scene tasks/explore/minigames/cloud_flock.py*3
 scene tasks/explore/minigames/cloud_front.py
@@ -552,68 +556,39 @@ scene tasks/explore/minigames/cloud_horn.py*2
 scene tasks/explore/minigames/cloud_open_pair.py*2
 scene tasks/explore/minigames/cloud_pair.py
 scene tasks/explore/minigames/cloud_readings.py
-scene tasks/explore/minigames/cloud_rewards.py
 scene tasks/explore/minigames/cloud_split.py*2
 scene tasks/explore/minigames/cloud_sunlit.py*5
 scene tasks/explore/minigames/cloud_turn.py*2
 scene tasks/explore/minigames/count_cloud.py*11
-scene tasks/explore/minigames/dulu.py*3
-scene tasks/explore/minigames/dulu_field.py
-scene tasks/explore/minigames/dulu_flank.py*2
-scene tasks/explore/minigames/dulu_fris_entry.py
-scene tasks/explore/minigames/dulu_grass.py
-scene tasks/explore/minigames/dulu_guagua.py
 scene tasks/explore/minigames/dulu_overlap.py
-scene tasks/explore/minigames/dulu_plan.py
-scene tasks/explore/minigames/dulu_ridge.py
-scene tasks/explore/minigames/dulu_west.py
 scene tasks/explore/minigames/escort.py
-scene tasks/explore/minigames/fire_third.py*2
 scene tasks/explore/minigames/flower_music.py*3
-scene tasks/explore/minigames/grass_marker.py
 scene tasks/explore/minigames/kibo_link.py*3
 scene tasks/explore/minigames/marker.py*2
 scene tasks/explore/minigames/mole.py*4
 scene tasks/explore/minigames/mole_sight.py
 scene tasks/explore/minigames/monument.py*3
-scene tasks/explore/minigames/monument_corner.py*2
-scene tasks/explore/minigames/monument_fork.py*2
+scene tasks/explore/minigames/monument_fork.py
 scene tasks/explore/minigames/monument_gap.py
 scene tasks/explore/minigames/monument_medallion.py*3
-scene tasks/explore/minigames/monument_rim.py*3
+scene tasks/explore/minigames/monument_rim.py*2
 scene tasks/explore/minigames/monument_sixth.py*2
 scene tasks/explore/minigames/photo.py*5
-scene tasks/explore/minigames/photo_arrow.py*2
-scene tasks/explore/minigames/photo_marker.py
-scene tasks/explore/minigames/purification_bank.py
-scene tasks/explore/minigames/purification_entry.py
+scene tasks/explore/minigames/photo_arrow.py
 scene tasks/explore/minigames/purification_glints.py
-scene tasks/explore/minigames/purification_mist.py*4
+scene tasks/explore/minigames/purification_mist.py*3
 scene tasks/explore/minigames/race.py*2
 scene tasks/explore/minigames/race_digits.py
 scene tasks/explore/minigames/race_look.py
-scene tasks/explore/minigames/race_pilot.py
-scene tasks/explore/minigames/race_sign_turn.py
-scene tasks/explore/minigames/race_water_sign.py
 scene tasks/explore/minigames/scarecrow.py*4
-scene tasks/explore/minigames/scarecrow_entry.py
 scene tasks/explore/minigames/scarecrow_plate.py
 scene tasks/explore/minigames/solvers_extra.py*2
 scene tasks/explore/minigames/stronghold.py
-scene tasks/explore/minigames/stronghold_arrival.py*2
-scene tasks/explore/minigames/stronghold_bank.py*5
-scene tasks/explore/minigames/stronghold_contact.py
 scene tasks/explore/minigames/stronghold_count.py*2
-scene tasks/explore/minigames/stronghold_edge.py*3
-scene tasks/explore/minigames/stronghold_facing.py
-scene tasks/explore/minigames/stronghold_glow.py*2
-scene tasks/explore/minigames/stronghold_pin.py
-scene tasks/explore/minigames/stronghold_return.py
-scene tasks/explore/minigames/stronghold_west.py
+scene tasks/explore/minigames/stronghold_glow.py
 scene tasks/explore/minigames/tiles.py*3
 scene tasks/explore/minigames/totem.py*3
-scene tasks/explore/minigames/totem_phase.py
-scene tasks/explore/minigames/totem_pillow.py*4
+scene tasks/explore/minigames/totem_pillow.py*3
 scene tasks/explore/minigames/totem_top.py*2
 scene tasks/explore/minigames/wind_chime.py
 scene tasks/explore/minigames/wind_ledge.py
@@ -634,22 +609,16 @@ scene tasks/kibo/progress.py:_row_count
 scene tasks/kibo/rare.py:map_mark
 scene tasks/kibo/shiny.py:_is_word_like
 scene tasks/kibo/shiny.py:_name_line
-scene tasks/kibo/shiny.py:plate_name_width
 scene tasks/kibo/special_catch.py:bar_share
-scene tasks/kibo/special_catch.py:rare_name_width
 scene tasks/kiboduel/duel.py:clock_still
-scene tasks/map/control/state.py:NavState.follower_state on a light scene it says '', unread
-scene tasks/map/control/state.py:_bar_fill_ratio
 scene tasks/map/minimap/cone.py:_ground
 scene tasks/map/minimap/cone.py:_match
 scene tasks/map/minimap/minimap.py:MinimapTracker._outlier_mask
 scene tasks/map/minimap/minimap.py:MinimapTracker._search_global
-scene tasks/map/minimap/minimap.py:MinimapTracker.minimap_visible
 scene tasks/map/minimap/radar.py:minimap_check_target_icon
 scene tasks/map/minimap/utils.py:glyph_mask
 scene tasks/story/tracker.py:has_bullet
 scene tasks/story/tracker.py:line_colour
-scene tasks/stroll/scan.py:scan_glow
 scene tasks/weekly/weekly.py:card_ends read over dark and light art since 0.4.76
 
 # panel: looks at an opaque page or panel
@@ -723,11 +692,17 @@ data module/ocr/models.py:ctc_scores
 data tasks/combat/identity.py:icon_glyph
 data tasks/combat/stage_route.py:StagePosition.onward
 data tasks/explore/collectibles.py:_load_petelem_templates
+data tasks/explore/minigames/chick_plan.py*8 plans the flight
+data tasks/explore/minigames/dulu_field.py heights of the navmesh
+data tasks/explore/minigames/dulu_plan.py plans the way
+data tasks/explore/minigames/race_pilot.py model of the height
+data tasks/explore/minigames/totem_phase.py fits an arc
 data tasks/home/loop/economy.py:simplex
 data tasks/kibo/marker.py:marker_template
 data tasks/kibo/rare.py:_mark_halves
 data tasks/map/bigmap/markers.py:MarkerIcon.__init__
 data tasks/map/bigmap/view.py:NodeIcon.__init__
+data tasks/map/control/state.py:_arrow mask of a template
 data tasks/map/minimap/cone.py:peak_angle
 data tasks/map/minimap/minimap.py:MinimapTracker.arrow_templates
 data tasks/map/minimap/radar.py:_load_radar_template
@@ -740,4 +715,5 @@ data tasks/map/route/roads.py:simplify
 data tasks/map/route/walk.py:WalkGrid.line_costs
 data tasks/story/marker.py:MarkerIcon.__init__
 data tasks/stroll/planner.py:principal_axis
+data tasks/stroll/scan.py:_icon mask of a template
 data tasks/tool/team_picker.py:_sprite_matrix
