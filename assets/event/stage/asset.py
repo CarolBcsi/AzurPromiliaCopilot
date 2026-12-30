@@ -7,10 +7,11 @@ from alasio.assets.template import Asset, Template
 _path_ = 'assets/event/stage'
 
 # 前往查看 on the tab of 祖灵战歌 of the events page, leads to its stages
+# Its red counts: 確認 of another JP tab (花逢ひの縁契りて, a pink one) comes to 0.84
 EVENT_GOTO_STAGE = Asset(
     path=_path_, name='EVENT_GOTO_STAGE',
     button=(880, 612, 1175, 640),
-    match=Template.match_template_luma,
+    colordiff=30,
     template=lambda: (
         Template(
             area=(996, 614, 1062, 637), color=(171, 112, 112)

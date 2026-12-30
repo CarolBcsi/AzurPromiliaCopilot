@@ -1,11 +1,12 @@
 import cv2
+from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.freebies.asset import EVENT_CHECK, EVENT_TAB_DOT
 from module.base.button import ClickButton
 from module.base.words import has_word, variants
-from module.ocr.ocr import Ocr
+from module.ocr.ocr import Ocr, area_offset
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_event
 from tasks.base.popup import CLAIMS_MAX
@@ -26,6 +27,9 @@ EVENT_TAB_LIST = DragList('EVENT_TAB_LIST', area=(20, 100, 300, 600), drag_vecto
 # (已领取 / 已完成 / 进行中 / 前往 are other states and never match), 受け取る on JP.
 OCR_EVENT_CLAIM = Ocr((320, 130, 1260, 700), name='OCR_EVENT_CLAIM')
 EVENT_CLAIM_TEXTS = variants('领取')
+# Width of a line that may be 领取 (34 px, 受け取る 70) or a countdown (09日15時間 110, with 残り： before it 160). The
+# lines of the story of an event are longer, to read them takes most of the time
+EVENT_SHORT = 170
 # A task list of a tab, its rows may be below the fold. Dragged by ~260 px on a line clear of the buttons
 EVENT_CONTENT = DragList('EVENT_CONTENT', area=(330, 200, 1250, 640), drag_vector=(0.55, 0.65),
                          drag_area=(790, 280, 810, 580))
@@ -55,12 +59,22 @@ class EventReward(SurveyReward):
             list[ClickButton]: The 领取 buttons on screen, from top to bottom
         """
         content = self.image_crop(OCR_EVENT_CLAIM.area)
-        # A whole page is read, 2 to 5 s: once while it stays the same
-        if self.event_nothing is not None and same_picture(content, self.event_nothing):
+        before = self.event_nothing
+        # To read the page takes 1 to 2 s: once while it stays the same
+        if before is not None and same_picture(content, before):
             return []
-        results = OCR_EVENT_CLAIM.detect_and_ocr(self.device.image)
+
+        def keep(line):
+            if line.box[2] - line.box[0] > EVENT_SHORT:
+                return False
+            if before is None:
+                return True
+            # A shine runs over the button 确认 all the time: what stands there as before is not read again
+            box = area_offset(line.box, (-OCR_EVENT_CLAIM.area[0], -OCR_EVENT_CLAIM.area[1]))
+            return not same_picture(crop(content, box), crop(before, box), pixels=20)
+
         buttons = []
-        for result in results:
+        for result in OCR_EVENT_CLAIM.text_lines(self.device.image).read(keep):
             left = countdown_left(result.ocr_text)
             if left is not None:
                 self.event_tab_end = event_end(left)
