@@ -9,7 +9,7 @@ _path_ = 'assets/affinity'
 # 赠礼, the affinity page of a character (its title)
 AFFINITY_CHECK = Asset(
     path=_path_, name='AFFINITY_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_glyph,
     template=lambda: (
         Template(
             area=(38, 30, 122, 58), color=(116, 139, 132)
@@ -86,6 +86,7 @@ GIFT_OPTION = Asset(
 GIFT_PANEL_CHECK = Asset(
     path=_path_, name='GIFT_PANEL_CHECK',
     match=Template.match_template_luma,
+    similarity=0.65,
     template=lambda: (
         Template(
             area=(1030, 44, 1172, 62), color=(107, 148, 181)

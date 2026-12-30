@@ -240,6 +240,7 @@ SCENE_CHECK = Asset(
 SEED_SHOP_CHECK = Asset(
     path=_path_, name='SEED_SHOP_CHECK',
     match=Template.match_template_luma,
+    similarity=0.7,
     template=lambda: (
         Template(
             area=(232, 105, 362, 135), color=(100, 114, 113)

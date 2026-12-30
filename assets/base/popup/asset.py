@@ -39,6 +39,7 @@ GET_REWARD = Asset(
     path=_path_, name='GET_REWARD',
     button=(480, 620, 800, 690),
     match=Template.match_template_luma,
+    similarity=0.7,
     template=lambda: (
         Template(
             area=(569, 577, 710, 591), color=(127, 126, 123)

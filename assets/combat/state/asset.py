@@ -30,6 +30,7 @@ AUTO_COLLECT_CLOSE = Asset(
 COMBAT_APPROACH = Asset(
     path=_path_, name='COMBAT_APPROACH',
     match=Template.match_template_luma,
+    similarity=0.7,
     template=lambda: (
         Template(
             area=(25, 111, 92, 132), color=(80, 93, 108)
@@ -73,6 +74,7 @@ COMBAT_AUTO_ON = Asset(
 COMBAT_CHEST_GOAL = Asset(
     path=_path_, name='COMBAT_CHEST_GOAL',
     match=Template.match_template_luma,
+    similarity=0.6,
     template=lambda: (
         Template(
             area=(25, 111, 92, 132), color=(120, 133, 142)

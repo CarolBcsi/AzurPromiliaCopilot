@@ -255,7 +255,7 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
         """
         if self.appear(GIFT_PANEL_CHECK):
             return True
-        if self.match_white(AFFINITY_CHECK) and not self.appear(GIFT_OPTION):
+        if self.appear(AFFINITY_CHECK) and not self.appear(GIFT_OPTION):
             _, _, total = OCR_GIFTS_LEFT.ocr_single_line(self.device.image)
             return total == GIFTS_PER_CHARACTER
         return False
@@ -274,7 +274,7 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
         """
         clicked = 0
         for _ in self.loop(timeout=15):
-            if self.match_white(AFFINITY_CHECK):
+            if self.appear(AFFINITY_CHECK):
                 return True
             if self.appear(CHARACTER_CHECK):
                 # the toast only after a tap that did not open it, a read of one line
@@ -296,7 +296,7 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
         """
         for _ in self.loop(timeout=20):
             # 赠礼 has the title icon of 角色 (on JP the check of 角色 was that icon, 12-18 live)
-            if self.appear(CHARACTER_CHECK) and not self.match_white(AFFINITY_CHECK):
+            if self.appear(CHARACTER_CHECK) and not self.appear(AFFINITY_CHECK):
                 break
             if self.match_template(BOND_CHECK) and self.appear_then_click(MENU_CLOSE, interval=2):
                 continue
@@ -326,7 +326,7 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
                 opened = True
                 self.appear_then_click(MENU_CLOSE, interval=2)
                 continue
-            if self.match_white(AFFINITY_CHECK):
+            if self.appear(AFFINITY_CHECK):
                 if opened:
                     break
                 self.click_interval(AFFINITY_BADGE_GIFT, interval=3)

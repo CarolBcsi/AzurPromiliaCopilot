@@ -105,6 +105,7 @@ TEAM_BADGE_1 = Asset(
     path=_path_, name='TEAM_BADGE_1',
     search=(107, 123, 140, 156),
     match=Template.match_template_luma,
+    similarity=0.8,
     template=lambda: (
         Template(
             area=(117, 133, 130, 146), color=(71, 81, 94)
@@ -121,6 +122,7 @@ TEAM_BADGE_2 = Asset(
     path=_path_, name='TEAM_BADGE_2',
     search=(107, 203, 140, 236),
     match=Template.match_template_luma,
+    similarity=0.78,
     template=lambda: (
         Template(
             area=(117, 213, 130, 226), color=(83, 92, 105)
@@ -137,6 +139,7 @@ TEAM_BADGE_3 = Asset(
     path=_path_, name='TEAM_BADGE_3',
     search=(107, 283, 140, 316),
     match=Template.match_template_luma,
+    similarity=0.75,
     template=lambda: (
         Template(
             area=(117, 293, 130, 306), color=(92, 97, 115)

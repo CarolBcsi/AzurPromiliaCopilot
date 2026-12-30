@@ -152,7 +152,7 @@ HOME_GOTO_SALE = Asset(
 # Main menu: the 家园中枢 entry of the bottom bar (icon and label, below the red badge)
 MENU_GOTO_HOME = Asset(
     path=_path_, name='MENU_GOTO_HOME',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(338, 636, 412, 687), color=(63, 64, 59)

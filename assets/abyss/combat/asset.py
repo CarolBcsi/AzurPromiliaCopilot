@@ -11,6 +11,7 @@ ABYSS_APPROACH = Asset(
     path=_path_, name='ABYSS_APPROACH',
     search=(10, 100, 130, 420),
     match=Template.match_template_luma,
+    similarity=0.6,
     template=lambda: (
         Template(
             area=(28, 252, 92, 267), color=(105, 107, 112)

@@ -506,7 +506,7 @@ class TileWalk:
     def _count(self):
         ui = self.ui
         self._hud = (ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
-                     or ui.appear(MG_SUBMAP_RESTART, similarity=0.78)
+                     or ui.appear(MG_SUBMAP_RESTART)
                      or _tile_hud_on_bright_ground(ui.device.image))
         if not self._hud:
             return None
@@ -556,7 +556,7 @@ class TileWalk:
         for _ in ui.loop(skip_first=False, timeout=3.):
             if not ui.is_in_main() or self._count() != before:
                 return False
-            if ui.appear_then_click(MG_SUBMAP_RESTART, similarity=0.78):
+            if ui.appear_then_click(MG_SUBMAP_RESTART):
                 logger.info(f'T08 pl={self.spec.id}: restart after entering at {before[0]}/{before[1]}')
                 break
         else:
