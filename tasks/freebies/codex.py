@@ -36,7 +36,9 @@ class CodexReward(UI):
             return False
         self.codex_continue_timer.reset()
         text = OCR_CLICK_BLANK.ocr_single_line(self.device.image).replace(' ', '')
-        return '点击继续' in text and bool(self.click_interval(CLICK_BLANK_CONTINUE, interval=2))
+        if '点击继续' not in text:  # cn-only: タップして続ける of JP is closed by handle_click_blank() above
+            return False
+        return bool(self.click_interval(CLICK_BLANK_CONTINUE, interval=2))
 
     def ui_additional(self):
         if super().ui_additional():
