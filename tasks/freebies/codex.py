@@ -46,6 +46,9 @@ class CodexReward(UI):
                 settle.reset()
                 continue
             if not self.appear(CODEX_CHECK):
+                # LEVEL UP!! in another size of the JP font (#65, 12-29: waited here until GameStuckError), what closes
+                # the screen is read then
+                self.handle_click_blank()
                 settle.reset()
                 continue
             if self.appear_then_click(CODEX_REWARD, interval=3):
