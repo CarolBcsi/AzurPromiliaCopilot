@@ -59,8 +59,10 @@ TOLD_LEAD = 1.6
 STAND_X = (44, 64)
 STAND_Y = (58, 78)
 # house_scores(): the picture at a quarter of its size with every sprite, then the best ones around their best place at
-# half and at full size. Sprites kept, how far behind the best one, and the px around the place on each of the two
-STAND_STEPS = ((2, 60, 0.6, 1), (1, COARSE_KEEP, 0.25, 2))
+# half and at full size. Sprites kept and how far behind the best one on each of the two. The px next to the place are
+# looked at, and those next to the best of them, so many times
+STAND_STEPS = ((2, 60, 0.6), (1, 10, 0.2))
+STAND_MOVES = 3
 # The label: a name stands light on a dark pill, 家园中 and 骑乘中 (JP 農園内, 騎乗中) dark on a light one. Share of the
 # px that are light, and dark: 0.48-0.61 and 0.02-0.08 on 188 busy ones, 0-0.28 and 0.33 or more on 940 names
 LABEL_HALF = (34, 9)
@@ -244,7 +246,7 @@ def identify(window: np.ndarray, text: str, names: Optional[Dict[int, str]] = No
 def _sprite_matrix(scale: float):
     """
     All sprites as rows of one matrix, each with its feet in the middle of the last line: (species, height, width,
-    sprite without its mean colour (0 outside its mask) / its length, mask / its number of px).
+    the three colours without their mean (0 outside the mask) and of length 1, masks).
     """
     idents = [i for i in fighters() if _template(i, scale) is not None]
     sprites = [_template(i, scale) for i in idents]
@@ -260,38 +262,43 @@ def _sprite_matrix(scale: float):
         plain -= plain.sum(axis=(0, 1)) / inside.sum() * inside[..., None]
         colours[n, height - h:, x:x + w] = plain / max(float(np.sqrt((plain ** 2).sum())), 1e-6)
         masks[n, height - h:, x:x + w] = inside
-    return idents, height, width, colours.reshape(len(idents), -1), masks.reshape(len(idents), -1)
+    colours = np.ascontiguousarray(np.moveaxis(colours, -1, 0)).reshape(3, len(idents), -1)
+    return idents, height, width, colours, masks.reshape(len(idents), -1)
+
+
+def _with_squares(picture: np.ndarray) -> np.ndarray:
+    """The three colours of a picture and the sum of their squares: (4, height, width), float"""
+    picture = picture.astype(np.float32)
+    return np.stack([*cv2.split(picture), cv2.transform(picture * picture, np.ones((1, 3), np.float32))])
 
 
 def _patches(picture: np.ndarray, ys: np.ndarray, xs: np.ndarray, height: int, width: int) -> np.ndarray:
-    """The parts of a picture whose feet stand at (y, x): (*ys.shape, height, width, 3), float"""
-    views = np.lib.stride_tricks.sliding_window_view(picture, (height, width), axis=(0, 1))
-    return np.moveaxis(views[ys - height, xs - width // 2], -3, -1).astype(np.float32)
+    """The parts of a _with_squares() picture whose feet stand at (y, x): (4, *ys.shape, height * width)"""
+    views = np.lib.stride_tricks.sliding_window_view(picture, (height, width), axis=(1, 2))
+    return np.stack([plane[ys - height, xs - width // 2].reshape(*ys.shape, -1) for plane in views])
 
 
-def _masked_match(patches: np.ndarray, colours: np.ndarray, masks: np.ndarray, product: str) -> np.ndarray:
+def _masked_match(patches: np.ndarray, colours: np.ndarray, masks: np.ndarray) -> np.ndarray:
     """
-    TM_CCOEFF_NORMED with a mask, (sprites, patches).
+    TM_CCOEFF_NORMED with a mask.
 
     Args:
-        patches: (patches, height, width, 3), or (sprites, patches, height, width, 3)
-        colours: (sprites, height * width * 3) of _sprite_matrix()
-        masks: (sprites, height * width)
-        product: 'every' sprite with every patch, or each with its 'own' patches
+        patches: of _patches(), (4, patches, size) for every sprite with every patch, (4, sprites, patches, size) for
+            each sprite with its own
+        colours: (3, sprites, size) of _sprite_matrix()
+        masks: (sprites, size)
+
+    Returns:
+        np.ndarray: (sprites, patches)
     """
-    flat = patches.reshape(*patches.shape[:-3], -1)
-    plane = patches.reshape(*patches.shape[:-3], -1, 3)
+    def put(sprites, plane):
+        return sprites @ plane.T if plane.ndim == 2 else np.matmul(plane, sprites[:, :, None])[:, :, 0]
 
-    def put(sprites, parts):
-        if product == 'every':
-            return sprites @ parts.T
-        return np.matmul(parts, sprites[:, :, None])[:, :, 0]
-
-    top = put(colours, flat)
-    spread = put(masks, (plane ** 2).sum(axis=-1))
     count = masks.sum(axis=1, keepdims=True)
-    for channel in range(3):
-        spread = spread - put(masks, plane[..., channel]) ** 2 / count
+    top, spread = 0, put(masks, patches[3])
+    for colour, plane in zip(colours, patches):
+        top = top + put(colour, plane)
+        spread = spread - put(masks, plane) ** 2 / count
     return np.where(spread > 1, top / np.sqrt(np.maximum(spread, 1)), 0)
 
 
@@ -320,32 +327,38 @@ def house_scores(image: np.ndarray, cells: Sequence[Tuple[int, int]],
 
     def picture(cell, step):
         part = pictures[cell]
-        if step == 1:
-            return part
-        return cv2.resize(part, (part.shape[1] // step, part.shape[0] // step), interpolation=cv2.INTER_AREA)
+        if step > 1:
+            part = cv2.resize(part, (part.shape[1] // step, part.shape[0] // step), interpolation=cv2.INTER_AREA)
+        return _with_squares(part)
 
     step = 4
     idents, height, width, colours, masks = _sprite_matrix(scale / step)
     ys, xs = (axis.ravel() for axis in np.meshgrid(
         np.arange((pad + STAND_Y[0]) // step, (pad + STAND_Y[1]) // step + 1),
         np.arange((pad + STAND_X[0]) // step, (pad + STAND_X[1]) // step + 1), indexing='ij'))
-    patches = np.concatenate([_patches(picture(cell, step), ys, xs, height, width) for cell in cells])
-    match = _masked_match(patches, colours, masks, 'every').reshape(len(idents), len(cells), len(ys))
+    patches = np.concatenate([_patches(picture(cell, step), ys, xs, height, width) for cell in cells], axis=1)
+    match = _masked_match(patches, colours, masks).reshape(len(idents), len(cells), len(ys))
+    down, right = (axis.ravel() for axis in np.meshgrid(np.arange(-1, 2), np.arange(-1, 2), indexing='ij'))
     out = {}
     for n, cell in enumerate(cells):
         best, place = match[:, n].max(axis=1), match[:, n].argmax(axis=1)
         y, x, before, lines = ys[place], xs[place], step, np.arange(len(idents))
-        for size, keep, behind, near in STAND_STEPS:
+        for size, keep, behind in STAND_STEPS:
             order = np.argsort(-best)[:keep]
             order = order[best[order] >= best[order[0]] - behind]
-            lines, y, x = lines[order], y[order] * before // size, x[order] * before // size
+            lines, y, x, best = lines[order], y[order] * before // size, x[order] * before // size, best[order] * 0 - 1
             _, height, width, colours, masks = _sprite_matrix(scale / size)
-            move = np.arange(-near, near + 1)
-            down, right = (axis.ravel() for axis in np.meshgrid(move, move, indexing='ij'))
-            around = _patches(picture(cell, size), y[:, None] + down, x[:, None] + right, height, width)
-            found = _masked_match(around, colours[lines], masks[lines], 'own')
-            best, place = found.max(axis=1), found.argmax(axis=1)
-            y, x, before = y + down[place], x + right[place], size
+            part, moving, before = picture(cell, size), np.arange(len(lines)), size
+            for _ in range(STAND_MOVES):
+                around = _patches(part, y[moving, None] + down, x[moving, None] + right, height, width)
+                found = _masked_match(around, colours[:, lines[moving]], masks[lines[moving]])
+                place = found.argmax(axis=1)
+                best[moving] = found.max(axis=1)
+                y[moving] += down[place]
+                x[moving] += right[place]
+                moving = moving[(down[place] != 0) | (right[place] != 0)]
+                if not len(moving):
+                    break
         out[cell] = sorted(((float(b), idents[k]) for b, k in zip(best, lines)), reverse=True)
     return out
 
