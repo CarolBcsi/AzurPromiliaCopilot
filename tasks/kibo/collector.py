@@ -661,7 +661,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         Returns:
             list[RouteTarget]: Nests of the maps not looked at since they were filled
         """
-        record = RouteRecord.for_config(self.config.config_name)
+        record = RouteRecord.for_config(self.config)
         return record.filter([nest for plane in planes for nest in reborn_egg_targets(plane)])
 
     def collect_stop_left(self, stop):
@@ -706,7 +706,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
             return 'missed'
         result = self.gather_stop(
             RouteStop(position=nest.position, kind=nest.kind, object_id=nest.object_id, target=nest))
-        record = RouteRecord.for_config(self.config.config_name)
+        record = RouteRecord.for_config(self.config)
         if result == 'done':
             self.nest_eggs += 1
             turn_found(self.config, 1)
@@ -749,7 +749,7 @@ class KiboCollect(KiboCatch, KiboCodexDetailUI, Gather):
         if not planes:
             return
         teleports = self.world_teleports_load()
-        eggs = self.gather_eggs(planes, RouteRecord.for_config(self.config.config_name), self.kibo_collect_deadline)
+        eggs = self.gather_eggs(planes, RouteRecord.for_config(self.config), self.kibo_collect_deadline)
         self.nest_eggs += eggs
         turn_found(self.config, eggs)
         self.world_teleports_save(teleports)

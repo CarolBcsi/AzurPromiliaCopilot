@@ -75,6 +75,7 @@ FORBIDDEN_TASKS = frozenset({
     'DailyReport',
     'FeedbackPack',
     'ExploreReset',
+    'UnreachableReset',
     'Shop',
     'SpecialExchange',
     'WorldShop',

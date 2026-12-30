@@ -1066,6 +1066,8 @@ class World(SpecialWatch, MapControl, BigmapScan):
 
     # Flush RouteRecord to disk every N stops (and after every leg) so marathon runs never lose progress
     RECORD_SAVE_EVERY = 5
+    # Why nothing came of a stop, set by its handler where the place is not to blame ('combat'): RouteRecord.failed()
+    route_stop_reason = None
     # Opt-in live sub-region scanning telemetry for open-world exploration & chest harvesters
     TRACK_EXPLORE_SCAN = False
     _last_explore_scan_sig = None
@@ -1278,7 +1280,6 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     run.skipped += 1
                     continue
                 if result == 'arrive':
-                    # A handler names a failure it knows better (e.g. a rare / shiny kibo kept safe)
                     self.route_stop_reason = None
                     outcome = handler(stop)
                     # Nothing came of it: she may still stand where the walk ended
@@ -1308,10 +1309,8 @@ class World(SpecialWatch, MapControl, BigmapScan):
                     failures += 1
                     run.consecutive_failures += 1
                     if record is not None:
-                        reason = ((getattr(self, 'route_stop_reason', None) if result == 'arrive' else None)
-                                  or ('arrive_failed' if result == 'arrive' else result))
                         record.failed(stop.target, reached=result == 'arrive', tried=self.route_stop_tried(stop),
-                                      reason=reason)
+                                      reason=self.route_stop_reason if result == 'arrive' else result)
                         dirty += 1
                     if run.consecutive_failures >= self.FAILURES_IN_ROW:
                         run.aborted = 'failures'

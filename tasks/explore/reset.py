@@ -176,6 +176,9 @@ def reset_regions_in_record(
             selected_rids.add(rid)
         label = rcn if pid == 200000 else f'{MapPlane.find(pid).cn}·{rcn}'
         pool = collect_region_targets_for_scope(pid, rid, scope=sc)
+        if record.skip is not None:
+            for t in pool:
+                record.skip.record_success(t.key)
         cleared = 0
         for t in pool:
             ent = record.entries.get(t.key)

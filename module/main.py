@@ -103,7 +103,8 @@ class Scheduler(TaskEntryGenerated):
 
     # Tools that never touch the game device and must work even before an emulator
     # or CloudWeb session is connected.
-    NO_DEVICE_TASKS = frozenset({'CloudLogin', 'PresetApply', 'Notify', 'DailyReport', 'FeedbackPack'})
+    NO_DEVICE_TASKS = frozenset({'CloudLogin', 'PresetApply', 'Notify', 'DailyReport', 'FeedbackPack',
+                                 'UnreachableReset'})
 
     def CloudLogin(self):
         """Run CloudLogin without instantiating the ADB/Cloud game device first."""
@@ -126,6 +127,10 @@ class Scheduler(TaskEntryGenerated):
     def FeedbackPack(self):
         from tasks.tool.feedback import FeedbackPack
         FeedbackPack(config=self.config).run()
+
+    def UnreachableReset(self):
+        from tasks.map.route.unreachable_skip import UnreachableReset
+        UnreachableReset(config=self.config).run()
 
     def ExploreReset(self):
         """Run ExploreReset offline when Action == 'reset_offline', or with device for live panel audit."""

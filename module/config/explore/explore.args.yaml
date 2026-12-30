@@ -253,10 +253,9 @@ Explore:
       value: 30
       range: 5~240
 
-# Places that failed several times in a row (chests, eggs, gathering nodes, wild / flying kibo, enemy camps,
-# challenges whose fight cannot land a hit) are recorded for the player and left out of routes until a retry
-# time passes. Shared by the tasks that walk routes (WorldExplore, Chest, Gather, KiboCatch, ParticleFarm,
-# WorldFight); off by default, the routes stay as they were.
+# Places she did not get to several times in a row are left out of the routes until a retry time passes, with a list of
+# them for the player (module/unreachable.py). For every task that walks routes: WorldExplore, Chest, Gather, KiboCatch,
+# KiboCollect, ParticleFarm, WorldFight
 UnreachableSkip:
   args:
     Enable: false
@@ -267,7 +266,7 @@ UnreachableSkip:
       value: 24
       range: 1~720
 
-# Tool card: release every recorded unreachable place by hand (optional, places retry by themselves)
+# Empty group to create group._info, the title and help of the card: the tool takes every place off that list
 UnreachableReset:
 
 # 星律 offering at a 星脉节点 (tasks/oculus/oculus.py): only the 星律 themselves are spent

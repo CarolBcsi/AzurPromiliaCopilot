@@ -20,6 +20,7 @@ from module.base.lang import game_lang
 from module.base.server_day import server_day
 from module.config.config_file import ConfigFile
 from module.turns import time_up, turn_stopped
+from module.unreachable import UnreachableStore
 from tasks.base.account import first_trial_load
 
 from tasks.combat.boss_catch import boss_card_choice, is_boss_catchable
@@ -144,6 +145,8 @@ WALK_TRIES = 2
 WALK_RETRY = 300
 # The same for a boss, there are few and each is worth more: again after 5, 20 and 80 minutes
 BOSS_WAYS = 4
+# Before the key of a spot in the list of places she does not get to (module/unreachable.py)
+FARM_KEY = 'farm:'
 BOSS_WAY_LONGER = 4
 # Seconds a respawned spot may wait for others coming due, so that one teleport shows them all
 RELOAD_PATIENCE = 90
@@ -360,28 +363,6 @@ def species_family(spec, include_family=True):
         if member is not None and member.catchable:
             out.append(member)
     return tuple(out)
-
-
-def farm_skip_key(spot):
-    """
-    Returns:
-        str: Key of a farm spot in the player-readable unreachable-point record (module/unreachable.py)
-    """
-    return f'kibo:{spot.key}'
-
-
-def farm_species_name(spot):
-    """
-    Returns:
-        str: Name of the farmed species for the player, '' if unknown
-    """
-    species = getattr(spot, 'species', None)
-    if species is None:
-        return ''
-    try:
-        return str(species.text('ja-JP') or getattr(species, 'cn', '') or '')
-    except Exception:
-        return str(getattr(species, 'cn', '') or '')
 
 
 @dataclass
@@ -960,6 +941,20 @@ class FarmState:
         logger.info(f'{spot.detail}: walk given up, ' + (
             'left out until 04:00' if spot.key in self.unreachable else f'again in {retry // 60} min'))
 
+    def walks_forget(self, keys):
+        """
+        Args:
+            keys (list[str]): As farm_way() writes them
+
+        Returns:
+            int: How many of these spots may be walked to again today
+        """
+        spots = [k[len(FARM_KEY):] for k in keys if k.startswith(FARM_KEY)]
+        known = [k for k in spots if self.given_up.pop(k, None) is not None]
+        for key in known:
+            self.ready.pop(key, None)
+        return len(known)
+
     def learn(self, spot, found, refill=0., now=None):
         """
         Args:
@@ -1091,6 +1086,8 @@ class KiboFarmMixin(WalkLimitMixin):
     farm_near_only = False
     # Key of the boss the last way did not reach: AT_SPOT_METRES from it is not at it then, she tries again
     _farm_boss_short = None
+    # UnreachableStore of this run, None while its switch is off
+    farm_skip = None
     _boss_daily = None
     # {(plane, species id): the slot a catch of it ended with}, 'cheapest' starts there the next time
     _farm_card_min = None
@@ -1702,6 +1699,29 @@ class KiboFarmMixin(WalkLimitMixin):
         finally:
             self._farm_target_spot = None
             self._farm_boss_engaged = False
+
+    def farm_way(self, spot, reached):
+        """
+        The list of the player of places she does not get to (WorldExplore.UnreachableSkip), beside the walks given up
+        of today
+
+        Args:
+            reached (bool): If she got there, else the way is a bad one
+
+        Returns:
+            bool: If the spot is left out from now on
+        """
+        skip = self.farm_skip
+        if skip is None:
+            return False
+        key = FARM_KEY + spot.key
+        if reached:
+            skip.record_success(key)
+        else:
+            skip.record_failure(key, spot.plane, spot.position, 'boss' if spot.kind == 'boss' else 'kibo',
+                                spot.species.text(skip.lang))
+        skip.save()
+        return bool(skip.left_out(key))
 
     def farm_boss_near(self, spot):
         """
@@ -2804,14 +2824,10 @@ class KiboFarmMixin(WalkLimitMixin):
         self._farm_uncovers = ()
 
         has_wild = any(s.kind != 'boss' for s in spots_list)
-        # Player-readable unreachable-point record (WorldExplore.UnreachableSkip): off by default, nothing changes
-        skip_store = None
-        if not getattr(self.config, 'is_template_config', False):
-            from module.unreachable import UnreachableStore
-            skip_store = UnreachableStore.for_config(self.config)
         blocked = set(state.unreachable)
-        if skip_store is not None and skip_store.enabled:
-            blocked |= {s.key for s in spots_list if skip_store.blocked(farm_skip_key(s), now=now_fn())}
+        self.farm_skip = UnreachableStore.for_config(self.config)
+        if self.farm_skip is not None:
+            blocked |= {s.key for s in spots_list if self.farm_skip.left_out(FARM_KEY + s.key)}
         now_ts = now_fn()
         boss_daily = self.kibo_boss_daily(now=now_ts)
 
@@ -2957,10 +2973,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.walk_given_up(spot, now_fn())
                     blocked |= state.unreachable
                     state.save()
-                    if skip_store is not None and skip_store.enabled:
-                        skip_store.record_failure(farm_skip_key(spot), spot.plane, spot.position, 'kibo',
-                                                  farm_species_name(spot), 'unreachable', now=now_fn())
-                        skip_store.save()
+                    if self.walk_given_up and self.farm_way(spot, False):
+                        blocked.add(spot.key)
                 stats.visit(spot, 'unreachable')
                 if spot.kind == 'boss':
                     boss_failures += 1
@@ -2999,6 +3013,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     state.absent.pop(spot.key, None)
                 if status != 'unreachable':
                     state.given_up.pop(spot.key, None)
+                if self.farm_way(spot, status != 'unreachable'):
+                    blocked.add(spot.key)
                 if status in ('caught', 'died'):
                     boss_failures = 0
                     state.boss_cleared(spot, now_ts)
@@ -3081,6 +3097,8 @@ class KiboFarmMixin(WalkLimitMixin):
                     logger.info(f'[KiboFarmVisit] {spot.detail}: the picture was late, that tells nothing')
                     res = 'late'
                 near_only = self.farm_near_only and res == 'none'
+                if self.farm_way(spot, not near_only):
+                    blocked.add(spot.key)
                 if res == 'special':
                     # Left as the player set it: no fight and no other throw around it for a while
                     state.ready[spot.key] = now_fn() + LEFT_SECONDS

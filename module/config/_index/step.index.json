@@ -984,6 +984,10 @@
       "zh-CN": "星律 {}",
       "en-US": "Oculus: {}"
     },
+    "Unreachable places reset": {
+      "zh-CN": "重新尝试走不到的地点",
+      "en-US": "Try the unreachable places again"
+    },
     "大世界探索校对与地区重置": {
       "zh-CN": "大世界探索校对与地区重置",
       "en-US": "Exploration check and region reset"

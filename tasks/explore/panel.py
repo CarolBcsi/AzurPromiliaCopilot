@@ -288,7 +288,8 @@ def _open_explore_group_count(targets, record, category: str) -> int:
     Count open explore targets, deduplicating shared `explore_id` (`ref`) groups for `facility`
     (e.g. 融冬湖 has 5 facility objects across 4 distinct `explore.json` rows).
     """
-    avail = [t for t in targets if record.available(t)]
+    # A place the player has left out is a missing one too: no other is to be looked at again because of it
+    avail = [t for t in targets if record.available(t) or record.left_out(t)]
     if category == 'facility':
         return len({t.ref if getattr(t, 'ref', 0) else t.key for t in avail})
     return len(avail)
@@ -541,7 +542,8 @@ def reconcile_route_record(
             if len(explicit_pairs) >= 4 and all(d >= tot for d, tot in explicit_pairs):
                 chest_ts = _region_targets_for_category(st.plane, st.region_id, 'chest')
                 book_ts = _region_targets_for_category(st.plane, st.region_id, 'readable')
-                open_untracked = sum(1 for t in (chest_ts + book_ts) if record.available(t))
+                open_untracked = sum(1 for t in (chest_ts + book_ts)
+                                     if record.available(t) or record.left_out(t))
                 if open_untracked == 0 and (chest_ts or book_ts):
                     for cat_name, cat_targets in (('chest', chest_ts), ('readable', book_ts)):
                         c_cleared = 0

@@ -1514,74 +1514,74 @@
   "UnreachableSkip": {
     "_info": {
       "zh-CN": {
-        "name": "跳过到达不能地点",
-        "help": "同一地点连续失败达到设定次数后，记录该地点，并在自动重试时间之前不走进路线、不加入计划（从一开始就跳过）。记录写给玩家看：最寄传送点、地区、方向、距离、坐标、种类、名称、失败原因、失败次数、最后失败时间；不会只记坐标。不记录 UID 和昵称，不保存截图。默认关闭：关闭时不记录也不跳过，路线与原来相同。经过自动重试时间后会自己再试一次；想立刻解除时运行「解除到达地点记录」工具。"
+        "name": "跳过走不到的地点",
+        "help": "同一个地点（宝箱、奇波蛋、采集点、奇波、敌人营地、强敌或探索挑战）连续几次走不到时，路线先不去那里，过了设定的时间再自动去一次。打输的战斗、当天不在的奇波、不去打扰的特殊奇波都不算；每天换位置的每日宝箱也不会因此跳过。跳过的地点会写进日志，并记在本机的 config/<配置名>.unreachable.json：最近的传送点、方向、距离、坐标、原因和次数，不含 UID 和昵称。"
       },
       "en-US": {
         "name": "Skip Unreachable Places",
-        "help": "When the same place fails the set number of times in a row, APC records it and leaves it out of routes and plans (skipped from the start) until the retry time passes. The record is written for the player: nearest teleport, region, direction, distance, coordinates, kind, name, failure reason, fail count and last failure time; never coordinates alone. UID and nickname are not recorded and no screenshot is saved. Off by default: while off nothing is recorded or skipped and the routes stay as they were. A skipped place is tried again by itself after the retry time; run the Unreachable Reset tool to release the records right away."
+        "help": "A place (a chest, a kibo egg, a gathering node, a kibo, an enemy camp, a boss or an exploration challenge) that could not be reached several times in a row is left out of the routes and tried again after the time set here. Lost fights, a kibo that is not there today and special kibo left in peace do not count, and daily chests, which change their places, are never skipped. Skipped places are written to the log and to config/<config name>.unreachable.json on this PC: nearest teleport, direction, distance, coordinates, reason and count, without UID or nickname."
       },
       "ja-JP": {
-        "name": "到達不能地点をスキップ",
-        "help": "同じ場所で連続して失敗が設定回数に達すると、その場所を記録し、自動再試行までの間はルートにも計画にも入れず、最初から行かないようにします。記録はプレイヤーに分かる形（最寄りテレポート・地域・方向・距離・座標・種類・名前・失敗理由・失敗回数・最後に失敗した時刻）で保存し、座標だけの記録にはしません。UID とニックネームは記録せず、スクリーンショットも保存しません。既定では OFF：OFF の間は何も記録せず、スキップもしないので、動きは今までと同じです。自動再試行の時刻を過ぎると自動で再試行します。すぐに解除したいときは「到達地点記録の解除」ツールを実行してください。"
+        "name": "行けない場所をスキップ",
+        "help": "同じ場所（宝箱・キボのタマゴ・採集ポイント・キボ・敵の拠点・強敵・探索チャレンジ）に連続してたどり着けなかったとき、しばらくルートから外し、設定した時間が過ぎたら自動でもう一度行きます。負けた戦闘、その日いなかったキボ、手を出さずに離れた特殊なキボは数えません。毎日場所が変わるデイリー宝箱もスキップしません。スキップした場所はログと、この PC の config/<設定名>.unreachable.json に、最寄りのテレポート・方向・距離・座標・理由・回数を記録します。UID とニックネームは含みません。"
       }
     },
     "Enable": {
       "zh-CN": {
-        "name": "启用到达不能地点跳过",
-        "help": "默认关闭：关闭时不记录失败地点，也不跳过，路线与原来相同。开启后，连续失败达到次数的地点会被记录并从路线中跳过。不改变消费设置、战斗轮转和采集次数。"
+        "name": "启用",
+        "help": "默认关闭。关闭时什么都不记录，路线和以前完全一样。"
       },
       "en-US": {
-        "name": "Enable unreachable place skip",
-        "help": "Off by default: while off no failing place is recorded and nothing is skipped, the routes stay as before. When on, places that fail the set number of times in a row are recorded and skipped from the routes. Spending settings, combat rotation and gather counts are not changed."
+        "name": "Enable",
+        "help": "Off by default. While it is off nothing is recorded and the routes are the same as before."
       },
       "ja-JP": {
-        "name": "到達不能地点スキップを有効にする",
-        "help": "既定では OFF：OFF の間は失敗した場所を記録せず、スキップもしないので、ルートは今までと同じです。ON にすると、設定回数続けて失敗した場所を記録し、ルートからスキップします。消費設定・戦闘ローテーション・採集回数は変えません。"
+        "name": "有効にする",
+        "help": "既定ではオフです。オフの間は何も記録せず、ルートも今までとまったく同じです。"
       }
     },
     "FailThreshold": {
       "zh-CN": {
-        "name": "跳过前的连续失败次数",
-        "help": "同一地点连续失败达到这个次数后开始跳过。默认 3 次。成功一次后失败次数清零并删除记录。"
+        "name": "连续几次走不到后跳过",
+        "help": "成功到达一次后重新计数。"
       },
       "en-US": {
         "name": "Failures in a row before skipping",
-        "help": "A place is skipped after this many failures in a row. Default: 3. One success clears the count and drops the record."
+        "help": "Getting there once starts the count anew."
       },
       "ja-JP": {
         "name": "スキップするまでの連続失敗回数",
-        "help": "同じ場所でこの回数続けて失敗すると、スキップの対象になります。既定は 3 回です。1 回成功すると失敗回数は消え、記録も削除されます。"
+        "help": "一度たどり着くと、回数は最初から数え直します。"
       }
     },
     "RetryHours": {
       "zh-CN": {
-        "name": "自动重试间隔（小时）",
-        "help": "跳过的地点经过这个时间后自动再试一次。默认 24 小时。"
+        "name": "多久后再试（小时）",
+        "help": "过了这个时间路线会再去一次，仍然走不到就再等同样长的时间。想马上重试，请运行「重新尝试走不到的地点」。"
       },
       "en-US": {
-        "name": "Retry after (hours)",
-        "help": "A skipped place is tried again by itself after this many hours. Default: 24."
+        "name": "Try again after (hours)",
+        "help": "After this time a route goes there once more; if that fails too, it waits as long again. To try at once, run \"Retry Unreachable Places\"."
       },
       "ja-JP": {
-        "name": "自動再試行までの時間（時間）",
-        "help": "スキップした場所に、この時間が過ぎると自動でもう一度行きます。既定は 24 時間です。"
+        "name": "再挑戦までの時間（時間）",
+        "help": "この時間が過ぎるとルートがもう一度行き、それでも着けなければ同じ時間だけ待ちます。すぐに行きたいときは「行けない場所へもう一度行く」を実行してください。"
       }
     }
   },
   "UnreachableReset": {
     "_info": {
       "zh-CN": {
-        "name": "解除到达地点记录",
-        "help": "点击「启动」立即删除所有已记录的到达不能地点，让这些地点重新成为路线的对象。平时不需要运行，因为经过自动重试时间后会自动再试。"
+        "name": "重新尝试走不到的地点",
+        "help": "点击「启动」清空「跳过走不到的地点」的记录，下次路线会重新去这些地点。不需要打开游戏。平时不用运行，到了设定的时间会自动重试。"
       },
       "en-US": {
-        "name": "Release Unreachable Point Records",
-        "help": "Click Start to delete every recorded unreachable place at once, so the routes visit them again. Usually not needed: a skipped place is tried again by itself after its retry time."
+        "name": "Retry Unreachable Places",
+        "help": "Click Start to clear the list of \"Skip Unreachable Places\", the next route goes to these places again. The game is not needed. Usually there is no need to run it: each place is tried again by itself after the time set there."
       },
       "ja-JP": {
-        "name": "到達地点記録の解除",
-        "help": "「起動」を押すと、記録済みの到達不能地点をすべてすぐに削除し、その場所をもう一度ルートの対象に戻します。通常は不要です。自動再試行の時刻が来れば自動で再試行します。"
+        "name": "行けない場所へもう一度行く",
+        "help": "「起動」を押すと「行けない場所をスキップ」の記録を消し、次のルートでその場所へもう一度行きます。ゲームの起動は不要です。設定した時間が過ぎれば自動で再挑戦するので、普段は実行しなくてかまいません。"
       }
     }
   },

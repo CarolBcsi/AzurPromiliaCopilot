@@ -436,7 +436,7 @@ class Gather(World, GatherInteract):
         if needs:
             self.gather_amounts = {}
             self.gather_unreachable = set()
-            record = RouteRecord.for_config(self.config.config_name)
+            record = RouteRecord.for_config(self.config)
             teleports = self.world_teleports_load()
             self.gather_home(trips, needs, record, TurnLimit(self.config, TRIP_SECONDS).start())
             self.world_teleports_save(teleports)

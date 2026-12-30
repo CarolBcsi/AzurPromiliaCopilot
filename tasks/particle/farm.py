@@ -2217,13 +2217,12 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 self.particle_neighbours(target)
             return DONE
         if result == 'retreat':
-            self.particle_record.failed(target, reached=True, reason='retreat')
+            self.particle_record.failed(target, reached=True)
             raise ParticleFarmOver('retreat')
         if result == 'none':
             # Respawning, or beaten by another task: rests SKIPPED_RETRY, no failure day
             return SKIP
         # 'avoid' / 'shiny': a kibo stayed next to it, 'timeout'
-        self.route_stop_reason = 'protected_shiny' if result == 'shiny' else str(result or 'attack_miss')
         return FAILED
 
     def particle_told(self, target, result, seconds, fell=False):

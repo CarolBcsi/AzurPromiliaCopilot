@@ -39,10 +39,8 @@ ExploreReset:
 
 UnreachableReset:
   tool: true
-  groups:
-    UnreachableReset:
   displays:
-    - [ UnreachableReset ]
+    - [ { info: UnreachableReset } ]
 
 Chest:
   groups:

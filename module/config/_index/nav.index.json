@@ -405,9 +405,9 @@
     },
     "card-WorldExplore-UnreachableSkip": {
       "i18n": {
-        "zh-CN": "跳过到达不能地点",
+        "zh-CN": "跳过走不到的地点",
         "en-US": "Skip Unreachable Places",
-        "ja-JP": "到達不能地点をスキップ"
+        "ja-JP": "行けない場所をスキップ"
       }
     },
     "card-WorldExplore-MountFeed": {
@@ -441,9 +441,9 @@
     },
     "card-UnreachableReset-UnreachableReset": {
       "i18n": {
-        "zh-CN": "解除到达地点记录",
-        "en-US": "Release Unreachable Point Records",
-        "ja-JP": "到達地点記録の解除"
+        "zh-CN": "重新尝试走不到的地点",
+        "en-US": "Retry Unreachable Places",
+        "ja-JP": "行けない場所へもう一度行く"
       }
     },
     "card-Chest-Chest": {

@@ -189,8 +189,6 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- ExploreReset -----
     ExploreReset: "explore.ExploreReset"
 
-    # ----- UnreachableReset -----
-
     # ----- Chest -----
     # Scheduler: "alasio.SchedulerU04"
     Chest: "explore.Chest"
