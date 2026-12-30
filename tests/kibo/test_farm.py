@@ -1377,6 +1377,30 @@ class Hunt:
 PLAIN, BARE, GONE = ([Hunt.PLATE], []), ([], [Hunt.BAR]), ([], [])
 
 
+@pytest.mark.parametrize('stars, result, done', [
+    # On its star, at the second lock-on
+    ([(620, 420)], 'killed', ['scan', 'lock', 'strike', 'strike']),
+    ([None, (900, 300), (620, 420)], 'killed', ['scan'] + ['lock'] * 5 + ['strike']),
+    # Another one without a plate is locked on each time, or the star is not found: a card
+    ([(900, 300)] * 9, 'unsure', ['scan'] + ['lock'] * 5), ([None] * 9, 'unsure', ['scan'] + ['lock'] * 5)])
+def test_what_is_locked_on_is_the_kibo_that_was_read(monkeypatch, stars, result, done):
+    hunt = Hunt(monkeypatch, [PLAIN] * 8 + [BARE] * 3 + [GONE] * 6)
+    star = [None]
+    monkeypatch.setattr(farm_module, 'is_lockon_active', lambda image: True)
+    monkeypatch.setattr(farm_module, 'lock_star', lambda image: star[0])
+    monkeypatch.setattr('tasks.kibo.plate.plate_over', lambda image, plate, at: 0. if at == (620, 420) else math.inf)
+    locked = hunt.kibo.is_farm_kill_locked
+
+    def look(plates):
+        star[0] = stars.pop(0) if stars else (620, 420)
+        return locked(plates)
+
+    monkeypatch.setattr(hunt.kibo, 'is_farm_kill_locked', look)
+    monkeypatch.setattr(farm_module, 'KILL_LOCK_SECONDS', 0.)
+    assert hunt.kill() == result and hunt.done[:len(done)] == done
+    assert result == 'killed' or 'strike' not in hunt.done
+
+
 def test_a_plain_kibo_is_struck_until_it_is_gone(monkeypatch):
     hunt = Hunt(monkeypatch, [PLAIN] * 4 + [BARE] * 3 + [GONE] * 6)
     hunt.kibo._special_clear = before = (900., 100000, (0., 0.))

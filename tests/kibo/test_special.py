@@ -15,6 +15,7 @@ import pytest
 from module.base.server_day import next_reset
 from module.config.config import Config
 from module.exception import RequestHumanTakeover
+from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import KIBO_AWAY_TRIES, FieldCombat, FieldWorldGuard
 from tasks.kibo import special, special_catch, special_plate, special_record
 from tasks.kibo.box_full import KiboBoxFull
@@ -777,6 +778,8 @@ class TestScan:
         monkeypatch.setattr('tasks.story.marker.star_world', lambda tracker, icon: (101., 99.))
         since = time.time()
         assert main.special_clear_scan() is clear
+        # A clear one that needed the colour to tell says so (ParticleFarm.particle_scan)
+        assert main._special_clear_plain is clear
         assert (main._special_sign_at >= since) is not clear and (main.special_once is None) is clear
         # One picture of it, not one for every look
         assert kept == ['0.65_plain_132_92']
@@ -814,9 +817,51 @@ class TestScan:
         assert (main._special_sign_at >= since) is bool(why) and (main.special_once is not None) is bool(why)
         assert not why or not main.is_special_clear()
 
-    def test_clear(self, main):
+    @pytest.mark.parametrize('bars, pointers, banner, sign', [
+        ([EnemyBar(600, 200, 60, 5)], [], False, 'an HP bar'),
+        # An elite whose bar was under the minimap, and one that had no bar on any look (12-30 16:43, 16:15)
+        ([], [(230, 490)], False, 'an enemy out of the picture'), ([], [], True, 'the banner of a fight')])
+    @pytest.mark.parametrize('on_foot', [False, True])
+    def test_a_fight_makes_it_no_proof(self, main, monkeypatch, bars, pointers, banner, sign, on_foot):
+        """
+        On the last look from the mount, or on the first one on foot
+        """
+        looks, foot = [], []
+        self.moving_pictures(main, monkeypatch)
+        monkeypatch.setattr(main, 'ensure_on_foot', lambda: foot.append(True))
+
+        def shown(found):
+            return lambda image, **kwargs: found if (foot if on_foot else len(looks) >= 5) else type(found)()
+
+        monkeypatch.setattr(special, 'minimap_special', lambda image, near=False: looks.append(image))
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', shown(bars))
+        monkeypatch.setattr('tasks.combat.enemy.enemy_pointers', shown(pointers))
+        monkeypatch.setattr('tasks.combat.enemy.is_battle_banner', shown(banner))
+        since = time.time()
+        assert main.special_clear_scan() is False and not main.is_special_clear() and foot
+        assert main._special_scan_cut[0] == sign and main._special_hidden_at >= since
+        # It is over
+        for name in ('enemy_bars', 'enemy_pointers', 'is_battle_banner'):
+            monkeypatch.setattr(f'tasks.combat.enemy.{name}', lambda image, **kwargs: [])
+        assert main.special_clear_scan() is True and main._special_scan_cut is None
+
+    @pytest.mark.parametrize('pictures, clear', [(1, False), (4, False), (5, True)])
+    def test_a_stream_that_stands_still_shows_nothing(self, main, monkeypatch, pictures, clear):
+        """The looks go on, on the same picture: up to 0.4.76 that was a clear scan"""
+        loop = main.loop
+
+        def frozen(**kwargs):
+            for number, _ in enumerate(loop(**kwargs)):
+                main.device.image = np.full((720, 1280, 3), min(number, pictures - 1), np.uint8)
+                yield
+
+        monkeypatch.setattr(main, 'loop', frozen)
+        assert main.special_clear_scan() is clear and main.is_special_clear() is clear
+
+    def test_clear(self, main, monkeypatch):
+        self.moving_pictures(main, monkeypatch)
         assert main.special_clear_scan() and main.special_clear_scan()
-        assert main.mounts == [True]
+        assert main.mounts == [True] and not main._special_clear_plain
         # Too far from where it was scanned, or too long ago
         main.minimap.position = (100., 140.)
         assert not main.is_special_clear()

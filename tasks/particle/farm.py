@@ -63,7 +63,7 @@ from tasks.kibo.plate_view import OPEN_X, is_plate_covered, is_plate_kept_up, pl
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
 from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES, SCAN_CLIENTS
 from tasks.map.bigmap.scan import areas_meet
-from tasks.map.control.lockon import FIGHT_LOCKON, lock_star
+from tasks.map.control.lockon import FIGHT_LOCKON, is_lock_unseen, lock_star
 from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord, respawn_time
@@ -209,6 +209,8 @@ KEEP_SECONDS = 20
 KEEP_WALKS = 0
 # Turns to a kibo of the camp before the lock-on, a visit
 LOCK_FACES = 2
+# Times she lets go of what is locked on without its star seen, at one camp. After that she looks elsewhere
+LOCK_UNSEEN = 2
 # A camp without a fight is left so many seconds and looks after the last thing that brought one nearer: one of its kibo
 # read, an attack, a walk to what is locked on. Seconds alone gave a slow computer half of the looks (12-24 02:37: 23 in
 # a visit without a fight, 1.9 s each; 18:00 and later: 11 to 14, 3.4 to 4.0 s each). While a plate that is not read
@@ -446,6 +448,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     _particle_same_at = 0.
     _particle_star_walks = 0
     _particle_faces = 0
+    # Times she let go at this camp because the star of what was locked on was not seen
+    _particle_unseen = 0
     # If a turn to a plate showed another side (SIDE_DEGREES): _field_turned until every plate there is read
     _particle_side = False
     # (x, y, size, plates within CROWD_PX of it) of the plate behind something to turn to on this look, where those are
@@ -727,7 +731,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         self._particle_since, self._particle_step, self._particle_own_read = 0., (0., 0), (0., 0)
         self._particle_clear = self._particle_blind = False
         self._particle_aim = self._particle_unread = None
-        self._particle_same = self._particle_star_walks = self._particle_faces = 0
+        self._particle_same = self._particle_star_walks = self._particle_faces = self._particle_unseen = 0
         self._particle_side, self._particle_covered, self._particle_covers = False, None, ()
         self._particle_cover_turns = 0
         self._particle_others, self._particle_closer = (), False
@@ -1149,6 +1153,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
                 return 'locked on, nothing special near'
             return 'its own, another one locked on' if self._particle_aim else \
                 'its own' if seen and (gate.own or gate.locked) else 'its own, read before'
+        if star is None and is_lock_unseen(self.device.image):
+            return 'locked on, no star'
         if not seen:
             return 'no plate' if star is None else 'locked on, no plate'
         return 'another one locked on' if gate.locked else 'no plate at the star' if star is not None else 'not its own'
@@ -1279,7 +1285,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return 'a plate not read'
         if gone:
             return 'a plate is gone'
-        return '' if seen and gate.own else 'its own not locked on'
+        return '' if seen and gate.own and not is_lock_unseen(image) else 'its own not locked on'
 
     def field_attack(self, taps=3):
         if not self._field_starting:
@@ -1355,8 +1361,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return self.particle_clear_own(seen, star)
         if gate.locked and not gate.own:
             self._particle_own = None
-        if star is None and self._field_lock_kept:
-            # The view did not turn to what is locked: what is next to the crosshair is not it
+        if star is None and (self._field_lock_kept or is_lock_unseen(self.device.image)):
+            # The view did not turn to what is locked, or its star is not found: what is next to the crosshair is not
+            # it. 12-30 16:45:14 a white kibo without a plate was locked on, and she struck for the plate beside it
             return False
         if seen and gate.own:
             if star is not None:
@@ -1535,7 +1542,22 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             return False
         if self.is_particle_wait():
             return locked
+        gate = self._particle_gate
+        if locked and gate is not None and gate.own and not self._field_own and is_lock_unseen(self.device.image):
+            # Only this keeps her from the kibo beside the crosshair: another lock-on may take it. Not without end, what
+            # is locked on may be so tall that its star is above the picture
+            self._particle_unseen += 1
+            if self._particle_unseen > LOCK_UNSEEN:
+                self._field_idle = True
+            else:
+                logger.info('Camp: something is locked on and its star is not seen, let go')
+                self.particle_let_go()
+            return False
         return super().field_start(plates, locked)
+
+    def is_field_lock_unseen(self):
+        # With an aim she lets go first and strikes without a lock (field_attack)
+        return self._particle_aim is None and super().is_field_lock_unseen()
 
     def particle_uncover(self):
         """

@@ -416,6 +416,10 @@ class SpecialWatch(SpecialRideLog):
     _special_once_at = 0.
     # (time, plane, position) of the last mount scan without a marker
     _special_clear = None
+    # If that scan had a figure on the minimap it took for something of the map
+    _special_clear_plain = False
+    # What ended the last scan early: (sign of a fight, the picture), None if it was not one
+    _special_scan_cut = None
     # time.time() of the last picture of special_weak_keep()
     _special_weak_at = 0.
     # Looked for places to go back to, once per task object
@@ -1073,6 +1077,26 @@ class SpecialWatch(SpecialRideLog):
         is_combo = getattr(self, 'is_combo', None)
         return bool(enemy.enemy_bars(self.device.image) or self.is_field_combat() or (is_combo and is_combo()))
 
+    def special_hidden_by(self, riding=False):
+        """
+        is_special_hidden() for a proof that no special kibo is here, with the signs of a fight in which she strikes
+        nobody. 12-30: five of 17 scans went on in one and counted, the bars stood where the buttons of a fight are on
+        foot, or the enemies were out of the picture.
+
+        Args:
+            riding (bool): On the mount
+
+        Returns:
+            str: What on the screenshot shows a fight, for the log, '' if nothing does
+        """
+        from tasks.combat import enemy
+        sign = enemy.fight_sign(self.device.image, riding=riding)
+        if not sign and self.is_special_hidden():
+            sign = 'auto battle' if self.is_field_combat() else 'the combo counter'
+        if sign:
+            self._special_hidden_at = time.time()
+        return sign
+
     def is_special_marker(self):
         """
         The check of the walks (World.world_hud_interrupts)
@@ -1384,6 +1408,7 @@ class SpecialWatch(SpecialRideLog):
             in: page_main
             out: page_main, on foot
         """
+        self._special_scan_cut = None
         if self.is_special_clear():
             return True
         if not self.SPECIAL_WATCH or not self.is_in_main() or self.is_field_combat() or not self.nav_mount_allowed():
@@ -1393,12 +1418,14 @@ class SpecialWatch(SpecialRideLog):
         if not self.mount_set(True):
             return False
         seen, frames, plain, violet = None, 0, None, False
-        # Looks that show another picture than the one before: a stream may stand still
+        # Looks that show another picture than the one before: a stream may stand still, and that shows nothing
         fresh, before = 0, None
         quiet = Timer(FIGHT_HIDES).start()
         for _ in self.loop(timeout=CLEAR_WATCH + FIGHT_HIDES):
             if self.is_in_main():
-                if self.is_special_hidden():
+                sign = self.special_hidden_by(riding=True)
+                if sign:
+                    self._special_scan_cut = sign, self.device.image
                     break
                 frames += 1
                 pixels = self.device.image[::24, ::24].copy()
@@ -1416,18 +1443,25 @@ class SpecialWatch(SpecialRideLog):
                 if figure is not None:
                     seen = True
                     self._special_scan_sign(figure)
-            if seen or quiet.reached() and frames >= CLEAR_FRAMES and not self._special_hits:
+            if seen or quiet.reached() and fresh >= CLEAR_FRAMES and not self._special_hits:
                 break
         # Before she gets off, which takes a moment too
-        short = bool(self._special_hits) or not quiet.reached() or frames < CLEAR_FRAMES
-        if plain is not None and not seen and (short or fresh < CLEAR_FRAMES):
+        short = bool(self._special_hits) or not quiet.reached() or fresh < CLEAR_FRAMES
+        if plain is not None and not seen and short:
             # Too few looks to tell that it is something of the map
             seen = True
             self._special_scan_sign(plain)
         self.ensure_on_foot()
         if seen or short:
             return False
+        sign = self.special_hidden_by()
+        if sign:
+            # It began on the last looks, or did not show from the mount
+            self._special_scan_cut = sign, self.device.image
+            logger.info(f'The scan counts for nothing, {sign} right after it')
+            return False
         self._special_clear = (time.time(), self.minimap.plane, self.minimap.position)
+        self._special_clear_plain = plain is not None
         if plain is not None:
             logger.info(f'小地图上的疑似标记不是特殊奇波，看了 {frames} 次都没有它的颜色 / '
                         f'No special kibo on the minimap, none of {frames} looks has its colour: {plain}')

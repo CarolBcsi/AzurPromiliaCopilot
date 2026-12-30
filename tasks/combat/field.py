@@ -29,7 +29,7 @@ from tasks.kibo.plate import PLATE_READ_MOST, KiboPlate, guard_levels, guard_mis
 from tasks.kibo.shiny import (
     PROOF_ORDINARY, WORD_SECONDS, enemy_proof, is_rare_name, is_shiny_name, plate_ordinary, plate_word, sprint_plates,
     unproven_strict)
-from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active, lock_star
+from tasks.map.control.lockon import FIGHT_LOCKON, is_lock_unseen, is_lockon_active, lock_star
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import bearing
 from tasks.map.route.ground import floor_ahead
@@ -383,6 +383,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self.field_lock_on()
             return True
         if self._field_own and not self._field_elite_place and not self.field_start_held():
+            if self.is_field_lock_unseen():
+                logger.info('Something is locked on and its star is not seen, no hit: let go and look again')
+                # field_lock_on() lets go and locks on anew
+                return False
             self._field_turned = False
             self.field_attack()
         return True
@@ -411,6 +415,16 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             # It was on, with its star out of the picture: that tap let go
         self._field_gold = gold and on
         self._field_idle = not on
+
+    def is_field_lock_unseen(self):
+        """
+        The last look before a hit, on the screenshot of field_start_held().
+
+        Returns:
+            bool: If something is locked on and nothing shows what: it may be another kibo than that of the plate that
+                was read. Not where the button reads as on all the time, on golden ground, that tells nothing
+        """
+        return not self._field_gold and is_lock_unseen(self.device.image)
 
     def is_field_lock_seen(self):
         """
