@@ -1,3 +1,6 @@
+import random
+
+import numpy as np
 import pytest
 from alasio.testing.screenshot import image
 
@@ -139,9 +142,9 @@ class TestActivitySweep:
 class _Page(ActivityUI):
     """The weekly tab over a list that is dragged, its rows by the offset; a claimed row goes to the bottom"""
 
-    def __init__(self, device, claimable=()):
+    def __init__(self, device, claimable=(), tab='weekly'):
         super().__init__(Config('template'), device=device)
-        self.order = [quest for quest in ActivityQuest.all() if quest.tab == 'weekly']
+        self.order = [quest for quest in ActivityQuest.all() if quest.tab == tab]
         self.claimable, self.claimed = set(claimable), []
 
     def activity_rows(self, ocr=True, tab=None):
@@ -158,6 +161,27 @@ class _Page(ActivityUI):
         self.claimed.append(row.quest)
         self.order.remove(row.quest)
         self.order.append(row.quest)
+
+
+class TestActivitySweepOnTheBar:
+    @pytest.mark.parametrize('tab, rows', [('daily', 11), ('weekly', 9)])
+    def test_every_row_is_read(self, clock, monkeypatch, tab, rows):
+        # Many passes: where the list stops depends on the lengths of the drags, one time in twenty the daily one is at
+        # the bottom by its bar with the last row still under the view (CI 12-30)
+        rng = random.Random(1)
+        monkeypatch.setattr('module.ui.scroll.random', rng)
+        np.random.seed(1)
+        lasts = []
+        monkeypatch.setattr(_Page, 'activity_list_last', lambda page: lasts.append(page.device.offset)
+                            or ActivityUI.activity_list_last(page))
+        monkeypatch.setattr(_Page, 'wait_until_stable', lambda page, area: page.device.screenshot())
+        for _ in range(100):
+            device = SimList(clock, view=(650, 125, 1000, 550), rows=rows, pitch=113, bar=(1252, 133, 1258, 541),
+                             click_limit=12, slop=135, slow_slop=rng.randint(10, 45))
+            page = _Page(device, tab=tab)
+            assert len(page.order) == rows and len(page.activity_sweep(tab)) == rows
+        # The passes had the case in them; on the weekly tab the last row is in view before the bar is at the bottom
+        assert bool(lasts) == (tab == 'daily')
 
 
 class TestListThatDoesNotMove:
