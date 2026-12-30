@@ -519,12 +519,22 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             self.bug_capture('seed_quantity')
             return 0
         logger.info(f'Deposit {quantity} {seed.cn}')
+        tapped = False
+        missing = Timer(3, count=6)
         for _ in self.loop(skip_first=False):
             if not self.appear(SEED_DEPOSIT):
-                break
-            if self.appear_then_click(SEED_DEPOSIT, interval=3):
+                if tapped:
+                    return quantity
+                # Not on this picture is not deposited, the card may be there on the next
+                if missing.start().reached():
+                    break
                 continue
-        return quantity
+            missing.clear()
+            if self.appear_then_click(SEED_DEPOSIT, interval=3):
+                tapped = True
+                continue
+        logger.warning(f'The card of {seed.cn} is gone without 存入, nothing deposited')
+        return 0
 
     def seed_card_open(self, seed, stack):
         """
