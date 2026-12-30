@@ -519,26 +519,32 @@ weak tasks/kibo/shiny.py:plate_name_width on a light scene the name is too wide:
 weak tasks/kibo/special_catch.py:rare_name_width on a light scene the name is too wide: not a plain one for sure, so nothing hits it
 
 # measured: looks at things over the scene, compared with what is on real screenshots of many places, in the note
+measured tasks/abyss/abyss.py:AbyssUI.abyss_card_stars 161 of 161 cards right, 0 to 3 stars; nothing told on 19 of a page still fading in
+measured tasks/abyss/abyss.py:gold_pixels stars of the stage cards; the training chest has 1945 on 13 pictures at least, 1 at most on 39
+measured tasks/abyss/abyss.py:red_pixels the badge has 14 at least on 42 pictures, 0 on 74 without
 measured tasks/combat/controller.py:boss_break_ratio 35 of 103 bars looked at, over dark, white and pink scenes, all right
+measured tasks/combat/difficulty.py:CombatDifficulty.difficulty_selected 93 of 93 bars of the daily and the weekly commissions
+measured tasks/combat/difficulty.py:DifficultyBar.ring_score the ring 0.78 at least on 93 bars, any other place 0.33 at most
 measured tasks/combat/identity.py:SkillIcons.match the button has a dark disc: every lit icon of 900 pictures from 0.48 on, the ones missed are deep in their cooldown
 measured tasks/explore/collectibles.py:is_scenic_camera_shutter none of 2436 pictures of the world; the reward page of the battle pass is like it, told apart by its callers
 measured tasks/explore/minigames/dulu.py 119 stars found, a dozen more lie under another mark; one false on 2436 pictures
 measured tasks/explore/minigames/dulu_flank.py the banner on 8 pictures, none of 6300 others
+measured tasks/explore/minigames/mole_sight.py every question mark of 140 pictures, 42 from 0.83 on and golden; of the rest none is golden above 0.78
+measured tasks/kibo/marker.py:_best_shown see _on_arrow
+measured tasks/kibo/marker.py:_has_its_violet 36 of 36 minimaps with the figure clear to see, none of 3675 others
+measured tasks/kibo/marker.py:_is_near_plain 31 weak ones with a kibo and 21 places of the map without, see MINIMAP_NEAR_VIOLET
+measured tasks/kibo/marker.py:_match 39 minimaps with the figure, none of 3675 others
+measured tasks/kibo/marker.py:_on_arrow 19 of 58 with it, the ring hides it every second; none of 736 without
+measured tasks/kibo/marker.py:is_minimap_violet 31 weak ones with a kibo and 21 places of the map without, see MINIMAP_NEAR_VIOLET
 measured tasks/map/control/state.py:_bar_fill_ratio only asked while riding; full on wheat without a bar
 measured tasks/map/minimap/minimap.py:MinimapTracker.minimap_visible none of 3764 pictures without it, 18 of 2423 with it missed, a frame each
 measured tasks/stroll/scan.py:scan_glow with the red of the icon: 12 of 12 glows and none of 90 over water and sky
 
 # scene: looks at things over the scene, not tried on the scenes yet
 scene module/base/private.py:is_login_banner
-scene tasks/abyss/abyss.py:AbyssUI.abyss_card_stars over the art of the card
-scene tasks/abyss/abyss.py:card_numeral_glyph over the art of the card; the OCR of the label is the second sign
-scene tasks/abyss/abyss.py:dark_pixels
-scene tasks/abyss/abyss.py:gold_pixels
-scene tasks/abyss/abyss.py:red_pixels
+scene tasks/abyss/abyss.py:card_numeral_glyph JP only: over the art of the card one numeral in three is misread on CN pictures, the cards that agree place the list; 3 JP pictures
 scene tasks/base/guide.py:_lit_middle
 scene tasks/base/guide.py:guide_spot the scene is dimmed there
-scene tasks/combat/difficulty.py:CombatDifficulty.difficulty_selected
-scene tasks/combat/difficulty.py:DifficultyBar.ring_score
 scene tasks/combat/marker_walk.py:sky_marker
 scene tasks/combat/wind_up.py:wind_up_ring
 scene tasks/explore/minigames/altar_main_side.py
@@ -546,7 +552,7 @@ scene tasks/explore/minigames/altar_marker.py
 scene tasks/explore/minigames/bowling.py
 scene tasks/explore/minigames/bowling_plan.py
 scene tasks/explore/minigames/bowling_view.py
-scene tasks/explore/minigames/camp_chest.py*3
+scene tasks/explore/minigames/camp_chest.py*3 linked_lid missed the ring of chains on the 4 pictures at night, no false one on 22; the saddle is right on 2436
 scene tasks/explore/minigames/camp_labels.py
 scene tasks/explore/minigames/camps.py*3
 scene tasks/explore/minigames/cloud_crossing.py
@@ -567,8 +573,7 @@ scene tasks/explore/minigames/escort.py
 scene tasks/explore/minigames/flower_music.py*3
 scene tasks/explore/minigames/kibo_link.py*3
 scene tasks/explore/minigames/marker.py*2
-scene tasks/explore/minigames/mole.py*4
-scene tasks/explore/minigames/mole_sight.py
+scene tasks/explore/minigames/mole.py*4 no picture of the finished round to try _lit_stars on; the counter is right on 503 of 504 pictures of the game, the other one slides in
 scene tasks/explore/minigames/monument.py*3
 scene tasks/explore/minigames/monument_fork.py
 scene tasks/explore/minigames/monument_gap.py
@@ -582,7 +587,7 @@ scene tasks/explore/minigames/purification_mist.py*3
 scene tasks/explore/minigames/race.py*2
 scene tasks/explore/minigames/race_digits.py
 scene tasks/explore/minigames/race_look.py
-scene tasks/explore/minigames/scarecrow.py*4
+scene tasks/explore/minigames/scarecrow.py*4 the bars are, 64 of 66 found beside enemy_bars; _plate_level not tried
 scene tasks/explore/minigames/scarecrow_plate.py
 scene tasks/explore/minigames/solvers_extra.py*2
 scene tasks/explore/minigames/stronghold.py
@@ -597,11 +602,6 @@ scene tasks/explore/minigames/wind_ledge.py
 scene tasks/explore/minigames/wumi_shuffle.py*5
 scene tasks/grow/character.py:roster_selected
 scene tasks/kibo/catch.py:card_family
-scene tasks/kibo/marker.py:_best_shown
-scene tasks/kibo/marker.py:_is_near_plain
-scene tasks/kibo/marker.py:_match
-scene tasks/kibo/marker.py:_on_arrow
-scene tasks/kibo/marker.py:is_minimap_violet
 scene tasks/kibo/plate.py:_line_share
 scene tasks/kibo/plate.py:has_label
 scene tasks/kibo/plate.py:kibo_plates
