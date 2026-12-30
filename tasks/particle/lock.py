@@ -47,6 +47,8 @@ class ParticleLock:
     _particle_lock_calm = False
     _particle_lock_first = False
     _particle_lock_used = False
+    # particle_lock_look() measures it
+    FIELD_LOCK_TURNS = False
     # Lock-ons of this visit that came before every plate was read
     _particle_locks = 0
     # time.time() of the last lock-on of this visit, and if she stands as she did then

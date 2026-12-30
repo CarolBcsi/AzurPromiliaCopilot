@@ -220,10 +220,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_own = False
     # If the star of lock-on is not over the plate of an enemy of the task on the last look
     _field_lock_other = False
-    # When a kibo was last seen by field_fight()
-    _field_kibo_at = 0.
     # field_ages()
     _field_ages = None
+    # If the view may have turned after each lock-on. False for a task that measures it and resets field_ages() itself
+    FIELD_LOCK_TURNS = True
+    # When a kibo was last seen by field_fight()
+    _field_kibo_at = 0.
     # The same for a special kibo alone
     _field_special_at = 0.
     # The same for a plate that the looks overlooked, field_missed_look(): that others are read does not end its time
@@ -427,12 +429,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         self._field_lock_new = True
         self._field_gold = False
-        # The view turns to what is locked
-        self.field_ages().moved()
         self._field_lock_kept = lock_star(self.device.image) is not None
         if self._field_lock_kept:
             # Still on from before: a tap would let go (12-24 00:32: on, off and on again in one visit)
             return
+        if self.FIELD_LOCK_TURNS:
+            # Which plate is which afterwards is not known
+            self.field_ages().moved()
         for _ in range(2):
             gold = self.is_field_locked_on()
             self.field_tap(FIGHT_LOCKON)
