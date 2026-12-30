@@ -498,6 +498,9 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         self.team_toggle_names(True)
         self.device.screenshot()
         own = self.team_slots_kibo()
+        if any(not name and not self.skill_kibo_slot_empty(slot) for slot, (name, _) in enumerate(own, 1)):
+            # A dimmed kibo may be the one of the slot that was not read, not the most similar of the others
+            own = ()
         self.skill_slots = {}
         if not self.team_kibo_open(1):
             return None
@@ -832,6 +835,8 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         壬阳关 and 迹影崖谷, the same within 1 s in one place (12 runs, 12-20 to 12-30). A teleport to 壬阳关 in the
         middle of a run made it 19 s from 25.
 
+        No special kibo is hunted on the way, the squad is the one of the casts: the next task goes back to it.
+
         Pages:
             in: any
             out: any
@@ -839,24 +844,39 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexDetailUI):
         if self.skill_placed:
             return
         self.skill_placed = True
+        # Indoors the casts work too, the way out through the homestead is two loads
+        self.WORLD_LEAVE_INDOORS = False
+        try:
+            with self.special_watch_off():
+                self.skill_quiet_go()
+        finally:
+            del self.WORLD_LEAVE_INDOORS
+
+    def skill_quiet_go(self):
+        """
+        Pages:
+            in: any
+            out: any
+        """
         self.world_teleports_load()
         nodes = [Teleport.find(node) for node in QUIET_NODES]
         nodes = [node for node in nodes if node not in self.teleport_locked]
         found = self.world_position()
         if found is None:
-            # Indoors, where no map opens: the casts work from there too
             return
         plane, position = found
         if any(node.arrival_plane == plane and math.dist(node.landing[:2], position) < QUIET_METRES for node in nodes):
             return
         for node in sorted(nodes, key=lambda node: node not in self.teleports_activated):
             if self.teleport(node):
+                self.map_init(node.arrival_plane, node.landing)
                 return
 
-    def handle_combat_ready(self, interval=1.8):
+    def handle_combat_ready(self, interval=2.5):
         """
         The catalog that comes back after a visit does not take the first tap (410 of 410 since 12-20), again soon. A
-        tap that is taken opens the setup page in 0.8 to 1.6 s (449 visits).
+        tap that is taken opens the setup page within 2.4 s, 5 of 293 took more than 1.8 s: a second tap then hits the
+        card of a member there.
         """
         return super().handle_combat_ready(interval=interval)
 

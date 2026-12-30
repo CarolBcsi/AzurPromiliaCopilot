@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -10,12 +11,15 @@ from assets.team.asset import KIBO_PICK_CHECK
 from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.combat.field import ring_fill
+from tasks.kibo.lost_cards import LostCards
+from tasks.kibo.special_record import SpecialPlaces
 from tasks.kibo_skill.plan import (
     MISS_CASTS, MISS_LIMIT, SkillProgress, SkillRecord, band_rate, choose, goals, parse_counter, unchecked)
 from tasks.kibo_skill.skill import (
     CELL_TRIES, KIBO_SKILL_RING, LIST_SHUT, PLACE_VISITS, QUIET_NODES, CellKibo, KiboSkill, cell_kibo, name_groups,
     parse_survey_exp, resolve_species, skill_task_checked, skill_text_tier, skill_text_two_lines, species_by_name)
 from tasks.kibo_skill.survey import LEVEL_EXP, LEVEL_UNI, SKILL_SPECIES, SKILL_TIERS, TASK_EXP
+from tasks.map.bigmap.bigmap import BigMap
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.tool import team_picker
 from tasks.tool.team import KIBO_NEXT, KIBO_PREV, OCR_KIBO_CELLS
@@ -444,6 +448,26 @@ class TestKiboList:
             return main.skill_kibo_scan(), said
         return go
 
+    @image('team/kibo_picker_lit.webp')
+    def test_a_slot_that_was_not_read(self, main: KiboSkill, shown, monkeypatch):
+        """An empty slot has no dimmed kibo in the list, one that was not read has"""
+        seen = []
+
+        def cell(image, row, col, table, scores, own):
+            seen.append(own)
+            return CellKibo(species=500110)
+
+        monkeypatch.setattr('tasks.kibo_skill.skill.cell_kibo', cell)
+        own = [('', 0), ('嗔怨坊', 56), ('暗夜守望者', 80)]
+        monkeypatch.setattr(main, 'team_slots_kibo', lambda: own)
+        monkeypatch.setattr(main, 'skill_kibo_slot_empty', lambda slot: slot == 1)
+        shown(main)
+        assert seen and all(kibo == own for kibo in seen)
+        seen.clear()
+        monkeypatch.setattr(main, 'skill_kibo_slot_empty', lambda slot: False)
+        shown(main)
+        assert seen and not any(seen)
+
     @image('kibo_skill/kibo_list_slot1_empty.webp')
     def test_one_at_work_and_one_free(self, main: KiboSkill, shown):
         """The first 音霸蛙 of the list is free, two behind it work; 闪闪萤 works first and has a free one"""
@@ -771,6 +795,7 @@ class TestQuietPlace:
             main.teleport_locked = {Teleport.find(node) for node in locked}
             main.teleports_activated = {Teleport.find(node) for node in activated}
             monkeypatch.setattr(main, 'world_position', lambda: found)
+            monkeypatch.setattr(main, 'map_init', lambda *args: None)
             monkeypatch.setattr(main, 'teleport', lambda node: main.went.append(node.id) or node.id != 1010009)
             main.skill_quiet_place()
             main.skill_quiet_place()
@@ -793,6 +818,33 @@ class TestQuietPlace:
 
     def test_nobody_knows_where(self, place):
         assert place(None) == []
+
+    def test_no_special_hunt_with_the_squad_of_the_casts(self, monkeypatch):
+        """A special kibo waits: the first teleport of a task goes back to it, this one does not"""
+        main = KiboSkill(Config('template', task='KiboSkill'), device=ScreenshotDevice(BLACK))
+        node, went, hunts, leaves = Teleport.find(1010009), [], [], []
+        places = SimpleNamespace(due=lambda done=(), **kwargs: None if done else {'x': 1., 'z': 2.})
+        monkeypatch.setattr(SpecialPlaces, 'for_config', classmethod(lambda cls, config: places))
+        monkeypatch.setattr(SpecialPlaces, 'key', staticmethod(lambda row: 'key'))
+        monkeypatch.setattr('tasks.kibo.box_full.kibo_box_room', lambda ui: True)
+        monkeypatch.setattr(LostCards, 'for_config', classmethod(
+            lambda cls, config: SimpleNamespace(is_over=lambda **kwargs: False)))
+        monkeypatch.setattr(main, '_special_react', lambda react: hunts.append(react))
+        monkeypatch.setattr(BigMap, 'teleport', lambda self, teleport: went.append(teleport) or True)
+        monkeypatch.setattr(main, 'world_teleports_load', lambda: None)
+
+        def position():
+            leaves.append(main.WORLD_LEAVE_INDOORS)
+            return MapPlane.find(100000), (5000., 5000.)
+
+        monkeypatch.setattr(main, 'world_position', position)
+        main.skill_quiet_place()
+        assert went == [node] and not hunts and leaves == [False]
+        # the tracker knows where she landed, and both are as before for the rest of the run
+        assert main.minimap.plane == node.arrival_plane.id
+        assert main.WORLD_LEAVE_INDOORS and main.SPECIAL_WATCH
+        main.teleport(node)
+        assert len(hunts) == 1
 
 
 class TestPages:
