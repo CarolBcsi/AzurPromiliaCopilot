@@ -419,12 +419,17 @@ def pick_lock(ui, spec):
         logger.warning(f'T17 pl={spec.id}: a lock without data')
         leave_lock(ui)
         return SKIP
-    late = LATE[0]
+    late, presses = LATE[0], 0
     for n in range(OPENED):
         lock = _play(ui, spec.id, late)
         if lock is None:
             return FAILED
+        presses += lock.presses
         row = _row_again(ui)
+        if row == LOOT and not presses:
+            logger.warning(f'T17 pl={spec.id}: 获得 without a press of the lock, not of this chest')
+            _take_loot(ui)
+            return FAILED
         if row == LOOT:
             logger.info(f'T17 pl={spec.id}: the chest is open')
             _take_loot(ui)

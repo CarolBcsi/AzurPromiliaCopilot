@@ -280,6 +280,15 @@ def test_a_miss_ends_the_try_and_is_no_open_lock(monkeypatch):
     assert game.sent == 1 and game.clicks == [str(LOCK_CLOSE)]
 
 
+@pytest.mark.parametrize('presses, result', [(0, lock.FAILED), (1, lock.LOOT)])
+def test_a_reward_without_a_press_is_not_this_chest(monkeypatch, presses, result):
+    closed = []
+    monkeypatch.setattr(lock, '_play', lambda ui, pid, late: SimpleNamespace(presses=presses, late=late))
+    monkeypatch.setattr(lock, '_row_again', lambda ui: lock.LOOT)
+    monkeypatch.setattr(lock, '_take_loot', closed.append)
+    assert lock.pick_lock('ui', minigame_spec(20098)) == result and closed == ['ui']
+
+
 def test_no_dialog_is_touched(monkeypatch):
     game = Game(20098, monkeypatch)
     game.screenshot()
