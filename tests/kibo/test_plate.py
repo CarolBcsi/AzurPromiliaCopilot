@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -5,11 +6,15 @@ import numpy as np
 import pytest
 from alasio.testing.screenshot import image
 
+from assets.kibo.plate.asset import KIBO_PLATE_LEVEL
+from module.base.button import get_button, least_channel
 from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FieldCombat
 from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo import shiny
-from tasks.kibo.plate import KiboPlate, _fill_length, guard_plates, has_bar, kibo_level_plates, kibo_plates, plate_level
+from tasks.kibo.plate import (
+    LEVEL_FAR, LEVEL_ICON, KiboPlate, _fill_length, guard_levels, guard_plates, has_bar, is_boss_level,
+    kibo_level_plates, kibo_plates, plate_level)
 from tasks.kibo.shiny import catch_plates, plate_name
 
 
@@ -264,3 +269,35 @@ class TestBar:
                 lit = screen.copy()
                 lit[y + 4:y + 40, x - 30:x + 40] = light
                 assert not has_bar(lit, plate)
+
+
+@pytest.mark.parametrize('colour', [
+    (150, 200, 235), (225, 232, 240), (140, 170, 75), (230, 190, 90), (225, 150, 185), (20, 25, 40)],
+    ids=['sky', 'cloud', 'grass', 'wheat', 'pink', 'night'])
+@pytest.mark.parametrize('size', [1., 1.7, 2.3])
+def test_a_plate_over_any_scene(colour, size):
+    """12-30: 13 of 249 plates were missed, most of them over grass in the sun or a light sky, where the box is pale"""
+    light = least_channel(get_button(KIBO_PLATE_LEVEL).templates[0].image)
+    text = cv2.resize(light, None, fx=size * LEVEL_FAR, fy=size * LEVEL_FAR, interpolation=cv2.INTER_AREA)
+    screen = np.full((720, 1280, 3), colour, np.uint8)
+    h, w = text.shape
+    x, y = 600, 300
+    box = screen[y - 2:y + h + 2, x - 4:x + int(w * 1.8)]
+    box[:] = (box * .7).astype(np.uint8)
+    share = np.clip((text.astype(np.float32) - 90) / 110, 0, 1)[..., None]
+    place = screen[y:y + h, x:x + w]
+    place[:] = (place * (1 - share) + 235 * share).astype(np.uint8)
+    plate, = guard_levels(screen)
+    to = x + w / 2 + LEVEL_ICON[0] * size, y + h / 2 + LEVEL_ICON[1] * size
+    assert near(plate, *to, 4 * size)
+
+
+def test_the_level_of_a_boss_is_no_plate():
+    """Left of its bar, not over it: a look at the plates found one in most of the fights with 环影猴"""
+    screen = load('field_elite')
+    boss, = [plate for plate in kibo_level_plates(screen) if is_boss_level(screen, plate)]
+    assert boss.icon not in [plate.icon for plate in guard_plates(screen)]
+    for other in (replace(boss, icon=(429, 60)), replace(boss, scale=1.), replace(boss, level=False)):
+        assert not is_boss_level(screen, other)
+    # A level there without the bar is that of a kibo
+    assert not is_boss_level(np.zeros_like(screen), boss)
