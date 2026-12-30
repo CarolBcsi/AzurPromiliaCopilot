@@ -350,8 +350,9 @@ class TemplateState:
 
     def match_template_luma_glyph(self, image, similarity=None, search=None) -> MatchResult:
         """
-        match_template() on luma, then match_template_glyph(): for the titles, the X and the arrow of pages and the icons
-        of the HUD. The first also finds them dimmed under a guide or while they fade in, the second on any background
+        match_template() on luma, then match_template_glyph(): for the title, the X and the arrow of a page and the
+        icons of the HUD. The first also finds them dimmed under a guide or while they fade in, the second
+        on any background
         """
         luma = self.match_template(image, similarity=similarity, search=search)
         if luma:

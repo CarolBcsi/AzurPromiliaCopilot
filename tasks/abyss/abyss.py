@@ -421,7 +421,8 @@ CARD_NUMERAL = (5, -300, 115, -225)
 # Columns of the glyph of a numeral are separated by gaps: a bar of I is 4 to 6 px wide, the left arm of a V 8 or more
 CARD_NUMERAL_BRIGHT = 225
 CARD_NUMERAL_ARM = 8
-# The label of an open stage is white (its brightest pixels 251 to 255), of a locked one gray (159): 60 cards of three modes, CN and JP
+# The label of an open stage is white (brightest pixels 251 to 255), of a locked one gray (159):
+# 60 cards of three modes, CN and JP
 LABEL_OPEN = 220
 LABEL_LOCKED = 190
 

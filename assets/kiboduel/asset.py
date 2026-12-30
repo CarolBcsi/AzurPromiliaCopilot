@@ -118,7 +118,7 @@ DUEL_CENTER_CHECK = Asset(
 # Title 奇波对决 of the duel prep page and of its team editor
 DUEL_CHECK = Asset(
     path=_path_, name='DUEL_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(78, 28, 163, 51), color=(116, 103, 110)
@@ -392,7 +392,7 @@ DUEL_MAP_WON = Asset(
 DUEL_PAUSE = Asset(
     path=_path_, name='DUEL_PAUSE',
     button=(1230, 18, 1270, 58),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1236, 22, 1264, 52), color=(96, 83, 94)

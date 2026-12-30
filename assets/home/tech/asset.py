@@ -10,7 +10,7 @@ _path_ = 'assets/home/tech'
 MENU_GOTO_TECH = Asset(
     path=_path_, name='MENU_GOTO_TECH',
     button=(195, 632, 260, 686),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(205, 664, 250, 684), color=(73, 74, 73)

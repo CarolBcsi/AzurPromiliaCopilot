@@ -94,7 +94,7 @@ PITCH_X = (640, 740, 540)
 PITCH_Y = 260
 # The crosshair, the centre of the screen
 CROSSHAIR = (640, 360)
-# How strong its % must be drawn against RATE_SIGN, it fades out for a moment: 0.87 to 1.8 locked on, 0.33 to 0.46 fading
+# How strong its % must be drawn against RATE_SIGN, for it fades out: 0.87 to 1.8 locked on, 0.33 to 0.46 fading
 RATE_CONTRAST = 0.6
 # Frames for the bonus rows of a new lock to fade in
 LOCK_FADES = 2

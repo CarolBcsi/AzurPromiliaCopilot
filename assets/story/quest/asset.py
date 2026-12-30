@@ -32,7 +32,7 @@ HANDIN_SUBMIT = Asset(
 # Title 任务 of the quest log, the note icon and its text, the same on every tab
 QUEST_CHECK = Asset(
     path=_path_, name='QUEST_CHECK',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(40, 20, 122, 58), color=(151, 168, 170)

@@ -50,7 +50,7 @@ HOME_CHECK = Asset(
 # Hub: the collect-all basket right of 建筑管理
 HOME_COLLECT = Asset(
     path=_path_, name='HOME_COLLECT',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(300, 410, 340, 450), color=(158, 142, 127)

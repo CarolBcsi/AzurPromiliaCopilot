@@ -109,7 +109,7 @@ STARLINK_CHECK = Asset(
     path=_path_, name='STARLINK_CHECK',
     search=(985, 489, 1097, 571),
     button=(1040, 510, 1074, 545),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1038, 509, 1077, 551), color=(136, 133, 121)
