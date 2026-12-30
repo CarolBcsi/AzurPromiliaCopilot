@@ -587,6 +587,7 @@ class TestCallers:
 
         monkeypatch.setattr(totem, 'shop_trade', trade)
         monkeypatch.setattr(totem, 'shop_page_shown', lambda *args: shown)
+        monkeypatch.setattr(totem, 'shop_balance', lambda read: read())
         assert totem.totem_buy() == 0
         assert TotemRecord(totem.config).complete is complete
 

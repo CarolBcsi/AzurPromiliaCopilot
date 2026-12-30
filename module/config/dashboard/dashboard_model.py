@@ -66,7 +66,17 @@ class PotionExpiring(a.DashboardAmount):
 
 
 class HomeCoin(a.DashboardAmount):
-    pass
+    AtLeast: bool = True
+    Read: a.T_DATETIME = a.DEFAULT_TIME
+    Doubt: a.T_INT_GE0 = 0
+    DoubtPage: str = ''
+    DoubtTime: a.T_DATETIME = a.DEFAULT_TIME
+    DoubtExact: bool = False
+
+
+class HomeSaleWeek(a.DashboardTotal):
+    Value: e.Annotated[int, m.Meta(ge=0, le=10000000)] = 0
+    ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'
 
 
 class HomeSatiety(a.DashboardDynamicTotal):

@@ -625,7 +625,7 @@ class Affinity(ShinyShop, PlannerScan, FieldCombat):
             logger.info(f'Nothing to buy, {budget} of {conf.WeeklySpend} left this week')
             return []
         self.shiny_goto()
-        balance = SHINY_BALANCE.ocr_single_line(self.device.image)
+        balance = self.shop_balance(lambda: SHINY_BALANCE.ocr_single_line(self.device.image))
         if balance < 0:
             logger.warning('闪亮奇珍: balance not read, buy nothing')
             return []

@@ -20,6 +20,7 @@ from tasks.home.advanced_planner import load_advanced_data
 from tasks.home.base import HomeUI, known_player_level
 from tasks.home.cook import GUIDE_GOLD_DISHES
 from tasks.home.keywords import HomeCooking, HomeOrder, HomeProduct, HomeSellPrice
+from tasks.home.purse import coins_earned
 
 # Cards of the stock panel 我的背包, two columns: name, 数量N at the top right, unit price below the name
 OCR_SALE_STOCK = Ocr((425, 175, 880, 585), name='OCR_HOME_SALE_STOCK')
@@ -347,6 +348,7 @@ class HomeSale(HomeUI):
                 continue
             used = sale_week(self.device.image, expected=expected)
             if used is not None:
+                self.config.HomeSaleWeek.set(used)
                 return used
         logger.warning('Weekly sale counter not read')
         return None
@@ -531,6 +533,8 @@ class HomeSale(HomeUI):
                 sold += 1
                 total += offers[0].proceeds
                 used += offers[0].proceeds
+                self.config.HomeSaleWeek.set(used)
+                coins_earned(self.config, offers[0].proceeds)
                 if sold >= stacks:
                     break
                 self.device.screenshot()

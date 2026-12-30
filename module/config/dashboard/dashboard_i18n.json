@@ -124,9 +124,39 @@
   },
   "HomeCoin": {
     "_info": {
-      "zh-CN": {"name": "家园币", "help": ""},
-      "en-US": {"name": "Home coins", "help": ""},
-      "ja-JP": {"name": "輝くコイン（農園通貨）", "help": ""}
+      "zh-CN": {
+        "name": "家园币",
+        "help": "在闪亮奇珍读到的数，加上之后记下的收入、减去之后的花费。没有读过闪亮奇珍，或自己动手花过，一百万以上只能读到缩写，这时是「至少有这么多」"
+      },
+      "en-US": {
+        "name": "Home coins",
+        "help": "As read at 闪亮奇珍, plus the income and minus the purchases noted since. Without such a read, or after you spent coins yourself, pages above a million only show a short form: then it is the least there is"
+      },
+      "ja-JP": {
+        "name": "輝くコイン（農園通貨）",
+        "help": "煌めく珍品で読み取った数に、その後の収入と支出を加減したものです。まだ読み取っていない場合や、ご自身でコインを使った場合、100万枚以上は省略表示しか読めないため、「少なくともこれだけある」という数になります。"
+      }
+    }
+  },
+  "HomeSaleWeek": {
+    "_info": {
+      "zh-CN": {
+        "name": "本周交易站",
+        "help": "本周货品出售拿到的家园币，每周最多 1000 万，周一 04:00 重置。订单的收入不算在内"
+      },
+      "en-US": {
+        "name": "Trading post sales",
+        "help": "Home coins from sales this week, 10 million at most, resets Monday 04:00. Orders do not count"
+      },
+      "ja-JP": {
+        "name": "今週の取引所",
+        "help": "今週の売却で得たコインの数。上限は週に1000万枚です（月曜 05:00 リセット）。オーダーの報酬は含みません。"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "本周交易站", "help": ""},
+      "en-US": {"name": "Trading post sales", "help": ""},
+      "ja-JP": {"name": "今週の取引所", "help": ""}
     }
   },
   "HomeSatiety": {

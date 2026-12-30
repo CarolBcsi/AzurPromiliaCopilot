@@ -349,6 +349,7 @@ class ConfigGenerated(AlasioConfigBase):
     Potion: "dashboard.Potion"
     PotionExpiring: "dashboard.PotionExpiring"
     HomeCoin: "dashboard.HomeCoin"
+    HomeSaleWeek: "dashboard.HomeSaleWeek"
     HomeSatiety: "dashboard.HomeSatiety"
     HomeWheat: "dashboard.HomeWheat"
     HomeEgg: "dashboard.HomeEgg"

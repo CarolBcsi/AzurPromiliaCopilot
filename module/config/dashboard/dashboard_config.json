@@ -269,6 +269,26 @@
         "ge": 0
       }
     },
+    "HomeSaleWeek": {
+      "_info": {"group": "HomeSaleWeek", "arg": "_info", "dashboard": "Total", "dashboard_color": "#caa04a"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "HomeSaleWeek",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "HomeSaleWeek",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 10000000
+      }
+    },
     "HomeSatiety": {
       "_info": {"group": "HomeSatiety", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#f08a5d"},
       "Time": {

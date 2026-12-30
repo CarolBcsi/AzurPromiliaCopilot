@@ -11,7 +11,7 @@ from module.base.server_day import SERVER_TZ, server_day
 from module.config.config_file import ConfigFile
 from module.config.texts import game_name, setting_name, task_name
 from module.explain import explain
-from module.history import DayHistory, day_start
+from module.history import BOUNDS, DayHistory, day_start
 from module.notify import text
 from module.pause import RESTART_TASKS, PauseRecord
 
@@ -19,6 +19,9 @@ from module.pause import RESTART_TASKS, PauseRecord
 MORNING = 8
 # Activity points of a day and of a week
 POINTS = 100
+# WEEKLY_SALE_CAP of tasks/home/sale.py, and the part of it from which the report says that the week is nearly full
+SALE_CAP = 10_000_000
+SALE_NEAR = 0.8
 # Counter of module.history.COUNTERS -> how the report says it
 GAIN_TEXT = {
     'dungeon': ('日常委托 {} 次', '{} commissions', 'デイリー依頼 {} 回'),
@@ -743,6 +746,32 @@ def _released(data, row, lang):
     return [out]
 
 
+def _sale_week(row, lang):
+    """
+    What the trading post took of the 10 million it takes in a week
+
+    Args:
+        row (dict): A day of DayHistory
+
+    Returns:
+        list[str]:
+    """
+    sold = (row['level'].get('sale') or [0])[0]
+    if not sold:
+        return []
+    line = text(lang, f'本周交易站 {sold:,} / {SALE_CAP:,}', f'Trading post sales this week: {sold:,} / {SALE_CAP:,}',
+                f'今週の取引所 {sold:,} / {SALE_CAP:,}')
+    if sold >= SALE_CAP:
+        line += text(lang, '，已经卖满，剩下的货等周一 04:00 重置后再卖',
+                     ', full: the rest is sold after the reset on Monday',
+                     '。上限に達しました。残りの品は月曜 05:00 のリセット後に売却します')
+    elif sold >= SALE_CAP * SALE_NEAR:
+        line += text(lang, f'，快满了，还能卖 {SALE_CAP - sold:,}，周一 04:00 重置',
+                     f', nearly full: {SALE_CAP - sold:,} more until the reset on Monday',
+                     f'。まもなく上限です。月曜 05:00 のリセットまで、あと {SALE_CAP - sold:,} 枚分売却できます')
+    return [line]
+
+
 def _home_income(day, lang):
     """
     What the homestead earned, beside what the plan of 家园循环模式 would have earned in the same hours. The plan is an
@@ -837,11 +866,18 @@ def report(config, row, lang='zh-CN', current=True, folder=None, now=None):
     owned = []
     for name, names in AMOUNT_TEXT.items():
         first, last = row['amount'].get(name, (0, 0))
-        if last:
+        least = (row.get('least') or {}).get(name, [name in BOUNDS] * 2)
+        if last and any(least):
+            # The difference of two lower bounds tells nothing
+            owned.append(text(lang, *names) + (
+                text(lang, f' 至少 {last:,}', f' at least {last:,}', f' {last:,} 以上') if least[1] else
+                text(lang, f' 现有 {last:,}', f' {last:,} now', f' 現在 {last:,}')))
+        elif last:
             owned.append(f'{text(lang, *names)} {last - first:+,}{text(lang, "（现有 ", " (now ", "（現在 ")}{last:,}'
                          f'{text(lang, "）", ")", "）")}')
     if owned:
         lines.append(text(lang, '收支：', 'Balance: ', '収支：') + text(lang, '、', ', ', '、').join(owned))
+    lines += _sale_week(row, lang)
     lines += _home_income((_side_file(config, 'home_loop', folder).get('days') or {}).get(row['day']) or {}, lang)
 
     left = undone(config, row, lang, current=current, folder=folder, now=now)

@@ -9,9 +9,10 @@ from module.config.config import Config
 from module.exception import GameStuckError
 from module.history import DayHistory, day_start, week_start
 from module.pause import PauseRecord
-from module.report import event_wait_text, report, report_of
+from module.report import SALE_CAP, event_wait_text, report, report_of
 from tasks.daily.daily_quest import DailyQuest
 from tasks.event.keywords import GameEvent
+from tasks.home.sale import WEEKLY_SALE_CAP
 from tasks.kibo.keywords import KiboSpecies
 from tasks.shop.keywords import ShopGoods
 from tests.test_message_langs import NO_JAPANESE
@@ -118,6 +119,10 @@ class TestHistory:
         assert account.history.tell('box', lambda: answers.pop(0), now=NOON) is True
         assert account.history.tell('box', lambda: answers.pop(0), now=NOON) is False
         assert account.history.tell('box', lambda: answers.pop(0), now=NOON + timedelta(days=1)) is True
+
+
+def test_cap_of_the_trading_post():
+    assert SALE_CAP == WEEKLY_SALE_CAP
 
 
 class TestReport:
@@ -386,6 +391,44 @@ class TestReport:
         content = self._report(account)[1]
         assert '家园收入：980,000 硬币，循环模式试算 1,400,000（70%，统计 24 小时）' in content
         assert '空铁矿场停工 24.0 小时：缺人手' in content and '工作室停工 6.2 小时：缺材料（空铁矿）' in content
+
+    def test_home_coins(self, account):
+        account.config.get_all_tasks = lambda: []
+
+        def day(hours, coins, least):
+            account.set(NOON + timedelta(hours=hours), HomeCoin=coins)
+            account.config.cross_set('Dashboard', 'HomeCoin', 'AtLeast', least)
+            account.done(NOON + timedelta(hours=hours))
+            return [self._report(account, now=NOON + timedelta(hours=hours), lang=lang)[1]
+                    for lang in ('zh-CN', 'en-US', 'ja-JP')]
+
+        # 15m on the board is 14 million at least, and the difference of two such numbers is none
+        assert '收支：闪亮的硬币 至少 14,000,000\n' in day(0, 14000000, True)[0]
+        zh, en, ja = day(1, 15000000, True)
+        assert '闪亮的硬币 至少 15,000,000\n' in zh and 'at least 15,000,000' in en and '15,000,000 以上' in ja
+        assert '闪亮的硬币 现有 15,479,000\n' in day(2, 15479000, False)[0]
+        # From the next day on both ends are known
+        assert '闪亮的硬币 +2,754,103（现有 18,233,103）' in day(24, 18233103, False)[0]
+
+    def test_home_coins_of_an_older_version(self, account):
+        account.config.get_all_tasks = lambda: []
+        row = {**account.history.today(NOON), 'amount': {'coin': [12000000, 15000000], 'uni': [1, 3]}}
+        del row['least']
+        lines = '\n'.join(report(account.config, row, 'zh-CN', folder=account.folder, now=NOON)[1])
+        assert '收支：尤尼 +2（现有 3）、闪亮的硬币 至少 15,000,000\n' in lines
+
+    @pytest.mark.parametrize('sold, note', [
+        (7321551, ''), (8100000, '，快满了，还能卖 1,900,000，周一 04:00 重置'),
+        (10000000, '，已经卖满，剩下的货等周一 04:00 重置后再卖')])
+    def test_week_of_the_trading_post(self, account, sold, note):
+        account.config.get_all_tasks = lambda: []
+        account.set(NOON, HomeSaleWeek=sold)
+        account.done(NOON)
+        assert f'本周交易站 {sold:,} / 10,000,000{note}\n' in self._report(account)[1]
+        assert f'Trading post sales this week: {sold:,} / 10,000,000' in self._report(account, lang='en-US')[1]
+        # On Monday the number is of last week until the next visit
+        account.done(NOON + timedelta(days=6))
+        assert '交易站' not in self._report(account, now=NOON + timedelta(days=6))[1]
 
     def test_released_kibo(self, account):
         account.config.get_all_tasks = lambda: []

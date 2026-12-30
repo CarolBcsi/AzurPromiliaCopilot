@@ -155,9 +155,10 @@ class SoldOut(ShopMemory):
         "full": unix time, "sold": {goods id: unix time}, "gone": [goods id], "missed": {goods id: unix time},
         "above": [goods id]
 
-    `sold` is a periodic goods with 已售罄 on its card. Every other sign may be a misreading: a permanent goods with 0
-    left, one that is not in the list (the usual end of a permanent one), a limit of 0 without 已售罄. That is `missed`
-    on the first day and `gone`, or `sold` for a periodic one, when another game day shows it again.
+    `sold` is a periodic goods with 已售罄 on its card, or one APC bought to its limit. Every other sign may be a
+    misreading: a permanent goods with 0 left, one that is not in the list (the usual end of a permanent one), a limit
+    of 0 without 已售罄. That is `missed` on the first day and `gone`, or `sold` for a periodic one, when another game
+    day shows it again.
     `above` are goods that were locked or not in the list, above the level. They are left out only on a day the level
     was read, it may have risen since.
 
@@ -196,11 +197,12 @@ class SoldOut(ShopMemory):
                        for name in ('gone', 'above'))
         return [*self._sold(), *gone, *(g for g in above if 0 < self.today < g.player_level)]
 
-    def learn(self, cards, absent):
+    def learn(self, cards, absent, emptied=()):
         """
         Args:
             cards (dict[ShopGoods, ShopCard]): shop_scan()
             absent (list[ShopGoods]): Goods that are provably not in the list
+            emptied (list[ShopGoods]): Goods bought to their limit since the cards were read
         """
         now = time.time()
         sold = self._sold()
@@ -243,5 +245,7 @@ class SoldOut(ShopMemory):
                     gone.add(goods.id)
                 else:
                     sold[goods] = now
+        # A permanent one leaves the list, the next scans see that
+        sold.update({goods: now for goods in emptied if goods.period != 'permanent'})
         self.save(full=self.data['full'] if self.known else now, sold={str(g.id): t for g, t in sold.items()},
                   gone=sorted(gone), missed={str(ident): t for ident, t in missed.items()}, above=sorted(above))

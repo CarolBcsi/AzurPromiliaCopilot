@@ -25,7 +25,8 @@ from tasks.codex.record import CodexRecord
 from tasks.shop.keywords import ShopGoods
 from tasks.shop.memory import is_refreshed
 from tasks.shop.planner import (
-    FILTER_DEFAULT, GACHA, NextStock, Offer, filter_wanted, goods_class, plan_purchase, plan_reasons, still_short)
+    FILTER_DEFAULT, GACHA, NextStock, Offer, coins_above, filter_wanted, goods_class, plan_purchase, plan_reasons,
+    still_short)
 from tasks.shop.ui import PLACE_ERROR, PriceOcr, ShopCard, ShopUI, parse_price, same_goods, shop_offers
 
 
@@ -158,6 +159,8 @@ class ShopClerk(ShopUI):
     # scan proves that they are not in the list, see shop_scan_whole()
     shop_read = None
     shop_unseen = ()
+    # Goods the last trade bought to their limit
+    shop_emptied = ()
     shop_whole = False
 
     def shop_balance(self, read, timeout=4):
@@ -677,7 +680,8 @@ class ShopClerk(ShopUI):
             hold (list[ShopGoods]): Goods the currency is kept for while they are locked, see shop_hold()
             sold (list[ShopGoods]): Goods known to be sold out or out of reach, they are not looked for
             early (bool): With `save`, stop the scan once what is bought and saved for is read
-            also (list[ShopGoods]): Goods for `rest`, read in the same scan. Not among `buyable`
+            also (list[ShopGoods]): Goods for `rest`, read in the same scan. The plan buys none of them: they are not
+                among `buyable`, or cost more than there is to spend
             rest (callable | None): (cards, plan, budget) -> list[tuple[ShopGoods, int]], purchases of `also` next to
                 the plan, `budget` is the one of the plan
             **plan_kwargs: plan_purchase()
@@ -695,6 +699,7 @@ class ShopClerk(ShopUI):
         self.shop_held = []
         self.shop_read = None
         self.shop_unseen = []
+        self.shop_emptied = []
         self.shop_whole = False
         if 'kibo_wants' not in plan_kwargs or 'egg_priority' not in plan_kwargs:
             wants, eggs = self._kibo_planner_shop_hints()
@@ -719,7 +724,8 @@ class ShopClerk(ShopUI):
             return min(cost, stock.kept((1, stock.filter.growth))) if tuple(goods.item[:2]) in growth else cost
         affordable = [
             g for g in wanted
-            if g.price <= spendable - kept(g) and (budget is None or goods_class(g) == GACHA or g.price <= budget)
+            if g.price <= spendable - kept(g) and (budget is None or goods_class(g) == GACHA or g.price <= budget
+                                                   or coins_above(g, balance, plan_kwargs.get('above')))
         ]
         if affordable:
             # The others wait for the price of the egg, so it has to be seen
@@ -881,6 +887,8 @@ class ShopClerk(ShopUI):
                 logger.warning(f'{goods.cn}({goods.id}): not told if it was bought, no more purchases in this shop now')
                 break
             bought.append((goods, count))
+            if count == card.left > 0 and not has_twin(card.goods, candidates):
+                self.shop_emptied.append(card.goods)
             self.shop_spent += goods.price * count
             if count > 0 and book is not None:
                 book(goods, count)

@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -6,11 +7,17 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from module.config.config import Config
+from tasks.affinity.affinity import Affinity
 from tasks.home.home import Home
+from tasks.home.purse import coins_counted
 from tasks.home.totem import (
     OCR_TOTEM_COINS, OCR_TOTEM_COST, OCR_TOTEM_TITLE, TotemRecord, parse_cost, parse_title, totem_goods, totem_steps)
+from tasks.shop.keywords import Shop_200025
+from tasks.shop.shiny import SHINY_BALANCE
 from tests.sim import SimDevice
 
+GIFTS = Shop_200025.goods[:1]
+GIFT_CAPS = {('common_item', GIFTS[0].item[1]): 1}
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -151,6 +158,54 @@ class TestPress:
         assert record.found[140002][2] == (3 if read else 1)
 
 
+class TestCoins:
+    RECORD = {140002: (0., 0., 1)}
+
+    @pytest.fixture
+    def main(self, clock, monkeypatch):
+        main = Home(Config('template'), device=Dialog(clock))
+        record = TotemRecord.__new__(TotemRecord)
+        record.readonly, record.found, record.searched = True, dict(self.RECORD), []
+        record.complete, record.surveyed, record.dense = False, True, True
+        monkeypatch.setattr('tasks.home.totem.TotemRecord', lambda config: record)
+        monkeypatch.setattr('tasks.home.totem.PlaceMemory', lambda config: SimpleNamespace(placed=[]))
+        monkeypatch.setattr('tasks.home.totem.team_stats', lambda config: {53})
+        return main
+
+    def test_walk_is_not_repeated(self, main, monkeypatch):
+        # 3.9 million on the dashboard, 2.5 of them spent by hand: one walk tells, the next visits stay at home
+        monkeypatch.setattr(OCR_TOTEM_TITLE, 'ocr_single_line', lambda im: '风语图腾·Lv1')
+        monkeypatch.setattr(OCR_TOTEM_COST, 'ocr_single_line', lambda im: '10000')
+        monkeypatch.setattr(OCR_TOTEM_COINS, 'ocr_single_line', lambda im: OCR_TOTEM_COINS.format_result('1m'))
+        main.config.HomeTotem.Upgrade = True
+        main.config.HomeTotem.MaxCost = 20000
+        main.shop_reserve = lambda: 1_500_000
+        walks = []
+        main.scene_enter = main.scene_leave = main.totem_close = lambda: None
+        main.world_goto = lambda *a, **k: walks.append(a) or True
+        main.totem_open = lambda: main.device.screenshot() is not None and (140002, 1)
+        coins_counted(main.config, 3_900_000)
+        assert [main.totem_scene() for _ in range(3)] == [0, 0, 0] and len(walks) == 1
+        assert main.config.HomeCoin.Value == 1_000_000 and main.config.HomeCoin.AtLeast
+
+    def test_balance_of_two_frames(self, main, monkeypatch):
+        # 5.479m for 15.479m on one frame, before the totems and before the gifts
+        given = []
+        main.shiny_goto = lambda: None
+        main.shop_trade = lambda grid, dialog, goods, balance, **kwargs: given.append(balance) or []
+        main.shop_page_shown = lambda *args: False
+        for buy in (main.totem_buy, lambda: Affinity.affinity_buy(gifts, record)):
+            reads = iter([5_479_000] + [15_479_000] * 9)
+            monkeypatch.setattr(SHINY_BALANCE, 'ocr_single_line', lambda im, r=reads: next(r))
+            gifts = Affinity(Config('template', task='Affinity'), device=main.device)
+            gifts.shiny_goto, gifts.shop_trade = main.shiny_goto, main.shop_trade
+            monkeypatch.setattr(type(gifts.config.AffinitySpent), 'update', lambda self: None)
+            record = SimpleNamespace(states=dict, stock={}, bought={})
+            monkeypatch.setattr('tasks.affinity.affinity.plan_buy', lambda *args: (GIFTS, GIFT_CAPS))
+            buy()
+        assert given == [15_479_000] * 2
+
+
 class TestBar:
     @image('home/scene_bar_two.webp')
     def test_two(self, main: Home):
@@ -248,7 +303,7 @@ class TestSurveyDue:
         # 12-21: ~904k coins under the ~1.6M of the reserves, no walk for positions that buy nothing
         main, record = self.main(904482, found=3)
         assert not main.totem_survey_due(record, 1_600_000)
-        main, record = self.main(1_700_000, found=3)
+        main, record = self.main(3_700_000, found=3)
         assert main.totem_survey_due(record, 1_600_000)
 
     def test_done(self):

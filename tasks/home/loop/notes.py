@@ -23,14 +23,12 @@ from tasks.home.loop.economy import BASE_SATIETY
 from tasks.home.loop.gather import gathering_placed, labour_gaps, main_good, ranch_worth
 from tasks.home.loop.plan import HomeParams, horizon_hours, loop_plan, raw_goods, station_goods, station_recipes
 from tasks.home.loop.state import HomeState, key_of
-from tasks.home.order import ORDER_RANKS, ORDER_SUBMIT_DY
+from tasks.home.order import ORDER_RANKS, order_income
 
 # The tasks whose Enable of the scheduler decides about a station: the player's switches stay in force
 STATION_TASKS = {2014: 'HomeMill', 10001: 'HomeCook', 2027: 'HomeCook'}
 MILL, COOKING_POT = 2014, 10001
 HATCHERY = 3023
-# currency id of the home coins
-HOME_COIN = 103
 
 
 def loop_mode(config):
@@ -468,30 +466,19 @@ class HomeLoopNotes:
 
     def get_order_coin(self, *args, **kwargs):
         coin = super().get_order_coin(*args, **kwargs)
-        if self.loop_state is not None and coin is not None:
+        if self.loop_state is not None and coin:
             self.loop_state.note_count('coin', coin, due=600000)
         return coin
 
     def order_submit_one(self, button):
         # the income is summed from what the pages say of each order and sale: from a million on the balance shows 1m,
         # so it tells no rise
-        order = None if self.loop_state is None else self.loop_order(button)
         done = super().order_submit_one(button)
-        if done and order is not None:
-            self.loop_income += sum(amount for _, item, amount in order.reward if item == HOME_COIN)
+        order = self.order_handed
+        if done and order is not None and self.loop_state is not None:
+            self.loop_income += order_income(order)
             self.loop_handed.update(by_base({key_of(ref): ref[2] for ref in order.needs}))
         return done
-
-    def loop_order(self, button):
-        """
-        Returns:
-            HomeOrder | None: The order of a 提交订单 button, None if its card is not read
-        """
-        for x, y, order, _, _ in self.order_cards():
-            if abs(button.area[0] - x) <= 12 and abs(button.area[1] - y - ORDER_SUBMIT_DY) <= 12:
-                return order
-        logger.warning('The order handed in is not read, its coins and pieces are missing in the record')
-        return None
 
     def sale_one(self, offer, used):
         sold = super().sale_one(offer, used)

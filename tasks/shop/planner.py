@@ -487,6 +487,21 @@ def missing_egg_slot(shop_filter):
     return min([slot, *places(('eggs',))]) - 0.5
 
 
+def coins_above(goods, balance, above):
+    """
+    Args:
+        goods (ShopGoods):
+        balance (int): What is left of the currency
+        above (int | None): plan_purchase()
+
+    Returns:
+        int: How many of the goods the coins above that pay, 0 of goods that come back every week or month
+    """
+    if above is None or goods.period != 'permanent' or goods.price <= 0 or goods_class(goods) == GACHA:
+        return 0
+    return max(balance - above, 0) // goods.price
+
+
 @dataclass
 class Offer:
     """A good on screen and what is left to buy of it this period"""
@@ -496,7 +511,8 @@ class Offer:
 
 def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, level=999, reserve=0, budget=None,
                   expensive=False, record=None, labour=LABOUR_PRIORITY, kibo_wants=None, egg_priority=None,
-                  caps=None, worth=None, save=False, keep=None, needs=(), enough=None, stop=None, missing_eggs=()):
+                  caps=None, worth=None, save=False, keep=None, needs=(), enough=None, stop=None, missing_eggs=(),
+                  above=None):
     """
     Args:
         offers (list[Offer]): Goods in the shop and the purchases left
@@ -528,6 +544,7 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         stop (list[ShopGoods] | None): Gets the goods it saves for, they are not logged then
         missing_eggs (list[ShopGoods]): Eggs that can hatch a species never star-linked, the best first. One of the
             first that is on sale is bought before the fillers, whatever the filter; without the money for it they wait
+        above (int | None): Coins above this buy goods with a permanent limit without the budget, None for no such coins
 
     Returns:
         list[tuple[ShopGoods, int]]: (goods, how many) in the order to buy
@@ -636,8 +653,10 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         egg = goods == missing_egg and len(key) == 2
         purse = max(money - (stock.cost if egg else stock.kept(key[:2])), 0)
         afford = purse // price if price > 0 else cap
+        # Paid by the coins above, not by the budget
+        free = coins_above(goods, money + reserve, above)
         if not gacha and spend is not None:
-            afford = min(afford, spend // price if price > 0 else cap)
+            afford = min(afford, free + spend // price if price > 0 else cap)
         count = min(cap, afford)
         item = tuple(goods.item[:2])
         want, value = worth.get(item, (item, 1))
@@ -664,7 +683,7 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         if want in wants:
             wants[want] = max(wants[want] - count * value, 0)
         if not gacha and spend is not None:
-            spend -= count * price
+            spend -= max(count - free, 0) * price
     return list(counts.items())
 
 
