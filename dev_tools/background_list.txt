@@ -516,7 +516,6 @@ weak tasks/base/guide.py:is_dimmed the black night scene is taken for a dimmed p
 weak tasks/combat/controller.py:count_elemental_marks 7 on purple flowers: a joint skill is pressed too early, seconds
 weak tasks/kibo/catch.py:KiboCatchUI.is_rate_shown not on a pale sky; LOCK_BONUS beside it is the second sign
 weak tasks/kibo/shiny.py:plate_name_width on a light scene the name is too wide: not a plain one for sure, so nothing hits it
-weak tasks/kibo/special_catch.py:rare_name_width on a light scene the name is too wide: not a plain one for sure, so nothing hits it
 
 # measured: looks at things over the scene, compared with what is on real screenshots of many places, in the note
 measured tasks/abyss/abyss.py:AbyssUI.abyss_card_stars 161 of 161 cards right, 0 to 3 stars; nothing told on 19 of a page still fading in

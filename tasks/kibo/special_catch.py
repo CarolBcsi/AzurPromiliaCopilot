@@ -51,10 +51,9 @@ from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MINIMAP_SIMILARITY, SpecialMarker, marker_bearing,
     marker_over_crosshair, marker_turn, minimap_special, rare_markers, special_markers)
 from tasks.kibo.name_votes import ASIDE, NameVotes
-from tasks.kibo.plate import PLATE_BODY, KiboPlate, guard_plates, has_label, plate_scale
+from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_scale
 from tasks.kibo.rare_record import EMPTY_TRIES, RARE_WEEK, RareRecord, rare_week_caught
-from tasks.kibo.shiny import (
-    PLATE_GLYPH_PX, PLATE_NAME_OFFSET, WORD_SECONDS, is_shiny_name, plate_kibo, plate_name, plate_width, plate_word)
+from tasks.kibo.shiny import WORD_SECONDS, is_shiny_name, plate_kibo, plate_name, plate_rare
 from tasks.kibo.special import (
     ENDS_ALL, FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, is_special_left, special_kind,
     special_left_add, special_left_forget, special_reaction, special_where, species_cut)
@@ -269,9 +268,6 @@ RARE_SETTLE_SECONDS = 0.6
 RARE_SETTLE_LIMIT = 5.
 # A mark this close to a place of the data is its kibo, metres
 RARE_SPOT_METRES = 60.
-# Luma of the letters of its name, and the widest gap between two of them, px
-RARE_NAME_WHITE = 130
-RARE_NAME_GAP = 6
 # So many aims in a row that ended too far off for its plate lead her nearer, the next one round it as any other
 RARE_NEARER = 2
 # The body of a 珍迹 kibo from the icon of its plate, px, and how much lower a plate of twice the size has it. Its plate
@@ -298,11 +294,12 @@ RARE_STEP_VIEW = 30.
 RARE_STEP_WAYS = 3
 RARE_STEPS = 6
 RARE_ROAM = 20.
-# Seconds for its plate, whose turn may be the marker's, seconds of looks that prove it alone, over which every marker
-# and plate has its turn, and px from the middle of what is hit
+# Seconds for its plate to be read, and px from the middle of what is hit
 RARE_PLATE_SECONDS = 6.
-RARE_ALONE_SECONDS = 2.
 RARE_HIT_REACH = 200
+# Where its own 「Lv.」 begins from the icon and how far off that, px on a plate of normal size (30 to 37 on 56
+# plates of both servers), and how far its middle is above or below
+RARE_LABEL = (-33, 8, 9)
 # Metres for a hit after one that reached nothing
 RARE_HIT_METRES = 4.
 # The level above an HP bar, from its upper left corner, px. That of an elite stands farther right, between two icons
@@ -339,9 +336,9 @@ class RareSign:
     side: str = ''
     distance: int = RARE_PLATE_METRES
 
-    # Width of the name, px of a plate of normal size, and the size of this one
-    width: int = 0
     scale: float = 1.
+    # Why it is no plain one for sure, plate_rare(). Looked at only where something may be hit
+    why: str = 'text'
 
     @property
     def place(self):
@@ -354,11 +351,8 @@ class RareSign:
 
     @property
     def is_plain(self):
-        """If it surely has no 异色 / 闪光 / 星彩 tag: nothing but the name was read, and it is no wider than that"""
-        # The letters of JP are narrower (NAME_GLYPH_JP): 「モフリーネ」 measured 22 px, 24 are asked for here (12-29).
-        # Left so on purpose: a hit hangs on this, and on JP both 珍迹 kibo were caught by cards alone
-        glyphs = len(self.name) * PLATE_GLYPH_PX
-        return is_rare_plain(self.name) and glyphs * 0.6 <= self.width <= glyphs + PLATE_GLYPH_PX
+        """If it surely has no 异色 / 闪光 / 星彩 tag: nothing but its name in the middle, and no SPECIAL above it"""
+        return not self.why
 
 
 def way_left(before, metres_before, here, metres, bearing):
@@ -474,28 +468,19 @@ def rare_height(plane, position):
     return min(near)[1] if near and min(near)[0] <= RARE_SPOT_METRES else None
 
 
-def is_rare_plain(name):
+def is_label_of(label, sign):
     """
-    Returns:
-        bool: If the text is the name of a 珍迹 kibo and nothing else, not 「色星云伊欧」 with a part of a tag
-    """
-    return bool(name) and any(name in (KiboSpecies.instances[i].cn, KiboSpecies.instances[i].jp) for i in RARE_SPECIES)
+    Args:
+        label (Label): Of read_labels()
+        sign (RareSign): A plate, in its true size
 
-
-def rare_name_width(image, plate):
-    """
     Returns:
-        int: Width of the name under a plate, px of a plate of normal size: 29-33 for four letters. The scene left of
-            it can be as bright, so it ends at the first gap wider than one between letters
+        bool: If it is the 「Lv.」 of that plate, left of its icon
     """
-    x, y = plate.icon
-    dx1, dy1, dx2, dy2 = (int(round(d * plate.scale)) for d in PLATE_NAME_OFFSET)
-    name = image[max(y + dy1, 0):y + dy2, max(x + dx1, 0):x + dx2]
-    columns = np.flatnonzero((name.min(axis=2) >= RARE_NAME_WHITE).sum(axis=0) >= 2)
-    if not len(columns):
-        return 0
-    gaps = np.flatnonzero(np.diff(columns) > RARE_NAME_GAP * plate.scale)
-    return plate_width(int(columns[-1] - columns[gaps[-1] + 1 if len(gaps) else 0] + 1), plate)
+    left, aside, half = RARE_LABEL
+    x, y = sign.point
+    return abs(label.x - x - left * sign.scale) <= aside * sign.scale \
+        and abs(label.y + label.h / 2 - y) <= half * sign.scale
 
 
 def is_rare_part(name):
@@ -565,15 +550,25 @@ def rare_plates(image, hit=True):
     """
     Args:
         image: Screenshot, RGB
-        hit (bool): If something may be hit by it: the name has to be read right then, else is_rare_plate() is enough
+        hit (bool): If something may be hit by it: `why` tells if it is plain, and each plate with a tag or SPECIAL is
+            a sign too
 
     Returns:
         list[RareSign]: Plates with the name of a 珍迹 kibo, tagged or not
     """
-    return [RareSign(plate.icon, rare_body(plate), plate_name(image, plate), width=rare_name_width(image, plate),
-                     scale=plate.scale)
-            for plate in guard_plates(image) if has_label(image, plate)
-            and (is_rare_part(plate_name(image, plate)) if hit else is_rare_plate(image, plate))]
+    signs = []
+    for plate in guard_plates(image):
+        if not has_label(image, plate):
+            continue
+        text, (name, why) = plate_name(image, plate), plate_rare(image, plate) if hit else ('', 'text')
+        if is_shiny_name(text):
+            why = 'special'
+        if why in ('', 'special') or is_rare_plate(image, plate):
+            if hit:
+                # One found by its icon has the size of a far one whatever its size is
+                plate = replace(plate, scale=plate_scale(image, plate) or plate.scale)
+            signs.append(RareSign(plate.icon, rare_body(plate), name or text, scale=plate.scale, why=why))
+    return signs
 
 
 class SpecialSeen(Exception):
@@ -3299,12 +3294,14 @@ class SpecialKiboCatch(EliteWeaken):
             image = self.device.image
             for sign in rare_plates(image, hit=False):
                 self._rare_level = self.rare_sign_level(sign) or self._rare_level
-                why = f'read as {sign.name!r}, {sign.width} wide'
             signs = rare_plates(image)
-            if not all(sign.is_plain for sign in signs):
-                break
             for sign in signs:
-                level = self.rare_sign_level(sign)
+                why = f'read as {sign.name!r}, {sign.why or "plain"}'
+            if any(sign.why == 'special' for sign in signs):
+                break
+            # A look that tells nothing does not count
+            if len(signs) == 1 and signs[0].is_plain:
+                level = self.rare_sign_level(signs[0])
                 if level:
                     self._rare_level = level
                     return level
@@ -3404,50 +3401,60 @@ class SpecialKiboCatch(EliteWeaken):
     def rare_alone(self):
         """
         Returns:
-            bool: If a hit can only be at the 珍迹 kibo. Before the first one: its own sign ahead, no HP bar and no
-                special kibo on any look, and its plain name on two WORD_SECONDS apart. After it: its HP bar and no
-                second one. Never a level tag of anything else
+            bool: If a hit can only be at the 珍迹 kibo. Before the first one: no HP bar, no special kibo, no tag and no
+                SPECIAL on any look, and its plain name on two WORD_SECONDS apart, ahead on the last one. A look at a
+                part of the name or at something light above it does not count. After it: its HP bar and no second one.
+                Never a level tag of anything else
         """
         if self._rare_share:
             bar = None if self.special_near() else self.rare_bar()
             return bar is not None and self.rare_labels(bar)
-        ahead, first = False, None
-        watched = Timer(RARE_ALONE_SECONDS).start()
+        first, why = None, 'no plate of it'
         for _ in self.loop(timeout=RARE_PLATE_SECONDS, skip_first=False):
             image = self.device.image
             if self.special_near() or enemy_bars(image):
-                return False
+                why = 'a special kibo or an HP bar'
+                break
             plates = rare_plates(image)
-            if not all(sign.is_plain for sign in plates):
-                return False
-            if any(plate_word(image, KiboPlate(sign.point, 1., sign.scale)) for sign in plates):
-                return False
+            if any(sign.why == 'special' for sign in plates):
+                why = 'a tag or SPECIAL'
+                break
             shown = getattr(self.device, 'frame_time', None) or time.time()
             if len(plates) > 1:
                 # One of them only has that name. Which one was there before is not known
-                first = None
-            elif plates and first is None:
+                first, why = None, 'two plates'
+                continue
+            if not plates:
+                continue
+            if not plates[0].is_plain:
+                why = f'{plates[0].name!r}, {plates[0].why}'
+                continue
+            if first is None:
                 first = shown
-            signs = self.sign_markers() or plates
-            if signs:
-                ahead = any(not sign.side and abs(sign.point[0] - 640) <= RARE_HIT_REACH for sign in signs)
             # The word above it may still come. No other plate has that name, so wherever it walked meanwhile it is the
             # same one: from its first plain look to this one
-            if watched.reached() and len(plates) == 1 and shown - first >= WORD_SECONDS:
-                return ahead and self.rare_labels()
+            if shown - first < WORD_SECONDS:
+                why = 'seen once'
+            elif abs(plates[0].point[0] - 640) > RARE_HIT_REACH:
+                why = 'aside'
+            elif self.rare_labels(sign=plates[0]):
+                return True
+            else:
+                why = 'something else has a level'
+        logger.info(f'[RareWeaken] not told for sure: {why}')
         return False
 
-    def rare_labels(self, bar=None):
+    def rare_labels(self, bar=None, sign=None):
         """
         Args:
             bar (EnemyBar | None): Its own HP bar, with a level above it
+            sign (RareSign | None): Its own plate, a plain one
 
         Returns:
             bool: If every level tag on screen is its own. The 火岩灵 next to it have one without the icon of a kibo
         """
-        return all(is_rare_plain(label.name)
-                   or bar is not None and abs(label.x - bar.x) <= 40 and 0 <= bar.y - label.y <= 40
-                   for label in read_labels(self.device.image))
+        return all(bar is not None and abs(label.x - bar.x) <= 40 and 0 <= bar.y - label.y <= 40
+                   or sign is not None and is_label_of(label, sign) for label in read_labels(self.device.image))
 
     def rare_settled(self, seconds):
         """

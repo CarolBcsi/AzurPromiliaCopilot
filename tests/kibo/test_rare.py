@@ -579,8 +579,7 @@ class TestFrames:
         assert len(rare_markers(image)) == markers and not special_markers(image)
         found = rare_plates(image)
         assert len(found) == plates
-        # The rate covers the end of the name under a lock: enough to aim at, not to hit
-        assert all(sign.is_plain is ('lock' not in name) for sign in found)
+        assert all(sign.is_plain for sign in found)
 
     def test_lock(self):
         image = load('rare_lock_marker')
@@ -673,16 +672,18 @@ class TestGuard:
     @pytest.fixture(autouse=True)
     def seen(self, monkeypatch):
         """Plates (name, icon) and bars on screen, the level above the bars"""
-        seen = SimpleNamespace(plates=[], bars=[], level='Lv.45', markers=[], labels=[], width=0)
-        plate = lambda name, icon: SimpleNamespace(  # noqa: E731
-            name=name, icon=icon, body=(icon[0], icon[1] + 60), scale=1.)
+        seen = SimpleNamespace(plates=[], bars=[], level='Lv.45', markers=[], labels=[], why='')
+        plate = lambda name, icon: KiboPlate(icon, 1., 1., name=name)  # noqa: E731
         monkeypatch.setattr(special_catch, 'guard_plates', lambda image: [plate(*row) for row in seen.plates])
         monkeypatch.setattr(special_catch, 'has_label', lambda image, plate: True)
         monkeypatch.setattr(special_catch, 'plate_name', lambda image, plate: plate.name)
-        monkeypatch.setattr(special_catch, 'rare_name_width', lambda image, plate: seen.width or 8 * len(plate.name))
+        monkeypatch.setattr(special_catch, 'plate_scale', lambda image, plate: plate.scale)
+        monkeypatch.setattr(special_catch, 'plate_rare', lambda image, plate: (
+            plate.name, seen.why if plate.name == '星云伊欧' else 'text'))
         monkeypatch.setattr(special_catch, 'enemy_bars', lambda image: [EnemyBar(*bar) for bar in seen.bars])
         monkeypatch.setattr(special_catch, 'read_labels', lambda image: [
-            SimpleNamespace(name=name, x=x, y=y) for name, (x, y) in seen.plates + seen.labels])
+            SimpleNamespace(name=name, x=x, y=y, h=16) for name, (x, y) in seen.labels + [
+                (name, (x - 33, y - 8)) for name, (x, y) in seen.plates]])
         monkeypatch.setattr(special_catch, 'rare_markers', lambda image: seen.markers)
         monkeypatch.setattr(special_catch, 'marker_over_crosshair', lambda image, rare: None)
         monkeypatch.setattr(special_catch.Ocr, 'ocr_single_line', lambda self, image: seen.level)
@@ -735,14 +736,43 @@ class TestGuard:
             start.append(main.device.frame_time)
             seen.plates = plates(start[-1] - start[0])
 
-        main.tick, main.rare_labels = later, lambda *args: True
+        main.tick, main.rare_labels = later, lambda *args, **kwargs: True
         assert main.rare_alone() is (waited is not None)
         assert waited is None or start[-1] - start[0] == pytest.approx(waited, abs=.11)
 
-    def test_tag_unread(self, main, seen):
-        """Only the name was read, but the letters on the screen are two more"""
-        seen.plates, seen.width = [('星云伊欧', (640, 300))], 48
+    @pytest.mark.parametrize('why', ['place', 'word', 'text', 'icon', 'special'])
+    def test_not_sure(self, main, seen, why):
+        """The letters on the screen are more than its name, or something may be above it"""
+        seen.plates, seen.why = [('星云伊欧', (640, 300))], why
         assert not main.rare_alone() and main.rare_level() == 0
+
+    @pytest.mark.parametrize('why, ends', [('word', False), ('text', False), ('place', False), ('special', True)])
+    def test_a_look_that_tells_nothing_does_not_count(self, main, seen, why, ends):
+        """JP 12-29: 1 of 24 looks for a hit got past them, each doubt ended it"""
+        tick, start = main.tick, []
+        seen.plates = [('星云伊欧', (640, 300))]
+
+        def later():
+            tick()
+            start.append(main.device.frame_time)
+            seen.why = why if .5 < start[-1] - start[0] < 2.5 else ''
+
+        main.tick = later
+        assert main.rare_alone() is not ends
+        assert start[-1] - start[0] == pytest.approx(.6 if ends else 2.5, abs=.11)
+        start.clear()
+        # No level comes of such a look either
+        main.tick = lambda: (later(), setattr(seen, 'why', why if start[-1] - start[0] < 1. else ''))
+        assert main.rare_level() == (0 if ends else 45)
+
+    def test_the_level_of_something_else(self, main, seen):
+        """Its name can be unread there, it is told by its place. The same name at another place is another one"""
+        seen.plates = [('星云伊欧', (640, 300))]
+        seen.labels = [('', (608, 293))]
+        assert main.rare_alone()
+        for label in (('星云伊欧', (700, 293)), ('', (608, 330))):
+            seen.labels = [label]
+            assert not main.rare_alone()
 
     def test_plain_on_two_frames(self, main, seen):
         """Its marker alone tells nothing about a tag"""
@@ -806,12 +836,11 @@ class TestGuard:
         assert main.rare_level() == 0, 'a tag: cards only'
         assert main.rare_beatable() is None and main._rare_level == 45, 'its bar is told by it'
 
-    @pytest.mark.parametrize('name, width', [('礼ュリ', 40), ('モフリーネ', 22)])
-    def test_level_of_a_name_not_read_right(self, main, seen, monkeypatch, name, width):
+    @pytest.mark.parametrize('name, why', [('礼ュリ', 'text'), ('モフリーネ', 'place')])
+    def test_level_of_a_name_not_read_right(self, main, seen, monkeypatch, name, why):
         """JP 12-29: no level, so its bar would not have been known after a card hit it"""
-        sign = RareSign((640, 300), (620, 370), name, width=width)
-        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: (
-            [sign] if not hit or special_catch.is_rare_part(name) else []))
+        sign = RareSign((640, 300), (620, 370), name, why=why)
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [sign])
         main._rare_level, seen.level = 0, 'Lv.55'
         assert main.rare_level() == 0 and main.rare_beatable() is None and main._rare_level == 55
         monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [])
@@ -821,9 +850,9 @@ class TestGuard:
         assert main.rare_beatable() is None and main._rare_level == 0
 
     def test_sign(self):
-        assert RareSign((0, 0), (0, 0), '星云伊欧', width=29).is_plain
-        assert not RareSign((0, 0), (0, 0), '星云伊欧', width=46).is_plain
-        assert not RareSign((0, 0), (0, 0), '星彩星云伊欧', width=46).is_plain and not RareSign((0, 0), (0, 0)).is_plain
+        assert RareSign((0, 0), (0, 0), '星云伊欧', why='').is_plain
+        assert not RareSign((0, 0), (0, 0), '星云伊欧', why='word').is_plain
+        assert not RareSign((0, 0), (0, 0), '星云伊欧').is_plain, 'not looked at'
 
 
 class TestNameSign:
@@ -856,18 +885,15 @@ class TestNameSign:
         set_game_lang('jp')
         try:
             found, = special_catch.guard_plates(image)
-            assert special_catch.is_rare_plate(image, found) is known and not rare_plates(image)
+            assert special_catch.is_rare_plate(image, found) is known
+            assert [sign.is_plain for sign in rare_plates(image)] == [True] * known
             assert len(rare_plates(image, hit=False)) == known
         finally:
             set_game_lang(before)
 
-    def test_narrow_letters_are_not_hit(self):
-        # JP: on purpose, see is_plain
-        assert not RareSign((0, 0), (0, 0), 'モフリーネ', width=22).is_plain
-        assert RareSign((0, 0), (0, 0), 'モフリーネ', width=36).is_plain
-
     def test_nothing_is_hit_by_it(self, plate):
-        assert not self.signs(hit=True) and not len(rare_plates(np.zeros((720, 1280, 3), np.uint8)))
+        assert self.signs(hit=True) == 1
+        assert not any(sign.is_plain for sign in rare_plates(np.zeros((720, 1280, 3), np.uint8)))
 
     @pytest.mark.parametrize('kibo', ['', 'キノカ', 'シュネルフ'])
     def test_another_one(self, plate, kibo):
@@ -877,7 +903,7 @@ class TestNameSign:
     def test_one_letter_wrong(self, plate):
         # The owner's account 12-28, and nothing is read again there
         plate.lang, plate.name = 'cn', '城心布里尼'
-        assert self.signs(hit=False) == 1 and not self.signs(hit=True)
+        assert self.signs(hit=False) == 1
         plate.name = '礼ュリ'
         assert not self.signs(hit=False)
 
@@ -929,7 +955,7 @@ class TestStepOff:
 
     @staticmethod
     def sign(x, scale):
-        return RareSign((x, 290), (x, 400), '绒心布里尼', width=40, scale=scale)
+        return RareSign((x, 290), (x, 400), '绒心布里尼', scale=scale)
 
     @pytest.mark.parametrize('x, scale', [
         # As measured before the empty aims
