@@ -1367,6 +1367,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     return SKIP
             if hasattr(self, '_aim_at_puzzle_target'):
                 self._aim_at_puzzle_target(SimpleNamespace(position=(g_pos[0], g_pos[1])))
+            if self.field_cast_held():
+                return SKIP
             if hasattr(self.device, 'click'):
                 self.device.click(FIGHT_KIBO)
         self._mg_settle(0.5)

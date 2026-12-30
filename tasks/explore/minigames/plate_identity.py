@@ -9,6 +9,7 @@ species, not a permission to strike.
 - ordinary: the exact name of another species, read twice alike on two frames.
 - unknown: everything else, also a species read once, or with something above the plate that may be that word
   (shiny.plate_word). A special name that lost part of its prefix is no species.
+- Before a plate is there for WORD_SECONDS (plate_ages.py) it is unknown whatever it reads, the word may still come.
 An unknown plate that sits where an attacker was read a moment ago keeps that identity, unless something is above it
 that may be the word SPECIAL. Nothing else is inherited.
 """
@@ -22,7 +23,8 @@ from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import Ocr
 from tasks.kibo.plate import KiboPlate
-from tasks.kibo.shiny import PLATE_NAME_OFFSET, SHINY_WORDS, _clean, is_shiny_name, plate_word
+from tasks.kibo.plate_ages import PlateAges
+from tasks.kibo.shiny import PLATE_NAME_OFFSET, SHINY_WORDS, WORD_SECONDS, _clean, is_shiny_name, plate_word
 from tasks.kibo.special import is_rare_name
 
 SPECIAL, ATTACKER, ORDINARY, UNKNOWN = 'special', 'attacker', 'ordinary', 'unknown'
@@ -138,6 +140,8 @@ class PlateReader:
         self.friends = {_clean(n) for n in friends}
         self.tracks = []
         self.image = None
+        # The word SPECIAL comes a while after a plate, before that no name tells what it is
+        self.ages = PlateAges()
         self.result = []
         self.kept = 0
         self.kept_at = -math.inf
@@ -157,6 +161,7 @@ class PlateReader:
         if image is self.image:
             return self.result
         self.image = image
+        self.ages.look(image, now, plates)
         before = [t for t in self.tracks if now - t.time <= SAME_SECONDS]
         self.tracks, self.result = [], []
         for plate in plates:
@@ -177,6 +182,8 @@ class PlateReader:
                 kind = UNKNOWN
             elif kind == UNKNOWN and not word and now - track.attacker_at <= SAME_SECONDS:
                 kind = ATTACKER
+            if kind in (ATTACKER, ORDINARY) and self.ages.age(plate) < WORD_SECONDS:
+                kind = UNKNOWN
             logger.info(f'Plate pl={self.spec.id}: {plate} {text!r} reads {seen}, taken as {kind}')
             self.tracks.append(track)
             self.result.append((plate, kind))

@@ -131,7 +131,7 @@ class TestBar:
             assert not self.look(camp) and camp.ui.field_enemy_bars() == []
 
 
-def _turned(camp, *looks, bars=1, apart=.6, scan=True):
+def _turned(camp, *looks, bars=1, apart=.7, scan=True):
     said = []
     if scan:
         _scanned(camp)

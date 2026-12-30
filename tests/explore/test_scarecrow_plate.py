@@ -9,6 +9,7 @@ from tasks.explore.minigames import plate_identity as identity, runner, scarecro
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.plate_identity import ATTACKER, ORDINARY, SPECIAL, UNKNOWN
 from tasks.kibo.plate import KiboPlate
+from tasks.kibo.shiny import WORD_SECONDS
 from tasks.map.world.world import FAILED, SKIP
 
 BIRDS = {'cn': ('柔风鹰', '风剪鹰')}
@@ -66,8 +67,10 @@ def _said(text):
     return text, identity.name_kind(text, BIRDS['cn'], 'cn')
 
 
-def _reader(monkeypatch, texts):
+def _reader(monkeypatch, texts, word_seconds=0.):
+    """What the names say. That a plate says nothing before its word had the time to come has a test of its own"""
     ui = Mock()
+    monkeypatch.setattr(identity, 'WORD_SECONDS', word_seconds)
     reader = identity.PlateReader(ui, minigame_spec(20353), BIRDS['cn'])
     monkeypatch.setattr(identity, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(identity.PlateReader, '_read', lambda self, image, plate: _said(texts.pop(0)))
@@ -88,6 +91,13 @@ def test_an_ordinary_kibo_is_known_after_two_equal_reads_of_the_same_plate(monke
     assert look(.9, (520, 300)) == [UNKNOWN]
     assert look(1.2, (900, 300)) == [UNKNOWN]  # Another plate
     assert look(1.5, (900, 300)) == [UNKNOWN]
+
+
+def test_no_name_counts_before_the_word_had_the_time_to_come(monkeypatch):
+    ui, reader, look = _reader(monkeypatch, ['柔风鹰'] * 9, WORD_SECONDS)
+    assert [look(at, (500, 300)) for at in (0., 1., 1.9, 2.)] == [[UNKNOWN]] * 3 + [[ATTACKER]]
+    # Another one of that name beside it
+    assert UNKNOWN in look(2.5, (500, 300), (560, 300))
 
 
 def test_only_an_attacker_read_there_just_before_lends_its_name(monkeypatch):

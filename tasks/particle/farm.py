@@ -1437,6 +1437,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         """
         No plate of the next look is surely one of those before
         """
+        self.field_ages().moved()
         if self._particle_gate is not None:
             self._particle_gate.tracks.moved()
         self._particle_new = ()

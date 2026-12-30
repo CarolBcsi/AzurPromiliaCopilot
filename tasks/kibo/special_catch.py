@@ -52,6 +52,7 @@ from tasks.kibo.marker import (
     marker_over_crosshair, marker_turn, minimap_special, rare_markers, special_markers)
 from tasks.kibo.name_votes import ASIDE, NameVotes
 from tasks.kibo.plate import PLATE_BODY, KiboPlate, guard_plates, has_label, plate_scale
+from tasks.kibo.plate_ages import PlateAges
 from tasks.kibo.rare_record import EMPTY_TRIES, RARE_WEEK, RareRecord, rare_week_caught
 from tasks.kibo.shiny import (
     PLATE_GLYPH_PX, PLATE_NAME_OFFSET, is_shiny_name, plate_kibo, plate_name, plate_width, plate_word)
@@ -3405,13 +3406,13 @@ class SpecialKiboCatch(EliteWeaken):
         """
         Returns:
             bool: If a hit can only be at the 珍迹 kibo. Before the first one: its own sign ahead, no HP bar and no
-                special kibo on any look, and its plain name on two. After it: its HP bar and no second one. Never a
-                level tag of anything else
+                special kibo on any look, and its plain name on two WORD_SECONDS apart. After it: its HP bar and no
+                second one. Never a level tag of anything else
         """
         if self._rare_share:
             bar = None if self.special_near() else self.rare_bar()
             return bar is not None and self.rare_labels(bar)
-        ahead, plain = False, 0
+        ahead, plain, ages = False, 0, PlateAges()
         watched = Timer(RARE_ALONE_SECONDS).start()
         for _ in self.loop(timeout=RARE_PLATE_SECONDS, skip_first=False):
             image = self.device.image
@@ -3422,11 +3423,14 @@ class SpecialKiboCatch(EliteWeaken):
                 return False
             if any(plate_word(image, KiboPlate(sign.point, 1., sign.scale)) for sign in plates):
                 return False
+            ages.look(image, getattr(self.device, 'frame_time', None) or time.time(),
+                      [KiboPlate(sign.point, 1., sign.scale) for sign in plates])
             plain += bool(plates)
             signs = self.sign_markers() or plates
             if signs:
                 ahead = any(not sign.side and abs(sign.point[0] - 640) <= RARE_HIT_REACH for sign in signs)
-            if watched.reached() and plain >= 2:
+            # The word above it may still come: the first and the last plain look are that far apart
+            if watched.reached() and plain >= 2 and plates and not ages.is_young():
                 return ahead and self.rare_labels()
         return False
 

@@ -36,6 +36,7 @@ from tasks.kibo.keywords.pack import PACKS
 from tasks.kibo.mimic import MIMIC_OVER, mimic_stand, mimic_sweep, mimics_at, past_camp
 from tasks.kibo.plate_view import (
     OPEN_X, PLATE_SHOWN, is_plate_covered, is_plate_kept_up, plate_after, plate_size_after, plate_turn)
+from tasks.kibo.plate_ages import PlateAges
 from tasks.kibo.shiny import WORD_SECONDS
 from tasks.kibo.shut import RIDING, UNSEEN
 from tasks.kibo.special import (
@@ -163,6 +164,8 @@ KILL_BAR_SECONDS = 1.5
 # go off
 KILL_LOCKS = 2
 KILL_LOCK_SECONDS = .5
+# Seconds after a tap on lock-on in which the view turns to what was locked, plates seen first then were there before
+KILL_VIEW_SECONDS = 1.
 # A plate behind a button that the view was turned to is found again within so many px of where the turn puts it: in the
 # middle 25 recorded turns were off by 48 px in y alone
 UNCOVER_PX = 100
@@ -2469,9 +2472,10 @@ class KiboFarmMixin(WalkLimitMixin):
         Shiny hunt: clear a plain kibo of a camp by attacks, its respawn may be a special one. Two checks, each one
         vetoes: every plate in sight reads plain (name and glyph width), and no special kibo of the big map
         (census, farm_special_look) is within 40 m; both on two screenshots in a row before the first attack and on
-        every screenshot of the bout. Basic attacks only (skills and ultimates reach the kibo around); a second kibo
-        coming into the fight stops them too. Anything not sure is left to star-link, and so is every species whose
-        闪光 variant has no name of its own (shiny.FLASH_NAMED).
+        every screenshot of the bout. Between the two every plate gets WORD_SECONDS old (PlateAges), one that comes up
+        later, before the first strike, vetoes as well. Basic attacks only (skills and ultimates reach the kibo
+        around); a second kibo coming into the fight stops them too. Anything not sure is left to star-link, and so is
+        every species whose 闪光 variant has no name of its own (shiny.FLASH_NAMED).
 
         Nothing is struck for KIBO_QUIET seconds after a plate that was not read, here or on the look round, nor without
         a scan from the mount that saw nothing special (special_clear_scan). On a client whose marker nobody saw yet
@@ -2514,14 +2518,18 @@ class KiboFarmMixin(WalkLimitMixin):
         if second is not None and self._farm_uncovered is not turned:
             # Both looks are at the same view
             first = second
-            self.device.screenshot()
-            second = self.farm_plates_plain(names, first=True)
+        ages = PlateAges()
+        if second is not None:
+            second = self.farm_plates_aged(ages, names)
         if second is None or len(second) != len(first) or self.farm_special_near():
             return self.farm_kill_unsure()
         if held := self.farm_kill_missed(second, names):
             return held
         logger.info(f'Plain kibo confirmed on two frames: {second}, clearing by basic attacks')
         self.field_tap(FIGHT_LOCKON)
+        # The view turns to it, each plate counts anew
+        ages.moved()
+        locked = time.time()
         limit = Timer(KILL_SECONDS).start()
         quiet = Timer(2, count=4)
         attack = Timer(KILL_ATTACK_INTERVAL)
@@ -2542,6 +2550,12 @@ class KiboFarmMixin(WalkLimitMixin):
                     return self.farm_kill_unsure()
                 # Those beside her too, half under the minimap
                 bars = enemy_bars(image, near=True)
+                self.farm_ages_look(ages, plates)
+                if not struck and not bars and ages.is_young():
+                    if ages.newest() - locked > KILL_VIEW_SECONDS:
+                        logger.warning('A plate came up before the first strike, it may be that of a special kibo')
+                        return self.farm_kill_unsure()
+                    continue
                 if len(bars) > 1:
                     logger.warning('A second kibo joined the fight, attacks stop')
                     return 'unsure'
@@ -2592,6 +2606,8 @@ class KiboFarmMixin(WalkLimitMixin):
                         # Let go and still lit
                         lit = True
                     self.field_tap(FIGHT_LOCKON)
+                    ages.moved()
+                    locked = time.time()
                     attack.reset()
                     continue
                 if not self.is_picture_late():
@@ -2600,6 +2616,33 @@ class KiboFarmMixin(WalkLimitMixin):
                     attack.reset()
         finally:
             self.control_release()
+
+    def farm_ages_look(self, ages, plates):
+        ages.look(self.device.image, getattr(self.device, 'frame_time', None) or time.time(), plates)
+
+    def farm_plates_aged(self, ages, names):
+        """
+        Look until every plate in sight is there for WORD_SECONDS: the word SPECIAL comes that long after its plate.
+
+        Args:
+            ages (PlateAges): Of this view
+            names (tuple[str, ...]): farm_plain_names()
+
+        Returns:
+            list[KiboPlate] | None: farm_plates_plain() then. None if one is not plain, or others keep coming
+
+        Pages:
+            in: page_main, the view stands
+        """
+        self.farm_ages_look(ages, self.farm_kill_plates())
+        for _ in self.loop(timeout=WORD_SECONDS * 2 + 1):
+            self.farm_ages_look(ages, self.farm_kill_plates())
+            if self.special_look(interval=0., fight=True) is not None or self._special_hits:
+                return None
+            if not ages.is_young():
+                return self.farm_plates_plain(names, first=True)
+        logger.info('Other plates keep coming, no attack')
+        return None
 
     def is_farm_kill_locked(self, plates):
         """

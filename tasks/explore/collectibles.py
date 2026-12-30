@@ -4032,8 +4032,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         A kibo skill for a puzzle hits what stands around it as well.
 
         Returns:
-            bool: True to cast nothing, enemies that may be special kibo are near and are left alone (field_strict)
+            bool: True to cast nothing: enemies that may be special kibo are near and are left alone (field_strict), or
+                a plate in sight was not surely that of an ordinary kibo for as long as that is waited for
         """
+        if self.field_cast_held():
+            return True
         if not self.field_strict() or not self._is_puzzle_in_battle() or not self.field_must_leave():
             return False
         self.field_unproven_log(f'解谜 {desc} 旁边的敌人', f'Enemies next to puzzle {desc}')
@@ -4370,6 +4373,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             if not self.is_in_main() or swap_wait.reached():
                                 break
                         if self.is_in_main() and is_puzzle_button_ready(self.device.image):
+                            if self._puzzle_cast_refused(desc):
+                                return SKIP
                             self.device.click(KIBO_PUZZLE_BUTTON)
                             tapped += 1
                             logger.info(f'Puzzle {desc}: tapped KIBO_PUZZLE_BUTTON (#{tapped}) after squad swap')
@@ -4455,6 +4460,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             if not self.is_in_main() or swap_wait.reached():
                                 break
                         if self.is_in_main() and is_puzzle_button_ready(self.device.image):
+                            if self._puzzle_cast_refused(desc):
+                                return SKIP
                             self.device.click(KIBO_PUZZLE_BUTTON)
                             tapped += 1
                             logger.info(f'Puzzle {desc}: teammate halo ready, tapped KIBO_PUZZLE_BUTTON (#{tapped})')

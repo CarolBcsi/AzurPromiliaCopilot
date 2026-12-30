@@ -31,6 +31,8 @@ from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, is_minimap_violet,
     marker_bearing, marker_turn, minimap_special, rare_markers, special_markers)
+from tasks.kibo.plate import guard_plates
+from tasks.kibo.plate_ages import PlateAges
 from tasks.kibo.shiny import RARE_SPECIES, is_rare_name, is_shiny_name  # noqa: F401 (some take it from here)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.kibo.special_record import ELITE_NEAR, SpecialPlaces, elite_at
@@ -517,18 +519,22 @@ class SpecialWatch(SpecialRideLog):
         """
         Returns:
             bool: If two looks show neither a fight nor a special kibo. Up to FIGHT_HIDES after a fight, which hides
-                the marker
+                the marker, and not before every plate in sight is there for WORD_SECONDS: only the word above it
+                tells a 闪光 one
 
         Pages:
             in: page_main
         """
         quiet = Timer(max(FOLLOWER_QUIET, FIGHT_HIDES - (time.time() - self._special_fight_at)), count=1).start()
+        ages = PlateAges()
         for _ in self.loop(timeout=FIGHT_HIDES * 2, skip_first=False):
             if not self.is_in_main():
                 continue
             if self.is_special_unproven() or self.is_special_here():
                 return False
-            if quiet.reached():
+            image = self.device.image
+            ages.look(image, getattr(self.device, 'frame_time', None) or time.time(), guard_plates(image))
+            if quiet.reached() and not ages.is_young():
                 return True
         return False
 

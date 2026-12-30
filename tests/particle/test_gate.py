@@ -1560,13 +1560,16 @@ def _stays(monkeypatch, looks, between=None, corridor=True):
             ui.device.image = np.zeros((720, 1280, 3), np.uint8)
             ui._field_own = ui._particle_own = None
             unsure = ui.field_kibo_plates()
+            ui.field_ages().look(ui.device.image, now[0], ui.raw)
             own.append(bool(ui._field_own and not unsure))
             ui.proven = gate.is_proven(ui.device.image, ui.raw)
             ui.carried = (*getattr(ui, 'carried', ()), gate.carried)
+    ui.clock = now
     return ui, own
 
 
-READ = [(READ_OWN, 0.), (READ_OWN, 1.6)]
+# WORD_SECONDS apart, and no more than plate_tracks.LINK_SECONDS
+READ = [(READ_OWN, 0.), (READ_OWN, 2.)]
 
 
 @pytest.mark.parametrize('looks, own', [
@@ -1581,9 +1584,9 @@ READ = [(READ_OWN, 0.), (READ_OWN, 1.6)]
     # What may be the word above it takes away what was read before: it has to be read again, as long as at first
     ([*READ, (WORD, 1.), (HIDDEN, .5)], [True, True, False, False]),
     ([*READ, (WORD, 1.), (READ_OWN, 1.), (HIDDEN, .5)], [True, True, False, True, False]),
-    ([*READ, (WORD, 1.), (READ_OWN, 1.6), (HIDDEN, .5)], [True, True, False, True, True]),
+    ([*READ, (WORD, 1.), (READ_OWN, 2.), (HIDDEN, .5)], [True, True, False, True, True]),
     # The colour of its name is not that of an ordinary one: nothing stays with a plate here any more
-    ([*READ, (COLOUR, 1.), (READ_OWN, 1.6), (READ_OWN, 1.6), (HIDDEN, 1.)], [True, True, False, True, True, False]),
+    ([*READ, (COLOUR, 1.), (READ_OWN, 2.), (READ_OWN, 2.), (HIDDEN, 1.)], [True, True, False, True, True, False]),
     # Another name at the same place
     ([*READ, (READ_OTHER, 1.), (HIDDEN, 1.)], [True, True, False, False]),
 ])
@@ -1641,15 +1644,28 @@ def test_the_word_alone_ends_the_camp(monkeypatch):
 
 
 @pytest.mark.parametrize('looks, waits', [
-    (READ, 0), (READ[:1], 1), ([*READ, (HIDDEN, 1.)], 0), ([*READ, (WORD, 1.)], 1)])
+    (READ, 0), (READ[:1], 1), ([*READ, (HIDDEN, 1.)], 0), ([*READ, (WORD, 1.)], 0)])
 def test_no_wait_for_a_word_that_had_its_time(monkeypatch, looks, waits):
     ui, _ = _stays(monkeypatch, looks)
-    assert ui.proven == (not waits)
+    # What may be the word is looked for again on the last picture, and it had its time as well
+    assert ui.proven == (not waits and looks[-1][0] is not WORD)
     monkeypatch.setattr(ui, 'is_field_start_seen', lambda plates: ui.proven)
-    monkeypatch.setattr(ui, 'field_plates_shown', lambda starting=True: ui.raw)
+
+    def shown(starting=True):
+        ui.field_ages().look(ui.device.image, field.time.time(), ui.raw)
+        return ui.raw
+
+    monkeypatch.setattr(ui, 'field_plates_shown', shown)
     monkeypatch.setattr(field, 'plate_word', lambda image, plate: '')
     timers, shots = [], []
-    ui.loop, ui.device.screenshot = lambda timeout: timers.append(timeout) or (), lambda: shots.append(1)
+
+    def loop(timeout):
+        timers.append(timeout)
+        ui.clock[0] += timeout.limit
+        ui.device.image = ui.device.image.copy()
+        return ()
+
+    ui.loop, ui.device.screenshot = loop, lambda: shots.append(1)
     # A new picture is looked at in any case
     assert not FieldCombat.field_start_held(ui) and len(timers) == waits and shots == [1]
     monkeypatch.setattr(field, 'plate_word', lambda image, plate: 'word')

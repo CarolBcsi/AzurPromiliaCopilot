@@ -645,6 +645,7 @@ class Looker(SpecialKiboCatch):
     def loop(self, timeout=1, **kwargs):
         for _ in range(int(timeout * 10)):
             self.tick()
+            self.device.image = self.device.image.copy()
             yield
 
     def is_in_main(self):
@@ -657,7 +658,12 @@ class Looker(SpecialKiboCatch):
 @pytest.fixture
 def main(clock):
     main = Looker(Config('template'))
-    main.tick = lambda: clock.tick(.1)
+
+    def tick():
+        clock.tick(.1)
+        main.device.frame_time = 1000. + clock.perf_counter()
+
+    main.tick = tick
     return main
 
 
@@ -712,6 +718,23 @@ class TestGuard:
         assert main.rare_alone() is alone
         main.near = True
         assert not main.rare_alone()
+
+    @pytest.mark.parametrize('since, alone', [(1.5, True), (5., False)])
+    def test_not_before_a_plate_had_the_time_for_its_word(self, main, seen, since, alone):
+        """Another one of its name comes up beside it: its word may not be there yet"""
+        seen.plates, start, tick, looks = [('星云伊欧', (640, 300))], [], main.tick, []
+
+        def later():
+            tick()
+            start.append(main.device.frame_time)
+            looks.append(1)
+            if start[-1] - start[0] >= since and len(seen.plates) < 2:
+                seen.plates = [('星云伊欧', (640, 300)), ('星云伊欧', (700, 300))]
+
+        main.tick, main.rare_labels = later, lambda *args: True
+        assert main.rare_alone() is True
+        waited = start[-1] - start[0]
+        assert waited == pytest.approx(3.5 if alone else 2., abs=.11)
 
     def test_tag_unread(self, main, seen):
         """Only the name was read, but the letters on the screen are two more"""
