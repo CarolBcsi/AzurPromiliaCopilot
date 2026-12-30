@@ -356,7 +356,7 @@ def _reconcile_bosses(record, targets, official_done, missing, snap_ts=None, don
             if entry_age(target) >= done_min_age:
                 record.entries.pop(target.key)
                 reopened += 1
-    if sum(record.available(t) for t in targets) < missing:
+    if sum(record.available(t) or record.left_out(t) for t in targets) < missing:
         for target in targets:
             if record.entries.get(target.key, {}).get('status') in ('failed', 'skipped', 'unreachable') \
                     and entry_age(target) >= failed_min_age:

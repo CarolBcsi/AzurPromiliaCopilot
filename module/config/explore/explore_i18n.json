@@ -1557,15 +1557,15 @@
     "RetryHours": {
       "zh-CN": {
         "name": "多久后再试（小时）",
-        "help": "过了这个时间路线会再去一次，仍然走不到就再等同样长的时间。想马上重试，请运行「重新尝试走不到的地点」。"
+        "help": "过了这个时间路线会再去一次，仍然走不到就再等同样长的时间。想马上重试，请运行「重新尝试走不到的地点」。不开这个功能时，有 2 天走不到的地点会停 14 天；想少跑可以把时间调长。"
       },
       "en-US": {
         "name": "Try again after (hours)",
-        "help": "After this time a route goes there once more; if that fails too, it waits as long again. To try at once, run \"Retry Unreachable Places\"."
+        "help": "After this time a route goes there once more; if that fails too, it waits as long again. To try at once, run \"Retry Unreachable Places\". With this feature off, a place that could not be reached on 2 days rests for 14 days; set a longer time for fewer walks."
       },
       "ja-JP": {
         "name": "再挑戦までの時間（時間）",
-        "help": "この時間が過ぎるとルートがもう一度行き、それでも着けなければ同じ時間だけ待ちます。すぐに行きたいときは「行けない場所へもう一度行く」を実行してください。"
+        "help": "この時間が過ぎるとルートがもう一度行き、それでも着けなければ同じ時間だけ待ちます。すぐに行きたいときは「行けない場所へもう一度行く」を実行してください。この機能がオフのときは、2 日たどり着けなかった場所を 14 日休みます。行く回数を減らしたいときは時間を長くしてください。"
       }
     }
   },

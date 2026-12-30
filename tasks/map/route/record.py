@@ -761,7 +761,9 @@ class RouteRecord:
         left_out = self.skip.left_out(target.key, now) if self.skip is not None else None
         if left_out:
             return False
-        if left_out is False and entry.get('status') in ('failed', 'unreachable'):
+        if (left_out is False and entry.get('status') in ('failed', 'unreachable')
+                and entry.get('time', 0) < self.skip.entries[target.key]['retry_at_ts']):
+            # Not tried since. A walk after it that ended in a fight does not count for the list, its own wait does
             return True
         until = entry.get('until')
         if target.kind == 'kibo_egg' and target.reborn == WILD_EGG_CYCLE and entry.get('status') in ('done', 'skipped'):

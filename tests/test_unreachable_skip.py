@@ -95,6 +95,34 @@ def test_the_time_of_the_player_ends_the_two_weeks(folder):
     assert not record.available(target, NOW + 47 * HOUR) and record.available(target, NOW + 48 * HOUR)
 
 
+@pytest.mark.parametrize('days', [1, 2])
+def test_a_fight_on_the_way_once_the_time_is_over(folder, days):
+    """No failure for the list, and no way back into the same enemy at once: the wait of the route record holds"""
+    record, target = RouteRecord.for_config(settings(threshold=1, hours=24)), place()
+    fail(record, target)
+    again = NOW + 24 * HOUR
+    if days == 1:
+        # Of the same server day the own wait is one hour
+        record.skip.entries[target.key]['retry_at_ts'] = again = int(NOW + 2 * HOUR)
+    assert record.available(target, again)
+    fail(record, target, now=again, reason='combat')
+    until = record.entries[target.key]['until']
+    assert record.skip.left_out(target.key, again) is False and until > again
+    assert not record.available(target, again) and not record.available(target, until - 1)
+    assert record.available(target, until)
+
+
+def test_left_out_bosses_are_missing_ones(folder):
+    """The failures of the others stay as they are"""
+    from tasks.explore.panel import _reconcile_bosses
+    record = RouteRecord.for_config(settings(threshold=1))
+    out, other = place('boss', 1), place('boss', 2)
+    record.failed(out, reason='stuck')
+    record.failed(other, reached=True)
+    assert _reconcile_bosses(record, [out, other], 0, 1) == 0 and other.key in record.entries
+    assert _reconcile_bosses(record, [out, other], 0, 2) == 2 and record.left_out(out)
+
+
 @pytest.mark.parametrize('kind', MET_THERE)
 def test_what_she_met_there_is_no_failure_of_the_place(folder, kind):
     """A special kibo left in peace, a fight lost or a round lost: she was there, and nobody is told anything"""
