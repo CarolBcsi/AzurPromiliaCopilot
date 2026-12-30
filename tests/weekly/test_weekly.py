@@ -11,6 +11,7 @@ from module.exception import ChestKeptError, GameStuckError
 from tasks.combat.difficulty import DIFFICULTY_NAMES
 from tasks.combat.tiers import TierMemory
 from tasks.planner.model import EXP, Need, Plan
+from tasks.weekly import weekly
 from tasks.weekly.boss import boss_material, boss_pick
 from tasks.weekly.keywords import WeeklyBoss
 from tasks.weekly.weekly import WEEKLY_DIFFICULTY, Weekly
@@ -115,6 +116,8 @@ class CardRow(SimDevice):
     """
     pitch = 262
     selected = 0
+    # Between the bars, as dark as they are on CN 12-30: (200, 200, 200) is light
+    behind = (200, 200, 200)
 
     def __init__(self, clock, names, offset=0):
         self.names = names
@@ -132,6 +135,7 @@ class CardRow(SimDevice):
 
     def render(self):
         image = np.full((720, 1280, 3), 200, dtype=np.uint8)
+        image[620:660, 33:615] = self.behind
         for index in range(len(self.names)):
             x = self.left(index)
             image[632:652, min(max(x, 33), 600):min(max(x + 214, 33), 600)] = (49, 49, 52)
@@ -182,6 +186,25 @@ class TestCards:
         main.device.selected = 1 if index != 1 else 0
         assert main.weekly_boss_set(bosses[index])
         assert main.device.selected == index
+
+    def test_dark_behind_the_row(self, make, bosses, monkeypatch):
+        # CN 12-30: 暗焰兽 stood behind the row, two cards were one bar and the left one was missed. The first boss was
+        # "not unlocked" and auto took another one
+        plan = Plan(player_level=60, needs=[need(boss_material(bosses[0]), 1)])
+        monkeypatch.setattr('tasks.weekly.weekly.plan_load', lambda config: plan)
+        main = make()
+        main.device.behind = (74, 66, 62)
+        assert set(main.weekly_bosses()) == set(bosses)
+        assert main.weekly_boss_choose() == bosses[0]
+
+    def test_card_that_is_missed(self, make, bosses, monkeypatch):
+        # Only the right one of two cards is found: there is one before it, and it may be the wanted one
+        plan = Plan(player_level=60, needs=[need(boss_material(bosses[0]), 1)])
+        monkeypatch.setattr('tasks.weekly.weekly.plan_load', lambda config: plan)
+        ends = weekly.card_ends
+        monkeypatch.setattr(weekly, 'card_ends', lambda image: ends(image)[-1:])
+        assert make().weekly_boss_choose() == bosses[0]
+        assert make(['', bosses[1].cn, bosses[2].cn]).weekly_boss_choose() is None
 
     def test_short_and_lost_drags(self, make, bosses):
         # Opened in the middle, one drag to the left and one to the right are lost, the others are short
@@ -306,6 +329,17 @@ class TestCardsOnFrames:
         x1, y1, x2, y2 = self.ART
         image[y1:y2, x1:x2] = image[y1:y2, x1:x2][:, ::-1]
         assert self.bosses(ScreenshotDevice(image)) == ['暗焰兽']
+
+    @pytest.mark.parametrize('name, bosses', [
+        ('cn_boss_row_dark.webp', ['暗焰兽', '双翼之舞']), ('cn_boss_row_dark_end.webp', ['双翼之舞', '灾陨者'])])
+    @pytest.mark.parametrize('known', [True, False])
+    def test_dark_row_cn(self, name, bosses, known):
+        # CN 12-30: the left card of both was missed, by picture and by name
+        image = frame(name)
+        if not known:
+            x1, y1, x2, y2 = self.ART
+            image[y1:y2, x1:x2] = image[y1:y2, x1:x2][:, ::-1]
+        assert self.bosses(ScreenshotDevice(image)) == bosses
 
     def test_neither(self, clock, no_names):
         # The card is there, the boss on it stays unknown
