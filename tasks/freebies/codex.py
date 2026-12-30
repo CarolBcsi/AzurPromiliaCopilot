@@ -1,8 +1,10 @@
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.freebies.asset import CODEX_CHECK, CODEX_LEVEL_UP, CODEX_REWARD
 from tasks.base.page import page_codex
+from tasks.base.popup import CLICK_BLANK_CONTINUE, OCR_CLICK_BLANK
 from tasks.base.ui import UI
 
 
@@ -14,6 +16,27 @@ class CodexReward(UI):
         if self.appear_then_click(CODEX_LEVEL_UP, interval=2):
             return True
         return False
+
+    @cached_property
+    def codex_continue_timer(self):
+        return Timer(1.8)
+
+    def handle_codex_continue(self):
+        """
+        LEVEL UP!! in another size of the font (JP, #65 on 12-29: waited on it until GameStuckError) is not
+        CODEX_LEVEL_UP any more, what closes it is read: タップして続ける or 点击继续. The latter stands on other
+        pages too, so it is read here only.
+
+        Returns:
+            bool: If clicked
+        """
+        if self.handle_click_blank():
+            return True
+        if not self.codex_continue_timer.reached():
+            return False
+        self.codex_continue_timer.reset()
+        text = OCR_CLICK_BLANK.ocr_single_line(self.device.image).replace(' ', '')
+        return '点击继续' in text and bool(self.click_interval(CLICK_BLANK_CONTINUE, interval=2))
 
     def ui_additional(self):
         if super().ui_additional():
@@ -46,9 +69,7 @@ class CodexReward(UI):
                 settle.reset()
                 continue
             if not self.appear(CODEX_CHECK):
-                # LEVEL UP!! in another size of the JP font (#65, 12-29: waited here until GameStuckError), what closes
-                # the screen is read then
-                self.handle_click_blank()
+                self.handle_codex_continue()
                 settle.reset()
                 continue
             if self.appear_then_click(CODEX_REWARD, interval=3):
