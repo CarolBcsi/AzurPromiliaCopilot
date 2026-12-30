@@ -222,7 +222,7 @@ def test_the_camp_and_the_run_are_told(monkeypatch):
     ui.particle_told(CAMP, 'none', 30.)
     ui.particle_told(CAMP, 'win', 20.)
     assert ui.particle_ends == {'unread': 1, 'win': 1}
-    assert [name for name, _ in lines] == ['ParticleCampEnd'] * 2
+    assert [name for name, _ in lines] == ['ParticleCampEnd', 'ParticleVisitLine'] * 2
 
 
 def test_a_plate_that_was_read_leaves_the_others_their_own_time(monkeypatch):
