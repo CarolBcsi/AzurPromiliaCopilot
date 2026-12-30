@@ -690,7 +690,7 @@ class TestPages:
         assert main.looks == [500041] and [(p.casts, p.tier) for p in got] == [(12, 15)]
 
     def test_done_by_an_old_count_is_read_again(self, main):
-        """A player, 12-30: 13 species done that day, no page read after the first cast"""
+        """A player, 12-30: 15 species done that day, no page read after a cast"""
         for species in (500041, 500057):
             main.record.set(SkillProgress(species=species, casts=50, tier=50, done=True, need=20, read=True))
         main.pages = {500041: 50, 500057: 41}
