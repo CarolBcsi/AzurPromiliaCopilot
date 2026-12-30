@@ -350,6 +350,10 @@ CASES = {
     'tasks/freebies/notice.py:red_dots': [
         case(function('tasks.freebies.notice', 'red_dots', (0, 0, 1280, 720)))],
     'tasks/kibo/progress.py:lock_progress': [case(function('tasks.kibo.progress', 'lock_progress'))],
+    # With the keys drawn on the same scenes in tests/device/test_gamepad.py
+    'module/device/gamepad.py:is_key': [
+        case(function('module.device.gamepad', 'is_world_pad'), nothing=(False,)),
+        case(function('module.device.gamepad', 'is_page_pad'), nothing=(False,))],
 }
 
 

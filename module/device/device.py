@@ -10,6 +10,7 @@ from alasio.logger import logger
 from module.base.button import get_button
 from module.device.app_control import AppControl
 from module.device.control import Control
+from module.device.gamepad import GamepadMixin
 from module.device.screenshot import Screenshot
 from module.exception import EmulatorNotRunningError, GameNotRunningError, GameStuckError, GameTooManyClickError
 
@@ -281,7 +282,7 @@ class StuckAndClickMixin:
         self.stuck_record_check = empty_function
 
 
-class Device(StuckAndClickMixin, Screenshot, Control, AppControl):
+class Device(GamepadMixin, StuckAndClickMixin, Screenshot, Control, AppControl):
     is_cloud_web = False
 
     def __init__(self, config):
@@ -301,7 +302,9 @@ class Device(StuckAndClickMixin, Screenshot, Control, AppControl):
             np.ndarray:
         """
         self.stuck_record_check()
-        return super().screenshot()
+        image = super().screenshot()
+        self.handle_gamepad(image)
+        return image
 
     def on_idle(self):
         # Release the touch stream, the connection is rebuilt on next use
