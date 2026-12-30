@@ -63,6 +63,8 @@ def test_a_fight_that_ends_in_it(lines):
 
 def test_it_changes_nothing_in_a_fight(clock, lines):  # noqa: F811
     def fight(screen):
+        # From the same second on: seconds that are added up are not the same sum later
+        clock.now = 1000.
         main = field(clock, screen)
         main.is_combo = lambda: True
         main.field_fight(timeout=12, provoke=True)
