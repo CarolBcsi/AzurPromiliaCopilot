@@ -12,9 +12,10 @@ from module.base.words import has_word
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_home_order
-from tasks.home.base import CoinOcr, HomeUI, coin_plausible, home_coin_guide, home_guide_leads, known_player_level
+from tasks.home.base import CoinOcr, HomeUI, home_coin_guide, home_guide_leads, known_player_level
 from tasks.home.keywords import HomeOrder as OrderKeyword
 from tasks.home.ocr import NeedCounter
+from tasks.home.purse import coin_plausible, coins_earned, coins_fit, coins_seen
 
 # Home coins at the top right of the order board
 OCR_ORDER_COIN = CoinOcr((1075, 24, 1173, 53), name='OCR_ORDER_COIN')
@@ -400,16 +401,30 @@ class HomeOrder(HomeUI):
     def get_order_coin(self, record=True):
         """
         Returns:
-            int: Coins there are at least: from a million on the page shows 1m, so two reads tell no income
+            int: Coins there are at least: from a million on the page shows 1m, so two reads tell no income. 0 if not
+                read, or not to be trusted
         """
         coin = OCR_ORDER_COIN.ocr_single_line(self.device.image)
-        if record:
+        if not record:
             last = self.config.HomeCoin
-            if coin_plausible(last.Value, last.Time, coin, getnow()):
-                last.set(coin)
-            else:
-                logger.warning(f'Home coin {last.Value} -> {coin} is no read to trust, not noted')
-        return coin
+            return coin if coin_plausible(last.Value, last.Time, coin, getnow()) else 0
+        if not coins_fit(self.config, coin):
+            # Another number than the dashboard knows: two frames in a row have to say it
+            for _ in self.loop(skip_first=False, timeout=2):
+                last, coin = coin, OCR_ORDER_COIN.ocr_single_line(self.device.image)
+                if coin == last:
+                    break
+        return coin if coins_seen(self.config, coin) else 0
+
+    def order_income(self, button):
+        """
+        Args:
+            button (ClickButton): 提交订单 of a card in view
+
+        Returns:
+            int | None: Coins the order pays, None if its card is not read: that takes a second, only the loop does it
+        """
+        return None
 
     def is_order_submit_at(self, button):
         """
@@ -459,7 +474,8 @@ class HomeOrder(HomeUI):
             out: page_home_order
         """
         logger.info(f'Submit order at {button.area}')
-        coin = self.get_order_coin(record=False)
+        income = self.order_income(button)
+        coin = new = self.get_order_coin(record=False)
         count = self.order_count()
         self.device.click(button)
         timeout = Timer(5, count=10).start()
@@ -485,7 +501,6 @@ class HomeOrder(HomeUI):
                 new = self.get_order_coin(record=False)
                 if new > coin > 0:
                     logger.info(f'Home coin {coin} -> {new}')
-                    self.config.HomeCoin.set(new)
                     changed = True
                     timeout.reset()
             if not gone:
@@ -501,6 +516,8 @@ class HomeOrder(HomeUI):
         self.device.click_record_clear()
         if refused and not changed:
             return None
+        if changed:
+            coins_earned(self.config, income, seen=new)
         return changed
 
     def order_submit_all(self, read=False):

@@ -63,6 +63,10 @@ ShopShiny:
     CoinReserve:
       value: 20000
       range: 0~9999999
+    # Coins above this do not count towards WeeklySpend when they buy goods sold once, 0 for off
+    FreeAbove:
+      value: 0
+      range: 0~999999999
 
 # The shop of a limited-time event (星光商店 of 祖灵战歌, tasks/event/shop.py)
 ShopEvent:

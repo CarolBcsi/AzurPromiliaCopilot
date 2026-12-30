@@ -91,9 +91,26 @@ PotionExpiring:
   parent: DashboardAmount
   dashboard_color: "#f0a45d"
 
+# tasks/home/purse.py: the last fine read and what was booked since. AtLeast: the pages told only a lower bound
 HomeCoin:
   parent: DashboardAmount
   dashboard_color: "#e6b422"
+  args:
+    AtLeast:
+      hide: true
+      value: true
+
+# 本周获取上限 of 货品出售: what the sales of the trading post brought this week, WEEKLY_SALE_CAP of tasks/home/sale.py
+HomeSaleWeek:
+  parent: DashboardTotal
+  dashboard_color: "#caa04a"
+  args:
+    Value:
+      value: 0
+      range: "0~10000000"
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
 
 HomeSatiety:
   parent: DashboardDynamicTotal

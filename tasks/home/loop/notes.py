@@ -49,6 +49,8 @@ class HomeLoopNotes:
     loop_began = 0.
     # Home coins of the sales and orders of this visit
     loop_income = 0
+    # The order that is handed in now, None if its card is not read
+    loop_submits = None
     # Item key -> pieces the orders of this visit took
     loop_handed = {}
     # The week's sales counter: as the last visit left it, None if never read, and now
@@ -468,15 +470,24 @@ class HomeLoopNotes:
 
     def get_order_coin(self, *args, **kwargs):
         coin = super().get_order_coin(*args, **kwargs)
-        if self.loop_state is not None and coin is not None:
+        if self.loop_state is not None and coin:
             self.loop_state.note_count('coin', coin, due=600000)
         return coin
 
-    def order_submit_one(self, button):
+    def order_income(self, button):
         # the income is summed from what the pages say of each order and sale: from a million on the balance shows 1m,
         # so it tells no rise
-        order = None if self.loop_state is None else self.loop_order(button)
+        if self.loop_state is None:
+            return super().order_income(button)
+        self.loop_submits = order = self.loop_order(button)
+        if order is None:
+            return None
+        return sum(amount for _, item, amount in order.reward if item == HOME_COIN)
+
+    def order_submit_one(self, button):
+        self.loop_submits = None
         done = super().order_submit_one(button)
+        order = self.loop_submits
         if done and order is not None:
             self.loop_income += sum(amount for _, item, amount in order.reward if item == HOME_COIN)
             self.loop_handed.update(by_base({key_of(ref): ref[2] for ref in order.needs}))

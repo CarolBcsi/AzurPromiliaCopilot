@@ -28,6 +28,7 @@ from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.home.keywords import HomeSeed, HomeShopGoods
+from tasks.home.purse import coins_spent
 from tasks.home.scene import HomeScene
 from tasks.map.keywords import WorldInteraction
 from tasks.map.resource.const import CAMERA_FOCAL
@@ -468,12 +469,14 @@ class HomeSeedShop(HomeScene):
             return False
         # Write the receipt and spending in the same atomic replacement.
         updated = msgspec.structs.replace(record, **changes)
+        cost = updated.spent - record.spent
         try:
             ConfigFile(self.config, 'seed_shop').save(msgspec.to_builtins(updated))
         except OSError as error:
             logger.error(f'Cannot save seed purchase record: {error}')
             return False
         record.spent = updated.spent
+        coins_spent(self.config, cost)
         record.pending = updated.pending
         record.exhausted = updated.exhausted
         record.holds = updated.holds

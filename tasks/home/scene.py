@@ -49,6 +49,7 @@ from tasks.home.ground import free_block, ground_cells
 from tasks.home.place import (
     FIELD_SIZE, PlaceMemory, area_holds, footprint_high, footprint_low, near, place_areas, place_order,
     place_search, place_spots)
+from tasks.home.purse import coins_spent
 from tasks.map.bigmap.view import TEXTURE_FOLDER
 from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
@@ -1231,6 +1232,7 @@ class HomeExpand(HomeBuild):
         logger.info(f'Buy {PERMIT} for {price} 闪亮的硬币')
         for _ in self.loop(skip_first=False, timeout=10):
             if self.handle_reward():
+                coins_spent(self.config, price)
                 return 'bought'
             if self.appear_then_click(RARE_BUY, interval=3):
                 continue

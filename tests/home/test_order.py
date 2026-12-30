@@ -9,6 +9,7 @@ from module.config.config import Config
 from tasks.home.home import Home
 from tasks.home.ocr import NeedCounter
 from tasks.home.order import OCR_ORDER_COIN, OCR_ORDER_COUNT, OrderCounter
+from tasks.home.purse import coins_counted
 from tests.sim import GuardDevice, SimDevice
 
 
@@ -284,6 +285,19 @@ class TestOrderSubmit:
         assert main.order_submit_one(ClickButton((503, 382, 565, 402), name='SUBMIT'))
         assert device.count == 0
         assert clock.perf_counter() - start < 5
+
+    @pytest.mark.parametrize('income, noted', [(260000, (15739000, False)), (None, (15479000, True))])
+    def test_what_it_pays(self, clock, monkeypatch, income, noted):
+        # live 2026-12-30 04:09:38: 114m between frames of 14m was noted, and was the sign that the order went through
+        device = SimBoard(clock)
+        coins = chain([14000000, 114000000, 0, 114000000], repeat(14000000))
+        monkeypatch.setattr(OCR_ORDER_COIN, 'ocr_single_line', lambda _: next(coins))
+        monkeypatch.setattr(OCR_ORDER_COUNT, 'ocr_single_line', lambda _: (device.count, 15 - device.count, 15))
+        main = ReadHome(Config('template'), device=device)
+        main.order_income = lambda button: income
+        coins_counted(main.config, 15479000)
+        assert main.order_submit_one(ClickButton((503, 382, 565, 402), name='SUBMIT'))
+        assert (main.config.HomeCoin.Value, main.config.HomeCoin.AtLeast) == noted
 
     def test_count_unread(self, clock, monkeypatch):
         # a counter that is not read is no board without orders

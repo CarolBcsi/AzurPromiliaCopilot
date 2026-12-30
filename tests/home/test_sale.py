@@ -15,10 +15,10 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.base.page import page_home
-from tasks.home.base import coin_plausible
 from tasks.home.home import Home
 from tasks.home.keywords import HomeOrder, HomeSellPrice
 from tasks.home.order import OCR_ORDER_COIN
+from tasks.home.purse import coin_plausible
 from tasks.home.sale import (OCR_SALE_DIALOG, sale_dialog_known,
     OCR_SALE_INCOME, OCR_SALE_STOCK, order_goods, sale_boosted_price, sale_choice, sale_goods, sale_name, sale_offers,
     sale_order, sale_place, sale_stock, sale_week)
@@ -359,7 +359,7 @@ def test_a_sale_from_start_to_end(monkeypatch, level):
         return True
 
     main = sale.HomeSale.__new__(sale.HomeSale)
-    main.config = SimpleNamespace()
+    main.config = Config('template', task='Home')
     main.device = SimpleNamespace(image=None, drag=lambda *a, **kw: None, screenshot=lambda: None,
                                   click_record_remove=lambda name: 1)
     monkeypatch.setattr(sale, 'known_player_level', lambda config, default=999: level)
@@ -489,6 +489,13 @@ class TestCoins:
         assert coin_plausible(806482, now - 25 * hour, 1200, now)
         assert coin_plausible(0, None, 22890, now)
 
+    def test_a_rise_nobody_earned(self):
+        # 12-30 04:09:38: 14m read as 114m while the coins of an order came in
+        now = datetime(2026, 12, 30, 4, 9, 38, tzinfo=timezone.utc)
+        assert not coin_plausible(14_000_000, now - timedelta(hours=1), 114_000_000, now)
+        assert coin_plausible(14_000_000, now - timedelta(hours=1), 16_000_000, now)
+        assert coin_plausible(14_000_000, now - timedelta(hours=25), 24_000_000, now)
+
     def test_the_board_keeps_the_last_read(self, monkeypatch):
         main = Home(Config('template', task='Home'), device=SimpleDevice())
         main.config.HomeCoin.set(806482)
@@ -501,6 +508,12 @@ class TestCoins:
 
 class SimpleDevice:
     image = None
+
+    def screenshot(self):
+        pass
+
+    def stuck_record_check(self):
+        pass
 
 
 def test_week_cap_misread(monkeypatch):
@@ -541,6 +554,7 @@ class SalePage(GuardDevice):
         self.sorted = sorted_
         self.main = main = sale.HomeSale.__new__(sale.HomeSale)
         main.device = self
+        main.config = Config('template', task='Home')
         main.sale_seen = lambda stock: self.seen.extend(o.name for o in stock)
         monkeypatch.setattr(sale, 'known_player_level', lambda config, default=999: 0)
         for name, value in (('sale_open', True), ('is_in_sale', True), ('wait_until_stable', None),
@@ -595,6 +609,8 @@ class TestWalk:
         # the base price only where it may, the dish waits for its day
         assert page.sold == [('森镜木鼓', 200), ('轻羽冠', 281)] and total == 700 * 481
         assert not page.sorted and page.main.sale_list_read
+        # the dashboard has it all, the counter of the week and the coins
+        assert page.main.config.HomeSaleWeek.Value == page.main.config.HomeCoin.Value == total
         # what is left in the list was counted, and nothing after the last good was looked at
         assert {'普通暖洋洋炖菜', '古力炉'} <= set(page.seen) and page.top == 1
 

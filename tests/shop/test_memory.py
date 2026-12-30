@@ -68,6 +68,10 @@ class PagedShop(Shop):
         self.reads = 0
         self.index = 0
         self.bought = {}
+        # tasks/home/purse.py: what the dashboard is told of the balance and the purchases
+        self.told = []
+        monkeypatch.setattr(shiny, 'coins_counted', lambda config, coins: self.told.append(coins))
+        monkeypatch.setattr(shiny, 'coins_spent', lambda config, amount: self.told.append(-amount))
         monkeypatch.setattr(type(grid.drag), 'drag', lambda drag, main, forward=True, far=False: main.move(forward))
 
     def move(self, forward):
@@ -141,7 +145,7 @@ class PagedShop(Shop):
         return self.reads
 
 
-CONF = SimpleNamespace(Filter=('gacha', 'materials'), WeeklySpend=500000, CoinReserve=0)
+CONF = SimpleNamespace(Filter=('gacha', 'materials'), WeeklySpend=500000, CoinReserve=0, FreeAbove=0)
 
 
 class TestShiny:
@@ -298,7 +302,7 @@ class TestShiny:
         lang.set_game_lang('cn')
         assert main.reads_of(main.shiny_trade, CONF) == 0
 
-    @pytest.mark.parametrize('change', ['WeeklySpend', 'CoinReserve', 'Filter', 'guide', 'code'])
+    @pytest.mark.parametrize('change', ['WeeklySpend', 'CoinReserve', 'FreeAbove', 'Filter', 'guide', 'code'])
     def test_change(self, main, day, change):
         for date in (23, 24):
             day.time = day.time.replace(day=date)
@@ -310,7 +314,8 @@ class TestShiny:
         elif change == 'code':
             day.code = 'b'
         else:
-            setattr(conf, change, {'WeeklySpend': 400000, 'CoinReserve': 1000, 'Filter': ('gacha',)}[change])
+            setattr(conf, change, {'WeeklySpend': 400000, 'CoinReserve': 1000, 'FreeAbove': 10**9,
+                                   'Filter': ('gacha',)}[change])
         assert main.reads_of(main.shiny_trade, conf) >= full
 
     def test_one_scan_without_it_is_no_proof(self, main, day):
@@ -393,7 +398,8 @@ class TestShiny:
 
 class TestGuideRest:
     """Live 12-27: the coin guide had bought all its goods, 192300 of 1000000 coins were left of the week and expired"""
-    CONF = SimpleNamespace(Filter=tuple(SHINY_FILTER_DEFAULT.split(' > ')), WeeklySpend=1000000, CoinReserve=300000)
+    CONF = SimpleNamespace(Filter=tuple(SHINY_FILTER_DEFAULT.split(' > ')), WeeklySpend=1000000, CoinReserve=300000,
+                           FreeAbove=0)
     GUIDE = shiny.guide_shiny_goods()
     # What the logs of December show of the owner's page, the rest of the permanent goods is bought
     LEFT = {2030402: 8, 2030403: 1, 2030404: 1, 2030405: 1, 2030304: 1, 2030305: 2, 2030306: 2, 2030105: 4, 2040101: 3,
@@ -542,7 +548,74 @@ class TestGuideRest:
         seen = []
         main.shop_trade = lambda *args, **kwargs: seen.append(kwargs) or []
         main.shiny_trade(self.CONF)
-        assert 'rest' not in seen[0] and seen[0]['filter_text'] == self.CONF.Filter and seen[0]['buyable'] is None
+        assert not seen[0]['also'] and seen[0]['filter_text'] == self.CONF.Filter and seen[0]['buyable'] is None
+
+
+    def test_what_is_left_is_less_than_a_goods_of_the_guide(self, main):
+        # Live 12-29: the goods of the guide cost more than what was left, were not read and counted as on sale: 869680
+        # stayed for them, all bought the day before
+        self.sell_out(main)
+        main.config.ShopShinySpent.Value = 995000
+        main.shiny_trade(self.CONF)
+        assert main.bought and not set(main.bought) & {g.id for g in self.GUIDE}
+        assert 995000 < main.config.ShopShinySpent.Value <= 1000000
+
+    def test_bought_to_the_limit_is_known(self, main, day):
+        weekly = {g.id for g in self.GUIDE if g.period == 'weekly'}
+        others = main.goods
+        main.goods = self.GUIDE
+        main.shiny_trade(self.CONF)
+        assert weekly <= set(main.bought)
+        # 已售罄 was not read on any card yet, the purchases tell it
+        assert weekly <= {int(ident) for ident in day.file['shops']['shiny']['cn']['sold']}
+        main.goods = others
+        day.time = day.time.replace(day=24)
+        main.config.ShopShinySpent.Value = 990000
+        main.shiny_trade(self.CONF)
+        assert self.others(main) and 990000 < main.config.ShopShinySpent.Value <= 1000000
+
+    @pytest.mark.parametrize('whole', [True, False])
+    def test_sold_namesakes_in_two_views(self, main, whole):
+        one, two = ShopGoods.find(2030307), ShopGoods.find(2030408)
+        main.shop_whole = whole
+        cards = {one: ShopCard(goods=one, button=None, left=0, price=-1, others=(two,), sold_out=True)}
+        unpaid = {g for g, _ in main.shiny_unpaid([], cards)}
+        assert ({one, two} & unpaid) == (set() if whole else {one, two})
+        # One of them is on sale: that one is still to be bought
+        cards[two] = ShopCard(goods=two, button=None, left=40, price=3000)
+        assert two in {g for g, _ in main.shiny_unpaid([], cards)}
+
+    def above(self, main, conf, spent=1000000):
+        self.sell_out(main)
+        main.config.ShopShinySpent.Value = spent
+        main.shiny_trade(SimpleNamespace(**{**vars(self.CONF), **conf}))
+        return [ShopGoods.find(ident) for ident in main.bought]
+
+    def test_coins_above(self, main):
+        # The week is spent, 1212000 of 8212000 coins are above
+        bought = self.above(main, dict(FreeAbove=7000000))
+        assert bought and all(g.period == 'permanent' for g in bought)
+        assert main.config.ShopShinySpent.Value == 1000000 and 7000000 <= main.balance < 7100000
+        assert main.told[0] == 8212000 and main.told[1] == main.balance - 8212000
+
+    def test_coins_above_off(self, main):
+        assert not self.above(main, {})
+
+    def test_coins_above_reserve(self, main):
+        self.above(main, dict(FreeAbove=100000, CoinReserve=8000000))
+        assert main.bought and main.balance >= 8000000 and main.config.ShopShinySpent.Value == 1000000
+
+    @pytest.mark.parametrize('guide', [True, False])
+    def test_coins_above_and_the_week(self, main, day, guide):
+        # 100000 are left of the week: they are there for the goods that come back, once the others are paid
+        day.guide = guide
+        bought = self.above(main, dict(FreeAbove=7000000), spent=900000)
+        once = shiny.spent([(g, main.bought[g.id]) for g in bought if g.period == 'permanent'])
+        again = shiny.spent([(g, main.bought[g.id]) for g in bought if g.period != 'permanent'])
+        value = main.config.ShopShinySpent.Value - 900000
+        assert once > 1100000 and value == max(once - 1212000, 0) + again or value <= 100000
+        assert value <= 100000 and main.balance == 8212000 - once - again
+        assert main.balance >= 7000000 - 100000
 
 
 class TestFingerprint:

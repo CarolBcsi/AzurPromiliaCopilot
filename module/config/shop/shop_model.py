@@ -56,6 +56,7 @@ class ShopShiny(a.GroupBase):
     )
     WeeklySpend: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 50000
     CoinReserve: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 20000
+    FreeAbove: e.Annotated[int, m.Meta(ge=0, le=999999999)] = 0
 
 
 LITERAL_ShopEvent_First = t.Literal[

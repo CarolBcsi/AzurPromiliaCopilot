@@ -30,6 +30,7 @@ from module.ocr.ocr import Ocr
 from tasks.home.advanced_planner import plan_totem_upgrades
 from tasks.home.base import CoinOcr
 from tasks.home.place import PLACE_PITCH, PlaceMemory, place_areas, place_spots
+from tasks.home.purse import coins_spent
 from tasks.home.scene import SCENE_PLANE, HomeBuild
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_5008
@@ -422,6 +423,7 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
                 self.totem_close()
                 break
             logger.info(f'Totem {build} Lv{level} -> Lv{read[1]} for {cost}')
+            coins_spent(self.config, cost)
             record.found[build] = (x, z, read[1])
             record.save()
             done += 1

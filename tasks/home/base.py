@@ -16,12 +16,6 @@ from tasks.home.keywords import HomeLevel
 from tasks.gather.home_trip import HomeTrips
 from tasks.home.needs import needs_save
 
-# A balance below this part of the last one is a misread, see coin_plausible(). From a small balance, below this many
-# coins, a purchase may take that much
-COIN_DROP = 0.1
-COIN_DROP_FROM = 20000
-COIN_DOUBT_HOURS = 24
-
 
 class CoinOcr(Ocr):
     """
@@ -44,25 +38,6 @@ class CoinOcr(Ocr):
         step = scale(unit) // 10 ** len(text.partition('.')[2])
         coins = round(float(text) * scale(unit))
         return max(coins - step, scale(unit)) if coins >= scale(unit) else max(coins - step, 0)
-
-
-def coin_plausible(last, since, coins, now):
-    """
-    Args:
-        last (int): Coins noted before
-        since (datetime | None): When
-        coins (int): Read now
-        now (datetime):
-
-    Returns:
-        bool: If the read may be noted. A fall to less than a tenth is no purchase of these tasks (806482 -> 1 on
-            12-22); once the old value is a day old the new one is taken, the player spends coins too
-    """
-    if coins <= 0:
-        return False
-    if last < COIN_DROP_FROM or coins >= last * COIN_DROP or since is None:
-        return True
-    return (now - since).total_seconds() > COIN_DOUBT_HOURS * 3600
 
 
 # Text of the dialog 上限已满, two lines:

@@ -549,6 +549,20 @@
         "name": "保留コイン数",
         "help": "農園（種代）用に最低この数の輝くコインを残します（ガチャ券購入時も下回りません）。"
       }
+    },
+    "FreeAbove": {
+      "zh-CN": {
+        "name": "多出的硬币不计入每周上限",
+        "help": "填 0 关闭。填 X：超过 X 的那部分硬币可以买「永久限购」的商品（只卖一次、比每周限购便宜），不占每周花费上限；只买「购买类别」里有的类别。每周和每月限购的商品仍然只用每周花费上限"
+      },
+      "en-US": {
+        "name": "Coins above this are outside the weekly spend",
+        "help": "0 for off. With X, the coins above X may buy goods with a permanent limit (sold once, cheaper than the weekly ones) without counting towards the weekly spend, of the classes to buy only. Goods with a weekly or monthly limit always count"
+      },
+      "ja-JP": {
+        "name": "週間消費上限に含めないコイン",
+        "help": "0 で無効。X を入力すると、X を超えた分のコインで「買い切り商品」（一度きりの販売で、週間限定より割安）を購入し、週間消費上限には含めません。対象は「購入カテゴリ」で選んだカテゴリのみです。週間・月間限定の商品は、これまでどおり週間消費上限の範囲で購入します。"
+      }
     }
   },
   "ShopEvent": {
