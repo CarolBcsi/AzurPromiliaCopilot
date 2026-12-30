@@ -363,7 +363,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if locked and self._field_lock_new:
             self._field_lock_new = False
             self.field_locked_look()
-        blocked = plates or time.time() - self._field_kibo_at < KIBO_QUIET
+        blocked = plates or self.is_field_quiet()
         early = blocked and not locked and self.is_field_lock_early()
         if blocked and not early:
             if self.field_start_stay():
@@ -386,6 +386,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._field_turned = False
             self.field_attack()
         return True
+
+    def is_field_quiet(self):
+        """
+        Returns:
+            bool: If no fight is started because of a plate that was seen a moment ago (KIBO_QUIET)
+        """
+        return time.time() - self._field_kibo_at < KIBO_QUIET
 
     def field_lock_on(self):
         """

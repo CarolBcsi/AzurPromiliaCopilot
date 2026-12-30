@@ -665,6 +665,19 @@ def test_the_scan_before_a_camp(monkeypatch, kw, result, done):
     assert ui.particle_camp_fight(CAMP, provoke=True) == result and log == done
 
 
+@pytest.mark.parametrize('kw, kept', [
+    ({}, True), ({'clear': False}, False), ({'clear': False, 'sign': True}, False), ({'on': False}, False),
+    ({'lang': 'jp'}, False), ({'unproven': 'strict'}, False)])
+def test_the_scan_is_kept_for_the_wait_of_this_camp_only(monkeypatch, kw, kept):
+    ui, log = _scan(monkeypatch, proof=False, **kw)
+    # That of a camp before
+    ui._particle_scan = before = farm.time.time() - 5, 100000, (10., 20.)
+    ui.particle_camp_fight(CAMP, provoke=True)
+    assert ui._particle_scan != before and bool(ui._particle_scan) is kept
+    # What other tasks ask is as if there had been none
+    assert ui._special_clear is None
+
+
 def test_the_scan_is_no_proof_after_a_sign_or_too_long_ago(monkeypatch):
     ui, log = _scan(monkeypatch)
     ui.particle_camp_fight(CAMP, provoke=True)
@@ -693,8 +706,9 @@ def test_no_scan_proves_that_no_rare_kibo_is_near(monkeypatch, metres, done):
         assert bool(ui.particle_clear_look([])) == done[-1]
 
 
-def test_the_scan_ships_as_a_stop_only():
-    assert farm.SCAN_CAMPS and not farm.SCAN_PROOF
+def test_the_scan_ships_as_no_proof():
+    """It ends a visit, and it shortens the wait after a plate that was not read (tests/particle/test_stand.py)"""
+    assert farm.SCAN_CAMPS and not farm.SCAN_PROOF and farm.QUIET_SCANNED == 5
 
 
 @pytest.mark.parametrize('clear', [True, False])

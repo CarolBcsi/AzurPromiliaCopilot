@@ -7,7 +7,7 @@ import pytest
 from tasks.kibo.plate import KiboPlate
 from tasks.particle import farm, story
 from tests.particle.test_gate import CAMP
-from tests.particle.test_lock import BESIDE, OVER, OWN, SPECIAL, UNREAD, WORD, Camp, ParticleSpecialStop
+from tests.particle.test_lock import BESIDE, COLOUR, OVER, OWN, SPECIAL, UNREAD, WORD, Camp, ParticleSpecialStop
 
 
 def _camp(monkeypatch):
@@ -85,6 +85,76 @@ def test_she_waits_where_every_plate_is_read(monkeypatch):
     assert done[0] == 'lock' and 'attack' in done
     first = [step for step in camp.done if step in ('|', 'attack')].index('attack')
     assert first * 1.3 >= farm.KIBO_QUIET + 5. - 2 * 1.3
+
+
+def _scanned(camp, ago=0., place=(10., 20.), plane=100000):
+    camp.ui._particle_scan = camp.now - ago, plane, place
+    return camp
+
+
+def _seconds_to_attack(monkeypatch, before=(), after=({OVER: OWN},), scan=True, special=None, missed=None):
+    """
+    Args:
+        before (tuple[dict]): Looks, then one that shows nothing, and those of `after` again and again
+
+    Returns:
+        float | None: Seconds from the last of `before` to the first hit, None without one
+    """
+    camp = _camp(monkeypatch)
+    # Nothing but the waiting ends here
+    monkeypatch.setattr(farm.ParticleFarm, 'particle_time_over', lambda ui: False)
+    times = []
+    monkeypatch.setattr(farm.ParticleFarm, 'field_attack', lambda ui, taps=3: times.append(camp.now))
+    if scan:
+        _scanned(camp)
+    camp.ui._field_kibo_at = camp.now
+    if special:
+        camp.ui._field_special_at = camp.now
+    if missed:
+        camp.ui._field_missed_at = camp.now
+    began = camp.now + 1.3 * len(before)
+    camp.visit(*before, *after * 30)
+    return times[0] - began if times else None
+
+
+def test_the_wait_is_shorter_where_the_scan_showed_nothing_special(monkeypatch):
+    """12-30: 10 to 25 s with its own kibo read on every look, held back by one that was gone after the first"""
+    seconds = _seconds_to_attack(monkeypatch)
+    assert farm.QUIET_SCANNED <= seconds <= farm.QUIET_SCANNED + 4
+    assert _seconds_to_attack(monkeypatch, scan=False) >= farm.KIBO_QUIET
+    # After a sign of a special kibo, or a plate that was overlooked by its size, it is as long as ever
+    assert _seconds_to_attack(monkeypatch, special=True) >= farm.KIBO_QUIET
+    assert _seconds_to_attack(monkeypatch, missed=True) >= farm.KIBO_QUIET
+    # So it is after a name in another colour
+    assert _seconds_to_attack(monkeypatch, before=({OVER: OWN, BESIDE: COLOUR},)) >= farm.KIBO_QUIET
+
+
+@pytest.mark.parametrize('looks', [
+    ({OVER: OWN, BESIDE: UNREAD},), ({OVER: OWN, BESIDE: WORD},), ({OVER: OWN, NEXT: WORD},), ({OVER: WORD},),
+    ({OVER: UNREAD},), ({BESIDE: OWN, OVER: UNREAD},),
+    # Something above it on every second look, and one that comes back before the wait is over
+    ({OVER: OWN, BESIDE: OWN}, {OVER: OWN, BESIDE: WORD}), ({OVER: OWN}, {OVER: OWN}, {OVER: OWN, BESIDE: WORD})])
+def test_the_scan_never_lets_her_hit_beside_a_plate_that_is_not_read(monkeypatch, looks):
+    assert _seconds_to_attack(monkeypatch, after=looks) is None
+
+
+@pytest.mark.parametrize('kw, change, counts', [
+    ({}, {}, True), ({'ago': 89.}, {}, True), ({'ago': 91.}, {}, False),
+    # Elsewhere, or not known where
+    ({'place': (10., 49.)}, {}, True), ({'place': (10., 51.)}, {}, False), ({'place': None}, {}, False),
+    ({'plane': 101000}, {}, False),
+    # A sign or a fight since, not one before it
+    ({}, {'_special_sign_at': 100.5}, False), ({}, {'_special_fight_at': 100.5}, False),
+    ({}, {'_special_sign_at': 99., '_special_fight_at': 99.}, True),
+    ({}, {'is_rare_place': lambda: True}, False), ({}, {'_particle_scan': None}, False)])
+def test_when_the_scan_counts(monkeypatch, kw, change, counts):
+    camp = _scanned(_camp(monkeypatch), **kw)
+    camp.ui.__dict__.update(change)
+    assert not camp.ui.is_particle_scanned()
+    with camp.ui.particle_gate(CAMP) as gate:
+        assert camp.ui.is_particle_scanned() is counts
+        gate.particle_doubt('a name in another colour')
+        assert not camp.ui.is_particle_scanned()
 
 
 def test_she_goes_on_where_one_is_not_read(monkeypatch):

@@ -61,7 +61,7 @@ from tasks.kibo.plate import plate_over, plate_scale
 from tasks.kibo.plate_tracks import LINK_SCALE
 from tasks.kibo.plate_view import OPEN_X, is_plate_covered, is_plate_kept_up, plate_after, plate_turn
 from tasks.kibo.shiny import is_rare_name, is_shiny_name, plate_name, unproven_strict
-from tasks.kibo.special import CLEAR_SECONDS, FIGHT_HIDES, SCAN_CLIENTS
+from tasks.kibo.special import CLEAR_METRES, CLEAR_SECONDS, FIGHT_HIDES, SCAN_CLIENTS
 from tasks.map.bigmap.scan import areas_meet
 from tasks.map.control.lockon import FIGHT_LOCKON, lock_star
 from tasks.map.keywords import MapMarkerType, MapPlane
@@ -185,6 +185,14 @@ SCAN_CAMPS = True
 # True: such a scan is a proof too, a plate that is not read holds nothing back after it. On 12-28 06:29 as many visits
 # were won with it as without
 SCAN_PROOF = False
+# Seconds without a fight after a plate that was not read is gone, where that scan beside the camp showed nothing
+# special (is_particle_scanned), instead of KIBO_QUIET. All of the reading stays: every plate in the picture, on this
+# look and on the one right before the hit, has to be read as an ordinary kibo. To wait longer proves nothing: on 82
+# visits of 12-28 to 12-30 another plate that is not read showed as often from the 5th to the 12th second (.13 a second)
+# as from the 3rd to the 5th (.12), and began the 20 s anew. Of the 31 visits of the last two days 10 came to a look
+# that may strike with 20 s, 13 with 8, 19 with 5, 20 with 3. The scan is what tells of a special kibo: its marker
+# showed on all 32 starts of a ride with one within 96 m (marker.py)
+QUIET_SCANNED = 5.
 # What plate_reading() makes of the HP bar under the 「Lv.N」 of an enemy that fights, no name
 NO_NAME = frozenset('一二三十')
 # plate_reading() gives these up before it reads a name. A second reading tells if there is one: on 29 pictures around
@@ -409,6 +417,8 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     _particle_stay_at = 0.
     # _field_kibo_at when the camp began
     _particle_quiet_before = 0.
+    # (time.time(), plane, place) of the scan from the mount beside this camp that showed nothing special, None without
+    _particle_scan = None
     # Those of _particle_unsure that the last look did not read: _field_kibo_at is set for them a moment after it
     _particle_doubted: tuple[UnsurePlate, ...] = ()
     # (time, x, size of the plate) of what is to be turned to, and the turns without anything
@@ -1086,6 +1096,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         Raises:
             ParticleSpecialStop: If it showed a sign of a special kibo
         """
+        self._particle_scan = None
         if (not SCAN_CAMPS or target is None or is_elite(target) or target_camp(target) is None
                 or unproven_strict(self.config) or game_lang() not in SCAN_CLIENTS or self.special_seen_since()):
             return
@@ -1099,6 +1110,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         start = time.time()
         clear = self.special_clear_scan()
         logger.attr('ParticleScan', f'nothing special near: {clear}, {time.time() - start:.1f}s')
+        self._particle_scan = self._special_clear if clear else None
         sign = not clear and self.field_marker_sign(start)
         if not SCAN_PROOF and not sign:
             # As if there had been no scan
@@ -1106,6 +1118,32 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         if sign:
             x, z = self.minimap.position or target.position
             raise ParticleSpecialStop(('marker', x, z, time.time()))
+
+    def is_particle_scanned(self):
+        """
+        Returns:
+            bool: If the scan from the mount beside this camp showed nothing special, and that still counts: here and
+                now, with no sign since, on a plate neither (CampGate.doubt), and no fight, which hides the marker.
+                Never near a place of a 珍迹 kibo
+        """
+        if self._particle_scan is None or self._particle_gate is None or self._particle_gate.doubt:
+            return False
+        at, plane, place = self._particle_scan
+        here = self.minimap.position
+        return (time.time() - at <= CLEAR_SECONDS and max(self._special_sign_at, self._special_fight_at) < at
+                and plane == self.minimap.plane and None not in (place, here) and math.dist(here, place) <= CLEAR_METRES
+                and not self.is_rare_place())
+
+    def is_field_quiet(self):
+        """
+        KIBO_QUIET after anything that may be a special kibo, and after a plate that was overlooked by its size. Only
+        QUIET_SCANNED after one that is not read, where the scan beside the camp showed nothing special
+        """
+        if not super().is_field_quiet() or not self.is_particle_scanned():
+            return super().is_field_quiet()
+        now = time.time()
+        return (now - self._field_kibo_at < QUIET_SCANNED
+                or now - max(self._field_special_at, self._field_missed_at) < KIBO_QUIET)
 
     def particle_same_look(self, seen, star):
         """
@@ -1142,7 +1180,7 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
         gate = self._particle_gate
         if not self._field_own and (unsure or seen and not gate.sure):
             return 'a plate not read'
-        if time.time() - self._field_kibo_at < KIBO_QUIET:
+        if self.is_field_quiet():
             return 'quiet after a plate not read'
         if self._field_own:
             if self._particle_blind:
@@ -1456,9 +1494,9 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
 
     def particle_unsure_look(self, seen, unsure):
         """
-        No fight is started for KIBO_QUIET s after a plate that was not read, the kibo may stand beside the picture. If
-        looks after it read a plate at its place, it was that one. Not with one plate less around it: it may be hidden
-        behind another. What leaves the picture elsewhere does not matter.
+        No fight is started for a while after a plate that was not read (is_field_quiet), the kibo may stand beside the
+        picture. If looks after it read a plate at its place, it was that one. Not with one plate less around it: it may
+        be hidden behind another. What leaves the picture elsewhere does not matter.
         """
         gate, image, now = self._particle_gate, self.device.image, time.time()
         for plate in self._particle_doubted:
@@ -1638,12 +1676,12 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
     def is_particle_wait(self):
         """
         Returns:
-            bool: If only the wait for a plate of before holds her back (KIBO_QUIET), with a kibo of the camp and every
-                plate here surely read: she waits where she stands. A walk or a turn shows other plates, and one that is
-                not read there begins the wait anew
+            bool: If only the wait for a plate of before holds her back (is_field_quiet), with a kibo of the camp and
+                every plate here surely read: she waits where she stands. A walk or a turn shows other plates, and one
+                that is not read there begins the wait anew
         """
         gate, shown = self._particle_gate, self._particle_shown
-        return (gate is not None and time.time() - self._field_kibo_at < KIBO_QUIET and not self.particle_time_over()
+        return (gate is not None and self.is_field_quiet() and not self.particle_time_over()
                 and any(gate.is_own(self.device.image, plate) for plate in shown)
                 and gate.is_proven(self.device.image, shown))
 
