@@ -58,7 +58,9 @@ def _saddle_colour(image):
     yellow = np.count_nonzero((r > 220) & (g > 180) & (b < 170) & (r - b > 60))
     # PL20307/20313: 243–289 white and 4–26 yellow in the central 30px
     # while walking. The 12 mounted frames had 0–35 white, 234–431 yellow.
-    if white >= 200 and yellow <= 50:
+    # Over dark ground, at night and in the cave it is dimmer: 171-199 on 27 of 2,042 pictures on foot. Without the
+    # button the scene had 132 at most, a mounted one 117
+    if white >= 160 and yellow <= 50:
         return 'white'
     if yellow >= 180 and white <= 70:
         return 'yellow'

@@ -129,6 +129,26 @@ class TestRiding:
         assert bool(special_markers(load_screenshot('kibo/marker_ride_far.webp'))) == seen
 
 
+class TestPaleOnMinimap:
+    """At night and near the rim it is less like itself, 0.71 to 0.79 on 11 pictures of 12-25: its violet tells"""
+
+    @pytest.mark.parametrize('scene', ['base/world_day.webp', 'base/world_night.webp', 'chest/above.webp'])
+    def test_figure(self, scene):
+        image = draw(load_screenshot(scene), (112, 160), scale=.29, text='', opacity=.85)
+        # The edge of another icon over its foot, 0.76 to 0.77 are left
+        cv2.circle(image, (112, 172), 9, (240, 200, 90), -1, cv2.LINE_AA)
+        found = minimap_special(image)
+        assert found is not None and found.weak and found.similarity >= marker_module.MINIMAP_VIOLET_SIMILARITY
+        assert math.dist(found.point, (112, 160)) <= 3
+
+    @pytest.mark.parametrize('scene', ['base/world_day.webp', 'base/world_night.webp', 'chest/above.webp'])
+    def test_without_its_violet(self, scene):
+        image = draw(load_screenshot(scene), (112, 160), scale=.29, text='')
+        grey = image[140:180, 92:132]
+        grey[:] = grey.mean(axis=2, keepdims=True).astype(np.uint8)
+        assert minimap_special(image) is None
+
+
 class TestNextToHer:
     """Live 12-25 13:34: 8 m from her on the minimap, on top of her arrow, nine seconds long. It was told gone"""
 

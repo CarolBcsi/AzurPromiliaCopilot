@@ -518,15 +518,6 @@ def gold_pixels(image, area, saturation=80, value=150):
     return int(((h >= 12) & (h <= 35) & (s >= saturation) & (v >= value)).sum())
 
 
-def dark_pixels(image, area):
-    """
-    Pixels of the dark gray of a star not earned
-    """
-    x1, y1, x2, y2 = area
-    gray = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
-    return int((gray <= 80).sum())
-
-
 def red_pixels(image, area):
     """
     Pixels of the red of a badge
@@ -1967,7 +1958,9 @@ class AbyssUI(Combat):
         Pages:
             in: page_abyss_stages
         """
-        return red_pixels(self.device.image, REWARDS_BADGE) >= 40
+        # 14 to 107 on 42 pictures with it, it swings; 0 on 74 without and on one of a page still fading in. It
+        # had to be 40 until 12-31: seen on 23 of them
+        return red_pixels(self.device.image, REWARDS_BADGE) >= 8
 
     def abyss_rewards_claim(self, skip_first_screenshot=True):
         """

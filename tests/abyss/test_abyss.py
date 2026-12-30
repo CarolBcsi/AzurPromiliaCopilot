@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+
+import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.ext import env
@@ -5,7 +8,8 @@ from alasio.testing.screenshot import image
 from alasio.testing.screenshot_device import ScreenshotNotProvided
 
 from assets.abyss.page.asset import ABYSS_PRESET_CHECK, ABYSS_START
-from tasks.abyss.abyss import ABYSS_SAVE_EXIT, CARD_LOCK, Abyss, AbyssOverToday, card_numeral
+from tasks.abyss.abyss import (
+    ABYSS_SAVE_EXIT, CARD_LOCK, REWARDS_BADGE, Abyss, AbyssOverToday, card_numeral)
 from tasks.abyss.keywords import AbyssMode, AbyssStage
 from tasks.base.page import (
     page_abyss, page_abyss_prepare, page_abyss_rewards, page_abyss_stages, page_commission_star, page_crisis,
@@ -130,6 +134,18 @@ class TestAbyssData:
         hengsu = AbyssMode.find(2)
         assert hengsu.teams == 2 and hengsu.unlock == '13111#10007'
         assert [AbyssStage.find(i).level for i in hengsu.stages] == [60, 65, 68, 70, 72, 75, 80]
+
+
+class TestRewardsBadge:
+    @pytest.mark.parametrize('pixels, ready', [(107, True), (36, True), (14, True), (0, False)])
+    def test_badge_swings(self, pixels, ready):
+        # The badge of 奖励馈赠 swings, 19 of 42 pictures with it had less than the 40 px asked for until 12-31
+        image = np.full((720, 1280, 3), 225, np.uint8)
+        x1, y1, x2, y2 = REWARDS_BADGE
+        patch = np.full(((y2 - y1) * (x2 - x1), 3), 225, np.uint8)
+        patch[:pixels] = (226, 72, 78)
+        image[y1:y2, x1:x2] = patch.reshape(y2 - y1, x2 - x1, 3)
+        assert Abyss.abyss_rewards_ready(SimpleNamespace(device=SimpleNamespace(image=image))) is ready
 
 
 class TestAbyssCleared:
