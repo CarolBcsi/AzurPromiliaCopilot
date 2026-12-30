@@ -1615,10 +1615,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=8.0, settle=0.6)
             return self._mg_claim_all_rewards(spec, require_chest=True)
-        from tasks.explore.minigames.chest_lock import lock_opens, pick_lock
+        from tasks.explore.minigames.chest_lock import LOOT, lock_opens, pick_lock
 
         if lock_opens(self):
             result = pick_lock(self, spec)
+            if result == LOOT:
+                self.chest_count += 1
+                return DONE
             if result != DONE:
                 return result
         elif not self.is_in_main():

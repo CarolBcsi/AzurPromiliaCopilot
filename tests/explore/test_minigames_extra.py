@@ -526,7 +526,7 @@ def test_t17_sacred_chest_unseals_6021400_lock_and_rejects_zero_open_chest_short
         events.append(('lock', '调查' in tuple(keywords), wait_s)) or '调查'
     )
     monkeypatch.setattr(chest_lock, 'lock_opens', lambda _ui: True)
-    results = [DONE, FAILED]
+    results = [DONE, FAILED, chest_lock.LOOT]
     monkeypatch.setattr(chest_lock, 'pick_lock', lambda _ui, _sp: (events.append('pick') or results.pop(0)))
     wm._mg_claim_all_rewards = lambda _sp, require_chest=True: (events.append('claim') or DONE)
 
@@ -535,6 +535,9 @@ def test_t17_sacred_chest_unseals_6021400_lock_and_rejects_zero_open_chest_short
     # A lock that stays shut has no chest to claim
     assert wm.solve_t17_sacred_chest(spec) == FAILED
     assert events[3:] == [('lock', True, 1.2), 'pick']
+    # One that opened with its lock is gone, nothing is left to claim (20098 12-30)
+    assert wm.solve_t17_sacred_chest(spec) == DONE
+    assert events[5:] == [('lock', True, 1.2), 'pick'] and wm.chest_count == 1
 
     # Real inherited `chest_open` returning DONE without incrementing `chest_count` (neighbor/opened-before shortcut)
     # must NOT be credited as a newly opened minigame reward chest.

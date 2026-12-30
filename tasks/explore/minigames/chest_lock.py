@@ -15,11 +15,14 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.lock.asset import LOCK_CLOSE, LOCK_KEY
 from module.base.button import get_button
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+# The chest opens by itself with the last zone, 1.7 s after the page is gone 获得 shows what was in it (20098 12-30). No
+# row comes for that and the chest is gone then
+LOOT = 'loot'
 # Challenge: units a second the key runs, and (middle, length) of its zones, in units upwards from the middle of the bar
 LOCKS = {
     20096: (800, ((-300, 67), (50, 208), (250, 67))),
@@ -336,6 +339,8 @@ def _play(ui, pid, late):
     try:
         for _ in ui.loop(skip_first=False, timeout=OPEN):
             if not is_lock_open(ui) or ui.appear(POPUP_CONFIRM):
+                if lock.presses and ui.appear(GET_REWARD):
+                    return lock
                 away = away or time.time()
                 world = world + 1 if ui.is_in_main() else 0
                 if world >= 2:
@@ -360,11 +365,19 @@ def _play(ui, pid, late):
 
 
 def _row_again(ui):
-    """If the seal can be touched once more: by the blueprint only after a lock that failed"""
+    """
+    What comes after the page.
+
+    Returns:
+        str | tuple | None: LOOT if the chest opened, the row of the seal if that can be touched once more (by the
+            blueprint only after a lock that failed), None if there is neither
+    """
     from tasks.explore.minigames.runner import find_safe_interact_row
 
     last = False
     for _ in ui.loop(skip_first=False, timeout=Timer(5., count=6)):
+        if ui.appear(GET_REWARD):
+            return LOOT
         if ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
             return None
         row = find_safe_interact_row(ui.device.image, keywords=('调查',)) if ui.is_in_main() else None
@@ -374,6 +387,24 @@ def _row_again(ui):
     return None
 
 
+def _take_loot(ui):
+    """
+    Closes 获得, what the chest gave shows there. It is hers already, whether the page closes or not
+
+    Pages:
+        in: GET_REWARD
+        out: page_main
+    """
+    world = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(10., count=5)):
+        world = world + 1 if ui.is_in_main() else 0
+        if world >= 2:
+            return
+        if not world:
+            ui.appear_then_click(GET_REWARD, interval=2.)
+    logger.warning('T17: the page 获得 did not close')
+
+
 def pick_lock(ui, spec):
     """
     Pages:
@@ -381,7 +412,8 @@ def pick_lock(ui, spec):
         out: page_main
 
     Returns:
-        str: DONE when the page is gone and the seal with it, FAILED, SKIP for one without data
+        str: LOOT when the chest opened with the lock and gave what is in it. DONE when the page is gone and the seal
+            with it, without that. FAILED, SKIP for one without data
     """
     if spec.id not in LOCKS:
         logger.warning(f'T17 pl={spec.id}: a lock without data')
@@ -393,6 +425,10 @@ def pick_lock(ui, spec):
         if lock is None:
             return FAILED
         row = _row_again(ui)
+        if row == LOOT:
+            logger.info(f'T17 pl={spec.id}: the chest is open')
+            _take_loot(ui)
+            return LOOT
         if row is None:
             if not ui.is_in_main():
                 leave_lock(ui)

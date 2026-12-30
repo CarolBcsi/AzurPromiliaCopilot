@@ -32,10 +32,12 @@ class Game:
         flash: Seconds the whole bar is lit after a miss
         veil: Seconds the key is not seen after a hit
         pause: Seconds the key stands still after a hit
+        loot: Seconds from the end of the page to 获得, None for a chest that does not open by itself
     """
 
     def __init__(self, pid, monkeypatch, delay=.15, age=.06, strict=False, after=None, look=.18, seed=0, stuck=False,
-                 fade=.5, flash=0., veil=.3, pause=.8):
+                 fade=.5, flash=0., veil=.3, pause=.8, loot=None):
+        self.loot, self.taken, self.gone = loot, False, 0.
         self.speed, self.zones = lock.LOCKS[pid]
         self.delay, self.age, self.strict, self.after, self.look_ = delay, age, strict, after, look
         self.random, self.stuck = random.Random(seed), stuck
@@ -89,7 +91,7 @@ class Game:
             at = self.keyed[1] + max(when - self.keyed[0], 0.) / self.period
             self.keyed, self.speed = (when + self.pause, at), self.after or self.speed
         if len(self.met) == len(self.zones):
-            self.unlocked, self.shown = True, False
+            self.unlocked, self.shown, self.gone = True, False, self.now
         elif not hit and self.strict:
             self.shown = False
 
@@ -138,7 +140,12 @@ class Game:
             self.screenshot()
             yield
 
+    def is_loot(self):
+        return self.unlocked and self.loot is not None and not self.taken and self.now >= self.gone + self.loot
+
     def appear(self, button):
+        if button is lock.GET_REWARD:
+            return self.is_loot()
         if button not in (LOCK_CHECK, LOCK_CLOSE):
             return False
         return bool(get_button(button).match(self.device.image))
@@ -146,12 +153,12 @@ class Game:
     def appear_then_click(self, button, interval=0):
         if self.appear(button):
             self.clicks.append(str(button))
-            self.shown = False
+            self.shown, self.taken = False, button is lock.GET_REWARD
             return True
         return False
 
     def is_in_main(self):
-        return not self.shown
+        return not self.shown and not self.is_loot()
 
     def field_special_kibo(self):
         return None
@@ -215,6 +222,18 @@ def test_an_effect_on_the_bar_is_no_hit(monkeypatch):
     monkeypatch.setattr(lock.Lock, '_judge', judged)
     lock.pick_lock(game, minigame_spec(20098))
     assert seen and all(seen)
+
+
+@pytest.mark.parametrize('loot', [0., .3, 1.7, 3.5])
+@pytest.mark.parametrize('look', [.1, .35])
+def test_the_chest_opens_with_the_lock(monkeypatch, loot, look):
+    """20098 12-30: 1.7 s after the page 获得 came, taken for an unknown page"""
+    game = Game(20098, monkeypatch, loot=loot, look=look)
+    game.screenshot()
+    assert lock.pick_lock(game, minigame_spec(20098)) == lock.LOOT
+    # With few pictures a second the first try may miss, the page is closed once in any case
+    assert game.clicks[-1] == str(lock.GET_REWARD) and game.clicks.count(str(lock.GET_REWARD)) == 1
+    assert game.is_in_main()
 
 
 def test_an_unknown_page_is_not_taken_for_an_open_lock(monkeypatch):
