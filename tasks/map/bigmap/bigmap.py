@@ -1271,6 +1271,9 @@ class BigMap(UI):
             if not self._teleport_confirm(max_clicks=4):
                 self.ui_goto_main()
                 return False
+        # A successful teleport may already have spent almost the whole stuck interval.
+        if hasattr(self.device, 'stuck_record_clear'):
+            self.device.stuck_record_clear()
         self._map_clicks_forget('BIGMAP_TELEPORT_NODE', BIGMAP_TELEPORT)
         self.view = None
         logger.info(f'Teleport arrived: {teleport.cn}, landing {teleport.landing} on {teleport.arrival_plane.cn}')
