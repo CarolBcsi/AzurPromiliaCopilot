@@ -1205,6 +1205,8 @@ class KiboBoxInspector(UI):
         if not release_open(self.config):
             logger.warning('放生功能还没有开放，取消，一只也没有放生')
             return ''
+        # What was let go can be looked at later, the page is the only place that shows all of them
+        logger.info(f'放生：确认页存到 {save_frame(self.device.image, "bug", "release_page", quick=True)}')
         return self._box_release_ok(respect)
 
     def _box_release_ok(self, respect: bool) -> str:

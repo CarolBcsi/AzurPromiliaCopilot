@@ -327,7 +327,7 @@ class BoxSim(SimDevice):
         self._open[580:584, 600:680] = 255
         super().__init__(clock)
         base = 'tasks.kibo.box_inspector.'
-        monkeypatch.setattr(base + 'save_frame', lambda img, folder, name: self.kept.append(name) or name)
+        monkeypatch.setattr(base + 'save_frame', lambda img, folder, name, quick=False: self.kept.append(name) or name)
         monkeypatch.setattr(base + 'kibo_read_release_count',
                             lambda img, ocr_fn=None: len(self.picked) if self.release and not self.dialog else None)
         monkeypatch.setattr(base + 'kibo_slot_release_status', lambda img, r, c: self.pills.get((r, c), ''))
@@ -602,7 +602,7 @@ class TestRelease:
         main = box(self.ROW, slow=slow)
         main.releases = True
         assert self.release(main, [(0, 0), (0, 1)]) == 2
-        assert list(main.device.kibo) == [(0, 2)] and not main.device.kept
+        assert list(main.device.kibo) == [(0, 2)] and main.device.kept == ['release_page']
 
     @pytest.mark.parametrize('opening', [1.2, None])
     def test_the_reward_page_is_closed_once_it_is_open(self, box, opening):
