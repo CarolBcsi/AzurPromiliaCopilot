@@ -278,7 +278,15 @@ def _covered_guard_progress(image, rows, goals):
     return repair_progress([corrected if r is band[0] else r for r in rows], goals)
 
 
-def _count(ui, wait=3.0, *, goals=(), completed=None):
+def _count(ui, wait=3.0, *, goals=(), completed=None, fresh=False):
+    """
+    Args:
+        completed (set): Gets the indexes of the repaired children
+        fresh (bool): Right after the opening. One full reading of all the rows is better than none then
+
+    Returns:
+        int | None: Repairs out of three, read twice
+    """
     known_goals = len(goals) == 3 and all(goals)
     individual = known_goals and len(set(goals)) == 3
     split = known_goals and goals == (
@@ -288,7 +296,8 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
     covered = 0
     # On a slow stream the entrance animation and one truncated 0/ left
     # just one clean read in three seconds. Still require two matching reads.
-    for _ in ui.loop(skip_first=False, timeout=Timer(wait + 2.5, count=4 if known_goals else 0)):
+    limit = Timer(wait + 2.5, count=4 if known_goals else 0)
+    for _ in ui.loop(skip_first=False, timeout=limit):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             previous = None
             continue
@@ -314,6 +323,8 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
             if covered == 2 and hasattr(ui, 'joystick'):
                 ui.joystick.camera_turn(98.)
                 previous = None
+                # 00:02:02 (JP, 01-01) PL10202: 2/3 was read right after the turn, and the time was up
+                limit.reset()
                 continue
         if now is not None and now == previous:
             if completed is not None:
@@ -323,6 +334,10 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
         # first read, yet it was dropped, the challenge taken for a fresh 0/3 and the finished guard child visited.
         if now is not None:
             previous = now
+    if fresh and individual and previous is not None:
+        if completed is not None:
+            completed.update(previous[1])
+        return previous[0]
     return None
 
 
@@ -1172,7 +1187,7 @@ def altar(ui, spec: MinigameSpec):
         stand = _here(ui, origin)
     goals = repair_goals(spec)
     completed = set()
-    count = _count(ui, goals=goals, completed=completed)
+    count = _count(ui, goals=goals, completed=completed, fresh=entered)
     if count is None and entered:
         # 05:53 / 05:59 (mg-altar7): 12062 and 10200 both opened, then the goal rows read once or with the
         # tracked quest's distance on them ('…修复石柱07136'). A challenge this visit opened starts at 0/3.
