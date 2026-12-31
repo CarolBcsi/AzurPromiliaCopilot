@@ -1333,7 +1333,8 @@ def test_front_does_not_swing():
 def test_the_nearest_marker_at_the_edge_counts(metres, looks):
     main = Place(around(0, 12))
     moved = []
-    hold = SimpleNamespace(offset=(0, 0), point=(1057, 527), move=lambda *args, **kwargs: moved.append(args))
+    hold = SimpleNamespace(offset=(0, 0), point=(1057, 527), move=lambda *args, **kwargs: moved.append(args),
+                           is_at_end=lambda x: False)
     main.aim_hold, main.aim_check, main.aim_cancel = lambda: hold, lambda: None, lambda hold: None
     main.special_target, main.is_target_locked = lambda near=None: None, lambda: False
     main.sign_markers = lambda: [SpecialMarker((1056, 388), m, 'right') for m in metres]

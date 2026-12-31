@@ -761,6 +761,26 @@ class TestCatchCardConsumption:
         assert ui._record.count(species) == count
         assert ui.codex_added == species
 
+    @pytest.mark.parametrize('counts, rate, caught', [((25, 24), 75., True), ((25, 25), 75., False)])
+    def test_a_notice_with_its_name_only(self, monkeypatch, counts, rate, caught):
+        """JP 12-31 09:31: caught, told after star-link mode without the line of the progress, and taken for missed"""
+        monkeypatch.setattr('tasks.kibo.catch.Timer', _StubTimer)
+        species = KiboSpecies.find('绒心布里尼')
+        ui = _StubCatchUI(aim_rate=rate, card_counts=counts)
+        aim, aims = ui.starlink_aim, []
+        # Nothing is there any more for the next card
+        ui.starlink_aim = lambda **kwargs: not aims and (aims.append(1) or aim(**kwargs))
+
+        def name():
+            if not ui.in_starlink:
+                ui.caught_kibo, ui.caught_name = species, species.jp
+            return not ui.in_starlink
+
+        ui.catch_notice_name = name
+        assert (ui.catch(card='blue', reserve=5, throws=3, keep_room=False) == 'caught') is caught
+        assert ui.caught_kibo is (species if caught else None)
+        assert ui.throws_log[0]['result'] == ('caught' if caught else 'miss_refunded')
+
     def test_low_rate_card_consumed_remains_hit_failed_or_escaped(self, monkeypatch):
         import tasks.kibo.catch as catch_mod
         monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
