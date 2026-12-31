@@ -185,6 +185,15 @@
         "ge": 0,
         "le": 99999
       },
+      "TargetPercent": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "TargetPercent",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 95
+      },
       "Foods": {
         "task": "Home",
         "group": "HomeFeed",

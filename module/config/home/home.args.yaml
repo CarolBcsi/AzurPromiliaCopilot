@@ -73,6 +73,9 @@ HomeFeed:
     TargetSatiety:
       value: 1000
       range: 0~99999
+    TargetPercent:
+      value: 0
+      range: 0~95
     Foods:
       dt: filter-order
       value: HomeFood_9002901 > HomeFood_9002902 > HomeFood_9002903 > HomeFood_9002904 > HomeFood_9002905

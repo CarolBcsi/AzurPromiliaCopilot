@@ -177,6 +177,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 
 **Food table, Kibo labour**
 - Refills the table by what the working kibo eat, only with the "Foods to use".
+- Set "Minimum table fill (%)" to 50 to refill to at least half the capacity shown in the game. The default is 0 (off). A higher fixed minimum or expected consumption takes priority.
+- If the mill finds the table below target before a long break, it asks the cook to return early to check and refill it.
 - Sends the best idle kibo to work that lacks hands. Kibo in squads, on the ranch or used as mounts stay where they are.
 - When all places are taken, nobody is swapped by default. "Balance the work types" and "Swap in better kibo (trial)" are up to you.
 - A mine or other gathering building without a kibo is reported in the log once a day. The other home tasks check while they pass the building list; only what they missed by midday is looked up separately.

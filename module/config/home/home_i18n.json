@@ -530,6 +530,20 @@
         "help": "キボの食堂の満腹度を最低この値まで補充します。作業中のキボが次の実行までにそれ以上食べるときは、必要な分だけ補充します。"
       }
     },
+    "TargetPercent": {
+      "zh-CN": {
+        "name": "最低餐桌占比（%）",
+        "help": "按识别到的餐桌容量计算，填 50 表示至少补到半桌，填 0 关闭。取这个值、最低饱腹值和预计消耗中的最高值。"
+      },
+      "en-US": {
+        "name": "Minimum table fill (%)",
+        "help": "Set 50 to keep the table at least half full based on its displayed capacity. Set 0 to turn this off. A higher fixed minimum or expected consumption still takes priority."
+      },
+      "ja-JP": {
+        "name": "最低充填率（%）",
+        "help": "表示された食堂の容量に対して、50 なら半分まで補充します。0 で無効になります。最低満腹度や予想消費量の方が多い場合は、そちらを優先します。"
+      }
+    },
     "Foods": {
       "zh-CN": {
         "name": "可用食物",
