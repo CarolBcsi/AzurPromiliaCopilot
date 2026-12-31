@@ -233,3 +233,11 @@ def test_one_row_less_is_that_of_the_tablet_that_slid(monkeypatch, before, after
 
     monkeypatch.setattr(runner, 'find_safe_interact_row', look)
     assert board._check_slide({'box_pos': (0., 0., 0.), 'to_pos': (3., 0., 0.)}) is slid
+
+
+def test_a_pillar_that_is_down_with_the_one_behind_her_still_up():
+    # 10202 JP 12-31 22:01: she stood between both, the camera over the second one
+    image = np.full((720, 1280, 3), 60, np.uint8)
+    image[455:535, 440:760] = 60, 130, 250
+    image[545:690, 420:920] = 250, 130, 70
+    assert monument.pillar_up(image) is True and monument.pillar_up(image, monument.TWIN_BOTTOM) is False

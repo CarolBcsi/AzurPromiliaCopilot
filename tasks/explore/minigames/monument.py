@@ -111,9 +111,19 @@ def outlined_object(image, count=1):
     return PRESS[0] if length >= OUTLINE_LEAST else None
 
 
-def pillar_up(image):
-    """The same 按压 row is present in both states. Check the lit surface by the player's feet."""
-    hsv = cv2.cvtColor(image[385:650, 280:1000], cv2.COLOR_RGB2HSV)
+# Between two pillars, turned to the one, the other one fills the picture from here down
+TWIN_BOTTOM = 540
+
+
+def pillar_up(image, bottom=650):
+    """
+    The same 按压 row is present in both states. Check the lit surface by the player's feet.
+
+    Args:
+        image: Screenshot, RGB
+        bottom (int): Where the area ends. TWIN_BOTTOM leaves out what is between her and the camera
+    """
+    hsv = cv2.cvtColor(image[385:bottom, 280:1000], cv2.COLOR_RGB2HSV)
     orange = cv2.inRange(hsv, (3, 86, 150), (32, 255, 255))
     # The lowered pillar glows at V 250+. Dusk and night floors are blue too, at V 180-240: PL20388 08:04
     # read the raised pillar under the character as lowered (blue 17k vs orange 9k px) and never pressed it.
@@ -387,6 +397,8 @@ class MonumentSquare:
         self.solved = 0
         # Rows of JP on the last look that are the same for tablets and pillars
         self.same_rows = 0
+        # If another pillar stands between her and the camera
+        self.twin_behind = False
         # The fixed enemy group by the board was beaten in this run.
         self.quiet = False
 
@@ -742,7 +754,7 @@ class MonumentSquare:
     def _pillar_state(self, point):
         if self._check_ring(point) and _night_pillar(self.ui.device.image) is True:
             return True
-        return pillar_up(self.ui.device.image)
+        return pillar_up(self.ui.device.image, *([TWIN_BOTTOM] if self.twin_behind else []))
 
     def _inspect_object(self, target, actions, *, before=None):
         """Check an isolated interaction from two fresh local fixes without moving or clicking."""
@@ -941,6 +953,7 @@ class MonumentSquare:
         self.ui._mg_settle(.5)
 
     def _toggle(self, point):
+        self.twin_behind = False
         # PL10173 opens the board while standing directly behind the tablet. Going
         # straight to the first pillar stalls against it, even with an automatic jump.
         west = self._west_switch(point)
@@ -1022,13 +1035,19 @@ class MonumentSquare:
                 return False
             self.switch_seen = False
             self.ui._mg_settle(1.0)
+            self.twin_behind = False
             for turn in ((False, True) if stance or plain else (False,)):
                 if turn and self.ui.minimap.position is not None:
                     # PL20388 11:59:34: the camera looked north, away from the pillar, and the raised orange top came
                     # up below the view. 07:49:48: turning at once lost a raise that was plainly at the character's
                     # feet. Read first; turn to the pillar only when no change was seen.
                     # 12-27 10:05:07 PL10215: the same for a pillar pressed down, 76 degrees to the left of the view.
-                    self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
+                    here = self.ui.minimap.position
+                    self.ui.camera_set(bearing(here, point), threshold=20)
+                    # 10202 JP 12-31 22:01, and CN 09:32: the first pillar of 10215 was down, but the second one, still
+                    # up, was before it on the screen. It read as up, and was raised again by a second press
+                    self.twin_behind = any(abs(angle_diff(bearing(here, point), bearing(here, t))) > 120
+                                           for t in self._twins(point))
                 if self._read_switch(point, before, side_light, check_light):
                     return True
             if not again or not self.ui.is_in_main() or not self._active():
