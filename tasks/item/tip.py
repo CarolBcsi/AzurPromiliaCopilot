@@ -12,6 +12,8 @@ from tasks.base.ui import UI
 OCR_TIP_COUNT = Digit((164, 207, 320, 229), name='OCR_TIP_COUNT')
 OCR_TIP_NAME = Ocr((524, 212, 760, 246), name='OCR_TIP_NAME')
 TIP_CLOSE = ClickButton((1138, 186, 1174, 222), name='TIP_CLOSE')
+# Kanji that OCR reads for the kana that look the same: ユ二 for ユニ on every look (JP 12-31)
+_KANA = str.maketrans('夕力口工二八卜', 'タカロエニハト')
 
 
 def cjk(text):
@@ -29,7 +31,8 @@ class ItemTip(UI):
             int: Owned count of the item tip on the current screenshot, 0 if it is not `name` or not read
         """
         image = self.device.image
-        if cjk(OCR_TIP_NAME.ocr_single_line(image)) not in variants(name):
+        shown = cjk(OCR_TIP_NAME.ocr_single_line(image)).translate(_KANA)
+        if shown not in [word.translate(_KANA) for word in variants(name)]:
             return 0
         return OCR_TIP_COUNT.ocr_single_line(image)
 

@@ -7,7 +7,7 @@ from alasio.testing.screenshot import image
 from module.config.config import Config
 from tasks.base.page import page_bag, page_shop
 from tasks.data_update.data_update import OCR_SHOP_CRYSTAL, DataUpdate, has_shop_crystal_icon
-from tasks.item.tip import OCR_TIP_COUNT
+from tasks.item.tip import OCR_TIP_COUNT, OCR_TIP_NAME
 from tasks.planner.stock import OCR_BAG_UNI, parse_uni
 from tests.sim import SimDevice
 
@@ -105,6 +105,12 @@ class TestBagUni:
         main = DataUpdate(Config('template'), device=Bag(clock, 'planner/bag_sub_1.webp'))
         assert main.bag_uni_read() == (1000000, True)
         assert not main.device.shown
+
+    def test_jp_name_read_as_kanji(self, clock, monkeypatch):
+        """OCR gives the kanji 二 for the kana ニ of the title, on every look (JP 12-31)"""
+        monkeypatch.setattr(OCR_TIP_NAME, 'ocr_single_line', lambda image: 'ユ二')
+        main = DataUpdate(Config('template'), device=Bag(clock, 'planner/bag_sub_1.webp'))
+        assert main.bag_uni_read() == (1209362, False)
 
     def test_not_readable(self, clock):
         main = DataUpdate(Config('template'), device=Bag(clock, None))
