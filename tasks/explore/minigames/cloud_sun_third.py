@@ -4,7 +4,6 @@ import time
 
 import cv2
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cloud_flock import _ROOM, GIVE_UP, TAPS_PER_FRAME, Ground, Landing, SunlitFlock, tap_area
 from tasks.explore.minigames.cloud_sunlit import _BOTTOM, _TOP, ROOM, _starred, _stars, sunlit_field, sunlit_flock
 
@@ -155,7 +154,7 @@ class SunThird:
         """
         from tasks.explore.minigames.count_cloud import _crowded
 
-        if game_lang() != 'cn' or getattr(image, 'shape', None) != (720, 1280, 3) or not sunlit_field(image):
+        if getattr(image, 'shape', None) != (720, 1280, 3) or not sunlit_field(image):
             self.reset()
             return []
         self.flock.strikes = max(0, int(strikes))

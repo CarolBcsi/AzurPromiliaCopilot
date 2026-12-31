@@ -136,13 +136,11 @@ def test_one_turn_then_two_fresh_rows_and_a_real_transition(monkeypatch, pid, ba
 
 
 @pytest.mark.parametrize('pid,previous', [(20111, (850.16, 1298.86)), (20112, (6.86, 1233.32))])
-@pytest.mark.parametrize('case', ['old', 'other', 'jp', 'no_context', 'changed'])
+@pytest.mark.parametrize('case', ['old', 'other', 'no_context', 'changed'])
 def test_keep_the_0830_and_0831_entries_and_reject_a_changed_course(monkeypatch, pid, previous, case):
     ui, spec, pulse = _session(monkeypatch, pid)
     if case == 'old':
         ui.minimap.position = previous
-    if case == 'jp':
-        monkeypatch.setattr(entry, 'game_lang', lambda: 'jp')
     if case == 'other':
         spec = minigame_spec(12040)
     if case == 'no_context':
@@ -178,7 +176,6 @@ def test_20111_settles_on_the_stop_when_the_npc_walk_ended_short(monkeypatch):
     monkeypatch.setattr(dulu_settle, 'settle_at_stop',
                         lambda ui, spec_, stop_, **kw: calls.append((stop_, kw['heading'])) or None)
     ui = SimpleNamespace(minimap=SimpleNamespace(position=(848.48, 1299.72)), _has_nav_context=lambda: True)
-    monkeypatch.setattr(entry, 'game_lang', lambda: 'cn')
     # Not settled: the usual entry stays
     assert entry.fris_dialogue(ui, spec) is None
     assert calls == [(stop, entry._STOPS[20111][3])]

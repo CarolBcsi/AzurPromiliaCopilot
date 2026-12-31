@@ -31,7 +31,6 @@ def scene(monkeypatch):
     ui.nav_height_here.side_effect = lambda pos: stronghold._dry_height(load_walk(100000).mesh, pos)
     ui.is_mounted.return_value = ui.is_flying.return_value = ui.is_auto_fighting.return_value = False
     ui.camera_set.return_value = True
-    monkeypatch.setattr(road, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(road, '_close_plate', lambda _: False)
     monkeypatch.setattr(stronghold, 'progress', Mock(return_value=(2, 0)))
     monkeypatch.setattr(stronghold, '_claim', Mock())
@@ -104,7 +103,7 @@ def test_southeast_turn_requires_a_confirmed_departure_and_a_clear_road(scene, m
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'early', 'treasure', 'wrong_side', 'west_wall', 'no_context', 'low', 'no_mesh', 'ambiguous',
+    'other', 'early', 'treasure', 'wrong_side', 'west_wall', 'no_context', 'low', 'no_mesh', 'ambiguous',
     'gate', 'water', 'jump', 'hazard', 'deadline', 'regressed', 'lost_hud', 'frozen', 'stale', 'mounted',
     'flying', 'popup', 'boss', 'wild', 'special', 'close', 'single_clear', 'advanced', 'combat',
 ])
@@ -113,8 +112,6 @@ def test_11017_no_road_walk_on_bad_first_pair(scene, monkeypatch, bad):
     state, deadline = (2, 0), time.monotonic() + 120.
     if bad == 'other':
         spec = minigame_spec(11018)
-    if bad == 'jp':
-        monkeypatch.setattr(road, 'game_lang', lambda: 'jp')
     if bad in ('early', 'treasure'):
         state = (1, 0) if bad == 'early' else (3, 1)
     if bad in ('wrong_side', 'west_wall'):

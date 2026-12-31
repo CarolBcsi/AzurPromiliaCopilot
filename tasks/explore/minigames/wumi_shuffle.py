@@ -164,13 +164,12 @@ def ridge_landing(ui, stop):
 
 def ridge_walk_in(ui, target, pad, height, *, timed_out=False):
     """Replan from a stationary fix on the bank, preserving the LinkPoint for the foot controller."""
-    from module.base.lang import game_lang
     from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples, _stable_position
 
     if timed_out:
         # A timeout can be an interrupted flight at the original teleport.
         # Only consider a player already on foot on this particular bank.
-        if (target.ref != 20241 or target.plane != 101000 or pad != (886., 1082.5) or game_lang() != 'cn'
+        if (target.ref != 20241 or target.plane != 101000 or pad != (886., 1082.5)
                 or not ui.is_in_main() or ui.is_mounted() or ui.is_flying()):
             return None
     else:
@@ -221,13 +220,12 @@ def ridge_walk_in(ui, target, pad, height, *, timed_out=False):
 def ridge_approach(ui, target, via):
     """Walk the high bank only. A fall during the approach must not turn into a jump back up."""
     from assets.base.popup.asset import POPUP_CONFIRM
-    from module.base.lang import game_lang
     from tasks.combat.enemy import enemy_bars
     from tasks.explore.minigames.cage_route import _floor
     from tasks.explore.minigames.camps import _close_plate, _protected
     from tasks.map.control.waypoint import Waypoint
 
-    if (target.ref != 20241 or target.plane != 101000 or game_lang() != 'cn' or ui.map_mount
+    if (target.ref != 20241 or target.plane != 101000 or ui.map_mount
             or any(hasattr(point, 'kind') for point in via)):
         return 'stuck'
     mesh = getattr(ui.nav_walk(target.plane), 'mesh', None)

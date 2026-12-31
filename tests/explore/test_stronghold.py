@@ -48,7 +48,7 @@ def _scene(monkeypatch, pid=11018):
 
 @pytest.mark.parametrize('bad', [
     None, 'completed', 'no_progress', 'different', 'lost', 'other_plane', 'out_of_range', 'unsteady',
-    'flying', 'combo', 'combat', 'popup', 'unknown', 'inside', 'jp', 'other_type', 'locked', 'blocked',
+    'flying', 'combo', 'combat', 'popup', 'unknown', 'inside', 'other_type', 'locked', 'blocked',
     'late_popup', 'still_active', 'one_clear', 'neighbor', 'cross_plane', 'refused', 'wrong_landing', 'treasure',
 ])
 def test_leave_unfinished_stronghold_requires_stable_objectives_and_an_activated_exit(monkeypatch, bad):
@@ -56,8 +56,6 @@ def test_leave_unfinished_stronghold_requires_stable_objectives_and_an_activated
     from tasks.map.keywords import Teleport
 
     ui, spec, fix, _ = _scene(monkeypatch, 20320)
-    if bad == 'jp':
-        monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
     if bad == 'other_type':
         spec = minigame_spec(20405)
     node, far, inside, neighbor, other = map(Teleport.find, (1010005, 1010006, 1010012, 1010010, 1000101))
@@ -808,7 +806,7 @@ def test_sweep_checks_gate_at_both_the_original_marker_and_the_adjusted_stance(t
 
 @pytest.mark.parametrize('bad', [
     'heading', 'treasure_label', 'missing_groups', 'wrong_groups', 'wrong_total', 'missing_treasure',
-    'wrong_treasure', 'green_groups', 'green_treasure', 'missing_tick', 'other_language', None,
+    'wrong_treasure', 'green_groups', 'green_treasure', 'missing_tick', None,
 ])
 def test_pl20322_sunlit_rock_only_replaces_the_heading_match(monkeypatch, bad):
     from module.base.button import get_button
@@ -832,8 +830,6 @@ def test_pl20322_sunlit_rock_only_replaces_the_heading_match(monkeypatch, bad):
         frame[254:273, 35:53] = (12, 168, 96)
     if bad == 'green_treasure':
         frame[282:301, 35:53] = (12, 168, 96)
-    if bad == 'other_language':
-        monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
     ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
     ui.device = SimpleNamespace(image=frame, stuck_record_add=lambda b: None)
     assert not ui.match_template(title, similarity=.75)
@@ -844,7 +840,7 @@ def test_pl20322_sunlit_rock_only_replaces_the_heading_match(monkeypatch, bad):
     monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', lambda _: groups.get(bad, '013'))
     monkeypatch.setattr(stronghold.OCR_STRONGHOLD_TREASURE, 'ocr_single_line', lambda _: found.get(bad, '0/1'))
     # PL20094 12-19 06:47: the heading is not required, the label, both counts and the ticks are
-    assert stronghold.progress(ui, 3) == ((0, 0) if bad in (None, 'heading', 'other_language') else None)
+    assert stronghold.progress(ui, 3) == ((0, 0) if bad in (None, 'heading') else None)
 
 
 def _rock_scene(monkeypatch):

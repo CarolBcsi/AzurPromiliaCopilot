@@ -7,7 +7,6 @@ import numpy as np
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.data import minigame_spec
@@ -22,7 +21,7 @@ _LANDINGS = {
 
 def _at_landing(ui, spec):
     image = ui.device.image
-    if (game_lang() != 'cn' or spec.id not in _LANDINGS or spec.type != 3 or spec.plane != 101000
+    if (spec.id not in _LANDINGS or spec.type != 3 or spec.plane != 101000
             or spec != minigame_spec(spec.id) or getattr(image, 'shape', None) != (720, 1280, 3)
             or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_mounted()
             or ui.is_flying() or ui.is_field_locked_on(image) or boss_hp_ratio(image) is not None
@@ -108,7 +107,7 @@ def _zero(image):
 def _core_pose(ui, spec, *, entering=False):
     """The objective was already active in the first frame after both 14:50 landings."""
     image = ui.device.image
-    if (game_lang() != 'cn' or spec.id not in _LANDINGS or spec != minigame_spec(spec.id)
+    if (spec.id not in _LANDINGS or spec != minigame_spec(spec.id)
             or spec.type != 3 or spec.plane != 101000 or getattr(image, 'shape', None) != (720, 1280, 3)
             or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_mounted()
             or ui.is_flying() or ui.is_field_locked_on(image) or ui.field_special_kibo() is not None

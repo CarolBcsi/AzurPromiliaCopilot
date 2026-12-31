@@ -34,7 +34,7 @@ def test_altar_goal_labels_agree_with_the_child_spawners_on_every_board():
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'short', 'other', 'title', 'next_row', 'side', 'unrelated', 'missing', 'one', 'height', 'jp', 'combat',
+    None, 'short', 'other', 'title', 'next_row', 'side', 'unrelated', 'missing', 'one', 'height', 'combat',
 ])
 def test_10199_remote_distance_above_the_activation_row(monkeypatch, bad):
     import numpy as np
@@ -55,7 +55,6 @@ def test_10199_remote_distance_above_the_activation_row(monkeypatch, bad):
     ui.is_field_combat = lambda: bad == 'combat'
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=(214.24, -322.72), plane=spec.plane, local=True, similarity=.98, inlier=.65)
-    monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     if bad == 'height':
         monkeypatch.setattr(cage_route, '_floor', lambda *args: 134.)
     rows = [_row('开启', (808, 364)), _row('363m', (963, 213))]
@@ -76,7 +75,7 @@ def test_10199_remote_distance_above_the_activation_row(monkeypatch, bad):
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows[::-1])
     # 12:38 wave 9: '36' (a clipped 363m) stood elsewhere. Any off-slot distance label is now dropped,
     # on the pillar's own floor; 'title', 'other', 'unrelated' and the rest still refuse.
-    opened = bad in (None, 'short', 'next_row', 'side', 'jp')
+    opened = bad in (None, 'short', 'next_row', 'side')
     assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is opened
     assert ui.clicks == (['开启'] if opened else [])
     if opened:
@@ -122,7 +121,7 @@ def test_jp_aggregate_and_individual_labels_survive_the_region_upgrade():
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'normal', 'other', 'missing', 'wrong_row', 'aggregate', 'one', 'popup', 'jp', 'weak', 'conflicting',
+    None, 'normal', 'other', 'missing', 'wrong_row', 'aggregate', 'one', 'popup', 'weak', 'conflicting',
 ])
 def test_10194_white_header_still_needs_two_complete_split_objective_reads(monkeypatch, bad):
     spec = minigame_spec(10194)
@@ -131,7 +130,6 @@ def test_10194_white_header_still_needs_two_complete_split_objective_reads(monke
     ui.appear = lambda a, **kw: (a == altar.MG_SUBMAP_CHALLENGE_CHECK and bad == 'normal'
                                  or a == altar.POPUP_CONFIRM and bad == 'popup')
     ui.match_white = MagicMock(return_value=bad != 'weak')
-    monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     goals = altar.repair_goals(spec)
     data = [_row(title + '0/1', (128, y)) for title, y in zip(goals, (259, 285, 312))]
     if bad == 'missing':
@@ -219,7 +217,7 @@ def test_10194_two_separate_rotary_rows_count_without_guessing_an_identity(bits,
     assert altar.repair_progress(rows[::-1], goals) == (sum(bits), known)
 
 
-@pytest.mark.parametrize('bad', ['one', 'duplicate', 'shifted', 'combined', 'aggregate', 'other', 'jp'])
+@pytest.mark.parametrize('bad', ['one', 'duplicate', 'shifted', 'combined', 'aggregate', 'other'])
 def test_10194_does_not_merge_overlapping_or_conflicting_rows(monkeypatch, bad):
     goals = altar.repair_goals(minigame_spec(10200 if bad == 'other' else 10194))
     rows = _rotary_rows()
@@ -233,8 +231,6 @@ def test_10194_does_not_merge_overlapping_or_conflicting_rows(monkeypatch, bad):
         rows.append(_row('完成列序石柱修复石柱0/2'))
     elif bad == 'aggregate':
         rows.append(_row('修复石柱3/3'))
-    elif bad == 'jp':
-        monkeypatch.setattr(altar, 'game_lang', lambda: 'jp')
     assert altar.repair_progress(rows, goals) is None
 
 
@@ -292,7 +288,7 @@ def test_resume_runs_only_the_confirmed_unfinished_child(monkeypatch):
         return [_row('击败守卫怪物修复石柱1/1'), _row('修复石柱1/1'),
                 _row(f'完成祭火之坛修复石柱{int(bool(ui.clicks))}/1')]
 
-    monkeypatch.setattr(altar.OCR_ALTAR_ROWS_CN, 'detect_and_ocr', objectives)
+    monkeypatch.setattr(altar.OCR_ALTAR_ROWS, 'detect_and_ocr', objectives)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复'), _row('获取', (805, 420))])
     assert ui.solve_t14_altar(spec) == DONE
     # the child repair, then (13:39 mg-altar7) the parent pillar's 获取 with all three 1/1
@@ -307,7 +303,7 @@ def test_progress_with_alternating_child_identities_never_arms_a_resume(monkeypa
     ui = _ui(spec)
     rows = iter([[_row(f'击败守卫怪物修复石柱{n}/1'), _row(f'修复石柱{1 - n}/1'),
                   _row('完成祭火之坛修复石柱0/1')] for n in (1, 0, 1, 0)])
-    monkeypatch.setattr(altar.OCR_ALTAR_ROWS_CN, 'detect_and_ocr', lambda _: next(rows))
+    monkeypatch.setattr(altar.OCR_ALTAR_ROWS, 'detect_and_ocr', lambda _: next(rows))
     assert ui.solve_t14_altar(spec) == FAILED
     assert not ui.clicks and len(ui.moves) == 1
     ui._mg_claim_all_rewards.assert_not_called()
@@ -324,7 +320,7 @@ def test_10200_slow_fade_and_truncated_counter_need_two_later_full_reads(monkeyp
     # Wave 9 (10194/12062): a named goal whose '/1' is cut still counts by its numerator.
     assert altar.repair_progress([good[0], noisy[1], good[2]], goals) == (0, frozenset())
     reads = MagicMock(side_effect=[noisy, good, good[::-1]])
-    monkeypatch.setattr(altar.OCR_ALTAR_ROWS_CN, 'detect_and_ocr', reads)
+    monkeypatch.setattr(altar.OCR_ALTAR_ROWS, 'detect_and_ocr', reads)
     monkeypatch.setattr(altar, '_active', lambda _: ui.device.image != 'fading')
 
     def frames(skip_first, timeout):
@@ -346,7 +342,7 @@ def test_10200_slow_fade_and_truncated_counter_need_two_later_full_reads(monkeyp
 
 @pytest.mark.parametrize('bad', [
     'missing', 'wrong_label', 'misplaced', 'duplicate', 'extra_counter', 'unreadable', 'wrong_denominator',
-    'different_value', 'one_read', 'other_altar', 'jp', None,
+    'different_value', 'one_read', 'other_altar', None,
 ])
 def test_10199_covered_guard_requires_two_full_independent_fractions(monkeypatch, bad):
     spec = minigame_spec(10200 if bad == 'other_altar' else 10199)
@@ -363,26 +359,23 @@ def test_10199_covered_guard_requires_two_full_independent_fractions(monkeypatch
         rows.append(_row('1/1', (240, 285)))
     raw = {'unreadable': '011', 'wrong_denominator': '0/3', 'different_value': '1/1'}.get(bad, '0/1')
     fraction = MagicMock(side_effect=[raw] + ([''] if bad == 'one_read' else [raw]) * 3)
-    monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
-    monkeypatch.setattr(altar.OCR_ALTAR_ROWS_CN, 'detect_and_ocr', lambda _: rows)
+    monkeypatch.setattr(altar.OCR_ALTAR_ROWS, 'detect_and_ocr', lambda _: rows)
     monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', lambda _: rows)
-    monkeypatch.setattr(altar.OCR_ALTAR_GUARD_CN, 'ocr_single_line', fraction)
+    monkeypatch.setattr(altar.OCR_ALTAR_GUARD, 'ocr_single_line', fraction)
     completed = set()
     result = altar._count(ui, goals=goals, completed=completed)
     assert row.ocr_text == label + '0!'
     assert result == (1 if bad is None else None)
     assert completed == ({0} if bad is None else set())
-    if bad in ('wrong_label', 'misplaced', 'duplicate', 'extra_counter', 'other_altar', 'jp'):
+    if bad in ('wrong_label', 'misplaced', 'duplicate', 'extra_counter', 'other_altar'):
         fraction.assert_not_called()
     assert not ui.clicks
 
 
-@pytest.mark.parametrize('pl, lang', [(10200, 'jp'), (10194, 'cn')])
-def test_long_or_grouped_goals_keep_the_full_reader(monkeypatch, pl, lang):
-    spec = minigame_spec(pl)
+def test_grouped_goals_keep_the_full_reader(monkeypatch):
+    spec = minigame_spec(10194)
     ui = _ui(spec)
-    monkeypatch.setattr(altar, 'game_lang', lambda: lang)
-    row = _row('石柱を修復する 0/3' if lang == 'jp' else '修复石柱 0/3')
+    row = _row('修复石柱 0/3')
     full = MagicMock(return_value=[row])
     monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', full)
     assert altar._count(ui, goals=altar.repair_goals(spec)) == 0
@@ -465,7 +458,7 @@ def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypa
 @pytest.mark.parametrize('bad', [
     'one', 'off_centre', 'other_action', 'second_action', 'pin_near_action', 'no_range', 'odd_range', 'unpaired',
     'wrong_plane', 'global', 'weak', 'too_far', 'wrong_layer', 'unknown_layer', 'popup', 'combat', 'wild', 'special',
-    'large', 'other', 'jp', None,
+    'large', 'other', None,
 ])
 def test_12062_only_excludes_the_remote_tracked_marker_from_the_start_row(monkeypatch, bad):
     import numpy as np
@@ -489,7 +482,6 @@ def test_12062_only_excludes_the_remote_tracked_marker_from_the_start_row(monkey
         position=(-463., 413.4) if bad == 'too_far' else (-464.4, 413.4),
         plane=101000 if bad == 'wrong_plane' else spec.plane, local=bad != 'global',
         similarity=.52 if bad == 'weak' else .96, inlier=.69)
-    monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(camps, '_close_plate', lambda _: bad == 'large')
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [1] if bad == 'combat' else [])
     if bad == 'wrong_layer':
@@ -515,7 +507,7 @@ def test_12062_only_excludes_the_remote_tracked_marker_from_the_start_row(monkey
     if bad == 'other':
         spec = minigame_spec(10200)
     # In JP there is no 12062 entrance: the generic marker drop applies (wave 9).
-    opened = bad in (None, 'jp')
+    opened = bad is None
     assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is opened
     assert ui.clicks == (['开启'] if opened else [])
     if opened:
@@ -540,7 +532,6 @@ def test_10194_reads_the_prompt_from_the_ground_west_of_the_plinth(monkeypatch, 
                            'far': (279.6, -318.6), 'stays': (274.89, -317.91), 'facing': (271.9, -319.2)}[case]
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=ui.minimap.position, local=True, plane=spec.plane, similarity=.95, inlier=.7)
-    monkeypatch.setattr(altar, 'game_lang', lambda: 'cn')
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
 
     facing = []
@@ -567,7 +558,7 @@ def test_10194_reads_the_prompt_from_the_ground_west_of_the_plinth(monkeypatch, 
     ui._mg_face_nearby.assert_not_called()
 
 
-@pytest.mark.parametrize('case', ['wolves', 'quiet', 'special', 'lost', 'jp', 'second_wave'])
+@pytest.mark.parametrize('case', ['wolves', 'quiet', 'special', 'lost', 'second_wave'])
 def test_10145_answers_the_pack_that_attacks_at_the_entrance(monkeypatch, case):
     """12-13 22:07 and 12-14 10:33: Lv.9 伶牙狼 with HP bars bit the hero at the pillar."""
     import numpy as np
@@ -582,7 +573,6 @@ def test_10145_answers_the_pack_that_attacks_at_the_entrance(monkeypatch, case):
         case == 'second_wave' and ui.field_fight.call_count == 1))
     ui.field_special_kibo = lambda: 'rare' if case == 'special' else None
     ui.field_fight = MagicMock(return_value='avoid' if case == 'lost' else 'win')
-    monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
     tries = []
     # 10:42 wave 7b: the pack came back after a 'win'; the third press opened.
@@ -616,7 +606,6 @@ def test_10202_steps_off_the_pedestal_to_the_east_stand(monkeypatch):
     ui.minimap.position = (207.33, 277.67)
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=ui.minimap.position, local=True, plane=spec.plane, similarity=.95, inlier=.7)
-    monkeypatch.setattr(altar, 'game_lang', lambda: 'cn')
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
     monkeypatch.setattr('tasks.explore.minigames.altar_main_side.open_from_south', lambda *a: None)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: (

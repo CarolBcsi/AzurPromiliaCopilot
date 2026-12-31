@@ -105,7 +105,7 @@ def _drift(ui):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'jp', 'other', 'stale', 'floor', 'roof', 'valley', 'nan', 'nearby', 'old_height', 'link',
+    None, 'other', 'stale', 'floor', 'roof', 'valley', 'nan', 'nearby', 'old_height', 'link',
     'one', 'frozen', 'enemy', 'wild', 'special', 'locked', 'near', 'popup', 'combat', 'held',
     'riding', 'flight', 'interrupt', 'drift', 'moved', 'global', 'plane', 'low', 'camera', 'lost', 'old_frame',
     'gate', 'return', 'outgoing', 'blocked', 'detour',
@@ -115,8 +115,6 @@ def test_11010_only_a_known_extrapolation_can_be_replaced(monkeypatch, bad):
     target, walk = stop.target, ui.nav_walk()
     fix = _drift(ui)
     following = EXIT
-    if bad == 'jp':
-        monkeypatch.setattr(door, 'game_lang', lambda: 'jp')
     if bad == 'other':
         target = replace(target, ref=11004)
     if bad == 'stale':

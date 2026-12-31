@@ -10,7 +10,6 @@ import numpy as np
 from alasio.base.timer import Timer
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -138,7 +137,7 @@ def _pose(ui, mesh, previous, current, height, heading, limit):
 
 def confirm_facing(ui, spec, mesh, launch_height, previous, turned, heading):
     """Return a new corroborated fix after the 80 ms pulse, or None without any movement."""
-    if (game_lang() != 'cn' or spec.id != 10149 or spec != minigame_spec(10149) or spec.plane != 100000
+    if (spec.id != 10149 or spec != minigame_spec(10149) or spec.plane != 100000
             or spec.forbid_fly or not previous or not previous.local or previous.plane != spec.plane
             or previous.position is None or previous.rotation is None or previous.camera is None
             or not (previous.similarity >= .9 and previous.inlier >= .5)

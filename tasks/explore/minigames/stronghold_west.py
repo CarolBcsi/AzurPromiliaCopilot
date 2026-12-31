@@ -7,7 +7,6 @@ import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -115,7 +114,7 @@ def _verify(ui, spec, mesh, point, deadline):
 
 def west_nest_return(ui, spec, fix, target, point, obstacles, groups):
     """Return a fresh fix for the original claim. Never interact with either object here."""
-    if (spec.id != 11015 or game_lang() != 'cn' or spec.plane != 100000 or groups != 1
+    if (spec.id != 11015 or spec.plane != 100000 or groups != 1
             or spec != minigame_spec(11015) or target != _NEST or obstacles != [(_EGG, 1.3)]
             or point != stronghold.approach_point(target, obstacles) or math.dist(fix.position, HOLLOW) > .85):
         return None

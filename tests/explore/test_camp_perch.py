@@ -51,8 +51,6 @@ def _session(monkeypatch, bad=None):
     ui.interact_until_gone = Mock(return_value=bad != 'stays')
     ui.camera_set = Mock(return_value=bad != 'turn')
     ui.chest_count = 0
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(perch, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(camps, '_observe', lambda *args: ('quiet', None))
     monkeypatch.setattr(perch, 'walk_pulse', Mock())
     if bad == 'gate':
@@ -120,7 +118,7 @@ def _session(monkeypatch, bad=None):
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'glider', 'plate', 'mount', 'combat', 'popup', 'turn', 'weak', 'global', 'gate', 'roof', 'pad',
+    'glider', 'plate', 'mount', 'combat', 'popup', 'turn', 'weak', 'global', 'gate', 'roof', 'pad',
     'upper_gap', 'walk', 'shift', 'side', 'two', 'distance', 'absent', 'frozen', 'backwards',
 ])
 def test_20316_needs_a_single_verified_shelf_and_a_dry_launch(monkeypatch, bad):

@@ -52,7 +52,6 @@ def field(monkeypatch):
 
     ui.loop.side_effect = frames
     monkeypatch.setattr(ridge, 'time', SimpleNamespace(monotonic=lambda: ui.now))
-    monkeypatch.setattr(ridge, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(ridge, '_saddle_colour', lambda _: 'white')
     monkeypatch.setattr(ridge, '_close_plate', lambda _: False)
     monkeypatch.setattr(ridge, 'enemy_bars', lambda _: [])
@@ -70,7 +69,7 @@ def field(monkeypatch):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'jp', 'other', 'wrong_pen', 'props', 'other_drive', 'scatter', 'cone', 'missing', 'single', 'frozen',
+    None, 'other', 'wrong_pen', 'props', 'other_drive', 'scatter', 'cone', 'missing', 'single', 'frozen',
     'weak', 'global', 'gate', 'drop', 'hp', 'popup', 'mounted', 'auto', 'battle', 'locked', 'rare', 'wild', 'large',
     'off_site', 'bad_counter', 'delivered', 'wrong_far', 'arrow', 'unrelated', 'duplicate', 'shift', 'wall',
     'budget', 'slow', 'inconsistent', 'turn',
@@ -78,8 +77,6 @@ def field(monkeypatch):
 def test_111441_only_a_complete_fresh_ground_pair_can_restore_tracking(field, monkeypatch, bad):
     ui = field
     spawn, pen, last, expected = ridge.FIRST, ridge.PEN, LAST, EXPECTED
-    if bad == 'jp':
-        monkeypatch.setattr(ridge, 'game_lang', lambda: 'jp')
     if bad == 'other':
         spawn = ridge.EAST
     if bad == 'wrong_pen':

@@ -59,7 +59,6 @@ def _session(monkeypatch, bad=None):
     ui.loop.side_effect = frames
     ui.minimap.update.side_effect = update
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', rows)
-    monkeypatch.setattr(sign, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(sign, 'enemy_bars', lambda _: [1] if bad == 'bars' and ui.image_id == 4 else [])
     monkeypatch.setattr(sign, '_close_plate', lambda _: bad == 'close' and ui.image_id == 1)
     return ui, spec, course

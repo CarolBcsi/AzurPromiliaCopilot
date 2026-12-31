@@ -32,11 +32,10 @@ def _view(i, bad=None):
 
 @pytest.mark.parametrize('bad', [
     None, 'before', 'front', 'back', 'third', 'duplicate', 'weak', 'jump', 'offset', 'other', 'stale',
-    'frozen', 'pause', 'jp', 'different_tap', 'shape',
+    'frozen', 'pause', 'different_tap', 'shape',
 ])
 def test_veto_only_a_second_view_with_two_coherent_stars(monkeypatch, bad):
     agent = storm.BetweenStars()
-    monkeypatch.setattr(storm, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     a, first = _view(0, 'front' if bad == 'before' else None)
     b, next_hits = _view(1, bad)
     if bad == 'shape':

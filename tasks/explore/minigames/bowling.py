@@ -11,7 +11,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.explore.asset import MG_BOWLING_LEAVE, MG_BOWLING_LEAVE_CHECK, MG_BOWLING_ROLL, MG_CHALLENGE_CHECK, MG_EXIT
-from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.goal_line import behind_goal
@@ -61,7 +60,7 @@ def read_rolls(image, total):
     text = ''.join(OCR_ROLLS.ocr_single_line(image).split())
     # PL20009 at the tree: 3l3. PL20203 over grass: 3i3. Only
     # accept these exact forms of a full opening turn counter.
-    if game_lang() == 'cn' and text in ('3l3', '3i3'):
+    if text in ('3l3', '3i3'):
         text = '3/3'
     match = re.fullmatch(r'([0-3])[/／17]3', text)
     if match is None:
@@ -403,7 +402,7 @@ def _transform_before_turn(ui, spec, entrance, target=None):
     from tasks.explore.minigames.bowling_plan import remember_yaw
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if game_lang() != 'cn' or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
+    if getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
         return None
     here = ui.minimap.position
     if here is None or math.dist(here, entrance[:2]) > 2.5:
@@ -449,7 +448,7 @@ def _enter(ui, spec, entrance, heading, target=None):
     """
     from tasks.explore.minigames.bowling_plan import remember_yaw
 
-    if spec.id == 20203 and game_lang() == 'cn':
+    if spec.id == 20203:
         return _pasture_entry(ui, spec, entrance, target)
     # PL20009: 1.0 m behind the sign gave no prompt. PL12036 showed the
     # transformation on the launch side at 0.43 and 0.71 m, not behind it at 0.84 m.

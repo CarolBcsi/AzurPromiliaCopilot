@@ -7,7 +7,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD
-from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.combat.identity import SKILL_BUTTON, button_glyph, skill_icons
 from tasks.explore.minigames.cage_route import _floor, _samples
@@ -160,7 +159,7 @@ def _pair(ui, walk, phase):
 
 def open_from_south(ui, spec, position):
     """None keeps either existing working side unchanged. Never perform a child action here."""
-    if (spec.id != 10202 or spec.plane != 100000 or spec.type != 14 or game_lang() != 'cn'
+    if (spec.id != 10202 or spec.plane != 100000 or spec.type != 14
             or spec != minigame_spec(10202) or position != MAIN or not ui._has_nav_context()
             or ui.minimap.position is None or not math.dist(ui.minimap.position, SOUTH) <= .2):
         return None

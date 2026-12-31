@@ -1,12 +1,11 @@
 """Read the altar objective against the bright stone steps at PL10270."""
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
 
 
 def fire_hud(ui, spec):
     """Supplement the normal HUD test only. The runner still requires two matching frames."""
-    if (spec.id != 10270 or spec.type != 9 or spec.plane != 100000 or game_lang() != 'cn'
+    if (spec.id != 10270 or spec.type != 9 or spec.plane != 100000
             or spec != minigame_spec(10270) or getattr(ui.device.image, 'shape', ()) != (720, 1280, 3)):
         return False
     bowls = spec.objects_by_tag('sz')

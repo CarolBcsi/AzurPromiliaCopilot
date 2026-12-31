@@ -38,8 +38,6 @@ def _session(monkeypatch, pid):
     ui.teleport = Mock(side_effect=AssertionError('The replay starts at the activated landing'))
     ui.world_interrupts = ui.world_hud_interrupts = lambda: []
     ui._is_low_ceiling_pocket = lambda _: False
-    monkeypatch.setattr(arrival, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
     return ui, spec, tp, RouteStop(target.position, 'minigame', target=target)
 
 
@@ -175,7 +173,7 @@ def test_direct_route_start_has_no_via_and_final_waypoint_uses_the_checked_heigh
 
 @pytest.mark.parametrize('pid', [11017, 11021])
 @pytest.mark.parametrize('case', [
-    'other', 'jp', 'glider', 'unknown', 'gate', 'wall', 'roof', 'near', 'lip', 'wrong_target', 'mismatch',
+    'other', 'glider', 'unknown', 'gate', 'wall', 'roof', 'near', 'lip', 'wrong_target', 'mismatch',
     'missing_mesh', 'via', 'threshold', 'height', 'stricter', 'error', 'normal',
 ])
 def test_only_measured_direct_stops_temporarily_change_dash_limits(monkeypatch, pid, case):
@@ -185,9 +183,6 @@ def test_only_measured_direct_stops_temporarily_change_dash_limits(monkeypatch, 
         target = minigame_spec(11018).to_route_target()
     if case == 'wrong_target':
         target = replace(target, height=target.height + 5.)
-    if case == 'jp':
-        monkeypatch.setattr(arrival, 'game_lang', lambda: 'jp')
-        monkeypatch.setattr(runner, 'game_lang', lambda: 'jp')
     if case in ('glider', 'unknown'):
         ui.nav_fly_has_stamina = True if case == 'glider' else None
     if case == 'gate':
@@ -306,7 +301,7 @@ def test_fris_approach_brakes_on_the_real_route_without_replacing_links_or_heigh
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'stale', 'mismatch', 'jp', 'glider', 'unknown', 'gate', 'wall', 'roof', 'near', 'lip', 'disabled',
+    'other', 'stale', 'mismatch', 'glider', 'unknown', 'gate', 'wall', 'roof', 'near', 'lip', 'disabled',
     'missing_mesh', 'lower', 'plane', 'slow', 'threshold', 'height', 'iterator', 'stricter', 'error',
 ])
 def test_fris_brake_is_local_and_never_arms_a_new_flight(monkeypatch, bad):
@@ -315,8 +310,6 @@ def test_fris_brake_is_local_and_never_arms_a_new_flight(monkeypatch, bad):
         stop.target = replace(stop.target, height=236.1)
     if bad == 'mismatch':
         stop.position = spec.pos[:2]
-    if bad == 'jp':
-        monkeypatch.setattr(arrival, 'game_lang', lambda: 'jp')
     if bad in ('glider', 'unknown'):
         ui.nav_fly_has_stamina = True if bad == 'glider' else None
     if bad == 'gate':

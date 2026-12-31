@@ -17,11 +17,6 @@ HERE, CAMERA = (390.9, -131.1), 41.
 HOVER = EnemyBar(783, 46, 36, 3)
 
 
-@pytest.fixture(autouse=True)
-def cn(monkeypatch):
-    monkeypatch.setattr(stronghold_edge, 'game_lang', lambda: 'cn')
-
-
 def _fix(position=HERE, camera=CAMERA):
     return SimpleNamespace(position=position, camera=camera, local=True, plane=100000, similarity=.95, inlier=.7)
 

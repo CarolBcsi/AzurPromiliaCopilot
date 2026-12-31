@@ -601,7 +601,7 @@ def test_10182_right_ring_needs_the_bent_arc_and_a_second_segment_outside_the_co
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'other', 'stale', 'early', 'wrong_plane', 'missing', 'blue_elsewhere', 'one_blue', 'popup', None,
+    'other', 'stale', 'early', 'wrong_plane', 'missing', 'blue_elsewhere', 'one_blue', 'popup', None,
 ])
 def test_pl10182_side_switch_needs_local_frames_and_blue_at_the_same_position(monkeypatch, bad):
     original = monument.pillar_up
@@ -611,7 +611,6 @@ def test_pl10182_side_switch_needs_local_frames_and_blue_at_the_same_position(mo
     ui.device.image = _side_switch()
     assert original(ui.device.image) is False and monument._night_pillar(ui.device.image) is True
     monkeypatch.setattr(monument, 'pillar_up', original)
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: ('按压', '按压'))
     point = solve_t13_monument_square(board.spec)[0]['pos']
     if bad == 'other':
@@ -638,19 +637,18 @@ def test_pl10182_side_switch_needs_local_frames_and_blue_at_the_same_position(mo
     ui.loop = frames
     ui.minimap.update = locate
     assert board._toggle(point) == (bad is None)
-    assert ui.clicks == ([] if bad in ('jp', 'wrong_plane', 'early') else ['按压'])
+    assert ui.clicks == ([] if bad in ('wrong_plane', 'early') else ['按压'])
     assert (point in board.raised) == (bad is not None)
     assert not ui.tried_reward
 
 
-@pytest.mark.parametrize('bad', [None, 'unchanged', 'obscured', 'mixed', 'solid', 'other', 'jp',
-                                 'far', 'multiple', 'one_blue'])
+@pytest.mark.parametrize('bad', [None, 'unchanged', 'obscured', 'mixed', 'solid', 'other', 'far', 'multiple',
+                                 'one_blue'])
 def test_pl10182_night_switch_requires_stable_row_and_local_colour_change(monkeypatch, bad):
     original = monument.pillar_up
     here = (224., 350.13) if bad == 'far' else (222.51, 350.13)
     board = _inspection_board(monkeypatch, 10182, [here, here], monument.PRESS)
     monkeypatch.setattr(monument, 'pillar_up', original)
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     ui = board.ui
     point = solve_t13_monument_square(board.spec)[0]['pos']
     image = _night_switch()
@@ -747,7 +745,7 @@ def test_pl20385_short_walk_timeout_still_requires_the_exact_pillar_and_transiti
 
 @pytest.mark.parametrize('bad', [
     None, 'global', 'plane', 'height', 'gate', 'water', 'missing', 'jump', 'occupied', 'overshoot',
-    'unchanged', 'hidden', 'wrong_row', 'early', 'combat', 'popup', 'single', 'other_server',
+    'unchanged', 'hidden', 'wrong_row', 'early', 'combat', 'popup', 'single',
 ])
 def test_20385_switch_walk_around_the_verified_tablet(monkeypatch, bad):
     from tasks.map.route.walk import load_walk
@@ -787,10 +785,6 @@ def test_20385_switch_walk_around_the_verified_tablet(monkeypatch, bad):
 
     ui.minimap.update = locate
     board._walk = walk_to
-    if bad == 'other_server':
-        monkeypatch.setattr(monument, 'game_lang', lambda: 'jp')
-        assert board._west_switch(point) is None
-        return
     if bad == 'water':
         monkeypatch.setattr(walk, 'line', lambda *args: SimpleNamespace(water=True))
     if bad == 'missing':

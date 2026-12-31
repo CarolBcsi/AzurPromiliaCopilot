@@ -2,7 +2,6 @@
 import math
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -35,7 +34,7 @@ def _strip(ui, walk, a, b):
 
 def brake_point(ui, spec, walk, here, stand):
     """Change distance only. Never authorize a corrective step or a tap after coasting."""
-    if (game_lang() != 'cn' or spec.id != 20203 or stand != WEST or math.dist(here, NORTH) > .25):
+    if (spec.id != 20203 or stand != WEST or math.dist(here, NORTH) > .25):
         return stand
     if spec != minigame_spec(20203):
         return None

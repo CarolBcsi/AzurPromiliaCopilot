@@ -9,7 +9,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames import dulu
 from tasks.explore.minigames.cage_route import _floor, _samples
@@ -236,7 +235,7 @@ class _Approach:
 
 def approach_guagua(ui, spec, approach):
     """True after one measured talk click. None retains the ordinary approach for unrelated cases."""
-    if spec.id != 12040 or game_lang() != 'cn' or not hasattr(ui, 'device'):
+    if spec.id != 12040 or not hasattr(ui, 'device'):
         return None
     if (spec != minigame_spec(12040) or not ui._has_nav_context()
             or ui.minimap.plane != spec.plane or ui.minimap.position is None

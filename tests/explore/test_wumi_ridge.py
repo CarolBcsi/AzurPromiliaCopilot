@@ -140,13 +140,11 @@ def test_20241_ridge_observer_restored_even_on_interrupt(ledge):
     ui.field_fight.assert_not_called()
 
 
-@pytest.mark.parametrize('other', ['jp', 'other_board', 'other_plane', 'mounted_route', 'drop'])
+@pytest.mark.parametrize('other', ['other_board', 'other_plane', 'mounted_route', 'drop'])
 def test_20241_approach_never_executes_an_unrelated_route(ledge, monkeypatch, other):
     ui, target, old = ledge
     via = []
-    if other == 'jp':
-        monkeypatch.setattr('module.base.lang.game_lang', lambda: 'jp')
-    elif other == 'other_board':
+    if other == 'other_board':
         target = replace(target, ref=20240)
     elif other == 'other_plane':
         target = replace(target, plane=100000)

@@ -20,11 +20,6 @@ SEALED = ChestState(0, 1, True)
 OPEN = ChestState(1, 1, False)
 
 
-@pytest.fixture(autouse=True)
-def cn(monkeypatch):
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
-
-
 def _camp(monkeypatch, pl=10311, readings=(), results=(), special=None, chest=None):
     """
     Args:

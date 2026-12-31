@@ -38,7 +38,6 @@ def _targets(frame):
 
 
 def test_20406_dusk_needs_the_small_bright_core_dark_ring_and_wool(monkeypatch):
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'cn')
     frame = _pasture()
     assert not cloud.cloud_targets(frame, distant=True, riverbank=True)
     hit, = _targets(frame)
@@ -49,13 +48,10 @@ def test_20406_dusk_needs_the_small_bright_core_dark_ring_and_wool(monkeypatch):
     assert not _targets(_pasture(x=42))
     assert not cloud.cloud_targets(frame, dusk_curls=True)
     assert not cloud.cloud_targets(frame, distant=True, dusk_curls=True)
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp')
-    assert not _targets(frame)
 
 
 @pytest.mark.parametrize('bad', ['moon', 'straw', 'crowd', 'star', 'ordinary', 'overhead'])
 def test_20406_dusk_cannot_replace_a_detection_or_bypass_a_decoy(monkeypatch, bad):
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'cn')
     colors = {'moon': (38, 48, 40), 'straw': (178, 149, 74)}
     frame = _pasture(grass=colors.get(bad, (71, 86, 61)))
     if bad == 'crowd':
@@ -72,10 +68,9 @@ def test_20406_dusk_cannot_replace_a_detection_or_bypass_a_decoy(monkeypatch, ba
 
 
 @pytest.mark.parametrize('case, expected', [
-    ('normal', 1), ('weak', 0), ('marked', 0), ('late', 0), ('jp', 0), ('initial', 0), ('final', 0),
+    ('normal', 1), ('weak', 0), ('marked', 0), ('late', 0), ('initial', 0), ('final', 0),
 ])
 def test_20406_dusk_only_tracks_fresh_unmarked_pairs_during_the_middle_waves(monkeypatch, case, expected):
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     wave = {'initial': 1, 'final': 5}.get(case, 2)
     ui = _rail(monkeypatch, [], wave=f'第{wave}/5波')
 

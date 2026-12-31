@@ -81,7 +81,6 @@ def _session(monkeypatch, speed=1.3, bad=None):
 
     ui.loop = frames
     monkeypatch.setattr(third, 'time', SimpleNamespace(monotonic=lambda: ui.time))
-    monkeypatch.setattr(third, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(third, '_close_plate', lambda _: bad == 'large')
     monkeypatch.setattr(third, 'enemy_bars', lambda _: [object()] if bad == 'enemy' else [])
     monkeypatch.setattr(third, 'walk_pulse', pulse)
@@ -100,7 +99,7 @@ def test_20237_measured_overshoot_reaches_only_the_third_stance(monkeypatch, spe
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'node', 'second', 'flank', 'unknown', 'old_stop', 'lower', 'gate', 'wall', 'weak', 'camera',
+    'other', 'node', 'second', 'flank', 'unknown', 'old_stop', 'lower', 'gate', 'wall', 'weak', 'camera',
     'plane', 'global', 'hit', 'combat', 'mount', 'lock', 'enemy', 'special', 'wild', 'large', 'late_wild', 'popup',
     'header', 'reset', 'expired', 'frozen', 'single', 'jump', 'stall', 'late_jump', 'water', 'unsafe',
     'facing', 'no_row', 'early', 'wrong', 'offset', 'two',
@@ -138,7 +137,7 @@ def test_north_shelf_and_both_off_axis_stops_use_different_layers():
 @pytest.mark.parametrize('bad', [
     None, 'other', 'camera', 'frozen', 'late_wild', 'wild', 'large', 'lower', 'header', 'reset', 'global',
     'weak', 'special', 'enemy', 'mount', 'combat', 'popup', 'single', 'wrong_row', 'stall', 'late_jump', 'gate',
-    'facing', 'wrong_angle', 'wrong_fire', 'lock', 'jp', 'wall',
+    'facing', 'wrong_angle', 'wrong_fire', 'lock', 'wall',
 ])
 def test_20237_after_coasting_turn_only_at_the_last_bowl(monkeypatch, bad):
     ui = _session(monkeypatch, bad=bad)

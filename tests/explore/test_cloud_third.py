@@ -80,13 +80,12 @@ def test_star_hornless_body_lamb_in_the_outline_and_a_small_frame():
 class _Rail:
     """Screenshots .4 s apart of a textured pasture that the camera carries sideways with everything on it."""
 
-    def __init__(self, monkeypatch, *, speed=60., grass=GRASS, lang='cn'):
+    def __init__(self, monkeypatch, *, speed=60., grass=GRASS):
         self.now = 100.
         self.speed = speed
         self.grass = grass
         rng = np.random.default_rng(7)
         self.texture = cv2.GaussianBlur(rng.integers(0, 40, (720, 2400), dtype=np.uint8), (0, 0), 4)
-        monkeypatch.setattr(cloud_third, 'game_lang', lambda: lang)
         monkeypatch.setattr(cloud_third.time, 'monotonic', lambda: self.now + .05)
 
     def frame(self, draw):
@@ -115,9 +114,9 @@ def test_third_sighting_of_a_coiled_cloud_is_tapped_where_it_will_be(monkeypatch
     assert x == pytest.approx(head + 24, abs=14) and abs(y - 350) <= 8
 
 
-@pytest.mark.parametrize('case', ['observe_only', 'starred', 'lamb', 'fading', 'jp'])
+@pytest.mark.parametrize('case', ['observe_only', 'starred', 'lamb', 'fading'])
 def test_nothing_is_tapped_without_leave_evidence_or_the_olive_pasture(monkeypatch, case):
-    rail = _Rail(monkeypatch, grass=(112, 90, 55) if case == 'fading' else GRASS, lang='jp' if case == 'jp' else 'cn')
+    rail = _Rail(monkeypatch, grass=(112, 90, 55) if case == 'fading' else GRASS)
 
     def draw(frame, offset):
         if case == 'lamb':
@@ -129,7 +128,7 @@ def test_nothing_is_tapped_without_leave_evidence_or_the_olive_pasture(monkeypat
     third = ThirdWave()
     taps = [third.observe(rail.frame(draw), [], rail.now, None, case == 'observe_only') for _ in range(6)]
     assert taps == [None] * 6
-    if case in ('fading', 'jp'):
+    if case == 'fading':
         assert not third.flock.tracks
 
 

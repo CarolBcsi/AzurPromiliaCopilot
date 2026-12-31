@@ -8,7 +8,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.base.lang import game_lang
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_KIBO
@@ -133,7 +132,7 @@ def start_trail(ui, spec, starter):
     row = _read_entry(ui, spec, start, 2.5)
     if row is not None:
         return row
-    if spec.id == 10191 and game_lang() == 'cn':
+    if spec.id == 10191:
         # The road and the floating island share the same horizontal
         # coordinates. Missing the upper prompt cannot authorise a cast.
         from tasks.explore.minigames.wind_ledge import under_island

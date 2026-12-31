@@ -30,12 +30,11 @@ def _rows():
 
 @pytest.mark.parametrize('bad', [
     None, 'missing_pin', 'missing_stem', 'no_base', 'only_pin', 'another_action', 'second_action',
-    'shift', 'different_distance', 'weak_action', 'weak_distance', 'wrong_units', 'disagree', 'jp', 'shape',
+    'shift', 'different_distance', 'weak_action', 'weak_distance', 'wrong_units', 'disagree', 'shape',
 ])
 def test_114537_distance_requires_a_complete_pin_and_an_independent_read(monkeypatch, bad):
     image = _scene(50)
     rows = _rows()
-    monkeypatch.setattr(marker, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(marker.OCR_ALTAR_LOWER_DISTANCE, 'ocr_single_line',
                         lambda _: '1272m' if bad == 'disagree' else '1271m')
     if bad == 'missing_pin':
@@ -88,7 +87,6 @@ def test_221607_recovers_the_stair_pin_when_the_symbol_has_no_ocr_box(monkeypatc
         rows[1] = BoxedResult((909, 507, 963, 532), '1273m', .999)
     if bad == 'extra_action':
         rows.append(BoxedResult((782, 399, 830, 429), '调查', .999))
-    monkeypatch.setattr(marker, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(marker.OCR_ALTAR_STAIR_DISTANCE, 'ocr_single_line', lambda _: '1273m')
     assert marker.lower_marker(image, rows) == (None if bad else tuple(rows))
 
@@ -102,7 +100,6 @@ def test_12062_marker_cannot_replace_the_actual_verified_nearby_row(monkeypatch,
     clock = SimpleNamespace(now=0.)
     monkeypatch.setattr(altar, 'time', SimpleNamespace(monotonic=lambda: clock.now))
     monkeypatch.setattr(marker, 'time', SimpleNamespace(monotonic=lambda: clock.now))
-    monkeypatch.setattr(marker, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(marker, '_saddle_colour', lambda _: 'white')
     ui = Mock()
     ui.device = SimpleNamespace(image=None, click=Mock())

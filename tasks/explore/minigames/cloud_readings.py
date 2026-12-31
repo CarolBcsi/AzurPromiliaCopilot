@@ -6,7 +6,6 @@ import numpy as np
 
 from assets.explore.asset import MG_CLOUD_COUNTER, MG_CLOUD_PAUSED, MG_CLOUD_RUNNING
 from module.base.button import get_button
-from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import minigame_spec
 
@@ -74,7 +73,7 @@ class StableDigits:
 
 def read_cloud_pair(image, spec, total, wave, score, last_score, taps, *, confirmed, falling):
     """Only when both readers need OCR. Leave transitions, penalties and tier changes to the separate readers."""
-    if (not confirmed or falling or spec.id not in (20403, 20406) or game_lang() != 'cn'
+    if (not confirmed or falling or spec.id not in (20403, 20406)
             or spec.type != 41 or spec.plane != 101000 or spec != minigame_spec(spec.id)
             or not all(type(v) is int for v in (total, wave, score, last_score, taps)) or last_score != score
             or not 1 <= wave <= total or not 0 <= score <= taps):

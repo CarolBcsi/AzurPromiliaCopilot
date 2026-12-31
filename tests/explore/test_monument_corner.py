@@ -64,7 +64,6 @@ def _session(monkeypatch, pl, bad=None, speed=1.3):
     ui.yaw = 118. if pl == 20385 else 102.
     ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
         position=ui.minimap.position, local=True, plane=spec.plane, camera=ui.yaw, similarity=.95, inlier=.73)
-    monkeypatch.setattr(corner, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(corner, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(corner, '_close_plate', lambda _: False)
     monkeypatch.setattr(corner, '_protected', lambda _: False)
@@ -177,22 +176,18 @@ def test_stop_after_a_single_interrupted_step(monkeypatch, pl, bad):
 
 
 @pytest.mark.parametrize('pl', [20385, 20386, 20388])
-def test_departure_must_not_cross_the_stone_or_run_on_the_wrong_board(monkeypatch, pl):
+def test_departure_must_not_cross_the_stone(monkeypatch, pl):
     board, target, _ = _session(monkeypatch, pl)
     box, _ = corner._route(board, target)
     here = STARTS[pl]
     past = tuple(3 * b - 2 * h for b, h in zip(box, here))
     assert not corner._clear(board, here, past, box)
-    monkeypatch.setattr(corner, 'game_lang', lambda: 'jp')
-    assert corner.approach_corner(board, target) is None
-    corner.walk_pulse.assert_not_called()
 
 
 @pytest.mark.parametrize('pl', [20386, 20388])
 @pytest.mark.parametrize('reached', [True, False])
 def test_integration_uses_original_prompt_checks_and_no_fallback(monkeypatch, pl, reached):
     board, target, steps = _session(monkeypatch, pl)
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(corner, 'approach_corner', Mock(return_value=reached))
     board._inspect_object = Mock(return_value=False)
     board._row = Mock(return_value=False)
@@ -215,7 +210,6 @@ def test_integration_uses_original_prompt_checks_and_no_fallback(monkeypatch, pl
 def test_20385_inspect_first_slide_from_south_before_the_long_prompt_wait(monkeypatch, speed, yaw):
     board, box, steps = _session(monkeypatch, 20385, speed=speed)
     ui = board.ui
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
     board._walk = Mock(return_value=True)
     board._row = Mock(side_effect=AssertionError)
     board._toggle = Mock(side_effect=AssertionError)
@@ -244,7 +238,6 @@ def test_20385_inspect_first_slide_from_south_before_the_long_prompt_wait(monkey
 def test_20385_no_fallback_when_the_southern_view_is_inconclusive(monkeypatch, bad):
     board, box, steps = _session(monkeypatch, 20385)
     ui = board.ui
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
     board._walk = Mock(return_value=True)
     board._row = Mock(side_effect=AssertionError)
     board._toggle = Mock(side_effect=AssertionError)
@@ -313,11 +306,9 @@ def test_20385_no_fallback_when_the_southern_view_is_inconclusive(monkeypatch, b
     ui.device.click.assert_not_called()
 
 
-@pytest.mark.parametrize('case', ['jp', 'other', 'solved', 'lowered', 'shifted', 'wrong_tablet'])
+@pytest.mark.parametrize('case', ['other', 'solved', 'lowered', 'shifted', 'wrong_tablet'])
 def test_20385_only_the_measured_first_landing_can_start_the_detour(monkeypatch, case):
     board, box, steps = _session(monkeypatch, 20385 if case != 'other' else 20386)
-    if case == 'jp':
-        monkeypatch.setattr(corner, 'game_lang', lambda: 'jp')
     if case == 'solved':
         board.solved = 1
     if case == 'lowered':
@@ -335,7 +326,6 @@ def test_20385_only_the_measured_first_landing_can_start_the_detour(monkeypatch,
 
 def test_20385_lost_navigation_on_a_supported_device_stops_the_detour(monkeypatch):
     board, box, steps = _session(monkeypatch, 20385)
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
     board.ui._has_nav_context.return_value = False
     board._walk = Mock(return_value=True)
     board._row = Mock(side_effect=AssertionError)

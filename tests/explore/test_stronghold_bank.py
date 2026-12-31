@@ -50,20 +50,16 @@ def _session(monkeypatch, pid):
         fix.position = x + stride * math.sin(angle), z + stride * math.cos(angle)
 
     ui.loop.side_effect = frames
-    monkeypatch.setattr(bank, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(stronghold, 'progress', lambda *a: (0, 0))
     monkeypatch.setattr(bank, 'walk_pulse', Mock(side_effect=pulse))
     return ui, spec, fix
 
 
-@pytest.mark.parametrize('bad', ['jp', 'unsafe', 'hazard', 'other', 'obstacle', None])
+@pytest.mark.parametrize('bad', ['unsafe', 'hazard', 'other', 'obstacle', None])
 def test_11024_approaches_the_upper_island_without_moving_the_nest_or_key(monkeypatch, bad):
     spec = minigame_spec(11024 if bad != 'other' else 11025)
     old = spec.to_route_target()
-    if bad == 'jp':
-        monkeypatch.setattr(bank, 'game_lang', lambda: 'jp')
-        monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
     if bad == 'unsafe':
         monkeypatch.setattr(bank, '_clear_pad', lambda *a: False)
     if bad == 'hazard':

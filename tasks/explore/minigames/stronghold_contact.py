@@ -6,7 +6,6 @@ import cv2
 import numpy as np
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT, FIELD_ENGAGE
 from tasks.explore.minigames import stronghold
@@ -42,7 +41,7 @@ def observe_contact(ui, spec, fix, deadline):
     """Return only the unused part of this bout, or a terminal failure/skip. No input is sent."""
     start = time.monotonic()
     until = min(deadline, start + FIELD_ENGAGE - 1.)
-    if (game_lang() != 'cn' or spec.id != 20322 or spec != minigame_spec(20322) or until - start < 1.
+    if (spec.id != 20322 or spec != minigame_spec(20322) or until - start < 1.
             or getattr(ui.device.image, 'shape', None) != (720, 1280, 3)):
         return FAILED
     bars = stronghold.enemy_bars(ui.device.image)

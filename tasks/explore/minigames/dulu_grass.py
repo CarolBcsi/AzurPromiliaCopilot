@@ -10,7 +10,6 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.mole.asset import MG_MOLE_UNLOCKED
 from module.base.button import get_button
-from module.base.lang import game_lang
 from tasks.chest.indicator import arrow_side
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames import dulu
@@ -98,7 +97,7 @@ def _read(ui, walk, expected, turned):
 def recover_first(ui, spawn, pen, props, expected, last, budget):
     """Pan once and require a new pair on the regular HUD before returning to the drive loop."""
     spec = minigame_spec(12054)
-    if (game_lang() != 'cn' or spawn != FIRST or pen != PEN or not layout(spec, spawn, pen)
+    if (spawn != FIRST or pen != PEN or not layout(spec, spawn, pen)
             or not math.dist(last, (-6.60, -518.99)) <= .55 or not math.dist(expected, FIRST[:2]) <= 1.25
             or not ui._has_nav_context() or ui.minimap.plane != spec.plane or ui.minimap.position is None
             or not math.dist(ui.minimap.position, STOP) <= .35

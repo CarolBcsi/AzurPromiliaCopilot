@@ -2,7 +2,6 @@
 import math
 from dataclasses import replace
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.escort import escort_route_target
@@ -31,12 +30,12 @@ def _lane(ui, walk, start, end, hazards):
 
 def entrance_target(ui, target):
     """Keep the original trigger as the fallback, including all its obstacle and gate checks."""
-    if target.ref == 20398 and target.plane == 101000 and game_lang() == 'cn':
+    if target.ref == 20398 and target.plane == 101000:
         from tasks.explore.minigames.cage_north import north_target
 
         return north_target(ui, target)
     original = escort_route_target(target)
-    if (target.ref != 20399 or target.plane != 101000 or original == target or game_lang() != 'cn'
+    if (target.ref != 20399 or target.plane != 101000 or original == target
             or ui.nav_fly_has_stamina is not False or not ui._has_nav_context()
             or not ui.collectible_flight_enabled(target.plane) or not ui.nav_fly_allowed(target.plane)):
         return original

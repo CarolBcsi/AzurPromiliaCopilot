@@ -42,7 +42,7 @@ def test_fire_header_needs_the_glyph_and_both_labels(scores):
     assert opening.fire_hud(ui, minigame_spec(10270)) is (scores == ACTIVE)
 
 
-@pytest.mark.parametrize('bad', ['other', 'jp', 'shape', 'missing', 'changed', None])
+@pytest.mark.parametrize('bad', ['other', 'shape', 'missing', 'changed', None])
 def test_only_the_original_cn_seven_bowl_board_uses_the_extra_match(monkeypatch, bad):
     spec = minigame_spec(10270)
     assert [node.idx for node in solve_t09_pillar_toggles(spec)] == [1, 5]
@@ -55,8 +55,6 @@ def test_only_the_original_cn_seven_bowl_board_uses_the_extra_match(monkeypatch,
         frame[y:y2, x:x2] = tile.image
     if bad == 'other':
         spec = minigame_spec(20237)
-    if bad == 'jp':
-        monkeypatch.setattr(opening, 'game_lang', lambda: 'jp')
     if bad == 'shape':
         ui.device.image = frame[:360, :640]
     if bad == 'missing':

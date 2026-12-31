@@ -43,8 +43,6 @@ def _session(monkeypatch, clock, bad=None, end=END):
         camera=310. if bad == 'camera' else 340.4, similarity=.92, inlier=.57)
     board._walk = Mock(return_value=True)
     board._row = Mock(side_effect=AssertionError)
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(third, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(third, 'time', SimpleNamespace(monotonic=clock.perf_counter))
     monkeypatch.setattr(third, 'walk_pulse', Mock())
 

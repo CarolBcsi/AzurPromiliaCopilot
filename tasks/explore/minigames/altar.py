@@ -17,7 +17,6 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
 from module.base.button import get_button
-from module.base.lang import game_lang
 from module.base.words import has_word, is_row, row_word, variants
 from module.ocr.ocr import Ocr
 from tasks.combat.field import FIELD_REFUSED
@@ -212,7 +211,7 @@ def repair_progress(rows, goals=()):
     expected = Counter(goals)
     # PL10194 displays two separate, identically named 0/1 objectives,
     # even though some layouts group matching pillars under a single 0/2.
-    split_rotary = game_lang() == 'cn' and goals == (
+    split_rotary = goals == (
         OBJECTIVES['altar_organ_01'], OBJECTIVES['altar_organ_03'], OBJECTIVES['altar_organ_06'])
     individual = []
     for title, count, limit, row in _goal_rows(rows, goals_known=bool(goals)):
@@ -277,7 +276,7 @@ def _covered_guard_progress(image, rows, goals):
 
 
 def _count(ui, wait=3.0, *, goals=(), completed=None):
-    cn_goals = game_lang() == 'cn' and len(goals) == 3 and all(goals)
+    cn_goals = len(goals) == 3 and all(goals)
     individual = cn_goals and len(set(goals)) == 3
     split = cn_goals and goals == (
         OBJECTIVES['altar_organ_01'], OBJECTIVES['altar_organ_03'], OBJECTIVES['altar_organ_06'])
@@ -606,7 +605,7 @@ def _interact_at_pillar(ui, spec, position, labels):
     """Try the existing row first. Turning away from an altar hides its interaction."""
     from tasks.map.resource.resource import angle_diff, bearing
 
-    if spec.id == 10202 and labels == START_ALTAR and game_lang() == 'cn':
+    if spec.id == 10202 and labels == START_ALTAR:
         from tasks.explore.minigames.altar_main_side import open_from_south
 
         # 10:49 (wave 7b): the south routine refused at (207.9,277.7) and the visit ended there. Only its
@@ -614,7 +613,7 @@ def _interact_at_pillar(ui, spec, position, labels):
         if open_from_south(ui, spec, position):
             return True
     entrance = (spec.id if spec.type == 14 and spec.plane == 100000
-                and labels == START_ALTAR and game_lang() == 'cn' else None)
+                and labels == START_ALTAR else None)
     guarded = entrance is not None
     if _press(ui, position, labels, entrance=entrance):
         return True
@@ -684,7 +683,7 @@ def _entrance_fight(ui, spec, origin):
     Answer only enemies that already fight, as the guard objective does, then walk back."""
     from tasks.combat.enemy import enemy_bars
 
-    if spec.type != 14 or spec.plane != 100000 or game_lang() != 'cn':
+    if spec.type != 14 or spec.plane != 100000:
         return False
     # The bars come and go as the wolves circle: 10:33 showed none on arrival, one bar 2 s later.
     for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=4)):
@@ -1135,7 +1134,7 @@ def altar(ui, spec: MinigameSpec):
             return SKIP
     origin = spec.object_world_pos(main[0])
     approach = None
-    if spec.id in (12062, 10200) and game_lang() == 'cn':
+    if spec.id in (12062, 10200):
         from tasks.explore.minigames.altar_entry import approach_main
 
         approach = approach_main(ui, spec, origin)
@@ -1228,7 +1227,7 @@ def altar(ui, spec: MinigameSpec):
         # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
         # A 0/1 fire objective says nothing about the six individual
         # toggles. On re-entry only an already available repair is safe.
-        resume_fire = (child.id == 10174 and spec.id == 10200 and game_lang() == 'cn'
+        resume_fire = (child.id == 10174 and spec.id == 10200
                        and ui._has_nav_context() and (not entered or before != 0))
         if resume_fire:
             logger.info('T14 pl=10200: fire state unknown on resume, checking only for repair')

@@ -100,7 +100,7 @@ def test_new_rim_requires_stationary_corners_and_matching_changes_on_both_sides(
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'solved', 'already_up', 'first', 'other', 'jp', 'popup', 'combat', 'wild', 'special', 'gate', 'wall',
+    None, 'solved', 'already_up', 'first', 'other', 'popup', 'combat', 'wild', 'special', 'gate', 'wall',
     'one', 'frozen', 'lost', 'global', 'camera', 'turn', 'weak', 'floor', 'lower', 'away', 'drift', 'lock',
     'held', 'hurt', 'progress', 'missing', 'wrong', 'double', 'stale', 'confidence', 'shifted', 'no_prior',
 ])

@@ -89,7 +89,7 @@ def test_late_wave_can_resume_after_multiple_short_earlier_encounters(monkeypatc
                for c in ui.field_fight.call_args_list)
 
 
-@pytest.mark.parametrize('case', ['finish', 'stalled', 'other', 'jp', 'no_progress', 'protected'])
+@pytest.mark.parametrize('case', ['finish', 'stalled', 'other', 'no_progress', 'protected'])
 def test_20126_final_encounter_budget_requires_progress_and_never_grants_an_extra_attempt(monkeypatch, case):
     states = [('combat', 2), ('combat', 2), ('combat', 2) if case == 'stalled' else ('quiet', 3)]
     if case != 'no_progress':
@@ -97,7 +97,6 @@ def test_20126_final_encounter_budget_requires_progress_and_never_grants_an_extr
     ui, spec = _playback(monkeypatch, 20127 if case == 'other' else 20126, states)
     clock = SimpleNamespace(now=0.)
     monkeypatch.setattr(camps, 'time', SimpleNamespace(monotonic=lambda: clock.now))
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     times = iter([270., 335.] if case == 'no_progress' else [51., 164., 270., 335.])
 
     def fight(**kw):

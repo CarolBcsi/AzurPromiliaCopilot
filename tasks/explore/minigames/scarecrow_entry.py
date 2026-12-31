@@ -8,7 +8,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP
@@ -83,7 +82,7 @@ def face_and_verify(ui, spec, dummy, here):
     """On two empty startup reads, face the post once and inspect the new frames immediately."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if (game_lang() != 'cn' or spec.id != 20396 or spec != minigame_spec(20396)
+    if (spec.id != 20396 or spec != minigame_spec(20396)
             or dummy != (593.01, 726.35, 221.057) or here is None
             or not isinstance(ui.device.image, np.ndarray)):
         return None

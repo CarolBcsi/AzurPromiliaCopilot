@@ -4,7 +4,6 @@ import math
 import cv2
 import numpy as np
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
 
 
@@ -99,7 +98,7 @@ class FencePair:
     def observe(self, image, now, tolerance, tap, observe_only):
         old, self.previous = self.previous, None
         earlier, self.earlier = self.earlier, old
-        if game_lang() != 'cn' or tolerance != 32:
+        if tolerance != 32:
             return tap
         spec = minigame_spec(20403)
         if (not spec or spec.parsed_params().get('cameraId') != '152'
@@ -219,7 +218,7 @@ class LastRam:
         from tasks.explore.minigames.count_cloud import _crowded
 
         old, self.previous = self.previous, None
-        if self.used or game_lang() != 'cn':
+        if self.used:
             return tap
         candidate = _trailing(image, hits)
         if candidate is None:

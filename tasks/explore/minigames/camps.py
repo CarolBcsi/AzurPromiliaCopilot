@@ -11,7 +11,6 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from assets.kibo.plate.asset import KIBO_PLATE_ICON
 from module.base.button import get_button
-from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
@@ -636,7 +635,7 @@ def retry_camp_approach(ui, stop):
     from tasks.explore.minigames.data import minigame_spec
 
     spec = minigame_spec(20294)
-    if (game_lang() != 'cn' or not spec or spec.type != 12 or spec.plane != 101000 or spec.is_three_star
+    if (not spec or spec.type != 12 or spec.plane != 101000 or spec.is_three_star
             or stop.target != spec.to_route_target() or stop.position != spec.pos[:2] or not ui._has_nav_context()):
         return False
     walk = ui.nav_walk(spec.plane)
@@ -679,7 +678,7 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
     offset = len(guards) == 1 and _offset_camp(spec, reward, guards[0])
     # PL20293's chest is already 30 minimap pixels from the camp.
     # There is no dry lookout at the original marker's height from here.
-    at_reward = (spec.id == 20293 and spec.type == 12 and game_lang() == 'cn'
+    at_reward = (spec.id == 20293 and spec.type == 12
                  and not spec.is_three_star and not at_guard)
     tick_only = offset or at_guard or at_reward
 
@@ -696,7 +695,7 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
     if at_guard:
         # PL20301: the guard and marker are below an isolated ledge. Walking
         # towards the reward twice ended off-mesh at (803.5, 304.0).
-        if (spec.id != 20301 or spec.plane != 101000 or len(guards) != 1 or spec.is_three_star or game_lang() != 'cn'
+        if (spec.id != 20301 or spec.plane != 101000 or len(guards) != 1 or spec.is_three_star
                 or not safe() or chest_indicators(ui) or ui.interact_rows(CHEST_INTERACTIONS)):
             return FAILED
         northeast = math.dist(here, guards[0][:2]) > 2.
@@ -896,7 +895,7 @@ def approach_river_camp(ui, stop, route_walk):
     from tasks.explore.minigames.data import minigame_spec
 
     spec = minigame_spec(20300)
-    if (game_lang() != 'cn' or not spec or spec.type != 12 or spec.plane != 101000 or spec.is_three_star
+    if (not spec or spec.type != 12 or spec.plane != 101000 or spec.is_three_star
             or stop.target != spec.to_route_target() or stop.position != spec.pos[:2]
             or spec.forbid_fly or spec.forbid_mount or not ui._has_nav_context()
             or getattr(ui, '_last_fly_lip_target', None) or ui.nav_fly_has_stamina is not False
@@ -1054,7 +1053,7 @@ def _ledge_return(ui, spec, reward, deadline):
     from tasks.map.route.navmesh import WATER_TAG
 
     plane = spec.plane
-    if (spec.id != 10314 or spec.type != 12 or plane != 100000 or game_lang() != 'cn'
+    if (spec.id != 10314 or spec.type != 12 or plane != 100000
             or spec.forbid_mount or spec.forbid_fly or not ui._has_nav_context()
             or ui.nav_fly_has_stamina is not False or plane not in ui._fly_plane_confirmed_set()
             or not ui.collectible_flight_enabled(plane) or not ui.nav_fly_allowed(plane)
@@ -1189,7 +1188,7 @@ def _camp_fight(ui, spec, timeout):
 
 def clear_camp(ui, spec):
     ui._mg_nobody = None
-    if spec.type == 3 and game_lang() == 'cn':
+    if spec.type == 3:
         from tasks.explore.minigames.challenge_plates import challenge_gate
 
         with challenge_gate(ui, spec):
@@ -1211,7 +1210,7 @@ def _clear_camp(ui, spec):
         from tasks.explore.minigames.camp_roster import camp_roster
 
         roster = camp_roster(spec)
-    if (spec.id == 20307 and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
+    if (spec.id == 20307 and spec.type == 12 and spec.plane == 101000
             and len(guards) == 1 and not spec.is_three_star):
         from tasks.explore.minigames.camp_chest import prepare_camp_arrival
 
@@ -1270,7 +1269,7 @@ def _clear_camp(ui, spec):
     # starting another fight, camera search or approach beyond the deadline.
     while returned or time.monotonic() < deadline:
         opening = bool(waves and not fights and not checked)
-        if opening and spec.id in (20126, 20128) and game_lang() == 'cn':
+        if opening and spec.id in (20126, 20128):
             state, cleared = _observe(ui, waves, opening, arrival, spec)
         else:
             state, cleared = _observe(ui, waves, opening, arrival)
@@ -1334,7 +1333,7 @@ def _clear_camp(ui, spec):
                 # for its second encounter. Allow that existing attempt
                 # to finish, plus a short return to the chest. Require
                 # observed progress from an earlier wave in this run.
-                if (spec.id == 20126 and game_lang() == 'cn' and waves == 3 and cleared == 2
+                if (spec.id == 20126 and waves == 3 and cleared == 2
                         and wave_attempts.get(2) == 1 and (0 in wave_attempts or 1 in wave_attempts)
                         and 1. <= deadline - time.monotonic() < 60.):
                     deadline += 90.
@@ -1354,7 +1353,7 @@ def _clear_camp(ui, spec):
                 # navigation and all other battle types use the default path.
                 ui._mg_purification = spec
                 try:
-                    if spec.id == 20127 and game_lang() == 'cn':
+                    if spec.id == 20127:
                         from tasks.explore.minigames.purification_bank import fight_on_bank
 
                         result = fight_on_bank(ui, spec, min(100, remaining),
@@ -1408,7 +1407,7 @@ def _clear_camp(ui, spec):
                 continue
             # PL20283: a 7m walk to the guard dropped us 4.65m below the
             # chest. PL20313 and PL20291 reached the lid on the return leg.
-            if (not fights and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
+            if (not fights and spec.type == 12 and spec.plane == 101000
                     and not spec.is_three_star and len(guards) == 1
                     and ((spec.id == 20283 and not checked)
                          or (spec.id in (20307, 20313, 20290, 20291) and returned))):
@@ -1496,7 +1495,7 @@ def _clear_camp(ui, spec):
                         continue
                 return FAILED
 
-        if (spec.id == 20301 and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
+        if (spec.id == 20301 and spec.type == 12 and spec.plane == 101000
                 and not returned and not fights and 0 in checked and not stepped_away
                 and _beside_ledge_guard(here, guards[0], spec.pos)
                 and deadline - time.monotonic() > 35.):
@@ -1510,7 +1509,7 @@ def _clear_camp(ui, spec):
                 looked = nobody or not (roster and roster.catchable) and stood
                 ui._mg_nobody = False if chest_indicators(ui) else \
                     looked and math.dist(here, reward[:2]) <= 1.8 or None
-            if (spec.id == 20316 and spec.type == 12 and game_lang() == 'cn'
+            if (spec.id == 20316 and spec.type == 12
                     and not fights and 0 in checked and not stepped_away):
                 from tasks.explore.minigames.camp_perch import ORIGIN, claim_perch
 
@@ -1548,10 +1547,10 @@ def _clear_camp(ui, spec):
             ui.camera_set(bearing(here, spec.pos), threshold=20, trials=2)
             ui._mg_settle(1.)
             continue
-        if (spec.id == 10314 and spec.type == 12 and spec.plane == 100000 and last_win and game_lang() == 'cn'
+        if (spec.id == 10314 and spec.type == 12 and spec.plane == 100000 and last_win
                 and math.dist(here, (-210.69, 388.29)) <= .65):
             return _ledge_return(ui, spec, reward, deadline)
-        if (spec.id == 20300 and spec.type == 12 and spec.plane == 101000 and last_win and game_lang() == 'cn'
+        if (spec.id == 20300 and spec.type == 12 and spec.plane == 101000 and last_win
                 and math.dist(here, (-47.85, 287.9)) <= 1.25):
             outcome = _river_return(ui, spec, reward, deadline)
             if outcome != 'reentered':
@@ -1568,7 +1567,7 @@ def _clear_camp(ui, spec):
             # Keep the view and recheck all guards on the normal next pass.
             if not waves and fights and _reward_in_view(ui, spec, reward):
                 chest_seen = (last_win and spec.type == 12 and spec.id == 20294 and not spec.is_three_star
-                              and spec.plane == 101000 and game_lang() == 'cn')
+                              and spec.plane == 101000)
                 continue
             ui._mg_face_nearby(reward)
     return FAILED

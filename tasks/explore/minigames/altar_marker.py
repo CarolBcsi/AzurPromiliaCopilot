@@ -7,7 +7,6 @@ import cv2
 import numpy as np
 
 from assets.base.popup.asset import GET_REWARD
-from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camp_chest import _saddle_colour
@@ -21,7 +20,7 @@ OCR_ALTAR_STAIR_DISTANCE = Ocr((906, 503, 992, 536), name='OCR_ALTAR_STAIR_DISTA
 def lower_marker(image, rows):
     """The distance may be detected without the pin glyph. Require both in the image."""
     if (getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8
-            or len(rows) != 2 or game_lang() != 'cn'):
+            or len(rows) != 2):
         return None
     action, distance = sorted(rows, key=lambda row: row.center[1])
     if (action.ocr_text.strip() != '开启' or math.dist(action.center, (808, 364)) > 6.

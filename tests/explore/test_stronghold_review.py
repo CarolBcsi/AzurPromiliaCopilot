@@ -19,7 +19,6 @@ def _guard(monkeypatch, pid=20090):
     ui.is_mounted.return_value = ui.is_flying.return_value = False
     ui.is_combo.return_value = True
     ui.nav_flight_clear_of_gates.return_value = True
-    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(stronghold, '_nest_path', Mock(return_value=True))
     monkeypatch.setattr(stronghold, 'progress', lambda *args: (2, 0))
     monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [EnemyBar(605, 202, 70, 5)])
@@ -82,14 +81,12 @@ def test_20090_one_local_recheck_never_acts_or_claims(monkeypatch, bad):
     ui.device.click.assert_not_called()
 
 
-@pytest.mark.parametrize('case', ['progress', 'stalled', 'distant', 'repeated', 'regressed', 'avoid', 'jp'])
+@pytest.mark.parametrize('case', ['progress', 'stalled', 'distant', 'repeated', 'regressed', 'avoid'])
 def test_20322_stalled_count_limits_only_the_current_search(monkeypatch, case):
     ui, spec, fix, _ = _guard(monkeypatch, 20322)
     ui.field_fight.return_value = 'timeout'
     # Short encounters: none of these bouts ends with the fight still on screen
     monkeypatch.setattr(stronghold, '_fight_on', lambda ui, spec=None: False)
-    if case == 'jp':
-        monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
 
     def frames(**kw):
         for i in range(2 if kw.get('timeout') == 6. else 14):
@@ -112,7 +109,7 @@ def test_20322_stalled_count_limits_only_the_current_search(monkeypatch, case):
     monkeypatch.setattr(stronghold, 'progress', state)
     monkeypatch.setattr(stronghold, '_claim', Mock())
     assert stronghold.clear_stronghold(ui, spec) == (SKIP if case == 'avoid' else FAILED)
-    expected = {'progress': 7, 'stalled': 4, 'distant': 3, 'repeated': 3, 'regressed': 1, 'avoid': 4, 'jp': 7}
+    expected = {'progress': 7, 'stalled': 4, 'distant': 3, 'repeated': 3, 'regressed': 1, 'avoid': 4}
     assert ui.field_fight.call_count == expected[case]
     if case in ('stalled', 'avoid'):
         assert ui.field_fight.call_args.kwargs == {'provoke': False, 'timeout': 7., 'shiny_action': 'abort'}
@@ -175,7 +172,6 @@ def test_an_attacker_at_the_nest_after_all_groups_is_fought_then_claimed(monkeyp
     from tasks.explore.minigames import stronghold_edge
 
     ui, spec, fix, _ = _scene(monkeypatch)
-    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     ui.loop.side_effect = lambda **kw: range(12)
     claims = iter([FAILED, 'done'])
     monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=lambda *a: next(claims)))
@@ -227,7 +223,6 @@ def test_a_missing_hud_looks_at_the_challenge_on_the_big_map(monkeypatch, point)
 def test_a_cut_in_off_the_main_page_does_not_end_the_visit(monkeypatch):
     # PL20091 12-16 22:34:00: an ultimate's dark cut-in at 1/3 read as off the main page and ended the visit.
     ui, spec, fix, _ = _scene(monkeypatch)
-    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     ui.loop.side_effect = lambda **kw: range(12)
     pages = iter([False, False])
     ui.is_in_main.side_effect = lambda: next(pages, True)
@@ -237,7 +232,6 @@ def test_a_cut_in_off_the_main_page_does_not_end_the_visit(monkeypatch):
 
 def test_a_page_away_for_long_ends_the_visit(monkeypatch):
     ui, spec, fix, _ = _scene(monkeypatch)
-    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     clock = SimpleNamespace(now=0.)
 
     def frames(**kw):
@@ -370,7 +364,6 @@ def test_11025_bank_fights_then_the_ordinary_approach_carry_the_visit_to_the_cla
     from tasks.explore.minigames import stronghold_bank, stronghold_edge
 
     ui, spec, fix, _ = _scene(monkeypatch, 11025)
-    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     lower, upper = [spec.object_world_pos(o) for o in spec.objects_by_tag('monster')]
     fix.position = (-74.19, 559.01)
     ui.loop.side_effect = lambda **kw: range(80)

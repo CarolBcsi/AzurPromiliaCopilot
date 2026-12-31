@@ -79,16 +79,3 @@ def test_20203_uses_western_launch_side_and_two_exact_transformation_rows(monkey
     ui.camera_set.assert_not_called()
     ui._mg_trigger_prompt.assert_not_called()
     ui.device.touch.down.assert_not_called()
-
-
-def test_20203_jp_keeps_the_standard_entrance(monkeypatch):
-    spec = minigame_spec(20203)
-    entrance = spec.object_world_pos(spec.objects_by_tag('npc')[0])
-    ui = Mock()
-    ui.is_in_main.return_value = True
-    ui.is_field_combat.return_value = ui.appear.return_value = False
-    ui._mg_trigger_prompt.return_value = 'キボ変身'
-    monkeypatch.setattr(bowling, 'game_lang', lambda: 'jp')
-    monkeypatch.setattr(bowling, '_pasture_entry', lambda *a: pytest.fail('must not change the JP route'))
-    assert bowling._enter(ui, spec, entrance, 202.82)
-    assert ui._mg_move_to.call_args.args[1] == entrance

@@ -69,7 +69,6 @@ def sighting(monkeypatch):
 
     ui.loop.side_effect = frames
     monkeypatch.setattr(contact, 'time', SimpleNamespace(monotonic=lambda: ui.now))
-    monkeypatch.setattr(contact, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(contact, '_close_plate', lambda _: False)
     monkeypatch.setattr(contact, 'boss_hp_ratio', lambda _: None)
     monkeypatch.setattr(contact, 'boss_active_layer_ratio', lambda _: None)
@@ -116,7 +115,7 @@ def test_close_bars_need_independent_active_combat_and_stable_fresh_frames(sight
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'missing', 'wrong_plane', 'global', 'weak', 'no_ground', 'layer', 'moved', 'gate',
+    'other', 'missing', 'wrong_plane', 'global', 'weak', 'no_ground', 'layer', 'moved', 'gate',
     'boss', 'hp', 'mounted', 'flying', 'protected', 'score', 'reward', 'unreadable', 'expired', 'near',
 ])
 def test_contact_preserves_guards_and_existing_short_limit(sighting, monkeypatch, bad):
@@ -124,8 +123,6 @@ def test_contact_preserves_guards_and_existing_short_limit(sighting, monkeypatch
     deadline = 90.
     if bad == 'other':
         spec = minigame_spec(20090)
-    elif bad == 'jp':
-        monkeypatch.setattr(contact, 'game_lang', lambda: 'jp')
     elif bad == 'missing':
         ui.bars = []
     elif bad == 'wrong_plane':

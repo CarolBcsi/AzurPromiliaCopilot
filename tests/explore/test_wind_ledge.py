@@ -56,7 +56,6 @@ def field(monkeypatch):
         ui.moves.append(ui.fix.position)
 
     ui.loop.side_effect = frames
-    monkeypatch.setattr(ledge, 'game_lang', lambda: 'cn')
     yield ui, spec, ui.nav_walk(spec.plane), wind_chime.flowers(spec)
     ui.nav_height_set.assert_not_called()
     ui._mg_move_to.assert_not_called()

@@ -37,8 +37,6 @@ def test_t19_v_opening_three_needs_the_entire_remaining_turn_reading(monkeypatch
     monkeypatch.setattr(bowling.OCR_ROLLS, 'ocr_single_line', lambda _: text)
     assert bowling.read_rolls(None, 6) == ((0, 3) if valid else None)
     assert bowling.read_rolls(None, 10) is None
-    monkeypatch.setattr(bowling, 'game_lang', lambda: 'other')
-    assert bowling.read_rolls(None, 6) is None
 
 
 @pytest.mark.parametrize('text,expected', [

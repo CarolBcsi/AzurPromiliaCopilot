@@ -37,7 +37,6 @@ def _visit(monkeypatch, pid):
     clock = SimpleNamespace(now=0.)
     for mod in (glow, stronghold):
         monkeypatch.setattr(mod, 'time', SimpleNamespace(monotonic=lambda: clock.now))
-        monkeypatch.setattr(mod, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(glow, '_close_plate', lambda _: False)
     monkeypatch.setattr(stronghold, '_reenter', Mock(side_effect=AssertionError))
     monkeypatch.setattr(stronghold, '_claim', Mock(return_value=FAILED))
@@ -55,14 +54,12 @@ def _quiet(ui):
 
 @pytest.mark.parametrize('bad', [
     'no_title', 'no_treasure', 'unreadable', 'incomplete', 'found', 'tick', 'blank', 'solid', 'no_count',
-    'no_text', 'no_mark', 'other', 'jp', None,
+    'no_text', 'no_mark', 'other', None,
 ])
 def test_20090_raw_pair_preserves_strict_progress_without_a_second_ocr(monkeypatch, bad):
     ui, spec, _, _ = _visit(monkeypatch, 20091 if bad == 'other' else 20090)
     _paint(ui, 1, 'gold')
     image = ui.device.image
-    if bad == 'jp':
-        monkeypatch.setattr(glow, 'game_lang', lambda: 'jp')
     if bad == 'no_title':
         default = ui.appear.side_effect
         ui.appear.side_effect = lambda b, **kw: b != stronghold.MG_SUBMAP_CHALLENGE_CHECK and default(b, **kw)

@@ -48,13 +48,11 @@ def test_10195_measured_east_lookout_keeps_identity_and_clear_flight():
         assert camp_marker.camp_marker_target(other) is other
 
 
-@pytest.mark.parametrize('bad', ['jp', 'nearby', 'missing', 'water', 'unsafe', 'scored', 'moved'])
+@pytest.mark.parametrize('bad', ['nearby', 'missing', 'water', 'unsafe', 'scored', 'moved'])
 def test_10195_bad_lookout_keeps_original_target(monkeypatch, bad):
     spec = minigame_spec(10195)
     target = spec.to_route_target()
-    if bad == 'jp':
-        monkeypatch.setattr(camp_marker, 'game_lang', lambda: 'jp')
-    elif bad == 'nearby':
+    if bad == 'nearby':
         monkeypatch.setattr(camp_marker, 'select_targets', lambda *a, **k: [SimpleNamespace(position=(-281., -636.))])
     elif bad == 'missing':
         monkeypatch.setattr(camp_marker, 'load_walk', lambda _: None)
@@ -132,15 +130,13 @@ def test_10195_only_a_pair_of_ticks_or_pending_tents_gives_a_verdict(monkeypatch
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'gate', 'arrival_gate', 'layer', 'flying', 'mounted', 'hud', 'popup', 'combat',
+    'other', 'gate', 'arrival_gate', 'layer', 'flying', 'mounted', 'hud', 'popup', 'combat',
     'special', 'wild', 'large', 'guard', 'drift', 'camp', 'plane', 'weak', 'global', 'neighbour', 'frozen',
 ])
 def test_10195_unknown_or_protected_observation_cannot_approach_or_claim(monkeypatch, bad):
     ui, spec = _session(monkeypatch, [True, True], bad)
     if bad == 'other':
         spec = minigame_spec(10168)
-    if bad == 'jp':
-        monkeypatch.setattr(camp_marker, 'game_lang', lambda: 'jp')
     assert camp_marker.observe_camp_marker(ui, spec) == SKIP
     assert '_mg_checked_camp' not in vars(ui) and not ui.chest_count
     ui._mg_move_to.assert_not_called()
@@ -153,7 +149,7 @@ def test_10195_unknown_or_protected_observation_cannot_approach_or_claim(monkeyp
     ('skipped', None, 'lookout'), ('failed', None, 'camp'), (None, None, 'camp'),
     ('skipped', 'closed_camp', None), ('skipped', 'closed_lookout', None),
     ('skipped', 'unknown', 'camp'), ('skipped', 'glider', 'camp'), ('skipped', 'ground', 'camp'),
-    ('skipped', 'jp', 'camp'), ('skipped', 'unsafe', 'camp'),
+    ('skipped', 'unsafe', 'camp'),
 ])
 def test_sweep_only_stages_a_previously_skipped_camp(monkeypatch, status, condition, expected):
     from tasks.explore import region_plan
@@ -182,9 +178,6 @@ def test_sweep_only_stages_a_previously_skipped_camp(monkeypatch, status, condit
     monkeypatch.setattr(region_plan, 'build_region_plan', lambda pid, targets, **kw: planned.extend(targets) or [])
     monkeypatch.setattr(region_plan, 'log_region_plan', lambda *a, **kw: None)
     monkeypatch.setattr(region_plan, 'group_targets_by_decisions', lambda *a: [])
-    if condition == 'jp':
-        monkeypatch.setattr(runner, 'game_lang', lambda: 'jp')
-        monkeypatch.setattr(camp_marker, 'game_lang', lambda: 'jp')
     if condition == 'unsafe':
         monkeypatch.setattr(camp_marker, '_clear_pad', lambda *a: False)
     ui.sweep_minigame_types([12], planes=[100000], record=record)

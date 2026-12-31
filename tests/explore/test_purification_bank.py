@@ -39,8 +39,6 @@ def field(monkeypatch):
     ui.control_release = Mock()
     ui.interact_until_gone = ui._mg_move_to = Mock(side_effect=AssertionError('no movement or reward here'))
     ui.chest_count = 0
-    monkeypatch.setattr(bank, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(bank, 'time', SimpleNamespace(monotonic=lambda: 1.))
     monkeypatch.setattr(bank.OCR_WAVE_CURRENT, 'ocr_single_line', lambda _: '0')
     monkeypatch.setattr(bank.OCR_WAVE_TOTAL, 'ocr_single_line', lambda _: '3')

@@ -4,7 +4,6 @@ import math
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor, _level_passage_pad, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.purification_entry import _quiet
@@ -105,7 +104,7 @@ def _skip(gate):
 def staged_totem_flight(ui, stop, route_walk):
     """Return None outside the verified route. After leaving it, never retry by walking below the deck."""
     target = getattr(stop, 'target', None)
-    if (game_lang() != 'cn' or getattr(target, 'ref', None) != 10222 or target.spawner != 16
+    if (getattr(target, 'ref', None) != 10222 or target.spawner != 16
             or target.plane != 100000 or stop.kind != 'minigame'):
         return None
     if math.dist(stop.position, target.position) > 3. or getattr(ui, '_last_fly_lip_target', None):

@@ -9,7 +9,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -38,7 +37,7 @@ def face_third(ui, spec, walk, node):
     """PL20237: the last half metre of drift hid 调查. Turn once and require a new prompt."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if (game_lang() != 'cn' or spec != minigame_spec(20237) or node.idx != 3 or node.spawner != 6021522
+    if (spec != minigame_spec(20237) or node.idx != 3 or node.spawner != 6021522
             or not ui._has_nav_context() or not walk or walk.plane != spec.plane or ui.minimap.position is None
             or math.dist(ui.minimap.position, DRIFT) > .25):
         return None
@@ -113,7 +112,7 @@ def reach_third(ui, spec, walk, here, flank, node):
     """
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if (game_lang() != 'cn' or spec.id != 20237 or spec.type != 9 or spec.plane != 101000
+    if (spec.id != 20237 or spec.type != 9 or spec.plane != 101000
             or spec != minigame_spec(20237) or not ui._has_nav_context() or not walk or walk.plane != spec.plane
             or here is None or flank is None or ui.minimap.position is None
             or math.dist(here, (281.27, 614.6)) > .45 or math.dist(flank[:2], (281.55, 618.51)) > .45

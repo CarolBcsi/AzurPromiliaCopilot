@@ -7,7 +7,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
@@ -146,11 +145,10 @@ def _approach_bank(ui, route_walk, via, height):
 
 def walk_waterfall_entry(ui, via, stop, route_walk):
     """Finish the verified southern ground approach at walking speed, short of the cliff."""
-    from module.base.lang import game_lang
     from tasks.explore.minigames.cage_waterfall import walk_bank_steps
 
     target = stop.target
-    if (target.ref != 20401 or game_lang() != 'cn' or len(via) < 2 or any(hasattr(p, 'kind') for p in via)
+    if (target.ref != 20401 or len(via) < 2 or any(hasattr(p, 'kind') for p in via)
             or math.dist(via[-2], (-122.77, 126.99)) > .4 or math.dist(via[-1], (-119.16, 151.2)) > .4):
         return route_walk(via, stop)
     spec = minigame_spec(20401)
@@ -435,7 +433,7 @@ def walk_to_covered_cage(ui, stop):
             if y is None:
                 return 'stuck'
             radius = .4 if end in PASSAGE_BENDS else 1.15
-            first = (index == 0 and tuple(path[:2]) == PASSAGE_BENDS and game_lang() == 'cn')
+            first = (index == 0 and tuple(path[:2]) == PASSAGE_BENDS)
             initial = getattr(ui.minimap, 'result', None)
 
             def brake_at_passage():
@@ -468,7 +466,7 @@ def walk_to_covered_cage(ui, stop):
             if next_height is None or tracked is None or not all(map(math.isfinite, (next_height, tracked))):
                 return 'stuck'
             if abs(next_height - tracked) > 1.25:
-                if (game_lang() != 'cn' or index != 1 or len(path) <= 2 or tuple(path[:2]) != PASSAGE_BENDS
+                if (index != 1 or len(path) <= 2 or tuple(path[:2]) != PASSAGE_BENDS
                         or end != PASSAGE_BENDS[1]):
                     return 'stuck'
                 from tasks.explore.minigames.cage_doorway import recheck_doorway
@@ -554,7 +552,7 @@ def cage_landing(ui, stop):
         return None
     hazards = [t.position for t in select_targets(plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
                if math.dist(t.position, stop.position) < 50.]
-    passage = target.ref == 11010 and game_lang() == 'cn'
+    passage = target.ref == 11010
     if passage and target != spec.to_route_target():
         return None
     candidates = PASSAGE_PADS if passage else _approaches(walk, spec, lip)

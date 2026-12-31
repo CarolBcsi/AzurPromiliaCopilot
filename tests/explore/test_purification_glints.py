@@ -32,8 +32,6 @@ def field(monkeypatch):
     ui.nav_gate_at.return_value = False
     fix = SimpleNamespace(plane=101000, position=(424., 95.6), similarity=.935, inlier=.65, local=True, camera=270.)
     ui.minimap.update.return_value = fix
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(glints, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(camps.OCR_WAVE_CURRENT, 'ocr_single_line', Mock(return_value='0'))
     monkeypatch.setattr(camps.OCR_WAVE_TOTAL, 'ocr_single_line', Mock(return_value='3'))
     yield ui, spec, fix
@@ -45,7 +43,7 @@ def field(monkeypatch):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'missing', 'jp', 'later', 'total', 'weak', 'strong', 'no_icon', 'third', 'upper_glyph', 'lower_glyph',
+    'other', 'missing', 'later', 'total', 'weak', 'strong', 'no_icon', 'third', 'upper_glyph', 'lower_glyph',
     'dark_label', 'cyan', 'neutral', 'contrast', 'solid', 'misplaced', 'drift', 'plane', 'stale', 'low', 'heading',
     'gate', 'popup', 'no_hud', 'combat', 'bar', 'lock', 'combo', 'special', 'close', 'mounted', 'flying',
     'reversed', None,
@@ -57,8 +55,6 @@ def test_20126_ambiguous_pairs_always_leave_and_exact_pair_can_only_wait(field, 
         spec = minigame_spec(20128)
     if bad == 'missing':
         spec = None
-    if bad == 'jp':
-        monkeypatch.setattr(glints, 'game_lang', lambda: 'jp')
     if bad == 'later':
         camps.OCR_WAVE_CURRENT.ocr_single_line.return_value = '1'
     if bad == 'total':

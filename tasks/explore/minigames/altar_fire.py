@@ -5,7 +5,6 @@ import math
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.altar import _quiet_entrance, fire_child_plan
 from tasks.explore.minigames.cage_route import _floor, _samples
 
@@ -105,7 +104,7 @@ _FIRST_START = (-567.4, -23.2)
 
 def approach_altar_fire(ui, spec, node, here):
     """Only approach. The runner must still identify the nearest bowl and read 调查 twice."""
-    if spec.id != 10174 or game_lang() != 'cn' or not ui._has_nav_context():
+    if spec.id != 10174 or not ui._has_nav_context():
         return None
     plan = fire_child_plan(spec)
     totems = spec.objects_by_spawner(30100)

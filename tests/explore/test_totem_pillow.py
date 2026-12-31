@@ -49,13 +49,12 @@ def pillow_ui(monkeypatch):
             yield None
 
     ui.loop.side_effect = frames
-    monkeypatch.setattr(pillow, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', Mock(return_value=[ui.row]))
     return ui, spec
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'title', 'gold', 'silver', 'start', 'other_board', 'jp', 'popup', 'paused', 'same', 'one', 'compressed',
+    None, 'title', 'gold', 'silver', 'start', 'other_board', 'popup', 'paused', 'same', 'one', 'compressed',
     'reward', 'unstable', 'duplicate', 'misplaced', 'partial', 'complete', 'missing_start', 'still_active',
 ])
 def test_pillow_preview_requires_its_own_title_conditions_and_start(pillow_ui, monkeypatch, bad):
@@ -85,9 +84,7 @@ def test_pillow_preview_requires_its_own_title_conditions_and_start(pillow_ui, m
         return [SimpleNamespace(area=(835, y, 851, y+16)) for y in labels]
 
     ui.match_multi.side_effect = checked
-    if bad in ('other_board', 'jp'):
-        if bad == 'jp':
-            monkeypatch.setattr(pillow, 'game_lang', lambda: 'jp')
+    if bad == 'other_board':
         assert pillow.inspect_pillow(ui, minigame_spec(10220) if bad == 'other_board' else spec) is None
         ui.loop.assert_not_called()
         return
@@ -178,8 +175,6 @@ def test_every_pillow_is_thrown_even_if_none_is_ever_seen(monkeypatch, visible):
 
     ui.loop.side_effect = frames
     ui.device.touch_send.side_effect = lambda **kw: thrown.append(clock.now)
-    for module in (pillow, totem):
-        monkeypatch.setattr(module, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(totem, 'time', SimpleNamespace(monotonic=lambda: clock.now))
     monkeypatch.setattr(totem, 'running', lambda _: True)
     monkeypatch.setattr(totem, 'stack_count', lambda *a: len(thrown))

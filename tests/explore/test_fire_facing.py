@@ -26,7 +26,6 @@ def terrace(monkeypatch):
     ui.nav_fly_has_stamina = False
     ui._nav_fly_plane_confirmed = {target.plane}
     ui.minimap = SimpleNamespace(plane=target.plane, position=(227.894, 816.52))
-    monkeypatch.setattr(fire_facing, 'game_lang', lambda: 'cn')
     return ui, target
 
 
@@ -46,7 +45,7 @@ def test_20237_terrace_is_above_the_failed_walk_and_before_the_roof(terrace):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'shifted', 'jp', 'glider', 'unknown', 'disabled', 'gate', 'wall', 'hazard', 'no_mesh',
+    'other', 'shifted', 'glider', 'unknown', 'disabled', 'gate', 'wall', 'hazard', 'no_mesh',
     'water', 'ambiguous', 'roof', 'missing', 'bad_return', 'link',
 ])
 def test_20237_no_staging_without_safe_floor_and_short_walk(terrace, monkeypatch, bad):
@@ -55,8 +54,6 @@ def test_20237_no_staging_without_safe_floor_and_short_walk(terrace, monkeypatch
         target = minigame_spec(20239).to_route_target()
     elif bad == 'shifted':
         target = replace(target, position=(278.81, 612.45))
-    elif bad == 'jp':
-        monkeypatch.setattr(fire_facing, 'game_lang', lambda: 'jp')
     elif bad in ('glider', 'unknown'):
         ui.nav_fly_has_stamina = True if bad == 'glider' else None
     elif bad == 'disabled':
@@ -83,7 +80,7 @@ def test_20237_no_staging_without_safe_floor_and_short_walk(terrace, monkeypatch
     assert fire_facing.fire_route_target(ui, target) is target
 
 
-@pytest.mark.parametrize('case', ['original_gate', 'terrace_gate', 'cn', 'jp', 'unknown', 'glider'])
+@pytest.mark.parametrize('case', ['original_gate', 'terrace_gate', 'cn', 'unknown', 'glider'])
 def test_20237_sweep_rechecks_gates_and_preserves_original_identity(terrace, monkeypatch, case):
     from tasks.explore import region_plan
     from tasks.explore.minigames import runner
@@ -102,7 +99,6 @@ def test_20237_sweep_rechecks_gates_and_preserves_original_identity(terrace, mon
     if blocked:
         choose = Mock(return_value=replace(target, position=(275., 617.), height=279.55))
     monkeypatch.setattr(fire_facing, 'fire_route_target', choose)
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     monkeypatch.setattr(runner, 'minigame_targets', lambda *a, **k: [target])
     build = Mock(return_value=[])
     monkeypatch.setattr(region_plan, 'build_region_plan', build)
@@ -137,7 +133,6 @@ def second(monkeypatch):
     ui.frame = 0
     pulse = Mock()
     monkeypatch.setattr(fire_facing, 'walk_pulse', pulse)
-    monkeypatch.setattr(fire_facing, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [])
 
     def frames(**kw):
@@ -154,7 +149,7 @@ def second(monkeypatch):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'wrong_fire', 'jp', 'far', 'facing', 'frozen', 'moving', 'camera', 'no_heading', 'weak', 'global',
+    'other', 'wrong_fire', 'far', 'facing', 'frozen', 'moving', 'camera', 'no_heading', 'weak', 'global',
     'wrong_plane', 'combat', 'wild', 'special', 'close', 'popup', 'reset', 'row', 'floor', 'gate', 'lost_after',
     'wild_after', 'drift_after', 'missed', None,
 ])
@@ -189,8 +184,6 @@ def test_20239_only_two_stationary_empty_reads_can_trigger_one_turn(second, monk
         spec = minigame_spec(10270)
     elif bad == 'wrong_fire':
         node = spec.objects_by_tag('sz')[0]
-    elif bad == 'jp':
-        monkeypatch.setattr(fire_facing, 'game_lang', lambda: 'jp')
     elif bad == 'far':
         ui.minimap.position = (653.68, 1171.21)
     elif bad == 'frozen':
@@ -212,7 +205,7 @@ def test_20239_only_two_stationary_empty_reads_can_trigger_one_turn(second, monk
     elif bad == 'gate':
         ui.nav_flight_clear_of_gates = lambda *a: False
     status = fire_facing.face_second_fire(ui, spec, node)
-    if bad in ('other', 'wrong_fire', 'jp', 'far', 'facing'):
+    if bad in ('other', 'wrong_fire', 'far', 'facing'):
         assert status is None
     elif bad in ('special', 'wild', 'wild_after', 'close'):
         assert status == SKIP

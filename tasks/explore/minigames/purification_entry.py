@@ -10,7 +10,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -72,7 +71,7 @@ def purification_target(ui, target):
     """Change only the stop position and elevation. An unsafe pad leaves the ordinary route intact."""
     point = LOOKOUTS.get(target.ref)
     if (not point or target.kind != 'minigame' or target.spawner != 3 or target.plane != 100000
-            or game_lang() != 'cn' or ui.nav_fly_has_stamina is not False or not ui._has_nav_context()):
+            or ui.nav_fly_has_stamina is not False or not ui._has_nav_context()):
         return target
     spec = minigame_spec(target.ref)
     if (not spec or spec.is_three_star or spec.forbid_fly or spec.forbid_mount or target != spec.to_route_target()

@@ -30,7 +30,6 @@ from assets.explore.mole.asset import (
     MG_MOLE_UNLOCKED,
 )
 from module.base.button import ClickButton, get_button
-from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON, KIBO_GUARD_HUD, KIBO_GUARD_MINIMAP
@@ -316,7 +315,7 @@ def _round_hud(ui, spec):
         return True
     # PL20016: the field behind the objective stayed bright, scoring
     # .75–.78. Without the label even the countdown stopped updating.
-    return (spec.id == 20016 and game_lang() == 'cn'
+    return (spec.id == 20016
             and ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75)
             and ui.match_white(MG_MOLE_GOAL, threshold=190, similarity=.86))
 

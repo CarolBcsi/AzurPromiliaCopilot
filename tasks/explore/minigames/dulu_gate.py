@@ -1,7 +1,6 @@
 """Use the same northern gap across successive observations of PL12054's second Dulu."""
 import math
 
-from module.base.lang import game_lang
 from tasks.explore.minigames import dulu
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
@@ -15,7 +14,7 @@ POSTS = ((-.016, -490.219), (1.939, -487.062))
 
 def north_pen(ui, spawn, pen, reference, props):
     spec = minigame_spec(12054)
-    if (game_lang() != 'cn' or spawn != SECOND or pen != PEN or reference != THIRD or not layout(spec, FIRST, pen)
+    if (spawn != SECOND or pen != PEN or reference != THIRD or not layout(spec, FIRST, pen)
             or not ui._has_nav_context() or ui.minimap.plane != spec.plane or not all(p in props for p in POSTS)
             or [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)] != list(props)):
         return None

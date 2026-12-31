@@ -9,7 +9,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.minigames.chests_left import note, remember_left
@@ -250,7 +249,7 @@ def _herd_lid(ui, spec, pos, others):
     from tasks.explore.minigames.camps import _close_plate, _protected
     from tasks.explore.minigames.data import minigame_spec
 
-    if (game_lang() != 'cn' or spec != minigame_spec(12039) or pos != (416.676, 209.259, 212.949)
+    if (spec != minigame_spec(12039) or pos != (416.676, 209.259, 212.949)
             or not ui._has_nav_context() or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
             or ui._mg_is_challenge_hud() or ui.is_mounted() or ui.is_flying() or ui.is_combo()
             or ui.is_auto_fighting() or ui.is_field_combat() or ui.minimap.position is None

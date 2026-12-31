@@ -65,8 +65,6 @@ def field(monkeypatch):
     ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
         position=ui.minimap.position, local=ui.ok, plane=100000, camera=ui.camera, rotation=ui.rotation,
         similarity=.96, inlier=.61)
-    monkeypatch.setattr(altar, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(side, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(side, 'time', SimpleNamespace(monotonic=lambda: ui.clock))
     monkeypatch.setattr(side, '_saddle_colour', lambda _: 'white')
     monkeypatch.setattr(side, 'walk_pulse', move)
@@ -342,11 +340,9 @@ def test_both_original_activation_positions_retain_their_first_prompt(field, mon
     assert not ui.offsets
 
 
-@pytest.mark.parametrize('bad', ['jp', 'other', 'stale', 'position', 'no_nav'])
+@pytest.mark.parametrize('bad', ['other', 'stale', 'position', 'no_nav'])
 def test_unrelated_sites_keep_the_normal_entry(field, monkeypatch, bad):
     ui, spec = field
-    if bad == 'jp':
-        monkeypatch.setattr(side, 'game_lang', lambda: 'jp')
     if bad == 'other':
         spec = minigame_spec(10200)
     if bad == 'stale':

@@ -7,7 +7,6 @@ import numpy as np
 
 from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT
@@ -88,7 +87,7 @@ class FirstView:
 
     @classmethod
     def for_site(cls, spec):
-        if (game_lang() != 'cn' or spec.id not in _STATIONS or spec != minigame_spec(spec.id)
+        if (spec.id not in _STATIONS or spec != minigame_spec(spec.id)
                 or spec.type != 29 or spec.plane != 101000):
             return None
         guards = spec.objects_by_tag('monster')

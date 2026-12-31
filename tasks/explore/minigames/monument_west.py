@@ -5,7 +5,6 @@ import time
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -91,7 +90,7 @@ def _corner(board, origin, radius, release=None):
 def approach_fourth(board, step):
     """Only align the approach. The board independently verifies the stance, prompt and slide."""
     spec = board.spec
-    if (spec.id != 20386 or spec.plane != 101000 or spec.type != 13 or game_lang() != 'cn'
+    if (spec.id != 20386 or spec.plane != 101000 or spec.type != 13
             or spec != minigame_spec(20386)):
         return None
     plan = solve_t13_monument_square(spec)

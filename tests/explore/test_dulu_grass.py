@@ -77,7 +77,6 @@ def field(monkeypatch, clock):
 
     ui.loop.side_effect = frames
     monkeypatch.setattr(grass, 'time', SimpleNamespace(monotonic=clock.perf_counter))
-    monkeypatch.setattr(grass, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(grass, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(grass, '_saddle_colour', lambda _: 'white')
     monkeypatch.setattr(grass, '_close_plate', lambda _: False)
@@ -96,7 +95,7 @@ def field(monkeypatch, clock):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'jp', 'other', 'last', 'shift', 'distance', 'far', 'reference', 'edge', 'extra', 'no_reticle',
+    None, 'other', 'last', 'shift', 'distance', 'far', 'reference', 'edge', 'extra', 'no_reticle',
     'reversed', 'weak', 'floor', 'gate', 'lost', 'low_hp', 'popup', 'mounted', 'auto', 'battle', 'wild',
     'special', 'enemy', 'saddle', 'header', 'count', 'single', 'gap', 'frozen', 'slow', 'expired',
     'wrong_turn', 'one_after', 'locked', 'no_hud', 'late_plate', 'late_combat', 'late_counter', 'drift',
@@ -105,8 +104,6 @@ def field(monkeypatch, clock):
 def test_013555_two_new_pairs_and_a_checked_rear_are_required(field, monkeypatch, bad):
     ui = field
     ui.mode = bad
-    if bad == 'jp':
-        monkeypatch.setattr(grass, 'game_lang', lambda: 'jp')
     if bad == 'shift':
         ui.minimap.position = (-3.3, -513.55)
     if bad == 'distance':
@@ -182,7 +179,6 @@ def test_013557_first_drive_returns_to_the_normal_counter_loop_only_after_rechec
     ui = field
     ui.mode = bad
     ui.minimap.position = BEFORE
-    monkeypatch.setattr(dulu, 'game_lang', lambda: 'cn')
     monkeypatch.setattr('tasks.explore.minigames.dulu_overlap.review_overlap', lambda *args: None)
     monkeypatch.setattr(dulu, '_reacquire', Mock(side_effect=[EXPECTED, None, None]))
     steps = []

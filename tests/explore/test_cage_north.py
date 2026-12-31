@@ -108,7 +108,7 @@ def test_dry_north_bank_keeps_route_identity_and_room_for_coast(field):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'stale', 'jp', 'no_nav', 'flight_off', 'stamina', 'unconfirmed', 'blocked', 'roof', 'edge_roof',
+    'other', 'stale', 'no_nav', 'flight_off', 'stamina', 'unconfirmed', 'blocked', 'roof', 'edge_roof',
     'gate', 'wall', 'no_mesh', 'lower', 'rim', 'hazard', 'no_census', 'detour',
 ])
 def test_unverified_flight_or_ground_paths_never_shift_a_target(field, monkeypatch, bad):
@@ -118,8 +118,6 @@ def test_unverified_flight_or_ground_paths_never_shift_a_target(field, monkeypat
         target = minigame_spec(20399).to_route_target()
     if bad == 'stale':
         target = replace(target, height=target.height - 4.)
-    if bad == 'jp':
-        monkeypatch.setattr(north, 'game_lang', lambda: 'jp')
     if bad == 'no_nav':
         ui._has_nav_context.return_value = False
     if bad == 'flight_off':

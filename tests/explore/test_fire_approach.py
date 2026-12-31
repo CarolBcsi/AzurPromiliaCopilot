@@ -46,7 +46,6 @@ def _entry(monkeypatch, start=ARRIVAL):
 
     ui.loop = loop
     ui.minimap.update = update
-    monkeypatch.setattr(approach, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(approach, 'walk_pulse', Mock())
     return ui, spec, ui.toggles[0]
 
@@ -148,8 +147,6 @@ def test_only_measured_cn_first_fire_uses_short_approach(monkeypatch):
     assert approach.approach_first_fire(ui, minigame_spec(20237), ARRIVAL, goal, walk) is None
     assert approach.approach_first_fire(ui, spec, spec.pos[:2], goal, walk) is None
     assert approach.approach_first_fire(ui, spec, (78.1, 283.8), ui.toggles[1], walk) is None
-    monkeypatch.setattr(approach, 'game_lang', lambda: 'jp')
-    assert approach.approach_first_fire(ui, spec, ARRIVAL, goal, walk) is None
     approach.walk_pulse.assert_not_called()
     assert not ui.clicked
 

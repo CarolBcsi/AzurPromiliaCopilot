@@ -66,15 +66,6 @@ def test_no_retargeting_another_course_or_an_existing_override():
         assert approach.race_route_target(target) is target
 
 
-@pytest.mark.parametrize('pl', [10107, 20116])
-def test_approach_is_not_shared_with_an_unmeasured_server(monkeypatch, pl):
-    spec = minigame_spec(pl)
-    target = spec.to_route_target()
-    monkeypatch.setattr(approach, 'game_lang', lambda: 'other')
-    assert approach.race_route_target(target) is target
-    assert approach.approach_race_sign(None, spec)
-
-
 def _scene(pl=10107):
     spec = minigame_spec(pl)
     pad = approach.race_route_target(spec.to_route_target())
@@ -167,7 +158,7 @@ def test_ordinary_race_approach_can_still_use_the_existing_ground_path(ordinary)
 
 
 @pytest.mark.parametrize('case', [
-    'pad', 'stricter', 'error', 'jp', 'other', 'anchor', 'wrong_plane', 'wrong_height', 'mismatch', 'via',
+    'pad', 'stricter', 'error', 'other', 'anchor', 'wrong_plane', 'wrong_height', 'mismatch', 'via',
     'glider', 'unknown', 'disabled', 'gate', 'wall', 'threshold', 'height',
 ])
 @pytest.mark.parametrize('pl, braking', [(10107, 55.), (20116, 72.)])
@@ -188,9 +179,6 @@ def test_only_the_verified_direct_flight_brakes_early(monkeypatch, case, pl, bra
         target = replace(pad, plane=101000 if pl == 10107 else 100000)
     elif case == 'wrong_height':
         target = replace(pad, height=107.7)
-    if case == 'jp':
-        monkeypatch.setattr(approach, 'game_lang', lambda: 'jp')
-        monkeypatch.setattr(runner, 'game_lang', lambda: 'jp')
     stop = RouteStop(original.position if case == 'mismatch' else target.position, 'minigame', target=target)
     ui.nav_fly_has_stamina = {'glider': True, 'unknown': None}.get(case, False)
     ui.collectible_flight_enabled = lambda _: case != 'disabled'
@@ -204,7 +192,7 @@ def test_only_the_verified_direct_flight_brakes_early(monkeypatch, case, pl, bra
 
     # PL10107 to its pad walks in to the open take-off point on foot (climb_onto_pad), no braked flight
     climbs = (pl == 10107 and target == pad and stop.position == target.position and case not in (
-        'jp', 'threshold', 'height'))
+        'threshold', 'height'))
 
     def walk(self, path, destination, **options):
         assert path == via

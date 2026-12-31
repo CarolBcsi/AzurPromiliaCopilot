@@ -9,7 +9,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.explore.minigames.cage_pursuit import _guard_view, engaged_after_walk
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
@@ -30,7 +29,7 @@ GROUP = (1097.76, 1377.73, 184.347)
 
 
 def _layout(spec):
-    if (game_lang() != 'cn' or not spec or spec.id != 20398 or spec.plane != PLANE or spec.type != 28
+    if (not spec or spec.id != 20398 or spec.plane != PLANE or spec.type != 28
             or spec != minigame_spec(20398) or spec.pos != CAGE or spec.forbid_mount or spec.forbid_fly
             or spec.is_three_star):
         return False

@@ -8,7 +8,6 @@ from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_DRAWER_CHECKED, MG_DRAWER_GOLD, MG_DRAWER_SILVER, MG_DRAWER_START
 from assets.explore.pillow.asset import MG_PILLOW_GOLD, MG_PILLOW_TITLE
 from assets.explore.totem.asset import MG_TOTEM_PAUSED
-from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.totem_phase import RIGHT_LEAD
 
@@ -16,7 +15,7 @@ _BASE = (-97.23, 621.676, 236.133)
 
 
 def _layout(spec, base):
-    if (game_lang() != 'cn' or spec.id != 20100 or spec.plane != 101000 or spec.type != 16
+    if (spec.id != 20100 or spec.plane != 101000 or spec.type != 16
             or spec != minigame_spec(20100) or spec.scores != (2, 7, 11) or base != _BASE):
         return False
     bases = spec.objects_by_tag('base')

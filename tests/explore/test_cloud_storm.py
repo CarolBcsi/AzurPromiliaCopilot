@@ -34,13 +34,12 @@ def _scene(i, bad=None):
 
 @pytest.mark.parametrize('bad', [
     None, 'left', 'right', 'star', 'third', 'weak', 'missing_horn', 'level', 'neighbour', 'direction', 'slow',
-    'other_tap', 'original', 'prior', 'observe', 'reset', 'freeze', 'decoy', 'bank_star', 'jp', 'shape',
+    'other_tap', 'original', 'prior', 'observe', 'reset', 'freeze', 'decoy', 'bank_star', 'shape',
 ])
 def test_164512_observe_unmarked_horn_between_both_stars_once(monkeypatch, bad):
     agent = storm.BetweenStars()
     a, first = _scene(0)
     b, second = _scene(1, bad)
-    monkeypatch.setattr(storm, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     if bad == 'shape':
         b = b[:500]
     if bad == 'freeze':

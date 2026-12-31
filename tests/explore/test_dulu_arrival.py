@@ -98,15 +98,13 @@ def test_stop_on_the_west_bank_before_turning_towards_the_rear(herd, start):
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'other', 'outside', 'plane', 'wrong_animal', 'side', 'rear', 'props', 'gate', 'frozen', 'clock',
+    'other', 'outside', 'plane', 'wrong_animal', 'side', 'rear', 'props', 'gate', 'frozen', 'clock',
     'enemy', 'hp', 'combat', 'wild', 'rare', 'close', 'hud', 'saddle', 'mounted', 'flying', 'held',
     'counter', 'no_mesh', 'lower', 'global', 'lock', 'popup', 'lost',
 ])
 def test_unrelated_boards_keep_the_old_route_and_failed_checks_never_sprint(herd, monkeypatch, bad):
     ui, spec, props, side, rear = herd
     first = flank.FIRST
-    if bad == 'jp':
-        monkeypatch.setattr(flank, 'game_lang', lambda: 'jp')
     if bad == 'other':
         spec = minigame_spec(20115)
     if bad == 'wrong_animal':
@@ -162,7 +160,7 @@ def test_unrelated_boards_keep_the_old_route_and_failed_checks_never_sprint(herd
     if bad == 'popup':
         ui.appear.return_value = True
     result = flank.approach_first(ui, spec, first, flank.PEN, props, side, rear, ui.budget)
-    if bad in ('jp', 'other', 'outside', 'plane', 'wrong_animal', 'side', 'rear'):
+    if bad in ('other', 'outside', 'plane', 'wrong_animal', 'side', 'rear'):
         assert result is None
     else:
         assert result is False

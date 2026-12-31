@@ -7,7 +7,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
@@ -69,7 +68,7 @@ def verify_west_lift(board, point, pressed_image=None):
     from tasks.explore.minigames.runner import OCR_MG_INTERACT, parse_progress_pair
 
     ui, spec = board.ui, board.spec
-    if (spec.id != 20388 or spec.plane != 101000 or spec.type != 13 or game_lang() != 'cn'
+    if (spec.id != 20388 or spec.plane != 101000 or spec.type != 13
             or spec != minigame_spec(20388) or not ui._has_nav_context() or point != _SWITCH or board.solved
             or board.raised != {(905.338, -17.86, 245.22)}
             or set(board.tablets) != {(892.802, -9.623, 245.22), (907.93, -7.359, 245.78)}):

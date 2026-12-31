@@ -6,7 +6,6 @@ import time
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.data import minigame_spec, solve_t13_monument_square
 from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS, PUSH, _switch_leg, push_aligned
@@ -83,7 +82,7 @@ def _at_stance(board, step, origin, here):
 def push_second(board, first, step):
     """Only called after the current run's first push and two empty readings at its origin."""
     spec, ui = board.spec, board.ui
-    if (game_lang() != 'cn' or spec.id != 20386 or spec != minigame_spec(20386)
+    if (spec.id != 20386 or spec != minigame_spec(20386)
             or [first, step] != solve_t13_monument_square(spec)[:2]):
         return None
     box, origin = step['box_pos'], first['box_pos']

@@ -329,7 +329,7 @@ def test_t02_pl10039_stalled_tree_can_only_prompt_one_side_step_per_seed(monkeyp
     ui.joystick.__exit__.assert_called_once()
 
 
-@pytest.mark.parametrize('next_frame', ['fresh', 'gate', 'stale', 'global', 'score', 'moved', 'jp'])
+@pytest.mark.parametrize('next_frame', ['fresh', 'gate', 'stale', 'global', 'score', 'moved'])
 def test_t02_pl10039_slow_ocr_must_recheck_the_tree_before_a_side_step(monkeypatch, clock, next_frame):
     from tasks.map.route.walk import load_walk
 
@@ -338,7 +338,6 @@ def test_t02_pl10039_slow_ocr_must_recheck_the_tree_before_a_side_step(monkeypat
     ui.nav_walk.side_effect = load_walk
     ui.is_flying.return_value = False
     ui.nav_flight_clear_of_gates.side_effect = lambda *a: not (next_frame == 'gate' and ui.step >= 6)
-    monkeypatch.setattr(race, 'game_lang', lambda: 'jp' if next_frame == 'jp' else 'cn')
     course = race.Course.from_spec(minigame_spec(10039))
     # 15:47:32–38, seed two. The first stationary counter read took
     # .937s from capture. The mount is still behind 2.94m of tree trunk.

@@ -10,7 +10,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT, FIELD_ENGAGE
@@ -35,7 +34,7 @@ SOUTH = (-89., 557.1)
 
 
 def _layout(spec):
-    if (game_lang() != 'cn' or not spec or spec.id not in LOOKOUT or spec.plane != 100000 or spec.type != 29
+    if (not spec or spec.id not in LOOKOUT or spec.plane != 100000 or spec.type != 29
             or spec.is_three_star or spec != minigame_spec(spec.id)):
         return False
     guards = spec.objects_by_tag('monster')

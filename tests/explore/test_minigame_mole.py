@@ -126,11 +126,10 @@ def test_20016_counter_requires_exact_two_digit_goal(digits, expected):
     assert mole.OCR_MOLE_GOAL.format_result(digits) == expected
 
 
-@pytest.mark.parametrize('bad', [None, 'title', 'timer', 'label', 'other', 'jp'])
+@pytest.mark.parametrize('bad', [None, 'title', 'timer', 'label', 'other'])
 def test_20016_white_goal_keeps_clock_observation_only_during_a_verified_round(monkeypatch, bad):
     spec = minigame_spec(12055 if bad == 'other' else 20016)
     ui = Mock()
-    monkeypatch.setattr(mole, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     ui.appear.side_effect = lambda a, **kw: (
         (a == MG_MOLE_TIMER and bad != 'timer') or (a == mole.MG_SUBMAP_CHALLENGE_CHECK and bad != 'title'))
     ui.match_white.return_value = bad != 'label'

@@ -41,7 +41,6 @@ def _session(monkeypatch, pid):
     ui.current = fix
     ui.now = 1.
     monkeypatch.setattr(facing, 'time', SimpleNamespace(monotonic=lambda: ui.now))
-    monkeypatch.setattr(facing, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(facing, 'boss_hp_ratio', lambda _: None)
     monkeypatch.setattr(facing, 'boss_active_layer_ratio', lambda _: None)
     monkeypatch.setattr(facing, '_saddle_colour', lambda _: 'white')
@@ -80,7 +79,7 @@ def test_standing_observation_never_replaces_guard_or_combat_checks(monkeypatch,
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'stale', 'jp', 'unclear', 'wrong_state', 'claimed', 'global', 'off_floor', 'height', 'shift',
+    'other', 'stale', 'unclear', 'wrong_state', 'claimed', 'global', 'off_floor', 'height', 'shift',
     'weak', 'angle', 'opposite', 'no_heading', 'frozen', 'noise', 'gate', 'wall', 'link', 'blocked',
     'mounted', 'locked', 'hp', 'boss', 'bar', 'combo', 'fight', 'held', 'no_hp', 'near', 'wild', 'plate',
     'pop', 'late', 'slow', 'changed_frame',
@@ -91,10 +90,8 @@ def test_no_turn_without_two_quiet_safe_views(monkeypatch, bad):
         spec = minigame_spec(11021)
     if bad == 'stale':
         spec = replace(spec, region=1)
-    if bad == 'jp':
-        monkeypatch.setattr(facing, 'game_lang', lambda: 'jp')
     review = facing.FirstView.for_site(spec)
-    if bad in ('other', 'stale', 'jp'):
+    if bad in ('other', 'stale'):
         assert review is None
         return
     _frame(ui, 40, 307.)

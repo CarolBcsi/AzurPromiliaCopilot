@@ -13,7 +13,6 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.kibo.plate.asset import KIBO_PLATE_ICON
 from module.base.button import get_button
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _level_passage_pad, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -59,7 +58,7 @@ def _pad_lane(ui, walk, end):
 
 def monument_target(ui, target):
     """Keep PL20389's identity while landing on the dry northern side of the three tablets."""
-    if (target.ref != 20389 or target.plane != 101000 or target.spawner != 13 or game_lang() != 'cn'
+    if (target.ref != 20389 or target.plane != 101000 or target.spawner != 13
             or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(101000)):
         return target
     spec = minigame_spec(20389)
@@ -307,7 +306,7 @@ def start_from_east(board, step):
     # 1368.73), with two tablets in reach and a nearby hostile bar.
     # 16:25:12: one metre northwest of the other landing the mesh
     # turned at (1000.92,1374.80) on both straight approaches.
-    pad = game_lang() == 'cn' and math.dist(origin, NORTH_PAD) <= 2.6
+    pad = math.dist(origin, NORTH_PAD) <= 2.6
     rim = math.dist(origin, _RIM_STOP) <= .22
     anchor = origin if pad else _RIM_STOP if rim else _NORTHEAST_STOP
     northeast = pad or rim or math.dist(origin, _NORTHEAST_STOP) <= .45
@@ -316,7 +315,7 @@ def start_from_east(board, step):
         # 19:31:29–35: (1001.92,1375.19) is off the mesh on the
         # broken wall. The fallback dash headed south, hit the steps
         # and lost health before recrossing the water to the north.
-        if (game_lang() == 'cn' and spec == minigame_spec(20389)
+        if (spec == minigame_spec(20389)
                 and 1001.7 <= origin[0] <= 1003.9 and 1375. <= origin[1] <= 1377.8):
             logger.info(f'T13 pl=20389: stop on the eastern wall at {origin}')
             return False

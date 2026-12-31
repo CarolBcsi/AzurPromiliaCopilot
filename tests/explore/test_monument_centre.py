@@ -65,7 +65,7 @@ def test_234445_all_lit_strokes_must_replace_blue_on_the_same_tile(bad):
 
 @pytest.mark.parametrize('bad', [
     None, 'other', 'solved', 'inactive', 'already_up', 'first', 'no_nav', 'popup', 'combat', 'wild', 'special',
-    'gate', 'wall', 'lower', 'jp', 'progress', 'one', 'frozen', 'global', 'plane', 'weak', 'camera', 'missing',
+    'gate', 'wall', 'lower', 'progress', 'one', 'frozen', 'global', 'plane', 'weak', 'camera', 'missing',
     'stale', 'wrong', 'shift', 'confidence', 'double', 'outside', 'no_hp', 'low_hp', 'lock', 'flying', 'held',
     'new_angle', 'wrong_surface', 'continued_blue',
 ])

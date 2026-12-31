@@ -48,14 +48,12 @@ def test_mirrored_right_turn_is_pressed_the_measured_lead_before_the_crossing(ar
 
 @pytest.mark.parametrize('board', [10219, 10221, 10222, 10223, 10224])
 def test_each_tower_board_waits_for_the_right_turn(monkeypatch, board):
-    monkeypatch.setattr(phase, 'game_lang', lambda: 'cn')
     track = phase.CarrierTrack.for_board(minigame_spec(board))
     assert track is not None and track.side == 'right'
 
 
-@pytest.mark.parametrize('other', [10220, 20100, 20403, 'jp', 'layout'])
+@pytest.mark.parametrize('other', [10220, 20100, 20403, 'layout'])
 def test_does_not_change_other_boards_or_the_pillow_motion(monkeypatch, other):
-    monkeypatch.setattr(phase, 'game_lang', lambda: 'jp' if other == 'jp' else 'cn')
     spec = minigame_spec(other if isinstance(other, int) else 10222)
     if other == 'layout':
         spec = replace(spec, objects=spec.objects[:-1])
@@ -138,7 +136,6 @@ def test_one_confirmed_throw_never_means_one_point(monkeypatch, bad):
     ui.loop.side_effect = frames
     inputs = []
     ui.device.touch_send.side_effect = lambda **kw: inputs.append(ui.index)
-    monkeypatch.setattr(phase, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(totem, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(totem, 'time', SimpleNamespace(monotonic=lambda: clock.now))
     monkeypatch.setattr(totem, 'running', lambda _: not (bad == 'lost' and ui.index == 4))

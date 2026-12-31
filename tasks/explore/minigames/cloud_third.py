@@ -4,7 +4,6 @@ import time
 import cv2
 import numpy as np
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cloud_dusk import _DARKEST, _fleece, _mixed, _stars
 from tasks.explore.minigames.cloud_flock import Ground, Landing, SunlitFlock
 from tasks.explore.minigames.cloud_sunlit import _BOTTOM, _SQUARE, _TOP, flock
@@ -105,7 +104,7 @@ class ThirdWave:
         """
         from tasks.explore.minigames.count_cloud import _crowded
 
-        if game_lang() != 'cn' or not olive_field(image):
+        if not olive_field(image):
             self.reset()
             return tap
         self.flock.strikes = max(0, int(strikes))

@@ -51,15 +51,13 @@ def test_shorter_profiles_from_earlier_visits_to_the_same_course_remain_availabl
 
 
 @pytest.mark.parametrize('case', [
-    'jp', 'forward', 'slow', 'inside', 'separate', 'short', 'bare', 'copy', 'upper', 'invalid', 'noise',
+    'forward', 'slow', 'inside', 'separate', 'short', 'bare', 'copy', 'upper', 'invalid', 'noise',
 ])
 def test_an_unrelated_fleece_or_a_short_correction_is_not_the_turn(monkeypatch, case):
     image = _bend()
     point = (376, 435)
     hit = cloud.Cloud(408, 435, 16, .8)
     speed = (-145., 0.)
-    if case == 'jp':
-        monkeypatch.setattr(bank, 'game_lang', lambda: 'jp')
     if case == 'forward':
         speed = 42., 0.
     if case == 'slow':
@@ -111,7 +109,7 @@ def test_veto_does_not_consume_a_tap_or_bypass_an_existing_guard(monkeypatch, ed
 
 
 @pytest.mark.parametrize('case', [
-    'earlier', 'fourth', 'other', '20403', 'dusk', 'sunny', 'jp', 'tolerance', 'total', None,
+    'earlier', 'fourth', 'other', '20403', 'dusk', 'sunny', 'tolerance', 'total', None,
 ])
 def test_only_the_cn_20406_final_wave_uses_the_turn_veto(monkeypatch, case):
     from tasks.explore.minigames import cloud_dusk, cloud_sunlit
@@ -120,7 +118,6 @@ def test_only_the_cn_20406_final_wave_uses_the_turn_veto(monkeypatch, case):
     total = 4 if case in ('total', '20403') else 5
     wave = {'earlier': 2, 'fourth': 4}.get(case, total)
     ui = _rail(monkeypatch, ['running'] * 3 + ['world'], wave=f'第{wave}/{total}波')
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     monkeypatch.setattr(cloud_sunlit, 'sunlit_field', lambda _: case == 'sunny')
     monkeypatch.setattr(cloud_dusk, 'dusk_field', lambda _: case == 'dusk')
     monkeypatch.setattr(cloud, '_sunlit_taps', lambda *args: 0)

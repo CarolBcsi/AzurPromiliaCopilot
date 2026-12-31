@@ -10,7 +10,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_RACE_CRYSTAL
-from module.base.lang import game_lang
 from module.base.words import variants
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import chest_indicators, indicator_position
@@ -34,7 +33,7 @@ DELIVERY = (-184.711, 355.169, 177.41)
 
 
 def _layout(spec, progress):
-    if (game_lang() != 'cn' or progress != (1, 1) or not all(type(x) is int for x in progress)
+    if (progress != (1, 1) or not all(type(x) is int for x in progress)
             or not spec or spec != minigame_spec(11010) or spec.plane != PLANE or spec.type != 28
             or spec.reward != '6001502' or spec.is_three_star or spec.forbid_mount or spec.forbid_fly):
         return False

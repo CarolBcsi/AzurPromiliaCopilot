@@ -82,7 +82,7 @@ def test_bad_separator_or_changed_digit_falls_back_to_separate_readers(monkeypat
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'other', 'stale', 'paused', 'no_running', 'no_counter', 'blank_wave', 'blank_score', 'small', 'type',
+    'other', 'stale', 'paused', 'no_running', 'no_counter', 'blank_wave', 'blank_score', 'small', 'type',
     'first', 'falling', 'different', 'taps', 'total', 'zero_wave', 'extra_wave', 'missing', 'boolean',
     'bronze_edge', 'silver_edge', 'gold_edge', 'gold', 'last_board',
 ])
@@ -95,8 +95,6 @@ def test_unknown_or_sensitive_frames_do_not_even_request_joint_ocr(monkeypatch, 
     score = {'bronze_edge': 6, 'silver_edge': 13, 'gold_edge': 19, 'gold': 21, 'last_board': 9}.get(bad, 4)
     last_score, taps = score, score + 1
     image = _image(wave, score)
-    if bad == 'jp':
-        monkeypatch.setattr(read, 'game_lang', lambda: 'jp')
     if bad == 'other':
         spec = minigame_spec(20404)
     if bad == 'stale':

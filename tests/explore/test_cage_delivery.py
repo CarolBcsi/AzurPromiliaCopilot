@@ -43,7 +43,6 @@ def _client(monkeypatch):
                'is_field_combat', 'is_combo', 'is_world_dead', '_mg_is_challenge_hud'):
         getattr(ui, fn).return_value = False
     ui.step = Mock()
-    monkeypatch.setattr(site, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(site, 'walk_pulse', ui.step)
     monkeypatch.setattr(site, '_saddle_colour', lambda _: 'white')
     monkeypatch.setattr(site, '_close_plate', lambda _: False)
@@ -57,7 +56,7 @@ def _client(monkeypatch):
 
 @pytest.mark.parametrize('bad', [
     None, 'no_progress', 'partial', 'bool', 'other', 'stale', 'gate', 'cave', 'wild', 'stamina', 'plane',
-    'no_flight', 'jp', 'wall', 'no_mesh', 'unknown_patrol',
+    'no_flight', 'wall', 'no_mesh', 'unknown_patrol',
 ])
 def test_only_plan_a_separate_return_on_the_checked_west_bank(monkeypatch, bad):
     ui, spec = _client(monkeypatch)
@@ -83,8 +82,6 @@ def test_only_plan_a_separate_return_on_the_checked_west_bank(monkeypatch, bad):
         ui._fly_plane_confirmed_set.return_value = set()
     if bad == 'no_flight':
         ui.nav_fly_allowed.return_value = False
-    if bad == 'jp':
-        monkeypatch.setattr(site, 'game_lang', lambda: 'jp')
     if bad == 'no_mesh':
         ui.nav_walk.side_effect = None
         ui.nav_walk.return_value = None

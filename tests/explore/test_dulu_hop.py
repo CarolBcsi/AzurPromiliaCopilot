@@ -34,7 +34,6 @@ def ui(monkeypatch):
 
     monkeypatch.setattr(dulu, '_reacquire', reacquire)
     monkeypatch.setattr(dulu, '_step', step)
-    monkeypatch.setattr(dulu, 'game_lang', lambda: 'en')
     return ui
 
 

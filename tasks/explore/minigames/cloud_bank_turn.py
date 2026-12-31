@@ -2,7 +2,6 @@
 import cv2
 import numpy as np
 
-from module.base.lang import game_lang
 
 
 def unsafe_bank_turn(image, cloud, velocity, point):
@@ -10,7 +9,7 @@ def unsafe_bank_turn(image, cloud, velocity, point):
     from tasks.explore.minigames.count_cloud import _wool_mask
 
     x, y = point
-    if (game_lang() != 'cn' or getattr(image, 'shape', None) != (720, 1280, 3)
+    if (getattr(image, 'shape', None) != (720, 1280, 3)
             or image.dtype != np.uint8 or not (45 < x < 640 and 393 <= y <= 505)
             or velocity[0] >= 0 or cloud.x - x < 10):
         return False

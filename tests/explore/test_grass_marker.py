@@ -149,12 +149,10 @@ def test_20261_only_exact_investigation_pair_starts_trail_without_claiming_succe
     assert [c.args for c in ui.device.click.call_args_list] == ([('调查',)] if started else [])
 
 
-def test_20261_never_override_other_or_scored_or_jp_routes(monkeypatch):
+def test_20261_never_override_other_or_scored_routes(monkeypatch):
     ui, spec = _session(monkeypatch)
     assert grass.investigate_or_verify(ui, minigame_spec(20262)) == SKIP
     assert grass.investigate_or_verify(ui, replace(spec, scores=(1, 2, 3))) == SKIP
-    monkeypatch.setattr(grass, 'game_lang', lambda: 'jp')
-    assert grass.investigate_or_verify(ui, spec) == SKIP
     ui.loop.assert_not_called()
     ui.device.click.assert_not_called()
 

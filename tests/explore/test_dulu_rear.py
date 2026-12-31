@@ -56,7 +56,6 @@ def _session(monkeypatch, pid, index):
             yield None
 
     ui.loop.side_effect = frames
-    monkeypatch.setattr(dulu, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(dulu, 'escort_hud', lambda _: True)
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
     monkeypatch.setattr(camps, '_close_plate', lambda _: False)
@@ -127,7 +126,7 @@ def test_shortened_stop_never_moves_on_an_unsafe_or_repeated_frame(monkeypatch, 
     delivered.assert_not_called()
 
 
-@pytest.mark.parametrize('guard', ['gate', 'prop', 'neighbour', 'jp', 'no_mesh'])
+@pytest.mark.parametrize('guard', ['gate', 'prop', 'neighbour', 'no_mesh'])
 def test_no_short_rear_if_the_larger_arrival_area_is_not_clear(monkeypatch, guard):
     ui, spec, animal, _, props, side, rear = _session(monkeypatch, 20115, 0)
     if guard == 'gate':
@@ -139,8 +138,6 @@ def test_no_short_rear_if_the_larger_arrival_area_is_not_clear(monkeypatch, guar
         original = type(spec).object_world_pos
         monkeypatch.setattr(type(spec), 'object_world_pos',
                             lambda s, o: (rear[0]+8., rear[1], rear[2]) if o == other else original(s, o))
-    elif guard == 'jp':
-        monkeypatch.setattr(dulu, 'game_lang', lambda: 'jp')
     else:
         ui.nav_walk.return_value = None
     assert dulu.short_rear(ui, spec, animal, side, rear, props) is None
@@ -244,7 +241,6 @@ def test_herding_only_widens_a_certified_rear_leg(monkeypatch, pid, limit):
     ui._mg_sprint_batch.return_value = True
     monkeypatch.setattr(escort, '_start_herd', lambda *a: True)
     monkeypatch.setattr(escort, 'escort_hud', lambda _: True)
-    monkeypatch.setattr(escort, 'game_lang', lambda: 'cn')
     drive = Mock(return_value=False)
     monkeypatch.setattr(escort, 'drive_dulu', drive)
     assert escort.dulu_herding(ui, spec) == FAILED

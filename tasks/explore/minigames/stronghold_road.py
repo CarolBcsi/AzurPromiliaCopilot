@@ -5,7 +5,6 @@ import time
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames.cage_route import _samples
@@ -98,7 +97,7 @@ def _read(ui, spec, walk, expected, deadline):
 
 def observe_road_guard(ui, spec, here, state, deadline):
     """After watching the first spawn, stop on the road 9.7m short of the second."""
-    if (game_lang() != 'cn' or spec.id != 11017 or spec.plane != 100000 or spec.type != 29
+    if (spec.id != 11017 or spec.plane != 100000 or spec.type != 29
             or spec != minigame_spec(11017) or state not in ((2, 0), (3, 0))
             or not ui._has_nav_context() or deadline - time.monotonic() < 15.):
         return FAILED

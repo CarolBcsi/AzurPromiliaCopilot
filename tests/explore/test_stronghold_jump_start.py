@@ -75,7 +75,6 @@ def test_the_claim_never_runs_over_the_branch_within_reach_of_the_jump_start(mon
     from tasks.explore.minigames import stronghold
 
     monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(ret, 'game_lang', lambda: 'cn')
     spec = minigame_spec(11020)
     target = spec.object_world_pos(spec.objects_by_spawner(6040909)[0])
     ui, _ = _ui((128., -368.))

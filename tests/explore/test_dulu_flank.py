@@ -113,7 +113,7 @@ def test_12040_validate_every_leg_before_dispatch(monkeypatch, leg, bad):
     assert dulu.pen_flank(ui, spec, animal=animal) is None
 
 
-@pytest.mark.parametrize('bad', ['wrong_plane', 'no_nav', 'far', 'jp', 'changed_layout', 'no_mesh', 'fence_side'])
+@pytest.mark.parametrize('bad', ['wrong_plane', 'no_nav', 'far', 'changed_layout', 'no_mesh', 'fence_side'])
 def test_12040_alternate_route_is_local_to_this_approach(monkeypatch, bad):
     ui, spec, herd, _, _ = _session((-10.2, 484.4))
     animal = None
@@ -123,8 +123,6 @@ def test_12040_alternate_route_is_local_to_this_approach(monkeypatch, bad):
         ui._has_nav_context = lambda: False
     elif bad == 'far':
         ui.minimap.position = (-10., 470.)
-    elif bad == 'jp':
-        monkeypatch.setattr(dulu, 'game_lang', lambda: 'jp')
     elif bad == 'changed_layout':
         spec = replace(spec, objects=tuple(o for o in spec.objects if o.idx != 13))
     elif bad == 'no_mesh':

@@ -59,15 +59,13 @@ def test_scenic_observation_preserves_identity_and_has_a_dry_pad(pl, centre, hei
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'changed', 'scored', 'shifted', 'water', 'unsafe', 'cliff', 'missing', 'nearby', 'wild',
+    'other', 'changed', 'scored', 'shifted', 'water', 'unsafe', 'cliff', 'missing', 'nearby', 'wild',
 ])
 def test_invalid_observation_leaves_the_original_target(monkeypatch, bad):
     spec = minigame_spec(10147 if bad == 'other' else 10148)
     target = spec.to_route_target()
     if bad == 'changed':
         target = replace(target, position=(-399., 172.))
-    if bad == 'jp':
-        monkeypatch.setattr(photo, 'game_lang', lambda: 'jp')
     if bad == 'scored':
         monkeypatch.setattr(photo, 'minigame_spec', lambda _: replace(spec, scores=(1, 2, 3)))
     if bad == 'shifted':
@@ -148,15 +146,13 @@ def test_two_fresh_tents_required_for_both_verdicts(pl, states, expected):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'gate', 'arrival_gate', 'level', 'flying', 'mounted', 'hud', 'popup', 'combat',
+    'other', 'gate', 'arrival_gate', 'level', 'flying', 'mounted', 'hud', 'popup', 'combat',
     'special', 'wild', 'drift', 'original', 'plane', 'weak', 'global', 'neighbour', 'frozen', 'noise',
 ])
 def test_protected_or_inconclusive_frames_cannot_control_or_claim(monkeypatch, bad):
     ui, spec = _session(10148, [True, True], bad)
     if bad == 'other':
         spec = minigame_spec(10147)
-    if bad == 'jp':
-        monkeypatch.setattr(photo, 'game_lang', lambda: 'jp')
     assert photo.observe_photo_marker(ui, spec) == SKIP
     ui._mg_move_to.assert_not_called()
     ui.field_fight.assert_not_called()

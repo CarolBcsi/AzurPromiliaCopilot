@@ -6,7 +6,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -46,7 +45,7 @@ def _clear_approach(ui, spec, walk, start, target, others):
 
 def approach_first_fire(ui, spec, here, pos, walk):
     """None keeps ordinary navigation. True permits only the runner's independent row checks."""
-    if (walk is None or game_lang() != 'cn' or spec.id != 10270 or spec.type != 9 or spec.plane != 100000
+    if (walk is None or spec.id != 10270 or spec.type != 9 or spec.plane != 100000
             or not 1.3 < math.dist(here, pos[:2]) <= 2.6):
         return None
     bowls = spec.objects_by_spawner(6021521, 6021522, 6021523)

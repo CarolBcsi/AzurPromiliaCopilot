@@ -4,7 +4,6 @@ from dataclasses import replace
 
 from alasio.logger import logger
 
-from module.base.lang import game_lang
 from tasks.explore.minigames import cage_entrance, cage_north
 from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor, _level_passage_pad, _stable_position
 from tasks.explore.minigames.data import minigame_spec
@@ -101,7 +100,7 @@ def _precision_leg(ui, route_walk, start, stop, **kwargs):
 def approach_fris(ui, stop, route_walk):
     """Return None outside these two measured approaches. Never start, fight or award a rescue here."""
     target = getattr(stop, 'target', None)
-    if (game_lang() != 'cn' or getattr(target, 'ref', None) not in (20398, 20399)
+    if (getattr(target, 'ref', None) not in (20398, 20399)
             or target.kind != 'minigame' or target.spawner != 28 or target.plane != PLANE
             or stop.kind != 'minigame' or stop.position != target.position or not _permitted(ui)):
         return None

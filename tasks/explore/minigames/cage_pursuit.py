@@ -7,7 +7,6 @@ import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT
@@ -86,7 +85,7 @@ def review_first_contact(ui, spec, cage, deadline):
     """Only turn toward the first group from two quiet views. Never provoke, walk or claim here."""
     from tasks.explore.minigames import escort
 
-    if (game_lang() != 'cn' or spec.id not in (20398, 20399) or spec != minigame_spec(spec.id)
+    if (spec.id not in (20398, 20399) or spec != minigame_spec(spec.id)
             or cage != spec.pos or not ui._has_nav_context()):
         return FAILED
     groups, triggers = spec.objects_by_tag('group01'), spec.objects_by_tag('trigger02')

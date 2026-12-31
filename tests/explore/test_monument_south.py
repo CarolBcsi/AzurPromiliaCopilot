@@ -33,7 +33,6 @@ def field(monkeypatch):
     ui.change = lambda i: None
     ui.rows = [TRACK, PRESS, PUSH]
     ui.count = '0/2'
-    monkeypatch.setattr(south, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(south, 'time', SimpleNamespace(monotonic=lambda: ui.clock))
     monkeypatch.setattr(monument.OCR_MONUMENT_PROGRESS, 'ocr_single_line', lambda _: ui.count)
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: ui.rows)
@@ -179,7 +178,7 @@ def test_left_marker_and_reordered_offers_require_a_second_view_after_turning(fi
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'stale_board', 'solved', 'second_step', 'wrong_position', 'already_turned', 'unrelated', 'locked',
+    'stale_board', 'solved', 'second_step', 'wrong_position', 'already_turned', 'unrelated', 'locked',
     'low_hp', 'held', 'frozen', 'empty', 'single', 'wrong_count', 'plate', 'popup', 'moved', 'gate', 'late',
     'changed_pin', 'extra_action', 'stale_image',
 ])
@@ -187,8 +186,6 @@ def test_ambiguous_frames_never_send_a_camera_gesture(field, monkeypatch, bad):
     board, box, _ = field
     ui = board.ui
     first = corner._observation(board, box)
-    if bad == 'jp':
-        monkeypatch.setattr(south, 'game_lang', lambda: 'jp')
     if bad == 'stale_board':
         board.tablets.pop()
     if bad == 'solved':

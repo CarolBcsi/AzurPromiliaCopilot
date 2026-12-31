@@ -60,15 +60,13 @@ def test_white_down_arrow_is_not_a_completion_tick(bad):
 
 @pytest.mark.parametrize('pl', [10162, 10164])
 @pytest.mark.parametrize('case', [
-    None, 'changed', 'jp', 'other', 'missing', 'unsafe', 'neighbour', 'wild', 'height', 'wrong_plane',
+    None, 'changed', 'other', 'missing', 'unsafe', 'neighbour', 'wild', 'height', 'wrong_plane',
 ])
 def test_fire_lookout_keeps_key_and_requires_unambiguous_ground(monkeypatch, pl, case):
     spec = minigame_spec(pl)
     target = spec.to_route_target()
     if case == 'changed':
         target = replace(target, height=138.)
-    if case == 'jp':
-        monkeypatch.setattr(marker, 'game_lang', lambda: 'jp')
     if case == 'other':
         target = minigame_spec(20237).to_route_target()
     if case == 'missing':
@@ -94,7 +92,7 @@ def test_fire_lookout_keeps_key_and_requires_unambiguous_ground(monkeypatch, pl,
 
 @pytest.mark.parametrize('pl', [10162, 10164])
 @pytest.mark.parametrize('case', [
-    None, 'ordinary', 'failed_once', 'blocked_before', 'pending', 'jp', 'glider', 'closed_pad', 'closed_origin',
+    None, 'ordinary', 'failed_once', 'blocked_before', 'pending', 'glider', 'closed_pad', 'closed_origin',
 ])
 def test_only_repeated_failures_can_select_a_fire_lookout(monkeypatch, pl, case):
     ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
@@ -117,8 +115,6 @@ def test_only_repeated_failures_can_select_a_fire_lookout(monkeypatch, pl, case)
     ui.world_teleports = ui.world_open_sky_teleports = lambda *a: []
     ui.route_run = Mock()
     planned = []
-    if case == 'jp':
-        monkeypatch.setattr(runner, 'game_lang', lambda: 'jp')
     monkeypatch.setattr(runner, 'minigame_targets', lambda *a, **k: [original])
     monkeypatch.setattr(region_plan.ExplorePanelStore, 'for_config', lambda _: None)
     monkeypatch.setattr(region_plan, 'build_region_plan', lambda pid, targets, **kw: planned.extend(targets) or [])

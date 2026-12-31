@@ -47,7 +47,6 @@ def _session(monkeypatch, pid):
 
     ui.minimap.update = Mock(side_effect=update)
     monkeypatch.setattr(escort, 'time', SimpleNamespace(monotonic=lambda: ui.stamp))
-    monkeypatch.setattr(escort, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(escort, 'get_button', lambda a: SimpleNamespace(match=lambda _: False))
     monkeypatch.setattr(escort, '_rescue_frame', lambda _: ui.rescue)
     monkeypatch.setattr(cage_pursuit, 'enemy_bars', lambda _: ui.bars)
@@ -128,7 +127,6 @@ def _review(monkeypatch, pl, states, off=136.):
     ui.field_attack = ui.device.click = Mock()
     ui.field_fight.return_value = 'win'
     monkeypatch.setattr(cage_route, '_floor', lambda *a: guard[2])
-    monkeypatch.setattr(cage_pursuit, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(cage_pursuit, 'boss_hp_ratio', lambda _: None)
     monkeypatch.setattr(cage_pursuit, 'boss_active_layer_ratio', lambda _: None)
     monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (0, 1, 1))
@@ -204,12 +202,10 @@ def test_failed_contact_can_never_lock_on_or_chase(monkeypatch, states):
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'trigger', 'low', 'gate', 'boss', 'floor', 'wrong_layer', 'popup', 'escort', 'rescued', 'close_plate',
+    'trigger', 'low', 'gate', 'boss', 'floor', 'wrong_layer', 'popup', 'escort', 'rescued', 'close_plate',
 ])
 def test_20399_review_cannot_turn_on_stale_arrival_or_unknown_objectives(monkeypatch, bad):
     ui, spec, cage = _review(monkeypatch, 20399, ['quiet', 'quiet', 'active', 'active'])
-    if bad == 'jp':
-        monkeypatch.setattr(cage_pursuit, 'game_lang', lambda: 'jp')
     if bad == 'trigger':
         ui.pos = (901.62, 1080.64)  # 06:29:53, 3.74 m from trigger02 despite the earlier arrival.
     if bad == 'low':

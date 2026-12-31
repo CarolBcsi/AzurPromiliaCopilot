@@ -7,7 +7,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -22,7 +21,7 @@ from tasks.map.world.world import FAILED, SKIP
 
 def fire_route_target(ui, target):
     """Keep PL20237's identity but approach the covered bowl from the dry northwest terrace."""
-    if (target.ref != 20237 or target.plane != 101000 or game_lang() != 'cn'
+    if (target.ref != 20237 or target.plane != 101000
             or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(target.plane)):
         return target
     spec = minigame_spec(target.ref)
@@ -86,7 +85,7 @@ def face_second_fire(ui, spec, node):
     """Make one short turn only. The runner must independently confirm the interaction twice."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if (spec.id != 20239 or spec.type != 9 or spec.plane != 101000 or game_lang() != 'cn'
+    if (spec.id != 20239 or spec.type != 9 or spec.plane != 101000
             or node.idx != 1 or node.spawner != 6021522 or not ui._has_nav_context()):
         return None
     bowls = spec.objects_by_tag('sz')

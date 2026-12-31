@@ -222,7 +222,6 @@ def test_unconfirmed_bowling_exit_cannot_click_through_the_abandon_dialog(monkey
     ui.device.click = ui.device.key_back = ui._mg_safe_exit = ui.ui_goto_main = Mock(side_effect=AssertionError)
     ui.solver_for_type = lambda _: lambda s: bowling.play_bowling(ui, s)
     monkeypatch.setattr(bowling, '_enter', lambda *a: True)
-    monkeypatch.setattr(bowling, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(bowling, '_play_turns', Mock(return_value=FAILED, side_effect=error))
     monkeypatch.setattr(bowling, '_leave_bowling', Mock(return_value=False))
     assert ui.collect_minigame(RouteStop(target.position, 'minigame', target=target)) == FAILED

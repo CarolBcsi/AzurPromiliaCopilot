@@ -9,7 +9,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.story.asset import STORY_AUTO, STORY_HIDE
-from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
@@ -120,7 +119,7 @@ def _story_started(ui):
 
 def fris_dialogue(ui, spec):
     """None retains the usual entry at other poses. True only hands off to the existing story checks."""
-    if spec.id not in _STOPS or game_lang() != 'cn' or not ui._has_nav_context():
+    if spec.id not in _STOPS or not ui._has_nav_context():
         return None
     npc, stop, end, heading_at, facing, duration = _STOPS[spec.id]
     origin = ui.minimap.position

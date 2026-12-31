@@ -9,7 +9,6 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
 from assets.explore.stronghold.asset import MG_NEST_QUESTION
 from module.base.button import get_button
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames.cage_route import _samples
@@ -22,7 +21,7 @@ NESTS = {20090: (-42.426, 1193.991, 241.597), 20322: (680.12, -58.902, 236.454)}
 
 
 def _isolated(spec, target):
-    if (game_lang() != 'cn' or spec.id not in NESTS or spec.plane != 101000 or spec.type != 29
+    if (spec.id not in NESTS or spec.plane != 101000 or spec.type != 29
             or spec != minigame_spec(spec.id) or spec.is_three_star):
         return False
     nests = spec.objects_by_spawner(6040908, 6040909)

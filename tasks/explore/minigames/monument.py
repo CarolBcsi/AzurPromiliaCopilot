@@ -11,7 +11,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.base.lang import game_lang
 from module.base.words import row_word, variants
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
@@ -348,7 +347,7 @@ class MonumentSquare:
                     continue
                 gap = math.dist(fix.position, push['box_pos'][:2])
                 if any(math.dist(fix.position, point) < gap + .12 for point in others):
-                    if (click and not shifted and self.spec.id == 20388 and game_lang() == 'cn'
+                    if (click and not shifted and self.spec.id == 20388
                             and self.solved == 1 and len(others) == 1
                             and push['box_pos'][:2] == (904.32, -15.038) and others[0] == (907.143, -14.02)):
                         from tasks.explore.minigames.monument_gap import separate_final_pair
@@ -508,7 +507,7 @@ class MonumentSquare:
         # but those steps were outside the angle for a directional push.
         if actions == START and self._start_from_here():
             return True
-        if actions == START and click and self.spec.id == 20389 and game_lang() == 'cn':
+        if actions == START and click and self.spec.id == 20389:
             from tasks.explore.minigames.monument_gap import start_from_east
 
             # Inspect the approach before moving to the default flank.
@@ -540,7 +539,7 @@ class MonumentSquare:
                         return False
         box = step['box_pos']
         facing = bearing(box, step['to_pos'])
-        if actions == START and click and self.spec.id == 20389 and game_lang() == 'cn':
+        if actions == START and click and self.spec.id == 20389:
             from tasks.explore.minigames.monument_gap import start_from_east
 
             started = start_from_east(self, step)
@@ -587,7 +586,7 @@ class MonumentSquare:
                 return False
             if not click and actions == PUSH and self._inspect_object(box, PUSH):
                 return True
-            if scale == .8 and not click and actions == PUSH and self.spec.id == 20388 and game_lang() == 'cn':
+            if scale == .8 and not click and actions == PUSH and self.spec.id == 20388:
                 from tasks.explore.minigames.monument_sixth import verify_sixth
 
                 verified = verify_sixth(self, step)
@@ -604,7 +603,7 @@ class MonumentSquare:
             here = ui.minimap.result.position
             if push_aligned(here, step) and self._row(actions, click=click, push=step if actions == PUSH else None):
                 return True
-            if scale == 1. and click and actions == PUSH and self.spec.id == 20386 and game_lang() == 'cn':
+            if scale == 1. and click and actions == PUSH and self.spec.id == 20386:
                 from tasks.explore.minigames.monument_third import recover_third
 
                 recovered = recover_third(self, step)
@@ -642,7 +641,7 @@ class MonumentSquare:
         return False
 
     def _check_ring(self, point):
-        return (self.spec.id == 10182 and game_lang() == 'cn'
+        return (self.spec.id == 10182
                 and point == (221.053, 350.491, 142.784))
 
     def _pillar_state(self, point):
@@ -725,7 +724,7 @@ class MonumentSquare:
         # A nearby tablet may have an identical row. Do not use it as evidence of this slide.
         close = math.dist(here, target[:2]) <= 2.45
         isolated = all(p == target or math.dist(here, p[:2]) > 2.45 for p in self.tablets)
-        if (self.spec.id == 20385 and game_lang() == 'cn' and close and isolated
+        if (self.spec.id == 20385 and close and isolated
                 and remaining and remaining[0]['action'] == 'toggle_za'):
             from tasks.explore.minigames.monument_corner import verify_south
 
@@ -737,7 +736,7 @@ class MonumentSquare:
         later = next((s for s in remaining if s.get('box_pos') == target), None)
         if not later or not self.ui.is_in_main() or not self._active():
             return False
-        if self.spec.id == 20386 and game_lang() == 'cn':
+        if self.spec.id == 20386:
             from tasks.explore.minigames.monument_corner import approach_corner
 
             reached = approach_corner(self, target)
@@ -760,7 +759,7 @@ class MonumentSquare:
     def _west_switch(self, point):
         """Walk around the first moved tablet to the observed PL20385 pressing position."""
         ui = self.ui
-        if (self.spec.id != 20385 or self.spec.plane != 101000 or game_lang() != 'cn'
+        if (self.spec.id != 20385 or self.spec.plane != 101000
                 or point != (121.812, 1222.436, 250.53) or point not in self.raised
                 or (118.886, 1223.098, 250.53) not in self.tablets
                 or ui.minimap.position is None or math.dist(ui.minimap.position, (118.72, 1221.62)) > .65):
@@ -895,7 +894,7 @@ class MonumentSquare:
             arrived = self._walk(point, threshold=1.5)
         if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
-                if self.spec.id == 20388 and before and game_lang() == 'cn':
+                if self.spec.id == 20388 and before:
                     from tasks.explore.minigames.monument_rim import press_first
 
                     return press_first(self, point, left_only=True)
@@ -903,7 +902,7 @@ class MonumentSquare:
         elif not self._row(PRESS):
             return False
         elif pillar_up(self.ui.device.image) is not before:
-            if self.spec.id == 20388 and before and game_lang() == 'cn':
+            if self.spec.id == 20388 and before:
                 from tasks.explore.minigames.monument_rim import press_first
 
                 return press_first(self, point)
@@ -916,7 +915,7 @@ class MonumentSquare:
                        and pillar_up(self.ui.device.image) is not True)
         side_light = check_light and _side_light(self.ui.device.image) is True
         pressed_image = (self.ui.device.image.copy()
-                         if self.spec.id == 20388 and not before and game_lang() == 'cn' else None)
+                         if self.spec.id == 20388 and not before else None)
         # The colour alone tells what a press did, except where only the ring or a check of its own can (see above)
         plain = not check_light and self.spec.id != 20388
         for again in ((True, False) if plain else (False,)):
@@ -940,7 +939,7 @@ class MonumentSquare:
             logger.info(f'T13 pl={self.spec.id}: the pillar at {point[:2]} is still {"up" if before else "down"} '
                         f'after the press, from {self.ui.minimap.position}, pressing once more')
             # The game did not take it: a press that was taken shows
-        if self.spec.id == 20388 and not before and game_lang() == 'cn':
+        if self.spec.id == 20388 and not before:
             from tasks.explore.minigames.monument_fork import verify_west_lift
 
             if verify_west_lift(self, point, pressed_image):
@@ -1101,7 +1100,7 @@ class MonumentSquare:
                     return FAILED
                 continue
             pushed = None
-            if i == 1 and self.spec.id == 20386 and game_lang() == 'cn':
+            if i == 1 and self.spec.id == 20386:
                 from tasks.explore.minigames.monument_east import push_second
 
                 pushed = push_second(self, plan[0], step)

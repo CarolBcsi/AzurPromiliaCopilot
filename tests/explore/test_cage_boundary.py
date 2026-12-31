@@ -21,7 +21,6 @@ def waterfall(monkeypatch):
         field_special_kibo=lambda: None, field_kibo_plates=lambda: [], field_fight=Mock(),
         frame=0, stamp=0., guards=True, rescue=True, here=(-123.42, 154.55),
     )
-    monkeypatch.setattr(escort, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(escort, 'time', SimpleNamespace(monotonic=lambda: ui.stamp))
     monkeypatch.setattr(escort, '_rescue_frame', lambda image: ui.rescue)
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [object()] if ui.guards else [])
@@ -130,13 +129,11 @@ def test_20401_never_starts_from_an_unverified_position(waterfall, monkeypatch, 
     ui.field_fight.assert_not_called()
 
 
-@pytest.mark.parametrize('case', ['jp', 'other', 'interrupted'])
+@pytest.mark.parametrize('case', ['other', 'interrupted'])
 def test_20401_observer_is_local_to_this_cn_encounter(waterfall, monkeypatch, case):
     ui, spec, cage = waterfall
     old = ui.minimap.observer
-    if case == 'jp':
-        monkeypatch.setattr(escort, 'game_lang', lambda: 'jp')
-    elif case == 'other':
+    if case == 'other':
         spec = minigame_spec(20402)
         cage = spec.object_world_pos(spec.objects_by_tag('cage')[0])
 

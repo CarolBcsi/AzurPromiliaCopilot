@@ -72,8 +72,6 @@ def _board(monkeypatch, clock, bad):
     ui.hp_ratio.return_value = 1.
     ui.minimap.position = sixth.STOP
     board._active = Mock(return_value=True)
-    monkeypatch.setattr(sixth, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(sixth, 'time', SimpleNamespace(monotonic=clock.perf_counter))
     monkeypatch.setattr(sixth.monument_corner, 'enemy_bars', lambda _: [1] if bad == 'enemy' else [])
     monkeypatch.setattr(sixth.monument_corner, '_close_plate', lambda _: bad == 'close')
@@ -162,12 +160,10 @@ def test_023020_no_interaction_or_progress_from_the_landing_read(monkeypatch, cl
     ui._mg_move_to.assert_not_called()
 
 
-@pytest.mark.parametrize('bad', ['jp', 'other', 'earlier', 'solved', 'missing', 'raised', 'top', 'old', 'last'])
+@pytest.mark.parametrize('bad', ['other', 'earlier', 'solved', 'missing', 'raised', 'top', 'old', 'last'])
 def test_023010_original_landing_and_final_push_paths_are_separate(monkeypatch, clock, bad):
     ui, board, plan = _board(monkeypatch, clock, bad)
     step = plan[7]
-    if bad == 'jp':
-        monkeypatch.setattr(sixth, 'game_lang', lambda: 'jp')
     if bad == 'other':
         board.spec = minigame_spec(20386)
     if bad == 'earlier':

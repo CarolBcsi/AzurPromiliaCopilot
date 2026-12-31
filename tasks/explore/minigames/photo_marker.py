@@ -7,7 +7,6 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _level_passage_pad
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.marker import MarkerConfirmation
@@ -33,7 +32,7 @@ _RADIUS = 3.
 def photo_marker_target(target):
     """Keep the original route identity. An invalid observation pad leaves the target unchanged."""
     point = PHOTO_LOOKOUTS.get(target.ref)
-    if not point or target.spawner != 21 or target.plane != 100000 or game_lang() != 'cn':
+    if not point or target.spawner != 21 or target.plane != 100000:
         return target
     spec = minigame_spec(target.ref)
     if (not spec or spec.is_three_star or spec.forbid_fly or spec.forbid_mount
@@ -47,7 +46,7 @@ def photo_marker_target(target):
 
 def fire_marker_target(target):
     point = FIRE_LOOKOUTS.get(target.ref)
-    if not point or target.spawner != 9 or target.plane != 100000 or game_lang() != 'cn':
+    if not point or target.spawner != 9 or target.plane != 100000:
         return target
     spec = minigame_spec(target.ref)
     if (not spec or spec.is_three_star or spec.forbid_fly or spec.forbid_mount

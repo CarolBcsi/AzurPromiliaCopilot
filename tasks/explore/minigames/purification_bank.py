@@ -9,7 +9,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT
 from tasks.explore.minigames.cage_route import _floor, _samples
@@ -162,7 +161,7 @@ def _look_back(ui, spec, anchor, deadline):
 
 def fight_on_bank(ui, spec, timeout, *, review=False):
     """Reuse the existing FieldCombat hook for one encounter, restoring it even on an interruption."""
-    if game_lang() != 'cn' or spec.id != 20127 or spec.type != 3 or spec.plane != 101000:
+    if spec.id != 20127 or spec.type != 3 or spec.plane != 101000:
         return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
     first = spec.objects_by_tag('monster_1')
     if spec != minigame_spec(20127) or len(first) != 1 or first[0].expand_id != 1761:

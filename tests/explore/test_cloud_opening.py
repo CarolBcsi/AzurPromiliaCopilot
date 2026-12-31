@@ -8,7 +8,7 @@ from tasks.story.story import STORY_SCENE_LINE
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'left_first', 'space', 'extra', 'weak', 'gap', 'different_row', 'moved', 'jp', 'accepted', 'other',
+    None, 'left_first', 'space', 'extra', 'weak', 'gap', 'different_row', 'moved', 'accepted', 'other',
 ])
 def test_only_join_the_complete_opening_on_one_line(monkeypatch, bad):
     a = SimpleNamespace(ocr_text='呱 呱' if bad == 'space' else '呱呱,', score=.994,
@@ -27,7 +27,6 @@ def test_only_join_the_complete_opening_on_one_line(monkeypatch, bad):
     rows = [a, b] if bad == 'left_first' else [b, a]
     if bad == 'extra':
         rows.append(SimpleNamespace(ocr_text='确认'))
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(cloud.OCR_CLOUD_LINE, 'detect_and_ocr', lambda _: rows)
     result = cloud._conversation(SimpleNamespace(device=SimpleNamespace(image=None)), bad == 'accepted')
     assert result == (('呱呱你怎么了', STORY_SCENE_LINE) if bad in (None, 'left_first', 'space') else None)

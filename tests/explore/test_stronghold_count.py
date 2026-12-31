@@ -62,13 +62,12 @@ def cliff(monkeypatch):
     for dy in range(11):
         x = 181 - dy // 4
         image[259 + dy, x:x + 4] = GREEN
-    monkeypatch.setattr(count, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     return ui, spec, fix, row
 
 
 @pytest.mark.parametrize('bad', [
-    'other_single', 'other_multi', 'wrong_plane', 'missing', 'changed', 'jp', 'small', 'blank', 'white', 'dark',
+    'other_single', 'other_multi', 'wrong_plane', 'missing', 'changed', 'small', 'blank', 'white', 'dark',
     'no_check', 'no_first', 'no_slash', 'no_last', 'horizontal_cut', 'vertical', 'reverse', 'hollow',
     'extra', 'off_center', 'short',
 ])
@@ -85,8 +84,6 @@ def test_11021_missing_or_ambiguous_strokes_never_reach_ocr(monkeypatch, cliff, 
         spec = None
     if bad == 'changed':
         spec = replace(spec, objects=spec.objects[:-1])
-    if bad == 'jp':
-        monkeypatch.setattr(count, 'game_lang', lambda: 'jp')
     if bad == 'small':
         image = image[::2, ::2]
     if bad == 'blank':

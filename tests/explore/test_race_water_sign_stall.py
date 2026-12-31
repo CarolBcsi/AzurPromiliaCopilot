@@ -14,7 +14,7 @@ from tests.explore.test_race_water_sign import _session
 @pytest.mark.parametrize('bad', [
     None, 'duplicate', 'noise', 'single', 'timed_out', 'slow', 'swapped', 'stale', 'multiple', 'offset', 'other',
     'weak_text', 'empty', 'wrong_side', 'drift', 'missing_arrow', 'backwards', 'flight', 'wild', 'rare', 'enemy',
-    'popup', 'reward', 'locked', 'hp', 'held', 'plane', 'global', 'weak', 'jp', 'changed', 'region',
+    'popup', 'reward', 'locked', 'hp', 'held', 'plane', 'global', 'weak', 'changed', 'region',
 ])
 def test_stalled_water_sign_requires_two_new_safe_readings(monkeypatch, clock, bad):
     ui, _, _ = _session(monkeypatch)
@@ -24,8 +24,6 @@ def test_stalled_water_sign_requires_two_new_safe_readings(monkeypatch, clock, b
         course = replace(course, gold=55)
     if bad == 'region':
         spec = minigame_spec(20117)
-    if bad == 'jp':
-        monkeypatch.setattr(sign, 'game_lang', lambda: 'jp')
     ui.joystick.is_down = bad == 'held'
     ui.is_hp_bar.return_value = True
     ui.is_flying.return_value = bad == 'flight'
@@ -93,7 +91,6 @@ def test_20041_after_stall_only_the_regular_drawer_can_start_the_race(monkeypatc
     ui._mg_trigger_prompt.return_value = None
     ui.loop.side_effect = lambda **kwargs: range(2)
     ui.device.image = np.zeros((720, 1280, 3), dtype=np.uint8)
-    monkeypatch.setattr(race, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(sign, 'stalled_water_sign', lambda *args: opened)
     assert not race._start(ui, spec, course)
     assert ui._mg_move_to.call_count == 2

@@ -183,10 +183,9 @@ def test_t08_route_stops_outside_the_raised_starter_without_changing_record_iden
 
 
 @pytest.mark.parametrize('pl', [20385, 20386])
-@pytest.mark.parametrize('case', ['direct', 'interrupted', 'wider', 'extra', 'threshold', 'height', 'jp'])
+@pytest.mark.parametrize('case', ['direct', 'interrupted', 'wider', 'extra', 'threshold', 'height'])
 def test_monument_approach_only_brakes_during_a_direct_cn_flight(monkeypatch, pl, case):
     from tasks.explore.collectibles import WorldCollectibles
-    from tasks.explore.minigames import runner
     from tasks.map.route.planner import RouteStop
 
     mg = WorldMinigames.__new__(WorldMinigames)
@@ -197,7 +196,6 @@ def test_monument_approach_only_brakes_during_a_direct_cn_flight(monkeypatch, pl
     stop = RouteStop(target.position, 'minigame', target=target)
     via = [(701., -80.)] if case == 'extra' else []
     opts = {'threshold': 1.} if case == 'threshold' else {'height': target.height} if case == 'height' else {}
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
 
     def walk(ui, points, dest, **kw):
         assert points == via and dest is stop
@@ -245,10 +243,10 @@ def test_20401_keeps_the_first_point_within_range_then_uses_the_cage_height(monk
     assert seen[-1] == (via, stop)
 
 
-@pytest.mark.parametrize('case', ['walk', 'interrupt', 'jp', 'unchecked', 'inherited', 'disabled'])
+@pytest.mark.parametrize('case', ['walk', 'interrupt', 'unchecked', 'inherited', 'disabled'])
 def test_20401_avoids_the_waterfall_shortcut_only_for_a_verified_ground_leg(monkeypatch, case):
     from tasks.explore.collectibles import WorldCollectibles
-    from tasks.explore.minigames import cage_route, runner
+    from tasks.explore.minigames import cage_route
     from tasks.map.route.planner import RouteStop
 
     mg = WorldMinigames.__new__(WorldMinigames)
@@ -259,16 +257,15 @@ def test_20401_avoids_the_waterfall_shortcut_only_for_a_verified_ground_leg(monk
         mg.NAV_FLY = case != 'disabled'
     via = [(-129., 120.), (-119.16, 151.2), (-118.85, 151.83)]
     monkeypatch.setattr(cage_route, 'cage_landing', lambda *args: None)
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     mg._cage_approach = lambda route, dest: route[:-1]
 
     def verified(ui, dest, points):
-        assert case != 'jp' and dest is stop and points == via[:-1]
+        assert dest is stop and points == via[:-1]
         return case != 'unchecked'
 
     def walk(ui, points, dest, **kw):
         assert dest is stop and points == via[:-1]
-        assert ui.map_mount and ui.NAV_FLY == (case in ('jp', 'unchecked'))
+        assert ui.map_mount and ui.NAV_FLY == (case == 'unchecked')
         if case == 'interrupt':
             raise RuntimeError('interrupted')
         return 'arrive'
@@ -492,13 +489,9 @@ def test_t28_11010_real_bridge_and_valley_need_different_directed_routes():
     assert cage_route.cage_landing(mg, stop) is None
 
 
-@pytest.mark.parametrize('lang, expected, height', [
-    ('cn', (-91., 354.5), 163.20), ('jp', (-89.70, 355.03), 162.68),
-])
-def test_t28_11010_real_lip_has_a_hidden_ridge_and_a_clear_alternative(monkeypatch, lang, expected, height):
+def test_t28_11010_real_lip_has_a_hidden_ridge_and_a_clear_alternative():
     from tasks.explore.minigames import cage_route
 
-    monkeypatch.setattr(cage_route, 'game_lang', lambda: lang)
     mg, stop = _bridge_session()
     target = stop.target
     grid = mg.nav_walk()
@@ -508,8 +501,8 @@ def test_t28_11010_real_lip_has_a_hidden_ridge_and_a_clear_alternative(monkeypat
     assert lip == pytest.approx((-67.87, 336.67), abs=.02)
     assert not cage_route._clear_flight(mg, target.plane, grid.mesh, start, lip, lip_y)
     pad, y = cage_route.cage_landing(mg, stop)
-    assert pad == pytest.approx(expected, abs=.05)
-    assert y == pytest.approx(height, abs=.05)
+    assert pad == pytest.approx((-91., 354.5), abs=.05)
+    assert y == pytest.approx(163.20, abs=.05)
     assert cage_route._clear_pad(grid, pad, y)
     assert cage_route._clear_flight(mg, target.plane, grid.mesh, start, pad, y)
     assert cage_route._walk_in(mg, grid, pad, y, target)
@@ -589,18 +582,16 @@ def test_t28_landing_requires_a_clean_same_layer_walk_in(bad):
     assert not cage_route._walk_in(mg, walk, (-60., 341.), stop.target.height, stop.target)
 
 
-@pytest.mark.parametrize('lang', ['cn', 'jp'])
 @pytest.mark.parametrize('status,landed,expected', [
     ('timeout', True, 'timeout'), ('arrive', False, 'stuck'), ('arrive', True, 'arrive'),
 ])
-def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, landed, expected, lang):
+def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, landed, expected):
     from tasks.explore.collectibles import WorldCollectibles
-    from tasks.explore.minigames import cage_route, runner
+    from tasks.explore.minigames import cage_route
 
     mg, stop = _bridge_session()
     pad, y = (-89.7, 355.03), 162.68
     monkeypatch.setattr(cage_route, 'cage_landing', lambda *a: (pad, y))
-    monkeypatch.setattr(runner, 'game_lang', lambda: lang)
     calls = []
     initial = mg.FLY_DASH_REMAIN
 
@@ -609,16 +600,13 @@ def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, land
         assert not waypoints
         if final.is_via:
             assert final.position == pad and kw == {'threshold': 2., 'height': y}
-            assert ui.FLY_DASH_REMAIN == (max(72., initial) if lang == 'cn' else initial)
+            assert ui.FLY_DASH_REMAIN == max(72., initial)
             ui.minimap.position = pad if landed else (-63.7, 368.12)
             return status
-        assert lang == 'jp'
-        assert final == stop and not ui.map_mount
-        assert ui.nav_height_here(pad) == pytest.approx(y, abs=.05)
-        return 'arrive'
+        pytest.fail('the last steps are cage_route.walk_to_covered_cage')
 
     def precise(ui, dest):
-        assert lang == 'cn' and dest is stop and not ui.map_mount
+        assert dest is stop and not ui.map_mount
         assert ui.FLY_DASH_REMAIN == initial
         assert ui.nav_height_here(pad) == pytest.approx(y, abs=.05)
         calls.append(dest)

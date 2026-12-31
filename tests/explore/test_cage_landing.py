@@ -10,8 +10,7 @@ from tasks.map.route.walk import BLOCKED, WalkGrid
 from tests.explore.test_minigame_movement import _bridge_session
 
 
-def _passage(monkeypatch, language='cn'):
-    monkeypatch.setattr(cage, 'game_lang', lambda: language)
+def _passage(monkeypatch):
     ui, stop = _bridge_session()
     base = ui.nav_walk()
     # Include the obstacles on the northern approach and beside the
@@ -83,11 +82,3 @@ def test_11010_rechecks_both_points_and_never_uses_the_old_cliff(monkeypatch, ba
     point, height = result
     assert point == (second if bad else first)
     assert cage._walk_in(ui, walk, point, height, stop.target)
-
-
-def test_11010_jp_keeps_the_existing_approach(monkeypatch):
-    ui, stop, _ = _passage(monkeypatch, 'jp')
-    monkeypatch.setattr(cage, '_level_passage_pad', lambda *a: pytest.fail('CN landing on JP'))
-    point, height = cage.cage_landing(ui, stop)
-    assert point == pytest.approx((-89.70, 355.03), abs=.05)
-    assert height == pytest.approx(162.68, abs=.05)

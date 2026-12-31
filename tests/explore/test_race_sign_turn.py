@@ -73,8 +73,6 @@ def _session(monkeypatch, case):
         return [row] * (2 if case == 'multiple' else 1)
 
     monkeypatch.setattr(sign, 'walk_pulse', Mock())
-    monkeypatch.setattr(race, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(sign, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(race_water_sign, 'enemy_bars', lambda _: [1] if case == 'bar' and ui.i == 2 else [])
     monkeypatch.setattr(race_water_sign, '_close_plate', lambda _: case == 'close' and ui.i == 2)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', rows)

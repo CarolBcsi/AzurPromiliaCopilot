@@ -7,7 +7,6 @@ import numpy as np
 
 from assets.explore.asset import MG_PHOTO_RIVER_CRATE
 from module.base.button import get_button
-from module.base.lang import game_lang
 
 # Absolute offsets from the selected view. The runner checks the actual framing
 # before touching the shutter, including on the opening frame.
@@ -384,7 +383,7 @@ def step_to_platform_beam(ui, spec, target, *, continuing=False):
     if not on_platform(ui, spec, target, radius=radius):
         return False
     mesh = ui.nav_walk(spec.plane).mesh
-    recovery_plane = spec.plane if spec.id == 10148 and spec.pos == target and game_lang() == 'cn' else None
+    recovery_plane = spec.plane if spec.id == 10148 and spec.pos == target else None
     fix, beam = _observe_platform_beam(ui, target, radius, allow_occluded=following, recovery_plane=recovery_plane)
     if fix is None:
         return False
@@ -460,7 +459,7 @@ def terrace_approach(mesh, target):
 
 def _terrace_runup(mesh, spec, beam, launch):
     """Leave room for the mount's forward motion during the climb to the narrow balcony."""
-    if (game_lang() != 'cn' or spec.id != 10149 or spec.plane != 100000 or spec.forbid_fly
+    if (spec.id != 10149 or spec.plane != 100000 or spec.forbid_fly
             or beam != (614.737, -248.638, 219.1) or spec.pos != (614.237, -248.998, 219.276)
             or launch is None or math.dist(launch, (618.737, -255.566, 214.568)) > .1):
         return launch
@@ -500,7 +499,7 @@ def photo_route_target(target):
     if mesh is None or mesh.vertex_y is None or len(beams) != 1:
         return target
     beam = spec.object_world_pos(beams[0])
-    if (game_lang() == 'cn' and spec.id == 10148 and target.plane == spec.plane and spec.pos == beam
+    if (spec.id == 10148 and target.plane == spec.plane and spec.pos == beam
             and target.position == beam[:2] and target.height == beam[2] and mesh.tags is not None):
         from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
 
@@ -658,7 +657,7 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
     # camera north. The normal 45 degree tolerance missed the balcony by 5m.
     if not 1. <= climb <= 6.5:
         return False
-    align = from_stage and spec.id == 10149 and game_lang() == 'cn'
+    align = from_stage and spec.id == 10149
     if align:
         here = _align_balcony(ui, mesh, spec.plane, here.position, heading, launch[2])
         if here is None:

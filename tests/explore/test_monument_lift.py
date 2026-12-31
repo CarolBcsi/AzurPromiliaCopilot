@@ -102,7 +102,7 @@ def _north(monkeypatch, bad=None):
 
 @pytest.mark.parametrize('bad', [
     None, 'missing_before', 'one', 'frozen', 'lost', 'drift', 'global', 'camera', 'away', 'weak', 'lower',
-    'first', 'already_up', 'jp', 'other', 'solved', 'progress', 'popup', 'combat', 'wild', 'special', 'gate',
+    'first', 'already_up', 'other', 'solved', 'progress', 'popup', 'combat', 'wild', 'special', 'gate',
     'wall', 'wrong', 'stale', 'double', 'inactive', 'turn', 'moved_tile',
 ])
 def test_north_observation_needs_original_blue_and_two_fresh_confirmations(monkeypatch, bad):

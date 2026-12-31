@@ -27,10 +27,9 @@ def _pasture(x, other, bad=None):
 
 @pytest.mark.parametrize('bad', [
     None, 'shape', 'ribbon', 'shadow', 'level', 'ambiguous', 'star', 'unconfirmed', 'opposite', 'stationary',
-    'late', 'jp', 'turn', 'near_tap', 'away_tap',
+    'late', 'turn', 'near_tap', 'away_tap',
 ])
 def test_only_the_two_different_profiles_with_parallel_motion_get_a_second_chance(monkeypatch, bad):
-    monkeypatch.setattr(pair, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     search = pair.OpeningPair()
     initial = _pasture(735, 925, bad)
     if bad == 'shape':
@@ -52,7 +51,7 @@ def test_only_the_two_different_profiles_with_parallel_motion_get_a_second_chanc
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'jp', 'other', 'pause', 'popup', 'unknown', 'slow', 'score', 'star', 'countdown', 'unconfirmed',
+    None, 'other', 'pause', 'popup', 'unknown', 'slow', 'score', 'star', 'countdown', 'unconfirmed',
 ])
 def test_opening_reacquires_the_pair_across_a_change_of_light(monkeypatch, bad):
     from tasks.explore.minigames import count_cloud as cloud
@@ -61,7 +60,6 @@ def test_opening_reacquires_the_pair_across_a_change_of_light(monkeypatch, bad):
 
     ui = _rail(monkeypatch, [], score='11' if bad == 'score' else '00',
                wave='?' if bad == 'unknown' else '第1/4波')
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(cloud, 'cloud_targets', lambda *args, **kw: [])
 
     def observe(*args, **kw):
@@ -114,13 +112,12 @@ def _rainbow(x, bad=None):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'shape', 'green', 'blue', 'double', 'missing', 'outside', 'right', 'star', 'neighbour', 'age', 'jp',
+    None, 'shape', 'green', 'blue', 'double', 'missing', 'outside', 'right', 'star', 'neighbour', 'age',
     'stationary', 'reset', 'blocked', 'late', 'tap', 'first_star', 'decoy',
 ])
 def test_lead_the_landed_ram_only_under_a_moving_rainbow(monkeypatch, bad):
     from tasks.explore.minigames import count_cloud as cloud
 
-    monkeypatch.setattr(pair, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     search = pair.OpeningPair()
     initial = _rainbow(690, 'star' if bad == 'first_star' else None)
     assert search.observe(initial, 10., None, True, first=True) is None
@@ -139,7 +136,7 @@ def test_lead_the_landed_ram_only_under_a_moving_rainbow(monkeypatch, bad):
         assert point == original
 
 
-@pytest.mark.parametrize('case', [None, 'second', 'point', 'slow', 'pause', 'unread', 'jp', 'other'])
+@pytest.mark.parametrize('case', [None, 'second', 'point', 'slow', 'pause', 'unread', 'other'])
 def test_lone_ram_only_before_the_first_point_with_live_wave_confirmation(monkeypatch, case):
     from tasks.explore.minigames import count_cloud as cloud
     from tasks.explore.minigames.data import minigame_spec
@@ -147,7 +144,6 @@ def test_lone_ram_only_before_the_first_point_with_live_wave_confirmation(monkey
 
     wave = {'second': '第2/4波', 'unread': '?'}.get(case, '第1/4波')
     ui = _rail(monkeypatch, [], score='01' if case == 'point' else '00', wave=wave)
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
 
     def find(*a, **kw):
         if case == 'slow':

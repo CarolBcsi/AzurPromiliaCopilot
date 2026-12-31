@@ -59,7 +59,6 @@ def _session(monkeypatch, start=ARRIVAL, *, pid=20094):
 
     ui.loop.side_effect = frames
     ui.minimap.update.side_effect = update
-    monkeypatch.setattr(edge, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(edge, 'boss_hp_ratio', lambda _: None)
     monkeypatch.setattr(edge, 'boss_active_layer_ratio', lambda _: None)
@@ -107,11 +106,9 @@ def test_20094_bouts_are_the_plain_fight(monkeypatch):
     ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
 
 
-@pytest.mark.parametrize('pid', [20090, 20322, 20094])
-def test_other_groups_and_jp_keep_the_original_budget(monkeypatch, pid):
+@pytest.mark.parametrize('pid', [20090, 20322])
+def test_other_groups_keep_the_original_budget(monkeypatch, pid):
     ui, _ = _session(monkeypatch)
-    if pid == 20094:
-        monkeypatch.setattr(edge, 'game_lang', lambda: 'jp')
     spec = minigame_spec(pid)
     ui.field_fight.return_value = 'timeout'
     assert edge.guard_bout(ui, spec, timeout=24.) == 'timeout'
@@ -150,8 +147,6 @@ def test_20091_west_stand_uses_the_actual_approach_and_preserves_spawn(monkeypat
     assert not edge.upper_approach(ui, spec, ui.current, target)
     ui.nav_height_here.return_value += 4.
     assert not edge.upper_approach(ui, spec, ui.current, west)
-    monkeypatch.setattr(edge, 'game_lang', lambda: 'jp')
-    assert edge.guard_destination(spec, west) == (west, 3.)
 
 
 @pytest.mark.parametrize('bad', ['blocked', 'gap', 'gate', 'stale', 'plate', 'special', 'different_guard'])

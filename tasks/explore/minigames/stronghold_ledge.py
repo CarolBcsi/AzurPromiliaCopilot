@@ -2,7 +2,6 @@
 import math
 from dataclasses import replace
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.stronghold import _dry_height, _nest_path, _other_interactions, approach_point
@@ -65,7 +64,7 @@ def _linked_walk(ui, spec, walk, height, point, obstacles, *, start=LEDGE):
 
 def nest_bank_target(ui, target):
     """PL11020 only. Movement, guarding, counters and treasure interaction stay with the usual solver."""
-    if (target.ref != 11020 or target.plane != 100000 or target.spawner != 29 or game_lang() != 'cn'
+    if (target.ref != 11020 or target.plane != 100000 or target.spawner != 29
             or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(target.plane)):
         return target
     spec = minigame_spec(target.ref)

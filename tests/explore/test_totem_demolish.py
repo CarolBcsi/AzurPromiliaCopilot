@@ -42,7 +42,6 @@ def site(tmp_path, monkeypatch):
         return True
 
     ui._t16_start.side_effect = lambda *a: not ui.tower
-    monkeypatch.setattr(dem, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(dem, 'standing_tower', lambda _: (ui.tower, False))
     monkeypatch.setattr(dem, 'closed_chests', lambda *a: ui.closed)
     monkeypatch.setattr(dem, 'collect_result', collect)
@@ -73,7 +72,7 @@ def test_closed_chests_are_opened_before_the_tower_goes(site):
     assert clear(ui, spec) and ui.collected == 1
 
 
-@pytest.mark.parametrize('case', ['stuck', 'no_look', 'ticked', 'no_tick', 'gold', 'gold_round', 'no_places', 'jp'])
+@pytest.mark.parametrize('case', ['stuck', 'no_look', 'ticked', 'no_tick', 'gold', 'gold_round', 'no_places'])
 def test_a_tower_stays(site, monkeypatch, case):
     ui, spec = site
     if case in ('stuck', 'no_look'):
@@ -85,11 +84,9 @@ def test_a_tower_stays(site, monkeypatch, case):
         ui._active_route_record = _record(ui.folder, 10224, gold=True)
     elif case == 'gold_round':
         dem.remember_stack(ui, spec, 11, opened=3)
-    elif case == 'no_places':
+    else:
         # The story one has no chests in the data
         spec = minigame_spec(62071)
-    else:
-        monkeypatch.setattr(dem, 'game_lang', lambda: 'jp')
     assert not clear(ui, spec) and ui.tower
 
 

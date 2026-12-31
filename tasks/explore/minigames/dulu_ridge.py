@@ -8,7 +8,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.chest.indicator import arrow_side
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames import dulu
@@ -102,7 +101,7 @@ def recover_first(ui, spawn, pen, props, expected, last, budget, *, east=False):
     stand = EAST_VIEW if east else (729.74, -75.16)
     radius = .55 if east else 1.
     origin = (729.64, -68.61) if east else (731.44, -69.3)
-    if (game_lang() != 'cn' or not spec or spec.type != 26 or spec.plane != 101000
+    if (not spec or spec.type != 26 or spec.plane != 101000
             or spawn != FIRST or pen != PEN or not math.dist(expected, FIRST[:2]) <= 1.6
             or not math.dist(last, origin) <= (.65 if east else 2.) or ui.minimap.plane != spec.plane
             or ui.minimap.position is None or not math.dist(ui.minimap.position, stand) <= radius

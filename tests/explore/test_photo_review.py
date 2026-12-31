@@ -42,7 +42,7 @@ def test_observation_stop_requires_the_original_tent(pl, bad, states, expected):
 
 
 @pytest.mark.parametrize('pl', [10148, 10149])
-@pytest.mark.parametrize('case', ['new', 'blocked_before', 'pending', 'skip', 'original_gate', 'closed_pad', 'jp'])
+@pytest.mark.parametrize('case', ['new', 'blocked_before', 'pending', 'skip', 'original_gate', 'closed_pad'])
 def test_photo_retry_preserves_original_key_and_both_gate_checks(monkeypatch, pl, case):
     ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
     original = minigame_spec(pl).to_route_target()
@@ -64,8 +64,6 @@ def test_photo_retry_preserves_original_key_and_both_gate_checks(monkeypatch, pl
     ui.world_teleports = ui.world_open_sky_teleports = lambda *a: []
     ui.route_run = Mock()
     planned = []
-    if case == 'jp':
-        monkeypatch.setattr(runner, 'game_lang', lambda: 'jp')
     monkeypatch.setattr(runner, 'minigame_targets', lambda *a, **k: [original])
     monkeypatch.setattr(region_plan.ExplorePanelStore, 'for_config', lambda _: None)
     monkeypatch.setattr(region_plan, 'build_region_plan', lambda pid, targets, **kw: planned.extend(targets) or [])
@@ -77,4 +75,4 @@ def test_photo_retry_preserves_original_key_and_both_gate_checks(monkeypatch, pl
         ui.route_run.assert_not_called()
     else:
         assert len(planned) == 1 and planned[0].key == original.key
-        assert (planned[0].position == photo_marker.PHOTO_LOOKOUTS[pl]) == (case not in ('pending', 'jp'))
+        assert (planned[0].position == photo_marker.PHOTO_LOOKOUTS[pl]) == (case != 'pending')
