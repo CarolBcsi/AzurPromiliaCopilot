@@ -6,7 +6,7 @@ A kibo goes only if everything holds; what the settings say comes after what no 
   species, read completely) and it was read twice with the same result;
 - it is not locked, has no crown of any colour, is with no character, squad, duel deck or homestead job, has no mark
   特殊 and was looked at for these since it was last read anew, is not raised (by its level now or at any look before)
-  nor above 亲和 Lv.1, which it only gets with somebody (carried along, patted, fruit), and not of a family the
+  nor above 亲和 Lv.1, which it only gets with somebody (carried along, patted, fed), and not of a family the
   growth plan, a codex goal or a five-of-each goal still counts on;
 - the player's choices: the best grade it may have, purple factors, the species kept, how many of a species stay (the
   best ones), whose training partners stay, most a run.
@@ -139,7 +139,7 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, p
     if kibo.top >= RAISED_LEVEL:
         return f'以前读到过 Lv.{kibo.top}'
     if kibo.affinity > 1:
-        return f'亲和 Lv.{kibo.affinity}，带过或摸过'
+        return f'亲和 Lv.{kibo.affinity}，带过、摸过或喂过'
     if not kibo.affinity and reads >= READS:
         # In a list of those to look at it may still be missing: the look reads it
         return '亲和等级没读出来'

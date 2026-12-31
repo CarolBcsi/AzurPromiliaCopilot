@@ -341,7 +341,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 **Kibo Box Organizer** (off by default)
 - Looks through every box once a week and lists the 20 kibo most worth keeping in the log: why, and in which box, row and column.
 - Locks kibo worth keeping: special ones, crowns, gold factors, high grades in the recommended stats, and training partners for the kibo you use. It never unlocks any.
-- "Auto Release" is not available yet, for now it only lists: the kibo that could go by your highest grade, how many of a species stay and the most per run. One with an affinity level above 1 (fought with or patted) never goes.
+- "Auto Release" is not available yet, for now it only lists: the kibo that could go by your highest grade, how many of a species stay and the most per run. One with an affinity level above 1 (fought with, patted or fed) never goes.
 - Training partners all stay by default; you can choose to keep only those of planned kibo. The list tells how many each choice would let go.
 - Kibo that are locked, special, crowned, valuable, in use, still planned or not read clearly are never on that list.
 
