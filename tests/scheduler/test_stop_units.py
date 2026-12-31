@@ -389,6 +389,19 @@ class TestUnits:
         assert work.pieces == 2 and logs == []
 
 
+@pytest.mark.parametrize('stop', (False, True))
+def test_totems_left_out_are_looked_for_again(stopping, stop):
+    """The walk to the totems takes minutes and ends at a stop: it is not noted for the day then"""
+    from tasks.home.home import Home
+    main = task(Home, 'Home', ('expand', 'build'))
+    main.config.turn = Turn('Home')
+    main.config.HomeBuild.Enable, main.config.HomeFruitTree.Enable = True, False
+    main.config.HomeTotem.Day = ''
+    main.totem_scene = lambda: stop and stopping.set()
+    main.home_walks('2026-12-31')
+    assert main.config.HomeTotem.Day == ('' if stop else '2026-12-31')
+
+
 @pytest.mark.parametrize('name', ['Dungeon', None])
 def test_fight_is_not_repeated(stopping, name):
     """再次挑战 on the result page. In a task that is not told (None) the runs wanted are done"""

@@ -14,10 +14,11 @@ The plan, like a player:
   with the most stat per coin first (advanced_planner.plan_totem_upgrades), a level at most HomeTotem.MaxCost, and
   only with coins above HomeTotem.CoinReserve plus the reserve of the shop. The coins of the orders are ~35000 a day
   net, the levels past 8 are years of them, the cap keeps them out.
-- a placed totem is found once by its 升级 row near the spot HomeBuild put it (config/<config>.totems.json), upgraded
-  from there later. The homestead offers the rows of one building at a time, the one she walks up to: beside a totem
-  with her back to it the rows are those of the 订单板 behind it (JP 12-31, 20 spots around one). So the walks look for
-  the icon of the row on every frame, and where she stands she walks a step to each side.
+- with that on, a placed totem is found once by its 升级 row near the spot HomeBuild put it
+  (config/<config>.totems.json), upgraded from there later. The homestead offers the rows of one building
+  at a time, the one she walks up to: beside a totem with her back to it the rows are those of the 订单板 behind it
+  (JP 12-31, 20 spots around one). So the walks look for the icon of the row on every frame, and where she stands she
+  walks a step to each side.
 """
 import math
 import re
@@ -32,6 +33,7 @@ from module.base.number import AMOUNT, scale
 from module.config.config_file import ConfigFile
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
+from module.turns import turn_stopped
 from tasks.home.advanced_planner import plan_totem_upgrades
 from tasks.home.base import CoinOcr
 from tasks.home.place import PLACE_PITCH, PlaceMemory, place_areas, place_spots
@@ -449,11 +451,13 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         Walk rings around a spot where HomeBuild put a 1x1 building until a totem is in range, remember it.
 
         Returns:
-            int: Totems found
+            int | None: Totems found, None if it was left for a stop
         """
         for radius in SEARCH_RINGS:
             steps = 1 if radius == 0 else SEARCH_STEPS
             for i in range(steps):
+                if turn_stopped(self.config):
+                    return None
                 angle = 2 * math.pi * i / steps
                 spot = (center[0] + radius * math.cos(angle), center[1] + radius * math.sin(angle))
                 _, found = self.totem_visit(record, spot, threshold=1.2)
@@ -498,7 +502,7 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         found = 0
         position = None
         for _ in range(SURVEY_SPOTS):
-            if len(record.found) >= len(totem_goods()) or not spots:
+            if len(record.found) >= len(totem_goods()) or not spots or turn_stopped(self.config):
                 break
             # the nearest spot next, not near a totem known
             if position is not None:
@@ -619,6 +623,9 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             out: the homestead scene
         """
         conf = self.config.HomeTotem
+        if not conf.Upgrade:
+            # Where they stand is only of use for that, and the walk around one building takes minutes
+            return 0
         record = TotemRecord(self.config)
         memory = PlaceMemory(self.config)
         # the spots of 1x1 buildings HomeBuild put down and nobody looked around yet
@@ -627,11 +634,10 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             if len(record.found) >= len(totem_goods()):
                 break
             logger.hr('Totem search', level=2)
-            self.totem_search(record, spot)
+            if self.totem_search(record, spot) is None:
+                return 0
             record.searched.append(spot)
             record.save()
-        if not conf.Upgrade:
-            return 0
         stats = team_stats(self.config)
         reserve = conf.CoinReserve + self.shop_reserve()
         if self.totem_survey_due(record, reserve):
@@ -639,7 +645,7 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         done = 0
         for _ in range(20):
             steps = totem_steps(record.levels(), stats, conf.MaxCost)
-            if not steps:
+            if not steps or turn_stopped(self.config):
                 break
             step = steps[0]
             build = step.node.build_id
@@ -681,16 +687,16 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         Returns:
             int: Levels bought
         """
+        if not self.config.HomeTotem.Upgrade:
+            return 0
         record = TotemRecord(self.config)
         memory = PlaceMemory(self.config)
         search = any(side == 1 and (x, z) not in record.searched for x, z, side in memory.placed)
-        upgrade = False
-        if self.config.HomeTotem.Upgrade:
-            # a walk to a totem only when the coins buy its next level, the survey when they buy any
-            reserve = self.config.HomeTotem.CoinReserve + self.shop_reserve()
-            steps = totem_steps(record.levels(), team_stats(self.config), self.config.HomeTotem.MaxCost)
-            coins = coins_shown(self.config.HomeCoin.Value)
-            upgrade = bool(steps and coins - steps[0].coin_cost >= reserve) or self.totem_survey_due(record, reserve)
+        # a walk to a totem only when the coins buy its next level, the survey when they buy any
+        reserve = self.config.HomeTotem.CoinReserve + self.shop_reserve()
+        steps = totem_steps(record.levels(), team_stats(self.config), self.config.HomeTotem.MaxCost)
+        coins = coins_shown(self.config.HomeCoin.Value)
+        upgrade = bool(steps and coins - steps[0].coin_cost >= reserve) or self.totem_survey_due(record, reserve)
         if not search and not upgrade:
             return 0
         self.scene_enter()

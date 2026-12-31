@@ -212,6 +212,11 @@ class TestPress:
         assert closing.config.HomeCoin.Value == 527222
 
 
+def main_record(main):
+    from tasks.home import totem
+    return totem.TotemRecord(main.config)
+
+
 class TestCoins:
     RECORD = {140002: (0., 0., 1)}
 
@@ -240,6 +245,38 @@ class TestCoins:
         coins_counted(main.config, 3_900_000)
         assert [main.totem_scene() for _ in range(3)] == [0, 0, 0] and len(walks) == 1
         assert main.config.HomeCoin.Value == 1_000_000 and main.config.HomeCoin.AtLeast
+
+    @pytest.mark.parametrize('upgrade', (False, True))
+    def test_a_search_only_for_an_upgrade(self, main, monkeypatch, upgrade):
+        # HomeBuild put two buildings down: about four minutes of walking each
+        monkeypatch.setattr('tasks.home.totem.PlaceMemory', lambda config: SimpleNamespace(
+            placed=[(10., 10., 1), (20., 10., 1), (30., 10., 2)]))
+        main.config.HomeTotem.Upgrade = upgrade
+        main.shop_reserve = lambda: 0
+        scenes, searched = [], []
+        main.scene_enter, main.scene_leave = lambda: scenes.append(1), lambda: None
+        main.totem_search = lambda record, spot: searched.append(spot) or 0
+        coins_counted(main.config, 0)
+        monkeypatch.setattr('tasks.home.totem.totem_steps', lambda *args: [])
+        assert main.totem_upgrade() == 0 and len(searched) == 2 * upgrade
+        searched.clear()
+        main.config.HomeTotem.Upgrade = False
+        assert main.totem_scene() == 0 and not searched and not scenes
+
+    def test_a_stop_during_the_search(self, main, monkeypatch):
+        # The building she was walking around is not noted as searched
+        monkeypatch.setattr('tasks.home.totem.PlaceMemory', lambda config: SimpleNamespace(
+            placed=[(10., 10., 1), (20., 10., 1)]))
+        from tasks.home.totem import SEARCH_RINGS, SEARCH_STEPS
+        stop = sum(1 if radius == 0 else SEARCH_STEPS for radius in SEARCH_RINGS) + 3
+        visits = []
+        monkeypatch.setattr('tasks.home.totem.turn_stopped', lambda config: len(visits) >= stop)
+        main.config.HomeTotem.Upgrade = True
+        main.shop_reserve = lambda: 0
+        main.totem_visit = lambda record, spot, threshold: visits.append(spot) or (True, 0)
+        main.totem_survey = main.totem_reach = None
+        assert main.totem_upgrade() == 0
+        assert len(visits) == stop and main_record(main).searched == [(10., 10.)]
 
     def test_balance_of_two_frames(self, main, monkeypatch):
         # 5.479m for 15.479m on one frame, before the totems and before the gifts
@@ -316,6 +353,13 @@ class TestSurvey:
         # stops once all ten are known, before the end of the spots
         assert state.walks < len(spots) and not record.surveyed
         assert len(builds) == 10
+
+    def test_a_stop(self, monkeypatch):
+        # The spot she is on is the last one, and the rest is walked in the next run
+        main, record, state = self.survey({})
+        monkeypatch.setattr('tasks.home.totem.turn_stopped', lambda config: state.walks >= 5)
+        assert main.totem_survey(record) == 0
+        assert state.walks == len(record.searched) == 5 and not record.surveyed
 
     def test_bounded_and_resumed(self):
         from tasks.home.place import place_areas, place_spots

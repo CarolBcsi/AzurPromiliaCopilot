@@ -237,6 +237,9 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
                 if turn_stopped(self.config):
                     return
                 self.totem_scene()
+                if turn_stopped(self.config):
+                    # Half of the walk may be left
+                    return
         self.config.HomeTotem.Day = today
         if self.config.HomeFruitTree.Enable and not turn_stopped(self.config):
             self.fruit_trees()
