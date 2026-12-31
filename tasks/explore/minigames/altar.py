@@ -77,7 +77,8 @@ OBJECTIVES = {
     'altar_organ_05': '完成遗碑方阵修复石柱',
     'altar_organ_06': '完成列序石柱修复石柱',
 }
-COUNTER = re.compile(r'(?<!\d)([0-3])[/／]([1-3])(?!\d)')
+# The thin slash of `0 / 1` was read ノ and 7 on JP (10202, 12-31); no counter here has a 7
+COUNTER = re.compile(r'(?<!\d)([0-3])[/／ノ7]([1-3])(?!\d)')
 
 
 def fire_child_plan(spec: MinigameSpec):

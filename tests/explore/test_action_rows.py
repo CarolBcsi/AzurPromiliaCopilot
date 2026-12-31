@@ -8,7 +8,7 @@ from module.base.lang import game_lang, set_game_lang
 from module.base.words import has_word, row_word
 from module.ocr.ocr import BoxedResult, Ocr
 from tasks.explore.minigames import altar, monument
-from tasks.explore.minigames.action_rows import ActionRows
+from tasks.explore.minigames.action_rows import ActionRows, in_cn
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -106,3 +106,14 @@ def test_the_goals_of_an_altar_are_longer_on_jp(jp):
     assert x1 == 15 and 340 <= x2 <= 360
     assert altar._fraction_covered([row('石柱の修復', (81, 313))])
     assert math.dist(altar.OCR_ALTAR_GUARD.area[:2], (291, 280)) < 8
+
+
+@pytest.mark.parametrize('text', ['開く', '開<', '开<', '開＜'])
+def test_the_thin_ku_of_open_is_read_as_a_bracket(jp, text):
+    assert in_cn(BoxedResult((787, 353, 829, 375), text, .9)).ocr_text == '开启'
+
+
+def test_the_slash_of_a_goal_is_read_as_a_letter():
+    for text in ('0ノ1', '071', '0/1'):
+        assert altar.COUNTER.fullmatch(text).groups() == ('0', '1')
+    assert altar.COUNTER.search('修復01') is None

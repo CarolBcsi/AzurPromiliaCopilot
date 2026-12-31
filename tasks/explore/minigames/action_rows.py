@@ -18,6 +18,8 @@ ACTIONS = (
 PUSH_OR_PRESS = ('推动', '按压')
 PUSH_OR_PRESS_JP = '押す'
 UNKNOWN = '?'
+# 開く was read so for 12 s on end (10202, 12-31)
+KU = str.maketrans('<＜〈', 'くくく')
 # px. The box of a word, CN and JP: 押す and 开启 42, キボ変身 72, コンテンツ解放 120
 WIDTH, LETTER = 11, 15.5
 
@@ -51,6 +53,7 @@ def in_cn(row, word=None):
     """
     text = ''.join(row.ocr_text.split())
     if word is None:
+        text = text.translate(KU).replace('开', '開')
         word = next((w for w in ACTIONS if is_row(text, w)), None)
     if word is None:
         return row

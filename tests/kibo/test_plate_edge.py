@@ -4,6 +4,7 @@ import math
 import numpy as np
 from alasio.base.image.imfile import image_load
 
+from module.base.lang import game_lang, set_game_lang
 from tasks.explore.minigames import mole
 from tasks.kibo.plate import guard_levels
 
@@ -33,3 +34,13 @@ def test_a_plate_where_the_tracker_stands_is_told_in_a_round():
     assert not guard_levels(image, area=mole.PLATE_BAND)
     found = mole._plates_near(image)
     assert len(found) == 1 and math.dist(found[0].icon, TRACKER[1]) < 6
+
+
+def test_the_goals_of_a_challenge_reach_lower_on_jp():
+    image = screen(TRACKER[0], (193, 313))
+    before = game_lang()
+    try:
+        assert set_game_lang('cn') is None and guard_levels(image, area=mole.PLATE_BAND)
+        assert set_game_lang('jp') is None and not guard_levels(image, area=mole.PLATE_BAND)
+    finally:
+        set_game_lang(before)

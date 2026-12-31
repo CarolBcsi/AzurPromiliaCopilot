@@ -462,13 +462,15 @@ def _enter(ui, spec, entrance, heading, target=None):
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
         detour = ()
-        if not arrived:
-            fix = ui.minimap.update(ui.device.image, rotation=False)
-            if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
-                    or math.dist(fix.position, entrance[:2]) > 2.5):
-                continue
-            if goal == entrance:
-                detour = _around_sign(spec, entrance, fix)
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        unsure = (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
+                  or math.dist(fix.position, entrance[:2]) > 2.5)
+        if not arrived and unsure:
+            continue
+        if goal == entrance and not unsure:
+            # 20202 JP 12-31 14:08: arrived .6 m behind the sign, no row there, and the straight way to the launch side
+            # ended at the sign. After a timeout on the same spot at 11:52 the way around it found the row
+            detour = _around_sign(spec, entrance, fix)
         ready = _transform_before_turn(ui, spec, entrance, target)
         if ready is not None:
             return ready

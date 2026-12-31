@@ -10,8 +10,8 @@ from module.base.lang import game_lang, on_lang_change
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import minigame_spec
 
-# 第1/4波 stands in the middle of the bar. 第1/4ウェーブ of JP is three letters longer, half of them on each side, and it
-# is read ウェ- or ウェーブ
+# 第1/4波 stands in the middle of the bar. 第1/4ウェーブ of JP is three letters longer, half on each side, and it is
+# read ウェ- or ウェーブ
 WAVE_X = (583, 706)
 WAVE_WIDER_JP = 38
 WAVE = r'第([1-9])/([1-9])(?:波|ウ[ェエ][-ー一]?ブ?)'

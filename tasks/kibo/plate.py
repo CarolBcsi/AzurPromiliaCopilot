@@ -25,6 +25,7 @@ from alasio.base.image.color import rgb2luma
 
 from assets.kibo.plate.asset import KIBO_PLATE_ICON, KIBO_PLATE_LEVEL
 from module.base.button import get_button, least_channel
+from module.base.lang import game_lang
 from module.base.match import best_matches
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
@@ -193,6 +194,9 @@ RING_SHARE = .75
 BOSS_LEVEL, BOSS_LEVEL_OFF, BOSS_LEVEL_SIZE = (429, 48), 6, (1.75, 2.3)
 # The tracker of the quests names levels too (「Lv.77呼姆猴」)
 TRACKER_AREA = (40, 150, 300, 300)
+# The kana of the third goal of a challenge look like a 「Lv.」 (石陣ギミック, .66 to .68 at (193, 313) on the frames of
+# 10202 JP 12-31), and the guards of that altar were run away from
+TRACKER_BOTTOM_JP = 325
 # The HP bar of an enemy from the middle of its 「Lv.」, on a far one
 BAR_X = ((-18, 45), (-32, 31))
 BAR_Y = (7, 19)
@@ -285,9 +289,10 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, track
             icon = (int(round(cx + x1 + LEVEL_ICON[0] * size)), int(round(cy + y1 + LEVEL_ICON[1] * size)))
             found.append(KiboPlate(icon=icon, similarity=round(float(sim), 3), scale=round(size, 2), level=True))
     plates = []
+    bottom = TRACKER_BOTTOM_JP if game_lang() == 'jp' else TRACKER_AREA[3]
     for plate in sorted(found, key=lambda p: -p.similarity):
         x, y = plate.icon
-        if tracker and TRACKER_AREA[0] <= x <= TRACKER_AREA[2] and TRACKER_AREA[1] <= y <= TRACKER_AREA[3]:
+        if tracker and TRACKER_AREA[0] <= x <= TRACKER_AREA[2] and TRACKER_AREA[1] <= y <= bottom:
             continue
         if all(not _same_plate(plate, p) for p in plates):
             plates.append(plate)

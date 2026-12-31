@@ -1088,7 +1088,9 @@ class MonumentSquare:
     def _reward(self):
         for chest in self.spec.objects_by_spawner(50030):
             pos = self.spec.object_world_pos(chest)
-            if not self._walk(pos, threshold=1.3):
+            # 20385 JP 12-31 19:52: she stood still for 6 s after the last push, the scene of the solved board, and the
+            # walk gave up 5.7 m from the chest. CN has one try as before
+            if not any(self._walk(pos, threshold=1.3) for _ in range(2 if game_lang() == 'jp' else 1)):
                 continue
             if self.ui.interact_until_gone(CHEST_INTERACTIONS, wait=self.ui.CHEST_ROW_WAIT,
                                            taps=self.ui.CHEST_TAPS, retap=self.ui.CHEST_RETAP):

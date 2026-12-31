@@ -67,6 +67,8 @@ def test_missing_transformation_never_sends_touch():
     ui.appear.return_value = False
     ui.is_in_main.return_value = True
     ui.is_field_combat.return_value = False
+    ui.minimap.update.return_value = SimpleNamespace(position=minigame_spec(12036).pos[:2], local=True,
+                                                      similarity=.93, inlier=.8)
     assert bowling.play_bowling(ui, minigame_spec(12036)) == FAILED
     ui.device.touch.down.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
@@ -257,6 +259,7 @@ def test_t19_20009_reapproaches_the_sign_on_foot_without_firing():
     ui.is_in_main.return_value = True
     ui.is_field_combat.return_value = False
     ui.appear.return_value = False
+    ui.minimap.update.return_value = SimpleNamespace(position=spec.pos[:2], local=True, similarity=.93, inlier=.8)
     ui._mg_trigger_prompt.side_effect = [None, '奇波变身']
     assert bowling._enter(ui, spec, spec.pos, 4.)
     assert [c.kwargs['threshold'] for c in ui._mg_move_to.call_args_list] == [0.62, 0.40]
@@ -265,12 +268,31 @@ def test_t19_20009_reapproaches_the_sign_on_foot_without_firing():
     ui.device.touch.down.assert_not_called()
 
 
+@pytest.mark.parametrize('arrived', [True, False])
+def test_t19_goes_around_the_sign_when_it_stopped_behind_it(arrived):
+    # 20202 on JP 12-31: at (18.41, 519.44) after `arrive`, at (18.54, 519.42) after a timeout
+    spec = minigame_spec(20202)
+    sign = spec.object_world_pos(spec.objects_by_tag('npc')[0])
+    ui = Mock()
+    ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = False
+    ui.appear.return_value = False
+    ui._mg_move_to.side_effect = [arrived, True, True, True]
+    ui._mg_trigger_prompt.side_effect = [None, '奇波变身']
+    ui.minimap.update.return_value = SimpleNamespace(position=(18.41, 519.44), local=True, similarity=.985, inlier=.7)
+    assert bowling._enter(ui, spec, sign, 4.)
+    ways = [call.args[1] for call in ui._mg_move_to.call_args_list]
+    assert ways == [sign, *bowling._around_sign(spec, sign, ui.minimap.update()), bowling._launch_side(spec, sign)]
+    assert len(ways) == 4
+
+
 def test_t19_never_repositions_after_an_unknown_overlay():
     spec = minigame_spec(20009)
     ui = Mock()
     ui.is_in_main.return_value = True
     ui.is_field_combat.return_value = False
     ui.appear.return_value = False
+    ui.minimap.update.return_value = SimpleNamespace(position=spec.pos[:2], local=True, similarity=.93, inlier=.8)
     ui._mg_trigger_prompt.return_value = 'overlay'
     assert not bowling._enter(ui, spec, spec.pos, 4.)
     ui._mg_move_to.assert_called_once()
