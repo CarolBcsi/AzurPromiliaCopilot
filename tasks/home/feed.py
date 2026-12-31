@@ -10,7 +10,7 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_food
 from tasks.home.base import home_arg, home_coin_guide, home_hours
-from tasks.home.keywords import HomeCooking, HomeFood
+from tasks.home.keywords import HomeCooking, HomeFood, HomeLevel
 from tasks.home.strip import HomeStrip, icon_family
 from tasks.item.keywords import Item
 
@@ -67,6 +67,8 @@ FEED_MARGIN = 1.5
 # reached: with 30700 as the target a dish of 103 was tapped at 30641 until GameTooManyClickError, twice, and the visits
 # ended there (live 12-26 14:49). The smallest table holds 3000 and the biggest food gives 110: below this one fits
 FEED_FULL = 0.95
+# What the table holds on top of HomeLevel.table_food_max (12100 to 32700 seen)
+TABLE_BASE = 3000
 # Taps in a row that lay nothing: the table takes no more
 FEED_MISSES = 2
 # Extra satiety buffer so a mid/high production batch does not empty the table and trigger the -40% fatigue penalty
@@ -90,6 +92,15 @@ def satiety_boosts():
         if SATIETY_BUFF in tech.buffs and str(tech.buff_params).isdigit():
             out.add(int(tech.buff_params))
     return tuple(sorted(out))
+
+
+@cache
+def table_capacities():
+    """
+    Returns:
+        frozenset[int]: What the table can hold, of every home level
+    """
+    return frozenset(TABLE_BASE + level.table_food_max for level in HomeLevel.all())
 
 
 def table_goal(target, total):
@@ -128,6 +139,8 @@ class HomeFeed(HomeStrip):
     food_seen = ()
     food_whole = False
     food_forward = True
+    # The home level on record is not the one of this homestead: too high a one would refuse every read of the table
+    level_wrong = False
 
     def feed_allowed_foods(self):
         """
@@ -146,7 +159,10 @@ class HomeFeed(HomeStrip):
         current, _, total = OCR_FOOD_SATIETY.ocr_single_line(self.device.image)
         # As on the hub, a missing digit of the capacity would make the table look full too soon.
         level = self.home_level()
-        if not 0 <= current <= total or (level is not None and total < level.table_food_max):
+        if not 0 <= current <= total:
+            return 0, 0
+        if level is not None and total < level.table_food_max and not (
+                self.level_wrong and total in table_capacities()):
             return 0, 0
         return current, total
 
@@ -350,13 +366,27 @@ class HomeFeed(HomeStrip):
         # the last stack is still on its way to the table, taps in a row that laid nothing
         flying, missed = False, 0
         wait = Timer(5, count=10)
+        current, total = 0, 0
+        unread = Timer(5, count=10)
+        unread.reset()
         for _ in self.loop(skip_first=False):
             if not self.on_page(page_home_food):
+                unread.reset()
                 continue
             current, total = self.get_food_satiety()
             if total <= 0 or current > total:
                 # counter still fading in
+                if not unread.reached():
+                    continue
+                if self.level_wrong:
+                    logger.warning('The satiety of the table is not read, nothing is put on it')
+                    break
+                logger.warning(f'The table is smaller than one of home level {self.config.HomeLevel.Value}, or its '
+                               f'satiety is not read: a table of any home level counts now')
+                self.level_wrong = True
+                unread.reset()
                 continue
+            unread.reset()
             if capacity is not None and total != capacity:
                 # The table itself may be the first readable counter of the visit.
                 self.hub_satiety = current, total
@@ -434,10 +464,28 @@ class HomeFeed(HomeStrip):
         """
         return max(self.feed_workers() * KIBO_SATIETY_PER_HOUR, self.satiety_rate())
 
-    def feed_target(self):
+    def table_state(self):
         """
-        Satiety the table should hold: what the working kibo eat until the next run, with a margin, and at least
-        HomeFeed.TargetSatiety and HomeFeed.TargetPercent of the capacity read in the game.
+        Returns:
+            tuple[int, int]: (current, capacity) of the table, the last one on record if the hub was not read
+        """
+        current, total = self.hub_satiety
+        if not total:
+            current, total = self.config.HomeSatiety.Value or 0, self.config.HomeSatiety.Total or 0
+        return (current, total) if 0 <= current <= total else (0, 0)
+
+    def feed_percent(self):
+        """
+        Returns:
+            int: HomeFeed.TargetPercent as satiety, 0 if it is off or the capacity was never read
+        """
+        percent = home_arg(self.config, 'HomeFeed', 'TargetPercent', 0)
+        return math.ceil(self.table_state()[1] * percent / 100) if percent else 0
+
+    def feed_need(self):
+        """
+        What the working kibo eat until the next run, with a margin, and at least HomeFeed.TargetSatiety. A kibo eats
+        by itself at the table when hungry, an empty table stops the work.
 
         Returns:
             int:
@@ -449,16 +497,29 @@ class HomeFeed(HomeStrip):
         if workers > 0 and not home_coin_guide(self.config):
             need += PRODUCTION_SATIETY_BUFFER
         target = max(home_arg(self.config, 'HomeFeed', 'TargetSatiety', 1000), need)
-        percent = home_arg(self.config, 'HomeFeed', 'TargetPercent', 0)
-        if percent:
-            # The mill can plan with the last recorded capacity until the counter is readable again.
-            current, total = self.hub_satiety
-            if not total:
-                total = self.config.HomeSatiety.Total or 0
-            if 0 <= current <= total:
-                target = max(target, math.ceil(total * percent / 100))
         logger.attr('FeedTarget', f'{target} ({workers} workers, {rate:.0f}/h)')
         return target
+
+    def feed_target(self):
+        """
+        Returns:
+            int: Satiety the table should hold, feed_need() or HomeFeed.TargetPercent
+        """
+        need, percent = self.feed_need(), self.feed_percent()
+        if percent > need:
+            logger.attr('FeedPercent', percent)
+        return max(need, percent)
+
+    def feed_stock(self):
+        """
+        Food to have for the table: two feeds. TargetPercent is filled up once, the kibo do not eat it at every feed:
+        only what the table lacks of it counts.
+
+        Returns:
+            int: Satiety
+        """
+        need, percent = self.feed_need(), self.feed_percent()
+        return need + max(need, percent - self.table_state()[0] if percent else 0)
 
     def table_low(self):
         """
