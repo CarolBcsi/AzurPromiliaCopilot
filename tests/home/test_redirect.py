@@ -8,6 +8,7 @@ import uuid
 import msgspec
 import pytest
 from alasio.config.table.config import AlasioConfigTable, ConfigRow
+from alasio.config.table.key import AlasioKeyTable
 from alasio.ext import env
 
 from module.config.config import Config
@@ -71,6 +72,45 @@ class TestRedirect:
         produce.Scheduler.Enable = False
         Config._redirected.discard(old_config)
         assert Config(old_config, task='HomeProduce').Scheduler.Enable is False
+
+    @staticmethod
+    def only_cook(name, task, value):
+        table = AlasioConfigTable(name)
+        table.delete(task='Home', group='HomeCook')
+        table.insert_row(ConfigRow(task=task, group='HomeCook', value=msgspec.msgpack.encode(value)))
+
+    @pytest.mark.parametrize('task', ['HomeCook', 'Home'])
+    def test_one_dish_becomes_a_list(self, old_config, task):
+        # v0.4.80 and older: HomeCook.Recipe was one dish. `Home`: the group of 2026-12-03 as well
+        self.only_cook(old_config, task, {'Recipe': 'HomeCooking_1017', 'TargetStock': 33})
+        cook = Config(old_config, task='HomeCook')
+        assert cook.HomeCook.Recipe == ('HomeCooking_1017',) and cook.HomeCook.TargetStock == 33
+        assert cook.cross_get('HomeCook', 'HomeCook', 'Recipe') == ('HomeCooking_1017',)
+        # a list, also an empty one, is left alone
+        cook.HomeCook.Recipe = ()
+        assert redirect_events(AlasioConfigTable(old_config).select()) == ([], [])
+        Config._redirected.discard(old_config)
+        assert Config(old_config, task='HomeCook').HomeCook.Recipe == ()
+
+    def test_default_dish(self, old_config):
+        assert Config(old_config, task='HomeCook').HomeCook.Recipe == ('HomeCooking_1051',)
+
+    def test_changed_in_the_gui_before_the_scheduler_ran(self, old_config):
+        # the GUI writes the whole group: a dish it cannot read would be gone
+        from alasio.config.entry.model import ConfigSetEvent
+        from module.gui.config_transfer import redirect_all
+        self.only_cook(old_config, 'HomeCook', {'Recipe': 'HomeCooking_1017'})
+        AlasioKeyTable(old_config).mod_set('example')
+        before = rows(old_config)
+        redirect_all()
+        assert rows(old_config) == before
+        AlasioKeyTable(old_config).mod_set('apc')
+        redirect_all()
+        assert rows(old_config)['HomeCook', 'HomeCook']['Recipe'] == ['HomeCooking_1017']
+        event = ConfigSetEvent(task='HomeCook', group='HomeCook', arg='TargetStock', value=50)
+        assert Config('template').mod.config_set(old_config, event)[0]
+        cook = Config(old_config, task='HomeCook')
+        assert cook.HomeCook.Recipe == ('HomeCooking_1017',) and cook.HomeCook.TargetStock == 50
 
     def test_upgrade_legacy_kibo_farm_species_and_target_dna(self):
         name = f'test_redirect_{uuid.uuid4().hex[:8]}'

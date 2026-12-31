@@ -317,8 +317,12 @@
     },
     "Recipe": {
       "zh-CN": {
-        "name": "食谱",
-        "help": "要做的食物",
+        "name": "要做的料理",
+        "help": [
+          "按顺序做，每道都做到「最低库存」。材料不够的先跳过，做下一道，日志里写明缺什么。",
+          "餐桌要的食物也在这里选：选中的料理里，「可用食物」允许上桌的会多做一些，够投喂两次。",
+          "一道都不选时，只做餐桌要的食物。"
+        ],
         "option_i18n": {
           "HomeCooking_1001": "金麦面包",
           "HomeCooking_1002": "玉米煎饼",
@@ -367,8 +371,12 @@
         }
       },
       "en-US": {
-        "name": "Recipe",
-        "help": "The food to cook",
+        "name": "Dishes to cook",
+        "help": [
+          "Cooked in this order, each up to \"Least stock\". A dish without enough materials is skipped for the next one, the log says what is missing.",
+          "Choose the food for the table here too: of the dishes chosen, the one \"Foods to use\" allows on the table is made for two feeds.",
+          "With none chosen, only the food the table needs is cooked."
+        ],
         "option_i18n": {
           "HomeCooking_1001": "金麦面包",
           "HomeCooking_1002": "玉米煎饼",
@@ -417,8 +425,12 @@
         }
       },
       "ja-JP": {
-        "name": "レシピ",
-        "help": "調理する料理を選択します。",
+        "name": "作る料理",
+        "help": [
+          "この順番で、それぞれ「最低在庫数」まで作ります。素材が足りない料理は飛ばして次を作り、足りないものをログに書きます。",
+          "食堂に置く料理もここで選びます。選んだ料理のうち「使用する料理・食材」で食堂に置けるものは、2回分の給餌に足りるように多めに作ります。",
+          "何も選ばないときは、食堂に必要な料理だけを作ります。"
+        ],
         "option_i18n": {
           "HomeCooking_1001": "金麦パン",
           "HomeCooking_1002": "コーンクラッカー",

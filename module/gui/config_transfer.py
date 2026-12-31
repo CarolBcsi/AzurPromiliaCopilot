@@ -11,15 +11,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from alasio.config.entry.model import ConfigSetEvent
-from alasio.config.table.config import AlasioConfigTable
-from alasio.config.table.scan import ScanTable, validate_config_name
+from alasio.config.table.config import AlasioConfigTable, ConfigRow
+from alasio.config.table.scan import ScanTable, iter_local_files, validate_config_name
 from alasio.ext.path.atomic import atomic_write_stream
 from alasio.ext.starapi.param import HTTPExceptionJson
 from alasio.ext.starapi.router import APIRouter
 from alasio.logger import logger
 
 from module.config.portable import export_document, import_document
-from module.config.redirect import REDIRECT_GROUPS, REDIRECT_SWITCH
+from module.config.redirect import REDIRECT_GROUPS, REDIRECT_SWITCH, redirect_events
 
 router = APIRouter('/config')
 MAX_BYTES = 2 * 1024 * 1024
@@ -54,6 +54,29 @@ def _snapshot(db):
             raise ValueError('Invalid group')
         rows[task, group] = fields
     return rows
+
+
+def redirect_all():
+    """
+    config_redirect() of every profile with old values, when the backend starts. The scheduler does its own profile,
+    but the player may change a setting before it runs: the GUI writes the whole group then, and a value it cannot
+    read falls back to the default. Profiles without old values, and those of another mod, are only read.
+    """
+    from module.config.config import Config
+    for file in iter_local_files():
+        try:
+            uri = Path(AlasioConfigTable.config_file(file.name)).absolute().as_uri() + '?mode=ro'
+            with closing(sqlite3.connect(uri, uri=True, timeout=5.)) as db:
+                rows = _snapshot(db)
+            if any(redirect_events([ConfigRow(task=task, group=group, value=msgspec.msgpack.encode(value))
+                                    for (task, group), value in rows.items()])):
+                Config(file.name)
+        except HTTPExceptionJson:
+            # not a profile of this mod
+            continue
+        except Exception as e:
+            # one broken profile does not keep the GUI from starting
+            logger.warning(f'Config "{file.name}" not looked at: {type(e).__name__}: {e}')
 
 
 def _revision(name, before, document):

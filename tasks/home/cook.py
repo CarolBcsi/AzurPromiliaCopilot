@@ -5,6 +5,8 @@ A batch is left to cook, the next run of the pot takes it from the queue (HomeCo
 of the batch); the Home task feeds the table from the stock.
 """
 import math
+from collections import Counter
+from functools import cache
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -14,12 +16,13 @@ from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
 from tasks.home.base import GUIDE_GOLD_LEVEL, home_arg, home_plain_dishes, known_player_level
 from tasks.home.building import BUILDING_LIST_DRAG, LAYOUT_RESCAN_TTL, LIST_COLUMNS, HomeBuildingList
-from tasks.home.feed import HomeFeed, food_icons
-from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct
-from tasks.home.needs import needs_save
+from tasks.home.feed import HomeFeed, dish_satiety, food_icons
+from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct, HomeSeed
+from tasks.home.needs import needs_load, needs_save
 from tasks.home.panel import (
     OCR_PANEL_NAME, PANEL_ROW_PITCH, PANEL_ROW_Y, PANEL_ROWS, PanelTabs, ProductionPanel,
 )
+from tasks.item.icon import ItemIcon, item_find
 from tasks.item.keywords import Item
 
 # Cooking buildings in 建筑管理: 烹饪锅 (10001) and upgraded 料理铺 (2027, same 5-tab ProductionPanel)
@@ -39,7 +42,6 @@ OCR_COOK_TABS = Ocr((350, 115, 820, 175), name='OCR_COOK_TABS')
 COOK_BATCH_MAX = 100
 # Items of 金麦 in all qualities, the material shown on the dashboard
 WHEAT_ITEMS = (400101, 400102, 400103, 400104, 400105)
-WHEAT_KEY = ('common_item', 400101)
 WHEAT_MIN_FLOOR = 400
 GUIDE_BISCUIT = 1051
 GUIDE_BISCUIT_ITEM = 9002901
@@ -93,13 +95,13 @@ def guide_biscuit_target(feed_need, satiety, capacity, stock_floor, percent=0):
     return max(stock_floor, math.ceil(missing / per_biscuit))
 
 
-def cook_wheat_shortage(wheat_owned, target, wheat_per=4, cooked=0):
+@cache
+def dish_icon(recipe):
     """
-    Wheat short of two cooking targets (at least WHEAT_MIN_FLOOR), after subtracting what was just started.
+    Returns:
+        ItemIcon: The picture of a dish, every quality has the same one
     """
-    floor = max(WHEAT_MIN_FLOOR, 2 * target * wheat_per)
-    remaining = max(wheat_owned - cooked * wheat_per, 0)
-    return max(floor - remaining, 0)
+    return ItemIcon(Item.find(recipe.variants[0][2]))
 
 
 def cook_recipes():
@@ -116,6 +118,10 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
     cook_collected = False
     # The bag holds enough biscuits, or too little wheat for one: no other building can do more
     cook_settled = False
+    # The one cook_find_tile() found last
+    cook_building = None
+    # What the last cook() started: (HomeCooking, dishes)
+    cook_started = ()
     # The gold dish whose turn it is, a row each in turn
     cook_gold_turn = 0
 
@@ -146,7 +152,9 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             for wanted in targets:
                 for building, tile, _slot in found:
                     if building.id == wanted.id:
+                        self.cook_building = building
                         return tile
+            self.cook_building = found[0][0]
             return found[0][1]
 
         # The one the scan from the top finds: the first in the list, the pot if both are in one view
@@ -155,6 +163,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             first = min(slot for slot, _ in known)
             building = next(b for slot, b in known if (slot - 1) // LIST_COLUMNS <= (first - 1) // LIST_COLUMNS + 1)
             if (tile := self.building_goto(building)) is not None:
+                self.cook_building = building
                 layout.save()
                 return tile
         self.building_list_enter()
@@ -220,8 +229,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         wrong_panel = Timer(4.0, count=6)
         for _ in self.loop(skip_first=False, timeout=20):
             if self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce):
-                # without an id the first pot of the list is open, which one is not told
-                self.panel_opened(HomeBuilding.find(building_id) if building_id else None)
+                self.panel_opened(self.cook_building)
                 return True
             if self.ui_page_appear(page_home_building):
                 wrong_panel.clear()
@@ -288,19 +296,22 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         logger.attr('CookTabLayout', f'{tabs} tabs, 全部 index {tab}')
         return self.panel_select(name, tab=tab, tabs=tabs)
 
-    def cook_target(self, recipe):
+    def cook_listed(self, names):
         """
-        Food to keep: two runs of feeding (see feed_stock) of the plain quality of the recipe, at least
-        HomeCook.TargetStock.
+        One look along the list for all of them: a dish that is not there, not learned yet, was looked for 30 to 40 s
+        on each visit.
+
+        Args:
+            names (list[str]): Names of dishes
 
         Returns:
-            int:
+            set[str]: Those the panel has
+
+        Pages:
+            in: page_home_cook
         """
-        conf = self.config.HomeCook
-        food = HomeFood.find_or_none(recipe.variants[0][2]) if recipe.variants else None
-        if food is None or not food.pet_satiety:
-            return conf.TargetStock
-        return max(conf.TargetStock, math.ceil(self.feed_stock() / food.pet_satiety))
+        tabs, tab = self.cook_tab_layout()
+        return self.panel_visible_recipes(names, tab=tab, tabs=tabs, today=True)
 
     def cook_guide_batch(self, recipe, target=None):
         """
@@ -394,6 +405,32 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             int: What the dish may take of it
         """
         return owned - self.config.HomeCook.MaterialReserve
+
+    def cook_queued(self, recipes):
+        """
+        Dishes on their way in the open building, finished ones are taken before. A picture is asked only of the rows
+        at work, and only for the dishes asked for.
+
+        Args:
+            recipes (list[HomeCooking]):
+
+        Returns:
+            Counter[HomeCooking]: Dish -> pieces its rows make
+        """
+        queued = Counter()
+        image = self.device.image
+        for row in range(PANEL_ROWS - self.panel_idle_rows()):
+            y = PANEL_ROW_Y + row * PANEL_ROW_PITCH
+            area = (156, y - 18, 225, y + 45)
+            found = item_find(image, [dish_icon(recipe) for recipe in recipes], area, scale=COOK_QUEUE_ICON_SCALE)
+            if not found:
+                continue
+            best = next(iter(found))
+            counter = DigitCounter((222, y - 11, 278, y + 11), name='OCR_COOK_QUEUED_AMOUNT')
+            made, _, total = counter.ocr_single_line(image)
+            if 0 <= made <= total <= COOK_BATCH_MAX:
+                queued[next(recipe for recipe in recipes if dish_icon(recipe) is best)] += total
+        return queued
 
     def cook_guide_queued_biscuits(self):
         """Count verified biscuit batches in this building. Other dishes do not cover feed demand."""
@@ -509,66 +546,159 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
 
     def cook(self):
         """
-        Take the cooked food from the queue, then start a batch of the recipe while the stock is below the target and
-        the materials allow.
+        Take the cooked food from the queue, then make the dishes of HomeCook.Recipe in their order while the stock is
+        below the target and the materials and the free rows allow. The stock and the materials are on the card of a
+        dish alone: one card for each until the rows are full, all in one visit of the panel.
 
         Returns:
-            int: Food started
+            int: Food started, see `cook_started`
 
         Pages:
             in: Any
             out: page_home_cook
         """
         logger.hr('Home cook', level=1)
-        conf = self.config.HomeCook
-        recipe = HomeCooking.find(conf.Recipe)
+        self.cook_started = []
+        dishes, feeds = self.dishes_for_table()
         if not self.cook_open():
             return 0
         self.panel_collect()
-        if getattr(self, 'device', None) is not None and not (
-            self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce)
-        ):
+        if not (self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce)):
             if not self.cook_open():
                 return 0
-        if not self.cook_select(recipe.cn):
-            return 0
-        card = self.panel_card([m.amount for m in recipe.materials])
+        if not dishes:
+            logger.info('No dish chosen and no food for the table to cook')
+        rows = self.panel_idle_rows()
+        logger.attr('CookIdleRows', rows)
+        queued = self.cook_queued(dishes) if dishes and rows < PANEL_ROWS else Counter()
+        listed = self.cook_listed([dish.cn for dish in dishes]) if rows and len(dishes) > 1 else None
+        rest = self.feed_stock() if feeds else 0
+        # dishes to have, for the crops they take; what is left of each material on a card
+        targets, left, skipped = {}, {}, {}
+        for dish in dishes:
+            target = self.dish_target(dish, rest if dish in feeds else 0)
+            if target <= 0:
+                continue
+            if listed is not None and dish.cn not in listed:
+                skipped[dish.cn] = 'not in the list, not learned yet?'
+                continue
+            targets[dish] = target
+            have = queued[dish]
+            # without a free row one card tells how much of the crop is there
+            if rows or not left:
+                read = self.cook_dish(dish, target, have, rows, skipped)
+                if read is None:
+                    del targets[dish]
+                    continue
+                have, started, owned = read
+                left.update(owned)
+                rows -= started[1]
+                have += started[0]
+            else:
+                skipped[dish.cn] = 'no free row, not looked at'
+            if dish in feeds:
+                rest = max(rest - have * dish_satiety(dish), 0)
+        if skipped:
+            logger.attr('CookSkipped', '; '.join(f'{name}: {why}' for name, why in skipped.items()))
+        needs_save(self.config, 'cook', self.cook_crops_short(targets, left))
+        return sum(amount for _, amount in self.cook_started)
+
+    def cook_dish(self, dish, target, queued, rows, skipped):
+        """
+        One dish of HomeCook.Recipe, up to its target.
+
+        Args:
+            dish (HomeCooking):
+            target (int): Dishes to have
+            queued (int): Being made already
+            rows (int): Free rows
+            skipped (dict[str, str]): Name -> why nothing or less than the target was made, added here
+
+        Returns:
+            tuple[int, tuple[int, int], dict[int, int]] | None: Dishes in the bag and being made before, (dishes, rows)
+                started, and what is left of each material, plain item id -> amount. None if the dish is locked
+
+        Pages:
+            in: page_home_cook
+            out: page_home_cook
+        """
+        logger.hr(f'Cook {dish.cn}', level=2)
+        if not self.cook_select(dish.cn):
+            skipped[dish.cn] = 'its card did not open'
+            return queued, (0, 0), {}
+        if self.panel_is_locked():
+            skipped[dish.cn] = 'locked'
+            return None
+        card = self.panel_card([m.amount for m in dish.materials])
         if card is None:
             logger.warning('Material counters unreadable, skip cooking')
-            return 0
+            skipped[dish.cn] = 'its materials are not read'
+            return queued, (0, 0), {}
         stock, materials = card
-        idle = self.panel_idle_rows()
-        logger.attr('CookStock', stock)
+        logger.attr('CookStock', f'{stock}, {queued} in the queue, target {target}')
         logger.attr('CookMaterials', materials)
-        logger.attr('CookIdleRows', idle)
-        target = self.cook_target(recipe)
-        is_wheat = bool(recipe.materials and recipe.materials[0].items == WHEAT_ITEMS)
-        if is_wheat:
-            wheat_owned, wheat_per = materials[0]
-            self.config.HomeWheat.set(wheat_owned)
-        started = 0
-        if stock >= target:
+        # the counters stand along the card in the order of the recipe
+        named = [(Item.find(m.items[0]).cn, m.items[0], owned, need)
+                 for m, (owned, need) in zip(dish.materials, materials)]
+        if dish.materials and dish.materials[0].items == WHEAT_ITEMS:
+            self.config.HomeWheat.set(materials[0][0])
+        reserve = self.config.HomeCook.MaterialReserve
+        missing = max(target - stock - queued, 0)
+        amount = min([missing] + [max(owned - reserve, 0) // need for _, _, owned, need in named])
+        if not missing:
             logger.info(f'Stock {stock} reached target {target}')
-        elif idle <= 0:
-            logger.info('No idle row in the cooking queue')
-        else:
-            remaining = min([target - stock] + [(owned - conf.MaterialReserve) // need for owned, need in materials])
-            if remaining <= 0:
-                logger.info(f'Materials {materials} are not enough above the reserve {conf.MaterialReserve}')
-            else:
-                rows_left = idle
-                batch_limit = cook_batch_limit(recipe)
-                while remaining > 0 and rows_left > 0:
-                    batch = min(remaining, batch_limit)
-                    if not self.panel_set_quantity(batch):
-                        break
-                    logger.info(f'Start cooking {batch}')
-                    if not self.panel_start():
-                        break
-                    started += batch
-                    remaining -= batch
-                    rows_left -= 1
-        if is_wheat:
-            short = cook_wheat_shortage(wheat_owned, target, wheat_per=wheat_per, cooked=started)
-            needs_save(self.config, 'cook', {WHEAT_KEY: short} if short > 0 else {})
-        return started
+        elif amount < missing:
+            short = ', '.join(f'{name} {owned}/{need * missing}' for name, _, owned, need in named
+                              if owned - reserve < need * missing)
+            skipped[dish.cn] = f'{amount} of {missing}, materials short: {short}, {reserve} of each stay'
+        made = used = 0
+        while made < amount and used < rows:
+            batch = min(amount - made, cook_batch_limit(dish))
+            if not self.panel_set_quantity(batch):
+                skipped[dish.cn] = 'the quantity was not taken'
+                break
+            logger.info(f'Start cooking {batch} x {dish.cn}')
+            if not self.panel_start():
+                skipped[dish.cn] = 'the start is not confirmed'
+                break
+            made += batch
+            used += 1
+        if made:
+            self.cook_started.append((dish, made))
+        if made < amount and used >= rows:
+            skipped[dish.cn] = f'{made} of {missing}, no free row for the rest'
+        left = {item: owned - need * made
+                for (_, item, owned, need), m in zip(named, dish.materials) if need == m.amount}
+        return stock + queued, (made, used), left
+
+    def cook_crops_short(self, targets, left):
+        """
+        The crops the farm should bring: 金麦 for two targets of the dishes that take it as it is, and for one target
+        each crop no flour is made of. The crops of the flours are asked for by the mill, if it works.
+
+        Args:
+            targets (dict[HomeCooking, int]): Dish -> dishes to have, those the panel makes
+            left (dict[int, int]): Plain item id -> what is left of it, for the materials of the cards read
+
+        Returns:
+            dict[tuple[str, int], int]: For needs_save()
+        """
+        from tasks.home.farm import seed_crop
+        from tasks.home.mill import mill_recipes
+        crops = {seed_crop(seed)[0] for seed in HomeSeed.all() if seed_crop(seed)}
+        if self.config.cross_get('HomeMill', 'Scheduler', 'Enable', default=True):
+            crops -= {recipe.inputs[0] for recipe in mill_recipes()}
+        wheat, want = 0, Counter()
+        for dish, target in targets.items():
+            for material in dish.materials:
+                item, amount = material.items[0], material.amount * target
+                if item == WHEAT_ITEMS[0]:
+                    wheat += amount
+                elif item in crops:
+                    want[item] += amount
+        if wheat:
+            want[WHEAT_ITEMS[0]] = max(WHEAT_MIN_FLOOR, 2 * wheat)
+        # a crop on no card of this visit: what the visit before found
+        before = needs_load(self.config, only='cook')
+        return {('common_item', item): max(amount - left[item], 0) if item in left
+                else before.get(('common_item', item), 0) for item, amount in want.items()}

@@ -207,6 +207,18 @@ def test_invalid_value_rejects_the_document_without_echoing_input(task, group, a
     assert 'private-test-marker' not in str(exc.value)
 
 
+@pytest.mark.parametrize('task', ['HomeCook', 'Home'])
+def test_the_one_dish_of_an_old_file(task):
+    old = {(task, 'HomeCook'): {'Recipe': 'HomeCooking_1017', 'TargetStock': 23}}
+    rows, skipped = import_document(_document({task: {'HomeCook': old[task, 'HomeCook']}}))
+    assert rows['HomeCook', 'HomeCook'] == {'Recipe': ['HomeCooking_1017'], 'TargetStock': 23} and skipped == 0
+    # an export of a config nobody has loaded since the update
+    assert export_document(old)['settings']['HomeCook']['HomeCook']['Recipe'] == ['HomeCooking_1017']
+    for bad in ('HomeCooking_9', 'HomeCooking_1017, HomeCooking_1051', 5):
+        with pytest.raises(ValueError):
+            import_document(_document({'HomeCook': {'HomeCook': {'Recipe': bad}}}))
+
+
 def test_legacy_rows_are_upgraded_before_validation():
     legacy = {
         'Home': {'HomeCook': {'Enable': False, 'TargetStock': 23}, 'HomeHatch': {'CardReserve': 33}},

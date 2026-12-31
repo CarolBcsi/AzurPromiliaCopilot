@@ -661,6 +661,9 @@ class TestKitchen:
         name = next(dish.name for dish in HomeCooking.all() if dish.variants[0][2] == bread)
         assert bread not in self.picks(make, monkeypatch, {}, recipe=name).loop_foods()
         assert bread in self.picks(make, monkeypatch, {}, recipe=name, table=('HomeFood_9000101',)).loop_foods()
+        # every dish of the list, 2026-12-31
+        both = self.picks(make, monkeypatch, {}, recipe=(name, 'HomeCooking_1010')).loop_own_food()
+        assert {f'common_item:{bread}', f'common_item:{gold}'} <= both
         assert self.picks(make, monkeypatch, {}, foods='allowed').loop_foods() == [biscuit]
         assert self.picks(make, monkeypatch, {}, feed=False).loop_foods() == []
         # what is picked is no reason to keep a gold dish from the sale
