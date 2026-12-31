@@ -304,8 +304,8 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
     """
     Why a kibo of the box is no partner for `trained`, '' if it may be used up. As for a release: ordinary, read
     completely and twice, without a lock, a crown, a purple or a gold factor (the one every kibo of its species has as
-    well), with nobody and not at work, below the level of a raised one or, by the rules, at one it is caught at. Who
-    has it must have been looked at on this game day.
+    well), with nobody and not at work, at 亲和 Lv.1, below the level of a raised one or, by the rules, at one it is
+    caught at. Who has it must have been looked at on this game day.
     """
     # The trained one is known by its score where nobody knows its slot. Of two with the same score both stay
     if kibo.slot == trained.slot or kibo.score == trained.score:
@@ -346,7 +346,8 @@ def partner_houses(box: Sequence[BoxKibo], species: FrozenSet[int], rules: Train
     for kibo in box:
         if kibo.species_id in species and server_day(kibo.marked) != server_day():
             looked_at = replace(
-                kibo, marked=int(time.time()), reads=max(kibo.reads, READS), used=False, working=False, sign='')
+                kibo, marked=int(time.time()), reads=max(kibo.reads, READS), affinity=max(kibo.affinity, 1), used=False,
+                working=False, sign='')
             if not partner_stays(looked_at, replace(kibo, house=0, row=0, col=0, score=-1), rules):
                 out.add(kibo.house)
     return out

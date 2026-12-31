@@ -363,6 +363,10 @@ CASES = {
              'kibo/plate_never_caught.webp', (296, 314, 366, 342), want=True)],
     'tasks/kibo/special_plate.py:special_plates': [
         case(function('tasks.kibo.special_plate', 'special_plates'))],
+    # A clover without a hole. Grass is as green, but shows no number
+    'tasks/kibo/box_inspector.py:kibo_affinity': [
+        case(function('tasks.kibo.box_inspector', 'kibo_affinity'),
+             'kibo/box_locks.webp', (1213, 358, 1263, 404), want=1)],
     'tasks/kibo/progress.py:lock_progress': [case(function('tasks.kibo.progress', 'lock_progress'))],
     # With the keys drawn on the same scenes in tests/device/test_gamepad.py
     'module/device/gamepad.py:is_key': [

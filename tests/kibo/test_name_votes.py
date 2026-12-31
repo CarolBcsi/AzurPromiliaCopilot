@@ -355,8 +355,8 @@ class TestRelease:
         (0, {}, True), (0, {500365: 1}, False), (1, {500365: 1}, True), (1, {500365: 2}, False),
         (0, {500093: 1}, True)])
     def test_none_of_the_species_goes_while_one_is_not_found(self, marked, got, go):
-        kibo = [BoxKibo(house=1, row=0, col=c, species_id=500365, level=1, verdict='ordinary', reads=2, marked=1,
-                        shiny=c < marked) for c in range(6)]
+        kibo = [BoxKibo(house=1, row=0, col=c, species_id=500365, level=1, affinity=1, verdict='ordinary',
+                        reads=2, marked=1, shiny=c < marked) for c in range(6)]
         assert (500365 in specials_unseen(kibo, got)) != go
         # Only the pill 特殊, as under the 菜鸡 of the story: it is none of the special ones the record counts
         story = [replace(k, shiny=False, rare=k.shiny, verdict='special' if k.shiny else k.verdict) for k in kibo]

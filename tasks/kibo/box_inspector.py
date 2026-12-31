@@ -108,6 +108,25 @@ class BoxNumber(Digit):
         return super().format_result(found.group(1)) if found else 0
 
 
+class AffinityNumber(Digit):
+    """One or two dark digits on the green clover. `dark`: by the green channel with more contrast"""
+
+    def __init__(self, button, name, dark=False):
+        super().__init__(button, name=name)
+        self.dark = dark
+
+    def pre_process(self, image):
+        if self.dark:
+            green = np.clip((image[..., 1].astype(int) - 60) * 255 // 150, 0, 255).astype(np.uint8)
+            image = np.dstack([green] * 3)
+        # A single digit needs some room around it
+        image = cv2.resize(image, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        return cv2.copyMakeBorder(image, 12, 12, 60, 60, cv2.BORDER_REPLICATE)
+
+    def format_result(self, result) -> int:
+        return int(result) if re.fullmatch(r'10|[1-9]', result.strip()) else 0
+
+
 OCR_KIBO_BOX_INDEX = BoxNumber((60, 652, 96, 686), name='OCR_KIBO_BOX_INDEX')
 KIBO_BOX_TITLE_AREA = (60, 652, 200, 686)
 # Slots of a box, game table `game`: PET_BOX_LIMIT 30. How many boxes there are is seen by turning them (PET_BOX_NUM is
@@ -155,6 +174,10 @@ OCR_KIBO_NAME_LVL = (830, 100, 1035, 134)
 OCR_KIBO_LEVEL = (988, 104, 1012, 126)
 # Left end of the name, without and with a crown before it
 KIBO_NAME_X = (843, 861)
+# 亲和 Lv.: the clover at the corner of the picture of the kibo, read twice
+KIBO_CLOVER_AREA = (1213, 358, 1263, 404)
+OCR_KIBO_AFFINITY = (AffinityNumber((1226, 368, 1250, 396), name='OCR_KIBO_AFFINITY'),
+                     AffinityNumber((1220, 366, 1256, 398), name='OCR_KIBO_AFFINITY_DARK', dark=True))
 KIBO_CROWN_ICON_AREA = (832, 104, 860, 128)
 KIBO_LOCK_BUTTON = ClickButton((1034, 103, 1060, 130), name='KIBO_LOCK_BUTTON')
 # Right of the total score: the badge of a special kibo (star of 闪光, palette of 星彩, rabbit of 异色; 闪光 comes first
@@ -373,6 +396,21 @@ def kibo_panel_score(image: np.ndarray) -> int:
     text = ''.join(r.ocr_text for r in Ocr(OCR_KIBO_RATING, name='KiboPanelScore').detect_and_ocr(image))
     m = _SCORE_RE.search(text)
     return int(re.sub(r'\D', '', m.group(1))) if m else 0
+
+
+def kibo_affinity(image: np.ndarray) -> int:
+    """
+    亲和 Lv. of the selected kibo, the number on its clover. It is covered by nothing and never changes its colour.
+
+    Returns:
+        int: 1 to 10, 0 if there is no clover or two readings do not say the same
+    """
+    x1, y1, x2, y2 = KIBO_CLOVER_AREA
+    hue, saturation, value = cv2.split(cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV))
+    if np.mean((hue > 40) & (hue < 90) & (saturation > 40) & (value > 150)) < 0.3:
+        return 0
+    seen = {ocr.ocr_single_line(image) for ocr in OCR_KIBO_AFFINITY}
+    return seen.pop() if len(seen) == 1 else 0
 
 
 def kibo_slot_is_occupied(image: np.ndarray, row: int, col: int, std_threshold: float = 38.0) -> bool:
@@ -728,6 +766,7 @@ def kibo_read_inspector(
         stats=stats,
         genes=gene_names,
         level=level,
+        affinity=kibo_affinity(image) if ocr_fn is None else 0,
         slot_index=slot_index,
         has_gold_factor=sum(row_chips.count('gold') for row_chips in chips),
         unread=tuple(unread),
@@ -863,7 +902,7 @@ class KiboBoxInspector(UI):
             reads += 1
             if 'factors' in record.unread and kibo_factor_chips(image)[2]:
                 self.box_factor_list(record)
-            if not record.unread or reads >= 3:
+            if not record.unread and record.affinity or reads >= 3:
                 break
         # Thirty slots are thirty clicks of their own
         self.device.click_record_remove(button)
@@ -1078,8 +1117,8 @@ class KiboBoxInspector(UI):
 
         Returns:
             bool: If the panel shows this kibo: name, level, grades, score and factors (those that fit in it, if it has
-                more), and two screenshots show no lock, no badge of a special one, no crown and no gold factor. The
-                page 放生确认 shows no name and no level, here is the place to compare them
+                more), and two screenshots show no lock, no badge of a special one, no crown, no gold factor and 亲和
+                Lv.1. The page 放生确认 shows no name and no level, here is the place to compare them
 
         Pages:
             in: page_kibo, 放生 mode
@@ -1097,7 +1136,7 @@ class KiboBoxInspector(UI):
             if (again.species_name, again.level, again.stats) == (record.species_name, record.level, record.stats) \
                     and (again.genes == record.genes
                          or 'factors' in again.unread and set(again.genes) <= set(record.genes)) \
-                    and not again.any_crown and not again.has_gold_factor:
+                    and not again.any_crown and not again.has_gold_factor and again.affinity == 1:
                 # The panel fades in, the badge may be the last of it
                 looks += 1
                 if looks >= 2:

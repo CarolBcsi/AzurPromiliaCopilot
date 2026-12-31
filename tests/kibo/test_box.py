@@ -868,6 +868,25 @@ class TestStrategy:
         main.run()
         assert BoxRecord.for_config(main.config).at(1, 0, 0).reads == 1
 
+    def test_affinity(self, make):
+        """
+        One somebody fought with stays, also when the record is from before the affinity was read. The one of a release
+        is read again before it goes: one patted since then stays as well
+        """
+        kibo = {(0, c): [plain()] for c in range(6)}
+        kibo[0, 0], kibo[0, 1] = [plain(affinity=3)], [plain(affinity=0)]
+        main = make({1: kibo}, ReleaseMode='always', ReservePerSpecies=1)
+        main.releases = True
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        for k in record.kibo:
+            k.affinity = 0
+        record.save()
+        for _ in range(4):
+            main.run()
+        left = main.device.houses[1]
+        assert (0, 0) in left and (0, 1) in left and len(left) == 2
+
     def test_needed_species_and_no_plan(self, make):
         for families in ([WOLF], None):
             main = make({1: row(4)}, families=families, ReleaseMode='always')

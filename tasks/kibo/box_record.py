@@ -56,6 +56,8 @@ class BoxKibo:
     level: int = 0
     # The highest level it was ever read with if that is one of a raised kibo, else 0, see BoxRecord.raised
     top: int = 0
+    # 亲和 Lv., 0 if it was not read and in records before 12-31: a kibo is read again before a release
+    affinity: int = 0
     stats: Dict[str, str] = field(default_factory=dict)
     genes: List[str] = field(default_factory=list)
     shiny: bool = False
@@ -87,7 +89,8 @@ class BoxKibo:
     def of_record(cls, record: KiboRecord, house: int, row: int, col: int, score: int) -> 'BoxKibo':
         return cls(
             house=house, row=row, col=col, score=score, species_id=record.species_id, name=record.species_name,
-            level=record.level, stats=dict(record.stats), genes=list(record.genes), shiny=record.is_shiny,
+            level=record.level, affinity=record.affinity, stats=dict(record.stats), genes=list(record.genes),
+            shiny=record.is_shiny,
             starlight=record.is_starlight, rare=record.is_rare, crown=record.has_crown, any_crown=record.any_crown,
             gold=record.has_gold_factor, locked=record.is_locked,
             used=record.is_in_team, working=record.is_working, unread=list(record.unread), reads=1)
@@ -101,7 +104,7 @@ class BoxKibo:
             species_id=self.species_id, species_name=self.name, is_shiny=self.shiny, is_starlight=self.starlight,
             is_rare=self.rare, has_crown=self.crown, any_crown=self.any_crown, is_locked=self.locked,
             is_in_team=self.used, is_working=self.working, stats=dict(self.stats), genes=list(self.genes),
-            has_gold_factor=self.gold, level=self.level, unread=tuple(self.unread))
+            has_gold_factor=self.gold, level=self.level, affinity=self.affinity, unread=tuple(self.unread))
 
     def found(self) -> 'BoxKibo':
         """
@@ -135,7 +138,11 @@ class BoxKibo:
             return self
         self.rare = self.rare or old.rare
         self.used, self.working, self.sign = old.used, old.working, old.sign
-        self.marked = old.marked if self.score and self.score == old.score else 0
+        same = self.score and self.score == old.score
+        self.marked = old.marked if same else 0
+        if same and self.affinity:
+            # It does not go down: one that reads lower was misread, then or now
+            self.affinity = max(self.affinity, old.affinity)
         return self
 
     def text(self) -> str:
