@@ -340,6 +340,10 @@
       "zh-CN": "家园：烹饪锅",
       "en-US": "Homestead: cooking pot"
     },
+    "Cook {}": {
+      "zh-CN": "家园：做 {}",
+      "en-US": "Homestead: cook {}"
+    },
     "Home mill": {
       "zh-CN": "家园：磨坊",
       "en-US": "Homestead: mill"

@@ -108,6 +108,7 @@ STEPS = {
     'Farm plant': ('农田：播种', 'Farm: plant'),
     'Home feed': ('家园：投喂', 'Homestead: feed'),
     'Home cook': ('家园：烹饪锅', 'Homestead: cooking pot'),
+    'Cook {}': ('家园：做 {}', 'Homestead: cook {}'),
     'Home mill': ('家园：磨坊', 'Homestead: mill'),
     'Home loop plan': ('家园：循环试算', 'Homestead: loop dry run'),
     'Loop production': ('家园：循环生产', 'Homestead: loop production'),
