@@ -275,7 +275,10 @@ class ProductionPanel(HomeUI):
         for _ in self.loop(skip_first=False, timeout=12):
             # asked before the words are read, that takes up to 2 s on a busy host: by then a picture from the moment
             # of the tap was old enough for a second tap, and that one turned the card back (20 times 12-22 to 12-25)
-            turned = turning.reached()
+            elapsed = turning.current_time() - getattr(self.device, 'image_late', 0.)
+            if self.is_picture_late() or (taps and elapsed < 0):
+                continue
+            turned = not taps or elapsed >= QUALITY_TURN
             current = self.panel_quality_high()
             if current is high:
                 return True

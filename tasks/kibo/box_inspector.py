@@ -205,7 +205,7 @@ KIBO_GRADES = {
 
 _GRADE_RE = re.compile(r'^(SSS|SS|S|A|B|C|D|E|F)\b|^(SSS|SS|S|A|B|C|D|E|F)(?=\d)', re.IGNORECASE)
 # The limit is one of the game, so 7/990 is none: 79/90 with the slash one figure too early
-_LEVEL_RE = re.compile(r'(?<!\d)(\d{1,2})\s*/\s*([1-9]0)(?!\d)')
+_LEVEL_RE = re.compile(r'(?<!\d)(100|\d{1,2})\s*/\s*(100|[1-9]0)(?!\d)')
 _RELEASE_COUNT_RE = re.compile(r'(?:已选|選択済み)\s*[:：]?\s*(\d+)')
 _SCORE_RE = re.compile(r'(\d[\d,.]*)\s*$')
 # 790, 90/, 44/0: what is read of a level and its limit at the end of a line
@@ -574,7 +574,7 @@ def kibo_level_again(image: np.ndarray, texts: list[str]) -> int:
         int: 0 if the level alone is not what the figures at the end of a line say
     """
     again = Ocr(OCR_KIBO_LEVEL, name='KiboLevel').ocr_single_line(image)
-    if re.fullmatch(r'[1-9]\d?', again) and any(kibo_level_fits(str(text or '').strip(), again) for text in texts):
+    if re.fullmatch(r'100|[1-9]\d?', again) and any(kibo_level_fits(str(text or '').strip(), again) for text in texts):
         return int(again)
     return 0
 
@@ -589,10 +589,11 @@ def kibo_level_fits(line: str, level: str) -> bool:
         return False
     before, slash, behind = m.group().replace(' ', '').partition('/')
     if slash:
-        return before == level and len(behind) <= 2
+        # An independent read can confirm the level even if some digits of the limit are wrong or missing.
+        return before == level and (len(behind) <= 2 or behind == '100')
     limit = before[len(level):]
     return before.startswith(level) and (
-        not limit or re.fullmatch(r'[1-9]0', limit) is not None and int(level) <= int(limit))
+        not limit or re.fullmatch(r'100|[1-9]0', limit) is not None and int(level) <= int(limit))
 
 
 def kibo_species_named(name: str) -> KiboSpecies | None:
@@ -815,6 +816,8 @@ class KiboBoxInspector(UI):
     # If the last box_slots_still() saw all of them stand still, and the boxes of the last box_fill_scan() where not
     slots_steady = True
     box_unsteady = frozenset()
+    # The slot whose panel was read, so a delayed frame cannot switch the lock of a different kibo.
+    _box_inspected_slot = None
     # If the last box_turn() ended without a number of a box to be read. An arrow that does not turn is the last box,
     # this is not
     box_lost = False
@@ -834,6 +837,7 @@ class KiboBoxInspector(UI):
         score = kibo_slot_score(self.device.image, row, col)
         button = kibo_slot_button(row, col)
         self.interval_clear(button)
+        self._box_inspected_slot = row, col
         record = None
         reads = 0
         shows = False
@@ -914,20 +918,26 @@ class KiboBoxInspector(UI):
         Returns:
             bool: True if now locked
         """
-        if kibo_inspector_is_locked(self.device.image):
-            return True
-        lock_wait = Timer(2.0, count=3).start()
-        for _ in self.loop(timeout=5):
-            if kibo_inspector_is_locked(self.device.image):
-                logger.info('KiboBox: locked precious kibo')
-                # The first look at a full box may lock dozens
-                self.device.click_record_remove(KIBO_LOCK_BUTTON)
-                return True
-            if self.click_interval(KIBO_LOCK_BUTTON, interval=1.2):
+        slot = self._box_inspected_slot
+        tapped = False
+        for state in self.loop(timeout=(BOX_TURN_WAIT, 3)):
+            if self.is_picture_late():
                 continue
-            if lock_wait.reached():
-                break
-        return kibo_inspector_is_locked(self.device.image)
+            image = self.device.image
+            if slot is not None and (not self.ui_page_appear(page_kibo) or not kibo_slot_is_selected(image, *slot)):
+                logger.warning('KiboBox: selection changed while checking lock')
+                return False
+            if kibo_inspector_is_locked(image) or (slot is not None and kibo_slot_is_locked(image, *slot)):
+                if tapped:
+                    self.device.click_record_pop(KIBO_LOCK_BUTTON)
+                return True
+            # A known lock on the panel is enough to stop. Only a fresh frame can authorize the one toggle.
+            if not tapped and state.count:
+                self.device.click(KIBO_LOCK_BUTTON)
+                tapped = True
+                state.timeout.reset()
+        logger.warning(f'KiboBox: lock unconfirmed for slot {slot}')
+        return False
 
     def box_verify_release(self, candidates, policy: BoxReleasePolicy) -> list[tuple[int, int, KiboRecord, int]]:
         """

@@ -45,6 +45,7 @@ class StuckAndClickMixin:
     click_record = collections.deque(maxlen=30)
     stuck_timer = Timer(60, count=60).start()
     stuck_timer_long = Timer(300, count=300).start()
+    _world_loading_waited = False
     # Buttons the game legitimately keeps on screen for a long time (loading, combat)
     stuck_long_wait_list = ['LOGIN_LOADING', 'COMBAT_AUTO_ON', 'COMBAT_PAUSE', 'RESOURCE_DOWNLOADING']
 
@@ -115,6 +116,7 @@ class StuckAndClickMixin:
         self._detect_assets = {}
         self.stuck_timer.reset()
         self.stuck_timer_long.reset()
+        self._world_loading_waited = False
 
     def _log_near_miss_templates(self):
         """Log best template similarity for watched Assets on `Wait too long` to diagnose graphics/DPI mismatches."""
@@ -187,6 +189,16 @@ class StuckAndClickMixin:
         if not reached_long:
             for button in self.stuck_long_wait_list:
                 if button in self.detect_record:
+                    return False
+
+            # A watched asset can be absent. Grant one extra window only on a real world loading screen.
+            image = getattr(self, 'image', None)
+            if not self._world_loading_waited and getattr(image, 'shape', ()) == (720, 1280, 3):
+                from assets.base.page.asset import LOADING_WORLD
+                if get_button(LOADING_WORLD).match(image):
+                    self._world_loading_waited = True
+                    self.stuck_timer.reset()
+                    logger.info('World still loading, allow one more wait interval')
                     return False
 
         show_function_call()

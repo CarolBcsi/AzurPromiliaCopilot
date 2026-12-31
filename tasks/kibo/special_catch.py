@@ -652,6 +652,8 @@ class SpecialKiboCatch(EliteWeaken):
     _special_read = None
     # Where she looked around last, and how often there
     _special_looked = None, 0
+    # Start and goal of a walk stopped by an obstacle on the latest approach.
+    _special_blocked_walk = None
     # Ways to its layer in this catch that did not lead to it, and if its figure was found on her arrow last
     _special_ways = 0
     _special_on_arrow = False
@@ -1967,6 +1969,7 @@ class SpecialKiboCatch(EliteWeaken):
         sides = set()
         placed = risen = backed = False
         gone_to = self._special_at is None
+        self._special_blocked_walk = None
         travelled = layered = False
         steep = ''
         cross = 0
@@ -2011,7 +2014,10 @@ class SpecialKiboCatch(EliteWeaken):
                         self.special_follower_away()
                     else:
                         gone_to = True
-                        self.goto(Waypoint(self._special_at, threshold=self.special_near_enough(), timeout=40))
+                        here, goal = self.minimap.position, self._special_at
+                        result = self.goto(Waypoint(goal, threshold=self.special_near_enough(), timeout=40))
+                        if result and result[-1] == 'stuck' and here is not None:
+                            self._special_blocked_walk = here, goal
                     continue
                 self._special_icon = self._special_ridden = None
                 marker, ride = self.special_search(ride=ride), False
@@ -3912,6 +3918,8 @@ class SpecialKiboCatch(EliteWeaken):
             marker = self.special_approach(sight.position if sight is not None else None)
             gone = rested = False
             fights = unsure = rounds = 0
+            blocked = None
+            stalls = 0
             while marker is None:
                 if self._special_limit is not None and self._special_limit.reached():
                     break
@@ -3920,6 +3928,20 @@ class SpecialKiboCatch(EliteWeaken):
                     return self.special_result(end, '')
                 if end or self._special_looked[1] >= SAME_LOOKS:
                     break
+                # A failed walk followed by a fruitless search can repeat even when mounting fails.
+                walk = self._special_blocked_walk
+                here, goal = self.minimap.position, self._special_at
+                if (walk is None or here is None or goal is None or distance(walk[0], here) >= WAY_METRES
+                        or distance(walk[1], goal) >= WAY_METRES):
+                    blocked, stalls = None, 0
+                else:
+                    if (blocked is None or distance(blocked[0], here) >= WAY_METRES
+                            or distance(blocked[1], goal) >= WAY_METRES):
+                        blocked, stalls = walk, 0
+                    stalls += 1
+                    if stalls >= SAME_LOOKS:
+                        logger.warning(f'Special kibo: {stalls} walks to {goal} stuck near {here}')
+                        break
                 rounds += 1
                 if self.is_special_hidden():
                     # A fight hides it
