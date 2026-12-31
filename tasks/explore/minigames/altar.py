@@ -278,11 +278,13 @@ def _covered_guard_progress(image, rows, goals):
     return repair_progress([corrected if r is band[0] else r for r in rows], goals)
 
 
-def _count(ui, wait=3.0, *, goals=(), completed=None, fresh=False):
+def _count(ui, wait=3.0, *, goals=(), completed=None, fresh=False, old=None):
     """
     Args:
         completed (set): Gets the indexes of the repaired children
-        fresh (bool): Right after the opening. One full reading of all the rows is better than none then
+        fresh (bool): Right after the opening. One reading of all three goals with their whole fractions is better than
+            none then
+        old (int): Before a repair. It is 「not yet」 while the time runs: the pillar is built first
 
     Returns:
         int | None: Repairs out of three, read twice
@@ -292,7 +294,7 @@ def _count(ui, wait=3.0, *, goals=(), completed=None, fresh=False):
     split = known_goals and goals == (
         OBJECTIVES['altar_organ_01'], OBJECTIVES['altar_organ_03'], OBJECTIVES['altar_organ_06'])
     reader = OCR_ALTAR_ROWS if individual else OCR_ALTAR_GOALS
-    previous = None
+    previous = whole = kept = None
     covered = 0
     # On a slow stream the entrance animation and one truncated 0/ left
     # just one clean read in three seconds. Still require two matching reads.
@@ -322,10 +324,13 @@ def _count(ui, wait=3.0, *, goals=(), completed=None, fresh=False):
             covered += 1
             if covered == 2 and hasattr(ui, 'joystick'):
                 ui.joystick.camera_turn(98.)
-                previous = None
+                previous = whole = None
                 # 00:02:02 (JP, 01-01) PL10202: 2/3 was read right after the turn, and the time was up
                 limit.reset()
                 continue
+        if now is not None and now == previous and now[0] == old:
+            kept = old
+            continue
         if now is not None and now == previous:
             if completed is not None:
                 completed.update(now[1])
@@ -334,11 +339,26 @@ def _count(ui, wait=3.0, *, goals=(), completed=None, fresh=False):
         # first read, yet it was dropped, the challenge taken for a fresh 0/3 and the finished guard child visited.
         if now is not None:
             previous = now
-    if fresh and individual and previous is not None:
+            fractions = Counter(title for title, _, limit, _ in _goal_rows(rows, goals_known=False) if limit == 1)
+            whole = now if fractions == Counter(goals) else None
+    if fresh and individual and whole is not None:
+        logger.info(f'T14: {whole[0]}/3 right after the opening, read once only')
         if completed is not None:
-            completed.update(previous[1])
-        return previous[0]
-    return None
+            completed.update(whole[1])
+        return whole[0]
+    # Something else read once at the very end is not the old count any more, nor sure
+    return kept if previous is None or previous[0] == old else None
+
+
+def _count_repaired(ui, before, goals):
+    """
+    00:40:56 (JP, 01-01) PL10202: 调查 pressed at the third pillar, the goal read 0/1 at +2.1 s and +3.0 s and the visit
+    was given up. It was 1/1 at +4.7 s.
+
+    Returns:
+        int | None: The count after a repair, up to 10 s later: `before` if it stayed, None if it can not be read
+    """
+    return _count(ui, wait=7.5, goals=goals, old=before)
 
 
 def _fraction_covered(rows):
@@ -1252,7 +1272,7 @@ def altar(ui, spec: MinigameSpec):
                        and ui._has_nav_context() and (not entered or before != 0))
         if resume_fire:
             logger.info('T14 pl=10200: fire state unknown on resume, checking only for repair')
-            if not _press(ui, pillar, REPAIR) or _count(ui, wait=5., goals=goals) != before + 1:
+            if not _press(ui, pillar, REPAIR) or _count_repaired(ui, before, goals) != before + 1:
                 return FAILED
             return DONE
         if len(child.objects) > 1:
@@ -1274,7 +1294,8 @@ def altar(ui, spec: MinigameSpec):
         # the visit gave up at 2/3. The guard and rotary signs repaired on 调查 too.
         repaired = (_interact_at_pillar(ui, child, pillar, REPAIR) or _investigate(ui, child, pillar)
                     or _investigate_round(ui, child, pillar))
-        if not repaired or _count(ui, wait=5., goals=goals) not in (before + 1, None):
+        # Without a row there the puzzle itself may have repaired it, its count came later
+        if _count_repaired(ui, before, goals) not in ((before + 1, None) if repaired else (before + 1,)):
             return FAILED
         return DONE
 

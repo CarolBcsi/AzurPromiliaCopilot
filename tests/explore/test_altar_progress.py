@@ -399,6 +399,49 @@ def test_10199_covered_guard_requires_two_full_independent_fractions(monkeypatch
     assert not ui.clicks
 
 
+def _reads(monkeypatch, ui, goals, order):
+    guard, bare, board = goals
+    reads = {'2': [_row(guard + '1/1'), _row(bare + '1/1'), _row(board + '0/1')],
+             '3': [_row(guard + '1/1'), _row(bare + '1/1'), _row(board + '1/1')],
+             '1': [_row(guard + '1/1'), _row(bare + '0/1'), _row(board + '0/1')],
+             # The '/1' of the last one is covered
+             's': [_row(guard + '1/1'), _row(bare + '1/1'), _row(board + '0')],
+             '?': [_row(guard + 'x')]}
+
+    def frames(skip_first, timeout):
+        ui.limit = timeout.limit
+        for ui.device.image in order:
+            yield None
+
+    ui.loop = frames
+    monkeypatch.setattr(altar, '_active', lambda _: True)
+    monkeypatch.setattr(altar.OCR_ALTAR_ROWS, 'detect_and_ocr', lambda image: reads[image])
+
+
+@pytest.mark.parametrize('order, count', [
+    # 01-01 00:40:58 on JP: twice the old count, then the pillar stood
+    ('2233', 3), ('22?33', 3), ('2222', 2), ('11', 1), ('2211', 1), ('223', None), ('???', None), ('3', None),
+])
+def test_after_a_repair_the_old_count_is_not_yet(monkeypatch, order, count):
+    ui = _ui(minigame_spec(10202))
+    goals = altar.repair_goals(minigame_spec(10202))
+    _reads(monkeypatch, ui, goals, order)
+    assert altar._count_repaired(ui, 2, goals) == count
+    assert ui.limit == 10
+
+
+@pytest.mark.parametrize('order, count', [
+    ('2', 2), ('?2?', 2), ('s', None), ('?s', None),
+    # The same count read twice
+    ('2s', 2), ('s2', 2), ('ss', 2), ('1s', None),
+])
+def test_a_single_reading_counts_with_every_fraction_whole(monkeypatch, order, count):
+    ui = _ui(minigame_spec(10202))
+    goals = altar.repair_goals(minigame_spec(10202))
+    _reads(monkeypatch, ui, goals, order)
+    assert altar._count(ui, goals=goals, fresh=True) == count
+
+
 def test_turning_the_camera_from_a_marker_gives_the_reading_its_time_again(monkeypatch):
     spec = minigame_spec(10202)
     ui = _ui(spec)
