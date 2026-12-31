@@ -15,7 +15,9 @@ The plan, like a player:
   only with coins above HomeTotem.CoinReserve plus the reserve of the shop. The coins of the orders are ~35000 a day
   net, the levels past 8 are years of them, the cap keeps them out.
 - a placed totem is found once by its 升级 row near the spot HomeBuild put it (config/<config>.totems.json), upgraded
-  from there later.
+  from there later. The homestead offers the rows of one building at a time, the one she walks up to: beside a totem
+  with her back to it the rows are those of the 订单板 behind it (JP 12-31, 20 spots around one). So the walks look for
+  the icon of the row on every frame, and where she stands she walks a step to each side.
 """
 import math
 import re
@@ -25,7 +27,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.home.totem.asset import TOTEM_CANCEL, TOTEM_UPGRADE
+from assets.home.totem.asset import TOTEM_CANCEL, TOTEM_ROW, TOTEM_UPGRADE
 from module.base.number import AMOUNT, scale
 from module.config.config_file import ConfigFile
 from module.ocr.keyword import names_of, normalize
@@ -35,6 +37,7 @@ from tasks.home.base import CoinOcr
 from tasks.home.place import PLACE_PITCH, PlaceMemory, place_areas, place_spots
 from tasks.home.purse import coins_seen, coins_shown, coins_spent
 from tasks.home.scene import SCENE_PLANE, HomeBuild
+from tasks.map.control.waypoint import MotionModel
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_5008
 from tasks.shop.keywords import Shop_200026
@@ -67,15 +70,27 @@ OCR_TOTEM_COINS = CoinOcr((1150, 26, 1250, 52), name='OCR_TOTEM_COINS')
 # Rings of spots around where HomeBuild put a totem, the ghost lands a few metres off the character (live: 6.4 m)
 SEARCH_RINGS = (0, 3, 6)
 SEARCH_STEPS = 8
-# Spots of the building areas a run walks at most looking for the totems placed (224 on two areas, ~10 s a spot)
-SURVEY_SPOTS = 80
+# Spots of the building areas a run walks at most looking for the totems placed (224 on two areas, ~14 s a spot)
+SURVEY_SPOTS = 60
 # Cells of the dense survey, ~2.8 m between the spots (616 on two areas)
 SURVEY_DENSE_PITCH = 5
+# Around a spot: a step to each corner and back, the ways between the spots cover the sides
+LOOK_TURNS = ((45, 1.2), (225, 2.4), (45, 1.2), (135, 1.2), (315, 2.4))
+# A totem known: from this far on every side straight at its spot, until she stands before it
+REACH_RADIUS = 1.7
+REACH_BEARINGS = (90, 270, 0, 180, 45, 225, 135, 315)
+REACH_PUSH = 2.4
+# Rows seen this close to a totem known are its rows
+SAME_TOTEM = 2
 # The cost of the first level of a totem
 TOTEM_FIRST_LEVEL = 10000
 # Seconds after a press of 升级 with nothing changed on the dialog until it counts as lost, and until the dialog is left
 PRESS_LOST = 5
 PRESS_WAIT = 15
+# Seconds the scene shows until the dialog counts as closed
+PRESS_CLOSED = 1
+# Seconds until a dialog that says the old level is opened again
+PRESS_AGAIN = 1.5
 
 
 def totem_goods():
@@ -158,9 +173,11 @@ class TotemRecord:
     """
     config/<config>.totems.json: where the totems stand and their levels, what is still to buy.
 
-        {"found": {"140002": [-20.6, -13.3, 1]}, "complete": false, "searched": [[-26.1, -9.9]], "surveyed": false}
+        {"found": {"140002": [-20.6, -13.3, 1]}, "complete": false, "searched": [[-26.1, -9.9]], "surveyed": false,
+         "facing": {"140002": 90}, "turned": true}
     complete: every totem bought; searched: spots walked looking for the totems; surveyed / dense: all the spots of the
-    survey / the dense survey walked
+    survey / the dense survey walked; facing: the bearing she looked at a totem with; turned: the spots were searched
+    with a look to every side, what was searched before (to 0.4.78) missed most and is searched again
     """
 
     def __init__(self, config):
@@ -174,6 +191,9 @@ class TotemRecord:
         self.surveyed = bool(data.get('surveyed', False))
         # the dense survey done too
         self.dense = bool(data.get('dense', False))
+        self.facing = {int(k): float(v) for k, v in data.get('facing', {}).items()}
+        if not data.get('turned'):
+            self.searched, self.surveyed, self.dense = [], False, False
 
     def levels(self):
         return {build: level for build, (_, _, level) in self.found.items()}
@@ -183,10 +203,130 @@ class TotemRecord:
             return
         self.file.save({'found': {str(k): list(v) for k, v in sorted(self.found.items())},
                         'complete': self.complete, 'searched': [list(s) for s in self.searched],
-                        'surveyed': self.surveyed, 'dense': self.dense})
+                        'surveyed': self.surveyed, 'dense': self.dense, 'turned': True,
+                        'facing': {str(k): v for k, v in sorted(self.facing.items())}})
+
+
+class TotemSeen(Exception):
+    """The row of a totem came up on the way"""
 
 
 class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
+    # Spots whose rows end no walk (totems known, a row that did not open), None: no walk looks for a row
+    _totem_passed = None
+
+    def map_screenshot(self):
+        stamp = super().map_screenshot()
+        if self._totem_passed is not None and self.appear(TOTEM_ROW):
+            here = self.minimap.position
+            if here is not None and all(math.dist(here, spot) > SAME_TOTEM for spot in self._totem_passed):
+                raise TotemSeen
+        return stamp
+
+    def totem_goto(self, spot, threshold, passed=None):
+        """
+        Args:
+            spot (tuple[float, float]):
+            threshold (float):
+            passed (list[tuple[float, float]] | None): Spots whose rows do not end the walk, None to look for no row
+
+        Returns:
+            str: 'arrive', 'seen' when she stands before a totem on the way, '' if not reached
+        """
+        self._totem_passed = passed
+        try:
+            return 'arrive' if self.world_goto(SCENE_PLANE, spot, threshold=threshold) else ''
+        except TotemSeen:
+            logger.info('The row of a totem on the way')
+            if self.nav_riding:
+                self.mount_set(False)
+            return 'seen'
+        finally:
+            self._totem_passed = None
+
+    def totem_step(self, toward, metres):
+        """
+        Walk some metres on foot, up to a totem in the way.
+
+        Args:
+            toward (float): Bearing
+            metres (float):
+
+        Returns:
+            bool: If the row of a totem shows
+        """
+        seconds = (metres - MotionModel.COAST_WALK) / MotionModel.WALK_SPEED + MotionModel.INPUT_LAG
+        with self.joystick:
+            self.joystick.steer(toward, run=False)
+            for _ in self.loop(timeout=max(seconds, self.FACE_WALK)):
+                if self.appear(TOTEM_ROW):
+                    break
+                self.joystick.check()
+                if not self.joystick.is_down:
+                    self.joystick.steer(toward, run=False)
+        # She coasts on after it, the rows come up a moment later
+        for _ in self.loop(timeout=self.FACE_STAND):
+            if self.appear(TOTEM_ROW):
+                return True
+        return False
+
+    def totem_look(self):
+        """
+        Look to every side of where she stands.
+
+        Returns:
+            tuple[int, int] | None: As totem_open()
+        """
+        if self.appear(TOTEM_ROW):
+            return self.totem_open()
+        for toward, metres in LOOK_TURNS:
+            if self.totem_step(toward, metres):
+                return self.totem_open()
+        return None
+
+    def totem_reach(self, record, build):
+        """
+        Walk up to a totem known and open its dialog: where and how she stood before it the last time, else from every
+        side straight at that spot.
+
+        Args:
+            record (TotemRecord):
+            build (int): home_building id
+
+        Returns:
+            tuple[int, int] | None: As totem_open()
+
+        Pages:
+            in: the homestead scene
+            out: the upgrade dialog, or the homestead scene
+        """
+        x, z, _ = record.found[build]
+        # After a level bought she stands before it
+        for walk in (False, True):
+            if walk and not self.totem_goto((x, z), threshold=1.2):
+                return None
+            read = self.totem_open() if self.appear(TOTEM_ROW) else None
+            if read is not None:
+                if read[0] == build:
+                    return read
+                self.totem_close()
+        facing = record.facing.get(build)
+        bearings = REACH_BEARINGS
+        if facing is not None:
+            bearings = [facing, *(b for b in bearings if abs((b - facing + 180) % 360 - 180) > 20)]
+        for toward in bearings:
+            side = math.radians(toward)
+            spot = x - REACH_RADIUS * math.sin(side), z - REACH_RADIUS * math.cos(side)
+            if not self.totem_goto(spot, threshold=0.7) or not self.totem_step(toward, REACH_PUSH):
+                continue
+            read = self.totem_open()
+            if read is not None:
+                if read[0] == build:
+                    record.facing[build] = toward
+                    return read
+                self.totem_close()
+        return None
+
     def totem_buy(self):
         """
         Buy the totems not bought yet at 闪亮奇珍, see the module docstring; they go to the 快捷栏, HomeBuild places
@@ -275,6 +415,35 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
                 self.click_interval(row, interval=2)
         return self.totem_dialog()
 
+    def totem_visit(self, record, spot, threshold):
+        """
+        Walk to a spot looking for totems on the way and around it.
+
+        Returns:
+            tuple[bool, int]: If the spot was reached, and the totems found
+        """
+        found = 0
+        passed = [(x, z) for x, z, _ in record.found.values()]
+        # Every totem on the way stops the walk once
+        for _ in range(4):
+            result = self.totem_goto(spot, threshold=threshold, passed=passed)
+            if not result:
+                return False, found
+            read = self.totem_open() if result == 'seen' else self.totem_look()
+            if read is None and result != 'seen':
+                return True, found
+            if read is not None and read[0] not in record.found:
+                self.totem_record(record, read)
+                found += 1
+            else:
+                self.totem_close()
+            here = self.world_position()
+            if here is not None:
+                passed.append(here[1])
+            if result != 'seen':
+                return True, found
+        return False, found
+
     def totem_search(self, record, center):
         """
         Walk rings around a spot where HomeBuild put a 1x1 building until a totem is in range, remember it.
@@ -282,21 +451,15 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         Returns:
             int: Totems found
         """
-        found = 0
         for radius in SEARCH_RINGS:
             steps = 1 if radius == 0 else SEARCH_STEPS
             for i in range(steps):
                 angle = 2 * math.pi * i / steps
                 spot = (center[0] + radius * math.cos(angle), center[1] + radius * math.sin(angle))
-                if not self.world_goto(SCENE_PLANE, spot, threshold=1.2):
-                    continue
-                read = self.totem_open()
-                if read is None:
-                    continue
-                self.totem_record(record, read)
-                found += 1
-                return found
-        return found
+                _, found = self.totem_visit(record, spot, threshold=1.2)
+                if found:
+                    return found
+        return 0
 
     def totem_record(self, record, read):
         """
@@ -316,13 +479,13 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
 
     def totem_survey(self, record, dense=False):
         """
-        Walk the 1x1 spots of the building areas (where HomeBuild puts a totem, the 升级 row shows within 3 m) until
+        Walk the 1x1 spots of the building areas (where HomeBuild puts a totem), with a look to every side, until
         every totem bought is found, a bounded number of spots a run, the spots seen are remembered.
 
         Args:
             record (TotemRecord):
-            dense (bool): The spots 4-5 m apart (False, 224) or ~2.8 m apart, walked to 0.8 m (True, 616): the row only
-                shows from the right side, an arrival 1.5 m off missed totems (12-21: 1 of 10 found on the first)
+            dense (bool): The spots 4-5 m apart (False, 224) or ~2.8 m apart, walked to 0.8 m (True, 616), for what the
+                first one missed
 
         Returns:
             int: Totems found
@@ -344,15 +507,10 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             record.searched.append(spot)
             if any(math.dist(spot, (x, z)) < 2 for x, z, _ in record.found.values()):
                 continue
-            if self.world_goto(SCENE_PLANE, spot, threshold=threshold):
+            reached, new = self.totem_visit(record, spot, threshold)
+            found += new
+            if reached:
                 position = spot
-                read = self.totem_open()
-                if read is not None:
-                    if read[0] in record.found:
-                        self.totem_close()
-                    else:
-                        self.totem_record(record, read)
-                        found += 1
             record.save()
         if not spots:
             if dense:
@@ -380,6 +538,7 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         """
         Buy one level: every press of 升级 buys the next one, so it is pressed once and the new level waited for. A
         second time only when a picture PRESS_LOST later shows the same totem, level, cost and coins, never a third.
+        The game closes the dialog when it took the press (JP 12-31, half a second later): opened again for the level.
 
         Args:
             build (int): home_building id, as read on the dialog like the others
@@ -388,7 +547,7 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             coins (int):
 
         Returns:
-            int | None: The level the dialog shows now, None if it was not seen to rise: the next run reads it
+            int | None: The level the dialog shows after it, None if it was not seen to rise: the next run reads it
 
         Pages:
             in: the upgrade dialog
@@ -396,12 +555,18 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
         """
         self.device.click(TOTEM_UPGRADE)
         lost = Timer(PRESS_LOST, count=5).start()
+        closed = Timer(PRESS_CLOSED, count=2).start()
         again = False
         for _ in self.loop(skip_first=False, timeout=PRESS_WAIT):
             if self.handle_reward():
                 continue
             if not self.appear(TOTEM_UPGRADE):
+                if not self.is_in_scene():
+                    closed.reset()
+                elif closed.reached():
+                    return self.totem_risen(build, level)
                 continue
+            closed.reset()
             read = parse_title(OCR_TOTEM_TITLE.ocr_single_line(self.device.image))
             if read is None:
                 continue
@@ -420,6 +585,25 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             logger.info('Nothing changed, the press was lost')
             self.device.click(TOTEM_UPGRADE)
             again = True
+        logger.warning(f'Totem {build} was not seen to rise from Lv{level}, the next run looks again')
+        return None
+
+    def totem_risen(self, build, level):
+        """
+        The dialog of a totem opened again after the press, to read only.
+
+        Returns:
+            int | None: As totem_press()
+        """
+        for _ in range(3):
+            read = self.totem_open()
+            if read is not None and read[0] == build and read[1] > level:
+                return read[1]
+            logger.info(f'Totem {build} Lv{level}: the dialog says {read} after the press')
+            self.totem_close()
+            # The server may be slow, the dialog is filled when it opens
+            for _ in self.loop(timeout=PRESS_AGAIN):
+                pass
         logger.warning(f'Totem {build} was not seen to rise from Lv{level}, the next run looks again')
         return None
 
@@ -461,12 +645,9 @@ class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
             build = step.node.build_id
             x, z, level = record.found[build]
             logger.hr(f'Totem upgrade {step.node.desc} Lv{level}', level=2)
-            if not self.world_goto(SCENE_PLANE, (x, z), threshold=1.2):
-                break
-            read = self.totem_open()
-            if read is None or read[0] != build:
-                logger.warning(f'The totem at ({x}, {z}) is {read}, not {build}')
-                self.totem_close()
+            read = self.totem_reach(record, build)
+            if read is None:
+                logger.warning(f'Totem {build} is not found at ({x}, {z})')
                 break
             level = read[1]
             cost = parse_cost(OCR_TOTEM_COST.ocr_single_line(self.device.image))
