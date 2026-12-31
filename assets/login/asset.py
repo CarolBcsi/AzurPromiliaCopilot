@@ -41,7 +41,9 @@ LOGIN_DOWNLOAD_RETRY = Asset(
         ),
     )
 )
-# Title page: the start label over an animated bright scene. JP: its white letters only, 0.79 to 0.96 on 41 pictures of
+# Title page: the start label over an animated bright scene. CN: its light glyph, 0.80 to 0.92 on 11 title pages (luma
+# 0.51 to 0.83, none reached 0.85: the start was tapped after the wait for a title without a label), 0.69 at most on
+# 19,000 other pictures. JP: its white letters only, 0.79 to 0.96 on 41 pictures of
 # the film, with the film behind them 0.51 to 0.93
 LOGIN_START = Asset(
     path=_path_, name='LOGIN_START',
@@ -49,7 +51,7 @@ LOGIN_START = Asset(
     match=Template.match_template_luma,
     template=lambda: (
         Template(
-            area=(560, 545, 693, 568), color=(228, 235, 197)
+            area=(560, 545, 693, 568), color=(228, 235, 197), match=Template.match_template_glyph, similarity=0.75
             # source='~4016a8a4eb7be1638db270a00f2f6a4f3dc7d93c2ef2f39c19aa7bc1f979b832.webp'
         ),
         Template(

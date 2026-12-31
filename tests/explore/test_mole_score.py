@@ -16,7 +16,7 @@ def _frame():
 
 
 @pytest.mark.parametrize('case', [
-    'separator', 'same', 'compression', 'digit', 'total', 'missing', 'expired', 'strike', 'jp', 'shape',
+    'separator', 'same', 'compression', 'digit', 'total', 'missing', 'expired', 'strike', 'shape',
 ])
 def test_search_reuses_only_an_unchanged_counter(monkeypatch, case):
     reader = Mock(return_value=(0, 10, 10))
@@ -35,8 +35,6 @@ def test_search_reuses_only_an_unchanged_counter(monkeypatch, case):
         image[125:135, x:x+5] = 254
     elif case == 'missing':
         image[111:152, 651:710] = 255
-    elif case == 'jp':
-        monkeypatch.setattr(mole, 'game_lang', lambda: 'jp')
     elif case == 'shape':
         image = image[:-1]
     reader.return_value = (1, 9, 10)
@@ -44,6 +42,17 @@ def test_search_reuses_only_an_unchanged_counter(monkeypatch, case):
     reuse = case in ('same', 'compression', 'separator')
     assert value == ((0, 10, 10) if reuse else (1, 9, 10))
     assert reader.call_count == (2 if reuse else 3)
+
+
+@pytest.mark.parametrize('lang', ['cn', 'jp'])
+@pytest.mark.parametrize('text,score', [
+    ('001110', (0, 10, 10)), ('021110', (2, 8, 10)), ('011115', (1, 14, 15)), ('02115', (2, 13, 15)),
+    ('00/08', (0, 8, 8)), ('10/10', (10, 0, 10)), ('111110', (11, -1, 10)), ('0110', (0, 0, 0)),
+])
+def test_the_slash_before_the_world_reads_as_ones_in_every_language(monkeypatch, lang, text, score):
+    """The slash has no panel behind it. JP 12-31, three rounds: 192 of 192 pictures gave no score."""
+    monkeypatch.setattr(mole, 'game_lang', lambda: lang)
+    assert mole.OCR_MOLE_GOAL.format_result(text) == (score if score[1] >= 0 else (0, 0, 0))
 
 
 @pytest.mark.parametrize('result', [(0, 0, 0), (1, 9, 10), (0, 8, 8), (0, 8, 10)])

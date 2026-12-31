@@ -208,3 +208,55 @@ def test_nodes_opened_leave_the_click_record(clock, monkeypatch):
         assert main.tech_walk()[1] == 0
     device.click(ClickButton((1230, 40, 1240, 50), name='MENU_BACK'))
     assert list(record.click_record) == ['MENU_BACK']
+
+
+class SimLearnt(SimDevice):
+    """习得成功 comes over the tree `after` seconds after the node was learnt and stays until the back key"""
+
+    def __init__(self, clock, after):
+        self.tree = image_load('collection/home/tech_tree.webp')
+        self.after = after
+        self.closed = 0
+        self.clock, self.since = clock, clock.perf_counter()
+        super().__init__(clock)
+
+    @property
+    def up(self):
+        return not self.closed and self.clock.perf_counter() - self.since >= self.after
+
+    def render(self):
+        return self.tree // 6 + 60 if self.up else self.tree
+
+    def on_key_back(self):
+        assert self.up, 'the back key leaves the tree when nothing is over it'
+        self.closed += 1
+
+
+@pytest.mark.parametrize('after,closed', [(0., 1), (.4, 1), (1.1, 1), (99., 0)])
+def test_the_page_of_a_learnt_node_is_closed_before_the_next_one(clock, monkeypatch, after, closed):
+    """12-28: 习得成功 stayed, the places of three more nodes were "not known", the points read as 0: 1 learnt of 4."""
+    from tasks.base import popup
+
+    device = SimLearnt(clock, after)
+    main = Home(Config('template', task='Home'), device=device)
+    device.screenshot()
+    monkeypatch.setattr(popup.OCR_EGG_OBTAINED_TITLE, 'ocr_single_line',
+                        lambda image: '习得成功' if image.mean() < 110 else '')
+    main.tech_learnt_close()
+    assert device.closed == closed
+    assert not device.up or closed == 0
+
+
+@pytest.mark.parametrize('title,back', [('习得成功', 1), ('習得成功', 1), ('获得!', 0), ('习得', 0), ('', 0)])
+def test_the_page_of_a_learnt_node_is_known_everywhere(clock, monkeypatch, title, back):
+    from tasks.base import popup
+
+    device = SimLearnt(clock, 0.)
+    main = Home(Config('template', task='Home'), device=device)
+    device.screenshot()
+    monkeypatch.setattr(popup.OCR_CLICK_BLANK, 'ocr_single_line', lambda image: '1')
+    monkeypatch.setattr(popup.OCR_EGG_OBTAINED_TITLE, 'ocr_single_line', lambda image: title)
+    monkeypatch.setattr(popup.OCR_EGG_OBTAINED_NAME, 'ocr_single_line', lambda image: '')
+    main.click_blank_timer.clear()
+    main.handle_click_blank()
+    assert device.closed == back

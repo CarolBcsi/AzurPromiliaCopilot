@@ -52,15 +52,16 @@ class MoleCounter(DigitCounter):
     def format_result(self, result):
         # MG_MOLE_TIMER already matched the slash. PL12055 and PL12056
         # read the two panel edges as "11" in 001110 and 001115.
-        if game_lang() == 'cn':
-            # PL20016: the translucent slash in 00/08 read as 1 in
-            # the evening and 11 in daylight. Keep both digits on each side.
-            # PL12056 22:13 at night: 02/15 read as 02115 on 35 frames in a row.
-            match = re.fullmatch(r'([0-9]{2})(?:11(08|10|15)|1(08|10|15))', result.replace(' ', ''))
-            if match:
-                current, total = int(match[1]), int(match[2] or match[3])
-                if current <= total:
-                    return current, total - current, total
+        # PL20016: the translucent slash in 00/08 read as 1 in
+        # the evening and 11 in daylight. Keep both digits on each side.
+        # PL12056 22:13 at night: 02/15 read as 02115 on 35 frames in a row.
+        # The panel is the same in Japanese: until 12-31 this was left to the Chinese game, and three rounds there
+        # (12056, 20267, 20505) read 192 of 192 pictures as nothing, the score stayed 0.
+        match = re.fullmatch(r'([0-9]{2})(?:11(08|10|15)|1(08|10|15))', result.replace(' ', ''))
+        if match:
+            current, total = int(match[1]), int(match[2] or match[3])
+            if current <= total:
+                return current, total - current, total
         return super().format_result(result)
 
 
@@ -89,7 +90,7 @@ class _MoleScore(StableDigits):
         return digits, strokes
 
     def current(self, image, now, score, goal, attempted):
-        if attempted or game_lang() != 'cn':
+        if attempted:
             self.clear()
             return OCR_MOLE_GOAL.ocr_single_line(image)
         result = self.read(image, now, lambda: OCR_MOLE_GOAL.ocr_single_line(image))

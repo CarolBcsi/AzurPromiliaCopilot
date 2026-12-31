@@ -13,11 +13,8 @@ weak base/page/MENU_BACK found on 145 pictures, 33 more by its glyph; 0.84 on pu
 weak chest/CHEST_INDICATOR on a flat scene like anything, 0.81: chest_indicators asks for contrast as well; 0.51 on sky
 weak combat/state/COMBAT_FIGHTING.jp found on 9 of 9 live pictures (12-30), 0.90 or more; 0.47 on sky, the same blue film
 weak daily/ROW_CLAIM.jp found on 6 pictures, none missed; 0.47 on purple
-weak event/sim/SIM_BACK found on 160 pictures
-weak explore/mole/MG_MOLE_GOAL found on 98 pictures by its glyph, 27 more than by its light; 0.06 on sky
 weak explore/mole/MG_MOLE_UNLOCKED found on 158 pictures; 0.17 on purple
 weak freebies/EVENT_TAB_DOT found on 17 pictures; 0.64 on sky
-weak home/hub/MENU_GOTO_HOME.2 found on 23 pictures, 2334 more by its glyph
 weak home/produce/PANEL_MATERIAL_STAR found on 661 pictures
 weak kibo/catch/LOCK_BONUS found on 12 pictures; 0.14 on sky
 weak kibo/catch/LOCK_BONUS.2 found on 14 pictures; 0.17 on sky
@@ -25,8 +22,6 @@ weak kibo/catch/LOCK_BONUS.3 found on 18 pictures; 0.18 on purple
 weak kibo/catch/RATE_SIGN with LOCK_BONUS beside it: 183 of 193 locks on 1480 pictures, no false one; 0.56 on sky
 weak kibo/catch/RATE_SIGN.jp with LOCK_BONUS beside it: 94 of 97 locks on 1124 pictures, the other 3 fading, no false one; 0.19 on sky
 weak kibo/catch/STARLINK_EXIT.2 found on 80 pictures
-weak kiboduel/DUEL_MAP_CHECK found on 6 pictures, 2 more by its glyph; 0.62 on purple
-weak map/control/FLY_DOWN found on 43 pictures; 0.14 on sky
 weak map/control/FLY_UP found on 43 pictures; 0.13 on sky
 weak story/STORY_NEXT found on 10 pictures, none missed; 0.26 on sky
 weak stroll/STROLL_SCAN found on 1468 pictures by its glyph, 21 more than by its light; 0.25 on sky
@@ -40,20 +35,43 @@ gap abyss/combat/ABYSS_APPROACH text with its own outline; 66 pictures from 0.79
 gap affinity/GIFT_PANEL_CHECK 11 pictures from 0.82 on, anything else up to 0.44
 gap base/page/LOADING_WORLD it fades; 15 pictures from 0.82 on, anything else up to 0.52
 gap base/popup/GET_REWARD 9 pictures from 0.95 on, anything else up to 0.30
+gap base/popup/GET_REWARD.jp 8 pictures of 5 places from 0.96 on, anything else up to 0.60
+gap battle_pass/CLAIM_ALL.jp 5 pictures of 3 places from 0.94 on, anything else up to 0.60
+gap combat/finish/CRISIS_MVP 4 pictures of 4 places from 0.97 on, anything else up to 0.60
 gap combat/state/COMBAT_APPROACH text with its own outline; 64 pictures from 0.85 on, anything else up to 0.51
 gap combat/state/COMBAT_CHEST_GOAL text with its own outline; 8 pictures from 0.81 on, anything else up to 0.36
+gap daily/ROW_GOTO.jp 6 pictures of 4 places from 0.90 on, anything else up to 0.69
+gap event/sim/SIM_BACK 238 pictures of 39 places from 0.85 on, anything else up to 0.72
+gap explore/MG_BOWLING_LEAVE 5 pictures of 4 places from 1.00 on, anything else up to 0.85
 gap explore/MG_SUBMAP_RESTART colored text with its own outline; 157 of 158 pictures from 0.52 on, anything else up to 0.45
+gap explore/mole/MG_MOLE_GOAL 330 pictures of 12 places from 0.79 on, anything else up to 0.60
+gap explore/race_result/MG_RACE_FAILED 6 pictures of 3 places from 0.84 on, anything else up to 0.60
+gap freebies/GET_SHOWCASE.jp 8 pictures of 5 places from 0.95 on, anything else up to 0.77
+gap freebies/MAIL_CHECK.jp 5 pictures of 3 places from 1.00 on, anything else up to 0.60
 gap grow/character/TEAM_BADGE_1.jp white ring and dark disc of its own; from 0.88 on, anything else up to 0.71
 gap grow/character/TEAM_BADGE_2.jp white ring and dark disc of its own; from 0.87 on, anything else up to 0.65
 gap grow/character/TEAM_BADGE_3 white ring and dark disc of its own; 33 pictures from 0.83 on, anything else up to 0.61
 gap grow/character/TEAM_BADGE_3.jp white ring and dark disc of its own; from 0.85 on, anything else up to 0.61
+gap home/hatch/HATCH_READY.jp 5 pictures of 3 places from 0.98 on, anything else up to 0.51
+gap home/hub/HARVEST_CLOSE the X of other panels is next; 6 pictures of 4 places from 0.99 on, anything else up to 0.81
+gap home/hub/MENU_GOTO_HOME.2 91 pictures of 34 places from 0.88 on, anything else up to 0.73
+gap home/scene/SCENE_CHECK.jp the Chinese name of the house is next; 13 pictures of 3 places from 0.93 on, anything else up to 0.78
 gap home/scene/SEED_SHOP_CHECK 14 pictures from 0.89 on, anything else up to 0.47
+gap kibo/catch/CATCH_NOTICE 14 pictures of 9 places from 0.87 on, anything else up to 0.60
+gap kibo/catch/STARLINK_SUCCESS.2 see-through and moving; 7 pictures of 7 places from 0.68 on, anything else up to 0.60
+gap kibo/catch/STARLINK_SUCCESS.3 see-through and moving; 8 pictures of 7 places from 0.67 on, anything else up to 0.60
+gap kiboduel/DUEL_EDIT.jp 25 pictures of 7 places from 0.89 on, anything else up to 0.60
+gap kiboduel/DUEL_MAP_CHECK the lower ones with a mask over the title; 20 pictures of 5 places from 0.87 on, anything else up to 0.82
+gap kiboduel/DUEL_SLOT_EMPTY 16 pictures of 5 places from 0.99 on, anything else up to 0.75
 gap map/bigmap/BIGMAP_PLANE_100000 50 pictures from 0.84 on, anything else up to 0.48
 gap map/bigmap/BIGMAP_PLANE_100000.jp 28 pictures from 0.91 on, anything else up to 0.67
 gap map/bigmap/BIGMAP_PLANE_101000 50 pictures from 0.64 on, anything else up to 0.40
 gap map/bigmap/BIGMAP_PLANE_200000 8 pictures from 0.76 on, anything else up to 0.58
+gap map/bigmap/BIGMAP_PLANE_HOME 13 pictures of 9 places from 0.89 on, anything else up to 0.60
+gap map/control/FLY_DOWN 448 pictures of 55 places from 0.81 on, anything else up to 0.60
 gap map/control/FOLLOWER_AWAY white with a soft shadow of its own; 2558 pictures from 0.82 on, anything else up to 0.58
 gap map/control/FOLLOWER_OUT white with a soft shadow of its own; 2558 pictures from 0.82 on, anything else up to 0.58
+gap story/quest/QUEST_PANEL_GOTO.jp 8 pictures of 5 places from 0.97 on, anything else up to 0.79
 gap team/KIBO_PICK_CHECK 16 pictures from 0.86 on, anything else up to 0.59
 gap trial/TRIAL_AUTO_EXIT 5 pictures from 0.85 on, anything else up to 0.46
 
@@ -72,18 +90,15 @@ once abyss/page/ABYSS_REWARDS_CHECK
 once abyss/page/ABYSS_TEAM_EMPTY
 once affinity/GIFT_PANEL_CHECK.2
 once base/page/LOADING_KIBO
-once base/popup/GET_REWARD.jp
-once base/popup/GUIDE_CARD_CHECK.2
+once base/popup/GUIDE_CARD_CHECK.2 no miss so far: the first one finds all 20 pictures from 0.90 on
 once base/popup/GUIDE_CARD_CHECK.jp
 once base/popup/GUIDE_CARD_CLOSE.jp
 once base/popup/KIBO_EXCHANGE_CLOSE
 once base/popup/PREMIUM_FURNITURE_CHECK
 once battle_pass/CLAIM_ALL
-once battle_pass/CLAIM_ALL.jp
 once battle_pass/LEVEL_UP
 once battle_pass/LEVEL_UP.jp
 once battle_pass/SEASON_START
-once combat/finish/CRISIS_MVP
 once combat/finish/CRISIS_STATISTICS.jp
 once combat/finish/MAIN_RESULT_AGAIN
 once combat/finish/MAIN_RESULT_AGAIN.jp
@@ -96,7 +111,6 @@ once combat/state/COMBAT_TAKEOVER
 once combat/state/COMBAT_TAKEOVER.jp the orange film of the game lies behind it; 0.60 on sky
 once daily/ROW_GOTO
 once daily/ROW_GOTO.2
-once daily/ROW_GOTO.jp
 once dungeon/page/DUNGEON_TAB_BOSS
 once dungeon/page/MAIN_QUEST_CARD_LOCK
 once dungeon/page/MAIN_QUEST_CHAPTER_LOCK
@@ -124,7 +138,6 @@ once event/sim/SIM_TEXT_BUTTON
 once event/sim/SIM_TRAIN_CHECK
 once event/sim/SIM_TRIAL_START.2
 once event/stage/EVENT_ROAD_CHECK.jp
-once explore/MG_BOWLING_LEAVE
 once explore/MG_BOWLING_TOP_DAY
 once explore/MG_BOWLING_TOP_NIGHT
 once explore/MG_CHALLENGE_COMPLETE
@@ -163,7 +176,6 @@ once explore/mole/MG_MOLE_RING.2
 once explore/pillow/MG_PILLOW_TITLE
 once explore/race/MG_RACE_SEED
 once explore/race_result/MG_RACE_CLEARED
-once explore/race_result/MG_RACE_FAILED
 once explore/race_result/MG_RACE_RESULT_EXIT
 once explore/race_result/MG_RACE_RESULT_EXIT.jp
 once explore/totem/MG_TOTEM_CHECK
@@ -174,9 +186,7 @@ once freebies/ACHIEVEMENT_CHECK.jp
 once freebies/ACHIEVEMENT_REWARD_CHECK
 once freebies/ACHIEVEMENT_REWARD_CHECK.jp
 once freebies/CODEX_REWARD
-once freebies/GET_SHOWCASE.jp
 once freebies/JOURNEY_CHECK.jp
-once freebies/MAIL_CHECK.jp
 once freebies/SIGNIN_CHECK
 once freebies/SURVEY_CHECK
 once grow/level/LEVEL_CHECK.jp
@@ -184,31 +194,21 @@ once home/farm/FARM_COLLECT
 once home/farm/FARM_COLLECT.jp
 once home/food/FOOD_CHECK.jp
 once home/food/FOOD_STAR
-once home/hatch/HATCH_READY.jp
-once home/hub/HARVEST_CLOSE
 once home/produce/FORGE_IDLE.jp
 once home/produce/PRODUCE_LOCKED
-once home/scene/SCENE_CHECK.jp
 once home/scene/SEED_SHOP_CHECK.jp
 once home/tech/TECH_CHECK
 once home/tech/TECH_CHECK.jp
-once kibo/catch/CATCH_NOTICE
 once kibo/catch/CATCH_NOTICE.jp
 once kibo/catch/LOCK_BONUS.jp
 once kibo/catch/LOCK_BONUS.jp.2
-once kibo/catch/STARLINK_SUCCESS.2
-once kibo/catch/STARLINK_SUCCESS.3
 once kibo/catch/STARLINK_SUCCESS.4
 once kibo_grow/FACTOR_NEW
 once kibo_grow/FACTOR_NEW.jp
 once kibo_grow/MUTATION_REPLACE
-once kiboduel/DUEL_EDIT.jp
 once kiboduel/DUEL_MAP_CHECK.2
-once kiboduel/DUEL_SLOT_EMPTY
-once login/LOGIN_START
 once login/LOGIN_START.jp
 once map/bigmap/BIGMAP_PLANE_200000.jp
-once map/bigmap/BIGMAP_PLANE_HOME
 once map/bigmap/BIGMAP_PLANE_HOME.jp
 once map/control/MOUNT_DASH
 once map/control/MOUNT_ROULETTE_CHECK.jp
@@ -218,7 +218,6 @@ once map/control/SNACK_BAG_CHECK.jp
 once shop/world/WORLD_SHOP_CHECK.3
 once story/STORY_SUMMARY_CHECK
 once story/quest/QUEST_PANEL_GOTO
-once story/quest/QUEST_PANEL_GOTO.jp
 once team/BADGE_3
 once training/TRAINING_HERO_CLEAR
 once training/TRAINING_HERO_CLEAR.2
@@ -569,7 +568,7 @@ scene tasks/explore/minigames/altar_marker.py
 scene tasks/explore/minigames/bowling.py
 scene tasks/explore/minigames/bowling_plan.py
 scene tasks/explore/minigames/bowling_view.py
-scene tasks/explore/minigames/camp_chest.py*3 linked_lid missed the ring of chains on the 4 pictures at night, no false one on 22; the saddle is right on 2436
+scene tasks/explore/minigames/camp_chest.py*4 the ring of chains is seen on 41 of 42 pictures of 4 places by day, at night, in wheat and in a cave (the other icon is below the view it takes), on none of 64 other chests; the saddle is right on 2436; _yellow_button not tried
 scene tasks/explore/minigames/camp_labels.py
 scene tasks/explore/minigames/camps.py*3
 scene tasks/explore/minigames/cloud_crossing.py
@@ -590,7 +589,7 @@ scene tasks/explore/minigames/escort.py
 scene tasks/explore/minigames/flower_music.py*3
 scene tasks/explore/minigames/kibo_link.py*3
 scene tasks/explore/minigames/marker.py*2
-scene tasks/explore/minigames/mole.py*4 no picture of the finished round to try _lit_stars on; the counter is right on 503 of 504 pictures of the game, the other one slides in
+scene tasks/explore/minigames/mole.py*4 _lit_stars right on 3 pictures with one star, two and three not seen; the counter is right on 503 of 504 pictures of the Chinese game and 205 of 205 of the Japanese one
 scene tasks/explore/minigames/monument.py*3
 scene tasks/explore/minigames/monument_fork.py
 scene tasks/explore/minigames/monument_gap.py
