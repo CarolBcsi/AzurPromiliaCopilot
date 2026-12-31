@@ -34,7 +34,7 @@ class Pair:
         self.stuck, self.pressed, self.walks = stuck, [], []
         self.minimap = SimpleNamespace(position=place, update=lambda *_a, **_k: self.fix())
         self.device = SimpleNamespace(image=None, click=lambda _button: self.press())
-        monkeypatch.setattr(monument, 'pillar_up', lambda _image: self.light())
+        monkeypatch.setattr(monument, 'pillar_up', lambda _image, **_kw: self.light())
         monkeypatch.setattr(monument, 'walk_pulse', self.turn)
         monkeypatch.setattr(runner, 'find_safe_interact_row',
                             lambda _image, keywords: ('按压', '按压') if self.offered() else None)
@@ -216,3 +216,16 @@ def test_a_walk_without_a_step_is_tried_once_more(ignored, moved, count):
     ui = SimpleNamespace(minimap=SimpleNamespace(position=(126.36, 277.68)), _mg_move_to=walk, is_in_main=lambda: True)
     assert _board(ui)._walk((126., 278.7, 187.665)) is (ignored < 2)
     assert len(walks) == count
+
+
+def test_what_glows_beside_the_pillar_ahead_does_not_count():
+    # 12-31 23:22:33 on JP: the pillar was down, an orange glow behind the buttons at the right
+    image = np.full((720, 1280, 3), 40, np.uint8)
+    image[420:560, 380:640] = 40, 120, 255
+    image[540:650, 930:1000] = 220, 120, 60
+    assert monument.pillar_up(image) is True
+    assert monument.pillar_up(image, ahead=True) is False
+    # And one that is up is up, whatever is blue at the left
+    image[420:560, 460:820] = 220, 120, 60
+    assert monument.pillar_up(image, ahead=True) is True
+    assert monument.pillar_up(np.zeros_like(image), ahead=True) is None
