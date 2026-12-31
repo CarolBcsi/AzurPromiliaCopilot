@@ -256,6 +256,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     # special kibo: it is not hit, whatever SpecialKibo.Unproven says (the owner's rule, 12-24). Until the plate of an
     # enemy of this task was read and attacked
     _field_turned = False
+    # If a scan for a special kibo right before this fight was cut or did not end: a fight without a boss begins with
+    # single hits, until a look WORD_SECONDS into it shows nothing doubtful
+    _field_scan_cut = False
     # time.time() of the first look at a fight in the last field_fight(), 0. without one
     _field_begun_at = 0.
     # When the last picture without any sign of a fight was taken
@@ -1260,6 +1263,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         locked = False
         # Until then nothing is hit beside a plate that is too young, only what is locked on afterwards
         young_until = 0.
+        # Single hits only, see _field_scan_cut
+        careful = boss is None and self._field_scan_cut
         start = time.time()
         idle = Timer(FIELD_END, count=3)
         engage = Timer(FIELD_ENGAGE, count=6).start()
@@ -1497,6 +1502,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 last_plates = plates
                 # A special kibo may be beside the fight and its word not there yet
                 young = boss is None and self.field_ages().image is self.device.image and self.field_ages().is_young()
+                if careful and fought and time.time() >= young_until and not (
+                        near or young or self.field_special_pending()):
+                    careful = False
+                    logger.info(f'Nothing doubtful on this look: skills and the ultimate from now on, '
+                                f'{time.time() - self._field_begun_at:.1f}s into the fight')
+                single = young or careful and boss is None
                 if boss is not None:
                     # The combo can fade while hits still land. Count small hits together on the bar shown.
                     progress = False
@@ -1648,7 +1659,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             break
                         continue
                     # By hand the controller swaps a low member itself
-                    if not manual and not young and self.field_switch(hp):
+                    if not manual and not single and self.field_switch(hp):
                         low_hp_streak = 0
                         continue
                     # Require >=2 consecutive low-HP frames (outside tag-in flash) before urgent swap/retreat;
@@ -1658,8 +1669,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         or now_hp - last_ctrl_switch_at < 1.6
                         or (manual and 'switch' in (self._control_pending or {}))
                     )
-                    if critical and low_hp_streak >= (YOUNG_LOW if young else 2) and not in_grace:
-                        if manual and not young and self.field_switch(hp, urgent=True):
+                    if critical and low_hp_streak >= (YOUNG_LOW if single else 2) and not in_grace:
+                        if manual and not single and self.field_switch(hp, urgent=True):
                             low_hp_streak = 0
                             urgent_grace.reset()
                             continue
@@ -1669,7 +1680,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             self.field_retreat()
                             result = 'retreat'
                             break
-                    if auto and young:
+                    if auto and single:
                         # Its skills reach what stands beside: a push of the joystick takes over
                         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
                     elif auto and catch_hp <= 0:
@@ -1728,7 +1739,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self._field_elite_left = False
                     if hold_burst:
                         act = self.control_step(bars, throttle=throttle, no_burst=True)
-                    elif young:
+                    elif single:
                         # Nothing that reaches beside the one that is locked on
                         act = self.control_step(bars, throttle=throttle, basic=True)
                     else:

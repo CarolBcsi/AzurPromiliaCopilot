@@ -411,6 +411,19 @@ class TestRun:
         # Not full yet and out of time: still due, the next turn
         assert [set(delay) for delay in stub.delays] == [{'target'}]
 
+    def test_time_over_on_the_second_round(self, stub):
+        """It went to all of them: AgainMinutes later as after a run of one round"""
+        stub.reads = [(full(3000), {}), (full(3000, **{'702': 3040}), {})]
+        stub.config.ParticleFarm.AgainMinutes = 45
+
+        def sweep(deadline):
+            stub.particle_all_gone, stub.particle_count = True, Counter(visits=2, won=1)
+            return 'time'
+
+        stub.particle_sweep = sweep
+        stub.run()
+        assert stub.delays == [{'minute': 45, 'server_update': True}]
+
     def test_unreadable_farms_once_a_day(self, stub):
         # no 元素石炉 in the homestead: nothing tells when it is enough
         swept = []

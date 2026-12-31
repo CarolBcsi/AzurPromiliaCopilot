@@ -102,6 +102,25 @@ def test_one_look_at_a_plate_costs_the_time_of_the_quiet(monkeypatch, clock, lin
         assert "begun by {'plate': 5." in text
 
 
+@pytest.mark.parametrize('plates, word, ends', [((), 0, 4), ((4,), 0, 5), ((), 9, 9)])
+def test_single_hits_after_a_scan_that_was_cut(monkeypatch, clock, lines, plates, word, ends):
+    """12-31 07:39: the first two inputs after a cut scan were the ultimate and a skill. A look every 0.5 s"""
+    monkeypatch.setattr(field.time, 'time', clock.perf_counter)
+    monkeypatch.setattr(field, 'enemy_bars', lambda image: [EnemyBar(600, 320, 40, 4)])
+    seen = {}
+    for cut in (True, False):
+        main = Fighter(clock, plates, True)
+        main._field_scan_cut, pressed = cut, seen.setdefault(cut, {})
+        main.field_special_pending = lambda: main.at < word
+        main.control_step = lambda bars, **kwargs: pressed.update({main.at: kwargs.get('basic', False)}) or 'attack'
+        main.field_fight()
+    assert not any(seen[False].values())
+    # Single hits for WORD_SECONDS, and on until a look without a plate that is not read or a word found beside it
+    assert seen[True] and all(basic is (at < ends) for at, basic in seen[True].items())
+    # She fights from the first look on that she would have
+    assert set(seen[True]) == set(seen[False])
+
+
 def test_a_search_beside_the_fight(monkeypatch, clock, lines):
     """Waited for before the first enemy fights, beside it afterwards, and no fight is over before the last one is"""
     monkeypatch.setattr(field.time, 'time', clock.perf_counter)

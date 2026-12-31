@@ -106,6 +106,7 @@ def test_none_while_one_counts(walk):
 def test_it_ends_as_one_beside_the_camp(walk, change):
     ui, log = walk()
     ui.goto(END)
+    assert not ui._field_scan_cut
     if change == 'old':
         at, *place = ui._particle_scan
         ui._particle_scan = at - farm.CLEAR_SECONDS - 1, *place
@@ -117,6 +118,11 @@ def test_it_ends_as_one_beside_the_camp(walk, change):
     ui.field_marker_sign = lambda start: None
     ui.particle_scan(CAMP)
     assert ui._particle_scan is None and not ui._particle_scan_off
+    # The fight after it begins with single hits. The next camp has a scan of its own, or none at all
+    assert ui._field_scan_cut
+    ui.special_seen_since = lambda: 1.
+    ui.particle_scan(CAMP)
+    assert not ui._field_scan_cut
 
 
 def test_a_sign_stops_the_way(walk):
