@@ -417,7 +417,7 @@ def mode_text(text, mode):
 
 
 # The big white numeral over the top of a stage card, from the top left of its label: where it is searched
-CARD_NUMERAL = (5, -300, 115, -225)
+CARD_NUMERAL = (5, -300, 115, -264)
 # Columns of the glyph of a numeral are separated by gaps: a bar of I is 4 to 6 px wide, the left arm of a V 8 or more
 CARD_NUMERAL_BRIGHT = 225
 CARD_NUMERAL_ARM = 8

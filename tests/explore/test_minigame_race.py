@@ -578,10 +578,15 @@ def test_t02_pl10048_drawer_open_before_prompt_needs_all_medals(monkeypatch, ope
     assert ui._mg_trigger_prompt.call_count == int(not open_on_arrival)
 
 
+@pytest.mark.parametrize('lang, down', [('cn', 124), ('jp', 200)])
 @pytest.mark.parametrize('pl', [10077, 12061])
 @pytest.mark.parametrize('bad', ['start', 'gold', 'silver', 'offset', 'other_course', None])
-def test_t02_flight_drawer_instructions_shift_both_medals_but_not_start(pl, bad):
+def test_t02_flight_drawer_instructions_shift_both_medals_but_not_start(request, pl, bad, lang, down):
     import numpy as np
+    from module.base.lang import set_game_lang
+
+    request.addfinalizer(lambda: set_game_lang('cn'))
+    set_game_lang(lang)
 
     ui = _ui()
     frame = np.zeros((720, 1280, 3), np.uint8)
@@ -593,7 +598,7 @@ def test_t02_flight_drawer_instructions_shift_both_medals_but_not_start(pl, bad)
             continue
         template = race.get_button(icon).templates[0]
         x, y, right, bottom = template.area
-        offset = 155 if bad == 'offset' and label == 'silver' else 124
+        offset = down + 31 * (bad == 'offset' and label == 'silver')
         frame[y+offset:bottom+offset, x:right] = template.image
     assert race._drawer(ui, course) is (bad is None)
     ui.device.click.assert_not_called()
