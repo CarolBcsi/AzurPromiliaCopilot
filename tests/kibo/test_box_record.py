@@ -315,7 +315,9 @@ class TestRelease:
 
     def test_affinity_does_not_go_down(self):
         assert kibo(0, affinity=1).marks_of(kibo(0, affinity=3)).affinity == 3
-        assert kibo(0, affinity=0).marks_of(kibo(0, affinity=3)).affinity == 0
+        # Not read this time: used is used, but 1 has to be read again
+        assert kibo(0, affinity=0).marks_of(kibo(0, affinity=3)).affinity == 3
+        assert kibo(0, affinity=0).marks_of(kibo(0, affinity=1)).affinity == 0
         assert kibo(0, affinity=1).marks_of(kibo(0, affinity=3, score=4999)).affinity == 1
 
 

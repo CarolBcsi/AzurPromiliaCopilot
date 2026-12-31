@@ -7,6 +7,7 @@ import re
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.kibo_grow.asset import ITEM_TIP
 from assets.planner.asset import BAG_SUB_1, BAG_SUB_2, BAG_SUB_3, BAG_SUB_4
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, Ocr
@@ -16,7 +17,7 @@ from tasks.base.page import page_bag
 from tasks.grow.keywords import ExpItem, RuneBox, RuneRecipe, TalentRune
 from tasks.item.icon import SCALE_BAG, ItemIcon, item_find_grid, item_icon
 from tasks.item.keywords import Item
-from tasks.item.tip import ItemTip
+from tasks.item.tip import TIP_CLOSE, ItemTip
 from tasks.planner.model import EXP, FRUIT, UNI, item_key
 
 # The viewport of the 道具 grid in 背包 ends at y=666; cells below clip their count bar (y=661..685)
@@ -197,6 +198,13 @@ class BagUni(ItemTip):
         if uni < UNI_ABBREVIATED:
             return uni, False
         exact = self.tip_count(BAG_UNI, '尤尼')
+        # A tip that came late lies over the bag still, a scan of the cards or materials would find none
+        for _ in self.loop():
+            if self.appear(ITEM_TIP):
+                self.click_interval(TIP_CLOSE, interval=2)
+                continue
+            if self.ui_page_appear(page_bag):
+                break
         if uni <= exact < uni + UNI_ABBREVIATED:
             return exact, False
         logger.info(f'尤尼: at least {uni}, the tip says {exact}')

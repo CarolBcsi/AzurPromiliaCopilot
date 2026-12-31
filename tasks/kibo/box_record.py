@@ -140,8 +140,8 @@ class BoxKibo:
         self.used, self.working, self.sign = old.used, old.working, old.sign
         same = self.score and self.score == old.score
         self.marked = old.marked if same else 0
-        if same and self.affinity:
-            # It does not go down: one that reads lower was misread, then or now
+        if same and (self.affinity or old.affinity > 1):
+            # It does not go down: one that reads lower was misread, then or now. Used before is used, read or not
             self.affinity = max(self.affinity, old.affinity)
         return self
 

@@ -106,6 +106,18 @@ class TestBagUni:
         assert main.bag_uni_read() == (1000000, True)
         assert not main.device.shown
 
+    def test_a_late_tip_is_closed(self, clock, monkeypatch):
+        """The tip opens when the wait for it is over: the scan of the bag comes after it is closed"""
+        main = DataUpdate(Config('template'), device=Bag(clock, 'planner/bag_sub_1.webp'))
+
+        def late(button, name):
+            main.device.shown = True
+            main.device.screenshot()
+            return 0
+        monkeypatch.setattr(main, 'tip_count', late)
+        assert main.bag_uni_read() == (1000000, True)
+        assert not main.device.shown and [button.name for button in main.device.clicks] == ['TIP_CLOSE']
+
     def test_jp_name_read_as_kanji(self, clock, monkeypatch):
         """OCR gives the kanji 二 for the kana ニ of the title, on every look (JP 12-31)"""
         monkeypatch.setattr(OCR_TIP_NAME, 'ocr_single_line', lambda image: 'ユ二')
