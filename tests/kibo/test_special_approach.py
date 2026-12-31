@@ -215,6 +215,10 @@ class Island(Ground):
     def contains(self, triangle, point):
         return triangle < len(self.heights) - 1 or distance(point, self.middle) <= self.radius
 
+    def _nearest_point(self, triangle, point):
+        way = max(distance(point, self.middle), .1)
+        return tuple(m + (p - m) * self.radius / way for m, p in zip(self.middle, point))
+
 
 @pytest.fixture(autouse=True)
 def on_the_minimap(monkeypatch):

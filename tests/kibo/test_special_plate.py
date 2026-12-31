@@ -790,6 +790,12 @@ class Walker(SpecialKiboCatch):
     def is_in_main(self):
         return True
 
+    def is_special_unproven(self):
+        return False
+
+    def special_lift_view(self, lifts=1.):
+        self.lifted = getattr(self, 'lifted', 0) + lifts
+
     def special_sign(self, seconds=1.2):
         self.shown = self.signs.pop(0) if len(self.signs) > 1 else self.signs[0]
         return self.shown
@@ -828,6 +834,7 @@ class Walker(SpecialKiboCatch):
 
 
 PLATE = SpecialPlate((640, 300), 36)
+MARKER = SpecialMarker((640, 300), 16)
 
 
 class TestApproach:
@@ -839,11 +846,28 @@ class TestApproach:
 
     def test_a_rock_between(self):
         # Nothing shows from here, 12 m from where it was seen: from the next side it does
-        main = Walker([None, None, None, PLATE])
+        main = Walker([None] * 7 + [PLATE])
         assert main.special_approach(position=(100., 112.)) is PLATE
-        assert len(main.walks) == 2
+        assert len(main.walks) == 2 and main.lifted == 0
         for spot in main.walks:
             assert np.hypot(spot[0] - 100, spot[1] - 112) == pytest.approx(special_catch.AROUND_METRES)
+
+    @pytest.mark.parametrize('look', range(4))
+    def test_it_flies_over_her(self, look):
+        """27-01-01 a 星彩火烈鹰 over its nest: seen in the lifted view, and star-link from farther off"""
+        main = Walker([None] * (2 + look) + [PLATE, None, None, None, None, None, None])
+        assert main.special_approach(position=(100., 104.)) is PLATE
+        assert main.walks == ['goto'] and main._special_off and main.lifted == 0
+        # Seen from there: its sign as it is there
+        main = Walker([None, None, PLATE, MARKER])
+        assert main.special_approach(position=(100., 104.)) is MARKER
+
+    def test_it_stands_farther_on(self):
+        """In the lifted view its marker shows, 34 m off: she does not go off a place where it is not"""
+        far = SpecialMarker((640, 300), 34)
+        main = Walker([None, None, far, far, SpecialMarker((640, 300), 9)])
+        main.special_approach(position=(100., 104.))
+        assert not main._special_off
 
     def test_not_here(self):
         main = Walker([None])
