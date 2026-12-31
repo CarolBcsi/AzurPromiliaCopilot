@@ -255,4 +255,4 @@ def test_a_pillar_that_is_down_with_the_one_behind_her_still_up():
     image = np.full((720, 1280, 3), 60, np.uint8)
     image[455:535, 440:760] = 60, 130, 250
     image[545:690, 420:920] = 250, 130, 70
-    assert monument.pillar_up(image) is True and monument.pillar_up(image, monument.TWIN_BOTTOM) is False
+    assert monument.pillar_up(image) is True and monument.pillar_up(image, ahead=True) is False

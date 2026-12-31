@@ -131,29 +131,37 @@ def outlined_object(image, count=1):
     return PRESS[0] if length >= OUTLINE_LEAST else None
 
 
-# Between two pillars, turned to the one, the other one fills the picture from here down
-TWIN_BOTTOM = 540
+# The pair of 10215 with the view turned to the one pillar, px in the middle of the screen on 9 films of JP: down it
+# has 5400 of blue or more, up 1050 at most, whatever else is orange there: the other one before the camera (12-31
+# 22:01, and CN 09:32), a glow behind the buttons (23:22), the low sun on the wet floor (23:53, paler than a pillar)
+AHEAD_BLUE = 3500
 
 
-def pillar_up(image, bottom=650, ahead=False):
+def pillar_up(image, ahead=False):
     """
     The same 按压 row is present in both states. Check the lit surface by the player's feet.
 
     Args:
         image: Screenshot, RGB
-        bottom (int): Where the area ends. TWIN_BOTTOM leaves out what is between her and the camera
-        ahead (bool): If the view is turned to the pillar, so that only the middle of the screen is its own. 10215 JP
-            12-31 23:22:33: it was down, 6000 px of blue there, and 3700 px of orange at the right made it 「up」
+        ahead (bool): If the view is turned to one pillar of the pair of 10215. Only the middle of the screen is its own
+            then, see AHEAD_BLUE
     """
-    hsv = cv2.cvtColor(image[385:bottom, 280:1000], cv2.COLOR_RGB2HSV)
+    hsv = cv2.cvtColor(image[385:650, 280:1000], cv2.COLOR_RGB2HSV)
     orange = cv2.inRange(hsv, (3, 86, 150), (32, 255, 255))
     # The lowered pillar glows at V 250+. Dusk and night floors are blue too, at V 180-240: PL20388 08:04
     # read the raised pillar under the character as lowered (blue 17k vs orange 9k px) and never pressed it.
     blue = cv2.inRange(hsv, (94, 68, 235), (132, 255, 255))
+    if ahead:
+        # The other one fills the picture below, if it is the one before the camera
+        strong = cv2.inRange(hsv[:155], (3, 130, 150), (32, 255, 255))
+        up, down, strong = (cv2.countNonZero(mask[:, 180:540]) for mask in (orange, blue, strong))
+        if down >= AHEAD_BLUE and down > 2 * strong:
+            return False
+        return True if up >= AHEAD_BLUE and up > 2 * down else None
     # Approaching from the side can put the pillar to either side of the character.
     # Do not let a blue skill effect on the opposite side cancel an orange pillar.
     for mask, other, state in ((orange, blue, True), (blue, orange, False)):
-        for start in ((180,) if ahead else (0, 180, 360)):
+        for start in (0, 180, 360):
             area = slice(start, start + 360)
             pixels = cv2.countNonZero(mask[:, area])
             if pixels >= 3500 and pixels > 2 * cv2.countNonZero(other[:, area]):
@@ -419,9 +427,7 @@ class MonumentSquare:
         self.solved = 0
         # Rows of JP on the last look that are the same for tablets and pillars
         self.same_rows = 0
-        # If another pillar stands between her and the camera
-        self.twin_behind = False
-        # If the view was turned to the pillar that is to be raised
+        # If the view was turned to the pillar, one of a pair
         self.ahead = False
         # The fixed enemy group by the board was beaten in this run.
         self.quiet = False
@@ -790,8 +796,6 @@ class MonumentSquare:
     def _pillar_state(self, point):
         if self._check_ring(point) and _night_pillar(self.ui.device.image) is True:
             return True
-        if self.twin_behind:
-            return pillar_up(self.ui.device.image, TWIN_BOTTOM)
         return pillar_up(self.ui.device.image, **({'ahead': True} if self.ahead else {}))
 
     def _inspect_object(self, target, actions, *, before=None):
@@ -990,8 +994,42 @@ class MonumentSquare:
         walk_pulse(self.ui.device, heading, 90)
         self.ui._mg_settle(.5)
 
+    def _two_rows(self):
+        """If two pillars offer 按压, on two looks"""
+        from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+        previous = None
+        for _ in self.ui.loop(skip_first=False, timeout=Timer(2., count=3)):
+            count = sum(bool(row_word(row.ocr_text.strip(), PRESS))
+                        for row in OCR_MG_INTERACT.detect_and_ocr(self.ui.device.image))
+            if count and count == previous:
+                return count > 1
+            previous = count
+        return False
+
+    def _away_from_twin(self, point, twin):
+        """
+        10215 JP 12-31 23:53:15: 1.5 m from the first pillar and 3.4 m from the second both rows were there, the upper
+        one was that of the second. To the side of the pillar where the other one is out of reach.
+
+        Returns:
+            bool: If only one row is left there
+        """
+        dist = math.dist(point[:2], twin[:2])
+        far = tuple(a + (a - b) * 1.75 / dist for a, b in zip(point[:2], twin[:2])) + (point[2],)
+        logger.info(f'T13 pl={self.spec.id}: two pillars offer a row at {self.ui.minimap.position}, '
+                    f'to {far[:2]}')
+        for via in (*round_pillar(self.ui.minimap.position, point, far, [*self.tablets, *self.raised - {point}]), far):
+            walked = self._walk(via, threshold=.5)
+        here = self.ui.minimap.position
+        if here is None or not walked and not 1.05 <= math.dist(here, point[:2]) <= 2.3:
+            return False
+        self._face(point)
+        self.ui.camera_set(bearing(here, point), threshold=20)
+        return not self._two_rows()
+
     def _toggle(self, point):
-        self.twin_behind = self.ahead = False
+        self.ahead = False
         # PL10173 opens the board while standing directly behind the tablet. Going
         # straight to the first pillar stalls against it, even with an automatic jump.
         west = self._west_switch(point)
@@ -1043,9 +1081,10 @@ class MonumentSquare:
                     return False
                 # Which of them is up is read off the screen
                 self.ui.camera_set(bearing(here, point), threshold=20)
-                self.ahead = not before
         else:
             arrived = self._walk(point, threshold=1.5)
+        if arrived and twins and self._two_rows() and not self._away_from_twin(point, twins[0]):
+            return False
         if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
                 if self.spec.id == 20388 and before:
@@ -1077,7 +1116,7 @@ class MonumentSquare:
                 return False
             self.switch_seen = False
             self.ui._mg_settle(1.0)
-            self.twin_behind = False
+            self.ahead = bool(stance and twins and not before)
             for turn in ((False, True) if stance or plain else (False,)):
                 if turn and self.ui.minimap.position is not None:
                     # PL20388 11:59:34: the camera looked north, away from the pillar, and the raised orange top came
@@ -1086,10 +1125,7 @@ class MonumentSquare:
                     # 12-27 10:05:07 PL10215: the same for a pillar pressed down, 76 degrees to the left of the view.
                     here = self.ui.minimap.position
                     self.ui.camera_set(bearing(here, point), threshold=20)
-                    # 10202 JP 12-31 22:01, and CN 09:32: the first pillar of 10215 was down, but the second one, still
-                    # up, was before it on the screen. It read as up, and was raised again by a second press
-                    self.twin_behind = any(abs(angle_diff(bearing(here, point), bearing(here, t))) > 120
-                                           for t in self._twins(point))
+                    self.ahead = bool(twins)
                 if self._read_switch(point, before, side_light, check_light):
                     return True
             if not again or not self.ui.is_in_main() or not self._active():
