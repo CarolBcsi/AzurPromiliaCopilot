@@ -11,7 +11,7 @@ from tasks.crisis.crisis import Crisis
 from tasks.freebies.shop import SHOP_TAB
 from tasks.kibo.keywords import StarlinkCardKind
 from tasks.kibo.stock import BAG_GRID_AREA, CardStockRecord, scan_bag_cards
-from tasks.planner.stock import OCR_BAG_UNI
+from tasks.planner.stock import BagUni
 from tasks.shop.ui import PriceBarOcr
 from tasks.weekly.weekly import Weekly
 
@@ -36,10 +36,10 @@ def has_shop_crystal_icon(image):
     return int(red.sum()) >= SHOP_CRYSTAL_ICON_RED_MIN
 
 
-class DataUpdate(Weekly, Crisis):
+class DataUpdate(Weekly, Crisis, BagUni):
     def bag_uni_get(self, skip_first_screenshot=True):
         """
-        Read 尤尼 from the top right of 背包 and write it to the dashboard.
+        Read 尤尼 in 背包 and write it to the dashboard, as a lower bound if the page did not tell the whole number.
 
         Returns:
             int: uni, 0 if not readable: the dashboard keeps its last value
@@ -47,17 +47,14 @@ class DataUpdate(Weekly, Crisis):
         Pages:
             in: page_bag
         """
-        uni = 0
-        for _ in self.loop(skip_first=skip_first_screenshot, timeout=2):
-            # The pill fades in with the page
-            uni = OCR_BAG_UNI.ocr_single_line(self.device.image)
-            if uni > 0:
-                break
-        logger.attr('Uni', uni)
+        uni, least = self.bag_uni_read(skip_first_screenshot)
+        logger.attr('Uni', f'{"at least " if least else ""}{uni}')
         if not uni:
             logger.warning('Uni of the bag not readable, the dashboard keeps the last one')
             return 0
-        self.config.Uni.set(uni)
+        with self.config.batch_set():
+            self.config.Uni.set(uni)
+            self.config.Uni.AtLeast = least
         return uni
 
     def shop_crystal_get(self, skip_first_screenshot=True):

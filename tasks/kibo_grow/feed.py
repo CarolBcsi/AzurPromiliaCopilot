@@ -1,6 +1,6 @@
 """
-What KiboGrow and its 潜能训练 read alike: the kibo on 奇波喂食, the list of its fruits, the tip of a material, a kibo
-of 奇波小屋 by its score.
+What KiboGrow and its 潜能训练 read alike: the kibo on 奇波喂食, the list of its fruits, a kibo of 奇波小屋
+by its score.
 """
 from collections import namedtuple
 from typing import Iterable, List
@@ -11,22 +11,18 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_BACK
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.grow.kibo.asset import FEED_BUTTON, FEED_CHECK, FEED_CONFIRM, FRUIT_MINUS
-from assets.kibo_grow.asset import ITEM_TIP
 from module.base.button import ClickButton
 from module.base.lang import game_lang
-from module.base.words import new_kanji, variants
+from module.base.words import new_kanji
 from module.exception import GameStuckError
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.grow.kibo import OCR_FEED_LEVEL, GrowKibo, kibo_by_label
+from tasks.item.tip import ItemTip, cjk
 from tasks.kibo.box_inspector import kibo_panel_score, kibo_slot_is_selected
 
 # 奇波喂食: score of the kibo
 OCR_FEED_SCORE = Digit((942, 142, 1002, 164), name='OCR_FEED_SCORE')
-# Item tip: 拥有数量 and its title (尤尼)
-OCR_TIP_COUNT = Digit((164, 207, 320, 229), name='OCR_TIP_COUNT')
-OCR_TIP_NAME = Ocr((524, 212, 760, 246), name='OCR_TIP_NAME')
-TIP_CLOSE = ClickButton((1138, 186, 1174, 222), name='TIP_CLOSE')
 # 奇波小屋: the selected kibo's name
 OCR_BOX_NAME = Ocr((840, 102, 1010, 128), name='OCR_BOX_NAME')
 # Box grid 6 x 5, the score under each kibo
@@ -46,14 +42,6 @@ CARD_HEIGHT = 106
 
 # name: as name_key() has it. x, y: the upper left corner. text: the lines of the effect
 FruitCard = namedtuple('FruitCard', ('name', 'x', 'y', 'text'))
-
-
-def cjk(text):
-    """Text of a label without the icons OCR reads around it: CJK, the kana of a JP name and the dot of 好胜·优良."""
-    for dot in '.・-—一':
-        if dot != '一':
-            text = (text or '').replace(dot, '·')
-    return ''.join(c for c in (text or '') if '一' <= c <= '鿿' or '぀' <= c <= 'ヿ' or c in '·々')
 
 
 def name_key(text):
@@ -78,7 +66,7 @@ def cards_same(now, last) -> bool:
         a._replace(y=b.y) == b and abs(a.y - b.y) <= 2 for a, b in zip(now, last))
 
 
-class KiboFeed(GrowKibo):
+class KiboFeed(GrowKibo, ItemTip):
     # 异色 or 星彩 if the name of the kibo last read on 奇波喂食 says so
     feed_look = ''
 
@@ -221,62 +209,6 @@ class KiboFeed(GrowKibo):
         image = self.device.image
         species, self.feed_look = self.feed_label()
         return species, OCR_FEED_LEVEL.ocr_single_line(image), OCR_FEED_SCORE.ocr_single_line(image)
-
-    def tip_parse(self, name):
-        """
-        Returns:
-            int: Owned count of the item tip on the current screenshot, 0 if it is not `name` or not read
-        """
-        image = self.device.image
-        if cjk(OCR_TIP_NAME.ocr_single_line(image)) not in variants(name):
-            return 0
-        return OCR_TIP_COUNT.ocr_single_line(image)
-
-    def tip_count(self, button, name):
-        """
-        Owned count of the material behind `button`, from its item tip, if the tip is `name`.
-
-        Returns:
-            int: 0 if it is another item or not read
-        """
-        return self.tip_look(button, lambda: self.tip_parse(name)) or 0
-
-    def tip_name(self, button):
-        """
-        Returns:
-            str: Name of the material behind `button`, from its item tip, '' if there is none or it is not read
-        """
-        return self.tip_look(button, lambda: cjk(OCR_TIP_NAME.ocr_single_line(self.device.image))) or ''
-
-    def tip_look(self, button, read):
-        """
-        Open the item tip behind `button` and close it.
-
-        Args:
-            button (ClickButton):
-            read (Callable): Reads the tip on the current screenshot
-
-        Returns:
-            What it read twice in a row, None without a tip or if it did not
-        """
-        count, looks, done = None, [], False
-        # A tap between two icons opens nothing
-        for _ in self.loop(timeout=6):
-            if self.appear(ITEM_TIP):
-                if not done:
-                    looks.append(read())
-                    # The tip fades in: what two looks in a row say
-                    if looks[-2:] == [looks[-1]] * 2:
-                        count = looks[-1]
-                    elif len(looks) < 6:
-                        continue
-                    done = True
-                self.click_interval(TIP_CLOSE, interval=2)
-                continue
-            if done:
-                break
-            self.click_interval(button, interval=3)
-        return count
 
     # (row, col) of the kibo box_select() went to
     box_cell = None

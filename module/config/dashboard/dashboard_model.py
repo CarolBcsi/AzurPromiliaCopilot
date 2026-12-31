@@ -54,7 +54,7 @@ class Crystal(a.DashboardAmount):
 
 
 class Uni(a.DashboardAmount):
-    pass
+    AtLeast: bool = False
 
 
 class Potion(a.DashboardAmount):

@@ -103,9 +103,18 @@
   },
   "Uni": {
     "_info": {
-      "zh-CN": {"name": "尤尼", "help": ""},
-      "en-US": {"name": "Uni", "help": ""},
-      "ja-JP": {"name": "ユニ", "help": ""}
+      "zh-CN": {
+        "name": "尤尼",
+        "help": "在背包里读到的数。一百万以上背包只显示缩写（1m），会点开尤尼的详情读准数；万一没读到，就是「至少有这么多」"
+      },
+      "en-US": {
+        "name": "Uni",
+        "help": "As read in the bag. Above a million the bag only shows a short form (1m), so the details of the coin are opened for the whole number. If that fails, it is the least there is"
+      },
+      "ja-JP": {
+        "name": "ユニ",
+        "help": "バッグで読み取った数です。100万以上はバッグに省略表示（1m）しか出ないため、ユニの詳細を開いて正確な数を読み取ります。読み取れなかった場合は「少なくともこれだけある」という数になります。"
+      }
     }
   },
   "Potion": {

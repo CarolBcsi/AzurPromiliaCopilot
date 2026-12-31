@@ -34,5 +34,5 @@ tasks/explore/minigames/totem.py::standing_tower::拆除祖赞卡之梯
 tasks/explore/minigames/totem_demolish.py::demolish::拆除祖赞卡之梯
 tasks/explore/minigames/wumi_shuffle.py::crate_prompt::藏在这里?
 tasks/freebies/pami.py::PamiLetterReward.pami_check_shiny_sightings::什么也没有
-tasks/kibo_grow/feed.py::cjk::.・-—一
+tasks/item/tip.py::cjk::.・-—一
 tasks/tool/team_picker.py::label_busy::家园

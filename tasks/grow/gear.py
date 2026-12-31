@@ -25,7 +25,7 @@ from tasks.grow.character import OCR_UNI, POPUP_BLANK
 from tasks.grow.keywords import TalentRune
 from tasks.grow.soul import EQUIP_TAB, REPLACE_LEFT, REPLACE_LIMIT, REPLACE_OPEN, GrowSoul
 from tasks.planner.model import UNI, item_text
-from tasks.planner.stock import OcrBagUni
+from tasks.planner.stock import UNI_ABBREVIATED, OcrBagUni
 
 
 # 临阶预览: the rule below the rank, a row of one grey (168 to 170) from x 342 to 938 on the light page (225 and more).
@@ -99,8 +99,6 @@ OCR_STAR_OWNED = OcrBagUni((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
 OCR_STAR_RUNES = Ocr((250, 272, 1030, 305), name='OCR_STAR_RUNES')
 STAR_RUNES_AREA = ClickButton((250, 272, 1030, 305), name='STAR_RUNES_AREA')
 OCR_STAR_BUTTON = Ocr((1015, 605, 1130, 633), name='OCR_STAR_BUTTON')
-# From here on the pill of the 尤尼 owned is abbreviated and says only how many there are at least: '1m' for 1,254,560
-UNI_ABBREVIATED = 1_000_000
 # Taps on 强化 for one level: the second one only after a page that says the first did nothing, see gear_level_buy()
 GEAR_TAPS = 2
 # 临阶预览: the rank and the next one ("Lv.1 >> Lv.2"), the 尤尼 on its button, the 尤尼 owned

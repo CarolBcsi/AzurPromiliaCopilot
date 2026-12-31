@@ -76,10 +76,14 @@ Crystal:
   parent: DashboardAmount
   dashboard_color: "#c98df5"
 
-# 尤尼
+# 尤尼. AtLeast: the bag told only a lower bound, 1m
 Uni:
   parent: DashboardAmount
   dashboard_color: "#b9c2cc"
+  args:
+    AtLeast:
+      hide: true
+      value: false
 
 # 原初水滴, the stamina potion
 Potion:

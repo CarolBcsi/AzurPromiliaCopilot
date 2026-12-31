@@ -14,7 +14,8 @@ from module.base.lang import set_game_lang
 from module.config.config import Config
 from tasks.kibo_grow import feed, grow
 from tasks.kibo.box_inspector import KiboBoxInspector
-from tasks.kibo_grow.feed import OCR_BOX_NAME, OCR_TIP_COUNT, OCR_TIP_NAME, cjk
+from tasks.item.tip import OCR_TIP_COUNT, OCR_TIP_NAME, cjk
+from tasks.kibo_grow.feed import OCR_BOX_NAME
 from tasks.kibo_grow.grow import (
     OCR_MUTATION_CHARGES, OCR_MUTATION_FACTOR, OCR_MUTATION_NEW, OCR_MUTATION_OLD, OCR_POPUP_TEXT, OCR_VEIN_STAGE,
     KiboGrow)

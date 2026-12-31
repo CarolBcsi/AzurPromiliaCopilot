@@ -33,6 +33,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
 from tasks.grow.keywords import GrowLine
+from tasks.item.tip import TIP_CLOSE
 from tasks.kibo.box import KiboBox, species_named
 from tasks.kibo.box_inspector import (
     RELEASE_PAGE_OK, kibo_factor_chip, kibo_factor_names, kibo_gold_pixels, kibo_parse_stat_grade, kibo_score_bars,
@@ -45,7 +46,7 @@ from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import ATTR_NAME, STAT_ATTR
 from tasks.kibo_planner.model import kibo_plan_load
 
-from .feed import TIP_CLOSE, KiboFeed
+from .feed import KiboFeed
 from .plan import GrowLog
 from .train import (
     TrainPick, TrainRules, as_caught, kibo_mark, kibo_named, named_check, not_read, partner_houses, partner_stays,
