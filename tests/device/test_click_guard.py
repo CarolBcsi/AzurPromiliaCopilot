@@ -799,7 +799,7 @@ class TestHome:
             assert home.tech_learn_node(SimpleNamespace(cn='采矿减耗I'))
 
     def test_nodes_that_do_not_open(self, home, monkeypatch):
-        """A red dot on what is no node, looked at twice a walk"""
+        """A node whose panel does not come"""
         from tasks.home import tech as module
         dot = ClickButton((612, 367, 622, 377), name='TECH_NODE_612_367')
 
@@ -809,15 +809,10 @@ class TestHome:
             home.device.click(module.TECH_PANEL_CLOSE)
             home.device.click(module.TECH_PANEL_CLOSE)
 
-        monkeypatch.setattr(home, 'tech_place', lambda tab, offset: True)
-        monkeypatch.setattr(home, 'tech_tab_selected', lambda tab: tab == 2)
-        monkeypatch.setattr(home, 'tech_tab_dot', lambda tab: tab == 2)
-        monkeypatch.setattr(home, 'tech_dots', lambda: [dot])
         monkeypatch.setattr(home, 'tech_open', tech_open)
-        monkeypatch.setattr(module.TECH_DRAG, 'offset', None)
-        monkeypatch.setattr(module.TECH_DRAG, 'drag', lambda main: False)
+        monkeypatch.setattr(home, 'tech_panel_close', lambda: None)
         for _ in range(8):
-            assert home.tech_walk() == ({}, 0)
+            assert not home.tech_learn(SimpleNamespace(cn='意外收获II'), dot)
 
     def test_eggs(self, clock, monkeypatch):
         """Hatcheries with four eggs each, the panel selects the next one: 完成孵化 and the page of the kibo, in turn"""

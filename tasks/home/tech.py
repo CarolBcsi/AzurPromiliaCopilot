@@ -13,23 +13,43 @@ the next pass takes them.
 The tree page: the tabs 工业 / 农牧 / 冒险 on the left (a red dot while a node of the tree is learnable), the 心得点 on
 the card below, the tree dragged sideways, columns by 星识等级 (5, 10, ... 60). A tap on a node opens its panel: name,
 effect, conditions, the cost and 学习.
+
+Where the tree stands is read from the numbers over its columns, and which node a red dot belongs to from the places of
+the nodes in the game data. The tree turns like pages: whatever the way of the finger, it comes to rest two or four
+columns on (JP, 2026-12-31). Four columns are the whole view, so two pictures of the tree cannot tell how far it went.
 """
+from collections import Counter
+
 import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.home.tech.asset import TECH_GOTO_TREE_1, TECH_GOTO_TREE_2, TECH_GOTO_TREE_3, TECH_LEARN, TECH_PANEL
 from module.base.button import ClickButton, get_button
+from module.device.control import random_rectangle_vector
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_home_tech_tree
-from tasks.home.advanced_planner import plan_tech_tree
+from tasks.home.advanced_planner import all_technologies, plan_tech_tree
 from tasks.home.base import HomeUI, known_player_level
 from tasks.home.keywords import HomeTechnology
 
 # The tree: everything right of the tabs and the card
 TECH_AREA = (232, 60, 1230, 680)
-TECH_DRAG = DragList('TECH_TREE', TECH_AREA, direction='right', drag_vector=(0.55, 0.65))
+TECH_TREE = DragList('TECH_TREE', TECH_AREA, direction='right')
+# The middle of the first column in view and px from one to the next, the same wherever the tree rests
+TECH_COLUMN_X, TECH_COLUMN_PITCH = 353, 249.3
+# 星识等级 over the four columns in view. In front of 5 stand two columns of a picture without a number
+OCR_TECH_COLUMNS = [Digit((x - 28, 79, x + 28, 104), name=f'OCR_TECH_COLUMN_{column + 1}')
+                    for column in range(4) for x in [round(TECH_COLUMN_X + column * TECH_COLUMN_PITCH)]]
+TECH_LEVELS = 5
+# The tree rests with the number of every other column in front, from -5 (the picture)
+TECH_PAGE = 2 * TECH_LEVELS
+# Way of the finger to turn one and two pages. JP, 2026-12-31: 249 to 560 px turned one, 747 two, 620 to 648 either
+TECH_TURN = {1: 420, 2: 800}
+# The red dot of a node from the middle of its column: at the end of a small node, in each of the rows, and of a big one
+TECH_DOT_X, TECH_DOT_Y = 76, {2: 226, 3: 315, 4: 403, 5: 492}
+TECH_DOT_BIG = (29, 312)
 # 心得点 on the card at the bottom left
 OCR_TECH_POINTS = Digit((150, 578, 212, 601), name='OCR_TECH_POINTS')
 # Tabs of the tree page, the red dot at the top right of each
@@ -41,6 +61,7 @@ TECH_TAB_DOTS = {1: (178, 84, 212, 112), 2: (178, 155, 212, 183), 3: (178, 229, 
 # nodes were learnable at once over the three trees)
 PLENTY = 12
 TECH_PANEL_CLOSE = ClickButton((1240, 640, 1270, 680), name='TECH_PANEL_CLOSE')
+TECH_TURN_NAME = 'TECH_TREE_DRAG'
 TECH_TAB_NAMES = {1: '工业', 2: '农牧', 3: '冒险'}
 # Cards of the 家园心得 page by tree
 TECH_CARDS = {1: TECH_GOTO_TREE_1, 2: TECH_GOTO_TREE_2, 3: TECH_GOTO_TREE_3}
@@ -78,6 +99,9 @@ def tech_rank(player_level, home_level):
 
 
 class HomeTech(HomeUI):
+    # The last tech() left a node or a tree it wanted, Home looks again on its next run instead of the next day
+    tech_missed = False
+
     def tech_points(self):
         """
         Returns:
@@ -94,16 +118,23 @@ class HomeTech(HomeUI):
     def tech_tab_selected(self, tab):
         """
         Returns:
-            bool: If the tree of the tab is shown: a red stroke behind its name, the other tabs are plain paper
+            bool: If the tree of the tab is shown: a stroke of colour behind its name, the other tabs are plain paper.
+                It is red for 工业, green for 农牧 and blue for 冒险: asked for a red one, 冒险 never "did show" from
+                12-23 to 12-31, and none of its nodes was learnt
         """
-        x1, y1, x2, y2 = TECH_TABS[tab].area
-        # the left half, the red dot is on the right one
-        red, _, blue = self.device.image[y1:y2, x1:(x1 + x2) // 2].reshape(-1, 3).mean(axis=0)
-        return self.ui_page_appear(page_home_tech_tree) and red - blue > 30
+        colour = {}
+        for other, button in TECH_TABS.items():
+            x1, y1, x2, y2 = button.area
+            # the left half, the red dot is on the right one
+            mean = self.device.image[y1:y2, x1:(x1 + x2) // 2].reshape(-1, 3).mean(axis=0)
+            colour[other] = mean.max() - mean.min()
+        rest = max(value for other, value in colour.items() if other != tab)
+        # frames of CN and JP: 36 to 58 against 13 to 16
+        return self.ui_page_appear(page_home_tech_tree) and colour[tab] - rest > 10
 
     def tech_tab(self, tab):
         """
-        Show a tree. Where it stands is not known after a change of the tab, it does not open at its start.
+        Show a tree. It does not open at its start.
 
         Returns:
             bool: If it is shown
@@ -112,29 +143,63 @@ class HomeTech(HomeUI):
             in: page_home_tech or page_home_tech_tree
             out: page_home_tech_tree, the tree of `tab`
         """
+        changed = False
         for _ in self.loop(skip_first=False, timeout=10):
             if self.tech_tab_selected(tab):
                 break
             if self.appear_then_click(TECH_CARDS[tab], interval=3):
-                TECH_DRAG.offset = None
+                changed = True
                 continue
             if self.ui_page_appear(page_home_tech_tree) and self.click_interval(TECH_TABS[tab], interval=3):
-                TECH_DRAG.offset = None
+                changed = True
                 continue
         else:
             logger.warning(f'The tree of {TECH_TAB_NAMES[tab]} did not show')
             return False
-        if TECH_DRAG.offset is None:
-            TECH_DRAG.wait_until_still(self)
+        if changed:
+            TECH_TREE.wait_until_still(self)
         return True
 
-    def tech_place(self, tab, offset):
+    def tech_column(self):
         """
-        Show a place of a tree.
+        Returns:
+            int | None: The 星识等级 of the first column in view, -5 at the start of the tree. None if fewer than two of
+                the numbers agree: the tree is on its way, or something is over it
+
+        Pages:
+            in: page_home_tech_tree
+        """
+        first = Counter()
+        for column, ocr in enumerate(OCR_TECH_COLUMNS):
+            level = ocr.ocr_single_line(self.device.image)
+            if level and level % TECH_LEVELS == 0:
+                first[level - column * TECH_LEVELS] += 1
+        level, votes = first.most_common(1)[0] if first else (None, 0)
+        return level if votes >= 2 else None
+
+    def tech_turn(self, pages, slow=False):
+        """
+        Turn the tree by a page or two and wait until it rests.
+
+        Args:
+            pages (int): 1 or 2 to go on, -1 or -2 to go back
+            slow (bool): See Control.drag()
+        """
+        way = TECH_TURN[abs(pages)] * (1 if pages > 0 else -1)
+        before = self.image_crop(TECH_AREA)
+        # The finger goes the other way than the view
+        p1, p2 = random_rectangle_vector((-way, 0), TECH_AREA)
+        self.device.drag(p1, p2, point_random=(-10, -10, 10, 10), name=TECH_TURN_NAME, slow=slow)
+        TECH_TREE.wait_until_still(self, before, late=Timer(0.8, count=3))
+
+    def tech_place(self, tab, level):
+        """
+        Show a place of a tree. Each look at the numbers tells the place anew, a drag that was lost or went too far is
+        made up for by the next one.
 
         Args:
             tab (int):
-            offset (int): TECH_DRAG.offset of the view, 0 for its start
+            level (int): 星识等级 of the first column to be in view, see tech_column()
 
         Returns:
             bool: If it is shown
@@ -145,24 +210,62 @@ class HomeTech(HomeUI):
         """
         if not self.tech_tab(tab):
             return False
-        if TECH_DRAG.offset is None or (offset == 0 and TECH_DRAG.offset != 0):
-            TECH_DRAG.drag_to_start(self)
-        return TECH_DRAG.move(self, offset - TECH_DRAG.offset)
+        before = None
+        for turn in range(12):
+            at = self.tech_column()
+            if at is None:
+                # One more look, the numbers may have been read too early
+                self.device.screenshot()
+                at = self.tech_column()
+            logger.attr('TechColumn', at)
+            if at == level:
+                self.device.click_record_remove(TECH_TURN_NAME)
+                return True
+            if at is None:
+                # An end of the tree is a place that is always known
+                pages = 2 if turn % 4 < 2 else -2
+            else:
+                pages = int(np.clip(round((level - at) / TECH_PAGE), -2, 2)) or (1 if level > at else -1)
+            if at is not None and at != before:
+                self.device.click_record_remove(TECH_TURN_NAME)
+            self.tech_turn(pages, slow=turn > 0 and at == before)
+            before = at
+        logger.warning(f'{TECH_TAB_NAMES[tab]} was not turned to {level}')
+        return False
 
-    def tech_dots(self):
+    def tech_dots(self, tab):
         """
+        The nodes in view with a red dot (learnable). Something red that is not at the place of the dot of a node is
+        none: the apple of 野果鉴别 and the chili of 意外收获II were tapped on each walk, 5 s each time.
+
         Returns:
-            list[ClickButton]: The nodes in view with a red dot (learnable), a tap inside each: the badge sits at the
-                right end of a small node (the pill of 采矿减耗I) and at the top right of a big one (作坊丰产I)
+            dict[HomeTechnology, ClickButton]: Node -> a tap inside of it
         """
-        out = []
-        for x, y in red_dots(self.device.image, TECH_AREA):
-            out.append(ClickButton((x - 65, y + 9, x - 55, y + 19), name=f'TECH_NODE_{x}_{y}'))
+        dots = red_dots(self.device.image, TECH_AREA)
+        first = self.tech_column() if dots else None
+        out = {}
+        if first is None:
+            if dots:
+                logger.warning(f'{len(dots)} red dots, the columns are not read')
+            return out
+        for node in all_technologies():
+            column = (node.player_level - first) // TECH_LEVELS
+            if node.category != tab or node.is_auto_unlock or not 0 <= column < len(OCR_TECH_COLUMNS):
+                continue
+            x, y = TECH_DOT_BIG if node.big else (TECH_DOT_X, TECH_DOT_Y[node.row])
+            x += TECH_COLUMN_X + column * TECH_COLUMN_PITCH
+            for dot_x, dot_y in dots:
+                if abs(dot_x - x) <= 8 and abs(dot_y - y) <= 8:
+                    out[HomeTechnology.find(node.name)] = ClickButton(
+                        (dot_x - 65, dot_y + 9, dot_x - 55, dot_y + 19), name=f'TECH_NODE_{node.id}')
         return out
 
     def tech_open(self, button):
         """
         Open the panel of a node.
+
+        Args:
+            button (ClickButton): Of tech_dots()
 
         Returns:
             HomeTechnology | None: The node of the panel, None if no 学习 shows (learnt, or not a node)
@@ -261,45 +364,60 @@ class HomeTech(HomeUI):
         self.device.click_record_remove(button)
         self.device.click_record_remove(TECH_PANEL_CLOSE)
 
+    def tech_learn(self, tech, button):
+        """
+        Args:
+            tech (HomeTechnology):
+            button (ClickButton): Of tech_dots()
+
+        Returns:
+            bool: If learnt. The panel tells the name, another node is left alone
+
+        Pages:
+            in: page_home_tech_tree
+            out: page_home_tech_tree
+        """
+        found = self.tech_open(button)
+        learnt = False
+        if found == tech:
+            learnt = self.tech_learn_node(tech)
+        else:
+            logger.warning(f'The panel of {tech.cn} says {found.cn if found else "nothing to learn"}')
+            self.tech_panel_close()
+        self.tech_node_done(button)
+        return learnt
+
     def tech_walk(self, learn=False):
         """
-        Walk the trees with a red dot from their start to their end.
+        Look at the whole of each tree with a red dot, three views each, from the end that is nearer.
 
         Args:
             learn (bool): Learn every node on the way
 
         Returns:
-            tuple[dict[HomeTechnology, tuple[int, int | None, ClickButton]], int]:
-                Nodes seen learnable -> (tab, TECH_DRAG.offset, where it is tapped), nodes learnt
+            tuple[dict[HomeTechnology, tuple[int, int]], int]:
+                Nodes seen learnable -> (tab, the place it was seen at, see tech_place()), nodes learnt
         """
         seen = {}
         learnt = 0
         # the dots of all tabs show whatever tree is open; the open one first, it needs no change
         tabs = sorted((t for t in TECH_TABS if self.tech_tab_dot(t)), key=lambda t: not self.tech_tab_selected(t))
+        last = max(node.player_level for node in all_technologies()) - 3 * TECH_LEVELS
         for tab in tabs:
-            if not self.tech_place(tab, 0):
+            if not self.tech_tab(tab):
+                self.tech_missed = True
                 continue
-            places = []
-            for _ in range(10):
-                for button in self.tech_dots():
-                    if TECH_DRAG.offset is not None:
-                        # two views share 4 of 10 px, a node is opened in the first one only
-                        place = (button.area[0] + TECH_DRAG.offset, button.area[1])
-                        if any(abs(x - place[0]) < 12 and abs(y - place[1]) < 12 for x, y in places):
-                            continue
-                        places.append(place)
-                    tech = self.tech_open(button)
-                    if tech is None:
-                        self.tech_node_done(button)
-                        continue
-                    seen.setdefault(tech, (tab, TECH_DRAG.offset, button))
-                    if learn and self.tech_learn_node(tech):
+            places = list(range(last, 0, -2 * TECH_PAGE))
+            if (self.tech_column() or last) < last / 2:
+                places.reverse()
+            for place in places:
+                if not self.tech_place(tab, place):
+                    self.tech_missed = True
+                    continue
+                for tech, button in self.tech_dots(tab).items():
+                    seen.setdefault(tech, (tab, place))
+                    if learn and self.tech_learn(tech, button):
                         learnt += 1
-                    else:
-                        self.tech_panel_close()
-                    self.tech_node_done(button)
-                if not TECH_DRAG.drag(self):
-                    break
         return seen, learnt
 
     def tech_learn_seen(self, chosen, seen):
@@ -314,24 +432,17 @@ class HomeTech(HomeUI):
             int: Nodes learnt
         """
         learnt = 0
-        # The tree the walk ended in first, from its end back
+        # The tree the walk ended in first
         shown = next((t for t in TECH_TABS if self.tech_tab_selected(t)), 0)
-        for tech in sorted(chosen, key=lambda t: (seen[t][0] != shown, seen[t][0], -(seen[t][1] or 0))):
-            tab, offset, button = seen[tech]
-            if offset is None or not self.tech_place(tab, offset):
+        for tech in sorted(chosen, key=lambda t: (seen[t][0] != shown, seen[t])):
+            if not self.tech_place(*seen[tech]):
                 logger.info(f'The place of {tech.cn} is not known')
                 continue
-            # The list stops within a few px of the place
-            x, y = button.area[0] - (TECH_DRAG.offset - offset), button.area[1]
-            for found in sorted(self.tech_dots(), key=lambda b: abs(b.area[0] - x) + abs(b.area[1] - y))[:2]:
-                same = self.tech_open(found) == tech
-                if same:
-                    learnt += self.tech_learn_node(tech)
-                else:
-                    self.tech_panel_close()
-                self.tech_node_done(found)
-                if same:
-                    break
+            button = self.tech_dots(seen[tech][0]).get(tech)
+            if button is None:
+                logger.info(f'{tech.cn} has no red dot any more')
+                continue
+            learnt += self.tech_learn(tech, button)
         return learnt
 
     def tech(self):
@@ -347,12 +458,12 @@ class HomeTech(HomeUI):
         """
         logger.hr('Home tech', level=1)
         self.ui_ensure(page_home_tech_tree)
-        TECH_DRAG.offset = None
         # read once the tree stands still, not while the page slides in
-        TECH_DRAG.wait_until_still(self)
+        TECH_TREE.wait_until_still(self)
         rank = tech_rank(known_player_level(self.config), self.config.HomeLevel.Value)
         total = 0
         for _ in range(6):
+            self.tech_missed = False
             points = self.tech_points()
             logger.attr('TechPoints', points)
             if points <= 0:
@@ -364,6 +475,7 @@ class HomeTech(HomeUI):
                 chosen = sorted(seen, key=lambda t: rank.get(t.cn, 999))[:points]
                 logger.attr('TechChosen', [t.cn for t in chosen])
                 learnt = self.tech_learn_seen(chosen, seen)
+                self.tech_missed |= learnt < len(chosen)
             total += learnt
             if not learnt:
                 break

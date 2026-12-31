@@ -182,7 +182,7 @@ class Home(HomeLoopRun, HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour,
         today = server_day()
         if self.config.HomeTech.Enable and self.config.HomeTech.Day != today:
             self.chore(self.tech)
-            if self.home_stuck != 'tech':
+            if self.home_stuck != 'tech' and not self.tech_missed:
                 self.config.HomeTech.Day = today
         if self.config.HomeTotem.Buy and self.config.HomeTotem.Day != today:
             self.chore(self.totem_buy)
