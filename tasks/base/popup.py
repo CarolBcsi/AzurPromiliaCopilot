@@ -519,7 +519,7 @@ class PopupHandler(ModuleBase):
             bool: If closed
         """
         title = OCR_EGG_OBTAINED_TITLE.ocr_single_line(self.device.image).replace(' ', '')
-        if title not in LEARNT_TITLES:
+        if title not in LEARNT_TITLES:  # cn-only: a drawn title, the Japanese one is a guess beside it
             return False
         return self.learnt_page_back(interval)
 
@@ -583,7 +583,7 @@ class PopupHandler(ModuleBase):
         # Wild Kibo Egg obtained starburst splash (获得! + 稀有的...奇波蛋)
         if can_check_egg:
             egg_title = OCR_EGG_OBTAINED_TITLE.ocr_single_line(img).replace(' ', '')
-            if egg_title in LEARNT_TITLES and self.learnt_page_back():
+            if egg_title in LEARNT_TITLES and self.learnt_page_back():  # cn-only: see handle_learnt_page()
                 return True
             # JP: the splash says GET! and names the egg ...のタマゴ (普通のキボのタマゴ・闇)
             if '获得' in egg_title or '獲得' in egg_title or 'GET' in egg_title.upper():
