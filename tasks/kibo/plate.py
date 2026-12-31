@@ -161,6 +161,10 @@ LEVEL_SCALES = (.4, .46, .53, .61, .7, .81, .93, 1.07, 1.23, 1.41)
 # Those a look without `fine` leaves out, and up to a plate of 4.9 beside the camera, see guard_missed(). The large ones
 # closer together: so small a picture has them well at one size and not at the next (3.5, live 12-29: .67 and .54)
 LEVEL_MISSED = (.46, .61, .81, 1.07, 1.32, 1.41, 1.5, 1.62, 1.74, 1.86)
+# Those of star-link mode, whose camera is so close behind her that a kibo next to her has a plate of 3.5 to 4.3 (JP
+# 12-31), and how much of a 「Lv.」 is enough there: .65 before a white wall, the name below it is read
+LEVEL_STARLINK = (.4, .46, .53, .61, .7, .81, .93, 1.07, 1.23, 1.41, 1.5, 1.62, 1.74, 1.86)
+LEVEL_STARLINK_LEAST = .6
 # Size of a plate up to which what guard_missed() finds may be read as an ordinary one. Of 110 on pictures around
 # special kibo no special one read so, and the largest of those was 1.72
 PLATE_READ_MOST = 1.75
@@ -361,7 +365,7 @@ def plate_level(image, plate):
     return int(found[-1]) if found else 0
 
 
-def plate_over(image, plate, point):
+def plate_over(image, plate, point, least=PLATE_STAR[1]):
     """
     If a plate is that of the kibo with the star of lock-on on it (lockon.lock_star), PLATE_STAR
 
@@ -369,6 +373,7 @@ def plate_over(image, plate, point):
         image: Screenshot, RGB
         plate (KiboPlate):
         point (tuple[int, int]): On the screen
+        least (float): px of a plate of normal size it has to be below the icon
 
     Returns:
         float: px of a plate of normal size it is off to a side, inf if it is not
@@ -376,7 +381,7 @@ def plate_over(image, plate, point):
     scale = plate_scale(image, plate) or plate.scale
     side = abs((point[0] - plate.icon[0]) / scale - PLATE_BODY[0])
     below = (point[1] - plate.icon[1]) / scale
-    return side if side <= PLATE_STAR[0] and PLATE_STAR[1] <= below <= PLATE_STAR[2] else math.inf
+    return side if side <= PLATE_STAR[0] and least <= below <= PLATE_STAR[2] else math.inf
 
 
 def _icon_ring(image, plate):
@@ -503,22 +508,41 @@ def guard_plates(image, area=PLATE_AREA, fine=False):
     return plates + guard_levels(image, area=area, known=plates, fine=fine)
 
 
-def guard_levels(image, area=PLATE_AREA, known=(), fine=False, tracker=True, scales=None):
+def guard_levels(image, area=PLATE_AREA, known=(), fine=False, tracker=True, scales=None, similarity=None):
     """
     Args:
         image: Screenshot, RGB
         area (tuple): (x1, y1, x2, y2) to look in
         known (list[KiboPlate]): Plates found already, left out
-        fine, tracker (bool), scales (tuple): See kibo_level_plates()
+        fine, tracker (bool), scales (tuple), similarity (float): See kibo_level_plates()
 
     Returns:
         list[KiboPlate]: By their 「Lv.」, without those of enemies with an HP bar
     """
-    levels = [level for level in kibo_level_plates(image, area=area, fine=fine, tracker=tracker, scales=scales)
+    levels = [level for level in kibo_level_plates(image, area=area, similarity=similarity, fine=fine, tracker=tracker,
+                                                   scales=scales)
               if not any(_same_plate(level, p) for p in known)]
     levels = [level for level in levels if not is_boss_level(image, level)]
     bars = enemy_bars(image) if levels else []
     return [level for level in levels if not has_bar(image, level, bars)]
+
+
+def starlink_plates(image, similarity=LEVEL_STARLINK_LEAST):
+    """
+    The plates of star-link mode, for an aim: no tracker of the quests stands there, and one next to her is large. On
+    12-31 five of nine aims at a calm 珍迹 kibo ended without a sign, its plate in the picture on three of them: left in
+    the area of the tracker, 4.2 large, or pale before a white wall. Read the name before anything is thrown.
+
+    Args:
+        image: Screenshot, RGB
+        similarity (float): Of the 「Lv.」. None for that of KIBO_PLATE_LEVEL, to tell that no other kibo is there
+
+    Returns:
+        list[KiboPlate]:
+    """
+    plates = kibo_plates_fast(image)
+    return plates + guard_levels(image, known=plates, tracker=False, scales=LEVEL_STARLINK,
+                                 similarity=similarity)
 
 
 def is_boss_level(image, plate):

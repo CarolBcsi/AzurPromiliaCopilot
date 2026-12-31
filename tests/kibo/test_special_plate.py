@@ -21,7 +21,7 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.marker import SpecialMarker, marker_over_crosshair, special_markers
 from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special import special_kind
-from tasks.kibo.special_catch import AIM_ABOVE, AIM_ABOVES, AIM_ASIDE, AIM_LOOK, SpecialKiboCatch
+from tasks.kibo.special_catch import AIM_ABOVE, AIM_ABOVES, AIM_ASIDE, AIM_LOOK, RareSign, SpecialKiboCatch
 from tasks.kibo.special_plate import (
     STAR_AREA, SpecialPlate, glow_candidates, is_special_word, name_row, read_special, scene_candidates,
     special_fight_plates, special_plate_read, special_plates, track_special)
@@ -258,12 +258,14 @@ class TestAim:
         seen = SimpleNamespace(elites=[], bars=[], plates=[], pointers=[], level=55, rate=100.)
         monkeypatch.setattr(special_catch, 'elite_bars', lambda image, star=False: seen.elites)
         monkeypatch.setattr(special_catch, 'enemy_bars', lambda image, near=False: seen.bars)
+        monkeypatch.setattr(special_catch, 'red_bars', lambda image: seen.bars)
         monkeypatch.setattr(special_catch, 'enemy_pointers', lambda image: seen.pointers)
         monkeypatch.setattr(special_catch, 'guard_plates', lambda image, **kwargs: seen.plates)
         monkeypatch.setattr(special_catch, 'has_label', lambda image, plate: True)
         monkeypatch.setattr(special_catch, 'is_rare_plate', lambda image, plate: False)
         monkeypatch.setattr(special_catch, 'plate_scale', lambda image, plate: 1.)
-        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [])
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True, starlink=False: [])
+        monkeypatch.setattr(special_catch, 'starlink_plates', lambda image, similarity=.6: seen.plates)
         monkeypatch.setattr(special_catch, 'marker_over_crosshair', lambda image, rare: None)
         monkeypatch.setattr(special_catch, 'rare_markers', lambda image: [])
 
@@ -342,10 +344,95 @@ class TestAim:
         assert not main.special_aim() and main.hold.log[-1] == 'x'
         looks = main.hold.log[:-1]
         assert len(looks) == 12 and sum(y == -45 for _, y in looks) == 10
-        # Calm: as before
+        # Calm: once round, and its plate is above the picture close by as well (JP 12-31)
         main = fighting.make([(None, False)])
         main._rare_awake = False
-        assert not main.special_aim() and all(abs(y) <= 25 for _, y in main.hold.log[:-1])
+        assert not main.special_aim() and main.hold.log[:-1] == list(special_catch.RARE_LOOK)
+
+    @pytest.fixture
+    def calm(self, fighting, monkeypatch):
+        """A calm 珍迹 one: its plate, its marker or both on each look"""
+        def rare_plates(image, hit=True, starlink=False):
+            assert starlink
+            return [RareSign(plate.icon, special_catch.rare_body(plate, True), '绒心布里尼', scale=plate.scale)
+                    for plate in fighting.own]
+
+        monkeypatch.setattr(special_catch, 'rare_plates', rare_plates)
+        monkeypatch.setattr(special_catch, 'plate_scale', lambda image, plate: plate.scale)
+        monkeypatch.setattr(special_catch, 'rare_markers', lambda image: fighting.markers)
+        fighting.own, fighting.markers = [], []
+
+        def make(looks):
+            main = fighting.make(looks)
+            main._rare_awake = False
+            return main
+
+        return SimpleNamespace(make=make, seen=fighting)
+
+    @pytest.mark.parametrize('plate, thrown', [
+        # Icon and size of its plate while the game had it locked (JP 12-31), next to her and ten metres off
+        ((593, 126, 3.41), True), ((414, 172, 3.92), True), ((694, 98, 2.8), True), ((666, 212, 1.49), True),
+        ((663, 262, 1.12), True), ((609, 223, 1.29), True),
+        # Locked is something else
+        ((371, 230, 1.), False), ((640, 330, 1.12), False), ((900, 126, 3.41), False)])
+    def test_locked_under_its_plate(self, calm, plate, thrown):
+        """Its body is as far below its plate as that is large, the crosshair need not be on the middle of it"""
+        calm.seen.own = [KiboPlate(plate[:2], 1., plate[2])]
+        main = calm.make([(None, True)])
+        assert main.special_aim(min_rate=60.) is thrown and ('throw' in main.hold.log) is thrown
+        if thrown:
+            assert main.hold.log == ['throw']
+            # Another one there as well: the card may go to that
+            calm.seen.plates = [KiboPlate((615, 290), 1., 1.)]
+            main = calm.make([(None, True)])
+            assert not main.special_aim(min_rate=60.) and 'throw' not in main.hold.log
+
+    def test_its_plate_unread_under_the_lock(self, calm, monkeypatch):
+        """JP 12-31 07:11:37: 75 % at it, its name pale before a white wall, and the finger went on into the sky"""
+        plate = KiboPlate((657, 278), 1., .98)
+        monkeypatch.setattr(special_catch, 'starlink_plates', lambda image, similarity=.6: [plate])
+        main = calm.make([(None, True)])
+        looks = []
+
+        def held(timer):
+            looks.append(1)
+            calm.seen.own = [plate] if len(looks) == 3 else []
+            return False
+
+        main.special_aim_covered = held
+        assert main.special_aim(min_rate=60.) and main.hold.log == ['throw']
+
+    @pytest.mark.parametrize('level, ago, others, thrown', [
+        (55, 2., (), True), (56, 2., (), True), (57, 2., (), False), (0, 2., (), False), (55, 9., (), False),
+        (55, 2., [KiboPlate((900, 300), 1., 1.)], False)])
+    def test_the_rate_over_its_name(self, calm, monkeypatch, level, ago, others, thrown):
+        """JP 12-29: 「783%」 for ネビュリオン once the crosshair was on it. Its name was read on the way there"""
+        monkeypatch.setattr(special_catch, 'starlink_plates', lambda image, similarity=.6: [
+            KiboPlate((632, 302), 1., 1.12), *others])
+        main = calm.make([(None, True)])
+        # One digit was misread on another look
+        main._rare_named_at, main._rare_reads = time.time() - ago, {55: 5, 56: 1}
+        main.rare_sign_level = lambda sign: level
+        assert main.special_aim(min_rate=60.) is thrown and ('throw' in main.hold.log) is thrown
+
+    @pytest.mark.parametrize('metres, others, thrown', [
+        (10, {}, True), (15, {}, True), (18, {}, False), (0, {}, False),
+        (12, {'plates': [KiboPlate((900, 300), 1., 1.)]}, False), (12, {'bars': [EnemyBar(300, 200, 80, 4)]}, False)])
+    def test_locked_under_its_marker(self, calm, metres, others, thrown):
+        """JP 12-31: calm and 10 to 15 m off, 23 s of a lock on it, its marker in the place of its plate"""
+        for key, value in others.items():
+            setattr(calm.seen, key, value)
+        calm.seen.markers = [SpecialMarker((642, 290), metres, similarity=1.)]
+        main = calm.make([(None, True)])
+        assert main.special_aim(min_rate=60.) is thrown and ('throw' in main.hold.log) is thrown
+        # Misread under the rate: what was read just before counts
+        calm.seen.markers = [SpecialMarker((642, 290), 510, similarity=1.)]
+        main = calm.make([(None, True)])
+        main._rare_marker_at = metres, time.time()
+        assert main.special_aim(min_rate=60.) is thrown or not metres
+        main = calm.make([(None, True)])
+        main._rare_marker_at = metres, time.time() - 30
+        assert not main.special_aim(min_rate=60.)
 
     def test_a_card_wakes_it(self, fighting):
         """12-31 05:55: the card came back, it fought, and its bar was no sign of it for four aims"""

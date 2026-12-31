@@ -23,11 +23,11 @@ from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.kibo import rare, rare_record, shiny, special, special_catch
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.keywords.rare_spot import RARE_SPOTS
-from tasks.kibo.marker import RARE_ICON, marker_over_crosshair, rare_markers, special_markers
+from tasks.kibo.marker import RARE_ICON, SpecialMarker, marker_over_crosshair, rare_markers, special_markers
+from tasks.kibo.plate import KiboPlate
 from tasks.kibo.rare import MARK_SIMILARITY, KiboRare, map_mark, rare_order
 from tasks.kibo.rare_record import CATCH_TRIES, RareRecord, rare_open, rare_refresh
 from tasks.kibo.special import RARE_SPECIES
-from tasks.kibo.plate import KiboPlate
 from tasks.kibo.special_catch import RareSign, SpecialKiboCatch, bar_share, rare_body, rare_height, rare_plates
 from tasks.map.bigmap.bigmap import MAP_TAP_AREA
 from tasks.map.keywords import MapMarkerType, Teleport
@@ -674,7 +674,8 @@ class TestGuard:
         """Plates (name, icon) and bars on screen, the level above the bars"""
         seen = SimpleNamespace(plates=[], bars=[], level='Lv.45', markers=[], labels=[], why='', star=None)
         plate = lambda name, icon: KiboPlate(icon, 1., 1., name=name)  # noqa: E731
-        monkeypatch.setattr(special_catch, 'guard_plates', lambda image: [plate(*row) for row in seen.plates])
+        for name in ('guard_plates', 'starlink_plates'):
+            monkeypatch.setattr(special_catch, name, lambda image, **kwargs: [plate(*row) for row in seen.plates])
         monkeypatch.setattr(special_catch, 'has_label', lambda image, plate: True)
         monkeypatch.setattr(special_catch, 'plate_name', lambda image, plate: plate.name)
         monkeypatch.setattr(special_catch, 'plate_scale', lambda image, plate: plate.scale)
@@ -703,7 +704,7 @@ class TestGuard:
         seen.plates = [('火岩灵', (640, 300)), ('', (600, 300))]
         assert main.special_target() is None and not main.signs()
         seen.plates.append(('星云伊欧', (900, 300)))
-        assert main.special_target() == ((878, 380), 'plate')
+        assert main.special_target() == ((886, 387), 'plate')
 
     def test_bar(self, main, seen):
         main._rare_level = 45
@@ -807,6 +808,35 @@ class TestGuard:
         assert lock.let_go == ([] if locked else ['rare_lock', 'off']) and lock._rare_never is (why == 'special')
         lock.near = True
         assert not lock.rare_locked()
+
+    @pytest.mark.parametrize('star, plate, locked', [
+        # JP 12-31 07:17:55, the first star on a 珍迹 one: 1 px too near to its plate for what was measured on others
+        ((541, 229), (557, 174, 1.12), True), ((541, 210), (557, 174, 1.12), False)])
+    def test_the_star_on_a_calm_one(self, lock, seen, monkeypatch, star, plate, locked):
+        x, y, scale = plate
+        monkeypatch.setattr(special_catch, 'guard_plates', lambda image: [
+            KiboPlate((x, y), 1., scale, name='星云伊欧')])
+        seen.star = star
+        assert lock.rare_locked() is locked
+
+    @pytest.mark.parametrize('star, metres, others, locked', [
+        # The two pictures after that, it walked on and its plate gave way to its marker
+        ((499, 227), 10, {}, True), ((475 + 24, 230), 11, {}, True),
+        ((499, 180), 10, {}, False), ((540, 227), 10, {}, False), ((499, 330), 10, {}, False),
+        # Too far off for the plates of others to show, not read, or another one about
+        ((499, 227), 25, {}, False), ((499, 227), 0, {}, False),
+        ((499, 227), 10, {'plates': [('火岩灵', (900, 290))]}, False),
+        ((499, 227), 10, {'plates': [('', (500, 160))]}, False),
+        ((499, 227), 10, {'bars': [(600, 200, 80, 4)]}, False), ((499, 227), 10, {'near': True}, False)])
+    def test_the_star_under_its_marker(self, lock, seen, star, metres, others, locked):
+        seen.star, seen.markers = star, [SpecialMarker((496, 167), metres, similarity=1.)]
+        lock.near = others.pop('near', False)
+        for key, value in others.items():
+            setattr(seen, key, value)
+        assert lock.rare_locked() is locked
+        if locked:
+            seen.markers *= 2
+            assert not lock.rare_locked()
 
     @pytest.mark.parametrize('star, bars, level, locked', [
         ((652, 290), [(600, 200, 80, 4)], 'Lv.45', True),
@@ -931,7 +961,7 @@ class TestGuard:
             point=(640, 250), distance=9))
         assert main.special_target()[1] == 'marker'
         seen.plates = [('星云伊欧', (700, 300))]
-        assert main.special_target() == ((678, 380), 'plate')
+        assert main.special_target() == ((686, 387), 'plate')
 
     def test_level(self, main, seen):
         seen.plates = [('星云伊欧', (640, 300))]
@@ -944,10 +974,10 @@ class TestGuard:
     def test_level_of_a_name_not_read_right(self, main, seen, monkeypatch, name, why):
         """JP 12-29: no level, so its bar would not have been known after a card hit it"""
         sign = RareSign((640, 300), (620, 370), name, why=why)
-        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [sign])
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True, starlink=False: [sign])
         main._rare_level, seen.level = 0, 'Lv.55'
         assert main.rare_level() == 0 and main.rare_beatable() is None and main._rare_level == 55
-        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [])
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True, starlink=False: [])
         seen.bars, main._rare_awake = [(600, 200, 80, 4)], True
         assert main.special_target() == ((640, 247), 'bar')
         # Looked at again in the same catch it is kept, but not for the next kibo
@@ -1022,7 +1052,8 @@ class TestStepOff:
         """She stands at (100, 100) and looks to the north"""
         seen = SimpleNamespace(sign=None, bars=[], markers=[], others=[], floor=lambda heading: 50., view=0.,
                                runs=[], turns=[], known=True)
-        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True: [seen.sign] if seen.sign else [])
+        monkeypatch.setattr(special_catch, 'rare_plates', lambda image, hit=True, starlink=False: [
+            seen.sign] if seen.sign else [])
         monkeypatch.setattr(special_catch, 'rare_markers', lambda image: seen.markers)
         monkeypatch.setattr(special_catch, 'enemy_bars', lambda image: seen.bars)
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: seen.bars)
@@ -1058,6 +1089,17 @@ class TestStepOff:
 
         main.special_look_aside = look
         return seen
+
+    @pytest.mark.parametrize('sign, metres, floor, way', [
+        # JP 12-31 07:14:51: its plate for one look, then its marker for ten seconds
+        (None, 12, 50., 6.), (None, 10, 50., 4.), (None, 0, 50., None), (None, 12, 3., 3.), (None, 12, 0., None),
+        (1., None, 50., 4.), (1.48, None, 50., None), (None, None, 50., None)])
+    def test_nearer_before_a_hit(self, main, seen, monkeypatch, sign, metres, floor, way):
+        seen.sign = self.sign(640, sign) if sign else None
+        seen.markers = [SpecialMarker((640, 200), metres, similarity=1.)] if metres is not None else []
+        seen.floor = lambda heading: floor + special_catch.SEARCH_STOP
+        main.rare_nearer()
+        assert seen.runs == ([] if way is None else [(0., pytest.approx(way))])
 
     @staticmethod
     def sign(x, scale):
@@ -1346,16 +1388,34 @@ class TestWeaken:
         monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
         main = Hitter(Config('template'), (.06,))
         main.tick, main.rare_locked = lambda: clock.tick(.1), lambda: False
-        main.rare_weaken()
-        assert not main.taps and not main._rare_hits_over and main._rare_again
+        main._rare_from = time.time()
+        # JP 12-31: one star that was not surely on it, and only cards with two minutes left. From other sides now
+        for _ in range(special_catch.RARE_CHECKS - 1):
+            main._rare_again = False
+            main.rare_weaken()
+            assert not main.taps and not main._rare_hits_over and main._rare_again
         main.rare_weaken()
         assert not main.taps and main._rare_hits_over
+        # The time that is left is for the cards
+        main._rare_checks, main._rare_hits_over = 0, False
+        main._rare_from -= special_catch.RARE_SECONDS - special_catch.RARE_CARDS_SECONDS
+        main.rare_weaken()
+        assert main._rare_hits_over
+        main._rare_from = time.time()
         # The pictures came late meanwhile: that says nothing about it
         main._rare_checks, main._rare_hits_over, looks = 0, False, []
         main.rare_locked = lambda: bool(looks.append(1))
         main.is_picture_late = lambda: bool(looks)
         main.rare_weaken()
         assert looks and not main.taps and not main._rare_checks
+
+    @pytest.mark.parametrize('before, after, over', [
+        (.8, .7, False), (.8, .82, False), (.8, .95, True), (1., 0., True)])
+    def test_more_hp_than_before(self, before, after, over):
+        """It healed, or the bar was that of another one"""
+        main = Hitter(Config('template'), (.06,))
+        main._rare_before = main._rare_share = before
+        assert main.rare_too_low(after) is over
 
     def test_late_after_a_hit(self, clock, monkeypatch):
         """The bar of before the hit is not its measure: no second hit goes by it"""

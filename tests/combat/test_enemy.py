@@ -9,9 +9,10 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.combat.enemy.asset import BATTLE_BANNER, ENEMY_POINTER
+from dev_tools.background_check import SCENES, full_screen
 from module.base.button import get_button
 from tasks.combat.enemy import (
-    POINTER_AXES, POINTER_CENTRE, elite_bars, enemy_bars, enemy_pointers, fight_sign, is_battle_banner)
+    POINTER_AXES, POINTER_CENTRE, elite_bars, enemy_bars, enemy_pointers, fight_sign, is_battle_banner, red_bars)
 from tasks.combat.state import CombatState
 from tasks.map.world.world import World
 
@@ -122,6 +123,27 @@ class TestEnemyBars:
         (bar,) = elite_bars(img, star=True)
         assert (bar.x, bar.w) == (pytest.approx(found[0], abs=3), pytest.approx(found[1], abs=6))
         assert bar.y == max(y, 0) and elite_bars(img) == []
+
+    @pytest.mark.parametrize('name', SCENES)
+    def test_a_large_one_on_any_background(self, name):
+        """The game darkens what is round the bar by about a half"""
+        img, bar = full_screen(name).copy(), self.large(500, 200, 400, 150)
+        img[180:246, 490:910] //= 2
+        shown = bar.max(axis=2) > 40
+        img[shown] = bar[shown]
+        assert [(found.y, found.w) for found in elite_bars(img, star=True)] == [(200, pytest.approx(400, abs=10))]
+
+    @pytest.mark.parametrize('name', SCENES)
+    def test_any_red_one(self, name):
+        img = full_screen(name).copy()
+        assert red_bars(img) == []
+        # The ring at a low rate, and her own HP
+        for x1, y1, x2, y2 in ((630, 312, 670, 318), (500, 652, 800, 658)):
+            img[y1:y2, x1:x2] = 220, 50, 40
+        assert red_bars(img) == []
+        for x1, y1, x2, y2 in ((605, 280, 689, 282), (760, 131, 1021, 142), (1191, 200, 1280, 206)):
+            img[y1:y2, x1:x2] = 220, 50, 40
+        assert sorted((bar.x, bar.w) for bar in red_bars(img)) == [(605, 84), (760, 261), (1191, 89)]
 
     def test_no_large_one(self):
         for kwargs in ({'line': False}, {'between': 220}):

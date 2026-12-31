@@ -39,7 +39,8 @@ ELITE_LINE_MOST = 320
 # The bar of an elite in star-link mode: the camera is close behind her there, the red 14 px high and the line 17 px
 # below it (12-31, 绒心布里尼 at 3-5 m), and the top or a side of the picture may cut it off. Right of the cards; how
 # high the red is and how long at least; rows to look for the line in, and rows of it at most; px between parts of the
-# line; its whole length by the rows between the red and the line, for one that is cut off at a side
+# line; its whole length by the rows between the red and the line, for one that is cut off at a side or that goes on
+# into a white scene, longer than so many times that
 STAR_BAR_LEFT = 180
 STAR_BAR_HEIGHT = (3, 24)
 STAR_BAR_LEAST = 60
@@ -47,6 +48,12 @@ STAR_LINE_ROWS = 30
 STAR_LINE_MOST = 9
 STAR_LINE_GAP = 40
 STAR_LINE_LENGTH = 24
+STAR_LINE_LONG = 1.4
+# Anything that may be a bar there: px of red in a row at least (35 to 260 on those of 12-28, sparks of a strike up to
+# 29), the rows above her own HP, and the ring of the lock
+RED_BAR_LEAST = 31
+RED_BAR_ROWS = 640
+RED_RING = (560, 296, 720, 424)
 # An enemy that fights and is out of the picture has a white pointer on an ellipse round the view, turned to where it
 # is: centre and half axes. All of 72 films of 12-15 to 12-30 that have one show a fight there. The template is the one
 # at the bottom, turned by the place there is one for each POINTER_TURNS of the ellipse
@@ -289,6 +296,30 @@ def elite_bars(image, star=False):
     return sorted(bars, key=lambda bar: -bar.w)
 
 
+def red_bars(image):
+    """
+    Whatever may be the HP bar of something in star-link mode, of any size, half covered too: to tell that nothing else
+    is there, not to find one. 12-28: bars 2 px and 11 px high beside a lock, unknown to enemy_bars().
+
+    Args:
+        image (np.ndarray): Screenshot in RGB
+
+    Returns:
+        list[EnemyBar]: The red alone. Not of the ring of the lock, which is red at a low rate
+    """
+    r, g, b = cv2.split(image)
+    red = cv2.bitwise_and(
+        cv2.bitwise_and(cv2.compare(r, 150, cv2.CMP_GT), cv2.compare(cv2.subtract(r, g), 80, cv2.CMP_GT)),
+        cv2.compare(cv2.subtract(r, b), 80, cv2.CMP_GT))
+    red[:, :STAR_BAR_LEFT] = red[RED_BAR_ROWS:] = 0
+    x1, y1, x2, y2 = RED_RING
+    red[y1:y2, x1:x2] = 0
+    red = cv2.morphologyEx(red, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (RED_BAR_LEAST, 1)))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(red)
+    return [EnemyBar(x, y, w, h) for x, y, w, h, area in stats[1:].tolist()
+            if 2 <= h <= STAR_BAR_HEIGHT[1] and w >= 5 * h and area >= .6 * w * h]
+
+
 def _star_bars(image):
     """
     Returns:
@@ -320,6 +351,9 @@ def _star_bars(image):
         parts = np.split(columns, np.flatnonzero(np.diff(columns) > STAR_LINE_GAP) + 1)
         part = max(parts, key=lambda part: np.count_nonzero((part >= x) & (part < x + w)))
         left, right, whole = int(part[0]), int(part[-1]) + 1, STAR_LINE_LENGTH * int(line[0])
+        if right - left > STAR_LINE_LONG * whole and x > STAR_BAR_LEFT + 3:
+            # A white sky goes on from the line: the red begins where the bar does
+            left, right = x, min(x + whole, image.shape[1])
         if right >= image.shape[1] - 3:
             right = max(right, left + whole)
         elif left <= STAR_BAR_LEFT + 3:

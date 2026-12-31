@@ -335,6 +335,8 @@ CASES = {
     'tasks/combat/enemy.py:enemy_bars': [case(function('tasks.combat.enemy', 'enemy_bars'))],
     'tasks/combat/enemy.py:elite_bars': [case(function('tasks.combat.enemy', 'elite_bars'))],
     'tasks/combat/enemy.py:_elite_bar': [case(function('tasks.combat.enemy', 'elite_bars'))],
+    'tasks/combat/enemy.py:_star_bars': [case(function('tasks.combat.enemy', 'elite_bars', True))],
+    'tasks/combat/enemy.py:red_bars': [case(function('tasks.combat.enemy', 'red_bars'))],
     'tasks/combat/enemy.py:_pointers': [
         # The templates of enemy_pointers(). A shape of white alone is lost on the lightest sky, this one has its shadow
         case(function('tasks.combat.enemy', 'enemy_pointers', read=bool),
