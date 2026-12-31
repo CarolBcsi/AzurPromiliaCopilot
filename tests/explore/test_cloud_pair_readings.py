@@ -1,5 +1,6 @@
 """A single recognition can confirm the same two labels. It cannot change a wave, score or tier."""
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import cv2
@@ -8,7 +9,8 @@ import pytest
 
 from assets.explore.asset import MG_CLOUD_COUNTER, MG_CLOUD_PAUSED, MG_CLOUD_RUNNING
 from module.base.button import get_button
-from tasks.explore.minigames import cloud_readings as read
+from module.base.lang import set_game_lang
+from tasks.explore.minigames import cloud_readings as read, count_cloud
 from tasks.explore.minigames.data import minigame_spec
 
 
@@ -82,7 +84,7 @@ def test_bad_separator_or_changed_digit_falls_back_to_separate_readers(monkeypat
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'other', 'stale', 'paused', 'no_running', 'no_counter', 'blank_wave', 'blank_score', 'small', 'type',
+    'other', 'stale', 'paused', 'no_running', 'no_counter', 'blank_wave', 'blank_score', 'small', 'type',
     'first', 'falling', 'different', 'taps', 'total', 'zero_wave', 'extra_wave', 'missing', 'boolean',
     'bronze_edge', 'silver_edge', 'gold_edge', 'gold', 'last_board',
 ])
@@ -95,8 +97,6 @@ def test_unknown_or_sensitive_frames_do_not_even_request_joint_ocr(monkeypatch, 
     score = {'bronze_edge': 6, 'silver_edge': 13, 'gold_edge': 19, 'gold': 21, 'last_board': 9}.get(bad, 4)
     last_score, taps = score, score + 1
     image = _image(wave, score)
-    if bad == 'jp':
-        monkeypatch.setattr(read, 'game_lang', lambda: 'jp')
     if bad == 'other':
         spec = minigame_spec(20404)
     if bad == 'stale':
@@ -164,3 +164,31 @@ def test_rail_keeps_independent_reads_for_transitions_and_penalties(monkeypatch,
     assert wave.call_count == score.call_count == (2 if case == 'same' else 3)
     assert pair.call_count == (0 if case == 'pause' else 1)
     ui.device.click.assert_not_called()
+
+
+@pytest.fixture
+def jp():
+    set_game_lang('jp')
+    yield
+    set_game_lang('cn')
+
+
+@pytest.mark.parametrize('text, wave', [
+    ('第1/4ウェーブ', 1), ('第4/4ウェ-', 4), ('第3/4ウェー', 3), ('4/4ウェ-', None), ('第1/5ウェーブ', None),
+])
+def test_the_wave_of_jp_is_longer(monkeypatch, jp, text, wave):
+    """20403 12-31: the area of 第1/4波 cut 第 off, four waves without a tap and then the stuck timer."""
+    monkeypatch.setattr(read.OCR_CLOUD_WAVE, 'ocr_single_line', lambda _: text)
+    assert read.OCR_CLOUD_WAVE.area == (545, 638, 744, 695)
+    assert count_cloud._read_wave(SimpleNamespace(device=SimpleNamespace(image=None)), 4) == wave
+    left, right = read.wave_x()
+    ocr = Mock(return_value='第4/4ウェーブ08')
+    monkeypatch.setattr(read.OCR_CLOUD_PAIR, 'ocr_single_line', ocr)
+    image = np.zeros((720, 1280, 3), np.uint8)
+    cv2.putText(image, '4', (578, 677), 0, .94, (251, 250, 245), 3)
+    assert read.StableDigits(wave=True)._marks(image) is not None
+    assert right - left == 199 and read.OCR_CLOUD_PAIR.area == (0, 0, 280, 57)
+
+
+def test_the_place_of_the_wave_goes_back_to_cn():
+    assert read.OCR_CLOUD_WAVE.area == (583, 638, 706, 695) and read.OCR_CLOUD_PAIR.area == (0, 0, 204, 57)

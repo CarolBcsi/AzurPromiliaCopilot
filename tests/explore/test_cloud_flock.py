@@ -297,7 +297,6 @@ def test_nearer_rows_of_the_pasture_move_faster_and_carry_their_animals_further(
 
 def _sunlit_rail(monkeypatch, scenes, speed=100., extra=(), **options):
     ui = _rail(monkeypatch, [], **{'wave': '第1/5波', **options})
-    monkeypatch.setattr(count_cloud, 'game_lang', lambda: 'cn')
     rng = np.random.default_rng(3)
     texture = cv2.GaussianBlur(rng.integers(0, 40, (720, 2400), dtype=np.uint8), (0, 0), 4)
     stream = iter(scenes)
@@ -346,10 +345,9 @@ def test_sunlit_rail_never_taps_unconfirmed_interrupted_marked_or_finished(monke
     ui.device.click.assert_not_called()
 
 
-@pytest.mark.parametrize('lang,board', [('jp', 20406), ('cn', 20404), ('cn', 20405)])
-def test_other_clients_and_finished_boards_keep_the_previous_search(monkeypatch, lang, board):
+@pytest.mark.parametrize('board', [20404, 20405])
+def test_finished_boards_keep_the_previous_search(monkeypatch, board):
     ui = _sunlit_rail(monkeypatch, ['running'] * 5 + ['world'])
-    monkeypatch.setattr(count_cloud, 'game_lang', lambda: lang)
     seen = []
     monkeypatch.setattr(count_cloud, 'cloud_targets', lambda *a, **k: seen.append(1) or [])
     monkeypatch.setattr(count_cloud, '_sunlit_taps', lambda *a, **k: pytest.fail('daylight search'))
@@ -416,7 +414,6 @@ def test_falling_counter_also_stops_the_older_search_on_these_boards(monkeypatch
 
     # Dusk, or daylight that was not recognised for a moment: the older tracker is tapping.
     ui = _rail(monkeypatch, ['running'] * 22 + ['world'], wave='第1/5波')
-    monkeypatch.setattr(count_cloud, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(cloud_flock, 'SunlitFlock', Watched)
     # The horn search finds nothing on this bare pasture. Only the older tracker taps.
     monkeypatch.setattr(count_cloud.CloudTracker, 'pick',

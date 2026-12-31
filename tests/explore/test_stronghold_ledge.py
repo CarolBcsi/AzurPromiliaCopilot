@@ -27,7 +27,6 @@ def ledge_setup(monkeypatch):
     ui._mg_move_to = Mock()
     ui.field_fight = Mock()
     ui.device = Mock()
-    monkeypatch.setattr(ledge, 'game_lang', lambda: 'cn')
     return ui, spec
 
 
@@ -136,7 +135,7 @@ def test_11020_rejects_the_low_landing_and_preserves_the_actual_egg_clearance(le
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'shifted', 'jp', 'glider', 'unknown', 'disabled', 'gate', 'wall', 'hazard', 'no_mesh',
+    'other', 'shifted', 'glider', 'unknown', 'disabled', 'gate', 'wall', 'hazard', 'no_mesh',
     'water', 'overlap', 'roof', 'missing', 'egg', 'detour', 'drop', 'high_jump', 'reversed', 'walk', 'extra',
 ])
 def test_11020_no_unverified_override_or_new_actions(ledge_setup, monkeypatch, bad):
@@ -147,8 +146,6 @@ def test_11020_no_unverified_override_or_new_actions(ledge_setup, monkeypatch, b
         target = minigame_spec(11021).to_route_target()
     if bad == 'shifted':
         target = replace(target, position=(125.65, -374.2))
-    if bad == 'jp':
-        monkeypatch.setattr(ledge, 'game_lang', lambda: 'jp')
     if bad in ('glider', 'unknown'):
         ui.nav_fly_has_stamina = True if bad == 'glider' else None
     if bad == 'disabled':

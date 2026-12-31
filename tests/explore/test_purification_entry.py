@@ -45,8 +45,6 @@ def _session(monkeypatch, pid=10042):
     ui.chest_count = 0
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
     ui.step = 0
-    for mod in (runner, entry):
-        monkeypatch.setattr(mod, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(entry, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(entry, '_close_plate', lambda _: False)
     return ui, spec
@@ -74,7 +72,7 @@ def test_surveyed_entrance_keeps_the_route_key_and_twenty_metre_trigger_clear(mo
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'moved', 'gate', 'wall', 'glider', 'unknown', 'no_mesh', 'enemy', 'neighbour', 'jp',
+    'other', 'moved', 'gate', 'wall', 'glider', 'unknown', 'no_mesh', 'enemy', 'neighbour',
 ])
 def test_unsuitable_lookout_keeps_the_original_route(monkeypatch, bad):
     ui, spec = _session(monkeypatch)
@@ -96,8 +94,6 @@ def test_unsuitable_lookout_keeps_the_original_route(monkeypatch, bad):
         monkeypatch.setattr(entry, '_hazards', lambda s: [entry.LOOKOUTS[s.id]])
     if bad == 'neighbour':
         monkeypatch.setattr(entry, 'minigame_specs', lambda _: [spec, replace(spec, id=10046)])
-    if bad == 'jp':
-        monkeypatch.setattr(entry, 'game_lang', lambda: 'jp')
     assert entry.purification_target(ui, target) is target
 
 

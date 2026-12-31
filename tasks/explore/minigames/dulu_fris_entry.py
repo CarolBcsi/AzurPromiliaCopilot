@@ -9,8 +9,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.story.asset import STORY_AUTO, STORY_HIDE
-from module.base.lang import game_lang
-from module.ocr.ocr import Ocr
+from tasks.explore.minigames.action_rows import ActionRows
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.data import minigame_spec
@@ -32,7 +31,7 @@ _COAST = (849.37, 1298.01)
 _TURN = 'turn'
 # Keep the three interaction rows, excluding the "26" at (984,479)
 # that remained on screen after Guagua's row disappeared at 15:03:21.
-OCR_GUAGUA_ROWS = Ocr((735, 260, 982, 462), name='OCR_T26_GUAGUA_ROWS')
+OCR_GUAGUA_ROWS = ActionRows((735, 260, 982, 462), name='OCR_T26_GUAGUA_ROWS')
 
 
 def _lane(ui, spec, walk, start, end):
@@ -120,7 +119,7 @@ def _story_started(ui):
 
 def fris_dialogue(ui, spec):
     """None retains the usual entry at other poses. True only hands off to the existing story checks."""
-    if spec.id not in _STOPS or game_lang() != 'cn' or not ui._has_nav_context():
+    if spec.id not in _STOPS or not ui._has_nav_context():
         return None
     npc, stop, end, heading_at, facing, duration = _STOPS[spec.id]
     origin = ui.minimap.position

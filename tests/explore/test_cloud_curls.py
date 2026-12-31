@@ -100,9 +100,8 @@ def test_20406_two_missed_detections_need_matching_motion_in_both_middle_frames(
     (20406, 4, 5, [(106, 299), (130, 311), (192, 317)]),
     (20403, 4, 4, [(539, 382), (457, 381), (401, 383)]),
 ])
-@pytest.mark.parametrize('bad', ['jp', 'different_wave', 'interrupted', 'late', 'star', None])
+@pytest.mark.parametrize('bad', ['different_wave', 'interrupted', 'late', 'star', None])
 def test_rail_recovery_follows_the_board_and_never_awards_a_score(monkeypatch, pid, wave, total, coordinates, bad):
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     if bad == 'different_wave':
         wave = 1
     ui = _rail(monkeypatch, [], wave=f'第{wave}/{total}波')

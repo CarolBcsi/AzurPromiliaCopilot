@@ -6,7 +6,6 @@ from collections import deque
 import cv2
 import numpy as np
 
-from module.base.lang import game_lang
 
 
 def _locate(gray, patch, top, bottom, threshold):
@@ -68,7 +67,7 @@ class TowerTop:
 
     @classmethod
     def for_board(cls, spec):
-        if (game_lang() != 'cn' or spec.type != 16 or spec.plane != 100000
+        if (spec.type != 16 or spec.plane != 100000
                 or spec.id not in (10223, 10224)):
             return None
         params = spec.parsed_params()

@@ -4,7 +4,6 @@ import math
 import cv2
 import numpy as np
 
-from module.base.lang import game_lang
 
 
 def _ribbon_and_fleece(image, x, y):
@@ -23,7 +22,7 @@ def verified_horn(image, cloud, hits, patch, labels, label, box):
     from tasks.explore.minigames.count_cloud import _bank_star, _crowded, _sunlit_bank
 
     x, y, w, h, area = box
-    if (game_lang() != 'cn' or getattr(image, 'shape', None) != (720, 1280, 3)
+    if (getattr(image, 'shape', None) != (720, 1280, 3)
             or not 29 <= cloud.size <= 39 or not 100 <= cloud.x <= 1180 or not 300 <= cloud.y <= 400
             or not 13 <= w <= 20 or not 15 <= h <= 24 or not 120 <= area <= 220
             or not .47 < area / (w*h) <= .67 or x < 3 or y < 3

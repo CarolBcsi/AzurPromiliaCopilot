@@ -57,6 +57,11 @@ TECH_TABS = {1: ClickButton((140, 85, 215, 130), name='TECH_TAB_1'),
              2: ClickButton((140, 160, 215, 205), name='TECH_TAB_2'),
              3: ClickButton((140, 232, 215, 277), name='TECH_TAB_3')}
 TECH_TAB_DOTS = {1: (178, 84, 212, 112), 2: (178, 155, 212, 183), 3: (178, 229, 212, 257)}
+# Turns to a place, three are enough from one end to the other. The click guard raises at the 12th drag of one name
+TECH_TURNS = 8
+# Visits of the homestead a day that look for a node or a tree they missed: for one that cannot be read or learnt the
+# trees were walked on every visit, 8 to 14 a day
+TECH_TRIES = 3
 # Points above which every learnable node is learnt at once, without ranking them first (live 12-17: at most 11
 # nodes were learnable at once over the three trees)
 PLENTY = 12
@@ -211,7 +216,7 @@ class HomeTech(HomeUI):
         if not self.tech_tab(tab):
             return False
         before = None
-        for turn in range(12):
+        for turn in range(TECH_TURNS + 1):
             at = self.tech_column()
             if at is None:
                 # One more look, the numbers may have been read too early
@@ -221,6 +226,8 @@ class HomeTech(HomeUI):
             if at == level:
                 self.device.click_record_remove(TECH_TURN_NAME)
                 return True
+            if turn == TECH_TURNS:
+                break
             if at is None:
                 # An end of the tree is a place that is always known
                 pages = 2 if turn % 4 < 2 else -2
@@ -230,6 +237,8 @@ class HomeTech(HomeUI):
                 self.device.click_record_remove(TECH_TURN_NAME)
             self.tech_turn(pages, slow=turn > 0 and at == before)
             before = at
+        # Given up, the next place and the rest of the homestead start with a clean record
+        self.device.click_record_remove(TECH_TURN_NAME)
         logger.warning(f'{TECH_TAB_NAMES[tab]} was not turned to {level}')
         return False
 
@@ -444,6 +453,27 @@ class HomeTech(HomeUI):
                 continue
             learnt += self.tech_learn(tech, button)
         return learnt
+
+    def tech_again(self, today):
+        """
+        Counts the visits that missed something, in the config: a restart does not begin anew.
+
+        Args:
+            today (str): Game day
+
+        Returns:
+            bool: If the next visit of the day looks for what the last tech() missed
+        """
+        if not self.tech_missed:
+            return False
+        day, _, tries = self.config.HomeTech.Missed.partition(' ')
+        tries = int(tries) + 1 if day == today and tries.isdigit() else 1
+        self.config.HomeTech.Missed = f'{today} {tries}'
+        if tries >= TECH_TRIES:
+            logger.warning(f'心得 left something behind {tries} times today, the next try is tomorrow')
+            return False
+        logger.info(f'心得 left something behind, try {tries} of {TECH_TRIES} today, the next visit looks again')
+        return True
 
     def tech(self):
         """

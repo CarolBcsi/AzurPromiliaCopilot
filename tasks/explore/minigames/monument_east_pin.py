@@ -4,7 +4,6 @@ import re
 
 from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
 from module.base.button import get_button
-from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.resource.resource import angle_diff
 
@@ -26,7 +25,7 @@ def tree_read(image, here, camera, row):
 
 def east_pin(image, spec, here, camera, row):
     """16:30:04: the same 1207m moved from x856 to x912 as the first turn ended at 335.7°."""
-    if (game_lang() != 'cn' or spec.id != 20386 or spec.plane != 101000 or spec.type != 13
+    if (spec.id != 20386 or spec.plane != 101000 or spec.type != 13
             or spec != minigame_spec(20386) or getattr(image, 'shape', None) != (720, 1280, 3)
             or not 755. <= here[0] <= 757.75 or not -150.2 <= here[1] <= -143.5
             or camera is None or not abs(angle_diff(camera, 335.7)) <= 6.):

@@ -8,13 +8,12 @@ from tasks.explore.minigames.data import minigame_spec
 from tests.explore.test_minigame_race import MountReplay
 
 
-@pytest.mark.parametrize('bad', [None, 'count', 'outside', 'wrong_course', 'jp', 'weak', 'global', 'plane'])
+@pytest.mark.parametrize('bad', [None, 'count', 'outside', 'wrong_course', 'weak', 'global', 'plane'])
 def test_last_short_straight_rechecks_only_the_original_course(monkeypatch, bad):
     course = race.Course.from_spec(minigame_spec(10039 if bad != 'wrong_course' else 20040))
     here = (-364.62, -356.13) if bad != 'outside' else (-365., -368.)
     fix = SimpleNamespace(plane=101000 if bad == 'plane' else 100000, local=bad != 'global',
                           similarity=.96, inlier=.3 if bad == 'weak' else .71)
-    monkeypatch.setattr(race, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     assert race._late_finish(course, here, 13 if bad == 'count' else 14, fix) is (bad is None)
 
 

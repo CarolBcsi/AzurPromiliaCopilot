@@ -30,7 +30,6 @@ def _board(monkeypatch, start=(753.1, -157.3)):
     for step in plan[:3]:
         i = min(range(2), key=lambda j: math.dist(board.tablets[j][:2], step['box_pos'][:2]))
         board.tablets[i] = step['to_pos']
-    monkeypatch.setattr(monument_west, 'game_lang', lambda: 'cn')
 
     def walk(point, threshold):
         ui.minimap.position = point[:2]
@@ -101,12 +100,10 @@ def test_20386_unverified_corner_must_not_fall_back_to_the_blocked_leg(monkeypat
     ui.device.click.assert_not_called()
 
 
-def test_20386_only_applies_after_the_third_slide_on_cn(monkeypatch):
+def test_20386_only_applies_after_the_third_slide(monkeypatch):
     board, plan = _board(monkeypatch)
     for i in (0, 1, 2, 4):
         assert monument_west.approach_fourth(board, plan[i]) is None
-    monkeypatch.setattr(monument_west, 'game_lang', lambda: 'jp')
-    assert monument_west.approach_fourth(board, plan[3]) is None
     board._walk.assert_not_called()
     board.ui.device.click.assert_not_called()
 

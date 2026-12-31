@@ -20,7 +20,6 @@ from assets.explore.asset import (
     MG_SUBMAP_RESTART,
 )
 from module.base.button import get_button
-from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
@@ -77,7 +76,7 @@ def _score(ui, total):
     current, _, required = OCR_SEEDS.ocr_single_line(ui.device.image)
     if required == total and 0 <= current <= total:
         return current
-    if current == 0 and required == 81 and total == 8 and game_lang() == 'cn':
+    if current == 0 and required == 81 and total == 8:
         return _verify_short_start(ui.device.image)
     return None
 
@@ -320,7 +319,7 @@ def _late_finish(course, here, score, fix):
     """Stay mounted through a late pickup on the last short straight in PL10039."""
     from tasks.explore.minigames.data import minigame_spec
 
-    return (score == 14 and len(course.seeds) == 15 and course.kind == 0 and game_lang() == 'cn'
+    return (score == 14 and len(course.seeds) == 15 and course.kind == 0
             and getattr(fix, 'plane', None) == 100000 and fix.local and fix.similarity >= .85 and fix.inlier >= .5
             and course == Course.from_spec(minigame_spec(10039))
             and min(math.dist(here, q[:2]) for q in course.seeds[-2:]) <= 4.5)
@@ -726,7 +725,7 @@ def _start(ui, spec, course):
                 and not ui.is_field_combat() and not _active(ui)):
             from tasks.explore.minigames.race_sign_turn import retry_flight_sign
 
-            retry = retry_flight_sign(ui, spec, course) if spec.id == 10077 and game_lang() == 'cn' else None
+            retry = retry_flight_sign(ui, spec, course) if spec.id == 10077 else None
             if retry is not None:
                 if not retry:
                     return False
@@ -740,9 +739,9 @@ def _start(ui, spec, course):
                 # from the sign itself before leaving, without any camera drags.
                 arrived = ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False,
                                          timeout=7.)
-                if not arrived and spec.id == 12061 and game_lang() == 'cn':
+                if not arrived and spec.id == 12061:
                     trigger = _stalled_sign(ui, spec, course)
-                elif not arrived and spec.id == 20041 and game_lang() == 'cn':
+                elif not arrived and spec.id == 20041:
                     from tasks.explore.minigames.race_water_sign import stalled_water_sign
 
                     if not stalled_water_sign(ui, spec, course):
@@ -1124,7 +1123,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                         # Stay released within the same 3.5s brake window and
                         # recompute both legs on a fresh fix before spending the step.
                         now = timer.current_time()
-                        if side is not None and game_lang() == 'cn' and (now - elapsed >= .75 or now - braking > 3.5):
+                        if side is not None and (now - elapsed >= .75 or now - braking > 3.5):
                             previous = here
                             continue
                         if side is not None and not timer.reached() and now - elapsed < .75:

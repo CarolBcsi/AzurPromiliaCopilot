@@ -2,7 +2,6 @@
 import math
 from itertools import permutations
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.resource.resource import angle_diff, bearing
 
@@ -12,7 +11,7 @@ EAST = ((430.31, 1115.74), (417.35, 1108.61), (427.67, 1107.33))
 
 
 def meadow_reference(ui, spawn, pen):
-    if spawn != NORTH or pen != PEN or game_lang() != 'cn':
+    if spawn != NORTH or pen != PEN:
         return None
     spec = minigame_spec(20004)
     if not spec or spec.type != 26 or spec.plane != 101000:
@@ -30,7 +29,7 @@ def meadow_reference(ui, spawn, pen):
 def east_bearing(markers, fix):
     """Return a heading only for one assignment supported by all three depths and rays."""
     if (len(markers) != 4 or fix.plane != 101000 or not fix.local or fix.position is None
-            or not fix.similarity >= .8 or not fix.inlier >= .5 or game_lang() != 'cn'
+            or not fix.similarity >= .8 or not fix.inlier >= .5
             or not math.dist(fix.position, NORTH[:2]) <= 16.):
         return None
     near, *far = sorted(markers, key=lambda mark: mark.distance)

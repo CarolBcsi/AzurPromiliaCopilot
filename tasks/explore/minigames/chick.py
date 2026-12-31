@@ -38,7 +38,7 @@ def _seed_label(ui):
         return True
     # PL11027: the title was over a tree, at .75 for the entire
     # opening. This alternate read is scoped to the current transformation.
-    return (getattr(ui, '_mg_chick_course', None) == 11027 and game_lang() == 'cn'
+    return (getattr(ui, '_mg_chick_course', None) == 11027
             and ui.appear(CHICK_FLIGHT) and ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
             and ui.match_white(CHICK_SEED_LABEL, threshold=190, similarity=.85))
 
@@ -137,7 +137,7 @@ def _recover_transform(ui, spec, npc, chick):
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
     from tasks.map.control.waypoint import MotionModel
 
-    if (game_lang() != 'cn' or spec.id != 10101 or spec.type != 5 or spec.plane != 100000
+    if (spec.id != 10101 or spec.type != 5 or spec.plane != 100000
             or npc != spec.pos or chick.spawner != 281 or not ui._has_nav_context()):
         return False
     bird = spec.object_world_pos(chick)
@@ -299,7 +299,7 @@ def _start(ui, total):
             # 10101 goes directly from Guagua's dialogue into the transformation.
             # Advance the dialogue line only, never click SKIP or an unrecognised reply.
             rows = OCR_REPLIES.detect_and_ocr(ui.device.image)
-            if game_lang() == 'cn' and len(rows) == 3:
+            if len(rows) == 3:
                 # PL10105, 12-26 11027 and 20010: only discard a tiny icon on the same baseline
                 # as the known second choice. An unknown third row blocks input.
                 if (any(_reply_icon(row) for row in rows) and any(
@@ -466,7 +466,7 @@ def _wait_for_end(ui):
         # A seed flew across the text on PL20010. In recovery only,
         # the remaining flight control and bright heading allow reading
         # the real countdown, never a movement or another takeoff.
-        covered = (getattr(ui, '_mg_chick_course', None) == 20010 and game_lang() == 'cn'
+        covered = (getattr(ui, '_mg_chick_course', None) == 20010
                    and ui.appear(CHICK_FLIGHT)
                    and ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, threshold=215, similarity=.93))
         if not _seed_label(ui) and not covered:

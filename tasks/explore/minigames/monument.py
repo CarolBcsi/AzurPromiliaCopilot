@@ -28,11 +28,102 @@ OCR_MONUMENT_PROGRESS = behind_goal(Ocr((18, 248, 260, 276), name='OCR_MONUMENT_
 START = variants('开启玩法')
 PUSH = ('推动',)
 PRESS = ('按压',)
+# From how far a tablet and a pillar can show their row, with the error of a fix: on CN pillars had it at 3.87 (10173)
+# and 3.61 (10182), tablets at 2.05 (20387). And from how far they are sure to
+TABLET_REACH, PILLAR_REACH = 2.8, 4.
+TABLET_SURE, PILLAR_SURE = 2., 2.8
+# The game draws a thin white line around the object the first row belongs to. px
+OUTLINE_WHITE = 225
+OUTLINE_AREA = (200, 120, 1190, 600)
+# What else has thin white lines there: the team, the goals, the rings of the two skills
+OUTLINE_HUD = ((1080, 120, 1190, 330), (200, 220, 330, 330), (925, 355, 1015, 447), (855, 538, 947, 630))
+# The rows, 50 high each and all of them around this height
+OUTLINE_ROWS, OUTLINE_ROW_Y = (722, 1000), 364
+# So long a piece of an upright line is the side of a tablet, and it begins above this height. The sides of a pillar
+# lean, only the edge of its block below the board is upright (10215 JP 12-31 21:52, 56 px from 500 on)
+OUTLINE_SIDE, OUTLINE_SIDE_Y = 41, 450
+OUTLINE_LEAST, OUTLINE_PIECE = 100, 25
+# Area of a line, two px wider than it is, by its width and height: 3.0 to 4.8 on 119 pieces of outlines, flowers and
+# what else is white in a scene mostly have more
+OUTLINE_THIN = 6
 
 
-def pillar_up(image):
-    """The same 按压 row is present in both states. Check the lit surface by the player's feet."""
-    hsv = cv2.cvtColor(image[385:650, 280:1000], cv2.COLOR_RGB2HSV)
+def which_actions(here, tablets, pillars, count, outlined=None):
+    """
+    JP writes 押す on tablets and pillars alike. Which rows are there follows from the places, their order does not: the
+    pillar was first on CN with the tablet nearer (10166, 10173, 20387) and the tablet on 10182, and on 10215 (JP 12-31
+    20:45) the row of a pillar that was pressed came back behind that of the tablet. The outline tells the first one.
+
+    Args:
+        here (tuple[float, float]): Of the character
+        tablets (list): Where they stand now
+        pillars (list):
+        count (int): Rows on the screen
+        outlined (str): outlined_object() of the screen
+
+    Returns:
+        list[str | None]: The CN word of each row from the top, None where nobody can tell
+    """
+    tablet, pillar = PUSH[0], PRESS[0]
+    near = {tablet: sum(math.dist(here, p[:2]) <= TABLET_REACH for p in tablets),
+            pillar: sum(math.dist(here, p[:2]) <= PILLAR_REACH for p in pillars)}
+    if sum(near.values()) < count:
+        return [None] * count
+    if not all(near.values()):
+        return [max(near, key=near.get)] * count
+    first = outlined
+    if first is None and count == 1:
+        sure = {tablet: any(math.dist(here, p[:2]) <= TABLET_SURE for p in tablets),
+                pillar: any(math.dist(here, p[:2]) <= PILLAR_SURE for p in pillars)}
+        first = next((word for word in sure if sure[word] and sum(sure.values()) == 1), None)
+    if first is None:
+        return [None] * count
+    # Behind it there can only be the other kind if this was the one of its own
+    other = pillar if first == tablet else tablet
+    return [first] + [other if near[first] == 1 else None] * (count - 1)
+
+
+def outlined_object(image, count=1):
+    """
+    Args:
+        image: Screenshot, RGB
+        count (int): Rows on the screen
+
+    Returns:
+        str | None: The CN word of the object with the outline of the first row: a tablet is a box with upright sides, a
+            pillar is flat and wide. None if there is none
+    """
+    x1, y1, x2, y2 = OUTLINE_AREA
+    white = (image[y1:y2, x1:x2].min(axis=2) >= OUTLINE_WHITE).astype(np.uint8)
+    solid = cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    white[cv2.dilate(solid, np.ones((7, 7), np.uint8)) > 0] = 0
+    rows = OUTLINE_ROWS[0], OUTLINE_ROW_Y - 25 * count, OUTLINE_ROWS[1], OUTLINE_ROW_Y + 25 * count
+    for left, top, right, bottom in (*OUTLINE_HUD, rows):
+        white[max(top - y1, 0):max(bottom - y1, 0), max(left - x1, 0):right - x1] = 0
+    # 10215 JP 12-31 21:30: her kibo stood before the one side and the rows before the other, 65 px of it were left
+    if cv2.morphologyEx(cv2.dilate(white[:OUTLINE_SIDE_Y - y1 + OUTLINE_SIDE], np.ones((1, 3), np.uint8)),
+                        cv2.MORPH_OPEN, np.ones((OUTLINE_SIDE, 1), np.uint8)).any():
+        return PUSH[0]
+    parts = cv2.connectedComponentsWithStats(cv2.dilate(white, np.ones((3, 3), np.uint8)))[2][1:]
+    # The buttons cut it to pieces
+    length = sum(max(wide, high) for _, _, wide, high, area in parts.tolist()
+                 if max(wide, high) >= OUTLINE_PIECE and area <= OUTLINE_THIN * (wide + high))
+    return PRESS[0] if length >= OUTLINE_LEAST else None
+
+
+# Between two pillars, turned to the one, the other one fills the picture from here down
+TWIN_BOTTOM = 540
+
+
+def pillar_up(image, bottom=650):
+    """
+    The same 按压 row is present in both states. Check the lit surface by the player's feet.
+
+    Args:
+        image: Screenshot, RGB
+        bottom (int): Where the area ends. TWIN_BOTTOM leaves out what is between her and the camera
+    """
+    hsv = cv2.cvtColor(image[385:bottom, 280:1000], cv2.COLOR_RGB2HSV)
     orange = cv2.inRange(hsv, (3, 86, 150), (32, 255, 255))
     # The lowered pillar glows at V 250+. Dusk and night floors are blue too, at V 180-240: PL20388 08:04
     # read the raised pillar under the character as lowered (blue 17k vs orange 9k px) and never pressed it.
@@ -304,8 +395,23 @@ class MonumentSquare:
         self.tablets = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021480)]
         self.floor = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021490, 6021500)]
         self.solved = 0
+        # Rows of JP on the last look that are the same for tablets and pillars
+        self.same_rows = 0
+        # If another pillar stands between her and the camera
+        self.twin_behind = False
         # The fixed enemy group by the board was beaten in this run.
         self.quiet = False
+
+    def _which_actions(self, count):
+        """The words of `count` rows 押す, action_rows.ActionRows.push_or_press"""
+        self.same_rows = count
+        fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
+        if fix.position is None or not fix.local or fix.plane != self.spec.plane:
+            return [None] * count
+        outlined = outlined_object(self.ui.device.image, count)
+        words = which_actions(fix.position, self.tablets, self.pillars, count, outlined)
+        logger.info(f'T13 pl={self.spec.id}: 押す at {fix.position} is {words}, the outline is on {outlined}')
+        return words
 
     def _start_taken(self):
         """If the board runs after the press on 开启玩法: its goals are up, within an altar the row is gone"""
@@ -348,7 +454,7 @@ class MonumentSquare:
                     continue
                 gap = math.dist(fix.position, push['box_pos'][:2])
                 if any(math.dist(fix.position, point) < gap + .12 for point in others):
-                    if (click and not shifted and self.spec.id == 20388 and game_lang() == 'cn'
+                    if (click and not shifted and self.spec.id == 20388
                             and self.solved == 1 and len(others) == 1
                             and push['box_pos'][:2] == (904.32, -15.038) and others[0] == (907.143, -14.02)):
                         from tasks.explore.minigames.monument_gap import separate_final_pair
@@ -474,7 +580,8 @@ class MonumentSquare:
             here = fix.position
             point = step['stand_pos']
             if (here is None or not fix.local or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
-                    or not 1.15 <= math.dist(here, point[:2]) <= 2.4 or push_aligned(here, step)):
+                    or not 1.15 <= math.dist(here, point[:2]) <= 2.4
+                    or 'box_pos' in step and push_aligned(here, step)):
                 return False
             height = ui.nav_height_here(here)
             if height is not None and abs(height - point[2]) > 1.5:
@@ -508,7 +615,7 @@ class MonumentSquare:
         # but those steps were outside the angle for a directional push.
         if actions == START and self._start_from_here():
             return True
-        if actions == START and click and self.spec.id == 20389 and game_lang() == 'cn':
+        if actions == START and click and self.spec.id == 20389:
             from tasks.explore.minigames.monument_gap import start_from_east
 
             # Inspect the approach before moving to the default flank.
@@ -540,7 +647,7 @@ class MonumentSquare:
                         return False
         box = step['box_pos']
         facing = bearing(box, step['to_pos'])
-        if actions == START and click and self.spec.id == 20389 and game_lang() == 'cn':
+        if actions == START and click and self.spec.id == 20389:
             from tasks.explore.minigames.monument_gap import start_from_east
 
             started = start_from_east(self, step)
@@ -587,7 +694,7 @@ class MonumentSquare:
                 return False
             if not click and actions == PUSH and self._inspect_object(box, PUSH):
                 return True
-            if scale == .8 and not click and actions == PUSH and self.spec.id == 20388 and game_lang() == 'cn':
+            if scale == .8 and not click and actions == PUSH and self.spec.id == 20388:
                 from tasks.explore.minigames.monument_sixth import verify_sixth
 
                 verified = verify_sixth(self, step)
@@ -604,7 +711,7 @@ class MonumentSquare:
             here = ui.minimap.result.position
             if push_aligned(here, step) and self._row(actions, click=click, push=step if actions == PUSH else None):
                 return True
-            if scale == 1. and click and actions == PUSH and self.spec.id == 20386 and game_lang() == 'cn':
+            if scale == 1. and click and actions == PUSH and self.spec.id == 20386:
                 from tasks.explore.minigames.monument_third import recover_third
 
                 recovered = recover_third(self, step)
@@ -642,13 +749,13 @@ class MonumentSquare:
         return False
 
     def _check_ring(self, point):
-        return (self.spec.id == 10182 and game_lang() == 'cn'
+        return (self.spec.id == 10182
                 and point == (221.053, 350.491, 142.784))
 
     def _pillar_state(self, point):
         if self._check_ring(point) and _night_pillar(self.ui.device.image) is True:
             return True
-        return pillar_up(self.ui.device.image)
+        return pillar_up(self.ui.device.image, *([TWIN_BOTTOM] if self.twin_behind else []))
 
     def _inspect_object(self, target, actions, *, before=None):
         """Check an isolated interaction from two fresh local fixes without moving or clicking."""
@@ -725,7 +832,7 @@ class MonumentSquare:
         # A nearby tablet may have an identical row. Do not use it as evidence of this slide.
         close = math.dist(here, target[:2]) <= 2.45
         isolated = all(p == target or math.dist(here, p[:2]) > 2.45 for p in self.tablets)
-        if (self.spec.id == 20385 and game_lang() == 'cn' and close and isolated
+        if (self.spec.id == 20385 and close and isolated
                 and remaining and remaining[0]['action'] == 'toggle_za'):
             from tasks.explore.minigames.monument_corner import verify_south
 
@@ -737,7 +844,7 @@ class MonumentSquare:
         later = next((s for s in remaining if s.get('box_pos') == target), None)
         if not later or not self.ui.is_in_main() or not self._active():
             return False
-        if self.spec.id == 20386 and game_lang() == 'cn':
+        if self.spec.id == 20386:
             from tasks.explore.minigames.monument_corner import approach_corner
 
             reached = approach_corner(self, target)
@@ -760,7 +867,7 @@ class MonumentSquare:
     def _west_switch(self, point):
         """Walk around the first moved tablet to the observed PL20385 pressing position."""
         ui = self.ui
-        if (self.spec.id != 20385 or self.spec.plane != 101000 or game_lang() != 'cn'
+        if (self.spec.id != 20385 or self.spec.plane != 101000
                 or point != (121.812, 1222.436, 250.53) or point not in self.raised
                 or (118.886, 1223.098, 250.53) not in self.tablets
                 or ui.minimap.position is None or math.dist(ui.minimap.position, (118.72, 1221.62)) > .65):
@@ -793,6 +900,10 @@ class MonumentSquare:
                     return finish_west_turn(self, point)
                 return False
             if not _switch_leg(ui, self.spec, here, end, point[2], blockers):
+                if end == _WEST_CORNERS[0] and game_lang() == 'jp':
+                    # 12-31 19:16: a stop .1 m nearer to the tablet than on CN. Nothing was walked yet, the way of
+                    # the other boards is open. CN gives the round up here as before
+                    return None
                 return False
             logger.info(f'T13 pl=20385: walk around the moved tablet from {here} to {end}')
             self._walk((*end, point[2]), threshold=.65)
@@ -843,6 +954,7 @@ class MonumentSquare:
         self.ui._mg_settle(.5)
 
     def _toggle(self, point):
+        self.twin_behind = False
         # PL10173 opens the board while standing directly behind the tablet. Going
         # straight to the first pillar stalls against it, even with an automatic jump.
         west = self._west_switch(point)
@@ -865,7 +977,10 @@ class MonumentSquare:
             else:
                 vias = pillar_bypass(self.ui.minimap.position, point, self.tablets, self.floor)
             for via in vias:
-                if not self._walk(via, threshold=0.8):
+                # 10215 JP 12-31 22:19:57: the tablet before had been checked from the ground below the board, whose
+                # edge held her 1.9 m before the corner. Up over it once, as before a push
+                if not self._walk(via, threshold=0.8) and not (
+                        self._step_onto_board({'stand_pos': via}) and self._walk(via, threshold=0.8)):
                     return False
         # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
         # The orange top and the exact 按压 row remained visible.
@@ -895,7 +1010,7 @@ class MonumentSquare:
             arrived = self._walk(point, threshold=1.5)
         if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
-                if self.spec.id == 20388 and before and game_lang() == 'cn':
+                if self.spec.id == 20388 and before:
                     from tasks.explore.minigames.monument_rim import press_first
 
                     return press_first(self, point, left_only=True)
@@ -903,7 +1018,7 @@ class MonumentSquare:
         elif not self._row(PRESS):
             return False
         elif pillar_up(self.ui.device.image) is not before:
-            if self.spec.id == 20388 and before and game_lang() == 'cn':
+            if self.spec.id == 20388 and before:
                 from tasks.explore.minigames.monument_rim import press_first
 
                 return press_first(self, point)
@@ -916,7 +1031,7 @@ class MonumentSquare:
                        and pillar_up(self.ui.device.image) is not True)
         side_light = check_light and _side_light(self.ui.device.image) is True
         pressed_image = (self.ui.device.image.copy()
-                         if self.spec.id == 20388 and not before and game_lang() == 'cn' else None)
+                         if self.spec.id == 20388 and not before else None)
         # The colour alone tells what a press did, except where only the ring or a check of its own can (see above)
         plain = not check_light and self.spec.id != 20388
         for again in ((True, False) if plain else (False,)):
@@ -924,13 +1039,19 @@ class MonumentSquare:
                 return False
             self.switch_seen = False
             self.ui._mg_settle(1.0)
+            self.twin_behind = False
             for turn in ((False, True) if stance or plain else (False,)):
                 if turn and self.ui.minimap.position is not None:
                     # PL20388 11:59:34: the camera looked north, away from the pillar, and the raised orange top came
                     # up below the view. 07:49:48: turning at once lost a raise that was plainly at the character's
                     # feet. Read first; turn to the pillar only when no change was seen.
                     # 12-27 10:05:07 PL10215: the same for a pillar pressed down, 76 degrees to the left of the view.
-                    self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
+                    here = self.ui.minimap.position
+                    self.ui.camera_set(bearing(here, point), threshold=20)
+                    # 10202 JP 12-31 22:01, and CN 09:32: the first pillar of 10215 was down, but the second one, still
+                    # up, was before it on the screen. It read as up, and was raised again by a second press
+                    self.twin_behind = any(abs(angle_diff(bearing(here, point), bearing(here, t))) > 120
+                                           for t in self._twins(point))
                 if self._read_switch(point, before, side_light, check_light):
                     return True
             if not again or not self.ui.is_in_main() or not self._active():
@@ -940,7 +1061,7 @@ class MonumentSquare:
             logger.info(f'T13 pl={self.spec.id}: the pillar at {point[:2]} is still {"up" if before else "down"} '
                         f'after the press, from {self.ui.minimap.position}, pressing once more')
             # The game did not take it: a press that was taken shows
-        if self.spec.id == 20388 and not before and game_lang() == 'cn':
+        if self.spec.id == 20388 and not before:
             from tasks.explore.minigames.monument_fork import verify_west_lift
 
             if verify_west_lift(self, point, pressed_image):
@@ -976,6 +1097,23 @@ class MonumentSquare:
                 stable = 0
         return False
 
+    def _other_row(self, step):
+        """
+        JP has 押す for both: if a push did nothing, the row was that of the one pillar near by. Put it back.
+
+        Returns:
+            bool: If it is as before, and the push can be tried again
+        """
+        here = self.ui.minimap.position
+        if game_lang() != 'jp' or here is None or not self.ui.is_in_main() or not self._active():
+            return False
+        near = [p for p in self.pillars if math.dist(here, p[:2]) <= PILLAR_REACH]
+        if len(near) != 1:
+            return False
+        logger.info(f'T13 pl={self.spec.id}: no slide from {here}, back with the pillar at {near[0][:2]} and once more')
+        self.raised.symmetric_difference_update(near)
+        return self._toggle(near[0])
+
     def _check_slide(self, step):
         """Check release at the origin and count each newly occupied destination twice."""
         from tasks.explore.minigames.runner import find_safe_interact_row, parse_progress_pair
@@ -987,10 +1125,13 @@ class MonumentSquare:
         if on_goal:
             self.solved += 1
         verified = 0
+        rows = self.same_rows
+        uncovered = any(math.dist(p[:2], step['box_pos'][:2]) < .3 for p in self.pillars)
         for _ in self.ui.loop(skip_first=False, timeout=3.5):
             if not self.ui.is_in_main():
                 verified = 0
                 continue
+            self.same_rows = 0
             if not self._active():
                 # On the last push the counter may disappear before the reader sees N/N.
                 # This only permits looking for the board's own reward at its exact position.
@@ -1000,6 +1141,11 @@ class MonumentSquare:
                 ok = count == (self.solved, len(self.goals))
             else:
                 ok = find_safe_interact_row(self.ui.device.image, keywords=PUSH) is None
+                if rows:
+                    # Whose row is left does not matter: she has not moved, so one less is that of the tablet. 10215 JP
+                    # 12-31 21:41: that of the pillar was taken for the tablet that had slid away. A tablet that stood
+                    # on a lowered pillar leaves the row of that one, the outline tells (21:52)
+                    ok = self.same_rows < rows or uncovered and ok and self.same_rows == rows
             verified = verified + 1 if ok else 0
             if verified >= 2:
                 return True
@@ -1043,7 +1189,9 @@ class MonumentSquare:
     def _reward(self):
         for chest in self.spec.objects_by_spawner(50030):
             pos = self.spec.object_world_pos(chest)
-            if not self._walk(pos, threshold=1.3):
+            # 20385 JP 12-31 19:52: she stood still for 6 s after the last push, the scene of the solved board, and the
+            # walk gave up 5.7 m from the chest. CN has one try as before
+            if not any(self._walk(pos, threshold=1.3) for _ in range(2 if game_lang() == 'jp' else 1)):
                 continue
             if self.ui.interact_until_gone(CHEST_INTERACTIONS, wait=self.ui.CHEST_ROW_WAIT,
                                            taps=self.ui.CHEST_TAPS, retap=self.ui.CHEST_RETAP):
@@ -1052,6 +1200,15 @@ class MonumentSquare:
         return FAILED
 
     def run(self, plan):
+        from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+        OCR_MG_INTERACT.push_or_press = self._which_actions
+        try:
+            return self._run(plan)
+        finally:
+            OCR_MG_INTERACT.push_or_press = None
+
+    def _run(self, plan):
         self.ui._mg_dismount()
         # The 'root' marker is often just a floor tile. The game offers 开启玩法 at the
         # tablets themselves. Activate before approaching any of the pillar controls.
@@ -1074,7 +1231,8 @@ class MonumentSquare:
                     self._walk(via, threshold=.5)
         if not self._pose(first, START):
             logger.warning(f'T13 pl={self.spec.id}: no start prompt on the initial tablet')
-            return FAILED
+            # 20385 JP 12-31 20:09: solved at the visit before, no start any more, and its chest still stood there
+            return self._reward() if game_lang() == 'jp' and not self.WITHIN else FAILED
         for attempt in range(2):
             self.ui._mg_settle(0.8)
             if not self.ui.is_in_main():
@@ -1101,13 +1259,18 @@ class MonumentSquare:
                     return FAILED
                 continue
             pushed = None
-            if i == 1 and self.spec.id == 20386 and game_lang() == 'cn':
+            if i == 1 and self.spec.id == 20386:
                 from tasks.explore.minigames.monument_east import push_second
 
                 pushed = push_second(self, plan[0], step)
             if pushed is None:
                 pushed = self._pose(step, PUSH)
-            if not pushed or not self._check_slide(step):
+            solved = self.solved
+            slid = pushed and self._check_slide(step)
+            if pushed and not slid and self._other_row(step):
+                self.solved = solved
+                slid = self._pose(step, PUSH) and self._check_slide(step)
+            if not slid:
                 logger.warning('T13: unconfirmed push, abandoning plan')
                 return FAILED
             moved = min(range(len(self.tablets)), key=lambda j: math.dist(self.tablets[j][:2], step['box_pos'][:2]))

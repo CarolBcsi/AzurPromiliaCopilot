@@ -7,7 +7,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
@@ -114,7 +113,7 @@ def press_first(board, point, *, left_only=False):
     from tasks.explore.minigames.runner import OCR_MG_INTERACT, parse_progress_pair
 
     ui = board.ui
-    if (board.spec.id != 20388 or game_lang() != 'cn' or point != SWITCH or board.solved
+    if (board.spec.id != 20388 or point != SWITCH or board.solved
             or board.spec != minigame_spec(20388) or not ui._has_nav_context()
             or board.raised != {SWITCH, (905.338, -17.86, 245.22)}
             or set(board.tablets) != {board.spec.object_world_pos(o) for o in board.spec.objects_by_spawner(6021480)}):

@@ -11,7 +11,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.explore.asset import MG_BOWLING_LEAVE, MG_BOWLING_LEAVE_CHECK, MG_BOWLING_ROLL, MG_CHALLENGE_CHECK, MG_EXIT
-from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.goal_line import behind_goal
@@ -61,7 +60,7 @@ def read_rolls(image, total):
     text = ''.join(OCR_ROLLS.ocr_single_line(image).split())
     # PL20009 at the tree: 3l3. PL20203 over grass: 3i3. Only
     # accept these exact forms of a full opening turn counter.
-    if game_lang() == 'cn' and text in ('3l3', '3i3'):
+    if text in ('3l3', '3i3'):
         text = '3/3'
     match = re.fullmatch(r'([0-3])[/／17]3', text)
     if match is None:
@@ -403,7 +402,7 @@ def _transform_before_turn(ui, spec, entrance, target=None):
     from tasks.explore.minigames.bowling_plan import remember_yaw
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if game_lang() != 'cn' or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
+    if getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
         return None
     here = ui.minimap.position
     if here is None or math.dist(here, entrance[:2]) > 2.5:
@@ -449,7 +448,7 @@ def _enter(ui, spec, entrance, heading, target=None):
     """
     from tasks.explore.minigames.bowling_plan import remember_yaw
 
-    if spec.id == 20203 and game_lang() == 'cn':
+    if spec.id == 20203:
         return _pasture_entry(ui, spec, entrance, target)
     # PL20009: 1.0 m behind the sign gave no prompt. PL12036 showed the
     # transformation on the launch side at 0.43 and 0.71 m, not behind it at 0.84 m.
@@ -463,13 +462,15 @@ def _enter(ui, spec, entrance, heading, target=None):
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
         detour = ()
-        if not arrived:
-            fix = ui.minimap.update(ui.device.image, rotation=False)
-            if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
-                    or math.dist(fix.position, entrance[:2]) > 2.5):
-                continue
-            if goal == entrance:
-                detour = _around_sign(spec, entrance, fix)
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        unsure = (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
+                  or math.dist(fix.position, entrance[:2]) > 2.5)
+        if not arrived and unsure:
+            continue
+        if goal == entrance and not unsure:
+            # 20202 JP 12-31 14:08: arrived .6 m behind the sign, no row there, and the straight way to the launch side
+            # ended at the sign. After a timeout on the same spot at 11:52 the way around it found the row
+            detour = _around_sign(spec, entrance, fix)
         ready = _transform_before_turn(ui, spec, entrance, target)
         if ready is not None:
             return ready
@@ -566,7 +567,7 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak, place=(0., 0.), later=False
         tuple[bool, tuple[float, float], bool]: If there was a roll, where she stands, and if it was a weak one
     """
     from tasks.explore.minigames.bowling_plan import (ENOUGH, NEAR_LANE, PUSH, SAFE_CHARGE, SAME_LANE, STAYS_LAST,
-                                                      WALKS, charged_roll, turn_to)
+                                                      WALKS, cancel_held, charged_roll, turn_to)
     from tasks.explore.minigames.bowling_rolls import PUSH_GOES, STAYS
     from tasks.explore.minigames.bowling_view import barrel_place
 
@@ -612,7 +613,11 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak, place=(0., 0.), later=False
         if went:
             break
         ui._mg_settle(.5)
-        if not _launch_there(ui):
+        there = _launch_there(ui)
+        if not there and cancel_held(ui):
+            ui._mg_settle(.5)
+            there = _launch_there(ui)
+        if not there:
             logger.warning(f'T19 pl={spec.id}: the cancelled roll went')
             went = True
             break

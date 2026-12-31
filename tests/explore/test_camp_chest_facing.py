@@ -161,7 +161,6 @@ def _session(monkeypatch, pid, bad=None):
     ui._mg_move_to.side_effect = move
     ui.minimap.update.side_effect = update
     ui.interact_rows.side_effect = rows
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(camps, '_close_plate', lambda _: False)
     monkeypatch.setattr(camps, 'enemy_bars', lambda _: [1] if bad == 'bars' and ui.step == 4 else [])
     monkeypatch.setattr(camp_chest, '_close_plate', lambda _: bad == 'close' and ui.step == 3)
@@ -294,13 +293,3 @@ def test_no_indicator_keeps_the_existing_camp_flow(monkeypatch):
     assert camp_chest.face_camp_chest(ui, spec, ui.minimap.position, reward, time.monotonic() + 10.) is None
     ui.joystick.camera_turn.assert_not_called()
     ui.interact_until_gone.assert_not_called()
-
-
-def test_jp_skips_the_cn_chest_recheck(monkeypatch):
-    ui, spec, _ = _session(monkeypatch, 20283, 'jp')
-    ui._mg_move_to.side_effect = lambda *a, **k: False
-    ui.field_special_kibo.side_effect = lambda: 'rare' if ui._mg_move_to.called else None
-    recheck = Mock(side_effect=AssertionError('CN-only recheck'))
-    monkeypatch.setattr(camp_chest, 'face_camp_chest', recheck)
-    assert camps.clear_camp(ui, spec) in (SKIP, FAILED)
-    recheck.assert_not_called()

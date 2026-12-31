@@ -44,7 +44,6 @@ def _session(monkeypatch, case=None, pl=20090):
     ui.field_special_kibo.side_effect = lambda: 'special' if case == 'special' else None
     ui.is_mounted.return_value = case == 'mounted'
     ui.is_combo.return_value = case == 'combo'
-    monkeypatch.setattr(pin, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(pin, '_close_plate', lambda _: case == 'close')
     if case == 'egg_object':
@@ -110,7 +109,7 @@ def _session(monkeypatch, case=None, pl=20090):
     'no_label', 'egg', 'egg_object', 'extra', 'wide', 'wrong_centre', 'weak', 'dialogue', 'weak_pin', 'near_pin',
     'action_position', 'changing', 'pin_shift', 'action_shift', 'nearby', 'pin_box', 'frozen', 'single', 'gate',
     'wall', 'layer', 'far', 'mounted', 'combo',
-    'close', 'wild', 'special', 'jp', 'no_star', None,
+    'close', 'wild', 'special', 'no_star', None,
 ])
 def test_20090_tag_needs_a_verified_isolated_treasure(monkeypatch, bad):
     ui, spec, target, fix = _session(monkeypatch, bad)
@@ -127,7 +126,7 @@ def test_20090_tag_needs_a_verified_isolated_treasure(monkeypatch, bad):
 
 @pytest.mark.parametrize('bad', [
     None, 'wrong_side', 'too_short', 'drift', 'egg', 'extra', 'weak_pin', 'no_label', 'special',
-    'wall', 'far', 'layer', 'close', 'wild', 'frozen', 'jp', 'mounted', 'combo', 'gate', 'weak', 'no_star',
+    'wall', 'far', 'layer', 'close', 'wild', 'frozen', 'mounted', 'combo', 'gate', 'weak', 'no_star',
 ])
 def test_20322_upper_pin_needs_an_isolated_nest_and_stable_four_digit_distance(monkeypatch, bad):
     ui, spec, target, fix = _session(monkeypatch, bad, pl=20322)

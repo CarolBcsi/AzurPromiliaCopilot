@@ -14,6 +14,7 @@ from tasks.explore.minigames.altar import altar_board_plan, child_playable_spec
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.route.walk import load_walk
 
 CHILD = child_playable_spec(minigame_spec(10202), 10215)
 FIRST, SECOND = (step['pos'] for step in altar_board_plan(CHILD)[:2])
@@ -151,3 +152,51 @@ def test_only_the_board_of_10215_has_such_a_pair():
     assert not [b.spec.id for b in boards if any(b._twins(p) for p in b.pillars)]
     board = _board(None)
     assert {p for p in board.pillars if board._twins(p)} == {FIRST, SECOND}
+
+
+class Edge(Pair):
+    """Step 14 on JP, 12-31 22:19:52: she stands on the ground below the board, only a hop leads up."""
+    below = True
+
+    def _mg_move_to(self, plane, point, threshold, **kw):
+        if self.below:
+            self.walks.append(point[:2])
+            self.minimap.position = 124.21, 288.12
+            return False
+        return super()._mg_move_to(plane, point, threshold, **kw)
+
+    def fix(self):
+        return SimpleNamespace(position=self.minimap.position, camera=self.camera, local=True, similarity=.96,
+                               inlier=.64)
+
+    def turn(self, device, heading, ms, hop=False, **kw):
+        super().turn(device, heading, ms, **kw)
+        if hop:
+            assert abs(angle_diff(self.facing, bearing(self.minimap.position, (123.66, 286.27)))) < 3
+            self.hops += 1
+            self.below = self.hops < self.needed
+            self.minimap.position = 123.8, 286.9
+
+    def nav_walk(self, plane):
+        return load_walk(plane)
+
+    def nav_height_here(self, _here):
+        return None
+
+    def is_field_combat(self):
+        return False
+
+    def appear(self, _button, **_kw):
+        return False
+
+
+@pytest.mark.parametrize('needed', [1, 9])
+def test_from_below_the_edge_one_hop_leads_to_the_corner(monkeypatch, needed):
+    ui = Edge(monkeypatch, place=(125.81, 288.07))
+    ui.hops, ui.needed = 0, needed
+    board = _board(ui)
+    board.tablets = [(125.857, 286.133, 187.665), (141.207, 287.096, 187.665)]
+    board.raised -= {FIRST, SECOND}
+    ui.up[FIRST[:2]] = ui.up[SECOND[:2]] = False
+    assert board._toggle(SECOND) is (needed == 1)
+    assert ui.hops == 1 and ui.pressed == ([SECOND[:2]] if needed == 1 else [])

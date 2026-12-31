@@ -129,7 +129,7 @@ def test_t05_reposition_alone_never_confirms_missing_prompt():
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'other', 'missing', 'wrong_layer', 'water', 'slope', 'wall', 'gate', 'moving', 'turning', 'facing',
+    'other', 'missing', 'wrong_layer', 'water', 'slope', 'wall', 'gate', 'moving', 'turning', 'facing',
     'unreadable', 'frozen', 'weak', 'wrong_plane', 'global', 'already_in_range', 'early_row', 'battle', 'wild',
     'special', 'popup', 'mounted', 'flying', 'active', 'no_move', 'one_after', 'frozen_after', 'bad_label',
     'ambiguous', 'off_centre', 'shifted', 'late_plate', 'late_special', 'late_bars', 'late_popup', 'coast', None,
@@ -159,7 +159,6 @@ def test_10101_one_short_return_after_coasting_past_the_pair(monkeypatch, bad):
     pulse = MagicMock()
     # This is the fallback after turning to the chick in place (tests/explore/test_chick_entry.py).
     monkeypatch.setattr('tasks.explore.minigames.chick_entry.face_chick', lambda *a: False)
-    monkeypatch.setattr(chick, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(chick, 'walk_pulse', pulse)
     if bad == 'missing':
         ui.nav_walk.side_effect = lambda _: None

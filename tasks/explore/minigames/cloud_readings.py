@@ -6,11 +6,38 @@ import numpy as np
 
 from assets.explore.asset import MG_CLOUD_COUNTER, MG_CLOUD_PAUSED, MG_CLOUD_RUNNING
 from module.base.button import get_button
-from module.base.lang import game_lang
+from module.base.lang import game_lang, on_lang_change
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import minigame_spec
 
+# 第1/4波 stands in the middle of the bar. 第1/4ウェーブ of JP is three letters longer, half on each side, and it is
+# read ウェ- or ウェーブ
+WAVE_X = (583, 706)
+WAVE_WIDER_JP = 38
+WAVE = r'第([1-9])/([1-9])(?:波|ウ[ェエ][-ー一]?ブ?)'
+# The score beside it on one picture
+SCORE_GAP, SCORE_WIDTH = 8, 73
+OCR_CLOUD_WAVE = Ocr((583, 638, 706, 695), name='OCR_CLOUD_WAVE')
 OCR_CLOUD_PAIR = Ocr((0, 0, 204, 57), name='OCR_T41_WAVE_SCORE')
+
+
+def wave_x():
+    """
+    Returns:
+        tuple[int, int]: Left and right of the text of the wave
+    """
+    wider = WAVE_WIDER_JP if game_lang() == 'jp' else 0
+    return WAVE_X[0] - wider, WAVE_X[1] + wider
+
+
+@on_lang_change
+def _place(lang):
+    left, right = wave_x()
+    OCR_CLOUD_WAVE.area = (left, 638, right, 695)
+    OCR_CLOUD_PAIR.area = (0, 0, right - left + SCORE_GAP + SCORE_WIDTH, 57)
+
+
+_place(game_lang())
 
 
 class StableDigits:
@@ -29,7 +56,8 @@ class StableDigits:
             return None
         # The wave number changes independently of the progress bar
         # running behind it. The score is on an opaque badge.
-        roi = image[648:684, 615:642] if self.wave else image[49:85, 1116:1180]
+        x = wave_x()[0] + 32
+        roi = image[648:684, x:x + 27] if self.wave else image[49:85, 1116:1180]
         ink = roi.min(axis=2)
         if ink.std() < 36.:
             return None
@@ -74,7 +102,7 @@ class StableDigits:
 
 def read_cloud_pair(image, spec, total, wave, score, last_score, taps, *, confirmed, falling):
     """Only when both readers need OCR. Leave transitions, penalties and tier changes to the separate readers."""
-    if (not confirmed or falling or spec.id not in (20403, 20406) or game_lang() != 'cn'
+    if (not confirmed or falling or spec.id not in (20403, 20406)
             or spec.type != 41 or spec.plane != 101000 or spec != minigame_spec(spec.id)
             or not all(type(v) is int for v in (total, wave, score, last_score, taps)) or last_score != score
             or not 1 <= wave <= total or not 0 <= score <= taps):
@@ -88,11 +116,13 @@ def read_cloud_pair(image, spec, total, wave, score, last_score, taps, *, confir
         return None
     # Keep both labels at native resolution. 波 must separate the
     # denominator and the two-digit score, even when the score is 00.
-    canvas = np.zeros((57, 204, 3), np.uint8)
-    canvas[:, :123] = image[638:695, 583:706]
-    canvas[6:50, 131:] = image[44:88, 1114:1187]
+    left, right = wave_x()
+    width = right - left
+    canvas = np.zeros((57, width + SCORE_GAP + SCORE_WIDTH, 3), np.uint8)
+    canvas[:, :width] = image[638:695, left:right]
+    canvas[6:50, width + SCORE_GAP:] = image[44:88, 1114:1187]
     text = OCR_CLOUD_PAIR.ocr_single_line(canvas).strip()
-    match = re.fullmatch(r'第([1-9])/([1-9])波 *([0-9]{2})', text)
+    match = re.fullmatch(WAVE + ' *([0-9]{2})', text)
     if not match:
         return None
     current, required, count = map(int, match.groups())

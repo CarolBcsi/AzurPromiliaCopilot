@@ -66,7 +66,7 @@ def test_20115_distant_range_confirms_bearing_across_a_40_degree_cone_error(monk
 @pytest.mark.parametrize('bad', [
     'near_only', 'far_only', 'one_pair', 'wrong_spawn', 'ambiguous', 'two_far', 'two_near', 'label',
     'arrow', 'edge', 'overlap', 'distance', 'far_shift', 'near_shift', 'map_shift', 'lost', 'global',
-    'weak', 'hud', 'popup', 'jp', 'no_reference', 'off_course',
+    'weak', 'hud', 'popup', 'no_reference', 'off_course',
 ])
 def test_reference_does_not_authorise_a_walk_from_one_or_unstable_marker(monkeypatch, bad):
     pair = _markers((494, 257, 56), (764, 269, 9))
@@ -104,8 +104,6 @@ def test_reference_does_not_authorise_a_walk_from_one_or_unstable_marker(monkeyp
         ui.appear.side_effect = lambda button: False
     if bad == 'popup':
         ui.appear.side_effect = lambda button: True
-    if bad == 'jp':
-        monkeypatch.setattr(dulu, 'game_lang', lambda: 'jp')
     assert dulu._observe(ui, expected, ref) == (None, None)
     ui.camera_set.assert_not_called()
     ui.device.touch_send.assert_not_called()

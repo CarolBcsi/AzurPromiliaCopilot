@@ -55,7 +55,7 @@ def test_11015_short_xy_distance_is_a_long_directed_route_with_one_jump():
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'old', 'other', 'jp', 'groups', 'target', 'changed_egg', 'no_nav', 'mounted', 'flying', 'gate', 'wall',
+    None, 'old', 'other', 'groups', 'target', 'changed_egg', 'no_nav', 'mounted', 'flying', 'gate', 'wall',
     'missing', 'lower', 'jump', 'overlay', 'bar', 'wild', 'special', 'close', 'stale', 'one', 'global', 'weak',
     'moved', 'replan', 'interrupted', 'second_failed', 'attack', 'no_state', 'reward', 'exception',
 ])
@@ -67,8 +67,6 @@ def test_11015_each_stage_needs_safe_current_clearance_and_the_verified_pair(mon
         ui.here = west.SHELF
     if bad == 'other':
         spec = minigame_spec(11018)
-    if bad == 'jp':
-        monkeypatch.setattr(west, 'game_lang', lambda: 'jp')
     if bad == 'target':
         target = (*target[:2], 145.)
     if bad == 'changed_egg':
@@ -145,7 +143,7 @@ def test_11015_each_stage_needs_safe_current_clearance_and_the_verified_pair(mon
             run()
     else:
         result = run()
-        if bad in ('old', 'other', 'jp', 'groups', 'target', 'changed_egg'):
+        if bad in ('old', 'other', 'groups', 'target', 'changed_egg'):
             assert result is None and not ui.leg
         elif bad:
             assert result == (SKIP if bad in ('wild', 'special', 'close', 'interrupted') else FAILED)

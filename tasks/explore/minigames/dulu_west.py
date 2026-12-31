@@ -7,7 +7,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camp_chest import _saddle_colour
@@ -73,7 +72,7 @@ def west_approach(ui, spec, ordered, pen, budget):
     """Only before the first drive. A detour never counts as delivery."""
     from tasks.explore.minigames.escort import _herd_count
 
-    if (game_lang() != 'cn' or spec.id != 20002 or spec != minigame_spec(20002) or spec.plane != 101000
+    if (spec.id != 20002 or spec != minigame_spec(20002) or spec.plane != 101000
             or spec.type != 26 or pen != PEN or tuple(ordered) != HERD or not ui._has_nav_context()
             or [spec.object_world_pos(o) for o in spec.objects_by_tag('trigger')] != [PEN]
             or sorted(spec.object_world_pos(o) for o in spec.objects_by_tag('qibo') if o.spawner == 112) != list(HERD)):

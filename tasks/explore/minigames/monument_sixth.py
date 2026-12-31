@@ -10,7 +10,6 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD
 from assets.explore.monument.asset import MG_TABLET_FRONT
 from module.base.button import get_button
-from module.base.lang import game_lang
 from tasks.explore.minigames import monument, monument_corner
 from tasks.explore.minigames.cage_route import _samples
 from tasks.explore.minigames.data import minigame_spec, solve_t13_monument_square
@@ -99,7 +98,7 @@ def verify_sixth(board, step):
     from tasks.explore.minigames.runner import OCR_MG_INTERACT, parse_progress_pair
 
     ui, spec = board.ui, board.spec
-    if (game_lang() != 'cn' or spec != minigame_spec(20388) or step != solve_t13_monument_square(spec)[7]
+    if (spec != minigame_spec(20388) or step != solve_t13_monument_square(spec)[7]
             or board.solved or set(board.tablets) != {TARGET, OTHER}
             or board.raised != {SWITCH, (895.854, -18.089, 245.22)}
             or ui.minimap.position is None or math.dist(ui.minimap.position, STOP) > .14):

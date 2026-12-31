@@ -6,7 +6,6 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.race_water_sign import _quiet
@@ -59,7 +58,7 @@ def retry_flight_sign(ui, spec, course):
     from tasks.explore.minigames.race import Course
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if (spec.id != 10077 or spec.plane != 100000 or game_lang() != 'cn' or spec != minigame_spec(10077)
+    if (spec.id != 10077 or spec.plane != 100000 or spec != minigame_spec(10077)
             or course != Course.from_spec(spec) or not ui._has_nav_context()
             or getattr(ui.device.image, 'shape', None) != (720, 1280, 3)):
         return None

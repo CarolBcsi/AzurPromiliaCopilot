@@ -103,13 +103,13 @@ def test_right_approach_rejects_bad_motion_or_stale_prediction(before, head, dt,
     assert totem._right_approach_delay(previous, (dt, *head), interval) is None
 
 
-@pytest.mark.parametrize('board, lang, issue', [
-    (10219, 'cn', None), (10221, 'cn', None), (10221, 'jp', None), (10222, 'cn', None),
-    (10221, 'cn', 'pause'), (10221, 'cn', 'stale'), (10221, 'cn', 'no_count'),
-    (10221, 'cn', 'unconfirmed'), (10221, 'cn', 'missing_head'),
+@pytest.mark.parametrize('board, issue', [
+    (10219, None), (10221, None), (10222, None),
+    (10221, 'pause'), (10221, 'stale'), (10221, 'no_count'),
+    (10221, 'unconfirmed'), (10221, 'missing_head'),
 ])
 def test_10221_early_approach_still_requires_two_active_frames_and_a_confirmed_count(
-        monkeypatch, board, lang, issue):
+        monkeypatch, board, issue):
     from types import SimpleNamespace
 
     ui = Mock()
@@ -131,7 +131,6 @@ def test_10221_early_approach_still_requires_two_active_frames_and_a_confirmed_c
         return None if issue == 'no_count' or (issue == 'unconfirmed' and ui.frame == 1) else 0
 
     ui.loop.side_effect = frames
-    monkeypatch.setattr(totem, 'game_lang', lambda: lang)
     monkeypatch.setattr(totem, 'time', SimpleNamespace(monotonic=lambda: now[0]))
     monkeypatch.setattr(totem, 'running', lambda _: not (issue == 'pause' and ui.frame == 3))
     monkeypatch.setattr(totem, 'stack_count', count)

@@ -156,6 +156,7 @@ class HomeRanch(a.GroupBase):
 class HomeTech(a.GroupBase):
     Enable: bool = True
     Day: str = ''
+    Missed: str = ''
 
 
 class HomeTotem(a.GroupBase):

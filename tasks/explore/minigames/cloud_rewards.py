@@ -7,7 +7,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_RACE_CRYSTAL
-from module.base.lang import game_lang
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.record import RouteRecord
@@ -24,7 +23,7 @@ def last_cloud_chest(ui, spec, positions):
     from tasks.explore.minigames.rewards import OCR_RACE_CRYSTALS
 
     record = getattr(ui, '_active_route_record', None)
-    if (game_lang() != 'cn' or spec != minigame_spec(20403) or not isinstance(record, RouteRecord)
+    if (spec != minigame_spec(20403) or not isinstance(record, RouteRecord)
             or spec.reward != '6001303|6001203|6001103'):
         return None
     entry = record.entries.get(spec.to_route_target().key, {})
@@ -131,7 +130,7 @@ def last_cloud_chest(ui, spec, positions):
 
 
 def _lower_tier(spec, stable, result, taps):
-    if (spec.id not in _BOARDS or spec.type != 41 or spec.plane != 101000 or game_lang() != 'cn'
+    if (spec.id not in _BOARDS or spec.type != 41 or spec.plane != 101000
             or spec != minigame_spec(spec.id) or spec.scores != (1, 2, 3)
             or spec.reward != '6001303|6001203|6001103' or not isinstance(result, tuple) or len(result) != 2
             or not all(type(value) is int for value in (stable, taps, *result))):

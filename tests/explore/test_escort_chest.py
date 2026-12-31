@@ -80,7 +80,6 @@ def _session(monkeypatch, bad=None, *, left=False):
     ui.field_kibo_plates.side_effect = lambda: [object()] if bad == 'wild' and index == 2 else []
     ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
     ui.interact_rows.side_effect = rows
-    monkeypatch.setattr(escort, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(escort, 'chest_indicators', markers)
     monkeypatch.setattr(camps, '_close_plate', lambda _: bad == 'large' and index == 2)
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [1] if bad == 'bars' and index == 2 else [])
@@ -129,7 +128,7 @@ def test_11004_delivery_left_marker_at_181cm(monkeypatch, bad):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'single', 'frozen', 'plane', 'global', 'camera', 'drift', 'far', 'gate', 'layer',
+    'other', 'single', 'frozen', 'plane', 'global', 'camera', 'drift', 'far', 'gate', 'layer',
     'no_glow', 'left_edge', 'right_edge', 'high', 'distance', 'edge_arrow', 'two_markers', 'missing',
     'text', 'keyword', 'rows', 'empty', 'offset', 'popup', 'objective', 'special', 'wild', 'large', 'bars',
     'stays', None,

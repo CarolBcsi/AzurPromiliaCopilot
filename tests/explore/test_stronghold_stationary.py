@@ -211,7 +211,6 @@ def test_20093_centre_can_never_start_the_eastern_detour(monkeypatch, bad):
     assert facing._ground(ui, spec, facing.CENTRE, upper)
     assert 5.2 < math.dist(upper[:2], facing.CENTRE) < 5.4
     assert not facing._upper(load_walk(spec.plane).mesh, (892.3, 1120.6), 20093)
-    monkeypatch.setattr(facing, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(sh, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(sh, 'time', SimpleNamespace(monotonic=lambda: ui.now))
     monkeypatch.setattr(sh, '_objectives', lambda *a: None if bad == 'no_hud' and ui.index == 2 else (0, 0))

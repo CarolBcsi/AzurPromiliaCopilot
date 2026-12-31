@@ -9,7 +9,6 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD
 from assets.explore.monument.asset import MG_TABLET_FRONT
 from module.base.button import get_button
-from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from tasks.explore.minigames import monument, monument_corner
 from tasks.explore.minigames.monument_realign import MOVED, SWITCH, _layout
@@ -141,7 +140,7 @@ def clear_marker_turn(board, target, observed):
     """Only after one ineffective turn. The two simultaneous actions cannot prove a slide."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if (target != MOVED or game_lang() != 'cn' or not _layout(board, SWITCH)
+    if (target != MOVED or not _layout(board, SWITCH)
             or math.dist(observed[0], (118.82, 1221.69)) > .2 or abs(angle_diff(observed[1], 83.)) > 6.):
         return None
     ui = board.ui

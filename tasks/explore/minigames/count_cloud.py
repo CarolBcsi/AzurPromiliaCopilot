@@ -43,9 +43,9 @@ from assets.explore.asset import (
 )
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.base.button import ClickButton, get_button
-from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import Ocr
+from tasks.explore.minigames.cloud_readings import OCR_CLOUD_WAVE, WAVE
 from tasks.explore.minigames.drawer import note_stars
 from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.world.world import FAILED
@@ -53,7 +53,6 @@ from tasks.map.world.world import FAILED
 # The speaker name moves above or below the choice area as the dialogue advances.
 OCR_CLOUD_LINE = Ocr((260, 501, 1030, 636), name='OCR_CLOUD_LINE')
 OCR_CLOUD_CHOICES = Ocr((780, 180, 1250, 491), name='OCR_CLOUD_CHOICES')
-OCR_CLOUD_WAVE = Ocr((583, 638, 706, 695), name='OCR_CLOUD_WAVE')
 OCR_CLOUD_RESULT = Ocr((575, 446, 729, 491), name='OCR_CLOUD_RESULT')
 
 
@@ -421,14 +420,14 @@ def cloud_targets(image, *, overhead=False, distant=False, riverbank=False, floc
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
     red, green, blue = cv2.split(image)
-    daylight = riverbank and distant and not overhead and game_lang() == 'cn' and _sunlit_bank(red, green, blue)
+    daylight = riverbank and distant and not overhead and _sunlit_bank(red, green, blue)
     wool = _wool_mask(red, green, blue, overhead=overhead, daylight=daylight)
     hits = [*_faces(image, wool, overhead, distant), *_backs(red, green, blue, wool)]
     # Existing face tracks take precedence over a partially visible back.
     hits.sort(key=lambda hit: -hit.confidence)
     if distant:
         hits.extend(_backs(red, green, blue, wool, distant=True))
-    elif flock_back and not overhead and game_lang() == 'cn':
+    elif flock_back and not overhead:
         # PL20403 before the fence: a turning ram showed a blue ribbon
         # and a full back at (624,350) then (540,340). Small patches also
         # matched the tail of an already detected face on the same row.
@@ -455,7 +454,7 @@ def cloud_targets(image, *, overhead=False, distant=False, riverbank=False, floc
             cloud = Cloud(x, y, radius, confidence)
             if not daylight or (y >= 242 and not _bank_star(image, cloud)):
                 clouds.append(cloud)
-    if (dusk_curls and riverbank and distant and not overhead and not daylight and game_lang() == 'cn'
+    if (dusk_curls and riverbank and distant and not overhead and not daylight
             and _dusk_bank(red, green, blue)):
         # Never move an existing detection. Keep both star checks and
         # reject a nearby decoy even on the first observation of a track.
@@ -667,7 +666,7 @@ class CloudTracker:
         if (dense or self.riverbank) and getattr(image, 'shape', None) != (720, 1280, 3):
             self.last = self._gray = self._gap = None
             return None
-        sunlit = self.riverbank and game_lang() == 'cn' and _sunlit_bank(*np.moveaxis(image, 2, 0))
+        sunlit = self.riverbank and _sunlit_bank(*np.moveaxis(image, 2, 0))
         horn_hits = hits if dense and self.horn_check else None
         if self.last is None:
             self._gap = None
@@ -845,6 +844,11 @@ _JP_ASK = ('代わりに数えてくれない', 'クロディーメが何匹')
 _JP_THANKS = '助かるケロ'
 
 
+def _is_guagua(text):
+    """The speaker above a line. コロコロ was read 2O3O, DODO, DO3O and 2O20 on all of 90 frames (JP 12-31 19:24)"""
+    return text in ('呱呱', 'コロコロ') or bool(re.fullmatch(r'[0-9A-Zo]{4}', text))
+
+
 def _conversation(ui, accepted):
     """Return a known dialogue action, never a generic skip or an unknown choice."""
     from tasks.story.story import STORY_SCENE_LINE
@@ -854,7 +858,7 @@ def _conversation(ui, accepted):
     # PL20403: the first line can split at the comma. OCR returned
     # the taller right fragment first, or mistook the left one for
     # a separate speaker label. Only join these two adjacent boxes.
-    if not accepted and game_lang() == 'cn' and sorted(lines) == ['你怎么了', '呱呱']:
+    if not accepted and sorted(lines) == ['你怎么了', '呱呱']:
         left, right = rows[lines.index('呱呱')], rows[lines.index('你怎么了')]
         if (min(left.score, right.score) >= .95 and math.dist(left.center, (583, 518)) <= 6.
                 and math.dist(right.center, (663, 518)) <= 6. and abs(left.center[1] - right.center[1]) <= 3
@@ -863,7 +867,7 @@ def _conversation(ui, accepted):
     # In 90002802/05 a moving hand crosses the divider at (660, 560).
     # Keep the first question at y=518. Discard only the tiny divider
     # fragment between a known speaker and a complete expected reply.
-    if (game_lang() == 'cn' and len(lines) == 3 and lines[0] == '呱呱' and len(lines[1]) <= 2
+    if (len(lines) == 3 and lines[0] == '呱呱' and len(lines[1]) <= 2
             and lines[2] == ('谢谢你呱' if accepted else '呱呱的头好晕呱')):
         x1, y1, x2, y2 = rows[1].box
         if (635 <= x1 < x2 <= 690 and 541 <= y1 < y2 <= 579
@@ -871,7 +875,7 @@ def _conversation(ui, accepted):
             lines.pop(1)
     # 20403, 90002802: the header 呱呱 and the sentence both start with 呱呱.
     # Remove only a discrete speaker label, preserving the subject of the sentence.
-    line = ''.join(lines[1:] if len(lines) > 1 and lines[0] in ('呱呱', 'コロコロ') else lines)
+    line = ''.join(lines[1:] if len(lines) > 1 and _is_guagua(lines[0]) else lines)
     # story_convenient 90002801..03. OCR can split the long third line.
     if not accepted and (line in ('呱呱你怎么了', '呱呱的头好晕呱', *_JP_DIZZY)
                          or ('浮云们和其他奇波' in line and '数不清楚' in line)
@@ -954,7 +958,7 @@ def _read_wave(ui, total):
     # PL20404: over the moving fill, 第5/5波 alternated with 第575波.
     if total == 5 and text == '第575波':
         return 5
-    match = re.fullmatch(r'第([1-9])/([1-9])波', text)
+    match = re.fullmatch(WAVE, text)
     if match and int(match[2]) == total and int(match[1]) <= total:
         return int(match[1])
     return None
@@ -1035,10 +1039,10 @@ def _count(ui, spec, total, gold, tolerance):
     from tasks.explore.minigames.solvers_extra import OCR_T41_SCORE
 
     camera = spec.parsed_params().get('cameraId')
-    tracker = CloudTracker(dense=camera == '152' and game_lang() == 'cn')
-    tracker.riverbank = camera == '134' and spec.id == 20406 and game_lang() == 'cn'
+    tracker = CloudTracker(dense=camera == '152')
+    tracker.riverbank = camera == '134' and spec.id == 20406
     # Both boards were recorded in daylight on the CN client only.
-    flock = (SunlitFlock(), Ground(), Landing()) if spec.id in (20403, 20406) and game_lang() == 'cn' else None
+    flock = (SunlitFlock(), Ground(), Landing()) if spec.id in (20403, 20406) else None
     wave_digits = StableDigits(wave=True)
     score_digits = StableDigits()
 
@@ -1231,9 +1235,9 @@ def _count(ui, spec, total, gold, tolerance):
         distant = (camera == '134' or (camera == '154' and not overhead)
                    or (camera == '152' and wave == total))
         tracker.distant = distant
-        if camera == '134' and spec.id == 20406 and wave in (2, 3) and game_lang() == 'cn':
+        if camera == '134' and spec.id == 20406 and wave in (2, 3):
             hits = cloud_targets(image, overhead=overhead, distant=distant, riverbank=True, dusk_curls=True)
-        elif camera == '134' and game_lang() == 'cn':
+        elif camera == '134':
             hits = cloud_targets(image, overhead=overhead, distant=distant, riverbank=True)
         elif tracker.dense and wave < total:
             hits = cloud_targets(image, overhead=overhead, distant=distant, flock_back=True)
@@ -1325,7 +1329,7 @@ def _finish(ui, spec, score, taps, bronze, gold):
                 return FAILED
             ui._mg_proven = exited
             ui._mg_stars = sum(min(taps, score) >= int(spec.parsed_params()[t]) for t in ('tier1', 'tier2', 'tier3'))
-            if exited and lower is not None and score < gold and spec.id in (20403, 20406) and game_lang() == 'cn':
+            if exited and lower is not None and score < gold and spec.id in (20403, 20406):
                 from tasks.explore.minigames.cloud_rewards import collect_lower_rewards
 
                 handled = collect_lower_rewards(ui, spec, stable, lower, taps)

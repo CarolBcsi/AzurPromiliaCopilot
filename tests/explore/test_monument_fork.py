@@ -89,7 +89,6 @@ def _board(monkeypatch, bad=None):
     ui.nav_flight_clear_of_gates.return_value = bad != 'wall'
     ui.nav_height_here.return_value = 234.23 if bad == 'lower' else 245.305
     ui.minimap.position = (896.52, -17.10)
-    monkeypatch.setattr(fork, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(fork, '_close_plate', lambda _: False)
     monkeypatch.setattr(fork, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(monument.OCR_MONUMENT_PROGRESS, 'ocr_single_line',
@@ -129,7 +128,7 @@ def _board(monkeypatch, bad=None):
 
 @pytest.mark.parametrize('bad', [
     None, 'other', 'solved', 'inactive', 'already_up', 'first', 'no_nav', 'popup', 'combat', 'wild', 'special',
-    'gate', 'wall', 'lower', 'jp', 'progress', 'one', 'frozen', 'noise', 'moved_ring', 'flash', 'drift', 'global',
+    'gate', 'wall', 'lower', 'progress', 'one', 'frozen', 'noise', 'moved_ring', 'flash', 'drift', 'global',
     'plane', 'weak', 'camera', 'missing', 'stale', 'wrong', 'shift', 'confidence', 'double',
 ])
 def test_manual_review_only_at_the_third_step_does_not_change_the_board(monkeypatch, bad):

@@ -81,8 +81,6 @@ def test_011724_first_switch_after_a_stalled_walk_requires_two_new_views_in_each
     ui.nav_gate_at.return_value = False
     ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
     ui.nav_walk.side_effect = load_walk
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(rim, 'game_lang', lambda: 'cn')
     row = SimpleNamespace(ocr_text='按压', score=.99, center=(808, 364), button='press')
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [row, row] if bad == 'wrong' else [row])
     monkeypatch.setattr(monument.OCR_MONUMENT_PROGRESS, 'ocr_single_line',
@@ -157,7 +155,7 @@ def test_surface_needs_both_front_bands_and_the_left_strip(bad):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'other', 'jp', 'partial', 'no_nav', 'popup', 'combat', 'wild', 'height', 'camera', 'no_prompt',
+    None, 'other', 'partial', 'no_nav', 'popup', 'combat', 'wild', 'height', 'camera', 'no_prompt',
     'double_prompt', 'weak', 'score', 'moved', 'only_one', 'wrong_plane', 'not_lowered', 'freeze',
     'flash', 'moved_after', 'frozen_after', 'lowered_once', 'already_lowered',
 ])
@@ -173,7 +171,6 @@ def test_only_one_isolated_press_and_no_credit_for_the_effect(monkeypatch, bad):
     ui.is_field_combat.return_value = bad == 'combat'
     ui.appear.return_value = bad == 'popup'
     ui.nav_height_here.return_value = 240. if bad == 'height' else 245.22
-    monkeypatch.setattr(rim, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(rim, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(rim, '_protected', lambda _: bad == 'wild')
     monkeypatch.setattr(rim, '_close_plate', lambda _: False)

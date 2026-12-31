@@ -47,7 +47,7 @@ def test_two_lower_chests_never_send_a_walk_or_mark_complete(tmp_path, pl, stabl
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'other', 'stale', 'no_record', 'different_key', 'done', 'taken', 'pending', 'zero', 'three',
+    'other', 'stale', 'no_record', 'different_key', 'done', 'taken', 'pending', 'zero', 'three',
     'float', 'text', 'bool', 'unread', 'wrong_denominator', 'below_bronze', 'above_taps', 'gold', 'prior_gold',
     'bronze_only', 'different_tier', 'bad_fraction', 'no_stable_score',
 ])
@@ -57,8 +57,6 @@ def test_ambiguous_evidence_preserves_existing_handling(tmp_path, monkeypatch, b
     key = spec.to_route_target().key
     entry = record.entries[key]
     score, result, taps = 20, (20, 27), 29
-    if bad == 'jp':
-        monkeypatch.setattr(lower, 'game_lang', lambda: 'jp')
     if bad == 'other':
         spec = minigame_spec(20405)
     if bad == 'stale':

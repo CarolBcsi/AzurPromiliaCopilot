@@ -144,11 +144,10 @@ def test_only_fresh_motion_with_an_independent_rail_can_authorise_one_tap(monkey
         assert not track.observe(a, 3.087, None, False)
 
 
-@pytest.mark.parametrize('bad', ['jp', 'other_wave', 'not_dense', 'not_distant', 'tolerance', 'occupied', None])
+@pytest.mark.parametrize('bad', ['other_wave', 'not_dense', 'not_distant', 'tolerance', 'occupied', None])
 def test_only_20403_last_rail_uses_the_observed_windows(monkeypatch, bad):
     history = CurlHistory()
     tracker = SimpleNamespace(dense=bad != 'not_dense', distant=bad != 'not_distant', tracks=[])
-    monkeypatch.setattr(cloud_pair, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(front, '_profile', Mock(side_effect=[*LEFT, *CROSSING, *RIGHT]))
     wave = 3 if bad == 'other_wave' else 4
     tolerance = 30 if bad == 'tolerance' else 32

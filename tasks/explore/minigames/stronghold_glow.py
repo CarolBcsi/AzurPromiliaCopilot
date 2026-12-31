@@ -7,7 +7,6 @@ import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -38,7 +37,7 @@ class GlowWait:
 
     def observe(self, ui, spec, state, deadline, raw=()):
         """raw is the parsed counter pair from this frame after both HUD labels were verified."""
-        if (spec.id not in (20090, 20322) or spec.plane != 101000 or spec.type != 29 or game_lang() != 'cn'
+        if (spec.id not in (20090, 20322) or spec.plane != 101000 or spec.type != 29
                 or len(spec.objects_by_tag('monster')) != 3):
             return None
         image = ui.device.image

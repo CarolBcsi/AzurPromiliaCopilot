@@ -157,7 +157,7 @@ def test_10222_recheck_both_landings_without_a_fallback_walk(monkeypatch, bad):
 
 
 @pytest.mark.parametrize('bad', [
-    'threshold', 'height', 'other', 'stale', 'jp', 'glider', 'unknown', 'gate',
+    'threshold', 'height', 'other', 'stale', 'glider', 'unknown', 'gate',
     'roof', 'hazard', 'blocked', 'mesh', 'unconfirmed', 'lip', 'disabled', 'water', 'near', 'wrong_plane',
 ])
 def test_unverified_flight_preserves_normal_navigation(monkeypatch, bad):
@@ -169,8 +169,6 @@ def test_unverified_flight_preserves_normal_navigation(monkeypatch, bad):
     if bad == 'original':
         stop.target = spec.to_route_target()
         stop.position = stop.target.position
-    if bad == 'jp':
-        monkeypatch.setattr(flight, 'game_lang', lambda: 'jp')
     if bad in ('glider', 'unknown'):
         ui.nav_fly_has_stamina = True if bad == 'glider' else None
     if bad == 'gate':

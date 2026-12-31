@@ -18,7 +18,7 @@ from tasks.map.world.world import FAILED
     (20003, (64.88, 580.65), (64.32, 580.23), 218.6, 420),
 ])
 @pytest.mark.parametrize('bad', [
-    'jp', 'other', 'overlay', 'one_before', 'moving', 'turning', 'far', 'wrong_plane', 'global', 'gate',
+    'other', 'overlay', 'one_before', 'moving', 'turning', 'far', 'wrong_plane', 'global', 'gate',
     'battle', 'mounted', 'flying', 'protected', 'plate', 'prompt_before', 'no_ground',
     'one_after', 'frozen_position', 'wrong_row', 'ambiguous', 'off_centre', 'shifted', 'dialog',
     'late_plate', 'late_special', 'late_bars', None,
@@ -39,7 +39,6 @@ def test_herd_dialogue_corrects_one_verified_landing_before_rereading(monkeypatc
     ui._mg_is_challenge_hud.return_value = ui.is_auto_fighting.return_value = ui.is_field_combat.return_value = False
     pulse, start = Mock(), Mock(return_value=False)
     monkeypatch.setattr(dulu, 'walk_pulse', pulse)
-    monkeypatch.setattr(dulu, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(escort, '_start_herd', start)
     # The measured retry alone. Facing Guagua afterwards has its own test.
     monkeypatch.setattr(escort, '_face_guagua', lambda *a: False)
@@ -127,7 +126,6 @@ def test_20003_does_not_step_from_the_other_side_or_an_unknown_facing(monkeypatc
                                                      similarity=.95, inlier=.55, camera=18., rotation=facing)
     pulse = Mock()
     monkeypatch.setattr(dulu, 'walk_pulse', pulse)
-    monkeypatch.setattr(dulu, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [])
     assert not dulu.retry_herd_dialogue(ui, spec)
     ui.minimap.update.assert_called_once_with(ui.device.image, rotation=True)

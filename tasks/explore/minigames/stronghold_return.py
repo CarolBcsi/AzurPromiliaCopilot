@@ -8,7 +8,6 @@ import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames.cage_route import _samples
@@ -342,12 +341,12 @@ def _to_start(ui, spec, fix):
 
 def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):
     """Use one verified link, then hand the original nest back to the normal two-read claim."""
-    if spec.id == 11020 and game_lang() == 'cn' and fix.position is not None:
+    if spec.id == 11020 and fix.position is not None:
         fix = _to_start(ui, spec, fix)
         if fix.position is None:
             return FAILED
     shoulder = math.dist(fix.position, SHOULDER) <= .25
-    if spec.id != 11020 or game_lang() != 'cn' or (not shoulder and math.dist(fix.position, START) > .45):
+    if spec.id != 11020 or (not shoulder and math.dist(fix.position, START) > .45):
         return None
     if (spec.plane != 100000 or spec != minigame_spec(11020) or groups != 1 or target != _NEST
             or obstacles != [(_EGG, 1.3)] or point != stronghold.approach_point(target, obstacles)

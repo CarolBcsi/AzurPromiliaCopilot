@@ -43,7 +43,6 @@ def _session(monkeypatch, pid):
     ui.fix = SimpleNamespace(plane=spec.plane, position=ui.minimap.position, local=True, similarity=.93, inlier=.8,
                              camera=.5)
     ui.minimap.update.return_value = ui.fix
-    monkeypatch.setattr(wind, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(contact, '_close_plate', lambda _: False)
     monkeypatch.setattr(contact, 'enemy_bars', lambda _: [])

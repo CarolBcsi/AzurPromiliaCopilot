@@ -364,7 +364,6 @@ class ExtraMinigameSolversMixin:
     def solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
         """Start only from the build row. An existing tower offers a single-tap teardown."""
         from assets.explore.asset import MG_DRAWER_START
-        from module.base.lang import game_lang
         from tasks.explore.minigames.totem import inspect_totem, play_totem
         from tasks.map.world.world import DONE
 
@@ -378,7 +377,7 @@ class ExtraMinigameSolversMixin:
 
             if not clear_tower(self, spec, base):
                 return FAILED
-        pillow = spec.id == 20100 and game_lang() == 'cn'
+        pillow = spec.id == 20100
         if pillow:
             from tasks.explore.minigames.totem_pillow import inspect_pillow
 

@@ -86,7 +86,6 @@ def _session(monkeypatch, bad=None):
     ui.appear.side_effect = lambda *a, **k: bad == 'popup' and ui.phase == 'second'
     ui.is_auto_fighting.side_effect = lambda: not ui.field_fight.called
     ui.is_field_combat.side_effect = lambda: bad == 'combat' and ui.phase == 'second'
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(camps, 'enemy_bars', lambda _: [1] if bad == 'bars' and ui.phase == 'second' else [])
     monkeypatch.setattr(camps, '_close_plate', lambda _: bad == 'close' and ui.phase == 'second')
     return ui, spec
@@ -94,7 +93,7 @@ def _session(monkeypatch, bad=None):
 
 @pytest.mark.parametrize('bad', [
     'one', 'frozen', 'noise', 'again', 'special', 'close', 'popup', 'combat', 'bars', 'far', 'drift', 'plane', 'global',
-    'changed', 'text', 'row_drift', 'ambiguous', 'two', 'strong', 'no_win', 'other', 'jp', 'arrival', 'no_row',
+    'changed', 'text', 'row_drift', 'ambiguous', 'two', 'strong', 'no_win', 'other', 'arrival', 'no_row',
     'stays', None,
 ])
 def test_20294_only_two_new_clean_frames_can_retry_the_verified_chest(monkeypatch, bad):

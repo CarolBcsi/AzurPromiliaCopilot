@@ -124,7 +124,7 @@ def test_slowest_measured_frames_from_the_far_edge_of_the_bank(shore):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'wrong_site', 'jp', 'freeze', 'drift', 'lost', 'low', 'gate', 'wall', 'wild', 'battle', 'edge',
+    None, 'wrong_site', 'freeze', 'drift', 'lost', 'low', 'gate', 'wall', 'wild', 'battle', 'edge',
     'before', 'after', 'other_bank',
 ])
 def test_20401_verify_the_late_stop_before_the_first_bank_step(shore, monkeypatch, bad):
@@ -134,8 +134,6 @@ def test_20401_verify_the_late_stop_before_the_first_bank_step(shore, monkeypatc
     scene.pos = (-125., 147.9)
     if bad == 'wrong_site':
         target = replace(target, ref=20399)
-    if bad == 'jp':
-        monkeypatch.setattr(bank, 'game_lang', lambda: 'jp')
     if bad == 'edge':
         scene.pos = (-125., 149.3)
     if bad == 'other_bank':

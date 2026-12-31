@@ -17,7 +17,6 @@ def older_search_alone(monkeypatch):
 @pytest.mark.parametrize('pl,total,eligible', [(20406, 5, (2, 4)), (20403, 4, (4,)), (20404, 5, ())])
 def test_history_starts_on_each_eligible_wave_and_expires_on_departure(monkeypatch, pl, total, eligible):
     ui = _rail(monkeypatch, [])
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(cloud, '_read_wave', lambda *a: ui.wave)
     monkeypatch.setattr(cloud, 'cloud_targets', lambda *a, **k: [])
     observed = {}
@@ -57,10 +56,9 @@ def test_history_starts_on_each_eligible_wave_and_expires_on_departure(monkeypat
     (20406, 4, 5, [(106, 299), (130, 311), (192, 317)]),
     (20403, 4, 4, [(539, 382), (457, 381), (401, 383)]),
 ])
-@pytest.mark.parametrize('case', ['jp', 'star', 'late', 'late_recovery', 'interrupted', 'frozen', None])
+@pytest.mark.parametrize('case', ['star', 'late', 'late_recovery', 'interrupted', 'frozen', None])
 def test_verified_curl_survives_missed_detections_on_entry_only(monkeypatch, pl, wave, total, points, case):
     ui = _rail(monkeypatch, [])
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     monkeypatch.setattr(cloud, '_read_wave', lambda *a: ui.wave)
     monkeypatch.setattr(cloud, '_result_panel', lambda _: None)
     original = CurlHistory.observe

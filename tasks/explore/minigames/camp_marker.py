@@ -6,7 +6,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _clear_pad, _floor
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -25,7 +24,7 @@ LOOKOUT_RADIUS = 3.6
 
 def camp_marker_target(target):
     """Keep the original record key. An unsuitable lookout leaves the ordinary route intact."""
-    if target.ref != 10195 or target.plane != 100000 or target.spawner != 12 or game_lang() != 'cn':
+    if target.ref != 10195 or target.plane != 100000 or target.spawner != 12:
         return target
     spec = minigame_spec(target.ref)
     if (not spec or spec.is_three_star or spec.forbid_fly or spec.forbid_mount

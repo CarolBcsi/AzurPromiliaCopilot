@@ -2,7 +2,6 @@
 import cv2
 import numpy as np
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
 
 
@@ -32,7 +31,7 @@ def read_green_count(image, spec):
     """Supply raw text only. The caller still checks both counters, ticks and challenge labels."""
     from tasks.explore.minigames.stronghold import OCR_STRONGHOLD_GROUPS, _checked
 
-    if (game_lang() != 'cn' or not spec or spec.id not in (11020, 11021) or spec.plane != 100000 or spec.type != 29
+    if (not spec or spec.id not in (11020, 11021) or spec.plane != 100000 or spec.type != 29
             or spec != minigame_spec(spec.id) or len(spec.objects_by_spawner(6040909)) != 1
             or [o.expand_id for o in spec.objects_by_tag('monster')] != [5359]
             or getattr(image, 'shape', None) != (720, 1280, 3) or not _checked(image, 263)):

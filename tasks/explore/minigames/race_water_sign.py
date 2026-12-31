@@ -8,7 +8,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
@@ -34,7 +33,7 @@ def stalled_water_sign(ui, spec, course):
         return (_quiet(ui) and not ui.appear(GET_REWARD) and not ui.joystick.is_down
                 and ui.is_hp_bar() and .98 <= ui.hp_ratio() <= 1.)
 
-    if (spec.id != 20041 or game_lang() != 'cn' or spec != minigame_spec(20041)
+    if (spec.id != 20041 or spec != minigame_spec(20041)
             or course != Course.from_spec(spec) or not ui._has_nav_context() or not safe()):
         return False
     # 17:55:58: the rider faced 19° with no row. The 1.15 m walk

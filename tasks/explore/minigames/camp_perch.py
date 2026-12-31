@@ -7,7 +7,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.enemy import enemy_bars
@@ -157,7 +156,7 @@ def _cross(ui, spec, walk, low, top, deadline):
 def claim_perch(ui, spec, here, reward, deadline):
     """One quiet return only. Reaching the shelf cannot establish that the chest opened."""
     plane = spec.plane
-    if (spec.id != 20316 or spec.type != 12 or plane != 101000 or spec.is_three_star or game_lang() != 'cn'
+    if (spec.id != 20316 or spec.type != 12 or plane != 101000 or spec.is_three_star
             or spec.forbid_mount or spec.forbid_fly or not ui._has_nav_context() or math.dist(here, ORIGIN) > .35
             or ui.nav_fly_has_stamina is not False or plane not in ui._fly_plane_confirmed_set()
             or not ui.collectible_flight_enabled(plane) or not ui.nav_fly_allowed(plane)

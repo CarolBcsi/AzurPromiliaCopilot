@@ -1,7 +1,6 @@
 """Recheck the first PL20111 Dulu against the untouched western marker and the pen entrance."""
 import math
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.herd_route import _dry_lane
 
@@ -13,7 +12,7 @@ PEN = (848.723, 1302.983, 173.086)
 
 def first_meadow(spec, spawn, pen, props):
     """The second and third animals can only be references on the first drive."""
-    if (game_lang() != 'cn' or spec.id != 20111 or spec != minigame_spec(20111)
+    if (spec.id != 20111 or spec != minigame_spec(20111)
             or spec.plane != 101000 or spec.type != 26 or spawn != FIRST or pen != PEN):
         return False
     herd = [spec.object_world_pos(o) for o in spec.objects_by_tag('qibo') if o.spawner == 112]

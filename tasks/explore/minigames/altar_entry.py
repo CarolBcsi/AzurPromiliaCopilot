@@ -7,7 +7,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.cones import Blinks, cones
@@ -40,7 +39,7 @@ def _lane(ui, plane, walk, start, end, pillar):
 
 def stair_target(ui, target):
     """PL12062: the flight from the northwest landed on the pillar itself. Stop on the southeast lawn."""
-    if (target.ref != 12062 or target.plane != 100000 or game_lang() != 'cn'
+    if (target.ref != 12062 or target.plane != 100000
             or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(target.plane)):
         return target
     spec = minigame_spec(12062)
@@ -86,7 +85,7 @@ def face_east_side(ui, spec, pillar, here):
 
     if math.dist(here, (-530.49, -27.41)) > .28:
         return None
-    if (spec != minigame_spec(10200) or game_lang() != 'cn' or pillar != _ENTRIES[10200][0]
+    if (spec != minigame_spec(10200) or pillar != _ENTRIES[10200][0]
             or not ui._has_nav_context() or ui.nav_gate_at(100000, pillar[:2])):
         return False
     walk = ui.nav_walk(100000)
@@ -262,7 +261,7 @@ def approach_main(ui, spec, pillar):
     """Walk only from a confirmed dry approach. The caller must still check the activation row."""
     from tasks.explore.minigames.altar import _active, _quiet_entrance
 
-    if (game_lang() != 'cn' or spec.id not in _ENTRIES or spec != minigame_spec(spec.id)
+    if (spec.id not in _ENTRIES or spec != minigame_spec(spec.id)
             or _ENTRIES[spec.id][0] != pillar or not ui._has_nav_context()):
         return None
     end = _ENTRIES[spec.id][1]

@@ -9,7 +9,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT, FIELD_ENGAGE
 from tasks.explore.minigames.cage_route import _floor, _samples
@@ -154,7 +153,7 @@ def _check(ui, walk, pid):
 def upper_arrival(ui, spec):
     """Reacquire the actual upper layer before the first movement, even when the objective is hidden."""
     walk = _walk(ui, spec)
-    if walk is None or game_lang() != 'cn':
+    if walk is None:
         return False
     last = view = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5., count=3)):
@@ -192,7 +191,7 @@ def _clear(ui, walk, start, end, pid):
 
 def guard_destination(spec, guard):
     """Keep the original group as the objective. Only its walking destination changes."""
-    if (spec.id == 20091 and game_lang() == 'cn' and spec == minigame_spec(20091)
+    if (spec.id == 20091 and spec == minigame_spec(20091)
             and guard == (*WOLVES[2], 274.077)):
         return WEST_STAND, .4
     return guard, 3.
@@ -232,7 +231,7 @@ def _wolf_path(ui, walk, here, goal, radius):
 
 
 def upper_approach(ui, spec, fix, guard):
-    if spec.id not in SITES or game_lang() != 'cn':
+    if spec.id not in SITES:
         return True
     walk = _walk(ui, spec)
     if (walk is None or guard is None or guard[:2] not in SITES[spec.id] or not _local(ui, walk, fix, spec.id)
@@ -265,7 +264,7 @@ class _Edge:
         here = fix.position
         # 15:34:23–24. The 0/2 and 0/1 objectives remained visible,
         # but the only upper spawn was 94 degrees to the left.
-        if (game_lang() != 'cn' or self.turned or not ui.is_combo() or ui.is_auto_fighting()
+        if (self.turned or not ui.is_combo() or ui.is_auto_fighting()
                 or ui.is_field_locked_on() or ui.joystick.is_down or ui.appear(GET_REWARD)
                 or not ui.is_hp_bar() or _saddle_colour(image) != 'white' or fix.camera is None
                 or not abs(angle_diff(fix.camera, 84.)) <= 6. or math.dist(here, (884.89, 1118.2)) > .35
@@ -471,13 +470,13 @@ def guard_bout(ui, spec, timeout, provoke=False):
         provoke (bool): Start the fight with the challenge's own hovering guards (stronghold_provoke.py), PL11024
             and the fenced sites only
     """
-    if spec.id == 11024 and game_lang() == 'cn':
+    if spec.id == 11024:
         from tasks.explore.minigames.stronghold_bank import island_bout
 
         return island_bout(ui, spec, timeout, provoke=provoke)
-    if provoke and (spec.id not in SITES or game_lang() != 'cn'):
+    if provoke and (spec.id not in SITES):
         return FAILED
-    if spec.id == 11015 and game_lang() == 'cn':
+    if spec.id == 11015:
         if spec != minigame_spec(11015) or getattr(ui, '_mg_camp_pursuit', None) is not None:
             return FAILED
         ui._mg_camp_pursuit = _NestGuard()
@@ -492,7 +491,7 @@ def guard_bout(ui, spec, timeout, provoke=False):
             return exc.result
         finally:
             ui._mg_camp_pursuit = None
-    if spec.id not in SITES or game_lang() != 'cn':
+    if spec.id not in SITES:
         return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
     # PL20094 12-19 08:17:12: stopped 7 s in, 'pursuit would leave the upper road'. PL20093 23:14:03: 'guard left
     # the upper shelf' at 0/2. The plain fight, provoked or not

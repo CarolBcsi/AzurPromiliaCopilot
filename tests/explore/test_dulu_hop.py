@@ -22,7 +22,7 @@ class Budget:
 
 @pytest.fixture
 def ui(monkeypatch):
-    ui = SimpleNamespace(minimap=SimpleNamespace(position=None), map_camera=0., steps=[])
+    ui = SimpleNamespace(minimap=SimpleNamespace(position=None), map_camera=0., steps=[], is_in_main=lambda: False)
     positions = iter(STUCK)
 
     def reacquire(*a, **kw):
@@ -34,7 +34,6 @@ def ui(monkeypatch):
 
     monkeypatch.setattr(dulu, '_reacquire', reacquire)
     monkeypatch.setattr(dulu, '_step', step)
-    monkeypatch.setattr(dulu, 'game_lang', lambda: 'en')
     return ui
 
 

@@ -38,15 +38,14 @@ def _touchdown(i, bad=None):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'jp', 'first_scored', 'away', 'arc', 'green', 'body', 'before', 'right', 'below', 'double', 'star',
+    None, 'first_scored', 'away', 'arc', 'green', 'body', 'before', 'right', 'below', 'double', 'star',
     'old_star', 'bank', 'missed', 'hold', 'age', 'freeze', 'decoy', 'normal',
 ])
 def test_183944_initial_high_target_reverses_before_landing(monkeypatch, bad):
-    monkeypatch.setattr(pair, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     search = pair.OpeningPair()
     original = (690, 388) if bad == 'away' else (888, 386)
     early = search.observe(_jump(), 1., original, False, first=bad != 'first_scored')
-    assert early == (original if bad in ('jp', 'first_scored', 'away') else None)
+    assert early == (original if bad in ('first_scored', 'away') else None)
     a = _touchdown(0, 'star' if bad == 'old_star' else None)
     b = a if bad == 'freeze' else _touchdown(1, bad)
     if bad == 'decoy':
@@ -98,7 +97,6 @@ def _shadow(i, bad=None):
 ])
 def test_183954_split_cloud_and_broken_ribbon_can_only_lead_the_far_animal(monkeypatch, bad):
     search = pair.OpeningPair()
-    monkeypatch.setattr(pair, 'game_lang', lambda: 'cn')
     a = _shadow(0, 'star' if bad == 'old_star' else bad)
     b = _shadow(1, bad)
     if bad == 'blocked':

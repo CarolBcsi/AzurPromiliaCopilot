@@ -205,7 +205,7 @@ def test_t21_10149_route_to_open_pad_preserves_original_record():
     assert pad[2] == pytest.approx(214.57, abs=.1)
 
 
-@pytest.mark.parametrize('bad', ['jp', 'beam', 'shifted', 'missing', 'second_layer', 'lip', 'roof', 'forbid'])
+@pytest.mark.parametrize('bad', ['beam', 'shifted', 'missing', 'second_layer', 'lip', 'roof', 'forbid'])
 def test_10149_extra_room_requires_the_verified_takeoff_slab(monkeypatch, bad):
     from dataclasses import replace
 
@@ -216,8 +216,6 @@ def test_10149_extra_room_requires_the_verified_takeoff_slab(monkeypatch, bad):
     beam = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
     mesh = load_walk(spec.plane).mesh
     pad = photo.terrace_approach(mesh, beam)
-    if bad == 'jp':
-        monkeypatch.setattr(photo, 'game_lang', lambda: 'jp')
     if bad == 'beam':
         beam = spec.pos
     if bad == 'shifted':
@@ -341,7 +339,7 @@ def test_t21_10148_low_neighbouring_terrain_does_not_trigger_second_flight():
 
 @pytest.mark.parametrize('bad', [
     None, 'global_only', 'single_local', 'interrupted', 'pending_far', 'missing', 'wrong_plane',
-    'local_far', 'combat', 'jp',
+    'local_far', 'combat',
 ])
 def test_pl10148_wait_for_two_local_fixes_after_the_interaction_scan(monkeypatch, bad):
     from unittest.mock import MagicMock
@@ -377,7 +375,6 @@ def test_pl10148_wait_for_two_local_fixes_after_the_interaction_scan(monkeypatch
     ui.loop.side_effect = lambda **kwargs: range(len(frames))
     ui.is_field_combat.side_effect = [False, False, bad == 'combat', False, False]
     ui.minimap.update.side_effect = frames
-    monkeypatch.setattr(photo, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(photo, '_floors', lambda mesh, point: [171.7])
     pulse = MagicMock()
     monkeypatch.setattr(joystick, 'walk_pulse', pulse)

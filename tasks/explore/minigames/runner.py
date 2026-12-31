@@ -55,6 +55,7 @@ from tasks.explore.collectibles import (
     WorldCollectibles,
     is_scenic_camera_shutter,
 )
+from tasks.explore.minigames.action_rows import ActionRows
 from tasks.explore.minigames.data import (
     MinigameSpec,
     minigame_spec,
@@ -79,7 +80,7 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 MORE_STARS = 'more_stars'
 
 # Live-calibrated 1280x720 right-side world interact row (excludes right-edge Lv badges & skill cluster at x>=1000)
-OCR_MG_INTERACT = Ocr((730, 190, 995, 545), name='OCR_MG_INTERACT')
+OCR_MG_INTERACT = ActionRows((730, 190, 995, 545), name='OCR_MG_INTERACT')
 OCR_MG_TOP_LEFT_GOAL = Ocr((18, 116, 280, 182), name='OCR_MG_TOP_LEFT_GOAL')
 OCR_MG_SCORE = Ocr((1140, 82, 1265, 136), name='OCR_MG_SCORE')
 # Compact confirm/join dialog window (replaces abused full-screen OCR_MG_FULL)
@@ -337,8 +338,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def route_start(self, teleport, stop, trapped=False):
         target = getattr(stop, 'target', None)
         if (getattr(target, 'kind', '') == 'minigame' and target.ref == 10191 and target.spawner == 6
-                and game_lang() == 'cn' and getattr(teleport, 'id', None) == 1000017
-                and self._collect_aerial_pass and self.nav_fly_has_stamina is False
+                and getattr(teleport, 'id', None) == 1000017 and self._collect_aerial_pass
+                and self.nav_fly_has_stamina is False
                 and target == minigame_spec(10191).to_route_target() and stop.position == target.position):
             # The northern leg already teleported to the verified node.
             # A second nearest-node search would choose the valley below.
@@ -349,7 +350,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         target = getattr(stop, 'target', None)
         vars(self).pop('_wind_node_review', None)
         if (getattr(target, 'kind', '') == 'minigame' and target.ref == 10191 and target.spawner == 6
-                and game_lang() == 'cn' and self._collect_aerial_pass and self.nav_fly_has_stamina is False
+                and self._collect_aerial_pass and self.nav_fly_has_stamina is False
                 and threshold is None and height is None and target == minigame_spec(10191).to_route_target()
                 and stop.position == target.position):
             from tasks.explore.minigames.stronghold_arrival import brake_touchup
@@ -377,7 +378,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         # 10:53 (wave 7b): the route run arrived with a grid plan ('walk, grid plan of 36s'), so this staged
         # approach was skipped and the direct flight landed below the deck. It plans its own two legs.
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 16 and target.ref == 10222
-                and threshold is None and height is None and game_lang() == 'cn'):
+                and threshold is None and height is None):
             from tasks.explore.minigames.totem_flight import staged_totem_flight
 
             arrival = staged_totem_flight(self, stop, super().route_walk)
@@ -395,14 +396,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 logger.info('T06 pl=10113: recheck the lower tent from the current node')
                 return 'arrive'
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29 and target.ref == 20320
-                and not via and threshold is None and height is None and game_lang() == 'cn'):
+                and not via and threshold is None and height is None):
             from tasks.explore.minigames.stronghold_arrival import rock_timeout_approach
 
             result = rock_timeout_approach(self, stop, super().route_walk)
             if result is not None:
                 return result
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29 and target.ref == 11020
-                and not via and height is None and threshold is None and game_lang() == 'cn'):
+                and not via and height is None and threshold is None):
             from tasks.explore.minigames.stronghold_arrival import brake_touchup
             from tasks.explore.minigames.stronghold_ledge import LEDGE, nest_bank_target
 
@@ -413,7 +414,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 with self._brake_before_landing(64.), brake_touchup(self):
                     return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29 and target.ref in (11017, 11021)
-                and not via and threshold is None and height is None and game_lang() == 'cn'):
+                and not via and threshold is None and height is None):
             from tasks.explore.minigames.stronghold_arrival import arrival_height, brake_touchup
 
             landing = arrival_height(self, stop)
@@ -434,7 +435,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 with self._brake_before_landing(80.), brake_touchup(self):
                     return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 2 and target.ref == 10107
-                and threshold is None and height is None and game_lang() == 'cn'):
+                and threshold is None and height is None):
             from tasks.explore.minigames.race_approach import climb_onto_pad, race_route_target
 
             # PL10107: walking in, take off from open ground, not from the last point under the overhang
@@ -442,7 +443,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if stop.position == target.position and target != original and target == race_route_target(original):
                 return climb_onto_pad(self, stop, via, super().route_walk)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 2 and target.ref in (10107, 20116)
-                and not via and threshold is None and height is None and game_lang() == 'cn'):
+                and not via and threshold is None and height is None):
             from tasks.explore.minigames.race_approach import brake_at_race_pad
 
             if brake_at_race_pad(self, stop):
@@ -451,7 +452,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 with self._brake_before_landing(72. if target.ref == 20116 else 55.):
                     return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 13 and target.ref == 20389
-                and target.plane == 101000 and game_lang() == 'cn'):
+                and target.plane == 101000):
             from tasks.explore.minigames.monument_gap import NORTH_PAD, monument_flight
 
             if target.position == NORTH_PAD:
@@ -461,7 +462,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 13
                 and target.ref in (20385, 20386) and target.plane == 101000
-                and not via and height is None and threshold is None and game_lang() == 'cn'
+                and not via and height is None and threshold is None
                 and target == minigame_spec(target.ref).to_route_target() and stop.position == target.position):
             # PL20386: the last two boosts 37 and 27 m out crossed the
             # board between fixes. Allow an unboosted approach and keep
@@ -475,7 +476,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             )
             from tasks.map.route.planner import RouteStop
 
-            pad = ridge_landing(self, stop) if game_lang() == 'cn' else None
+            pad = ridge_landing(self, stop)
             # PL20241: dashing 49.1 m and 24.9 m out carried the landing
             # 6.8 m and 14.2 m past a deck with only 2.4 m of clear margin.
             with self._brake_before_landing(64.):
@@ -510,7 +511,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             from tasks.explore.minigames.cage_route import cage_landing, landed_near_cage, prefer_cage_walk
             from tasks.map.route.planner import RouteStop
 
-            if target.ref in (20398, 20399) and not via and game_lang() == 'cn':
+            if target.ref in (20398, 20399) and not via:
                 from tasks.explore.minigames.cage_fris import approach_fris
 
                 result = approach_fris(self, stop, super().route_walk)
@@ -522,7 +523,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 logger.info(f'T28 pl={target.ref}: approach covered cage via {position}, y={y:.1f}')
                 # PL11010: the mount still crossed 28.7m in a single
                 # slow frame after the former 35m dash cutoff.
-                passage = target.ref == 11010 and game_lang() == 'cn'
+                passage = target.ref == 11010
                 with self._brake_before_landing(72.) if passage else nullcontext():
                     result = super().route_walk([], RouteStop(position, 'via'), threshold=2., height=y)
                 if result != 'arrive':
@@ -543,7 +544,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self.map_mount = mount
             if via:
                 via = self._cage_approach(via, stop)
-                if game_lang() == 'cn' and prefer_cage_walk(self, stop, via):
+                if prefer_cage_walk(self, stop, via):
                     from tasks.explore.minigames.cage_route import walk_waterfall_entry
 
                     # The 69 m shortcut can strand the player below the
@@ -560,14 +561,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         else:
                             self.NAV_FLY = previous
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 12 and target.ref == 10195
-                and threshold is None and height is None and game_lang() == 'cn'):
+                and threshold is None and height is None):
             from tasks.explore.minigames.camp_marker import CAMP_LOOKOUT
 
             if target.position == stop.position == CAMP_LOOKOUT:
                 with self._brake_before_landing(40.):
                     return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 12 and target.ref == 20300
-                and not via and threshold is None and height is None and game_lang() == 'cn'):
+                and not via and threshold is None and height is None):
             from tasks.explore.minigames.camps import approach_river_camp
 
             arrival = approach_river_camp(self, stop, super().route_walk)
@@ -575,7 +576,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return arrival
         result = super().route_walk(via, stop, threshold=threshold, height=height)
         if (result == 'arrive' and getattr(target, 'kind', '') == 'minigame' and target.spawner == 6
-                and target.ref == 10191 and threshold is None and height is None and game_lang() == 'cn'):
+                and target.ref == 10191 and threshold is None and height is None):
             # 12-16 15:39: the direct flight from the southern node dropped 0.6 m from the sign onto the
             # grass 142 m below (13:09 the same flight reached the island). Fly again from open ground.
             from tasks.explore.minigames.wind_ledge import land_on_island
@@ -1354,7 +1355,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         else:
             g_pos = spec.pos
         t11_kws = ('指路草', '调查', '触碰', '互动', '查看')
-        if spec.id == 20261 and game_lang() == 'cn':
+        if spec.id == 20261:
             from tasks.explore.minigames.grass_marker import investigate_or_verify
 
             trig = investigate_or_verify(self, spec)
@@ -1953,7 +1954,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         corrected = False
         # PL10148: the apparent beam moved 376px across a 44° turn,
         # matching the chain mechanism 13m south, beside two wild Kibo.
-        for _ in range(0 if spec.id == 10148 and game_lang() == 'cn' else 7):
+        for _ in range(0 if spec.id == 10148 else 7):
             if trig is not None or not step_to_platform_beam(self, spec, pos, continuing=corrected):
                 break
             corrected = True
@@ -2376,7 +2377,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 if started and not active():
                     previous = None
                     continue
-                if spec.id == 10270 and walk is not None and not started and game_lang() == 'cn' and active():
+                if spec.id == 10270 and walk is not None and not started and active():
                     return False
                 if verify_third:
                     from tasks.explore.minigames.fire_third import safe_third_read
@@ -2441,7 +2442,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return FAILED
             if short is None:
                 self._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, speed=speed, timeout=18.)
-            if not i and spec.id == 20237 and walk is not None and game_lang() == 'cn':
+            if not i and spec.id == 20237 and walk is not None:
                 fresh_20237 = not active()
             investigated = investigate(pos, child or i > 0,
                                        verify_third=bool(fresh_20237 and i == 2 and short is True))
@@ -3041,14 +3042,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self._mg_checked_wind = spec.id
                     logger.info('T06 pl=10113: verified the prior completion tick from the lower bank')
                     res = DONE
-            elif (spec.type == 3 and game_lang() == 'cn'
+            elif (spec.type == 3
                     and getattr(tgt, 'position', spec.pos[:2]) != spec.pos[:2]):
                 from tasks.explore.minigames.purification_entry import inspect_purification
 
                 res = inspect_purification(self, spec, stop)
                 if res is None:
                     res = self._mg_play(spec, solver)
-            elif (spec.type == 9 and spec.id in FIRE_LOOKOUTS and game_lang() == 'cn'
+            elif (spec.type == 9 and spec.id in FIRE_LOOKOUTS
                   and getattr(tgt, 'position', None) == FIRE_LOOKOUTS[spec.id]):
                 res = SKIP
                 if (stop.position == tgt.position and self.is_in_main() and not self.appear(POPUP_CONFIRM)
@@ -3056,7 +3057,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self._mg_dismount()
                     res = observe_photo_marker(self, spec)
                     fire_review = res == DONE
-            elif (spec.type == 21 and spec.id in PHOTO_LOOKOUTS and game_lang() == 'cn'
+            elif (spec.type == 21 and spec.id in PHOTO_LOOKOUTS
                   and getattr(tgt, 'position', None) in PHOTO_LOOKOUTS.values()):
                 res = SKIP
                 if (stop.position == tgt.position == PHOTO_LOOKOUTS[spec.id] and self.is_in_main()
@@ -3067,7 +3068,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 from tasks.explore.minigames.camp_marker import CAMP_LOOKOUT, observe_camp_marker
 
                 res = SKIP
-                if (tgt.position == stop.position == CAMP_LOOKOUT and game_lang() == 'cn'
+                if (tgt.position == stop.position == CAMP_LOOKOUT
                         and self.is_in_main() and not self.appear(POPUP_CONFIRM) and not self.is_flying()):
                     self._mg_dismount()
                     res = observe_camp_marker(self, spec)
@@ -3100,7 +3101,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # then a shutter press and automatic return to the world. T29 verifies both
             # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).
             checked = fire_review or (spec.type in (7, 16) and self._mg_checked_totem == spec.id)
-            checked = checked or (spec.type == 11 and spec.id == 20261 and game_lang() == 'cn'
+            checked = checked or (spec.type == 11 and spec.id == 20261
                                   and self._mg_checked_grass == spec.id)
             checked = checked or (spec.type in (3, 12) and not spec.is_three_star and self._mg_checked_camp == spec.id)
             checked = checked or (spec.type == 28 and not spec.is_three_star and self._mg_checked_escort == spec.id)
@@ -3490,7 +3491,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 def photo_stop(t):
                     if t.spawner != 21:
                         return t
-                    if t.ref in PHOTO_LOOKOUTS and game_lang() == 'cn' and self.nav_fly_has_stamina is False:
+                    if t.ref in PHOTO_LOOKOUTS and self.nav_fly_has_stamina is False:
                         if self.nav_gate_at(pid, t.position):
                             return t
                         # A reached failure without blocked days is a prior
@@ -3520,15 +3521,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 # the original challenge and the staging point must be accessible.
                 adjusted = {12: watch_target, 28: escort_route_target, 29: stronghold_route_target,
                             31: crate_route_target}
-                if 28 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                if 28 in t_list and self.nav_fly_has_stamina is False:
                     from tasks.explore.minigames.cage_entrance import entrance_target
 
                     adjusted[28] = lambda t: entrance_target(self, t)
-                if 3 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                if 3 in t_list and self.nav_fly_has_stamina is False:
                     from tasks.explore.minigames.purification_entry import purification_target
 
                     adjusted[3] = lambda target: purification_target(self, target)
-                if 9 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                if 9 in t_list and self.nav_fly_has_stamina is False:
                     from tasks.explore.minigames.fire_facing import fire_route_target
                     from tasks.explore.minigames.photo_marker import FIRE_LOOKOUTS, fire_marker_target
 
@@ -3545,7 +3546,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         return fire_route_target(self, target)
 
                     adjusted[9] = fire_stop
-                if 12 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                if 12 in t_list and self.nav_fly_has_stamina is False:
                     from tasks.explore.minigames.camp_marker import camp_marker_target
 
                     # Check the tent from outside a previously skipped camp.
@@ -3553,25 +3554,25 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     adjusted[12] = lambda t: (camp_marker_target(t) if t.ref == 10195
                                                and rec.entries.get(t.key, {}).get('status') == 'skipped'
                                                else watch_target(t))
-                if 13 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                if 13 in t_list and self.nav_fly_has_stamina is False:
                     from tasks.explore.minigames.monument_gap import monument_target
 
                     adjusted[13] = lambda target: monument_target(self, target)
-                if 14 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                if 14 in t_list and self.nav_fly_has_stamina is False:
                     from tasks.explore.minigames.altar_entry import stair_target
 
                     adjusted[14] = lambda target: stair_target(self, target)
-                if 16 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                if 16 in t_list and self.nav_fly_has_stamina is False:
                     from tasks.explore.minigames.totem_entry import totem_route_target
 
                     adjusted[16] = lambda target: totem_route_target(self, target)
-                if 26 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                if 26 in t_list and self.nav_fly_has_stamina is False:
                     from tasks.explore.minigames.herd_route import herd_route_target
 
                     adjusted[26] = lambda target: herd_route_target(self, target)
                 if self.nav_fly_has_stamina is False:
                     adjusted[2] = race_route_target
-                    if 29 in t_list and game_lang() == 'cn':
+                    if 29 in t_list:
                         from tasks.explore.minigames.stronghold_ledge import nest_bank_target
 
                         adjusted[29] = lambda t: (nest_bank_target(self, t) if t.ref == 11020

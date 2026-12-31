@@ -57,13 +57,12 @@ def test_sunlit_only_excludes_verified_local_textures_and_preserves_a_second_sta
     assert _already_counted(frame, target, sunlit=bad != 'not_sunlit') == (bad is not None)
 
 
-@pytest.mark.parametrize('case', ['clear', 'star_now', 'star_before', 'bank_star', 'decoy', 'dusk', 'jp', 'other'])
+@pytest.mark.parametrize('case', ['clear', 'star_now', 'star_before', 'bank_star', 'decoy', 'dusk', 'other'])
 def test_sunlit_riverbank_retains_both_frames_and_all_independent_vetoes(monkeypatch, case):
     from tasks.explore.minigames import count_cloud as cloud
 
     tr = CloudTracker()
     tr.riverbank = case != 'other'
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     monkeypatch.setattr(cloud, '_bank_star', lambda *_: case == 'bank_star')
     monkeypatch.setattr(cloud, '_crowded', lambda *_: case == 'decoy')
     for i, blocked in enumerate(('star_before', 'star_now')):

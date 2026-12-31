@@ -3,7 +3,6 @@ import math
 
 import numpy as np
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
 
 # PL10223 and PL10224. The same bird crosses x=649 twice every 3.9 seconds,
@@ -57,7 +56,7 @@ class CarrierTrack:
 
     @classmethod
     def for_board(cls, spec):
-        if game_lang() != 'cn' or spec.id not in _BOARDS or spec != minigame_spec(spec.id):
+        if spec.id not in _BOARDS or spec != minigame_spec(spec.id):
             return None
         params = spec.parsed_params()
         if ((params.get('TargetMaxCount'), params.get('JengaArchiveName')) != _BOARDS[spec.id]

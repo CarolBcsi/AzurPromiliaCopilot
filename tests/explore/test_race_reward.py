@@ -12,7 +12,7 @@ from tests.explore.test_challenge_progress import scored_board
 
 @pytest.mark.parametrize('bad', [
     None, 'ambiguous', 'wild', 'layer', 'hud', 'far', 'unknown', 'closed', 'nonlocal', 'blocked',
-    'wrong_plane', 'no_prompt', 'jp', 'other_tag',
+    'wrong_plane', 'no_prompt', 'other_tag',
 ])
 def test_12039_coasted_gold_approach_needs_a_single_verified_chest(monkeypatch, bad):
     from tasks.chest import indicator
@@ -35,7 +35,6 @@ def test_12039_coasted_gold_approach_needs_a_single_verified_chest(monkeypatch, 
     ui.nav_walk = load_walk
     ui.interact_until_gone = Mock(side_effect=AssertionError)
     monkeypatch.setattr(camps, '_protected', lambda _: bad == 'wild')
-    monkeypatch.setattr(rewards, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     if bad == 'layer':
         monkeypatch.setattr('tasks.explore.minigames.cage_route._floor', lambda *args: 202.)
     near = indicator.ChestIndicator((796, 439), 0 if bad == 'unknown' else 1)

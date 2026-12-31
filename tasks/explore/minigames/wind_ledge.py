@@ -7,7 +7,6 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.dulu import _flank_clearance
@@ -130,7 +129,7 @@ def land_on_island(ui, stop, route_walk):
 
 
 def _layout(spec, start, route):
-    if (game_lang() != 'cn' or not spec or spec.id != 10191 or spec.type != 6 or spec.plane != 100000
+    if (not spec or spec.id != 10191 or spec.type != 6 or spec.plane != 100000
             or spec != minigame_spec(10191) or spec.pos != MARKER or start != SPRITE
             or not route or len(route) != 13 or flowers(spec) != route):
         return False
@@ -211,7 +210,7 @@ def upper_flight(ui, stop, start):
 
     spec = minigame_spec(10191)
     node = Teleport.instances.get(1000017)
-    if (game_lang() != 'cn' or not spec or spec.forbid_mount or spec.forbid_fly
+    if (not spec or spec.forbid_mount or spec.forbid_fly
             or not _layout(spec, SPRITE, flowers(spec)) or not node or node.landing != (-50., 740.)
             or node.arrival_plane_id != 100000 or node.landing_height != 110 or node not in ui.teleports_activated
             or getattr(stop, 'target', None) != spec.to_route_target() or stop.position != MARKER[:2]

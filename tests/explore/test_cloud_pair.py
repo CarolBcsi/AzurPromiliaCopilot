@@ -47,10 +47,9 @@ def test_pair_with_same_scale_and_question_above_left_animal(bad):
 
 @pytest.mark.parametrize('bad', [
     None, 'slow', 'opposite', 'frozen', 'stale', 'first', 'star', 'previous_star', 'unconfirmed',
-    'shift', 'gap', 'tolerance', 'jp', 'other_wave', 'wrong_board', 'near', 'occupied',
+    'shift', 'gap', 'tolerance', 'other_wave', 'wrong_board', 'near', 'occupied',
 ])
 def test_two_fresh_sheep_with_common_motion_and_a_free_tap(monkeypatch, bad):
-    monkeypatch.setattr(cloud_pair, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     history = CurlHistory()
     tracker = SimpleNamespace(dense=bad != 'wrong_board', distant=bad != 'near', tracks=[])
     wave = 2 if bad == 'other_wave' else 4
@@ -177,13 +176,12 @@ def _rainbow(x, *, missing=False, marked=False):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'wrong_way', 'stationary', 'slow', 'jump', 'no_horn', 'missed', 'star', 'observing', 'jp', 'primary',
+    None, 'wrong_way', 'stationary', 'slow', 'jump', 'no_horn', 'missed', 'star', 'observing', 'primary',
 ])
 def test_only_the_unmarked_member_right_of_two_stars_is_considered(monkeypatch, bad):
     from tasks.explore.minigames.count_cloud import Cloud
 
     ram = cloud_pair.LastRam()
-    monkeypatch.setattr(cloud_pair, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     hits = [] if bad == 'no_horn' else [Cloud(880, 308, 23, .86)]
     assert ram.observe(_rainbow(880, missing=bad == 'missed'), hits, 1., None, True) is None
     x = {'wrong_way': 928, 'stationary': 880, 'jump': 756}.get(bad, 832)

@@ -141,7 +141,7 @@ def test_20399_terminal_approach_keeps_the_trigger_and_group_inside_the_existing
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'wrong_origin', 'jp', 'glider', 'other_plane', 'via', 'target', 'stale', 'locked',
+    None, 'wrong_origin', 'glider', 'other_plane', 'via', 'target', 'stale', 'locked',
     'wall', 'profile', 'timeout', 'overshoot', 'blocked_after', 'lost_after', 'exception',
 ])
 def test_20398_flight_checks_both_departures_without_moving_the_north_contact(monkeypatch, bad):
@@ -154,8 +154,6 @@ def test_20398_flight_checks_both_departures_without_moving_the_north_contact(mo
     assert _flank_clearance(fris.BANK, stop.position, nearest) > 13.
     if bad == 'wrong_origin':
         ui.minimap.position = (1076., 1169.)
-    if bad == 'jp':
-        monkeypatch.setattr(fris, 'game_lang', lambda: 'jp')
     if bad == 'glider':
         ui.nav_fly_has_stamina = True
     if bad == 'other_plane':
@@ -203,7 +201,7 @@ def test_20398_flight_checks_both_departures_without_moving_the_north_contact(mo
     else:
         outcome = fris.approach_fris(ui, stop, follow)
         # 12:03:06: an unchecked departure hands the leg to the ordinary route instead of failing in place.
-        if bad in ('wrong_origin', 'jp', 'glider', 'other_plane', 'via', 'target', 'stale', 'locked'):
+        if bad in ('wrong_origin', 'glider', 'other_plane', 'via', 'target', 'stale', 'locked'):
             assert outcome is None and not visited
         elif bad in ('wall', 'profile'):
             assert outcome == 'stuck' and not visited

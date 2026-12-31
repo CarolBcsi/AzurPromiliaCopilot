@@ -5,7 +5,6 @@ from dataclasses import replace
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.navmesh import WATER_TAG
@@ -26,7 +25,7 @@ LEDGE = {10107: (-131., 657.)}
 
 
 def _applies(spec):
-    if (not spec or spec.id not in _ENTRANCES or game_lang() != 'cn' or spec.type != 2
+    if (not spec or spec.id not in _ENTRANCES or spec.type != 2
             or spec.forbid_fly or spec.forbid_mount or spec.parsed_params().get('MountType') != '1'):
         return False
     plane, spawner = _ENTRANCES[spec.id]

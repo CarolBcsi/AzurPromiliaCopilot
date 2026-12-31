@@ -115,9 +115,8 @@ def test_cloud_the_older_search_just_tapped_is_left_alone_until_its_star_can_sho
     assert elsewhere.aim(ready[0], now, .5) is not None
 
 
-def _dusk_rail(monkeypatch, scenes, *, speed=60., lang='cn', night=False, **options):
+def _dusk_rail(monkeypatch, scenes, *, speed=60., night=False, **options):
     ui = _rail(monkeypatch, [], **{'wave': '第1/5波', **options})
-    monkeypatch.setattr(count_cloud, 'game_lang', lambda: lang)
     rng = np.random.default_rng(5)
     texture = cv2.GaussianBlur(rng.integers(0, 40, (720, 2400), dtype=np.uint8), (0, 0), 4)
     stream = iter(scenes)
@@ -150,10 +149,10 @@ def test_dusk_rail_adds_a_horn_tap_where_the_older_search_sees_nothing(monkeypat
     assert (left + right) / 2 == pytest.approx(371 + 60 * .5, abs=10) and abs((top + bottom) / 2 - 350) <= 6
 
 
-@pytest.mark.parametrize('board,lang', [(20403, 'cn'), (20406, 'jp'), (20405, 'cn')])
-def test_other_boards_and_clients_keep_dusk_to_the_older_search(monkeypatch, board, lang):
+@pytest.mark.parametrize('board', [20403, 20405])
+def test_other_boards_keep_dusk_to_the_older_search(monkeypatch, board):
     wave = '第1/4波' if board == 20403 else '第1/5波'
-    ui = _dusk_rail(monkeypatch, ['running'] * 5 + ['world'], lang=lang, wave=wave)
+    ui = _dusk_rail(monkeypatch, ['running'] * 5 + ['world'], wave=wave)
     monkeypatch.setattr(count_cloud, 'cloud_targets', lambda *a, **k: [])
     monkeypatch.setattr(count_cloud, '_sunlit_taps', lambda *a, **k: pytest.fail('horn search'))
     total = 4 if board == 20403 else 5

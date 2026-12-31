@@ -8,7 +8,6 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD
 from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
 from module.base.button import get_button
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.data import minigame_spec, solve_t13_monument_square
 from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS, PUSH, _switch_leg, push_aligned
@@ -88,7 +87,7 @@ def _read(board, step, start):
 def recover_third(board, step):
     """One bounded walk and two fresh readings. The caller still verifies the actual slide."""
     spec, ui = board.spec, board.ui
-    if (spec.id != 20386 or game_lang() != 'cn' or spec != minigame_spec(20386)
+    if (spec.id != 20386 or spec != minigame_spec(20386)
             or step != solve_t13_monument_square(spec)[2]
             or ui.minimap.position is None or math.dist(ui.minimap.position, _STOP) > .14):
         return None

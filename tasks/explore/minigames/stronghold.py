@@ -160,7 +160,7 @@ def leave_unfinished(ui, spec):
     """A live stronghold can block Home even after a restart. Leave it at the end of the sweep."""
     from tasks.map.bigmap.bigmap import BigmapUnavailable
 
-    if spec.type != 29 or game_lang() != 'cn' or not ui.teleports_activated:
+    if spec.type != 29 or not ui.teleports_activated:
         return False
     groups = len(spec.objects_by_tag('monster'))
     previous = None
@@ -326,7 +326,7 @@ def stronghold_route_target(target):
             or spec.type != 29 or spec.plane != target.plane or spec.forbid_fly
             or target.position != spec.pos[:2] or target.height != spec.pos[2]):
         return target
-    if spec.id == 11024 and game_lang() == 'cn':
+    if spec.id == 11024:
         from tasks.explore.minigames.stronghold_bank import island_target
 
         return island_target(target)
@@ -461,14 +461,14 @@ def _reenter(ui, spec, target):
     if (fix.position is None or not fix.local or fix.plane != spec.plane
             or fix.similarity < .68 or fix.inlier < .42):
         return False
-    if spec.id == 11024 and game_lang() == 'cn':
+    if spec.id == 11024:
         from tasks.explore.minigames.stronghold_bank import island_entry
 
         return island_entry(ui, spec, fix.position)
     distance = math.dist(fix.position, target[:2])
     if not 2.5 < distance <= 21. or math.dist(fix.position, spec.pos[:2]) > spec.range:
         return False
-    if spec.id == 11025 and game_lang() == 'cn':
+    if spec.id == 11025:
         return _upper_bank(ui, spec, fix.position)
     point = approach_point(target, _other_interactions(spec, target))
     if distance <= 8.:
@@ -563,7 +563,7 @@ def _claim(ui, spec, target, groups):
     if (fix.position is None or fix.plane != spec.plane or not fix.local
             or fix.similarity < .68 or fix.inlier < .42):
         return FAILED
-    if spec.id == 11015 and game_lang() == 'cn':
+    if spec.id == 11015:
         from tasks.explore.minigames.stronghold_west import west_nest_return
 
         returned = west_nest_return(ui, spec, fix, target, point, obstacles, groups)
@@ -574,7 +574,7 @@ def _claim(ui, spec, target, groups):
     # PL11021: the detour around a tree ended 6m from the treasure, after spending
     # the whole timeout walking to the first bend. Approach the nest in two stages.
     jump_start = False
-    if spec.id == 11020 and game_lang() == 'cn':
+    if spec.id == 11020:
         from tasks.explore.minigames.stronghold_return import START, START_FROM
 
         # 12-15 11:53:30: the run to the nest crossed the branch jump, reached the nest at (118.69, -358.23) and ran
@@ -599,7 +599,7 @@ def _claim(ui, spec, target, groups):
                 or math.dist(fix.position, point[:2]) > 8.):
             return FAILED
     landing_check = None
-    if spec.id == 11020 and game_lang() == 'cn':
+    if spec.id == 11020:
         from tasks.explore.minigames.stronghold_return import LANDING_M, NO_JUMP, check_landing, nest_jump_return
 
         crossed = nest_jump_return(ui, spec, fix, target, point, obstacles, groups)
@@ -637,7 +637,7 @@ def _claim(ui, spec, target, groups):
         if not ui.is_in_main() or _position(ui, spec, target, obstacles) is None:
             return FAILED
     pin = None
-    if spec.id in (20090, 20322) and game_lang() == 'cn' and groups == 3 and not obstacles:
+    if spec.id in (20090, 20322) and groups == 3 and not obstacles:
         from tasks.explore.minigames.stronghold_pin import NestPin
 
         pin = NestPin()
@@ -769,7 +769,7 @@ def _rock_lookout(ui, spec, prior, deadline):
 
     start = (319.41, -119.07)
     point = (315., -115.)
-    if (spec.id != 20320 or spec.plane != 101000 or game_lang() != 'cn'
+    if (spec.id != 20320 or spec.plane != 101000
             or math.dist(prior, (317.82, -118.98)) > 2. or deadline - time.monotonic() < 15.):
         return FAILED
     walk = ui.nav_walk(spec.plane)
@@ -1029,7 +1029,7 @@ def _team_short(ui, spec):
 
 def _provoke(ui, spec, guards, deadline):
     """Hovering guards of PL11024 / PL20093: one provoked bout at most per call, under stronghold_provoke's checks."""
-    if spec.id not in PROVOKE or game_lang() != 'cn' or time.monotonic() >= deadline - 10.:
+    if spec.id not in PROVOKE or time.monotonic() >= deadline - 10.:
         return FAILED
     from tasks.explore.minigames.stronghold_provoke import provoke_hovering
 
@@ -1037,7 +1037,7 @@ def _provoke(ui, spec, guards, deadline):
 
 
 def clear_stronghold(ui, spec):
-    if spec.type == 29 and game_lang() == 'cn':
+    if spec.type == 29:
         from tasks.explore.minigames.challenge_plates import challenge_gate
 
         with challenge_gate(ui, spec):
@@ -1061,15 +1061,15 @@ def _clear_stronghold(ui, spec):
             or params.get('challengetag02') != 'puzzle_stronghold_chest'):
         return SKIP
     target = spec.object_world_pos(treasure[0])
-    if spec.id in GUARD_LEVELS and game_lang() == 'cn':
+    if spec.id in GUARD_LEVELS:
         short = _team_short(ui, spec)
         if short:
             logger.warning(f'T29 pl={spec.id}: {short}; skipped until the squad is stronger')
             return SKIP
-    check_edge = spec.id in (20091, 20093, 20094) and game_lang() == 'cn'
+    check_edge = spec.id in (20091, 20093, 20094)
     # PL11021's nest is on a different ledge. Restrict only the guard
     # stage, never a verified 1/1 return to the original treasure.
-    ridge = spec.id == 11021 and game_lang() == 'cn'
+    ridge = spec.id == 11021
     if check_edge and not upper_arrival(ui, spec):
         from tasks.explore.minigames.stronghold_edge import SHELF, SITES
 
@@ -1112,7 +1112,7 @@ def _clear_stronghold(ui, spec):
     # fight; the shelf sites' bound came with the old shelf watch, their bouts are the plain fight now
     # PL11021 12-20 13:46:29: the bound's local review ended the visit; its bouts are the plain fight now too
     bounded = (check_edge and spec.id not in (20093, 20094)) or (ridge and spec.id != 11021) or (
-        game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
+        spec.id in (11017, 20090, 20092, 20322))
     high = -1
     bouts = 0
     live = 0
@@ -1124,8 +1124,8 @@ def _clear_stronghold(ui, spec):
     road_refused = False
     reviewed = False
     local_review = False
-    glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
-    first_view = FirstView.for_site(spec) if game_lang() == 'cn' else None
+    glow = GlowWait() if spec.id in (20090, 20322) else None
+    first_view = FirstView.for_site(spec)
     paused = 0
     provoked = 0
     swept = 0
@@ -1241,7 +1241,7 @@ def _clear_stronghold(ui, spec):
             if cleared > high:
                 high, bouts, live, local_review = cleared, 0, 0, False
         if cleared == len(guards):
-            if spec.id == 20320 and game_lang() == 'cn':
+            if spec.id == 20320:
                 # The rock approach only places the claim; whatever it refuses, claim_cleared decides
                 if not _rock_reward_approach(ui, spec, target, deadline):
                     logger.info('T29 pl=20320: rock approach not taken, the claim after the clear')
@@ -1324,7 +1324,7 @@ def _clear_stronghold(ui, spec):
             # A lone passing bar can disappear before FieldCombat sees it.
             # End that first look before its 8s search walk can start.
             limit = 24. if engaged else FIELD_ENGAGE - 1.
-            if spec.id == 20322 and game_lang() == 'cn' and state == (0, 0) and not engaged and not bouts:
+            if spec.id == 20322 and state == (0, 0) and not engaged and not bouts:
                 from tasks.explore.minigames.stronghold_contact import observe_contact
 
                 limit = observe_contact(ui, spec, fix, deadline)
@@ -1335,7 +1335,7 @@ def _clear_stronghold(ui, spec):
             if result == 'timeout' and live < LIVE_BOUTS and _fight_on(ui, spec):
                 live += 1
                 logger.info(f'T29 pl={spec.id}: the fight is still on after bout {bouts}, live {live}/{LIVE_BOUTS}')
-            if (result == 'timeout' and spec.id == 11015 and len(guards) == 1 and game_lang() == 'cn'
+            if (result == 'timeout' and spec.id == 11015 and len(guards) == 1
                     and not ui.is_in_main()):
                 restored = _after_animation(ui, spec, deadline)
                 if restored != 'observe':
@@ -1349,7 +1349,7 @@ def _clear_stronghold(ui, spec):
             # A field "win" just means no attacker was visible. Remember
             # the last encounter location, never award objective progress.
             if (not lookout and result == 'win' and spec.id == 20320 and state == (1, 0) and watching and turned
-                    and len(remaining) == 1 and watching[0] == spawns[1] and game_lang() == 'cn'):
+                    and len(remaining) == 1 and watching[0] == spawns[1]):
                 last_view = fix.position, time.monotonic()
             else:
                 last_view = None
@@ -1395,7 +1395,7 @@ def _clear_stronghold(ui, spec):
             road, road_refused = False, True
             previous = None
             continue
-        if (spec.id == 11017 and game_lang() == 'cn' and state in ((2, 0), (3, 0))
+        if (spec.id == 11017 and state in ((2, 0), (3, 0))
                 and watching and watching[0] == spawns[0] and len(remaining) == 3
                 and spawns[1] in remaining and not rechecked and not reviewed and not road_refused):
             from tasks.explore.minigames.stronghold_road import observe_road_guard
@@ -1423,7 +1423,7 @@ def _clear_stronghold(ui, spec):
                 local_review = True
                 previous = None
                 continue
-            if (guard is None and spec.id in SWEEP and game_lang() == 'cn' and swept < SWEEPS
+            if (guard is None and spec.id in SWEEP and swept < SWEEPS
                     and cleared < len(guards) and time.monotonic() < deadline - 20.):
                 # PL11020 12-15 09:00: 0/1 at the nest, the birds out of view after the spawn was looked at
                 from tasks.explore.minigames.stronghold_provoke import sweep_for_group
@@ -1487,7 +1487,7 @@ def _clear_stronghold(ui, spec):
         # PL11025 12-20 04:45:25: 1/2 after the first bank fight. The bank view only holds at 0/0 for the upper
         # spawn; from then on the ordinary approach goes to the remaining group (flying at the bird nests)
         bank = spec.id == 11024 or (spec.id == 11025 and state == (0, 0) and guard == spawns[1])
-        if spec.id in (11024, 11025) and game_lang() == 'cn' and bank:
+        if spec.id in (11024, 11025) and bank:
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 
             outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
@@ -1547,7 +1547,7 @@ def _clear_stronghold(ui, spec):
             # ended. At the bird nests the guard is flown to where walking does not get there
             logger.info(f'T29 pl={spec.id}: no walk to the guard at {point[:2]}, flying there')
             walked = ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=True, timeout=30.)
-        if (walked and spec.id == 11017 and game_lang() == 'cn' and cleared == len(guards) - 1
+        if (walked and spec.id == 11017 and cleared == len(guards) - 1
                 and passive_catches < PASSIVE_CATCHES and guard != spawns[0] and not _combat(ui)):
             # 12-20: the last group of PL11017 is a passive 24001 group (world_obj_property 2020) that never
             # engages. The coordinator's check: a star-link, the objective read right after
@@ -1561,7 +1561,7 @@ def _clear_stronghold(ui, spec):
                 previous = None
                 continue
         if not walked:
-            if reviewed or rechecked or not cleared or cleared != len(guards) - 1 or game_lang() != 'cn':
+            if reviewed or rechecked or not cleared or cleared != len(guards) - 1:
                 return FAILED
             outcome = _recheck_guard(ui, spec, guard, len(guards), deadline)
             if outcome in (FAILED, SKIP):

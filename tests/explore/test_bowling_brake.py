@@ -32,7 +32,6 @@ def _session(monkeypatch):
     for fn in ('appear', 'is_mounted', 'is_flying', 'is_field_combat', 'is_auto_fighting', 'is_combo',
                '_mg_is_challenge_hud'):
         getattr(ui, fn).return_value = False
-    monkeypatch.setattr(brake, 'game_lang', lambda: 'cn')
     return ui, minigame_spec(20203), load_walk(101000)
 
 
@@ -59,7 +58,7 @@ def test_001132_coast_brakes_before_reversing_into_the_sign(monkeypatch, age):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'previous', 'earlier', 'first', 'layout', 'gate', 'wall', 'reverse', 'link',
+    'other', 'previous', 'earlier', 'first', 'layout', 'gate', 'wall', 'reverse', 'link',
     'height', 'special', 'wild', 'plate', 'enemy', 'combat', 'fly', 'popup', 'overlay',
 ])
 def test_keep_other_approaches_and_reject_every_unsafe_strip(monkeypatch, bad):
@@ -68,8 +67,6 @@ def test_keep_other_approaches_and_reject_every_unsafe_strip(monkeypatch, bad):
     stand = (394.1, 293.8) if bad == 'first' else brake.WEST
     if bad == 'other':
         spec = minigame_spec(20009)
-    if bad == 'jp':
-        monkeypatch.setattr(brake, 'game_lang', lambda: 'jp')
     if bad == 'layout':
         spec = replace(spec, objects=spec.objects[:-1])
     if bad == 'gate':
@@ -100,7 +97,7 @@ def test_keep_other_approaches_and_reject_every_unsafe_strip(monkeypatch, bad):
     if bad == 'overlay':
         ui._mg_is_challenge_hud.return_value = True
     result = brake.brake_point(ui, spec, walk, p, stand)
-    assert result == (stand if bad in ('other', 'jp', 'previous', 'earlier', 'first') else None)
+    assert result == (stand if bad in ('other', 'previous', 'earlier', 'first') else None)
 
 
 @pytest.mark.parametrize('bad', [

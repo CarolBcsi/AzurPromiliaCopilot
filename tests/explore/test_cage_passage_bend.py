@@ -35,7 +35,6 @@ def _session(monkeypatch):
     ui.joystick.is_down = False
     ui.device = Mock()
     ui.device.image = np.full((720, 1280, 3), 34, np.uint8)
-    monkeypatch.setattr(cage, 'game_lang', lambda: 'cn')
     return ui, RouteStop(target.position, 'minigame', target=target)
 
 

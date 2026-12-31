@@ -38,8 +38,6 @@ def _session(monkeypatch, start=east.STARTS[0], speed=1.3, bad=None):
     ui.index = ui.aim_reads = 0
     clock = SimpleNamespace(now=0.)
     monkeypatch.setattr(east, 'time', SimpleNamespace(monotonic=lambda: clock.now))
-    monkeypatch.setattr(east, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(monument_corner, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(monument_corner, '_close_plate', lambda _: False)
 
@@ -258,7 +256,7 @@ def test_20386_ambiguous_second_side_never_pushes_or_jumps(monkeypatch, bad):
     board.ui.field_fight.assert_not_called()
 
 
-@pytest.mark.parametrize('issue', ['other', 'old', 'wrong_target', 'no_nav', 'raised', 'solved', 'jp', 'shifted'])
+@pytest.mark.parametrize('issue', ['other', 'old', 'wrong_target', 'no_nav', 'raised', 'solved', 'shifted'])
 def test_scope_is_limited_to_the_first_verified_release(monkeypatch, issue):
     board, first, second = _session(monkeypatch)
     if issue == 'other':
@@ -273,11 +271,9 @@ def test_scope_is_limited_to_the_first_verified_release(monkeypatch, issue):
         board.raised.add(second['to_pos'])
     if issue == 'solved':
         board.solved = 1
-    if issue == 'jp':
-        monkeypatch.setattr(east, 'game_lang', lambda: 'jp')
     if issue == 'shifted':
         board.ui.minimap.position = (754.7, -143.18)
-    expected = None if issue in ('other', 'wrong_target', 'jp', 'shifted') else False
+    expected = None if issue in ('other', 'wrong_target', 'shifted') else False
     assert east.push_second(board, first, second) is expected
     board.ui.device.click.assert_not_called()
     east.walk_pulse.assert_not_called()

@@ -12,7 +12,7 @@ from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteStop
 
 
-@pytest.mark.parametrize('bad', [None, 'inactive', 'closed', 'jp', 'glider', 'unknown', 'other'])
+@pytest.mark.parametrize('bad', [None, 'inactive', 'closed', 'glider', 'unknown', 'other'])
 def test_island_is_planned_with_the_other_stops(monkeypatch, bad):
     ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
     north = Teleport.find(1000017)
@@ -32,7 +32,6 @@ def test_island_is_planned_with_the_other_stops(monkeypatch, bad):
     ui.nav_walk = lambda _: None
     ui.route_run = Mock()
     monkeypatch.setattr(runner, 'minigame_targets', lambda *a, **k: targets)
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(region_plan.ExplorePanelStore, 'for_config', lambda _: None)
     monkeypatch.setattr(region_plan, 'build_region_plan', lambda *args, **kw: [])
     monkeypatch.setattr(region_plan, 'log_region_plan', Mock())
@@ -56,7 +55,6 @@ def test_north_stop_rechecks_position_before_changing_landing_speed(monkeypatch,
     ui.minimap = SimpleNamespace(plane=100000, position=north.landing)
     target = minigame_spec(10191).to_route_target()
     stop = RouteStop(target.position, 'minigame', target=target)
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(totem_flight, '_stationary', lambda _: None if bad == 'unsteady' else north.landing)
     checked = Mock(return_value=bad != 'unsafe')
     monkeypatch.setattr(wind_ledge, 'upper_flight', checked)
@@ -101,7 +99,6 @@ def test_island_from_another_node_takes_the_ordinary_flight(monkeypatch):
     ui.minimap = SimpleNamespace(plane=100000, position=south.landing)
     target = minigame_spec(10191).to_route_target()
     stop = RouteStop(target.position, 'minigame', target=target)
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(wind_ledge, 'upper_flight', Mock(side_effect=AssertionError))
     # Every 10191 arrival now checks for a landing under the island (f9bec204): here it landed on top.
     monkeypatch.setattr(wind_ledge, '_under', lambda _ui: False)

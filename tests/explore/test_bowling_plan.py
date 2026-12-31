@@ -193,6 +193,16 @@ def test_the_roll_is_cancelled_where_the_line_on_the_ground_is_not_good_enough(c
     assert (len(looks) == 1 or line is None) and asked == [line]
 
 
+def test_a_roll_that_is_still_held_after_the_cross_is_taken_back_again(clock, monkeypatch):
+    gauge = Gauge(clock, monkeypatch, .3)
+    gauge.ui.device.image = .37
+    assert plan.cancel_held(gauge.ui)
+    assert gauge.at == plan.CANCEL and gauge.up > gauge.down
+    # Without the gauge nothing is touched: the roll went
+    gauge.at = gauge.ui.device.image = None
+    assert not plan.cancel_held(gauge.ui) and gauge.at is None
+
+
 def test_the_push_points_the_stick_at_the_lane():
     for lane, yaw in ((57.5, 28.), (12.5, 28.3), (270., 336.5), (359., 2.), (205., 28.)):
         ui = MagicMock()
@@ -677,6 +687,17 @@ def test_no_push_and_no_charge_once_the_launch_is_gone(monkeypatch):
     game.ui._mg_is_challenge_hud.side_effect = lambda: next(shown)
     assert game.play() == ('finish', 5, True)
     assert len(game.of('roll')) == 3 and game.of('rolled')[0][1] == 77.
+
+
+def test_a_cancelled_roll_the_game_still_holds_does_not_end_the_round(monkeypatch):
+    # 20009 JP 12-31 20:22
+    game = Round(monkeypatch, [(0, 3, 27., 'a'), (4, 2, 27., 'b'), (5, 1, 27., 'c')], [50., 30., 30., 30.])
+    shown = iter([True] + [False] * 3 + [True] * 9)
+    game.ui._mg_is_challenge_hud.side_effect = lambda: next(shown)
+    held = iter([True])
+    monkeypatch.setattr(plan, 'cancel_held', lambda ui: next(held))
+    assert game.play() == ('finish', 5, True)
+    assert [went for _, went in game.of('roll')] == [False, True, True, True]
 
 
 def test_the_round_is_finished_when_a_view_never_settles(monkeypatch):

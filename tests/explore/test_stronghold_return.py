@@ -20,7 +20,6 @@ GAP = (121.56, -360.50)
 def _setup(monkeypatch):
     ui, spec, fix, row = _scene(monkeypatch, 11020)
     monkeypatch.setattr(sh, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(ret, 'game_lang', lambda: 'cn')
     target = spec.object_world_pos(spec.objects_by_spawner(6040909)[0])
     obstacles = sh._other_interactions(spec, target)
     point = sh.approach_point(target, obstacles)
@@ -57,7 +56,7 @@ def test_11020_five_metres_to_the_goal_but_no_ground_for_a_straight_nudge(monkey
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'slide', 'transition', 'other', 'old', 'jp', 'groups', 'target', 'obstacle', 'nav', 'missing', 'lower',
+    None, 'slide', 'transition', 'other', 'old', 'groups', 'target', 'obstacle', 'nav', 'missing', 'lower',
     'gate', 'wall', 'drop', 'weak', 'lost', 'global', 'camera', 'stale', 'one', 'popup', 'flight', 'lock', 'hurt',
     'bar', 'busy', 'moved', 'bad_step', 'active', 'unknown', 'alignment', 'exception', 'protected', 'wild', 'plate',
     'during', 'during_egg', 'during_gate', 'gap', 'egg', 'outside', 'wrong_height', 'changed', 'frozen', 'gate_after',
@@ -70,8 +69,6 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
         fix.position = GAP
     if bad == 'other':
         spec = minigame_spec(11015)
-    if bad == 'jp':
-        monkeypatch.setattr(ret, 'game_lang', lambda: 'jp')
     if bad == 'target':
         target = (*target[:2], 154.)
     if bad == 'obstacle':
@@ -104,9 +101,9 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
         fix.local = False
     if bad == 'camera':
         fix.camera = None
-    if bad in ('old', 'other', 'jp', 'target', 'obstacle', 'groups'):
+    if bad in ('old', 'other', 'target', 'obstacle', 'groups'):
         result = ret.nest_jump_return(ui, spec, fix, target, point, obstacles, 2 if bad == 'groups' else 1)
-        assert result == (None if bad in ('old', 'other', 'jp') else FAILED)
+        assert result == (None if bad in ('old', 'other') else FAILED)
         ui.nav_link.assert_not_called()
         return
     if bad == 'popup':

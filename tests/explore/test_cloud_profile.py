@@ -19,7 +19,6 @@ def _rear(x, y, *, radius=50, ribbon=(109, 111, 150), star=False):
 
 
 def test_close_back_keeps_saturated_ribbon_and_full_fleece_requirements(monkeypatch):
-    monkeypatch.setattr(count_cloud, 'game_lang', lambda: 'cn')
     frame = _rear(624, 350)
     assert not count_cloud.cloud_targets(frame)
     hit, = count_cloud.cloud_targets(frame, flock_back=True)
@@ -29,15 +28,10 @@ def test_close_back_keeps_saturated_ribbon_and_full_fleece_requirements(monkeypa
     tail = _rear(624, 350, radius=40)
     assert count_cloud.cloud_targets(tail, distant=True)
     assert not count_cloud.cloud_targets(tail, flock_back=True)
-    monkeypatch.setattr(count_cloud, 'game_lang', lambda: 'jp')
-    assert not count_cloud.cloud_targets(frame, flock_back=True)
 
 
-@pytest.mark.parametrize('lang, marked, clicks', [
-    ('cn', (), 1), ('cn', (0, 2), 0), ('cn', (1,), 0), ('jp', (), 0),
-])
-def test_turning_ram_needs_two_unmarked_frames_and_only_one_tap(monkeypatch, lang, marked, clicks):
-    monkeypatch.setattr(count_cloud, 'game_lang', lambda: lang)
+@pytest.mark.parametrize('marked, clicks', [((), 1), ((0, 2), 0), ((1,), 0)])
+def test_turning_ram_needs_two_unmarked_frames_and_only_one_tap(monkeypatch, marked, clicks):
     ui = _rail(monkeypatch, [], wave='第1/4波')
 
     def loop(**kwargs):

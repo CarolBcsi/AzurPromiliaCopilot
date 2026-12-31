@@ -66,7 +66,7 @@ def test_025452_all_four_orange_strokes_replace_the_blue_at_the_same_position(ba
 
 @pytest.mark.parametrize('bad', [
     None, 'other', 'solved', 'inactive', 'already_up', 'first', 'no_nav', 'popup', 'combat', 'wild', 'special',
-    'gate', 'wall', 'lower', 'jp', 'progress', 'one', 'frozen', 'global', 'plane', 'weak', 'camera', 'missing',
+    'gate', 'wall', 'lower', 'progress', 'one', 'frozen', 'global', 'plane', 'weak', 'camera', 'missing',
     'stale', 'wrong', 'shift', 'confidence', 'double', 'held', 'hp', 'lock', 'no_prior', 'flash', 'drift',
 ])
 def test_025457_lift_review_is_read_only_and_needs_two_matching_new_views(monkeypatch, bad):

@@ -146,7 +146,7 @@ def carrier(image):
                 if dark < .17:
                     continue
                 if warm.mean() < .46 and not (
-                        game_lang() == 'cn' and 18 <= w <= 23 and 30 <= h <= 38
+                        18 <= w <= 23 and 30 <= h <= 38
                         and (_moonlit_owl(image, x, y) or _stone_on_sky(below))):
                     continue
             if hits and math.dist(hits[0], (x, y)) > 4:
@@ -380,7 +380,7 @@ def play_totem(ui, spec):
     total = int(spec.parsed_params().get('TargetMaxCount', 0))
     if not 1 <= total <= 20:
         return FAILED
-    verify_resume = spec.type == 16 and game_lang() == 'cn'
+    verify_resume = spec.type == 16
     track = (CarrierTrack.for_board(spec) or PillowTrack.for_board(spec)) if verify_resume else None
     lead = LeadSearch() if track is not None else None
     # The fitted right turn replaces the older single-pair timings and their tower shift.

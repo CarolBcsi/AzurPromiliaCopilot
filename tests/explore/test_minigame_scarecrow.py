@@ -645,7 +645,6 @@ def test_scarecrow_20396_refused_entry_check_falls_back_to_facing(monkeypatch):
     spec = minigame_spec(20396)
     ui = _scene(monkeypatch, spec, ['empty'] * 3 + ['prompt'] * 2)
     ui._mg_face_nearby = Mock()
-    monkeypatch.setattr(scarecrow, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(scarecrow_entry, 'face_and_verify', lambda *a: FAILED)
     dummy = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
     assert scarecrow._start(ui, spec, dummy) == 'triggered'

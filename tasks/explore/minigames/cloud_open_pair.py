@@ -4,7 +4,6 @@ import math
 import cv2
 import numpy as np
 
-from module.base.lang import game_lang
 
 
 def _jumping(image, point):
@@ -278,7 +277,7 @@ class OpeningPair:
         old, self.previous = self.previous, None
         landing, self.landing = self.landing, None
         prior, self.rolling = self.rolling, None
-        if game_lang() != 'cn' or len(self.used) == 2:
+        if len(self.used) == 2:
             return tap
         if first and _jumping(image, tap):
             return None

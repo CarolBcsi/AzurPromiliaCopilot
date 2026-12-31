@@ -10,7 +10,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_HERD_SCORE_PANEL, MG_SUBMAP_CHALLENGE_CHECK
-from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
 from tasks.chest.indicator import ChestIndicator, arrow_side
@@ -343,7 +342,7 @@ def retry_herd_dialogue(ui, spec):
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
     if ((spec.id, spec.plane) not in ((12039, 100000), (12054, 100000), (20003, 101000))
-            or spec.type != 26 or game_lang() != 'cn'):
+            or spec.type != 26):
         return False
     npc = spec.objects_by_tag('npc')
     if len(npc) != 1 or npc[0].spawner != 6041161 or not ui._has_nav_context():
@@ -496,7 +495,7 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
             # the faded lower-left of the minimap and read nothing for 4 s while the 9 m
             # marker sat mid-screen. Use the bearing just turned to.
             camera = hint
-        paired = reference is not None and game_lang() == 'cn'
+        paired = reference is not None
         compass = rear_spec is not None and rear_spec.id == 20004
         if camera is None and not paired and not compass:
             last_camera = None
@@ -829,7 +828,7 @@ def short_rear(ui, spec, spawn, side, rear, props):
     from tasks.explore.minigames.cage_route import _floor
     from tasks.explore.minigames.herd_route import _dry_lane
 
-    if (spec.type != 26 or game_lang() != 'cn' or not ui._has_nav_context()
+    if (spec.type != 26 or not ui._has_nav_context()
             or ui.minimap.plane != spec.plane or not props):
         return None
     # PL12054's first stop at (-10.9,-520.5) has no floor. The third
@@ -890,7 +889,7 @@ def _rear_opening(ui, spec, spawn, animal, aim, rear, props):
         return False
     others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('qibo') if spec.object_world_pos(o) != spawn]
     target = _early_target(here, animal, aim)
-    if (target is None and spec.id == 20115 and spec.plane == 101000 and game_lang() == 'cn'
+    if (target is None and spec.id == 20115 and spec.plane == 101000
             and spawn[:2] == (754.306, -111.535) and aim[:2] == (720.446, -110.24)
             and math.dist(here, (763.93, -110.)) <= .55 and math.dist(animal, spawn[:2]) <= .85
             and (696.8, -115.21) in others and ui.map_camera is not None):
@@ -959,7 +958,7 @@ def _flank_batch(ui, spec, here, legs, props, animals=()):
 
 def pen_flank(ui, spec, *, animal=None):
     """PL12040: approach Guagua outside the fence, then skirt the first animal on the east."""
-    if (spec.id != 12040 or spec.plane != 100000 or spec.type != 26 or game_lang() != 'cn'
+    if (spec.id != 12040 or spec.plane != 100000 or spec.type != 26
             or not ui._has_nav_context() or getattr(ui.minimap, 'plane', None) != spec.plane):
         return None
     npcs = spec.objects_by_tag('npc')
@@ -1047,9 +1046,6 @@ def _step(ui, here, dest, hop=False):
         travel = _intended(max(distance, 2.))
         touch.wait(round(1000 * travel / MotionModel.RUN_SPEED)).up().commit().send()
         ui.device.stuck_record_clear()
-    if game_lang() != 'cn':
-        ui._mg_settle(.55)
-        return
     # PL20115: after release, fresh frames at +.53 and +1.11s
     # were followed by two more waits before reading the pen count.
     # Use the first fresh frame after the coast. _herd_advanced and
@@ -1097,7 +1093,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             break
         animal = None
         if (last is None and not rear_plan and reference is None and spawn[:2] == (-2.984, -509.985)
-                and pen[:2] == (2.153, -492.812) and game_lang() == 'cn'):
+                and pen[:2] == (2.153, -492.812)):
             from tasks.explore.minigames.dulu_overlap import review_overlap
 
             animal = review_overlap(ui, spawn, pen, budget)
@@ -1166,7 +1162,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                     hop = True
         aim = _gap_aim(animal, pen, gaps) or _entry_aim(animal, pen, props)
         rear = _lineup(here, animal, aim, tight=plain, way=way)
-        if (rear and last is not None and not last_circle and reference is None and game_lang() == 'cn'
+        if (rear and last is not None and not last_circle and reference is None
                 and spawn[:2] == (728.884, -78.418) and pen[:2] == (720.446, -110.24)):
             from tasks.explore.minigames.dulu_ridge import east_review, recover_first
 
@@ -1291,7 +1287,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
         # the HUD still showed 0/3 for one frame. It changed on the next
         # one, while searching for the vanished marker cost up to 21 s.
         # Check once more before panning, keeping the two-read rule.
-        if (game_lang() == 'cn' and action == 'drive' and math.dist(animal, pen[:2]) <= 8.
+        if (action == 'drive' and math.dist(animal, pen[:2]) <= 8.
                 and not budget.reached() and ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and escort_hud(ui)):
             # The counter loop reuses its first screenshot. PL12054's
             # first increase appeared 3.61s after release. Waiting here

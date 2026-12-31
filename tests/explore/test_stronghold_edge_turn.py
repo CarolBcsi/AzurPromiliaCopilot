@@ -66,12 +66,10 @@ def test_153423_stationary_pair_then_two_new_bar_views(plateau):
 @pytest.mark.parametrize('bad', [
     'frozen', 'noise', 'one', 'late', 'late_ocr', 'no_heading', 'wrong_heading', 'displaced', 'weak',
     'weak_inlier', 'locked', 'no_combo', 'auto', 'light', 'saddle', 'low_hp', 'reward', 'no_objective',
-    'bad_count', 'already_cleared', 'no_path', 'held', 'jp', 'other',
+    'bad_count', 'already_cleared', 'no_path', 'held', 'other',
 ])
 def test_barless_frames_cannot_relax_existing_guards(plateau, monkeypatch, bad):
     ui, guard, frame = plateau
-    if bad == 'jp':
-        monkeypatch.setattr(edge, 'game_lang', lambda: 'jp')
     if bad == 'other':
         guard.pid = 20094
         ui.current.position = (676.94, 1319.77)

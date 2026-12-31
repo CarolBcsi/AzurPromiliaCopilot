@@ -140,15 +140,13 @@ def test_083044_stable_real_discs_despite_the_43_degree_cone_change(scene, monke
     ui.camera_set.assert_not_called()
 
 
-@pytest.mark.parametrize('bad', [None, 'other', 'stale', 'jp', 'second', 'third', 'pen', 'props'])
+@pytest.mark.parametrize('bad', [None, 'other', 'stale', 'second', 'third', 'pen', 'props'])
 def test_only_the_original_first_animal_can_use_the_western_reference(scene, monkeypatch, bad):
     spec, props, _ = scene
     if bad == 'other':
         spec = minigame_spec(12054)
     if bad == 'stale':
         spec = replace(spec, objects=spec.objects[:-1])
-    if bad == 'jp':
-        monkeypatch.setattr(field, 'game_lang', lambda: 'jp')
     if bad == 'props':
         props.pop()
     spawn = {'second': field.WEST, 'third': field.NORTH}.get(bad, field.FIRST)

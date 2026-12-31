@@ -240,6 +240,24 @@ class TestBar:
     def test_red_that_is_no_fill(self, kwargs):
         assert has_bar(self.broken((231, 62, 60), track=40, **kwargs), level(600, 300)) is False
 
+    @pytest.mark.parametrize('told, bar', [(1., True), (1.07, True), (1.15, True), (1.5, False)])
+    def test_the_bar_of_a_level_told_too_large(self, told, bar):
+        # 12-31 on JP: her own Lv.70 in green, the size told up to one step more than it was
+        screen = np.full((720, 1280, 3), 90, np.uint8)
+        scale, x, y = 1.5, 600, 300
+        screen[y + 15:y + 19, x - 50:x + 74] = 66, 219, 160
+        plate = level(x + LEVEL_ICON[0] * scale * told, y + LEVEL_ICON[1] * scale * told, scale * told)
+        assert has_bar(screen, plate) is bar
+
+    def test_the_name_under_a_calm_kibo_is_no_bar_at_any_size(self):
+        for x in range(556, 600, 4):
+            for y in range(302, 322):
+                # Red and green letters where a bar would be, in pieces as wide as a letter
+                screen = np.full((720, 1280, 3), 90, np.uint8)
+                for i in range(6):
+                    screen[y:y + 10, x + i * 12:x + i * 12 + 8] = ((231, 62, 60), (66, 219, 160))[i % 2]
+                assert not has_bar(screen, level(600, 300)), (x, y)
+
     @pytest.mark.parametrize('scale', [1., 1.5, 2.4])
     def test_a_line_cut_by_the_edge_of_the_screen_begins_nowhere(self, scale):
         # A red line of the scene that runs off the screen at the left, below any 「Lv.」 it could belong to

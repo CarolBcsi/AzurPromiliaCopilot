@@ -41,7 +41,7 @@ def _after(bad):
 
 @pytest.mark.parametrize('bad', [
     None, 'left', 'right', 'star', 'old_star', 'shadow', 'ribbon', 'mark', 'old_mark', 'split', 'drift',
-    'decoy', 'bank', 'observe', 'reset', 'prior', 'occupied', 'age', 'jp',
+    'decoy', 'bank', 'observe', 'reset', 'prior', 'occupied', 'age',
 ])
 def test_fading_bolt_requires_one_marked_companion_and_two_clean_far_views(monkeypatch, bad):
     search = pair.OpeningPair()
@@ -50,7 +50,6 @@ def test_fading_bolt_requires_one_marked_companion_and_two_clean_far_views(monke
         monkeypatch.setattr(cloud, '_crowded', lambda _, hit, p: p[0] < hit.x - 25)
     if bad == 'bank':
         monkeypatch.setattr(cloud, '_bank_star', lambda image, hit: image is before)
-    monkeypatch.setattr(pair, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     tap = (650, 310) if bad == 'prior' else (1155, 298)
     assert search.observe(before, 1., tap, False) == tap
     if bad == 'reset':

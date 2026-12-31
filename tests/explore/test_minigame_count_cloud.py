@@ -379,9 +379,8 @@ def test_pl20403_fast_motion_cannot_bypass_other_cloud_guards(bad):
                         image=frame, observe_only=bad == 'unconfirmed') is None
 
 
-@pytest.mark.parametrize('lang,board,dense', [('cn', 20403, True), ('jp', 20403, False), ('cn', 20404, False)])
-def test_dense_rail_is_enabled_only_on_the_measured_board(monkeypatch, lang, board, dense):
-    monkeypatch.setattr(count_cloud, 'game_lang', lambda: lang)
+@pytest.mark.parametrize('board,dense', [(20403, True), (20404, False)])
+def test_dense_rail_is_enabled_only_on_the_measured_board(monkeypatch, board, dense):
     tracker = Mock(wraps=CloudTracker)
     monkeypatch.setattr(count_cloud, 'CloudTracker', tracker)
     ui = _rail(monkeypatch, ['other'])
@@ -398,15 +397,13 @@ def test_pl20403_interrupted_observation_must_not_fall_back_to_geometry():
     assert tracker.pick([hit], 1.8, 32, image=frame) is None
 
 
-@pytest.mark.parametrize('case', ['gap', 'busy', 'slow', 'pause', 'other_wave', 'unread', 'jp', 'other_board'])
+@pytest.mark.parametrize('case', ['gap', 'busy', 'slow', 'pause', 'other_wave', 'unread', 'other_board'])
 def test_third_wave_search_respects_earlier_taps_and_confirmation(monkeypatch, case):
     from tasks.explore.minigames import cloud_third
 
     frames = ['running', 'running', 'pause' if case == 'pause' else 'end']
     wave = '第2/4波' if case == 'other_wave' else '第3/4波'
     ui = _rail(monkeypatch, frames, score='' if case == 'unread' else '05', wave=wave)
-    if case == 'jp':
-        monkeypatch.setattr(count_cloud, 'game_lang', lambda: 'jp')
     early = (611, 310)
     late = (941, 463)
     third = Mock()
@@ -848,17 +845,12 @@ def test_20406_partial_star_on_fleece_requires_a_bright_rim():
     assert count_cloud._bank_star(image, cloud)
 
 
-def test_20406_moonlight_and_other_servers_retain_the_original_detection(monkeypatch):
+def test_20406_moonlight_retains_the_original_detection():
     frame = _pasture()
     cv2.circle(frame, (570, 216), 36, (176, 172, 182), -1)
     _stamp(frame, count_cloud.MG_CLOUD_MUZZLE, (570, 216))
     old = cloud_targets(frame, distant=True)
     assert old and old == cloud_targets(frame, distant=True, riverbank=True)
-    monkeypatch.setattr(count_cloud, 'game_lang', lambda: 'other')
-    day = _golden_bank()
-    cv2.circle(day, (570, 330), 42, (246, 224, 193), -1)
-    _stamp(day, count_cloud.MG_CLOUD_HORN, (570, 330))
-    assert cloud_targets(day, distant=True, riverbank=True) == cloud_targets(day, distant=True)
 
 
 @pytest.mark.parametrize('pid, wave, total, distant, overhead', [
@@ -917,6 +909,12 @@ def test_t41_no_step_off_an_unconfirmed_or_steep_approach(monkeypatch, bad):
     assert not count_cloud._board_retry(ui, spec, spec.pos)
     ui._mg_move_to.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+def test_the_jp_speaker_is_no_part_of_the_line():
+    # What was read for コロコロ over 頭がくらくらするケロ…… at 19:24 on 12-31
+    assert all(count_cloud._is_guagua(text) for text in ('コロコロ', '2O3O', 'DODO', 'DO3O', '2020', '呱呱'))
+    assert not any(count_cloud._is_guagua(text) for text in ('助かるケロ', '谢谢你呱', '2O', ''))
 
 
 def test_t41_20403_conversation_in_jp(monkeypatch):

@@ -737,7 +737,7 @@ class TestHubSatiety:
 
 
 class TestHomeOrder:
-    def run(self, monkeypatch, loop=None, sell=False, surplus=False, due=True, stuck=None, way_out=True):
+    def run(self, monkeypatch, loop=None, sell=False, surplus=False, due=True, stuck=None, way_out=True, tech=None):
         """
         Args:
             loop (dict | None): What 家园循环模式 would sell if it leads
@@ -746,12 +746,13 @@ class TestHomeOrder:
             due (bool): If the list was not read for these goods today
             stuck (dict | None): Name of a chore -> the error it ends with
             way_out (bool): If the game comes back to page_main then
+            tech (HomeTech | None): Its settings, default never run
         """
         from tasks.home import home
         done = self.done = []
         on = SimpleNamespace(Enable=True, Day='', Buy=True, MaxSubmit=15, SellBoosted=sell, SellSurplus=surplus,
                              RunInterval=4)
-        self.tech = SimpleNamespace(Enable=True, Day='')
+        self.tech = tech or SimpleNamespace(Enable=True, Day='', Missed='')
         config = SimpleNamespace(
             HomeCollect=on, HomeFeed=on, HomeLabour=on, HomeRanch=on, HomeBuild=on, HomeFarm=on, HomeTech=self.tech,
             HomeTotem=on, HomeForge=on, HomeOrder=on, HomeFruitTree=on, Home=on,
@@ -816,6 +817,24 @@ class TestHomeOrder:
             assert done[:at] + done[at + 2:] == [step for step in whole if step not in lost]
             # tried again on the next visit
             assert bool(self.tech.Day) == (name != 'tech')
+
+    def test_a_missed_node_is_looked_for_three_times_a_day(self, monkeypatch):
+        """A node that can never be read or learnt had the trees walked on each of 8 to 14 visits a day"""
+        from module.config.config import Config
+        from tasks.home import home
+        config = Config('template', task='Home')
+        monkeypatch.setattr(home.Home, 'tech_missed', True)
+        walked = []
+        for day in ['2026-12-31'] * 5 + ['2027-01-01'] * 2:
+            monkeypatch.setattr(home, 'server_day', lambda day=day: day)
+            # a new object each time as after a restart, only the config stays
+            walked.append('tech' in self.run(monkeypatch, tech=config.HomeTech))
+        assert walked == [True] * 3 + [False] * 2 + [True] * 2
+        assert config.HomeTech.Day == '2026-12-31' and config.HomeTech.Missed == '2027-01-01 2'
+        # found this time: the day is done
+        monkeypatch.setattr(home.Home, 'tech_missed', False)
+        self.run(monkeypatch, tech=config.HomeTech)
+        assert config.HomeTech.Day == '2027-01-01'
 
     def test_stuck_visits_are_counted(self, monkeypatch, home_stuck_file):
         for visits in (1, 2):

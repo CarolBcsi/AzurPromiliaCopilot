@@ -24,7 +24,6 @@ def field(monkeypatch):
     ui.nav_fly_has_stamina = False
     ui._nav_fly_plane_confirmed = {101000}
     ui.minimap = SimpleNamespace(plane=101000, position=(658., 576.53))
-    monkeypatch.setattr(herd_route, 'game_lang', lambda: 'cn')
     return ui, minigame_spec(20002)
 
 
@@ -48,7 +47,7 @@ def test_20002_measured_talk_position_is_clear_on_the_approach_from_gondolo(fiel
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'glider', 'unknown', 'ground', 'no_mount', 'forbid', 'ambiguous', 'moved', 'gate_origin',
+    'other', 'glider', 'unknown', 'ground', 'no_mount', 'forbid', 'ambiguous', 'moved', 'gate_origin',
     'gate_pad', 'gate_npc', 'wall', 'hazard', 'roof', 'missing', 'unclear', 'outer_edge', 'layer', 'detour', 'drop',
 ])
 def test_20002_keeps_original_if_either_site_or_the_walk_is_unsafe(field, monkeypatch, bad):
@@ -58,8 +57,6 @@ def test_20002_keeps_original_if_either_site_or_the_walk_is_unsafe(field, monkey
     target = spec.to_route_target()
     if bad == 'other':
         target = minigame_spec(20003).to_route_target()
-    elif bad == 'jp':
-        monkeypatch.setattr(herd_route, 'game_lang', lambda: 'jp')
     elif bad in ('glider', 'unknown'):
         ui.nav_fly_has_stamina = True if bad == 'glider' else None
     elif bad == 'ground':
@@ -97,7 +94,7 @@ def test_20002_keeps_original_if_either_site_or_the_walk_is_unsafe(field, monkey
     assert herd_route.herd_route_target(ui, target) is target
 
 
-@pytest.mark.parametrize('case', ['cn', 'jp', 'glider', 'unknown', 'no_flight', 'original_gate', 'pad_gate'])
+@pytest.mark.parametrize('case', ['cn', 'glider', 'unknown', 'no_flight', 'original_gate', 'pad_gate'])
 def test_20002_sweep_only_selects_a_verified_cn_flight_and_checks_both_gates(field, monkeypatch, case):
     from tasks.explore import region_plan
     from tasks.explore.minigames import runner
@@ -118,7 +115,6 @@ def test_20002_sweep_only_selects_a_verified_cn_flight_and_checks_both_gates(fie
     ui.route_run = Mock()
     choose = Mock(return_value=pad)
     monkeypatch.setattr(herd_route, 'herd_route_target', choose)
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     monkeypatch.setattr(runner, 'minigame_targets', lambda *a, **k: [target])
     build = Mock(return_value=[])
     monkeypatch.setattr(region_plan, 'build_region_plan', build)
@@ -173,14 +169,12 @@ def test_20004_starts_on_dry_lane_with_clear_turn_and_lineup(meadow):
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'other', 'missing', 'wrong_pen', 'single', 'global', 'weak', 'wrong_plane', 'away', 'moving', 'hud',
+    'other', 'missing', 'wrong_pen', 'single', 'global', 'weak', 'wrong_plane', 'away', 'moving', 'hud',
     'overlay', 'air', 'combat', 'wild', 'special', 'blocked', 'water', 'detour', 'link',
 ])
 def test_20004_alternate_route_needs_clear_legs_and_a_local_start(meadow, monkeypatch, bad):
     ui, spec, ordered, pen = meadow
-    if bad == 'jp':
-        monkeypatch.setattr(herd_route, 'game_lang', lambda: 'jp')
-    elif bad == 'other':
+    if bad == 'other':
         spec = minigame_spec(12040)
     elif bad == 'missing':
         ordered.pop()
@@ -216,7 +210,7 @@ def test_20004_alternate_route_needs_clear_legs_and_a_local_start(meadow, monkey
     assert herd_route.first_herd_approach(ui, spec, ordered, pen) is None
 
 
-@pytest.mark.parametrize('case', ['drive', 'jp', 'no_route', 'special', 'plate', 'close', 'battle', 'left'])
+@pytest.mark.parametrize('case', ['drive', 'no_route', 'special', 'plate', 'close', 'battle', 'left'])
 def test_20004_solver_rechecks_before_sprinting_and_only_changes_the_first_drive(meadow, monkeypatch, case):
     from tasks.explore.minigames import camps
     from tests.explore.test_minigame_escort import _mock_drive, _ui
@@ -236,12 +230,10 @@ def test_20004_solver_rechecks_before_sprinting_and_only_changes_the_first_drive
     ui.field_kibo_plates = lambda: []
     counts = iter([count for count in range(6) for _ in range(2)])
     monkeypatch.setattr(escort, '_herd_count', lambda *a: next(counts))
-    monkeypatch.setattr(escort, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     approach = herd_route.first_herd_approach
 
     def choose(*args):
         nonlocal plate_nearby
-        assert case != 'jp'
         route = approach(*args)
         assert route and route[0] == ordered[1]
         if case == 'special':

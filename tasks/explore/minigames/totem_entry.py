@@ -3,7 +3,6 @@ import math
 from dataclasses import replace
 
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.navmesh import WATER_TAG
@@ -21,7 +20,7 @@ def _upper_floor(mesh, point, height):
 
 def totem_route_target(ui, target):
     """Aim inside the PL10222 ledge. Keep the original base for interaction and rewards."""
-    if (target.ref != 10222 or target.plane != 100000 or game_lang() != 'cn'
+    if (target.ref != 10222 or target.plane != 100000
             or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(target.plane)):
         return target
     spec = minigame_spec(target.ref)

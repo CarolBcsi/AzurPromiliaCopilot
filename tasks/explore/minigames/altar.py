@@ -17,7 +17,6 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
 from module.base.button import get_button
-from module.base.lang import game_lang
 from module.base.words import has_word, is_row, row_word, variants
 from module.ocr.ocr import Ocr
 from tasks.combat.field import FIELD_REFUSED
@@ -29,6 +28,7 @@ from tasks.explore.minigames.data import (
     solve_t09_pillar_toggles,
     solve_t13_monument_square,
 )
+from tasks.explore.minigames.goal_line import behind_goal, goal_shift
 from tasks.explore.minigames.solvers_extra import (
     T14_PILLAR_HAMILTONIAN,
     T14_PILLAR_HAMILTONIAN_4,
@@ -47,11 +47,11 @@ class GuardFraction(Ocr):
 
 
 OCR_ALTAR_GOALS = Ocr((22, 246, 403, 376), name='OCR_ALTAR_GOALS')
-# PL10200: the three CN counters are centred at y=260, 286, 313.
+# PL10200: the three counters are centred at y=260, 286, 313. altar_organ_04 has the longest words on JP.
 # Exclude the overlapping world distance at y=340 and restart row at 356.
-OCR_ALTAR_ROWS_CN = Ocr((15, 244, 258, 330), name='OCR_ALTAR_ROWS_CN')
+OCR_ALTAR_ROWS = behind_goal(Ocr((15, 244, 258, 330), name='OCR_ALTAR_ROWS'), 'altar_organ_04', line=True)
 OCR_ALTAR_DISTANCE = Ocr((919, 194, 1058, 262), name='OCR_ALTAR_DISTANCE')
-OCR_ALTAR_GUARD_CN = GuardFraction((195, 280, 229, 294), name='OCR_ALTAR_GUARD_CN')
+OCR_ALTAR_GUARD = behind_goal(GuardFraction((195, 280, 229, 294), name='OCR_ALTAR_GUARD'), 'altar_organ_01')
 # 21:02:22 (mg-altar7) PL12063: after all nine pads the child pillar offered 修复图腾 and the counter stayed
 # 0/1 until it is pressed; the exact list missed it and the visit gave the challenge up.
 REPAIR = ('修复', '修复石柱', '修复图腾')
@@ -77,7 +77,8 @@ OBJECTIVES = {
     'altar_organ_05': '完成遗碑方阵修复石柱',
     'altar_organ_06': '完成列序石柱修复石柱',
 }
-COUNTER = re.compile(r'(?<!\d)([0-3])[/／]([1-3])(?!\d)')
+# The thin slash of `0 / 1` was read ノ and 7 on JP (10202, 12-31); no counter here has a 7
+COUNTER = re.compile(r'(?<!\d)([0-3])[/／ノ7]([1-3])(?!\d)')
 
 
 def fire_child_plan(spec: MinigameSpec):
@@ -212,7 +213,7 @@ def repair_progress(rows, goals=()):
     expected = Counter(goals)
     # PL10194 displays two separate, identically named 0/1 objectives,
     # even though some layouts group matching pillars under a single 0/2.
-    split_rotary = game_lang() == 'cn' and goals == (
+    split_rotary = goals == (
         OBJECTIVES['altar_organ_01'], OBJECTIVES['altar_organ_03'], OBJECTIVES['altar_organ_06'])
     individual = []
     for title, count, limit, row in _goal_rows(rows, goals_known=bool(goals)):
@@ -264,11 +265,12 @@ def _covered_guard_progress(image, rows, goals):
     if goals != (OBJECTIVES['altar_organ_04'], guard, OBJECTIVES['altar_organ_num']):
         return None
     band = [r for r in rows if abs(r.center[1] - 286) <= 8]
-    if len(band) != 1 or not 108 <= band[0].center[0] <= 136:
+    # The words with the first digit behind them
+    if len(band) != 1 or not 108 <= band[0].center[0] - goal_shift('altar_organ_01') / 2 <= 136:
         return None
-    if ''.join(band[0].ocr_text.split()) not in (guard + '0', guard + '0!'):
+    if ''.join(band[0].ocr_text.split()) not in {word + end for word in variants(guard) for end in ('0', '0!')}:
         return None
-    fraction = ''.join(OCR_ALTAR_GUARD_CN.ocr_single_line(image).split())
+    fraction = ''.join(OCR_ALTAR_GUARD.ocr_single_line(image).split())
     if fraction != '0/1':
         return None
     corrected = copy(band[0])
@@ -277,16 +279,16 @@ def _covered_guard_progress(image, rows, goals):
 
 
 def _count(ui, wait=3.0, *, goals=(), completed=None):
-    cn_goals = game_lang() == 'cn' and len(goals) == 3 and all(goals)
-    individual = cn_goals and len(set(goals)) == 3
-    split = cn_goals and goals == (
+    known_goals = len(goals) == 3 and all(goals)
+    individual = known_goals and len(set(goals)) == 3
+    split = known_goals and goals == (
         OBJECTIVES['altar_organ_01'], OBJECTIVES['altar_organ_03'], OBJECTIVES['altar_organ_06'])
-    reader = OCR_ALTAR_ROWS_CN if individual else OCR_ALTAR_GOALS
+    reader = OCR_ALTAR_ROWS if individual else OCR_ALTAR_GOALS
     previous = None
     covered = 0
     # On a slow stream the entrance animation and one truncated 0/ left
     # just one clean read in three seconds. Still require two matching reads.
-    for _ in ui.loop(skip_first=False, timeout=Timer(wait + 2.5, count=4 if cn_goals else 0)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(wait + 2.5, count=4 if known_goals else 0)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             previous = None
             continue
@@ -304,7 +306,7 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
         now = repair_progress(rows, goals)
         if individual and now is None:
             now = _covered_guard_progress(ui.device.image, rows, goals)
-        if now is None and cn_goals and _fraction_covered(rows):
+        if now is None and known_goals and _fraction_covered(rows):
             # 14:30 / 14:33 (wave 11): the tracked quest's star and distance (1141m, 117m) sat on the
             # fractions of the guard and 列序 rows on every frame (10200, 12062). The marker follows the
             # camera; turn it away once and read again.
@@ -317,13 +319,16 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
             if completed is not None:
                 completed.update(now[1])
             return now[0]
-        previous = now
+        # 22:08:27-22:08:29 (JP, 12-31) PL10202: 2/3, one row without its fraction, 2/3. Nothing speaks against the
+        # first read, yet it was dropped, the challenge taken for a fresh 0/3 and the finished guard child visited.
+        if now is not None:
+            previous = now
     return None
 
 
 def _fraction_covered(rows):
     """A goal title read with nothing after it: its fraction is hidden."""
-    titles = set(OBJECTIVES.values())
+    titles = {word for title in OBJECTIVES.values() for word in variants(title)}
     return any(re.sub(r'\s', '', r.ocr_text or '') in titles for r in rows)
 
 
@@ -606,7 +611,7 @@ def _interact_at_pillar(ui, spec, position, labels):
     """Try the existing row first. Turning away from an altar hides its interaction."""
     from tasks.map.resource.resource import angle_diff, bearing
 
-    if spec.id == 10202 and labels == START_ALTAR and game_lang() == 'cn':
+    if spec.id == 10202 and labels == START_ALTAR:
         from tasks.explore.minigames.altar_main_side import open_from_south
 
         # 10:49 (wave 7b): the south routine refused at (207.9,277.7) and the visit ended there. Only its
@@ -614,7 +619,7 @@ def _interact_at_pillar(ui, spec, position, labels):
         if open_from_south(ui, spec, position):
             return True
     entrance = (spec.id if spec.type == 14 and spec.plane == 100000
-                and labels == START_ALTAR and game_lang() == 'cn' else None)
+                and labels == START_ALTAR else None)
     guarded = entrance is not None
     if _press(ui, position, labels, entrance=entrance):
         return True
@@ -684,7 +689,7 @@ def _entrance_fight(ui, spec, origin):
     Answer only enemies that already fight, as the guard objective does, then walk back."""
     from tasks.combat.enemy import enemy_bars
 
-    if spec.type != 14 or spec.plane != 100000 or game_lang() != 'cn':
+    if spec.type != 14 or spec.plane != 100000:
         return False
     # The bars come and go as the wolves circle: 10:33 showed none on arrival, one bar 2 s later.
     for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=4)):
@@ -1135,7 +1140,7 @@ def altar(ui, spec: MinigameSpec):
             return SKIP
     origin = spec.object_world_pos(main[0])
     approach = None
-    if spec.id in (12062, 10200) and game_lang() == 'cn':
+    if spec.id in (12062, 10200):
         from tasks.explore.minigames.altar_entry import approach_main
 
         approach = approach_main(ui, spec, origin)
@@ -1228,7 +1233,7 @@ def altar(ui, spec: MinigameSpec):
         # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
         # A 0/1 fire objective says nothing about the six individual
         # toggles. On re-entry only an already available repair is safe.
-        resume_fire = (child.id == 10174 and spec.id == 10200 and game_lang() == 'cn'
+        resume_fire = (child.id == 10174 and spec.id == 10200
                        and ui._has_nav_context() and (not entered or before != 0))
         if resume_fire:
             logger.info('T14 pl=10200: fire state unknown on resume, checking only for repair')

@@ -1117,14 +1117,13 @@ def test_pl20241_timeout_checks_the_real_west_bank_and_keeps_the_same_drop(point
 
 
 @pytest.mark.parametrize('bad', [
-    'start', 'wrong_bank', 'north_drift', 'rim', 'east', 'too_far', 'wrong_pad', 'wrong_height', 'other_board', 'jp',
+    'start', 'wrong_bank', 'north_drift', 'rim', 'east', 'too_far', 'wrong_pad', 'wrong_height', 'other_board',
     'global', 'moving', 'mounted', 'flying', 'combat', 'wild', 'special', 'popup', 'gate', 'hole', 'cliff',
     'water', 'detour', 'extra_step', 'wrong_drop',
 ])
 def test_pl20241_ground_timeout_does_not_weaken_the_bank_or_crossing_checks(monkeypatch, bad):
     from dataclasses import replace
 
-    from module.base import lang
     from tasks.explore.minigames import cage_route
     from tasks.explore.minigames.wumi_shuffle import RIDGE_STAND, ridge_walk_in
 
@@ -1146,9 +1145,7 @@ def test_pl20241_ground_timeout_does_not_weaken_the_bank_or_crossing_checks(monk
         height = 229.2
     elif bad == 'other_board':
         target = replace(target, ref=20240)
-    elif bad == 'jp':
-        monkeypatch.setattr(lang, 'game_lang', lambda: 'jp')
-    elif bad == 'global':
+    if bad == 'global':
         ui.minimap.update = lambda *a, **k: SimpleNamespace(plane=target.plane, local=False)
     elif bad == 'moving':
         fixes = iter([(882.44, 1082.37), (883.15, 1082.5)])

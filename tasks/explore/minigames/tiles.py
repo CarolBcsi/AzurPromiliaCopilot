@@ -18,7 +18,6 @@ from assets.explore.asset import (
     MG_TILE_RESET_CHECK,
 )
 from module.base.button import get_button
-from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter
 from tasks.explore.minigames.goal_line import behind_goal
@@ -462,7 +461,7 @@ class TileWalk:
                     self.speed = (self.speed + observed) / 2
             direction = bearing(here, target)
             camera = fix.camera
-            if self.spec.id == 10176 and game_lang() == 'cn' and not hop and not pulses and not self.portals:
+            if self.spec.id == 10176 and not hop and not pulses and not self.portals:
                 view = _tile_view(ui.device.image)
                 camera = _stride_camera(stride, previous, here, camera, view, older)
                 if camera != fix.camera:

@@ -8,7 +8,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames import dulu
@@ -41,7 +40,7 @@ TURN = (-3.8, -499.95)
 
 
 def layout(spec, spawn, pen):
-    if (game_lang() != 'cn' or not spec or spec.id != 12054 or spec.plane != 100000 or spec.type != 26
+    if (not spec or spec.id != 12054 or spec.plane != 100000 or spec.type != 26
             or spec != minigame_spec(12054) or spawn != FIRST or pen != PEN):
         return False
     animals = [spec.object_world_pos(o) for o in spec.objects_by_tag('qibo') if o.spawner == 112]

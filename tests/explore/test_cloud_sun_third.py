@@ -12,13 +12,12 @@ from tests.explore.test_cloud_sunlit import STRAW, _body, _star
 class _Rail:
     """Screenshots .4 s apart of textured straw that the camera carries sideways with everything on it."""
 
-    def __init__(self, monkeypatch, *, speed=60., ground=STRAW, lang='cn'):
+    def __init__(self, monkeypatch, *, speed=60., ground=STRAW):
         self.now = 100.
         self.speed = speed
         self.ground = ground
         rng = np.random.default_rng(7)
         self.texture = cv2.GaussianBlur(rng.integers(0, 40, (720, 2400), dtype=np.uint8), (0, 0), 4)
-        monkeypatch.setattr(cloud_sun_third, 'game_lang', lambda: lang)
         monkeypatch.setattr(cloud_sun_third.time, 'monotonic', lambda: self.now + .05)
 
     def frame(self, draw):
@@ -94,9 +93,9 @@ def test_mark_that_stood_alone_twice_is_scenery_when_a_cloud_walks_under_it(monk
     assert len(taps) == 1
 
 
-@pytest.mark.parametrize('case', ['observe_only', 'starred', 'lost', 'sent', 'dim', 'jp'])
+@pytest.mark.parametrize('case', ['observe_only', 'starred', 'lost', 'sent', 'dim'])
 def test_nothing_is_tapped_without_leave_evidence_or_sunlit_straw(monkeypatch, case):
-    rail = _Rail(monkeypatch, ground=(110, 92, 62) if case == 'dim' else STRAW, lang='jp' if case == 'jp' else 'cn')
+    rail = _Rail(monkeypatch, ground=(110, 92, 62) if case == 'dim' else STRAW)
 
     def draw(frame, offset):
         _body(frame, 300 + offset, 350, 22)
@@ -108,7 +107,7 @@ def test_nothing_is_tapped_without_leave_evidence_or_sunlit_straw(monkeypatch, c
     assert [observer.observe(rail.frame(draw), rail.now, options.get('observe_only', False),
                              strikes=options.get('strikes', 0), sent=options.get('sent', 0))
             for _ in range(6)] == [[]] * 6
-    if case in ('dim', 'jp'):
+    if case == 'dim':
         assert not observer.flock.tracks and not observer.marks and not observer.paths
 
 

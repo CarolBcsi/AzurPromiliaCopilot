@@ -11,7 +11,6 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_RESTART
 from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
 from module.base.button import get_button
-from module.base.lang import game_lang
 from tasks.chest.indicator import chest_indicators
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _clear_pad, _floor
@@ -154,7 +153,7 @@ def _check_tent(ui, spec, walk, here):
 def investigate_or_verify(ui, spec):
     """True starts the ordinary trail. Only a separate checked-tent observation returns DONE."""
     if (spec.id != 20261 or spec.type != 11 or spec.plane != 101000 or spec.is_three_star
-            or game_lang() != 'cn' or spec != minigame_spec(20261) or not ui._has_nav_context()):
+            or spec != minigame_spec(20261) or not ui._has_nav_context()):
         return SKIP
     starters = spec.objects_by_spawner(6021150)
     if len(starters) != 1 or ui.nav_gate_at(spec.plane, spec.pos[:2]):

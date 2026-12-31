@@ -308,7 +308,7 @@ def test_t28_20399_approach_the_trigger_without_moving_the_cage_or_record():
         assert escort.escort_route_target(target) is target
 
 
-@pytest.mark.parametrize('bad', ['jp', 'ambiguous', 'no_floor', 'water', 'wall', 'hazard', 'blocked'])
+@pytest.mark.parametrize('bad', ['ambiguous', 'no_floor', 'water', 'wall', 'hazard', 'blocked'])
 def test_t28_20399_keep_original_route_when_landing_is_unverified(monkeypatch, bad):
     from dataclasses import replace
 
@@ -319,9 +319,7 @@ def test_t28_20399_keep_original_route_when_landing_is_unverified(monkeypatch, b
 
     spec = minigame_spec(20399)
     original = spec.to_route_target()
-    if bad == 'jp':
-        monkeypatch.setattr(escort, 'game_lang', lambda: 'jp')
-    elif bad == 'ambiguous':
+    if bad == 'ambiguous':
         extra = spec.objects_by_tag('trigger02')[0]
         monkeypatch.setattr(data, 'minigame_spec', lambda _: replace(spec, objects=(*spec.objects, extra)))
     elif bad == 'no_floor':
@@ -404,7 +402,6 @@ def test_t28_11004_and_20399_engaged_arrival_fights_where_it_stands(monkeypatch,
     ui.is_combo = lambda: not ui.fights and not (frame == 2 and bad == 'no_combo')
     ui.field_special_kibo = lambda: 'special' if bad == 'special' and frame == 2 else None
     ui.field_kibo_plates = lambda: [object()] if bad == 'wild' and frame == 2 else []
-    monkeypatch.setattr(escort, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(escort, '_rescue_frame', lambda _: not (bad == 'nest' and frame == 2))
     monkeypatch.setattr('tasks.explore.minigames.camps._close_plate', lambda _: bad == 'large_plate' and frame == 2)
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [] if bad == 'no_bars' and frame == 2 else [1])
@@ -1298,7 +1295,6 @@ def test_t26_run_releases_stick_before_screenshot(monkeypatch, period, expected)
             yield
 
     monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: clock[0])
-    monkeypatch.setattr(dulu, 'game_lang', lambda: 'cn')
     ui.loop = frames
     dulu._step(ui, (0, 0), (0, 13))
     assert events[0].commands[-2:] == ['u 1\n', 'c\n']
@@ -1614,7 +1610,6 @@ def test_t28_20398_stopped_northern_steps_fight_the_engaged_guards(monkeypatch):
     ui.device.image = object()
     ui._has_nav_context = lambda: True
     ui.appear = lambda a: a in (escort.MG_RESCUE_GOAL, escort.MG_RESCUE_ESCORT)
-    monkeypatch.setattr(escort, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(cage_north, 'approach_north', lambda *a: False)
     monkeypatch.setattr(escort, '_guard_signal', lambda _: True)
     monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))

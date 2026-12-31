@@ -35,7 +35,6 @@ def test_20389_from_route_stop_only_the_isolated_north_approach_is_allowed(monke
     ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'wild' and ui.step >= 2 else []
     board = monument.MonumentSquare(ui, spec)
     board._walk = Mock(side_effect=AssertionError)
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(monument_gap, 'enemy_bars', lambda _: [1] if bad == 'battle' and ui.step >= 2 else [])
 
     def frames(**kw):
@@ -132,7 +131,7 @@ def test_20389_start_from_east_never_enters_the_southern_gap(monkeypatch, bad):
 
 @pytest.mark.parametrize('bad', [
     None, 'wrong_goal', 'frozen', 'gate', 'different_floor', 'wrong_progress', 'multiple', 'overlay',
-    'shifted', 'no_split', 'dropped', 'missing_row', 'camera', 'wrong_board', 'jp', 'post_combat',
+    'shifted', 'no_split', 'dropped', 'missing_row', 'camera', 'wrong_board', 'post_combat',
 ])
 def test_20388_last_push_requires_measured_separation_after_the_step(monkeypatch, bad):
     spec = minigame_spec(20388)
@@ -152,7 +151,6 @@ def test_20388_last_push_requires_measured_separation_after_the_step(monkeypatch
         board.goals.clear()
     if bad == 'wrong_board':
         board.spec = minigame_spec(20389)
-    monkeypatch.setattr(monument, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     stepper = Mock()
     monkeypatch.setattr(monument_gap, 'walk_pulse', stepper)
     monkeypatch.setattr(monument.OCR_MONUMENT_PROGRESS, 'ocr_single_line',

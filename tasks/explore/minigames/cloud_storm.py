@@ -4,7 +4,6 @@ import math
 import cv2
 import numpy as np
 
-from module.base.lang import game_lang
 
 
 def _stars(image):
@@ -132,8 +131,6 @@ class BetweenStars:
         old, self.previous = self.previous, None
         last, self.foreground = self.foreground, None
         prior, self.low = self.low, None
-        if game_lang() != 'cn':
-            return tap
         edge = _low_horn(image, hits)
         if edge:
             self.low = now, edge

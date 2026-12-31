@@ -44,7 +44,6 @@ def ledge(monkeypatch):
     ui.markers = [indicator.ChestIndicator((640, 275), 27)]
     ui.frozen = False
     monkeypatch.setattr(indicator, 'chest_indicators', lambda _: ui.markers)
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
 
     def frames(**kw):
         for i in range(2):
@@ -86,15 +85,13 @@ def test_10314_off_mesh_exit_and_independent_upper_landing(ledge):
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'different_site', 'short_budget', 'glider', 'ground', 'no_launch', 'unconfirmed', 'wrong_plane',
+    'different_site', 'short_budget', 'glider', 'ground', 'no_launch', 'unconfirmed', 'wrong_plane',
     'unsafe_pad', 'weak', 'roof', 'drift', 'mounted', 'flying', 'combat', 'wild', 'special', 'popup', 'turn',
     'no_marker', 'two_markers', 'clamped', 'occluded', 'wrong_angle', 'wrong_range', 'frozen', 'gate',
 ])
 def test_10314_refuse_unverified_returns_without_trying_a_ground_detour(ledge, monkeypatch, bad):
     ui, spec, reward = ledge
-    if bad == 'jp':
-        monkeypatch.setattr(camps, 'game_lang', lambda: 'jp')
-    elif bad == 'different_site':
+    if bad == 'different_site':
         spec = minigame_spec(20294)
     elif bad == 'glider':
         ui.nav_fly_has_stamina = True

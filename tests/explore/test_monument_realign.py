@@ -54,8 +54,6 @@ def _board(monkeypatch, bad=None, speed=1.3):
     ui.clock = 0.
     ui.yaw = 32.
     monkeypatch.setattr(recovery, 'time', SimpleNamespace(monotonic=lambda: ui.clock))
-    monkeypatch.setattr(recovery, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
-    monkeypatch.setattr(board_module, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(recovery, '_camera', lambda *a: (
         None if bad == 'blind' or (bad == 'blink' and ui.frames in (2, 5)) else 32.))
     monkeypatch.setattr(board_module.OCR_MONUMENT_PROGRESS, 'ocr_single_line',
@@ -124,7 +122,7 @@ def test_a_frame_without_a_view_is_followed_by_the_next_one(monkeypatch):
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'before_push', 'already_lowered', 'solved', 'height', 'gate', 'wall', 'water', 'unknown',
+    'before_push', 'already_lowered', 'solved', 'height', 'gate', 'wall', 'water', 'unknown',
     'plate', 'combat', 'lock', 'hp', 'blind', 'changed', 'hidden', 'push', 'offset', 'weak', 'extra',
     'frozen', 'single', 'drift', 'expiry', 'active', 'late_plate', 'side', 'stall',
 ])

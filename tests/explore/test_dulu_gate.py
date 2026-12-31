@@ -52,7 +52,6 @@ def field(monkeypatch):
     ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
         position=ui.minimap.position, local=True, plane=spec.plane, camera=116., similarity=.98, inlier=.82)
     monkeypatch.setattr(camps, '_close_plate', lambda _: False)
-    monkeypatch.setattr(gate, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(gate, '_saddle_colour', lambda _: 'white')
     monkeypatch.setattr(dulu, '_markers', lambda *a, **k: ui.markers)
     monkeypatch.setattr(dulu, 'escort_hud', lambda _: True)
@@ -142,13 +141,11 @@ def test_second_drive_checks_every_frame_and_never_credits_the_bend(field, monke
         dulu._step.assert_not_called()
 
 
-@pytest.mark.parametrize('bad', ['other', 'third', 'props', 'wrong_pen', 'jp', 'no_nav', 'wrong_plane'])
+@pytest.mark.parametrize('bad', ['other', 'third', 'props', 'wrong_pen', 'no_nav', 'wrong_plane'])
 def test_north_gate_only_on_the_second_animal_and_exact_layout(field, monkeypatch, bad):
     ui, _ = field
     if bad == 'props':
         ui.props.remove(gate.POSTS[0])
-    if bad == 'jp':
-        monkeypatch.setattr(gate, 'game_lang', lambda: 'jp')
     if bad == 'no_nav':
         ui._has_nav_context.return_value = False
     if bad == 'wrong_plane':

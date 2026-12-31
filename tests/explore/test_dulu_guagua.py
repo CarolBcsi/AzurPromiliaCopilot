@@ -172,7 +172,7 @@ def test_drift_fence_side_or_missing_facing_never_permit_a_talk(p, rotation):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'changed_board', 'modified_route', 'lost_gate', 'second_leg', 'frozen_frame', 'frozen_position',
+    'other', 'changed_board', 'modified_route', 'lost_gate', 'second_leg', 'frozen_frame', 'frozen_position',
     'wrong_plane', 'no_ground', 'low_hp', 'hp_drop', 'lock', 'combat', 'wild', 'rare', 'close', 'enemy', 'saddle',
     'popup', 'challenge', 'wrong_floor', 'wander', 'wrong_heading', 'no_rotation', 'after_dialogue_route',
 ])
@@ -181,8 +181,6 @@ def test_uncertain_ground_or_unsafe_frames_never_tap(field, monkeypatch, bad):
     route = dulu.pen_flank(ui, spec)
     if bad == 'other':
         spec = minigame_spec(12039)
-    if bad == 'jp':
-        monkeypatch.setattr(guagua, 'game_lang', lambda: 'jp')
     if bad == 'changed_board':
         spec = replace(spec, objects=spec.objects[:-1])
     if bad == 'modified_route':
@@ -238,7 +236,7 @@ def test_uncertain_ground_or_unsafe_frames_never_tap(field, monkeypatch, bad):
         # A newly blocked path behind the first animal must cancel before the click.
         ui.nav_flight_clear_of_gates.side_effect = lambda plane, a, b: b[1] < 510.
     result = guagua.approach_guagua(ui, spec, route)
-    assert result is (None if bad in ('other', 'jp') else False)
+    assert result is (None if bad == 'other' else False)
     ui.device.click.assert_not_called()
     ui._mg_trigger_prompt.assert_not_called()
 

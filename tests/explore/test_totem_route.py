@@ -17,7 +17,6 @@ def ledge(monkeypatch):
     ui.nav_fly_has_stamina = False
     ui._nav_fly_plane_confirmed = {100000}
     ui.minimap = SimpleNamespace(plane=100000)
-    monkeypatch.setattr(totem_entry, 'game_lang', lambda: 'cn')
     return ui, minigame_spec(10222).to_route_target()
 
 
@@ -43,7 +42,7 @@ def test_10222_both_measured_overshoots_fit_on_the_inset_deck(ledge):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'shifted', 'jp', 'glider', 'unknown', 'disabled', 'gate', 'wall', 'no_mesh',
+    'other', 'shifted', 'glider', 'unknown', 'disabled', 'gate', 'wall', 'no_mesh',
     'water', 'steep', 'roof', 'missing', 'lower', 'bad_return',
 ])
 def test_10222_do_not_replace_unverified_route(ledge, monkeypatch, bad):
@@ -52,8 +51,6 @@ def test_10222_do_not_replace_unverified_route(ledge, monkeypatch, bad):
         target = minigame_spec(10223).to_route_target()
     elif bad == 'shifted':
         target = replace(target, position=(648., -259.))
-    elif bad == 'jp':
-        monkeypatch.setattr(totem_entry, 'game_lang', lambda: 'jp')
     elif bad in ('glider', 'unknown'):
         ui.nav_fly_has_stamina = True if bad == 'glider' else None
     elif bad == 'disabled':

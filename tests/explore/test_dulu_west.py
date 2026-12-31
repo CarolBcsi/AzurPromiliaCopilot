@@ -43,7 +43,6 @@ def field(monkeypatch):
             yield None
 
     ui.loop.side_effect = frames
-    monkeypatch.setattr(west, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(west, '_saddle_colour', lambda _: 'white')
     monkeypatch.setattr(west, '_close_plate', lambda _: False)
     monkeypatch.setattr(west, 'enemy_bars', lambda _: [])
@@ -91,7 +90,7 @@ def test_nominal_west_flank_cut_the_corner_at_145821(field):
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'stale', 'jp', 'order', 'pen', 'no_nav', 'global', 'weak', 'wrong_plane', 'away', 'single',
+    'other', 'stale', 'order', 'pen', 'no_nav', 'global', 'weak', 'wrong_plane', 'away', 'single',
     'frozen', 'lost_hud', 'plate', 'rare', 'close', 'enemy', 'hp', 'combat', 'mount', 'held_lock', 'popup',
     'time', 'gate', 'wall', 'counter', 'no_mesh', 'detour', 'link', 'cliff', 'spawn',
 ])
@@ -102,8 +101,6 @@ def test_only_verified_routes_are_passed_to_the_existing_sprint(field, monkeypat
         spec = minigame_spec(12054)
     if bad == 'stale':
         spec = replace(spec, objects=spec.objects[:-1])
-    if bad == 'jp':
-        monkeypatch.setattr(west, 'game_lang', lambda: 'jp')
     if bad == 'order':
         ordered = tuple(reversed(ordered))
     if bad == 'pen':

@@ -8,6 +8,8 @@ word, or through a Keyword (find, find_ocr), which has both names.
 The check follows OCR text inside a function: what an OCR call returns, `.ocr_text`, a parameter called `text` or
 `ocr_text`, and the names made from them. It reports a CN literal, or a constant of the module made of them, compared
 with such text by `in`, `==`, startswith(), endswith(), find(), index(), count(), replace(), split() or a regex.
+The rows of the interact column come in CN words on JP too, minigames/action_rows.py: its ACTIONS are fine in the
+minigames.
 Fine are a word that the JP client writes the same way (some JP text of words_jp.json holds it, 特殊 or 体力), one
 whose JP text the same function names as well or gives to a helper, a list that has JP words of its own (one with
 kana), and a name that is set to what a helper made of the text (`text = shop_cn(text)`).
@@ -33,6 +35,9 @@ SKIP_FUNCTIONS = frozenset({
     'tasks/login/login.py::Login.handle_channel_sdk_login',
     'tasks/login/login.py::Login.handle_bilibili_cloud_lobby',
 })
+# The solvers that read the column with ActionRows, and the words it gives them
+ROWS_IN_CN = 'tasks/explore/minigames/'
+ACTION_ROWS = ROWS_IN_CN + 'action_rows.py'
 # Names of items, not words of words_jp.json: the JP client has the same characters in them
 SAME_NAMES = frozenset({'秘虹', '秘虹晶', '幻彩'})
 HAN = re.compile(r'[\u4e00-\u9fff]+')
@@ -218,6 +223,21 @@ def functions_of(tree):
     return walk(tree, '')
 
 
+def action_words(root):
+    """
+    Returns:
+        list[str]: The words ActionRows gives on JP as well
+    """
+    file = root / ACTION_ROWS
+    if not file.exists():
+        return []
+    out = []
+    for node in ast.parse(file.read_text(encoding='utf-8')).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') in ('ACTIONS', 'PUSH_OR_PRESS'):
+            out += strings_of(node.value, {})
+    return out
+
+
 def find_cn_text(root=PROJECT_ROOT):
     """
     Returns:
@@ -226,6 +246,7 @@ def find_cn_text(root=PROJECT_ROOT):
     words = json.loads((root / WORDS).read_text(encoding='utf-8')) if (root / WORDS).exists() else {}
     found = {}
     same = dict.fromkeys(SAME_NAMES, True)
+    given = dict.fromkeys(action_words(root), True)
     for base in ('tasks', 'module'):
         for file in sorted((root / base).rglob('*.py')):
             rel = file.relative_to(root).as_posix()
@@ -249,7 +270,8 @@ def find_cn_text(root=PROJECT_ROOT):
                 body = '\n'.join(lines[function.lineno - 1:function.end_lineno])
                 if not TEXT_SOURCE.search(body):
                     continue
-                for line, word in FunctionCheck(function, constants, words, same).run():
+                known = {**same, **given} if rel.startswith(ROWS_IN_CN) else same
+                for line, word in FunctionCheck(function, constants, words, known).run():
                     if COMMENT in lines[line - 1]:
                         continue
                     found.setdefault(f'{rel}::{name}::{word}', line)

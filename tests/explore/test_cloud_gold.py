@@ -104,7 +104,7 @@ def test_last_gold_needs_local_marker_row_and_new_drop(tmp_path, monkeypatch, ba
     assert record.entries[s.to_route_target().key]['status'] != DONE
 
 
-@pytest.mark.parametrize('case', ['jp', 'other', 'missing', 'partial', 'invalid', 'taken', 'done', 'no_record'])
+@pytest.mark.parametrize('case', ['other', 'missing', 'partial', 'invalid', 'taken', 'done', 'no_record'])
 def test_last_gold_keeps_other_claims_unchanged(tmp_path, monkeypatch, case):
     spec = minigame_spec(20406 if case == 'other' else 20403)
     ui, record = _session(tmp_path, spec, 1 if case == 'partial' else 2)
@@ -117,8 +117,6 @@ def test_last_gold_keeps_other_claims_unchanged(tmp_path, monkeypatch, case):
         entry['status'] = DONE
     if case == 'no_record':
         ui._active_route_record = None
-    if case == 'jp':
-        monkeypatch.setattr(cloud_rewards, 'game_lang', lambda: 'jp')
     assert cloud_rewards.last_cloud_chest(ui, spec, {}) is None
     ui.device.click.assert_not_called()
     ui.minimap.set_plane.assert_not_called()

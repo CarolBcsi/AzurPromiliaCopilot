@@ -32,18 +32,15 @@ def flight(entry, monkeypatch):
     ui.minimap.plane = board.spec.plane
     ui.minimap.position = ORIGIN
     monkeypatch.setattr(purification_entry, '_quiet', lambda ui: True)
-    monkeypatch.setattr(gap, 'game_lang', lambda: 'cn')
     return ui, board, step
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'jp', 'other', 'shifted', 'mount', 'unknown', 'disabled', 'gate', 'wall', 'roof', 'kibo', 'mesh',
+    None, 'other', 'shifted', 'mount', 'unknown', 'disabled', 'gate', 'wall', 'roof', 'kibo', 'mesh',
 ])
 def test_pad_needs_the_intact_board_and_a_clear_dry_stopping_area(flight, monkeypatch, bad):
     ui, board, _ = flight
     target = board.spec.to_route_target()
-    if bad == 'jp':
-        monkeypatch.setattr(gap, 'game_lang', lambda: 'jp')
     if bad == 'other':
         target = gap.minigame_spec(20388).to_route_target()
     if bad == 'shifted':

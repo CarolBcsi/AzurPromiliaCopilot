@@ -100,7 +100,7 @@ def scene(tracker, monkeypatch):
 
 
 @pytest.mark.parametrize('case', [
-    None, 'duplicate_then_fresh', 'old', 'other', 'jp', 'prior_global', 'prior_no_heading',
+    None, 'duplicate_then_fresh', 'old', 'other', 'prior_global', 'prior_no_heading',
     'prior_aligned', 'prior_unknown', 'outside', 'disagreement', 'wrong_arrow', 'other_side',
     'contradictory_normal_read', 'one', 'frozen', 'clock', 'weak', 'missing', 'global', 'camera',
     'wrong_plane', 'first_over', 'second_over', 'drift', 'height', 'gate', 'wall', 'water',
@@ -115,8 +115,6 @@ def test_recheck_only_after_the_short_aligned_turn(monkeypatch, scene, case):
         first.rotation = 346.
     if case == 'other':
         spec = minigame_spec(10148)
-    if case == 'jp':
-        monkeypatch.setattr(arrow, 'game_lang', lambda: 'jp')
     if case == 'prior_global':
         previous.local = False
     if case == 'prior_no_heading':

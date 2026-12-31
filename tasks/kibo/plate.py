@@ -25,6 +25,7 @@ from alasio.base.image.color import rgb2luma
 
 from assets.kibo.plate.asset import KIBO_PLATE_ICON, KIBO_PLATE_LEVEL
 from module.base.button import get_button, least_channel
+from module.base.lang import game_lang
 from module.base.match import best_matches
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
@@ -193,6 +194,9 @@ RING_SHARE = .75
 BOSS_LEVEL, BOSS_LEVEL_OFF, BOSS_LEVEL_SIZE = (429, 48), 6, (1.75, 2.3)
 # The tracker of the quests names levels too (「Lv.77呼姆猴」)
 TRACKER_AREA = (40, 150, 300, 300)
+# The kana of the third goal of a challenge look like a 「Lv.」 (石陣ギミック, .66 to .68 at (193, 313) on the frames of
+# 10202 JP 12-31), and the guards of that altar were run away from
+TRACKER_BOTTOM_JP = 325
 # The HP bar of an enemy from the middle of its 「Lv.」, on a far one
 BAR_X = ((-18, 45), (-32, 31))
 BAR_Y = (7, 19)
@@ -211,6 +215,12 @@ FILL_HEIGHT = (1, 5.5)
 FILL_LONG = 20
 FILL_SHORT = 3
 FILL_SHARE = .75
+# A level is found at steps of LEVEL_STEP in size. Told too large, its bar is looked for too low and too far left: her
+# own Lv.70 was 「a kibo」 in 9 pictures of JP (up to 12-31 20:12), the middle of its fill at 8.4 to 9.7, and at -28 its
+# begin. A fill as high as that is measured with the smaller sizes too. Of 5959 levels on films and pictures, most of
+# CN, not one reads differently by it, nor do the 510 plates with an icon
+FILL_HIGH = 10
+FILL_SIZES = (1., .93, .87)
 # The HP bar of her own, over a kibo that stands low on the screen: a line as straight as theirs (live 12-25, 星彩浮云)
 OWN_BAR = (501, 650, 778, 658)
 
@@ -285,9 +295,10 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, track
             icon = (int(round(cx + x1 + LEVEL_ICON[0] * size)), int(round(cy + y1 + LEVEL_ICON[1] * size)))
             found.append(KiboPlate(icon=icon, similarity=round(float(sim), 3), scale=round(size, 2), level=True))
     plates = []
+    bottom = TRACKER_BOTTOM_JP if game_lang() == 'jp' else TRACKER_AREA[3]
     for plate in sorted(found, key=lambda p: -p.similarity):
         x, y = plate.icon
-        if tracker and TRACKER_AREA[0] <= x <= TRACKER_AREA[2] and TRACKER_AREA[1] <= y <= TRACKER_AREA[3]:
+        if tracker and TRACKER_AREA[0] <= x <= TRACKER_AREA[2] and TRACKER_AREA[1] <= y <= bottom:
             continue
         if all(not _same_plate(plate, p) for p in plates):
             plates.append(plate)
@@ -470,8 +481,9 @@ def _fill_length(image, x, y, scale):
             begin, middle = (left + x1 - x) / scale, (top + y1 + high / 2 - y) / scale
             # What the edge of the screen cuts off may begin anywhere
             if (left + x1 > 0 and area >= .5 * wide * high and FILL_HEIGHT[0] <= high / scale <= FILL_HEIGHT[1]
-                    and FILL_Y[0] <= middle <= FILL_Y[1]
-                    and any(abs(begin - start) <= FILL_ASIDE for start in FILL_LEFT)):
+                    and any(FILL_Y[0] <= middle / size <= FILL_Y[1]
+                            and any(abs(begin / size - start) <= FILL_ASIDE for start in FILL_LEFT)
+                            for size in (FILL_SIZES if middle < FILL_HIGH else (1.,)))):
                 length = max(length, wide / scale)
     return length
 

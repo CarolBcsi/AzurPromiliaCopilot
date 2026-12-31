@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.lang import game_lang
 from tasks.explore.minigames import monument, monument_corner
 from tasks.explore.minigames.cones import Blinks
 from tasks.explore.minigames.data import minigame_spec
@@ -23,7 +22,7 @@ SWITCH = (121.812, 1222.436, 250.53)
 
 
 def _layout(board, point):
-    return (board.spec.id == 20385 and game_lang() == 'cn' and board.spec == minigame_spec(20385)
+    return (board.spec.id == 20385 and board.spec == minigame_spec(20385)
             and board.solved == 0 and point == SWITCH
             and len(board.tablets) == 2 and set(board.tablets) == {MOVED, (120.871, 1231.876, 251.09)}
             and set(board.raised) == {SWITCH, (104.255, 1226.407, 250.53)})

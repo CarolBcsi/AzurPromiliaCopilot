@@ -9,7 +9,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.cones import Blinks
@@ -26,7 +25,7 @@ SOUTH_STANCE = (118.72, 1221.62)
 def _route(board, target):
     """Only known approaches beside a moved tablet with the original switch layout."""
     spec, origin = board.spec, board.ui.minimap.position
-    if (game_lang() != 'cn' or spec.id not in (20385, 20386, 20388) or spec != minigame_spec(spec.id)
+    if (spec.id not in (20385, 20386, 20388) or spec != minigame_spec(spec.id)
             or board.solved or origin is None or len(board.tablets) != 2):
         return None
     if spec.id == 20385:
@@ -357,7 +356,7 @@ def verify_south(board, target):
         image = ui.device.image
         # A tracked distance (637m, y=523) is well below the action rows.
         rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 300 <= r.center[1] <= 427]
-        if len(rows) == 2 and turns and game_lang() == 'cn':
+        if len(rows) == 2 and turns:
             from tasks.explore.minigames.monument_south import tablet_face
 
             # At 15 degrees both the pressure switch and push prompt

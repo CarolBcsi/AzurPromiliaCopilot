@@ -73,12 +73,10 @@ def test_any_other_layout_has_no_roster(change):
     assert camp_roster(replace(minigame_spec(10311), id=99999)) is None and camp_roster(None) is None
 
 
-@pytest.mark.parametrize('lang', ['cn', 'jp'])
 @pytest.mark.parametrize('pl', [10168, 10311, 20281, 20286, 20290, 20307, 20316])
-def test_unrelated_battle_is_not_a_camp_encounter(monkeypatch, pl, lang):
+def test_unrelated_battle_is_not_a_camp_encounter(pl):
     from unittest.mock import Mock
 
-    monkeypatch.setattr(camps, 'game_lang', lambda: lang)
     spec = minigame_spec(pl)
     ui = Mock()
     assert camps._camp_fight(ui, spec, 24.) == 'avoid'
@@ -88,7 +86,6 @@ def test_unrelated_battle_is_not_a_camp_encounter(monkeypatch, pl, lang):
 def test_extra_or_displaced_chest_does_not_authorise_a_fight(monkeypatch):
     from unittest.mock import Mock
 
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
     spec = minigame_spec(20300)
     chest, = spec.objects_by_spawner(50030)
     for extra in (chest, replace(chest, dx=chest.dx+1)):

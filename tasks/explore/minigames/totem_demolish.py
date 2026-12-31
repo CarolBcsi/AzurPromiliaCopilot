@@ -13,7 +13,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.explore.minigames.race_finish import TIERS, closed_chests
 from tasks.explore.minigames.rewards import collect_result
 from tasks.explore.minigames.totem import standing_tower
@@ -112,7 +111,7 @@ def clear_tower(ui, spec, base):
         mark_chests_checked(ui, spec)
     if not tower or closed_chests(ui, places) != []:
         return False
-    if game_lang() != 'cn' or three_stars(ui, spec) is not False:
+    if three_stars(ui, spec) is not False:
         logger.info(f'T16 pl={spec.id}: tower stays, three stars are won or cannot be read')
         return False
     # The look at the tent took her away from the sign

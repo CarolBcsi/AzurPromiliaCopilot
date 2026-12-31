@@ -56,7 +56,6 @@ def _session(monkeypatch, bad=None):
 
     ui.loop = frames
     ui._mg_move_to = move
-    monkeypatch.setattr(fire, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(fire, '_quiet_entrance', lambda _: bad != 'plate')
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', read)
     return ui, child, bowls
@@ -109,7 +108,6 @@ def test_10174_old_challenge_never_replays_a_partial_sequence(monkeypatch, repai
     ui = _ui(spec)
     ui.nav_walk = load_walk
     ui.solve_t09_spirit_steps = Mock(return_value=DONE)
-    monkeypatch.setattr(altar, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(altar, '_count', lambda *a, **kw: 0)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复' if repair else '调查')])
     assert ui.solve_t14_altar(spec) == FAILED

@@ -34,7 +34,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_CHALLENGE_COMPLETE, MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.base.lang import game_lang
 from module.base.words import variants
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
@@ -766,7 +765,7 @@ def _start(ui, spec, dummy, reader=None, look=True, before=None):
             logger.info(f'T23 pl={spec.id}: the defence chest stands there, no scarecrow to investigate')
             return 'chest'
         if empty == 2 and not faced:
-            if spec.id == 20396 and game_lang() == 'cn':
+            if spec.id == 20396:
                 from tasks.explore.minigames.scarecrow_entry import face_and_verify
 
                 result = face_and_verify(ui, spec, dummy, here)

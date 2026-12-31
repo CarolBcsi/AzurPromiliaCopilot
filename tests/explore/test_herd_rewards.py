@@ -11,7 +11,7 @@ from tests.explore.test_minigame_escort import _ui
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'late', 'no_first', 'popup', 'single', 'hidden', 'stays', 'no_recheck', 'moved', 'other',
+    None, 'late', 'no_first', 'popup', 'single', 'hidden', 'stays', 'no_recheck', 'moved',
 ])
 def test_20114_iron_then_two_rows_at_wood_still_need_all_three_openings(monkeypatch, bad):
     spec = minigame_spec(20114)
@@ -21,7 +21,6 @@ def test_20114_iron_then_two_rows_at_wood_still_need_all_three_openings(monkeypa
     ui.appear = lambda a, **kw: a == escort.POPUP_CONFIRM and bad == 'popup' and ui.lid == 2
     ui.lid = 0
     ui.map_mount = False
-    monkeypatch.setattr(escort, 'game_lang', lambda: 'jp' if bad == 'other' else 'cn')
     stops = iter([(-148.98, 287.94), (-144.06, 289.57), (-149.84, 288.7)])
 
     def move(*a, **kw):
@@ -67,7 +66,6 @@ def test_only_gold_or_three_distinct_rewards_can_finish_a_herd(monkeypatch, pid)
     spec = minigame_spec(pid)
     ui = _ui(spec)
     ui.map_mount = False
-    monkeypatch.setattr(escort, 'game_lang', lambda: 'cn')
     results = iter([False, True, True])
     ui.interact_until_gone = lambda *a, **kw: next(results)
     assert escort._herd_rewards(ui, spec, True) == FAILED

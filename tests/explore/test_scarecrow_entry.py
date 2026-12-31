@@ -38,7 +38,6 @@ def arrival(monkeypatch):
     ui.now = 0.
     monkeypatch.setattr(entry, 'time', SimpleNamespace(monotonic=lambda: ui.now))
     for mod in (scarecrow, entry):
-        monkeypatch.setattr(mod, 'game_lang', lambda: 'cn')
         monkeypatch.setattr(mod, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(entry, '_close_plate', lambda _: False)
     monkeypatch.setattr(scarecrow, 'chest_indicators', lambda ui: [])
@@ -182,13 +181,11 @@ def test_20396_only_the_current_verified_investigation_button_is_allowed(arrival
         ui.device.click.assert_not_called()
 
 
-@pytest.mark.parametrize('case', ['other', 'jp', 'other_side', 'wrong_dummy', 'no_nav', 'water', 'detour'])
+@pytest.mark.parametrize('case', ['other', 'other_side', 'wrong_dummy', 'no_nav', 'water', 'detour'])
 def test_20396_entry_does_not_move_in_an_unknown_scene(arrival, monkeypatch, case):
     ui, spec, dummy, fix = arrival
     if case == 'other':
         spec = minigame_spec(20355)
-    if case == 'jp':
-        monkeypatch.setattr(entry, 'game_lang', lambda: 'jp')
     if case == 'other_side':
         fix.position = (591.42, 726.)
     if case == 'wrong_dummy':

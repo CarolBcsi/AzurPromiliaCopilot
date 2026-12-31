@@ -26,14 +26,12 @@ def _session(spec):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'lang', 'other', 'stamina', 'locked', 'roof', 'door', 'mesh', 'pad', 'blocked',
+    None, 'other', 'stamina', 'locked', 'roof', 'door', 'mesh', 'pad', 'blocked',
 ])
 def test_stair_landing_does_not_change_the_original_key(monkeypatch, bad):
     spec = minigame_spec(12062 if bad != 'other' else 10200)
     original = spec.to_route_target()
     ui = _session(spec)
-    if bad == 'lang':
-        monkeypatch.setattr(entry, 'game_lang', lambda: 'jp')
     if bad == 'stamina':
         ui.nav_fly_has_stamina = True
     if bad == 'locked':

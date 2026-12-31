@@ -2,15 +2,9 @@
 import numpy as np
 import pytest
 
-from tasks.explore.minigames import cloud_horn, cloud_sunlit, count_cloud as cloud
+from tasks.explore.minigames import cloud_sunlit, count_cloud as cloud
 from tasks.explore.minigames.data import minigame_spec
 from tests.explore.test_minigame_count_cloud import _rail
-
-
-@pytest.fixture(autouse=True)
-def cn(monkeypatch):
-    monkeypatch.setattr(cloud, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(cloud_horn, 'game_lang', lambda: 'cn')
 
 
 def _pasture(hit, bad=None):
@@ -44,14 +38,12 @@ def _pasture(hit, bad=None):
 
 @pytest.mark.parametrize('bad', [
     'dusk', 'no_wool', 'no_ribbon', 'wrong_side', 'clipped', 'bright_component', 'rim', 'star', 'tiny',
-    'fragment', 'other_block', 'nearby', 'bank_star', 'crowded', 'small', 'absent', 'jp', None,
+    'fragment', 'other_block', 'nearby', 'bank_star', 'crowded', 'small', 'absent', None,
 ])
 def test_20403_horn_cannot_remove_a_partial_star_or_reclassify_another_hit(monkeypatch, bad):
     hit = cloud.Cloud(683, 357, 22 if bad == 'small' else 29, .88)
     frame = _pasture(hit, bad)
     reference = frame.copy()
-    if bad == 'jp':
-        monkeypatch.setattr(cloud_horn, 'game_lang', lambda: 'jp')
     if bad == 'crowded':
         monkeypatch.setattr(cloud, '_crowded', lambda *a: True)
     if bad == 'bank_star':
@@ -85,7 +77,7 @@ def test_20403_horn_still_needs_two_fresh_matches_and_the_normal_motion_limit(mo
 
 
 @pytest.mark.parametrize('case', [
-    'later', 'jp', 'score', 'first_tap', 'wrong_total', 'unconfirmed', 'interrupted', 'other', None,
+    'later', 'score', 'first_tap', 'wrong_total', 'unconfirmed', 'interrupted', 'other', None,
 ])
 def test_20403_only_before_the_first_tap_and_score_on_a_confirmed_opening(monkeypatch, case):
     total = 5 if case in ('wrong_total', 'other') else 4
@@ -95,8 +87,6 @@ def test_20403_only_before_the_first_tap_and_score_on_a_confirmed_opening(monkey
     monkeypatch.setattr(cloud_sunlit, 'sunlit_field', lambda _: False)
     ui = _rail(monkeypatch, [], score='01' if case == 'score' else '00',
                wave=f'第{2 if case == "later" else 1}/{total}波')
-    if case == 'jp':
-        monkeypatch.setattr(cloud, 'game_lang', lambda: 'jp')
     seen = []
     real = cloud.CloudTracker.pick
 

@@ -13,7 +13,6 @@ from tasks.map.world.world import FAILED
 
 @pytest.fixture(autouse=True)
 def cn(monkeypatch):
-    monkeypatch.setattr(totem_top, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(totem_top, 'time', SimpleNamespace(perf_counter=lambda: 0.))
 
 
@@ -44,12 +43,10 @@ def _opening():
 
 
 @pytest.mark.parametrize('pl', [10219, 10220, 10221, 10222, 10223, 10224, 20100])
-def test_only_measured_cn_boards_can_adjust_a_release(monkeypatch, pl):
+def test_only_measured_boards_can_adjust_a_release(pl):
     spec = minigame_spec(pl)
     assert bool(totem_top.TowerTop.for_board(spec)) == (pl in (10223, 10224))
     assert totem_top.TowerTop.for_board(replace(spec, int_param='TargetMaxCount#1')) is None
-    monkeypatch.setattr(totem_top, 'game_lang', lambda: 'jp')
-    assert totem_top.TowerTop.for_board(spec) is None
 
 
 @pytest.mark.parametrize('left,right,delay,expected', [

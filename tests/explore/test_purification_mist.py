@@ -55,8 +55,6 @@ def arrival(request, monkeypatch):
     clock = SimpleNamespace(monotonic=lambda: ui.now)
     monkeypatch.setattr(camps, 'time', clock)
     monkeypatch.setattr(mist, 'time', clock)
-    monkeypatch.setattr(mist, 'game_lang', lambda: 'cn')
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(camps.OCR_WAVE_CURRENT, 'ocr_single_line', Mock(return_value='0'))
     monkeypatch.setattr(camps.OCR_WAVE_TOTAL, 'ocr_single_line', Mock(return_value='3'))
     yield ui, spec, fix
@@ -66,7 +64,7 @@ def arrival(request, monkeypatch):
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'other', 'stale', 'jp', 'position', 'angle', 'weak', 'plane', 'global', 'gate', 'popup', 'reward',
+    None, 'other', 'stale', 'position', 'angle', 'weak', 'plane', 'global', 'gate', 'popup', 'reward',
     'bar', 'boss', 'combo', 'auto', 'battle', 'mounted', 'flying', 'lock', 'special', 'close', 'hud', 'strong',
     'missing_icon', 'other_hit', 'shift', 'duplicate', 'cyan', 'level', 'glyph', 'flat',
 ])
@@ -78,8 +76,6 @@ def test_suspect_plates_can_only_start_a_pause_in_the_measured_view(arrival, mon
         spec = minigame_spec(20127)
     if bad == 'stale':
         spec = replace(spec, objects=spec.objects[:-1])
-    if bad == 'jp':
-        monkeypatch.setattr(mist, 'game_lang', lambda: 'jp')
     if bad == 'position':
         fix.position = fix.position[0] + .5, fix.position[1]
     if bad == 'angle':
@@ -227,7 +223,7 @@ def _opening(arrival):
 
 @pytest.mark.parametrize('bad', [
     None, 'special', 'close', 'plate', 'label', 'ring', 'unknown', 'two', 'duplicate', 'popup', 'auto', 'combo',
-    'early', 'wave', 'absent', 'outside', 'hp', 'wrong_plane', 'global', 'gate', 'stale', 'jp', 'no_mist',
+    'early', 'wave', 'absent', 'outside', 'hp', 'wrong_plane', 'global', 'gate', 'stale', 'no_mist',
 ])
 def test_three_specks_at_an_active_core_can_only_request_a_pause(arrival, monkeypatch, bad):
     ui, spec, fix = _opening(arrival)
@@ -270,8 +266,6 @@ def test_three_specks_at_an_active_core_can_only_request_a_pause(arrival, monkey
         ui.nav_gate_at.return_value = True
     if bad == 'stale':
         spec = replace(spec, objects=())
-    if bad == 'jp':
-        monkeypatch.setattr(mist, 'game_lang', lambda: 'jp')
     if bad == 'no_mist':
         ui.device.image[:, 540:] = (65, 123, 80)
     guard = camps._purification_guard(ui, first=None if bad == 'early' else spec)

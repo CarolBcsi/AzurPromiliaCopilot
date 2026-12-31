@@ -8,7 +8,6 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.stronghold import stronghold_route_target
@@ -27,7 +26,7 @@ def brake_fris(ui, stop, via):
     """Suppress terminal boosts on an existing flight. Never choose a different path or layer."""
     target = getattr(stop, 'target', None)
     if (getattr(target, 'ref', None) not in _FRIS or target.plane != 101000 or target.spawner != 29
-            or target.kind != 'minigame' or target.position != stop.position or game_lang() != 'cn'
+            or target.kind != 'minigame' or target.position != stop.position
             or not isinstance(via, (tuple, list))
             or ui.nav_fly_has_stamina is not False or ui.minimap.plane != target.plane
             or ui.minimap.position is None or getattr(ui, '_last_fly_lip_target', None)
@@ -78,7 +77,7 @@ def arrival_height(ui, stop):
     """Return a verified pad height for these direct approaches, None to preserve the original route."""
     target = getattr(stop, 'target', None)
     if (getattr(target, 'ref', None) not in (11017, 11021) or target.spawner != 29 or target.kind != 'minigame'
-            or target.plane != 100000 or target.position != stop.position or game_lang() != 'cn'
+            or target.plane != 100000 or target.position != stop.position
             or ui.nav_fly_has_stamina is not False or ui.minimap.plane != target.plane
             or ui.minimap.position is None or getattr(ui, '_last_fly_lip_target', None)
             or not ui._has_nav_context() or not ui.collectible_flight_enabled(target.plane)
@@ -141,7 +140,7 @@ def ridge_nest_landing(ui, stop, landing, walker):
     from tasks.explore.minigames.stronghold_edge import RIDGE, _check, _clear, _walk
 
     spec = minigame_spec(11021)
-    if (game_lang() != 'cn' or not spec or stop.target != spec.to_route_target()
+    if (not spec or stop.target != spec.to_route_target()
             or stop.position != spec.pos[:2] or landing is None or not abs(landing - 159.19) <= .3):
         return 'stuck'
     # arrival_height verified all 24 spokes out to 3 m. At 17:20:37
@@ -193,7 +192,7 @@ def rock_timeout_approach(ui, stop, walker):
     from tasks.map.route.target import select_targets
 
     spec = minigame_spec(20320)
-    if (game_lang() != 'cn' or not spec or stop.target != spec.to_route_target()
+    if (not spec or stop.target != spec.to_route_target()
             or stop.position != spec.pos[:2] or ui.minimap.plane != spec.plane
             or not ui._has_nav_context() or ui.nav_fly_has_stamina is not False
             or not ui.collectible_flight_enabled(spec.plane) or not ui.nav_fly_allowed(spec.plane)

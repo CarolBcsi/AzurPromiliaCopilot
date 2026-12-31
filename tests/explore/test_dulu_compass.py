@@ -32,7 +32,7 @@ def test_three_bearings_follow_the_meadow_even_when_the_cone_turns(order):
 
 @pytest.mark.parametrize('bad', [
     'count', 'side', 'edge', 'overlap', 'ray', 'camera', 'no_near', 'range', 'off_site', 'plane', 'global',
-    'similarity', 'inlier', 'jp', 'position', 'wrong_near',
+    'similarity', 'inlier', 'position', 'wrong_near',
 ])
 def test_geometry_and_ranges_must_fit_the_same_three_animals(monkeypatch, bad):
     fix, markers = _view()
@@ -64,22 +64,18 @@ def test_geometry_and_ranges_must_fit_the_same_three_animals(monkeypatch, bad):
         fix.similarity = .7
     if bad == 'inlier':
         fix.inlier = .49
-    if bad == 'jp':
-        monkeypatch.setattr(compass, 'game_lang', lambda: 'jp')
     if bad == 'position':
         fix.position = None
     assert compass.east_bearing(markers, fix) is None
 
 
-@pytest.mark.parametrize('case', [None, 'jp', 'hud', 'first', 'late', 'other', 'missing', 'changed', 'no_nav'])
+@pytest.mark.parametrize('case', [None, 'hud', 'first', 'late', 'other', 'missing', 'changed', 'no_nav'])
 def test_only_the_second_drive_at_the_original_pen_uses_three_references(monkeypatch, case):
     ui = Mock()
     ui._has_nav_context.return_value = case != 'no_nav'
     spawn = compass.NORTH if case != 'other' else (402., 1122., 241.)
     spec = minigame_spec(20004)
     monkeypatch.setattr(escort, '_herd_count', lambda ui, n: {'first': 0, 'late': 2, 'hud': None}.get(case, 1))
-    if case == 'jp':
-        monkeypatch.setattr(compass, 'game_lang', lambda: 'jp')
     if case == 'missing':
         monkeypatch.setattr(compass, 'minigame_spec', lambda _: None)
     if case == 'changed':

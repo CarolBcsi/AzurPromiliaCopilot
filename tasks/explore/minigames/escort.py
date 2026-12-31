@@ -13,7 +13,6 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_RESCUE_ESCORT, MG_RESCUE_GOAL, MG_STRONGHOLD_TREASURE
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.base.button import get_button
-from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
@@ -82,7 +81,7 @@ def escort_route_target(target):
     from tasks.map.route.target import select_targets
     from tasks.map.route.walk import load_walk
 
-    if target.ref != 20399 or target.plane != 101000 or game_lang() != 'cn':
+    if target.ref != 20399 or target.plane != 101000:
         return target
     spec = minigame_spec(target.ref)
     if not spec or spec.type != 28 or spec.forbid_fly or spec.forbid_mount or target != spec.to_route_target():
@@ -325,9 +324,9 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
 def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
     """Use one encounter budget, including any time spent rechecking a dash away from the cage."""
     timeout = 80 if returning else 140
-    if spec.id == 20401 and game_lang() == 'cn':
+    if spec.id == 20401:
         return _waterfall_guards(ui, spec, cage, engaged, timeout)
-    if spec.id not in (20398, 20399) or game_lang() != 'cn':
+    if spec.id not in (20398, 20399):
         return _escort_fight(ui, timeout=timeout, provoke=not engaged)
     from tasks.explore.minigames.cage_pursuit import review_first_contact, watch_cage
 
@@ -649,7 +648,7 @@ def _delivery_ray_matches(marker, here, camera, target):
 
 def _at_delivery_chest(ui, spec):
     if (spec.id != 11004 or spec.type != 28 or spec.plane != 100000 or spec.is_three_star
-            or game_lang() != 'cn' or ui.minimap.position is None):
+            or ui.minimap.position is None):
         return False
     chests = spec.objects_by_tag('chest')
     return (len(chests) == 1 and chests[0].spawner == 50030
@@ -863,11 +862,10 @@ def _quiet_exit_in_reach(ui, spec, here, trigger, out):
 
 def _quiet_escort(ui: WorldMinigames, spec: MinigameSpec, points) -> str:
     """PL11007: two visits without a HUD, the arrow hid the tent at both stopping positions."""
-    from module.base.lang import game_lang
     from tasks.explore.minigames.camps import _camp_lookout
     from tasks.explore.minigames.marker import MarkerConfirmation
 
-    if spec.type != 28 or spec.is_three_star or game_lang() != 'cn' or not ui._has_nav_context():
+    if spec.type != 28 or spec.is_three_star or not ui._has_nav_context():
         return FAILED
     out = points['outCagePoint']
     fix = _quiet_escort_fix(ui, spec)
@@ -940,7 +938,7 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     # visible guards can be verified at the cage before the first move.
     engaged = _engaged(ui)
     north = None
-    if spec.id == 20398 and game_lang() == 'cn' and ui._has_nav_context():
+    if spec.id == 20398 and ui._has_nav_context():
         from tasks.explore.minigames.cage_north import approach_north
 
         north = approach_north(ui, spec)
@@ -1050,7 +1048,7 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # disappearance alone cannot earn credit without the specific golden chest.
         if progress not in (None, (1, 1)) or (progress is None and _rescue_hud(ui)):
             return FAILED
-    if spec.id == 11010 and game_lang() == 'cn' and progress == (1, 1):
+    if spec.id == 11010 and progress == (1, 1):
         from tasks.explore.minigames.cage_delivery import claim_delivery
 
         return DONE if claim_delivery(ui, spec, progress) or claim_left_chest(ui, spec) else FAILED
@@ -1078,8 +1076,6 @@ def _face_guagua(ui: WorldMinigames, spec: MinigameSpec, npc) -> bool:
     from tasks.map.control.waypoint import GotoController
     from tasks.map.resource.resource import bearing
 
-    if game_lang() != 'cn':
-        return False
     for attempt in range(2):
         if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying()
                 or ui.is_field_combat() or ui.is_auto_fighting()):
@@ -1280,7 +1276,7 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
             entered = _talk_round(ui, spec, points['npc']) or None
     else:
         approach = pen_flank(ui, spec)
-        if spec.id == 12040 and game_lang() == 'cn' and ui._has_nav_context():
+        if spec.id == 12040 and ui._has_nav_context():
             from tasks.explore.minigames.dulu_guagua import approach_guagua
 
             entered = approach_guagua(ui, spec, approach)
@@ -1297,7 +1293,7 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         elif (not ui._mg_move_to(spec.plane, points['npc'], threshold=2.6, allow_fly=False, timeout=15.0)
                 and not _straight_to(ui, points['npc'])):
             return FAILED
-        if spec.id in (20111, 20112) and game_lang() == 'cn' and not HERD_PLAN:
+        if spec.id in (20111, 20112) and not HERD_PLAN:
             from tasks.explore.minigames.dulu_fris_entry import fris_dialogue
 
             entered = fris_dialogue(ui, spec)
@@ -1411,7 +1407,7 @@ def _herd_round(ui, spec, points, animals, params, total, driver=None):
     budget = Timer(float(params['gameDuration'])).start()
     ordered = _herd_order(animals, pen, props)
     first = None
-    if spec.id == 20004 and game_lang() == 'cn' and ui._has_nav_context():
+    if spec.id == 20004 and ui._has_nav_context():
         from tasks.explore.minigames.camps import _close_plate, _protected
         from tasks.explore.minigames.herd_route import first_herd_approach
         from tasks.combat.enemy import enemy_bars
@@ -1439,7 +1435,7 @@ def _herd_round(ui, spec, points, animals, params, total, driver=None):
         if spec.id in (12054, 20115) and i < 2 and total == 3:
             early = short_rear(ui, spec, animal, side, behind, props)
         batch = flank or [(side, 2.0), (early, 3.25) if early else (behind, 1.5)]
-        if i == 0 and spec.id == 20002 and game_lang() == 'cn' and ui._has_nav_context():
+        if i == 0 and spec.id == 20002 and ui._has_nav_context():
             from tasks.explore.minigames.dulu_west import west_approach
 
             batch = west_approach(ui, spec, ordered, pen, budget)
@@ -1448,7 +1444,7 @@ def _herd_round(ui, spec, points, animals, params, total, driver=None):
         logger.info(f'T26 pl={spec.id}: approach {i + 1}/{total} at {animal[:2]} via {batch[0][0][:2]}, '
                     f'rear {batch[-1][0][:2]}')
         segmented = None
-        if i == 0 and spec.id == 12054 and game_lang() == 'cn' and total == 3 and ui._has_nav_context():
+        if i == 0 and spec.id == 12054 and total == 3 and ui._has_nav_context():
             from tasks.explore.minigames.dulu_flank import approach_first
 
             segmented = approach_first(ui, spec, animal, pen, props, side, behind, budget)
@@ -1470,11 +1466,11 @@ def _herd_round(ui, spec, points, animals, params, total, driver=None):
                 return FAILED
             logger.info(f'T26 pl={spec.id}: rear approach stopped at {here}, drive from there')
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
-        use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'
+        use_reference = i == 1 and total == 3 and spec.id in (12054, 20115)
         options = {'rear_plan': (spec, early)} if early else {}
         if gaps:
             options['gaps'] = gaps
-        if i == 0 and spec.id == 20111 and total == 3 and game_lang() == 'cn' and ui._has_nav_context():
+        if i == 0 and spec.id == 20111 and total == 3 and ui._has_nav_context():
             options['meadow'] = spec
         if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered, props=props,
                           reference=ordered[2] if use_reference else None, **options):
@@ -1508,7 +1504,7 @@ def _herd_rewards(ui, spec, within_tier, won=False):
 
     tags = ('chest_2', 'chest_1', 'chest_0')
     cluster = ()
-    if (game_lang() == 'cn' and spec.id in (12039, 20114) and spec == minigame_spec(spec.id)
+    if (spec.id in (12039, 20114) and spec == minigame_spec(spec.id)
             and all(len(spec.objects_by_tag(tag)) == 1 for tag in tags)):
         # PL20114: approached gold from 2.8m away, opened iron alone,
         # then two separate rows beside wood. Require real 2 -> 1 -> 0

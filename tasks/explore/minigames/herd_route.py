@@ -5,7 +5,6 @@ from dataclasses import replace
 from alasio.base.timer import Timer
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.target import select_targets
@@ -13,7 +12,7 @@ from tasks.map.route.target import select_targets
 
 def herd_route_target(ui, target):
     """PL20002: retain the original challenge key and its separate NPC interaction."""
-    if (target.ref != 20002 or target.plane != 101000 or game_lang() != 'cn'
+    if (target.ref != 20002 or target.plane != 101000
             or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(target.plane)):
         return target
     spec = minigame_spec(target.ref)
@@ -112,7 +111,7 @@ def first_herd_approach(ui, spec, ordered, pen):
     """PL20004: go around the northern animal before the water crossing in the south."""
     from tasks.explore.minigames.dulu import _lineup
 
-    if (spec.id != 20004 or spec.type != 26 or spec.plane != 101000 or game_lang() != 'cn'
+    if (spec.id != 20004 or spec.type != 26 or spec.plane != 101000
             or not ui._has_nav_context() or len(ordered) != 5 or spec.objects_by_spawner(6040750, 6021850)):
         return None
     triggers = spec.objects_by_tag('trigger')

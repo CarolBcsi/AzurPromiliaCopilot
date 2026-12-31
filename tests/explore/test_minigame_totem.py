@@ -11,7 +11,7 @@ from tasks.explore.minigames.totem import inspect_totem
 from tasks.map.world.world import DONE, FAILED
 
 
-@pytest.mark.parametrize('case', ['cn', 'jp', 'glider', 'unknown', 'gate', 'pad_gate'])
+@pytest.mark.parametrize('case', ['cn', 'glider', 'unknown', 'gate', 'pad_gate'])
 def test_totem_sweep_checks_access_at_both_pedestal_and_landing(monkeypatch, case):
     from dataclasses import replace
 
@@ -29,7 +29,6 @@ def test_totem_sweep_checks_access_at_both_pedestal_and_landing(monkeypatch, cas
     ui.bigmap_plane_set = MagicMock(return_value=False)
     route = MagicMock(return_value=pad)
     monkeypatch.setattr(totem_entry, 'totem_route_target', route)
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     monkeypatch.setattr(runner, 'minigame_targets', lambda *a, **k: [target])
     ui.sweep_minigame_types([16], planes=[target.plane], record=SimpleNamespace(filter=list, save=MagicMock()))
     if case in ('cn', 'pad_gate'):
@@ -274,7 +273,7 @@ def _night_carving(x, y):
 
 
 @pytest.mark.parametrize('bad', [
-    'flat', 'sky', 'brow', 'one_eye', 'bridge', 'chin', 'base', 'neutral', 'red', 'head', 'duplicate', 'jp', None,
+    'flat', 'sky', 'brow', 'one_eye', 'bridge', 'chin', 'base', 'neutral', 'red', 'head', 'duplicate', None,
 ])
 def test_pl10219_moonlight_still_requires_both_eyes_and_a_carved_base(monkeypatch, bad):
     from tasks.explore.minigames import totem
@@ -302,7 +301,6 @@ def test_pl10219_moonlight_still_requires_both_eyes_and_a_carved_base(monkeypatc
         image[114:147, 830:850] = 0
     elif bad == 'duplicate':
         image[:, 420:500] = image[:, 800:880]
-    monkeypatch.setattr(totem, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     # Wave 11: a darker bridge leaves a carving over cool sky, which the wider carving check accepts.
     if bad in (None, 'bridge'):
         assert totem.carrier(image) == pytest.approx((840, 130), abs=1.)

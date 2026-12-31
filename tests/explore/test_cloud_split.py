@@ -44,7 +44,7 @@ def _scene(i, p, bad):
 @pytest.mark.parametrize('bad', [
     None, 'shape', 'star', 'previous_star', 'duplicate', 'body', 'still', 'body_drift', 'flat', 'mismatch',
     'other_curl', 'crowded', 'decoy', 'future_star', 'weak', 'gap', 'ambiguous', 'reversed', 'marker',
-    'height', 'late', 'early', 'normal', 'no_tap', 'other_wave', 'jp', 'riverbank', 'frozen', 'near_tap',
+    'height', 'late', 'early', 'normal', 'no_tap', 'other_wave', 'riverbank', 'frozen', 'near_tap',
 ])
 def test_two_consistent_curls_and_a_star_on_the_departing_neighbour(monkeypatch, bad):
     tracker = SimpleNamespace(dense=bad != 'riverbank', distant=True, tracks=[])
@@ -69,7 +69,6 @@ def test_two_consistent_curls_and_a_star_on_the_departing_neighbour(monkeypatch,
         monkeypatch.setattr(cloud_pair, '_available', lambda *args: False)
     if bad == 'decoy':
         monkeypatch.setattr(count_cloud, '_crowded', lambda _, hit, point: point[0] < hit.x - 12)
-    monkeypatch.setattr(cloud_pair, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
 
     def profile(image, trail):
         if image is a:

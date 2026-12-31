@@ -5,7 +5,6 @@ import numpy as np
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
-from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.data import minigame_spec
@@ -15,7 +14,7 @@ from tasks.map.resource.resource import angle_diff
 def opening_view(ui, spec):
     """Keep waiting only on the same upright field HUD at the original core."""
     image = ui.device.image
-    if (game_lang() != 'cn' or not spec or spec.id != 20126 or spec.type != 3 or spec.plane != 101000
+    if (not spec or spec.id != 20126 or spec.type != 3 or spec.plane != 101000
             or spec != minigame_spec(20126) or spec.pos != (424.5, 95.8, 231.734)
             or getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
             or ui.is_mounted() or ui.is_flying() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75)

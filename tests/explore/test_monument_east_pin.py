@@ -100,7 +100,7 @@ def test_011830_discard_the_foliage_frame_then_require_two_clear_views(monkeypat
 
 
 @pytest.mark.parametrize('bad', [
-    'other', 'jp', 'layout', 'away', 'stance', 'angle', 'no_camera', 'other_distance', 'unit', 'score',
+    'other', 'layout', 'away', 'stance', 'angle', 'no_camera', 'other_distance', 'unit', 'score',
     'small', 'tall', 'action', 'misaligned', 'right', 'star_high', 'star_left', 'missing', 'dim', 'shape', None,
 ])
 def test_20386_shifted_distance_needs_both_compass_glyphs(monkeypatch, bad):
@@ -109,8 +109,6 @@ def test_20386_shifted_distance_needs_both_compass_glyphs(monkeypatch, bad):
     if bad != 'missing':
         _stamp(a, 908 if bad == 'star_left' else 911, 229 if bad == 'star_high' else 233)
     row = _row()
-    if bad == 'jp':
-        monkeypatch.setattr(pin, 'game_lang', lambda: 'jp')
     if bad == 'other':
         spec = minigame_spec(20385)
     if bad == 'layout':
@@ -207,7 +205,6 @@ def test_20386_departure_can_only_resume_the_original_measured_east_approach(mon
     None, 'angle', 'range', 'unit', 'score', 'right', 'top', 'small', 'no_star', 'misaligned', 'dim', 'wrong_action',
 ])
 def test_212933_further_east_marker_needs_the_star_and_a_reachable_distance(monkeypatch, bad):
-    monkeypatch.setattr(pin, 'game_lang', lambda: 'cn')
     image = np.zeros((720, 1280, 3), np.uint8)
     if bad != 'no_star':
         _stamp(image, 939 if bad == 'misaligned' else 942, 234)

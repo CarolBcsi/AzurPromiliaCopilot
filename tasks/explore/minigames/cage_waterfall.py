@@ -6,7 +6,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_pursuit import engaged_after_walk
 from tasks.explore.minigames.cage_route import WATERFALL_BANK, WATERFALL_STEPS, _bank_leg, _floor
@@ -91,7 +90,7 @@ class _BankWalk:
                 # coasted to (-125,147.9) on the same dry strip. Recheck
                 # before the very first pulse only. Never chase a drift.
                 if (end is not None or self.last_view is not None or start != WATERFALL_BANK
-                        or self.target.ref != 20401 or self.target.plane != 101000 or game_lang() != 'cn'
+                        or self.target.ref != 20401 or self.target.plane != 101000
                         or math.dist(here, (-125., 147.9)) > .6 or not .86 <= fix.similarity <= 1.
                         or fix.inlier < .55 or _bank_leg(self.ui, self.target, self.walk, start, here) is None
                         or _bank_leg(self.ui, self.target, self.walk, here, WATERFALL_STEPS[0]) is None):

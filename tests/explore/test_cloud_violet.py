@@ -44,7 +44,7 @@ def test_violet_sheep_remains_identifiable_across_a_split_in_the_nearer_ribbon(b
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'duplicate', 'reset', 'other_wave', 'jp', 'late', 'unconfirmed', 'opposite', 'different',
+    None, 'duplicate', 'reset', 'other_wave', 'late', 'unconfirmed', 'opposite', 'different',
     'nearby', 'occupied', 'marked', 'bank', 'decoy', 'future', 'weak_cloud',
 ])
 def test_second_wave_only_adds_one_clear_target_on_an_unused_frame(monkeypatch, bad):
@@ -65,8 +65,6 @@ def test_second_wave_only_adds_one_clear_target_on_an_unused_frame(monkeypatch, 
         monkeypatch.setattr(cloud, '_crowded', lambda _, hit, pos: pos[0] < hit.x)
     if bad == 'future':
         monkeypatch.setattr(cloud, '_already_counted', lambda _, hit: hit.x < 600)
-    if bad == 'jp':
-        monkeypatch.setattr(pair, 'game_lang', lambda: 'jp')
 
     def observe(image, **kwargs):
         rolling = kwargs['rolling']
@@ -127,14 +125,12 @@ def _edge(i, bad=None):
 
 @pytest.mark.parametrize('bad', [
     None, 'own', 'right', 'companion', 'weak', 'duplicate', 'earlier', 'reset', 'stale', 'freeze',
-    'other', 'shape', 'jp', 'gap', 'unrelated',
+    'other', 'shape', 'gap', 'unrelated',
 ])
 def test_only_the_two_marked_motion_tracks_can_veto_the_repeated_tap(monkeypatch, bad):
     agent = storm.BetweenStars()
     first, a = _edge(0, 'own' if bad == 'earlier' else None)
     second, b = _edge(1, bad)
-    if bad == 'jp':
-        monkeypatch.setattr(storm, 'game_lang', lambda: 'jp')
     if bad == 'shape':
         second = second[:500]
     if bad == 'freeze':

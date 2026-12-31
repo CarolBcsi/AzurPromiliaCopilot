@@ -220,7 +220,8 @@ class TestWalk:
         assert main.tech() == 1
         assert not {'TECH_TAB_2', 'TECH_TAB_3'} & set(map(str, device.clicks))
 
-    @pytest.mark.parametrize('lost', [0, 2])
+    # with one drag of three lost, five single pages take the eight turns there are
+    @pytest.mark.parametrize('lost', [0, 3])
     @pytest.mark.parametrize('turns', [1, 2])
     def test_place(self, trees, monkeypatch, lost, turns):
         # every place from every other one, with a finger's way that turns one page or two
@@ -244,6 +245,36 @@ class TestWalk:
 
         monkeypatch.setattr(main, 'tech_column', column)
         assert main.tech_place(1, 5) and device.column == 2
+
+    @pytest.mark.parametrize('blind', [False, True])
+    def test_a_place_out_of_reach_is_given_up_before_the_click_guard(self, trees, monkeypatch, blind):
+        """No GameTooManyClickError and its error zip, the rest of the homestead goes on"""
+        from module.device.device import Device
+        main, device, _ = trees(self.NODES, 2, lost=1)
+        record = Device.__new__(Device)
+        record.click_record = deque(maxlen=30)
+        drag = device.drag
+
+        def guarded(*args, name, **kwargs):
+            record.click_record_add(name)
+            record.click_record_check()
+            drag(*args, name=name, **kwargs)
+
+        monkeypatch.setattr(device, 'drag', guarded)
+        monkeypatch.setattr(device, 'click_record_remove', record.click_record_remove)
+        if blind:
+            monkeypatch.setattr(main, 'tech_column', lambda: None)
+        # a whole walk, three places one after the other
+        for level in (45, 25, 5):
+            device.column = 0
+            device.screenshot()
+            assert not main.tech_place(1, level) and not record.click_record
+        assert len(device.drags) == 3 * 8
+
+    def test_the_last_turn_counts(self, trees, monkeypatch):
+        main, device, _ = trees(self.NODES, 2, column=2)
+        monkeypatch.setattr(device, 'on_drag', lambda p1, p2: len(device.drags) == 8 and setattr(device, 'column', 10))
+        assert main.tech_place(1, 45) and len(device.drags) == 8
 
     def test_home_looks_again_the_same_day(self, trees, monkeypatch):
         main, device, _ = trees(self.LAST, 6)

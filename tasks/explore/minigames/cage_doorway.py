@@ -7,7 +7,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import PASSAGE_BENDS, _segment_height
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -77,7 +76,7 @@ def _floor_at_door(ui, walk, target, origin, height, fix):
 def recheck_doorway(ui, target, walk, origin, height, fix, following):
     """Do not move. Only replace a known extrapolation after two fresh fixes at the second bend."""
     mesh = getattr(walk, 'mesh', None)
-    if (game_lang() != 'cn' or target != minigame_spec(11010).to_route_target()
+    if (target != minigame_spec(11010).to_route_target()
             or following != _EXIT or hasattr(following, 'kind') or ui.minimap.plane != target.plane
             or mesh is None or mesh.vertex_y is None or mesh.tags is None or not ui._has_nav_context()
             or _floor_at_door(ui, walk, target, origin, height, fix) is None

@@ -15,7 +15,6 @@ from tasks.map.route.walk import load_walk
 
 @pytest.fixture
 def river(monkeypatch):
-    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
     target = minigame_spec(20300).to_route_target()
     ui = WorldMinigames.__new__(WorldMinigames)
     ui.nav_walk = lambda plane=target.plane: load_walk(plane)
@@ -66,14 +65,12 @@ def test_20300_bank_approach_keeps_route_identity_and_original_range(river, meas
 
 
 @pytest.mark.parametrize('bad', [
-    'jp', 'other', 'staged', 'lip', 'unknown', 'glider', 'ground', 'closed', 'different_start',
+    'other', 'staged', 'lip', 'unknown', 'glider', 'ground', 'closed', 'different_start',
     'mixed_floor', 'blocked', 'roof', 'missing', 'combat', 'special', 'popup', 'mounted',
 ])
 def test_20300_no_shift_without_verified_flight_and_clear_landing(river, monkeypatch, bad):
     ui, stop = river
-    if bad == 'jp':
-        monkeypatch.setattr(camps, 'game_lang', lambda: 'jp')
-    elif bad == 'other':
+    if bad == 'other':
         stop.target = minigame_spec(20294).to_route_target()
     elif bad == 'staged':
         stop.position = (-64., 277.)
@@ -151,13 +148,11 @@ def test_20300_preserves_stricter_braking_even_on_interrupt(river):
     assert ui.FLY_DASH_REMAIN == 64.
 
 
-@pytest.mark.parametrize('case', ['arrive', 'timeout', 'jp', 'via', 'height', 'threshold', 'declined', 'other'])
+@pytest.mark.parametrize('case', ['arrive', 'timeout', 'via', 'height', 'threshold', 'declined', 'other'])
 def test_20300_runner_only_stages_the_default_direct_cn_approach(river, monkeypatch, case):
     from tasks.explore.collectibles import WorldCollectibles
-    from tasks.explore.minigames import runner
 
     ui, stop = river
-    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     if case == 'other':
         target = minigame_spec(20301).to_route_target()
         stop = RouteStop(target.position, 'minigame', target=target)
