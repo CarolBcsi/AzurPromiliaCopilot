@@ -8,11 +8,13 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module.base.button import get_button
+from module.base.lang import game_lang
 from module.device.app_control import AppControl
 from module.device.control import Control
 from module.device.gamepad import GamepadMixin
 from module.device.screenshot import Screenshot
-from module.exception import EmulatorNotRunningError, GameNotRunningError, GameStuckError, GameTooManyClickError
+from module.exception import (
+    EmulatorNotRunningError, GameNotRunningError, GameStuckError, GameTooManyClickError, server_notice)
 
 
 def show_function_call():
@@ -34,6 +36,8 @@ def show_function_call():
 IDLE_KEEP = 180
 # Clicks that take a dialog 提示 away
 DIALOG_CLICKS = ('POPUP_CONFIRM', 'POPUP_CANCEL', 'POPUP_CLOSE')
+# Seconds without a click between two looks for a dialog that says the connection is gone
+NOTICE_LOOK = 8
 
 
 class StuckAndClickMixin:
@@ -45,6 +49,7 @@ class StuckAndClickMixin:
     click_record = collections.deque(maxlen=30)
     stuck_timer = Timer(60, count=60).start()
     stuck_timer_long = Timer(300, count=300).start()
+    notice_timer = Timer(NOTICE_LOOK).start()
     _world_loading_waited = False
     # Buttons the game legitimately keeps on screen for a long time (loading, combat)
     stuck_long_wait_list = ['LOGIN_LOADING', 'COMBAT_AUTO_ON', 'COMBAT_PAUSE', 'RESOURCE_DOWNLOADING']
@@ -116,6 +121,7 @@ class StuckAndClickMixin:
         self._detect_assets = {}
         self.stuck_timer.reset()
         self.stuck_timer_long.reset()
+        self.notice_timer.reset()
         self._world_loading_waited = False
 
     def _log_near_miss_templates(self):
@@ -175,6 +181,26 @@ class StuckAndClickMixin:
         except Exception:
             pass
 
+    def _server_notice_check(self):
+        """
+        ログアウト, 通信がタイムアウトしました。 of JP has an X alone, and behind it is the title page: the task has to
+        start again. One that knows no such dialog waited on it until 'Wait too long'. CN keeps that wait.
+
+        Raises:
+            GameNotRunningError: Or what else server_notice() gives for the dialog
+        """
+        image = getattr(self, 'image', None)
+        if (game_lang() != 'jp' or not self.notice_timer.reached_and_reset()
+                or getattr(image, 'shape', ()) != (720, 1280, 3)):
+            return
+        from tasks.base.rescue import is_dialog, read_dialog
+        if is_dialog(image):
+            text = read_dialog(image)
+            error = server_notice(text)
+            if error is not None:
+                logger.attr('Dialog', text)
+                raise error
+
     def stuck_record_check(self):
         """
         Raises:
@@ -185,6 +211,7 @@ class StuckAndClickMixin:
         reached_long = self.stuck_timer_long.reached()
 
         if not reached:
+            self._server_notice_check()
             return False
         if not reached_long:
             for button in self.stuck_long_wait_list:
@@ -303,6 +330,7 @@ class Device(GamepadMixin, StuckAndClickMixin, Screenshot, Control, AppControl):
         self.click_record = collections.deque(maxlen=30)
         self.stuck_timer = Timer(60, count=60).start()
         self.stuck_timer_long = Timer(300, count=300).start()
+        self.notice_timer = Timer(NOTICE_LOOK).start()
         self.screenshot_interval_set()
         # The package is the server, the server is the language of the game's own words:
         # every template and word read before this would be the wrong language
