@@ -810,8 +810,10 @@ class TestGuard:
         assert not lock.rare_locked()
 
     @pytest.mark.parametrize('star, plate, locked', [
-        # JP 12-31 07:17:55, the first star on a 珍迹 one: 1 px too near to its plate for what was measured on others
-        ((541, 229), (557, 174, 1.12), True), ((541, 210), (557, 174, 1.12), False)])
+        # JP 12-31 07:17:55, the first star on a 珍迹 one: 1 px too near to its plate for what was measured on others.
+        # 09:19 on another one behind it, 43 and 38 px below, and it was hit
+        ((541, 229), (557, 174, 1.12), True), ((541, 222), (557, 174, 1.12), False),
+        ((541, 217), (557, 174, 1.12), False)])
     def test_the_star_on_a_calm_one(self, lock, seen, monkeypatch, star, plate, locked):
         x, y, scale = plate
         monkeypatch.setattr(special_catch, 'guard_plates', lambda image: [
@@ -819,24 +821,22 @@ class TestGuard:
         seen.star = star
         assert lock.rare_locked() is locked
 
-    @pytest.mark.parametrize('star, metres, others, locked', [
-        # The two pictures after that, it walked on and its plate gave way to its marker
-        ((499, 227), 10, {}, True), ((475 + 24, 230), 11, {}, True),
-        ((499, 180), 10, {}, False), ((540, 227), 10, {}, False), ((499, 330), 10, {}, False),
-        # Too far off for the plates of others to show, not read, or another one about
-        ((499, 227), 25, {}, False), ((499, 227), 14, {}, False), ((499, 227), 0, {}, False),
-        ((499, 227), 10, {'plates': [('火岩灵', (900, 290))]}, False),
-        ((499, 227), 10, {'plates': [('', (500, 160))]}, False),
-        ((499, 227), 10, {'bars': [(600, 200, 80, 4)]}, False), ((499, 227), 10, {'near': True}, False)])
-    def test_the_star_under_its_marker(self, lock, seen, star, metres, others, locked):
-        seen.star, seen.markers = star, [SpecialMarker((496, 167), metres, similarity=1.)]
-        lock.near = others.pop('near', False)
-        for key, value in others.items():
-            setattr(seen, key, value)
-        assert lock.rare_locked() is locked
-        if locked:
-            seen.markers *= 2
-            assert not lock.rare_locked()
+    def test_the_star_under_its_marker(self, lock, seen):
+        """Its marker does not tell what is locked on, beside it or behind it"""
+        seen.star, seen.markers = (499, 227), [SpecialMarker((496, 167), 10, similarity=1.)]
+        assert not lock.rare_locked()
+
+    def test_the_star_stays_where_it_walks_on(self, lock, seen):
+        """JP 12-31 09:19: it walked past what was locked on"""
+        seen.star, tick, looks = (620, 370), lock.tick, []
+
+        def later():
+            tick()
+            looks.append(1)
+            seen.plates = [('星云伊欧', (460 + 60 * len(looks), 300))]
+
+        lock.tick = later
+        assert not lock.rare_locked()
 
     @pytest.mark.parametrize('star, bars, level, locked', [
         ((652, 290), [(600, 200, 80, 4)], 'Lv.45', True),
@@ -865,7 +865,7 @@ class TestGuard:
         lock.tick = later
         for tagged in (False, True):
             looks.clear()
-            assert lock.rare_locked() is not tagged and len(looks) == 7
+            assert lock.rare_locked() is not tagged and len(looks) == (7 if tagged else 11)
 
     def test_late_pictures_before_a_hit(self, lock, seen):
         seen.star, seen.plates = (620, 370), [('星云伊欧', (640, 300))]
@@ -951,7 +951,7 @@ class TestGuard:
         main._rare_level, seen.level = 55, 'Lv.55'
         main.rare_alone, main.is_field_locked_on, main.is_picture_late = lambda: True, lambda: True, lambda: False
         main.field_attack, main.rare_settled = lambda taps: None, lambda seconds: 0.
-        main.rare_locked = lambda: True
+        main.rare_locked, main.kibo_lock_off = lambda: True, lambda: True
         main.rare_weaken()
         seen.bars = [(600, 200, 80, 4)]
         assert not main._rare_share and main._rare_hits == 1 and main.special_target() == ((640, 247), 'bar')
@@ -1320,7 +1320,7 @@ class Hitter(Looker):
     def __init__(self, config, hit, lag=5):
         super().__init__(config)
         self.hit, self.lag, self.hp, self.coming, self.taps = hit, lag, 1., [], 0
-        self.lowest = 1.
+        self.lowest, self.locks_off = 1., 0
 
     def loop(self, **kwargs):
         for _ in super().loop(**kwargs):
@@ -1339,6 +1339,10 @@ class Hitter(Looker):
         return True
 
     def is_field_locked_on(self):
+        return True
+
+    def kibo_lock_off(self):
+        self.locks_off += 1
         return True
 
     def rare_bar(self):
@@ -1371,6 +1375,19 @@ class TestWeaken:
             if not main._rare_hits_over:
                 main.rare_weaken()
         assert main.taps == 1 and main.hp == pytest.approx(.76)
+
+    def test_hits_that_do_not_show(self, clock, monkeypatch):
+        """JP 12-31 09:19: two of them went to another kibo, and the lock stayed on that for six minutes"""
+        monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
+        main = Hitter(Config('template'), ())
+        main.tick, main.rare_bar, main._special_at = lambda: clock.tick(.1), lambda: None, (0., 0.)
+        main.goto = lambda *args: None
+        for _ in range(3):
+            if not main._rare_hits_over:
+                main.rare_weaken()
+        assert main.taps == special_catch.RARE_MISSES and main._rare_hits_over
+        # Before each hit and after it. It still has its name, no card needs another sign
+        assert main.locks_off == 2 * main.taps and not main._rare_awake
 
     def test_no_hit_by_a_late_picture(self, clock, monkeypatch):
         monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)

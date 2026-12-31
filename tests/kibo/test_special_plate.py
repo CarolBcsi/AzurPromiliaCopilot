@@ -16,7 +16,7 @@ from module.config.config import Config
 from tasks.base.ui import UI
 from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.kibo import catch, shiny, special_catch
-from tasks.kibo.catch import AIM_CANCEL_X, AIM_UP_MOST, THROW_POINT, AimStopped, KiboCatchUI
+from tasks.kibo.catch import AIM_CANCEL_X, AIM_UP_MOST, FINGER_X, THROW_POINT, AimHold, AimStopped, KiboCatchUI
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.marker import SpecialMarker, marker_over_crosshair, special_markers
 from tasks.kibo.plate import KiboPlate
@@ -166,11 +166,24 @@ class Hold:
         self.offset = offset
         self.log.append(offset)
 
+    def is_at_end(self, x):
+        return False
+
     def release(self):
         self.log.append('release')
 
     def release_moving(self, steps=0):
         self.log.append('throw')
+
+
+class EndHold(Hold):
+    """With the ends the real one has"""
+    origin, is_at_end = THROW_POINT, AimHold.is_at_end
+
+    def move(self, offset, wait=0):
+        x = min(max(offset[0], FINGER_X[0] - THROW_POINT[0]), FINGER_X[1] - THROW_POINT[0])
+        super().move((x, offset[1]))
+        self.point = THROW_POINT[0] + x, THROW_POINT[1] + offset[1]
 
 
 class Aimer(SpecialKiboCatch):
@@ -516,6 +529,17 @@ class TestAim:
         main.sign_markers = lambda: [SpecialMarker((250, 420), 11, 'left')]
         assert main.starlink_aim(sweep=None)
         assert main.hold.log[0][0] < -100
+
+    @pytest.mark.parametrize('seen, looks', [
+        # JP 12-31 09:22, its marker far to the right on and on, then its plate at +553. To the left there is more room
+        ((None, [SpecialMarker((1055, 380), 10, 'right')]), 2), (((1193, 431), []), 3),
+        ((None, [SpecialMarker((224, 380), 10, 'left')]), 3), ((None, []), 40)])
+    def test_no_look_beyond_the_end_of_the_finger(self, seen, looks):
+        sign, markers = seen
+        main = Aimer([(sign, False)])
+        main._rare, main.sign_markers, main.hold = True, lambda: markers, EndHold()
+        assert not main.starlink_aim()
+        assert len([row for row in main.hold.log if row != 'x']) < looks + 1 and main.hold.log[-1] == 'x'
 
     def test_its_marker_above_the_picture(self):
         # Live JP 12-23: she looked at the ground before her feet, its marker 13 m off at the top

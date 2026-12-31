@@ -86,6 +86,10 @@ AIM_UP = math.degrees(AIM_GAIN_Y / CAMERA_FOCAL)
 AIM_UP_LEAST = 8.
 # The view does not go over her head. An aim cancelled on the red X drags the finger a hundred degrees up
 AIM_UP_MOST = 80.
+# From where to where the finger goes while aiming: right of the card column, about 83 degrees to the right
+FINGER_X = (700, 1272)
+# Degrees of each of two drags that take a view from anywhere to its highest, AIM_UP_MOST over the level one
+VIEW_LOST_UP = 70.
 # Degrees the view of the world HUD looks up after a ride or a landing: the horizon is 60 px above the middle. Px of a
 # drag that turn it up by one, 80 px for 27 (live 12-25). Where such a drag begins, x, and the highest y of it
 VIEW_PITCH = -5.5
@@ -375,9 +379,20 @@ class AimHold:
             offset (tuple): Finger px from where it went down, the finger stays right of the card column
             wait (int): ms to wait after the move
         """
-        x = int(np.clip(self.origin[0] + offset[0], 700, 1272))
+        x = int(np.clip(self.origin[0] + offset[0], *FINGER_X))
         y = int(np.clip(self.origin[1] + offset[1], 200, 712))
         self._move_to((x, y), wait=wait)
+
+    def is_at_end(self, x):
+        """
+        Args:
+            x (float): Offset the finger is to go to
+
+        Returns:
+            bool: If it is as far to that side as move() lets it: the view turns no more that way
+        """
+        (left, right), x = FINGER_X, self.origin[0] + x
+        return x < left == self.point[0] or x > right == self.point[0]
 
     def release(self):
         self.builder.up().commit()
@@ -745,6 +760,8 @@ class KiboCatchUI(UI):
     aim_offset = (0, 0)
     # Degrees the aims of this catch() turned the view up so far. It stays there: after them the world HUD looks up too
     aim_up = 0.
+    # If one of them left the view nobody knows how far down: up to its end first then, see _level_camera_pitch()
+    aim_view_lost = False
     # What the hunt knew of the kibo before star-link (plate y on the world HUD, approach steps), for the throw log
     kibo_sighted = None
     # The throws of the last catch(): dict(how, plate, offset, rate, panel: catches of the species before it, result
@@ -1992,6 +2009,9 @@ class KiboCatchUI(UI):
         took = (time.time() - since) * 1000
         if stay:
             logger.info(f'A kibo is still locked with the finger on the red X for {took:.0f} ms, not up there')
+            # The aim assist pulls the view onto that kibo, and the whole way of the finger back turns it down:
+            # straight at the ground for the next 45 s (JP 12-31 09:29:10)
+            self.aim_view_lost = True
             self.aim_cancel(hold, last=True)
         elif proof == 'world':
             self.aim_knocked = True
@@ -2704,6 +2724,12 @@ class KiboCatchUI(UI):
         """
         if not hasattr(self, 'device') or not hasattr(self.device, 'touch'):
             return False
+        if self.aim_view_lost:
+            logger.info('View up to its end after the aim, it was drawn down')
+            self.aim_view_lost = False
+            self.camera_pitch(VIEW_LOST_UP)
+            self.camera_pitch(VIEW_LOST_UP)
+            self.aim_up = AIM_UP_MOST
         if self.aim_up > AIM_UP_LEAST or self.aim_cancelled_x or (self.kibo_sighted or {}).get('up') is not None:
             logger.info(f'View down again by {self.aim_up:.0f} degrees after the aim')
             self.camera_pitch(-self.aim_up)
@@ -2727,7 +2753,7 @@ class KiboCatchUI(UI):
         Pages:
             in: star-link mode, the throw button not held
         """
-        if self.aim_knocked or self.aim_up <= AIM_UP_LEAST:
+        if self.aim_knocked or self.aim_view_lost or self.aim_up <= AIM_UP_LEAST:
             return False
         lost, self.kibo_view_lost = self.kibo_view_lost, False
         self.aim_view_level()
@@ -2864,6 +2890,22 @@ class KiboCatchUI(UI):
             self.caught_count = count if total == LIMIT and 0 < count <= LIMIT else None
             logger.attr('KiboCaught', kibo)
         return True
+
+    def handle_late_notice(self):
+        """
+        The notice of a catch after star-link mode, for throws nothing told a catch of yet. Where a card stayed used up
+        the name is enough: the line 奇波星结进度 is missing for a species with all catches done (JP 12-31 09:31, a
+        caught 珍迹 one was taken for missed).
+
+        Returns:
+            bool: If a notice shows
+
+        Pages:
+            in: page_main
+        """
+        if self.handle_catch_notice():
+            return True
+        return any(row['result'] != 'miss_refunded' for row in self.throws_log) and self.catch_notice_name()
 
     def catch_notice_name(self):
         """
@@ -3244,7 +3286,7 @@ class KiboCatchUI(UI):
         pitch_leveled = False
         # Of a kibo above the picture of the level view, see kibo_look()
         up = None if boss else (self.kibo_sighted or {}).get('up')
-        self.aim_up = 0.
+        self.aim_up, self.aim_view_lost = 0., False
         sidesteps = 0
         consec_refund = refunds = 0
         wait_settle = False
@@ -3276,7 +3318,9 @@ class KiboCatchUI(UI):
         sky_timer = Timer(2, count=3)
         # A last throw that hit can end on the StarLink banner and the catch notice after the card column read
         # "not caught" (live 12-20: 浮蝶 counted missed, its notice on the HUD 3 s later)
-        late_timer = Timer(4, count=8)
+        # A special one is worth two seconds more: a caught 珍迹 had its name on the notice 3.1 s after the HUD was back
+        # (JP 12-31 09:31:02)
+        late_timer = Timer(4 if keep_room else 6, count=8)
         # The notice is drawn line by line, its name last, up to 3 s after the HUD is back (live 12-25). 6 of 12 catches
         # of 12-22 to 12-24 ended without a name and were not counted for their species
         name_timer = Timer(5, count=8)
@@ -3297,7 +3341,7 @@ class KiboCatchUI(UI):
                             continue
                         logger.warning(f'Caught, and no name was read: {self.caught_name!r}')
                 if result == 'missed' and thrown:
-                    if self.handle_catch_notice() or self.appear(STARLINK_SUCCESS):
+                    if self.handle_late_notice() or self.appear(STARLINK_SUCCESS):
                         # The StarLink banner of the world HUD too (live 12-21: 14 of 18 catches read as missed)
                         logger.info('Star-link catch notice after the throws ended')
                         result = 'caught'
@@ -3323,7 +3367,7 @@ class KiboCatchUI(UI):
                     break
                 if thrown:
                     # Star-link mode closes by itself after a catch
-                    if self.handle_catch_notice():
+                    if self.handle_late_notice():
                         result = 'caught'
                         break
                     notice_timer.start()
@@ -3679,7 +3723,7 @@ class KiboCatchUI(UI):
             self.device.click_record_remove(STARLINK_EXIT)
         self.last_card_min_index = card_min_index
         if (high_pitch and not pitch_leveled
-                or self.aim_up > AIM_UP_LEAST) and self.is_in_main():
+                or self.aim_up > AIM_UP_LEAST or self.aim_view_lost) and self.is_in_main():
             # Up there also after an aim that let go of the button above a kibo (live 12-27: the next visit aimed into
             # the sky)
             self.aim_view_level()
