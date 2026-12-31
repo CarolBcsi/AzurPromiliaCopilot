@@ -14,7 +14,7 @@ from module.base.words import has_word
 from module.config.config_file import ConfigFile
 from tasks.home.base import home_arg, home_coin_guide, known_player_level
 from tasks.home.building import idle_stations
-from tasks.home.feed import food_options
+from tasks.home.feed import chosen_dishes, food_options
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeLaborType
 from tasks.home.loop.catalog import CRAFT_SATIETY, base_key, by_base, food_boost, item_products, recipe_key
 from tasks.home.loop.daily import HomeDaily, game_days
@@ -269,7 +269,7 @@ class HomeLoopNotes:
         """
         Returns:
             set[str]: Keys (first star) of the food the plan does not pick for the table by itself: what is sold, the
-                dish the player picked by name and the dishes they keep, unless they allow it on the table
+                dishes the player picked by name and the ones they keep, unless they allow it on the table
                 (HomeFeed.Foods)
         """
         return (sold_goods() | self.loop_own_food()) - {
@@ -290,14 +290,14 @@ class HomeLoopNotes:
     def loop_own_food(self):
         """
         Returns:
-            set[str]: Keys (first star) of the food that is the player's and not for sale: the dish picked by name
+            set[str]: Keys (first star) of the food that is the player's and not for sale: the dishes picked by name
                 (HomeCook.Recipe), the dishes to keep (HomeLoop.KeepDishes) and the foods of the table (HomeFeed.Foods)
         """
         kept = home_arg(self.config, 'HomeLoop', 'KeepDishes', ()) or ()
         if isinstance(kept, str):
             kept = [name.strip() for name in kept.split('>')]
-        names = [self.config.cross_get('HomeCook', 'HomeCook', 'Recipe', default=''), *kept]
-        recipes = [recipe for name in names if name and (recipe := HomeCooking.find_or_none(name)) is not None]
+        recipes = [recipe for name in kept if name and (recipe := HomeCooking.find_or_none(name)) is not None]
+        recipes += chosen_dishes(self.config)
         items = [item for recipe in recipes for _, _, item in recipe.variants]
         return {base_key(f'common_item:{item}') for item in [*items, *self.loop_table_foods()]}
 
@@ -588,8 +588,8 @@ class HomeLoopNotes:
 
     def cook(self):
         started = super().cook()
-        recipe = HomeCooking.find(self.config.HomeCook.Recipe)
-        self.loop_batch(self.loop_station or COOKING_POT, recipe.variants[0][1], started, recipe.time)
+        for recipe, amount in self.cook_started:
+            self.loop_batch(self.loop_station or COOKING_POT, recipe.variants[0][1], amount, recipe.time)
         return started
 
     def mill(self):

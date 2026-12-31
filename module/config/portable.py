@@ -8,7 +8,7 @@ from pathlib import Path
 
 from alasio.logger import logger
 
-from module.config.redirect import KIBO_PLANNER_SLOT_GROUPS, REDIRECT_GROUPS, REDIRECT_SWITCH
+from module.config.redirect import KIBO_PLANNER_SLOT_GROUPS, REDIRECT_GROUPS, REDIRECT_SWITCH, upgrade_dishes
 
 _FORMAT = 'apc-config'
 _VERSION = 1
@@ -186,6 +186,8 @@ def _upgrade(key, value):
         return 'off'
     if not isinstance(value, str):
         return value
+    if key == ('HomeCook', 'HomeCook', 'Recipe'):
+        return upgrade_dishes(value)
     if key == ('KiboCatch', 'KiboCatch', 'FarmSpecies') and not value.startswith('KiboSpecies_'):
         from tasks.kibo.farm import resolve_species
 

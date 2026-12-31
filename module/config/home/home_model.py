@@ -62,7 +62,7 @@ LITERAL_HomeCook_Recipe = t.Literal[
 
 
 class HomeCook(a.GroupBase):
-    Recipe: LITERAL_HomeCook_Recipe = 'HomeCooking_1051'
+    Recipe: t.Tuple[LITERAL_HomeCook_Recipe, ...] = ('HomeCooking_1051',)
     TargetStock: e.Annotated[int, m.Meta(ge=1, le=999)] = 20
     MaterialReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 0
 

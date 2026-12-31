@@ -57,7 +57,10 @@ HomeBuild:
 
 HomeCook:
   args:
+    # The dishes to make, in order; one dish up to v0.4.80, see module/config/redirect.py. Who reads them:
+    # chosen_dishes() in tasks/home/feed.py
     Recipe:
+      dt: filter-order
       value: HomeCooking_1051
       option: [ HomeCooking_1051 ]
     TargetStock:

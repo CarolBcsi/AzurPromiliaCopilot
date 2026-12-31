@@ -248,6 +248,11 @@ def get_routers():
 
     UPDATE_WATCH.start()
     try:
+        from module.gui.config_transfer import redirect_all
+        redirect_all()
+    except Exception as e:
+        logger.warning(f'Old values of the configs not carried over: {type(e).__name__}: {e}')
+    try:
         from module.gui.start_update import install
         install()
     except Exception as e:

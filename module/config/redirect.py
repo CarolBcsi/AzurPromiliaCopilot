@@ -43,6 +43,18 @@ VALID_GAME_PACKAGE_OPTIONS = frozenset({
 })
 
 
+def upgrade_dishes(value):
+    """
+    HomeCook.Recipe was one dish until 2026-12-31, it is a list now.
+
+    Returns:
+        list[str] | None: The list of an old value, None if it is no old one
+    """
+    if not isinstance(value, str):
+        return None
+    return [name.strip() for name in value.split('>') if name.strip()]
+
+
 def _upgrade_arg_events(task, group, values):
     """
     Upgrade legacy hand-typed string values in-place when an arg becomes a typed select / filter-order.
@@ -70,6 +82,10 @@ def _upgrade_arg_events(task, group, values):
             events.append(ConfigSetEvent(task=task, group=group, arg='ClearCrop', value='ripe'))
         elif clear is False or clear == 'False':
             events.append(ConfigSetEvent(task=task, group=group, arg='ClearCrop', value='never'))
+    elif task == 'HomeCook' and group == 'HomeCook':
+        dishes = upgrade_dishes(values.get('Recipe'))
+        if dishes is not None:
+            events.append(ConfigSetEvent(task=task, group=group, arg='Recipe', value=dishes))
     elif task == 'Crisis' and group == 'Crisis':
         # 2026-12-22: every key is spent within the week by default, a number of runs the player set stays. The new
         # name of the arg says it was carried over: a KeyUse=auto chosen later is not stored, it is the default
@@ -120,6 +136,9 @@ def redirect_events(rows):
             if arg == REDIRECT_SWITCH:
                 events.append(ConfigSetEvent(task=task, group='Scheduler', arg='Enable', value=value))
             else:
+                if (task, row.group, arg) == ('HomeCook', 'HomeCook', 'Recipe'):
+                    dishes = upgrade_dishes(value)
+                    value = value if dishes is None else dishes
                 events.append(ConfigSetEvent(task=task, group=row.group, arg=arg, value=value))
     return events, old
 

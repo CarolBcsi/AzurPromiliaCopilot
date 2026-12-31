@@ -115,6 +115,30 @@ def table_goal(target, total):
     return min(target, int(total * FEED_FULL))
 
 
+def chosen_dishes(config):
+    """
+    Returns:
+        list[HomeCooking]: HomeCook.Recipe, the dishes the player has cooked, in their order. For every task
+    """
+    names = config.cross_get('HomeCook', 'HomeCook', 'Recipe', default=()) or ()
+    if isinstance(names, str):
+        names = names.split('>')
+    dishes = [HomeCooking.find_or_none(name.strip()) for name in names if name.strip()]
+    return list(dict.fromkeys(dish for dish in dishes if dish is not None))
+
+
+def dish_satiety(recipe):
+    """
+    Args:
+        recipe (HomeCooking):
+
+    Returns:
+        int: Satiety the plain quality of a dish gives the table, 0 if it is no food for it
+    """
+    food = HomeFood.find_or_none(recipe.variants[0][2]) if recipe.variants else None
+    return food.pet_satiety if food is not None else 0
+
+
 def satiety_fits(food_satiety, label):
     """
     Args:
@@ -449,6 +473,62 @@ class HomeFeed(HomeStrip):
         Args:
             foods (list[HomeFood]):
         """
+
+    def table_dishes(self):
+        """
+        Returns:
+            list[HomeCooking]: The dishes HomeFeed.Foods allows on the table, in its order. None with the feeding off
+        """
+        if not home_arg(self.config, 'HomeFeed', 'Enable', True):
+            return []
+        foods = [food.id for food in self.feed_allowed_foods()]
+        recipe_of = {item: recipe for recipe in HomeCooking.all() for _, _, item in recipe.variants}
+        return list(dict.fromkeys(recipe_of[food] for food in foods if food in recipe_of))
+
+    def dishes_for_table(self):
+        """
+        What the pot makes, and which of it is for the table: two feeds of it, whatever HomeCook.TargetStock says.
+        A single dish always was, allowed on the table or not. Without a chosen dish the pot makes the food of the
+        table alone.
+
+        Returns:
+            tuple[list[HomeCooking], set[HomeCooking]]: In the order of cooking, those for the table
+        """
+        chosen, table = chosen_dishes(self.config), self.table_dishes()
+        if not chosen:
+            return table, set(table)
+        feeds = set(chosen if len(chosen) == 1 else table) & set(chosen)
+        return chosen, {dish for dish in feeds if dish_satiety(dish)}
+
+    def dish_target(self, recipe, satiety=0):
+        """
+        Args:
+            recipe (HomeCooking):
+            satiety (int): What the table still wants of it, 0 for a dish that is not for the table
+
+        Returns:
+            int: Dishes to have: HomeCook.TargetStock if the player chose it, more if the table needs more
+        """
+        stock = 0
+        if recipe in chosen_dishes(self.config):
+            stock = self.config.cross_get('HomeCook', 'HomeCook', 'TargetStock', default=20)
+        each = dish_satiety(recipe)
+        return max(stock, math.ceil(satiety / each)) if each and satiety > 0 else stock
+
+    def dish_targets(self):
+        """
+        Returns:
+            dict[HomeCooking, int]: Dish -> how many to have, in the order of cooking, before anyone looked at what is
+                there. The first one for the table takes all of what the table needs
+        """
+        dishes, feeds = self.dishes_for_table()
+        rest = self.feed_stock() if feeds else 0
+        out = {}
+        for dish in dishes:
+            out[dish] = self.dish_target(dish, rest if dish in feeds else 0)
+            if dish in feeds:
+                rest = 0
+        return out
 
     def feed_workers(self):
         level = self.home_level()

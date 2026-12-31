@@ -12,9 +12,9 @@ It is kept at the stock target like a flour, never made beyond (it sells for 1),
 production of the other buildings keeps (HomeProduce.MaterialReserve and the reserves of the forge and the buildings).
 
 What to grind, row by row:
-1. The flours under HomeMill.TargetStock, the furthest below first, raised to what the dish of HomeCook needs.
+1. The flours under HomeMill.TargetStock, the furthest below first, raised to what the dishes of HomeCook need.
 2. HomeMill.Filler: whatever crops are left over, the flour that gains the most coin first.
-A crop is ground only above what is kept of it: HomeMill.CropReserve, what the dish of HomeCook needs, and every crop
+A crop is ground only above what is kept of it: HomeMill.CropReserve, what the dishes of HomeCook need, and every crop
 something is short of (the needs file, read by the farm) is not ground at all. The satiety the rows burn stays above
 what the kibo eat until the next feed (HomeFeed.feed_need without its production buffer).
 
@@ -22,6 +22,7 @@ The rows go one after the other: the task is back when the last one is done, or 
 left to grind (the farm brings the next crops, Home calls the mill after a harvest).
 """
 import math
+from collections import Counter
 from dataclasses import dataclass
 from functools import cache
 
@@ -31,8 +32,8 @@ from module.ocr.keyword import normalize
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
 from tasks.home.base import GUIDE_GOLD_LEVEL, home_coin_guide, home_plain_dishes, known_player_level
 from tasks.home.building import HomeBuildingList
-from tasks.home.feed import PRODUCTION_SATIETY_BUFFER, HomeFeed
-from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct, HomeSeed, HomeSellPrice
+from tasks.home.feed import PRODUCTION_SATIETY_BUFFER, HomeFeed, dish_satiety
+from tasks.home.keywords import HomeBuilding, HomeCooking, HomeProduct, HomeSeed, HomeSellPrice
 from tasks.home.needs import needs_file, needs_load, needs_ref, needs_save
 from tasks.home.panel import DISH_QUALITIES, OCR_PANEL_NAME, ProductionPanel
 
@@ -301,15 +302,18 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
 
     def mill_cook_need(self):
         """
-        What the dish of HomeCook takes of each flour and crop for its target, if the pot cooks.
+        What the dishes of HomeCook take of each flour and crop for their targets, if the pot cooks.
 
         Returns:
             dict[int, int]: Item id of the plain quality -> amount
         """
         if not self.config.cross_get('HomeCook', 'Scheduler', 'Enable', default=False):
             return {}
-        recipe = HomeCooking.find_or_none(self.config.cross_get('HomeCook', 'HomeCook', 'Recipe', default=''))
-        return {} if recipe is None else self.mill_dish_need(recipe)
+        need = Counter()
+        for dish, target in self.dish_targets().items():
+            for material in dish.materials:
+                need[material.items[0]] += material.amount * target
+        return dict(need)
 
     def mill_biscuit_need(self):
         """
@@ -317,20 +321,9 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
             dict[int, int]: Item id of the plain 金麦 -> what the biscuits of the guide take until they are cooked again
         """
         from tasks.home.cook import GUIDE_BISCUIT
-        return self.mill_dish_need(HomeCooking.find(GUIDE_BISCUIT))
-
-    def mill_dish_need(self, recipe):
-        """
-        Args:
-            recipe (HomeCooking): Cooked to HomeCook.TargetStock, or for two feeds if it feeds the kibo
-
-        Returns:
-            dict[int, int]: Item id of the plain quality -> amount
-        """
-        target = self.config.cross_get('HomeCook', 'HomeCook', 'TargetStock', default=20)
-        food = HomeFood.find_or_none(recipe.variants[0][2]) if recipe.variants else None
-        if food is not None and food.pet_satiety:
-            target = max(target, math.ceil(self.feed_stock() / food.pet_satiety))
+        recipe = HomeCooking.find(GUIDE_BISCUIT)
+        target = max(self.config.cross_get('HomeCook', 'HomeCook', 'TargetStock', default=20),
+                     math.ceil(self.feed_stock() / dish_satiety(recipe)))
         return {m.items[0]: m.amount * target for m in recipe.materials}
 
     def mill_open(self):

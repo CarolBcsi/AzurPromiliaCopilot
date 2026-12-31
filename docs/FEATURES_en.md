@@ -200,7 +200,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Processed goods in stock are used for orders too. If you save them for buildings, switch "Make order goods" off.
 
 **Cooking pot, Mill, Hatchery**
-- The pot cooks the chosen recipe up to the target stock. The mill makes the flour and salt cooking needs, then grinds spare crops, keeping "Crops kept" of each.
+- "Dishes to cook" takes several dishes: the pot cooks each up to "Least stock", in your order. A dish without enough materials is skipped, the log says what is missing, and the farm sows the crops the dishes take as they are. With none chosen it cooks only the food the table needs.
+- The mill makes the flour and salt cooking needs, then grinds spare crops, keeping "Crops kept" of each.
 - The hatchery starts with species your codex lacks, then those your kibo plan wants, then random eggs that may hatch a species you lack or never star-linked, the best chance first, then those best at homestead work. Each egg takes the cheapest white, green or blue card, and at least 20 of each kind are kept.
 
 **Homestead coin guide** (off by default)
@@ -213,7 +214,7 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - It also names a mine without a kibo and what that costs a day. The daily report shows the real income beside the planned one.
 - A dry run clicks and spends nothing. The homestead tasks and the coin guide run as before.
 - "Run" (experimental; production, cooking, milling and the sale of marked-up goods have all run in the game): rows left free by orders, star bond cards and saddles are filled by the plan of the day; cooking and milling follow it as well. With "Sell boosted finished goods" on, handicrafts and gold dishes are sold by it too: what is marked up today goes, the rest waits for its day.
-- What waited for days without a mark-up goes at the base price. So does, before the week ends, what next week's allowance has no room for, judged by what was really made in the last days. The dish picked for cooking and the foods allowed on the table are not sold.
+- What waited for days without a mark-up goes at the base price. So does, before the week ends, what next week's allowance has no room for, judged by what was really made in the last days. The dishes picked for cooking and the foods allowed on the table are not sold.
 - With "Wait for a mark-up" set to "Longer", goods wait more days before they go at the base price. Simulated over ten weeks this brought 1 to 2 % more, with almost no difference in the first month. The default is "Usual".
 - The food table is kept fuller than in the other modes, with one full table of food in reserve. If the table would run empty before the next visit, it comes back as soon as the food is cooked.
 - With "Food for the table" set to "Pick by itself", it picks the dishes that pay best for the kibo, and the farm sows some more of the crops they take. By default it only uses "Foods to use".

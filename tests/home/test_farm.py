@@ -134,50 +134,13 @@ class TestFeedTarget:
         cook = HomeCookTask.__new__(HomeCookTask)
         cook.config = home.config
         cook.hub_chips = home.hub_chips
-        assert cook.cook_target(HomeCooking.find(1051)) == 123
+        assert cook.dish_targets() == {HomeCooking.find(1051): 123}
         # 0 workers (level unknown): stays at the floor 1000 without adding production buffer
         home.config.HomeLevel.Value = 0
         assert home.feed_target() == 1000
 
 
 class TestCookWheatNeedAndPlayerLevel:
-    def test_cook_records_wheat_shortage_for_farm(self, tmp_path, monkeypatch):
-        from types import SimpleNamespace
-        from alasio.ext.path import PathStr
-        from tasks.home import needs as home_needs
-        from tasks.home.cook import HomeCook, WHEAT_KEY, cook_wheat_shortage
-        from tasks.home.farm import farm_demand
-
-        monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
-        (tmp_path / 'config').mkdir()
-        cfg = SimpleNamespace(
-            is_template_config=False,
-            config_name='cook_wheat',
-            HomeCook=SimpleNamespace(Recipe='HomeCooking_1051', TargetStock=20, MaterialReserve=0),
-            HomeWheat=SimpleNamespace(set=lambda v: None),
-        )
-        # Floor is max(400, 2 * target * 4)
-        assert cook_wheat_shortage(100, target=30, wheat_per=4, cooked=0) == 300
-        assert cook_wheat_shortage(500, target=100, wheat_per=4, cooked=20) == 380
-        assert cook_wheat_shortage(900, target=100, wheat_per=4, cooked=0) == 0
-
-        cook = HomeCook.__new__(HomeCook)
-        cook.config = cfg
-        cook.ui_ensure = lambda page: None
-        cook.panel_collect = lambda: 0
-        cook.panel_select = lambda name, tab=None, tabs=0: True
-        cook.panel_card = lambda needs: (100, [(120, 4)])  # stock >= target=80, but wheat=120 < 640
-        cook.panel_idle_rows = lambda: 4
-        cook.cook_target = lambda recipe: 80
-        assert cook.cook() == 0
-        assert home_needs.needs_load(cfg) == {WHEAT_KEY: 520}
-        assert farm_demand(cfg) == {400101: 520}
-
-        # Once wheat is abundant, cook clears the 'cook' shortage
-        cook.panel_card = lambda needs: (100, [(800, 4)])
-        assert cook.cook() == 0
-        assert farm_demand(cfg) == {}
-
     @pytest.mark.parametrize('mode, sown', [('run', {400101: 520, 305901: 60}), ('dry_run', {400101: 80})])
     def test_crops_of_the_loop(self, tmp_path, monkeypatch, mode, sown):
         # 月麻 of the plan is for the farm alone: WorldShop would buy what is in "items" for 尤尼
@@ -196,44 +159,8 @@ class TestCookWheatNeedAndPlayerLevel:
         assert needs_load(cfg) == {wheat: 80}
         assert farm_demand(cfg) == sown
 
-    def test_cook_splits_batches_at_pot_limit_100(self, tmp_path, monkeypatch):
-        from types import SimpleNamespace
-        from alasio.ext.path import PathStr
-        from tasks.home.cook import COOK_BATCH_MAX, HomeCook
-
-        monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
-        (tmp_path / 'config').mkdir()
-        cfg = SimpleNamespace(
-            is_template_config=False,
-            config_name='cook_batch',
-            HomeCook=SimpleNamespace(Recipe='HomeCooking_1051', TargetStock=20, MaterialReserve=0),
-            HomeWheat=SimpleNamespace(set=lambda v: None),
-        )
-        batches = []
-        cook = HomeCook.__new__(HomeCook)
-        cook.config = cfg
-        cook.ui_ensure = lambda page: None
-        cook.panel_collect = lambda: 0
-        cook.panel_select = lambda name, tab=None, tabs=0: True
-        cook.panel_card = lambda needs: (0, [(1320, 4)])
-        cook.panel_idle_rows = lambda: 4
-        cook.cook_target = lambda recipe: 144
-        cook.panel_set_quantity = lambda qty: (batches.append(qty), qty <= COOK_BATCH_MAX)[1]
-        cook.panel_start = lambda: True
-
-        # 144 cookies must split across 2 idle rows: 100 then 44 (pot clamps input >100 to 100)
-        assert cook.cook() == 144
-        assert batches == [100, 44]
-
-        # With only 1 idle row, queues a single capped batch of 100 and stops cleanly
-        batches.clear()
-        cook.panel_idle_rows = lambda: 1
-        assert cook.cook() == 100
-        assert batches == [100]
-
     def test_cook_respects_per_recipe_limit_50(self, tmp_path, monkeypatch):
         from types import SimpleNamespace
-        from alasio.ext.path import PathStr
         from tasks.home.cook import HomeCook, cook_batch_limit
         from tasks.home.keywords import HomeCooking
 
@@ -244,33 +171,23 @@ class TestCookWheatNeedAndPlayerLevel:
         assert cook_batch_limit(stew, quality=2) == 50
         assert cook_batch_limit(sandwich, quality=2) == 50
 
-        # Regular cook() with a 50-capped dish splits 71 across two rows: [50, 21]
-        monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
-        (tmp_path / 'config').mkdir()
+        # The dishes of the player: tests/home/test_cook_list.py. Those of the guide cap at 50 too
         cfg = SimpleNamespace(
             is_template_config=False,
             config_name='cook_limit50',
-            HomeCook=SimpleNamespace(Recipe='HomeCooking_1010', TargetStock=71, MaterialReserve=0),
+            HomeCook=SimpleNamespace(TargetStock=71, MaterialReserve=0),
             HomeWheat=SimpleNamespace(set=lambda v: None),
         )
         batches = []
         cook = HomeCook.__new__(HomeCook)
         cook.config = cfg
         cook.ui_ensure = lambda page: None
-        cook.cook_open = lambda building=None: True
-        cook.panel_collect = lambda: 0
         cook.cook_select = lambda name: True
         cook.panel_card = lambda needs: (0, [(1138, 2), (439, 4), (277, 2), (142, 2)])
         cook.panel_material_stars = lambda count: [1] * count
         cook.panel_idle_rows = lambda: 4
-        cook.cook_target = lambda recipe: 71
         cook.panel_set_quantity = lambda qty: (batches.append(qty), qty <= 50)[1]
         cook.panel_start = lambda retry=True: True
-        assert cook.cook() == 71
-        assert batches == [50, 21]
-
-        # Guide cooking of 暖洋洋炖菜 / 金麦腿扒千层 caps at 50 instead of typing 71/100 and failing
-        batches.clear()
         cook.device = SimpleNamespace(image=None)
         cook.panel_is_locked = lambda: False
         cook.panel_quality_preference = lambda high: True
