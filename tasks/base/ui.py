@@ -224,6 +224,8 @@ class UI(RescueHandler):
         logger.hr(f'UI goto {destination}')
         opening_menu = False
         menu_attempts = 0
+        # If a fight may be why an entry stays shut, and if the way to 活跃 goes through the menu
+        fight = by_menu = False
         cloud_quest_attempts = 0
         cloud_quest_recovered = False
         self.rescue_reset()
@@ -248,24 +250,36 @@ class UI(RescueHandler):
                         # shut after a fight that looked over (12-22 00:01: the enemies came back off screen)
                         if menu_attempts > 8:
                             Page.clear_connection()
-                            raise FieldCombatBlockedError(f'Menu entry still blocked on the way to {destination}')
+                            if fight:
+                                raise FieldCombatBlockedError(f'Menu entry still blocked on the way to {destination}')
+                            # No fight was seen: the rescue may help, it needs no restart
+                            raise GameStuckError(f'Entry did not open on the way to {destination}, no fight seen')
                         if menu_attempts in (3, 6):
                             logger.warning(f'Menu entry {page.parent} did not open, checking field combat')
                             from tasks.combat.enemy import enemy_bars
                             check_enemies = page.parent in (page_shop, page_activity)
                             self.ui_goto(page_main)
-                            if (not check_enemies or enemy_bars(self.device.image)) and not self.ui_leave_combat():
+                            checked = not check_enemies or bool(enemy_bars(self.device.image))
+                            fight = fight or checked
+                            if checked and not self.ui_leave_combat():
                                 Page.clear_connection()
                                 raise FieldCombatBlockedError(f'Field combat blocked navigation to {destination}')
                             # Nested navigation (including a revive) resets the shared page graph.
                             Page.init_connection(destination)
+                            if by_menu:
+                                page_main.parent = page_menu
                             self.interval_clear(list(Page.iter_check_buttons()))
                             clicked = True
                             break
                         if activity and not self.appear(MAIN_GOTO_ACTIVITY):
                             # The gift icon disappears in combat. Wait for the next check without a blind tap.
-                            clicked = True
-                            break
+                            if menu_attempts < 3:
+                                clicked = True
+                                break
+                            # Still gone after the check, so it is no fight or one that is over: 活跃 of the menu
+                            logger.info('No gift icon in the world, taking the entry of the menu')
+                            by_menu = True
+                            page_main.parent = page_menu
                     logger.info(f'Page switch: {page} -> {page.parent}')
                     opening_menu = page is page_main and page.parent is page_menu
                     button = page.links[page.parent]
