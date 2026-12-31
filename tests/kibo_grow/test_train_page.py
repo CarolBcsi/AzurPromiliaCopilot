@@ -9,6 +9,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
+from assets.base.page.asset import MENU_BACK
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.grow.kibo.asset import FEED_CHECK, TEAM_CHECK
 from assets.kibo.box.asset import RELEASE_PAGE_CHECK
@@ -23,7 +24,7 @@ from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo_grow import grow, train, train_page
-from tasks.kibo_grow.feed import FruitCard, names_of
+from tasks.kibo_grow.feed import FruitCard, KiboFeed, names_of
 from tasks.kibo_grow.grow import KiboGrow
 from tasks.kibo_grow.plan import GrowLog, fruit_dna
 from tasks.kibo_grow.train import TRAIN_LANGS, training_open
@@ -587,6 +588,35 @@ class TestTraining:
         data = main.record.load()
         assert data['raised'] == kept and data['trained'] == []
         assert main.train_rules().raised == set(kept)
+
+    @pytest.mark.parametrize('feeder', ['train', 'release'])
+    def test_untouched_taps(self, main, monkeypatch, feeder):
+        """
+        奇波喂食 is only looked at. The 喂食 of 奇波小屋, the 喂食 of that page and the 确认喂食 of its fruits lie at
+        the same place: it is tapped only while 奇波小屋 shows, also if the game is slow, then nothing but the way back
+        """
+        taps, slow, main.device.page = [], [3], 'box'
+
+        def click(button, *args, **kwargs):
+            taps.append(button.name)
+            if button.name == 'KIBO_FEED':
+                assert main.device.page == 'box'
+                slow[0] -= 1
+                main.device.page = 'feed' if not slow[0] else 'box'
+            else:
+                assert button.name == 'MENU_BACK' and main.device.page == 'feed'
+                main.device.page = 'box'
+
+        monkeypatch.setattr(main.device, 'click', click)
+        look = main if feeder == 'train' else KiboFeed(main.config, device=main.device)
+        monkeypatch.setattr(look, 'appear', lambda button, **kwargs: button.name in {
+            'box': ('KIBO_CHECK', 'KIBO_FEED'), 'feed': ('FEED_CHECK', 'FEED_BUTTON', 'MENU_BACK')}[main.device.page])
+        monkeypatch.setattr(look, 'wait_until_stable', lambda button, **kwargs: None)
+        monkeypatch.setattr(look, 'kibo_house_goto', lambda house: True)
+        monkeypatch.setattr(look, 'box_select', lambda species, score: True)
+        monkeypatch.setattr(look, 'ui_ensure', lambda page: look.device.click(MENU_BACK))
+        assert look.feed_exp(bug(score=6012, level=21)) == 0
+        assert taps == ['KIBO_FEED'] * 3 + ['MENU_BACK']
 
     @pytest.mark.parametrize('exp', [0, 40])
     @pytest.mark.parametrize('look, species', [('', BUG), ('异色', BUG), ('星彩', BUG), ('', None), ('星彩', None)])

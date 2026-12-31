@@ -343,6 +343,8 @@ APC visits the homestead every few hours ("Run interval", 4 by default) and does
 - Looks through every box once a week and lists the 20 kibo most worth keeping in the log: why, and in which box, row and column.
 - Locks kibo worth keeping: special ones, crowns, gold factors, high grades in the recommended stats, and training partners for the kibo you use. It never unlocks any.
 - "Auto Release" is not available yet, for now it only lists: the kibo that could go by your highest grade, how many of a species stay and the most per run. One with an affinity level above 1 (fought with, patted or fed) never goes.
+- Kibo of level 20 and higher stay as ones you raised. With "Release Wild Kibo of a High Level Too" (off by default) one at the level of a wild camp and with 0 exp on its feeding page does not count as raised. At most 10 feeding pages are looked at per run, nothing is fed.
+- Kibo in the deck of the kibo duel never go. While APC does not know the deck yet, run Kibo Duel once first.
 - Training partners all stay by default; you can choose to keep only those of planned kibo. The list tells how many each choice would let go.
 - Kibo that are locked, special, crowned, valuable, in use, still planned or not read clearly are never on that list.
 

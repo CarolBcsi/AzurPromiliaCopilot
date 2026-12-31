@@ -20,26 +20,31 @@ from alasio.logger import logger
 
 from assets.kibo.box.asset import RELEASE_MODE_CHECK
 from module import notify
+from module.config.config_file import ConfigFile
 from tasks.base.page import page_kibo
 from tasks.kibo.box_full import KiboBoxFull
 from tasks.kibo.box_inspector import (
     KIBO_BOX_NEXT, KIBO_BOX_PREV, KIBO_RELEASE_BUTTON, PET_BOX_LIMIT, KiboBoxInspector, kibo_slot_has_crown,
     kibo_slot_is_locked, kibo_slot_score, release_open, release_open_alone)
-from tasks.kibo.box_record import BoxKibo, BoxRecord
+from tasks.kibo.box_record import RAISED_LEVEL, BoxKibo, BoxRecord
 from tasks.kibo.box_rules import KIBO_SIGNS, BoxReleasePolicy, evaluate_kibo
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.release import (
-    OFF, PAGE_MOST, PARTNERS_ALL, PARTNERS_PLANNED, PREVIEW, ReleasePlan, ReleasePolicy, needed_families,
+    OFF, PAGE_MOST, PARTNERS_ALL, PARTNERS_PLANNED, PREVIEW, READ_ONCE, ReleasePlan, ReleasePolicy, needed_families,
     partners_compared, protected, release_due, release_page, release_plan)
 from tasks.kibo.shiny import ShinyRecord
 from tasks.kibo.value import PARTNER, judge
-from tasks.kibo_grow.train import kibo_named, partner_houses, train_rules, trained_species, training_open
+from tasks.kibo_grow.feed import KiboFeed
+from tasks.kibo_grow.train import (
+    kibo_named, maybe_caught, partner_houses, raised_add, raised_seen, train_rules, trained_species, training_open)
 from tasks.kibo_planner.catalog import family_chain
 
 # A house is looked through once in this many days
 INVENTORY_DAYS = 7
 # Times the plan of a release is made anew because kibo of it did not hold up on the second look
 PLAN_ROUNDS = 3
+# Kibo of Lv.20 and more a run looks at on 奇波喂食 before they go, about ten seconds each. The others wait
+FEED_LOOKS = 10
 # Kibo named in the report
 REPORT_COUNT = 20
 # Runs in a row that ended because of kibo not on the list, after which the player is told
@@ -72,7 +77,7 @@ def policy_of(config) -> ReleasePolicy:
         mode=cfg.ReleaseMode, threshold=cfg.ReleaseThreshold, grade_ceiling=cfg.ReleaseGrade,
         keep_species=species_named(cfg.ReleaseKeepSpecies)[0], keep_count=cfg.ReservePerSpecies,
         per_run=cfg.ReleasePerRun, keep_purple=cfg.KeepPurpleGenes, reward_limit=cfg.ReleaseRewardLimit,
-        keep_partners=cfg.ReleaseKeepPartners)
+        keep_partners=cfg.ReleaseKeepPartners, caught=cfg.ReleaseCaught)
 
 
 def worth_locking(kibo: BoxKibo, context, training: bool = False) -> tuple:
@@ -425,19 +430,42 @@ class KiboBox(KiboBoxInspector):
             record.replace(new)
         return True
 
-    def box_read_plan(self, record: BoxRecord, policy: ReleasePolicy, families, specials) -> ReleasePlan:
+    def box_maybe_caught(self, record: BoxRecord, policy: ReleasePolicy) -> set[tuple[int, int, int]]:
+        """Slots of the kibo of Lv.20 and more that may stand as they were caught, none without KiboBox.ReleaseCaught"""
+        raised = raised_seen(self.config)
+        return {k.slot for k in record.kibo if policy.caught and maybe_caught(k, raised)}
+
+    def box_untouched(self, kibo: BoxKibo, record: BoxRecord) -> bool:
         """
-        The kibo that go: the plan by what is recorded, with each of them read a second time. For one that does not
-        hold up the next one is read, its house looked at first if nobody knows its marks.
+        Returns:
+            bool: If 奇波喂食 shows a kibo of Lv.20 and more without exp: nothing was put into it since it was caught.
+                One with exp is kept in the record of KiboGrow and never looked at again
 
         Pages:
             in: page_kibo
             out: page_kibo
         """
-        checked, out = set(), set()
+        exp = KiboFeed(self.config, device=self.device).feed_exp(kibo)
+        if exp:
+            raised_add(ConfigFile(self.config, 'kibo_grow'), kibo, record.kibo)
+        return exp == 0
+
+    def box_read_plan(self, record: BoxRecord, policy: ReleasePolicy, families, specials) -> ReleasePlan:
+        """
+        The kibo that go: the plan by what is recorded, with each of them read a second time. For one that does not
+        hold up the next one is read, its house looked at first if nobody knows its marks. One of Lv.20 and more, by
+        KiboBox.ReleaseCaught, has to show no exp on its 奇波喂食 in this very run.
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        checked, out, caught = set(), set(), set()
+        looks = 0
         for _ in range(PLAN_ROUNDS):
+            maybe = self.box_maybe_caught(record, policy)
             first = release_plan(record.kibo, policy, families, reads=1, specials=specials, marked=False,
-                                 only={k.slot for k in record.kibo} - out)
+                                 only={k.slot for k in record.kibo} - out, caught=maybe)
             rest = [k for k in first.go if k.slot not in checked]
             if not rest:
                 break
@@ -451,9 +479,24 @@ class KiboBox(KiboBoxInspector):
                     out |= slots
             record.judge(keep=policy.keep_count)
             record.save()
-            out |= {k.slot for k in record.kibo
-                    if k.slot in checked and protected(k, families, partners=policy.keep_partners)}
-        return release_plan(record.kibo, policy, families, only=checked, specials=specials)
+            # By what was read just now: another one may stand there
+            maybe = self.box_maybe_caught(record, policy)
+            slots = {k.slot for k in rest} & checked
+            out |= {k.slot for k in record.kibo if k.slot in slots and protected(
+                k, families, partners=policy.keep_partners, caught=k.slot in maybe)}
+            for kibo in [k for k in record.kibo if k.slot in (slots & maybe) - out]:
+                looks += 1
+                if looks <= FEED_LOOKS and self.box_untouched(kibo, record):
+                    caught.add(kibo.slot)
+                else:
+                    out.add(kibo.slot)
+        if looks > FEED_LOOKS:
+            logger.info(f'自动放生：每次最多看 {FEED_LOOKS} 只的喂食页，另外 {looks - FEED_LOOKS} 只下次再看')
+        plan = release_plan(record.kibo, policy, families, only=checked, specials=specials, caught=caught)
+        # The one that was read once stays for the same reason as if it had been read again
+        plan.stay.update({slot: first.stay[slot] for slot, why in plan.stay.items()
+                          if why == READ_ONCE and slot in first.stay})
+        return plan
 
     def box_strategy(self, record: BoxRecord, fill: dict) -> int:
         """
@@ -501,6 +544,11 @@ class KiboBox(KiboBoxInspector):
             logger.warning(f'自动放生：奇波养成「另外要训练的奇波」里这几行看不懂 {wrong}，请改正，这次不放生')
             return 0
 
+        if is_open and not preview and not (record.deck is not None and record.deck.is_known()):
+            logger.warning('自动放生：还不知道奇波对决的阵容里有谁，这次不放生。请先运行一次「奇波对决」，'
+                           '开始对决前 APC 会看一遍阵容')
+            return 0
+
         families = needed_families(self.config)
         if families is None:
             logger.warning('自动放生：没有奇波规划，不知道哪些种类还要用，请先运行奇波规划')
@@ -509,7 +557,8 @@ class KiboBox(KiboBoxInspector):
         families |= {species.id for kibo in named for species in family_chain(kibo.species.id)}
         specials = ShinyRecord.for_config(self.config).got()
         # The marks are looked at for a list only
-        plan = release_plan(record.kibo, policy, families, reads=1, specials=specials, marked=False)
+        plan = release_plan(record.kibo, policy, families, reads=1, specials=specials, marked=False,
+                            caught=self.box_maybe_caught(record, policy))
         if plan.go:
             if preview:
                 self.box_marks({k.house for k in plan.go}, record)
@@ -525,7 +574,8 @@ class KiboBox(KiboBoxInspector):
             logger.info(f'{"会放生" if preview else "放生"}：{kibo.full_text()}')
         logger.info(f'共 {len(plan.go)} 只')
         if preview:
-            both = partners_compared(record.kibo, policy, families, specials)
+            both = partners_compared(
+                record.kibo, policy, families, specials, caught=self.box_maybe_caught(record, policy))
             logger.info(f'「保留哪些陪练奇波」选「所有可能的陪练」总共能放 {both[PARTNERS_ALL]} 只，'
                         f'选「只留规划里奇波的陪练」总共能放 {both[PARTNERS_PLANNED]} 只')
             if policy.mode != PREVIEW:
@@ -547,8 +597,11 @@ class KiboBox(KiboBoxInspector):
         respect = self.config.KiboBox.ReleaseRewardLimit
         rules = BoxReleasePolicy(min_purple_genes=1 if self.config.KiboBox.KeepPurpleGenes else 0,
                                  grade_ceiling=self.config.KiboBox.ReleaseGrade)
-        kibo = list(kibo)
-        while kibo:
+        # Those caught at Lv.20 and more on a page of their own, the last one: the game may ask about 高等级奇波
+        kibo, high = [k for k in kibo if k.level < RAISED_LEVEL], [k for k in kibo if k.level >= RAISED_LEVEL]
+        while kibo or high:
+            if not kibo:
+                kibo, high = high, []
             page = release_page(kibo, most=record.rewards_left() if respect else PAGE_MOST)
             if not page:
                 logger.info('自动放生：今天的返还奖励拿满了，剩下的明天再放')

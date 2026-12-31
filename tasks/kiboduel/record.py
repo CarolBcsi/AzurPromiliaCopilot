@@ -24,6 +24,8 @@ import time
 
 from module.config.config_file import ConfigFile
 
+# Days a kibo seen in the deck of 奇波对决 counts as one of it, and that a look at the whole deck holds
+DECK_DAYS = 30
 # Losses with the same deck before a stage is parked
 LOSSES_PARK = 2
 # A parked stage is tried again after this many seconds anyway
@@ -239,3 +241,63 @@ class DuelRecord:
     def won(self, stage):
         if self.losses.pop(getattr(stage, 'id', stage), None) is not None:
             self.save()
+
+
+class DuelDeck:
+    """
+    Whose kibo stand in the deck of 奇波对决, by the names and levels on the page before a duel:
+    config/<config name>.duel_deck.json. Neither 奇波小屋 nor its 放生 mode shows them. No page tells which one of a
+    species it is, so all of them count from the level seen on: a level does not go down.
+    """
+
+    def __init__(self, file):
+        self.file = file
+        data = file.load()
+        # Species id -> [lowest level seen, unix time of the last look]
+        self.kibo = {int(k): list(v) for k, v in data.get('kibo', {}).items()}
+        # Unix time of the last look that told every card, 0 if the deck was changed since
+        self.time = int(data.get('time', 0))
+
+    @classmethod
+    def for_config(cls, config):
+        return cls(ConfigFile(config, 'duel_deck'))
+
+    def save(self):
+        self.file.save({'kibo': {str(k): v for k, v in sorted(self.kibo.items())}, 'time': self.time})
+
+    def is_known(self, now=None):
+        """If the whole deck was seen in the last DECK_DAYS, by APC"""
+        return (time.time() if now is None else now) - self.time < DECK_DAYS * 86400
+
+    def seen(self, cards, whole, now=None):
+        """
+        Args:
+            cards (list[tuple[int, int]]): Species id and level of the player's own cards, 0 for a level not read
+            whole (bool): If every card was read
+            now (float):
+        """
+        now = int(time.time() if now is None else now)
+        self.kibo = {k: v for k, v in self.kibo.items() if now - v[1] < DECK_DAYS * 86400}
+        for species, level in cards:
+            before = self.kibo.get(species)
+            self.kibo[species] = [min(level, before[0]) if before else level, now]
+        if whole:
+            self.time = now
+        self.save()
+
+    def changed(self):
+        """A card was put into it: who stands there is not known until the next look at all of it"""
+        if self.time:
+            self.time = 0
+            self.save()
+
+    def may_hold(self, line, level):
+        """
+        Args:
+            line (Iterable[int]): Species ids, the kibo's own and those of its evolution line
+            level (int):
+
+        Returns:
+            bool: If this kibo may be one of the deck
+        """
+        return any(species in self.kibo and level >= self.kibo[species][0] for species in line)

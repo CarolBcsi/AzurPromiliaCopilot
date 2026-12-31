@@ -140,6 +140,8 @@ KiboBox:
     ReleaseKeepPartners:
       value: all
       option: [ all, planned ]
+    # One caught at Lv.20 and more goes like the others once its 奇波喂食 shows no exp
+    ReleaseCaught: false
     ReleaseKeepSpecies:
       dt: textarea
       value: ""

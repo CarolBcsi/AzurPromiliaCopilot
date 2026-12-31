@@ -1,5 +1,5 @@
 """
-What KiboGrow and its 潜能训练 read alike: the kibo on 奇波喂食, the list of its fruits, a kibo of 奇波小屋
+What KiboGrow, its 潜能训练 and 自动放生 read alike: the kibo on 奇波喂食, the list of its fruits, a kibo of 奇波小屋
 by its score.
 """
 from collections import namedtuple
@@ -17,9 +17,12 @@ from module.base.words import new_kanji
 from module.exception import GameStuckError
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
+from tasks.base.page import page_kibo
+from tasks.grow.keywords import GrowLine
 from tasks.grow.kibo import OCR_FEED_LEVEL, GrowKibo, kibo_by_label
 from tasks.item.tip import ItemTip, cjk
 from tasks.kibo.box_inspector import kibo_panel_score, kibo_slot_is_selected
+from tasks.kibo.keywords import KiboSpecies
 
 # 奇波喂食: score of the kibo
 OCR_FEED_SCORE = Digit((942, 142, 1002, 164), name='OCR_FEED_SCORE')
@@ -209,6 +212,43 @@ class KiboFeed(GrowKibo, ItemTip):
         image = self.device.image
         species, self.feed_look = self.feed_label()
         return species, OCR_FEED_LEVEL.ocr_single_line(image), OCR_FEED_SCORE.ocr_single_line(image)
+
+    def feed_exp(self, kibo):
+        """
+        The exp of a kibo on its 奇波喂食, read twice in a row. The page is only looked at: the taps are its slot, the
+        喂食 of 奇波小屋 that opens it, and the way back.
+
+        Args:
+            kibo (BoxKibo): As it is recorded
+
+        Returns:
+            int | None: None if its house or slot was not reached, or if the page shows another species, score or level,
+                another exp to the next level than it takes, or 异色 or 星彩 before the name
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        species = KiboSpecies.instances[kibo.species_id]
+        need, last, exp = GrowLine.kibo().exp_to(kibo.level, 0, kibo.level + 1), None, None
+        if self.kibo_house_goto(kibo.house) and self.box_select(species, kibo.score):
+            self.kibo_feed_open()
+            for _ in self.loop(timeout=(12, 12)):
+                panel, _ = self.kibo_read()
+                shown, _, score = self.feed_kibo_parse()
+                # What it takes to the next level tells that the number was read
+                now = panel.exp if (shown, score, panel.level, panel.total) == (
+                    species, kibo.score, kibo.level, need) else None
+                if now is not None and now == last:
+                    if self.feed_look:
+                        logger.warning(f'奇波喂食：{kibo.text()} 是{self.feed_look}奇波')
+                    else:
+                        exp = now
+                    break
+                last = now
+            self.ui_ensure(page_kibo)
+        logger.info(f'奇波喂食：{kibo.text()} 经验 {exp}')
+        return exp
 
     # (row, col) of the kibo box_select() went to
     box_cell = None

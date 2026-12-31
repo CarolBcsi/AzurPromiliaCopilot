@@ -65,7 +65,7 @@ def train_rules(config) -> TrainRules:
     return TrainRules(
         grade_ceiling=config.cross_get('KiboGrow', 'KiboGrow', 'TrainingGrade', 'A'),
         caught=config.cross_get('KiboGrow', 'KiboGrow', 'TrainingCaught', False),
-        raised=frozenset(ConfigFile(config, 'kibo_grow').load().get('raised') or ()))
+        raised=raised_seen(config))
 
 
 @dataclass(frozen=True)
@@ -300,6 +300,30 @@ def kibo_mark(kibo: BoxKibo) -> str:
     return f'{kibo.species_id}/{kibo.score}/{kibo.level}'
 
 
+def raised_seen(config) -> FrozenSet[str]:
+    """kibo_mark() of those that showed exp on their 奇波喂食"""
+    return frozenset(ConfigFile(config, 'kibo_grow').load().get('raised') or ())
+
+
+def raised_add(file: ConfigFile, kibo: BoxKibo, box: Sequence[BoxKibo]):
+    """Keep that a kibo has exp, as long as it is in the box"""
+    data, here = file.load(), {kibo_mark(k) for k in box}
+    raised = here.intersection(data.get('raised') or ()) | {kibo_mark(kibo)}
+    file.save({**data, 'raised': sorted(raised)})
+
+
+def maybe_caught(kibo: BoxKibo, raised: FrozenSet[str]) -> bool:
+    """
+    If a kibo of Lv.20 and more may stand as it was caught, by all that is recorded of it. Its exp tells for sure
+
+    Args:
+        kibo:
+        raised: See raised_seen()
+    """
+    # One that was read with a higher level than now is not as it was caught
+    return as_caught(kibo) and kibo.top <= kibo.level and kibo_mark(kibo) not in raised
+
+
 def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
     """
     Why a kibo of the box is no partner for `trained`, '' if it may be used up. As for a release: ordinary, read
@@ -314,12 +338,9 @@ def partner_stays(kibo: BoxKibo, trained: BoxKibo, rules: TrainRules) -> str:
         return '形态不同'
     # What makes it a partner is no reason to keep it here, everything else that makes it more than ordinary is
     value = judge(kibo.kibo_record())
-    # One that was read with a higher level than now is not as it was caught
-    caught = rules.caught and as_caught(kibo) and kibo.top <= kibo.level and kibo_mark(kibo) not in rules.raised
-    level, top = (1, 0) if caught else (kibo.level, kibo.top)
     reason = protected(
-        replace(kibo, verdict=value.verdict, reasons=list(value.reasons), level=level, top=top), reads=rules.reads,
-        marked=False)
+        replace(kibo, verdict=value.verdict, reasons=list(value.reasons)), reads=rules.reads, marked=False,
+        caught=rules.caught and maybe_caught(kibo, rules.raised))
     if reason:
         return reason
     if max((grade_rank(kibo.stats.get(stat, '')) for stat in STAT_ATTR), default=0) > grade_rank(rules.grade_ceiling):

@@ -24,8 +24,10 @@ from tasks.kibo.box_inspector import KIBO_BOX_NEXT, KIBO_BOX_PREV, OCR_KIBO_BOX_
 from tasks.kibo.box_full import KiboBoxFull, kibo_box_free, kibo_box_room, kibo_room_unknown
 from tasks.kibo.box_record import BoxRecord
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.release import needed_families, protected
+from tasks.kibo.release import ReleasePolicy, needed_families, protected
+from tasks.kibo_grow import train
 from tasks.kibo_grow.train import TrainRules, partner_stays
+from tasks.kiboduel.record import DuelDeck
 from tests.home.test_sale import collection
 from tests.conftest import MemoryFile
 from tests.jp_util import jp
@@ -111,8 +113,11 @@ def make(clock, monkeypatch, tmp_path):
         device = HouseSim(clock, houses, monkeypatch)
         config = Config('template')
         monkeypatch.setattr(type(config), 'task_delay', lambda self, **kw: None, raising=False)
-        monkeypatch.setattr(BoxRecord, 'for_config',
-                            classmethod(lambda cls, c: cls(ConfigFile('apc', 'kibo_box', folder=str(tmp_path)))))
+        # The deck of 奇波对决 was looked at a moment ago, none of the box is in it
+        deck = DuelDeck(ConfigFile('apc', 'duel_deck', folder=str(tmp_path)))
+        deck.time = time.time()
+        monkeypatch.setattr(BoxRecord, 'for_config', classmethod(
+            lambda cls, c: cls(ConfigFile('apc', 'kibo_box', folder=str(tmp_path)), deck=deck)))
         monkeypatch.setattr(box_module, 'needed_families', lambda c: None if families is None else frozenset(families))
         for key, value in {'ReservePerSpecies': 1, **settings}.items():
             setattr(config.KiboBox, key, value)
@@ -886,6 +891,115 @@ class TestStrategy:
             main.run()
         left = main.device.houses[1]
         assert (0, 0) in left and (0, 1) in left and len(left) == 2
+
+    @pytest.fixture
+    def wild(self, make, monkeypatch, tmp_path):
+        """
+        The box of a player who caught 迅狼 at Lv.57: `exp` is what the 奇波喂食 of a slot shows, 0 if nothing is said.
+        `looks` are the slots whose page was opened
+        """
+        def go(rows, exp=(), **settings):
+            main = make({1: rows}, **{'ReleaseMode': 'always', 'ReleaseCaught': True, **settings})
+            main.releases, main.looks = True, []
+
+            def feed_exp(self, kibo):
+                assert not main.device.release and not main.device.dialog
+                main.looks.append((kibo.row, kibo.col))
+                return dict(exp).get((kibo.row, kibo.col), 0)
+
+            monkeypatch.setattr('tasks.kibo_grow.feed.KiboFeed.feed_exp', feed_exp)
+            for module in (box_module, train):
+                monkeypatch.setattr(module, 'ConfigFile', lambda c, name: ConfigFile('apc', name, folder=str(tmp_path)))
+            return main
+        assert self.WILD in train.caught_levels(WOLF)
+        return go
+
+    WILD = 57
+
+    @pytest.mark.parametrize('setting, left', [(False, 5), (True, 1)])
+    def test_caught(self, wild, setting, left):
+        """Lv.20 and more goes only by the setting, and each was seen without exp in the run that releases it"""
+        main = wild(row(5, level=self.WILD), ReleaseCaught=setting)
+        main.run()
+        assert count(main) == 5 and len(main.looks) == 4 * setting
+        main.looks.clear()
+        main.run()
+        assert count(main) == left and len(main.looks) == 4 * setting
+
+    def test_caught_with_exp(self, wild):
+        """One with exp stays and is not looked at again, one that was not read stays and is"""
+        main = wild(row(5, level=self.WILD), exp={(0, 0): 40, (0, 1): None})
+        main.run()
+        assert {(0, 0), (0, 1)} < set(main.looks)
+        main.looks.clear()
+        for _ in range(3):
+            main.run()
+        assert (0, 0) not in main.looks and (0, 1) in main.looks
+        assert set(main.device.houses[1]) == {(0, 0), (0, 1)}
+
+    @pytest.mark.parametrize('change', [
+        dict(level=56), dict(level=60), dict(level=80), dict(affinity=2), dict(is_locked=True),
+        dict(genes=['勇敢·卓越']), dict(stats={**plain().stats, 'atk': 'S'})])
+    def test_caught_and_more(self, wild, change):
+        """Not at a level that tells nothing, and whatever keeps one of a low level: its page is not even opened"""
+        main = wild({**row(3), (1, 0): [plain(**{'level': self.WILD, **change})]}, ReservePerSpecies=1)
+        for _ in range(3):
+            main.run()
+        assert (1, 0) in main.device.houses[1] and (1, 0) not in main.looks
+
+    def test_caught_was_higher(self, wild):
+        """Read at another level before: one of the two was wrong"""
+        main = wild(row(4, level=self.WILD))
+        main.run()
+        record = BoxRecord.for_config(main.config)
+        record.raised[f'{WOLF}/{record.at(1, 0, 0).score}'] = 58
+        record.save()
+        main.looks.clear()
+        for _ in range(3):
+            main.run()
+        assert set(main.device.houses[1]) == {(0, 0)} and (0, 0) not in main.looks
+
+    def test_caught_looks(self, wild, monkeypatch):
+        """A run looks at so many pages and no more, the next one goes on"""
+        monkeypatch.setattr(box_module, 'FEED_LOOKS', 2)
+        main = wild(row(6, level=self.WILD))
+        main.run()
+        for left in (4, 2, 1):
+            main.looks.clear()
+            main.run()
+            assert count(main) == left and len(main.looks) <= 2
+
+    def test_caught_go_last(self, wild):
+        """The game may ask about 高等级奇波: the others are gone by then"""
+        main = wild({**row(3, level=self.WILD), **{(1, c): [plain()] for c in range(3)}}, ReservePerSpecies=1)
+        pages, release = [], main.box_safe_release
+        main.box_safe_release = lambda rows, **kwargs: pages.append(
+            [record.level for slots in rows.values() for _, _, record, _ in slots]) or release(rows, **kwargs)
+        for _ in range(2):
+            main.run()
+        assert [set(page) for page in pages] == [{2}, {self.WILD}] and count(main) == 1
+
+    def test_setting_lists_again(self):
+        assert ReleasePolicy().key() == ReleasePolicy(caught=False).key() != ReleasePolicy(caught=True).key()
+
+    @pytest.mark.parametrize('level, left', [(2, 4), (1, 4), (0, 4), (3, 1)])
+    def test_duel_deck(self, make, level, left):
+        """Which 迅狼 of the deck it is no page tells: all from the level seen there on stay"""
+        main = make({1: row(4)}, ReleaseMode='always')
+        main.releases = True
+        BoxRecord.for_config(main.config).deck.seen([(WOLF, level)], whole=True)
+        for _ in range(3):
+            main.run()
+        assert count(main) == left
+
+    @pytest.mark.parametrize('days, left', [(29, 1), (31, 4)])
+    def test_duel_deck_not_known(self, make, days, left):
+        main = make({1: row(4)}, ReleaseMode='always')
+        main.releases = True
+        BoxRecord.for_config(main.config).deck.time -= days * 86400
+        for _ in range(3):
+            main.run()
+        assert count(main) == left
 
     def test_needed_species_and_no_plan(self, make):
         for families in ([WOLF], None):

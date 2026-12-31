@@ -148,6 +148,7 @@ class KiboBox(a.GroupBase):
     KeepPurpleGenes: bool = True
     ReservePerSpecies: e.Annotated[int, m.Meta(ge=1, le=10)] = 3
     ReleaseKeepPartners: LITERAL_KiboBox_ReleaseKeepPartners = 'all'
+    ReleaseCaught: bool = False
     ReleaseKeepSpecies: str = ''
     ReleasePerRun: e.Annotated[int, m.Meta(ge=1, le=30)] = 10
     ReleaseRewardLimit: bool = True

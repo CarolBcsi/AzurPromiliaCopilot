@@ -1855,6 +1855,32 @@
         }
       }
     },
+    "ReleaseCaught": {
+      "zh-CN": {
+        "name": "野外抓来的高等级奇波也可以放",
+        "help": [
+          "野外的奇波一抓到手常常就有 20 级以上。关闭时，20 级以上的一律当作练过，不放生。",
+          "打开后，等级正好是这种奇波在野外营地的等级、经验还是 0 的，当作没练过，和低等级的一样按上面的规则决定。每次放生前都先打开它自己的喂食页看经验，只看不喂；看不清就不放，看到有经验的会记住，以后不再考虑。一次运行最多看 10 只，每只十来秒，只列名单时也看。30、50、60 这类等级，还有喂整颗星语果也能刚好停在经验 0 的等级分不出来，仍然不放。",
+          "游戏如果因为高等级另外弹出提示，APC 会取消，并改成「只预览」等你看过。"
+        ]
+      },
+      "en-US": {
+        "name": "Release Wild Kibo of a High Level Too",
+        "help": [
+          "Many wild kibo are level 20 or higher when you catch them. Off, every kibo from level 20 on counts as raised and is never released.",
+          "On, one whose level is exactly that of a wild camp of its species and whose exp is still 0 counts as never raised, and the rules above decide as for a low level. Its own feeding page is opened before every release to read the exp, nothing is fed there. If it cannot be read the kibo stays; one that has exp is remembered and never considered again. A run looks at 10 of them at most, about ten seconds each, also when it only lists. Levels like 30, 50 and 60, and those where whole 星语果 end at 0 exp too, tell nothing: such a kibo still stays.",
+          "If the game asks an extra question because of the high level, APC cancels and switches to \"Preview only\" until you have had a look."
+        ]
+      },
+      "ja-JP": {
+        "name": "野外で捕まえた高レベルのキボもお別れの対象にする",
+        "help": [
+          "野外のキボは、捕まえた時点でレベル20以上のことがよくあります。OFF のときは、レベル20以上はすべて育成済みとみなし、お別れしません。",
+          "ON にすると、レベルがその種類の野外の出現レベルとちょうど同じで、経験値がまだ 0 のキボは未育成とみなし、低レベルのキボと同じように上のルールで決めます。お別れの前に毎回そのキボの餌やり画面を開いて経験値を確認しますが、餌は与えません。読み取れないときはお別れせず、経験値があったキボは記録して以後は候補にしません。1回の実行で確認するのは最大10体、1体あたり約10秒で、リストだけを出すときも確認します。30、50、60 などのレベルと、星語果を与えてもちょうど経験値 0 で止まるレベルは区別できないため、お別れしません。",
+          "高レベルを理由にゲームが別の確認を出した場合は、APC がキャンセルして「プレビューのみ」に切り替えます。"
+        ]
+      }
+    },
     "ReleaseKeepSpecies": {
       "zh-CN": {
         "name": "从不放生的种类",

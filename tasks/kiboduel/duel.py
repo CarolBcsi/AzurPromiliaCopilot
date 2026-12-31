@@ -34,7 +34,9 @@ from tasks.base.popup import DUEL_MAP_BLANK
 from tasks.base.rescue import read_dialog
 from tasks.kibo.box_record import RAISED_LEVEL, BoxRecord, marks_drop
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.name_votes import read_name
 from tasks.kiboduel.plan import is_row_of, on_plane, tier_of
+from tasks.kiboduel.record import DuelDeck
 from tasks.map.interact import WorldInteract
 
 # Kibo box of the team editor: 4 columns of cards, the level "Lv.N" at the top of each card
@@ -310,6 +312,10 @@ FIRST_LOOK = 6
 PREP_CARD_X0 = 385
 PREP_CARD_PITCH = 106.7
 OCR_DUEL_PREP = Ocr((350, 587, 1165, 608), name='OCR_DUEL_PREP')
+# 试用 above the name of a trial kibo
+OCR_PREP_TRIAL = Ocr((339, 552, 1178, 566), name='OCR_PREP_TRIAL')
+# Looks at the names there before a duel, at most
+DECK_LOOKS = 2
 # Own bar: portraits of the kibo on the field from x 217 (67 px each), then the diamonds
 RESERVE_X0 = 217
 RESERVE_PORTRAIT = 67
@@ -381,6 +387,16 @@ def first_level_area(index):
 def prep_level_area(index):
     x = round(PREP_CARD_X0 + PREP_CARD_PITCH * index)
     return x - 30, 587, x + 30, 608
+
+
+def prep_name_area(index):
+    x = round(PREP_CARD_X0 + PREP_CARD_PITCH * index)
+    return x - 46, 562, x + 46, 583
+
+
+def prep_trial_area(index):
+    x = round(PREP_CARD_X0 + PREP_CARD_PITCH * index)
+    return x - 46, 552, x + 46, 566
 
 
 def first_card_area(index):
@@ -595,6 +611,7 @@ class KiboDuelUI(WorldInteract):
             # A raised one is no partner of 潜能训练 anyway, and the deck gets such ones every other day
             if level < RAISED_LEVEL:
                 marks_drop(self.config)
+            DuelDeck.for_config(self.config).changed()
             self.duel_drag(card, slots[0])
             # The card settles into the slot: one empty slot less
             for _ in self.loop(timeout=3):
@@ -666,6 +683,7 @@ class KiboDuelUI(WorldInteract):
         logger.hr('Duel start', level=2)
         self.duel_prep = []
         opened = filled = False
+        looks = DECK_LOOKS
         short = Timer(DECK_STILL_SHORT, count=6)
         for _ in self.loop(timeout=60):
             if self.appear(DUEL_PAUSE) or self.appear(DUEL_FIRST):
@@ -684,6 +702,10 @@ class KiboDuelUI(WorldInteract):
                 continue
             if not self.appear(DUEL_EDIT):
                 # Loading, the first kibo countdown
+                continue
+            if looks and self.appear(DUEL_START):
+                # Before the tap: 选择首发奇波 counts down from 15 behind it. A second look if one name was not read
+                looks = 0 if self.duel_deck_look() else looks - 1
                 continue
             if self.appear_then_click(DUEL_START, interval=5):
                 # From the page just left: no countdown runs here
@@ -754,6 +776,44 @@ class KiboDuelUI(WorldInteract):
         """
         crops = [crop(self.device.image, prep_level_area(i), copy=False) for i in range(DECK_SIZE)]
         return [parse_level(text) for text, _ in OCR_DUEL_PREP.ocr_multi_lines(crops)]
+
+    def duel_prep_cards(self):
+        """
+        Returns:
+            tuple[list[tuple[int, int]], bool]: KiboSpecies id and level (0 if not read) of the own cards that are the
+                player's, and if every one of them was read. The trial kibo of a duel have 试用 above their name
+
+        Pages:
+            in: the duel prep page
+        """
+        image, cards, whole = self.device.image, [], True
+        trial = OCR_PREP_TRIAL.ocr_multi_lines([crop(image, prep_trial_area(i), copy=False) for i in range(DECK_SIZE)])
+        for i, level in enumerate(self.duel_prep_levels()):
+            # Of 试用 the first character is left out now and then
+            if trial[i][0].strip(' :·.-') == '用' or has_word(trial[i][0], '试用'):
+                continue
+            species, name, _ = read_name(Ocr(prep_name_area(i), name='OCR_PREP_NAME'), image)
+            if species is None:
+                logger.info(f'Duel card {i + 1} is not known: {name!r}, Lv.{level}')
+                whole = False
+            else:
+                cards.append((species.id, level))
+        return cards, whole
+
+    def duel_deck_look(self):
+        """
+        Keep whose kibo stand in the deck: 自动放生 and 潜能训练 leave them alone.
+
+        Returns:
+            bool: If every card was read
+
+        Pages:
+            in: the duel prep page
+        """
+        cards, whole = self.duel_prep_cards()
+        logger.attr('DuelDeck', [f'{KiboSpecies.instances[species].cn} Lv.{level}' for species, level in cards])
+        DuelDeck.for_config(self.config).seen(cards, whole)
+        return whole
 
     def duel_first_chosen(self):
         """

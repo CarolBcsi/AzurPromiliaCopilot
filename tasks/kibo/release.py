@@ -5,11 +5,12 @@ A kibo goes only if everything holds; what the settings say comes after what no 
 - its verdict is 'ordinary' (tasks/kibo/value.py: no special, no combat or training value, not the last ones of its
   species, read completely) and it was read twice with the same result;
 - it is not locked, has no crown of any colour, is with no character, squad, duel deck or homestead job, has no mark
-  特殊 and was looked at for these since it was last read anew, is not raised (by its level now or at any look before)
-  nor above 亲和 Lv.1, which it only gets with somebody (carried along, patted, fed), and not of a family the
-  growth plan, a codex goal or a five-of-each goal still counts on;
+  特殊 and was looked at for these since it was last read anew, may not be in the deck of 奇波对决, is not raised (by
+  its level now or at any look before) nor above 亲和 Lv.1, which it only gets with somebody (carried along, patted,
+  fed), and not of a family the growth plan, a codex goal or a five-of-each goal still counts on;
 - the player's choices: the best grade it may have, purple factors, the species kept, how many of a species stay (the
-  best ones), whose training partners stay, most a run.
+  best ones), whose training partners stay, if one caught at Lv.20 and more counts as not raised once its 奇波喂食
+  showed no exp, most a run.
 
     plan = release_plan(record.kibo, policy, families={500185, ...})
     plan.go                    # the ones that would go, the worst first
@@ -39,6 +40,8 @@ READS = 2
 # Kibo on one page 放生确认: ten were seen on it at once, in three rows (12-25). A longer list was never looked at
 PAGE_MOST = 10
 MARKS_UNKNOWN = '还没看过它有没有「特殊」标记、谁带着、是否在工作'
+# Nothing was read otherwise: a kibo is read a second time only when it would go
+READ_ONCE = '只读过一次，要放之前会再读一次'
 
 
 @dataclass
@@ -58,14 +61,17 @@ class ReleasePolicy:
     # Not more a day than the game gives a reward for
     reward_limit: bool = True
     keep_partners: str = PARTNERS_ALL
+    # One caught at the level of a raised one may go too, once 奇波喂食 showed it without exp
+    caught: bool = False
 
     def key(self) -> str:
         """The settings in one text: a run with others than the last preview only lists"""
         species = ','.join(str(i) for i in sorted(self.keep_species))
         # Nothing for the default: an update alone is no change of the player
         partners = '' if self.keep_partners == PARTNERS_ALL else f'/{self.keep_partners}'
+        caught = '/caught' if self.caught else ''
         return (f'{self.mode}/{self.threshold}/{self.grade_ceiling}/{self.keep_count}/{self.per_run}/'
-                f'{int(self.keep_purple)}/{int(self.reward_limit)}/{species}{partners}')
+                f'{int(self.keep_purple)}/{int(self.reward_limit)}/{species}{partners}{caught}')
 
 
 @dataclass
@@ -105,11 +111,12 @@ def release_due(policy: ReleasePolicy, occupied: int, capacity: int) -> bool:
 
 
 def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, partners: str = PARTNERS_ALL,
-              marked: bool = True) -> str:
+              marked: bool = True, caught: bool = False) -> str:
     """
     Why a kibo never goes, whatever the settings but `partners`; '' if nothing protects it. A training partner is an
     ordinary kibo but for the raised one it is good for: value.judge() says special, combat and unknown before that.
-    Without `marked` one passes whose marks nobody looked at yet: for a list of those to look at
+    Without `marked` one passes whose marks nobody looked at yet: for a list of those to look at. With `caught` its
+    level is no reason, it is the one it was caught at
     """
     if kibo.locked:
         return '已上锁'
@@ -121,6 +128,8 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, p
         return '有金色因子'
     if kibo.used:
         return '角色携带或编队中'
+    if kibo.duel:
+        return '可能在奇波对决的阵容里'
     if kibo.working:
         return '家园工作中'
     if kibo.sign:
@@ -130,16 +139,16 @@ def protected(kibo: BoxKibo, families: Iterable[int] = (), reads: int = READS, p
     if kibo.unread:
         # The verdict of a record that was judged before that says nothing about it
         return '面板未读全'
-    if kibo.reads < reads:
-        return '两次读数不一致'
     if not kibo.species_id:
         return '种类未识别'
-    if kibo.level >= RAISED_LEVEL:
+    if not caught and kibo.level >= RAISED_LEVEL:
         return f'已培养 Lv.{kibo.level}'
-    if kibo.top >= RAISED_LEVEL:
+    if not caught and kibo.top >= RAISED_LEVEL:
         return f'以前读到过 Lv.{kibo.top}'
     if kibo.affinity > 1:
         return f'亲和 Lv.{kibo.affinity}，带过、摸过或喂过'
+    if kibo.reads < reads:
+        return READ_ONCE
     if not kibo.affinity and reads >= READS:
         # In a list of those to look at it may still be missing: the look reads it
         return '亲和等级没读出来'
@@ -194,7 +203,8 @@ def worth(kibo: BoxKibo) -> tuple:
 
 def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Iterable[int] = (), reads: int = READS,
                  only: Optional[Iterable[Tuple[int, int, int]]] = None,
-                 specials: Optional[Dict[int, int]] = None, marked: bool = True) -> ReleasePlan:
+                 specials: Optional[Dict[int, int]] = None, marked: bool = True,
+                 caught: Iterable[Tuple[int, int, int]] = ()) -> ReleasePlan:
     """
     Args:
         kibo: every kibo of the box, the counts of a species rest on all of them
@@ -204,6 +214,7 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
         only: slots that were looked at again in this run, every other kibo stays
         specials: special kibo the player got by the record, see specials_unseen()
         marked: False for the list of the ones to look at, see protected()
+        caught: slots of kibo of Lv.20 and more that stand as they were caught, or that may for the list to look at
 
     Returns:
         ReleasePlan: at most policy.per_run kibo, the worst first
@@ -211,14 +222,14 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
     plan = ReleasePlan()
     if policy.mode == OFF:
         return plan
-    families = frozenset(families)
+    families, caught = frozenset(families), frozenset(caught)
     only = None if only is None else frozenset(only)
     ceiling = grade_rank(policy.grade_ceiling)
     keep = max(policy.keep_count, 1)
     unseen = specials_unseen(kibo, specials or {})
     able = []
     for k in kibo:
-        reason = protected(k, families, reads, policy.keep_partners, marked)
+        reason = protected(k, families, reads, policy.keep_partners, marked, caught=k.slot in caught)
         if not reason and k.species_id in unseen:
             reason = '得到过这种的特殊奇波，盘点里没有全部认出来'
         if not reason and only is not None and k.slot not in only:
@@ -251,11 +262,12 @@ def release_plan(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Itera
 
 
 def partners_compared(kibo: Sequence[BoxKibo], policy: ReleasePolicy, families: Iterable[int] = (),
-                      specials: Optional[Dict[int, int]] = None) -> Dict[str, int]:
+                      specials: Optional[Dict[int, int]] = None,
+                      caught: Iterable[Tuple[int, int, int]] = ()) -> Dict[str, int]:
     """How many kibo either choice for the training partners would let go by the record, in as many runs as it takes"""
     policy = replace(policy, mode=ALWAYS, per_run=max(len(kibo), 1))
     return {partners: len(release_plan(kibo, replace(policy, keep_partners=partners), families, reads=1,
-                                       specials=specials, marked=False).go)
+                                       specials=specials, marked=False, caught=caught).go)
             for partners in (PARTNERS_ALL, PARTNERS_PLANNED)}
 
 

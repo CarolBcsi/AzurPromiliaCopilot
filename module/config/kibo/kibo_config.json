@@ -572,6 +572,13 @@
         "value": "all",
         "option": ["all", "planned"]
       },
+      "ReleaseCaught": {
+        "task": "KiboBox",
+        "group": "KiboBox",
+        "arg": "ReleaseCaught",
+        "dt": "checkbox",
+        "value": false
+      },
       "ReleaseKeepSpecies": {
         "task": "KiboBox",
         "group": "KiboBox",

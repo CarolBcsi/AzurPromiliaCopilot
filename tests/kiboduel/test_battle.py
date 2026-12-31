@@ -17,10 +17,12 @@ from tasks.base.page import page_duel_center, page_duel_map, page_duel_victory, 
 from tasks.base.popup import DUEL_MAP_BLANK
 from tasks.kibo.box_record import BoxKibo, BoxRecord
 from tasks.kiboduel.duel import OCR_FIRST_LARGE, OCR_FIRST_NAME, hand_card, levels_filled, parse_level
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kiboduel.keywords import DuelArea, DuelStage
 from tasks.kiboduel.kiboduel import KiboDuel
 from tasks.kiboduel.plan import choose_stage, stage_of
-from tasks.kiboduel.record import DuelRecord
+from tasks.kiboduel.record import DuelDeck, DuelRecord
+from tests.conftest import MemoryFile
 from tests.home.test_sale import collection
 from tests.sim import GuardDevice, SimDevice
 
@@ -56,6 +58,16 @@ class TestDuelBattleScreens:
     @image('kiboduel/prep_ready.webp')
     def test_prep_levels(self, main: KiboDuel):
         assert main.duel_prep_levels() == [20, 20, 20, 20, 20, 20, 50, 50]
+
+    @image('kiboduel/prep_ready.webp')
+    def test_prep_cards(self, main: KiboDuel):
+        """Six trial kibo, and the two of the player"""
+        cards, whole = main.duel_prep_cards()
+        assert [(KiboSpecies.instances[i].cn, level) for i, level in cards] == [('菜鸡', 50), ('蓬尾狐', 50)] and whole
+        # A name that is not read: somebody of the deck is not known
+        image = main.device.image = main.device.image.copy()
+        image[560:585, 1080:1180] = 200
+        assert main.duel_prep_cards() == ([(cards[0][0], 50)], False)
 
     @image('kiboduel/battle_hand7.webp')
     def test_reserve_start(self, main: KiboDuel):
@@ -503,3 +515,24 @@ class TestDuelistAway:
         record.power = 225
         assert blocked_duelists(self.ROWS, 3, record, now=1) == [('赫露娅', 'lost')]
         assert blocked_duelists([('金尼', True)], 3, record, now=1) == []
+
+
+def test_deck():
+    """Whose kibo count as one of the deck"""
+    file, day = MemoryFile(), 86400
+    deck = DuelDeck(file)
+    assert not deck.is_known(100 * day) and not deck.may_hold([1, 2], 90)
+    deck.seen([(1, 20), (5, 0)], whole=False, now=100 * day)
+    assert not deck.is_known(100 * day) and deck.may_hold([1, 2], 20) and not deck.may_hold([1, 2], 19)
+    assert deck.may_hold([5], 1) and not deck.may_hold([2], 90)
+    # Another duel with other cards of the player: both count, by the lowest level
+    deck.seen([(1, 30), (3, 40)], whole=True, now=110 * day)
+    deck = DuelDeck(file)
+    assert deck.is_known(139 * day) and not deck.is_known(140 * day)
+    assert deck.may_hold([1], 20) and deck.may_hold([3], 40) and not deck.may_hold([3], 39)
+    # Not seen there for a month
+    deck.seen([(3, 40)], whole=True, now=131 * day)
+    assert not deck.may_hold([5], 90) and deck.may_hold([1], 20)
+    # APC put somebody into it
+    deck.changed()
+    assert not DuelDeck(file).is_known(131 * day) and deck.may_hold([3], 40)

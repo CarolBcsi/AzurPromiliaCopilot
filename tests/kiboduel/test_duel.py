@@ -15,8 +15,10 @@ from module.device.control import TouchBuilder
 from module.exception import GameStuckError
 from tasks.base.page import page_duel_editor, page_duel_prep, page_duel_result, page_main
 from tasks.kiboduel.keywords import DuelStage
+from tasks.kiboduel.record import DuelDeck
 from tasks.kiboduel.kiboduel import KiboDuel
 from tasks.map.keywords import WorldInteraction_34
+from tests.conftest import MemoryFile
 
 
 def clicks(main):
@@ -157,6 +159,8 @@ class Editor(KiboDuel):
         self.again, self.late, self.refused, self.hint = again, late, refused, 0.
         self.device = SimpleNamespace(image=self)
         self.taps, self.saved, self.now = [], 0, 1000.
+        # Looks at whose kibo are in the deck, and if every name is read
+        self.looks, self.known = 0, True
 
     def loop(self, timeout=None, **kwargs):
         for _ in range(40):
@@ -182,6 +186,11 @@ class Editor(KiboDuel):
 
     def duel_prep_levels(self):
         return []
+
+    def duel_deck_look(self):
+        assert self.page == 'prep' and not self.short
+        self.looks += 1
+        return self.known
 
     def duel_team_fill(self):
         assert self.page == 'editor'
@@ -210,7 +219,7 @@ class Filling(KiboDuel):
             image=None, screenshot=self.screenshot, click=self.click, touch_send=self.dropped,
             stuck_record_clear=self.stuck.reset)
         self.device.touch = TouchBuilder(self.device)
-        self.now, self.drags, self.taps = 1000., 0, 0
+        self.now, self.drags, self.taps, self.config = 1000., 0, 0, None
 
     def screenshot(self):
         self.now += self.look
@@ -251,6 +260,9 @@ class TestEditorLeft:
         monkeypatch.setattr('tasks.kiboduel.duel.read_dialog',
                             lambda image: image.reads.pop(0) if len(image.reads) > 1 else image.reads[0])
         monkeypatch.setattr('tasks.kiboduel.duel.save_frame', lambda *args, **kwargs: 'frame')
+        self.deck = DuelDeck(MemoryFile())
+        self.deck.time = 1000
+        monkeypatch.setattr(DuelDeck, 'for_config', lambda config: self.deck)
         monkeypatch.setattr('alasio.base.timer.time.perf_counter',
                             lambda: self.mains[-1].now if self.mains else 1000.)
 
@@ -273,6 +285,13 @@ class TestEditorLeft:
         main = self.editor('editor', short=1, changed=True)
         assert main.duel_start() and main.saved == 1
         assert main.taps == ['MENU_BACK', 'DUEL_EDITOR_GIVE_UP', 'DUEL_EDIT', 'DUEL_START']
+
+    @pytest.mark.parametrize('known, looks', [(True, 1), (False, 2)])
+    def test_deck_look(self, known, looks):
+        # Before the duel, once more if a name was not read, then the duel starts anyway
+        main = self.editor('prep')
+        main.known = known
+        assert main.duel_start() and main.looks == looks and main.taps == ['DUEL_START']
 
     def test_shown_again(self):
         # The deck is saved: left once more, the duel goes on
@@ -300,6 +319,8 @@ class TestEditorLeft:
         self.mains.append(main)
         assert main.duel_team_fill() and main.taps == 1
         assert main.drags == 8 and main.now > 1090
+        # Who stands in the deck is not known until the next look
+        assert not self.deck.time
 
     @pytest.mark.parametrize('look', [0.3, 1., 10.])
     def test_fill_ends(self, look):

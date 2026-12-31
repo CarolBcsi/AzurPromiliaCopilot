@@ -23,6 +23,7 @@ from tasks.kibo.keywords import KiboSource, KiboSpecies
 from tasks.kibo.value import (
     ATTR_NAME, COMBAT, FACTOR_GOLD, PARTNER, SPECIAL, STAT_ATTR, UNKNOWN, ValueContext, grade_rank, judge)
 from tasks.kibo_planner.catalog import family_chain
+from tasks.kiboduel.record import DuelDeck
 
 # Verdicts of the report, in its order
 REPORT_VERDICTS = (SPECIAL, COMBAT, PARTNER)
@@ -76,6 +77,8 @@ class BoxKibo:
     # another score or a task of APC last gave one of this species a place, see marks_of() and marks_drop(): only the
     # 放生 mode shows them. With 0 it is no kibo to release
     marked: int = 0
+    # May stand in the deck of 奇波对决, see DuelDeck: neither 奇波小屋 nor the 放生 mode shows it
+    duel: bool = False
     # The sign that look found at a corner of its slot, see kibo_slot_sign(): '' if there was none
     sign: str = ''
     # Parts of the panel that were not read (KiboRecord.unread)
@@ -178,8 +181,8 @@ def marks_drop(config, species: int | str = 0):
 
 
 class BoxRecord:
-    def __init__(self, file: ConfigFile):
-        self.file = file
+    def __init__(self, file: ConfigFile, deck: Optional[DuelDeck] = None):
+        self.file, self.deck = file, deck
         data = file.load()
         names = {f.name for f in fields(BoxKibo)}
         # House -> kibo of it, house -> unix time of the last full look
@@ -205,10 +208,16 @@ class BoxRecord:
         self.raised: Dict[str, int] = {key: int(level) for key, level in (data.get('raised') or {}).items()}
         for kibo in self.kibo:
             self._raised_seen(kibo)
+            self._deck_seen(kibo)
 
     @classmethod
     def for_config(cls, config) -> 'BoxRecord':
-        return cls(ConfigFile(config, 'kibo_box'))
+        return cls(ConfigFile(config, 'kibo_box'), deck=DuelDeck.for_config(config))
+
+    def _deck_seen(self, kibo: BoxKibo):
+        if self.deck is not None and kibo.species_id:
+            line = {kibo.species_id, *(s.id for s in family_chain(kibo.species_id))}
+            kibo.duel = self.deck.may_hold(line, kibo.level)
 
     def _levels_unsure(self):
         """
@@ -263,6 +272,7 @@ class BoxRecord:
             if old is not None and old is not new and old.same_read(new):
                 new.reads = old.reads + 1
             self._raised_seen(new, read=True)
+            self._deck_seen(new)
             out.append(new)
         self.houses[house] = out
         self.times[house] = int(time.time() if now is None else now)
@@ -276,6 +286,7 @@ class BoxRecord:
     def replace(self, new: BoxKibo):
         """The kibo of a slot read again"""
         self._raised_seen(new, read=True)
+        self._deck_seen(new)
         self.houses[new.house] = [new if k.slot == new.slot else k for k in self.houses[new.house]]
 
     def released(self, house: int, kibo: Iterable[BoxKibo], now=None):
