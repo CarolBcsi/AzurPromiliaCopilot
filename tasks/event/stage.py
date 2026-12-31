@@ -612,9 +612,9 @@ class EventStageRun(EventStageCombat, CombatTeam):
                 self.team_active_set(self.config.Dungeon.ActiveSlot)
                 continue
             # A new stage once; a claimed one goes on with 再次挑战
-            limit = 1 if not cost else 0 if every else bonus
+            limit = 1 if not cost else None if every else bonus
             if cost and left is not None:
-                limit = min(limit, left) if limit else left
+                limit = left if limit is None else min(limit, left)
             self.event_stage_fight(event, stage, cost, limit, reserve)
             self.event_shop_call(event)
             if not self.combat_claimed and not self.combat_defeated:
