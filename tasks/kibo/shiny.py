@@ -24,6 +24,7 @@ Odds from the client data (pet.petDailyRefreshProb / petOnceRefreshProb, pet_spe
     record.save()
 """
 import difflib
+import math
 import re
 import time
 from collections import Counter
@@ -36,6 +37,7 @@ from alasio.base.image.imfile import crop
 from alasio.logger import logger
 
 from module.base.lang import game_lang
+from module.base.server_day import server_day
 from module.base.words import has_any_word, variants
 from module.config.config_file import ConfigFile
 from module.ocr.models import OCR_MODEL
@@ -48,6 +50,8 @@ from tasks.kibo.plate import (
     PLATE_AREA, KiboPlate, guard_levels, has_label, kibo_plates_fast, plate_icon, plate_scale)
 from tasks.kibo.special_plate import PURPLE, glow_candidates, read_special
 
+# Metres between two sightings of one special kibo on a day, it walks and she is not where it is
+SHINY_SAME_METRES = 150
 # CN words of the special variants, has_any_word() matches their JP words too
 SHINY_WORDS = ('异色', '闪光', '星彩', '珍迹')
 # The name line under the icon of a wild kibo plate, from the icon centre (measured on 小浮蝶 plates at 5-25 m:
@@ -698,6 +702,32 @@ class ShinyRecord:
             self.rows.remove(old)
         logger.warning(f'[KiboShiny] {status}: {name} at {plane} {row["position"]}')
         return row
+
+    def is_new(self, plane, position=None, now=None):
+        """
+        If a sighting is one more special kibo for count_shiny(). One that was left, looked for and seen again is not
+        (2027-01-01: a 火烈鹰 behind a cliff was met five times in 50 minutes and counted five times), one after the
+        catch is. Ask before add().
+
+        Args:
+            plane (int): Map
+            position (tuple[float, float] | None): World (x, z), None for somewhere on the map
+            now (float): Unix time
+
+        Returns:
+            bool:
+        """
+        now = time.time() if now is None else now
+        for row in reversed(self.rows):
+            if row.get('status') == 'hatched' or row.get('plane') != plane:
+                continue
+            if server_day(row.get('time', 0)) != server_day(now):
+                break
+            there = row.get('position')
+            if position and there and math.dist(position, there) > SHINY_SAME_METRES:
+                continue
+            return row.get('status') == 'caught'
+        return True
 
     def name_seen(self, name, since, species=0):
         """

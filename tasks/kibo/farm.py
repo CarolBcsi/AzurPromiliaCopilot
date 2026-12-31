@@ -1776,6 +1776,7 @@ class KiboFarmMixin(WalkLimitMixin):
         if stats is not None:
             stats.shiny(status, name)
         record = ShinyRecord.for_config(self.config)
+        new = record.is_new(plane, position)
         record.add(status, name, plane=plane, position=position, screenshot=screenshot)
         record.save()
         plane_obj = MapPlane.find(plane) if plane else None
@@ -1798,10 +1799,10 @@ class KiboFarmMixin(WalkLimitMixin):
             action=actions.get(status, status),
             screenshot=screenshot,
         )
+        if new:
+            count_shiny(self.config)
         if status == 'caught':
             count_shiny(self.config, caught=True)
-        elif status in ('seen', 'left'):
-            count_shiny(self.config)
 
     def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5, goal=None, pack=False):
         """

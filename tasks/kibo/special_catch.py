@@ -952,16 +952,18 @@ class SpecialKiboCatch(EliteWeaken):
         species = 0
         if status == 'caught':
             species = self.caught_kibo.id if self.caught_kibo is not None else self.rare_species if self._rare else 0
+        new = not self._special_seen_saved and record.is_new(plane, position)
         record.add(status, label, plane=plane, position=position, screenshot=self.special_shot, species=species,
                    unread=not name)
         if status == 'caught' and name:
             record.name_seen(label, since=self._special_since, species=species)
         record.save()
+        # One caught without a sighting before was met as well
+        if new:
+            count_shiny(self.config)
+        self._special_seen_saved = True
         if status == 'caught':
             count_shiny(self.config, caught=True)
-        elif not self._special_seen_saved:
-            count_shiny(self.config)
-            self._special_seen_saved = True
         plane_obj = MapPlane.find(plane) if plane else None
         # The label carries the status: the message of the catch is not a repeat of the one of the sighting
         notify_shiny(self.config, label=label + ('（已抓到）' if status == 'caught' else ''),

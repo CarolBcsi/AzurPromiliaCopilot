@@ -189,6 +189,18 @@ class TestBuy:
         assert not any('RARE_BUY' in str(b) for b in device.clicks)
 
 
+@pytest.mark.parametrize('text, price, read', [
+    # 99 出众的星结卡 on 2027-01-01, not bought: the button drops what is below its last digit
+    ('2.9万 59.4万', 29700, 29700), ('2.9万 59.4万', 29000, 29000), ('2.9万 59.4万', 30000, 29000),
+    ('2.9万 59.4万', 28900, 29000), ('10万', 109999, 109999), ('10万', 110000, 100000), ('29.7K', 29700, 29700),
+    ('29.7K', 29800, 29700), ('3000 30万', 3001, 3000), ('免费', 5, 0), ('购买', 0, -1)])
+def test_price_shortened(text, price, read):
+    results = [SimpleNamespace(box=(0, 0, 9, 9), ocr_text=text)]
+    dialog = SimpleNamespace(price=SimpleNamespace(detect_and_ocr=lambda frame: results))
+    main = SimpleNamespace(device=SimpleNamespace(image=None))
+    assert ShinyShop.shop_dialog_price(main, dialog, price=price) == read
+
+
 class TestMatch:
     def test_price_then_period(self):
         # 奇特的星结卡 for 0 (permanent 1) and for 100 (permanent 50): the price tells them apart and the period

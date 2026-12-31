@@ -348,7 +348,7 @@ class KiboRare(SpecialKiboCatch):
             logger.info('[KiboRare] 今天不再对特殊奇波扔卡，明天再去 / No more cards at special kibo today, tomorrow')
             search = False
         # Nothing of the kibo of the map before; one of an earlier run is counted already (KiboShinySeen)
-        self.special_shot, self._special_seen_saved = '', bool(row['state'])
+        self.special_shot, self._special_seen_saved = '', False
         if card and not row['state']:
             row['state'] = 'seen'
             record.save()

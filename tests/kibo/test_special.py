@@ -1173,6 +1173,41 @@ class TestShinyCount:
         assert config.KiboShinyCaught.Value == caught + 1
 
 
+class TestShinyNew:
+    NOW = 1798755178
+
+    def record(self, *rows):
+        from tasks.kibo.shiny import ShinyRecord
+
+        class File:
+            def exists(self):
+                return False
+        record = ShinyRecord(File())
+        for minutes, status, plane, position in rows:
+            record.add(status, '特殊奇波', plane=plane, position=position, now=self.NOW + minutes * 60)
+        return record
+
+    def test_one_met_five_times(self):
+        """The 火烈鹰 of 2027-01-01, 06:12 to 07:03: counted once, and it is over with the catch"""
+        rows = [(0, 'seen', 100000, (383.2, -127.8)), (5, 'left', 100000, None), (8, 'left', 100000, None),
+                (12, 'seen', 100000, (397.3, -137.4)), (16, 'left', 100000, None), (27, 'left', 100000, None),
+                (49, 'seen', 100000, (387.5, -127.5))]
+        new = [self.record(*rows[:i]).is_new(plane, position, now=self.NOW + minutes * 60)
+               for i, (minutes, _, plane, position) in enumerate(rows)]
+        assert new == [True] + [False] * 6
+        caught = self.record(*rows, (50, 'caught', 100000, (394.4, -125.7)))
+        assert caught.is_new(100000, (390, -127), now=self.NOW + 3600)
+
+    @pytest.mark.parametrize('plane, position, minutes, new', [
+        (100000, (383, -120), 60, False),
+        (100000, (700, -120), 60, True),
+        (101000, (383, -120), 60, True),
+        (100000, (383, -120), 24 * 60, True)])
+    def test_another_one(self, plane, position, minutes, new):
+        record = self.record((0, 'left', 100000, (383.2, -127.8)))
+        assert record.is_new(plane, position, now=self.NOW + minutes * 60) is new
+
+
 class TestReaction:
     def test_catch(self, config):
         main = Catcher(config, '猎燃狂鲨', ['missed', 'caught'])

@@ -117,6 +117,15 @@ def shop_cn(text):
     return text
 
 
+def _price_amount(text):
+    """
+    Returns:
+        re.Match | None: The first amount of a price, see parse_price()
+    """
+    text = next((token for token in shop_cn(text).replace(',', '').split() if re.search(r'\d', token)), '')
+    return re.search(AMOUNT, text)
+
+
 def parse_price(text):
     """
     Args:
@@ -126,14 +135,21 @@ def parse_price(text):
     Returns:
         int: The price, 0 if free, -1 without a number
     """
-    text = shop_cn(text)
-    if '免费' in text:
+    if '免费' in shop_cn(text):
         return 0
-    text = next((token for token in text.replace(',', '').split() if re.search(r'\d', token)), '')
-    res = re.search(AMOUNT, text)
+    res = _price_amount(text)
     if not res:
         return -1
     return int(round(float(res.group(1)) * scale(res.group(2))))
+
+
+def price_step(text):
+    """
+    Returns:
+        int: How much a price as shown may leave out: 1000 for 2.9万, 1 (nothing) for 29700
+    """
+    res = _price_amount(text)
+    return max(scale(res.group(2)) // 10 ** len(res.group(1).partition('.')[2]), 1) if res else 1
 
 
 def parse_limit(text):

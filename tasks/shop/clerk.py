@@ -27,7 +27,7 @@ from tasks.shop.memory import is_refreshed
 from tasks.shop.planner import (
     FILTER_DEFAULT, GACHA, NextStock, Offer, coins_above, filter_wanted, goods_class, plan_purchase, plan_reasons,
     still_short)
-from tasks.shop.ui import PLACE_ERROR, PriceOcr, ShopCard, ShopUI, parse_price, same_goods, shop_offers
+from tasks.shop.ui import PLACE_ERROR, PriceOcr, ShopCard, ShopUI, parse_price, price_step, same_goods, shop_offers
 
 
 @dataclass
@@ -276,15 +276,21 @@ class ShopClerk(ShopUI):
                 return
             self.click_interval(dialog.close, interval=2)
 
-    def shop_dialog_price(self, dialog):
+    def shop_dialog_price(self, dialog, price=None):
         """
+        Args:
+            price (int | None): What it should be. Shortened, the button drops the rest (2027-01-01: 99 cards for 29700
+                showed 2.9万, and 59.4万 struck through): a shown price that holds this one is this one
+
         Returns:
             int: The price on the buy button, -1 if not read. The texts of the button from the left: the currency
                 icon reads as nothing or a leading 0 / O, a discount adds the struck-through price after the price
                 (闪亮奇珍: [coin] 3000 30万 | 购买), the first number is the price
         """
         results = sorted(dialog.price.detect_and_ocr(self.device.image), key=lambda r: r.box[0])
-        return parse_price(' '.join(r.ocr_text for r in results))
+        text = ' '.join(r.ocr_text for r in results)
+        shown = parse_price(text)
+        return price if price is not None and shown <= price < shown + price_step(text) else shown
 
     def shop_dialog_quantity(self, dialog, goods, count):
         """
@@ -301,7 +307,7 @@ class ShopClerk(ShopUI):
         quantity = price = 0
         for _ in self.loop(skip_first=False, timeout=(2, 4)):
             quantity = dialog.quantity.ocr_single_line(self.device.image)
-            price = self.shop_dialog_price(dialog)
+            price = self.shop_dialog_price(dialog, price=goods.price * quantity)
             if 0 < quantity <= count and price == goods.price * quantity:
                 if quantity < count:
                     # the game allows less: the limit or the currency is lower than read
