@@ -184,3 +184,27 @@ def test_a_pillar_that_was_pressed_instead_of_a_tablet_is_put_back(lang, others,
         set_game_lang(before)
     # It is down now, and is raised again from there
     assert toggled == ([(pillar, False)] if back else [])
+
+
+@pytest.mark.parametrize('before, after, word, slid', [
+    # 10215 JP 12-31 21:41: the row that is left is that of the pillar, whatever it was taken for
+    (2, 1, T, True), (2, 2, T, False), (2, 2, None, False), (1, 0, None, True), (1, 1, P, False),
+    # CN has words that tell
+    (0, 0, T, False), (0, 0, None, True),
+])
+def test_one_row_less_is_that_of_the_tablet_that_slid(monkeypatch, before, after, word, slid):
+    from tasks.explore.minigames import runner
+
+    board = monument.MonumentSquare(SimpleNamespace(
+        _mg_settle=lambda seconds: None, loop=lambda **kw: range(4), is_in_main=lambda: True,
+        device=SimpleNamespace(image=None)), minigame_spec(20385))
+    board._active = lambda: True
+    board.same_rows = before
+
+    def look(image, keywords):
+        if after:
+            board.same_rows = after
+        return word and (word, None)
+
+    monkeypatch.setattr(runner, 'find_safe_interact_row', look)
+    assert board._check_slide({'box_pos': (0., 0., 0.), 'to_pos': (3., 0., 0.)}) is slid

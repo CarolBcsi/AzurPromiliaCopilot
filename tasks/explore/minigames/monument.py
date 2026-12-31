@@ -41,7 +41,7 @@ OUTLINE_HUD = ((1080, 120, 1190, 330), (200, 220, 330, 330), (925, 355, 1015, 44
 OUTLINE_ROWS, OUTLINE_ROW_Y = (722, 1000), 364
 # So long a piece of an upright line is the side of a tablet. The sides of a pillar lean, none had one on 120 pictures
 OUTLINE_SIDE = 41
-OUTLINE_LEAST = 80
+OUTLINE_LEAST, OUTLINE_PIECE = 100, 25
 # Area of a line, two px wider than it is, by its width and height: 3.0 to 4.8 on 119 pieces of outlines, flowers and
 # what else is white in a scene mostly have more
 OUTLINE_THIN = 6
@@ -104,10 +104,10 @@ def outlined_object(image, count=1):
                         np.ones((OUTLINE_SIDE, 1), np.uint8)).any():
         return PUSH[0]
     parts = cv2.connectedComponentsWithStats(cv2.dilate(white, np.ones((3, 3), np.uint8)))[2][1:]
-    if any(max(wide, high) >= OUTLINE_LEAST and area <= OUTLINE_THIN * (wide + high)
-           for _, _, wide, high, area in parts.tolist()):
-        return PRESS[0]
-    return None
+    # The buttons cut it to pieces
+    length = sum(max(wide, high) for _, _, wide, high, area in parts.tolist()
+                 if max(wide, high) >= OUTLINE_PIECE and area <= OUTLINE_THIN * (wide + high))
+    return PRESS[0] if length >= OUTLINE_LEAST else None
 
 
 def pillar_up(image):
@@ -384,11 +384,14 @@ class MonumentSquare:
         self.tablets = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021480)]
         self.floor = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021490, 6021500)]
         self.solved = 0
+        # Rows of JP on the last look that are the same for tablets and pillars
+        self.same_rows = 0
         # The fixed enemy group by the board was beaten in this run.
         self.quiet = False
 
     def _which_actions(self, count):
         """The words of `count` rows 押す, action_rows.ActionRows.push_or_press"""
+        self.same_rows = count
         fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
         if fix.position is None or not fix.local or fix.plane != self.spec.plane:
             return [None] * count
@@ -1098,10 +1101,12 @@ class MonumentSquare:
         if on_goal:
             self.solved += 1
         verified = 0
+        rows = self.same_rows
         for _ in self.ui.loop(skip_first=False, timeout=3.5):
             if not self.ui.is_in_main():
                 verified = 0
                 continue
+            self.same_rows = 0
             if not self._active():
                 # On the last push the counter may disappear before the reader sees N/N.
                 # This only permits looking for the board's own reward at its exact position.
@@ -1111,6 +1116,10 @@ class MonumentSquare:
                 ok = count == (self.solved, len(self.goals))
             else:
                 ok = find_safe_interact_row(self.ui.device.image, keywords=PUSH) is None
+                if rows:
+                    # Whose row is left does not matter: she has not moved, so one less is that of the tablet. 10215 JP
+                    # 12-31 21:41: that of the pillar was taken for the tablet that had slid away
+                    ok = self.same_rows < rows
             verified = verified + 1 if ok else 0
             if verified >= 2:
                 return True
