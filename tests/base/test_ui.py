@@ -257,7 +257,7 @@ class TestActivityEntry:
 
     @pytest.fixture
     def world(self, clock, monkeypatch):
-        def build(gift=False, menu_opens=True, bars=(), leaves=True, back=False):
+        def build(gift=False, opens=True, bars=(), leaves=True, back=False):
             screen = set(self.WORLD) | ({'MAIN_GOTO_ACTIVITY'} if gift else set())
             device = GuardDevice(clock)
             main = UI(Config('template'), device=device)
@@ -272,7 +272,7 @@ class TestActivityEntry:
                     new = self.MENU
                 elif name == 'MENU_CLOSE':
                     new = self.WORLD
-                elif name == 'MAIN_GOTO_ACTIVITY' and name in screen or name == 'MENU_GOTO_ACTIVITY' and menu_opens:
+                elif opens and (name == 'MENU_GOTO_ACTIVITY' or name == 'MAIN_GOTO_ACTIVITY' and name in screen):
                     new = {'ACTIVITY_CHECK'}
                 else:
                     return
@@ -317,9 +317,17 @@ class TestActivityEntry:
 
     @pytest.mark.parametrize('bars', [(), (1,)])
     def test_the_menu_entry_is_shut_too(self, world, bars):
+        """No gift icon and a shut entry: two signs of a fight, also where no bar was seen"""
+        main, taps = world(opens=False, bars=bars)
+        with pytest.raises(FieldCombatBlockedError):
+            main.ui_goto(page_activity)
+        assert 1 < taps().count('MENU_GOTO_ACTIVITY') <= 4 and page_main.parent is None
+
+    @pytest.mark.parametrize('bars', [(), (1,)])
+    def test_the_gift_icon_does_not_answer(self, world, bars):
         """A fight is named, and the rescue skipped, only where one was seen"""
-        main, taps = world(menu_opens=False, bars=bars)
+        main, taps = world(gift=True, opens=False, bars=bars)
         with pytest.raises(GameStuckError) as error:
             main.ui_goto(page_activity)
         assert isinstance(error.value, FieldCombatBlockedError) == bool(bars)
-        assert 1 < taps().count('MENU_GOTO_ACTIVITY') <= 4 and page_main.parent is None
+        assert set(taps()) == {'MAIN_GOTO_ACTIVITY'}

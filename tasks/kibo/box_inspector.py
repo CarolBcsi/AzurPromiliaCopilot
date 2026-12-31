@@ -544,8 +544,8 @@ def kibo_parse_stat_grade(text: str) -> str:
 def kibo_parse_name_level(texts: list[str]) -> tuple[str, int]:
     """
     Parse (species_name, level) from OCR lines in `OCR_KIBO_NAME_LVL` (e.g. ['菜鸡', '50/60']). The level is 0 if its
-    limit does not stand clearly beside it, or if it is 10/100, which is also a 100/100 without its last zero, see
-    kibo_level_again().
+    limit does not stand clearly beside it, or if it is 10/100 or 10/10, which are also a 100/100 without its last
+    zeros, see kibo_level_again().
     """
     lines = [str(raw or '').strip() for raw in texts]
     # Figures behind the name belong to the level, but not those of a name the player gave: ['迅狼2', '7/90']
@@ -556,7 +556,7 @@ def kibo_parse_name_level(texts: list[str]) -> tuple[str, int]:
         m = _LEVEL_RE.search(line)
         if m:
             level = int(m.group(1)) if 0 < int(m.group(1)) <= int(m.group(2)) else 0
-            if m.groups() == ('10', '100'):
+            if m.groups() in (('10', '100'), ('10', '10')):
                 level = 0
             line = line[:m.start()].strip()
         elif not apart or not re.search(r'\D', line.replace('/', '')):

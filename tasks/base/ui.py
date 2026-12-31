@@ -250,7 +250,8 @@ class UI(RescueHandler):
                         # shut after a fight that looked over (12-22 00:01: the enemies came back off screen)
                         if menu_attempts > 8:
                             Page.clear_connection()
-                            if fight:
+                            # No gift icon and a shut entry in the menu are two signs of a fight, bars or not
+                            if fight or by_menu:
                                 raise FieldCombatBlockedError(f'Menu entry still blocked on the way to {destination}')
                             # No fight was seen: the rescue may help, it needs no restart
                             raise GameStuckError(f'Entry did not open on the way to {destination}, no fight seen')
