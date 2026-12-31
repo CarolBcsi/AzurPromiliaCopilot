@@ -9,7 +9,8 @@ from assets.map.control.asset import MOUNT_ROULETTE_CHECK
 from module.base.button import get_button
 from module.exception import FieldCombatBlockedError, GameNotRunningError, GameStuckError
 from module.ocr.ocr import Ocr
-from tasks.base.page import Page, page_commission, page_home, page_main, page_menu, page_quest, page_team
+from tasks.base.page import (
+    Page, page_activity, page_commission, page_home, page_main, page_menu, page_quest, page_shop, page_team)
 from tasks.base.rescue import RescueHandler
 
 # Seconds before the X or the return arrow of a page over the world is tapped again, if that page still shows: the loop
@@ -238,7 +239,9 @@ class UI(RescueHandler):
                 if page.parent is None or page.check_button is None:
                     continue
                 if self.ui_page_appear(page, interval=self._switch_interval(page)):
-                    if page is page_menu and page.parent in (page_home, page_commission, page_team):
+                    activity = page is page_main and page.parent is page_activity
+                    if activity or (page is page_menu and page.parent in (
+                            page_home, page_commission, page_team, page_shop, page_activity)):
                         menu_attempts += 1
                         # Field combat can block these entries while the menu itself still opens.
                         # After two unanswered taps, check the world before retrying; once more if the entry stays
@@ -248,13 +251,19 @@ class UI(RescueHandler):
                             raise FieldCombatBlockedError(f'Menu entry still blocked on the way to {destination}')
                         if menu_attempts in (3, 6):
                             logger.warning(f'Menu entry {page.parent} did not open, checking field combat')
+                            from tasks.combat.enemy import enemy_bars
+                            check_enemies = page.parent in (page_shop, page_activity)
                             self.ui_goto(page_main)
-                            if not self.ui_leave_combat():
+                            if (not check_enemies or enemy_bars(self.device.image)) and not self.ui_leave_combat():
                                 Page.clear_connection()
                                 raise FieldCombatBlockedError(f'Field combat blocked navigation to {destination}')
                             # Nested navigation (including a revive) resets the shared page graph.
                             Page.init_connection(destination)
                             self.interval_clear(list(Page.iter_check_buttons()))
+                            clicked = True
+                            break
+                        if activity and not self.appear(MAIN_GOTO_ACTIVITY):
+                            # The gift icon disappears in combat. Wait for the next check without a blind tap.
                             clicked = True
                             break
                     logger.info(f'Page switch: {page} -> {page.parent}')
