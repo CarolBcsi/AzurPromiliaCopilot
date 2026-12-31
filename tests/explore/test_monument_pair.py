@@ -200,3 +200,19 @@ def test_from_below_the_edge_one_hop_leads_to_the_corner(monkeypatch, needed):
     ui.up[FIRST[:2]] = ui.up[SECOND[:2]] = False
     assert board._toggle(SECOND) is (needed == 1)
     assert ui.hops == 1 and ui.pressed == ([SECOND[:2]] if needed == 1 else [])
+
+
+@pytest.mark.parametrize('ignored, moved, count', [(1, 0, 2), (9, 0, 2), (9, .5, 1), (0, 0, 1)])
+def test_a_walk_without_a_step_is_tried_once_more(ignored, moved, count):
+    # 12-31 22:57:14 on JP: the game waited for its server and did not take the stick
+    walks = []
+
+    def walk(_plane, point, **_kw):
+        walks.append(point)
+        x, z = ui.minimap.position
+        ui.minimap.position = (x + moved, z) if len(walks) <= ignored else point[:2]
+        return len(walks) > ignored
+
+    ui = SimpleNamespace(minimap=SimpleNamespace(position=(126.36, 277.68)), _mg_move_to=walk, is_in_main=lambda: True)
+    assert _board(ui)._walk((126., 278.7, 187.665)) is (ignored < 2)
+    assert len(walks) == count

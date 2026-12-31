@@ -546,8 +546,19 @@ class MonumentSquare:
         dist = math.dist(here, point[:2]) if here is not None else 20.0
         if dist > 8:
             self.ui._mg_move_to(self.spec.plane, point, threshold=2.4, speed='run', allow_fly=False, timeout=12)
-        return self.ui._mg_move_to(self.spec.plane, point, threshold=threshold, speed='walk',
-                                   allow_fly=False, timeout=10)
+            here = self.ui.minimap.position
+        for again in (True, False):
+            if self.ui._mg_move_to(self.spec.plane, point, threshold=threshold, speed='walk', allow_fly=False,
+                                   timeout=10):
+                return True
+            # 10215 JP 12-31 22:57:14: after a press the game waited 2 s for its server, four chicks over her, and took
+            # neither touch of the stick. Not a step was made, so no obstacle is known: once more
+            now = self.ui.minimap.position
+            if not again or here is None or now is None or math.dist(here, now) > .2:
+                return False
+            if not self.ui.is_in_main() or not self._active():
+                return False
+            logger.info(f'T13 pl={self.spec.id}: not a step from {now}, walking again')
 
     def _step_closer(self, step):
         """Close the last ~0.35 m without waiting for a slow video frame to release the stick."""
