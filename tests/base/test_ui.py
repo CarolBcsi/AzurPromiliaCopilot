@@ -7,10 +7,11 @@ from alasio.testing.screenshot import image
 from assets.base.page.asset import MAIN_CHAT, MAIN_GOTO_ACTIVITY, MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
 from module.base.button import get_button
 from module.config.config import Config
-from tasks.base.page import page_main, page_menu, page_quest
+from module.exception import FieldCombatBlockedError, GameStuckError
+from tasks.base.page import page_activity, page_main, page_menu, page_quest
 from tasks.base.ui import CLOSE_AGAIN, UI
 from tasks.login.login import Login
-from tests.sim import GuardDevice, SimDevice
+from tests.sim import GuardDevice, SimDevice, shows
 
 
 class TestPage:
@@ -247,3 +248,86 @@ class TestDeafCloud:
         device.recover_input_stream = recover
         UI(Config('template'), device=device).ui_goto(page_quest)
         assert not results and len(device.clicks) == 7
+
+
+class TestActivityEntry:
+    """The gift icon of the world is gone in a fight, and for other reasons: then 活跃 of the menu opens the page"""
+
+    WORLD, MENU = {'MAIN_GOTO_MENU'}, {'MENU_CHECK', 'MENU_CLOSE'}
+
+    @pytest.fixture
+    def world(self, clock, monkeypatch):
+        def build(gift=False, opens=True, bars=(), leaves=True, back=False):
+            screen = set(self.WORLD) | ({'MAIN_GOTO_ACTIVITY'} if gift else set())
+            device = GuardDevice(clock)
+            main = UI(Config('template'), device=device)
+            shows(main, screen)
+            main.is_in_main = lambda interval=0: main.appear(MAIN_GOTO_MENU, interval=interval)
+            main.ui_additional = main.ui_rescue = lambda: False
+            main.fights = 0
+
+            def on_click(button):
+                name = str(button)
+                if name == 'MAIN_GOTO_MENU':
+                    new = self.MENU
+                elif name == 'MENU_CLOSE':
+                    new = self.WORLD
+                elif opens and (name == 'MENU_GOTO_ACTIVITY' or name == 'MAIN_GOTO_ACTIVITY' and name in screen):
+                    new = {'ACTIVITY_CHECK'}
+                else:
+                    return
+                screen.clear()
+                screen.update(new)
+
+            def leave():
+                main.fights += 1
+                if back:
+                    screen.add('MAIN_GOTO_ACTIVITY')
+                return leaves
+            device.on_click = on_click
+            main.ui_leave_combat = leave
+            monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, **kwargs: list(bars))
+            return main, lambda: [button.name for button in device.clicks]
+        return build
+
+    def test_gift_icon(self, world):
+        main, taps = world(gift=True)
+        main.ui_goto(page_activity)
+        assert taps() == ['MAIN_GOTO_ACTIVITY']
+
+    def test_no_gift_icon_and_no_fight(self, world):
+        main, taps = world()
+        main.ui_goto(page_activity)
+        assert (taps(), main.fights) == (['MAIN_GOTO_MENU', 'MENU_GOTO_ACTIVITY'], 0)
+
+    def test_after_a_fight(self, world):
+        # The icon is back, or it stays away
+        main, taps = world(bars=[1], back=True)
+        main.ui_goto(page_activity)
+        assert (taps(), main.fights) == (['MAIN_GOTO_ACTIVITY'], 1)
+        main, taps = world(bars=[1])
+        main.ui_goto(page_activity)
+        assert (taps(), main.fights) == (['MAIN_GOTO_MENU', 'MENU_GOTO_ACTIVITY'], 1)
+
+    def test_a_fight_that_stays(self, world):
+        main, taps = world(bars=[1], leaves=False)
+        with pytest.raises(FieldCombatBlockedError):
+            main.ui_goto(page_activity)
+        assert (taps(), main.fights) == ([], 1)
+
+    @pytest.mark.parametrize('bars', [(), (1,)])
+    def test_the_menu_entry_is_shut_too(self, world, bars):
+        """No gift icon and a shut entry: two signs of a fight, also where no bar was seen"""
+        main, taps = world(opens=False, bars=bars)
+        with pytest.raises(FieldCombatBlockedError):
+            main.ui_goto(page_activity)
+        assert 1 < taps().count('MENU_GOTO_ACTIVITY') <= 4 and page_main.parent is None
+
+    @pytest.mark.parametrize('bars', [(), (1,)])
+    def test_the_gift_icon_does_not_answer(self, world, bars):
+        """A fight is named, and the rescue skipped, only where one was seen"""
+        main, taps = world(gift=True, opens=False, bars=bars)
+        with pytest.raises(GameStuckError) as error:
+            main.ui_goto(page_activity)
+        assert isinstance(error.value, FieldCombatBlockedError) == bool(bars)
+        assert set(taps()) == {'MAIN_GOTO_ACTIVITY'}
