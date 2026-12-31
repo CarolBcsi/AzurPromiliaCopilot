@@ -25,6 +25,7 @@ from tasks.kibo.box_inspector import (
     UNKNOWN_PILL,
     KiboBoxInspector,
     box_occupied_slots,
+    kibo_affinity,
     kibo_factor_chips,
     kibo_factor_list,
     kibo_factor_names,
@@ -467,7 +468,7 @@ class SimBox(KiboBoxInspector):
 
 
 def plain(**changes):
-    base = dict(species_id=500001, species_name='迅狼', genes=['勇敢·普通'], level=2,
+    base = dict(species_id=500001, species_name='迅狼', genes=['勇敢·普通'], level=2, affinity=1,
                 stats={k: 'C' for k in ('hp', 'atk', 'def', 'mdef', 'crit', 'spd')})
     return KiboRecord(**{**base, **changes})
 
@@ -676,6 +677,14 @@ class TestRelease:
         assert self.release(main, [(0, 0), (0, 1), (0, 2)]) == 2 and main.release_state == 'released'
         assert sorted(main.device.kibo) == [(0, 0)]
 
+    @pytest.mark.parametrize('affinity', [0, 2])
+    def test_affinity_on_the_panel(self, box, affinity):
+        """Patted after it was read for the list, or not read now: it is not selected, and nothing else goes instead"""
+        main = box({**self.ROW, (0, 0): [plain(), plain(affinity=affinity)]})
+        main.releases = True
+        self.release(main, [(0, 0), (0, 1), (0, 2)])
+        assert (0, 0) in main.device.kibo
+
     def test_a_question_about_a_kibo_ends_the_release(self, box):
         """It was taken for an ordinary one, and so were the others"""
         for asks in ([(0, 0)], [(0, 1)], [(0, 2)]):
@@ -806,6 +815,28 @@ class TestFrames:
     def test_gold_crowns_of_the_slots(self, main: UI):
         crowns = [(r, c) for r in range(5) for c in range(6) if kibo_slot_has_crown(main.device.image, r, c)]
         assert crowns == [(0, 3), (0, 4), (0, 5), *((1, c) for c in range(6))]
+
+
+class TestAffinity:
+    PANELS = {
+        'kibo/box_bronze_crown': 1, 'kibo/box_factor_list': 10, 'kibo/box_factor_new': 1, 'kibo/box_grade_ss': 1,
+        'kibo/box_last_row': 8, 'kibo/box_locks': 1, 'kibo/jp_box': 8, 'kibo/jp_box_renamed': 9,
+        'kibo/jp_box_special_unlocked': 1, 'kibo/jp_release_selected': 1, 'kibo/release_empty_slots': 1,
+        'kibo_grow/box_mutation': 4, 'grow/kibo_box': 2}
+
+    @pytest.mark.parametrize('frame', PANELS)
+    def test_the_clover(self, frame):
+        page = image_load(collection(f'{frame}.webp'))
+        assert kibo_affinity(page) == self.PANELS[frame]
+        # Fading in: the same or nothing
+        for light in (0.4, 0.6, 0.8):
+            assert kibo_affinity((page * light).astype('uint8')) in (0, self.PANELS[frame])
+
+    @pytest.mark.parametrize('frame', ['grow/gear_tab_fading', 'grow/team_kibo', 'grow/team_kibo_bright',
+                                       'kibo/release_page', 'kibo_grow/jp_feed_special'])
+    def test_no_clover(self, frame):
+        """Grass is green as well"""
+        assert kibo_affinity(image_load(collection(f'{frame}.webp'))) == 0
 
 
 class TestReleasePage:

@@ -58,7 +58,8 @@ def own_factor(monkeypatch):
 
 
 def bug(score=4864, col=1, **kwargs):
-    data = dict(name='小浮蝶', level=1, stats=dict(GRADES), genes=list(GENES), gold=1, reads=2, marked=int(time.time()))
+    data = dict(name='小浮蝶', level=1, stats=dict(GRADES), genes=list(GENES), gold=1, reads=2, marked=int(time.time()),
+                affinity=1)
     data.update(kwargs)
     return BoxKibo(house=3, row=0, col=col, score=score, species_id=BUG.id, **data)
 

@@ -18,7 +18,8 @@ IO = KiboSpecies.find('黄羽阿尔比').id
 
 def kibo(col=0, row=0, house=1, species=BIRD, grade='D', genes=('胆识·普通',), **kwargs):
     stats = {**{key: grade for key in GRADES}, **kwargs.pop('stats', {})}
-    data = dict(score=4000 + col, level=1, reads=2, marked=1, name=KiboSpecies.instances[species].cn, genes=list(genes))
+    data = dict(score=4000 + col, level=1, affinity=1, reads=2, marked=1,
+                name=KiboSpecies.instances[species].cn, genes=list(genes))
     data.update(kwargs)
     return BoxKibo(house=house, row=row, col=col, species_id=species, stats=stats, **data)
 
@@ -302,6 +303,20 @@ class TestRelease:
         assert release_plan(rows, self.ON, families=[BIRD]).go == []
         assert release_plan(rows, ReleasePolicy(mode='always', keep_species=frozenset([BIRD]))).go == []
         assert len(release_plan(rows, ReleasePolicy(mode='always', keep_count=1, per_run=2)).go) == 2
+
+    def test_affinity(self, tmp_path):
+        """A kibo somebody fought with or patted stays, whatever the settings. One not read is on the first list only"""
+        rows = judged(tmp_path, [kibo(i) for i in range(5)] + [kibo(5, affinity=2), kibo(6, affinity=0)]).kibo
+        plan = release_plan(rows, replace(self.ON, grade_ceiling='S', keep_count=1, keep_partners='planned'))
+        assert rows[5] not in plan.go and '亲和 Lv.2' in plan.stay[rows[5].slot]
+        assert rows[6] not in plan.go and '亲和' in plan.stay[rows[6].slot]
+        first = release_plan(rows, replace(self.ON, keep_count=1), reads=1, marked=False)
+        assert rows[5] not in first.go and rows[6] in first.go
+
+    def test_affinity_does_not_go_down(self):
+        assert kibo(0, affinity=1).marks_of(kibo(0, affinity=3)).affinity == 3
+        assert kibo(0, affinity=0).marks_of(kibo(0, affinity=3)).affinity == 0
+        assert kibo(0, affinity=1).marks_of(kibo(0, affinity=3, score=4999)).affinity == 1
 
 
 class TestPartnersKept:

@@ -121,6 +121,8 @@ class KiboRecord:
     genes: List[str] = field(default_factory=list)
     # 0 if it was not read
     level: int = 0
+    # 亲和 Lv., the number on the clover. 0 if it was not read. Above 1 somebody fought with it or patted it
+    affinity: int = 0
     slot_index: int = 0
     # Factor chips in gold, known by their colour even when a name was not read
     has_gold_factor: int = 0
@@ -649,6 +651,9 @@ def evaluate_kibo(
     # 2. Nothing is judged by a panel that was not read
     if kibo.unread:
         return KeepDecision(keep=True, lock=False, reasons=(f'unread:{",".join(kibo.unread)}',), never_release=True)
+
+    if kibo.affinity > 1:
+        return KeepDecision(keep=True, lock=False, reasons=(f'policy:affinity:{kibo.affinity}',), never_release=True)
 
     # 3. Purple factors stay whatever else the kibo carries (KiboBox.KeepPurpleGenes)
     purple_count = sum(1 for g in parsed_genes if g.grade == 'purple')

@@ -26,7 +26,7 @@ PLENTY = 100000
 def kibo(col, grades='CCCCCC', species=IO, **kwargs):
     """`grades` of 攻击, 暴击率, 超限强度, 生命, 防御, 破韧值"""
     stats = dict(zip(('atk', 'crit', 'spd', 'hp', 'def', 'mdef'), grades))
-    data = dict(score=4000 + col, level=5, reads=2, marked=int(time.time()), genes=['胆识·普通'],
+    data = dict(score=4000 + col, level=5, affinity=1, reads=2, marked=int(time.time()), genes=['胆识·普通'],
                 name=KiboSpecies.instances[species].cn)
     data.update(kwargs)
     return BoxKibo(house=1, row=0, col=col, species_id=species, stats=stats, **data)
@@ -114,7 +114,8 @@ class TestPartner:
         dict(unread=['factors']), dict(level=0, unread=['level']),
         dict(genes=[]), dict(genes=['开朗·优良']), dict(genes=['好战·卓越']),
         dict(genes=['全能']), dict(marked=0), dict(marked=int(time.time()) - 86400), dict(score=4000),
-        dict(species=KiboSpecies.find('小黑小白').id), dict(sign='装扮'), dict(sign='标记')])
+        dict(species=KiboSpecies.find('小黑小白').id), dict(sign='装扮'), dict(sign='标记'),
+        dict(affinity=2), dict(affinity=0)])
     def test_never(self, change):
         assert partner_stays(kibo(1, 'ACCCCC'), main(), RULES) == ''
         assert partner_stays(kibo(1, 'ACCCCC', **change), main(), RULES)
