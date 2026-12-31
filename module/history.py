@@ -43,7 +43,7 @@ AMOUNTS = {
     'crystal': ('Dashboard', 'Crystal'),
 }
 # Those that may be a lower bound, their group says so in AtLeast
-BOUNDS = ('coin',)
+BOUNDS = ('uni', 'coin')
 # Where things stand: the day keeps the last value
 LEVELS = {
     'daily': ('Dashboard', 'DailyActivity'),
@@ -54,6 +54,23 @@ LEVELS = {
     'box': ('Dashboard', 'KiboBoxFill'),
     'sale': ('Dashboard', 'HomeSaleWeek'),
 }
+
+
+def is_bound(name, value, least=None):
+    """
+    Args:
+        name (str): Of AMOUNTS
+        value (int):
+        least (bool | None): What was noted with the value, None for a row of an older version
+
+    Returns:
+        bool: If there are at least `value`, not just as many
+    """
+    if name == 'uni':
+        # 1m of the bag was noted as 1000000 like a whole number by older versions
+        return bool(least) or value >= 1_000_000 and value % 1_000_000 == 0
+    # Coins were always a bound before 0.4.79
+    return name in BOUNDS and least is not False
 
 
 def day_start(day):
@@ -196,7 +213,7 @@ class DayHistory:
                 continue
             if name in AMOUNTS and not value:
                 continue
-            least = name in BOUNDS and bool(self.config.cross_get(*key, 'AtLeast'))
+            least = name in BOUNDS and is_bound(name, value, bool(self.config.cross_get(*key, 'AtLeast')))
             last[name] = [value, time.isoformat(), least]
             if time < start:
                 continue
@@ -206,11 +223,10 @@ class DayHistory:
                     fresh = before is not None and _time(before[1]) >= start - timedelta(days=1)
                     row['amount'][name] = [before[0] if fresh else value, value]
                     if name in BOUNDS:
-                        # A row written before 0.4.79 does not tell, the number was a bound then
-                        row['least'][name] = [before[2] if len(before) > 2 else True] * 2 if fresh else [least] * 2
+                        row['least'][name] = [is_bound(name, *before[::2]) if fresh else least] * 2
                 row['amount'][name][1] = value
                 if name in BOUNDS:
-                    row['least'].setdefault(name, [True, True])[1] = least
+                    row['least'].setdefault(name, [is_bound(name, row['amount'][name][0])] * 2)[1] = least
                 continue
             base = self._counter_base(before, start, week, update)
             gain = value if base is not None and value < base else value - (value if base is None else base)

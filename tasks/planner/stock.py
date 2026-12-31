@@ -13,10 +13,10 @@ from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
 from tasks.base.page import page_bag
-from tasks.base.ui import UI
 from tasks.grow.keywords import ExpItem, RuneBox, RuneRecipe, TalentRune
 from tasks.item.icon import SCALE_BAG, ItemIcon, item_find_grid, item_icon
 from tasks.item.keywords import Item
+from tasks.item.tip import ItemTip
 from tasks.planner.model import EXP, FRUIT, UNI, item_key
 
 # The viewport of the 道具 grid in 背包 ends at y=666; cells below clip their count bar (y=661..685)
@@ -68,6 +68,11 @@ class OcrBagUni(Ocr):
 # Selected item title on the right detail panel of 背包 (e.g. '高级星赐启辉礼盒')
 OCR_BAG_DETAIL_TITLE = Ocr((940, 222, 1210, 260), name='OCR_BAG_DETAIL_TITLE')
 OCR_BAG_UNI = OcrBagUni((1075, 24, 1180, 54), name='OCR_BAG_UNI')
+# The coin at the left end of the pill, it opens the tip of 尤尼
+BAG_UNI = ClickButton((1050, 26, 1072, 50), name='BAG_UNI')
+# From here on the pill is abbreviated, the rest is cut off, and says only how many there are at least: '1m' for
+# 1,254,560. The board of 家园 cuts too: 15m with 15,597,842 coins (12-31)
+UNI_ABBREVIATED = 1_000_000
 
 
 def resolve_rune_box(title):
@@ -171,7 +176,34 @@ def stock_scan_items(bills):
     return list(seen.values())
 
 
-class PlannerStock(UI):
+class BagUni(ItemTip):
+    def bag_uni_read(self, skip_first_screenshot=True):
+        """
+        尤尼 owned. The pill at the top says 1m from a million on, then the tip behind it is opened for the whole
+        number.
+
+        Returns:
+            tuple[int, bool]: The count, 0 if not readable, and if it is only a lower bound
+
+        Pages:
+            in: page_bag
+        """
+        uni = 0
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=3):
+            # The pill fades in with the page
+            uni = OCR_BAG_UNI.ocr_single_line(self.device.image)
+            if uni:
+                break
+        if uni < UNI_ABBREVIATED:
+            return uni, False
+        exact = self.tip_count(BAG_UNI, '尤尼')
+        if uni <= exact < uni + UNI_ABBREVIATED:
+            return exact, False
+        logger.info(f'尤尼: at least {uni}, the tip says {exact}')
+        return uni, True
+
+
+class PlannerStock(BagUni):
     def bag_counts(self, items):
         """
         Args:
@@ -309,11 +341,7 @@ class PlannerStock(UI):
             counts, full = self.bag_scan_boxes()
         BAG_SUB_TAB.set('material', main=self)
         self.wait_until_stable(BAG_GRID)
-        uni = 0
-        for _ in self.loop(timeout=3):
-            uni = OCR_BAG_UNI.ocr_single_line(self.device.image)
-            if uni:
-                break
+        uni, _ = self.bag_uni_read()
         by_id = {exp.item_keyword.id: exp.item_keyword for exp in ExpItem.instances.values()}
         for item in extra_items:
             if item.id not in by_id and RuneBox.find_or_none(item.id) is None:

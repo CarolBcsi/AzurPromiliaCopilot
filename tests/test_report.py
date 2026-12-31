@@ -410,6 +410,25 @@ class TestReport:
         # From the next day on both ends are known
         assert '闪亮的硬币 +2,754,103（现有 18,233,103）' in day(24, 18233103, False)[0]
 
+    def test_uni_above_a_million(self, account):
+        account.config.get_all_tasks = lambda: []
+
+        def day(hours, uni, least=False):
+            account.set(NOON + timedelta(hours=hours), Uni=uni)
+            account.config.cross_set('Dashboard', 'Uni', 'AtLeast', least)
+            account.done(NOON + timedelta(hours=hours))
+            return self._report(account, now=NOON + timedelta(hours=hours))[1]
+
+        # Noted as a whole number by an older version, though the bag said 1m: the difference to it is none either
+        assert '收支：尤尼 至少 1,000,000\n' in day(0, 1000000)
+        assert '收支：尤尼 现有 1,235,260\n' in day(1, 1235260)
+        assert '收支：尤尼 +64,740（现有 1,300,000）\n' in day(24, 1300000)
+        assert '收支：尤尼 至少 2,000,000\n' in day(25, 2000000, True)
+        row = {'day': '2026-12-22', 'amount': {'uni': [1000000, 1235260]}, 'least': {'uni': [False, False]}}
+        row = {**account.history.today(NOON), **row}
+        lines = '\n'.join(report(account.config, row, 'zh-CN', folder=account.folder, now=NOON)[1])
+        assert '尤尼 现有 1,235,260' in lines
+
     def test_home_coins_of_an_older_version(self, account):
         account.config.get_all_tasks = lambda: []
         row = {**account.history.today(NOON), 'amount': {'coin': [12000000, 15000000], 'uni': [1, 3]}}

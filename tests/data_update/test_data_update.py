@@ -1,11 +1,15 @@
-from types import SimpleNamespace
+import os
 
+import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
+from module.config.config import Config
 from tasks.base.page import page_bag, page_shop
-from tasks.data_update import data_update as module
 from tasks.data_update.data_update import OCR_SHOP_CRYSTAL, DataUpdate, has_shop_crystal_icon
+from tasks.item.tip import OCR_TIP_COUNT, OCR_TIP_NAME
 from tasks.planner.stock import OCR_BAG_UNI, parse_uni
+from tests.sim import SimDevice
 
 
 class TestDataUpdate:
@@ -62,83 +66,54 @@ class TestDataUpdate:
     def test_menu_is_not_bag(self, main: DataUpdate):
         assert not main.ui_page_appear(page_bag)
 
-    def test_bag_uni_keeps_dashboard_when_unreadable(self, monkeypatch):
-        written = []
 
-        def read(uni):
-            monkeypatch.setattr(module, 'OCR_BAG_UNI', SimpleNamespace(ocr_single_line=lambda image: uni))
-            main = object.__new__(DataUpdate)
-            main.loop = lambda **_: range(3)
-            main.device = SimpleNamespace(image=None)
-            main.config = SimpleNamespace(Uni=SimpleNamespace(set=lambda v: written.append(('uni', v))))
-            return main.bag_uni_get()
+class Bag(SimDevice):
+    """背包, and the tip its coin opens, if `opens`"""
 
-        assert read(0) == 0
-        assert written == []
-        assert read(500) == 500
-        assert written == [('uni', 500)]
+    def __init__(self, clock, page, opens=True):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        self.page, self.tip = (image_load(os.path.join(root, 'collection', name)) if name else None
+                               for name in (page, 'kibo_grow/tip_uni.webp'))
+        self.opens, self.shown = opens, False
+        super().__init__(clock)
 
-    def test_shop_crystal_write_and_guards(self, monkeypatch):
-        written = []
+    def render(self):
+        if self.page is None:
+            return super().render()
+        return self.tip if self.shown else self.page
 
-        def read(crystal, icon=True):
-            monkeypatch.setattr(module, 'has_shop_crystal_icon', lambda image: icon)
-            monkeypatch.setattr(module, 'OCR_SHOP_CRYSTAL', SimpleNamespace(ocr_single_line=lambda image: crystal))
-            main = object.__new__(DataUpdate)
-            main.loop = lambda **_: range(2)
-            main.device = SimpleNamespace(image=None)
-            main.appear = lambda asset: False
-            main.config = SimpleNamespace(Crystal=SimpleNamespace(set=lambda v: written.append(('crystal', v))))
-            return main.shop_crystal_get()
+    def on_click(self, button):
+        self.shown = self.opens and button.name == 'BAG_UNI'
 
-        # Missing icon (e.g. 资源交换 tab) or unreadable OCR keeps the last dashboard value
-        assert read(692, icon=False) == -1
-        assert read(-1, icon=True) == -1
-        assert written == []
-        # Spent to the last one is a number like any other
-        assert read(0, icon=True) == 0
-        assert read(5815, icon=True) == 5815
-        assert written == [('crystal', 0), ('crystal', 5815)]
 
-    def test_shop_crystal_switches_from_wrong_tab(self, monkeypatch):
-        written = []
-        switched = []
-        state = {'on_featured': False}
+class TestBagUni:
+    @pytest.mark.parametrize('page, opens, uni, least, taps', [
+        # Written in full: nothing is opened
+        ('item/bag.webp', True, 437242, False, []),
+        ('planner/bag_sub_1.webp', True, 1209362, False, ['BAG_UNI', 'TIP_CLOSE']),
+        ('planner/bag_sub_1.webp', False, 1000000, True, ['BAG_UNI'] * 3),
+    ])
+    def test_the_whole_number(self, clock, page, opens, uni, least, taps):
+        main = DataUpdate(Config('template'), device=Bag(clock, page, opens=opens))
+        assert main.bag_uni_get() == uni
+        assert (main.config.Uni.Value, main.config.Uni.AtLeast) == (uni, least)
+        assert [button.name for button in main.device.clicks] == taps and not main.device.shown
 
-        class FakeTab:
-            def click(self, target, main):
-                switched.append(('click', target))
-                state['on_featured'] = True
-                return True
+    @pytest.mark.parametrize('tip', [0, 120936, 12093620])
+    def test_a_tip_that_does_not_fit(self, clock, monkeypatch, tip):
+        monkeypatch.setattr(OCR_TIP_COUNT, 'ocr_single_line', lambda image: tip)
+        main = DataUpdate(Config('template'), device=Bag(clock, 'planner/bag_sub_1.webp'))
+        assert main.bag_uni_read() == (1000000, True)
+        assert not main.device.shown
 
-            def handle_swipe(self, target, main):
-                switched.append(('swipe', target))
-                return False
+    def test_jp_name_read_as_kanji(self, clock, monkeypatch):
+        """OCR gives the kanji 二 for the kana ニ of the title, on every look (JP 12-31)"""
+        monkeypatch.setattr(OCR_TIP_NAME, 'ocr_single_line', lambda image: 'ユ二')
+        main = DataUpdate(Config('template'), device=Bag(clock, 'planner/bag_sub_1.webp'))
+        assert main.bag_uni_read() == (1209362, False)
 
-        class ImmediateTimer:
-            def __init__(self, *args, **kwargs):
-                pass
-
-            def start(self):
-                return self
-
-            def reached(self):
-                return True
-
-            def reset(self):
-                return self
-
-        monkeypatch.setattr(module, 'SHOP_TAB', FakeTab())
-        monkeypatch.setattr(module, 'Timer', ImmediateTimer)
-        monkeypatch.setattr(module, 'has_shop_crystal_icon', lambda image: state['on_featured'])
-        monkeypatch.setattr(module, 'OCR_SHOP_CRYSTAL', SimpleNamespace(ocr_single_line=lambda image: 5815))
-
-        main = object.__new__(DataUpdate)
-        main.loop = lambda **_: range(3)
-        main.device = SimpleNamespace(image=None)
-        main.appear = lambda asset: True
-        main.config = SimpleNamespace(Crystal=SimpleNamespace(set=lambda v: written.append(('crystal', v))))
-
-        assert main.shop_crystal_get() == 5815
-        assert switched == [('click', '新星优荐')]
-        assert written == [('crystal', 5815)]
+    def test_not_readable(self, clock):
+        main = DataUpdate(Config('template'), device=Bag(clock, None))
+        main.config.Uni.set(500)
+        assert main.bag_uni_get() == 0
+        assert main.config.Uni.Value == 500

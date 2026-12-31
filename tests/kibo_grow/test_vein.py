@@ -6,7 +6,8 @@ import pytest
 
 from module.config.config import Config
 from module.report import _vein_waits
-from tasks.kibo_grow import feed, grow
+from tasks.item import tip
+from tasks.kibo_grow import grow
 from tasks.kibo_grow.grow import KiboGrow
 from tasks.kibo_grow.plan import (
     GrowLog, GrowTarget, carry_owner, species_by_name, vein_held, vein_kept, vein_unpaid, vein_wait_text)
@@ -156,9 +157,9 @@ class TestCount:
         main = KiboGrow(Config('template'), device=SimDevice(clock))
         tips = {'on': False}
         monkeypatch.setattr(main, 'appear', lambda button: tips['on'])
-        monkeypatch.setattr(main, 'click_interval', lambda button, interval: tips.update(on=button != feed.TIP_CLOSE))
+        monkeypatch.setattr(main, 'click_interval', lambda button, interval: tips.update(on=button != tip.TIP_CLOSE))
         reads = iter(['星云', '星云伊欧的回响', '星云伊欧的回响'])
-        monkeypatch.setattr(feed.OCR_TIP_NAME, 'ocr_single_line', lambda image: next(reads))
+        monkeypatch.setattr(tip.OCR_TIP_NAME, 'ocr_single_line', lambda image: next(reads))
         assert main.tip_name(grow.VEIN_MATERIALS[0]) == '星云伊欧的回响'
 
 

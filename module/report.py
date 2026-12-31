@@ -11,7 +11,7 @@ from module.base.server_day import SERVER_TZ, server_day
 from module.config.config_file import ConfigFile
 from module.config.texts import game_name, setting_name, task_name
 from module.explain import explain
-from module.history import BOUNDS, DayHistory, day_start
+from module.history import DayHistory, day_start, is_bound
 from module.notify import text
 from module.pause import RESTART_TASKS, PauseRecord
 
@@ -866,7 +866,8 @@ def report(config, row, lang='zh-CN', current=True, folder=None, now=None):
     owned = []
     for name, names in AMOUNT_TEXT.items():
         first, last = row['amount'].get(name, (0, 0))
-        least = (row.get('least') or {}).get(name, [name in BOUNDS] * 2)
+        told = (row.get('least') or {}).get(name) or (None, None)
+        least = [is_bound(name, value, noted) for value, noted in zip((first, last), told)]
         if last and any(least):
             # The difference of two lower bounds tells nothing
             owned.append(text(lang, *names) + (

@@ -15,12 +15,12 @@ from alasio.logger import logger
 
 from assets.grow.gear.asset import STAR_RANK_UP
 from tasks.combat.keywords import CharacterKit
-from tasks.grow.gear import UNI_ABBREVIATED
 from tasks.grow.keywords import TalentRank
 from tasks.planner.model import (
     AVATAR, UNI, CharacterState, StarState, Targets, bill_star, item_key, item_text, level_cap, plan_load, plan_save)
 from tasks.planner.particle import particle_amounts
 from tasks.planner.scan import OCR_CHAR_NAME, STAR_TABLE_ORDER, PlannerScan, parse_star_state, star_key
+from tasks.planner.stock import UNI_ABBREVIATED
 
 # 临阶 goes up to XII
 STAR_RANKS = 12
