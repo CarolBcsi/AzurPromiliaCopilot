@@ -1,4 +1,6 @@
 """What a fight by hand says about the time in which nothing is hit."""
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -39,6 +41,20 @@ def test_a_fight_without_a_pause_says_nothing(lines):
     record.look()
     record.log()
     assert not lines
+
+
+class Clock:
+    """Timer of FieldCombat._field_switch"""
+
+    def __init__(self, clock):
+        self.clock = clock
+        self.reset()
+
+    def reset(self):
+        self.began = self.clock.perf_counter()
+
+    def current_time(self):
+        return self.clock.perf_counter() - self.began
 
 
 class Device(SimDevice):
@@ -119,6 +135,32 @@ def test_single_hits_after_a_scan_that_was_cut(monkeypatch, clock, lines, plates
     assert seen[True] and all(basic is (at < ends) for at, basic in seen[True].items())
     # She fights from the first look on that she would have
     assert set(seen[True]) == set(seen[False])
+
+
+@pytest.mark.parametrize('young, sides, result, changed', [
+    (False, [None, .8], 'win', True), (False, [.05, .05], 'retreat', False), (True, [None, .8], 'retreat', False)])
+def test_a_low_member_after_a_scan_that_was_cut(monkeypatch, clock, lines, young, sides, result, changed):
+    """A retreat ends the run of the farm: a healthy member comes in, though not beside a plate that is too young"""
+    monkeypatch.setattr(field.time, 'time', clock.perf_counter)
+    monkeypatch.setattr(field, 'enemy_bars', lambda image: [EnemyBar(600, 320, 40, 4)])
+    main, taps, retreats, basics = Fighter(clock, (), True), [], [], []
+    main._field_scan_cut, main.field_special_pending = True, lambda: True
+    main.is_field_locked_on, main.team_side_hp = lambda: True, lambda: sides
+    main.hp_ratio = lambda: .9 if taps else .05
+    main.field_retreat = lambda: retreats.append(main.at)
+    main.field_tap = lambda button: taps.append((main.at, str(button)))
+    ages = SimpleNamespace(image=main.device.image, is_young=lambda: young)
+    main.field_ages = lambda: ages
+    # As in the game: the fight by hand starts the clock of the changes anew
+    main.field_timers_reset = lambda: setattr(main, '_field_switch', Clock(clock))
+    main.control_reset = lambda *args, **kwargs: main.field_timers_reset()
+    main.field_switch = lambda hp, urgent=False: field.FieldCombat.field_switch(main, hp, urgent=urgent)
+    main.control_step = lambda bars, **kwargs: basics.append(kwargs.get('basic')) or 'attack'
+    assert main.field_fight() == result or result == 'win' and not retreats
+    assert [name for _, name in taps] == ['TEAM_SIDE_BOTTOM'] * changed and bool(retreats) is not changed
+    assert all(basics)
+    # The first moment a member may be changed, on a look every 0.5 s
+    assert not changed or taps[0][0] == 3
 
 
 def test_a_search_beside_the_fight(monkeypatch, clock, lines):

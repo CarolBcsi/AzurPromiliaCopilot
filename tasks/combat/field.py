@@ -61,6 +61,8 @@ SKILL_INTERVAL = 4
 ULTIMATE_INTERVAL = 6
 # Seconds a member fights before the next one comes in, members entering the field use their tag-in skill
 SWITCH_INTERVAL = 25
+# Seconds after a change, or after the fight by hand began, until a low member may be changed
+URGENT_SWITCH = 1.4
 
 # Nothing left on screen this long after fighting: the fight is over
 FIELD_END = 5
@@ -969,7 +971,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if urgent and 'switch' in (self._control_pending or {}):
             return False
         since = self._field_switch.current_time()
-        if since < (1.4 if urgent else 3):
+        if since < (URGENT_SWITCH if urgent else 3):
             return False
         low = hp is not None and hp < FIELD_SWITCH_HP
         if not low and since < SWITCH_INTERVAL:
@@ -1669,8 +1671,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         or now_hp - last_ctrl_switch_at < 1.6
                         or (manual and 'switch' in (self._control_pending or {}))
                     )
-                    if critical and low_hp_streak >= (YOUNG_LOW if single else 2) and not in_grace:
-                        if manual and not single and self.field_switch(hp, urgent=True):
+                    # The one input beside single hits that `careful` allows: a retreat from a camp ends the farm run.
+                    # So a healthy member gets the moment until one may be changed, as at the start of the fight
+                    in_grace = in_grace or critical and careful and not young and (
+                        not manual or self._field_switch.current_time() < URGENT_SWITCH)
+                    if critical and low_hp_streak >= (YOUNG_LOW if young else 2) and not in_grace:
+                        if manual and not young and self.field_switch(hp, urgent=True):
                             low_hp_streak = 0
                             urgent_grace.reset()
                             continue
@@ -1747,8 +1753,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if catch_hp > 0:
                         hp_text = f'{eff_boss_hp:.1%}' if eff_boss_hp is not None else '?'
                         logger.info(f'[BossWeaken] {act} at {hp_text}{" (throttle)" if throttle else ""}')
-                    if throttle and critical and 'switch' in (self._control_pending or {}):
-                        # Throttling skips control_plan(), but a dropped defensive switch still needs its retry.
+                    if ((throttle or careful and not young) and critical
+                            and 'switch' in (self._control_pending or {})):
+                        # Throttling and single hits skip control_plan(), but a dropped defensive switch still needs its
+                        # retry
                         retry = self._control_switch_pending(now_hp)
                         if retry is not None and self.control_switch_to(retry, now_hp):
                             act = 'switch'

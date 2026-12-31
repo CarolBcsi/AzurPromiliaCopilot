@@ -3092,6 +3092,6 @@ class ParticleFarm(ParticleLock, BossCountMixin, FieldWorldGuard, FieldCombat, W
             turn_delay(self.config, more=True)
         else:
             minutes = NEXT_RUN_MINUTES
-            if (ended == 'camps' or self.particle_all_gone) and self.is_particle_again():
+            if (ended == 'camps' or ended == 'time' and self.particle_all_gone) and self.is_particle_again():
                 minutes = self.config.ParticleFarm.AgainMinutes
             self.config.task_delay(minute=minutes, server_update=True)
