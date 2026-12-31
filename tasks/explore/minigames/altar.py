@@ -319,7 +319,10 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
             if completed is not None:
                 completed.update(now[1])
             return now[0]
-        previous = now
+        # 22:08:27-22:08:29 (JP, 12-31) PL10202: 2/3, one row without its fraction, 2/3. Nothing speaks against the
+        # first read, yet it was dropped, the challenge taken for a fresh 0/3 and the finished guard child visited.
+        if now is not None:
+            previous = now
     return None
 
 

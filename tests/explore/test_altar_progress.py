@@ -340,6 +340,30 @@ def test_10200_slow_fade_and_truncated_counter_need_two_later_full_reads(monkeyp
     assert reads.call_count == 3 and not completed and not ui.clicks
 
 
+@pytest.mark.parametrize('order, count', [
+    # 12-31 22:08:25-22:08:29 on JP: the round went back to the finished guard as 0/3
+    ('.?t?t', 2), ('t?', None), ('tut', None), ('t?u?t', None), ('tuu', 1), ('??', None),
+])
+def test_an_unreadable_read_does_not_drop_the_one_before_it(monkeypatch, order, count):
+    spec = minigame_spec(10202)
+    ui = _ui(spec)
+    guard, bare, board = altar.repair_goals(spec)
+    reads = {'t': [_row(guard + '1/1'), _row(bare + '1/1'), _row(board + '0/1')],
+             'u': [_row(guard + '1/1'), _row(bare + '0/1'), _row(board + '0/1')],
+             '?': [_row(guard + '1/1'), _row(bare + '1/'), _row(board + 'x')], '.': []}
+
+    def frames(skip_first, timeout):
+        for ui.device.image in order:
+            yield None
+
+    ui.loop = frames
+    monkeypatch.setattr(altar, '_active', lambda _: True)
+    monkeypatch.setattr(altar.OCR_ALTAR_ROWS, 'detect_and_ocr', lambda image: reads[image])
+    completed = set()
+    assert altar._count(ui, goals=(guard, bare, board), completed=completed) == count
+    assert completed == {2: {0, 1}, 1: {0}}.get(count, set())
+
+
 @pytest.mark.parametrize('bad', [
     'missing', 'wrong_label', 'misplaced', 'duplicate', 'extra_counter', 'unreadable', 'wrong_denominator',
     'different_value', 'one_read', 'other_altar', None,
