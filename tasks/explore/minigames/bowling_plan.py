@@ -158,6 +158,25 @@ def _cancel(device):
     builder.send()
 
 
+def cancel_held(ui):
+    """
+    Take a roll back that the game still holds: the finger was lifted at the cross and the game missed it. 20009 JP
+    12-31 20:22: the gauge went up and down for 40 s after a cancelled roll, until the round was given up. The four
+    before it came through.
+
+    Returns:
+        bool: If the button was held and is let go once more
+    """
+    if gauge_fill(ui.device.image) is None:
+        return False
+    logger.warning('T19: the button is still held after the roll was cancelled, once more')
+    builder = TouchBuilder(ui.device, contact=CONTACT_ACTION)
+    builder.down(*ROLL_BUTTON).commit().wait(150)
+    builder.send()
+    _cancel(ui.device)
+    return True
+
+
 def charged_roll(ui, timeout=6., charge=None, fits=None):
     """
     Hold the roll button until the gauge is where the charge belongs, or turns back down, then release.

@@ -567,7 +567,7 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak, place=(0., 0.), later=False
         tuple[bool, tuple[float, float], bool]: If there was a roll, where she stands, and if it was a weak one
     """
     from tasks.explore.minigames.bowling_plan import (ENOUGH, NEAR_LANE, PUSH, SAFE_CHARGE, SAME_LANE, STAYS_LAST,
-                                                      WALKS, charged_roll, turn_to)
+                                                      WALKS, cancel_held, charged_roll, turn_to)
     from tasks.explore.minigames.bowling_rolls import PUSH_GOES, STAYS
     from tasks.explore.minigames.bowling_view import barrel_place
 
@@ -613,7 +613,11 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak, place=(0., 0.), later=False
         if went:
             break
         ui._mg_settle(.5)
-        if not _launch_there(ui):
+        there = _launch_there(ui)
+        if not there and cancel_held(ui):
+            ui._mg_settle(.5)
+            there = _launch_there(ui)
+        if not there:
             logger.warning(f'T19 pl={spec.id}: the cancelled roll went')
             went = True
             break
