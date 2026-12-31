@@ -456,6 +456,7 @@ class UI(RescueHandler):
         logger.hr('UI input number', level=3)
         clicks = typed = 0
         sent = False
+        stale = Timer(12, count=3)
         timer = Timer(3, count=6)
         # ENTER closes the box; one that stays up after it is closed with BACK, never left open
         stay = Timer(3, count=6)
@@ -476,6 +477,17 @@ class UI(RescueHandler):
                 continue
             sent = False
 
+            # Age of this frame relative to our input, before spending time on OCR.
+            if self.is_picture_late():
+                if stale.start().reached():
+                    logger.warning('Number field still delayed, input not verified')
+                    return False
+                continue
+            stale.clear()
+            lag = getattr(self.device, 'image_late', 0.)
+            elapsed = timer.current_time() - lag
+            if timer.started() and elapsed < 0:
+                continue
             if isinstance(letter, Ocr):
                 current = letter.ocr_single_line(self.device.image)
             else:
@@ -483,7 +495,7 @@ class UI(RescueHandler):
             logger.attr('Number', current)
             if current == number:
                 return True
-            if timer.reached():
+            if timer.reached() and (not timer.started() or elapsed >= timer.limit):
                 if typed >= 2 or clicks >= 3:
                     logger.warning(f'Number field shows {current}, {number} not taken')
                     return False
