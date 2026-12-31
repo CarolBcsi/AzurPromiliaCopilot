@@ -124,6 +124,7 @@ LITERAL_HomeFeed_Foods = t.Literal[
 class HomeFeed(a.GroupBase):
     Enable: bool = True
     TargetSatiety: e.Annotated[int, m.Meta(ge=0, le=99999)] = 1000
+    TargetPercent: e.Annotated[int, m.Meta(ge=0, le=95)] = 0
     Foods: t.Tuple[LITERAL_HomeFeed_Foods, ...] = (
         'HomeFood_9002901', 'HomeFood_9002902', 'HomeFood_9002903', 'HomeFood_9002904', 'HomeFood_9002905',
     )

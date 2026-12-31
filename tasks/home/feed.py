@@ -144,6 +144,10 @@ class HomeFeed(HomeStrip):
             tuple[int, int]: (current, capacity)
         """
         current, _, total = OCR_FOOD_SATIETY.ocr_single_line(self.device.image)
+        # As on the hub, a missing digit of the capacity would make the table look full too soon.
+        level = self.home_level()
+        if not 0 <= current <= total or (level is not None and total < level.table_food_max):
+            return 0, 0
         return current, total
 
     def get_stack_satiety(self, button):
@@ -321,11 +325,16 @@ class HomeFeed(HomeStrip):
                     break
         return None
 
-    def feed_table(self, target, foods):
+    def feed_table(self, target, foods, *, capacity=None):
         """
         Put whole food stacks on the table until satiety reaches the target, or the table is full.
         One click on a stack puts all of it, as much as fits. The satiety rises in one step, 0.2 to 2.7 s after it (32
         times 12-22 to 12-26).
+
+        Args:
+            target (int): Satiety to reach
+            foods (list[HomeFood]): Allowed foods in order
+            capacity (int | None): Capacity read on the hub, 0 if unreadable, None for a fixed target
 
         Returns:
             int: Stacks the table took
@@ -345,9 +354,14 @@ class HomeFeed(HomeStrip):
             if not self.on_page(page_home_food):
                 continue
             current, total = self.get_food_satiety()
-            if total <= 0:
+            if total <= 0 or current > total:
                 # counter still fading in
                 continue
+            if capacity is not None and total != capacity:
+                # The table itself may be the first readable counter of the visit.
+                self.hub_satiety = current, total
+                capacity = total
+                target = self.feed_target()
             if food is not None and current > seen:
                 self.food_laid(food, current - seen)
                 if food in left:
@@ -423,7 +437,7 @@ class HomeFeed(HomeStrip):
     def feed_target(self):
         """
         Satiety the table should hold: what the working kibo eat until the next run, with a margin, and at least
-        HomeFeed.TargetSatiety. A kibo eats by itself at the table when hungry, an empty table stops the work.
+        HomeFeed.TargetSatiety and HomeFeed.TargetPercent of the capacity read in the game.
 
         Returns:
             int:
@@ -435,6 +449,14 @@ class HomeFeed(HomeStrip):
         if workers > 0 and not home_coin_guide(self.config):
             need += PRODUCTION_SATIETY_BUFFER
         target = max(home_arg(self.config, 'HomeFeed', 'TargetSatiety', 1000), need)
+        percent = home_arg(self.config, 'HomeFeed', 'TargetPercent', 0)
+        if percent:
+            # The mill can plan with the last recorded capacity until the counter is readable again.
+            current, total = self.hub_satiety
+            if not total:
+                total = self.config.HomeSatiety.Total or 0
+            if 0 <= current <= total:
+                target = max(target, math.ceil(total * percent / 100))
         logger.attr('FeedTarget', f'{target} ({workers} workers, {rate:.0f}/h)')
         return target
 
@@ -474,10 +496,10 @@ class HomeFeed(HomeStrip):
         if not foods:
             logger.info('No food allowed, skip feeding')
             return 0
-        target = self.feed_target()
         self.ui_ensure(page_home)
         current, total = self.hub_satiety = self.get_hub_satiety()
         self.record_satiety(current, total)
+        target = self.feed_target()
         if total > 0:
             goal = table_goal(target, total)
             if current >= goal:
@@ -486,4 +508,4 @@ class HomeFeed(HomeStrip):
         self.ui_goto(page_home_food)
         # the inventory slides in with the page
         self.wait_until_stable(ClickButton(FOOD_STRIP, name='FOOD_STRIP'))
-        return self.feed_table(target, foods)
+        return self.feed_table(target, foods, capacity=total)

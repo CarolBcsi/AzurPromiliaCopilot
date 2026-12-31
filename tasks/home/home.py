@@ -295,6 +295,14 @@ class HomeMillTask(HomeLoopRun, HomeMill):
             target = getnow() + timedelta(seconds=max(finish)) + CHORE_MARGIN
         else:
             target = getnow() + max(timedelta(seconds=max(finish or [0])) + CHORE_MARGIN, idle)
+            # With no satiety to spend the mill may idle for hours. The cook can collect and recheck the table now.
+            current, total = self.hub_satiety
+            if (not self.loop_leads() and 0 <= current < total and home_arg(self.config, 'HomeFeed', 'Enable', True)
+                    and self.table_low() and self.feed_allowed_foods()):
+                due = self.config.cross_get('HomeCook', 'Scheduler', 'NextRun')
+                if (due is not None and due > getnow() + CHORE_MARGIN
+                        and self.config.task_call('HomeCook', force_call=False)):
+                    logger.info(f'HomeMill: low satiety {current}/{total}, moved HomeCook up from {due.astimezone()}')
         logger.info(f'Next mill run: {target.astimezone()}')
         self.config.task_delay(target=target, server_update=True)
 
