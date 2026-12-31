@@ -11,6 +11,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.base.lang import game_lang
 from module.base.words import row_word, variants
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
@@ -832,6 +833,10 @@ class MonumentSquare:
                     return finish_west_turn(self, point)
                 return False
             if not _switch_leg(ui, self.spec, here, end, point[2], blockers):
+                if end == _WEST_CORNERS[0] and game_lang() == 'jp':
+                    # 12-31 19:16: a stop .1 m nearer to the tablet than on CN. Nothing was walked yet, the way of
+                    # the other boards is open. CN gives the round up here as before
+                    return None
                 return False
             logger.info(f'T13 pl=20385: walk around the moved tablet from {here} to {end}')
             self._walk((*end, point[2]), threshold=.65)

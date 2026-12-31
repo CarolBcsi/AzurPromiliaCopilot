@@ -911,6 +911,12 @@ def test_t41_no_step_off_an_unconfirmed_or_steep_approach(monkeypatch, bad):
     ui.device.click.assert_not_called()
 
 
+def test_the_jp_speaker_is_no_part_of_the_line():
+    # What was read for コロコロ over 頭がくらくらするケロ…… at 19:24 on 12-31
+    assert all(count_cloud._is_guagua(text) for text in ('コロコロ', '2O3O', 'DODO', 'DO3O', '2020', '呱呱'))
+    assert not any(count_cloud._is_guagua(text) for text in ('助かるケロ', '谢谢你呱', '2O', ''))
+
+
 def test_t41_20403_conversation_in_jp(monkeypatch):
     from module.base.lang import set_game_lang
     set_game_lang('jp')

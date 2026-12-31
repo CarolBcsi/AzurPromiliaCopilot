@@ -844,6 +844,11 @@ _JP_ASK = ('代わりに数えてくれない', 'クロディーメが何匹')
 _JP_THANKS = '助かるケロ'
 
 
+def _is_guagua(text):
+    """The speaker above a line. コロコロ was read 2O3O, DODO, DO3O and 2O20 on all of 90 frames (JP 12-31 19:24)"""
+    return text in ('呱呱', 'コロコロ') or bool(re.fullmatch(r'[0-9A-Zo]{4}', text))
+
+
 def _conversation(ui, accepted):
     """Return a known dialogue action, never a generic skip or an unknown choice."""
     from tasks.story.story import STORY_SCENE_LINE
@@ -870,7 +875,7 @@ def _conversation(ui, accepted):
             lines.pop(1)
     # 20403, 90002802: the header 呱呱 and the sentence both start with 呱呱.
     # Remove only a discrete speaker label, preserving the subject of the sentence.
-    line = ''.join(lines[1:] if len(lines) > 1 and lines[0] in ('呱呱', 'コロコロ') else lines)
+    line = ''.join(lines[1:] if len(lines) > 1 and _is_guagua(lines[0]) else lines)
     # story_convenient 90002801..03. OCR can split the long third line.
     if not accepted and (line in ('呱呱你怎么了', '呱呱的头好晕呱', *_JP_DIZZY)
                          or ('浮云们和其他奇波' in line and '数不清楚' in line)
