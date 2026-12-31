@@ -201,6 +201,7 @@ def charged_roll(ui, timeout=6., charge=None, fits=None):
                     break
                 continue
             if peak >= target - .1 and fill < peak - .1:
+                cancelled = fits is not None and not fits(None)
                 break
             peak = max(peak, fill)
             if not fill:
@@ -212,7 +213,9 @@ def charged_roll(ui, timeout=6., charge=None, fits=None):
                     fits = None
                     if cancelled:
                         break
-            left = _release_in(ui.device, fill, target)
+            # 20202 12-31 11:54: a weak roll was let go at the first look at the gauge, .16. The line was not bright
+            # enough yet, at .37 it was, 22° beside the way asked, and the round was lost. So it waits for the line too
+            left = _release_in(ui.device, fill, target if fits is None else max(target, CHARGE))
             # The next look would come too late, a little slower than the last one counts too
             if left <= 1.3 * look:
                 cancelled = fits is not None and not fits(None)

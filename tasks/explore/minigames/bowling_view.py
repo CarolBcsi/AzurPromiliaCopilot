@@ -49,7 +49,9 @@ ROW = 20
 @lru_cache(maxsize=1)
 def _tops():
     root = Path(__file__).resolve().parents[3] / 'assets' / 'explore'
-    return tuple(imread(str(root / f'MG_BOWLING_TOP_{name}.webp'), cv2.IMREAD_GRAYSCALE) for name in ('DAY', 'NIGHT'))
+    # SUN: a glint on the lid. 20202 on JP 12-31: .36 beside .31 by the other two in a whole round, .56 beside .33 by it
+    return tuple(imread(str(root / f'MG_BOWLING_TOP_{name}.webp'), cv2.IMREAD_GRAYSCALE)
+                 for name in ('DAY', 'NIGHT', 'SUN'))
 
 
 def project(origin, points, yaw, moved=(0., 0.)):
