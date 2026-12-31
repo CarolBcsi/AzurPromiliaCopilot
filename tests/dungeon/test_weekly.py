@@ -41,7 +41,9 @@ class StubDungeon(Dungeon):
             return None
         return dungeon, 1, 30
 
-    def combat(self, cost, limit=0, reserve=0, claim=True):
+    def combat(self, cost, limit=None, reserve=0, claim=True):
+        if limit is not None and limit <= 0:
+            return Dungeon.combat(self, cost, limit=limit, reserve=reserve, claim=claim)
         if self._stage in self.no_chest:
             # Won by hand, the chest not reached: combat() ends with the limits of a loss
             self.runs.append((self._stage, 'no chest'))
@@ -192,6 +194,26 @@ class TestWeeklyRun:
         stub.run()
         # Max runs of the day: the weekly runs take them
         assert stub.runs == [('main', 2)]
+
+    @pytest.mark.parametrize('cap, after', [(2, []), (3, [('main', 1)]), (0, [('main', 5), (WEAPON, 2)])])
+    def test_max_runs_of_the_event_stage(self, stub, monkeypatch, cap, after):
+        # Live on JP 12-31: two runs of the event stage were all of MaxRuns, 0 left was taken for no limit
+        stub.config.Dungeon.MaxRuns = cap
+        stub.stamina = 7
+        stub.dungeon_weekly_sync = Mock()
+        potions = []
+        stub.potion_run = lambda need: potions.append(need) or 0
+        monkeypatch.setattr(stub, 'event_stage_run',
+                            lambda reserve, every=False: 0 if stub.config.DungeonRunsToday.add(2) else 0)
+        stub.run()
+        assert stub.runs == after
+        assert bool(potions) == bool(after) == bool(stub.dungeon_weekly_sync.call_count)
+
+    def test_no_run_left(self, stub):
+        stage = DailyDungeon.find(WEAPON)
+        assert stub.dungeon_main_quest_run(0, 0) == (0, True)
+        assert stub.dungeon_weekly_run(stage, 0, 0) == (0, True)
+        assert stub.runs == [] and stub.stamina == 99
 
     def test_main_quest_off(self, stub):
         stub.config.Dungeon.WeeklyMainQuest = 'none'

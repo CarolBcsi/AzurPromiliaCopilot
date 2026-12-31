@@ -445,6 +445,12 @@ class TestCombat:
         main, _ = self.run()
         assert main.combat_result is None and not main.combat_defeated
 
+    @pytest.mark.parametrize('limit', [0, -1])
+    def test_no_run_left(self, limit):
+        # 0 runs left is not the same as no limit
+        main, results = self.run(True, limit=limit)
+        assert results == [True] and main.combat_done == 0 and not main.combat_defeated
+
     def test_won(self):
         main, _ = self.run(True, True)
         assert (main.combat_result, main.combat_claimed, main.combat_defeated) == ('won', 2, False)

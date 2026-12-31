@@ -687,7 +687,7 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
             name = f'{stage.cn} {DIFFICULTY_NAMES[difficulty - 1]}'
             self.combat_chest_multiplier = self.dungeon_chest_multiplier()
             try:
-                self.combat(cost=cost, limit=left or 0, reserve=reserve)
+                self.combat(cost=cost, limit=left, reserve=reserve)
             finally:
                 self.combat_chest_multiplier = 1
             self.dungeon_claimed_add(stage, difficulty)
@@ -889,7 +889,10 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         result = 'stamina'
         # The bonus claims of an event end with the day, the weekly runs have the whole week
         self.dungeon_event_cost = self.event_stage_run(reserve)
-        if not self.dungeon_event_cost and not turn_stopped(self.config):
+        left = self.dungeon_runs_left()
+        if left is not None and left <= 0:
+            logger.info('Reached the max runs of today with the event stage')
+        elif not self.dungeon_event_cost and not turn_stopped(self.config):
             self.dungeon_weekly_sync(dungeon)
             if self.dungeon_weekly(dungeon, reserve):
                 result = self.dungeon_stage_run(dungeon, reserve)
